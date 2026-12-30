@@ -143,6 +143,16 @@ describe("ShortcutsSection", () => {
     expect(count(desktop, S.shortcuts.browserCommon)).toBe(0);
   });
 
+  it("says nothing of the kind of a command that leaves its key alone when it has nothing to do", () => {
+    const undo = SHORTCUT_COMMANDS.find((cmd) => cmd.id === "notice.undo")!;
+    expect(browserCommon(defaultChord(undo, "linux")!, "linux")).toBe(true);
+    const shared = SHORTCUT_COMMANDS.filter((cmd) => {
+      const chord = defaultChord(cmd, "linux");
+      return chord !== null && browserCommon(chord, "linux");
+    });
+    expect(count(render(), S.shortcuts.browserCommon)).toBe(shared.length - 1);
+  });
+
   it("shows a binding's note as soon as the binding lands", () => {
     expect(count(render(), S.shortcuts.browserReserved)).toBe(0);
     setBinding("palette.toggle", parseChord("Mod+KeyT"));
@@ -208,6 +218,21 @@ describe("ShortcutsSection", () => {
     expect(html).toContain(room("terminal.toggle"));
     expect(html).toContain(room("palette.toggle"));
     expect(html).not.toContain(room("chat.new"));
+  });
+
+  it("on a German keyboard names the keys as they are written there, and marks no default", () => {
+    setPlatformForTests("mac");
+    setHostForTests("desktop");
+    configureKeybindingsStoreForTests({
+      storage: keybindings(),
+      layout: new Map([
+        ["KeyY", "z"],
+        ["KeyZ", "y"],
+      ]),
+    });
+    const html = render();
+    expect(html).toContain(`aria-label="${S.shortcuts.commands["notice.undo"]}: ⌘Z"`);
+    expect(html).not.toContain(S.shortcuts.desktopMenuReserved);
   });
 
   it("says on the fold that keys are taken twice only when a row in it says so", () => {

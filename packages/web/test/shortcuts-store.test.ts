@@ -70,6 +70,8 @@ describe("resolution", () => {
       setBinding("sidebar.toggle", parseChord("Mod+Alt+Digit1"));
       setBinding("chat.new", null);
       setHostForTests("browser");
+      expect(bindingOf("chat.new")).toBeNull();
+      expect(bindingOf("dock.toggleBottom")).toEqual(parseChord("Mod+Alt+Digit3"));
       expect(bindingOf("sidebar.toggle")).toEqual(parseChord("Mod+Alt+Digit1"));
       expect(bindingOf("chat.new")).toBeNull();
       resetBinding("sidebar.toggle");

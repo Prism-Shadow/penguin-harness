@@ -9,6 +9,8 @@
  *   that stays; a refusal takes away the mark and nothing else.
  * - Given the box emptied meanwhile and written in anew, that text stays whole, also when it begins
  *   with the words that were sent; the stored mark names none any more, for after a reload.
+ * - Given the page opened again meanwhile, words written over the message are known as another one,
+ *   and words after it are not.
  * - Given a newer message is on its way from the draft by then, the older one's answer changes
  *   nothing.
  * - Given the draft took in a message the server handed back and still offers, it stays named there
@@ -36,7 +38,7 @@ import {
 } from "@prismshadow/penguin-library-session/web/chat/sent-draft";
 import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/use-session-draft";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
-import { unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import { run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import { draftWorld, mountInWorld } from "@prismshadow/penguin-web/test-helpers/draft-world";
 
 const KEY = sessionDraftKey(ADMIN_ME.user.userId, "session-a");
@@ -122,6 +124,20 @@ describe("a message on its way out of a conversation's draft", () => {
     expect(stored()).toMatchObject({ sentOn: ["returned"] });
     expect(stored().tookBack).toBeUndefined();
     expect(draft().whereIs("returned")).toBe("sent");
+  });
+
+  it("is told from other words written over it on the page opened again", async () => {
+    const again = message("2026-12-23T10:02:00.000Z", "fix");
+    const underWay = sendUnderWay(again);
+    saveDraft(KEY, { text: "fix", sending: sendingMark(again, { body: "fix" }) });
+    const draft = await page();
+    const typed = (text: string) => run(() => draft().onTextChange(text));
+    await typed("fix and more");
+    expect(draft().isAnother).toBe(false);
+    await typed("");
+    await typed("fixtures come first");
+    expect(draft().isAnother).toBe(true);
+    await run(() => underWay.end(null));
   });
 
   it("changes nothing once a newer message is on its way", async () => {

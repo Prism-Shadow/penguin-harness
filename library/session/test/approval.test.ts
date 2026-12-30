@@ -237,8 +237,11 @@ describe("promptApproval on a terminal", () => {
   });
 
   it.each([
+    ["with a blank line in it", "no, the other file\n\nand keep the first\n"],
     ["that begins with a blank line", "\nkeep the first\n"],
+    ["with a yes in it", "x\ny\nz"],
     ["that begins with a yes", "y\nand the second, too"],
+    ["with the ends a terminal sends", "one\r\rtwo\r"],
     ["marked by the terminal", "\x1b[200~one\n\ntwo\x1b[201~"],
   ])("takes no line of a paste %s for an answer", async (_what, paste) => {
     const { decision, text } = await answered([paste, "\n", "n\n"], collector(true));
@@ -321,6 +324,16 @@ describe("a question that is taken back", () => {
     expect(text()).toBe(before);
   });
 
+  it("answers null when it goes behind its line, while the rest of a paste is waited for", async () => {
+    const { keys, ask, asks } = open();
+    const gone = new AbortController();
+    const question = ask({ signal: gone.signal });
+    await asks(1, "[Y/n]");
+    keys.write("y\r");
+    gone.abort();
+    expect(await question).toBeNull();
+  });
+
   it("hands none of its keys to the next one, which Enter alone does not allow", async () => {
     const { keys, text, ask, asks } = open();
     const next = ask({ swapped: true });
@@ -336,6 +349,17 @@ describe("a question that is taken back", () => {
     look();
     keys.write("y\r");
     expect(await next).toBe("allow");
+  });
+
+  it("takes a no and Ctrl-C at the next one for a no", async () => {
+    const { keys, ask, asks } = open();
+    const next = ask({ swapped: true });
+    await asks(1, "[y/n]");
+    keys.write("n\r");
+    expect(await next).toBe("deny");
+    const third = ask({ swapped: true });
+    keys.write("\x03");
+    expect(await third).toBe("deny");
   });
 
   it("goes behind a pipe too, and leaves the pipe's next line to the next question", async () => {

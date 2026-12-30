@@ -67,7 +67,10 @@ describe("installed plugins", () => {
       await admin.get("/api/projects/default_project/plugins/installed")
     ).json()) as InstalledPluginsResponse;
 
-  /** The `event:`/`data:` pairs of an SSE answer, in the order the stream wrote them. */
+  /**
+   * The `event:`/`data:` pairs of an SSE answer, in the order the stream wrote them. Without the
+   * heartbeat, which an install slower than its beat has between any two of them.
+   */
   const parseSSE = (text: string): Array<{ event: string; data: string }> =>
     text
       .split("\n\n")
@@ -83,7 +86,8 @@ describe("installed plugins", () => {
           .filter((line) => line.startsWith("data:"))
           .map((line) => line.slice("data:".length).trim())
           .join("\n"),
-      }));
+      }))
+      .filter(({ event }) => event !== "ping");
 
   /**
    * A real gzipped tarball of a Skills-only package, packed by the system tar — the bytes a
@@ -110,7 +114,11 @@ describe("installed plugins", () => {
       );
       // Relative to the dir: a Windows path carries a drive letter, which GNU tar reads as a
       // remote host name.
-      await execFileAsync("tar", ["-czf", "asset.tgz", "package"], { cwd: dir });
+      // macOS's tar would pack each file's attributes as a `._` file beside it.
+      await execFileAsync("tar", ["-czf", "asset.tgz", "package"], {
+        cwd: dir,
+        env: { ...process.env, COPYFILE_DISABLE: "1" },
+      });
       return new Uint8Array(await fs.readFile(path.join(dir, "asset.tgz")));
     } finally {
       await fs.rm(dir, { recursive: true, force: true });

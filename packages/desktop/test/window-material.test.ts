@@ -32,6 +32,7 @@
  * - Given a message from a page of no window of the app, nothing happens to any window, the
  *   refusal is logged and the question is answered `false`.
  */
+import fs from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   APPEARANCE_REPORT_GRACE_MS,
@@ -324,6 +325,17 @@ describe("installWindowMaterial: the appearance", () => {
     window.calls.length = 0;
     send(WINDOW_MATERIAL_CHANNEL.setAppearance, page, "light");
     expect(window.calls).toEqual([["setBackgroundColor", WINDOW_FILL.light]]);
+  });
+
+  it("fills a window with the page's colour in the theme a browser starts in", () => {
+    const tokens = fs.readFileSync(
+      new URL("../../kit/src/themes/modern/tokens.css", import.meta.url),
+      "utf8",
+    );
+    const dark = tokens.slice(tokens.indexOf(".dark {"));
+    expect(/--ui-shell-main-bg: (#[0-9a-f]{6});/.exec(tokens)?.[1]).toBe(WINDOW_FILL.light);
+    expect(dark).toContain("--ui-shell-main-bg: var(--ui-canvas);");
+    expect(/--ui-canvas: (#[0-9a-f]{6});/.exec(dark)?.[1]).toBe(WINDOW_FILL.dark);
   });
 
   it("ignores a value that is no mode, the same mode again, and another page", () => {

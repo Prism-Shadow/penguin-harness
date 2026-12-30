@@ -5,23 +5,33 @@ import { assistantText } from "@prismshadow/amsp";
 import type {
   PendingSteeringInfo,
   ServerEvent,
+  SessionInfo,
   SessionStatus,
 } from "@prismshadow/penguin-server/api";
 import {
+  PageWorkspaceContext,
   publishUserEvent,
   type HistoryStreamHandlers,
   type HistoryStreamQuery,
+  type OpenPage,
   type StreamHandlers,
   type StreamOptions,
+  createSessionsStore,
 } from "@prismshadow/penguin-web/internal";
 import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { MemoryRouter } from "react-router";
 import {
   ensureSessionUiSnapshot,
   readSessionUiSnapshot,
   resetAllSessionUiSnapshots,
 } from "@prismshadow/penguin-library-session/web/chat/session-ui-state";
-import { releaseSessionCache } from "@prismshadow/penguin-library-session/web/lib/session-cache-release";
+import {
+  archiveConversation,
+  deleteConversation,
+  type ActPlace,
+} from "@prismshadow/penguin-library-session/web/session-list/conversation-acts";
+import { PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace/page-area";
 
 interface LiveCall {
   sessionId: string;
@@ -265,7 +275,7 @@ describe("useSessionStream parked controller lifecycle", () => {
     });
   });
 
-  it("A1 & N5: releases parked streams and UI snapshots on pagehide, archive/delete, and user events", async () => {
+  it("A1 & N5: releases parked streams and UI snapshots on pagehide, app/PageArea unmount, sidebar archive/delete, and user events", async () => {
     stubSessionApi();
     let latest: SessionStreamState | null = null;
     function Probe({
@@ -299,8 +309,31 @@ describe("useSessionStream parked controller lifecycle", () => {
     expect(mocks.historyCalls).toHaveLength(histAfterPagehide + 1);
     await unmountAll();
 
-    // 2. What archives and deletes releases BOTH UI snapshots and parked streams (even while active!).
-    // Park a running session and stash a UI snapshot, then archive it.
+    // 2. Sidebar archive and delete release BOTH UI snapshots and parked streams (even while active!).
+    const makeSessionInfo = (id: string): SessionInfo =>
+      ({
+        sessionId: id,
+        agentId: "a1",
+        title: id,
+        workspace: "/tmp/ws",
+        archived: false,
+        status: "idle",
+        createdAt: "2026-12-20T00:00:00Z",
+        lastActiveAt: "2026-12-20T00:00:00Z",
+      }) as unknown as SessionInfo;
+
+    const list = createSessionsStore();
+    const actsAt = (activeSessionId: string | null): ActPlace => ({
+      navigate: vi.fn(),
+      user: null,
+      projectId: "p1",
+      setCurrentAgentId: vi.fn(),
+      onNavigate: vi.fn(),
+      store: list,
+      activeSessionId,
+    });
+
+    // Park a running session and stash a UI snapshot, then archive it from the sidebar.
     const idxArch = mocks.historyCalls.length;
     const liveArchIdx = mocks.liveCalls.length;
     await mount(h(Probe, { sessionId: "sess-sidebar-archive", status: "running" }));
@@ -317,7 +350,9 @@ describe("useSessionStream parked controller lifecycle", () => {
     await unmountAll(); // parked with open live stream
     expect(mocks.liveCalls[liveArchIdx]!.closed).toBe(false);
 
-    await run(() => releaseSessionCache("sess-sidebar-archive"));
+    await run(() =>
+      archiveConversation({ current: actsAt("other") }, makeSessionInfo("sess-sidebar-archive")),
+    );
     expect(mocks.liveCalls[liveArchIdx]!.closed).toBe(true);
     expect(readSessionUiSnapshot("acct:proj", "sess-sidebar-archive")).toBeNull();
     const histAfterArch = mocks.historyCalls.length;
@@ -325,13 +360,15 @@ describe("useSessionStream parked controller lifecycle", () => {
     expect(mocks.historyCalls).toHaveLength(histAfterArch + 1); // evicted -> refetched
     await checkArch.unmount();
 
-    // Delete an ACTIVE session: its stream + UI snapshot clear and unmount must NOT re-park it!
+    // Delete an ACTIVE session from the sidebar: its stream + UI snapshot clear and unmount must NOT re-park it!
     const idxDel = mocks.historyCalls.length;
     const liveDelIdx = mocks.liveCalls.length;
     const activeDel = await mount(h(Probe, { sessionId: "sess-sidebar-delete", status: "idle" }));
     await run(() => finishHistory(idxDel));
     ensureSessionUiSnapshot("acct:proj", "sess-sidebar-delete")!.composer.text = "draft to drop";
-    await run(() => releaseSessionCache("sess-sidebar-delete"));
+    await run(() =>
+      deleteConversation(actsAt("sess-sidebar-delete"), makeSessionInfo("sess-sidebar-delete")),
+    );
     expect(readSessionUiSnapshot("acct:proj", "sess-sidebar-delete")).toBeNull();
     // Now the deleted active session unmounts (after navigate): MUST NOT re-park!
     await activeDel.unmount();
@@ -394,6 +431,101 @@ describe("useSessionStream parked controller lifecycle", () => {
     expect(mocks.liveCalls[liveMachIdx]!.closed).toBe(true);
     expect(readSessionUiSnapshot("acct:proj", "sess-mach-arch")).toBeNull();
 
+    // 4. Closing a session page in PageArea releases its parked stream, and unmounting PageArea
+    // closes all parked streams and prevents child unmount from re-parking.
+    const page1: OpenPage = {
+      id: "chat:sess-app-unmount",
+      kind: "session",
+      title: "s",
+      path: "/chat/sess-app-unmount",
+    };
+    const page2: OpenPage = {
+      id: "chat:sess-page-close",
+      kind: "session",
+      title: "s2",
+      path: "/chat/sess-page-close",
+    };
+    const makeWs = (pages: OpenPage[], active: OpenPage) =>
+      ({
+        accountScope: "acct",
+        scope: "proj",
+        current: active,
+        layout: {
+          pages,
+          visible: [active.id],
+          focus: active.id,
+          recent: pages.map((p) => p.id),
+          minimized: [],
+        },
+        focus: vi.fn(),
+        exitFullScreen: null,
+      }) as unknown as NonNullable<React.ContextType<typeof PageWorkspaceContext>>;
+
+    const idxClose = mocks.historyCalls.length;
+    const liveCloseIdx = mocks.liveCalls.length;
+    const appMount = await mount(
+      h(
+        MemoryRouter,
+        { initialEntries: ["/chat/sess-page-close"] },
+        h(
+          PageWorkspaceContext.Provider,
+          { value: makeWs([page2], page2) },
+          h(PageArea, {
+            renderRoute: (loc) => {
+              const p = typeof loc === "string" ? loc : loc.pathname;
+              const sid = p.replace("/chat/", "");
+              return h(Probe, { sessionId: sid, status: "running" });
+            },
+            layers: null,
+          }),
+        ),
+      ),
+    );
+    await run(() => finishHistory(idxClose));
+    await run(() => {
+      mocks.liveCalls[liveCloseIdx]!.handlers.onServerEvent(
+        { type: "task_state", state: "running", queued: 0 } as Parameters<
+          StreamHandlers["onServerEvent"]
+        >[0],
+        "pc-1",
+      );
+    });
+    // Close page2 by dropping it from layout.pages while switching to page1 -> page2's live stream closes!
+    const idxApp = mocks.historyCalls.length;
+    const liveAppIdx = mocks.liveCalls.length;
+    await appMount.rerender(
+      h(
+        MemoryRouter,
+        { initialEntries: ["/chat/sess-app-unmount"] },
+        h(
+          PageWorkspaceContext.Provider,
+          { value: makeWs([page1], page1) },
+          h(PageArea, {
+            renderRoute: (loc) => {
+              const p = typeof loc === "string" ? loc : loc.pathname;
+              const sid = p.replace("/chat/", "");
+              return h(Probe, { sessionId: sid, status: "running" });
+            },
+            layers: null,
+          }),
+        ),
+      ),
+    );
+    expect(mocks.liveCalls[liveCloseIdx]!.closed).toBe(true);
+    await run(() => finishHistory(idxApp));
+    await run(() => {
+      mocks.liveCalls[liveAppIdx]!.handlers.onServerEvent(
+        { type: "task_state", state: "running", queued: 0 } as Parameters<
+          StreamHandlers["onServerEvent"]
+        >[0],
+        "app-1",
+      );
+    });
+    await appMount.unmount();
+    expect(mocks.liveCalls[liveAppIdx]!.closed).toBe(true);
+    const histAfterApp = mocks.historyCalls.length;
+    await mount(h(Probe, { sessionId: "sess-app-unmount", status: "idle" }));
+    expect(mocks.historyCalls).toHaveLength(histAfterApp + 1);
     expect(latest).not.toBeNull();
   });
 });

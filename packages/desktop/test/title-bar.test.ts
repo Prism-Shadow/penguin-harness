@@ -16,6 +16,7 @@
  *   also leaves alone a page that reserves the overlay's band itself (`data-titlebar-area`) —
  *   which it must not do on Windows or Linux, where that band no longer exists.
  */
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   FALLBACK_BAND_ATTRIBUTE,
@@ -39,10 +40,22 @@ function visibleRules(css: string) {
 }
 
 describe("titleBarWindowOptions", () => {
-  it("keeps the macOS traffic lights", () => {
+  it("keeps the macOS traffic lights, on the row's line in the theme a browser starts in", () => {
     const options = titleBarWindowOptions("darwin");
     expect(options.titleBarStyle).toBe("hiddenInset");
     if (options.titleBarStyle !== "hiddenInset") return;
+    // The window's top bar (window-chrome.css), in spacing units.
+    const css = (file: string) =>
+      fs.readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+    const unit =
+      16 *
+      Number(/--ui-space-unit: ([\d.]+)rem;/.exec(css("kit/src/themes/modern/tokens.css"))?.[1]);
+    const row = Number(
+      /--shell-row: max\(var\(--spacing\) \* (\d+), var\(--window-lights-room/.exec(
+        css("web/src/window-chrome.css"),
+      )?.[1],
+    );
+    expect(options.trafficLightPosition).toEqual(trafficLightPosition((row / 2) * unit));
     // With a height of its own the overlay takes the lights off the line.
     expect(options.titleBarOverlay).toBe(true);
   });
