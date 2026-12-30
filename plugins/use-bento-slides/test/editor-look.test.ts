@@ -55,5 +55,19 @@ it("finds the entries of the save menu in both languages", () => {
     expect(menu, en).toContain(`b("${en}")`);
     expect(code, zh).toMatch(new RegExp(`"${en}":\\[[^\\]]*"${zh}"`));
   }
-  for (const name of ["ed-split-caret", "ed-save-menu"]) expect(code, name).toContain(name);
+  for (const name of ["ed-split-caret", "ed-save-menu", "ed-btn-help"])
+    expect(code, name).toContain(name);
+});
+
+it("finds the properties and the pictures in the window Bento has about itself", () => {
+  const about = code.slice(code.indexOf("openAbout(e"), code.indexOf("compressDeckPictures(e,"));
+  // The one button that stands in a line of settings.
+  const lines = about.split('.className="ed-about-auto"');
+  expect(
+    lines.filter((line) => /^;const \w+=document\.createElement\("button"\)/.test(line)),
+  ).toEqual([expect.stringContaining('b("Compress pictures in this deck…")')]);
+  expect(about.split("ed-about-meta-wrap")[1]).toContain('b("Document properties")');
+  // A press beside the window closes it.
+  expect(about).toMatch(/addEventListener\("click",(\w+)=>\{\1\.target===\w+&&\w+\(\)\}\)/);
+  expect(code.includes('className="ed-logo"')).toBe(true);
 });

@@ -40,10 +40,11 @@ const OURS = [
 /** What Bento's own save menu calls the entries this page's File menu presses there. */
 export const ENTRIES = {
   images: { en: "Export slides as images…", zh: "将幻灯片导出为图片…" },
+  json: { en: "Replace from JSON…", zh: "从 JSON 替换…" },
 };
 
 const FRAME =
-  ".ed-topbar, .ed-sidebar > .ed-btn, .ed-props, .ed-zoombar, .ed-menu, .ed-ctxmenu, .bkd-card";
+  ".ed-topbar, .ed-sidebar > .ed-btn, .ed-props, .ed-zoombar, .ed-menu, .ed-ctxmenu, .bkd-card, .ed-about";
 
 const LAYOUT = `
   html ${OURS.join(", html ")} { display: none; }
@@ -55,6 +56,9 @@ const LAYOUT = `
   .ed-root:has(.ed-sidebar:not(.ed-collapsed)) .ed-phone-tools > .ed-btn { background: var(--chrome-2); }
   .ed-canvas-wrap.ed-canvas-wrap { background: var(--chrome); }
   .ed-main .ed-sidebar, .ed-main .ed-props { background: var(--surface); }
+  /* Bento keeps a deck's properties at the end of the window about itself: here they stand alone. */
+  .ed-about-overlay[data-only] .ed-about > :not(.ed-about-meta-wrap, [data-done]) { display: none; }
+  .ed-about.ed-about .ed-btn-primary { background: var(--accent); color: var(--accent-on); }
   .bkd-card.bkd-card select { width: auto; max-width: 70%; padding-inline-end: 24px; }
   .bkd-card .ed-btn.ed-primary { background: var(--accent); color: var(--accent-on); }
   .ed-props.ed-props input { accent-color: var(--accent); }
