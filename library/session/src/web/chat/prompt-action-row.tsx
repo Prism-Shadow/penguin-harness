@@ -70,7 +70,7 @@ function withHint(
   );
 }
 
-export function PromptButton({ action }: { action: PromptAction }) {
+function PromptButton({ action }: { action: PromptAction }) {
   const shown = action.preview ?? action.label;
   const button = (
     <Button
@@ -131,7 +131,7 @@ export function PromptActionRow({
 }
 
 /** The icon-only pill after the prompts: manage the shortcuts, add the first, or retry the read. */
-export function ManageButton({ action }: { action: PromptAction }) {
+function ManageButton({ action }: { action: PromptAction }) {
   return (
     <Tooltip>
       <TooltipTrigger

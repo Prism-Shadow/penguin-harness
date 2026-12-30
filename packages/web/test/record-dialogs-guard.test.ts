@@ -22,7 +22,14 @@
  *   next one is saved.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { Activity, act, createElement as h, Fragment, type ReactElement } from "react";
+import {
+  Activity,
+  act,
+  createElement as h,
+  Fragment,
+  type ComponentProps,
+  type ReactElement,
+} from "react";
 
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "../src/web-app/plugin-host";
@@ -37,6 +44,7 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import { AddMachineDialog } from "@prismshadow/penguin-library-machine/web/add-machine-dialog";
 import { SshHostDialog } from "@prismshadow/penguin-library-machine/web/ssh-host-dialog";
+import { PromptActionRow } from "@prismshadow/penguin-library-session/web/chat/prompt-action-row";
 import { SavedPrompts } from "@prismshadow/penguin-library-session/web/chat/saved-prompts";
 import { HomepageDialog } from "../../../plugins/browser-automation/src/web/homepage-dialog";
 import { apiError, holdNextRead, json, stubFetch } from "./helpers/fetch";
@@ -235,6 +243,9 @@ describe("record dialogs", () => {
 
   describe("the shortcut editor", () => {
     const s = en.chat.shortcuts;
+    /** As New chat draws them. */
+    const drawn: ComponentProps<typeof SavedPrompts>["renderActions"] = (prompts, manage) =>
+      h(PromptActionRow, { prompts, ...(manage && { manage }) });
 
     /** The user's prefs: GET answers the stored list, PUT stores it unless told to refuse. */
     function prefsServer() {
@@ -264,6 +275,7 @@ describe("record dialogs", () => {
       await mount(
         withPrompt(
           h(SavedPrompts, {
+            renderActions: drawn,
             locale: "en",
             readComposerText: () => "Summarize the diff",
             onFill: () => {},
@@ -284,7 +296,14 @@ describe("record dialogs", () => {
           ? apiError(500, "internal")
           : json({ prefs: { draftShortcuts: [stored] } });
       });
-      await mount(h(SavedPrompts, { locale: "en", readComposerText: () => "", onFill: () => {} }));
+      await mount(
+        h(SavedPrompts, {
+          renderActions: drawn,
+          locale: "en",
+          readComposerText: () => "",
+          onFill: () => {},
+        }),
+      );
       await waitFor(() => hasButton(s.retry));
       expect(hasButton(s.new)).toBe(false);
       expect(hasButton(s.manage)).toBe(false);
@@ -315,6 +334,7 @@ describe("record dialogs", () => {
         h(Activity, {
           mode,
           children: h(SavedPrompts, {
+            renderActions: drawn,
             locale: "en",
             readComposerText: () => "x",
             onFill: () => {},

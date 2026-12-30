@@ -1,6 +1,6 @@
 /**
- * A Session's permission level, as the composer's button shows it — and each row of its menu,
- * for the level that row's pick would set: one colour for how much the Agent may do on its own.
+ * A Session's permission level: how much the Agent may do on its own. The composer's button shows it,
+ * and each row of its menu the level that row's pick would set.
  * Derived from the two knobs that decide it — the approval mode, and the Session's sandbox
  * policy — never stored.
  *
@@ -17,7 +17,6 @@ import type {
   SessionSandboxPreset,
   ShownPermission,
 } from "@prismshadow/penguin-server/api";
-import type { Tone } from "./tone";
 
 export type PermissionLevel = "all" | "partial" | "read-only" | "off";
 
@@ -36,19 +35,6 @@ export function permissionLevel(
   }
   return "partial";
 }
-
-/**
- * The tone each level reads in. Anything that may write unasked is amber — `all` and `partial`
- * share `attention` and are told apart by their glyphs, as two states on one tone must be;
- * read-only is green, off recedes. Full access is the user's own choice, not a fault, so it is
- * not `danger` (user decision, 2026-10-02: the red read as an alarm).
- */
-export const PERMISSION_LEVEL_TONE: Record<PermissionLevel, Tone> = {
-  all: "attention",
-  partial: "attention",
-  "read-only": "success",
-  off: "muted",
-};
 
 /**
  * Why a sandbox level cannot be picked on this server, or null when it can. With no backend

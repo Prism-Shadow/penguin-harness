@@ -1,6 +1,6 @@
 /**
- * The brand over an empty chat, as it was before the kit (owner 2026-12-24): the penguin on its
- * white tile, the product's name large beside it and the line under both, the same in both modes.
+ * The brand over an empty chat: the penguin on its white tile, the product's name large beside it
+ * and the line under both, the same in light and dark.
  * The new-chat page and a conversation without messages show it.
  *
  * It stands in a size container named `start` (the room over the message box, its padding outside):
