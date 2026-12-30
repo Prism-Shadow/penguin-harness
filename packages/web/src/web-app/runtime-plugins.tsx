@@ -45,8 +45,8 @@ export interface RuntimePluginManifestEntry {
   readonly hash: string;
   readonly entry: string;
   readonly ifacesUrl: string;
-  /** It draws with the old component library, whose styles the page then brings. */
-  readonly oldLibrary?: true;
+  /** It draws, and the page brings the older styles for it. */
+  readonly olderStyles?: true;
   readonly browser?: {
     readonly entry: string;
     readonly modules: readonly string[];
@@ -392,8 +392,8 @@ export function useRuntimeWebPlugins(
         );
       }
 
-      const oldLibrary = manifest.modules?.some((entry) => entry.oldLibrary) ?? false;
-      if (!oldLibrary) dropOlderPluginStyles();
+      const olderStyles = manifest.modules?.some((entry) => entry.olderStyles) ?? false;
+      if (!olderStyles) dropOlderPluginStyles();
       if (!manifest.modules || manifest.modules.length === 0) {
         setRuntimeServerModuleGates(new Map());
         setLoaded({
@@ -403,9 +403,9 @@ export function useRuntimeWebPlugins(
         return;
       }
 
-      // The old library's styles, for a plugin that draws with it: loaded beside the plugins'
-      // modules, and there before their layers and pages are shown, so the first paint is styled.
-      const stylesReady = oldLibrary ? ensureOlderPluginStyles() : undefined;
+      // The older styles, for a plugin that draws: loaded beside the plugins' modules, and there
+      // before their layers and pages are shown, so the first paint is styled.
+      const stylesReady = olderStyles ? ensureOlderPluginStyles() : undefined;
 
       const settled = await Promise.allSettled(
         manifest.modules.map(async (entry) => {

@@ -1,7 +1,7 @@
 /**
- * The look of the old library's parts (older-plugins.css, and older-utilities.css for the utilities
- * they are written with), in the page only while a plugin from elsewhere that draws with them runs.
- * The app's own screens draw none of them.
+ * The look of the old library's parts (older-plugins.css), and the utilities that they and a plugin's
+ * own elements are written with (older-utilities.css), in the page only while a plugin from elsewhere
+ * that draws something runs. The app's own screens need neither.
  */
 import plain from "./older-plugins.css?url";
 import utilities from "./older-utilities.css?url";

@@ -19,6 +19,8 @@
  * - the sheet that only plugins built with the old library bring (older-utilities.css) scans that
  *   library, and all the app's sheet scans, so that sheet alone decides between two utilities: a
  *   wide screen's padding wins over the plain one, whichever of the two only one side uses.
+ * - that sheet has a rule for each utility a plugin may have written on its own elements
+ *   (earlier-utilities.css): a name our theme no longer knows gets none, and says nothing.
  * - when the app's own root is scanned with them, no test or spec is among the scanned files.
  */
 import { readFileSync, realpathSync } from "node:fs";
@@ -31,6 +33,9 @@ import { REPO_ROOT, expectEveryRootScanned, scanSources } from "./helpers/roots"
 
 const ENTRY = fileURLToPath(new URL("../src/styles.css", import.meta.url));
 const OLDER = fileURLToPath(new URL("../src/older-plugins/older-utilities.css", import.meta.url));
+const EARLIER = fileURLToPath(
+  new URL("../src/older-plugins/earlier-utilities.css", import.meta.url),
+);
 
 /** Tests and the UI package's test helpers: the sheet leaves them out on purpose (`@source not`). */
 const isTest = (id: string): boolean =>
@@ -100,6 +105,23 @@ describe("the Web App stylesheet's sources", () => {
       .files.filter((file) => file.root === "ui" && !isTest(file.id) && !older.has(file.id))
       .map((file) => file.id);
     expect(missed).toEqual([]);
+  });
+
+  it("draws every utility a plugin could find in the app's sheet when it was written", async () => {
+    const names = [
+      ...readFileSync(EARLIER, "utf8").matchAll(/@source inline\("([^"]+)"\)/g),
+    ].flatMap(([, line]) => line!.split(" "));
+    expect(names.length).toBeGreaterThan(1000);
+    const compiler = await compile(readFileSync(OLDER, "utf8"), {
+      base: dirname(OLDER),
+      onDependency: () => {},
+    });
+    const drawn = new Set(
+      [...compiler.build([]).matchAll(/\.((?:\\3\d |\\.|[\w-])+)/g)].map(([, name]) =>
+        name!.replace(/^\\3(\d) /, "$1").replaceAll("\\", ""),
+      ),
+    );
+    expect(names.filter((name) => !drawn.has(name))).toEqual([]);
   });
 
   it("scans no test, so that a class named only by one stays out of the app", async () => {
