@@ -318,7 +318,7 @@ test("company mode: create the organization, meet the CEO, see the board and the
   });
   expect(after.choices).toHaveLength(4);
   expect(new Set(after.choices.map(([, top]) => top)).size, "the choices stand in one row").toBe(1);
-  await page.getByRole("radio", { name: /^等你处理/ }).click();
+  await page.getByRole("radio", { name: /^被阻塞/ }).click();
   await expect(page.locator("[data-ticket-card]")).toHaveCount(1);
   await page.getByRole("radio", { name: /^全部/ }).click();
   await expect(card("Build the marketplace site")).toBeVisible();
