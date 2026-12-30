@@ -185,40 +185,14 @@ export class ProjectService implements ProjectLifecycle {
     }
     const displayName = name ?? projectId;
     const createdAt = new Date().toISOString();
-    // The row, Scope binding, prices and built-in identities have one commit point.
-    // No directory is claimed until then: an unregistered directory belongs to the CLI.
-    withSavepoint(this.db, () => {
-      if (this.projects.findById(projectId) || existsSync(projectDir(this.root, projectId))) {
-        throw new HttpError(409, "project_exists", `Project id is already taken: ${projectId}.`);
-      }
-      this.projects.insert({
-        projectId,
-        ownerUserId: owner.userId,
-        createdAt,
-        initialName: displayName,
-      });
-      this.projectConfig.seedPresetPromotions(projectId);
-      this.indexAgents(projectId, [DEFAULT_AGENT_ID, SYSTEM_AGENT_ID]);
-    });
-    // The committed Project is usable from its defaults even if the first TOML write fails.
-    try {
-      await this.projectConfig.writeInitialConfig(projectId, displayName);
-    } catch (err) {
-      this.errorRecorder.record({
-        source: "project",
-        err,
-        code: "project_config_seed_failed",
-        ctx: { projectId },
-      });
+    if (existsSync(projectDir(this.root, projectId))) {
+      throw new HttpError(409, "project_exists", `Project id is already taken: ${projectId}.`);
     }
-    await this.linkOldPlace(projectId);
-    // Made by this build, so already in the Self-Evolution Workbench's shape: the startup migration
-    // never acts on it, so a removal of the workbench stands.
-    this.dataMigrations.recordMigrated(projectId, createdAt);
-    await this.pluginModules.preinstall(projectId);
-    // Last, with the Project in place and its preinstalled modules listed: never a reason to roll
-    // it back (the app seeds).
-    await this.appSeeds.seedProject(projectId);
+    await this.provisionProject(
+      { projectId, ownerUserId: owner.userId, createdAt, initialName: displayName },
+      [DEFAULT_AGENT_ID, SYSTEM_AGENT_ID],
+      false,
+    );
     return {
       projectId,
       name: displayName,
@@ -258,28 +232,48 @@ export class ProjectService implements ProjectLifecycle {
     }
     const projectId = DEFAULT_PROJECT_ID;
     const adopted = await dirExists(projectDir(this.root, projectId));
-    // Initialize the built-in Agent (loaded without overwriting if it already exists); this also
-    // ensures the directory exists.
-    this.indexAgents(projectId, await this.provisionAgents({ root: this.root, projectId }));
-    await this.linkOldPlace(projectId);
-    // A directory made just now is in the Self-Evolution Workbench's shape; an adopted one may be
-    // older, and the startup migration looks at it.
-    if (!adopted) this.dataMigrations.recordMigrated(projectId, new Date().toISOString());
-    // Adopting an existing directory doesn't go through writeInitialConfig: preset
-    // models and the default model are backfilled instead (only when there are no
-    // models at all; a default_project already configured via the CLI is left
-    // as-is).
-    const seeded = await this.projectConfig.ensurePresetModels(projectId);
-    this.projects.insert({
-      projectId,
-      ownerUserId: user.userId,
-      createdAt: new Date().toISOString(),
+    // Only the CLI's default Project includes Support and may have a user-owned system_agent.
+    const agents = await this.provisionAgents({ root: this.root, projectId });
+    await this.provisionProject(
+      { projectId, ownerUserId: user.userId, createdAt: new Date().toISOString() },
+      agents,
+      adopted,
+    );
+  }
+
+  private async provisionProject(
+    row: ProjectRow,
+    agents: string[],
+    adopted: boolean,
+  ): Promise<void> {
+    const { projectId, initialName, createdAt } = row;
+    // A CLI table is the user's even if it happens to match the entire preset catalog.
+    const seed = !adopted || (await this.projectConfig.loadConfig(projectId)).models.length === 0;
+    withSavepoint(this.db, () => {
+      if (this.projects.findById(projectId)) {
+        throw new HttpError(409, "project_exists", `Project id is already taken: ${projectId}.`);
+      }
+      this.projects.insert(row);
+      if (seed) this.projectConfig.seedPresetPromotions(projectId);
+      this.indexAgents(projectId, agents);
+      if (!adopted) this.dataMigrations.recordMigrated(projectId, createdAt);
     });
-    // Presets written just now bring their promotions, once the row they reference exists; a
-    // Project that kept its own models keeps its own pricing.
-    if (seeded) this.projectConfig.seedPresetPromotions(projectId);
-    // Adopted, it is a new Project here: it lists the preinstalled modules (PRFC-0030), then gets
-    // the system apps' seeds of the built-in packages its table lists, where their names are free.
+
+    // A refused insert must not make a subsequent startup mistake our presets for CLI models.
+    if (seed) {
+      try {
+        if (initialName === undefined) await this.projectConfig.ensurePresetModels(projectId);
+        else await this.projectConfig.writeInitialConfig(projectId, initialName);
+      } catch (err) {
+        this.errorRecorder.record({
+          source: "project",
+          err,
+          code: "project_config_seed_failed",
+          ctx: { projectId },
+        });
+      }
+    }
+    await this.linkOldPlace(projectId);
     await this.pluginModules.preinstall(projectId);
     await this.appSeeds.seedProject(projectId);
   }

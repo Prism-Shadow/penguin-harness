@@ -174,14 +174,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     clock,
   });
 
-  const agentConfigService = wire(AgentConfigService, {
-    paths: { root },
-    provisionBuiltin: async (projectId: string, agentId: string) => {
-      if (agents.exists(projectId, agentId)) {
-        await createAgent({ root, projectId, agentId });
-      }
-    },
-  });
+  const agentConfigService = wire(AgentConfigService, { paths: { root }, agents });
   const agentService = wire(AgentService, {
     paths: { root },
     agents,

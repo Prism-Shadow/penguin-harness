@@ -1,6 +1,6 @@
 /**
  * Repo for the projects table: an index of ownership
- * relationships; the display name lives in project_config.toml.
+ * relationships; the file takes precedence over the name given at creation.
  */
 import type { ProjectRole, Projects } from "../project.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
