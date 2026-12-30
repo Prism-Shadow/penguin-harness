@@ -1100,6 +1100,34 @@ export const row: Row = { id: "x" };\n`;
     },
   );
 
+  it(
+    "records the version once the file that can't be read is deleted",
+    { skip: liveEngine === null },
+    async () => {
+      const [{ revision }] = (await list()) as [WorkbenchInfo];
+      const swap = path.join(dir, "swap.txt");
+      await fs.writeFile(swap, "x");
+      await fs.writeFile(path.join(dir, "index.ts"), indexSource("bonjour"));
+      const { readFile } = fs;
+      const spy = vi
+        .spyOn(fs, "readFile")
+        .mockImplementation(((at: string, ...rest: []) =>
+          at === swap
+            ? Promise.reject(new Error(`EACCES: ${at}`))
+            : readFile(at, ...rest)) as typeof fs.readFile);
+      let edited: WorkbenchInfo;
+      try {
+        edited = await reload();
+        expect((await versions())[0]!.revision).toBe(revision);
+        await fs.rm(swap);
+      } finally {
+        spy.mockRestore();
+      }
+      expect((await list())[0]!.revision).toBe(edited.revision);
+      expect((await versions())[0]!.revision).toBe(edited.revision);
+    },
+  );
+
   it("keeps one loaded instance for concurrent first reads", async () => {
     const results = await Promise.all(Array.from({ length: 4 }, () => list()));
     expect(results.every(([w]) => w?.error === null)).toBe(true);

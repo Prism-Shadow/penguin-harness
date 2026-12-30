@@ -1984,15 +1984,16 @@ export class WorkbenchService implements Workbenches {
   ): Promise<void> {
     const k = key(projectId, agentId, folder.id);
     try {
+      if (folder.unread.length > 0) {
+        // Said once; each look at the workbench asks again, as the file may be gone by then.
+        if (this.unrecorded.get(k)?.revision === folder.revision) return;
+        throw new Error(`could not read ${folder.unread.join(", ")}`);
+      }
       // Exactly the bytes that loaded: an edit since then is the next load's version.
       const files = await readLoadedSource(folder);
       if (files === null) {
         this.log.warn(
-          `${k}@${folder.revision}: version not recorded: ${
-            folder.unread.length > 0
-              ? `could not read ${folder.unread.join(", ")}`
-              : "the files changed after they were read"
-          }`,
+          `${k}@${folder.revision}: version not recorded: the files changed after they were read`,
         );
         return;
       }

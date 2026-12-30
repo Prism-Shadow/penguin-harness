@@ -162,8 +162,7 @@ async function readFiles(
   const out: SourceFile[] = [];
   for (const rel of files) {
     // A file listed a moment ago can be gone by now — an editor's own scratch file, the
-    // Agent deleting one mid-write. That is a folder that has changed, not a broken read:
-    // what is still there is read, and the watcher brings the next one round.
+    // Agent deleting one mid-write. What is still there is read; `unread` names the rest.
     try {
       out.push({ rel, body: await fs.readFile(path.join(dir, rel)) });
     } catch {
