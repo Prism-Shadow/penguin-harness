@@ -57,11 +57,7 @@ export function Scenarios() {
               </th>
               <td>
                 {walk.path[locale]}
-                {walk.missing && (
-                  <small>
-                    {words.missing} {walk.missing[locale]}
-                  </small>
-                )}
+                {walk.missing && <small>{words.missing(walk.missing[locale])}</small>}
               </td>
               {walk.measured ? (
                 METRICS.map((metric) => (
