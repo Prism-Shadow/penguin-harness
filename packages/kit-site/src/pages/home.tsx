@@ -2,14 +2,15 @@ import { Link } from "react-router"
 import { buttonVariants } from "@prismshadow/penguin-kit"
 
 import FloristApp from "../home/apps/florist/app"
+import { AlreadyWritten } from "../home/already-written"
 import { AppPlace } from "../home/app-place"
 import { MadeOf } from "../home/made-of"
-import { SameTokens } from "../home/same-tokens"
 import { WithoutSaying } from "../home/without-saying"
 import { Words } from "../home/words"
 import { Yours } from "../home/yours"
 import { type Lang, usePrefs } from "../site/prefs"
 import { components } from "../site/registry"
+import { DOWNLOAD } from "../site/repository"
 
 const darkroom = () => import("../home/apps/darkroom/app")
 const menu = () => import("../home/apps/menu/app")
@@ -19,8 +20,8 @@ const copy = {
   en: {
     title: ["An app for", "a florist,", "by an Agent."],
     saves: "Penguin Kit saves tokens.",
-    lead: `Buttons, forms, charts: ${components.length} React components are there already. The Agent writes only what is the shop’s own.`,
-    start: "Get started",
+    lead: `The component library of PenguinHarness: ${components.length} React parts are there already. The Agent writes only what is the shop’s own.`,
+    start: "Download PenguinHarness",
     browse: "Browse components",
     wall: ["One for a climbing gym.", "Each color is a route. The one that is picked above stands out on the wall."],
     darkroom: ["One for a darkroom.", "Quiet while the paper lies in its tray. It speaks up when a hand is needed."],
@@ -29,8 +30,8 @@ const copy = {
   zh: {
     title: ["给花店的", "应用，", "Agent 写的。"],
     saves: "Penguin Kit 让 Agent 省 token。",
-    lead: `按钮、表单、图表，${components.length} 个 React 组件都是现成的，Agent 只写这家店自己的东西。`,
-    start: "开始使用",
+    lead: `它是 PenguinHarness 的组件库，${components.length} 个 React 组件都是现成的，Agent 只写这家店自己的东西。`,
+    start: "下载 PenguinHarness",
     browse: "浏览组件",
     wall: ["给岩馆的。", "一种颜色是一条线。上面选中哪一条，墙上就亮哪一条。"],
     darkroom: ["给暗房的。", "相纸泡着的时候它不出声，要你动手了才亮起来。"],
@@ -57,9 +58,9 @@ export function HomePage() {
           <p className="mt-4 font-heading text-2xl font-semibold tracking-tight">{t.saves}</p>
           <p className="mt-2 max-w-2xl text-lg text-pretty">{t.lead}</p>
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Link to="/docs" className={buttonVariants({ size: "lg" })}>
+            <a href={DOWNLOAD} className={buttonVariants({ size: "lg" })}>
               {t.start}
-            </Link>
+            </a>
             <Link to="/docs/components" className={buttonVariants({ variant: "ghost", size: "lg" })}>
               {t.browse}
             </Link>
@@ -70,7 +71,7 @@ export function HomePage() {
           <FloristApp headingLevel={2} />
         </div>
       </section>
-      <SameTokens />
+      <AlreadyWritten />
       <section className="pt-24 @5xl/page:pt-40">
         <Words title={t.wall[0]} text={t.wall[1]} app="wall" wide className="px-(--site-page-px)" />
         <AppPlace load={wall} headingLevel={3} className="mt-10 min-h-160 border-y @5xl/page:mt-14" />

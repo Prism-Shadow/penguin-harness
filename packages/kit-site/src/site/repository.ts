@@ -2,6 +2,9 @@
 export const REPOSITORY = "https://github.com/mizorewww/penguin-harness"
 export const BRANCH = "ui-rewrite"
 
+/** Where one gets PenguinHarness, whose component library this is. */
+export const DOWNLOAD = "https://penguin.ooo/download"
+
 export const KIT_SOURCE = `${REPOSITORY}/tree/${BRANCH}/packages/kit`
 
 /** What the texts of the site leave open: the site's own address and the repository's. */

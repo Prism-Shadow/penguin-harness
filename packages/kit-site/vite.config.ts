@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { createServer, defineConfig, type Connect, type Plugin, type ViteDevServer } from "vite";
 
 import { agentFiles } from "./scripts/lib/agent-docs.mjs";
+import { countAll } from "./scripts/lib/app-lines.mjs";
 import { hasCjk, smartQuotes, smartQuotesFrontmatter } from "./scripts/lib/smart-quotes.mjs";
 import { translateSource } from "./scripts/lib/demo-i18n.mjs";
 
@@ -329,6 +330,16 @@ function agentApps(): Plugin {
   };
 }
 
+/** `virtual:app-lines`: what the home page says of its apps, counted now. */
+function appLines(): Plugin {
+  const id = "virtual:app-lines";
+  return {
+    name: "kit-site-app-lines",
+    resolveId: (source) => (source === id ? `\0${id}` : undefined),
+    load: (at) => (at === `\0${id}` ? `export default ${JSON.stringify(countAll())}` : undefined),
+  };
+}
+
 /**
  * `examples/<name>.tsx?zh` (and `charts/<name>.tsx?zh`) is the demo with its copy in Chinese, from examples/zh.json (see
  * scripts/lib/demo-i18n.mjs). The English file stays the source shown under View Code.
@@ -507,6 +518,7 @@ export default defineConfig({
     },
     demoLocale(),
     agentApps(),
+    appLines(),
     react({ include: /\.(mdx|tsx?)$/ }),
     tailwindcss({ optimize: false }),
     minifySurely(import.meta.url, /\/src\/app\.css$/),
