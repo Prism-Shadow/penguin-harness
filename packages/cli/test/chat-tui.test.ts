@@ -22,7 +22,9 @@
  *   code shows.
  * - Given `/exi` and Enter in one go, then it leaves: the text says which command is meant.
  * - Given a run goes on, when a command is entered that must wait, then it stays in the message box.
- * - Given a refused first message, then its text comes back.
+ * - Given a refused first message, or a server that is away, then the text comes back; where another
+ *   was begun, that one stays and the lost one is in the box's history.
+ * - Given a tool's or subagent's name with line breaks, then nothing is painted out of its line.
  * - Given `--resume` into a running Session, then the history, the run so far and its open question
  *   show, and the run is followed.
  */
