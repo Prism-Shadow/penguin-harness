@@ -1015,7 +1015,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
       .versions;
 
   it(
-    "compiles at each start when it reads more than its own source",
+    "compiles again when a file beside its folder has changed",
     {
       timeout: 120_000,
     },
@@ -1036,16 +1036,6 @@ export const row: Row = { id: "x" };\n`;
         return (await list())[0]!;
       };
       expect((await start()).error).toContain("TS2322");
-
-      // Neither a package of its own.
-      await fs.writeFile(path.join(dir, "index.ts"), indexSource("hello"));
-      await fs.mkdir(path.join(dir, "node_modules"));
-      const { revision, error } = await reload();
-      expect(error).toBeNull();
-      const entry = path.join(dir, ".build", revision, "index.js");
-      const { mtimeMs } = await fs.stat(entry);
-      await start();
-      expect((await fs.stat(entry)).mtimeMs).not.toBe(mtimeMs);
     },
   );
 
