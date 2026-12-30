@@ -207,6 +207,9 @@ import {
   useMachineReach,
 } from "@prismshadow/penguin-library-session/web";
 import { isPanelOpen } from "@prismshadow/penguin-library-session/web/dock/dock-state";
+import { useDockArea } from "@prismshadow/penguin-library-session/web/dock/dock-panel-bodies";
+import { useOptionalDockPanel } from "@prismshadow/penguin-library-session/web/dock/panel-context";
+import { dockBodyWidthFor } from "@prismshadow/penguin-library-session/web/dock/use-panel-width";
 
 import { WorkspaceTreeView } from "./workspace-tree-view";
 import { FormDialog } from "./files/form-dialog";
@@ -852,8 +855,22 @@ export function WorkspaceBrowser({
   // The panel's own width decides the layout (files/frame.tsx): a viewport breakpoint
   // cannot know how much of the window the dock was given. The tree pane's width is the dragged
   // one if it ever was, otherwise the computed default, and either way within the bounds this
-  // panel width allows.
-  const layout = useFilesLayout(rootRef, treeWidth);
+  // panel width allows. When hosted in a dock, seed the initial width from the same dock sizing
+  // implementation (`dockBodyWidthFor` over `DockPanelArea`'s live host width + `panelWidth()`)
+  // so Render 1 mounts the final layout mode directly without a flushSync narrow/wide remount.
+  const dockPanel = useOptionalDockPanel();
+  const dockArea = useDockArea();
+  const [initialDockWidth] = useState(() =>
+    inDock && dockPanel !== null
+      ? dockBodyWidthFor({
+          position: dockPanel.position,
+          merged: dockPanel.merged,
+          fullscreen: dockPanel.fullscreen,
+          hostWidth: dockArea?.value ?? null,
+        })
+      : 0,
+  );
+  const layout = useFilesLayout(rootRef, treeWidth, initialDockWidth);
   const treeToggle = useRef<HTMLButtonElement>(null);
   const narrow = layout.narrow;
 
