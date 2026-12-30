@@ -11,6 +11,7 @@
  * - Given a full page that names the App Center's grid as the way back (an entry from before
  *   2026-12-25), the exit opens the app's window: never a place without the app.
  * - Escape leaves as the exit does.
+ * - The page stands on the reader's wallpaper, as the shell's own pages do.
  */
 import { createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
@@ -20,9 +21,11 @@ import { WorkbenchAppPage } from "@prismshadow/penguin-library-workbench/web/wor
 import { addedPaletteActions } from "../src/lib/palette-actions";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
+import { BACKGROUND_IMAGE_KEY } from "../src/state/background";
 import { ThemeProvider } from "../src/state/theme";
 import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp, whereIs } from "./helpers/agent-app";
 import { run, unmountAll, waitFor } from "./helpers/dom";
+import { stubLocalStorage } from "./helpers/storage";
 
 const page = (key: string, title: string) => ({
   id: `board.${key}`,
@@ -113,4 +116,20 @@ it("leaves on Escape", async () => {
     );
   });
   expect(whereIs(router)).toBe(WINDOW);
+});
+
+it("stands on the reader's wallpaper, and on the theme's canvas without one", async () => {
+  const picture = "data:image/png;base64,aW1hZ2U=";
+  const layer = () => document.querySelector<HTMLElement>("[data-wallpaper-layer]");
+  await fullPage();
+  expect(layer()).toBeNull();
+  await unmountAll();
+
+  stubLocalStorage().setItem(BACKGROUND_IMAGE_KEY, picture);
+  await fullPage();
+  expect(layer()?.style.backgroundImage).toContain(picture);
+  // Behind the app's frame, inside the page that carries the canvas.
+  expect(
+    layer()?.closest('[data-wallpaper-surface="canvas"]')?.querySelector("iframe"),
+  ).toBeTruthy();
 });

@@ -322,6 +322,8 @@ it("goes full screen in the same frame, under the full page's address at the pag
   expect(shownAddress(router)).toBe(fullPage);
   expect(frame()).toBe(app);
   expect(reachable(app)).toBe(true);
+  // The app's heading is its name; its page's own are inside the frame.
+  expect(windowOf()?.querySelector("h1")?.textContent).toBe("Reports");
 
   // The page moves on, full screen, and the exit returns to the window at that place.
   await post(app, { type: "penguin:location", at: "/r2" });
