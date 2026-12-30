@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+import * as React from "react"
 import { act } from "react"
+import { flushSync } from "react-dom"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
@@ -102,6 +104,33 @@ describe("PromptInput", () => {
     press(textarea, { keyCode: 229 })
     expect(onSubmit).not.toHaveBeenCalled()
     expect(textarea.value).toBe("你好")
+  })
+
+  it("stops without sending the text, when the page is ready again within the press", () => {
+    const onSubmit = vi.fn()
+    const onStop = vi.fn()
+    function Page() {
+      const [running, setRunning] = React.useState(true)
+      return (
+        <PromptInput onSubmit={onSubmit}>
+          <PromptInputTextarea aria-label="Message" />
+          <PromptInputSubmit
+            status={running ? "streaming" : "ready"}
+            // A browser lets React draw before it comes to the click's own action. jsdom doesn't.
+            onStop={() => flushSync(() => (onStop(), setRunning(false)))}
+          />
+        </PromptInput>
+      )
+    }
+    const textarea = render(<Page />)
+    type(textarea, "a lighthouse at dusk")
+    const button = host!.querySelector<HTMLButtonElement>("[data-slot=prompt-input-submit]")!
+    act(() => button.click())
+    expect(button.type).toBe("submit")
+    expect(onStop).toHaveBeenCalledTimes(1)
+    expect(onSubmit).not.toHaveBeenCalled()
+    act(() => button.click())
+    expect(onSubmit).toHaveBeenCalledTimes(1)
   })
 
   it("does not send whitespace alone", () => {
