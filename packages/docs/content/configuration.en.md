@@ -410,7 +410,7 @@ What the policy does buy, once switched on: a destructive one-liner does not run
 
 ### Field details
 
-- `author`: `user` for an agent a person created in the Web App, `agent` for one an agent created (**Create with AI**, or `penguin agent create` run inside a conversation), `company` for one company mode created. A missing or unknown value reads as `user`. You can change it on the **Overview** tab, and the **Agents** page can group by it.
+- `author`: `user` for an agent a person created in the Web App, `agent` for one an agent created (**Have AI create it**, or `penguin agent create` run inside a conversation), `company` for one company mode created. A missing or unknown value reads as `user`. You can change it under **Advanced** on the agent's page, and the **Agents** page can group by it.
 - `kernel_version`: stamped at creation, when defaults are restored and at a kernel update. It is unrelated to `version` and never changed by your edits. A missing value means the config predates the mechanism, which counts as outdated.
 - `max_turns`: `-1` means unlimited; a positive integer caps the Task.
 - `model.max_tokens`: `-1` means no cap (the provider default). The value is a ceiling, not a reservation: nothing is billed unless generated. Each request clamps it to the model's own output limit (`max_output_tokens`) and to the model's `context_window` minus the estimated input, so no model is asked for more than it can return; an entry with no `context_window` assumes a 128000 window. Upgrading the app keeps the saved value. **Update** on the agent's page applies the current default if the Runtime tab still matches an earlier default.
@@ -420,7 +420,7 @@ What the policy does buy, once switched on: a destructive one-liner does not run
 - `compaction.max_session_turns`: `-1` means unlimited.
 - `compaction.max_rounds`: a ceiling, not a plan. The harness counts the rounds, not the model; the default Prompt asks for about three and names no limit. `0` or less asks nothing again, so a first reply that is not the summary ends with the hand-off note: pair it with a Prompt that asks for text only. Each round re-reads the cached context at the cache-read price, about 0.75 M cached tokens per compaction at three rounds of a 250k context.
 - `compaction.prompt`, `compaction.reminder`, `compaction.handoff_note`: see [How a summarize compaction runs](#how-a-summarize-compaction-runs).
-- `*.prompt`: each section prompt is editable on its settings tab: both Memory prompts on **Memory**, `vault.prompt` on **Vault**, `skills.prompt` on the **Skills** sub-page of **Plugins**, and `schedules.prompt` on **Schedules**.
+- `*.prompt`: each section prompt is editable on its settings tab: both Memory prompts on **Memory**, `vault.prompt` on **Keys**, `skills.prompt` on the **Skills** sub-page of **Plugins**, and `schedules.prompt` on **Schedules**.
 - `vault.enabled`: when off, values are still injected into subprocess environments; the model just does not see the key-name list.
 - `skills.enabled`: when off, installed Skills can still be invoked explicitly with `[use_skills]`.
 - `schedules.enabled`: when off, the server still fires tasks; the model just is not taught the task system.
@@ -493,7 +493,7 @@ The same advice appears when a compaction's summary was cut off at the output li
 
 An existing agent always runs with its on-disk config as written; newer code defaults are never merged in automatically. When the built-in defaults change substantively, the config's `kernel_version` falls behind the current kernel, and the agent's page and the agents list say so. Two actions on the agent's page adopt the current defaults.
 
-**Update**, beside **New default configuration**, is a lossless merge, done one settings tab at a time (**System Prompt**, **Runtime**, **Tools**, the Skills settings on the **Skills** sub-page of **Plugins**, **Memory**, **Vault**, **Schedules**):
+**Update**, beside **New default configuration**, is a lossless merge, done one settings tab at a time (**Instructions**, **Runtime**, **Tools**, the Skills settings on the **Skills** sub-page of **Plugins**, **Memory**, **Keys**, **Schedules**):
 
 - A tab the config lacks entirely, or one whose hash still matches a *recorded* generation's built-in default, is rewritten from the current defaults. This is also how tools added by a later version reach an existing agent.
 - A tab you have changed in any way stays unchanged **in full** and is listed in the result. If you edit one built-in tool, the whole **Tools** tab is kept: tools you added and tools you deleted both survive, and that tab stops following new defaults until you restore defaults.
@@ -663,9 +663,9 @@ A template without `{{MEMORY}}` injects no Memory; an agent created before Memor
 
 - Key names must match `^[A-Za-z_][A-Za-z0-9_]*$` (shell environment variable naming rules). Values are limited to 8,192 characters.
 - Values are injected only into tool subprocess environments, and into an MCP server entry wherever it references a key as `${KEY}` (see [Vault references](/tools#vault-references)). They never enter the model context or the Trace.
-- Only key names are shown in the system prompt. The template's `{{VAULT}}` placeholder expands to `vault.prompt`, which carries the `{{VAULT_KEYS}}` key-name list and is editable on the **Vault** tab. With `vault.enabled` off the block is empty: values are still injected into subprocesses, and the model just does not see the key names. A legacy template's inline `{{VAULT_KEYS}}` is still substituted under the same switch, and the tab offers one-click migration (see [System prompt placeholders](#system-prompt-placeholders)).
+- Only key names are shown in the system prompt. The template's `{{VAULT}}` placeholder expands to `vault.prompt`, which carries the `{{VAULT_KEYS}}` key-name list and is editable on the **Keys** tab. With `vault.enabled` off the block is empty: values are still injected into subprocesses, and the model just does not see the key names. A legacy template's inline `{{VAULT_KEYS}}` is still substituted under the same switch, and the tab offers one-click migration (see [System prompt placeholders](#system-prompt-placeholders)).
 - A saved change reaches new Sessions at once and a running Session at its next compaction, like any other Agent State change. This is the same whether you save in the Web App, through the API or with the CLI.
-- Manage it with `penguin config vault set/list/remove` or on the **Vault** tab.
+- Manage it with `penguin config vault set/list/remove` or on the **Keys** tab.
 
 ## Schedules
 
