@@ -98,7 +98,11 @@ export default defineConfig({
     // Kubai, Lucide and Base UI, some 13,000 modules, are read from bundles that the global setup
     // makes before the first suite (test/package-bundles.mjs); the hook in each worker finds them.
     globalSetup: [fileURLToPath(new URL("./test/package-bundles.mjs", import.meta.url))],
+    // Node 25 and later define a `localStorage` of their own, which is `undefined` without
+    // `--localstorage-file`, and vitest's jsdom leaves a global alone that Node has. Turned off, the
+    // name is jsdom's again. Node 24 knows the flag too.
     execArgv: [
+      "--no-experimental-webstorage",
       "--import",
       fileURLToPath(new URL("./test/module-hooks-register.mjs", import.meta.url)),
     ],
