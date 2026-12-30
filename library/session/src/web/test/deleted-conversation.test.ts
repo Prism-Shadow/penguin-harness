@@ -306,13 +306,16 @@ describe("a conversation that goes while it is open", () => {
     delete account["session:session-1"];
     await run(() => inOtherWindow("session-1"));
     await waitForMotion(() => says(S.chat.sessionDeleted));
+    // Words that follow on this page are this browser's too.
+    await type(keptBox()!, `${TYPED}, and more, and then`);
+    await run(() => new Promise((resolve) => setTimeout(resolve, 350)));
     for (let reload = 0; reload < 2; reload++) {
       await flushAccountSync();
       expect(Object.keys(account)).not.toContain("session:session-1");
       await unmountAll();
       await open("session-1");
       await waitForMotion(() => kept() !== undefined);
-      expect(kept()).toBe(`${TYPED}, and more`);
+      expect(kept()).toBe(`${TYPED}, and more, and then`);
     }
     await click(button(S.chat.newChatWithTyped)!);
     expect(JSON.stringify(localStorage)).not.toContain("goneDraft");
