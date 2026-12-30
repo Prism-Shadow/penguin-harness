@@ -116,7 +116,7 @@ describe("docs navigation / content integrity", () => {
   });
 
   it("leads readers to pages Settings has (scripts/check-settings-names.mjs)", () => {
-    expect(check().filter((fault) => fault.includes("packages/docs/"))).toEqual([]);
+    expect(check()).toEqual([]);
   }, 60_000);
 
   it("resolves every cross-page anchor to a heading of the target page in the same language", () => {

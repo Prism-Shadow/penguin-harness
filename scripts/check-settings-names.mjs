@@ -16,10 +16,9 @@
  * It doesn't look at what follows a right page (`Settings › Server › …`): the app has no list of a
  * page's rows by the names on screen.
  *
- * A page that is renamed changes PAGES here and its name goes to RETIRED; the Web App's test holds
- * both against the app's own names. What stays on purpose is in ALLOWED, with the reason; an entry
- * that nothing needs any more fails too. Comments in code, tests, change logs and blog posts are
- * not read: they speak of their own time.
+ * A page that is renamed changes PAGES here and its name goes to RETIRED. What stays on
+ * purpose is in ALLOWED, with the reason; an entry that nothing needs any more fails too. Comments
+ * in code, tests, change logs and blog posts are not read: they speak of their own time.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
