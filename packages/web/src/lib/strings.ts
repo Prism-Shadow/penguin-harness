@@ -1922,7 +1922,10 @@ export const zh = {
     /** Said when the dialog was closed while the request ran, and the thing was created all the same. */
     createdAnyway: (name: string): string => `「${name}」已创建`,
     /** Said when it failed after the dialog was closed. */
-    notCreated: (name: string, reason: string): string => `「${name}」没有创建成功：${reason}`,
+    notCreated: (name: string, reason: string): string =>
+      `「${name}」没有创建成功，填写的内容已保留。${reason}`,
+    /** Above the fields of a create dialog that opened with it. */
+    draftRestored: "已恢复上次填写的内容",
     /**
      * The id field's generate button — its label says who proposes the id, its tooltip says
      * what the proposal is derived from — and the clause the hint appends for it. The clause

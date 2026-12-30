@@ -14,7 +14,6 @@ import {
   Spinner,
   toast,
   discardUnsaved,
-  useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -29,8 +28,10 @@ import {
   focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 import {
+  RestoredDraft,
   SemanticIdDetails,
   sayNotCreated,
+  useCreateDraft,
   useCreateRun,
   useSemanticId,
 } from "@prismshadow/penguin-web/internal-hub";
@@ -47,13 +48,13 @@ export function CreateProjectDialog({
   const { projects, currentProject } = useProject();
   // A non-admin's Project ids start with "<username>-", which the box locks.
   const prefix = user && !user.isAdmin ? `${user.userId}-` : "";
-  const form = useFormDraft({ name: "", idInput: "" });
+  const form = useCreateDraft("project", { name: "", idInput: "" });
   const { name, idInput } = form.draft;
   /** What the server refused about the id (a duplicate, say); cleared by the next edit of it. */
   const [refused, setRefused] = useState<ReactNode>(undefined);
   /** Any other failure of the create. */
   const [failed, setFailed] = useState<ReactNode>(undefined);
-  const run = useCreateRun(() => discardUnsaved(form.scope));
+  const run = useCreateRun(form);
   const { busy } = run;
   const askClose = useGuardedClose(onClose, form.scope);
   const nameId = useId();
@@ -107,7 +108,7 @@ export function CreateProjectDialog({
       onCreated(res.project.projectId, current.left);
     } catch (e) {
       if (current.left) {
-        sayNotCreated(name.trim() || ids.value, e, "a Project could not be created");
+        sayNotCreated(current, name.trim() || ids.value, e, "a Project could not be created");
         return;
       }
       (ids.refusesTyped(e) ? setRefused : setFailed)(
@@ -137,6 +138,7 @@ export function CreateProjectDialog({
           }}
         >
           <FieldGroup className="gap-4">
+            <RestoredDraft restored={form.restored} />
             <Field data-invalid={nameError !== undefined || undefined}>
               <FieldLabel htmlFor={nameId}>{S.project.displayName}</FieldLabel>
               <Input

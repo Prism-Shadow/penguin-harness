@@ -13,10 +13,10 @@
  *    element (a raw `<input>`, the box around an inline editor) fails when its handler calls one
  *    of those. Typing is a draft; only Save writes it.
  * 2. **A Save form registers with the unsaved-changes registry.** A module there that offers
- *    `S.common.save` or `S.common.create` also calls `useFormDraft` or `useUnsavedChanges`, so
- *    every way of leaving it can find it dirty.
+ *    `S.common.save` or `S.common.create` also calls `useFormDraft`, `useCreateDraft` or
+ *    `useUnsavedChanges`, so every way of leaving it can find it dirty.
  * 3. **A dialog that holds a form closes through the guard.** In a form module — a web `.tsx`
- *    that takes part in the model (those two, or `useGuardedClose` for a dialog shell whose
+ *    that takes part in the model (those three, or `useGuardedClose` for a dialog shell whose
  *    pages hold the forms), found by the scan — every
  *    `<Modal>` and `<PagedDialog>` gets an `onClose` declared from `useGuardedClose(` — Esc, the
  *    ×, the scrim and Cancel all arrive there — unless `EXCUSED_DIALOGS` names its component with
@@ -211,8 +211,8 @@ const callsAny = (sf: ts.SourceFile, names: ReadonlySet<string>): boolean => {
   return hit;
 };
 
-const REGISTERS = new Set(["useFormDraft", "useUnsavedChanges"]);
-const TAKES_PART = new Set(["useFormDraft", "useUnsavedChanges", "useGuardedClose"]);
+const REGISTERS = new Set(["useFormDraft", "useCreateDraft", "useUnsavedChanges"]);
+const TAKES_PART = new Set([...REGISTERS, "useGuardedClose"]);
 
 /** The web modules taking part in the model, keyed by {@link appKey}; check 3 runs on each. */
 const FORM_MODULES: readonly SourceFile[] = SCAN.files.filter(

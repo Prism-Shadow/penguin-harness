@@ -1793,7 +1793,10 @@ export const en: Strings = {
     /** Said when the dialog was closed while the request ran, and the thing was created all the same. */
     createdAnyway: (name: string): string => `“${name}” was created`,
     /** Said when it failed after the dialog was closed. */
-    notCreated: (name: string, reason: string): string => `“${name}” was not created: ${reason}`,
+    notCreated: (name: string, reason: string): string =>
+      `“${name}” was not created. What you typed is kept. ${reason}`,
+    /** Above the fields of a create dialog that opened with it. */
+    draftRestored: "What you typed last time is back",
     /**
      * The id field's generate button — its label says who proposes the id, its tooltip says
      * what the proposal is derived from — and the clause the hint appends for it. The clause
