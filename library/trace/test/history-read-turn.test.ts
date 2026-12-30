@@ -10,7 +10,8 @@
  * - Given files before and after the ones the index knows, the read holds their records; given a
  *   known file that is gone, it holds what is left.
  * - Given an older file that grew, the window scan kept for it is not used any more.
- * - Given a file that takes longer than one turn may, the loop turns while it is read.
+ * - Given a file that takes longer than one turn may, the loop turns while it is read,
+ *   and a short conversation asked for meanwhile is there before it.
  */
 import fs from "node:fs/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -70,10 +71,10 @@ const write = (id: string, index: number, records: AmspRecord[], day = DAY) =>
 const TAIL = { kind: "tail", limit: 20 } as const;
 
 /** The window's texts, and whether the event loop turned before it was read. */
-async function read(service: TraceService): Promise<{ texts: string[]; turned: boolean }> {
+async function read(service: TraceService, id = S): Promise<{ texts: string[]; turned: boolean }> {
   let turned = false;
   setImmediate(() => (turned = true));
-  const { messages } = await service.readHistoryWindow(P, A, S, TAIL);
+  const { messages } = await service.readHistoryWindow(P, A, id, TAIL);
   const texts = messages.flatMap((m) => {
     const text = (m.payload as { text?: unknown }).text;
     return typeof text === "string" ? [text.slice(0, 20)] : [];
@@ -144,4 +145,21 @@ it("lets the event loop turn while it reads a long file", async () => {
   const { texts, turned } = await read(h.service);
   expect(turned).toBe(true);
   expect(texts).toHaveLength(4);
+});
+
+it("reads a short conversation while a long one is being read", async () => {
+  await write(S, 1, [
+    meta(S),
+    ...Array.from({ length: 12 }, () => userText("x".repeat(256 * 1024))),
+  ]);
+  await write(OTHER, 1, [meta(OTHER), userText("short")]);
+  await h.traceIndex.reconcileAgent(P, A);
+  let clock = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (clock += 10));
+  const done: string[] = [];
+  const long = read(h.service).then(() => done.push("long"));
+  await new Promise((resolve) => setImmediate(resolve));
+  const short = read(h.service, OTHER).then(() => done.push("short"));
+  await Promise.all([long, short]);
+  expect(done).toEqual(["short", "long"]);
 });

@@ -592,7 +592,9 @@ export class TraceService implements Traces {
    * All shard reads funnel through here (deps.observeShardRead is the windowed-read tests' proof
    * of which files were touched). A piece is read and parsed in one go: an asynchronous read gives
    * the event loop away once per 512 KiB and gets it back behind everything else that waits. The
-   * loop turns between two pieces once history reads have taken `TURN_READ_MS` of it.
+   * loop turns between two pieces once history reads have taken `TURN_READ_MS` of it, and then the
+   * reads go on one a turn, in the order they began to wait: a short one doesn't wait for a long one
+   * to end.
    */
   private async readShard(path: string): Promise<AmspRecord[]> {
     this.observeShardRead?.(path);
@@ -603,7 +605,7 @@ export class TraceService implements Traces {
     try {
       let rest = "";
       for (let at = 0, read = -1; read !== 0; at += read) {
-        while (this.turnMs >= TURN_READ_MS) await nextTurn();
+        if (this.turnMs >= TURN_READ_MS) await (this.turns = this.turns.then(nextTurn));
         if (this.turnMs === 0) setImmediate(() => (this.turnMs = 0));
         const from = performance.now();
         read = readSync(fd, piece);
@@ -628,6 +630,9 @@ export class TraceService implements Traces {
 
   /** What history reads have taken of this turn of the event loop, in milliseconds. */
   private turnMs = 0;
+
+  /** The turns given to the reads that wait, one after another; it holds no read's own work. */
+  private turns: Promise<void> = Promise.resolve();
 
   /**
    * The direct subagent children of a Session: the ids its Trace's `subagent` pointer records
