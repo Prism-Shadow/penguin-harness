@@ -4981,6 +4981,8 @@ export const zh = {
     outlineNoText: "（图片或附件）",
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "回答生成中…",
+    /** Under a reply whose interface no running plugin draws. */
+    replyNeedsPlugin: "有部分内容需要相应插件才能显示。",
     inputPlaceholder: (send: string, newline: string) =>
       `输入消息，${send} 发送，${newline} 换行，可粘贴图片`,
     resizeDraft: "按 Alt+Shift+上方向键调低输入框，按 Alt+Shift+下方向键调高。",

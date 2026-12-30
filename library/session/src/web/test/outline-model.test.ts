@@ -58,7 +58,7 @@ describe("buildOutline", () => {
     ];
     const outline = buildOutline(items);
     expect(outline).toHaveLength(2);
-    expect(outline[0]).toMatchObject({ question: "question A", answer: "part one. part two." });
+    expect(outline[0]).toMatchObject({ question: "question A", answer: "part one.\n\npart two." });
     expect(outline[1]).toMatchObject({ question: "question B", answer: "reply B" });
     expect(outline[0]!.anchorId).toBe((items[0] as { id: number }).id);
   });
@@ -135,7 +135,7 @@ describe("buildOutline", () => {
     expect(outline).toHaveLength(2);
     expect(outline[0]).toMatchObject({
       question: "do the thing",
-      answer: "round 1 reply round 2 reply",
+      answer: "round 1 reply\n\nround 2 reply",
     });
     expect(outline[1]).toMatchObject({ question: "scheduled prompt", answer: "scheduled reply" });
   });

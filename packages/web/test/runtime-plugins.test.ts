@@ -231,6 +231,42 @@ describe("bootRuntimeWebPlugins (real @prismshadow/penguin-core/kernel)", () => 
     expect(booted.layers.map((l) => l.id)).toEqual(["ok.layer"]);
     booted.dispose();
   });
+
+  it("takes a plugin's reply renderer to the chat's slot", async () => {
+    const contributes = { "ChatModule.replyRenderers": [{ id: "ok.replies", order: 10 }] };
+    @Module({
+      contributes: { "ChatModule.replyRenderers": [{ id: "ok.replies", order: 10 }] },
+    })
+    class RepliesWebModule {
+      @Bind("ok.replies") replies = { Body: () => null, plain: (text: string) => text };
+    }
+    const booted = await bootRuntimeWebPlugins([
+      {
+        specifier: "@example/replies",
+        namespace: { default: { modules: [RepliesWebModule] } },
+        ifaces: {
+          ifaces: {},
+          types: {},
+          modules: {
+            RepliesWebModule: {
+              name: "RepliesWebModule",
+              kind: "module",
+              requires: {},
+              provides: {},
+              contributes,
+              children: [],
+            },
+          },
+        },
+      },
+    ]);
+    expect(booted.unsatisfied).toEqual([]);
+    expect(
+      booted.replyRenderers.map((r) => [r.from, r.order, r.renderer.plain("a", "en")]),
+    ).toEqual([["RepliesWebModule", 10, "a"]]);
+    booted.dispose();
+  });
+
   it("guards against cross-generation hot-update importmap mismatch", () => {
     const v1 = {
       react: "/assets/shared-react-aaa.js",

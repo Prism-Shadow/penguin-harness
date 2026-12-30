@@ -35,6 +35,7 @@ import {
 import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { WorkspaceFiles } from "@prismshadow/penguin-library-workspace";
+import type { ReplyText } from "@prismshadow/penguin-library-session/reply-text";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { Access } from "@prismshadow/penguin-library-project";
@@ -75,6 +76,7 @@ export class MessagingModule {
   @Use() private readonly runner!: MessagingTaskRunner;
   @Use() private readonly errors!: Errors;
   @Use() private readonly access!: Access;
+  @Use() private readonly replyText!: ReplyText;
   @Provide() messaging!: Messaging;
   @Bind("messaging.session-routes") sessionRoutesRoutes!: Hono<AppEnv>;
   async setup({ contributions, effect }: ClassCtx) {
@@ -93,6 +95,7 @@ export class MessagingModule {
       // modules, and any other through the same slot.
       connectors: (contributions.connectors ?? []).map((c) => c.code as MessagingChannelConnector),
       errors: this.errors,
+      plainReply: (text) => this.replyText.plain(text),
       log: (line) => this.log.info(line),
       clock: this.clock,
       ...(lineDelayMs !== undefined ? { lineDelayMs } : {}),

@@ -49,6 +49,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     onStop,
     onRetry,
     composerRef,
+    prefillComposer,
     a2uiActions,
     onApprove,
     onSendToBackground,
@@ -192,6 +193,9 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     statFiles,
     onFork,
     a2uiActions,
+    ...(selected !== null
+      ? { answering: { conversation: selected.sessionId, fill: prefillComposer } }
+      : {}),
   };
 
   // Any pending approval sitting inside a subagent (approvalKey = "originChain toolCallId";

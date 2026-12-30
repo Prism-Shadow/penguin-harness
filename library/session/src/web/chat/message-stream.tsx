@@ -50,6 +50,7 @@ import type { RequestFailure } from "./request-failure-report";
 import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
 import { readOnlyActions } from "./a2ui-answered";
+import { replyKeys } from "./reply-keys";
 
 import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
@@ -164,6 +165,12 @@ export interface StreamRenderContext {
    */
   a2uiActions?: A2uiActions;
   /**
+   * The open conversation, for replies a reader can answer: `fill` puts text in its message box,
+   * and keeps its identity. Honored as `a2uiActions` is: on the main conversation's last reply
+   * while nothing was said after it.
+   */
+  answering?: { conversation: string; fill: (text: string) => void };
+  /**
    * Unfolds the values a history window carried folded (a tool's output, a long argument, a
    * thinking block) when their row is opened. Absent, a folded row keeps its preview.
    */
@@ -228,6 +235,12 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     live === undefined ? undefined : readOnlyActions(keptActions.current, items, live.lang);
   if (still !== undefined) keptActions.current = still;
 
+  const names = replyKeys(items, ctx.origin.at(-1) ?? ctx.answering?.conversation ?? "");
+  const replyOf = (item: ChatItem) => ({
+    key: names.get(item.id) ?? "",
+    canAnswer: item === liveReply,
+  });
+
   // The stream's last item, the one place the line a run ended on may offer Retry. The ended
   // Task's own stats row can settle after it; anything else that follows — a message, a new
   // run's reply — has already sent the unfinished turn's input again.
@@ -254,13 +267,14 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         key={seg.item.id}
         value={seg.item === liveReply ? live : still.get(seg.item.id)!}
       >
-        <MessageItem item={seg.item} ctx={ctx} />
+        <MessageItem item={seg.item} ctx={ctx} reply={replyOf(seg.item)} />
       </A2uiActionsProvider>
     ) : (
       <MessageItem
         key={seg.item.id}
         item={seg.item}
         ctx={ctx}
+        reply={replyOf(seg.item)}
         last={seg.item === tail}
         {...(seg.item === tail && stopped !== null ? { stopped } : {})}
         {...(seg.images !== undefined ? { images: seg.images } : {})}

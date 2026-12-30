@@ -6,7 +6,7 @@
  * Items have a light entrance animation.
  *
  * The drawing is the UI package's (MessageRow / MessageBubble / MessageAttachments / MessageMeta
- * and the attachment tiles for what the person sent and the run's notice lines, AssistantText for
+ * and the attachment tiles for what the person sent and the run's notice lines, ReplyText for
  * a reply); what stays here is which item becomes what, the text parsing that collapses harness
  * blocks into banners, what a model request's retry or failure line says and offers, and the
  * Retry a failed or stopped run's last line offers (with Edit on a stopped one).
@@ -15,7 +15,6 @@ import { useState } from "react";
 import { Link } from "react-router";
 import type { ReactNode } from "react";
 import {
-  AssistantText,
   AttachmentAudio,
   AttachmentFile,
   AttachmentImage,
@@ -41,6 +40,7 @@ import {
   useLocale,
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ReconnectItem } from "@prismshadow/penguin-web/internal";
+import { ReplyText } from "./reply-renderers";
 import { isAudioFileName } from "./audio-clips";
 
 import { MessageFilesCard } from "./message-files-card";
@@ -385,12 +385,15 @@ export function SentMessage({
   );
 }
 
+const UNNAMED = { key: "", canAnswer: false };
+
 export function MessageItem({
   item,
   ctx,
   last = false,
   stopped,
   images: followingImages = [],
+  reply = UNNAMED,
 }: {
   item: ChatItem;
   ctx: StreamRenderContext;
@@ -411,6 +414,8 @@ export function MessageItem({
    * otherwise.
    */
   images?: readonly string[];
+  /** On a reply: its name (reply-keys.ts), and whether the reader can answer it now. */
+  reply?: { key: string; canAnswer: boolean };
 }) {
   switch (item.kind) {
     case "user_text": {
@@ -498,11 +503,18 @@ export function MessageItem({
       // footer, and rendering both would pop up two copy buttons in the same spot. The stats
       // line's copy grabs **all** of this turn's assistant text (see collectTaskAssistant),
       // which is more useful than copying segment by segment.
-      // The body (Markdown, caret, the theme's reveal) is AssistantText; a nested reply's files
+      // The body (Markdown, caret, the theme's reveal) is ReplyText,
+      // drawn by whoever contributes that; a nested reply's files
       // card follows the text once it is fully revealed. How the Request ended is not the
       // text's to say: the retry line, error banner or stop marker that follows says it.
       return (
-        <AssistantText text={item.text} streaming={item.streaming}>
+        <ReplyText
+          text={item.text}
+          streaming={item.streaming}
+          replyKey={reply.key}
+          canAnswer={reply.canAnswer}
+          fill={ctx.answering?.fill}
+        >
           {/* Nested models don't produce task_stats, so preserve their existing message-level file summaries. The root conversation renders one aggregated card from task_stats instead. */}
           {ctx.origin.length > 0 && !item.streaming && ctx.onOpenFile && ctx.statFiles && (
             <MessageFilesCard
@@ -512,7 +524,7 @@ export function MessageItem({
               onOpenFile={ctx.onOpenFile}
             />
           )}
-        </AssistantText>
+        </ReplyText>
       );
     case "thinking":
       return <SessionThinking item={item} />;

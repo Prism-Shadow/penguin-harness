@@ -175,14 +175,30 @@ export async function resolveSessionTarget(
   return latest.sessionId;
 }
 
+/**
+ * How replies are read: as the model wrote them (`--json`), or as text a terminal can print. The
+ * server does the reading, since a plugin that knows the language of a reply runs there.
+ */
+export type Replies = "written" | "plain";
+
+/** A Session's `stream` or `messages`, its replies read as `replies` says. */
+export function repliesUrl(
+  sessionId: string,
+  route: "stream" | "messages",
+  replies: Replies,
+): string {
+  return `/api/sessions/${enc(sessionId)}/${route}${replies === "plain" ? "?replies=plain" : ""}`;
+}
+
 /** GET /messages — full history messages (rendered through renderHistory). */
 export async function getSessionMessages(
   client: ServerClient,
   sessionId: string,
+  replies: Replies,
 ): Promise<AmspRecord[]> {
   const res = await client.request<MessagesResponse>(
     "GET",
-    `/api/sessions/${enc(sessionId)}/messages`,
+    repliesUrl(sessionId, "messages", replies),
   );
   // MessagesResponse messages are records plus an optional tracePosition tag the
   // renderer ignores.

@@ -79,6 +79,8 @@ import {
   streamImagesOf,
 } from "@prismshadow/penguin-library-session/runtime/stream-images";
 import { SESSION_ROUTES_BASE } from "@prismshadow/penguin-library-trace/trace-images";
+import { plainReplyRecords } from "@prismshadow/penguin-library-session/reply-text";
+import type { ReplyText } from "@prismshadow/penguin-library-session/reply-text";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
 import { audioBase64 } from "../../amsp/audio-input.js";
 import { amspSessionStream } from "../../amsp/session-stream.js";
@@ -161,6 +163,8 @@ export interface SessionsRouteDeps {
   uploads: UploadStaging;
   /** Where a deletion that left files on disk is recorded. */
   errors: ErrorSink;
+  /** Replies as text, for a reader that asks for them so (`?replies=plain`). */
+  replyText: ReplyText;
   /** Wall clock used for archive marks. */
   clock?: Clock;
 }
@@ -1233,10 +1237,14 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     ),
   );
 
+  /** `?replies=plain`: the reader draws no interface and gets every reply as text (a terminal). */
+  const plainReplies = (c: Context<AppEnv>) =>
+    c.req.query("replies") === "plain" ? plainReplyRecords(deps.replyText) : undefined;
+
   // History, windowed or whole, with the live tail while the Session runs; the Agent API serves
   // the same handler, its image references pointing at its own trace-image route.
   app.get("/:sessionId/messages", async (c) =>
-    sessionMessages(c, deps, resolveSession(c), SESSION_ROUTES_BASE),
+    sessionMessages(c, deps, resolveSession(c), SESSION_ROUTES_BASE, false, plainReplies(c)),
   );
 
   // AMSP's Session stream for a signed-in reader (a Workbench page, the SDK in a browser): the
@@ -1297,8 +1305,14 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         ...(p.reason !== undefined ? { reason: p.reason } : {}),
       })),
     ];
+    const rewriteRecord = plainReplies(c);
+    if (rewriteRecord !== undefined && c.req.header("Last-Event-ID") === undefined) {
+      // A reader that joins in the middle of a reply has its beginning from the history.
+      for (const fragment of deps.manager.liveFragments(row.sessionId)) rewriteRecord(fragment);
+    }
     return sseEndpoint(c, channel, {
       initialEvents,
+      ...(rewriteRecord !== undefined ? { rewriteRecord } : {}),
       // The Web App's own stream: images go as links, not as the bytes (stream-images.ts).
       imageLinks: { images: streamImagesOf(channel), sessionId: row.sessionId },
       revocation: streamRevocation(c, c.var.user, deps),
@@ -2145,6 +2159,7 @@ export class SessionApiRoutes {
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly drafts!: UserDraftsStore;
   @Use() private readonly clock!: Clock;
+  @Use() private readonly replyText!: ReplyText;
   /** Optional for trees without the model tools group: every model then gets the chat probe. */
   @Use() private readonly toolModelBindings?: ToolModelBindings;
   @Bind("session-api.model-oauth-callback") modelOauthCallbackRoutes!: Hono<AppEnv>;
@@ -2199,6 +2214,7 @@ export class SessionApiRoutes {
       uploads,
       errors: this.errors,
       clock: this.clock,
+      replyText: this.replyText,
     };
     const modelOAuthDeps = {
       config: this.config,

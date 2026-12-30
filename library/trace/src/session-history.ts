@@ -382,7 +382,8 @@ export function historyResponse(
  * `GET …/sessions/:id/messages` for a Session the door has resolved. `imageBase` is where the
  * door serves a Session's routes (`/api/sessions`, `/api/amsp/v1/sessions`): a windowed page's
  * image references point at that door's own `trace-image` route. `scratchpadUrls`: the door
- * hands out no `penguin-file:` reference (the Agent API's, see historyResponse).
+ * hands out no `penguin-file:` reference (the Agent API's, see historyResponse). `rewriteRecord`
+ * is what the reader asked to have done to the records (`?replies=plain`).
  */
 export async function sessionMessages(
   c: Context,
@@ -390,7 +391,26 @@ export async function sessionMessages(
   row: SessionRow,
   imageBase: string,
   scratchpadUrls = false,
+  rewriteRecord?: <M extends AmspRecord>(record: M) => M,
 ): Promise<Response> {
+  // Each record once and in order: the history's, then the run's, then what is still arriving.
+  const rewritten = (answer: MessagesResponse): MessagesResponse => {
+    if (rewriteRecord === undefined) return answer;
+    const { messages, live, ...rest } = answer;
+    return {
+      messages: messages.map(rewriteRecord),
+      ...(live !== undefined
+        ? {
+            live: {
+              ...live,
+              ...(live.records !== undefined ? { records: live.records.map(rewriteRecord) } : {}),
+              fragments: live.fragments.map(rewriteRecord),
+            },
+          }
+        : {}),
+      ...rest,
+    };
+  };
   // Closes a Task a process exit left open before the first read after a restart (see
   // TraceService.sealInterruptedTasks).
   await deps.traceService.sealInterruptedTasks?.(row);
@@ -410,26 +430,30 @@ export async function sessionMessages(
       page,
     );
     return c.json(
-      historyResponse(
-        { messages: cut(messages), page: messagesPageInfo(result) },
-        envelope,
-        row.sessionId,
-        imageBase,
-        scratchpadUrls,
-      ) satisfies MessagesResponse,
+      rewritten(
+        historyResponse(
+          { messages: cut(messages), page: messagesPageInfo(result) },
+          envelope,
+          row.sessionId,
+          imageBase,
+          scratchpadUrls,
+        ),
+      ),
     );
   }
   const messages = await deps.traceService.readMessages(row.projectId, row.agentId, row.sessionId, {
     capped: true,
   });
   return c.json(
-    historyResponse(
-      { messages: cut(messages) },
-      envelope,
-      row.sessionId,
-      imageBase,
-      scratchpadUrls,
-    ) satisfies MessagesResponse,
+    rewritten(
+      historyResponse(
+        { messages: cut(messages) },
+        envelope,
+        row.sessionId,
+        imageBase,
+        scratchpadUrls,
+      ),
+    ),
   );
 }
 

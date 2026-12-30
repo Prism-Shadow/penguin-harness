@@ -44,7 +44,7 @@ import {
 } from "react";
 
 import { Dot, Dropdown, GlyphIcon, ICONS } from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, useLocale } from "@prismshadow/penguin-web/internal";
 import {
   type OutlineEntry,
   globalTurnNumber,
@@ -54,6 +54,7 @@ import {
   railWindowHalf,
   windowOutline,
 } from "./outline-model";
+import { plainReply } from "./reply-renderers";
 
 /** Distance of the scrollspy "reading line" below the scrollport top: the entry whose anchor last crossed it counts as active. */
 const READING_LINE_PX = 96;
@@ -204,8 +205,9 @@ function answerPreview(
   entries: readonly OutlineEntry[],
   running: boolean,
   max: number,
+  lang: string,
 ): string {
-  if (entry.answer) return previewText(entry.answer, max);
+  if (entry.answer) return previewText(plainReply(entry.answer, lang, false), max);
   return running && entry === entries[entries.length - 1] ? S.chat.outlineAnswering : "";
 }
 
@@ -234,6 +236,7 @@ export function ConversationOutline({
   /** The page-owned rail-fit measurement (shared with the toolbar fallback's visibility). */
   fit: OutlineRailFit;
 }) {
+  const { locale } = useLocale();
   const [activeId, setActiveId] = useState<number | null>(null);
   /** Hovered/focused tick: which entry to preview, and the tick's center Y within the overlay (the card anchors there). */
   const [hover, setHover] = useState<{ id: number; top: number } | null>(null);
@@ -295,7 +298,7 @@ export function ConversationOutline({
   // Looked up in the windowed slice: a tick the window slid away from mid-hover unmounts
   // without a mouseleave, and its card must not linger.
   const hovered = hover === null ? null : (visible.find((en) => en.anchorId === hover.id) ?? null);
-  const cardAnswer = hovered === null ? "" : answerPreview(hovered, entries, running, 160);
+  const cardAnswer = hovered === null ? "" : answerPreview(hovered, entries, running, 160, locale);
 
   return (
     // Hit-transparent overlay (pointer events only on the tick buttons): the wheel keeps
@@ -406,6 +409,7 @@ export function OutlineMenuButton({
   running: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const { locale } = useLocale();
   const [activeId, setActiveId] = useState<number | null>(null);
   // Same gate as the rail: with this few turns neither shape earns its place.
   if (!outlineVisible(turnOffset, entries.length)) return null;
@@ -441,7 +445,7 @@ export function OutlineMenuButton({
     >
       <div className="max-h-[60vh] overflow-y-auto py-1">
         {entries.map((entry) => {
-          const answer = answerPreview(entry, entries, running, 80);
+          const answer = answerPreview(entry, entries, running, 80, locale);
           const active = entry.anchorId === activeId;
           return (
             <button

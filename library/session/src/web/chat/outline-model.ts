@@ -142,7 +142,7 @@ export function buildOutline(items: readonly ChatItem[]): OutlineEntry[] {
     if (item.kind === "assistant_text" && current && current.answer.length < ANSWER_CAP) {
       const text = item.text.trim();
       if (text !== "") {
-        current.answer = (current.answer === "" ? text : `${current.answer} ${text}`).slice(
+        current.answer = (current.answer === "" ? text : `${current.answer}\n\n${text}`).slice(
           0,
           ANSWER_CAP,
         );
