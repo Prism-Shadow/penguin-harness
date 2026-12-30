@@ -13,6 +13,7 @@ const SHEETS = [
   "../src/styles.css",
   "../src/window-chrome.css",
   "../src/window-row.css",
+  "../../kit/src/themes/theme.css",
   "../../ui/src/components/content/find/find.css",
   "../../kit/src/styles/base.css",
   "../../kit/src/styles/style-penguin.css",
