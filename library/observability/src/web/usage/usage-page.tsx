@@ -92,6 +92,7 @@ import {
   TOKEN_KEYS,
   TokenBarChart,
   bucketLabel,
+  chartsSoon,
   entityColor,
   type UsageMeasure,
 } from "./usage-charts";
@@ -779,6 +780,7 @@ function NoUsage({ ever, onClearFilters }: { ever: boolean; onClearFilters?: () 
 
 export function UsagePage() {
   useDocumentTitle(S.usage.title);
+  useEffect(chartsSoon, []);
   return (
     // The dashboard block's frame: the page scrolls (its rows keep their height), and they
     // answer the width they are given.

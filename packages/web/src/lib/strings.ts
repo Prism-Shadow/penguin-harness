@@ -1708,6 +1708,11 @@ export const zh = {
     projectOnGitHub: "在 GitHub 上查看项目",
     newWindow: "新建窗口",
   },
+  /** A part of a page whose code didn't come (lib/late-part.tsx): the line was cut, or the app updated. */
+  latePart: {
+    failed: "这部分没能加载",
+    body: "可能是连接中断，也可能是应用有了新版本。重新加载后再试。",
+  },
   /** The rescue surface (src/rescue/): the panel a render error leaves, and safe mode. */
   rescue: {
     title: "界面出错了",
