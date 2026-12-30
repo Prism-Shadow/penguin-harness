@@ -389,35 +389,15 @@ export function TranscriptRows({
   pinnedRef.current = pinned;
   const filling = !windowed && !showAll && (range.start > 0 || range.end < blocks.length);
 
-  /**
-   * Keeps the content as tall as it is until the next commit. React takes the rows out before it puts
-   * in the room of those among them, and may be measured in between: the browser would pull the view up.
-   * The spacers over and under all rows are no rows of the list, and the one above is there in time.
-   */
-  const holdRoom = useCallback(() => {
-    const content = scrollRef.current?.firstElementChild as HTMLElement | null | undefined;
-    if (content) content.style.minHeight = `${content.getBoundingClientRect().height}px`;
-  }, [scrollRef]);
-  useLayoutEffect(() => {
-    const content = scrollRef.current?.firstElementChild as HTMLElement | null | undefined;
-    if (content) content.style.minHeight = "";
-  }, [scrollRef, held, pinned]);
-
-  const setRange = useCallback(
-    (start: number, end: number) => {
-      const list = blocksRef.current;
-      const next = rangeIn(list, { start, end });
-      const was = rangeRef.current;
-      const isSame = was.start === start && was.end === end && was.length === list.length;
-      if (pinnedRef.current.size > 0 && !isSame) holdRoom();
-      // What is decided again before this one is drawn goes on from it.
-      rangeRef.current = next;
-      setHeld((prev) =>
-        prev.start === start && prev.end === end && prev.length === list.length ? prev : next,
-      );
-    },
-    [holdRoom],
-  );
+  const setRange = useCallback((start: number, end: number) => {
+    const list = blocksRef.current;
+    const next = rangeIn(list, { start, end });
+    // What is decided again before this one is drawn goes on from it.
+    rangeRef.current = next;
+    setHeld((prev) =>
+      prev.start === start && prev.end === end && prev.length === list.length ? prev : next,
+    );
+  }, []);
 
   // ---- A short transcript: the rest is filled in between frames, upwards first.
   const listFirst = blocks[0]?.key;
@@ -543,14 +523,10 @@ export function TranscriptRows({
     [],
   );
 
-  const pin = useCallback(
-    (keys: ReadonlySet<string>) => {
-      holdRoom();
-      pinnedRef.current = keys;
-      setPinned(keys);
-    },
-    [holdRoom],
-  );
+  const pin = useCallback((keys: ReadonlySet<string>) => {
+    pinnedRef.current = keys;
+    setPinned(keys);
+  }, []);
   /** Pins the rows at the selection's ends and the focused one, and lets go of what was pinned. */
   const pinEnds = useCallback(() => {
     const content = scrollRef.current?.firstElementChild;
@@ -815,45 +791,38 @@ export function TranscriptRows({
     for (let i = from; i < to; i++) sum += spaceOver(blocks[i]!) + heightOf(blocks[i]!);
     return sum;
   };
-  const gap = (from: number, to: number) => {
-    if (to === blocks.length)
-      return (
-        <Spacer
-          at="bottom"
-          height={room(from, to) - spaceOver(blocks[from]!)}
-          space={spaceOver(blocks[from]!)}
-        />
-      );
-    const isTop = to === over;
-    const above = from === 0 ? undefined : spaceOver(blocks[from]!);
-    return (
-      <Spacer
-        key={from === 0 ? "over" : `over-${blocks[to]!.key}`}
-        at={isTop ? "top" : "between"}
-        height={room(from, to) - (above ?? 0) + (isTop ? evenRef.current : 0)}
-        space={spaceOver(blocks[to]!)}
-        {...(above === undefined ? {} : { over: above })}
-      />
-    );
-  };
-  let first = 0;
-  while (first < blocks.length && !isMounted(first)) first += 1;
-  let foot = blocks.length;
-  while (foot > first && !isMounted(foot - 1)) foot -= 1;
   // One list, so a row that is pinned or let go of as the window moves stays the same one.
-  const list: ReactNode[] = [];
-  for (let i = first; i < foot;) {
+  const drawnRows: ReactNode[] = [];
+  for (let i = 0; i < blocks.length;) {
+    if (isMounted(i)) {
+      drawnRows.push(draw(blocks[i]!));
+      i += 1;
+      continue;
+    }
     const from = i;
-    while (!isMounted(i)) i += 1;
-    if (i > from) list.push(gap(from, i));
-    list.push(draw(blocks[i]!));
-    i += 1;
+    while (i < blocks.length && !isMounted(i)) i += 1;
+    if (i === blocks.length)
+      drawnRows.push(
+        <Spacer
+          key="spacer-bottom"
+          at="bottom"
+          height={room(from, i) - spaceOver(blocks[from]!)}
+          space={spaceOver(blocks[from]!)}
+        />,
+      );
+    else {
+      const top = i === over;
+      const above = from === 0 ? undefined : spaceOver(blocks[from]!);
+      drawnRows.push(
+        <Spacer
+          key={top ? "spacer-top" : `spacer-${blocks[i]!.key}`}
+          at={top ? "top" : "between"}
+          height={room(from, i) - (above ?? 0) + (top ? evenRef.current : 0)}
+          space={spaceOver(blocks[i]!)}
+          {...(above === undefined ? {} : { over: above })}
+        />,
+      );
+    }
   }
-  return (
-    <>
-      {first > 0 ? gap(0, first) : null}
-      {list}
-      {foot < blocks.length ? gap(foot, blocks.length) : null}
-    </>
-  );
+  return <>{drawnRows}</>;
 }
