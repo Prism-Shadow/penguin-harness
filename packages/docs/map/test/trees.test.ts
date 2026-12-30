@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readDataPaths } from "../src/extract/files";
 import type { FoundPlace } from "../src/extract/found";
 import { buildTrees, walk } from "../src/trees";
-import type { Budget, MapNode, NodeKind, Tree } from "../src/types";
+import type { MapNode, NodeKind, Tree } from "../src/types";
 
 const text = (value: string) => ({ zh: value, en: value });
 
@@ -19,10 +19,6 @@ const place = (id: string, kind: NodeKind, rest: Partial<MapNode> = {}): MapNode
   weight: 2,
   ...rest,
 });
-
-const budgets = (["libraries", "packages", "commands", "skills"] as const).map(
-  (key): Budget & { value: number } => ({ key, limit: 9, value: 1, reason: "" }),
-);
 
 /** The trees of these places, with `file` as what defines the ones that are commands. */
 function grow(
@@ -41,21 +37,20 @@ function grow(
           ],
     ),
   );
-  return buildTrees(nodes, found, new Map(Object.entries(wires)), commands, budgets);
+  return buildTrees(nodes, found, new Map(Object.entries(wires)), commands);
 }
 
 const tree = (trees: readonly Tree[], id: Tree["id"]) => trees.find((item) => item.id === id)!;
 const names = (item: Tree) => [...walk(item.entries)].map((entry) => entry.name);
 
 describe("the trees", () => {
-  it("nest a command by its words, and count what can be typed below it", () => {
+  it("nest a command by its words", () => {
     const { trees } = grow([place("cli/config", "command", { source: "command:config" })], {
       commands: ["config lang", "config model add", "config model list", "run"],
     });
     const [config] = tree(trees, "cli").entries;
     expect(names(tree(trees, "cli"))).toEqual(["config", "lang", "model", "add", "list"]);
-    expect(config).toMatchObject({ size: 3 });
-    expect(config!.children![1]).toMatchObject({ id: "cli/config/model", place: "cli/config" });
+    expect(config!.children![1]).toMatchObject({ id: "cli/config/model" });
   });
 
   it("hang a path from the longest other path it lies in", () => {
@@ -123,19 +118,6 @@ describe("the wires", () => {
       { feature: "agent", entry: "cli/agent" },
       { feature: "plugins", entry: "cli/agent/plugin" },
     ]);
-  });
-
-  it("leave entries that serve no capability, named by the highest one", () => {
-    const { trees } = grow(
-      [
-        command("run"),
-        command("lost"),
-        command("server", { base: true }),
-        place("chat", "capability", { code: code("run") }),
-      ],
-      { commands: ["lost here", "lost there"] },
-    );
-    expect(tree(trees, "cli").unserved).toEqual(["cli/lost"]);
   });
 
   it("refuse an entry that is gone, one that is shared by all, and one that everything names", () => {

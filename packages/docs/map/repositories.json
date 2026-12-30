@@ -1,0 +1,29 @@
+{
+  "measured": "2026-12-30",
+  "repositories": {
+    "model-message-stream-protocol": {
+      "commit": "d586c3041dcd8f9a6f07120bbf8f5404ceff8739",
+      "lines": 70384
+    },
+    "penguin-harness-apps": {
+      "commit": "6b0c97b363a63dd03c14a14b240e297c4fa48862",
+      "lines": 134740
+    },
+    "penguin-harness-benchmark": {
+      "commit": "9873ffb930d4fcfa671d7c0bca4c2b81258f59ba",
+      "lines": 1744
+    },
+    "penguin-harness-community": {
+      "commit": "ff228fee19188343242480275998813ea0dc8f65",
+      "lines": 7955
+    },
+    "penguin-harness-plugins": {
+      "commit": "d5c1781e167207e0ee32d7ae4e26771b6fcf4dc4",
+      "lines": 6657
+    },
+    "penguin-harness-rsi-platform": {
+      "commit": "dd2e44d7b803a04c642b4197ee244410fcf755c5",
+      "lines": 14114
+    }
+  }
+}

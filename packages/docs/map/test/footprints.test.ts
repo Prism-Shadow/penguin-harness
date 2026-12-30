@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Workspace } from "../src/extract/workspaces";
-import { buildFootprints } from "../src/footprints";
+import { buildFootprints, measureSkills } from "../src/footprints";
 import type { MapNode, NodeKind, Tree, TreeEntry, WrittenNode } from "../src/types";
 
 const text = (value: string) => ({ zh: value, en: value });
@@ -60,6 +60,11 @@ describe("what a capability consists of", () => {
   ) {
     for (const file of Object.keys(sources)) write(file, "");
     const errors: string[] = [];
+    const places = [
+      place("chat", "capability", about),
+      place("files", "capability", told),
+      ...nodes,
+    ];
     const { footprints, lines } = buildFootprints(
       repo,
       new Map(
@@ -68,11 +73,12 @@ describe("what a capability consists of", () => {
             [id, { usage, guides: guidesOf(id), documents: nothing, ...written[id] }] as const,
         ),
       ),
-      [place("chat", "capability", about), place("files", "capability", told), ...nodes],
+      places,
       [{ sources: new Map(Object.entries(sources)) } as Workspace],
       {
         trees: Object.entries(trees).map(([id, entries]) => ({ id, entries }) as unknown as Tree),
         wires: wires.map(([feature, entry]) => ({ feature, entry })),
+        skills: measureSkills(repo, places, errors),
       },
       errors,
     );

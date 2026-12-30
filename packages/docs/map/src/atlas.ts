@@ -18,24 +18,28 @@ import { FactResolver, MapReferenceError } from "./extract/facts";
 import { namesPath, readDataPaths } from "./extract/files";
 import { codeCounts, codePages, commandLeaves, DEFAULT_GROUPS, findPlaces } from "./extract/found";
 import type { FoundPlace } from "./extract/found";
+import { readRepositorySnapshot, repositoryWires } from "./extract/repositories";
 import { readFolders, readSkills } from "./extract/skills";
 import { readPinnedPlugins, readWorkspaces, runsOn } from "./extract/workspaces";
 import type { Workspace } from "./extract/workspaces";
-import { buildFootprints, columns } from "./footprints";
-import { buildTrees, noteOf } from "./trees";
-import { REGION_IDS } from "./types";
+import { HELP_FILE, trackedFiles } from "./extract/tracked";
+import { buildChecklist } from "./checklist";
+import { buildFootprints, columns, measureSkills } from "./footprints";
+import { buildLegends } from "./legends";
+import { checkScenarios, RESULTS_FILE, withResults } from "./scenarios";
+import { buildTrees } from "./trees";
+import { COMPONENT_GROUPS, REGION_IDS } from "./types";
 import type {
   Atlas,
   Budget,
   ContentModule,
-  GuideInput,
   Journey,
   MapEdge,
   MapLink,
   MapNode,
   MapNodeInput,
   Repositories,
-  SkillGuide,
+  ScenarioResults,
   Text,
 } from "./types";
 
@@ -45,8 +49,9 @@ export interface MapContent {
   nodes: MapNodeInput[];
   edges: MapEdge[];
   journeys: Journey[];
-  guide: GuideInput[];
   repositories?: Repositories;
+  /** Missing until the scenarios are measured. */
+  results?: ScenarioResults;
 }
 
 export interface AtlasResult {
@@ -62,9 +67,7 @@ export interface AtlasResult {
 }
 
 const LINE_LIMIT = { zh: 30, en: 80 } as const;
-/** In columns of a tree; a Chinese character takes two. */
-const NOTE_LIMIT = { wide: 36, other: 24 } as const;
-/** In columns too: a capability's phrase, on one row of its box. */
+/** In columns, a Chinese character taking two: a capability's phrase, on one row. */
 const PHRASE_LIMIT = { zh: 26, en: 24 } as const;
 /** In characters: a caution or a step of `begin`, one sentence in the detail panel. */
 const SENTENCE_LIMIT = { zh: 45, en: 120 } as const;
@@ -73,28 +76,30 @@ const MOST_STEPS = 3;
 const MAX_CODE_LINKS = 8;
 
 /** What content files export beside the places of a region. */
-type Extras = Partial<Pick<MapContent, "journeys" | "guide">> & {
-  repositoryGroups?: Repositories["groups"];
+type Extras = Partial<Pick<MapContent, "journeys">> & {
   repositoryGuides?: Repositories["guides"];
   setupPrompt?: Text;
 };
 
-/** Reads `content/`: one module per region, and the journeys, the Skill guide and the prompt. */
+/** Reads `content/`: one module per region, the journeys, the prompt and the measured scenarios. */
 export async function loadContent(dir: string): Promise<MapContent> {
   const read = async (name: string): Promise<Partial<ContentModule> & Extras> => {
     const file = path.join(dir, `${name}.ts`);
     return fs.existsSync(file) ? await import(/* @vite-ignore */ pathToFileURL(file).href) : {};
   };
   const regions = await Promise.all(REGION_IDS.map(read));
-  const { repositoryGroups: groups, repositoryGuides: guides } = await read("repositories");
+  const { repositoryGuides: guides } = await read("repositories");
   const { setupPrompt } = await read("setup-prompt");
+  const results = path.join(dir, RESULTS_FILE);
   return {
     regions: REGION_IDS.filter((_, index) => regions[index]!.nodes !== undefined),
     nodes: regions.flatMap((module) => module.nodes ?? []),
     edges: regions.flatMap((module) => module.edges ?? []),
     journeys: (await read("journeys")).journeys ?? [],
-    guide: (await read("skills")).guide ?? [],
-    ...(groups && guides && setupPrompt && { repositories: { groups, guides, setupPrompt } }),
+    ...(guides && setupPrompt && { repositories: { guides, setupPrompt } }),
+    ...(fs.existsSync(results) && {
+      results: JSON.parse(fs.readFileSync(results, "utf8")) as ScenarioResults,
+    }),
   };
 }
 
@@ -227,13 +232,13 @@ export function buildAtlas(
       }
     });
 
-  const nodes = drafts.map(({ input, place }): MapNode => {
+  const drawn = drafts.map(({ input, place }): MapNode => {
     const { stat, facts = [], code = [], links = [], source, ...rest } = input;
     const {
       wires: _wires,
       owns: _owns,
       usage: _usage,
-      goal: _goal,
+      principle: _principle,
       guides: _guides,
       documents: _documents,
       ...written
@@ -273,9 +278,11 @@ export function buildAtlas(
     } as MapNode;
   });
 
+  checkScenarios(repo, drawn, errors);
+  const nodes = withResults(drawn, content.results, errors);
+
   const edges = joinEdges(content.edges, nodes, found, bound);
   checkShape(repo, nodes, edges, content.journeys, pages, errors);
-  checkNotes(content.nodes, nodes, errors);
   if (content.regions.includes("capabilities")) checkPages(data, nodes, omissions);
 
   const limits = JSON.parse(
@@ -289,14 +296,24 @@ export function buildAtlas(
       );
   }
 
+  const help = JSON.parse(fs.readFileSync(path.join(repo, HELP_FILE), "utf8")) as Record<
+    string,
+    number
+  >;
+  const { elsewhere, written } = repositoryWires(
+    nodes,
+    new Map(content.nodes.map((node) => [node.id, node.source ? [] : (node.wires ?? [])])),
+    errors,
+  );
   const { trees, wires, ...troubles } = buildTrees(
     nodes,
     found,
-    new Map(content.nodes.map((node) => [node.id, node.source ? [] : (node.wires ?? [])])),
-    commandLeaves(data),
-    budgets,
+    written,
+    // The program itself knows more of them than its source shows: some are made in a loop.
+    [...commandLeaves(data), ...Object.keys(help)],
   );
   errors.push(...troubles.errors);
+  const skillSizes = measureSkills(repo, nodes, errors);
   const described = content.nodes.filter(
     (node) => node.owns ?? node.usage ?? node.guides ?? node.documents,
   );
@@ -305,17 +322,28 @@ export function buildAtlas(
     new Map(described.map((node) => [node.id, node])),
     nodes,
     workspaces,
-    { trees, wires },
+    { trees, wires, skills: skillSizes },
     errors,
   );
+  const { legends, reach, ...unplaced } = buildLegends({
+    nodes,
+    trees,
+    wires,
+    footprints,
+    lines: lines.all,
+    snapshot: readRepositorySnapshot(repo),
+    tracked: trackedFiles(repo),
+    help,
+    skills: skillSizes,
+    repositories: elsewhere,
+  });
+  omissions.push(...unplaced.omissions);
 
   checkDecisions(repo, nodes, footprints, errors);
-  const guide = readGuide(content.guide, nodes, errors, omissions);
-  const named = [
-    ...(content.repositories?.groups.flatMap((group) => group.repositories) ?? []),
-    ...(content.repositories?.guides.flatMap(({ id, via }) => [id, ...(via ? [via] : [])]) ?? []),
-  ];
-  for (const id of named)
+  for (const id of content.repositories?.guides.flatMap((guide) => [
+    guide.id,
+    ...(guide.via ? [guide.via] : []),
+  ]) ?? [])
     if (!nodes.some((node) => node.id === id))
       errors.push(`the repositories: ${id} is not on the map`);
 
@@ -329,12 +357,16 @@ export function buildAtlas(
       nodes,
       edges,
       journeys: content.journeys,
-      budgets,
       trees,
       wires,
+      legends,
+      reach,
       footprints,
+      checklist: buildChecklist(footprints),
+      ...(content.results && {
+        measurement: { date: content.results.date, model: content.results.model },
+      }),
       lines,
-      guide,
       ...(content.repositories && { repositories: content.repositories }),
     },
     errors,
@@ -344,67 +376,6 @@ export function buildAtlas(
     cycles,
     commands: commandLeaves(data),
   };
-}
-
-/** What a tree writes behind a name fits; a place nobody wrote about yet carries a code comment. */
-function checkNotes(
-  written: readonly MapNodeInput[],
-  nodes: readonly MapNode[],
-  errors: string[],
-): void {
-  const ids = new Set(written.map((node) => node.id));
-  for (const node of nodes) {
-    if (!ids.has(node.id) || (node.source === undefined && node.kind !== "skill")) continue;
-    const wide = node.kind === "command" || node.kind === "file";
-    const limit = wide ? NOTE_LIMIT.wide : NOTE_LIMIT.other;
-    for (const language of ["zh", "en"] as const) {
-      const width = columns(noteOf(node)[language]);
-      if (width > limit)
-        errors.push(
-          `${node.id}: the tree has room for ${limit} columns and the ${language} text takes ${width}. Write a \`note\`.`,
-        );
-    }
-  }
-}
-
-/** Puts each place's own name and sentence into the guide, which has to name every Skill once. */
-function readGuide(
-  written: readonly GuideInput[],
-  nodes: readonly MapNode[],
-  errors: string[],
-  omissions: string[],
-): SkillGuide[] {
-  const places = new Map(
-    nodes.filter((node) => node.kind === "skill").map((node) => [node.id, node]),
-  );
-  const guide = written.map((group) => ({
-    ...group,
-    skills: group.skills.flatMap((skill) => {
-      const place = skill.id === undefined ? undefined : places.get(skill.id);
-      const name = skill.name ?? place?.title.en;
-      const use = skill.use ?? place?.line;
-      if (name !== undefined && use !== undefined && (skill.id === undefined || place))
-        return [{ ...skill, name, use }];
-      errors.push(`the Skill guide: ${skill.id ?? skill.name} is no Skill on the map`);
-      return [];
-    }),
-  }));
-  if (guide.length === 0) return guide;
-  const skills = guide.flatMap((group) => group.skills);
-  for (const id of places.keys()) {
-    const times = skills.filter((skill) => skill.id === id).length;
-    if (times !== 1)
-      omissions.push(
-        `${id} is ${times === 0 ? "missing from" : `${times} times in`} the Skill guide. Say once when to use it, in packages/docs/map/content/skills.ts.`,
-      );
-  }
-  for (const { name, unlike = [] } of skills)
-    for (const other of unlike)
-      if (!skills.some((skill) => skill.name === other.name))
-        errors.push(
-          `the Skill guide: ${name} is told apart from ${other.name}, which is not in it`,
-        );
-  return guide;
 }
 
 /**
@@ -505,6 +476,11 @@ function checkShape(
       else if (![...chain].includes(regionOf(id)))
         errors.push(`${id}: it sits in another region than its id says`);
     }
+    if (
+      node.kind === "capability" &&
+      !(COMPONENT_GROUPS as readonly (string | null)[]).includes(node.parent)
+    )
+      errors.push(`${id}: ${node.parent} is none of ${COMPONENT_GROUPS.join(", ")}`);
     for (const language of ["zh", "en"] as const) {
       const length = [...node.line[language]].length;
       if (length === 0 || length > LINE_LIMIT[language])

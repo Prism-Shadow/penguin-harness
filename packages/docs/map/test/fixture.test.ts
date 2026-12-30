@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { regionOf, splitAtlas } from "../src/chunks";
 import { fixtureAtlas } from "../src/fixture";
 import { REGION_IDS } from "../src/types";
-import type { NodeSummary } from "../src/types";
+import type { LegendEntry, NodeSummary } from "../src/types";
 
 describe("splitting an atlas for the page", () => {
   const { world, index, regions } = splitAtlas(fixtureAtlas);
@@ -30,11 +30,19 @@ describe("splitting an atlas for the page", () => {
     });
   });
 
-  it("has the three guides of a component on the first screen, the other documents later", () => {
+  it("has the rule and the checklist of a component on the first screen, its footprint later", () => {
     const id = "capabilities/chat";
-    expect(Object.keys(world.footprints[id]!.guides)).toEqual(["person", "agent", "developer"]);
-    expect(world.footprints[id]).not.toHaveProperty("documents");
-    expect(index.documents[id]!.person[0]).toHaveProperty("title");
+    expect(Object.keys(world.footprints[id]!)).toEqual(["principle"]);
+    expect(Object.keys(world.checklist[id]!)).toEqual(["person", "agent", "developer"]);
+    expect(index.footprints[id]!.documents.person[0]).toHaveProperty("title");
+  });
+
+  it("lights only entries that the trees show", () => {
+    const shown = (entries: readonly LegendEntry[]): string[] =>
+      entries.flatMap(({ id, children = [] }) => [id, ...shown(children)]);
+    for (const { id, entries } of world.legends)
+      for (const reach of Object.values(world.reach))
+        expect(shown(entries)).toEqual(expect.arrayContaining(reach[id].entries));
   });
 
   it("finds every place in full in the chunk its own address names", () => {

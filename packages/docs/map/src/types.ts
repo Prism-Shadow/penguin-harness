@@ -190,7 +190,8 @@ export interface WrittenNode extends NodeBase {
 }
 
 /** `person` uses PenguinHarness, `agent` runs in it, `developer` is a coding agent changing it. */
-export type Reader = "person" | "agent" | "developer";
+export const READERS = ["person", "agent", "developer"] as const;
+export type Reader = (typeof READERS)[number];
 
 /**
  * A page of `packages/docs/content` (by its slug), a `SKILL.md` or another file of the repository.
@@ -416,7 +417,8 @@ export interface Legend {
 
 /**
  * What a component lights in each tree: the ids of all its entries, at any depth, and its own share
- * of the number. An entry that is folded away is seen in the one that holds it.
+ * of the number. A folder is not named for what is lit inside it: the page looks there when the
+ * folder is folded.
  */
 export type Reach = Record<LegendId, { size: number; entries: string[] }>;
 
