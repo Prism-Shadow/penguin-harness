@@ -105,7 +105,7 @@ export default function ReturnsApp({ playing = true, headingLevel }: { playing?:
       <AppTitleRow title={t.name} headingLevel={headingLevel} buttons={[{ id: "fresh", label: t.fresh, onPress: () => (ask(["why"]), setRound(round + 1)) }]} />
       <MessageScrollerProvider key={round} autoScroll={busy} scrollPreviousItemPeek={0}>
         <MessageScroller className="flex-1">
-          <MessageScrollerViewport className="scrollbar-none">
+          <MessageScrollerViewport className="scrollbar-none overscroll-auto">
             <MessageScrollerContent className="gap-0">
               {asked.map((id) => (
                 <TurnOf key={id} id={id} at={id === last ? clock : 999} stopped={busy && stopped && id === last} sources={sources} />

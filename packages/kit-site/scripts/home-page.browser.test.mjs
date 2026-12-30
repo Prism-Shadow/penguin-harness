@@ -26,6 +26,10 @@
  * Given the reader jumps away from an Agent's page and straight back,
  * Then it goes on with its work.
  *
+ * Given the pointer or a finger is over an Agent's talk that is at its end,
+ * When the reader scrolls on, down or up,
+ * Then the page goes on.
+ *
  *   node --test scripts/home-page.browser.test.mjs
  *   SLOWER=12 node --test scripts/home-page.browser.test.mjs   as on a machine 12 times slower
  */
@@ -204,3 +208,31 @@ test("an Agent's page that was out of sight for a moment goes on", async (t) => 
   await page.goto(`${origin}/?lang=en`)
   await page.locator("[data-first] [data-slot=tool]").nth(1).waitFor({ timeout: 15_000 })
 })
+
+const TALKS = ["[data-first] > :last-child", "[data-app=lease] > :last-child", "[data-app=returns] > :last-child"]
+const TALK = "[data-slot=message-scroller-viewport]"
+
+for (const [how, viewport] of [["mouse", { width: 1440, height: 900 }], ["touch", { width: 390, height: 844 }], ["mouse", { width: 1280, height: 640 }]])
+  test(`the page scrolls on over an Agent's talk: ${how}, ${viewport.width}`, async (t) => {
+    const { context, page } = await open(t, "/?lang=en", { viewport, reducedMotion: "reduce", hasTouch: how === "touch" })
+    const cdp = await context.newCDPSession(page)
+    const top = () => page.evaluate(() => document.querySelector("#site-page").scrollTop)
+    for (const app of TALKS) {
+      await goTo(page, app)
+      const talk = page.locator(app).locator(TALK)
+      await talk.waitFor()
+      for (const way of [-1, 1]) {
+        await goTo(page, app)
+        // At its end, or at its beginning.
+        await talk.evaluate((el, way) => (el.scrollTop = way < 0 ? el.scrollHeight : 0), way)
+        await page.waitForTimeout(300)
+        const box = await talk.boundingBox()
+        const before = await top()
+        if (way > 0 && before < 100) continue
+        await cdp.send("Input.synthesizeScrollGesture", { x: box.x + box.width / 2, y: Math.min(viewport.height - 60, box.y + box.height / 2), yDistance: way * 250, gestureSourceType: how, speed: 1200 })
+        await page.waitForTimeout(200)
+        const moved = (await top()) - before
+        assert.ok(moved * -way > 150, `${app}, ${way < 0 ? "down" : "up"}: the page moved ${moved} px`)
+      }
+    }
+  })

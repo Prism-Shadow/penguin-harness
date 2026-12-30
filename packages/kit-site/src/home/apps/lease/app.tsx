@@ -142,7 +142,7 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
         <section className="flex min-h-0 flex-col @max-4xl/app:h-120">
           <Steps t={t} step={step} stopped={stopped} open={open} onOpen={setPlan} />
           <MessageScroller className="flex-1">
-            <MessageScrollerViewport>
+            <MessageScrollerViewport className="overscroll-auto">
               <MessageScrollerContent className="gap-7 p-5 @4xl/app:px-8">
                 <Said id="first" mine>
                   <Attachment size="sm" className="mb-2">

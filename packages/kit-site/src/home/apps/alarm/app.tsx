@@ -140,7 +140,7 @@ export default function AlarmApp({ playing = true, headingLevel }: { playing?: b
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <MessageScrollerProvider autoScroll>
             <MessageScroller className="min-h-0 flex-1">
-              <MessageScrollerViewport aria-label={t.name}>
+              <MessageScrollerViewport aria-label={t.name} className="overscroll-auto">
                 <MessageScrollerContent aria-busy={works} className="gap-5 p-5 [@media(height<48rem)]:gap-4">
                   <Part id="ask"><Mine>{t.ask}</Mine></Part>
                   <Part id="steps"><Trace>{t.steps.map((_, i) => step(i))}</Trace></Part>
