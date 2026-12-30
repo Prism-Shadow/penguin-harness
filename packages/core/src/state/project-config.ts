@@ -324,8 +324,8 @@ export interface ProjectConfig {
 }
 
 /**
- * Returns the Project's default config: the factory command-policy rules with the policy left
- * off (no `enabled = true`), and no providers, models or default model. Core carries no model
+ * A new Project enables only the deletion dry run and starts without providers, models
+ * or a default model. Core carries no model
  * knowledge (PRN-021): the built-in catalog is the server's, which seeds a new Project's file
  * from it — the default model, each built-in group's
  * `[providers.<id>]` table and the preset rows. A caller of the SDK alone writes its own

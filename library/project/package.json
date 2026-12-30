@@ -113,6 +113,10 @@
       "types": "./dist/image-input-migration.d.ts",
       "import": "./dist/image-input-migration.js"
     },
+    "./command-policy-migration": {
+      "types": "./dist/command-policy-migration.d.ts",
+      "import": "./dist/command-policy-migration.js"
+    },
     "./max-output-tokens-migration": {
       "types": "./dist/max-output-tokens-migration.d.ts",
       "import": "./dist/max-output-tokens-migration.js"
