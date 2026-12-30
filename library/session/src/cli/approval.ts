@@ -126,10 +126,14 @@ function defaultApprovalMessages(): ApprovalMessages {
 /**
  * Throws away what was typed at a terminal nobody was reading: it answers no question asked
  * later. Raw mode, or a line without its Enter would stay behind in the terminal. Two turns of
- * the event loop, because only the second is sure to look at the input again.
+ * the event loop, because only the second is sure to look at the input again. True for a Ctrl-C,
+ * which raw mode hands over as a character: it denies.
  */
-async function discardTypeAhead(input: ReadStream): Promise<void> {
-  const discard = (): void => {};
+async function discardTypeAhead(input: ReadStream): Promise<boolean> {
+  let interrupted = false;
+  const discard = (chunk: Buffer | string): void => {
+    interrupted ||= chunk.toString().includes("\x03");
+  };
   input.setRawMode(true);
   input.on("data", discard);
   await nextTurn();
@@ -137,6 +141,7 @@ async function discardTypeAhead(input: ReadStream): Promise<void> {
   input.off("data", discard);
   input.pause();
   input.setRawMode(false);
+  return interrupted;
 }
 
 /**
@@ -154,7 +159,10 @@ export async function promptApproval(
   const input: NodeJS.ReadableStream = terminal?.stream ?? opts.input ?? process.stdin;
   const output = opts.output ?? process.stdout;
   const t = opts.t ?? defaultApprovalMessages();
-  if ((input as Partial<ReadStream>).isTTY) await discardTypeAhead(input as ReadStream);
+  if ((input as Partial<ReadStream>).isTTY && (await discardTypeAhead(input as ReadStream))) {
+    terminal?.release();
+    return "deny";
+  }
   const rl = createInterface({ input, output });
   return new Promise((resolve) => {
     let resolved = false;

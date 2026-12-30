@@ -12,4 +12,4 @@ A message begun before the approval opened stays on the screen. Its Enter sends 
 
 A bare Enter no longer approves, in `penguin chat`, `penguin run` and `penguin session input`, and the prompt now reads `[y/n]`. In the last two, any other line asks again, and what was typed in the terminal before the question is thrown away instead of answering it. Lines from a pipe still answer.
 
-The question closes by itself when the run ends or the call is answered elsewhere, for example in the Web App. In the chat, what was being typed stays in the input line.
+The question closes by itself when the run ends or the call is answered elsewhere, for example in the Web App. A subagent's question stays open after the run, because the subagent still waits for it. In the chat, what was being typed stays in the input line.

@@ -89,6 +89,14 @@ describe("promptApproval", () => {
     expect(await decision).toBeUndefined();
   });
 
+  it("denies on a Ctrl-C pressed while a terminal's earlier input is thrown away", async () => {
+    const input = Object.assign(new PassThrough(), { isTTY: true, setRawMode: () => input });
+    input.write("y\n\x03");
+    const { stream, text } = collector();
+    expect(await promptApproval({ input, output: stream, t })).toBe("deny");
+    expect(text()).toBe("");
+  });
+
   it('returns "deny" when the input stream ends (EOF) instead of hanging', async () => {
     const { stream } = collector();
     const decision = await promptApproval({
