@@ -931,14 +931,19 @@ test("only open workbenches appear across the App Center, Session directory and 
   await page.getByText("Other reader notes", { exact: true }).first().click();
   await expect(rows).toHaveCount(1);
   await expect(group.getByText("UnopenedAtlas", { exact: true })).toHaveCount(0);
-  // The switcher at the sidebar's head names the Project it shows, and its menu switches it.
-  const switcher = (project) => page.getByRole("button", { name: `Project · ${project}` });
-  await switcher(projectName).click();
-  await page.getByRole("menuitemradio", { name: /^Empty scope/ }).click();
-  await expect(switcher("Empty scope")).toBeVisible();
+  await page.getByRole("button", { name: projectName, exact: true }).click();
+  await page
+    .getByRole("button", { name: /^Empty scope/ })
+    .first()
+    .click();
+  const emptyProject = page.getByRole("button", { name: "Empty scope", exact: true });
+  await expect(emptyProject).toBeVisible();
   await expect(group).toHaveCount(0);
-  await switcher("Empty scope").click();
-  await page.getByRole("menuitemradio", { name: /^Cabinet collection/ }).click();
+  await emptyProject.click();
+  await page
+    .getByRole("button", { name: /^Cabinet collection/ })
+    .first()
+    .click();
   await page.getByRole("link", { name: /^App Center(?: ·|$)/ }).click();
   await expect(grid.getByRole("button", { name: /^Cabinet/ })).toHaveCount(30);
   await expect(group).toHaveCount(0);
