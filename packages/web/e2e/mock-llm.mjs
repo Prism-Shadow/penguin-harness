@@ -170,9 +170,9 @@ function journeyTurn({ messages, system, model }) {
     } else if (/Shop Helper|小店客服/.test(text)) {
       args = ["build-support", /\[attached file: ([^\]]+)\]/.exec(text)?.[1] ?? "", model];
       reply = say("Shop Helper is in the making, in the background.", "小店客服正在后台搭建。");
-    } else if (/order B52|订单 B52/i.test(text)) {
-      const colleague = taught(/order number go to (\w+)|订单号的留言都交给([^。\s]+)/);
-      return { cmd: null, reply: colleague ?? say("I do not know.", "我不知道。") };
+    } else if (/cable is missing|少发了一根线/.test(text)) {
+      const sign = taught(/reply to a customer: (.+)\.$|结尾都署名：(.+)。$/m) ?? "";
+      return { cmd: null, reply: say("The cable is on its way.", "线马上补发。") + ` ${sign}` };
     } else if (/for 20 days|20 天/.test(text)) {
       const rule = taught(/^- (.*(?:within 14 days|14 天内).*)$/m);
       const reply = rule === undefined ? say("I do not know.", "我不知道。") : say("No", "不能退");

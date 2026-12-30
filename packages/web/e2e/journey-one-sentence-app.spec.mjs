@@ -2,7 +2,7 @@
  * The scenario "One sentence, one finance app" (walks/plugin-app.mjs), with a scripted model, in
  * both languages.
  *
- * Beyond the walk: the page is never loaded again between the first sentence and the changed app,
+ * Beyond the walk: the blank to type over is selected already, the page is never loaded again between the first sentence and the changed app,
  * and "Publish App" offers what was just built.
  */
 import { expect, test } from "@playwright/test";
@@ -37,6 +37,18 @@ for (const lang of ["en", "zh"])
             await walk.prepare(ctx);
             await page.evaluate(() => (window.stillTheSamePage = true));
           },
+          steps: [
+            async (ctx) => {
+              await walk.steps[0](ctx);
+              const box = page.getByRole("textbox", { name: CONVERSATION[lang].message });
+              const selected = () =>
+                box.evaluate((field) =>
+                  field.value.slice(field.selectionStart, field.selectionEnd),
+                );
+              await expect.poll(selected).toBe(walk.WORDS[lang].blank);
+            },
+            ...walk.steps.slice(1),
+          ],
           async cleanUp(ctx) {
             expect(await page.evaluate(() => window.stillTheSamePage)).toBe(true);
             await page.goto("/chat/new");

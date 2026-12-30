@@ -24,53 +24,53 @@ import {
 export const WORDS = {
   en: {
     agent: "Helper",
-    benchmark: "Message routing",
+    benchmark: "Customer replies",
     formTitle: "Create a Benchmark manually",
     title: "Title",
     slug: "Directory suffix",
     caseTitle: "Case title",
-    caseName: "Who takes it",
+    caseName: "A reply",
     statement: "Statement",
     question:
-      "A customer writes: Order A17, no sound. Which colleague takes it? Write only the name to answer.txt.",
+      "A customer writes: My headphones have no sound. Write a one-sentence reply and save it as reply.txt.",
     rubric: "Scoring rubric",
-    marks: "40 points: answer.txt holds one name only. 60 points: the name is Maya.",
+    marks: "40 points: the reply offers help. 60 points: it is signed Maya, Corner Shop.",
     createBenchmark: "Create Benchmark",
     noScores: "No evaluations yet",
     use: "Use",
     tested: /^Tested agent (?!'s)/,
     focus: "Focus",
-    rule: "Messages with an order number go to Maya.",
+    rule: "Sign every reply to a customer: Maya, Corner Shop.",
     start: "Start",
-    unseen: "Order B52 came without its cable. Which colleague takes it?",
-    colleague: "Maya",
+    unseen: "A customer writes: The cable is missing. Write a one-sentence reply.",
+    signature: /Maya, Corner Shop/,
   },
   zh: {
     agent: "小助手",
-    benchmark: "留言分派",
+    benchmark: "顾客回复",
     formTitle: "手动创建 Benchmark",
     title: "标题",
     slug: "目录名后缀",
     caseTitle: "题目标题",
-    caseName: "派单",
+    caseName: "写回复",
     statement: "题干",
-    question: "顾客留言：“订单 A17 的耳机没声音。”交给哪位同事？只把名字写进 answer.txt。",
+    question: "顾客留言：耳机没有声音。写一句回复，存成 reply.txt。",
     rubric: "评分细则",
-    marks: "40 分：只写了一个名字。60 分：名字是小雨。",
+    marks: "40 分：回复表示会帮忙。60 分：结尾署名是街角小店小雨。",
     createBenchmark: "创建 Benchmark",
     noScores: "暂无评估记录",
     use: "使用",
     tested: /^被测智能体 /,
     focus: "优化重点",
-    rule: "带订单号的留言都交给小雨。",
+    rule: "回复顾客时，结尾都署名：街角小店小雨。",
     start: "开始",
-    unseen: "订单 B52 少发了一根线，交给哪位同事？",
-    colleague: "小雨",
+    unseen: "顾客留言：少发了一根线。写一句回复。",
+    signature: /街角小店[\s，,]*小雨/,
   },
 };
 
 const AGENT_ID = "helper";
-const CASE_SLUG = "who";
+const CASE_SLUG = "reply";
 
 /** Presses "Use", picks the tab and the Agent, lets `fill` do the rest, and presses "Start". */
 async function use(ctx, tab, fill = async () => {}) {
@@ -152,7 +152,7 @@ export const steps = [
     await write(ctx, words.unseen);
     await send(ctx);
     await answered(ctx, 1);
-    await expect(ctx.page.getByRole("main").getByText(words.colleague).last()).toBeVisible();
+    await expect(ctx.page.getByRole("main").getByText(words.signature).last()).toBeVisible();
   },
 ];
 

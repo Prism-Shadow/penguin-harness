@@ -83,19 +83,21 @@ export const steps = [
     await page.getByRole("button", { name: words.build, exact: true }).click();
     const box = page.getByRole("textbox", { name: CONVERSATION[lang].message });
     await expect(box).toHaveValue(new RegExp(words.blank));
-    await expect
-      .poll(() =>
-        box.evaluate((field) => field.value.slice(field.selectionStart, field.selectionEnd)),
-      )
-      .toBe(words.blank);
   },
 
   async (ctx) => {
-    const { idea } = WORDS[ctx.lang];
+    const { blank, idea } = WORDS[ctx.lang];
+    // Newer releases have the blank selected already.
+    const box = ctx.page.getByRole("textbox", { name: CONVERSATION[ctx.lang].message });
+    await box.focus();
+    await box.evaluate((field, words) => {
+      const start = field.value.indexOf(words);
+      field.setSelectionRange(start, start + words.length);
+    }, blank);
     await ctx.page.keyboard.type(idea);
-    await expect(
-      ctx.page.getByRole("textbox", { name: CONVERSATION[ctx.lang].message }),
-    ).toHaveValue(new RegExp(`\\n${idea.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\n|$)`));
+    await expect(box).toHaveValue(
+      new RegExp(`\\n${idea.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\n|$)`),
+    );
     await send(ctx);
     ctx.conversation = ctx.page.url();
     await answered(ctx, 1);

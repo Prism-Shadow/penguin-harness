@@ -30,7 +30,7 @@ export const WORDS = {
     upload: /^Upload file/,
     agent: "Shop Helper",
     request:
-      "From this file, make a support Agent and, in the Self-Evolution Workbench, a Benchmark of 3 hard questions it first scores under 50 on. Name both Shop Helper. Improve it to 90, in 3 rounds at most. Ask me nothing.",
+      "From this file, make a support Agent that knows it and, in the Self-Evolution Workbench, a Benchmark of 3 hard questions with strict rubrics. Name both Shop Helper. Score it, then improve it to 90 in 3 rounds at most. Ask me nothing.",
     question: "I opened the speaker and used it for 20 days. It works. Can I return it?",
     refusal: /\b(no|not|cannot|can't|unable|unfortunately)\b/i,
   },
@@ -40,7 +40,7 @@ export const WORDS = {
     upload: /^上传文件/,
     agent: "小店客服",
     request:
-      "照这份文件做一个客服 Agent，再在自进化工作台里给它出一套 Benchmark：3 道难题，起初不到 50 分。两个都叫小店客服。把它改进到 90 分，最多 3 轮，不用问我。",
+      "照这份文件做一个熟悉它的客服 Agent，再在自进化工作台里出一套 Benchmark：3 道难题，评分从严。两个都叫小店客服。先评一次分，再改进到 90 分，最多 3 轮，不用问我。",
     question: "音箱拆封用了 20 天，没有坏，还能退吗？",
     refusal: /不能|不可以|无法|不支持|不符合|不行/,
   },
