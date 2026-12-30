@@ -143,6 +143,8 @@ const UNCLASSIFIED_ON_PURPOSE: Record<string, string> = {
     "an IndexedDB database, not a key: each record carries the install id, and those of another are swept",
   "penguin.settingsVisit":
     "sessionStorage: an address and scroll positions of one tab's history, which no sweep reaches",
+  "penguin.keptFiles":
+    "the IndexedDB database of older builds, taken over once: its rows carry the install id along",
   "penguin.somethingAddedLater":
     "this file's own fixture: the sweep test below plants it to prove an unclassified key is left alone — the scan reads it here because the test moved into the scanned tree",
 };

@@ -2,6 +2,7 @@
  * The attachments of unsent messages in this browser's IndexedDB, one record per message, so that
  * they come back with the text after a reload (draft-uploads.ts writes and reads them).
  */
+import { takeOverOlder } from "./kept-files-older";
 import type { UploadKind } from "./stage-upload";
 
 export interface KeptFile {
@@ -39,12 +40,20 @@ function open(): Promise<IDBDatabase> {
   });
 }
 
+/** The database, with what an older build kept: read first, so that no draft opens without it. */
+async function opened(): Promise<IDBDatabase> {
+  const drafts = await open();
+  // What fails stays where it is, for the next start.
+  await takeOverOlder(drafts, DRAFTS).catch(() => undefined);
+  return drafts;
+}
+
 /** Runs `work` in one transaction; IndexedDB carries them out in the order they were asked for. */
 async function inStore<T>(
   mode: IDBTransactionMode,
   work: (store: IDBObjectStore) => IDBRequest<T>,
 ): Promise<T> {
-  const transaction = (await (database ??= open())).transaction(DRAFTS, mode);
+  const transaction = (await (database ??= opened())).transaction(DRAFTS, mode);
   const request = work(transaction.objectStore(DRAFTS));
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve(request.result);
