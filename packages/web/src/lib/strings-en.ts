@@ -5359,8 +5359,8 @@ export const en: Strings = {
     deleteWorkspaceMachineOutdated: (machine: string) =>
       `PenguinHarness on ${machine} is too old to delete a workspace. Update it on the Machines page first.`,
     tempWorkspaces: "Temporary workspaces",
-    onMachine: (name: string, machine: string) => `${name} [SSH: ${machine}]`,
-    machineTag: (machine: string) => `[SSH: ${machine}]`,
+    onMachine: (name: string, machine: string) => `${name} on ${machine}`,
+    machineTag: (machine: string) => `on ${machine}`,
     newSessionInWorkspace: "New chat in this workspace",
     start: {
       tagline: "Create your first self-evolving Harness OS.",

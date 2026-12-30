@@ -5599,9 +5599,9 @@ export const zh = {
       `${machine} 上的 PenguinHarness 版本较旧，还不能删除工作区。请先在「机器」页更新它。`,
     tempWorkspaces: "临时工作区",
     /** A name that only means something on another machine, written with the ssh alias that reaches it. */
-    onMachine: (name: string, machine: string) => `${name} [SSH: ${machine}]`,
+    onMachine: (name: string, machine: string) => `${name}（${machine}）`,
     /** The same mark on its own, for a row that is attributed to a machine rather than named after one. */
-    machineTag: (machine: string) => `[SSH: ${machine}]`,
+    machineTag: (machine: string) => `在 ${machine} 上`,
     newSessionInWorkspace: "在此工作区新建对话",
     /** The start page's dashboard (features/chat/start-dashboard.tsx): three counts beside the brand, and the examples block under the composer. */
     start: {
