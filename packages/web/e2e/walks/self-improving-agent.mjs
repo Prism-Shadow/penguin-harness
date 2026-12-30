@@ -102,6 +102,8 @@ export const steps = [
     ctx.workbench = await openWorkbench(ctx);
     await ctx.workbench
       .getByRole("button", { name: WORKBENCH[ctx.lang].createManually, exact: true })
+      // An empty list has a second one in its middle.
+      .first()
       .click();
     const form = ctx.workbench.getByRole("dialog", { name: words.formTitle });
     await form.getByRole("textbox", { name: words.title, exact: true }).fill(words.benchmark);

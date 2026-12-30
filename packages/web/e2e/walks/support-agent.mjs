@@ -12,7 +12,8 @@ import {
   deleteBenchmark,
   evaluations,
   openWorkbench,
-  waitForScores,
+  openBenchmark,
+  readScores,
 } from "./self-evolution-workbench.mjs";
 
 /** The guide as the person saved it: `ctx.guide`, or the file of this checkout. */
@@ -97,11 +98,18 @@ export const steps = [
   },
 
   async (ctx) => {
-    const scores = await waitForScores(
-      ctx,
-      WORDS[ctx.lang].agent,
-      ([latest, ...older]) => older.length > 0 && latest.score >= GOAL,
-    );
+    const { title } = WORKBENCH[ctx.lang];
+    // "Back to list" shows the list as it was read: it is read again when the app opens.
+    let scores;
+    await expect(async () => {
+      await closeApp(ctx, title);
+      ctx.workbench = await openWorkbench(ctx);
+      await openBenchmark(ctx, ctx.workbench, WORDS[ctx.lang].agent);
+      await expect(evaluations(ctx.workbench).first()).toBeVisible({ timeout: 5_000 });
+      scores = await readScores(ctx.workbench);
+      const [latest, ...older] = scores;
+      expect(older.length > 0 && latest.score >= GOAL, JSON.stringify(scores)).toBe(true);
+    }).toPass({ timeout: ctx.waitMs, intervals: [20_000] });
     for (const [at, older] of scores.slice(1).entries()) {
       expect(scores[at].version).toBeGreaterThan(older.version);
       expect(scores[at].score).toBeGreaterThan(older.score);

@@ -87,15 +87,19 @@ export async function deleteBenchmark(ctx, title) {
   const workbench = await openWorkbench(ctx);
   const back = backToList(ctx, workbench);
   const card = benchmarkCard(workbench, title);
-  await expect(back.or(card).first()).toBeVisible();
-  if (await back.isVisible()) await back.click();
-  // The list reads itself again a moment after it is there, and a question asked before then goes.
+  const confirm = workbench
+    .getByRole("dialog")
+    .getByRole("button", { name: words.delete, exact: true });
+  // An app opened again loads anew, and its list reads itself once more: until both are over, a
+  // question on screen can go away unanswered.
   await expect(async () => {
-    await card.getByRole("button", { name: words.deleteBenchmark, exact: true }).click();
-    await workbench
-      .getByRole("dialog")
-      .getByRole("button", { name: words.delete, exact: true })
-      .click({ timeout: 3_000 });
-    await expect(card).toHaveCount(0, { timeout: 3_000 });
-  }).toPass({ timeout: 20_000 });
+    await expect(back.or(card).first()).toBeVisible();
+    if (await back.isVisible()) await back.click({ timeout: 10_000 });
+    if (!(await confirm.isVisible()))
+      await card
+        .getByRole("button", { name: words.deleteBenchmark, exact: true })
+        .click({ timeout: 10_000 });
+    await confirm.click({ timeout: 10_000 });
+    await expect(card).toHaveCount(0, { timeout: 10_000 });
+  }).toPass({ timeout: 60_000 });
 }

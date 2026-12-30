@@ -55,14 +55,17 @@ const amount = (number) =>
 /** Enters one amount. An app that wants the kind chosen first has a button to add it with. */
 async function enter({ lang }, app, { kind, sum, note }) {
   const words = WORDS[lang];
-  await app
-    .getByRole("textbox", { name: words.note })
-    .or(app.getByLabel(words.note))
-    .first()
-    .fill(note);
-  await app.getByLabel(words.amount).first().fill(String(sum));
+  // Only what can be typed into: an app may also call the currency beside it "Amounts in USD".
+  const field = (name) =>
+    app
+      .getByRole("textbox", { name })
+      .or(app.getByRole("spinbutton", { name }))
+      .filter({ visible: true })
+      .first();
+  await field(words.note).fill(note);
+  await field(words.amount).fill(String(sum));
   await app.getByRole("button", { name: words[kind] }).first().click();
-  const entry = app.getByText(note).first();
+  const entry = app.getByText(note).filter({ visible: true }).first();
   const add = app.getByRole("button", { name: words.add }).first();
   await expect(entry.or(add).first()).toBeVisible();
   if (!(await entry.isVisible())) await add.click();
@@ -105,7 +108,7 @@ export const steps = [
 
   async (ctx) => {
     const app = await openApp(ctx, WORDS[ctx.lang].app);
-    await expect(app.getByText(amount(0)).first()).toBeVisible();
+    await expect(app.getByText(amount(0)).filter({ visible: true }).first()).toBeVisible();
   },
 
   async (ctx) => {
@@ -113,7 +116,7 @@ export const steps = [
     const app = appWindow(ctx, title);
     await enter(ctx, app, { kind: "income", sum: 5000, note: salary });
     await enter(ctx, app, { kind: "expense", sum: 1200, note: rent });
-    await expect(app.getByText(amount(3800)).first()).toBeVisible();
+    await expect(app.getByText(amount(3800)).filter({ visible: true }).first()).toBeVisible();
   },
 
   async (ctx) => {
@@ -127,9 +130,9 @@ export const steps = [
   async (ctx) => {
     const { app: title, salary, rent } = WORDS[ctx.lang];
     const app = await switchToApp(ctx, title);
-    await expect(app.getByText(amount(800)).first()).toBeVisible();
-    await expect(app.getByText(salary).first()).toBeVisible();
-    await expect(app.getByText(rent).first()).toBeVisible();
+    await expect(app.getByText(amount(800)).filter({ visible: true }).first()).toBeVisible();
+    await expect(app.getByText(salary).filter({ visible: true }).first()).toBeVisible();
+    await expect(app.getByText(rent).filter({ visible: true }).first()).toBeVisible();
   },
 ];
 

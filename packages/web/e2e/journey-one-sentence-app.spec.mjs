@@ -28,7 +28,9 @@ for (const lang of ["en", "zh"])
     // installation walks it, in a Project of its own.
     await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
     await setAccountPrefs(page.request, { lang });
-    const project = await openProject(page, `journey_app_${lang}`);
+    // An app's entries outlive its uninstall and its Project, and would be there in a second run.
+    const run = Date.now().toString(36);
+    const project = await openProject(page, `journey_app_${lang}_${run}`);
     try {
       await runWalk(
         {
