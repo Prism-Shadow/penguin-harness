@@ -6,6 +6,8 @@
  * Docs: /docs/cli § "Approval modes (--approve)"; /docs/tools § "Approval".
  */
 import { createInterface } from "node:readline";
+import type { ReadStream } from "node:tty";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import type { ApprovalDecision, ApproveFn } from "@prismshadow/penguin-core";
 import type { CliCommandMessages } from "@prismshadow/penguin-core/cli";
 import {
@@ -120,17 +122,35 @@ function defaultApprovalMessages(): ApprovalMessages {
 }
 
 /**
+ * Throws away what was typed at a terminal nobody was reading: it answers no question asked
+ * later. Raw mode, or a line without its Enter would stay behind in the terminal. Two turns of
+ * the event loop, because only the second is sure to look at the input again.
+ */
+async function discardTypeAhead(input: ReadStream): Promise<void> {
+  const discard = (): void => {};
+  input.setRawMode(true);
+  input.on("data", discard);
+  await nextTurn();
+  await nextTurn();
+  input.off("data", discard);
+  input.pause();
+  input.setRawMode(false);
+}
+
+/**
  * One-off interactive approval Q&A (for non-persistent REPL scenarios like `run`). The pending
  * tool call has already been streamed above. Input-stream EOF/close is treated as a deny;
  * Ctrl-C while waiting is collapsed to a deny by the caller (run) via `denyActivePrompt`. The
- * readline instance is closed after reading.
+ * readline instance is closed after reading. What a terminal had buffered is thrown away first;
+ * a pipe keeps its lines, which are its answers.
  */
-export function promptApproval(opts: PromptApprovalOptions = {}): Promise<ApprovalDecision> {
+export async function promptApproval(opts: PromptApprovalOptions = {}): Promise<ApprovalDecision> {
   // The caller's stream, or the terminal's, which this prompt releases once it is answered.
   const terminal = opts.input === undefined ? terminalInput() : null;
   const input: NodeJS.ReadableStream = terminal?.stream ?? opts.input ?? process.stdin;
   const output = opts.output ?? process.stdout;
   const t = opts.t ?? defaultApprovalMessages();
+  if ((input as Partial<ReadStream>).isTTY) await discardTypeAhead(input as ReadStream);
   const rl = createInterface({ input, output });
   return new Promise<ApprovalDecision>((resolve) => {
     let resolved = false;
