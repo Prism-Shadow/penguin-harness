@@ -1,13 +1,10 @@
 /**
  * Browser-safe wire DTOs for `@prismshadow/penguin-library-project`.
  */
-import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { SkippedPaths } from "@prismshadow/penguin-library-http/types";
 import type {
-  ApprovalMode,
   ProjectRole,
   ProjectSummary,
-  SessionSandbox,
 } from "@prismshadow/penguin-library-session/contract";
 import type { TraceFileInfo } from "@prismshadow/penguin-library-trace/types";
 
@@ -60,32 +57,6 @@ export interface CommandPolicyDto {
    * rules without a pattern (they guard nothing). The next PUT writes the block anew.
    */
   unread?: { enabled?: string; rules?: string; noPattern?: string[] };
-}
-
-/** Per-Project new-chat defaults: prefill for the chat draft page. */
-export interface ChatDefaultsDto {
-  /** Preselected Agent; must reference an existing Agent of the Project (400 unknown_agent). */
-  agentId?: string;
-  /** Prefilled Workspace directory; absent/empty = a temporary workspace. */
-  workspace?: string;
-  /** Prefilled approval mode; absent = the built-in "allow-all". */
-  approvalMode?: ApprovalMode;
-  /**
-   * Read-only: the file's approval mode as written (`approval_mode = "alway-ask"`), when it could
-   * not be read and `approvalMode` is `always-ask` in its place. PUT ignores it, and writes the
-   * block anew.
-   */
-  approvalModeUnread?: string;
-  /**
-   * Fallback thinking level for Agents whose config has no explicit `model.thinking_level`
-   * (resolution chain: Agent explicit > this project default > built-in "medium").
-   */
-  thinkingLevel?: ThinkingLevelName;
-  /**
-   * Read-only, GET only: the sandbox policy a new Session starts with — the server's Sandbox
-   * settings. Not part of the Project's block; PUT ignores it.
-   */
-  sandbox?: SessionSandbox;
 }
 
 export interface MemberInfo {

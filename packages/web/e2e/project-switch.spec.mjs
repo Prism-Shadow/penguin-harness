@@ -532,3 +532,21 @@ test("new project demo",async({page})=>{
  await expect(button("Summer Studio")).toBeVisible()
  await expect(page).not.toHaveURL(/newProject=1/)
 })
+
+test("Project chat defaults wait for Save and prefill the next conversation", async ({ page }) => {
+  const { a } = await twoProjects(page.request, userFor("chatprefs"));
+  const url = BASE + "/api/projects/" + a + "/chat-defaults";
+  const read = async () => ok(await page.request.get(url), "read new-chat defaults");
+  const previous = await read();
+  await page.goto("/apps?projectSettings=general");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "默认值" }).click();
+  await expect(page).toHaveURL(BASE + "/apps?projectSettings=defaults");
+  await dialog.locator('button[aria-haspopup="listbox"]').first().click();
+  await page.getByRole("option", { name: "Alpha Agent" }).click();
+  expect(await read()).toEqual(previous);
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(async () => (await read()).agentId).toBe("alpha_only");
+  await page.goto("/chat/new");
+  await expect(page.getByLabel("选择 Agent")).toContainText("Alpha Agent");
+});

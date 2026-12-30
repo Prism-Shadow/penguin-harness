@@ -2,17 +2,16 @@ import { useLocation, useNavigate } from "react-router";
 import { PROJECT_SETTINGS_PARAM, useProject } from "@prismshadow/penguin-web/internal";
 import {
   ProjectSettingsDialog,
-  TAB_ICON_PATHS,
-  type SettingsTab,
+  type Sections,
 } from "./project-dialogs/project-settings-dialog";
 
-export function ProjectSettingsLayer() {
+export function ProjectSettingsLayer({ sections }: { sections: Sections }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { currentProject } = useProject();
   const params = new URLSearchParams(location.search);
   const section = params.get(PROJECT_SETTINGS_PARAM);
-  if (!currentProject || !section || !Object.hasOwn(TAB_ICON_PATHS, section)) return null;
+  if (!currentProject || !section) return null;
   const replaceSearch = () =>
     void navigate(
       { pathname: location.pathname, search: params.toString(), hash: location.hash },
@@ -22,7 +21,7 @@ export function ProjectSettingsLayer() {
         preventScrollReset: true,
       },
     );
-  const select = (tab: SettingsTab) => {
+  const select = (tab: string) => {
     params.set(PROJECT_SETTINGS_PARAM, tab);
     replaceSearch();
   };
@@ -38,7 +37,8 @@ export function ProjectSettingsLayer() {
     <ProjectSettingsDialog
       key={currentProject.projectId}
       open
-      initialTab={section as SettingsTab}
+      sections={sections}
+      initialTab={section}
       onSelectTab={select}
       onClose={close}
     />

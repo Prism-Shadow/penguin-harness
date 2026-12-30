@@ -16,6 +16,7 @@ import {
 } from "@prismshadow/penguin-core/kernel";
 import type { LinkAction, Ordered, SessionHandover } from "@prismshadow/penguin-web-plugin";
 
+import { chatSettings } from "./chat-defaults-section";
 import { ChatPage } from "./chat-page";
 import { chatDrafts } from "./chat-drafts";
 import type { Chat, ChatDrafts } from "./iface";
@@ -30,6 +31,7 @@ const byOrder = (list: readonly Contributed[] | undefined): Contributed[] =>
 
 @Module({
   contributes: {
+    "ProjectsWebModule.sections": [{ id: "chat.defaults", key: "defaults" }],
     "WebAppModule.pages": [
       {
         id: "chat.page",
@@ -64,6 +66,7 @@ const byOrder = (list: readonly Contributed[] | undefined): Contributed[] =>
 })
 export class ChatModule {
   @Provide() chat!: Chat;
+  @Bind("chat.defaults") settings = chatSettings;
   @Bind("chat.page") page!: ComponentType;
   @Bind("chat.agents-panel") agentsPanel = { mainDefinitions: [mainPanelagents] };
   @Bind("chat.memory-panel") memoryPanel = { mainDefinitions: [mainPanelmemory] };

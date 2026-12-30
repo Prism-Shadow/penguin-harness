@@ -18,7 +18,7 @@
 import { effectiveCommandPolicyRules } from "@prismshadow/penguin-core";
 import type { ProjectConfig } from "@prismshadow/penguin-core";
 import type { CommandPolicyRuleDto } from "./contract.js";
-import type { ChatDefaultsDto } from "@prismshadow/penguin-library-project";
+import type { ChatDefaultsDto } from "@prismshadow/penguin-library-session/contract";
 import type { MachineApi } from "./machine-api.js";
 
 /** This side's half: the two blocks as the far side's PUTs take them. */

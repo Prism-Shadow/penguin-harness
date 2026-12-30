@@ -33,7 +33,6 @@ export type ModelTestRequestSource = (model: {
 }) => Pick<ProjectModelRequest, "messages" | "config" | "idleTimeoutMs"> | undefined;
 
 import type {
-  ChatDefaultsDto,
   CommandPolicyActionDto,
   CommandPolicyDto,
   CommandPolicyRuleDto,
@@ -44,7 +43,6 @@ import type {
 } from "./types.js";
 
 export type {
-  ChatDefaultsDto,
   CommandPolicyActionDto,
   CommandPolicyDto,
   CommandPolicyRuleDto,
@@ -189,8 +187,6 @@ export abstract class ProjectConfigStore {
     ref: ModelRefDto,
     useConnectDefaults?: boolean,
   ): Promise<ModelRefDto>;
-  abstract getChatDefaults(projectId: string): Promise<ChatDefaultsDto>;
-  abstract setChatDefaults(projectId: string, req: ChatDefaultsDto): Promise<ChatDefaultsDto>;
   /** The `[plugins]` key: the shared table and each machine's own, package name → requirement, in the file's order. */
   abstract getPluginTables(projectId: string): Promise<PluginTables>;
   /** Replaces the tables (a declarative PUT); answers what was written. */

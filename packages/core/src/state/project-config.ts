@@ -699,15 +699,15 @@ export function reportUnreadApprovalMode(file: string, unread: string | undefine
  * independently and an invalid value (wrong type / unknown enum member) drops that key rather
  * than failing the load — the block only ever prefills new chats, so bad data must never block
  * reading the model table. The approval mode is the exception: a value that cannot be read is
- * `always-ask` (readChatApprovalMode), never "no pin". Returns undefined when nothing remains
+ * `always-ask` (readChatApprovalMode), never "no pin". The chat field is undefined when nothing remains
  * (absent block = the pre-existing behavior).
  */
-function parseDefaultChat(file: string, value: unknown): ProjectChatDefaults | undefined {
+export function parseDefaultChat(file: string, value: unknown) {
+  const approval = readChatApprovalMode(value);
   const t = isTable(value) ? value : {};
   const out: ProjectChatDefaults = {};
   if (typeof t.agent_id === "string" && t.agent_id !== "") out.agent_id = t.agent_id;
   if (typeof t.workspace === "string" && t.workspace !== "") out.workspace = t.workspace;
-  const approval = readChatApprovalMode(value);
   reportUnreadApprovalMode(file, approval.unread);
   if (approval.mode !== undefined) out.approval_mode = approval.mode;
   if (
@@ -716,7 +716,7 @@ function parseDefaultChat(file: string, value: unknown): ProjectChatDefaults | u
   ) {
     out.thinking_level = t.thinking_level as DefaultChatThinkingLevel;
   }
-  return Object.keys(out).length > 0 ? out : undefined;
+  return { chat: Object.keys(out).length > 0 ? out : undefined, unread: approval.unread };
 }
 
 /** What a `[command_policy]` block holds that cannot be read; every key absent when all of it can. */
@@ -831,7 +831,7 @@ export function projectConfigFromTable(
   const defaultModel = parseRefField(file, "default_model", parsed.default_model);
   const visionModel = parseRefField(file, "vision_model", parsed.vision_model);
   const tools = parseToolModelTable(parsed.tools);
-  const defaultChat = parseDefaultChat(file, parsed.default_chat);
+  const { chat: defaultChat } = parseDefaultChat(file, parsed.default_chat);
   const commandPolicy = parseCommandPolicy(file, parsed.command_policy);
   const plugins = parsePluginTables(parsed.plugins);
   const providers = parseProviderTable(parsed.providers);

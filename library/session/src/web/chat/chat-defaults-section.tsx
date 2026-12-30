@@ -6,6 +6,7 @@ import type {
   ModelsResponse,
 } from "@prismshadow/penguin-server/api";
 import {
+  ICONS,
   Button,
   FieldHint,
   FieldLabel,
@@ -40,21 +41,17 @@ import {
   type ChatDefaultsChangedDetail,
   WorkspaceSelect,
 } from "@prismshadow/penguin-web/internal-hub";
-import { PROJECT_SETTINGS_SCOPE } from "./shared";
-export const APPROVAL_MODES: readonly ApprovalMode[] = [
-  "always-ask",
-  "read-only",
-  "allow-all",
-  "deny-all",
-];
+import { APPROVAL_MODES } from "./approval-mode";
 
-export function ChatDefaultsSection({
-  projectId,
-  isOwner,
-}: {
-  projectId: string;
-  isOwner: boolean;
-}) {
+export const chatSettings = {
+  label: () => S.project.settingsTabDefaults,
+  icon: ICONS.sliders,
+  Section: ChatDefaultsSection,
+};
+
+function ChatDefaultsSection({
+  projectId, isOwner, scope,
+}: { projectId: string; isOwner: boolean; scope: string }) {
   const { user } = useAuth();
   const { agents } = useProject();
   /** Saved block (null while loading); the draft uses "" for "not set". */
@@ -62,11 +59,11 @@ export function ChatDefaultsSection({
   const [models, setModels] = useState<ModelsResponse | null>(null);
   const [loadError, setLoadError] = useState<ReactNode>(null);
   const [busy, setBusy] = useState(false);
-  useSaving(busy, PROJECT_SETTINGS_SCOPE);
+  useSaving(busy, scope);
   // The selects are fields of this form (they save with it), and the default-model pick is a
   // paired reference seeded from the models response's defaultModel.
   const form = useFormDraft(chatDefaultsDraft(saved, models?.defaultModel ?? null), {
-    scope: PROJECT_SETTINGS_SCOPE,
+    scope,
     normalize: (d) => ({
       ...d,
       workspace: d.workspace.trim(),
@@ -78,26 +75,14 @@ export function ChatDefaultsSection({
 
   useEffect(() => {
     let cancelled = false;
-    // This server's Project config: the copy every machine the Project uses is synced from.
-    api
-      .getChatDefaults(projectId, null)
-      .then((res) => {
-        if (!cancelled) setSaved(res);
+    Promise.all([api.getChatDefaults(projectId, null), api.getModels(projectId, null)])
+      .then(([defaults, catalog]) => {
+        if (cancelled) return;
+        setSaved(defaults);
+        setModels(catalog);
       })
       .catch((e: unknown) => {
-        if (!cancelled) {
-          setLoadError(failureNode(e, { what: "a Project's chat defaults could not be loaded" }));
-        }
-      });
-    api
-      .getModels(projectId, null)
-      .then((res) => {
-        if (!cancelled) setModels(res);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) {
-          setLoadError(failureNode(e, { what: "a Project's models could not be listed" }));
-        }
+        if (!cancelled) setLoadError(failureNode(e, { what: "chat settings could not be loaded" }));
       });
     return () => {
       cancelled = true;
@@ -130,24 +115,10 @@ export function ChatDefaultsSection({
   const modelDirty =
     models !== null && modelRef !== null && !sameModelRef(stored.modelRef, modelRef);
 
-  /**
-   * One Save persists both writes: the `[default_chat]` block (whole-block PUT — a field
-   * left "not set" is simply omitted, which clears it) and, when changed, the default
-   * model via the narrow route. Failures toast and keep the edits for retry.
-   *
-   * Each landed write also resets the saving user's new-conversation draft so new chats
-   * pick the change up instead of being shadowed by the values a previous /chat/new visit
-   * pinned into the cache: the corresponding cache fields are stripped (typed text and
-   * staged skills always survive), and one same-tab event carries the fresh values to any
-   * MOUNTED draft view — its component state still holds the old selections and its
-   * debounced persist would silently write them right back over the stripped cache.
-   */
   const save = async () => {
     if (busy || (!blockDirty && !modelDirty)) return;
     setBusy(true);
-    // Collected per landed write, dispatched in `finally`: when the block PUT lands but the
-    // model PUT throws, the block change still happened server-side and live views must
-    // still reseed from it.
+    // Publish a saved block even when the following model write fails.
     let changed: ChatDefaultsChangedDetail | null = null;
     let landed = stored;
     try {
@@ -166,18 +137,11 @@ export function ChatDefaultsSection({
         changed = { projectId, defaults: block };
       }
       if (modelDirty && modelRef) {
-        const res = await api.putDefaultModel(projectId, {
-          provider: modelRef.provider,
-          modelId: modelRef.modelId,
-        });
+        const res = await api.putDefaultModel(projectId, modelRef);
         setModels((m) => (m ? { ...m, defaultModel: res.defaultModel } : m));
         landed = { ...landed, modelRef: res.defaultModel ?? null };
         changed = { ...(changed ?? { projectId }), defaultModel: res.defaultModel };
       }
-      // Both writes landed (the try didn't throw): what the server stored is the form now, and
-      // a toast says so — the dialog stays open, so without one a successful save is silent.
-      // `changed` is non-null whenever anything was actually written (the early-return above
-      // guards the no-op case). A write that failed leaves the draft as typed.
       form.adopt(landed);
       if (changed) toastSuccess(S.common.saved);
     } catch (e) {
@@ -188,25 +152,10 @@ export function ChatDefaultsSection({
     }
   };
 
-  /** Read-only display values (member view). */
-  const agentText = saved?.agentId
-    ? (() => {
-        const a = agents.find((x) => x.agentId === saved.agentId);
-        return a ? agentDisplayName(a) : saved.agentId;
-      })()
-    : S.project.chatDefaultsNotSet;
-  const defaultModelInfo = models?.models.find((m) => sameModelRef(m, models.defaultModel));
-  // The member view reads like the owner's field: the stored level as it applies, else the
-  // default model's own default; "not set" only for a model without levels and nothing stored.
-  const memberLevels = pickerLevels(defaultModelInfo);
-  const memberThinking = saved?.thinkingLevel
-    ? appliedLevel(defaultModelInfo, saved.thinkingLevel)
-    : offersThinkingChoice(memberLevels)
-      ? modelDefaultLevel(defaultModelInfo, memberLevels)
-      : "";
+  const agent = agents.find((a) => a.agentId === agentId);
   const onOff = thinkingOnOffNames();
-  const levelName = (levels: readonly string[], level: string): string =>
-    pickerLevelLabel(S.chat.thinkingLevelNames, onOff, levels, level) ?? level;
+  const levelName = (level: string) =>
+    pickerLevelLabel(S.chat.thinkingLevelNames, onOff, thinkingLevels, level) ?? level;
 
   return (
     <div>
@@ -267,7 +216,7 @@ export function ChatDefaultsSection({
               >
                 {thinkingLevels.map((l) => (
                   <option key={l} value={l}>
-                    {levelName(thinkingLevels, l)}
+                    {levelName(l)}
                   </option>
                 ))}
               </Select>
@@ -278,10 +227,7 @@ export function ChatDefaultsSection({
                 <InfoPopover label={S.chat.model}>{S.project.chatDefaultsModelHint}</InfoPopover>
               </span>
               {models.models.length > 0 ? (
-                <>
-                  {/* The composer's model picker (provider logo + name, opening the model-picker
-                      dialog); the default row carries the S.models.default marker. */}
-                  <ModelCatalogSelect
+                <ModelCatalogSelect
                     models={models.models}
                     value={modelRef}
                     defaultModel={models.defaultModel}
@@ -289,7 +235,6 @@ export function ChatDefaultsSection({
                     disabled={busy}
                     variant="form"
                   />
-                </>
               ) : (
                 <p className="text-xs text-gray-400">{S.models.empty}</p>
               )}
@@ -323,7 +268,7 @@ export function ChatDefaultsSection({
         <div className="space-y-1 text-sm">
           {(
             [
-              [S.project.chatDefaultsAgent, agentText],
+              [S.project.chatDefaultsAgent, agent ? agentDisplayName(agent) : agentId || S.project.chatDefaultsNotSet],
               [S.chat.workspace, saved.workspace ?? S.chat.workspaceAuto],
               [
                 S.chat.approvalMode,
@@ -333,13 +278,13 @@ export function ChatDefaultsSection({
               ],
               [
                 S.chat.thinkingLevel,
-                memberThinking
-                  ? levelName(pickerLevels(defaultModelInfo), memberThinking)
+                shownThinking
+                  ? levelName(shownThinking)
                   : S.project.chatDefaultsThinkingNotSet,
               ],
               [
                 S.chat.model,
-                defaultModelInfo ? modelLabel(defaultModelInfo) : S.project.chatDefaultsNotSet,
+                draftModelInfo ? modelLabel(draftModelInfo) : S.project.chatDefaultsNotSet,
               ],
             ] as const
           ).map(([label, value]) => (
@@ -357,7 +302,7 @@ export function ChatDefaultsSection({
   );
 }
 
-export interface ChatDefaultsDraft {
+interface ChatDefaultsDraft {
   agentId: string;
   workspace: string;
   approval: string;
@@ -365,7 +310,7 @@ export interface ChatDefaultsDraft {
   modelRef: ModelRefDto | null;
 }
 
-export function chatDefaultsDraft(
+function chatDefaultsDraft(
   saved: ChatDefaultsDto | null,
   modelRef: ModelRefDto | null,
 ): ChatDefaultsDraft {

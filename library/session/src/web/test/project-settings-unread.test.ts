@@ -23,7 +23,7 @@ import {
   SessionsProvider,
 } from "@prismshadow/penguin-web/internal";
 import { ProjectSettingsDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/project-settings-dialog";
-import { ChatDefaultsSection } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/chat-defaults-section";
+import { chatSettings } from "../chat/chat-defaults-section";
 import {
   FACTORY_RULE,
   projectSettingsServer,
@@ -55,7 +55,7 @@ const inApp = (...children: ReactNode[]) =>
   );
 
 async function open(tab: string, ready: () => boolean) {
-  await mount(inApp(h(ProjectSettingsDialog, { open: true, onClose: vi.fn() }), h(UnsavedPrompt)));
+  await mount(inApp(h(ProjectSettingsDialog, { open: true, onClose: vi.fn(), sections: [{ key: "defaults", ...chatSettings }] }), h(UnsavedPrompt)));
   await waitFor(() => hasButton(tab));
   await click(button(tab));
   await waitFor(ready);
@@ -90,7 +90,7 @@ describe("a permission the Project's config file misspells", () => {
 
   it("is named to a member, who cannot change it", async () => {
     projectSettingsServer(undefined, { chatDefaults: UNREAD_MODE });
-    await mount(inApp(h(ChatDefaultsSection, { projectId: "p1", isOwner: false })));
+    await mount(inApp(h(chatSettings.Section, { projectId: "p1", isOwner: false, scope: "test" })));
     await waitFor(() => shows(en.project.chatDefaultsAgent));
     expect(shows(en.project.chatDefaultsApprovalUnread(UNREAD_MODE.approvalModeUnread))).toBe(true);
   });

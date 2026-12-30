@@ -28,7 +28,6 @@
  * as immutable — every mutating method here copies before changing.
  */
 import type {
-  ChatDefaultsDto,
   ConnectToolBindings,
   CommandPolicyDto,
   CommandPolicyRuleDto,
@@ -78,13 +77,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {
   atomicWriteFile,
-  DEFAULT_CHAT_THINKING_LEVELS,
   DEFAULT_COMMAND_POLICY_RULES,
   commandPolicyPatternError,
   effectiveCommandPolicyRules,
-  readChatApprovalMode,
   readCommandPolicy,
-  reportUnreadApprovalMode,
   parsePluginTables,
   pluginTablesToToml,
   GenerativeModel,
@@ -1363,55 +1359,6 @@ export class ProjectConfigService implements ProjectConfigStore {
   }
 
   /**
-   * New-chat defaults (`[default_chat]`): read leniently — same tolerance as core's
-   * loadProjectConfig (an invalid value drops that key; a missing block reads as empty). An
-   * approval mode that cannot be read is served as `always-ask`, with the setting as written in
-   * `approvalModeUnread`, and said in the log. Members may read; only the fields present in the
-   * file appear in the DTO.
-   */
-  async getChatDefaults(projectId: string): Promise<ChatDefaultsDto> {
-    const raw = await this.readRaw(projectId);
-    const t = asTable(raw.default_chat);
-    const agentId = optStr(t.agent_id);
-    const workspace = optStr(t.workspace);
-    const approval = readChatApprovalMode(raw.default_chat);
-    reportUnreadApprovalMode(this.filePath(projectId), approval.unread);
-    const thinking = optStr(t.thinking_level);
-    return {
-      ...(agentId !== undefined ? { agentId } : {}),
-      ...(workspace !== undefined ? { workspace } : {}),
-      ...(approval.mode !== undefined ? { approvalMode: approval.mode } : {}),
-      ...(approval.unread !== undefined ? { approvalModeUnread: approval.unread } : {}),
-      ...(thinking !== undefined &&
-      (DEFAULT_CHAT_THINKING_LEVELS as readonly string[]).includes(thinking)
-        ? { thinkingLevel: thinking as ChatDefaultsDto["thinkingLevel"] }
-        : {}),
-    };
-  }
-
-  /**
-   * Replaces the whole `[default_chat]` block (declarative PUT: an omitted key clears it;
-   * an empty request removes the block entirely, restoring the pre-existing behavior).
-   * Field validation (enums / agent existence) happens at the route; this is a
-   * read-modify-write like setName — every other field (models, credentials, name, the
-   * default model) is preserved. Returns the stored block as re-read from disk.
-   */
-  async setChatDefaults(projectId: string, req: ChatDefaultsDto): Promise<ChatDefaultsDto> {
-    const raw = await this.readRaw(projectId);
-    const block: RawTable = {
-      ...(req.agentId !== undefined ? { agent_id: req.agentId } : {}),
-      ...(req.workspace !== undefined ? { workspace: req.workspace } : {}),
-      ...(req.approvalMode !== undefined ? { approval_mode: req.approvalMode } : {}),
-      ...(req.thinkingLevel !== undefined ? { thinking_level: req.thinkingLevel } : {}),
-    };
-    const next: RawTable = { ...raw };
-    if (Object.keys(block).length > 0) next.default_chat = block;
-    else delete next.default_chat;
-    await this.writeRaw(projectId, next);
-    return this.getChatDefaults(projectId);
-  }
-
-  /**
    * Sandbox command policy (`[command_policy]`): read leniently, mirroring core's
    * loadProjectConfig tolerance — an absent switch is off and one that is no boolean is on, a
    * rule without a pattern is left out, and an absent (or non-array) `rules` value serves the
@@ -1439,7 +1386,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * `enabled = true` or `false` (an omitted one is off), so a policy switched on stays on
    * whatever the rules are. Per rule it stores only what departs from the defaults (a rule's
    * `enabled = false`, a non-empty description, a rule's `action = "ask"`). Read-modify-write
-   * like setChatDefaults, preserving every other key. Returns the block as re-read.
+   * preserving every other key. Returns the block as re-read.
    */
   async setCommandPolicy(
     projectId: string,

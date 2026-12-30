@@ -445,6 +445,32 @@ export interface SessionsArchiveResponse {
   done: number;
 }
 
+/** Per-Project new-chat defaults: prefill for the chat draft page. */
+export interface ChatDefaultsDto {
+  /** Preselected Agent; must reference an existing Agent of the Project (400 unknown_agent). */
+  agentId?: string;
+  /** Prefilled Workspace directory; absent/empty = a temporary workspace. */
+  workspace?: string;
+  /** Prefilled approval mode; absent = the built-in "allow-all". */
+  approvalMode?: ApprovalMode;
+  /**
+   * Read-only: the file's approval mode as written (`approval_mode = "alway-ask"`), when it could
+   * not be read and `approvalMode` is `always-ask` in its place. PUT ignores it, and writes the
+   * block anew.
+   */
+  approvalModeUnread?: string;
+  /**
+   * Fallback thinking level for Agents whose config has no explicit `model.thinking_level`
+   * (resolution chain: Agent explicit > this project default > built-in "medium").
+   */
+  thinkingLevel?: ThinkingLevelName;
+  /**
+   * Read-only, GET only: the sandbox policy a new Session starts with — the server's Sandbox
+   * settings. Not part of the Project's block; PUT ignores it.
+   */
+  sandbox?: SessionSandbox;
+}
+
 /** From packages/server: ApprovalMode (was api/types.ts). The contract names it, so the type lives with the contract. */
 export type ApprovalMode = "allow-all" | "deny-all" | "read-only" | "always-ask";
 
