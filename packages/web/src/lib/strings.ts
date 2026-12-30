@@ -7967,6 +7967,9 @@ export const zh = {
       withReports: "含全部下属",
       warnedAlert: (who: string, _n: number): string => `${who}的支出快到预算了`,
       pausedAlert: (who: string, _n: number): string => `${who}的预算已用完，自动触发已暂停`,
+      /** When; with the name where the sentence above it names several. */
+      alertSince: (at: string, who?: string): string =>
+        who === undefined ? `自 ${at} 起` : `${who}自 ${at} 起`,
     },
     /**
      * Channels — company mode's home surface. The sidebar lists them where development mode

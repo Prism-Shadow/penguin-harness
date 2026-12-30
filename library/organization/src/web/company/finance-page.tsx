@@ -14,12 +14,16 @@
  *
  * Loading discipline: the skeleton stands only until the first response; a failed first fetch
  * is an error with a retry; a failed refetch keeps the last good data on screen and says so in
- * a strip above it. The ticket owners come from the board, best effort, so they can't hold the page.
+ * a strip above it. The ticket owners come from the board and what everyone is doing from the chart,
+ * best effort, so neither can hold the page.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useSearchParams } from "react-router";
-import type { OrgFinanceResponse } from "@prismshadow/penguin-library-organization/types";
+import type {
+  OrgEmployeeItem,
+  OrgFinanceResponse,
+} from "@prismshadow/penguin-library-organization/types";
 import {
   Badge,
   Button,
@@ -40,7 +44,9 @@ import {
   StatDescription,
   StatLabel,
   StatValue,
+  Status,
   StatusIcon,
+  StatusLabel,
   Table,
   TableBody,
   TableCell,
@@ -61,7 +67,9 @@ import {
   S,
   formatDateTime,
   formatPercent,
+  orgKey,
   useDocumentTitle,
+  useLiveSessionStatuses,
   useTheme,
   type Currency,
   toastApiError,
@@ -73,6 +81,7 @@ import { RequestsChart } from "@prismshadow/penguin-library-observability/web";
 import { useCompany } from "./company-state";
 
 import { EmployeeAvatar } from "./employee-avatar";
+import { liveEmployeeStates } from "./org-sessions";
 
 import { OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
 import { TicketStatusBadge, TitleButton, principalLabel } from "./shared";
@@ -285,6 +294,9 @@ export function FinancePage() {
   const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   /** Ticket owners, joined from the board (best effort: the finance rows carry none). */
   const [owners, setOwners] = useState<ReadonlyMap<string, string>>(new Map());
+  /** The chart, for what everyone is doing (best effort too). */
+  const [people, setPeople] = useState<readonly OrgEmployeeItem[]>([]);
+  const liveStatuses = useLiveSessionStatuses();
   /** The employee whose budget is being typed. */
   const [editingId, setEditingId] = useState<string | null>(null);
   /**
@@ -310,6 +322,10 @@ export function FinancePage() {
         }
         setOwners(map);
       })
+      .catch(() => undefined);
+    void api
+      .getOrgChart(projectId, orgId)
+      .then((res) => my === seq.current && setPeople(res.employees))
       .catch(() => undefined);
     try {
       const res = await api.getOrgFinance(projectId, orgId, requested ?? undefined);
@@ -404,6 +420,11 @@ export function FinancePage() {
   }
 
   const kpis = financeKpis(data);
+  const states = liveEmployeeStates(
+    people,
+    company.orgSessions.get(orgKey(projectId, orgId)),
+    liveStatuses,
+  );
   /** Spend against a budget as one sentence — what every bar carries as its name. */
   const spendLabel = (
     cost: number,
@@ -496,6 +517,7 @@ export function FinancePage() {
                     </InfoPopover>
                   </span>
                 </TableHead>
+                <TableHead className="@max-xl/main:hidden">{S.company.status}</TableHead>
                 <TableHead className="text-end @max-xl/main:w-32">
                   {S.company.finance.budget}
                 </TableHead>
@@ -537,6 +559,18 @@ export function FinancePage() {
                     </span>
                   </div>
                 );
+                const state = states.get(employee.agentId);
+                // A pause has its mark beside the amount.
+                const stateCell = state !== undefined && (
+                  <Status
+                    status={
+                      state === "running" ? "running" : state === "paused" ? "warning" : "idle"
+                    }
+                  >
+                    {state === "running" && <StatusIcon />}
+                    <StatusLabel>{S.company.employeeStates[state] ?? state}</StatusLabel>
+                  </Status>
+                );
                 return (
                   <TableRow key={employee.agentId}>
                     <TableCell>
@@ -565,7 +599,10 @@ export function FinancePage() {
                                     ? `${employee.title} · ${S.company.finance.withReports}`
                                     : employee.title}
                                 </span>
-                                <div className="@xl/main:hidden">{spendCell}</div>
+                                <div className="@xl/main:hidden">
+                                  {stateCell}
+                                  {spendCell}
+                                </div>
                               </div>
                             }
                           />
@@ -576,6 +613,7 @@ export function FinancePage() {
                       </div>
                     </TableCell>
                     <TableCell className="@max-xl/main:hidden">{spendCell}</TableCell>
+                    <TableCell className="@max-xl/main:hidden">{stateCell}</TableCell>
                     <TableCell className="text-end">
                       {editing ? (
                         <BudgetEditor

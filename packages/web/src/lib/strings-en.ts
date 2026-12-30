@@ -7673,6 +7673,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
         `${who} ${n === 1 ? "is" : "are"} close to their budget`,
       pausedAlert: (who: string, n: number): string =>
         `${who} ${n === 1 ? "has" : "have"} used up their budget; automatic runs are paused`,
+      /** When; with the name where the sentence above it names several. */
+      alertSince: (at: string, who?: string): string =>
+        who === undefined ? `Since ${at}` : `${who} since ${at}`,
     },
     channels: {
       listTitle: "Channels",
