@@ -7,16 +7,17 @@
 
 [中文版](2026-12-22-harness-map-canvas.zh.md)
 
-[Harness Map](https://penguin.ooo/map/) is the technical map of PenguinHarness on one page. It begins with a prompt to copy: with it your Agent reads the whole map and explains how to look after the project.
+[Harness Map](https://penguin.ooo/map/) is the technical map of PenguinHarness on one page. It begins with a prompt to copy: with it your Agent reads the whole map and explains how to maintain the project.
 
 ## Details
 
 - **One canvas** holds the modules, four trees and the repositories.
   - The Agent engine stands in the middle, and around it the 19 modules in four layers, with a line to each layer that says how the two work together.
-  - Below them stand four trees with one number to an entry: the project's code in lines, the data folder of a new installation in disk space, the CLI commands by the characters their help prints, and the Skills by their characters.
-  - At the foot stand the seven repositories, with what belongs in each and what one does for another. A click opens the repository on GitHub.
-  - Point at a module to light its way to the engine, its entries in the trees with its share of each number, and the principle it follows. Point at an entry to light the modules it is for. A click holds the light, and the address remembers it.
-  - The canvas can be moved and enlarged by dragging, with the buttons, with two fingers, or with Ctrl (Cmd on a Mac) and the wheel.
+  - Below them stand four trees with one number to an entry: the project's code in lines, the data folder of a new installation in disk space, the CLI commands by the characters their help prints, and the Skills by their characters. The smallest entries of a level are in one last row, which opens.
+  - At the foot stand the seven repositories, `penguin-harness` as a bar and the others in a row under it, with what belongs in each and what one does for another. A click opens the repository on GitHub.
+  - Point at a module to light its way to the engine, its entries in the trees with its share of each number, and the principle it follows. Point at an entry to light the modules it is for. A click holds the light until a second one, a click on the ground or Esc.
+  - The canvas is as high as the window and opens with the whole board in sight. The wheel zooms at the pointer, a pressed mouse drags, and scrollbars show when there is more than fits. Buttons and the keys `+`, `-`, `0` and `F` zoom, show all and fill the screen; a double click goes to 100% on the spot and back. On a touchscreen two fingers move and zoom.
+  - Nothing on the canvas changes the address or moves the page. On a phone the areas stand below each other.
 - **Document check** lists for each module its document for people, for coding agents that change it and for Agents that use it, with a link to each, and says where one is missing.
 - **Scenarios** stand in a list with the chosen one beside it: its steps on screen, what to press and what you should see. Its quality, cost and speed stand above them, each with the change since the last version and a small line over the versions; a click shows the large chart and every run. A button copies the steps for an Agent, and each scenario has an address of its own.
 - The site's navigation bar has the page under **More**.
