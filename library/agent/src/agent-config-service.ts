@@ -10,6 +10,7 @@
 import fs from "node:fs/promises";
 import { isMap, isScalar, parseDocument, parse as parseYaml } from "yaml";
 import type { Document } from "yaml";
+import type { AgentIndex } from "@prismshadow/penguin-library-project";
 import { atomicWriteFile } from "@prismshadow/penguin-core/atomic-write";
 import { THINKING_LEVEL_NAMES } from "@prismshadow/penguin-core/interfaces";
 import type {
@@ -18,6 +19,9 @@ import type {
   ToolDefinitionConfig,
 } from "@prismshadow/penguin-core/interfaces";
 import {
+  BUILTIN_AGENT_IDS,
+  builtinProjectAgentPresets,
+  loadAgentState,
   AGENT_AUTHORS,
   agentAuthorOf,
   DEFAULT_COMPACTION_HANDOFF_NOTE,
@@ -129,14 +133,43 @@ export class AgentConfigService implements AgentConfig {
     return this.paths.root;
   }
 
-  /** Whether the Agent exists (determined by the presence of system_config.yaml, matching the CLI's convention). */
+  @Use() private readonly agents?: AgentIndex;
+  private readonly provisioning = new Map<string, Promise<boolean>>();
+
   async exists(projectId: string, agentId: string): Promise<boolean> {
     try {
       await fs.access(systemConfigPath(this.root, projectId, agentId));
       return true;
-    } catch {
-      return false;
+    } catch (err) {
+      if (
+        (err as NodeJS.ErrnoException).code !== "ENOENT" ||
+        !BUILTIN_AGENT_IDS.includes(agentId) ||
+        !this.agents?.exists(projectId, agentId)
+      )
+        return false;
     }
+
+    // A new Project publishes its built-in ids, not their files. Share the first load
+    // between the list and direct opens. Core writes system_config.yaml last.
+    const key = `${projectId}/${agentId}`;
+    const running = this.provisioning.get(key);
+    if (running) return running;
+    const entry = builtinProjectAgentPresets(projectId).find((p) => p.agentId === agentId);
+    if (!entry) return false;
+    const provision = loadAgentState({
+      root: this.root,
+      projectId,
+      agentId,
+      init: { preset: entry.preset },
+    })
+      // An unwritable Agent is absent from this list, not a failure of every other card.
+      .then(
+        () => true,
+        () => false,
+      )
+      .finally(() => this.provisioning.delete(key));
+    this.provisioning.set(key, provision);
+    return provision;
   }
 
   async requireExists(projectId: string, agentId: string): Promise<void> {

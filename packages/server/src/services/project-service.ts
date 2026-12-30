@@ -7,7 +7,7 @@
  */
 import { Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import { listProjectDirs, provisionProjectAgents } from "@prismshadow/penguin-core";
-import type { Paths } from "../hmr/capabilities.js";
+import type { Db, Paths } from "../hmr/capabilities.js";
 import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { AppSeeds } from "./app-seeds.js";
@@ -48,6 +48,7 @@ export * from "@prismshadow/penguin-library-project/project-service";
   },
 })
 export class ProjectServiceProvider {
+  @Use() private readonly db!: Db;
   @Use() private readonly paths!: Paths;
   @Use() private readonly access!: Access;
   @Use() private readonly users!: Users;
@@ -83,6 +84,7 @@ export class ProjectServiceProvider {
 
   setup() {
     this.ProjectService = Object.assign(new ProjectService(), {
+      db: this.db,
       paths: this.paths,
       access: this.access,
       users: this.users,
