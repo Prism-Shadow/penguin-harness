@@ -28,13 +28,18 @@ export function AppPlace({ load, headingLevel, room, className, waiting }: { loa
   )
 }
 
-export function useInSight(ref: React.RefObject<HTMLElement | null>, threshold = 0.4) {
+const PARTS = Array.from({ length: 21 }, (_, i) => i / 20)
+/** Whether a place can be followed: `share` of it is in the window, or fills as much of the window. */
+export function useInSight(ref: React.RefObject<HTMLElement | null>, share = 0.6) {
   const [seen, setSeen] = React.useState(false)
   React.useEffect(() => {
     // Out of sight and back at once comes as one call: the last word counts.
-    const eye = new IntersectionObserver((entries) => setSeen(entries.at(-1)!.isIntersecting), { threshold })
+    const eye = new IntersectionObserver((entries) => {
+      const { isIntersecting, intersectionRatio, intersectionRect, rootBounds } = entries.at(-1)!
+      setSeen(isIntersecting && (intersectionRatio >= share || intersectionRect.height >= share * (rootBounds?.height ?? Infinity)))
+    }, { threshold: PARTS })
     eye.observe(ref.current!)
     return () => eye.disconnect()
-  }, [ref, threshold])
+  }, [ref, share])
   return seen
 }

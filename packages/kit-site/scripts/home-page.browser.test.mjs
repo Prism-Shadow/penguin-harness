@@ -232,7 +232,7 @@ test("an Agent's page that was out of sight for a moment goes on", async (t) => 
     const Real = window.IntersectionObserver
     window.IntersectionObserver = class extends Real {
       constructor(tell, options) {
-        super((entries, eye) => tell(entries.flatMap((e) => [{ target: e.target, isIntersecting: !e.isIntersecting }, e]), eye), options)
+        super((entries, eye) => tell(entries.flatMap((e) => [{ target: e.target, isIntersecting: !e.isIntersecting, intersectionRatio: 1 - e.intersectionRatio, intersectionRect: e.intersectionRect, rootBounds: e.rootBounds }, e]), eye), options)
       }
     }
   })
