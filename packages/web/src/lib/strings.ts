@@ -2479,7 +2479,9 @@ export const zh = {
     /** Said when the dialog was closed while the request ran, and the thing was created all the same. */
     createdAnyway: (name: string): string => `「${name}」已创建`,
     /** Said when it failed after the dialog was closed. */
-    notCreated: (name: string, reason: string): string => `「${name}」没有创建成功：${reason}`,
+    notCreated: (name: string): string => `「${name}」没有创建成功，填写的内容已保留。`,
+    /** Above the fields of a create dialog that opened with it. */
+    draftRestored: "已恢复上次填写的内容",
     /** The button beside the box: who proposes the id; its tooltip says from what. */
     generateIdLabel: "用 AI 生成",
     generateId: "从名称生成 ID",
@@ -7953,7 +7955,6 @@ export const zh = {
     ceoBudget: "CEO 预算",
     ceoBudgetHint: "每月上限；CEO 的预算就是整家公司的预算",
     /** The create dialog's draft (org-draft.ts): restored on reopen, dropped on create or on demand. */
-    draftRestored: "已恢复上次未提交的草稿",
     clearDraft: "清空草稿",
     clearDraftConfirmLabel: "清空",
     clearDraftConfirm: "清空草稿？表单里填写的内容与保存的草稿都会被清掉，无法恢复。",
@@ -8280,7 +8281,7 @@ export const zh = {
         rejected: "已拒绝",
       } as Record<string, string>,
       show: "显示哪些工单",
-      shows: { all: "全部", blocked: "被阻塞", overdue: "已逾期", mine: "等你处理" } as Record<
+      shows: { all: "全部", blocked: "被阻塞", overdue: "已逾期", mine: "我负责的" } as Record<
         string,
         string
       >,
@@ -8288,7 +8289,7 @@ export const zh = {
         all: "没有工单",
         blocked: "没有被阻塞的工单",
         overdue: "没有逾期的工单",
-        mine: "没有等你处理的工单",
+        mine: "没有你负责的未完成工单",
       } as Record<string, string>,
       waitsOn: (name: string): string => `等 ${name}`,
       waitsForYou: "等你处理",
@@ -8356,6 +8357,9 @@ export const zh = {
       /** The opened ticket's column, a choice that moves it. */
       columnLabel: "所在的列",
       rejectReason: "拒绝理由",
+      /** Said when the server refused a move, or didn't answer. */
+      notMoved: (title: string, reason: string): string => `「${title}」没有移动：${reason}`,
+      notRejected: (title: string, reason: string): string => `「${title}」没有拒绝成功：${reason}`,
       rejectReasonHint: "一句话说明为什么拒绝，记入工单的结果",
       invalid: "该工单无效：状态与所在列不符，或 id 重复",
       invalidFiles: "无法解析的工单文件",

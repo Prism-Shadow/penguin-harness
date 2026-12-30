@@ -59,6 +59,7 @@ import {
   DescriptionListTerm,
   EscapeStep,
   Field,
+  FieldError,
   Fold,
   FoldContent,
   FoldTrigger,
@@ -92,6 +93,7 @@ import {
   SheetHeader,
   SheetTitle,
   Skeleton,
+  Spinner,
   Timeline,
   TimelineContent,
   TimelineHeader,
@@ -116,6 +118,8 @@ import {
   useAuth,
   useProject,
   useTheme,
+  apiErrorText,
+  failureNode,
   toastApiError,
   focusFirstInvalid,
   inOpenDialog,
@@ -364,19 +368,19 @@ function TicketDialog({
     };
   }, [projectId, orgId, ticketsVersion]);
 
-  const run = async (work: () => Promise<void>, done?: string) => {
+  /** Writes something and reads the ticket again; a write that fails throws. */
+  const write = async (work: () => Promise<void>, done?: string) => {
     setBusy(true);
     try {
       await work();
       if (done !== undefined) toast.success(done);
       await load();
       onChanged();
-    } catch (e) {
-      toastApiError(e);
     } finally {
       setBusy(false);
     }
   };
+  const run = (work: () => Promise<void>, done?: string) => write(work, done).catch(toastApiError);
 
   const startEdit = () => {
     if (detail === null) return;
@@ -443,19 +447,17 @@ function TicketDialog({
   };
 
   /** Moves it at once, with Undo in the notice; only a refusal is asked for its reason first. */
-  const move = (to: OrgTicketStatus, reason?: string) => {
+  const move = async (to: OrgTicketStatus, reason?: string) => {
     if (detail === null) return;
-    void run(() =>
-      moveTicket({
-        projectId,
-        orgId,
-        ticket: detail,
-        to,
-        ...(reason !== undefined ? { reason } : {}),
-        nameOf: (id) => names.get(id) ?? id,
-        changed: onChanged,
-      }),
-    );
+    await moveTicket({
+      projectId,
+      orgId,
+      ticket: detail,
+      to,
+      ...(reason !== undefined ? { reason } : {}),
+      nameOf: (id) => names.get(id) ?? id,
+      changed: onChanged,
+    });
   };
 
   const children = (detail?.children ?? []).map(
@@ -569,7 +571,7 @@ function TicketDialog({
                     const to = TICKET_COLUMNS.find((s) => s === v);
                     if (to === undefined || to === detail.status) return;
                     if (moveNeedsReason(to)) setRejecting(true);
-                    else move(to);
+                    else void run(() => move(to));
                   }}
                 >
                   <SelectTrigger size="sm" aria-label={S.company.tickets.columnLabel}>
@@ -1075,10 +1077,7 @@ function TicketDialog({
         <RejectTicketDialog
           title={rejecting && detail !== null ? detail.title : null}
           onClose={() => setRejecting(false)}
-          onConfirm={(reason) => {
-            setRejecting(false);
-            move("rejected", reason);
-          }}
+          onConfirm={(reason) => write(() => move("rejected", reason))}
         />
         <AlertDialog
           open={confirmUnblock}
@@ -1291,7 +1290,10 @@ export function DueField({
   );
 }
 
-/** A refusal's one question: why. The reason is written under the ticket's result. */
+/**
+ * A refusal's one question: why. The reason is written under the ticket's result. The dialog closes
+ * once the server has it; until then, and when that failed, the reason stays in its box.
+ */
 export function RejectTicketDialog({
   title,
   onClose,
@@ -1300,11 +1302,14 @@ export function RejectTicketDialog({
   /** The ticket being refused, or null when none is. */
   title: string | null;
   onClose: () => void;
-  onConfirm: (reason: string) => void;
+  /** Writes the refusal; one that fails throws. */
+  onConfirm: (reason: string) => Promise<void>;
 }) {
   const [reason, setReason] = useState("");
   /** Reject was pressed without the reason it needs; cleared with the box. */
   const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<ReactNode>(undefined);
   // What the leaving dialog still says.
   const lastTitle = useRef("");
   useEffect(() => {
@@ -1312,13 +1317,27 @@ export function RejectTicketDialog({
     lastTitle.current = title;
     setReason("");
     setTried(false);
+    setFailed(undefined);
   }, [title]);
   const missing = reason.trim() === "";
+  const reject = async () => {
+    setBusy(true);
+    setFailed(undefined);
+    try {
+      await onConfirm(reason.trim());
+      onClose();
+    } catch (e) {
+      const text = S.company.tickets.notRejected(title ?? "", apiErrorText(e));
+      setFailed(failureNode(e, { what: "a ticket could not be rejected", text }));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <AlertDialog
       open={title !== null}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !busy) onClose();
       }}
     >
       <AlertDialogContent>
@@ -1334,12 +1353,15 @@ export function RejectTicketDialog({
           value={reason}
           info={S.company.tickets.rejectReasonHint}
           autoFocus
+          disabled={busy}
           onChange={setReason}
         />
+        <FieldError>{failed}</FieldError>
         <AlertDialogFooter>
-          <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
+            disabled={busy}
             onClick={() => {
               // Checked on the press (the kit's Forms pattern): the missing reason is said
               // under its box, and the caret goes there.
@@ -1348,9 +1370,10 @@ export function RejectTicketDialog({
                 requestAnimationFrame(() => inOpenDialog("textarea, input")?.focus());
                 return;
               }
-              onConfirm(reason.trim());
+              void reject();
             }}
           >
+            {busy && <Spinner />}
             {S.company.tickets.reject}
           </AlertDialogAction>
         </AlertDialogFooter>

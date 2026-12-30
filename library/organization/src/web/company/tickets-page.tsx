@@ -4,14 +4,14 @@
  * - A card is one button that opens the ticket's sheet, which the shell's one host renders. It says
  *   its title, what holds it up, the ticket it hangs from, whose it is and by when. What needs a hand
  *   stands first in its column.
- * - The row above picks out the blocked, the overdue and those that wait for the reader. All four
+ * - The row above picks out the blocked, the overdue and the reader's own. All four
  *   are always there, also while the tickets load; one that holds nothing can't be chosen.
  * - A card moves by dragging (the kit's useDrag), from its right-click menu, or by the column in the
  *   sheet's head. The move is drawn at once and can be undone (ticket-move.ts); only a refusal asks
  *   for its reason first.
  * - An organization with no tickets has one sentence and the button, and no columns.
  *
- * `?blocked=1` (the overview's link) and `?show=` name the choice. `?ticket=` is this page's own: it
+ * `?blocked=1` and `?show=` name the choice. `?ticket=` is this page's own: it
  * opens the sheet on arrival and follows it while it is open, so a ticket being read can be linked
  * to and survives a reload.
  */
@@ -72,6 +72,7 @@ import {
   orgKey,
   useDocumentTitle,
   useAuth,
+  apiErrorText,
   toastApiError,
   ReadFailed,
 } from "@prismshadow/penguin-web/internal";
@@ -222,7 +223,7 @@ export function TicketsPage() {
     currentOrg,
   ]);
 
-  /** Puts the card into its new column at once; a write that fails puts it back and says why. */
+  /** Puts the card into its new column at once; a write that fails puts it back and throws. */
   const moveNow = async (ticket: OrgTicketItem, to: OrgTicketStatus, reason?: string) => {
     let written = () => {};
     try {
@@ -247,8 +248,8 @@ export function TicketsPage() {
       });
     } catch (e) {
       written();
-      toastApiError(e);
       void load();
+      throw e;
     }
   };
   /** The ticket a card on the page stands for. */
@@ -258,7 +259,13 @@ export function TicketsPage() {
   };
   /** A refusal asks for its reason first; every other move happens and can be undone. */
   const askMove = (ticket: OrgTicketItem, to: OrgTicketStatus) =>
-    moveNeedsReason(to) ? setMove({ ticket, to }) : void moveNow(ticket, to);
+    moveNeedsReason(to)
+      ? setMove({ ticket, to })
+      : void moveNow(ticket, to).catch((e: unknown) =>
+          toastApiError(e, {
+            text: S.company.tickets.notMoved(ticket.title, apiErrorText(e)),
+          }),
+        );
   const [lifted, setLifted] = useState<OrgTicketItem | null>(null);
   const [dropOver, setDropOver] = useState<OrgTicketStatus | null>(null);
   /** The column under the pointer, when the ticket may go there. */
@@ -615,10 +622,8 @@ export function TicketsPage() {
       <RejectTicketDialog
         title={move?.ticket.title ?? null}
         onClose={() => setMove(null)}
-        onConfirm={(reason) => {
-          if (move === null) return;
-          setMove(null);
-          void moveNow(move.ticket, move.to, reason);
+        onConfirm={async (reason) => {
+          if (move !== null) await moveNow(move.ticket, move.to, reason);
         }}
       />
 

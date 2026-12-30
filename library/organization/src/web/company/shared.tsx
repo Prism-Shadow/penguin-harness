@@ -3,8 +3,7 @@
  * dot, the budget bar and ring, the budget field and the two marks a budget box wears (its unit,
  * and what a converted amount will be stored as), a field title with its "?" for a control that
  * has no info slot of its own, the ticket status and priority badges, the blocked badge, the
- * failed-refresh line, the two ways out of a summary — the title that opens what it names, and
- * the corner button a titleless card or row uses instead — and principal naming.
+ * failed-refresh line, the title that opens what it names, and principal naming.
  *
  * Status colour follows the design language: running is quiet, colour marks what waits
  * (paused, review, blocked), fails (invalid, rejected, over budget) or finishes (done); a word
@@ -31,13 +30,7 @@ import {
   TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-import {
-  ArrowUpRightIcon,
-  CircleAlertIcon,
-  HashIcon,
-  UsersIcon,
-  type LucideIcon,
-} from "lucide-react";
+import { CircleAlertIcon, HashIcon, UsersIcon, type LucideIcon } from "lucide-react";
 
 import type { OrgStatus, OrgTicketStatus } from "@prismshadow/penguin-library-organization/types";
 import { S, formatPercent } from "@prismshadow/penguin-web/internal";
@@ -50,9 +43,6 @@ import { parsePrincipal } from "./principals";
 import { orgStatusKind, type OrgStatusKind } from "./shell-org-status";
 import { isAllHands } from "./channel-list";
 
-/** Circled exclamation: the mark of an invalid chart entry or ticket file, and of the finance page's alert count. */
-export const InvalidIcon = CircleAlertIcon;
-
 /**
  * A channel's mark on a page (Lucide; the sidebar draws the same marks in Kubai): the hash every
  * channel wears, two people for the all-hands channel everyone is in.
@@ -62,42 +52,6 @@ export const channelIcon = (channelId: string): LucideIcon =>
 
 /** A badge's look, by what the state means (the kit's Badge variants). */
 type BadgeVariant = "secondary" | "outline" | "success" | "warning" | "destructive" | "info";
-
-/**
- * The way out of a card or a row that has no title to click: a ghost icon button that opens the
- * page, the session or the ticket the thing beside it stands for, named for its destination.
- * Always drawn (a control that appears only under a pointer cannot be reached by touch). Where
- * the thing has a title, TitleButton carries the jump instead.
- */
-export function JumpButton({
-  label,
-  onClick,
-  className,
-}: {
-  /** Where it goes, as the tooltip and the accessible name both read it. */
-  label: string;
-  onClick: () => void;
-  className?: string;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={label}
-            onClick={onClick}
-            className={cn("text-muted-foreground", className)}
-          >
-            <ArrowUpRightIcon />
-          </Button>
-        }
-      />
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
 
 /**
  * A title that opens what it names: the click target of a card or a row that has one — a real
