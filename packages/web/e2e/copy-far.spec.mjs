@@ -139,6 +139,34 @@ test("a drag with the wheel, over older messages that join on the way", async ({
   expect((await message(page, 53).boundingBox()).y).toBeCloseTo(before, 0);
 });
 
+test("a drag of which a busy page is told only after its first row has gone", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => {
+    window.isTold = true;
+    const hold = (event) => window.isTold || event.stopImmediatePropagation();
+    document.addEventListener("selectionchange", hold, true);
+  });
+  await open(page);
+  const [x, y] = await middle(message(page, TURNS));
+  await page.evaluate(() => (window.isTold = false));
+  await page.mouse.move(x + 20, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 10, { steps: 3 });
+  await wheelTo(page, 66, -600);
+  await expect(message(page, TURNS)).toHaveCount(0);
+  await page.evaluate(() => {
+    window.isTold = true;
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+  await message(page, 66).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  const [toX, toY] = await middle(message(page, 66));
+  await page.mouse.move(toX - 120, toY - 4, { steps: 3 });
+  await page.waitForTimeout(200);
+  await page.mouse.up();
+  expectWhole(await copied(page), 67, TURNS - 1);
+});
+
 test("select all", async ({ page }) => {
   await open(page);
   await transcript(page).click({ position: CLEAR });
@@ -337,6 +365,29 @@ test("a copy that takes several frames ends as the next one begins", async ({ pa
     await expect(page.getByText("正在复制…", { exact: true })).toHaveCount(0);
     await page.waitForTimeout(1500);
     expect(["Passage 1.", "Passage"]).toContain(await read());
+  }
+});
+
+test("a conversation that is left during a copy gives all of it or nothing", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page);
+  const copying = page.getByText("正在复制…", { exact: true });
+  for (const ms of [0, 60, 120, 180, 240, 320, 400, 500]) {
+    await page.goto(`${BASE}/chat/${sessionId}`);
+    await expect(message(page, TURNS)).toBeVisible({ timeout: 30_000 });
+    await wheelTo(page, 1, -3000);
+    await page.mouse.click(...(await middle(message(page, 1))));
+    await page.evaluate(() => navigator.clipboard.writeText("(cleared)"));
+    await page.keyboard.press(`${MOD}+a`);
+    await page.keyboard.press(`${MOD}+c`);
+    await page.waitForTimeout(ms);
+    await page.getByText("新建对话", { exact: true }).first().click();
+    await expect(copying).toHaveCount(0);
+    const text = await page.evaluate(() => navigator.clipboard.readText());
+    const got = [...text.matchAll(/Passage (\d+)\./g)].map((match) => Number(match[1]));
+    if (text !== "(cleared)") expect(got, `left after ${ms} ms`).toEqual(numbers(1, TURNS));
+    const said = text === "(cleared)" ? "没能复制。" : "已复制";
+    await expect(page.getByText(said, { exact: true }).last()).toBeVisible();
   }
 });
 

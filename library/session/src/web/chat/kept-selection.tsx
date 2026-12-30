@@ -10,6 +10,7 @@
  * its own (transcript-rows.tsx).
  */
 import {
+  Component,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -95,12 +96,17 @@ function endAt(content: Element, node: Node, offset: number, was: End | undefine
 
 /**
  * What was kept, the way round the page has it: the browser takes either end for the one that stays,
- * with Shift on a Mac by which is farther, and at times with no press at all.
+ * with Shift on a Mac by which is farther, and at times with no press at all. A gap says nothing, as
+ * both ends can be in the same one.
  */
-function facing(kept: Kept, { anchorNode, anchorOffset }: Selection): Kept {
-  const isAt = ({ node, offset }: End) => node === anchorNode && offset === anchorOffset;
+function facing(content: Element, kept: Kept, selection: Selection): Kept {
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
   const { anchor, focus } = kept;
-  return isAt(focus) && !isAt(anchor) ? { anchor: focus, focus: anchor } : kept;
+  const isAt = (end: End, node: Node | null, offset: number) =>
+    node !== content && end.node === node && end.offset === offset;
+  const isTurned = isAt(focus, anchorNode, anchorOffset) || isAt(anchor, focusNode, focusOffset);
+  const isSame = isAt(anchor, anchorNode, anchorOffset) || isAt(focus, focusNode, focusOffset);
+  return isTurned && !isSame ? { anchor: focus, focus: anchor } : kept;
 }
 
 /**
@@ -165,6 +171,23 @@ const READERS = new WeakMap<Element, () => string | null>();
 export const selectedText = (scroller: Element): string =>
   READERS.get(scroller)?.() ?? document.getSelection()?.toString() ?? "";
 
+/**
+ * Runs `run` before a commit changes the page. A busy page is told of a selection only after the row
+ * it begins in has gone. A class for its snapshot, which React takes in time.
+ */
+class BeforeCommit extends Component<{ run: () => void }> {
+  override getSnapshotBeforeUpdate(): null {
+    this.props.run();
+    return null;
+  }
+
+  override componentDidUpdate(): void {}
+
+  override render(): null {
+    return null;
+  }
+}
+
 /** Keeps the selection of the transcript in `scrollRef`. What it returns goes beside the rows. */
 export function useKeptSelection<T extends Row>(
   scrollRef: RefObject<HTMLElement | null>,
@@ -176,6 +199,41 @@ export function useKeptSelection<T extends Row>(
   const kept = useRef<Kept | null>(null);
   const [aside, setAside] = useState<{ host: Element; keys: ReadonlySet<string> } | null>(null);
   const asideRef = useRef<HTMLDivElement>(null);
+
+  /** A press without Shift begins another selection: nothing that was kept goes into it. */
+  const isNew = useRef(false);
+  /** Takes the selection as the page has it. */
+  const note = useCallback(() => {
+    const content = scrollRef.current?.firstElementChild;
+    const selection = document.getSelection();
+    if (
+      !content ||
+      !selection?.anchorNode ||
+      !selection.focusNode ||
+      !selection.getRangeAt(0).intersectsNode(content)
+    ) {
+      kept.current = null;
+      return;
+    }
+    const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
+    const was = kept.current && facing(content, kept.current, selection);
+    if (
+      was?.anchor.node === anchorNode &&
+      was.anchor.offset === anchorOffset &&
+      was.focus.node === focusNode &&
+      was.focus.offset === focusOffset
+    )
+      return;
+    const isDrawn = !isNew.current && !selection.isCollapsed;
+    isNew.current = false;
+    const held = was && isDrawn ? heldEnd(content, selection, was, blocksRef.current) : undefined;
+    kept.current = {
+      anchor: held
+        ? { ...held, node: anchorNode, offset: anchorOffset }
+        : endAt(content, anchorNode, anchorOffset, was?.anchor),
+      focus: endAt(content, focusNode, focusOffset, was?.focus),
+    };
+  }, [scrollRef]);
 
   // Rows have come or gone: an end that was left in their gap goes back into its row.
   useLayoutEffect(() => {
@@ -200,7 +258,7 @@ export function useKeptSelection<T extends Row>(
       return place < 0 ? [node, offset] : [content, place < top ? first : last + 1];
     };
     if (first < 0) return;
-    const { anchor, focus } = facing(kept.current, selection);
+    const { anchor, focus } = facing(content, kept.current, selection);
     const [a, aOffset] = back(selection.anchorNode, selection.anchorOffset, anchor);
     const [f, fOffset] = back(selection.focusNode, selection.focusOffset, focus);
     if (
@@ -293,7 +351,9 @@ export function useKeptSelection<T extends Row>(
   const withAside = useCallback(
     (keys: readonly string[], read: (rows: ReadonlyMap<string, Element>) => string) => {
       const host = scrollRef.current?.parentElement;
-      if (!host) throw new Error("The conversation was left.");
+      // One that was left stays drawn for a while, and hidden text reads as none.
+      if (!host?.checkVisibility({ visibilityProperty: true }))
+        throw new Error("The conversation was left.");
       flushSync(() => setAside({ host, keys: new Set(keys) }));
       try {
         // A long reply may be drawn in part.
@@ -310,38 +370,13 @@ export function useKeptSelection<T extends Row>(
   useEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller) return;
-    /** A press without Shift begins another selection: nothing that was kept goes into it. */
-    let isNew = false;
     const onPress = ({ shiftKey }: PointerEvent) => {
-      isNew = !shiftKey;
+      isNew.current = !shiftKey;
     };
     // The page tells of what a press selected some time after it: a key may be there before.
     const onKey = () => {
       note();
-      isNew = false;
-    };
-    const note = () => {
-      const content = scroller.firstElementChild;
-      const selection = document.getSelection();
-      if (!content || !selection?.anchorNode || !selection.focusNode) {
-        kept.current = null;
-        return;
-      }
-      const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
-      const isDrawn = !isNew && !selection.isCollapsed;
-      isNew = false;
-      if (!selection.getRangeAt(0).intersectsNode(content)) {
-        kept.current = null;
-        return;
-      }
-      const was = kept.current && facing(kept.current, selection);
-      const held = was && isDrawn ? heldEnd(content, selection, was, blocksRef.current) : undefined;
-      kept.current = {
-        anchor: held
-          ? { ...held, node: anchorNode, offset: anchorOffset }
-          : endAt(content, anchorNode, anchorOffset, was?.anchor),
-        focus: endAt(content, focusNode, focusOffset, was?.focus),
-      };
+      isNew.current = false;
     };
     /** The whole text at once, or null where the page's own selection has it. */
     const readNow = () => {
@@ -408,18 +443,23 @@ export function useKeptSelection<T extends Row>(
       window.removeEventListener("copy", onCopy, true);
       window.removeEventListener("dragstart", onDragStart, true);
     };
-  }, [scrollRef, reach, parts, withAside]);
+  }, [scrollRef, note, reach, parts, withAside]);
 
-  if (aside === null) return null;
-  return createPortal(
-    // Laid out, or its text could not be read, in no room: nothing of the page moves for it.
-    <div
-      ref={asideRef}
-      aria-hidden
-      className="pointer-events-none absolute inset-x-0 top-0 h-0 overflow-clip contain-strict"
-    >
-      {blocks.filter((row) => aside.keys.has(row.key)).map(draw)}
-    </div>,
-    aside.host,
+  return (
+    <>
+      <BeforeCommit run={note} />
+      {aside !== null &&
+        createPortal(
+          // Laid out, or its text could not be read, in no room: nothing of the page moves for it.
+          <div
+            ref={asideRef}
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-0 h-0 overflow-clip contain-strict"
+          >
+            {blocks.filter((row) => aside.keys.has(row.key)).map(draw)}
+          </div>,
+          aside.host,
+        )}
+    </>
   );
 }
