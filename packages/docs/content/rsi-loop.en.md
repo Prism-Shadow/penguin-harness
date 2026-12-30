@@ -13,8 +13,6 @@ A run takes much longer than a normal answer and costs many times as much: about
 
 A quick check is not a run. The agent corrects what is definitely wrong, or tells you that the result is good. There is no score and no upgrade.
 
-A quick check is not a run. The agent corrects what is definitely wrong, or tells you that the result is good. There is no score and no upgrade.
-
 - To start a run, see [Run a task](#run-a-task).
 - To see what happens and in which order, see [What a run does](#what-a-run-does).
 - To read the result, see [The report](#the-report).
