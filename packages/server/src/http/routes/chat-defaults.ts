@@ -3,7 +3,8 @@
  * block of .project_config.toml). Any member can read (the draft page prefills from it);
  * only the owner can replace it. PUT is declarative whole-block replace: an omitted key
  * clears it, an empty body removes the block. The default MODEL is not part of this block —
- * it stays the top-level `default_model` maintained via the models routes.
+ * it stays the top-level `default_model` maintained via the models routes. The local API token may
+ * make the approval mode of new chats stricter, not looser (penguin-library-project/loosening).
  */
 import type {
   ChatDefaultsDto,
@@ -16,6 +17,7 @@ import {
   DEFAULT_CHAT_THINKING_LEVELS,
   isValidId,
 } from "@prismshadow/penguin-core";
+import { requireHumanToLoosenDefaults } from "@prismshadow/penguin-library-project/loosening";
 import type { SessionSandbox } from "@prismshadow/penguin-library-session";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -37,16 +39,17 @@ export interface ChatDefaultsRouteDeps {
 export function chatDefaultsRoutes(deps: ChatDefaultsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
+  const served = async (projectId: string): Promise<ChatDefaultsDto> => {
+    const defaults = await deps.projectConfigService.getChatDefaults(projectId);
+    const sandbox = deps.sandboxDefaults?.();
+    return { ...defaults, ...(sandbox !== undefined ? { sandbox } : {}) };
+  };
+
   app.get("/", async (c) => {
     // Defensive id validation.
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
-    const defaults = await deps.projectConfigService.getChatDefaults(projectId);
-    const sandbox = deps.sandboxDefaults?.();
-    return c.json({
-      ...defaults,
-      ...(sandbox !== undefined ? { sandbox } : {}),
-    } satisfies ChatDefaultsDto);
+    return c.json(await served(projectId));
   });
 
   app.put("/", async (c) => {
@@ -83,6 +86,7 @@ export function chatDefaultsRoutes(deps: ChatDefaultsRouteDeps): Hono<AppEnv> {
     const thinkingLevel = optionalEnum(body, "thinkingLevel", DEFAULT_CHAT_THINKING_LEVELS);
     if (thinkingLevel !== undefined) req.thinkingLevel = thinkingLevel;
 
+    requireHumanToLoosenDefaults(c, await served(projectId), req);
     const stored = await deps.projectConfigService.setChatDefaults(projectId, req);
     // An Agent on one of this Project's machines falls back to that machine's thinking level.
     // Not awaited: the person saving is not the one who should wait for a set of ssh tunnels.

@@ -23,6 +23,7 @@
  * - Given the local API token's PATCH to a looser approval mode, here or behind the machine's
  *   prefix, it is 403 `human_required` and never reaches the machine, which could not tell the
  *   token from a person; to a stricter one it is forwarded, and so is a person's to a looser one.
+ *   The same holds for the sandbox of the Session and for the machine's new-chat defaults.
  * - Given a stream asked for over the API socket, the machine's frames are relayed over the
  *   socket held to the machine, straight into the caller's answer.
  */
@@ -78,12 +79,14 @@ const json = (res: http.ServerResponse, status: number, body: unknown) => {
   res.end(JSON.stringify(body));
 };
 
-/** The machine's server: its Session routes, answered from `held`. */
+/** The machine's server: its Session routes, answered from `held`, and its new-chat defaults. */
 function answer(req: http.IncomingMessage, res: http.ServerResponse): void {
   seen.push({ method: req.method ?? "", url: req.url ?? "", headers: req.headers });
   const [, id, rest = ""] =
     /^\/api\/sessions\/([^/?]+)([^?]*)/.exec(decodeURI(req.url ?? "")) ?? [];
-  if (id === undefined || !held.has(id)) {
+  if (req.url?.endsWith("/chat-defaults")) {
+    json(res, 200, { approvalMode: "always-ask" });
+  } else if (id === undefined || !held.has(id)) {
     json(res, 404, { error: { code: "session_not_found", message: "No such Session." } });
   } else if (rest === "/goal") {
     json(res, 401, { error: { code: "unauthorized", message: "Not signed in." } });
@@ -93,7 +96,12 @@ function answer(req: http.IncomingMessage, res: http.ServerResponse): void {
     res.end();
   } else if (rest === "") {
     json(res, 200, {
-      session: { sessionId: id, projectId: PROJECT, approvalMode: "always-ask" },
+      session: {
+        sessionId: id,
+        projectId: PROJECT,
+        approvalMode: "always-ask",
+        sandbox: { mode: "workspace-write", network: "none" },
+      },
     });
   } else {
     json(res, 200, { on: "machine", path: req.url });
@@ -361,6 +369,47 @@ describe("a Session-level request for a machine's Session", () => {
       const person = apiClient(t.app, admin);
       expect((await person.patch(path, { approvalMode: "allow-all" })).status).toBe(200);
       expect(patches()).toBe(before + 3);
+    }
+  });
+
+  it("holds the token to the machine's sandbox and new-chat defaults in the same way", async () => {
+    const agent = tokenClient(t.app, t.deps.authService.localApiToken()!);
+    const person = apiClient(t.app, admin);
+    held.add(sid(10));
+    const session = `/server/${MACHINE}/api/sessions/${sid(10)}`;
+    const defaults = `/server/${MACHINE}/api/projects/${PROJECT}/chat-defaults`;
+    const cases = [
+      {
+        change: "PATCH",
+        send: (by: typeof person, body: unknown) => by.patch(session, body),
+        looser: [{ sandbox: { network: "open" } }, { sandbox: { mode: "danger-full-access" } }],
+        stricter: { sandbox: { mode: "read-only" } },
+      },
+      {
+        change: "PATCH",
+        send: (by: typeof person, body: unknown) => by.patch(`/api/sessions/${sid(10)}`, body),
+        looser: [{ sandbox: { mode: "read-only", network: "open" } }],
+        stricter: { sandbox: { mode: "workspace-write", network: "none" } },
+      },
+      {
+        change: "PUT",
+        send: (by: typeof person, body: unknown) => by.put(defaults, body),
+        looser: [{ approvalMode: "allow-all" }, { workspace: "/srv/after" }],
+        stricter: { approvalMode: "deny-all" },
+      },
+    ];
+    for (const { change, send, looser, stricter } of cases) {
+      const arrived = () => seen.filter((r) => r.method === change).length;
+      const before = arrived();
+      for (const body of looser) {
+        const refused = await send(agent, body);
+        expect(refused.status, JSON.stringify(body)).toBe(403);
+        expect((await errorOf(refused)).code).toBe("human_required");
+      }
+      expect(arrived()).toBe(before);
+      expect((await send(agent, stricter)).status).toBe(200);
+      expect((await send(person, looser[0])).status).toBe(200);
+      expect(arrived()).toBe(before + 2);
     }
   });
 
