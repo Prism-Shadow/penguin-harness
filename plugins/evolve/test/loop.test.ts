@@ -169,9 +169,13 @@ describe("a first version that is good already", () => {
 });
 
 describe("the main figure of a text", () => {
-  const nothingClaimed = () => {
+  const DISPUTE = "The main figure or conclusion is in dispute: is the first day counted.";
+  /** He reads of the dispute, nothing is praised, and the Agent learns nothing from it. */
+  const onlyDisputed = () => {
     const all = stage.said.join("\n");
-    expect(all).not.toMatch(/good already|better version passes|<Evolution/);
+    expect(all.split(DISPUTE)).toHaveLength(2);
+    expect(all).not.toMatch(/good already|better version|Now right|<Evolution/);
+    expect(stage.started).not.toContain("try-1");
     expect(stage.version()).toBe(4);
   };
 
@@ -182,29 +186,56 @@ describe("the main figure of a text", () => {
     expect(stage.said.join("\n")).not.toContain("in dispute");
   });
 
-  it("still wrong is no better version, and he reads both figures", () => {
+  it("still contradicted by everybody is handed over with both figures", () => {
     on(LETTER, { first: 10, final: 18, wrongFigure: true, wrongUpTo: 19 }).evolve();
-    nothingClaimed();
-    expect(stage.said.at(-1)).toMatch(/in dispute\.\*\* It says Friday; of 6 .* 6 came.*: Monday/);
-    expect(stage.said.at(-1)).toContain("so it was not handed over");
+    onlyDisputed();
+    expect(stage.said.at(-1)).toMatch(/The second version says Friday; of 6 .* 6 came.*: Monday/);
+    expect(stage.said.at(-1)).toContain(letter(18));
   });
 
   it.each([
-    ["a solver", "figures-2", "Friday"],
-    ["the exam", "the exam", "Friday"],
-    ["the reader himself", "you", "Friday"],
-  ])("on which %s differs ends the run, though every check passes", (_, who, day) => {
-    on(LETTER, { first: 20, final: 21, says: { [who]: day } }).evolve();
-    nothingClaimed();
-    expect(stage.started).not.toContain("work");
-    expect(stage.said.at(-1)).toMatch(/It says Monday; of 4 .*, 1 came to another: Friday/);
+    ["a solver", "figures-2"],
+    ["the exam", "the exam"],
+    ["the reader who settles", "you"],
+    ["only the hidden exam", "the hidden exam"],
+  ])("on which %s differs is told with the version that won", (_, who) => {
+    on(LETTER, { first: 10, final: 18, says: { [who]: "Friday" } }).evolve();
+    onlyDisputed();
+    expect(stage.said.at(-1)).toContain("passes 18 of the 20 checks of a hidden exam");
+    expect(stage.said.at(-1)).toContain("its score does not decide this");
+    expect(stage.said.at(-1)).toContain("nothing is learned from a result that is in dispute");
   });
 
-  it("stays in dispute when only the one who grades differs", () => {
-    on(LETTER, { first: 10, final: 18, says: { "the hidden exam": "Friday" } }).evolve();
-    nothingClaimed();
-    expect(stage.started).toContain("grade");
-    expect(stage.said.at(-1)).toContain("in dispute");
+  it("in dispute leaves the first version where it can be had back from", () => {
+    const script = { first: 10, final: 18, asFile: true, says: { you: "Friday" } };
+    on(LETTER, script).evolve();
+    expect(stage.file("letter.md")).toBe(letter(18));
+    const kept = /first version, which is kept in `([^`]+)`/.exec(stage.said.at(-1)!)![1]!;
+    expect(fs.readFileSync(path.join(kept, "letter.md"), "utf8")).toBe(letter(10));
+  });
+
+  it("not in dispute says nothing of a kept first version", () => {
+    on(LETTER, { first: 10, final: 18, asFile: true }).evolve();
+    expect(stage.said.join("\n")).not.toContain("is kept in");
+  });
+
+  it("in dispute is told with the first version when no other wins", () => {
+    on(LETTER, { first: 18, final: 18.5, says: { "figures-2": "Friday" } }).evolve();
+    onlyDisputed();
+    expect(stage.said.at(-1)).toMatch(/The first version says Monday; of 6 .*, 1 came.*: Friday/);
+    expect(stage.said.at(-1)).toContain("The first version stays");
+  });
+
+  it("in dispute keeps a first version from being good, whatever it passes", () => {
+    on(LETTER, { first: 20, final: 20, says: { "figures-2": "Friday" } }).evolve();
+    onlyDisputed();
+    expect(stage.started).toContain("work");
+  });
+
+  it("broken by the new version keeps it from being handed over", () => {
+    on(LETTER, { first: 10, final: 18, breaksFigure: true }).evolve();
+    expect(stage.said.at(-1)).toContain("agrees with the first version's main figure");
+    expect(stage.said.at(-1)).toContain("The first version stays");
   });
 
   it("is asked of nobody where the task has none", () => {

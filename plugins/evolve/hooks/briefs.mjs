@@ -41,7 +41,7 @@ const done = (evolve) =>
 const DONE = " Your last message is one word: done.";
 /** Nobody who grades is asked who is right about the main figure, and nobody can close it. */
 const figures = (who) =>
-  `\`main.json\` is about the one figure or conclusion he decides by. For ${who}, fill in \`says\`: what each comes to, the figure with its unit or a few words, in the language of the task. Give those who come to the same, rounding and wording aside, the same letter in \`same\`. "you" is what you work out yourself. Who differs gets another letter, however sure you are that he is wrong: the user is told that there are two answers, and that is worth more to him than a mistake nobody mentions. An exam that does not ask for it stays empty, and so does the whole form when nothing in the task is decided by a figure or a conclusion.`;
+  `\`main.json\` is about the one figure or conclusion he decides by. For ${who}, fill in \`says\`: what each comes to, the figure with its unit or a few words, in the language of the task. Give those who come to the same, rounding and wording aside, the same letter in \`same\`. "you" is what you work out yourself. Who differs gets another letter, however sure you are that he is wrong: the user is told that there are two answers, and that is worth more to him than a mistake nobody mentions. If there is more than one letter, \`point\` in your own row names in a few plain words the question on which they part, such as "half the salary or two thirds": that is what he will check. An exam that does not ask for it stays empty, and so does the whole form when nothing in the task is decided by a figure or a conclusion.`;
 const LANGUAGE = "Write what the user may read in the language of the task.";
 
 /** What programs are compared on beyond the checks. */
@@ -225,7 +225,11 @@ export function layJob(run, job) {
     if (!p.program) layFigures(work, at);
     facts.figures = !p.program && apartIn(at).length > 0;
     if (facts.figures) {
-      const before = apartIn(at).map((r) => (r.who === "you" ? { ...r, who: "a reader" } : r));
+      const before = apartIn(at).map(({ who, says, same }) => ({
+        who: who === "you" ? "a reader" : who,
+        says,
+        same,
+      }));
       askFigures(work, job, ["X", "Y", "the hidden exam", "you"], before);
     }
   }

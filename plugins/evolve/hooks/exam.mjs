@@ -172,7 +172,7 @@ export const thrownOut = (marks) => marks.filter((m) => m.void).length > FEW_VOI
 export const writeFigures = (file, rows) =>
   writeJson(
     file,
-    rows.map((r) => ({ says: "", same: "", ...r })),
+    rows.map((r) => ({ says: "", same: "", ...r, ...(r.who === "you" ? { point: "" } : {}) })),
   );
 
 /** The filled rows, or what is missing; only of an exam can it be that it does not say the figure. */
@@ -182,7 +182,8 @@ export function readFigures(file, asked = []) {
   const text = (v) => String(v ?? "").trim();
   const rows = asked.map(({ who }) => {
     const row = filled.find((r) => r?.who === who);
-    return { who, says: text(row?.says), same: text(row?.same).toUpperCase() };
+    const same = text(row?.same).toUpperCase();
+    return { who, says: text(row?.says), same, point: text(row?.point) };
   });
   // A task can have no such figure: then nobody is asked for it again.
   if (rows.every((r) => !r.says && !r.same)) {
@@ -191,6 +192,9 @@ export function readFigures(file, asked = []) {
   }
   const bare = rows.find((r) => !r.says !== !r.same || (!r.says && !/exam/.test(r.who)));
   if (bare) return { error: `\`says\` or \`same\` is empty for "${bare.who}" in ${name}` };
+  const letters = [...filled.filter((r) => r?.says).map((r) => text(r.same).toUpperCase())];
+  if (new Set(letters).size > 1 && !rows.at(-1).point)
+    return { error: `\`point\` is empty for "${rows.at(-1).who}" in ${name}` };
   return { rows: rows.filter((r) => r.says) };
 }
 

@@ -1,9 +1,10 @@
 // What the user reads of a run. Every figure comes from the sealed checks, first and final version
 // marked in one sitting, so there is one scale from start to end.
+import path from "node:path";
 import { tally } from "./exam.mjs";
-import { readJson } from "./files.mjs";
+import { readJson, visiblePath } from "./files.mjs";
 import { passOf, placesOf } from "./run.mjs";
-import { answerOf } from "./work.mjs";
+import { answerOf, filesOf } from "./work.mjs";
 
 const SHOWN = 3;
 const TEXT = {
@@ -11,6 +12,8 @@ const TEXT = {
     first: "First version",
     second: "Better version",
     tried: "Second version",
+    theFirst: "The first version",
+    theSecond: "The second version",
     total: "Checks of this exam passed, in %",
     good: (v, found, more) =>
       `Your first version is good already: it passes ${v.passed} of ${v.of} checks somebody else wrote from your message alone.${found.length ? ` This was found all the same:\n${found.join("\n")}` : ""}${more ? `\n- And ${more} more of this kind.` : ""}`,
@@ -18,22 +21,29 @@ const TEXT = {
       "The Agent now takes on a harder task of the same kind, to find out where it still fails.",
     better: (v) =>
       `**The better version passes ${v.to.passed} of the ${v.to.of} checks of a hidden exam, the first one ${v.from.passed}.** Somebody wrote them from your message alone; what they do not ask, nobody has checked.`,
+    /** The same with the main figure in dispute: what was counted, and no praise. */
+    second: (v) =>
+      `The second version passes ${v.to.passed} of the ${v.to.of} checks of a hidden exam, the first one ${v.from.passed}. Somebody wrote them from your message alone; what they do not ask, nobody has checked.`,
     lost: (n) => ` ${n} that the first one passed, it does not.`,
     onHarder: (title, v) =>
       `On the harder task “${title}” the Agent went from ${v.from.passed} to ${v.to.passed} of the ${v.to.of} checks of a hidden exam.`,
     placed: (files) => `It is in your Workspace: ${files.join(", ")}.`,
     beside: (files, folder) =>
       `You have changed files since, so it lies beside yours in \`${folder}/\`: ${files.join(", ")}.`,
+    /** It goes with the Session's scratchpad, so it is there as long as the conversation is. */
+    back: (folder) =>
+      ` It took the place of the first version, which is kept in \`${folder}\`: ask for it and you get it back.`,
     declined: "It was not put into your Workspace, because that was not allowed.",
     remains: (n) => `What it still gets wrong${n ? ` (and ${n} more)` : ""}:`,
     dispute: (d) =>
-      `**The main figure or conclusion of your result is in dispute.** It says ${d.mine}; of ${d.of} others who worked it out, ${d.others} came to another: ${d.says.join("; ")}. Nobody here can say for certain who is right, so have it checked before you rely on it.`,
+      `**The main figure or conclusion is in dispute${d.point ? `: ${d.point}` : ""}.** ${d.name} says ${d.mine}; of ${d.of} others who worked it out, ${d.others} came to another: ${d.says.join("; ")}. Nobody here can say for certain who is right, so check this point before you rely on it.${d.exam ? " The hidden exam rests on one of these answers itself, so its score does not decide this." : ""}`,
     thrown: ({ left, of }) =>
       `Whether your result is right could not be found out: whoever graded it threw out ${of - left} of the ${of} checks of an exam as mistaken, and that is too many to trust either of the two.`,
     why: "Why the first version lost points:",
     still: "What the first version gets wrong by these checks:",
     row: (r) => `- ${r.tried} Came out: ${r.came || "something else"}. Now right: ${r.right}`,
     fault: (r) => `- ${r.tried} Came out: ${r.came || "something else"}. Right: ${r.right}`,
+    byExam: (r) => `- ${r.tried} Came out: ${r.came || "something else"}. By this exam: ${r.right}`,
     testing:
       "Whether the Agent has learned something from it is now tried on a similar task that tests the same weak points.",
     stays: (n) => `The Agent stays at version ${n}`,
@@ -47,7 +57,11 @@ const TEXT = {
       changed: () => "its Skills or its version were changed meanwhile.",
       declined: () => "the change to its Skills was not allowed.",
       dispute: (r, p) =>
-        p.kind === "harder" ? `the exam of the harder task “${p.title}” was in dispute.` : "",
+        p.kind === "harder"
+          ? `the exam of the harder task “${p.title}” was in dispute.`
+          : p.verdict.gain
+            ? "nothing is learned from a result that is in dispute."
+            : "",
       good: (r, p) =>
         p.kind === "harder"
           ? `it did the harder task “${p.title}” well, too.`
@@ -56,7 +70,7 @@ const TEXT = {
     kept: "The first version stays.",
     same: "The first version stays. The work on it found nothing to change.",
     noGain: (v) =>
-      `The first version stays. A second one passed ${v.to.passed} of the ${v.to.of} checks of a hidden exam, the first version ${v.from.passed}${v.wrongKey ? "; everybody else came to another main figure or conclusion than the second one, so it was not handed over" : v.wishLost ? "; it lost something you had asked for, so it was not handed over" : ": that is no gain"}.`,
+      `The first version stays. A second one passed ${v.to.passed} of the ${v.to.of} checks of a hidden exam, the first version ${v.from.passed}${v.broken ? "; everybody who worked it out agrees with the first version's main figure or conclusion and not with the second one's, so it was not handed over" : v.wishLost ? "; it lost something you had asked for, so it was not handed over" : ": that is no gain"}.`,
     early: "Self-evolution ended early",
     failed: {
       limit: "it reached its limit of time or Tokens",
@@ -77,28 +91,34 @@ const TEXT = {
     first: "初版",
     second: "更好的版本",
     tried: "第二版",
+    theFirst: "初版",
+    theSecond: "第二版",
     total: "这份检查题的通过率（%）",
     good: (v, found, more) =>
       `你的初版已经很好：别人只看你的那条消息出了 ${v.of} 道检查题，它通过了 ${v.passed} 道。${found.length ? `另外还发现了这些：\n${found.join("\n")}` : ""}${more ? `\n- 还有 ${more} 处类似的错误。` : ""}`,
     harder: "接下来 Agent 会去做一道更难的同类任务，看看自己还有哪里不行。",
     better: (v) =>
       `**一份保密检查题共 ${v.to.of} 道，更好的版本通过 ${v.to.passed} 道，初版通过 ${v.from.passed} 道。**出题的人只看过你的那条消息；题目没有问到的地方，没有人检查过。`,
+    second: (v) =>
+      `一份保密检查题共 ${v.to.of} 道，第二版通过 ${v.to.passed} 道，初版通过 ${v.from.passed} 道。出题的人只看过你的那条消息；题目没有问到的地方，没有人检查过。`,
     lost: (n) => `有 ${n} 道初版通过了，它没有通过。`,
     onHarder: (title, v) =>
       `在更难的任务「${title}」上，一份保密检查题共 ${v.to.of} 道，Agent 从通过 ${v.from.passed} 道提高到 ${v.to.passed} 道。`,
     placed: (files) => `已放进你的 Workspace：${files.join("、")}。`,
     beside: (files, folder) =>
       `你后来改过文件，所以它放在旁边的 \`${folder}/\` 里：${files.join("、")}。`,
+    back: (folder) => `它替换了初版；初版还保存在 \`${folder}\`，想要回来说一声就行。`,
     declined: "没有放进你的 Workspace，因为这一步没有获得允许。",
     remains: (n) => `它还有这些错${n ? `（另外还有 ${n} 处）` : ""}：`,
     dispute: (d) =>
-      `**你手上这份结果的主要数字或结论有争议。**它写的是：${d.mine}；另有 ${d.of} 方核算过，其中 ${d.others} 方得出的不一样：${d.says.join("；")}。这里没有人能断定谁对，请先核实，再据此做决定。`,
+      `**主要数字或结论有争议${d.point ? `：${d.point}` : ""}。**${d.name}写的是：${d.mine}；另有 ${d.of} 方核算过，其中 ${d.others} 方得出的不一样：${d.says.join("；")}。这里没有人能断定谁对，请先核实这一点，再据此做决定。${d.exam ? "保密检查题本身也以其中一种答案为准，所以它的分数不能说明谁对。" : ""}`,
     thrown: ({ left, of }) =>
       `没能查清你的结果对不对：评分的一方认为一份 ${of} 道的检查题里有 ${of - left} 道出错了，数量太多，两边都不能轻信。`,
     why: "初版为什么丢分：",
     still: "按这些检查题，初版还有这些错：",
     row: (r) => `- ${r.tried} 当时的结果：${r.came || "不对"}。现在是对的：${r.right}`,
     fault: (r) => `- ${r.tried} 当时的结果：${r.came || "不对"}。正确的是：${r.right}`,
+    byExam: (r) => `- ${r.tried} 当时的结果：${r.came || "不对"}。这份检查题的答案：${r.right}`,
     testing: "Agent 有没有从中学到东西，正在一道考同样弱点的类似任务上试。",
     stays: (n) => `Agent 保持版本 ${n}`,
     ends: {
@@ -111,14 +131,18 @@ const TEXT = {
       changed: () => "它的 Skill 或版本在这期间被改动过。",
       declined: () => "修改 Skill 没有获得允许。",
       dispute: (r, p) =>
-        p.kind === "harder" ? `更难的任务「${p.title}」的检查题本身有争议。` : "",
+        p.kind === "harder"
+          ? `更难的任务「${p.title}」的检查题本身有争议。`
+          : p.verdict.gain
+            ? "结果有争议，不从中学经验。"
+            : "",
       good: (r, p) =>
         p.kind === "harder" ? `更难的任务「${p.title}」它也做得很好。` : "这里没有需要学的东西。",
     },
     kept: "保留初版。",
     same: "保留初版。改进的过程中没有发现需要改的地方。",
     noGain: (v) =>
-      `保留初版。第二版通过了一份 ${v.to.of} 道的保密检查题中的 ${v.to.passed} 道，初版通过 ${v.from.passed} 道，${v.wrongKey ? "但其他各方得出的主要数字或结论都和第二版不同，所以没有交给你" : v.wishLost ? "但它丢掉了你提出的一项要求，所以没有交给你" : "没有提高"}。`,
+      `保留初版。第二版通过了一份 ${v.to.of} 道的保密检查题中的 ${v.to.passed} 道，初版通过 ${v.from.passed} 道，${v.broken ? "但核算过的各方得出的主要数字或结论都和初版一致，和第二版不同，所以没有交给你" : v.wishLost ? "但它丢掉了你提出的一项要求，所以没有交给你" : "没有提高"}。`,
     early: "自进化提前结束了",
     failed: {
       limit: "达到了时间或 Token 的上限",
@@ -211,6 +235,12 @@ function card(run, p, t, { scores, done }) {
   return ["<Evolution", ...attrs, "/>"].join("\n");
 }
 
+/** That others came to another main figure than the version the user is left with; empty if nobody. */
+const disputeText = (p, t) =>
+  p.dispute
+    ? must(t.dispute({ ...p.dispute, name: p.verdict?.gain ? t.theSecond : t.theFirst }))
+    : "";
+
 function betterText(run, p, t) {
   const v = p.verdict;
   const at = placesOf(run, p);
@@ -221,12 +251,13 @@ function betterText(run, p, t) {
     : folder
       ? t.beside(files, folder)
       : files.length
-        ? t.placed(files)
+        ? `${t.placed(files)}${p.dispute && filesOf(at.first).length > 0 ? t.back(visiblePath(path.join(at.first, "files"))) : ""}`
         : "";
   return [
-    `${t.better(v)}${v.lost.length ? t.lost(v.lost.length) : ""}${where ? ` ${where}` : ""}`,
+    disputeText(p, t),
+    `${(p.dispute ? t.second : t.better)(v)}${v.lost.length ? t.lost(v.lost.length) : ""}${where ? ` ${where}` : ""}`,
     words === answerOf(at.first) ? "" : words,
-    [t.why, ...wonRows(v).map(t.row)].join("\n"),
+    [t.why, ...wonRows(v).map(p.dispute ? t.byExam : t.row)].join("\n"),
     remains(v, t),
   ];
 }
@@ -235,7 +266,7 @@ function betterText(run, p, t) {
 function keptText(run, p, t) {
   const v = p.verdict;
   const thrown = v ? v.thrown : p.kind === "own" && p.thrown;
-  const doubt = [p.dispute ? t.dispute(p.dispute) : "", thrown ? t.thrown(thrown) : ""];
+  const doubt = [disputeText(p, t), thrown ? t.thrown(thrown) : ""];
   if (run.reason === "good") return [];
   if (!v || v.thrown)
     return [...doubt, run.reason === "same" && !thrown && !p.dispute ? t.same : t.kept];
@@ -249,7 +280,7 @@ function endText(run, t) {
     const why = t.failed[run.reason.split(":")[0]] ?? t.failed.lost;
     const untold = p.verdict?.gain && p.kind === "own" && !run.told?.includes("better");
     return [
-      ...(untold ? betterText(run, p, t) : p.dispute ? [t.dispute(p.dispute)] : []),
+      ...(untold ? betterText(run, p, t) : [disputeText(p, t)]),
       must(
         `${t.early}${t.because}${why}${t.end}${untold ? "" : `${t.keeps} `}${t.stays(run.baseline_version)}${t.end}`,
       ),

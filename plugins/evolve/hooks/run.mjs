@@ -272,27 +272,32 @@ const COLLECT = {
     if (error) return error;
     const { first, final } = job.labels;
     const thrown = thrownOut(marks) ? { left: tally(marks, first).of, of: marks.length } : null;
+    let disputes = {};
+    let broken = false;
     if (job.asked) {
       const { rows, error: missing } = readFigures(path.join(work, "main.json"), job.asked);
       if (missing) return missing;
       const [x, y] = [first, final].map((label) => rows.find((r) => r.who === label));
       const apart = [...apartIn(at), ...rows.filter((r) => r !== x && r !== y)];
-      p.dispute = disputeOf(x, apart);
-      if (!agree(apart)) return void (p.split = true);
-      // One row more: whether a version has right what everything in it hangs on.
-      const says = apart[0].says;
-      const n = checks.length + 1;
-      checks.push({ n, tried: KEY[run.language], right: says, words: "", key: true });
-      const right = { [first]: x.same === apart[0].same, [final]: y.same === apart[0].same };
-      marks.push({ n, right, came: { [first]: x.says, [final]: y.says } });
+      disputes = { first: disputeOf(x, apart), final: disputeOf(y, apart) };
+      // One row more where they agree: whether a version has right what everything in it hangs on.
+      if (agree(apart)) {
+        const n = checks.length + 1;
+        const right = { [first]: !disputes.first, [final]: !disputes.final };
+        checks.push({ n, tried: KEY[run.language], right: apart[0].says, words: "", key: true });
+        marks.push({ n, right, came: { [first]: x.says, [final]: y.says } });
+        broken = !disputes.first && Boolean(disputes.final);
+      }
     }
     const came = (row, label) => String(row.came[label] ?? "").trim();
     const verdict = compare(checks, marks, first, final);
-    const wrongKey = checks.at(-1).key === true && !marks.at(-1).right[final];
+    const gain = verdict.gain && !broken && !thrown;
+    // The dispute is about the version the user is left with.
+    p.dispute = disputes[gain ? "final" : "first"];
     p.verdict = {
       ...verdict,
-      wrongKey,
-      gain: verdict.gain && !wrongKey && !thrown,
+      broken,
+      gain,
       ...(thrown ? { thrown } : {}),
       rows: marks.map((row, i) => ({
         ...checks[i],
@@ -328,7 +333,9 @@ function disputeOf(version, apart) {
   const others = apart.filter((r) => r.same !== version.same);
   if (others.length === 0) return undefined;
   const says = [...new Map(others.map((r) => [r.same, r.says])).values()];
-  return { mine: version.says, says, others: others.length, of: apart.length };
+  const point = apart.findLast((r) => r.point)?.point ?? "";
+  const exam = apart.some((r) => r.who === "the hidden exam");
+  return { mine: version.says, says, others: others.length, of: apart.length, point, exam };
 }
 
 /** What was settled beyond the checks: `{ tried, right, first, came }`, for a program with `stdin`. */
@@ -447,8 +454,6 @@ function settled(run, p, at) {
       figures.find((r) => r.who === FIRST),
       apartIn(at),
     );
-    // No version can agree with all of them, so none could be called better.
-    if (!agree(apartIn(at))) return void endRun(run, "done", "dispute", "kept");
   }
   const enough = p.program
     ? passed >= GOOD * of && wrong <= (1 - GOOD) * tried && !wishMissed
@@ -462,15 +467,15 @@ function settled(run, p, at) {
 function better(run, p, at) {
   want(run, "sealed");
   want(run, "work");
-  want(run, "sibling");
+  // Where they are split about the main figure there will be no lesson to try.
+  if (agree(apartIn(at))) want(run, "sibling");
   if (!isDone(run, "work")) return false;
   if (sameVersion(at.first, at.final)) return endRun(run, "done", "same", "kept");
   if (!isDone(run, "sealed")) return false;
   want(run, "grade");
   if (!isDone(run, "grade") || run.status !== "running") return false;
-  if (p.split || p.verdict.thrown) return endRun(run, "done", "dispute", "kept");
+  if (p.verdict.thrown) return endRun(run, "done", "dispute", "kept");
   if (!p.verdict.gain) return endRun(run, "done", "no gain", "kept");
-  delete p.dispute;
   p.accepted = true;
   if (p.kind === "own") run.pending = "deliver";
   return true;
@@ -480,6 +485,8 @@ function better(run, p, at) {
 function prove(run, p, at) {
   if (!fs.existsSync(path.join(at.lesson, "SKILL.md")))
     return endRun(run, "done", "no lesson", "rolled_back");
+  // What was learned from a result that may be wrong is no lesson.
+  if (p.dispute) return endRun(run, "done", "dispute", "rolled_back");
   if (p.proof) {
     if (!p.proof.helps) return endRun(run, "done", "lesson", "rolled_back");
     run.pending = "upgrade";

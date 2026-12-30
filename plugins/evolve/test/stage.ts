@@ -38,8 +38,12 @@ export interface Script {
   /** Whether the first version, a letter, has its main figure wrong, and up to which quality others do. */
   wrongFigure?: boolean;
   wrongUpTo?: number;
+  /** Whether the new version has another main figure than the first one and everybody else. */
+  breaksFigure?: boolean;
   /** What one who worked the main figure out apart says instead of Monday, by his name in the form. */
   says?: Record<string, string>;
+  /** Whether the letter also lies in the Workspace, as letter.md. */
+  asFile?: boolean;
   /** Whether the task has no main figure, by whoever reads it. */
   noFigure?: boolean;
   /** How many checks the settling reader and the grader throw out. */
@@ -242,6 +246,8 @@ export class Stage {
   doTask() {
     this.beforeFirst();
     if (this.program) write(path.join(this.workspace, "double.sh"), doubles(this.script.first));
+    else if (this.script.asFile)
+      write(path.join(this.workspace, "letter.md"), letter(this.script.first));
     return this.program ? "Here is double.sh." : letter(this.script.first);
   }
 
@@ -390,14 +396,25 @@ export class Stage {
   }
   /** Everybody comes to Monday, but for a version that is not good enough and whom the script names. */
   private figures(file: string, quality: (who: string) => number | undefined) {
-    const { wrongFigure, first, wrongUpTo = first, says = {}, noFigure } = this.script;
+    const {
+      wrongFigure,
+      first,
+      wrongUpTo = first,
+      says = {},
+      noFigure,
+      breaksFigure,
+    } = this.script;
     if (noFigure || !fs.existsSync(file)) return;
-    const rows = JSON.parse(read(file)!) as { who: string; says: string; same: string }[];
+    const rows = JSON.parse(read(file)!) as Record<"who" | "says" | "same" | "point", string>[];
     for (const row of rows.filter((r) => !r.says)) {
-      const wrong = wrongFigure && (quality(row.who) ?? Infinity) <= wrongUpTo;
+      const own = quality(row.who);
+      const wrong = breaksFigure
+        ? own === this.script.final
+        : wrongFigure && (own ?? Infinity) <= wrongUpTo;
       row.says = says[row.who] ?? (wrong ? "Friday" : "Monday");
       row.same = row.says[0]!;
     }
+    if (new Set(rows.map((r) => r.same)).size > 1) rows.at(-1)!.point = "is the first day counted";
     write(file, JSON.stringify(rows));
   }
   private throwOut(file: string, count = 0) {
@@ -458,6 +475,7 @@ export class Stage {
     } else if (kind === "work") {
       if (this.program) write(file("result/double.sh"), doubles(script.final));
       else write(file("answer.md"), letter(script.final));
+      if (script.asFile) write(file("result/letter.md"), letter(script.final));
       if (!script.noLesson)
         write(
           file("lesson/SKILL.md"),
