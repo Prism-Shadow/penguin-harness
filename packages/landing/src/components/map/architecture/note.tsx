@@ -11,8 +11,8 @@ import type { NodeIndex } from "../../../lib/map/data";
 import { ENGINE, isModule } from "../../../lib/map/layers";
 import type { Lit } from "../../../lib/map/lit";
 import { S } from "../../../lib/strings";
-import { MapIcon } from "../map-icon";
-import { ModuleIcon, moduleStyle } from "./diagram";
+import { MapIcon, NodeIcon } from "../map-icon";
+import { moduleStyle } from "./diagram";
 
 const RULES = world.nodes.filter(({ kind }) => kind === "principle");
 
@@ -39,7 +39,7 @@ function Module({ id, node }: { id: string; node: NodeSummary | undefined }) {
   return (
     <>
       <h3>
-        {engine ? <MapIcon name="refresh" /> : node && <ModuleIcon node={node} />}
+        {engine ? <MapIcon name="refresh" /> : node && <NodeIcon node={node} />}
         {engine ? words.title : node?.title[locale]}
       </h3>
       <p>{engine ? words.principle : world.footprints[id]?.principle?.[locale]}</p>

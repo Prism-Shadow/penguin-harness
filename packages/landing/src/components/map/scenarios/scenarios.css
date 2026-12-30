@@ -94,7 +94,8 @@ button.sc-metric:hover {
 }
 .sc-metric > em {
   color: var(--map-muted);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
   font-style: normal;
   grid-column: 1;
   line-height: 1.5rem;
@@ -243,8 +244,8 @@ button.sc-metric:hover {
 /* ---------- Narrower ---------- */
 @media (max-width: 1099px) {
   .sc-metric {
-    width: 124px;
-    padding: 12px 14px;
+    width: 126px;
+    padding: 12px;
   }
   .sc-metric > svg {
     margin-top: 4px;

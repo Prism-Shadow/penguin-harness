@@ -374,6 +374,24 @@
     padding: 0;
   }
   .ar-trees {
+    gap: 12px;
+  }
+  .ar-list {
+    padding: 8px 6px 8px 18px;
+  }
+  .ar-tree > h3 {
+    padding: 10px 12px 8px 18px;
+  }
+  .ar-list ul {
+    padding-left: 10px;
+  }
+  .ar-entry {
+    padding-inline: 4px;
+    gap: 6px;
+  }
+}
+@media (max-width: 899px) {
+  .ar-trees {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .ar-list {

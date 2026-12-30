@@ -6,18 +6,18 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import type { NodeSummary, RepositoryRelation, Text } from "../../../../../docs/map/src/types";
-import { world } from "../../../lib/map/data";
+import { parts } from "../../../lib/map/parts-data";
 import { roundedPath } from "../../../lib/map/route";
 import type { Point } from "../../../lib/map/route";
 import { S } from "../../../lib/strings";
 import { boxOf, CLEAR } from "../canvas/box";
 import { ArrowHead, CardHead } from "../canvas/card";
-import { MapIcon, iconOf } from "../map-icon";
+import { NodeIcon } from "../map-icon";
 import "../canvas/canvas.css";
 import "./repositories.css";
 
 const HUB = "repositories/penguin-harness";
-const byId = new Map(world.nodes.map((node) => [node.id, node]));
+const byId = new Map(parts.nodes.map((node) => [node.id, node]));
 
 interface Link extends RepositoryRelation {
   node: NodeSummary;
@@ -41,7 +41,7 @@ function linkedWith(to: NodeSummary, unused: Set<RepositoryRelation>): Link[] {
  * pair stays together.
  */
 function columns(hub: NodeSummary): [Link[], Link[]] {
-  const unused = new Set(world.repositories?.relations);
+  const unused = new Set(parts.repositories?.relations);
   const groups = linkedWith(hub, unused).map((link) => [...linkedWith(link.node, unused), link]);
   const sides: [Link[], Link[]] = [[], []];
   for (const group of groups.sort((a, b) => b.length - a.length))
@@ -118,7 +118,6 @@ function draw(sheet: HTMLElement): Line[] {
 
 function Repository({ node, relation }: { node: NodeSummary; relation?: string }) {
   const { locale } = useSiteLocale();
-  const icon = iconOf(node);
   return (
     <a
       className="cv-card rp-card"
@@ -127,11 +126,11 @@ function Repository({ node, relation }: { node: NodeSummary; relation?: string }
       target="_blank"
       rel="noreferrer"
     >
-      <CardHead icon={icon && <MapIcon name={icon} />} title={node.title[locale]} />
+      <CardHead icon={<NodeIcon node={node} />} title={node.title[locale]} />
       {/* On a phone, where there are no lines. */}
       {relation && <span className="rp-relation">{relation}</span>}
       <span className="rp-holds">
-        {world.repositories?.accepts[node.id]?.map((thing) => (
+        {parts.repositories?.accepts[node.id]?.map((thing) => (
           <span key={thing.en}>{thing[locale]}</span>
         ))}
       </span>

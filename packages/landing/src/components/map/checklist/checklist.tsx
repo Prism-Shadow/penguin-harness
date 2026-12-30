@@ -7,16 +7,16 @@ import type { CSSProperties } from "react";
 import { CheckIcon, useSiteLocale } from "@prismshadow/penguin-ui/site";
 import type { CheckedDocument, Reader } from "../../../../../docs/map/src/types";
 import { siteHref } from "../../../lib/map/address";
-import { world } from "../../../lib/map/data";
+import { parts } from "../../../lib/map/parts-data";
 import { LAYERS } from "../../../lib/map/layers";
 import { S } from "../../../lib/strings";
-import { ModuleIcon } from "../architecture/diagram";
+import { NodeIcon } from "../map-icon";
 import "./checklist.css";
 
 const READERS: readonly Reader[] = ["person", "developer", "agent"];
-const rows = Object.values(world.checklist);
+const rows = Object.values(parts.checklist);
 const done = (reader: Reader) => rows.filter((documents) => documents[reader]).length;
-const byId = new Map(world.nodes.map((node) => [node.id, node]));
+const byId = new Map(parts.nodes.map((node) => [node.id, node]));
 
 function Document({ page }: { page: CheckedDocument | null | undefined }) {
   const { locale } = useSiteLocale();
@@ -71,13 +71,13 @@ export function Checklist() {
               <tr key={node.id}>
                 <th scope="row">
                   <span>
-                    <ModuleIcon node={node} />
+                    <NodeIcon node={node} />
                     {node.title[locale]}
                   </span>
                 </th>
                 {READERS.map((reader) => (
                   <td key={reader}>
-                    <Document page={world.checklist[node.id]?.[reader]} />
+                    <Document page={parts.checklist[node.id]?.[reader]} />
                   </td>
                 ))}
               </tr>

@@ -4,18 +4,14 @@
  * each module, and the scenarios. The address is the state (lib/map/address.ts): the entry that is
  * held lit, or the place whose details are open.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import type { MouseEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { hasEscLayers, useSiteLocale } from "@prismshadow/penguin-ui/site";
 import type { AtlasIndex } from "../../../../docs/map/src/types";
 import { Architecture } from "../../components/map/architecture/architecture";
-import { Checklist } from "../../components/map/checklist/checklist";
 import { CopyButton } from "../../components/map/copy-button";
 import { Drawer } from "../../components/map/drawer";
-import { DetailPanel } from "../../components/map/panel";
-import { Repositories } from "../../components/map/repositories/repositories";
-import { Scenarios } from "../../components/map/scenarios/scenarios";
 import { NeonBackground } from "../../components/neon-bg";
 import { useDocumentMeta } from "../../lib/document-meta";
 import { readAddress, siteHref, writeAddress } from "../../lib/map/address";
@@ -23,6 +19,10 @@ import { loadIndex, world } from "../../lib/map/data";
 import { threadOf } from "../../lib/map/thread";
 import { S } from "../../lib/strings";
 import "../../components/map/map.css";
+
+const Parts = lazy(() => import("../../components/map/parts"));
+const loadPanel = () => import("../../components/map/panel");
+const DetailPanel = lazy(() => loadPanel().then((panel) => ({ default: panel.DetailPanel })));
 
 // Kept for the visit: switching the language remounts the page.
 let index: AtlasIndex | null = null;
@@ -45,6 +45,7 @@ export function MapPage() {
       (loaded) => setAtlas((index = loaded)),
       () => undefined,
     );
+    loadPanel().catch(() => undefined);
   }, [atlas]);
   const nodes = useMemo(
     () => new Map((atlas?.nodes ?? world.nodes).map((node) => [node.id, node])),
@@ -118,31 +119,22 @@ export function MapPage() {
         <p>{S.map.architecture.how}</p>
         <Architecture nodes={nodes} chosen={id} held={mark} onChoose={open} onHold={hold} />
       </section>
-      <section id="repositories" className="map-part" aria-labelledby="map-repositories">
-        <h2 id="map-repositories">{S.map.repositories.title}</h2>
-        <p>{S.map.repositories.how}</p>
-        <Repositories />
-      </section>
-      <section id="checklist" className="map-part" aria-labelledby="map-checklist">
-        <h2 id="map-checklist">{S.map.checklist.title}</h2>
-        <Checklist />
-      </section>
-      <section id="scenarios" className="map-part" aria-labelledby="map-scenarios">
-        <h2 id="map-scenarios">{S.map.scenarios.title}</h2>
-        <p>{S.map.scenarios.goal}</p>
-        <Scenarios />
-      </section>
+      <Suspense fallback={<div className="map-rest" />}>
+        <Parts />
+      </Suspense>
       {node && (
         <Drawer>
-          <DetailPanel
-            key={node.id}
-            node={node}
-            nodes={nodes}
-            footprint={atlas?.footprints[node.id]}
-            thread={thread}
-            locale={locale}
-            onClose={() => open(null)}
-          />
+          <Suspense>
+            <DetailPanel
+              key={node.id}
+              node={node}
+              nodes={nodes}
+              footprint={atlas?.footprints[node.id]}
+              thread={thread}
+              locale={locale}
+              onClose={() => open(null)}
+            />
+          </Suspense>
         </Drawer>
       )}
     </div>

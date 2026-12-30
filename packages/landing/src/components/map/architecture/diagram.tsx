@@ -4,7 +4,6 @@
  */
 import type { CSSProperties, ReactNode } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import type { NodeSummary } from "../../../../../docs/map/src/types";
 import type { NodeIndex } from "../../../lib/map/data";
 import { colourOf, ENGINE, LAYERS } from "../../../lib/map/layers";
 import type { Layer } from "../../../lib/map/layers";
@@ -12,16 +11,9 @@ import type { Lit } from "../../../lib/map/lit";
 import { S } from "../../../lib/strings";
 import { Canvas } from "../canvas/canvas";
 import { CardButton } from "../canvas/card";
-import { artOf } from "../map-art";
-import { MapIcon, iconOf } from "../map-icon";
+import { MapIcon, NodeIcon } from "../map-icon";
 import { Links } from "./links";
 import type { Pointing } from "./tree";
-
-/** A module's own line glyph: the one the app shows in its sidebar and its tabs. */
-export function ModuleIcon({ node }: { node: NodeSummary }) {
-  const icon = iconOf(node);
-  return icon && <MapIcon name={icon} path={artOf(node.id)?.glyph} />;
-}
 
 export const moduleStyle = (id: string | null) =>
   ({
@@ -79,7 +71,7 @@ export function Diagram({
           <CardButton
             {...card(node.id)}
             key={node.id}
-            icon={<ModuleIcon node={node} />}
+            icon={<NodeIcon node={node} />}
             title={node.title[locale]}
             line={node.line[locale]}
           />

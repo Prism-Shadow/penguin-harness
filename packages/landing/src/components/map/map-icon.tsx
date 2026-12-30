@@ -3,24 +3,25 @@ import { ICONS } from "../../../../ui/src/components/icons/icons";
 import type { IconName } from "../../../../ui/src/components/icons/icons";
 import type { NodeKind, NodeSummary } from "../../../../docs/map/src/types";
 
+/** A module has the line icon that the app shows in its sidebar and its tabs. */
 const BY_ID: Record<string, IconName> = {
   "capabilities/chat": "bubbleLines",
   "capabilities/session": "history",
   "capabilities/a2ui": "layoutGrid",
-  "capabilities/world": "globe",
+  "capabilities/world": "paperPlane",
   "capabilities/project": "users",
-  "capabilities/agent": "robot",
+  "capabilities/agent": "robotPair",
   "capabilities/model": "cube",
   "capabilities/plugins": "puzzle",
   "capabilities/app-center": "tiles",
   "capabilities/workspace": "folder",
   "capabilities/file-browser": "file",
   "capabilities/terminal": "terminalWindow",
-  "capabilities/browser": "appWindow",
+  "capabilities/browser": "globe",
   "capabilities/machines": "server",
   "capabilities/trigger": "alarmClock",
-  "capabilities/cost": "coin",
-  "capabilities/resources": "gauge",
+  "capabilities/cost": "barChart",
+  "capabilities/resources": "pulse",
   "capabilities/search": "search",
   "capabilities/multimodal": "image",
   "capabilities/multimodal/i2t": "eye",
@@ -52,16 +53,7 @@ export function iconOf(node: NodeSummary): IconName | null {
   return BY_ID[node.id] ?? BY_KIND[node.kind] ?? null;
 }
 
-/** `path` draws another glyph of the same 24 x 24 set in its stead. */
-export function MapIcon({
-  name,
-  path,
-  className,
-}: {
-  name: IconName;
-  path?: string;
-  className?: string;
-}) {
+export function MapIcon({ name, className }: { name: IconName; className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -73,7 +65,12 @@ export function MapIcon({
       aria-hidden="true"
       className={className}
     >
-      <path d={path ?? ICONS[name]} />
+      <path d={ICONS[name]} />
     </svg>
   );
+}
+
+export function NodeIcon({ node }: { node: NodeSummary }) {
+  const icon = iconOf(node);
+  return icon && <MapIcon name={icon} />;
 }

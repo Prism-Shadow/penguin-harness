@@ -1,4 +1,4 @@
-/** The Harness Map's data as the page reads it: the world at once, the rest on demand. */
+/** The Harness Map's data as the page reads it: the architecture at once, the rest on demand. */
 import * as source from "virtual:harness-map";
 import type {
   AtlasIndex,
@@ -8,7 +8,10 @@ import type {
   RegionId,
 } from "../../../../docs/map/src/types";
 
-export const world = source.world as AtlasWorld;
+/** Drawn below the architecture (parts-data.ts). */
+export type PartsData = Pick<AtlasWorld, "repositories" | "checklist" | "measurement" | "nodes">;
+/** `nodes`: the groups, their modules and the principles. */
+export const world = source.world as Omit<AtlasWorld, Exclude<keyof PartsData, "nodes">>;
 export const loadIndex = source.loadIndex as () => Promise<AtlasIndex>;
 /** Every place of one region in full, with what the detail panel shows. */
 export const loadRegion = source.loadRegion as (id: RegionId) => Promise<MapNode[]>;

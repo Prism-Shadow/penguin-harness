@@ -3,7 +3,9 @@
  * (packages/docs/map/src/build.ts, in a process of its own) and serves it as modules, cut the way
  * the page loads it (packages/docs/map/src/chunks.ts):
  *
- * - `virtual:harness-map` — the world level, plus `loadIndex()` and `loadRegion(id)`;
+ * - `virtual:harness-map` — what the architecture is drawn from, plus `loadIndex()` and
+ *   `loadRegion(id)`;
+ * - `virtual:harness-map/parts` — what the parts below it are drawn from;
  * - `virtual:harness-map/index` and `virtual:harness-map/<region>` — each a chunk of its own;
  * - `/harness-map.md` and `/harness-map.zh.md` — all of it as one text, for an Agent to read.
  *
@@ -19,7 +21,7 @@ import type { Plugin } from "vite";
 import { splitAtlas } from "../../docs/map/src/chunks";
 import type { AtlasChunks } from "../../docs/map/src/chunks";
 import { mapMarkdown } from "../../docs/map/src/markdown";
-import type { Atlas } from "../../docs/map/src/types";
+import type { Atlas, NodeSummary } from "../../docs/map/src/types";
 
 const MAIN = "virtual:harness-map";
 const DOCS = join(dirname(fileURLToPath(import.meta.url)), "../../docs");
@@ -30,6 +32,10 @@ const TEXTS = { "harness-map.md": "en", "harness-map.zh.md": "zh" } as const;
 interface HarnessMap extends AtlasChunks {
   atlas: Atlas;
 }
+
+/** The groups and their modules, and the principles. */
+const isInArchitecture = ({ id, kind }: NodeSummary) =>
+  id.startsWith("capabilities/") || kind === "principle";
 
 const json = (value: unknown) => JSON.stringify(value);
 
@@ -68,12 +74,15 @@ export function harnessMap(): Plugin {
       if (!id.startsWith(`\0${MAIN}`)) return null;
       const { world, index, regions } = await read();
       const name = id.slice(MAIN.length + 2);
+      const { repositories, checklist, measurement, ...first } = world;
+      if (name === "parts")
+        return `export default ${json({ repositories, checklist, measurement, nodes: world.nodes })};`;
       if (name === "") {
         const loaders = Object.keys(regions).map(
           (region) => `${json(region)}: () => import(${json(`${MAIN}/${region}`)})`,
         );
         return [
-          `export const world = ${json(world)};`,
+          `export const world = ${json({ ...first, nodes: first.nodes.filter(isInArchitecture) })};`,
           `const regions = {${loaders.join(",")}};`,
           `export const loadIndex = () => import(${json(`${MAIN}/index`)}).then((m) => m.default);`,
           `export const loadRegion = (id) => regions[id]().then((m) => m.default);`,

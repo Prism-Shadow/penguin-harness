@@ -15,9 +15,13 @@ function draw(frame: HTMLElement): string[] {
   if (new Set(tops.map(Math.round)).size !== 1) return [];
   const from = strip.bottom - origin.top;
   const along = Math.round((strip.bottom + tops[0]!) / 2 - origin.top) + 0.5;
-  /** The middle of the space before a tree's names. */
+  /** In the middle of the space before a tree's names. */
   const sideOf = (list: HTMLElement) =>
-    Math.round(list.closest(".ar-tree")!.getBoundingClientRect().left - origin.left + 12) + 0.5;
+    Math.round(
+      list.getBoundingClientRect().left -
+        origin.left +
+        parseFloat(getComputedStyle(list).paddingLeft) * 0.55,
+    ) + 0.5;
   const start = sideOf(lists[0]!);
   return lists.flatMap((list) => {
     const box = list.getBoundingClientRect();

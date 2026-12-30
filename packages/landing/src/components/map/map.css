@@ -162,6 +162,10 @@
 .map-part + .map-part {
   margin-top: 5rem;
 }
+/* Until the parts below the architecture are there. */
+.map-rest {
+  min-height: 100vh;
+}
 .map-part > h2 {
   font-size: 2rem;
   font-weight: 600;

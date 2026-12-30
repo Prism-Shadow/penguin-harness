@@ -8,7 +8,7 @@ import {
   useSiteLocale,
 } from "@prismshadow/penguin-ui/site";
 import type { Measure, NodeSummary } from "../../../../../docs/map/src/types";
-import { world } from "../../../lib/map/data";
+import { parts } from "../../../lib/map/parts-data";
 import { METRICS, valueOf, writerOf } from "../../../lib/map/metrics";
 import type { Metric } from "../../../lib/map/metrics";
 import { S } from "../../../lib/strings";
@@ -109,7 +109,7 @@ export default function History({
           ))}
         </table>
       </div>
-      {world.measurement && <p className="sh-how">{words.how(world.measurement.model)}</p>}
+      {parts.measurement && <p className="sh-how">{words.how(parts.measurement.model)}</p>}
     </Modal>
   );
 }

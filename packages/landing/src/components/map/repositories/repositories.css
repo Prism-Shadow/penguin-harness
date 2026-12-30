@@ -83,11 +83,15 @@
 @media (max-width: 1099px) {
   .rp {
     padding: 20px 16px;
-    gap: 108px;
+    gap: 116px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr) minmax(0, 1fr);
   }
   .rp .cv-word {
-    max-width: 68px;
+    max-width: 76px;
     padding: 1px 4px;
+  }
+  .rp-hub .rp-card {
+    padding: 20px 18px;
   }
 }
 @container (max-width: 859px) {
