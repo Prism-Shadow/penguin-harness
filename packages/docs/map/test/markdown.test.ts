@@ -63,11 +63,11 @@ describe("the map as text for an Agent that explains these repositories", () => 
   });
 
   it("names the scenarios that pass through a component, or where its tests are named", () => {
-    expect(chatIn({}).split(" | ").at(-1)).toContain("Multimodal robots");
+    expect(chatIn({})!.split(" | ").at(-1)).toContain("Multimodal robots");
     const unwalked = fixtureAtlas.nodes.map((node) =>
       node.walk ? { ...node, walk: { ...node.walk, route: [] } } : node,
     );
-    expect(chatIn({ nodes: unwalked }).split(" | ").at(-1)).toBe(
+    expect(chatIn({ nodes: unwalked })!.split(" | ").at(-1)).toBe(
       "none, run the tests that file names |",
     );
   });
