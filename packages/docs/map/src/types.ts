@@ -331,7 +331,7 @@ export interface WalkStep {
 /** Quality, cost and speed of a scenario in one version, from runs with a real model. */
 export interface Measure {
   version: string;
-  /** The day of the runs, `YYYY-MM-DD`. */
+  /** The day of the version, `YYYY-MM-DD`. */
   date: string;
   /** Steps that worked out of all steps, from 0 to 1, over all runs. */
   quality: number;
