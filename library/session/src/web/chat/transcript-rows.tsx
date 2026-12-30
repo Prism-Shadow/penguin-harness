@@ -8,10 +8,6 @@
  *
  * The rows stand in the same place of the same tree throughout, as the rest is filled in, as older
  * history joins above, as the find bar mounts all: one on screen is never mounted twice.
- *
- * The rows a selection starts and ends in stay wherever the reader goes, or the browser would move
- * its ends, and so does the row the keyboard is in. Those between come in for whoever reads the text
- * of the selection, a copy above all.
  */
 import {
   startTransition,
@@ -24,10 +20,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { flushSync } from "react-dom";
-import { toast } from "@prismshadow/penguin-kit";
-import { S, canCopyLater, writeClipboardLater } from "@prismshadow/penguin-web/internal";
-import { READS, REPLY_READ, focusedRow, pickedRows, wordsInSteps } from "./picked-rows";
+import { useKeptSelection } from "./kept-selection";
 
 export interface TranscriptRow {
   key: string;
@@ -53,9 +46,6 @@ const FIRST_SCREEN_MIN_OFFSCREEN_CHARS = 1200;
 /** What a slice holds at most, by its text and its rows, to fit in a frame. */
 const FILL_SLICE_MAX_CHARS = 4800;
 const FILL_SLICE_MAX_BLOCKS = 6;
-/** More rows than these come in for a copy a few a frame: at once they would hold the page up. */
-const COPY_AT_ONCE_ROWS = 120;
-const NO_KEYS: ReadonlySet<string> = new Set();
 
 /** The scrollport's height as last observed (no layout read in a commit). */
 let lastViewportPx = FIRST_SCREEN_MIN_VIEWPORT_PX;
@@ -280,20 +270,8 @@ export function carryRange(
  * text under it moves as rows of another height take its place. `space` is what its neighbour stood
  * from the row that was there: a margin, as it collapses with the neighbour's own like that row's.
  */
-function Spacer({
-  at,
-  height,
-  space,
-  over,
-}: {
-  /** The one over the rows around the screen, the one at the end, or one beside selected rows. */
-  at: "top" | "bottom" | "between";
-  height: number;
-  space: number;
-  /** The space over it, where rows stand on both sides. */
-  over?: number;
-}) {
-  const margin = at === "bottom" ? { marginTop: space } : { marginBottom: space, marginTop: over };
+function Spacer({ at, height, space }: { at: "top" | "bottom"; height: number; space: number }) {
+  const margin = at === "top" ? { marginBottom: space } : { marginTop: space };
   return (
     <div
       aria-hidden
@@ -383,41 +361,17 @@ export function TranscriptRows({
   showAllRef.current = showAll;
   const rangeRef = useRef(range);
   rangeRef.current = range;
-  /** Rows that are mounted wherever the window is: what is selected of them, and the focused one. */
-  const [pinned, setPinned] = useState(NO_KEYS);
-  const pinnedRef = useRef(pinned);
-  pinnedRef.current = pinned;
   const filling = !windowed && !showAll && (range.start > 0 || range.end < blocks.length);
 
-  /**
-   * Keeps the content as tall as it is until the next commit. React takes the rows out before it puts
-   * in the room of those among them, and may be measured in between: the browser would pull the view up.
-   * The spacers over and under all rows are no rows of the list, and the one above is there in time.
-   */
-  const holdRoom = useCallback(() => {
-    const content = scrollRef.current?.firstElementChild as HTMLElement | null | undefined;
-    if (content) content.style.minHeight = `${content.getBoundingClientRect().height}px`;
-  }, [scrollRef]);
-  useLayoutEffect(() => {
-    const content = scrollRef.current?.firstElementChild as HTMLElement | null | undefined;
-    if (content) content.style.minHeight = "";
-  }, [scrollRef, held, pinned]);
-
-  const setRange = useCallback(
-    (start: number, end: number) => {
-      const list = blocksRef.current;
-      const next = rangeIn(list, { start, end });
-      const was = rangeRef.current;
-      const isSame = was.start === start && was.end === end && was.length === list.length;
-      if (pinnedRef.current.size > 0 && !isSame) holdRoom();
-      // What is decided again before this one is drawn goes on from it.
-      rangeRef.current = next;
-      setHeld((prev) =>
-        prev.start === start && prev.end === end && prev.length === list.length ? prev : next,
-      );
-    },
-    [holdRoom],
-  );
+  const setRange = useCallback((start: number, end: number) => {
+    const list = blocksRef.current;
+    const next = rangeIn(list, { start, end });
+    // What is decided again before this one is drawn goes on from it.
+    rangeRef.current = next;
+    setHeld((prev) =>
+      prev.start === start && prev.end === end && prev.length === list.length ? prev : next,
+    );
+  }, []);
 
   // ---- A short transcript: the rest is filled in between frames, upwards first.
   const listFirst = blocks[0]?.key;
@@ -543,38 +497,10 @@ export function TranscriptRows({
     [],
   );
 
-  const pin = useCallback(
-    (keys: ReadonlySet<string>) => {
-      holdRoom();
-      pinnedRef.current = keys;
-      setPinned(keys);
-    },
-    [holdRoom],
-  );
-  /** Pins the rows at the selection's ends and the focused one, and lets go of what was pinned. */
-  const pinEnds = useCallback(() => {
-    const content = scrollRef.current?.firstElementChild;
-    if (!content) return;
-    const list = blocksRef.current;
-    const { start, end } = rangeRef.current;
-    const was = pinnedRef.current;
-    const picked = pickedRows(content, list);
-    const keys = new Set<string>();
-    for (const i of picked === null ? [] : [picked.start, picked.end - 1]) {
-      const { key } = list[i]!;
-      if ((i >= start && i < end) || was.has(key)) keys.add(key);
-    }
-    const focused = focusedRow(content);
-    if (focused !== undefined) keys.add(focused);
-    if (keys.size !== was.size || [...keys].some((key) => !was.has(key))) pin(keys);
-  }, [scrollRef, pin]);
-
   const computeRange = useCallback(() => {
     const scroller = scrollRef.current;
     const list = blocksRef.current;
     if (!scroller || showAllRef.current || list.length <= VIRTUALIZE_MIN_BLOCKS) return;
-    // Before any of it can be let go of.
-    pinEnds();
     if (hasPendingAnchorRestore() && initialAnchorKey !== null) {
       const next = rangeForAnchor(list, initialAnchorKey);
       setRange(next.start, next.end);
@@ -605,8 +531,7 @@ export function TranscriptRows({
       setRange(Math.max(0, Math.min(start, list.length - VIRTUAL_MIN_ROWS)), list.length);
       return;
     }
-    // One of the window's own: a selected row may stand far above it.
-    const first = rows.find((row) => row.key === list[held.start]?.key) ?? rows[0];
+    const first = rows[0];
     if (first === undefined) return;
     const { scrollTop } = scroller;
     const index = list.findIndex((b) => b.key === first.key);
@@ -629,11 +554,10 @@ export function TranscriptRows({
     setRange,
     hasPendingAnchorRestore,
     initialAnchorKey,
-    pinEnds,
   ]);
 
   // Before the frame is drawn in which rows above the text came in or went.
-  useLayoutEffect(keepOnPixel, [range.start, pinned, keepOnPixel]);
+  useLayoutEffect(keepOnPixel, [range.start, keepOnPixel]);
   useLayoutEffect(() => {
     evenOutRef.current = keepOnPixel;
   }, [evenOutRef, keepOnPixel]);
@@ -685,57 +609,17 @@ export function TranscriptRows({
       setRange(Math.max(0, idx - 3), Math.min(list.length, idx + 8));
       scroller.scrollTo({ top: Math.max(0, offset - 8) });
     };
-    // Whoever reads the selection takes its text as it stands when this returns.
-    const onRead = (event: Event) => {
-      const list = blocksRef.current;
-      const content = scroller.firstElementChild;
-      const picked = content && pickedRows(content, list);
-      if (!content || !picked || event.defaultPrevented) return;
-      const { start, end } = rangeRef.current;
-      const pins = pinnedRef.current;
-      const keys = list.slice(picked.start, picked.end).map((row) => row.key);
-      const missing = keys.filter((key, i) => {
-        const at = picked.start + i;
-        return (at < start || at >= end) && !pins.has(key);
-      });
-      if (missing.length === 0) return;
-      const mount = (more: readonly string[]) => {
-        flushSync(() => pin(new Set([...pins, ...more])));
-        for (const part of content.querySelectorAll('[data-slot="markdown"]'))
-          part.dispatchEvent(new Event(REPLY_READ));
-      };
-      if (event.type !== "copy" || missing.length <= COPY_AT_ONCE_ROWS || !canCopyLater()) {
-        mount(missing);
-        setTimeout(pinEnds);
-        return;
-      }
-      event.preventDefault();
-      const id = toast.loading(S.common.copying);
-      const text = wordsInSteps(content, keys, missing, async (more) => {
-        await nextFrame();
-        mount(more);
-      }).finally(pinEnds);
-      void writeClipboardLater(text).then((ok) =>
-        ok ? toast.success(S.common.copied, { id }) : toast.error(S.common.copyFailed, { id }),
-      );
-    };
-    for (const type of READS) window.addEventListener(type, onRead, true);
-    document.addEventListener("selectionchange", pinEnds);
-    scroller.addEventListener("focusin", pinEnds);
     scroller.addEventListener("scroll", schedule, { passive: true });
     scroller.addEventListener("penguin:outline-jump", onJump);
     const ro = new ResizeObserver(schedule);
     ro.observe(scroller);
     return () => {
-      for (const type of READS) window.removeEventListener(type, onRead, true);
-      document.removeEventListener("selectionchange", pinEnds);
-      scroller.removeEventListener("focusin", pinEnds);
       scroller.removeEventListener("scroll", schedule);
       scroller.removeEventListener("penguin:outline-jump", onJump);
       ro.disconnect();
       if (raf !== 0) cancelAnimationFrame(raf);
     };
-  }, [scrollRef, windowed, showAll, computeRange, heightOf, spaceOver, setRange, pin, pinEnds]);
+  }, [scrollRef, windowed, showAll, computeRange, heightOf, spaceOver, setRange]);
 
   useEffect(() => {
     if (jumpTarget === null) return;
@@ -801,59 +685,32 @@ export function TranscriptRows({
     return node;
   };
 
+  const selection = useKeptSelection(scrollRef, blocks, draw);
+
   const start = Math.min(range.start, Math.max(0, blocks.length - 1));
   const end = Math.min(blocks.length, Math.max(range.end, start + 1));
-  const isMounted = (i: number) =>
-    (i >= start && i < end) || (windowed && pinned.has(blocks[i]!.key));
-  // The spacer over the rows around the screen, which the text is held on its pixels by.
-  let over = start;
-  while (over > 0 && isMounted(over - 1)) over -= 1;
   // The first row mounted: nothing is estimated above the text any more.
-  if (over === 0) evenRef.current = 0;
-  const room = (from: number, to: number) => {
-    let sum = 0;
-    for (let i = from; i < to; i++) sum += spaceOver(blocks[i]!) + heightOf(blocks[i]!);
-    return sum;
-  };
-  const gap = (from: number, to: number) => {
-    if (to === blocks.length)
-      return (
-        <Spacer
-          at="bottom"
-          height={room(from, to) - spaceOver(blocks[from]!)}
-          space={spaceOver(blocks[from]!)}
-        />
-      );
-    const isTop = to === over;
-    const above = from === 0 ? undefined : spaceOver(blocks[from]!);
-    return (
-      <Spacer
-        key={from === 0 ? "over" : `over-${blocks[to]!.key}`}
-        at={isTop ? "top" : "between"}
-        height={room(from, to) - (above ?? 0) + (isTop ? evenRef.current : 0)}
-        space={spaceOver(blocks[to]!)}
-        {...(above === undefined ? {} : { over: above })}
-      />
-    );
-  };
-  let first = 0;
-  while (first < blocks.length && !isMounted(first)) first += 1;
-  let foot = blocks.length;
-  while (foot > first && !isMounted(foot - 1)) foot -= 1;
-  // One list, so a row that is pinned or let go of as the window moves stays the same one.
-  const list: ReactNode[] = [];
-  for (let i = first; i < foot;) {
-    const from = i;
-    while (!isMounted(i)) i += 1;
-    if (i > from) list.push(gap(from, i));
-    list.push(draw(blocks[i]!));
-    i += 1;
-  }
+  if (start === 0) evenRef.current = 0;
+  const room = (rows: readonly TranscriptRow[]) =>
+    rows.reduce((sum, b) => sum + spaceOver(b) + heightOf(b), 0);
   return (
     <>
-      {first > 0 ? gap(0, first) : null}
-      {list}
-      {foot < blocks.length ? gap(foot, blocks.length) : null}
+      {start > 0 && (
+        <Spacer
+          at="top"
+          height={room(blocks.slice(0, start)) + evenRef.current}
+          space={spaceOver(blocks[start]!)}
+        />
+      )}
+      {blocks.slice(start, end).map(draw)}
+      {end < blocks.length && (
+        <Spacer
+          at="bottom"
+          height={room(blocks.slice(end)) - spaceOver(blocks[end]!)}
+          space={spaceOver(blocks[end]!)}
+        />
+      )}
+      {selection}
     </>
   );
 }

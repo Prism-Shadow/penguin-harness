@@ -29,7 +29,7 @@ import {
   topsOf,
   type Gap,
 } from "./reply-rooms";
-import { READS, REPLY_READ } from "./picked-rows";
+import { REPLY_READ } from "./kept-selection";
 import { scrollToFraction } from "./stream-follow";
 import { transcriptViewport } from "./transcript-rows";
 
@@ -69,6 +69,8 @@ const STEP_CHARS = 400;
 const RUSH_MS = 100;
 /** How long Ctrl or Command going down asks for the rest: it can be meant for something else. */
 const KEY_MS = 1000;
+/** What takes the text of a selection out of the page. */
+const READS = ["copy", "cut", "dragstart", "contextmenu"] as const;
 /** The marks of Markdown that are not in the text once it is drawn, a link's address among them. */
 const MARKS = /^#{1,6} |^\|[-:| ]+\|$|\]\([^()\s]*\)|[*`]+|~~|[[|]/gm;
 /** How often it is asked whether the menu that holds the view has closed. */
@@ -516,7 +518,6 @@ export function useReplyParts({
     document.addEventListener("keydown", onKey, { capture: true, signal });
     document.addEventListener("selectionchange", onPicked, { signal });
     for (const type of READS) window.addEventListener(type, onRead, { capture: true, signal });
-    host.current?.addEventListener(REPLY_READ, drawAll, { signal });
     window.addEventListener("beforeprint", drawAll, { signal });
     scroller.addEventListener("penguin:outline-jump", drawAll, { capture: true, signal });
     const sized = new ResizeObserver(look);
@@ -528,6 +529,14 @@ export function useReplyParts({
       clearTimeout(later);
     };
   }, [partly, host, following, draw, drawAll, isWaited]);
+
+  // Wherever it is drawn: a copy reads replies beside the transcript too.
+  useEffect(() => {
+    const el = host.current;
+    if (!partly || el === null) return;
+    el.addEventListener(REPLY_READ, drawAll);
+    return () => el.removeEventListener(REPLY_READ, drawAll);
+  }, [partly, host, drawAll]);
 
   // The find bar reads the page, and so does a screen reader.
   const finding = useContext(FindRevealContext) || isRead;

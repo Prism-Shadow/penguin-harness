@@ -103,6 +103,8 @@ const expectWhole = (got, from, to) => {
 
 /** Turns the wheel until message `n` is on the page and in view. */
 async function wheelTo(page, n, step) {
+  // The wheel turns what is under the pointer, and the message it was on may be under the header now.
+  await page.mouse.move(CLEAR.x, CLEAR.y);
   await expect(async () => {
     await page.mouse.wheel(0, step);
     await page.waitForTimeout(30);
@@ -110,9 +112,10 @@ async function wheelTo(page, n, step) {
   }).toPass({ timeout: 60_000, intervals: [1] });
 }
 
+/** In whole pixels: at a part of one Chromium starts no selection on some lines. */
 const middle = async (locator) => {
   const { x, y, width, height } = await locator.boundingBox();
-  return [x + width / 2, y + height / 2];
+  return [Math.round(x + width / 2), Math.round(y + height / 2)];
 };
 
 test("a drag with the wheel, over older messages that join on the way", async ({ page }) => {
@@ -124,6 +127,7 @@ test("a drag with the wheel, over older messages that join on the way", async ({
   await page.mouse.move(x, y - 10, { steps: 3 });
   await wheelTo(page, 53, -600);
   const [toX, toY] = await middle(message(page, 53));
+  const before = (await message(page, 53).boundingBox()).y;
   // From before its first letter on.
   await page.mouse.move(toX - 120, toY - 4, { steps: 3 });
   await page.waitForTimeout(200);
@@ -132,7 +136,7 @@ test("a drag with the wheel, over older messages that join on the way", async ({
 
   // What came in for that is gone again, and the text on the screen stays where it is.
   await expect(message(page, 65)).toHaveCount(0);
-  expect(Math.abs((await middle(message(page, 53)))[1] - toY)).toBeLessThan(1);
+  expect((await message(page, 53).boundingBox()).y).toBeCloseTo(before, 0);
 });
 
 test("select all", async ({ page }) => {
@@ -155,17 +159,139 @@ test("a press with Shift, far from the first one", async ({ page }) => {
   await page.mouse.click(toX - 120, toY - 4);
   await page.keyboard.up("Shift");
   expectWhole(await copied(page), 64, TURNS - 1);
+
+  // The menu's own row, pressed on a word in the middle of it.
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  await page.evaluate(() => navigator.clipboard.writeText("(cleared)"));
+  await page.mouse.click(...(await middle(message(page, 64))), { button: "right" });
+  await page.getByRole("menuitem", { name: "复制", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()), { timeout: 20_000 })
+    .toBe(text);
 });
 
-test("the keyboard stays where it was as its row goes far away", async ({ page }) => {
+/** The text that is selected in the transcript, and what a copy of it gives. */
+const selected = (page) => page.evaluate(() => document.getSelection().toString());
+const clip = async (page) => {
+  await copied(page);
+  return page.evaluate(() => navigator.clipboard.readText());
+};
+
+/** Selects up to the middle of message `n`, which is in view or near it. */
+async function pressWithShift(page, n) {
+  await message(page, n).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  await page.keyboard.down("Shift");
+  await page.mouse.click(...(await middle(message(page, n))));
+  await page.keyboard.up("Shift");
+  await page.mouse.move(CLEAR.x, CLEAR.y + 100);
+}
+
+test("the text is the one a page with every row on it gives, from letter to letter", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
   await open(page);
-  const button = transcript(page).getByRole("button").last();
-  await button.focus();
-  await transcript(page).hover({ position: CLEAR });
+  const [x, y] = await middle(message(page, TURNS));
+  await page.mouse.click(x + 10, y);
+  const caret = await page.evaluate(() => document.getSelection().anchorOffset);
   await wheelTo(page, 63, -400);
-  await expect(message(page, TURNS - 5)).toHaveCount(0);
-  await expect(button).toBeFocused();
+  await pressWithShift(page, 63);
+  const far = await clip(page);
+  const start = await page.evaluate(() => document.getSelection().focusOffset);
+  expect(far.length).toBeGreaterThan(500);
+
+  // Neither end is on the page now; then the one it began at is again, and at its letter.
+  await wheelTo(page, 72, 400);
+  await expect(message(page, 63)).toHaveCount(0);
+  await expect(message(page, TURNS)).toHaveCount(0);
+  expect(await clip(page)).toBe(far);
+  await wheelTo(page, TURNS, 400);
+  expect(await clip(page)).toBe(far);
+  expect(far.endsWith(await selected(page))).toBe(true);
+
+  // The find bar has every row mounted.
+  await page.keyboard.press(`${MOD}+f`);
+  await page.keyboard.type(`Passage ${TURNS}`);
+  await expect(message(page, 63)).toHaveCount(1);
+  const [first, last] = [message(page, 63), message(page, TURNS)];
+  await first.evaluate((el) => (window.first = el));
+  expect(
+    await last.evaluate(
+      (el, [from, to]) => {
+        const text = (at) => document.createTreeWalker(at, NodeFilter.SHOW_TEXT).nextNode();
+        const selection = document.getSelection();
+        selection.setBaseAndExtent(text(window.first), from, text(el), to);
+        return selection.toString();
+      },
+      [start, caret],
+    ),
+  ).toBe(far);
 });
+
+test("a new selection has nothing of the one before", async ({ page }) => {
+  test.setTimeout(90_000);
+  await open(page);
+  await page.mouse.click(...(await middle(message(page, TURNS))));
+  await wheelTo(page, 63, -400);
+  await pressWithShift(page, 63);
+  await wheelTo(page, 70, 400);
+  await expect(message(page, 63)).toHaveCount(0);
+  await expect(message(page, TURNS)).toHaveCount(0);
+  await message(page, 70).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  const [x, y] = await middle(message(page, 70));
+
+  await page.mouse.dblclick(x - 15, y);
+  expect(await clip(page)).toBe("Passage");
+  // Both old rows come by again.
+  await page.mouse.move(CLEAR.x, CLEAR.y + 100);
+  await wheelTo(page, 63, -400);
+  await wheelTo(page, TURNS, 400);
+  expect(await clip(page)).toBe("Passage");
+  await wheelTo(page, 70, -400);
+  expect(await selected(page)).toBe("Passage");
+
+  // Drawn with the mouse, from beside the word: a press on it would drag it away.
+  await message(page, 70).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  const [x2, y2] = await middle(message(page, 70));
+  await page.mouse.move(x2 + 30, y2);
+  await page.mouse.down();
+  await page.mouse.move(x2 - 30, y2, { steps: 4 });
+  await page.mouse.up();
+  expect("Passage 70.").toContain(await clip(page));
+});
+
+for (const [name, press] of [
+  ["a click", async (page, x, y) => page.mouse.click(x, y)],
+  ["a word selected", async (page, x, y) => page.mouse.dblclick(x, y)],
+  [
+    "the button held",
+    async (page, x, y) => {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x - 20, y - 10, { steps: 3 });
+    },
+  ],
+  ["the keyboard in it", async (page) => transcript(page).getByRole("button").last().focus()],
+])
+  test(`the newest reply, with ${name}, is left by the wheel`, async ({ page }) => {
+    await open(page);
+    await press(page, ...(await middle(message(page, TURNS))));
+    await transcript(page).hover({ position: CLEAR });
+    const top = () => transcript(page).evaluate((el) => el.scrollTop);
+    let was = await top();
+    for (let n = 0; n < 12; n += 1) {
+      await page.mouse.wheel(0, -150);
+      await page.waitForTimeout(100);
+      const now = await top();
+      expect(was - now).toBeGreaterThan(100);
+      was = now;
+    }
+    await page.waitForTimeout(500);
+    expect(Math.abs((await top()) - was)).toBeLessThan(2);
+  });
 
 test("select all, with so many loaded that they come in over several frames", async ({ page }) => {
   test.setTimeout(120_000);
@@ -191,6 +317,34 @@ test("select all while a reply is written", async ({ page }) => {
   await page.waitForTimeout(1500);
   expect(await isIdle(page)).toBe(false);
   expect(await copied(page)).toEqual(all);
+  await page.request.post(`${BASE}/api/sessions/${sessionId}/abort`);
+});
+
+test("the rows change under it: a reply is written at its one end, older ones join over the other", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await open(page);
+  await page.getByPlaceholder(/输入消息/).fill("scroll bounce test without an end");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+  const reply = transcript(page).locator('[data-slot="markdown"]').last();
+  await expect(reply).toContainText(/\S{8}/);
+  await transcript(page).hover({ position: CLEAR });
+  await wheelTo(page, TURNS, -200);
+  await page.mouse.click(...(await middle(message(page, TURNS))));
+  await wheelTo(page, 63, -400);
+  await pressWithShift(page, 63);
+  const before = await clip(page);
+  expect(before).toContain("Passage 64.");
+
+  // Older ones come in as the reader goes on, and the reply is longer by then.
+  await wheelTo(page, 45, -600);
+  await expect(message(page, 63)).toHaveCount(0);
+  expect(await clip(page)).toBe(before);
+  expect(await isIdle(page)).toBe(false);
+  await wheelTo(page, 63, 400);
+  expect(await clip(page)).toBe(before);
   await page.request.post(`${BASE}/api/sessions/${sessionId}/abort`);
 });
 
@@ -229,7 +383,7 @@ test("the view stays at its end as a conversation gets long enough to let go of 
   await expect(message(page, 1)).toHaveCount(0);
   expect(await page.evaluate(() => window.pulled)).toEqual([]);
 
-  // The same with a row that stays far above, as the caret is in it.
+  // The same with the caret in a row that goes.
   await page.mouse.click(...(await middle(message(page, 14))));
   for (let n = 15; n <= 24; n += 1) {
     await post(page, `${BASE}/api/sessions/${session.sessionId}/tasks`, {
@@ -239,7 +393,6 @@ test("the view stays at its end as a conversation gets long enough to let go of 
     await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
     await page.waitForTimeout(150);
   }
-  await expect(message(page, 14)).toHaveCount(1);
-  await expect(message(page, 16)).toHaveCount(0);
+  await expect(message(page, 14)).toHaveCount(0);
   expect(await page.evaluate(() => window.pulled)).toEqual([]);
 });
