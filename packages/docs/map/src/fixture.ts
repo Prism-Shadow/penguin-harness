@@ -432,6 +432,14 @@ const nodes: MapNode[] = [
     "principle",
     t("文件为准", "Files are the truth"),
     t("决定运行的东西都写在文件里。", "What shapes a run is in files you can read."),
+    { more: t("拿不准时，写进文件。", "When torn, write it into the file.") },
+  ),
+  node(
+    "rules/principles/record-once",
+    "principle",
+    t("一件事只记一次", "Record a fact once"),
+    t("已经写下的，不再存一遍。", "What is written down is not stored again."),
+    { weight: 2, more: t("读得出来的不存。", "What can be read is not stored.") },
   ),
   node(
     "rules/versions",
