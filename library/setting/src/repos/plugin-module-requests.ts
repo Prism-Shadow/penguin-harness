@@ -3,7 +3,7 @@
  * what an administrator decided, one row per package. What the rows mean and when they change is
  * the server's plugin-modules service; this only stores and reads them.
  */
-import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import { Component, Use } from "@prismshadow/penguin-core/plugin";
 import type { Db } from "@prismshadow/penguin-library-db";
 import type {
   PluginModuleRequestRow,

@@ -76,7 +76,6 @@ import { maskApiKey } from "./mask.js";
 import { HttpError } from "@prismshadow/penguin-library-http";
 import {
   badRequest,
-  optionalBoolean,
   optionalString,
   readJson,
   requireString,

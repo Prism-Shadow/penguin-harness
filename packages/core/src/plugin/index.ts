@@ -84,7 +84,9 @@ export type * from "./languages.js";
 export type * from "./library.js";
 
 /**
- * What a plugin package's default export is.
+ * A package that contributes server modules lists them in its ESM default export.
+ * The same entry can expose named exports for ordinary imports. A package without
+ * server modules does not need to export a `Plugin`.
  *
  * `modules` ADD nodes under the host's root. `replaces` STAND IN for nodes the host
  * already has, by name — any node: a component, a module, a whole group with its
