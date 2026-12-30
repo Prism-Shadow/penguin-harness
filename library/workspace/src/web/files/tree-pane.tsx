@@ -145,7 +145,12 @@ export function TreePane({
           column the box would fall below its readable 9rem beside every action, so the actions
           fold into their one menu (when the caller gives one); under 11.25rem the box itself
           waits as a button and, opened, has the row to itself. */}
-      <div className={cn("flex shrink-0 items-center gap-1 border-b py-2", FILES_GUTTER)}>
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-1 border-b py-2 [@container_(max-height:9rem)]:py-1",
+          FILES_GUTTER,
+        )}
+      >
         <SearchInput
           ref={searchRef}
           size="sm"
