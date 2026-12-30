@@ -444,7 +444,7 @@ jobs:
       (needs.build.result == 'success' || needs.plan.outputs.shared == 'false')
     name: test (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    # The server's declarations are most of its build (~25 s of ~26 s) and no test reads a
+    # The declarations of the server and the libraries are most of their build and no test reads a
     # .d.ts; typecheck and npm packaging still build them (see packages/server/tsup.config.ts).
     env:
       PENGUIN_BUILD_JS_ONLY: "1"

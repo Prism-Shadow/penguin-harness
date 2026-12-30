@@ -20,10 +20,14 @@
  *   package that could read it changes, and of no other.
  * - Given a manifest, when its workspace dependencies are read, then every dependency field and
  *   a `workspace:` alias count, and a registry range never links a workspace package.
+ * - Given a build without declarations (PENGUIN_BUILD_JS_ONLY=1), when a library's interface table
+ *   names another library's types, then it finds them in the sources: from a missing declaration
+ *   it would write `unknown`, and nothing would say so.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+  globSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
@@ -33,6 +37,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -362,5 +367,42 @@ describe("CI build order", () => {
       optionalDependencies: { auth: "1.0.0" },
     };
     assert.deepEqual(workspaceDependencies(manifest, names), ["core", "http", "ui"]);
+  });
+});
+
+describe("a build without declarations", () => {
+  it("makes the same tables: a library's names no other library that would then have no types", () => {
+    const root = fileURLToPath(new URL("../..", import.meta.url));
+    const ts = createRequire(join(root, "packages/core/package.json"))("typescript");
+    const read = (...parts) => readFileSync(join(root, "library", ...parts), "utf8");
+    // The others' own tsup configs write declarations in every build.
+    const without = globSync("*/tsup.config.ts", { cwd: join(root, "library") })
+      .filter((file) => read(file).includes("libraryPluginTsupConfig"))
+      .map(dirname);
+    assert.ok(without.length > 0);
+    const unmapped = new Set();
+    for (const name of without) {
+      const { build } = JSON.parse(read(name, "package.json")).scripts;
+      if (!build.startsWith("pek build")) continue;
+      const dir = join(root, "library", name);
+      const project = /--project (\S+)/.exec(build)?.[1] ?? "tsconfig.json";
+      const { options } = ts.getParsedCommandLineOfConfigFile(join(dir, project), {}, ts.sys);
+      for (const file of globSync("src/**/*.ts", { cwd: dir, exclude: ["src/web"] })) {
+        for (const { fileName } of ts.preProcessFile(read(name, file)).importedFiles) {
+          const other = /^@prismshadow\/penguin-library-([^/]+)/.exec(fileName)?.[1];
+          if (!without.includes(other)) continue;
+          const { resolvedModule } = ts.resolveModuleName(
+            fileName,
+            join(dir, file),
+            options,
+            ts.sys,
+          );
+          if (!resolvedModule?.resolvedFileName.includes("/src/")) {
+            unmapped.add(`${name}/${project}: ${fileName}`);
+          }
+        }
+      }
+    }
+    assert.deepEqual([...unmapped], [], "map each to its source in the project's `paths`");
   });
 });
