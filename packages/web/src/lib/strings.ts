@@ -6763,7 +6763,7 @@ export const zh = {
     announceReplyDone: "回复已完成",
     /** Spoken instead when it was stopped or cut off before its end. */
     announceReplyCut: "回复中断了",
-    announceApproval: (tool: string): string => `${tool} 等待审批`,
+    announceApproval: (question: string): string => `等待审批：${question}`,
     /**
      * The words around a reply's A2UI blocks (a choice, a form, steps, a callout, a diagram, a
      * chart, and the weather, clock, countdown, metrics and resources widgets), handed to the UI

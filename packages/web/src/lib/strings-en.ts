@@ -6396,7 +6396,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
     announceReplyDone: "Reply finished",
     announceReplyCut: "Reply interrupted",
-    announceApproval: (tool: string): string => `${tool} is waiting for approval`,
+    announceApproval: (question: string): string => `Waiting for approval: ${question}`,
     a2ui: {
       lang: "en",
       fill: "Fill in",

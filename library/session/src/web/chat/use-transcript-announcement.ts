@@ -1,13 +1,22 @@
 /**
  * What a screen reader hears of the main conversation, once: a reply that ends or breaks off, and a
- * call that starts to wait. What is there as it mounts is not told.
+ * call that waits, in the words of its card. A reply that is there as it mounts is not told. A
+ * question is: the first of a new conversation can come before its transcript.
  */
 import { useEffect, useRef, useState } from "react";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, shownRequest } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
 import { runEnd } from "./run-end";
 import type { PendingApproval } from "./use-session-stream";
+
+/** The question over a waiting call's card, as text. */
+function askedOf({ toolCall }: PendingApproval): string {
+  const { name: tool, arguments: args } = toolCall.payload;
+  const { before, name, after } = shownRequest(tool, args).question;
+  const drawn = (name ?? []).map((piece) => (typeof piece === "string" ? piece : piece.mark));
+  return before + drawn.join("") + after;
+}
 
 export function useTranscriptAnnouncement(
   items: ChatItem[],
@@ -16,11 +25,14 @@ export function useTranscriptAnnouncement(
 ): string {
   const [said, setSaid] = useState("");
   const seenStats = useRef<number | null>(null);
-  const seenApprovals = useRef<Set<string> | null>(null);
+  const seenApprovals = useRef<ReadonlySet<string>>(new Set());
   let lastStats = -1;
   for (const item of items)
     if (item.kind === "task_stats" && item.id > lastStats) lastStats = item.id;
   const end = items[runEnd(items, false).at]?.kind;
+  // The stream changes the Map in place: only the questions in it say that it is another one. The
+  // same call asked again is a question of its own.
+  const asked = [...pending].map(([key, { id }]) => `${key} ${id ?? ""}`).join("\n");
   useEffect(() => {
     if (!enabled) return;
     const words: string[] = [];
@@ -30,17 +42,16 @@ export function useTranscriptAnnouncement(
     }
     seenStats.current = Math.max(seenStats.current ?? -1, lastStats);
     const known = seenApprovals.current;
-    const now = new Set(pending.keys());
-    if (known !== null) {
-      for (const [key, approval] of pending) {
-        if (!known.has(key)) words.push(S.chat.announceApproval(approval.toolCall.payload.name));
-      }
-    }
-    seenApprovals.current = now;
+    const questions = [...pending.values()];
+    const now = asked.split("\n");
+    questions.forEach((question, at) => {
+      if (!known.has(now[at]!)) words.push(S.chat.announceApproval(askedOf(question)));
+    });
+    seenApprovals.current = new Set(now);
     // The same words twice (two replies in a row) still change the region: a trailing
     // no-break space alternates, which a screen reader does not read.
-    const text = words.join(". ");
+    const text = words.join(". ").replace(/([?？])\. /g, "$1 ");
     if (words.length > 0) setSaid((prev) => (prev === text ? `${text}\u00a0` : text));
-  }, [enabled, lastStats, end, pending]);
+  }, [enabled, lastStats, end, pending, asked]);
   return said;
 }
