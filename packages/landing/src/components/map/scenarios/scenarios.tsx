@@ -2,7 +2,7 @@
  * The scenarios: a list, and the chosen one beside it with its three numbers over its steps. On a
  * phone it opens in its place in the list. The address says which it is.
  */
-import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { CheckIcon, useSiteLocale } from "@prismshadow/penguin-ui/site";
 import { walkPrompt } from "../../../../../docs/map/src/walk-prompt";
@@ -123,11 +123,6 @@ export function Scenarios({
   const list = useRef<HTMLDivElement>(null);
   const open = scenarios.find((scenario) => nameOf(scenario) === chosen) ?? scenarios[0];
 
-  // An address that names one shows it.
-  const asked = useRef(chosen !== null && open !== undefined);
-  useEffect(() => {
-    if (asked.current) list.current!.scrollIntoView();
-  }, []);
   // On a phone the one that closes above takes its height away.
   useLayoutEffect(() => {
     const row = list.current!.querySelector("[aria-expanded=true]");

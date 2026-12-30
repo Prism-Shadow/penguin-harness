@@ -154,9 +154,10 @@
 }
 /* Nearly as wide as the window, where the text around it keeps to its column. */
 .map-board {
-  --width: min(100vw - 3rem, 100rem);
+  --width: calc(100vw - 3rem);
   width: var(--width);
   margin-inline: calc(50% - var(--width) / 2);
+  scroll-margin-top: 69px;
 }
 .map-part + .map-part {
   margin-top: 5rem;

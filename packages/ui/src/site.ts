@@ -51,4 +51,4 @@ export { Sparkline } from "./components/charts/sparkline/sparkline";
 export { LineChart } from "./components/charts/cartesian/line-chart";
 export { useChartWidth } from "./components/charts/chart-frame/chart-frame";
 export { Modal } from "./components/overlays/modal/modal";
-export { hasEscLayers } from "./components/overlays/esc-layers/esc-layers";
+export { useEscLayer } from "./components/overlays/esc-layers/esc-layers";

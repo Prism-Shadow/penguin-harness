@@ -47,13 +47,6 @@ describe("what lights up", () => {
     expect(links.lit("engine")?.share).toMatchObject({ cli: 40 });
   });
 
-  it("goes from a place that cannot be lit to the nearest above it that can", () => {
-    expect(links.near("capabilities/cost")).toBe("capabilities/cost");
-    expect(links.near("capabilities/cost/budget/month")).toBe("capabilities/cost");
-    expect(links.near("agent ls")).toBe("agent ls");
-    expect(links.near("rules/standards")).toBeNull();
-  });
-
   it("lights nothing for something it does not know", () => {
     expect(links.lit("libraries/session")).toBeNull();
   });

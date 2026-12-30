@@ -3,7 +3,7 @@
  * entry, and the repositories it comes from. Pointing at a module, or at an entry of a tree, lights
  * what belongs to it; a click holds it.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import type { LegendEntry } from "../../../../../docs/map/src/types";
 import { nodes, world } from "../../../lib/map/data";
@@ -54,7 +54,6 @@ export function Board({
   const { locale } = useSiteLocale();
   const [pointed, setPointed] = useState<string | null>(null);
   const [open, setOpen] = useState(() => unfolded(chosen));
-  const sheet = useRef<HTMLDivElement>(null);
   const active = chosen ?? pointed;
   const lit = useMemo(() => (active === null ? null : links.lit(active)), [active]);
   /** What a line leads to: of a lit entry that is open, its own entries rather than itself. */
@@ -67,30 +66,14 @@ export function Board({
     [onChoose, chosen],
   );
 
-  // An address that names something shows it.
-  const first = useRef(chosen);
-  useEffect(() => {
-    if (first.current === null) return;
-    const id = CSS.escape(first.current);
-    sheet
-      .current!.querySelector(`[data-card="${id}"], [data-entry="${id}"]`)
-      ?.scrollIntoView({ block: "center" });
-  }, []);
-
   const words = S.map.board;
   const users = ({ modules }: Lit) => {
     const titles = [...modules].map((id) => nodes.get(id)?.title[locale] ?? words.engine.title);
     return titles.length > 0 ? words.usedBy(titles.join(words.and)) : words.unowned;
   };
   return (
-    <Canvas label={S.map.canvas.label}>
-      <div
-        ref={sheet}
-        className="bd"
-        data-lit={lit ? "" : undefined}
-        style={moduleStyle(active)}
-        key={locale}
-      >
+    <Canvas label={S.map.canvas.label} onEscape={chosen === null ? null : () => onChoose(null)}>
+      <div className="bd" data-lit={lit ? "" : undefined} style={moduleStyle(active)} key={locale}>
         <p className="bd-says">{words.how}</p>
         <Diagram active={active} lit={lit} chosen={chosen} onPoint={setPointed} onChoose={choose} />
         {active !== null && lit && !isModule(active) && (

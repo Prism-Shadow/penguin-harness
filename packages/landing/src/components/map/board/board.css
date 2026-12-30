@@ -8,6 +8,7 @@
   --between: 60px;
   position: relative;
   display: grid;
+  width: 1400px;
   padding: 54px var(--side) 36px;
   gap: var(--between) 20px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -361,66 +362,10 @@
   opacity: 0.45;
 }
 
-/* ---------- Narrower ---------- */
-@media (max-width: 1199px) {
-  .bd {
-    --gap: 10px;
-    --side: 40px;
-    column-gap: 12px;
-  }
-  .bd .cv-group {
-    padding: 10px;
-  }
-  .bd > :is([data-layer="talk"], [data-layer="tools"]),
-  .bd-core {
-    --inset: 20px;
-  }
-  .bd-core {
-    width: calc(100% - 2 * ((100% - var(--inset) - 4 * var(--gap)) / 5 + var(--inset) + 72px));
-  }
-  .bd .cv-group .cv-card,
-  .rp-card {
-    padding: 11px 10px;
-  }
-  .bd .cv-group .cv-name,
-  .rp-card .cv-name {
-    gap: 8px;
-  }
-  .bd-note {
-    height: 108px;
-    padding: 0 16px;
-    font-size: 0.8125rem;
-    line-height: 1.125rem;
-  }
-  .bd-note ul {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .bd-list {
-    padding: 8px 6px 10px 20px;
-    font-size: 0.75rem;
-  }
-  .bd-fold {
-    width: 14px;
-  }
-  .bd-tree[data-folds] .bd-entry {
-    margin-left: 14px;
-  }
-  .bd-tree > h3 {
-    padding: 10px 10px 8px 20px;
-  }
-  .bd-tree > h3 > span {
-    flex-basis: 100%;
-  }
-  .bd-list ul {
-    padding-left: 8px;
-  }
-  .bd-entry {
-    padding-inline: 4px;
-    gap: 6px;
-  }
-}
+/* ---------- A phone ---------- */
 @container (max-width: 859px) {
   .bd {
+    width: auto;
     padding: 14px 12px;
     gap: 12px;
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -76,11 +76,6 @@
   grid-row: 5;
   translate: 0 -34px;
 }
-@media (max-width: 1099px) {
-  .rp-card[data-repository="repositories/penguin-harness"] .rp-holds {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @container (max-width: 859px) {
   .rp-card[data-repository="repositories/penguin-harness"] {
     align-items: stretch;
