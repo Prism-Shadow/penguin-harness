@@ -26,7 +26,9 @@ const en = {
   money: "$",
   card: "On the card",
   words: "Happy birthday, Lena",
-  stems: (n: number) => (n === 1 ? "1 stem" : `${n} stems`),
+  stems: (n: number, cost: string) => `${n === 1 ? "1 stem" : `${n} stems`} ${cost}`,
+  wrap: (cost: string) => `Paper ${cost}`,
+  full: (n: number) => `${n} stems is all a hand can hold.`,
   tie: "Tie it",
   untie: "Untie",
   take: "Press a flower to take it out.",
@@ -40,11 +42,13 @@ const TEXT: Record<KitLocale, typeof en> = {
     when: "今天 16:30 来取",
     flowers: { peony: "芍药", ranunculus: "花毛茛", tulip: "郁金香", anemone: "银莲花", cornflower: "矢车菊", scabiosa: "蓝盆花", eucalyptus: "尤加利" },
     papers: { cream: "米白", navy: "藏蓝", brick: "砖红", moss: "苔绿" },
-    paper: "包花纸",
+    paper: "包装纸",
     money: "¥",
     card: "卡片上写",
     words: "小满，生日快乐",
-    stems: (n) => `${n} 枝`,
+    stems: (n, cost) => `${n} 枝 ${cost}`,
+    wrap: (cost) => `包装纸 ${cost}`,
+    full: (n) => `一把最多 ${n} 枝。`,
     tie: "扎好",
     untie: "解开",
     take: "点哪枝，抽哪枝。",
@@ -55,6 +59,8 @@ const TEXT: Record<KitLocale, typeof en> = {
 const FIRST: Kind[] = ["peony", "eucalyptus", "anemone", "eucalyptus", "ranunculus", "cornflower"]
 const THEN: Kind[] = ["peony", "tulip", "eucalyptus", "scabiosa", "anemone", "ranunculus", "eucalyptus", "peony", "cornflower", "tulip", "scabiosa", "peony", "anemone", "ranunculus", "cornflower", "tulip", "scabiosa"]
 const MOST = 34
+/** What the paper costs. */
+const WRAP = 18
 
 /** The new stem takes the innermost place that is free. */
 function put(stems: Stem[], kind: Kind): Stem[] {
@@ -98,7 +104,9 @@ export default function FloristApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 
     []
   )
   const take = React.useCallback((id: number) => setStems((was) => was.filter((s) => s.id !== id)), [])
-  const total = KINDS.reduce((sum, k) => sum + k.price * count(k.kind), stems.length ? 18 : 0)
+  const cost = KINDS.reduce((sum, k) => sum + k.price * count(k.kind), 0)
+  const wrap = stems.length ? WRAP : 0
+  const full = stems.length >= MOST
 
   return (
     <div className="@container/app flex h-full flex-col" onPointerDown={() => setMine(true)} onKeyDown={() => setMine(true)}>
@@ -120,7 +128,7 @@ export default function FloristApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 @2xl/app:p-5">
           <ul className="flex flex-col divide-y">
             {KINDS.map(({ kind, price }) => (
-              <Row key={kind} kind={kind} name={t.flowers[kind]} price={`${t.money}${price}`} count={count(kind)} full={stems.length >= MOST} onSet={set} />
+              <Row key={kind} kind={kind} name={t.flowers[kind]} price={`${t.money}${price}`} count={count(kind)} full={full} onSet={set} />
             ))}
           </ul>
           <div>
@@ -145,9 +153,15 @@ export default function FloristApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 
           <div className="flex items-end justify-between gap-3 border-t p-4 @2xl/app:px-5">
             <div>
               <p className="text-4xl leading-none font-medium tabular-nums">
-                <AnimatedNumber value={total} formatter={(n) => `${t.money}${Math.round(n)}`} />
+                <AnimatedNumber value={cost + wrap} formatter={(n) => `${t.money}${Math.round(n)}`} />
               </p>
-              <p className="mt-1.5 text-sm text-muted-foreground tabular-nums">{t.stems(stems.length)}</p>
+              <p className="mt-1.5 flex flex-wrap gap-x-3 text-sm text-muted-foreground tabular-nums">
+                <span>{t.stems(stems.length, `${t.money}${cost}`)}</span>
+                <span>{t.wrap(`${t.money}${wrap}`)}</span>
+              </p>
+              <p role="status" className="text-sm">
+                {full ? t.full(MOST) : null}
+              </p>
             </div>
             <Button size="lg" variant={tied ? "outline" : "default"} className="min-w-28" disabled={stems.length === 0} onClick={() => setTied(!tied)}>
               {tied ? t.untie : t.tie}

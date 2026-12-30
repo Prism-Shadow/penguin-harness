@@ -19,6 +19,7 @@ const copy = {
       ["Bike shop", "a bike shop", "I run a bike shop. Show me which bikes go out today and which parts are missing."],
       ["Choir", "a choir", "I lead a choir of forty. Show me who can sing on Sunday and which voice is short."],
     ],
+    empty: "Write what you want first.",
     tell: "Tell your coding agent",
     take: "Copy for your agent",
     npm: "Not on npm yet.",
@@ -36,6 +37,7 @@ const copy = {
       ["修车铺", "修车铺", "我开自行车修理铺。今天要交哪几辆，还缺哪些零件，一眼看清。"],
       ["合唱团", "合唱团", "我带一个四十人的合唱团。周日谁能来，哪个声部人不够，替我数好。"],
     ],
+    empty: "先写下你想要的应用。",
     tell: "对你的编程 Agent 说",
     take: "复制给你的 Agent",
     npm: "还没有发布到 npm，",
@@ -55,7 +57,9 @@ export function Yours() {
   const [trade, setTrade] = React.useState(0)
   const [, who, example] = t.trades[trade]
   const said = wish ?? example
-  const sentence = sentenceFor(lang, new URL(import.meta.env.BASE_URL, location.origin).href, said)
+  const empty = said.trim() === ""
+  const box = React.useRef<HTMLTextAreaElement>(null)
+  const sentence = sentenceFor(lang, new URL(import.meta.env.BASE_URL, location.origin).href, said.trim())
   return (
     <>
       <section className={cn("mt-24 px-(--site-page-px) py-14 transition-[background-color] duration-(--duration-spring-effects-slow) @5xl/page:mt-40 @5xl/page:py-24", PAINT[trade])}>
@@ -68,7 +72,7 @@ export function Yours() {
           {t.who}
         </p>
         <PromptInput variant="raised" className="mt-3" onSubmit={() => false}>
-          <PromptInputTextarea aria-labelledby="wish" value={said} onChange={(event) => setWish(event.target.value)} className="text-xl leading-relaxed @3xl/page:text-2xl @3xl/page:leading-relaxed" />
+          <PromptInputTextarea ref={box} aria-labelledby="wish" value={said} onChange={(event) => setWish(event.target.value)} className="text-xl leading-relaxed @3xl/page:text-2xl @3xl/page:leading-relaxed" />
         </PromptInput>
         <Suggestions className="mt-3 flex-wrap">
           {t.trades.map(([name], i) => (
@@ -76,20 +80,26 @@ export function Yours() {
               key={name}
               suggestion={name}
               onClick={() => {
+                // Written in as by hand, so that the browser's own Undo brings the reader's words back.
+                if (wish !== undefined) {
+                  box.current!.focus()
+                  box.current!.select()
+                  document.execCommand("insertText", false, t.trades[i][2])
+                }
                 setTrade(i)
                 setWish(undefined)
               }}
             />
           ))}
         </Suggestions>
-        <div className="mt-14 grid items-end gap-x-12 gap-y-6 border-t border-foreground/20 pt-8 @3xl/page:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="mt-14 grid grid-cols-1 items-end gap-x-12 gap-y-6 border-t border-foreground/20 pt-8 @3xl/page:grid-cols-[minmax(0,1fr)_auto]">
           <div>
             <h3 className="font-medium">{t.tell}</h3>
             <p className="mt-2 max-w-2xl text-lg leading-relaxed text-pretty wrap-anywhere">
-              {sentence}
+              {empty ? <span className="text-muted-foreground">{t.empty}</span> : sentence}
             </p>
           </div>
-          <CopyButton value={sentence} size="lg" variant="default">
+          <CopyButton disabled={empty} value={sentence} size="lg" variant="default">
             {t.take}
           </CopyButton>
         </div>

@@ -1,21 +1,22 @@
-/**
- * The 33 builds behind the home page's comparison.
- *
- * 1. December 27 to 29, 2026: nine requests, one model (DeepSeek Flash), 15 builds with Penguin Kit and
- *    its guide, 18 with our earlier guide and components.
- * 2. Each build had at most 15 million tokens and 90 minutes (60 for 12 of the earlier builds, which
- *    stopped one). "Finished" means the Agent ended by itself before that, with an app that opens.
- *    Unfinished builds count in the averages. The limit is checked before each request to the model, so a
- *    build can end a little above it.
- * 3. Tokens are the usage the model's service reported: input, input read again from the cache (about 96%
- *    of all) and output. Lines and characters are page code and CSS, without icons.
- *
- * The other side is always our earlier guide and components: an Agent with neither was not measured.
- */
+import type { Lang } from "../site/prefs"
+
+/** The 33 builds behind the home page's comparison, and how they were counted, as the page says it. */
+export const method: Record<Lang, string[]> = {
+  en: [
+    "December 27 to 29, 2026: nine requests, one model (DeepSeek Flash), 15 builds with Penguin Kit and its guide, 18 with our earlier guide and components.",
+    "Each build had at most 15 million tokens and 90 minutes (60 for 12 of the earlier builds, which stopped one). “Finished” means the Agent ended by itself before that, with an app that opens. Unfinished builds count in the averages. The limit is checked before each request to the model, so a build can end a little above it.",
+    "Tokens are the usage the model’s service reported: input, input read again from the cache (about 96% of all) and output. Lines and characters are page code and CSS, without icons.",
+  ],
+  zh: [
+    "2026 年 12 月 27 日至 29 日，九个需求，同一个模型（DeepSeek Flash）。用 Penguin Kit 和它的指南做了 15 次，用我们上一代的指南和组件做了 18 次。",
+    "每次最多 1500 万 token，90 分钟（上一代有 12 次是 60 分钟，其中一次因此停下）。“做完”指 Agent 在上限之前自己收工，应用能打开。没做完的也算进平均数。上限在每次请求模型之前检查，所以有几次略微超过。",
+    "token 按模型服务返回的用量计，包括输入、从缓存重读的输入（约占 96%）和输出。行数和字符数只算页面代码和 CSS，图标不算。",
+  ],
+}
+
+/** One app that was built. The other side is always our earlier guide and components: an Agent with neither was not measured. */
 export interface Build {
   request: keyof typeof requests
-  /** The day in December 2026. */
-  day: number
   /** What ended it: the Agent itself, or one of the two limits. */
   end: "finished" | "tokens" | "time"
   /** In millions, all of them. */
@@ -41,41 +42,41 @@ export const requests = {
 
 export const builds: Record<"kit" | "earlier", Build[]> = {
   kit: [
-    { request: "recipes", day: 29, end: "finished", tokens: 13.69, css: 0 },
-    { request: "recipes", day: 29, end: "tokens", tokens: 15.13, css: 0 },
-    { request: "signup", day: 29, end: "finished", tokens: 10.95, css: 0 },
-    { request: "signup", day: 29, end: "finished", tokens: 11.86, css: 0 },
-    { request: "sales", day: 29, end: "finished", tokens: 13.18, css: 0 },
-    { request: "sales", day: 29, end: "finished", tokens: 8.17, css: 0 },
-    { request: "answers", day: 29, end: "finished", tokens: 9.95, css: 0 },
-    { request: "answers", day: 29, end: "finished", tokens: 15.12, css: 0 },
-    { request: "expenses", day: 29, end: "finished", tokens: 14.05, css: 0 },
-    { request: "expenses", day: 29, end: "finished", tokens: 13.18, css: 0 },
-    { request: "receipts", day: 29, end: "finished", tokens: 9.57, css: 0 },
-    { request: "receipts", day: 29, end: "finished", tokens: 14.55, css: 0 },
-    { request: "plants", day: 29, end: "finished", tokens: 12.95, css: 0 },
-    { request: "lending", day: 29, end: "finished", tokens: 9.79, css: 0 },
-    { request: "words", day: 29, end: "finished", tokens: 10.78, css: 0 },
+    { request: "recipes", end: "finished", tokens: 13.69, css: 0 },
+    { request: "recipes", end: "tokens", tokens: 15.13, css: 0 },
+    { request: "signup", end: "finished", tokens: 10.95, css: 0 },
+    { request: "signup", end: "finished", tokens: 11.86, css: 0 },
+    { request: "sales", end: "finished", tokens: 13.18, css: 0 },
+    { request: "sales", end: "finished", tokens: 8.17, css: 0 },
+    { request: "answers", end: "finished", tokens: 9.95, css: 0 },
+    { request: "answers", end: "finished", tokens: 15.12, css: 0 },
+    { request: "expenses", end: "finished", tokens: 14.05, css: 0 },
+    { request: "expenses", end: "finished", tokens: 13.18, css: 0 },
+    { request: "receipts", end: "finished", tokens: 9.57, css: 0 },
+    { request: "receipts", end: "finished", tokens: 14.55, css: 0 },
+    { request: "plants", end: "finished", tokens: 12.95, css: 0 },
+    { request: "lending", end: "finished", tokens: 9.79, css: 0 },
+    { request: "words", end: "finished", tokens: 10.78, css: 0 },
   ],
   earlier: [
-    { request: "recipes", day: 27, end: "time", tokens: 14.60, css: 2134 },
-    { request: "recipes", day: 28, end: "tokens", tokens: 15.22, css: 888 },
-    { request: "signup", day: 27, end: "tokens", tokens: 15.01, css: 1842 },
-    { request: "signup", day: 28, end: "tokens", tokens: 15.08, css: 1467 },
-    { request: "sales", day: 27, end: "tokens", tokens: 15.21, css: 934 },
-    { request: "sales", day: 28, end: "finished", tokens: 9.04, css: 904 },
-    { request: "answers", day: 27, end: "tokens", tokens: 15.12, css: 1588 },
-    { request: "answers", day: 28, end: "tokens", tokens: 15.00, css: 1420 },
-    { request: "expenses", day: 27, end: "tokens", tokens: 15.07, css: 1142 },
-    { request: "expenses", day: 28, end: "tokens", tokens: 15.05, css: 1730 },
-    { request: "receipts", day: 27, end: "finished", tokens: 11.63, css: 791 },
-    { request: "receipts", day: 28, end: "tokens", tokens: 15.11, css: 732 },
-    { request: "plants", day: 29, end: "tokens", tokens: 15.07, css: 670 },
-    { request: "plants", day: 29, end: "tokens", tokens: 15.07, css: 993 },
-    { request: "lending", day: 29, end: "finished", tokens: 9.63, css: 571 },
-    { request: "lending", day: 29, end: "tokens", tokens: 15.04, css: 812 },
-    { request: "words", day: 29, end: "tokens", tokens: 15.07, css: 2011 },
-    { request: "words", day: 29, end: "tokens", tokens: 15.16, css: 1627 },
+    { request: "recipes", end: "time", tokens: 14.60, css: 2134 },
+    { request: "recipes", end: "tokens", tokens: 15.22, css: 888 },
+    { request: "signup", end: "tokens", tokens: 15.01, css: 1842 },
+    { request: "signup", end: "tokens", tokens: 15.08, css: 1467 },
+    { request: "sales", end: "tokens", tokens: 15.21, css: 934 },
+    { request: "sales", end: "finished", tokens: 9.04, css: 904 },
+    { request: "answers", end: "tokens", tokens: 15.12, css: 1588 },
+    { request: "answers", end: "tokens", tokens: 15.00, css: 1420 },
+    { request: "expenses", end: "tokens", tokens: 15.07, css: 1142 },
+    { request: "expenses", end: "tokens", tokens: 15.05, css: 1730 },
+    { request: "receipts", end: "finished", tokens: 11.63, css: 791 },
+    { request: "receipts", end: "tokens", tokens: 15.11, css: 732 },
+    { request: "plants", end: "tokens", tokens: 15.07, css: 670 },
+    { request: "plants", end: "tokens", tokens: 15.07, css: 993 },
+    { request: "lending", end: "finished", tokens: 9.63, css: 571 },
+    { request: "lending", end: "tokens", tokens: 15.04, css: 812 },
+    { request: "words", end: "tokens", tokens: 15.07, css: 2011 },
+    { request: "words", end: "tokens", tokens: 15.16, css: 1627 },
   ],
 }
 

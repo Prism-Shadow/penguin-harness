@@ -3,8 +3,8 @@ import { CheckIcon } from "lucide-react"
 import { TooltipHints, cn } from "@prismshadow/penguin-kit"
 
 import { type Lang, usePrefs } from "../site/prefs"
-import { type Build, LIMIT, builds, characters, finished, less, mean, requests } from "./builds"
-import { useInSight } from "./in-sight"
+import { type Build, LIMIT, builds, characters, finished, less, mean, method, requests } from "./builds"
+import { useInSight } from "./app-place"
 import { Title } from "./words"
 
 const [ours, before] = [mean("kit", "tokens"), mean("earlier", "tokens")]
@@ -25,11 +25,6 @@ const copy = {
     mean: `An app took ${million(ours)} million tokens on average, against ${million(before)} million with our earlier guide and components: ${less(ours, before)}% fewer.`,
     css: `${builds.kit.length} apps without a line of CSS. With our earlier components, an app took ${Math.round(mean("earlier", "css")).toLocaleString("en")} lines on average. Page code and CSS together: ${less(characters.kit, characters.earlier)}% fewer characters.`,
     how: "How we counted",
-    method: [
-      "December 27 to 29, 2026: nine requests, one model (DeepSeek Flash), 15 builds with Penguin Kit and its guide, 18 with our earlier guide and components.",
-      "Each build had at most 15 million tokens and 90 minutes (60 for 12 of the earlier builds, which stopped one). “Finished” means the Agent ended by itself before that, with an app that opens. Unfinished builds count in the averages. The limit is checked before each request to the model, so a build can end a little above it.",
-      "Tokens are the usage the model’s service reported: input, input read again from the cache (about 96% of all) and output. Lines and characters are page code and CSS, without icons.",
-    ],
   },
   zh: {
     title: "同样的 token，|做完的|应用更多。",
@@ -43,11 +38,6 @@ const copy = {
     mean: `做一个应用，平均用 ${wan(ours)} token，上一代是 ${wan(before)}，少 ${less(ours, before)}%。`,
     css: `${builds.kit.length} 个应用，一行 CSS 都没写；上一代平均每个要写 ${Math.round(mean("earlier", "css"))} 行。页面代码连同 CSS，少写 ${less(characters.kit, characters.earlier)}% 的字符。`,
     how: "怎么数的",
-    method: [
-      "2026 年 12 月 27 日至 29 日，九个需求，同一个模型（DeepSeek Flash）。用 Penguin Kit 和它的指南做了 15 次，用我们上一代的指南和组件做了 18 次。",
-      "每次最多 1500 万 token，90 分钟（上一代有 12 次是 60 分钟，其中一次因此停下）。“做完”指 Agent 在上限之前自己收工，应用能打开。没做完的也算进平均数。上限在每次请求模型之前检查，所以有几次略微超过。",
-      "token 按模型服务返回的用量计，包括输入、从缓存重读的输入（约占 96%）和输出。行数和字符数只算页面代码和 CSS，图标不算。",
-    ],
   },
 } satisfies Record<Lang, unknown>
 
@@ -70,7 +60,7 @@ export function SameTokens() {
   if (seen && !grown) setGrown(true)
   return (
     <section className="px-(--site-page-px) pt-24 @5xl/page:pt-40" data-tokens>
-      <div className="grid items-end gap-x-12 gap-y-5 @5xl/page:grid-cols-[1fr_auto]">
+      <div className="grid grid-cols-1 items-end gap-x-12 gap-y-5 @5xl/page:grid-cols-[1fr_auto]">
         <Title>{t.title}</Title>
         <div className="grid gap-y-3 text-lg @5xl/page:max-w-md">
           <p className="text-pretty">{t.text}</p>
@@ -81,7 +71,7 @@ export function SameTokens() {
         </div>
       </div>
       {/* A column is as wide on one side as on the other. */}
-      <div ref={place} data-grown={grown || undefined} className="group/builds mt-10 grid gap-x-12 gap-y-14 @4xl/page:grid-cols-[15fr_18fr] @5xl/page:mt-14">
+      <div ref={place} data-grown={grown || undefined} className="group/builds mt-10 grid grid-cols-1 gap-x-12 gap-y-14 @4xl/page:grid-cols-[15fr_18fr] @5xl/page:mt-14">
         {(["kit", "earlier"] as const).map((side) => (
           <div key={side} className="flex flex-col">
             <h3 className="text-3xl font-medium tracking-tight tabular-nums @5xl/page:text-4xl">{t.done(finished(side), builds[side].length)}</h3>
@@ -114,14 +104,14 @@ export function SameTokens() {
           </div>
         ))}
       </div>
-      <div className="mt-10 grid gap-x-12 gap-y-6 text-xl leading-relaxed text-pretty @4xl/page:grid-cols-[15fr_18fr]">
+      <div className="mt-10 grid grid-cols-1 gap-x-12 gap-y-6 text-xl leading-relaxed text-pretty @4xl/page:grid-cols-[15fr_18fr]">
         <p>{t.mean}</p>
         <p>{t.css}</p>
       </div>
       <div className="mt-12 text-sm leading-relaxed text-pretty">
         <h3 className="font-medium">{t.how}</h3>
-        <ol className="mt-2 grid list-inside list-decimal gap-x-12 gap-y-3 text-muted-foreground @5xl/page:grid-cols-3">
-          {t.method.map((line) => (
+        <ol className="mt-2 grid grid-cols-1 list-inside list-decimal gap-x-12 gap-y-3 text-muted-foreground @5xl/page:grid-cols-3">
+          {method[lang].map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ol>

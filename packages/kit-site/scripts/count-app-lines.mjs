@@ -9,10 +9,12 @@
 import fs from "node:fs"
 import path from "node:path"
 
+import { agentCode } from "../src/home/agent-code.ts"
+
 const home = path.join(import.meta.dirname, "../src/home")
 const out = path.join(home, "app-lines.json")
 
-const linesOf = (text) => (text ? text.trimEnd().split("\n").length : 0)
+const linesOf = (text) => (text ? agentCode(text).split("\n").length : 0)
 const taken = (text) => (text.match(/import \{([^}]*)\} from "@prismshadow\/penguin-kit"/)?.[1] ?? "").split(",").map((name) => name.trim())
 
 /** @param {string} app its file @param {string} [art] its drawings */

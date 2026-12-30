@@ -19,6 +19,8 @@ const en = {
   outNow: "The flame is out",
   outThen: "The beans are cooling. Light it now and this batch can still be saved.",
   light: "Light it again",
+  lost: "The beans have gone cold. This batch can’t be saved.",
+  cold: "Gone cold",
   result: ["Dropped too early", "Light roast", "Medium roast", "Dark roast"],
 }
 const TEXT: Record<KitLocale, typeof en> = {
@@ -38,6 +40,8 @@ const TEXT: Record<KitLocale, typeof en> = {
     outNow: "火灭了",
     outThen: "豆子正在凉下来。现在点火，这一锅还有救。",
     light: "重新点火",
+    lost: "豆子已经凉透，这一锅救不回来了。",
+    cold: "凉了",
     result: ["下早了", "浅烘", "中烘", "深烘"],
   },
 }
@@ -75,6 +79,21 @@ function toneAt(temp: number, shade = 1) {
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
 /** The batch as it is found, a few minutes in. */
 const FOUND = GOOD.slice(0, 48).map((temp, i) => temp + Math.sin(i / 7) * 1.4)
+/** The same batch half a minute after its flame went out. */
+const COOLING = [...FOUND]
+for (let i = 0; i < 5; i++) COOLING.push(warm(COOLING.at(-1)!, 0))
+/** Under this, a batch without a flame is lost. */
+const COLD = 150
+
+/** A low window, a phone on its side for one, gives its room to what is read and pressed. */
+const LOW = {
+  title: "[@media(height<18rem)]:@2xl/app:hidden",
+  beside: "[@media(height<36rem)]:@max-2xl/app:grid-rows-[auto_minmax(0,1fr)] [@media(height<30rem)]:@2xl/app:grid-cols-[13rem_minmax(0,1fr)]",
+  side: "[@media(height<36rem)]:@max-2xl/app:flex-row [@media(height<36rem)]:@max-2xl/app:flex-wrap [@media(height<36rem)]:@max-2xl/app:items-baseline [@media(height<36rem)]:@max-2xl/app:gap-x-3 [@media(height<36rem)]:@max-2xl/app:py-3 [@media(height<30rem)]:@2xl/app:py-3",
+  number: "[@media(height<36rem)]:@max-2xl/app:order-first [@media(height<36rem)]:@max-2xl/app:text-6xl [@media(height<30rem)]:@2xl/app:text-6xl",
+  beans: "[@media(height<36rem)]:@max-2xl/app:-end-24 [@media(height<36rem)]:@max-2xl/app:-bottom-10 [@media(height<36rem)]:@max-2xl/app:w-44 [@media(height<30rem)]:@2xl/app:-bottom-10 [@media(height<30rem)]:@2xl/app:w-44",
+  figures: "[@media(height<36rem)]:@max-2xl/app:hidden [@media(height<30rem)]:@2xl/app:hidden",
+}
 
 /** `playing`: the drum turns by itself; without it, it turns once somebody takes the gas. `trouble`: the burner goes out. */
 export default function RoastApp({ playing = true, trouble = false, headingLevel }: { playing?: boolean; trouble?: boolean; headingLevel?: 1 | 2 | 3 }) {
@@ -83,16 +102,17 @@ export default function RoastApp({ playing = true, trouble = false, headingLevel
   const [gas, setGas] = React.useState<number>()
   const [dropped, setDropped] = React.useState(false)
   const [out, setOut] = React.useState(false)
-  const curve = React.useRef<DrawCurve>(null)
   const at = (temps.length - 1) * STEP
   const temp = temps.at(-1)!
   // Until somebody takes the slider, the gas goes by the plan.
   const flame = gas ?? plan(at)
-  const over = dropped || at >= END
+  const lost = out && temp < COLD
+  const over = dropped || lost || at >= END
   const start = (from: number[]) => {
     setTemps(from)
     setGas(undefined)
     setDropped(false)
+    setOut(false)
   }
   React.useEffect(() => {
     if ((!playing && gas === undefined) || over) return
@@ -104,15 +124,14 @@ export default function RoastApp({ playing = true, trouble = false, headingLevel
     if (gas === undefined && !out && temps.length >= GOOD.length) setDropped(true)
   }, [gas, out, temps])
   React.useEffect(() => {
-    if (!playing || !over || gas !== undefined) return
+    if (!playing || !over || lost || gas !== undefined) return
     const timer = setTimeout(() => start(FOUND), 6000)
     return () => clearTimeout(timer)
-  }, [playing, over, gas])
+  }, [playing, over, lost, gas])
   React.useEffect(() => {
+    start(trouble ? COOLING : FOUND)
     setOut(trouble)
-    if (trouble) start(FOUND)
   }, [trouble])
-  React.useLayoutEffect(() => curve.current?.(temps, toneAt(temp, 0.92)), [temps, temp])
 
   const cracked = temps.findIndex((n) => n >= CRACK)
   const after = cracked < 0 ? 0 : at - cracked * STEP
@@ -120,21 +139,23 @@ export default function RoastApp({ playing = true, trouble = false, headingLevel
 
   return (
     <div className="@container/app flex h-full flex-col">
-      <AppTitleRow title={t.name} status={t.bean} headingLevel={headingLevel} />
-      <div className="grid min-h-0 flex-1 @max-2xl/app:grid-rows-[minmax(11rem,2fr)_minmax(0,5fr)] @2xl/app:grid-cols-[19rem_minmax(0,1fr)]">
-        <div className="relative flex flex-col overflow-hidden p-4 @2xl/app:p-6" style={{ background: toneAt(temp), color: temp > 172 ? "#fff4e6" : "#2a1c08" }}>
-          <p className="text-lg">{over ? t.result[cracked < 0 ? 0 : temp < 204 ? 1 : temp < 212 ? 2 : 3] : t.phases[temp < 150 ? 0 : temp < CRACK ? 1 : temp < TOO_FAR ? 2 : 3]}</p>
-          <p className="text-7xl leading-none font-medium tracking-tighter tabular-nums @2xl/app:text-8xl">{Math.round(temp)}°</p>
-          <p className="mt-2 tabular-nums">{t.rise(`${rise < 0 ? "−" : "+"}${Math.abs(rise).toFixed(1)}`)}</p>
-          <Beans temp={temp} className="absolute -end-14 -bottom-16 w-72 @2xl/app:w-88" />
+      <AppTitleRow className={LOW.title} title={t.name} status={t.bean} headingLevel={headingLevel} />
+      <div className={cn("grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(11rem,2fr)_minmax(0,5fr)] @2xl/app:grid-cols-[19rem_minmax(0,1fr)] @2xl/app:grid-rows-[minmax(0,1fr)]", LOW.beside)}>
+        <div className={cn("relative flex flex-col overflow-hidden p-4 @2xl/app:p-6", LOW.side)} style={{ background: toneAt(temp), color: temp > 172 ? "#fff4e6" : "#2a1c08" }}>
+          <Beans temp={temp} className={cn("absolute -end-14 -bottom-16 w-72 @2xl/app:w-88", LOW.beans)} />
+          <p className="relative text-lg whitespace-nowrap">{lost ? t.cold : over ? t.result[cracked < 0 ? 0 : temp < 204 ? 1 : temp < 212 ? 2 : 3] : t.phases[temp < 150 ? 0 : temp < CRACK ? 1 : temp < TOO_FAR ? 2 : 3]}</p>
+          <p className={cn("relative text-7xl leading-none font-medium tracking-tighter tabular-nums @2xl/app:text-8xl", LOW.number)}>{Math.round(temp)}°</p>
+          <p className="relative mt-2 whitespace-nowrap tabular-nums">{t.rise(`${rise < 0 ? "−" : "+"}${Math.abs(rise).toFixed(1)}`)}</p>
         </div>
         <div className="flex min-h-0 min-w-0 flex-col gap-3 p-4 @2xl/app:gap-5 @2xl/app:p-6">
-          <div className="flex flex-wrap items-end gap-x-10 gap-y-3">
+          <div className={cn("flex flex-wrap items-end gap-x-10 gap-y-3", LOW.figures)}>
             <Figure name={t.time} value={clock(at)} />
             <Figure name={t.after} value={after ? clock(after) : "—"} />
             <p className="ms-auto text-sm text-muted-foreground @max-2xl/app:hidden">{t.fast}</p>
           </div>
-          <Chart draw={curve} />
+          <Batch value={temps}>
+            <Chart />
+          </Batch>
           {/* One place for both, as high as the higher one: nothing moves when the flame goes out. */}
           <div className="grid border-t pt-3 @2xl/app:pt-5">
             <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-3 @2xl/app:gap-x-6 [grid-area:1/1]", out && "invisible")}>
@@ -152,10 +173,10 @@ export default function RoastApp({ playing = true, trouble = false, headingLevel
               <Alert variant="destructive" className="self-center [grid-area:1/1]">
                 <FlameKindlingIcon />
                 <AlertTitle>{t.outNow}</AlertTitle>
-                <AlertDescription>{t.outThen}</AlertDescription>
+                <AlertDescription>{lost ? t.lost : t.outThen}</AlertDescription>
                 <AlertAction>
-                  <Button size="sm" onClick={() => setOut(false)}>
-                    {t.light}
+                  <Button size="sm" onClick={() => (lost ? start([92]) : setOut(false))}>
+                    {lost ? t.again : t.light}
                   </Button>
                 </AlertAction>
               </Alert>
@@ -167,7 +188,8 @@ export default function RoastApp({ playing = true, trouble = false, headingLevel
   )
 }
 
-type DrawCurve = (temps: number[], color: string) => void
+/** What the drum has shown so far. Only the curve listens, so a new reading makes it longer and draws nothing else. */
+const Batch = React.createContext<number[]>([])
 const AXIS = Array.from({ length: END / STEP + 1 }, (_, i) => ({ at: i * STEP, last: GOOD[i] }))
 
 const CHART = { last: { color: "var(--muted-foreground)" } } satisfies ChartConfig
@@ -183,10 +205,10 @@ function CrackLabel() {
   ) : null
 }
 
-/** Everything of the chart that stands still. Only its curve is drawn again as the batch goes on. */
-const Chart = React.memo(function Chart({ draw }: { draw: React.Ref<DrawCurve> }) {
+/** Everything of the chart that stands still. */
+const Chart = React.memo(function Chart() {
   return (
-    <ChartContainer config={CHART} className="aspect-auto min-h-0 w-full flex-1">
+    <ChartContainer config={CHART} className="aspect-auto min-h-0 w-full flex-1 [@media(height<18rem)]:@max-2xl/app:invisible">
       <LineChart data={AXIS} margin={{ left: 0, right: 12, top: 12 }}>
         <CartesianGrid vertical={false} />
         <XAxis dataKey="at" type="number" domain={[0, END]} ticks={[0, 120, 240, 360, 480, 600, 720]} tickFormatter={(s: number) => clock(s)} tickLine={false} axisLine={false} tickMargin={8} />
@@ -196,30 +218,29 @@ const Chart = React.memo(function Chart({ draw }: { draw: React.Ref<DrawCurve> }
         <Line isAnimationActive={false} dataKey="last" type="monotone" stroke="var(--color-last)" strokeWidth={2} strokeDasharray="3 6" strokeLinecap="round" dot={false} />
         {/* Over the good batch, whose line has 400. */}
         <ZIndexLayer zIndex={500}>
-          <Curve ref={draw} />
+          <Curve />
         </ZIndexLayer>
       </LineChart>
     </ChartContainer>
   )
 })
 
-/** The batch itself, as one path in the chart's own scales: a new reading makes it longer and nothing else. */
-function Curve({ ref }: { ref: React.Ref<DrawCurve> }) {
+/** The batch itself, as one path in the chart's own scales. In the dark, burnt beans are lighter than they are. */
+function Curve() {
+  const temps = React.use(Batch)
   const [x, y] = [useXAxisScale(), useYAxisScale()]
-  const path = React.useRef<SVGPathElement>(null)
-  const last = React.useRef<Parameters<DrawCurve>>([[], "none"])
-  const draw = React.useCallback<DrawCurve>(
-    (temps, color) => {
-      last.current = [temps, color]
-      if (!x || !y || !path.current) return
-      path.current.setAttribute("d", temps.map((n, i) => `${i ? "L" : "M"}${x(i * STEP)!.toFixed(1)} ${y(n)!.toFixed(1)}`).join(""))
-      path.current.setAttribute("stroke", color)
-    },
-    [x, y]
+  if (!x || !y) return null
+  return (
+    <path
+      data-batch
+      d={temps.map((n, i) => `${i ? "L" : "M"}${x(i * STEP)!.toFixed(1)} ${y(n)!.toFixed(1)}`).join("")}
+      style={{ "--tone": toneAt(temps.at(-1)!, 0.92) } as React.CSSProperties}
+      className="fill-none stroke-(--tone) dark:stroke-[color-mix(in_oklab,var(--tone)_55%,#e0a873)]"
+      strokeWidth={6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   )
-  React.useImperativeHandle(ref, () => draw, [draw])
-  React.useLayoutEffect(() => draw(...last.current), [draw])
-  return <path ref={path} fill="none" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
 }
 
 function Figure({ name, value }: { name: string; value: string }) {

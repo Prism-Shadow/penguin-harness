@@ -1,6 +1,6 @@
 {
   "darkroom": {
-    "lines": 129,
+    "lines": 126,
     "drawing": 0,
     "names": [
       "AppTitleRow",
@@ -10,8 +10,8 @@
     ]
   },
   "florist": {
-    "lines": 174,
-    "drawing": 197,
+    "lines": 187,
+    "drawing": 196,
     "names": [
       "AnimatedNumber",
       "AppTitleRow",
@@ -29,7 +29,7 @@
     ]
   },
   "menu": {
-    "lines": 141,
+    "lines": 139,
     "drawing": 0,
     "names": [
       "AppTitleRow",
@@ -44,7 +44,7 @@
     ]
   },
   "roast": {
-    "lines": 259,
+    "lines": 280,
     "drawing": 0,
     "names": [
       "Alert",
@@ -60,7 +60,7 @@
     ]
   },
   "wall": {
-    "lines": 212,
+    "lines": 211,
     "drawing": 169,
     "names": [
       "AppTitleRow",

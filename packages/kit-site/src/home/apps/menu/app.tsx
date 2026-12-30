@@ -36,13 +36,13 @@ export default function MenuApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 }) 
   return (
     <Card flush className="@container/app h-full gap-0">
       <AppTitleRow title={t.name} headingLevel={headingLevel} />
-      <div className="grid min-h-0 flex-1 @2xl/app:grid-cols-[minmax(0,1fr)_19rem]">
-        <div className="relative grid min-h-136 place-items-center overflow-hidden bg-[#2450c4] p-5 @2xl/app:p-8 dark:bg-[#1d43a8]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 @2xl/app:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className="relative grid min-h-136 grid-cols-1 place-items-center overflow-hidden bg-[#2450c4] p-5 @2xl/app:p-8 dark:bg-[#1d43a8]">
           <Plate className="absolute -start-20 -bottom-44 size-120" />
           {/* ui-allow hand-box: the printed sheet, white in the dark too */}
-          <article key={sheet} lang={sheet === "zh" ? "zh-CN" : "en"} className={`relative flex rounded-sm bg-[#fdfcf8] p-3 font-serif text-[#17348c] ${sheet === "zh" ? "h-108 w-full max-w-xl self-start" : "h-full w-full max-w-sm @2xl/app:justify-self-end"} transition-[opacity,rotate] duration-(--duration-spring-spatial-slow) ease-(--ease-spring-spatial-slow) motion-reduce:transition-none starting:-rotate-3 starting:opacity-0`}>
+          <article key={sheet} lang={sheet === "zh" ? "zh-CN" : "en"} className={`relative flex rounded-sm bg-[#fdfcf8] p-2 font-serif text-[#17348c] ${sheet === "zh" ? "h-108 w-full max-w-xl self-start" : "h-full w-full max-w-sm @2xl/app:justify-self-end"} transition-[opacity,rotate] duration-(--duration-spring-spatial-slow) ease-(--ease-spring-spatial-slow) motion-reduce:transition-none starting:-rotate-3 starting:opacity-0`}>
             {/* ui-allow hand-box: the double rule of a printed menu */}
-            <div className="flex w-full border-2 border-[#2450c4] p-3 @2xl/app:p-5 outline outline-offset-2 outline-[#2450c4]">
+            <div className="flex w-full border-2 border-[#2450c4] p-2 @xs/app:p-3 @2xl/app:p-5 outline outline-offset-2 outline-[#2450c4]">
               {sheet === "zh" ? <Upright line={lines.zh} dishes={dishes} /> : <Level line={lines.en} dishes={dishes} />}
             </div>
           </article>
@@ -80,12 +80,12 @@ export default function MenuApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 }) 
 function Upright({ line, dishes }: { line: string; dishes: Dish[] }) {
   return (
     <div className="flex size-full flex-row-reverse justify-between">
-      <header className="flex gap-2 [writing-mode:vertical-rl]">
-        <p className="text-3xl tracking-widest @md/app:text-5xl">{HOUSE.zh}</p>
+      <header className="flex shrink-0 gap-2 [writing-mode:vertical-rl]">
+        <p className="shrink-0 text-3xl leading-tight tracking-widest whitespace-nowrap @md/app:text-5xl">{HOUSE.zh}</p>
         <p className="text-sm tracking-widest">{line}</p>
       </header>
       {dishes.map((d) => (
-        <p key={d.id} className="flex items-center justify-between text-lg tracking-[0.2em] @md/app:text-xl [writing-mode:vertical-rl] @3xl/app:text-3xl">
+        <p key={d.id} className="flex items-center justify-between text-base leading-tight tracking-[0.2em] @xs/app:text-lg @md/app:text-xl [writing-mode:vertical-rl] @3xl/app:text-3xl">
           {d.zh}
           <span className="text-base">{d.said}元</span>
         </p>

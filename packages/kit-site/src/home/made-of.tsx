@@ -1,13 +1,16 @@
 import * as React from "react"
 import { CodeXmlIcon } from "lucide-react"
 import { Link } from "react-router"
-import { Button, CodeBlock, CodeBlockContent, CodeBlockLine, Sheet, SheetContent, SheetHeader, SheetTitle, Tabs, TabsContent, TabsList, TabsTrigger, cn, useHighlightedCode } from "@prismshadow/penguin-kit"
+import { Button, CodeBlock, CodeBlockContent, CodeBlockLine, Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, Tabs, TabsContent, TabsList, TabsTrigger, cn, useHighlightedCode } from "@prismshadow/penguin-kit"
 
+import { useAsked } from "../site/ask-again"
+import { NotHere } from "../site/not-here"
 import { type Lang, usePrefs } from "../site/prefs"
+import { agentCode } from "./agent-code"
 import { type AppName, linesOf } from "./app-lines"
 
 /** The apps' own files. One is loaded when somebody asks for it. */
-const files = import.meta.glob<string>("./apps/*/*.tsx", { query: "?raw", import: "default" })
+const files = import.meta.glob<{ default: string }>("./apps/*/*.tsx", { query: "?raw" })
 
 const copy = {
   en: {
@@ -34,7 +37,6 @@ const copy = {
 export function MadeOf({ app, className }: { app: AppName; className?: string }) {
   const { lang } = usePrefs()
   const t = copy[lang]
-  const [open, setOpen] = React.useState(false)
   const { lines, drawing, parts } = linesOf(app)
   return (
     <div className={cn("flex flex-col items-start gap-3", className)}>
@@ -50,11 +52,11 @@ export function MadeOf({ app, className }: { app: AppName; className?: string })
         ))}
         {t.came}
       </p>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <CodeXmlIcon />
-        {t.code}
-      </Button>
-      <Sheet open={open} onOpenChange={setOpen}>
+      <Sheet>
+        <SheetTrigger render={<Button variant="outline" size="sm" />}>
+          <CodeXmlIcon />
+          {t.code}
+        </SheetTrigger>
         <SheetContent className="w-full sm:max-w-3xl">
           <Tabs defaultValue="app" className="min-h-0 flex-1">
             <SheetHeader>
@@ -79,9 +81,9 @@ export function MadeOf({ app, className }: { app: AppName; className?: string })
 }
 
 function Code({ file }: { file: string }) {
-  const [source, setSource] = React.useState("")
-  React.useEffect(() => void files[file]?.().then(setSource), [file])
-  const lines = useHighlightedCode(source.trimEnd(), "tsx")
+  const { value, failed, again } = useAsked(files[file])
+  const lines = useHighlightedCode(value ? agentCode(value.default) : "", "tsx")
+  if (value === undefined) return <NotHere part="code" failed={failed} again={again} className="h-64 rounded-lg" />
   return (
     <CodeBlock>
       <CodeBlockContent>

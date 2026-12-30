@@ -30,9 +30,9 @@ export function RoastView() {
   }, [look])
   return (
     <KitProvider locale={shown?.lang ?? lang}>
-      <div className={cn("grid h-svh overflow-hidden", shown?.phone && "sm:place-items-center sm:bg-muted")}>
+      <div className={cn("grid h-svh overflow-hidden", shown?.phone && "sm:place-items-center sm:bg-muted sm:py-6 [@media(max-height:34rem)]:sm:py-0")}>
         {/* ui-allow hand-size: as high as a phone, or as the frame lets it */}
-        <div ref={place} className={cn("h-full min-h-0 min-w-0 bg-background", shown?.phone && "sm:h-[min(48rem,calc(100%-3rem))] sm:w-96 sm:overflow-hidden sm:rounded-3xl sm:ring-1 sm:ring-foreground/12")}>
+        <div ref={place} className={cn("h-full min-h-0 min-w-0 bg-background", shown?.phone && "sm:h-[min(48rem,100%)] sm:w-96 sm:overflow-hidden sm:rounded-3xl sm:ring-1 sm:ring-foreground/12")}>
           <App playing={shown?.playing ?? false} trouble={shown?.trouble} />
         </div>
       </div>
