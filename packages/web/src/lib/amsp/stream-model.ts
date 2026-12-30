@@ -58,6 +58,7 @@
  * Docs: /docs/amsp-records § "The streaming discipline".
  */
 import {
+  changedResult,
   isEventMessage,
   isImageFileReference,
   isModelMessage,
@@ -272,6 +273,8 @@ export interface ToolCallItem extends WorkStep {
   callComplete: boolean;
   /** Tool output (appended via streaming, replaced once the complete message arrives; truncation/timeout/interruption markers are already in the text). */
   output: string;
+  /** What the model read instead of `output`, and the `tool_result` hooks that changed it. */
+  changed?: { text: string; hooks: string[] };
   /** Images carried by the tool output (an array of data URLs; a streamed delta carries the whole array at once, and the complete message converges it again). */
   images?: string[];
   outputStreaming: boolean;
@@ -2033,6 +2036,12 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       // The event names the child before any of the child's records arrive.
       const spawned = p.hook === "stop" ? p.output?.session_id : undefined;
       if (typeof spawned === "string") model.detachedChildren.add(spawned);
+      const changed = changedResult(p);
+      const card = changed ? model.toolCards.get(changed.toolCallId) : undefined;
+      if (changed && card) {
+        const hooks = new Set([...(card.changed?.hooks ?? []), p.name]);
+        card.changed = { text: changed.text, hooks: [...hooks] };
+      }
       return;
     }
     case "approval_decision": {

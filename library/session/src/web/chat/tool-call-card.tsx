@@ -17,10 +17,10 @@
  * then shows that instead. An approval never shows a folded value: its block reads the call the
  * pending approval carries, which the server always sends whole.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { DETACHED_TOOL_NOTE_PREFIX } from "@prismshadow/penguin-core/interfaces";
-import { ToolCallCard, useElapsedPast } from "@prismshadow/penguin-ui";
+import { TextAction, ToolCallCard, useElapsedPast } from "@prismshadow/penguin-ui";
 
 import {
   S,
@@ -343,13 +343,19 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   // What is approved is what the approval itself carries: the whole call, never a history
   // window's folded copy of it.
   const approvalArguments = pending?.toolCall.payload.arguments ?? item.argumentsText;
+  // A result a hook changed shows what the model read, the tool's own text one press away.
+  const [showOriginal, setShowOriginal] = useState(false);
+  const modelText = showOriginal ? undefined : item.changed?.text;
   // Escape sequences are stripped at render time only (the stored stream/trace data keeps its
   // raw bytes): hardened child envs should no longer produce any, but historical traces and
   // force-color programs still can (#102). Memoized — the aggregated output can be large and
   // grows on every streamed delta.
   const output = useMemo(
-    () => stripAnsi(elidedPreview(item.output, item.elidedOutput, "payload.output", "\n…\n")),
-    [item.output, item.elidedOutput],
+    () =>
+      stripAnsi(
+        modelText ?? elidedPreview(item.output, item.elidedOutput, "payload.output", "\n…\n"),
+      ),
+    [modelText, item.output, item.elidedOutput],
   );
   const outputSessionIds = useMemo(
     () => sessionBadgeIds(item),
@@ -445,7 +451,21 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
         // Session lives on.
         images.length > 0 ? { srcs: images.map(routedUrl), alt: S.chat.toolImageAlt } : undefined
       }
-      bodyNote={hasElidedNote(item) ? <ElidedBodyNote item={item} /> : undefined}
+      bodyNote={
+        item.changed || hasElidedNote(item) ? (
+          <>
+            {item.changed && (
+              <p className="text-xs text-fg-muted">
+                {S.chat.hookedResult(item.changed.hooks)}{" "}
+                <TextAction onClick={() => setShowOriginal(!showOriginal)}>
+                  {showOriginal ? S.chat.hookedResultModel : S.chat.hookedResultOriginal}
+                </TextAction>
+              </p>
+            )}
+            {hasElidedNote(item) && <ElidedBodyNote item={item} />}
+          </>
+        ) : undefined
+      }
       // A bound subagent: a shortcut row into the subagents panel, shown whatever the card's
       // collapsed state (the nested conversation itself no longer renders inline). A child the
       // history page named only by its pointer gets the same row; the panel reads its history.
