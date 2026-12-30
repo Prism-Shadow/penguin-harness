@@ -4,6 +4,7 @@
  *
  * - Given such a call, then the `approval_request` names the argument and where it leads (the
  *   replay to a page that connects later is sse-stream.test.ts's).
+ * - The approvals resource names it as the request does.
  * - Given a subagent's call of that kind, then its own stream is told, too.
  * - Given a call whose paths stay inside, then the request says nothing about them.
  * - Given a path that comes to lead outside while the question stands, when the call is allowed,
@@ -16,6 +17,7 @@ import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { toolCall, userText } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
+import type { ApprovalsResponse } from "@prismshadow/amsp";
 import type { RunOpts } from "@prismshadow/penguin-library-platform/session-manager";
 import type { ServerEvent } from "../src/api/types.js";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
@@ -30,10 +32,11 @@ describe("a waiting call that names a path outside the workspace", () => {
   let workspace: string;
   let sid: string;
   let decisions: string[] | null;
+  let cookie: string;
 
   beforeAll(async () => {
     t = await createTestApp();
-    await provisionUser(t.app, "owner");
+    ({ cookie } = await provisionUser(t.app, "owner"));
     root = await makeTempRoot();
     workspace = path.join(root, "ws");
   });
@@ -96,6 +99,26 @@ describe("a waiting call that names a path outside the workspace", () => {
     expect(outside!.argument).toBe("file_path");
     expect(path.basename(outside!.path)).toBe("notes.md");
     expect(path.isAbsolute(outside!.path)).toBe(true);
+    await settle();
+  });
+
+  it("says so in the list of the calls that wait, and nothing about a path inside", async () => {
+    const listed = async () => {
+      const res = await t.app.request(`/api/sessions/${sid}/approvals`, { headers: { cookie } });
+      return ((await res.json()) as ApprovalsResponse).approvals;
+    };
+    const seen = requestsOn(sid);
+    await askToWrite("../notes.md");
+    const [call] = await listed();
+    expect(call!.outside).toHaveLength(1);
+    expect(call!.outside).toEqual(seen[0]!.outside);
+    await settle();
+
+    sid = uniqueSessionId();
+    await askToWrite("src/notes.md");
+    const [inside] = await listed();
+    expect(inside!.tool_call.name).toBe("write_file");
+    expect(inside).not.toHaveProperty("outside");
     await settle();
   });
 

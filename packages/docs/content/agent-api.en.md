@@ -136,7 +136,7 @@ All paths are relative to the Base URL. A path under it that matches no route is
 | GET | `/sessions/:sessionId/stream` | The conversation's records as they are written, across runs; see [The Session stream](/amsp#the-session-stream) |
 | GET | `/sessions/:sessionId/messages` | The history, whole or a window of Tasks; see [History](/amsp#history) |
 | GET | `/sessions/:sessionId/trace-image` | An image a history read or a stream frame references |
-| GET | `/sessions/:sessionId/approvals` | `{approvals: [{id, tool_call, origin?}]}`, the calls waiting for an answer; `?wait=<1–60>` holds the answer until one waits. See [Approvals](/amsp#approvals) |
+| GET | `/sessions/:sessionId/approvals` | `{approvals: [{id, tool_call, origin?, outside?}]}`, the calls waiting for an answer; `?wait=<1–60>` holds the answer until one waits. See [Approvals](/amsp#approvals) |
 | POST | `/sessions/:sessionId/tasks` | `{input}` → `202` `{session_id}`: a run that does not hold the connection |
 | POST | `/sessions/:sessionId/abort` | `202` when a run was interrupted (a Task stopped, or a run's wait for background reports ended), `204` when none was running |
 | POST | `/sessions/:sessionId/approvals/:toolCallId` | `{decision: "allow" \| "deny", id?}`; `204`, or `404` `approval_not_found` when it was already answered. `id` is the approval's own, as the list gives it |
