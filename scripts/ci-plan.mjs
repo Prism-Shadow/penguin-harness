@@ -114,13 +114,16 @@ const CI_ONLY = new Map([
   ["scripts/test/ci-plan.test.mjs", null],
   ["scripts/test/ci-build.test.mjs", null],
   ["scripts/test/ci-gate.test.mjs", null],
+  // style runs these in every run too.
   ["scripts/test/declarations.test.mjs", null],
   // style runs it in every run, over every screen and page (ci.yml, "UI rules").
   ["scripts/check-ui-rules.mjs", null],
   ["scripts/lib/kit-use.mjs", null],
   ["scripts/test/table-runs.test.mjs", null],
   ["scripts/test/plugin-packs.test.mjs", null],
-  // style runs them in every run (ci.yml, "CI and packaging script regressions").
+  ["scripts/check-plugin-lists.mjs", null],
+  ["scripts/test/check-plugin-lists.test.mjs", null],
+  ["scripts/check-settings-names.mjs", null],
   ["scripts/check-agent-guides.mjs", null],
   ["scripts/test/check-agent-guides.test.mjs", null],
   // The npm job's steps: npm packaging walks `stamp` and `test-smoke`; release.yml runs the rest.
@@ -162,13 +165,16 @@ export function planCI({
   full = false,
   event = "push",
   platforms = "",
+  // The tests ask for a hundred plans of one workspace and keep pnpm's answers.
+  pnpm = (args, cwd) =>
+    execFileSync("pnpm", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
 } = {}) {
   const crossOS = crossOSRequested({ event, platforms });
   cwd = realpathSync(cwd);
   const run = (bin, args) =>
     execFileSync(bin, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const list = (filters = []) =>
-    JSON.parse(run("pnpm", [...filters, "list", "--recursive", "--depth", "-1", "--json"]));
+    JSON.parse(pnpm([...filters, "list", "--recursive", "--depth", "-1", "--json"], cwd));
   const projects = list().filter((project) => resolve(project.path) !== resolve(cwd));
   for (const project of projects) {
     project.dir = relative(cwd, project.path).replaceAll("\\", "/");
@@ -754,9 +760,11 @@ export function planCI({
       return true;
     }
     if (owner.dir === "packages/kit") {
-      // The Web App and the gallery take the kit's sources by an alias; no package.json names it.
+      // These take the kit's sources by an alias; no package.json names it.
       addDirect(owner.name);
       add(`${prefix}web`);
+      addDirect(`${prefix}outer-pages`);
+      addDirect(`${prefix}browser-extension`);
       return true;
     }
     if (owner.dir.startsWith("plugins/")) {

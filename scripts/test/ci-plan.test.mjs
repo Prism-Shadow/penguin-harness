@@ -41,8 +41,8 @@
  *   browser smoke.
  * - Given the web-plugin SDK's sources change, when planning CI, then the web side runs without
  *   expanding the package's dependents into the server.
- * - Given the component kit's sources change, when planning CI, then the Web App and the gallery,
- *   which no package.json ties to it, are checked too.
+ * - Given the component kit's sources change, when planning CI, then what takes them by an alias (the
+ *   Web App, the gallery, the outer pages, the browser extension) is checked too.
  * - Given a library package's change, when planning CI, then a web-half change checks the web
  *   side without the server, a server-half change checks the server side without the web or the
  *   browser smoke, and a root barrel or manifest checks both sides; the server half reaches
@@ -86,13 +86,18 @@
  * - Given a change to the core sources that speak to the model providers, when planning CI, then
  *   the live provider e2e runs — and a package that merely resolves core, or the packaging path,
  *   does not run it.
+ * - Given this suite runs in a git hook, whose environment names the repository being committed to,
+ *   when it makes its fixture, then that repository's configuration, history and files stay as
+ *   they were.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+  existsSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -103,7 +108,64 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { lockfileImporters } from "../ci-lockfile.mjs";
-import { planCI } from "../ci-plan.mjs";
+import { planCI as planOf } from "../ci-plan.mjs";
+
+// Git reads GIT_DIR and its like before the directory it runs in, and sets them for a hook: with
+// them, the fixture's `git init`, `config` and `reset --hard` reach the caller's repository.
+const repositoryVariables = execFileSync("git", ["rev-parse", "--local-env-vars"], {
+  encoding: "utf8",
+});
+for (const variable of repositoryVariables.trim().split("\n")) delete process.env[variable];
+
+/**
+ * What pnpm says of a workspace, asked once for the same manifests and one filter at a time: a start
+ * of pnpm costs most of a second of CPU, which is ten seconds on a machine at work, and the plans
+ * below ask 200 times. Several filters select what each of them does.
+ */
+const answers = new Map();
+let starts = 0;
+function pnpm(args, cwd) {
+  const manifests = ["packages", "plugins", "library"].flatMap((root) =>
+    existsSync(join(cwd, root))
+      ? readdirSync(join(cwd, root)).map((dir) => join(root, dir, "package.json"))
+      : [],
+  );
+  const state = ["package.json", "pnpm-workspace.yaml", ...manifests.sort()].map((file) =>
+    existsSync(join(cwd, file)) ? [file, readFileSync(join(cwd, file), "utf8")] : [file],
+  );
+  const ask = (own) => {
+    const key = JSON.stringify([own, cwd, state]);
+    if (!answers.has(key)) {
+      starts++;
+      // Its own clock: a call that never returns names itself instead of standing there.
+      const options = { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
+      answers.set(key, execFileSync("pnpm", own, { ...options, timeout: 180_000 }));
+    }
+    return answers.get(key);
+  };
+  const from = args.indexOf("list");
+  const filters = args.slice(0, from).filter((arg) => arg !== "--filter");
+  const rest = args.slice(from);
+  // One that takes something out again depends on the others.
+  if (filters.length < 2 || filters.some((filter) => filter.startsWith("!"))) return ask(args);
+  const chosen = new Set(
+    filters.flatMap((one) => JSON.parse(ask(["--filter", one, ...rest])).map((p) => p.name)),
+  );
+  return JSON.stringify(JSON.parse(ask(rest)).filter((project) => chosen.has(project.name)));
+}
+const planCI = (options) => planOf({ ...options, pnpm });
+
+/** A suite prints nothing until it ends, so a slow run says every half minute that it is alive. */
+const started = Date.now();
+let said = started;
+let tests = 0;
+function sayIfSlow() {
+  tests++;
+  if (Date.now() - said < 30_000) return;
+  said = Date.now();
+  const seconds = Math.round((said - started) / 1000);
+  process.stderr.write(`ci-plan: test ${tests} after ${seconds} s, ${starts} starts of pnpm\n`);
+}
 
 const name = (short) => `@prismshadow/penguin-${short}`;
 /**
@@ -280,8 +342,7 @@ describe("affected CI", { concurrency: false }, () => {
   const built = (filters) =>
     new Set(
       JSON.parse(
-        execFileSync(
-          "pnpm",
+        pnpm(
           [
             ...filters.split(",").flatMap((filter) => ["--filter", filter]),
             "list",
@@ -290,7 +351,7 @@ describe("affected CI", { concurrency: false }, () => {
             "-1",
             "--json",
           ],
-          { cwd, encoding: "utf8" },
+          cwd,
         ),
       ).map((project) => project.name),
     );
@@ -340,6 +401,8 @@ describe("affected CI", { concurrency: false }, () => {
       })(),
       addPackage("web-plugin"),
       addPackage("kit"),
+      addPackage("outer-pages"),
+      addPackage("browser-extension"),
       addPackage("sandbox-example", ["core"], "plugins"),
       addPackage("catalog-only", [], "plugins", false),
       addPackage("panel", [], "plugins", true, {
@@ -408,6 +471,7 @@ describe("affected CI", { concurrency: false }, () => {
   });
 
   beforeEach(() => {
+    sayIfSlow();
     // This history belongs only to the disposable fixture. Every changed file is committed.
     git("reset", "--hard", "--quiet", base);
   });
@@ -1161,12 +1225,12 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(plan.installer, false);
   });
 
-  it("the component kit's sources run the web side, which no package.json names", () => {
+  it("the component kit's sources run all that take them, which no package.json names", () => {
     const plan = changed("packages/kit/src/button.js");
     assert.equal(plan.full, false);
     assert.deepEqual(
       new Set(plan.packages),
-      names("kit", "web", "ui-gallery", "desktop", "landing"),
+      names("kit", "web", "ui-gallery", "outer-pages", "browser-extension", "desktop", "landing"),
     );
   });
 
@@ -1885,5 +1949,30 @@ describe("lockfile changes that reach every package", () => {
   });
   it("an unchanged lockfile reaches no package", () => {
     assert.deepEqual(lockfileImporters(LOCKFILE, LOCKFILE), { importers: [] });
+  });
+});
+
+describe("in a git hook", () => {
+  it("the repository the hook runs for stays as it was", () => {
+    const hooked = realpathSync(mkdtempSync(join(tmpdir(), "penguin-ci-plan-hook-")));
+    try {
+      execFileSync("git", ["init", "--quiet"], { cwd: hooked });
+      const config = () => readFileSync(join(hooked, ".git", "config"), "utf8");
+      const before = config();
+      const env = { ...process.env, GIT_DIR: join(hooked, ".git"), GIT_WORK_TREE: hooked };
+      // Set for a test's own process, and a nested run that sees it reports nothing.
+      delete env.NODE_TEST_CONTEXT;
+      const pattern = "--test-name-pattern=^an unchanged tree need no package jobs$";
+      const run = execFileSync(process.execPath, [pattern, fileURLToPath(import.meta.url)], {
+        env,
+        encoding: "utf8",
+      });
+      assert.match(run, /pass 1\b/, "the scenario that makes the fixture ran");
+      assert.equal(config(), before);
+      assert.deepEqual(readdirSync(hooked), [".git"]);
+      assert.equal(existsSync(join(hooked, ".git", "logs")), false, "no commit was made");
+    } finally {
+      rmSync(hooked, { recursive: true, force: true });
+    }
   });
 });

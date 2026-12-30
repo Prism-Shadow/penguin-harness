@@ -78,7 +78,9 @@ raise in its `package.json` whenever anything it is built or packed from changes
 to the hook scripts or to the commands of the hooks contribution in `src/index.ts` must raise
 that contribution's `version`: those versions are how installed copies learn they are behind,
 and CI fails a pull request that changed a part without raising it
-(`scripts/check-plugin-versions.mjs`).
+(`scripts/check-plugin-versions.mjs`). A new plugin starts at the repository's version and has a row
+in the built-in library table of `packages/docs/content/skills.{en,zh}.md`
+(`scripts/check-plugin-lists.mjs`).
 
 Dev entry points that touch data default to separate data roots, kept apart from the
 installed CLI/server's `~/.penguin/data` — hacking on the repo never mixes state with
