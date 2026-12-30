@@ -36,6 +36,7 @@ import {
   useLocation,
   useRouteError,
 } from "react-router";
+import { exceptionReport, openReport, setReportRoute } from "../lib/report";
 import {
   Button,
   Empty,
@@ -45,13 +46,12 @@ import {
   EmptyTitle,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-import { exceptionReport, openReport, setReportRoute } from "../lib/report";
-import { releaseBootWallpaper } from "@prismshadow/penguin-ui/boot";
+import { S, zh } from "../lib/strings";
+import { releaseBootWallpaper } from "@prismshadow/penguin-kit/boot";
 import { routePattern } from "../lib/route-pattern";
 import { NavigationGuard } from "../lib/unsaved/navigation-guard";
-import { S, zh } from "../lib/strings";
-import { useRouteTitle } from "../lib/use-document-title";
 import { useAuth } from "../state/auth";
+import { useRouteTitle } from "../lib/use-document-title";
 import { useRuntimeLanguages } from "../lib/use-runtime-languages";
 import { ProjectProvider } from "../state/project";
 import { MachinesProvider } from "../state/machines";
@@ -200,7 +200,7 @@ function BarePage({ id }: { id: string }) {
 function RouteCrash() {
   const error = useRouteError();
   return (
-    <Empty role="alert" className="style-penguin h-full">
+    <Empty role="alert" className="h-full">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <TriangleAlertIcon />

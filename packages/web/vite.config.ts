@@ -21,16 +21,21 @@
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { minifySurely } from "../../scripts/tailwind-optimize.mjs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
-import { scopeKitSheet, themeInPictures } from "./src/kit-beside/scope";
-import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
+import { penguinThemes } from "../kit/src/themes/vite-plugin";
+import {
+  dropNonWoff2FontSources,
+  FONT_LICENSES_DIR,
+  penguinUi,
+  THEME_PACKS_DIR,
+} from "../ui/src/vite-plugin";
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
 import { penguinManifest } from "./scripts/penguin-manifest";
-import { minifySurely } from "../../scripts/tailwind-optimize.mjs";
 import { penguinSharedRuntime } from "./scripts/plugin-shared-runtime";
 
 /**
@@ -102,6 +107,25 @@ function katexWoff2Only(): Plugin {
 }
 
 /**
+ * The old library's modules import their sheets themselves, and the app bundles those modules for
+ * plugins built with the library, so the sheets would stand in every page. They are left out here:
+ * src/older-plugins/older-plugins.css holds them, in the page only while such a plugin runs.
+ */
+function olderSheetsStayHere(): Plugin {
+  const library = fileURLToPath(new URL("../ui/src/", import.meta.url));
+  const left = "\0older-sheet";
+  return {
+    name: "penguin:older-sheets-stay-here",
+    enforce: "pre",
+    resolveId: (source, importer) =>
+      /^\.{1,2}\/.*\.css$/.test(source) && importer?.startsWith(library) && /\.tsx?$/.test(importer)
+        ? left
+        : undefined,
+    load: (id) => (id === left ? "export {};" : undefined),
+  };
+}
+
+/**
  * The domain library packages' web halves, resolved to their TypeScript source: the packages sit
  * outside this one's dependency graph (their web halves are compiled by this app, not installed
  * into node_modules), so both bundlers resolve the faces — `@prismshadow/penguin-web/internal`,
@@ -166,7 +190,7 @@ const libraryFactAliases = [
 });
 
 /**
- * The component kit and the two icon sets that its screens draw with, resolved once, from
+ * The component kit and the two icon sets the app draws with, resolved once, from
  * this package, for every file the app compiles: the library halves import them too, and they sit
  * outside this package's dependency graph. The kit is no dependency of this package at all: it
  * resolves to its TypeScript source (as the library faces do), so an edit to packages/kit reaches
@@ -184,12 +208,13 @@ const kitAliases = [
     find: /^@prismshadow\/penguin-kit$/,
     replacement: fileURLToPath(new URL("../kit/src/index.ts", import.meta.url)),
   },
-  // The themes' code stands outside the kit's index: what runs before the first paint, and the
-  // packs' names and manifests (packages/kit/package.json, `exports`). So does KaTeX's sheet, which
-  // only the app's Markdown grammar asks for.
+  // The themes' code stands outside the kit's index: what runs before the first paint, the packs'
+  // names and manifests, and the credits (packages/kit/package.json, `exports`). So does KaTeX's
+  // sheet, which only the app's Markdown grammar asks for.
   ...Object.entries({
     boot: "themes/boot.ts",
     themes: "themes/entry.ts",
+    credits: "fonts/credits.ts",
     "formula-styles": "lib/formula-styles.ts",
   }).map(([name, file]) => ({
     find: new RegExp(`^@prismshadow/penguin-kit/${name}$`),
@@ -207,8 +232,8 @@ const kitAliases = [
     find: /^kubai-icons-react\/line$/,
     replacement: path.join(packageDir("kubai-icons-react"), "dist/line/index.js"),
   },
-  // Kubai's runtime through the app's stand-in: an icon neither moves by itself nor takes a Tab stop
-  // (src/lib/kubai-runtime.js).
+  // Kubai's runtime through the app's shim: a hover-triggered icon listens on its control, never
+  // on its own svg, which Chromium would make a Tab stop (src/lib/kubai-runtime.js).
   {
     find: /^kubai-icons\/runtime$/,
     replacement: fileURLToPath(new URL("./src/lib/kubai-runtime.js", import.meta.url)),
@@ -270,6 +295,24 @@ export const libraryWebAliases = [
   ...kitAliases,
 ];
 
+/**
+ * The runtime of Agents' pages, the one thing the app's build still takes from the old library: its
+ * themes and licences come from the kit (`penguinThemes`).
+ */
+function workbenchRuntime(): ReturnType<typeof penguinUi> {
+  const plugin = penguinUi({ workbenchRuntime: true });
+  return {
+    ...plugin,
+    generateBundle(options, bundle) {
+      const emitFile: typeof this.emitFile = (file) =>
+        [FONT_LICENSES_DIR, THEME_PACKS_DIR].some((dir) => file.fileName.startsWith(`${dir}/`))
+          ? ""
+          : this.emitFile(file);
+      plugin.generateBundle.call({ emitFile }, options, bundle);
+    },
+  };
+}
+
 export default defineConfig({
   resolve: {
     alias: libraryWebAliases,
@@ -278,16 +321,16 @@ export default defineConfig({
     // package (its toasts, tooltips and Esc layers) and one face holding the app's handed-over host.
     dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
   },
-  css: { postcss: { plugins: [scopeKitSheet, themeInPictures] } },
   plugins: [
     penguinManifest(),
-    penguinUi({ workbenchRuntime: true }),
+    penguinThemes(),
+    workbenchRuntime(),
     penguinSharedRuntime(),
     react(),
-    // Minified behind Tailwind instead of by it: its minifier drops a rule now and then.
     tailwindcss({ optimize: false }),
-    minifySurely(import.meta.url, /\/src\/(?:styles|kit-beside\/sheet)\.css$/),
+    minifySurely(import.meta.url, /\/(?:styles|older-utilities)\.css(?:\?transform-only)?$/),
     katexWoff2Only(),
+    olderSheetsStayHere(),
   ],
   // The module classes (`module.ts`, web-root.ts) use standard decorators, which no browser
   // runs yet. The production build lowers them for its browser target; the dev server
@@ -298,6 +341,8 @@ export default defineConfig({
     // stylesheet references would then ride inside the one render-blocking CSS file for every
     // session, whatever its theme. As its own file it is fetched only when some text needs it.
     assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
+    // Compressing some three thousand files only to print their sizes takes seconds of every build.
+    reportCompressedSize: false,
   },
   // The highlighting worker loads its themes and each grammar with a dynamic import, so its
   // bundle has to be code-split — and Vite's default worker format, IIFE, cannot be. Without this

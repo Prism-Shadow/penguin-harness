@@ -4,11 +4,8 @@ The Web App's second component library: Base UI underneath, shadcn/ui's names an
 
 ## Which library to use
 
-- **A screen that is drawn anew, or one that already imports the kit**: `@prismshadow/penguin-kit`. Put `style-penguin` on its outermost element; dialogs, menus and tooltips need nothing.
-- **Every other screen, the docs, the landing page and the gallery**: `@prismshadow/penguin-ui`, as before.
-- One screen doesn't mix the two. The app's shared parts that are still on `penguin-ui`, such as the model picker, may stand in a dialog of the kit.
-
-`packages/web/src/kit-beside` joins the two while both are here: the style sheets, Escape, and the question about unsaved changes.
+- **Every screen of the app and of its plugins**: `@prismshadow/penguin-kit`.
+- **The docs, the landing page and the gallery**: `@prismshadow/penguin-ui`, as before. In the app it serves only plugins that somebody has installed and that were built on it (`packages/web/src/older-plugins`).
 
 ## Adding a part
 

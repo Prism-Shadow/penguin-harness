@@ -37,7 +37,6 @@ import {
   waitFor,
 } from "./helpers/dom";
 import { settingsTree, stubMatchMedia } from "./helpers/settings-tree";
-import "./helpers/kit-beside";
 
 let router: DataRouter | null = null;
 

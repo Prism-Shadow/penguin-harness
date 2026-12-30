@@ -31,8 +31,7 @@ export function sayNotCreated(
   learned?: object,
 ): void {
   if (run.held !== undefined) keepDraft(run.held.place, { ...run.held.draft, ...learned });
-  const failure = failureOf(e, { what });
-  toastFailure({ ...failure, text: S.semanticId.notCreated(name, failure.text) });
+  toastFailure(failureOf(e, { what }), S.semanticId.notCreated(name));
 }
 
 /** `form`: the dialog's draft; a dialog that keeps its own passes none. */

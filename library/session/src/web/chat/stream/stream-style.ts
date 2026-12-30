@@ -4,7 +4,7 @@
  * so a change of theme is heard, and a commit never forces a style pass to learn a token.
  */
 import { useSyncExternalStore } from "react";
-import type { StreamReveal } from "@prismshadow/penguin-ui";
+import type { StreamReveal } from "@prismshadow/penguin-kit/themes";
 
 export interface StreamStyle {
   /** New text shows as it arrives (`instant`), word by word (`fade`) or by the letter. */

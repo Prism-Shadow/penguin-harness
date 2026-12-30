@@ -92,8 +92,8 @@ interface KeyRuleScope {
  * rather than asked for: install-scope.test.ts scans `packages/web/src` for key literals and
  * fails on any this table does not cover.
  *
- * These `penguin.*` strings in the source are NOT here on purpose:
- *   - `penguin.chatRouteApplied.<field>` (features/chat/body/draft-view.tsx) is `sessionStorage`,
+ * Three `penguin.*` strings in the source are NOT here on purpose:
+ *   - `penguin.chatRouteApplied.<field>` (library/session use-draft-place.ts) is `sessionStorage`,
  *     not `localStorage`: it is scoped to one tab's history and dies with the tab, so it
  *     cannot outlive a data root.
  *   - `penguin.settingsVisit` (library/setting/src/web/settings-visit.ts) is `sessionStorage` too:
@@ -125,15 +125,15 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
-    key: "penguin.takesBackAs",
-    scope: "browser",
-    why: "A random name this browser takes returned messages under, so that two devices do not take the same one; it says nothing about a server.",
-  },
-  {
-    kind: "exact",
     key: "penguin.sidebarClarity",
     scope: "browser",
     why: "How much of the desktop shows through the sidebar on this Mac (the key lives in @prismshadow/penguin-kit/boot); pure appearance, not kept in the account.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.takesBackAs",
+    scope: "browser",
+    why: "A random name this browser takes returned messages under, so that two devices do not take the same one; it says nothing about a server.",
   },
   {
     kind: "exact",
@@ -145,7 +145,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.themeId",
     scope: "browser",
-    why: "Which theme renders the app (the key lives in @prismshadow/penguin-ui/boot); pure appearance.",
+    why: "Which theme renders the app (the key lives in @prismshadow/penguin-kit/boot); pure appearance.",
   },
   {
     kind: "family",
@@ -253,7 +253,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.sidebarCollapsed",
     scope: "browser",
-    why: "Whether the sidebar is a narrow rail; chrome layout, holds no entity.",
+    why: "Whether the sidebar is hidden; chrome layout, holds no entity.",
   },
   {
     kind: "exact",
@@ -346,12 +346,6 @@ export const KEY_RULES: readonly KeyRule[] = [
     why: "How each model group orders its models, as differences from price low to high; a view preference, and a user-defined group name is inert where no Project has it.",
   },
   {
-    kind: "exact",
-    key: "penguin.pluginsGroupBy",
-    scope: "browser",
-    why: "How the Plugins page groups its cards (category, status, contents or none) — the MODE, valid against any root.",
-  },
-  {
     kind: "family",
     key: "penguin.pluginInstalls.",
     scope: "install",
@@ -362,12 +356,6 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.pluginsLayout",
     scope: "browser",
     why: "The plugin market's view, list or cards — no longer read: the market has one view. It names nothing on the server.",
-  },
-  {
-    kind: "exact",
-    key: "penguin.pluginsSort",
-    scope: "browser",
-    why: "How the Plugins page orders its cards (selected first, recently updated, most used, name) — the MODE, valid against any root.",
   },
   {
     kind: "exact",
@@ -477,7 +465,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "family",
     key: "penguin.catalog.",
     scope: "install",
-    why: "What each machine last answered the App Center (sessionStorage, lib/catalog-storage.ts): it names that machine's Agents and apps, so a sweep forgets the tab's copies too (forgetCatalogs).",
+    why: "What each machine last answered the App Center (sessionStorage, lib/catalog-storage.ts), and the companies of each account and Project by name (localStorage): they name this root's Agents, apps and companies, so a sweep forgets the tab's copies too (forgetCatalogs).",
   },
   {
     kind: "family",
@@ -495,7 +483,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.sandboxBackendPromptDismissed",
     scope: "install",
-    why: "The machines whose Sandbox card no longer offers to install a backend — machine ids of this root.",
+    why: "The machines whose sandbox settings no longer offer to install a backend — machine ids of this root.",
   },
   {
     kind: "family",

@@ -9,10 +9,11 @@
  * Each value is read from the dictionary itself rather than from the live `S`, so the two objects
  * are built once and keep their identity across renders.
  */
+// ui-allow hand-before: only for plugins built with the old library, which goes when they do
 import type { UiStrings } from "@prismshadow/penguin-ui";
-import { zh, type Strings } from "./strings";
+import { zh, type Strings } from "../lib/strings";
 
-import { en } from "./strings-en";
+import { en } from "../lib/strings-en";
 
 /** One dictionary's words for every `UiStrings` key. */
 export function uiStringsOf(dict: Strings): UiStrings {

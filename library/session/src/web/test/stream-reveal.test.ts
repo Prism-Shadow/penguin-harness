@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { DEFAULT_STREAM_STYLE, effectiveReveal } from "../chat/stream/stream-style";
-import type { StreamReveal } from "@prismshadow/penguin-ui";
+import type { StreamReveal } from "@prismshadow/penguin-kit/themes";
 import {
   REVEAL_MAX_LAG_MS,
   noteArrival,

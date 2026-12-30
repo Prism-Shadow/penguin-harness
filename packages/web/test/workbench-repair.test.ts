@@ -29,7 +29,7 @@ import {
   closeReport,
   reportStore,
   toldReport,
-} from "@prismshadow/penguin-ui";
+} from "../src/lib/report";
 import { toast } from "@prismshadow/penguin-kit";
 import {
   aiChatRouteState,
@@ -321,6 +321,8 @@ describe("Fix with AI for a workbench on a machine", () => {
     await click(buttonIn(topDialog(), en.plugins.repairOpen));
     await waitFor(() => heard.length > 0);
     expect(heard).not.toContainEqual(["error", en.plugins.repairNoAgent]);
+    const [, options] = vi.mocked(toast.error).mock.lastCall!;
+    expect(options?.action?.label).toBe(en.report.action);
     expect(whereIs(router)).toBe(`/agents/${AGENT_ID}?tab=workbenches&machine=${GPU.machineId}`);
     expect(dialogs()).toEqual([]);
   });

@@ -26,9 +26,9 @@ import { bootFailedRoot } from "./rescue/rescue-panel";
 import { adoptSafeModeParam } from "./rescue/safe-mode";
 import { createRoot } from "react-dom/client";
 import { App } from "./app";
+import { fetchDrawingsEarly } from "./lib/drawings-early";
 import { bootInstallScope, watchInstallScope } from "./lib/install-scope";
 import { installSelectionCopy } from "./lib/selection-copy";
-import { fetchDrawingsEarly } from "./lib/drawings-early";
 import { bootWeb } from "./web-root";
 // Our own apps' icons, inlined before the first render (lib/app-icons-inline.ts).
 import "./lib/app-icons-inline";
@@ -36,13 +36,7 @@ import type { AppRouterProps } from "./web-app/router";
 // The global shortcut dispatcher installs itself at module evaluation (a React effect would
 // leave a post-paint window where a chord is dead); the import is what evaluates it.
 import { holdCommandsBehindLayers } from "./lib/shortcuts/open-layers";
-// KaTeX's stylesheet comes with the shared UI package's Markdown (content/prose/prose.tsx imports
-// it), resolved out of node_modules so Vite emits it and its woff2 faces as local assets: the
-// desktop app has to render math with no network.
 import "./styles.css";
-// After styles.css: both name the same utilities, and inside a kit dialog the kit's must win.
-import "./kit-beside/sheet.css";
-import "./kit-beside/theme.css";
 
 // No global command runs behind an open dialog or menu.
 holdCommandsBehindLayers();

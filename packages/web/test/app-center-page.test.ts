@@ -43,7 +43,7 @@ import { useLocation } from "react-router";
 import { afterEach, expect, it } from "vitest";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { PageOverlays, PageOverlaysProvider } from "@prismshadow/penguin-kit";
-import { closeReport, reportStore } from "@prismshadow/penguin-ui";
+import { closeReport, reportStore } from "../src/lib/report";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { ADMIN_ME } from "./helpers/admin-settings";
@@ -670,8 +670,7 @@ it("makes a folder from the keyboard with Move to…, and opens it in a popover 
   await press(tileButton(key("notes")), { key: "F10", shiftKey: true });
   await click(menuItem(en.appCenter.menu.moveTo));
   // Move to is a submenu of folder actions, entered at its first row. The full app picker lives
-  // in the creation dialog. The menu gives it the focus a moment after it is there.
-  await until(() => spoken(document.activeElement!) === en.appCenter.menu.newFolder);
+  // in the creation dialog.
   expect(spoken(document.activeElement!)).toBe(en.appCenter.menu.newFolder);
   expect(document.activeElement?.closest('[role="menu"]')?.textContent).not.toContain("Board");
   await click(menuItem(en.appCenter.menu.newFolder));

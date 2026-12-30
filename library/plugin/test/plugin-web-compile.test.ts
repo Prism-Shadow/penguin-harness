@@ -162,6 +162,8 @@ export default { modules: [ValidPetWebModule] } as const;
     );
     expect(entry.ifacesUrl).toBe(`/assets/modules/@example/valid-pet/${entry.hash}/ifaces.json`);
     expect(entry.browser).toEqual({ entry: "./src/web/index.ts", modules: [], replaces: [] });
+    // Its view draws with the old library, so the page is told to bring that library's styles.
+    expect(entry.oldLibrary).toBe(true);
 
     const outDir = state.compiledDirs.get(`${entry.specifier}\0${entry.hash}`)!;
     const emittedIndex = fs.readFileSync(path.join(outDir, "web", "index.js"), "utf8");
@@ -178,6 +180,7 @@ export default { modules: [ValidPetWebModule] } as const;
     // Warm cache hit via latest.json (same hash, zero recompilation)
     const state2 = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot);
     expect(state2.manifest.modules[0]?.hash).toBe(entry.hash);
+    expect(state2.manifest.modules[0]?.oldLibrary).toBe(true);
   });
 
   it("emits relative submodules and JSON assets when the plugin is installed under node_modules/", async () => {
@@ -555,15 +558,21 @@ export default { modules: [LinkedPetWebModule] } as const;
     const { entryFile } = writePluginFixture(tmp, "@example/o1-pet", {
       "src/web/index.ts": `
 import { Module } from "@prismshadow/penguin-core/kernel";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 @Module()
-export class O1PetWebModule {}
+export class O1PetWebModule {
+  done = () => toastSuccess("Done");
+}
 export default { modules: [O1PetWebModule] } as const;
 `,
     });
     const host = new PluginHost();
     host.use({ specifier: "@example/o1-pet", file: entryFile, modules: [], replaces: [] });
     const state = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot);
+    expect(state.manifest.unsatisfied).toEqual([]);
     const mod = state.manifest.modules[0]!;
+    // It takes a toast from the old library and draws none of its parts: no styles for it.
+    expect(mod.oldLibrary).toBeUndefined();
     const resolvedJs = await resolveStaticModuleFile(
       host,
       { kind: "dir", dir: WEB_DIST },

@@ -44,7 +44,6 @@ import {
 import { PluginGroupPage } from "@prismshadow/penguin-library-setting/web/plugin-group-page";
 import { ConfigMachinePicker } from "@prismshadow/penguin-library-setting/web/plugins-section";
 import { apiError, json, stubFetch, type FakeFetch } from "./helpers/fetch";
-import "./helpers/kit-beside";
 
 import { button, click, field, mount, run, switchNamed, type, unmountAll } from "./helpers/dom";
 

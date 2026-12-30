@@ -23,7 +23,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { ProseLinksProvider } from "@prismshadow/penguin-ui";
 
 import { replyLinkBehavior, useAppRouteTest } from "@prismshadow/penguin-web/internal";
 
@@ -80,10 +79,5 @@ export function WorkspaceLinksProvider({
     }),
     [resolve],
   );
-  // The rows still drawn with penguin-ui's Markdown (reasoning, compaction) read their own provider.
-  return (
-    <ProseLinksProvider resolve={resolve}>
-      <MarkdownProvider components={components}>{children}</MarkdownProvider>
-    </ProseLinksProvider>
-  );
+  return <MarkdownProvider components={components}>{children}</MarkdownProvider>;
 }

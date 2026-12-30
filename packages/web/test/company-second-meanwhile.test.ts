@@ -14,7 +14,6 @@ import { CreateOrganizationDialog } from "@prismshadow/penguin-library-organizat
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";
-import "./helpers/kit-beside";
 import { PROJECT_ID, agentServer, buttonIn, mountAgentApp, topDialog } from "./helpers/agent-app";
 import { click, field, run, type, unmountAll, waitFor } from "./helpers/dom";
 import { json } from "./helpers/fetch";

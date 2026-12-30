@@ -33,7 +33,6 @@ import {
 
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "../src/web-app/plugin-host";
-import "./helpers/kit-beside";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { en as browserEn } from "../../../plugins/browser-automation/src/web/strings";

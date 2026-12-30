@@ -13,7 +13,6 @@ import { OrgContext } from "@prismshadow/penguin-library-organization/web/compan
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";
-import "./helpers/kit-beside";
 import { PROJECT_ID, agentServer, mountAgentApp } from "./helpers/agent-app";
 import { run, unmountAll, waitFor, waitForMotion } from "./helpers/dom";
 import { json } from "./helpers/fetch";

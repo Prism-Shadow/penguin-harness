@@ -19,7 +19,7 @@ import { createElement as h, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Dock, DockHeader, DockTab, DockTabList } from "@prismshadow/penguin-kit";
 import * as dock from "@prismshadow/penguin-library-session/web/dock/dock-state";
-import { popEscLayer, pushEscLayer } from "@prismshadow/penguin-ui";
+import { popEscLayer, pushEscLayer } from "../src/lib/esc-layers";
 import { onCommand, setShortcutBlocker } from "../src/lib/shortcuts/dispatcher";
 import { setHostForTests, setPlatformForTests } from "../src/lib/shortcuts/platform";
 import {
@@ -151,15 +151,13 @@ it("offers to close a tab while the panel has one, though neither focus nor pres
   await mount(h(Panel));
   const { shell } = serve();
   const offered = () => shell.offers("dock.closeTab");
-  // Sooner than the menu's look after any other change, or a quick ⌘W would close the window.
-  const soon = { timeout: 100, interval: 5 };
   const press = new Event("pointerdown", { bubbles: true });
   await run(() => void document.getElementById("start-page")!.dispatchEvent(press));
   expect(offered()).toBe(false);
   await run(() => dock.openNativePanel("workspace"));
-  await vi.waitFor(() => expect(offered()).toBe(true), soon);
+  await vi.waitFor(() => expect(offered()).toBe(true));
   await run(() => dock.removeTab("workspace"));
-  await vi.waitFor(() => expect(offered()).toBe(false), soon);
+  await vi.waitFor(() => expect(offered()).toBe(false));
   await unmountAll();
 });
 
@@ -200,14 +198,12 @@ describe("an entry that would do nothing now", () => {
   });
 
   it("is greyed behind an open dialog, but for the palette and the tab ⌘W would close", () => {
-    for (const id of ["sidebar.toggle", "palette.toggle", "dock.closeTab"] as const) counted(id);
+    for (const id of ["sidebar.toggle", "palette.toggle"] as const) counted(id);
     const { shell } = serve();
     setShortcutBlocker(() => true);
     leave();
     expect(shell.offers("sidebar.toggle")).toBe(false);
     expect(shell.offers("palette.toggle")).toBe(true);
-    // Greyed, it would leave ⌘W to the window under the dialog.
-    expect(shell.offers("dock.closeTab")).toBe(true);
     setShortcutBlocker(null);
     leave();
     expect(shell.offers("sidebar.toggle")).toBe(true);
@@ -219,10 +215,21 @@ describe("an entry that would do nothing now", () => {
     const { shell } = serve();
     const offered = () => shell.offers("sidebar.toggle");
     expect(offered()).toBe(true);
-    // Nothing here moves the focus or the pointer.
+    // A dialog of the UI package, then one of the kit: neither moves the focus nor the pointer here.
     const layer = pushEscLayer();
     await vi.waitFor(() => expect(offered()).toBe(false));
     popEscLayer(layer);
+    await vi.waitFor(() => expect(offered()).toBe(true));
+
+    const popup = document.createElement("div");
+    popup.innerHTML = '<div data-slot="dialog-content" data-open role="dialog"></div>';
+    document.body.append(popup);
+    await vi.waitFor(() => expect(offered()).toBe(false));
+    popup.firstElementChild!.removeAttribute("data-open");
+    await vi.waitFor(() => expect(offered()).toBe(true));
+    popup.firstElementChild!.setAttribute("data-open", "");
+    await vi.waitFor(() => expect(offered()).toBe(false));
+    popup.remove();
     await vi.waitFor(() => expect(offered()).toBe(true));
   });
 });

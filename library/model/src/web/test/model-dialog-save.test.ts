@@ -50,7 +50,6 @@ import { modelEditPath } from "@prismshadow/penguin-library-model/web/connect-li
 import { ModelsPage } from "@prismshadow/penguin-library-model/web/models/models-page";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
-import "@prismshadow/penguin-web/test-helpers/kit-beside";
 import {
   button,
   click,

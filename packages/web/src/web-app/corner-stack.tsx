@@ -1,37 +1,37 @@
 /**
- * The bottom-right corner column: the long operations' progress cards, with the download window
- * under them (components/downloads/) while it is shown, kept off the chat composer
- * (lib/corner-clearance.ts). Portaled over the page on the toast layer, so it takes no room from
- * the page, the sidebar or a conversation's docks; mounted once at the app's root, outside every
- * page, so navigating never takes it away.
+ * The bottom-right corner column: the download window (components/downloads/) while it is shown,
+ * kept off the chat composer (lib/corner-clearance.ts). Portaled over the page, so it takes no
+ * room from the page, the sidebar or a conversation's docks; mounted once at the app's root,
+ * outside every page, so navigating never takes it away.
  *
- * The kit's Toaster stacks from the same corner. The two share it rather than overlap: the toasts
- * stand above the column's cards and windows, and above the composer whenever the column is lifted
- * clear of it, so a toast never covers the window's rows or the send button.
+ * The kit's Toaster stacks from the same corner (long operations' progress included, through
+ * `startProgress`). The two share it rather than overlap: the toasts stand above the download
+ * window while it is shown, and above the composer whenever the column is lifted clear of it, so a
+ * toast never covers the window's rows or the send button.
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { ProgressToasts } from "@prismshadow/penguin-ui";
+import { createPortal } from "react-dom";
 import { DownloadsPanel, useDownloadsPanelShown } from "../components/downloads/downloads-panel";
 import { followCornerPlace, type CornerPlace } from "../lib/corner-clearance";
 
-/** The space between the column and the toasts above it. */
+/** The space between the download window and the toasts above it. */
 const GAP_REM = 0.5;
 const TOAST_VIEWPORT = '[data-slot="toast-viewport"]';
 
 /**
- * Keeps the column and the toasts above it at their place. Written straight to the elements, as it
- * changes in every frame while the composer or a panel beside it takes another size; an inline
- * `bottom` wins over the 1rem of the toasts' own classes. Returns how to look for toasts that were
- * mounted since, and how to end it.
+ * Keeps the download window (`column`, while it is `shown`) and the toasts above it at their place.
+ * Written straight to the elements, as it changes in every frame while the composer or a panel
+ * beside it takes another size; an inline `bottom` wins over the 1rem of the toasts' own classes.
+ * Returns how to look for toasts that were mounted since, and how to end it.
  */
-function keepCorner(column: HTMLElement | null) {
+function keepCorner(column: HTMLElement | null, shown: boolean) {
   let place: CornerPlace | null = null;
   let height = 0;
   const viewports = new Set<HTMLElement>();
   const write = (viewport: HTMLElement) => {
     const base = place === null ? "1rem" : `${place.bottom}px`;
-    const above = height > 0 ? `calc(${base} + ${height}px + ${GAP_REM}rem)` : base;
-    const own = height === 0 && place === null;
+    const above = shown ? `calc(${base} + ${height}px + ${GAP_REM}rem)` : base;
+    const own = !shown && place === null;
     viewport.style.bottom = own || !viewport.dataset.position?.startsWith("bottom") ? "" : above;
   };
   const apply = () => {
@@ -66,7 +66,7 @@ function keepCorner(column: HTMLElement | null) {
   });
   arrived.observe(document.body, { childList: true });
 
-  // The cards and the rows of the download window come and go.
+  // The rows of the download window come and go.
   const measure = () => {
     height = column?.getBoundingClientRect().height ?? 0;
     apply();
@@ -92,22 +92,28 @@ function keepCorner(column: HTMLElement | null) {
 }
 
 export function CornerStack() {
-  const downloads = useDownloadsPanelShown();
+  const shown = useDownloadsPanelShown();
+  const columnRef = useRef<HTMLDivElement>(null);
   const corner = useRef<ReturnType<typeof keepCorner> | null>(null);
   useLayoutEffect(() => {
-    const kept = keepCorner(document.querySelector<HTMLElement>("[data-corner-column]"));
+    const kept = keepCorner(columnRef.current, shown);
     corner.current = kept;
     return kept.end;
-  }, []);
-  // Sibling <Toaster /> mounts after <CornerStack /> on initial render; look once after commit.
+  }, [shown]);
+  // Sibling <KitToaster /> mounts after <CornerStack /> on initial render; look once after commit.
   useEffect(() => {
     corner.current?.find(document);
   }, []);
-  // On the kit: its styles hold inside this class (kit-beside/scope.ts).
-  const window = (
-    <div className="style-penguin contents">
+  if (!shown) return null;
+  return createPortal(
+    <div
+      ref={columnRef}
+      data-corner-column=""
+      // Over the page, level with the kit's own overlays and under its toasts.
+      className="pointer-events-none fixed inset-x-4 bottom-4 z-window-overlay flex flex-col items-end sm:left-auto"
+    >
       <DownloadsPanel />
-    </div>
+    </div>,
+    document.body,
   );
-  return <ProgressToasts after={downloads ? window : null} />;
 }

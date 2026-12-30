@@ -23,7 +23,7 @@ import {
   setActiveStrings,
   zh,
 } from "@prismshadow/penguin-web/internal";
-import { Toaster } from "@prismshadow/penguin-ui";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import { ModelKeyLayer } from "@prismshadow/penguin-library-model/web/models/model-key-layer";
 import { modelEditPath } from "@prismshadow/penguin-library-model/web/connect-link";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
@@ -92,7 +92,7 @@ async function overChat(role: ProjectSummary["role"], credential?: ModelInfo["cr
         h(
           ThemeProvider,
           null,
-          h(AuthProvider, null, h(ProjectProvider, null, h(ModelKeyLayer), h(Where), h(Toaster))),
+          h(AuthProvider, null, h(ProjectProvider, null, h(ModelKeyLayer), h(Where))),
         ),
       ),
     ),
@@ -101,7 +101,10 @@ async function overChat(role: ProjectSummary["role"], credential?: ModelInfo["cr
   return fake;
 }
 
+let said: ReturnType<typeof hearToasts>;
+
 beforeEach(() => {
+  said = hearToasts();
   vi.stubGlobal("matchMedia", (media: string) => ({
     matches: false,
     media,
@@ -112,6 +115,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await unmountAll();
+  vi.restoreAllMocks();
   setActiveStrings(zh);
   vi.unstubAllGlobals();
 });
@@ -156,7 +160,8 @@ describe("a model's key, asked for from a conversation", () => {
   it.each(["key", "model"] as const)("tells a member who can change it (%s)", async (what) => {
     await overChat("member");
     requestModelSettings({ ...MODEL, what });
-    await waitFor(() => document.body.textContent!.includes(en.errors.modelsOwnerOnly));
+    await waitFor(() => said.length > 0);
+    expect(said).toEqual([["error", en.errors.modelsOwnerOnly]]);
     expect(at).toBe("/chat/s1");
     expect(dialogs()).toHaveLength(0);
   });

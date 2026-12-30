@@ -28,7 +28,6 @@ import {
 } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 import { settingsTree, stubMatchMedia } from "./helpers/settings-tree";
-import "./helpers/kit-beside";
 
 const MEMBER_ME: MeResponse = {
   ...ADMIN_ME,

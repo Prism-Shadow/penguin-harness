@@ -4,8 +4,8 @@
  * motion of its own and binds no listeners, whatever its `trigger`.
  *
  * Why no motion: Kubai's hover motion is a script tween of a fixed length (about 0.8–2.5s with
- * its settle) that the kit's motion tokens cannot reach, far longer than any motion of
- * the kit. An icon takes the ink of its control,
+ * its settle) that the kit's motion tokens cannot reach, far outside the durations DESIGN.md
+ * §Motion allows. An icon takes the ink of its control,
  * so it follows the control's own hover fade on `effects.fast` instead.
  *
  * Why no listeners: the package default, `hover`, binds `focusin` / `focusout` on the svg, and

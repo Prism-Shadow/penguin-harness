@@ -14,7 +14,7 @@
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import {
   goalPluginGate,
   useGoalPluginGate,
@@ -41,7 +41,6 @@ const pluginRequests = (): FetchRequest[] => fetch.requests.filter((r) => r.path
 
 beforeEach(() => {
   hooks = ["continual-learning"];
-  toastStore.setState({ items: [] });
   fetch = stubFetch((request) => {
     if (request.path !== PLUGINS) return apiError(404, "not_found");
     if (request.method === "POST") {
@@ -96,6 +95,7 @@ describe("the goal plugin check", () => {
   });
 
   it("toasts why an install was refused, and the plugin stays missing", async () => {
+    const toasts = hearToasts();
     const gate = goalPluginGate("p", "a1", null);
     await mount(composer(gate, true));
     await settle();
@@ -106,9 +106,7 @@ describe("the goal plugin check", () => {
     );
 
     await run(() => gateView.install());
-    expect(toastStore.getState().items.map((t) => t.text)).toEqual([
-      "The library is being updated.",
-    ]);
+    expect(toasts).toEqual([["error", "The library is being updated."]]);
     expect(gateView.status).toBe("missing");
     expect(gateView.holdsSend).toBe(true);
   });

@@ -64,7 +64,6 @@ import { ProjectProvider } from "../src/state/project";
 import { whenOf } from "../src/lib/schedule-when";
 import { LocaleProvider } from "../src/state/locale";
 import { SessionsProvider } from "../src/state/sessions";
-import "./helpers/kit-beside";
 import { ApiError } from "../src/api/client";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { buttonIn, topDialog } from "./helpers/agent-app";

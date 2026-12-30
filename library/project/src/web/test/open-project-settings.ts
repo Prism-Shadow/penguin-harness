@@ -9,7 +9,6 @@ import {
   UnsavedPrompt,
 } from "@prismshadow/penguin-web/internal";
 import { mount } from "@prismshadow/penguin-web/test-helpers/dom";
-import "@prismshadow/penguin-web/test-helpers/kit-beside";
 import {
   ProjectSettingsDialog,
   type SettingsTab,

@@ -2,15 +2,12 @@
 /**
  * What a page has open over the window goes with it and comes back with it, words and all
  * (lib/page-overlays.ts and the kit's `PageOverlays`): a dialog hangs in the document's body, which
- * neither its page's box nor the `<Activity>` around the page hides. Meanwhile it holds back neither
- * Escape nor the shortcuts of the next page (kit-beside/escape.ts). A dialog a page asks the shell for
- * goes with the page that asked.
+ * neither its page's box nor the `<Activity>` around the page hides. A dialog a page asks the shell
+ * for goes with the page that asked.
  */
 import { createElement as h, use, useLayoutEffect, useState } from "react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Dialog, DialogContent, DialogTitle, PageOverlaysProvider } from "@prismshadow/penguin-kit";
-import { hasEscLayers } from "@prismshadow/penguin-ui";
-import { joinEscapeLayers } from "../src/kit-beside/escape";
 import { kitLayerOpen } from "../src/lib/kit-layers";
 import { useAskingPage } from "../src/lib/page-overlays";
 import { PageSlot } from "../src/lib/page-slot";
@@ -86,7 +83,6 @@ const mountPages = async (at: string) => {
   return router;
 };
 
-beforeAll(joinEscapeLayers);
 beforeEach(() => {
   HTMLElement.prototype.getAnimations = () => [];
   setActiveStrings(en);
@@ -120,13 +116,11 @@ describe("a dialog of a page", () => {
     await run(() => ready());
     expect(seen()).toEqual([]);
     expect(kitLayerOpen()).toBe(false);
-    await waitFor(() => !hasEscLayers());
 
     await run(() => router.navigate(-1));
     expect(seen()).toEqual(["chat:here"]);
     expect(kitLayerOpen()).toBe(true);
     expect(document.activeElement).toBe(field);
-    await waitFor(hasEscLayers);
     expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["Blue harbour", 2, 6]);
     // Never over the other page, in no commit.
     expect(new Set(commits)).toEqual(new Set(["chat:here | chat:here", "chat:slow | "]));

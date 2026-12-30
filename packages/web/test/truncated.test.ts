@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /**
  * A line that ends in an ellipsis (components/ui/truncated.tsx) says itself whole in a hint, and only
- * while it is cut: the room or the words can change under a pointer that rests on it. A sidebar title
- * scrolls its tail into view instead.
+ * while it is cut: the room or the words can change under a pointer that rests on it.
  */
 import { act, createElement as h, useState } from "react";
 import { TooltipProvider } from "@prismshadow/penguin-kit";
@@ -109,25 +108,4 @@ it("loses the hint when the words get shorter", async () => {
   await rest();
   await act(async () => setText("Export"));
   expect(hint()).toBeNull();
-});
-
-it("keeps penguin-ui's app-wide hint for cut lines off itself, only while it is pointed at", async () => {
-  room = 10;
-  await rest();
-  expect(line().hasAttribute("data-tooltip-owned")).toBe(true);
-  await act(async () => {
-    line().dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse" }));
-  });
-  expect(line().hasAttribute("data-tooltip-owned")).toBe(false);
-});
-
-it("scrolls a cut title by what is hidden, and has no hint over it", async () => {
-  room = 10;
-  await mount(h(TooltipProvider, null, h(Truncated, { text: LONG, scrollReveal: true })));
-  expect(line().className).toContain("title-scroll");
-  expect(line().style.getPropertyValue("--title-scroll-shift")).toBe(`-${LONG.length - room}px`);
-  await hover();
-  expect(hint()).toBeNull();
-  await resize(100);
-  expect(line().className).not.toContain("title-scroll");
 });

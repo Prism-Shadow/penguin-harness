@@ -42,7 +42,7 @@ import {
   resolveThemeValue,
   stripCssComments,
 } from "../src/testing/index.js";
-import { SRC_DIR } from "./helpers/paths.js";
+import { SRC_DIR, WEB_DIR } from "./helpers/paths.js";
 
 const base = analyzePack(INITIAL_THEME_ID);
 /** What a pack shows: its own value over the base's. */
@@ -68,6 +68,12 @@ it("names each token once, every one in a group", () => {
   expect(new Set(TOKEN_NAMES).size).toBe(TOKEN_NAMES.length);
   expect(TOKEN_NAMES.filter((name) => !/^--ui-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name))).toEqual([]);
   expect(TOKEN_GROUPS.flatMap((group) => group.names)).toEqual(TOKEN_NAMES);
+});
+
+it("the app's sheet imports every built-in pack once", () => {
+  const sheet = stripCssComments(readFileSync(join(WEB_DIR, "src/styles.css"), "utf8"));
+  const packs = sheet.matchAll(/@import\s+["'][./]+kit\/src\/themes\/([\w-]+)\/index\.css["']/g);
+  expect([...packs].map((m) => m[1]).sort()).toEqual([...THEME_IDS].sort());
 });
 
 describe.each(packFolders())("the folder %s", (id) => {

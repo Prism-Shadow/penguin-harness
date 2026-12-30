@@ -1,14 +1,43 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  runtimeLanguageGeneration,
-  subscribeToRuntimeLanguages,
-  useCodeHighlighter,
-  type CodeHighlighter,
-} from "@prismshadow/penguin-ui";
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { ReactElement, ReactNode } from "react";
+import { runtimeLanguageGeneration, subscribeToRuntimeLanguages } from "./code-languages";
 import { CHUNK_LINES, alignRows, chunkRows, splitHighlighted } from "./code-lines";
 import type { CodeRow, HighlightedLines } from "./code-lines";
 import { useGutterClip } from "./gutter-clip";
+import type { CodeHighlighter } from "./highlight-options";
 import { cells, useWrapRows } from "./wrap-rows";
+
+const CodeHighlighterContext = createContext<CodeHighlighter | null>(null);
+
+/**
+ * Supplies the highlighter every code surface below it uses unless it is handed its own. Mount it
+ * once, around the app; pass a module-level function, since a new one re-highlights every block.
+ */
+export function CodeHighlighterProvider({
+  highlight,
+  children,
+}: {
+  highlight: CodeHighlighter | null;
+  children?: ReactNode;
+}): ReactElement {
+  return (
+    <CodeHighlighterContext.Provider value={highlight}>{children}</CodeHighlighterContext.Provider>
+  );
+}
+
+/** The nearest provider's highlighter, or null where none is mounted. */
+export function useCodeHighlighter(): CodeHighlighter | null {
+  return useContext(CodeHighlighterContext);
+}
 
 /**
  * What a `highlight` prop resolves to: a function is used as given, `true` means the provider's,

@@ -1,7 +1,7 @@
 /**
  * Guard: the form-control size scale (the UI package's `sizeTextClass`, in
  * packages/ui/src/components/forms/input/input.tsx). It judges the UI package's controls only: a
- * file's controls imported from the component kit are sized by the kit (P4), and are skipped.
+ * file's controls imported from the component kit are sized by the kit, and are skipped.
  *
  * - No control call site spells a font size in its own className (checked on known shapes too,
  *   so the check itself cannot go blind).
@@ -185,6 +185,11 @@ const DIALOG_BODY_MODULES = new Set([
   "components/account/credits-list.tsx",
   "components/account/release-notes-list.tsx",
   "library/setting/src/web/account-page.tsx",
+  "library/setting/src/web/archived-card.tsx",
+  "library/setting/src/web/language-row.tsx",
+  "library/setting/src/web/desktop-rows.tsx",
+  "library/setting/src/web/plugins-pages.tsx",
+  "library/setting/src/web/about-page.tsx",
   "library/setting/src/web/agent-api-section.tsx",
   "library/setting/src/web/archived-sessions-section.tsx",
   "library/setting/src/web/appearance-page.tsx",
@@ -198,7 +203,6 @@ const DIALOG_BODY_MODULES = new Set([
   "plugins/storage/src/web/storage-review-foot.tsx",
   "plugins/storage/src/web/storage-section.tsx",
   "plugins/storage/src/web/storage-sessions-dialog.tsx",
-  "library/setting/src/web/about-page.tsx",
   "library/setting/src/web/module-requests-page.tsx",
   "library/setting/src/web/plugin-module-requests.tsx",
   "library/setting/src/web/plugin-config-card.tsx",
@@ -209,6 +213,7 @@ const DIALOG_BODY_MODULES = new Set([
   "library/setting/src/web/theme-packs-section.tsx",
   "library/setting/src/web/trace-import-row.tsx",
   "library/setting/src/web/uploads-section.tsx",
+  "library/auth/src/web/admin-users-page.tsx",
 ]);
 
 /**
@@ -245,7 +250,7 @@ function findLooseDialogBodyButtons(): string[] {
 }
 
 /**
- * The names a file imports from the component kit (P4). The kit's controls size themselves by
+ * The names a file imports from the component kit. The kit's controls size themselves by
  * the kit's own rules (packages/kit, tested there): this guard holds the UI package's rung
  * contract, so a kit `Button` or `Input` is not one of its call sites.
  */

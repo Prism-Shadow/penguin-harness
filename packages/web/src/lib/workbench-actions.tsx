@@ -45,8 +45,7 @@ import { type RowActionItem as MenuEntry } from "../components/ui/session-row-me
 import { downloadArchive } from "./archive-download";
 import { formatDateTime } from "./format";
 import { MENU_KEY } from "./menu-keys";
-import type { PaletteAction } from "@prismshadow/penguin-ui";
-import { usePaletteActions } from "./palette-actions";
+import { usePaletteActions, type PaletteAction } from "./palette-actions";
 import { S } from "./strings";
 import { toastApiError } from "./toast-api-error";
 

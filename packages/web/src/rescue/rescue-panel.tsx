@@ -47,7 +47,7 @@ export function RescuePanel({
   const palette = useShortcutLabel("palette.toggle");
   return (
     // ui-allow page-background: an error has to be readable whatever the page behind it became
-    <div className="style-penguin flex h-full w-full items-center justify-center overflow-y-auto bg-background px-4 py-8 text-foreground">
+    <div className="flex h-full w-full items-center justify-center overflow-y-auto bg-background px-4 py-8 text-foreground">
       <section role="alert" aria-labelledby="rescue-title" className="w-full max-w-xl">
         <h1 id="rescue-title" className="text-lg font-semibold">
           {t.title}

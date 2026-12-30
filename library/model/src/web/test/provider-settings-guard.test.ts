@@ -26,7 +26,6 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { ProviderSettingsDialog } from "@prismshadow/penguin-library-model/web/models/provider-settings-dialog";
 import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
-import "@prismshadow/penguin-web/test-helpers/kit-beside";
 import {
   button,
   click,

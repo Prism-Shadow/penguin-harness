@@ -28,7 +28,6 @@ import { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/we
 import { ProjectProvider } from "../src/state/project";
 import { confirmClose } from "../src/lib/dock-close-guard";
 import { tabKey } from "@prismshadow/penguin-library-session/web/dock/dock-state";
-import "./helpers/kit-beside";
 import { json, stubFetch } from "./helpers/fetch";
 import {
   button,

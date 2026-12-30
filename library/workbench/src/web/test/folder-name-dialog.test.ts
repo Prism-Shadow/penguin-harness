@@ -6,7 +6,6 @@
  */
 import { act, createElement as h, useState } from "react";
 import { LocaleProvider, S, UnsavedPrompt } from "@prismshadow/penguin-web/internal";
-import "@prismshadow/penguin-web/test-helpers/kit-beside";
 import {
   button,
   click,

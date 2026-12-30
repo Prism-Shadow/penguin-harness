@@ -39,7 +39,6 @@ import {
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
-import "@prismshadow/penguin-web/test-helpers/kit-beside";
 
 const DAILY: ScheduleItem = {
   name: "daily",

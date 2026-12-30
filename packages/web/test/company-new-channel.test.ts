@@ -19,7 +19,6 @@ import { NewChannelDialog } from "@prismshadow/penguin-library-organization/web/
 import { S } from "../src/lib/strings";
 import { dropKeptDrafts } from "../src/lib/kept-drafts";
 import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
-import "./helpers/kit-beside";
 import {
   button,
   click,

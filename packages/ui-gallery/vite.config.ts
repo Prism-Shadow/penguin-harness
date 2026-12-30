@@ -36,7 +36,6 @@ import { defineConfig } from "vite";
 import type { Plugin } from "vite";
 import { STATIC_BOOT_SCRIPT } from "../ui/src/boot";
 import { penguinUi } from "../ui/src/vite-plugin";
-import { scopeKitSheet, themeInPictures } from "../web/src/kit-beside/scope";
 import { dropNonWoff2FontSources, libraryWebAliases } from "../web/vite.config";
 import { storageSeedScript } from "./src/app/frame";
 import { workbenchAssets } from "./src/app/mock/workbench-assets";
@@ -59,7 +58,6 @@ function watchPackageSources(): Plugin {
     at("./src/styles.css"),
     at("./src/app/app.css"),
     at("./src/library/library.css"),
-    at("../web/src/kit-beside/sheet.css"),
   ];
   return {
     name: "penguin:gallery-watch-sources",
@@ -145,17 +143,13 @@ export default defineConfig({
     react(),
     // Minified behind Tailwind, as in the app's own build.
     tailwindcss({ optimize: false }),
-    minifySurely(
-      import.meta.url,
-      /\/src\/(?:styles|app\/app|library\/library|kit-beside\/sheet)\.css$/,
-    ),
+    minifySurely(import.meta.url, /\/src\/(?:styles|app\/app|library\/library)\.css$/),
     penguinUi(),
     katexWoff2Only(),
     frameDocument(),
     pageShells(),
     watchPackageSources(),
   ],
-  css: { postcss: { plugins: [scopeKitSheet, themeInPictures] } },
   resolve: {
     alias: [
       ...libraryWebAliases,

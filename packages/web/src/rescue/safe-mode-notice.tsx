@@ -23,24 +23,22 @@ export function SafeModeNotice({
   const ref = useRef<HTMLDivElement>(null);
   if (!usePresence(ref, safe)) return null;
   return (
-    <div className="style-penguin contents">
-      <AlertBanner
-        ref={ref}
-        variant="warning"
-        {...(side ? { side } : {})}
-        data-banner
-        inert={!safe}
-        className={className}
-      >
-        <ShieldAlertIcon />
-        <AlertDescription className="flex flex-wrap items-center gap-x-3">
-          {S.rescue.marker}
-          <Button variant="outline" size="xs" onClick={() => setSafeMode(false)}>
-            {S.rescue.leave}
-          </Button>
-        </AlertDescription>
-      </AlertBanner>
-    </div>
+    <AlertBanner
+      ref={ref}
+      variant="warning"
+      {...(side ? { side } : {})}
+      data-banner
+      inert={!safe}
+      className={className}
+    >
+      <ShieldAlertIcon />
+      <AlertDescription className="flex flex-wrap items-center gap-x-3">
+        {S.rescue.marker}
+        <Button variant="outline" size="xs" onClick={() => setSafeMode(false)}>
+          {S.rescue.leave}
+        </Button>
+      </AlertDescription>
+    </AlertBanner>
   );
 }
 

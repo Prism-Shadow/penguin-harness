@@ -5,7 +5,7 @@
  * "agent" is a common noun: lowercase mid-sentence, capitalized only at the start
  * of a label/sentence or in a proper name (Agent State).
  */
-import type { AccentChoice } from "@prismshadow/penguin-ui/boot";
+import type { AccentChoice } from "@prismshadow/penguin-kit/boot";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
@@ -2310,8 +2310,7 @@ export const en: Strings = {
     /** Said when the dialog was closed while the request ran, and the thing was created all the same. */
     createdAnyway: (name: string): string => `“${name}” was created`,
     /** Said when it failed after the dialog was closed. */
-    notCreated: (name: string, reason: string): string =>
-      `“${name}” was not created. What you typed is kept. ${reason}`,
+    notCreated: (name: string): string => `“${name}” was not created. What you typed is kept.`,
     /** Above the fields of a create dialog that opened with it. */
     draftRestored: "What you typed last time is back",
     /**
@@ -2617,7 +2616,6 @@ export const en: Strings = {
       "2–64 chars: a lowercase letter first, then lowercase letters, digits or _; can’t be changed",
     nameRequired: "Enter a name for the Agent.",
     /** The id field's generation clause: the create dialog's name field is labelled Name, not display name. */
-    idGenerateHint: "; you can also generate one from the name",
     nameHint: "Leave empty to use the agent id as the name",
     description: "Description",
     createPlugins: "Plugins",

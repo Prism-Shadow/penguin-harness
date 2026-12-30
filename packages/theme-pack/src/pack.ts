@@ -38,9 +38,10 @@ export interface ThemeContract {
   /** The contract's `--ui-*` names, the custom properties a pack may set beside its own. */
   readonly tokens: ReadonlySet<string>;
   /**
-   * The clean baseline's static rules (06 「干净的底线」, R1, R2, R5–R11), which a pack is held to
-   * with no hit allowed (`PACK_RULES`, pack-rules.ts), handed in by the server. `null` checks the
-   * grammar alone: the built-in packs predate the rules.
+   * The clean baseline's static rules (pack-rules.ts), which a pack is held to with no hit allowed.
+   * The build hands them in, the same that the suite over the built-in packs runs, so the two
+   * cannot drift. `null` checks the grammar alone: the built-in packs predate the rules, and the
+   * suite holds each to the hits it has today.
    */
   readonly cleanliness: CleanlinessRules | null;
 }

@@ -10,7 +10,7 @@
  * Text is on screen {@link REVEAL_MAX_LAG_MS} after it arrived at the latest: where the rate would
  * miss that, the cursor speeds up just enough.
  */
-import type { StreamReveal } from "@prismshadow/penguin-ui";
+import type { StreamReveal } from "@prismshadow/penguin-kit/themes";
 import type { RevealArrival } from "./stream-arrivals";
 
 /** The most the reveal may trail the stream: text that arrived this long ago is on screen. */

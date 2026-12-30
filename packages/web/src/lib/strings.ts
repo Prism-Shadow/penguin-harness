@@ -2484,8 +2484,7 @@ export const zh = {
     /** Said when the dialog was closed while the request ran, and the thing was created all the same. */
     createdAnyway: (name: string): string => `「${name}」已创建`,
     /** Said when it failed after the dialog was closed. */
-    notCreated: (name: string, reason: string): string =>
-      `「${name}」没有创建成功，填写的内容已保留。${reason}`,
+    notCreated: (name: string): string => `「${name}」没有创建成功，填写的内容已保留。`,
     /** Above the fields of a create dialog that opened with it. */
     draftRestored: "已恢复上次填写的内容",
     /**
@@ -2797,7 +2796,6 @@ export const zh = {
     /** Under an empty name, after Create, while no id is typed either. */
     nameRequired: "请填写 Agent 名称。",
     /** The id field's generation clause: the create dialog's name field is labelled Name, not display name. */
-    idGenerateHint: "；也可以从名称生成",
     nameHint: "留空则使用 Agent id 作为名称",
     description: "描述",
     /** Create dialog's skill picker: the library skills installed into the new Agent. */

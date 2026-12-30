@@ -27,7 +27,6 @@ import {
 } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { ProjectProvider } from "../src/state/project";
 import { ThemeProvider } from "../src/state/theme";
-import "./helpers/kit-beside";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { topDialog } from "./helpers/agent-app";
 import { PROJECT } from "./helpers/project-settings";

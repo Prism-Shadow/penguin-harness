@@ -1,7 +1,7 @@
 /**
  * Holds a surface back until the pictures in it that are still fetched have arrived, so they paint
  * with it rather than a beat later: the App Center's grid and the dock's start page. Our own apps'
- * icons are inlined and never held for; a plugin's drawing or a third
+ * icons are inlined (lib/app-icons-inline.ts) and never held for; a plugin's drawing or a third
  * party's picture is a file fetched the first time it is drawn (the kit's `AppIcon`).
  *
  * While `armed`, the hook looks at the `<img>`s under `ref` before the first paint: when every one
