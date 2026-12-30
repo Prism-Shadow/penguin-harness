@@ -56,12 +56,20 @@ describe("plugin host", () => {
     expect(host.modules().map((m) => m.manifest.name)).toEqual(["ext-a1", "ext-a2", "ext-b1"]);
   });
 
-  it("refuses a module name another plugin already loaded, naming both", () => {
+  it("refuses a module name another plugin already loaded within the same policy group, while allowing required vs optional to reach unsatisfied leave-out", () => {
     const host = new PluginHost();
     host.use({ specifier: "a", modules: [backend("x")], replaces: [] });
     expect(() => host.use({ specifier: "b", modules: [backend("x")], replaces: [] })).toThrow(
       /plugin 'b': module 'ext-x' is already loaded/,
     );
+    const mixed = new PluginHost(new Set(["req-a"]));
+    mixed.use({ specifier: "req-a", modules: [backend("x")], replaces: [] });
+    expect(() =>
+      mixed.use({ specifier: "opt-b", modules: [backend("x")], replaces: [] }),
+    ).not.toThrow();
+    expect(mixed.requiredModules().map((m) => m.manifest.name)).toEqual(["ext-x"]);
+    expect(mixed.entries().has("req-a")).toBe(false);
+    expect(mixed.entries().has("opt-b")).toBe(true);
   });
 });
 

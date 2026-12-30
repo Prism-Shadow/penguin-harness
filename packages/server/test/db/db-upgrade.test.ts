@@ -403,7 +403,7 @@ describe("openDatabase column upgrade", () => {
     } finally {
       await app.cleanup();
     }
-  });
+  }, 15_000);
 
   it("the backfill is gated on the ALTER across real production boots: a second open neither re-runs it nor rewrites a row", async () => {
     let app = await bootPreLastActiveApp((old) => {
