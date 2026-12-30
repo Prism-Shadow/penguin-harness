@@ -2036,75 +2036,6 @@ export const en: Strings = {
     noAgent: "This Project has no agent yet",
   },
 
-  /** Signing an agent in to a remote MCP server (OAuth). */
-  mcpAuth: {
-    signIn: "Sign in",
-    signInAgain: "Sign in again",
-    signedIn: "Signed in",
-    signOut: "Sign out",
-    grantMore: "Grant more access",
-    grantMoreShort: "Grant access",
-    needsSignIn: "Needs sign-in",
-    ownerSignsIn: "The Project owner signs in to this server",
-    signedInAs: (user: string): string => `${user} signed in`,
-    unreachable: "Could not check",
-    unreachableHint:
-      "The server or its sign-in service did not answer. An existing sign-in is kept.",
-    title: (server: string): string => `Sign in to ${server}`,
-    grantMoreTitle: (server: string): string => `Grant ${server} more access`,
-    accountTitle: (server: string): string => `Sign-in to ${server}`,
-    sharedIdentity:
-      "Everyone who uses this agent acts on the server with the account that is signed in.",
-    accessEnded: "The earlier access has expired, or the sign-in service no longer accepts it.",
-    approveAt: "Approve on",
-    chosenByServer: "The MCP server chose this address. Cancel if you don't know it.",
-    approvedAt: "Approved on",
-    forServer: "For the server",
-    access: "Access",
-    accessMissing: "Also needed",
-    signedInBy: "Signed in by",
-    penguinUser: (user: string): string => `${user} (PenguinHarness user)`,
-    accountUnknown: "PenguinHarness doesn't know which account was used at the service.",
-    signedInAt: "Signed in at",
-    starting: "Asking the server how to sign in…",
-    openPage: "Open sign-in page",
-    openPageAgain: "Open the page again",
-    waiting: "Waiting for your approval in the browser…",
-    pasteInstead: "The browser didn't come back? Paste its address",
-    addressLabel: "Address the browser ended on",
-    addressHint:
-      "The page may show an error after you approve. Copy the whole address from the address bar.",
-    wrongAddress: "This is not the address this sign-in ended on. Copy the whole address.",
-    finish: "Finish",
-    retry: "Start again",
-    expired: "This sign-in has expired or was already used. Start again.",
-    done: (server: string): string =>
-      `Signed in. New conversations can use ${server} now, a running one after its context is next compacted.`,
-    doneOnDemand: (server: string): string =>
-      `Signed in. Every conversation can use ${server} now, a running one from its next call.`,
-    signedOut: (server: string): string => `Signed out of ${server}`,
-    testSignIn: "This server needs a sign-in. Use Sign in next to it in the list.",
-    testSaveThenSignIn: "This server needs a sign-in. Save it, then use Sign in in the list.",
-    errors: {
-      denied: "Access was not approved.",
-      refused: "The sign-in service refused. Start again.",
-      issuer_mismatch:
-        "The answer came from another sign-in service than expected. It was not used.",
-      unreachable: "The server or its sign-in service did not answer. Try again later.",
-      not_supported: "This server offers no sign-in that PenguinHarness supports.",
-      no_pkce: "The sign-in service lacks a required protection (PKCE with S256).",
-      resource_mismatch: "The server's sign-in information belongs to another server.",
-      client_id_needed:
-        "The sign-in service doesn't accept new apps by itself. Register one there and set oauth.client_id in this server's entry.",
-      issuer_needed:
-        "The entry has a client secret but doesn't say which sign-in service it is for. The server names the one below. If the app is registered there, add this line to the entry's oauth block:",
-      registration_refused: "The sign-in service refused to register PenguinHarness.",
-      https_needed:
-        "The server's address starts with http://, so its access token would travel unencrypted. Use the https:// address in the server's entry. Behind an outbound proxy, a server in a private network needs https too, because PenguinHarness can't tell there whether an address is private.",
-      unsafe_address: "The sign-in leads to an address that PenguinHarness doesn't open.",
-      entry_changed: "The server's entry was changed during the sign-in. Start again.",
-    },
-  },
   agent: {
     savedTakesEffect:
       "Saved. New conversations pick it up right away; running ones after their next compaction.",
@@ -2335,6 +2266,7 @@ export const en: Strings = {
     mcpRemove: "Remove",
     mcpName: "Name",
     mcpNameHint: "Tool-name prefix: mcp__<name>__<tool>; letters, digits, _ and - only",
+    mcpTransport: "Connection type",
     mcpTransportStdio: "Local process: spawns command and talks over stdin/stdout",
     mcpTransportHttp: "Streamable HTTP: the current spec's remote transport",
     mcpTransportSse: "Legacy HTTP+SSE: kept for servers that have not migrated",
@@ -2387,14 +2319,6 @@ export const en: Strings = {
     mcpLineInvalid: (line: number): string => `Line ${line} is not valid`,
     mcpNumberInvalid: "Must be an integer > 0",
     mcpDuplicateName: "A server with this name already exists",
-    mcpNameTakenMeanwhile:
-      "Not saved: a server with this name was added elsewhere in the meantime. Choose another name.",
-    mcpNotSavedChanged:
-      "Not saved: this server was changed elsewhere in the meantime. Close the dialog and open the server again to see how it is now.",
-    mcpNotSavedRemoved: "Not saved: this server was removed elsewhere in the meantime.",
-    mcpNotRemovedChanged:
-      "Not removed: the server was changed elsewhere in the meantime. The list shows how it is now.",
-    mcpKeepsChanging: "Not saved: the list of servers keeps changing. Try again in a moment.",
     mcpTest: "Test connection",
     mcpTestAll: "Test all",
     mcpTestSaveFirst:
@@ -4156,7 +4080,7 @@ export const en: Strings = {
     mcpNeedsSetup: (keys: string[]): string => `Needs setup: ${keys.join(", ")}`,
     mcpSetUpWhere: "set it in the Vault tab",
     mcpSetUpByOwner: "the Project owner sets it",
-    mcpSignIn: "Needs a sign-in: the Project owner signs in on the Tools tab of the agent",
+    mcpSignIn: "Sign-in (OAuth) required — not available in this version",
     mcpRunsCommand: (command: string): string =>
       `Runs ${command} on this server during agent sessions`,
     installStdioTitle: (plugin: string, agent: string): string => `Install ${plugin} on ${agent}?`,

@@ -3,9 +3,6 @@
  *
  * - A PUT round-trips valid stdio and http entries into system_config.yaml, a plugin's
  *   provenance (`plugin`) and `${KEY}` vault references included, as written.
- * - A PUT that says which list it was made from writes only over that one, also when two arrive at
- *   once; else it is a 409 and the file stays. The list as it was read is that one, however a person
- *   wrote the file, and a refused write keeps none after it from its turn.
  * - An invalid entry is refused with a precise 400 from core's transport resolver (the runtime's
  *   own), so a broken server config cannot be saved and silently skipped at the next Session.
  * - POST /config/mcp-test lists a reachable server's prefixed tools, reports an unreachable one
@@ -76,70 +73,6 @@ describe("agent config: mcpServers", () => {
     );
     expect(yaml).toContain("mcpServers:");
     expect(yaml).toContain("https://example.com/mcp");
-  });
-
-  describe("a change made from an older list", () => {
-    const entry = (name: string, path = "mcp") => ({
-      name,
-      config: { transport: "http", url: `https://${name}.example/${path}` },
-    });
-    const put = (mcpServers: unknown, was?: unknown) =>
-      owner.put(configPath, {
-        config: { mcpServers },
-        ...(was !== undefined ? { expected: { mcpServers: was } } : {}),
-      });
-    const saved = async () =>
-      ((await (await owner.get(configPath)).json()) as AgentConfigResponse).config.mcpServers;
-
-    it("is refused, and the file stays", async () => {
-      await put([entry("a")]);
-      const late = await put([entry("b")], []);
-      expect(late.status).toBe(409);
-      expect(await late.json()).toMatchObject({ error: { code: "mcp_servers_changed" } });
-      expect(await saved()).toEqual([entry("a")]);
-      // The same list with its keys in another order is the same list.
-      const { name, config } = entry("a");
-      const was = [{ config: { url: config.url, transport: "http" }, name }];
-      expect((await put([entry("a"), entry("b")], was)).status).toBe(200);
-      expect((await put([], "none")).status).toBe(400);
-    });
-
-    it("loses to the one that arrived with it", async () => {
-      await put([]);
-      const answers = await Promise.all([put([entry("a")], []), put([entry("b")], [])]);
-      const [a, b] = answers.map((res) => res.status);
-      expect([a, b].toSorted()).toEqual([200, 409]);
-      expect(await saved()).toEqual([entry(a === 200 ? "a" : "b")]);
-    });
-
-    it("counts as current whatever a hand-written file holds", async () => {
-      const list = `
-    - &one
-      name: a
-      config: { url: "https://a.example", n: 1.0, day: 2026-01-01, inf: .inf, nan: .nan, no: }
-    - { name: b, config: { url: "https://b.example", 1: one, big: 12345678901234567890 } }
-    - *one
-    -
-`;
-      await fs.writeFile(
-        systemConfigPath(world.root, projectId, "default_agent"),
-        `name: n\ntools:\n  mcpServers:${list}`,
-      );
-      const was = await saved();
-      expect(was).toHaveLength(4);
-      expect((await put([entry("a")], was)).status).toBe(200);
-    });
-
-    it("keeps nobody after it waiting", async () => {
-      await put([]);
-      const answers = await Promise.all([
-        put([{ name: "" }]),
-        put([entry("x")], [entry("no")]),
-        put([entry("y")]),
-      ]);
-      expect(answers.map((res) => res.status)).toEqual([400, 409, 200]);
-      expect(await saved()).toEqual([entry("y")]);
-    });
   });
 
   it("PUT keeps how a server's tools are offered as written, and refuses what isn't valid", async () => {

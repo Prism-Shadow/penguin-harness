@@ -29,7 +29,6 @@ import {
   agentStateVersion,
   agentVaultPath,
   snapshotsDir,
-  inSystemConfigTurn,
   systemConfigPath,
 } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -295,27 +294,21 @@ export class SnapshotService implements Snapshots {
         await fs.writeFile(path.join(incomingState, VAULT_BASENAME), vault, { mode: 0o600 });
       }
       const trash = path.join(staging, "replaced-agent_state");
-      const swap = async () => {
-        await fs.rename(stateDir, trash);
+      await fs.rename(stateDir, trash);
+      try {
+        await fs.rename(incomingState, stateDir);
+      } catch (err) {
         try {
-          await fs.rename(incomingState, stateDir);
-        } catch (err) {
-          try {
-            await fs.rename(trash, stateDir); // Rollback: restore the old directory if swapping in the new one fails.
-          } catch (rollbackErr) {
-            keepStaging = true;
-            throw new AggregateError(
-              [err, rollbackErr],
-              `Import failed and the previous Agent State could not be restored; it is kept at ${trash} — move it back to ${stateDir}.`,
-            );
-          }
-          throw err;
+          await fs.rename(trash, stateDir); // Rollback: restore the old directory if swapping in the new one fails.
+        } catch (rollbackErr) {
+          keepStaging = true;
+          throw new AggregateError(
+            [err, rollbackErr],
+            `Import failed and the previous Agent State could not be restored; it is kept at ${trash} — move it back to ${stateDir}.`,
+          );
         }
-      };
-      const incomingConfig = await fs.readFile(configPath, "utf8");
-      await inSystemConfigTurn(this.root, projectId, agentId, (config) =>
-        config.write(incomingConfig, swap),
-      );
+        throw err;
+      }
       await data.land(path.join(staging, "replaced-app-data"));
       await pkg.landTraces?.(path.join(extractDir, "traces"));
       return { version: incoming, ...(backup !== null ? { backup } : {}) };

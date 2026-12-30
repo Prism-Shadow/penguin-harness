@@ -199,11 +199,6 @@ export interface AgentConfigUpdateRequest {
     toolsBuiltin?: ToolDefinitionConfig[];
     mcpServers?: MCPServerConfig[];
   };
-  /**
-   * What the caller's change was made from. Where the file says something else by now, nothing is
-   * written and the answer is 409 `mcp_servers_changed`.
-   */
-  expected?: { mcpServers: MCPServerConfig[] };
 }
 
 /** One Memory scope directory: `agent_state/memory/user/` or `agent_state/memory/<workspaceKey>/`. */
@@ -589,8 +584,6 @@ export interface McpServerTestResponse {
   error?: string;
   /** The entry references the vault and is not saved as it is: nothing was filled in or contacted — save it, then test (`error` says so in English). */
   saveFirst?: boolean;
-  /** The server wants an OAuth sign-in, or a new one. */
-  signInRequired?: boolean;
   /** Connect + discovery wall time (both outcomes) — the models test reports latency, this matches. */
   latencyMs?: number;
   /** The size of these tools' definitions as JSON, present on success: what every request carries while the server is direct. */

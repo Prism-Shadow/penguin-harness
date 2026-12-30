@@ -15,12 +15,11 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import {
   McpToolProvider,
-  SIGN_IN_REQUIRED,
   collectVaultRefs,
   loadAgentVault,
   resolveMCPServer,
 } from "@prismshadow/penguin-core";
-import type { AgentAssembly, MCPServerConfig, SpawnConfiner } from "@prismshadow/penguin-core";
+import type { MCPServerConfig, SpawnConfiner } from "@prismshadow/penguin-core";
 import type {
   AgentConfigResponse,
   AgentConfigUpdateRequest,
@@ -35,7 +34,6 @@ import {
   readJson,
   requireValidId,
 } from "@prismshadow/penguin-library-http/validate";
-import { canonicalJson } from "../canonical-json.js";
 import type { AgentRoutesSessions } from "../ports.js";
 import type { AgentConfig } from "../contract.js";
 import type { Access } from "@prismshadow/penguin-library-project";
@@ -45,8 +43,6 @@ export interface AgentConfigRouteDeps {
   agentConfigService: AgentConfig;
   manager: Pick<AgentRoutesSessions, "activeCountForAgent" | "invalidateAgentRuntimes">;
   access: Access;
-  /** The credentials a Session would use, so that a test answers what a Session would meet. */
-  mcpAuth: NonNullable<AgentAssembly["mcpAuth"]>;
   /** The data root, for the Agent's vault the mcp-test probe fills an entry's references from. */
   config: Pick<Config, "root">;
   /**
@@ -62,6 +58,19 @@ const MCP_TEST_TIMEOUT_CAP_MS = 30_000;
 /** The mcp-test answer to an entry that reads the vault and is not saved as it is. */
 const MCP_TEST_SAVE_FIRST =
   "Save this entry first, then test it: an entry that reads values from the agent's vault is tested only as it is saved.";
+
+/** A JSON value as one string, object keys sorted: two values print alike exactly when they are the same data. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
 
 export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -91,13 +100,6 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
         throw badRequest("config must be an object.");
       }
       req.config = body.config as AgentConfigUpdateRequest["config"];
-    }
-    if (body.expected !== undefined) {
-      const expected = body.expected as AgentConfigUpdateRequest["expected"] | null;
-      if (!Array.isArray(expected?.mcpServers)) {
-        throw badRequest("expected.mcpServers must be an array.");
-      }
-      req.expected = { mcpServers: expected.mcpServers };
     }
     // Fine-grained validation (numeric ranges / enums) is done inside agent-config-service.
     await deps.agentConfigService.updateConfig(projectId, agentId, req);
@@ -179,8 +181,6 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
       // reference, so an empty vault changes nothing for it.
       vault: asSaved ? await loadAgentVault(deps.config.root, projectId, agentId) : {},
       warn: (m) => warnings.push(m),
-      // Bound to name and address: an entry that was changed for the test gets no token.
-      auth: (server) => deps.mcpAuth({ projectId, agentId }, server),
     });
     const startedAt = Date.now();
     try {
@@ -196,7 +196,6 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
           error:
             outcome?.error_message ??
             (warnings.length > 0 ? warnings.join("; ") : "connect failed"),
-          ...(outcome?.error_code === SIGN_IN_REQUIRED ? { signInRequired: true } : {}),
           latencyMs,
         } satisfies McpServerTestResponse);
       }

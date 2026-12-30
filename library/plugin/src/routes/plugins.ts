@@ -70,9 +70,8 @@ import {
   uninstallMcpServer,
   VERSION,
 } from "@prismshadow/penguin-core";
-import type { IconImage, InstalledMcpServer, NpmPackage } from "@prismshadow/penguin-core";
+import type { IconImage, NpmPackage } from "@prismshadow/penguin-core";
 import type {
-  AgentMcpServerItem,
   AgentMcpServersResponse,
   AgentPluginsInstallResponse,
   PluginUninstallResponse,
@@ -150,24 +149,6 @@ export interface PluginsRouteDeps {
   refuseSystemAgentInstall: (projectId: string, agentId: string) => Promise<void>;
   /** Hot-updates `$PENGUIN_HOME/docs` when agent plugins change; absent in standalone route tests. */
   docsSync?: { sync(): Promise<unknown> };
-  /** The Agent's sign-ins to MCP servers; absent in standalone route tests. */
-  mcpSignIn?: {
-    /** The servers it is signed in to, by name. */
-    signedIn(projectId: string, agentId: string): string[];
-  };
-}
-
-/** The Agent's servers for an answer; one it is signed in to waits for no sign-in. */
-function agentServerItems(
-  deps: PluginsRouteDeps,
-  projectId: string,
-  agentId: string,
-  servers: InstalledMcpServer[],
-): AgentMcpServerItem[] {
-  const signedIn = new Set(deps.mcpSignIn?.signedIn(projectId, agentId));
-  return servers
-    .map(toAgentMcpServerItem)
-    .map((item) => (signedIn.has(item.name) ? { ...item, signIn: false } : item));
 }
 import { errorBody, HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
@@ -316,7 +297,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     return c.json({
       skills: skills.map((s) => toSkillItem(s, agentSkillIconRoute(projectId, agentId, s.name))),
       hooks: hooks.map((h) => toHookItem(h, agentHookIconRoute(projectId, agentId, h.name))),
-      mcpServers: agentServerItems(deps, projectId, agentId, servers),
+      mcpServers: servers.map(toAgentMcpServerItem),
       workbenches,
       ...(await modulesOf(projectId, actorOf(c))),
     } satisfies AgentPluginsInstallResponse);
@@ -386,7 +367,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
         workbenches,
         skills: skills.map((s) => toSkillItem(s, agentSkillIconRoute(projectId, agentId, s.name))),
         hooks: hooks.map((h) => toHookItem(h, agentHookIconRoute(projectId, agentId, h.name))),
-        mcpServers: agentServerItems(deps, projectId, agentId, servers),
+        mcpServers: servers.map(toAgentMcpServerItem),
         ...(await modulesOf(projectId, actor)),
         ...(deps.modules !== undefined ? { moduleActions } : {}),
       } satisfies AgentPluginsInstallResponse,
@@ -492,9 +473,7 @@ export function agentMcpServersRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
     await deps.agentConfigService.requireExists(projectId, agentId);
     const servers = await listInstalledMcpServers(deps.config.root, projectId, agentId);
-    return c.json({
-      servers: agentServerItems(deps, projectId, agentId, servers),
-    } satisfies AgentMcpServersResponse);
+    return c.json({ servers: servers.map(toAgentMcpServerItem) } satisfies AgentMcpServersResponse);
   });
 
   app.delete("/:name", async (c) => {

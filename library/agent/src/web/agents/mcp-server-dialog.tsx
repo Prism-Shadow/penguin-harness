@@ -19,7 +19,7 @@
  * server lands at the dialog's foot, and the dialog stays open with what was typed. The form is
  * mounted only while the dialog is open.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import {
   Button,
@@ -138,11 +138,6 @@ export function McpServerDialog({
   const form = useFormDraft(initial, { normalize: normalizeMcp });
   // Server-side rejection (transport validation 400) rendered at the dialog's foot.
   const [refused, setRefused] = useState<ReactNode>(null);
-  // Save is always in view and the foot of the long form is not: a refusal has to be seen.
-  const refusedRef = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (refused !== null) refusedRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [refused]);
   const [busy, setBusy] = useState(false);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   // Connectivity probe: runs the current form through POST /config/mcp-test (server-side
@@ -153,8 +148,6 @@ export function McpServerDialog({
   // The probe's "save first" answer (an unsaved entry that reads the vault), shown beside the
   // test button until the form changes.
   const [saveFirst, setSaveFirst] = useState(false);
-  // The probe's other answer that is no failure: the server wants a sign-in.
-  const [signInFirst, setSignInFirst] = useState(false);
   /** What the tools take in every request when they are direct, as the last test measured it. */
   const [measured, setMeasured] = useState<{ tools: number; bytes: number } | null>(null);
   /** A test was asked for an entry that cannot be built: every error shows, untouched or not. */
@@ -229,7 +222,6 @@ export function McpServerDialog({
     form.patch(next);
     setRefused(null);
     setSaveFirst(false);
-    setSignInFirst(false);
   };
 
   /**
@@ -246,7 +238,6 @@ export function McpServerDialog({
     }
     setTesting(true);
     setSaveFirst(false);
-    setSignInFirst(false);
     try {
       const res = await api.testAgentMcpServer(projectId, agentId, tested.server, machineId);
       if (res.ok) {
@@ -254,7 +245,6 @@ export function McpServerDialog({
         if (res.definitionBytes !== undefined) setMeasured({ tools, bytes: res.definitionBytes });
         toastSuccess(S.agent.mcpTestOk(tools, res.latencyMs));
       } else if (res.saveFirst === true) setSaveFirst(true);
-      else if (res.signInRequired === true) setSignInFirst(true);
       // The report carries the server's words masked: a stdio child can print its command
       // line, a URL or an environment value.
       else
@@ -349,16 +339,6 @@ export function McpServerDialog({
                 className={`shrink-0 ${toneInk.attention}`}
               />
               {S.agent.mcpTestSaveFirst}
-            </span>
-          )}
-          {signInFirst && (
-            <span className={`inline-flex items-center ${ICON_GAP.row} text-xs text-fg-muted`}>
-              <GlyphIcon
-                d={ICONS.signIn}
-                size={ICON_SIZE.inlineGlyph}
-                className={`shrink-0 ${toneInk.attention}`}
-              />
-              {form.dirty ? S.mcpAuth.testSaveThenSignIn : S.mcpAuth.testSignIn}
             </span>
           )}
         </div>
@@ -532,11 +512,7 @@ export function McpServerDialog({
           />
         </div>
         <p className="text-xs text-gray-400 dark:text-gray-500">{S.agent.mcpBudgetsHint}</p>
-        {refused && (
-          <p ref={refusedRef} className="text-xs text-red-600 dark:text-red-400">
-            {refused}
-          </p>
-        )}
+        {refused && <p className="text-xs text-red-600 dark:text-red-400">{refused}</p>}
       </div>
     </Modal>
   );

@@ -38,7 +38,6 @@ import {
   agentsMdPath,
   applyKernelUpdate,
   isKernelOutdated,
-  inSystemConfigTurn,
   agentStateDir,
   agentStateVersion,
   hasSchedulesPlaceholder,
@@ -74,7 +73,6 @@ import type {
   VaultResponse,
   VaultUpdateRequest,
 } from "./types.js";
-import { canonicalJson } from "./canonical-json.js";
 import type { AgentConfig, AgentConfigView } from "./contract.js";
 export type { AgentConfigView };
 import { HttpError } from "@prismshadow/penguin-library-http";
@@ -369,8 +367,7 @@ export class AgentConfigService implements AgentConfig {
    * PUT accepts any subset: only the provided keys are updated (parseDocument
    * preserves comments and untouched content); agentsMd is overwritten in full.
    * Numeric validation: >0 or -1; thinkingLevel / mode are validated as enums. The system
-   * Agent's name, description and author are refused (409 `builtin_agent_locked`), and so is a
-   * change made from another list of MCP servers than the file has (409 `mcp_servers_changed`).
+   * Agent's name, description and author are refused (409 `builtin_agent_locked`).
    */
   async updateConfig(
     projectId: string,
@@ -390,7 +387,7 @@ export class AgentConfigService implements AgentConfig {
     // Finish all config validation and document changes before writing to disk
     // (if validation fails, AGENTS.md is not written either, avoiding a partial update).
     if (req.config !== undefined) {
-      await this.applyConfigUpdate(projectId, agentId, req.config, req.expected);
+      await this.applyConfigUpdate(projectId, agentId, req.config);
     }
     if (req.agentsMd !== undefined) {
       await atomicWriteFile(agentsMdPath(this.root, projectId, agentId), req.agentsMd, {
@@ -410,20 +407,19 @@ export class AgentConfigService implements AgentConfig {
     agentId: string,
     author: AgentAuthor,
   ): Promise<boolean> {
-    return inSystemConfigTurn(this.root, projectId, agentId, async (config) => {
-      let raw: string;
-      try {
-        raw = await config.read();
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
-        throw err;
-      }
-      const doc = parseDocument(raw);
-      if (doc.errors.length > 0 || !isMap(doc.contents) || doc.contents.has("author")) return false;
-      setAuthor(doc, author);
-      await config.write(doc.toString());
-      return true;
-    });
+    const yamlPath = systemConfigPath(this.root, projectId, agentId);
+    let raw: string;
+    try {
+      raw = await fs.readFile(yamlPath, "utf8");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw err;
+    }
+    const doc = parseDocument(raw);
+    if (doc.errors.length > 0 || !isMap(doc.contents) || doc.contents.has("author")) return false;
+    setAuthor(doc, author);
+    await atomicWriteFile(yamlPath, doc.toString(), { followSymlinks: true });
+    return true;
   }
 
   /**
@@ -451,26 +447,15 @@ export class AgentConfigService implements AgentConfig {
     return applyKernelUpdate(this.root, projectId, agentId);
   }
 
-  private applyConfigUpdate(
+  private async applyConfigUpdate(
     projectId: string,
     agentId: string,
     config: NonNullable<AgentConfigUpdateRequest["config"]>,
-    expected: AgentConfigUpdateRequest["expected"],
   ): Promise<void> {
-    return inSystemConfigTurn(this.root, projectId, agentId, async (file) => {
-      const doc = parseDocument(await file.read());
-      const stored = asRecord(asRecord(doc.toJS()).tools).mcpServers;
-      const now = canonicalJson(Array.isArray(stored) ? stored : []);
-      if (expected !== undefined && canonicalJson(expected.mcpServers) !== now) {
-        throw new HttpError(
-          409,
-          "mcp_servers_changed",
-          "The Agent's MCP servers were changed in the meantime. Read them again and repeat the change.",
-        );
-      }
-      AgentConfigService.applyConfigFields(doc, config);
-      await file.write(doc.toString());
-    });
+    const yamlPath = systemConfigPath(this.root, projectId, agentId);
+    const doc = parseDocument(await fs.readFile(yamlPath, "utf8"));
+    AgentConfigService.applyConfigFields(doc, config);
+    await atomicWriteFile(yamlPath, doc.toString(), { followSymlinks: true });
   }
 
   /** A config write's checks and edits on `doc`: each provided key is checked (400) and set. */
