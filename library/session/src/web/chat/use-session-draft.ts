@@ -7,25 +7,18 @@
  * and need no caching — the cached model reference here is the pending switch target, not the
  * session's model.
  *
- * Write strategy matches the draft page: text is debounced and merge-written (an unflushed
- * edit gets one extra flush before switching sessions/unmounting, and when the page may be gone
- * in a moment: `onPageLeave`); the switch chips and the skill selection write immediately;
- * **clearing content deletes the key** (leaving an empty shell per session would bloat
- * localStorage); discard on a successful send cancels the pending timer first, otherwise it
- * would write the just-cleared draft back.
+ * Every change is written at once, a key as well as a chip: a write takes well under a
+ * millisecond, also for a long text, and a window may close right after a key. **Clearing content
+ * deletes the key** (leaving an empty shell per session would bloat localStorage).
  *
  * ChatPage keys session content blocks by sessionId, so ChatInput remounts accordingly, but
  * this hook is mounted on ChatPage itself and does not remount — switching sessions is
- * handled by the [key] effect: cleanup flushes the old session via its stale closure, setup
- * resets the refs to the new session's initial values.
+ * handled by the [key] effect, which resets the refs to the new session's initial values.
  */
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { useAuth } from "@prismshadow/penguin-web/internal";
 import { clearDraft, loadDraft, saveDraft, sessionDraftKey, type DraftCache } from "./draft-cache";
-import { onPageLeave } from "./on-page-leave";
-
-const SAVE_DEBOUNCE_MS = 300;
 
 export function useSessionDraft(sessionId: string | null): {
   /** Initial draft value for the current session (recomputed with sessionId; consumed by ChatInput after it remounts on sessionId). */
@@ -50,17 +43,8 @@ export function useSessionDraft(sessionId: string | null): {
   const switchModelRef = useRef<ModelRefDto | null>(initial.switchModelRef ?? null);
   const skillsRef = useRef<string[]>(initial.skills ?? []);
   const steeringSkillsRef = useRef(initial.steeringSkills ?? []);
-  const timer = useRef<number | null>(null);
-
-  const cancelPending = useCallback(() => {
-    if (timer.current !== null) {
-      window.clearTimeout(timer.current);
-      timer.current = null;
-    }
-  }, []);
 
   const persistNow = useCallback(() => {
-    cancelPending();
     if (!key) return;
     const text = textRef.current;
     const handoffAgentId = handoffRef.current;
@@ -76,54 +60,30 @@ export function useSessionDraft(sessionId: string | null): {
     if (skills.length > 0) data.skills = skills;
     if (steeringSkillsRef.current.length) data.steeringSkills = steeringSkillsRef.current;
     saveDraft(key, data);
-  }, [cancelPending, key]);
+  }, [key]);
 
-  // Switching session / unmounting: cleanup first flushes the old session's unsaved text
-  // (persistNow's closure still holds the old key), then setup resets the refs to the new
-  // session's initial values.
+  // Another session: the refs start from its draft.
   useEffect(() => {
-    if (seededKey.current !== key) {
-      seededKey.current = key;
-      textRef.current = initial.text ?? "";
-      handoffRef.current = initial.handoffAgentId ?? null;
-      switchModelRef.current = initial.switchModelRef ?? null;
-      skillsRef.current = initial.skills ?? [];
-      steeringSkillsRef.current = initial.steeringSkills ?? [];
-    }
-    return () => {
-      if (timer.current !== null) {
-        window.clearTimeout(timer.current);
-        timer.current = null;
-        persistNow();
-      }
-    };
-  }, [key, initial, persistNow]);
-
-  // The window closes within the debounce: what was typed last is written now.
-  useEffect(
-    () =>
-      onPageLeave(() => {
-        if (timer.current !== null) persistNow();
-      }),
-    [persistNow],
-  );
+    if (seededKey.current === key) return;
+    seededKey.current = key;
+    textRef.current = initial.text ?? "";
+    handoffRef.current = initial.handoffAgentId ?? null;
+    switchModelRef.current = initial.switchModelRef ?? null;
+    skillsRef.current = initial.skills ?? [];
+    steeringSkillsRef.current = initial.steeringSkills ?? [];
+  }, [key, initial]);
 
   const onTextChange = useCallback(
     (text: string) => {
       textRef.current = text;
-      cancelPending();
-      timer.current = window.setTimeout(() => {
-        timer.current = null;
-        persistNow();
-      }, SAVE_DEBOUNCE_MS);
+      persistNow();
     },
-    [cancelPending, persistNow],
+    [persistNow],
   );
 
   const onHandoffTargetChange = useCallback(
     (agentId: string | null) => {
       handoffRef.current = agentId;
-      // Discrete action writes immediately (text is carried along via textRef).
       persistNow();
     },
     [persistNow],
@@ -132,7 +92,6 @@ export function useSessionDraft(sessionId: string | null): {
   const onPendingModelChange = useCallback(
     (ref: ModelRefDto | null) => {
       switchModelRef.current = ref;
-      // Same as the handoff target: discrete action writes immediately.
       persistNow();
     },
     [persistNow],
@@ -142,17 +101,15 @@ export function useSessionDraft(sessionId: string | null): {
     (names: string[], steering: string[] = []) => {
       skillsRef.current = names;
       steeringSkillsRef.current = steering;
-      // Same as the handoff target: discrete action writes immediately.
       persistNow();
     },
     [persistNow],
   );
 
   const discard = useCallback(() => {
-    cancelPending();
     // Also clear the text, the selected skills and both staged switch chips: ChatInput's
     // clear after a successful send doesn't fire a callback (same convention as
-    // onTextChange); without this, a later flush triggered by any discrete action (a skill
+    // onTextChange); without this, a later write triggered by any discrete action (a skill
     // toggle, a staged chip) would resurrect the already-sent text or selection.
     textRef.current = "";
     skillsRef.current = [];
@@ -160,7 +117,7 @@ export function useSessionDraft(sessionId: string | null): {
     handoffRef.current = null;
     switchModelRef.current = null;
     if (key) clearDraft(key);
-  }, [cancelPending, key]);
+  }, [key]);
 
   return {
     initial,

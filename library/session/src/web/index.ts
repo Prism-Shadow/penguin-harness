@@ -47,7 +47,6 @@ export {
   layoutTopology,
   loadDraft,
   machineAway,
-  onPageLeave,
   parkActiveDraft,
   prepareNewChatDraft,
   saveDraft,

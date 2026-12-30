@@ -2,9 +2,9 @@
 
 - **Date:** 2026-12-23
 - **Type:** fix
-- **Scope:** `desktop`, `web`
+- **Scope:** `web`
 - **PR:** [#2518](https://github.com/Prism-Shadow/penguin-harness/pull/2518), [#2389](https://github.com/Prism-Shadow/penguin-harness/pull/2389)
 
 [English](2026-12-23-typed-text-on-close.md)
 
-输入的内容会在停下片刻后保存。以前如果在这之前关闭窗口，最后几个字就会丢失，较短的消息甚至全部丢失。现在关闭窗口时也会保存，新对话、已有对话和公司频道都是如此。
+以前输入的内容要在停下片刻后才保存。如果在这之前关闭窗口，最后几个字就会丢失，较短的消息甚至全部丢失。现在每次按键都会立即保存，新对话、已有对话和公司频道都是如此。
