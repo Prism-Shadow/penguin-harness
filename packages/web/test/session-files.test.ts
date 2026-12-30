@@ -280,6 +280,18 @@ it("does not write a picture again that only came back, not even one sent from a
   expect([...records.keys()]).toEqual([]);
 });
 
+it("opens a message that has a file without an id beside its others", async () => {
+  await addFile(await draft(), "known.csv");
+  reload();
+  const [key, kept] = [...records][0]!;
+  const { id: _, ...unnamed } = kept.files[0]!;
+  records.set(key, { ...kept, files: [unnamed as KeptFile, ...kept.files] });
+  sweepKeptFiles();
+  await addFile(await draft(), "later.csv");
+  reload();
+  expect(names(await draft())).toEqual(["known.csv", "later.csv"]);
+});
+
 it("does not bring back a sent file whose deletion the reload cut off", async () => {
   const tray = await draft();
   await addFile(tray, "sent.csv");

@@ -172,7 +172,9 @@ test("New chat opened again while its message is on its way goes on with it", as
 /** Runs a slash command, and picks the last of what it offers. */
 async function pickLast(page, command) {
   await page.keyboard.type(command);
-  await page.getByRole("option").filter({ visible: true }).first().waitFor();
+  // A command whose list is still loading opens nothing yet.
+  const row = page.getByRole("option").filter({ visible: true }).first();
+  await row.and(page.locator(":not([aria-busy])")).waitFor();
   await page.keyboard.press("Enter");
   await expect(composer(page).filter({ visible: true })).toHaveValue("");
   await page.getByRole("option").filter({ visible: true }).last().click();
@@ -291,7 +293,7 @@ async function attach(page, file) {
   await expect.poll(() => keptFiles(page)).toContain(file.name);
 }
 
-/** The attachments of unsent messages in this browser, once their bytes are there. */
+/** The attachments of unsent messages in this browser: a picture once its copy to send is there. */
 const keptFiles = (page) =>
   page.evaluate(async () => {
     const done = (request) =>
@@ -302,7 +304,9 @@ const keptFiles = (page) =>
     const database = await done(indexedDB.open("penguin.draftFiles"));
     const drafts = await done(database.transaction("drafts").objectStore("drafts").getAll());
     database.close();
-    return drafts.flatMap(({ files }) => files.map(({ name }) => name));
+    return drafts.flatMap(({ files }) =>
+      files.filter(({ quality }) => !quality).map(({ name }) => name),
+    );
   });
 
 for (const [what, file, text, conversation] of [
