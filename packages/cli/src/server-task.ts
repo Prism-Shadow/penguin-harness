@@ -7,13 +7,14 @@
  *   - default-event frames are records, fed straight into StreamRenderer.handle —
  *     the same protocol core streams, so rendering is unchanged;
  *   - `server_event` frames carry `task_state` (end detection; the first event on a
- *     fresh subscription is an authoritative snapshot), `approval_request` (the [Y/n]
+ *     fresh subscription is an authoritative snapshot), `approval_request` (the [y/n]
  *     prompt → POST /approvals/:toolCallId) and the goal progress events.
  *
  * Reconnects ride Last-Event-ID: the stream keeps the last seen frame id and reopens
  * with it on a dropped connection; `resync_required` (buffer evicted) prints a dim
  * notice — the messages endpoint still holds the full history for `penguin session log`.
  */
+import { setTimeout as delay } from "node:timers/promises";
 import type {
   AmspRecord,
   ApprovalDecision,
@@ -75,18 +76,12 @@ function parseEventId(id: string): { epoch: string; seq: number } | null {
   return Number.isInteger(seq) ? { epoch: id.slice(0, sep), seq } : null;
 }
 
-/** Hears of an outage that outlasts the first tries: once when it does, once when it is over. */
-export interface OutageListener {
-  lost(detail: string): void;
-  back(): void;
-}
-
 /**
  * A Session's SSE subscription with Last-Event-ID reconnects. `next()` yields frames
  * across reconnects; `close()` ends it. A subscription that drops MID-TASK reconnects
  * up to `MAX_RECONNECTS` times with a short backoff (the counter resets whenever a
- * frame actually arrives); a still-failing stream throws to the consumer, or, after
- * `persist()`, goes on trying with growing pauses.
+ * frame actually arrives); a still-failing stream throws to the consumer — or, with
+ * `onAway` set, goes on trying at the last interval until the server is back.
  */
 export class SessionStream {
   private lastEventId: string | undefined;
@@ -94,25 +89,16 @@ export class SessionStream {
   private readonly abort = new AbortController();
   private iterator: AsyncGenerator<SseFrame> | null = null;
   private attempts = 0;
-  private outage: OutageListener | null = null;
-  /** The outage under way has been told. */
-  private told = false;
-  /** Ends the pause before the next try. */
-  private wake: (() => void) | null = null;
-  /** The subscription was opened anew, and nobody has read its snapshot yet: see SessionView. */
-  reopened = false;
+  /** Told of each failed try: what the server asked over the lost connection it asks again. */
+  onDrop?: () => void;
+  /** Told once per outage that outlasts the first tries; only a server that refuses then ends the stream. */
+  onAway?: (detail: string) => void;
   /** Frames up to this event id, within its epoch, were read before the history was: see skipThrough. */
   private through: { epoch: string; seq: number } | null = null;
   /** The ids of the follow-ups queued when `waitReady` returned (its snapshot's). */
   queuedAtReady: ReadonlySet<string> = new Set();
 
   private static readonly MAX_RECONNECTS = 5;
-
-  /** How long to wait before a try, in ms: five quick ones, then ever longer up to 10 s. */
-  static pauseBefore(attempt: number): number {
-    const late = attempt - SessionStream.MAX_RECONNECTS;
-    return late <= 0 ? 300 * attempt : Math.min(2000 * 2 ** (late - 1), 10_000);
-  }
 
   constructor(
     private readonly client: ServerClient,
@@ -123,20 +109,16 @@ export class SessionStream {
   close(): void {
     this.closed = true;
     this.abort.abort();
-    this.wake?.();
   }
 
-  /**
-   * From here on an outage is no end: the stream asks for the server until it is back, however
-   * long that takes. Only a server that answers and refuses (the Session is gone) ends it.
-   */
-  persist(outage: OutageListener): void {
-    this.outage = outage;
-  }
-
-  /** False from the moment the stream drops until a frame arrives again. */
+  /** False from a drop until the next frame. */
   get connected(): boolean {
     return this.attempts === 0;
+  }
+
+  /** The first tries have all failed. */
+  get away(): boolean {
+    return this.attempts > SessionStream.MAX_RECONNECTS;
   }
 
   /**
@@ -172,6 +154,8 @@ export class SessionStream {
         this.iterator = this.client.sse(`/api/sessions/${this.sessionId}/stream`, {
           ...(this.lastEventId !== undefined ? { lastEventId: this.lastEventId } : {}),
           signal: this.abort.signal,
+          // A server that is still starting is away too, for a chat that waits by itself.
+          ...(this.onAway !== undefined ? { startingWaitMs: 0 } : {}),
         });
       }
       try {
@@ -182,12 +166,7 @@ export class SessionStream {
           await this.backoff();
           continue;
         }
-        if (this.attempts > 0) this.reopened = true;
         this.attempts = 0;
-        if (this.told) {
-          this.told = false;
-          this.outage?.back();
-        }
         if (value.id !== undefined) this.lastEventId = value.id;
         if (this.covered(value)) continue;
         return value;
@@ -204,24 +183,18 @@ export class SessionStream {
     // same answer, and nothing was lost.
     if (err instanceof ApiError && err.status < 500) throw err;
     this.attempts += 1;
-    if (this.attempts > SessionStream.MAX_RECONNECTS) {
+    this.onDrop?.();
+    const late = this.attempts - SessionStream.MAX_RECONNECTS;
+    if (late > 0) {
       const detail = err instanceof Error ? err.message : String(err ?? "connection lost");
-      if (this.outage === null) {
+      if (this.onAway === undefined) {
         throw new ConnectionLostError(this.t.client.streamLost(detail));
       }
-      if (!this.told) {
-        this.told = true;
-        this.outage.lost(detail);
-      }
+      if (late === 1) this.onAway(detail);
     }
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, SessionStream.pauseBefore(this.attempts));
-      this.wake = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-    });
-    this.wake = null;
+    const pause = 300 * Math.min(this.attempts, SessionStream.MAX_RECONNECTS);
+    // close() ends the pause.
+    await delay(pause, undefined, { signal: this.abort.signal }).catch(() => undefined);
   }
 
   /**
@@ -525,21 +498,14 @@ export async function watchTask(
     questions.get(key)?.close(closed);
     questions.delete(key);
   };
-  /** Takes back the questions that the server, back after it was away, does not ask any more. */
-  const takeBackLost = async (): Promise<void> => {
-    const asked = await opts.client
-      .request<{ approvals: Array<{ id?: string; tool_call: ToolCallPayload }> }>(
-        "GET",
-        `/api/sessions/${opts.sessionId}/approvals`,
-      )
-      .then((res) => new Set(res.approvals.map((a) => a.id ?? requestOf(a.tool_call))))
-      .catch(() => new Set<string>());
-    for (const [key, { id }] of [...questions]) if (!asked.has(id)) takeBack(key, "stopped");
-  };
   /** The watch is over, however it ended: no answer given here has a use, and none is waited for. */
   const settleQuestions = async (): Promise<void> => {
     for (const key of [...questions.keys()]) takeBack(key, "over");
     await promptChain.catch(() => undefined);
+  };
+  // The server asks again what it still waits for once the connection is back.
+  stream.onDrop = () => {
+    for (const key of [...questions.keys()]) takeBack(key, "over");
   };
 
   for (;;) {
@@ -584,14 +550,12 @@ export async function watchTask(
       if (ev.type === "task_state") {
         if (ev.contextWindow !== undefined) renderer?.setContextWindow(ev.contextWindow);
         if (ev.state === "idle") {
-          // What stands open now is a subagent's in the background, unless the server restarted:
-          // then its questions went with it.
-          if (stream.reopened && questions.size > 0) await takeBackLost();
           const owed =
             opts.untilQuiescent !== undefined &&
             ev.quiescent === false &&
             tally.end().status === "completed";
           if (!owed) {
+            // What stands open now is a subagent's in the background.
             stays = questions.size > 0;
             break;
           }
@@ -618,7 +582,7 @@ export async function watchTask(
         outcome = { outcome: finished.outcome, rounds: finished.rounds, tokensUsed: finished.used };
       }
       if (ev.type === "resync_required") {
-        renderer?.note(t.client.streamResynced());
+        renderer?.printAboveInput(dim(t.client.streamResynced()));
       }
       continue;
     }
@@ -642,7 +606,7 @@ export async function watchTask(
         const elapsed = round > 0 ? now - segmentStartedAt : undefined;
         const label = dim(t.goalRound(++round));
         segmentStartedAt = now;
-        if (renderer) renderer.printGoalRound(label, elapsed);
+        if (renderer) renderer.printAboveInput(label, elapsed);
         else opts.goal.out.write(`${label}\n`);
       }
     }

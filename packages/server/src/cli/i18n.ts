@@ -263,7 +263,6 @@ const en: Messages = {
     streamLost: (detail) => `Lost the server stream and reconnecting failed: ${detail}`,
     streamWaiting: (detail) =>
       `Lost the connection to the server (${detail}). Trying again until it is back; Ctrl-C leaves the chat.`,
-    streamBack: () => "Connected to the server again.",
     streamResynced: () =>
       "[stream] reconnected past the server's replay buffer; some output may be missing here (penguin session log shows the full history)",
     timeoutInvalid: (value) =>
@@ -367,7 +366,6 @@ const zh: Messages = {
     streamLost: (detail) => `与服务器的输出流断开且重连失败：${detail}`,
     streamWaiting: (detail) =>
       `与服务器的连接断开（${detail}）。会一直重试到恢复为止；按 Ctrl-C 退出对话。`,
-    streamBack: () => "已重新连上服务器。",
     streamResynced: () =>
       "[stream] 重连时已超出服务端回放缓冲，此处可能缺少部分输出（penguin session log 可查看完整历史）",
     timeoutInvalid: (value) => `--timeout 值「${value}」无效：应为 30s、5m、2h 或纯数字秒数。`,
