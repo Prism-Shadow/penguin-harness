@@ -52,15 +52,22 @@ const MAX_APPROVAL_PAYLOAD_LINES = 24;
 const MAX_APPROVAL_PAYLOAD_LINE = 200;
 
 /**
+ * Control characters other than line breaks and tabs, shown as their escape: sent to the
+ * terminal, they could rewrite what somebody approves.
+ */
+function escapeControlChars(text: string): string {
+  return text.replace(
+    /(?![\n\t])\p{Cc}/gu,
+    (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
+/**
  * Collapse to a single line: newlines/runs of whitespace become a single space, and
- * leading/trailing whitespace is trimmed. Other control characters show as their escape: sent to
- * the terminal, they could rewrite the line somebody approves.
+ * leading/trailing whitespace is trimmed; other control characters show as their escape.
  */
 function toSingleLine(text: string): string {
-  return text
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/\p{Cc}/gu, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return escapeControlChars(text.replace(/\s+/g, " ").trim());
 }
 
 /**
@@ -355,7 +362,7 @@ export function renderFileToolApprovalPayload(name: string, argsJson: string): s
     if (value === undefined) return;
     if (typeof value === "string" && value.includes("\n")) {
       lines.push(`${label}:`);
-      for (const line of value.split("\n")) lines.push(`  | ${line}`);
+      for (const line of value.split(/\r?\n/)) lines.push(`  | ${line}`);
     } else {
       lines.push(`${label}: ${typeof value === "string" ? value : JSON.stringify(value)}`);
     }
@@ -379,9 +386,11 @@ export function renderFileToolApprovalPayload(name: string, argsJson: string): s
     elided = shown.length - MAX_APPROVAL_PAYLOAD_LINES;
     shown = shown.slice(0, MAX_APPROVAL_PAYLOAD_LINES);
   }
-  const capped = shown.map((l) =>
-    l.length > MAX_APPROVAL_PAYLOAD_LINE ? `${cutText(l, MAX_APPROVAL_PAYLOAD_LINE)}…` : l,
-  );
+  const capped = shown
+    .map(escapeControlChars)
+    .map((l) =>
+      l.length > MAX_APPROVAL_PAYLOAD_LINE ? `${cutText(l, MAX_APPROVAL_PAYLOAD_LINE)}…` : l,
+    );
   if (elided > 0) capped.push(`[… ${elided} more line${elided === 1 ? "" : "s"} not shown]`);
   return capped.join("\n");
 }
