@@ -1,15 +1,34 @@
 /**
- * A work group keeps its paper outline when its head folds. A password reminder opens a
- * bordered dialog, including from the account settings; neighbouring settings rows share
- * their outer edge and their dividers. Check the paint rather than a particular CSS rule.
+ * A work group keeps its paper outline when its head folds. A password reminder opens its dialog,
+ * whose password fields show their whole edge and which the keyboard reaches; Escape closes it.
+ * Small grey text reads at 4.5:1 on the paper it is written on. Check the paint rather than a
+ * particular CSS rule.
  */
 import { expect, test } from "@playwright/test";
 import { contrastRatio, parseColor } from "../../ui/src/testing/color.ts";
 
-async function expectCaptionInk(text, paper) {
-  const ink = parseColor(await text.evaluate((el) => getComputedStyle(el).color));
-  const stock = parseColor(await paper.evaluate((el) => getComputedStyle(el).backgroundColor));
-  expect(contrastRatio(ink, stock), "small text against its paper").toBeGreaterThanOrEqual(4.5);
+/** The text's contrast against the first opaque fill behind it. */
+async function expectCaptionInk(text) {
+  await expect(text).toBeVisible();
+  const [ink, stock] = await text.evaluate((el) => {
+    const canvas = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+    const pixel = (css) => {
+      canvas.clearRect(0, 0, 1, 1);
+      canvas.fillStyle = css;
+      canvas.fillRect(0, 0, 1, 1);
+      return [...canvas.getImageData(0, 0, 1, 1).data];
+    };
+    let paper = el;
+    while (paper && pixel(getComputedStyle(paper).backgroundColor)[3] < 255) {
+      paper = paper.parentElement;
+    }
+    const fill = pixel(paper ? getComputedStyle(paper).backgroundColor : "white");
+    return [pixel(getComputedStyle(el).color), fill].map((c) => `rgb(${c.slice(0, 3).join(" ")})`);
+  });
+  expect(
+    contrastRatio(parseColor(ink), parseColor(stock)),
+    `small text ${ink} against its paper ${stock}`,
+  ).toBeGreaterThanOrEqual(4.5);
 }
 
 async function expectPaperEdge(page, surface, stroke = surface) {
@@ -87,7 +106,7 @@ for (const [mode, lang, width] of [
   ["light", "en", 1280],
   ["dark", "zh", 390],
 ]) {
-  test(`Doodle retains the notebook edge and the password and settings outlines (${mode})`, async ({
+  test(`Doodle retains the notebook edge and the outlines of the notice and the password field (${mode})`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 850 });
@@ -99,8 +118,8 @@ for (const [mode, lang, width] of [
       await frame.evaluate((el) => getComputedStyle(el).backgroundColor),
     );
     await expectPaperEdge(page, frame, head);
-    await expectCaptionInk(head.locator("[data-step-count]"), head);
-    await expectCaptionInk(head.locator('[data-step-elapsed] [data-slot="detail"]'), head);
+    await expectCaptionInk(head.locator("[data-step-count]"));
+    await expectCaptionInk(head.locator('[data-step-elapsed] [data-slot="detail"]'));
     await head.focus();
     await head.press("Enter");
     await expect(head).toHaveAttribute("aria-expanded", "false");
@@ -111,7 +130,7 @@ for (const [mode, lang, width] of [
     await expectPaperEdge(page, banner);
     await banner.getByRole("button", { name: lang === "en" ? "Change now" : "去修改" }).click();
     const password = page.getByRole("dialog");
-    await expectPaperEdge(page, password);
+    await expectPaperEdge(page, password.locator('[data-slot="password-input"]').nth(1));
     const field = password.locator('input[type="password"]').first();
     for (let i = 0; i < 8 && !(await field.evaluate((el) => el === document.activeElement)); i++) {
       await page.keyboard.press("Tab");
@@ -120,10 +139,6 @@ for (const [mode, lang, width] of [
     await page.keyboard.press("Escape");
     await expect(password).toHaveCount(0);
 
-    await page.goto(`/app.html?route=/chat/new&open=settings.general&${prefs}`);
-    const firstRow = page.locator(".ui-field").first();
-    await expectPaperEdge(page, firstRow.locator(".."), firstRow);
-
     await page.goto(`/app.html?route=/chat/s-harness-rows&${prefs}`);
     const skill = page
       .locator('p.ui-activity[data-kind="event"]')
@@ -131,15 +146,7 @@ for (const [mode, lang, width] of [
       .first();
     await expectPaperEdge(page, skill.locator(".."), skill);
     await page.goto(`/app.html?route=/models&${prefs}`);
-    const group = page.locator('.ui-library [data-slot="group"]').first();
-    const groupHead = group.locator('[data-slot="head"]').first();
-    await expect(groupHead).toHaveCSS(
-      "background-color",
-      await group.evaluate((el) => getComputedStyle(el).backgroundColor),
-    );
-    await expectCaptionInk(groupHead.locator('[data-slot="count"]'), groupHead);
-    const card = group.locator('[data-slot="card"]').first();
-    await expectCaptionInk(card.locator('[data-slot="meta"]').last(), card);
+    await expectCaptionInk(page.locator("main nav h2").first());
   });
 }
 

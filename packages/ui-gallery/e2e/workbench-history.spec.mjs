@@ -38,7 +38,7 @@ test("Support restores both bundled pages and keeps the same question when reope
       .getByRole("button", { name: "Restore" })
       .click();
     await page
-      .getByRole("dialog", { name: "Restore version" })
+      .getByRole("alertdialog", { name: "Restore version" })
       .getByRole("button", { name: "Restore" })
       .click();
   };
