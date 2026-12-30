@@ -441,6 +441,18 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     }
   });
 
+  it("names a table of the page's own beside parts of the kit, and leaves the kit's and a plain page's", async () => {
+    const table = (slot = "") =>
+      `<table${slot}><tr><th>Part</th><th>Count</th></tr><tr><td>Bolt</td><td>4</td></tr></table>`;
+    const kits = `<div data-slot="table-container">${table(' data-slot="table"')}</div>
+      <div data-slot="markdown">${table()}</div>`;
+    const own = await look(["--url", page(`<h1>Stock</h1>${kits}${table()}`)]);
+    expect(own.out.match(/is a table of the page's own/g)).toHaveLength(1);
+    expect(own.out).toContain("[own-table]");
+    for (const body of [`<h1>Stock</h1>${kits}`, `<h1>Stock</h1>${table()}`])
+      expect((await look(["--url", page(body)])).out).not.toContain("own-table");
+  });
+
   it("names what the page throws once something in it is pressed, and says whose dialog to take", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "look-test-"));
     try {

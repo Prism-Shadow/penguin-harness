@@ -50,7 +50,7 @@
     "kit-class": 4,
     "page-background": 5,
     "px-text": 48,
-    "raw-control": 2,
+    "raw-control": 3,
     "raw-z-index": 3,
     "reach": 17,
     "reduced-motion": 1,
@@ -83,6 +83,7 @@
     "kit-class": 1,
     "page-background": 1,
     "px-text": 1,
+    "raw-control": 2,
     "reduced-motion": 2
   },
   "packages/web": {

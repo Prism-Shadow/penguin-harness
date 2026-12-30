@@ -674,6 +674,15 @@ export function inPage() {
             );
         }
       }
+      // Beside parts of the kit, a table that none of them drew.
+      if (document.querySelector("[data-slot]"))
+        for (const table of top().querySelectorAll("table:not([data-slot])"))
+          if (shown(table) && !table.closest("[data-slot=markdown], [data-slot=calendar]"))
+            add(
+              "own",
+              table,
+              "is a table of the page's own. Write the kit's `Table` (kit/table.md): it slides in a box of its own on a phone, and its rows and heads look like every other table's.",
+            );
       // On a phone a table may slide; in a wide window there is room for a few columns.
       for (const table of innerWidth < 1000 ? [] : top().querySelectorAll("table")) {
         const frame = shown(table) && slider(table);

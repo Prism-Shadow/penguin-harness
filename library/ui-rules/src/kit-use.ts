@@ -12,7 +12,7 @@ import type { ScanContext, ScanFile } from "./types.js";
 
 /** What is counted, in the order of a report. */
 export const HAND_KINDS = {
-  "raw-control": "raw button, field or dialog",
+  "raw-control": "raw button, field, dialog or table",
   role: "control made from a role",
   svg: "picture drawn in place",
   box: "box made by hand",
@@ -399,6 +399,7 @@ export function kitUse(files: readonly ScanFile[], library: LibraryParts): KitUs
       // `<svg ...` stands in a sentence about pictures.
       if (tag === "svg" && !source.text.startsWith("<svg ...", element.at))
         put("svg", element.at, source.text.slice(element.at, element.open));
+      if (tag === "table") put("raw-control", element.at, "<table>", "Table");
       if (box || /^(svg|button|input|select|textarea|dialog|progress)$/.test(tag))
         shaped.push(element);
       if (box) {

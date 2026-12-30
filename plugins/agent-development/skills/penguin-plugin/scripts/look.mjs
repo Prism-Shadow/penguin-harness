@@ -379,6 +379,7 @@ const IDS = {
   outside: "outside-the-page",
   cut: "cut-off",
   unseen: "out-of-sight",
+  own: "own-table",
   card: "out-of-its-box",
   over: "text-over-text",
   torn: "torn-value",
