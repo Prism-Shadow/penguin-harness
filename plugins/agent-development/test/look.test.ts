@@ -10,9 +10,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { browser, lookAlone, Looks, type Looked } from "./looks.js";
+import { browser, lookAlone, Looks, SIDE_BY_SIDE, type Looked } from "./looks.js";
 
-const SIDE_BY_SIDE = { concurrent: true, timeout: 240_000 };
 let looks: Looks;
 /** One look in the browser that all of them share. */
 const look = (args: string[]): Promise<Looked> => looks.at(args);

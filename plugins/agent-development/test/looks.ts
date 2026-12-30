@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 
 /** The browser to look with, or undefined on a machine without one. */
 export const browser = [
+  process.env.PENGUIN_LOOK_BROWSER ?? "",
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/usr/bin/google-chrome",
   "/usr/bin/chromium",
@@ -39,6 +40,8 @@ export const lookAlone = (args: string[], env: NodeJS.ProcessEnv = {}): Promise<
 
 /** On four cores the pages still answer in time; each uses the processor for a tenth of its look. */
 const AT_ONCE = 12;
+/** A case also waits for its turn. A look that hangs ends by itself, after five minutes at most. */
+export const SIDE_BY_SIDE = { concurrent: true, timeout: 600_000 };
 
 export class Looks {
   #running = 0;
@@ -98,6 +101,35 @@ export class Looks {
       else this.#running--;
     }
   };
+
+  /** What a page answers to an expression, awaited if it is a promise. */
+  async ask(url: string, expression: string): Promise<unknown> {
+    const socket = new WebSocket(this.address);
+    const calls = new Map<number, (result: Record<string, any>) => void>();
+    socket.onmessage = ({ data }) => {
+      const { id, result, error } = JSON.parse(String(data));
+      calls.get(id)?.(result ?? { exceptionDetails: error });
+    };
+    await new Promise((resolve) => (socket.onopen = resolve));
+    const send = (method: string, params: object, sessionId?: string) =>
+      new Promise<Record<string, any>>((resolve) => {
+        const id = calls.size + 1;
+        calls.set(id, resolve);
+        socket.send(JSON.stringify({ id, method, params, sessionId }));
+      });
+    const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    try {
+      await send("Page.navigate", { url }, sessionId);
+      const asked = { expression, awaitPromise: true, returnByValue: true };
+      const { result, exceptionDetails } = await send("Runtime.evaluate", asked, sessionId);
+      if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails));
+      return result.value;
+    } finally {
+      await send("Target.closeTarget", { targetId });
+      socket.close();
+    }
+  }
 
   async stop(): Promise<void> {
     const ended = new Promise((resolve) => this.child.once("exit", resolve));

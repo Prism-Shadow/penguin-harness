@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { browser, Looks } from "./looks.js";
+import { browser, Looks, SIDE_BY_SIDE } from "./looks.js";
 import { LOADING, REFUSED } from "./refused-pages.js";
 
 const here = (file: string) => fileURLToPath(new URL(file, import.meta.url));
@@ -17,7 +17,6 @@ const scripts = here("../skills/penguin-plugin/scripts/");
 const files = readdirSync(rules).filter((file) => file.endsWith(".md") && file !== "README.md");
 const example = (text: string, kind: "Bad" | "Good") =>
   new RegExp(`## ${kind}\\n\\n\`\`\`html\\n([^]*?)\\n\`\`\``).exec(text)![1]!;
-const SIDE_BY_SIDE = { concurrent: true, timeout: 240_000 };
 let looks: Looks;
 const said = async (html: string): Promise<string> => {
   const url = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><meta name="viewport" content="width=device-width">${html}`)}`;
