@@ -51,9 +51,16 @@ const MAX_APPROVAL_PAYLOAD_LINES = 24;
 /** Max characters per printed approval-payload line (the full text stays in the trace). */
 const MAX_APPROVAL_PAYLOAD_LINE = 200;
 
-/** Collapse to a single line: newlines/runs of whitespace become a single space, and leading/trailing whitespace is trimmed. */
+/**
+ * Collapse to a single line: newlines/runs of whitespace become a single space, and
+ * leading/trailing whitespace is trimmed. Other control characters show as their escape: sent to
+ * the terminal, they could rewrite the line somebody approves.
+ */
 function toSingleLine(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
+  return text
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\p{Cc}/gu, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
 /**
@@ -318,8 +325,7 @@ export function renderPartialToolCall(
   if (name === MCP_CALL_NAME) {
     const call = readMcpCall(argsJson);
     if (call !== null) {
-      const target = visualizeControlChars(toSingleLine(call.target));
-      return `${name} <- ${target} ${toSingleLine(call.argumentsText)}`.trimEnd();
+      return `${name} <- ${toSingleLine(`${call.target} ${call.argumentsText}`)}`;
     }
     // Arguments that name no target yet: they may once the rest arrives.
     if (opts.final !== true && !argsComplete(argsJson)) return null;
