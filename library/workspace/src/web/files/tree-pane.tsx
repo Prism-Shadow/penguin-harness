@@ -136,7 +136,7 @@ export function TreePane({
       {path && (
         <DockSubBar
           {...(compact ? { size: "sm" as const } : {})}
-          className={cn("[@container_(max-height:9rem)]:hidden", FILES_GUTTER)}
+          className={cn("[@container_(max-height:7rem)]:hidden", FILES_GUTTER)}
         >
           {path}
         </DockSubBar>
@@ -147,7 +147,7 @@ export function TreePane({
           waits as a button and, opened, has the row to itself. */}
       <div
         className={cn(
-          "flex shrink-0 items-center gap-1 border-b py-2 [@container_(max-height:9rem)]:py-1",
+          "flex shrink-0 items-center gap-1 border-b py-2 [@container_(max-height:7rem)]:py-1",
           FILES_GUTTER,
         )}
       >

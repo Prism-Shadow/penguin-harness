@@ -341,7 +341,7 @@ export function FilesToolbar({
             ? cn(
                 "h-auto flex-wrap py-1",
                 compact ? "min-h-9" : "min-h-[calc(var(--pane-header-height)-1px)]",
-                oneLineIfLow && "[@container_(max-height:9rem)]:flex-nowrap",
+                oneLineIfLow && "[@container_(max-height:7rem)]:flex-nowrap",
               )
             : cn("flex-nowrap", !compact && "h-[calc(var(--pane-header-height)-1px)]"),
         )}
@@ -374,7 +374,7 @@ export function FilesToolbar({
               <div
                 className={cn(
                   "flex min-w-0 flex-1 items-center",
-                  oneLineIfLow && "[@container_(max-height:9rem)]:hidden",
+                  oneLineIfLow && "[@container_(max-height:7rem)]:hidden",
                 )}
               >
                 <FilesPath crumbs={crumbs} title={crumbTitle} className="px-1 text-sm" />
@@ -397,7 +397,7 @@ export function FilesToolbar({
               // On its own line in one column, still end-aligned: the shared actions keep their
               // places at the row's end whatever comes and goes before them.
               narrowPreview ? "w-full flex-wrap justify-end pb-0.5" : "shrink-0 flex-nowrap",
-              oneLineIfLow && "[@container_(max-height:9rem)]:flex-nowrap",
+              oneLineIfLow && "[@container_(max-height:7rem)]:flex-nowrap",
             )}
           >
             {children}
