@@ -118,6 +118,13 @@ const middle = async (locator) => {
   return [Math.round(x + width / 2), Math.round(y + height / 2)];
 };
 
+/** The middle of message `n`, brought to where neither the header nor the message box covers it. */
+async function centred(page, n) {
+  await message(page, n).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  return middle(message(page, n));
+}
+
 test("a drag with the wheel, over older messages that join on the way", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page);
@@ -126,7 +133,7 @@ test("a drag with the wheel, over older messages that join on the way", async ({
   await page.mouse.down();
   await page.mouse.move(x, y - 10, { steps: 3 });
   await wheelTo(page, 53, -600);
-  const [toX, toY] = await middle(message(page, 53));
+  const [toX, toY] = await centred(page, 53);
   const before = (await message(page, 53).boundingBox()).y;
   // From before its first letter on.
   await page.mouse.move(toX - 120, toY - 4, { steps: 3 });
@@ -158,9 +165,7 @@ test("a drag of which a busy page is told only after its first row has gone", as
     window.isTold = true;
     document.dispatchEvent(new Event("selectionchange"));
   });
-  await message(page, 66).evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await page.waitForTimeout(200);
-  const [toX, toY] = await middle(message(page, 66));
+  const [toX, toY] = await centred(page, 66);
   await page.mouse.move(toX - 120, toY - 4, { steps: 3 });
   await page.waitForTimeout(200);
   await page.mouse.up();
@@ -178,10 +183,9 @@ test("select all", async ({ page }) => {
 
 /** Selects up to the middle of message `n`, which is in view or near it. */
 async function pressWithShift(page, n) {
-  await message(page, n).evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await page.waitForTimeout(200);
+  const at = await centred(page, n);
   await page.keyboard.down("Shift");
-  await page.mouse.click(...(await middle(message(page, n))));
+  await page.mouse.click(...at);
   await page.keyboard.up("Shift");
   await page.mouse.move(CLEAR.x, CLEAR.y + 100);
 }
@@ -264,9 +268,7 @@ test("a new selection has nothing of the one before", async ({ page }) => {
   await wheelTo(page, 70, 400);
   await expect(message(page, 63)).toHaveCount(0);
   await expect(message(page, TURNS)).toHaveCount(0);
-  await message(page, 70).evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await page.waitForTimeout(200);
-  const [x, y] = await middle(message(page, 70));
+  const [x, y] = await centred(page, 70);
 
   await page.mouse.dblclick(x - 15, y);
   expect(await clip(page)).toBe("Passage");
@@ -279,9 +281,7 @@ test("a new selection has nothing of the one before", async ({ page }) => {
   expect(await selected(page)).toBe("Passage");
 
   // Drawn with the mouse, from beside the word: a press on it would drag it away.
-  await message(page, 70).evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await page.waitForTimeout(200);
-  const [x2, y2] = await middle(message(page, 70));
+  const [x2, y2] = await centred(page, 70);
   await page.mouse.move(x2 + 30, y2);
   await page.mouse.down();
   await page.mouse.move(x2 - 30, y2, { steps: 4 });
@@ -324,7 +324,7 @@ test("select all, with so many loaded that they come in over several frames", as
   await open(page);
   await transcript(page).hover({ position: CLEAR });
   await wheelTo(page, 1, -3000);
-  await page.mouse.click(...(await middle(message(page, 1))));
+  await page.mouse.click(...(await centred(page, 1)));
   await page.keyboard.press(`${MOD}+a`);
   expect(await copied(page)).toEqual(numbers(1, TURNS));
   await expect(page.getByText("已复制", { exact: true })).toBeVisible();
@@ -335,7 +335,7 @@ test("a copy that takes several frames ends as the next one begins", async ({ pa
   await open(page);
   await transcript(page).hover({ position: CLEAR });
   await wheelTo(page, 1, -3000);
-  await page.mouse.click(...(await middle(message(page, 1))));
+  await page.mouse.click(...(await centred(page, 1)));
   const read = () => page.evaluate(() => navigator.clipboard.readText());
   const isRunning = () => expect(page.getByText("正在复制…", { exact: true })).toBeVisible();
   await page.evaluate(() => navigator.clipboard.writeText("(cleared)"));
@@ -376,7 +376,7 @@ test("a conversation that is left during a copy gives all of it or nothing", asy
     await page.goto(`${BASE}/chat/${sessionId}`);
     await expect(message(page, TURNS)).toBeVisible({ timeout: 30_000 });
     await wheelTo(page, 1, -3000);
-    await page.mouse.click(...(await middle(message(page, 1))));
+    await page.mouse.click(...(await centred(page, 1)));
     await page.evaluate(() => navigator.clipboard.writeText("(cleared)"));
     await page.keyboard.press(`${MOD}+a`);
     await page.keyboard.press(`${MOD}+c`);
@@ -419,7 +419,7 @@ test("the rows change under it: a reply is written at its one end, older ones jo
   await expect(reply).toContainText(/\S{8}/);
   await transcript(page).hover({ position: CLEAR });
   await wheelTo(page, TURNS, -200);
-  await page.mouse.click(...(await middle(message(page, TURNS))));
+  await page.mouse.click(...(await centred(page, TURNS)));
   await wheelTo(page, 63, -400);
   await pressWithShift(page, 63);
   const before = await clip(page);
