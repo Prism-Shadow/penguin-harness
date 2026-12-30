@@ -12,7 +12,7 @@ import {
 
 const en = {
   name: "Checkout alarm",
-  again: "From the start",
+  again: "Start over",
   rate: ["of checkouts fail", "Back to normal"],
   ask: "The alarm went off at 3:12, checkouts are failing. What is going on? Ask me before you touch the live site.",
   steps: ["Read logs", "Check deploys", "Compare code", "Try an old cart"],

@@ -36,7 +36,7 @@ const TEXT: Record<KitLocale, typeof en> = {
   en,
   zh: {
     name: "花束",
-    fresh: "重新来",
+    fresh: "从头来",
     who: "小满的生日花",
     when: "今天 16:30 来取",
     flowers: { peony: "芍药", ranunculus: "花毛茛", tulip: "郁金香", anemone: "银莲花", cornflower: "矢车菊", scabiosa: "蓝盆花", eucalyptus: "尤加利" },

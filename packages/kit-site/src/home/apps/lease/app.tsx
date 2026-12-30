@@ -2,8 +2,8 @@
 import * as React from "react"
 import { AppTitleRow, Attachment, AttachmentContent, AttachmentMedia, AttachmentTitle, Bubble, BubbleContent, Button, Citation, CitationContent, CitationDescription, CitationTitle, CitationTrigger, CodeBlock, CodeBlockContent, CodeBlockLine, Confirmation, ConfirmationAccepted, ConfirmationAction, ConfirmationActions, ConfirmationRejected, ConfirmationRequest, ConfirmationTitle, FileIcon, Message, MessageContent, MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport, Plan, PlanContent, PlanHeader, PlanProgress, PlanStep, PlanStepTitle, PlanSteps, PlanTitle, PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools, Segmented, SegmentedItem, Tool, ToolContent, ToolHeader, ToolMeta, ToolTarget, ToolTitle, Trace, useIsMobile, useKitLocale, useMessageScroller, type KitLocale } from "@prismshadow/penguin-kit"
 
-/** A clause as it stands; one that is bad for the tenant has what it says, the law behind that, and other words. */
-type Clause = { text: string; why?: string; law?: string; quote?: string; better?: string; ask?: string }
+/** A clause as it stands; one that is bad for the tenant has what it means, the rule behind that, and other words. */
+type Clause = { text: string; why?: string; law?: string; rule?: string; better?: string; ask?: string }
 
 const en = {
   name: "Before you sign",
@@ -12,8 +12,9 @@ const en = {
   first: "I sign on Monday. What in here is bad for me?",
   paper: { title: "Tenancy agreement", landlord: "Landlord", tenant: "Tenant" },
   plan: "Plan",
-  steps: ["Read all eight clauses", "Check four against the law", "Find better words", "Write to the landlord"],
+  steps: ["Read all eight clauses", "Check them against the law", "Find better words", "Write to the landlord"],
   clause: (n: number) => `Clause ${n}`,
+  colon: ": ",
   work: { reading: "Reading the lease", read: "Read the lease", marked: "4 of 8 marked", looking: "Looking up", looked: "Looked up" },
   drop: "Leave it as it is",
   take: "Change it after all",
@@ -31,11 +32,11 @@ const en = {
     { text: "The flat is Flat 5, 12 Mill Lane, Leeds. It is let as a home." },
     { text: "The tenancy starts on 10 January 2027 and runs from month to month." },
     { text: "The rent is £1,200 a month, paid on the 10th." },
-    { text: "The deposit is £2,400. The landlord decides at the end whether it is returned.", why: "Two months’ rent is more than a landlord may take. The most is five weeks’, which is £1,384. And what comes off it isn’t his to decide alone.", law: "Tenant Fees Act 2019, Sch. 1(2)", quote: "With a yearly rent under £50,000, a deposit may be five weeks’ rent at most. Anything above it is a prohibited payment.", better: "The deposit is £1,384. It is returned within 10 days of both agreeing what is taken off.", ask: "a deposit of £1,384, returned within 10 days" },
-    { text: "All repairs, the boiler included, are arranged and paid for by the tenant.", why: "The building, the heating and the hot water are the landlord’s to keep working. A lease can’t hand that to you.", law: "Landlord and Tenant Act 1985, s. 11", quote: "The landlord keeps in repair the structure and outside of the home, and the installations for water, gas, electricity, heating and hot water.", better: "The landlord repairs the building, the heating and the hot water. The tenant pays for damage they cause.", ask: "repairs to the building and the boiler with you" },
-    { text: "The landlord may enter the flat at any time.", why: "He has to write to you a day before, and come at a reasonable hour.", law: "Landlord and Tenant Act 1985, s. 11(6)", quote: "The landlord may view the condition of the home at reasonable times of the day and on giving 24 hours’ notice in writing.", better: "The landlord may enter at a reasonable time after 24 hours’ notice in writing.", ask: "visits after 24 hours’ notice in writing" },
+    { text: "The deposit is £2,400. The landlord decides at the end whether it is returned.", why: "Two months’ rent is more than a landlord may take. The most is five weeks’, which is £1,384. And what comes off it isn’t his to decide alone.", law: "Tenant Fees Act 2019, Sch. 1(2)", rule: "With a yearly rent under £50,000, a deposit may be five weeks’ rent at most. Anything above it is a prohibited payment.", better: "The deposit is £1,384. It is returned within 10 days of both agreeing what is taken off.", ask: "a deposit of £1,384, returned within 10 days" },
+    { text: "All repairs, the boiler included, are arranged and paid for by the tenant.", why: "The building, the heating and the hot water are the landlord’s to keep working. A lease can’t hand that to you.", law: "Landlord and Tenant Act 1985, s. 11", rule: "The landlord keeps in repair the structure and outside of the home, and the installations for water, gas, electricity, heating and hot water.", better: "The landlord repairs the building, the heating and the hot water. The tenant pays for damage they cause.", ask: "you take care of repairs to the building and the boiler" },
+    { text: "The landlord may enter the flat at any time.", why: "He has to write to you a day before, and come at a reasonable hour.", law: "Landlord and Tenant Act 1985, s. 11(6)", rule: "The landlord may view the condition of the home at reasonable times of the day and on giving 24 hours’ notice in writing.", better: "The landlord may enter at a reasonable time after 24 hours’ notice in writing.", ask: "visits after 24 hours’ notice in writing" },
     { text: "The tenant doesn’t sublet without the landlord’s consent." },
-    { text: "Rent that is late costs £50 for each day.", why: "Fifty pounds a day isn’t allowed. After two weeks he may ask for interest, which on a month’s rent is well under a pound a day.", law: "Tenant Fees Act 2019, Sch. 1(4)", quote: "For rent more than 14 days late, interest at 3% above the Bank of England’s base rate is the most that may be charged.", better: "Rent more than 14 days late costs interest at 3% above the Bank of England’s base rate.", ask: "interest on late rent in place of £50 a day" },
+    { text: "Rent that is late costs £50 for each day.", why: "Fifty pounds a day isn’t allowed. After two weeks he may ask for interest, which on a month’s rent is well under a pound a day.", law: "Tenant Fees Act 2019, Sch. 1(4)", rule: "For rent more than 14 days late, interest at 3% above the Bank of England’s base rate is the most that may be charged.", better: "Rent more than 14 days late costs interest at 3% above the Bank of England’s base rate.", ask: "interest on late rent in place of £50 a day" },
   ] as Clause[],
 }
 const TEXT: Record<KitLocale, typeof en> = {
@@ -47,8 +48,9 @@ const TEXT: Record<KitLocale, typeof en> = {
     first: "周一签字。哪些对我不利？",
     paper: { title: "房屋租赁合同", landlord: "甲方", tenant: "乙方" },
     plan: "计划",
-    steps: ["通读八条", "四条对照法律", "换个写法", "写信给房东"],
+    steps: ["通读八条", "对照法律", "换个写法", "写信给房东"],
     clause: (n) => `第 ${n} 条`,
+    colon: "：",
     work: { reading: "在读合同", read: "读完合同", marked: "8 条标出 4 条", looking: "在查", looked: "查到" },
     drop: "这条不改",
     take: "还是改",
@@ -66,11 +68,11 @@ const TEXT: Record<KitLocale, typeof en> = {
       { text: "房屋为文华苑 3 幢 502 室，两室一厅，用于居住。" },
       { text: "租期一年，自 2027 年 1 月 10 日起。" },
       { text: "租金每月 3,200 元，每月 10 日前支付。" },
-      { text: "押金 9,600 元。退租时由甲方决定是否退还。", why: "押了三个月，却没写哪天退、什么情况能扣。法规要求这些都写进合同，不能到时候由他说了算。", law: "住房租赁条例，第十条", quote: "出租人收取押金的，应当在住房租赁合同中约定押金的数额、返还时间以及扣减押金的情形等事项。", better: "押金 3,200 元，交房后 7 日内退还。要扣，由甲方列明损坏和金额。", ask: "押金改为一个月，交房后 7 日内退" },
-      { text: "租期内房屋及家电的维修，由乙方负责并付费。", why: "维修本来归房东，除非合同另有约定，这一条就是那个另有约定。签了，热水器坏了也得你掏钱。", law: "民法典，第七百一十二条", quote: "出租人应当履行租赁物的维修义务，但是当事人另有约定的除外。", better: "房屋及家电由甲方负责维修并付费，乙方弄坏的除外。", ask: "房屋和家电由您负责维修" },
-      { text: "甲方可以随时进入房屋查看。", why: "租给你以后，他进门要你同意。", law: "住房租赁条例，第九条", quote: "不得擅自进入租赁住房，但是经承租人同意或者依法可以进入的除外。", better: "甲方看房须提前 24 小时与乙方约定，经乙方同意后进入。", ask: "看房提前 24 小时约好" },
+      { text: "押金 9,600 元。退租时由甲方决定是否退还。", why: "押了三个月，却没写哪天退、什么情况能扣。法规要求这些都写进合同，不能到时候由他说了算。", law: "住房租赁条例，第十条", rule: "出租人收取押金的，应当在住房租赁合同中约定押金的数额、返还时间以及扣减押金的情形等事项。", better: "押金 3,200 元，交房后 7 日内退还。要扣，由甲方列明损坏和金额。", ask: "押金改为一个月，交房后 7 日内退" },
+      { text: "租期内房屋及家电的维修，由乙方负责并付费。", why: "维修本来归房东，除非合同另有约定，这一条就是那个另有约定。签了，热水器坏了也得你掏钱。", law: "民法典，第七百一十二条", rule: "出租人应当履行租赁物的维修义务，但是当事人另有约定的除外。", better: "房屋及家电由甲方负责维修并付费，乙方弄坏的除外。", ask: "房屋和家电由您负责维修" },
+      { text: "甲方可以随时进入房屋查看。", why: "租给你以后，他进门要你同意。", law: "住房租赁条例，第九条", rule: "不得擅自进入租赁住房，但是经承租人同意或者依法可以进入的除外。", better: "甲方看房须提前 24 小时与乙方约定，经乙方同意后进入。", ask: "看房提前 24 小时约好" },
       { text: "未经甲方同意，乙方不得转租。" },
-      { text: "甲方出售房屋的，本合同即时终止。", why: "房子卖了，租约照样有效，新房东得接着租给你。这一条等于让你随时搬家。", law: "民法典，第七百二十五条", quote: "租赁物在承租人按照租赁合同占有期限内发生所有权变动的，不影响租赁合同的效力。", better: "甲方出售房屋的，本合同继续有效。", ask: "卖房不影响租约" },
+      { text: "甲方出售房屋的，本合同即时终止。", why: "房子卖了，租约照样有效，新房东得接着租给你。这一条等于让你随时搬家。", law: "民法典，第七百二十五条", rule: "租赁物在承租人按照租赁合同占有期限内发生所有权变动的，不影响租赁合同的效力。", better: "甲方出售房屋的，本合同继续有效。", ask: "卖房不影响租约" },
     ],
   },
 }
@@ -134,7 +136,7 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
   const goTo = React.useCallback((i: number) => void scrollToMessage(`find-${i}`, { behavior: "smooth" }), [scrollToMessage])
   // With nothing to change there is no letter, and the work ends with the third step.
   const none = clock >= when.verdict && !changes.length
-  const letter = [t.open[+tone], ...changes.map((i) => `${t.clause(i + 1)}: ${t.clauses[i].ask}`), ...lines.map((line) => line.text), t.close[+tone]]
+  const letter = [t.open[+tone], ...changes.map((i) => t.clause(i + 1) + t.colon + t.clauses[i].ask), ...lines.map((line) => line.text), t.close[+tone]]
   // The plan lies open while it is worked on, where there is room for it, unless somebody folds it.
   const phone = useIsMobile()
   const [plan, setPlan] = React.useState<boolean>()
@@ -286,7 +288,7 @@ const Work = React.memo(function Work({ t, bad, read, looks }: { t: Text; bad: n
               <ToolTarget>{t.clauses[i].law}</ToolTarget>
               <ToolMeta>{t.clause(i + 1)}</ToolMeta>
             </ToolHeader>
-            <ToolContent><p className="font-serif text-base leading-relaxed">{t.clauses[i].quote}</p></ToolContent>
+            <ToolContent><p>{t.clauses[i].rule}</p></ToolContent>
           </Tool>
         ))}
       </Trace>
@@ -296,7 +298,7 @@ const Work = React.memo(function Work({ t, bad, read, looks }: { t: Text; bad: n
 
 /** One clause that is bad: why, by which law, and the words to put there instead. They come one after the other: `shown` says how many. */
 const Find = React.memo(function Find({ t, i, n, letters, shown, dropped, sent, onDrop }: { t: Text; i: number; n: number; letters: number; shown: number; dropped: boolean; sent: boolean; onDrop: (i: number) => void }) {
-  const { why, law, quote, text, better } = t.clauses[i]
+  const { why, law, rule, text, better } = t.clauses[i]
   return (
     <Said id={`find-${i}`}>
       <span className="block text-2xl font-medium tracking-tight">{t.clause(i + 1)}</span>
@@ -305,7 +307,7 @@ const Find = React.memo(function Find({ t, i, n, letters, shown, dropped, sent, 
         {shown > 0 ? (
           <Citation index={n}>
             <CitationTrigger />
-            <CitationContent><CitationTitle>{law}</CitationTitle><CitationDescription>{quote}</CitationDescription></CitationContent>
+            <CitationContent><CitationTitle>{law}</CitationTitle><CitationDescription>{rule}</CitationDescription></CitationContent>
           </Citation>
         ) : null}
       </span>
