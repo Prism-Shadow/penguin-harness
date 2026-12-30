@@ -4,9 +4,7 @@
  * trend over time. Hovering (or walking the buckets with the arrow keys, Recharts' accessibility
  * layer) opens the bucket's tooltip.
  *
- * The chart fills its card and never scrolls. The caller hands over a series whose empty buckets
- * have already been dropped (usage-controls' compactSeries), so the points sit left to right over
- * only the intervals that recorded something. A bucket that ran but has no priced model still
+ * The chart fills its card and never scrolls. A bucket that ran but has no priced model still
  * counts: it reads as a cost of 0, not a dash. `breaks` marks where the axis skipped an interval.
  */
 import { useId, useMemo } from "react";
@@ -52,7 +50,7 @@ export function TrendChart({
   series: UsageSeriesPoint[];
   granularity: UsageGranularity;
   currency?: Currency;
-  /** Indices after which the series skipped at least one empty bucket (see compactSeries). */
+  /** Indices after which the series skipped at least one empty bucket. */
   breaks?: number[];
   /** How an amount reads on the axis and in the tooltip; the usage page's own precision by default. */
   money?: (usd: number) => string;
