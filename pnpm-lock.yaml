@@ -95,13 +95,10 @@ importers:
         version: link:../sys
       '@prismshadow/penguin-library-trace':
         specifier: workspace:*
-        version: file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-workspace':
         specifier: workspace:*
         version: link:../workspace
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       commander:
         specifier: ^13.0.0
         version: 13.1.0
@@ -198,9 +195,6 @@ importers:
         specifier: ^4.13.24
         version: 4.13.24
     devDependencies:
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
@@ -367,10 +361,10 @@ importers:
         version: link:../http
       '@prismshadow/penguin-library-model':
         specifier: workspace:*
-        version: file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
+        version: file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
       '@prismshadow/penguin-library-project':
         specifier: workspace:*
-        version: file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
+        version: file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
       '@prismshadow/penguin-library-session':
         specifier: workspace:*
         version: file:library/session(supports-color@10.2.2)(ws@8.23.1)
@@ -379,7 +373,7 @@ importers:
         version: file:library/sys(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-trace':
         specifier: workspace:*
-        version: file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
+        version: file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
       '@prismshadow/penguin-library-workspace':
         specifier: workspace:*
         version: file:library/workspace(supports-color@10.2.2)(ws@8.23.1)
@@ -396,9 +390,6 @@ importers:
       '@prismshadow/penguin-hmr':
         specifier: workspace:*
         version: file:packages/hmr(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
@@ -446,10 +437,10 @@ importers:
         version: file:library/http(supports-color@10.2.2)
       '@prismshadow/penguin-library-observability':
         specifier: workspace:*
-        version: file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-project':
         specifier: workspace:*
-        version: link:../project
+        version: file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-session':
         specifier: workspace:*
         version: link:../session
@@ -462,9 +453,6 @@ importers:
       '@prismshadow/penguin-library-workspace':
         specifier: workspace:*
         version: link:../workspace
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       hono:
         specifier: 4.13.24
         version: 4.13.24
@@ -556,9 +544,6 @@ importers:
       '@prismshadow/penguin-library-sys':
         specifier: workspace:*
         version: file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       hono:
         specifier: 4.13.24
         version: 4.13.24
@@ -619,7 +604,7 @@ importers:
         version: file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-project':
         specifier: workspace:*
-        version: file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: link:../project
       '@prismshadow/penguin-library-sys':
         specifier: workspace:*
         version: link:../sys
@@ -668,7 +653,7 @@ importers:
         version: file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-agent':
         specifier: workspace:*
-        version: link:../agent
+        version: file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-agent-api':
         specifier: workspace:*
         version: link:../agent-api
@@ -686,13 +671,13 @@ importers:
         version: file:library/http(supports-color@10.2.2)
       '@prismshadow/penguin-library-messaging':
         specifier: workspace:*
-        version: file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-observability':
         specifier: workspace:*
-        version: file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: link:../observability
       '@prismshadow/penguin-library-plugin':
         specifier: workspace:*
-        version: link:../plugin
+        version: file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-project':
         specifier: workspace:*
         version: link:../project
@@ -707,10 +692,7 @@ importers:
         version: link:../sys
       '@prismshadow/penguin-library-trace':
         specifier: workspace:*
-        version: file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
+        version: link:../trace
       commander:
         specifier: ^13.0.0
         version: 13.1.0
@@ -786,10 +768,10 @@ importers:
         version: link:../log
       '@prismshadow/penguin-library-machine':
         specifier: workspace:*
-        version: file:library/machine(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: link:../machine
       '@prismshadow/penguin-library-messaging':
         specifier: workspace:*
-        version: file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-model':
         specifier: workspace:*
         version: file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
@@ -798,16 +780,16 @@ importers:
         version: link:../observability
       '@prismshadow/penguin-library-organization':
         specifier: workspace:*
-        version: file:library/organization(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: link:../organization
       '@prismshadow/penguin-library-plugin':
         specifier: workspace:*
-        version: file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-project':
         specifier: workspace:*
-        version: file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: link:../project
       '@prismshadow/penguin-library-sandbox':
         specifier: workspace:*
-        version: file:library/sandbox(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: file:library/sandbox(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-session':
         specifier: workspace:*
         version: link:../session
@@ -868,13 +850,13 @@ importers:
         version: link:../log
       '@prismshadow/penguin-library-messaging':
         specifier: workspace:*
-        version: file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)
       '@prismshadow/penguin-library-principal':
         specifier: workspace:*
         version: link:../principal
       '@prismshadow/penguin-library-project':
         specifier: workspace:*
-        version: link:../project
+        version: file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-session':
         specifier: workspace:*
         version: link:../session
@@ -915,9 +897,6 @@ importers:
         specifier: ^5.0.0
         version: 5.0.0
     devDependencies:
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
@@ -975,7 +954,7 @@ importers:
         version: file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-agent':
         specifier: workspace:*
-        version: link:../agent
+        version: file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-agent-api':
         specifier: workspace:*
         version: link:../agent-api
@@ -996,7 +975,7 @@ importers:
         version: link:../log
       '@prismshadow/penguin-library-model':
         specifier: workspace:*
-        version: file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-principal':
         specifier: workspace:*
         version: link:../principal
@@ -1014,13 +993,10 @@ importers:
         version: link:../sys
       '@prismshadow/penguin-library-trace':
         specifier: workspace:*
-        version: file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: link:../trace
       '@prismshadow/penguin-library-workbench':
         specifier: workspace:*
-        version: link:../workbench
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
+        version: file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       commander:
         specifier: ^13.0.0
         version: 13.1.0
@@ -1063,7 +1039,7 @@ importers:
         version: file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-plugin':
         specifier: workspace:*
-        version: file:library/plugin(@types/react@19.2.17)(react@19.2.7)(supports-color@10.2.2)
+        version: file:library/plugin(@types/react@19.2.17)(supports-color@10.2.2)
       '@prismshadow/penguin-library-session':
         specifier: workspace:*
         version: link:../session
@@ -1142,9 +1118,6 @@ importers:
         specifier: ^1.9.1
         version: 1.9.1
     devDependencies:
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@prismshadow/penguin-web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin
@@ -1272,7 +1245,7 @@ importers:
         version: link:../http
       '@prismshadow/penguin-library-machine':
         specifier: workspace:*
-        version: link:../machine
+        version: file:library/machine(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-session':
         specifier: workspace:*
         version: file:library/session(supports-color@10.2.2)(ws@8.23.1)
@@ -1295,9 +1268,6 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
     devDependencies:
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@prismshadow/penguin-web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin
@@ -1443,10 +1413,7 @@ importers:
         version: link:../sys
       '@prismshadow/penguin-library-trace':
         specifier: workspace:*
-        version: file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
+        version: file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
@@ -1500,9 +1467,6 @@ importers:
         specifier: 4.13.24
         version: 4.13.24
     devDependencies:
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@types/node':
         specifier: ^24
         version: 24.13.3
@@ -2539,7 +2503,7 @@ importers:
         version: file:packages/hmr(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-agent':
         specifier: workspace:*
-        version: file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+        version: file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-agent-api':
         specifier: workspace:*
         version: file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
@@ -2554,7 +2518,7 @@ importers:
         version: file:library/db(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-docs':
         specifier: workspace:*
-        version: file:library/docs(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+        version: file:library/docs(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-http':
         specifier: workspace:*
         version: file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
@@ -2563,34 +2527,34 @@ importers:
         version: file:library/log(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-machine':
         specifier: workspace:*
-        version: file:library/machine(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(zod@4.6.7)
+        version: file:library/machine(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(zod@4.6.7)
       '@prismshadow/penguin-library-messaging':
         specifier: workspace:*
-        version: file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+        version: file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-model':
         specifier: workspace:*
         version: link:../../library/model
       '@prismshadow/penguin-library-observability':
         specifier: workspace:*
-        version: file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+        version: file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-organization':
         specifier: workspace:*
-        version: file:library/organization(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+        version: file:library/organization(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-platform':
         specifier: workspace:*
-        version: file:library/platform(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+        version: file:library/platform(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-plugin':
         specifier: workspace:*
-        version: file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+        version: file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-principal':
         specifier: workspace:*
         version: file:library/principal(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-project':
         specifier: workspace:*
-        version: file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+        version: file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-sandbox':
         specifier: workspace:*
-        version: file:library/sandbox(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+        version: file:library/sandbox(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-scope':
         specifier: workspace:*
         version: file:library/scope(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
@@ -2605,13 +2569,13 @@ importers:
         version: file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-terminal':
         specifier: workspace:*
-        version: file:library/terminal(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(zod@4.6.7)
+        version: file:library/terminal(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(zod@4.6.7)
       '@prismshadow/penguin-library-trace':
         specifier: workspace:*
-        version: file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+        version: file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-workbench':
         specifier: workspace:*
-        version: file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+        version: file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-workspace':
         specifier: workspace:*
         version: file:library/workspace(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
@@ -2906,13 +2870,13 @@ importers:
         version: file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-messaging':
         specifier: workspace:*
-        version: file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-observability':
         specifier: workspace:*
-        version: file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: link:../../library/observability
       '@prismshadow/penguin-library-plugin':
         specifier: workspace:*
-        version: link:../../library/plugin
+        version: file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-web':
         specifier: workspace:*
         version: link:../web
@@ -2978,13 +2942,13 @@ importers:
         version: link:../../library/auth
       '@prismshadow/penguin-library-messaging':
         specifier: workspace:*
-        version: file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-observability':
         specifier: workspace:*
-        version: file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: link:../../library/observability
       '@prismshadow/penguin-library-plugin':
         specifier: workspace:*
-        version: link:../../library/plugin
+        version: file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-setting':
         specifier: workspace:*
         version: link:../../library/setting
@@ -3060,10 +3024,10 @@ importers:
         version: link:../../library/machine
       '@prismshadow/penguin-library-sandbox':
         specifier: workspace:*
-        version: file:library/sandbox(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: file:library/sandbox(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-terminal':
         specifier: workspace:*
-        version: link:../../library/terminal
+        version: file:library/terminal(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-workspace':
         specifier: workspace:*
         version: link:../../library/workspace
@@ -3097,9 +3061,6 @@ importers:
       jsdom:
         specifier: ^30.1.2
         version: 30.1.2(@noble/hashes@1.8.0)
-      postcss:
-        specifier: ^8.5.0
-        version: 8.5.23
       tailwindcss:
         specifier: ^4.1.0
         version: 4.3.2
@@ -3258,16 +3219,13 @@ importers:
         version: file:library/db(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-machine':
         specifier: workspace:*
-        version: link:../../library/machine
+        version: file:library/machine(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-principal':
         specifier: workspace:*
         version: file:library/principal(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-setting':
         specifier: workspace:*
         version: file:library/setting(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@prismshadow/penguin-web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin
@@ -3502,7 +3460,7 @@ importers:
         version: file:library/http(supports-color@10.2.2)
       '@prismshadow/penguin-library-project':
         specifier: workspace:*
-        version: file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+        version: link:../../library/project
       '@prismshadow/penguin-library-session':
         specifier: workspace:*
         version: link:../../library/session
@@ -4923,12 +4881,6 @@ packages:
   '@prismshadow/penguin-theme-pack@file:packages/theme-pack':
     resolution: {directory: packages/theme-pack, type: directory}
     engines: {node: '>=24'}
-
-  '@prismshadow/penguin-ui@file:packages/ui':
-    resolution: {directory: packages/ui, type: directory}
-    peerDependencies:
-      react: ^19.1.0
-      react-dom: ^19.1.0
 
   '@protobufjs/aspromise@1.1.2':
     resolution: {integrity: sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ==}
@@ -10555,114 +10507,6 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/penguin-library-agent@file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
-    dependencies:
-      '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)
-      '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)
-      '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
-      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      commander: 13.1.0
-      fflate: 0.8.3
-      hono: 4.13.24
-      react: 19.2.7
-      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      tar: 8.1.6
-      yaml: 2.9.0
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-agent@file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)':
-    dependencies:
-      '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
-      '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      commander: 13.1.0
-      fflate: 0.8.3
-      hono: 4.13.24
-      react: 19.2.7
-      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      tar: 8.1.6
-      yaml: 2.9.0
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-agent@file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
-    dependencies:
-      '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      commander: 13.1.0
-      fflate: 0.8.3
-      hono: 4.13.24
-      react: 19.2.7
-      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      tar: 8.1.6
-      yaml: 2.9.0
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
   '@prismshadow/penguin-library-agent@file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
     dependencies:
       '@prismshadow/amsp': file:packages/amsp
@@ -10676,7 +10520,6 @@ snapshots:
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       commander: 13.1.0
       fflate: 0.8.3
       hono: 4.13.24
@@ -10690,8 +10533,6 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -10712,7 +10553,6 @@ snapshots:
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
       '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       commander: 13.1.0
       fflate: 0.8.3
       hono: 4.13.24
@@ -10726,8 +10566,39 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
+      - react-dom
+      - supports-color
+      - use-sync-external-store
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@prismshadow/penguin-library-agent@file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
+    dependencies:
+      '@prismshadow/amsp': file:packages/amsp
+      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      commander: 13.1.0
+      fflate: 0.8.3
+      hono: 4.13.24
+      react: 19.2.7
+      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      tar: 8.1.6
+      yaml: 2.9.0
+    transitivePeerDependencies:
+      - '@modelcontextprotocol/sdk'
+      - '@types/react'
+      - '@types/react-dom'
+      - bufferutil
+      - immer
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -10746,9 +10617,8 @@ snapshots:
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react@19.2.17)(supports-color@10.2.2)
+      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)
       commander: 13.1.0
       fflate: 0.8.3
       hono: 4.13.24
@@ -10762,8 +10632,6 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -10782,9 +10650,8 @@ snapshots:
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-trace': file:library/trace(supports-color@10.2.2)
+      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)
-      '@prismshadow/penguin-ui': file:packages/ui(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)
       commander: 13.1.0
       fflate: 0.8.3
       hono: 4.13.24
@@ -10798,8 +10665,6 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -10907,11 +10772,11 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/penguin-library-docs@file:library/docs(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
+  '@prismshadow/penguin-library-docs@file:library/docs(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
     dependencies:
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-plugin': file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-plugin': file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
@@ -10919,9 +10784,6 @@ snapshots:
       - bufferutil
       - debug
       - immer
-      - micromark
-      - micromark-util-types
-      - react
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -11005,38 +10867,6 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/penguin-library-machine@file:library/machine(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(zod@4.6.7)':
-    dependencies:
-      '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      hono: 4.13.24
-      tar: 8.1.6
-      ws: 8.23.1
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - zod
-
   '@prismshadow/penguin-library-machine@file:library/machine(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
     dependencies:
       '@prismshadow/amsp': file:packages/amsp
@@ -11061,28 +10891,55 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - react-dom
       - supports-color
       - use-sync-external-store
       - utf-8-validate
       - zod
 
-  '@prismshadow/penguin-library-messaging@file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
+  '@prismshadow/penguin-library-machine@file:library/machine(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(zod@4.6.7)':
+    dependencies:
+      '@prismshadow/amsp': file:packages/amsp
+      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      hono: 4.13.24
+      tar: 8.1.6
+      ws: 8.23.1
+    transitivePeerDependencies:
+      - '@modelcontextprotocol/sdk'
+      - '@types/react'
+      - '@types/react-dom'
+      - bufferutil
+      - immer
+      - react-dom
+      - supports-color
+      - use-sync-external-store
+      - utf-8-validate
+      - zod
+
+  '@prismshadow/penguin-library-messaging@file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
     dependencies:
       '@larksuiteoapi/node-sdk': 1.73.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@prismshadow/a2ui': file:packages/a2ui
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-observability': file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-observability': file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       hono: 4.13.24
       remark-parse: 11.0.0(supports-color@10.2.2)
       undici: 7.30.5
@@ -11094,9 +10951,6 @@ snapshots:
       - bufferutil
       - debug
       - immer
-      - micromark
-      - micromark-util-types
-      - react
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -11104,42 +10958,7 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/penguin-library-messaging@file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
-    dependencies:
-      '@larksuiteoapi/node-sdk': 1.73.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
-      '@prismshadow/a2ui': file:packages/a2ui
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
-      '@prismshadow/penguin-library-observability': file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
-      '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      hono: 4.13.24
-      remark-parse: 11.0.0(supports-color@10.2.2)
-      undici: 7.30.5
-      unified: 11.0.5
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - debug
-      - immer
-      - micromark
-      - micromark-util-types
-      - react
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-messaging@file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
+  '@prismshadow/penguin-library-messaging@file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
     dependencies:
       '@larksuiteoapi/node-sdk': 1.73.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@prismshadow/a2ui': file:packages/a2ui
@@ -11152,7 +10971,6 @@ snapshots:
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       hono: 4.13.24
       remark-parse: 11.0.0(supports-color@10.2.2)
       undici: 7.30.5
@@ -11164,9 +10982,6 @@ snapshots:
       - bufferutil
       - debug
       - immer
-      - micromark
-      - micromark-util-types
-      - react
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -11174,7 +10989,38 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/penguin-library-messaging@file:library/messaging(@types/react@19.2.17)(react@19.2.7)(supports-color@10.2.2)':
+  '@prismshadow/penguin-library-messaging@file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)':
+    dependencies:
+      '@larksuiteoapi/node-sdk': 1.73.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
+      '@prismshadow/a2ui': file:packages/a2ui
+      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
+      '@prismshadow/penguin-library-observability': file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)
+      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
+      '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
+      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)
+      hono: 4.13.24
+      remark-parse: 11.0.0(supports-color@10.2.2)
+      undici: 7.30.5
+      unified: 11.0.5
+    transitivePeerDependencies:
+      - '@modelcontextprotocol/sdk'
+      - '@types/react'
+      - '@types/react-dom'
+      - bufferutil
+      - debug
+      - immer
+      - react-dom
+      - supports-color
+      - use-sync-external-store
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@prismshadow/penguin-library-messaging@file:library/messaging(@types/react@19.2.17)(supports-color@10.2.2)':
     dependencies:
       '@larksuiteoapi/node-sdk': 1.73.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@prismshadow/a2ui': file:packages/a2ui
@@ -11187,7 +11033,6 @@ snapshots:
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)
       hono: 4.13.24
       remark-parse: 11.0.0(supports-color@10.2.2)
       undici: 7.30.5
@@ -11199,9 +11044,6 @@ snapshots:
       - bufferutil
       - debug
       - immer
-      - micromark
-      - micromark-util-types
-      - react
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -11222,7 +11064,6 @@ snapshots:
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       hono: 4.13.24
       remark-parse: 11.0.0(supports-color@10.2.2)
       undici: 7.30.5
@@ -11234,96 +11075,6 @@ snapshots:
       - bufferutil
       - debug
       - immer
-      - micromark
-      - micromark-util-types
-      - react
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-model@file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
-    dependencies:
-      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      hono: 4.13.24
-      react: 19.2.7
-      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      simple-icons: 16.41.0
-      zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-model@file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)':
-    dependencies:
-      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      hono: 4.13.24
-      react: 19.2.7
-      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      simple-icons: 16.41.0
-      zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-model@file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
-    dependencies:
-      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      hono: 4.13.24
-      react: 19.2.7
-      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      simple-icons: 16.41.0
-      zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -11339,7 +11090,6 @@ snapshots:
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       hono: 4.13.24
       react: 19.2.7
       react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -11351,8 +11101,6 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -11368,7 +11116,6 @@ snapshots:
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       hono: 4.13.24
       react: 19.2.7
       react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -11380,8 +11127,6 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -11389,113 +11134,25 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/penguin-library-model@file:library/model(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)':
+  '@prismshadow/penguin-library-model@file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
     dependencies:
-      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)
-      hono: 4.13.24
-      react: 19.2.7
-      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      simple-icons: 16.41.0
-      zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-model@file:library/model(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)':
-    dependencies:
-      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-ui': file:packages/ui(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)
-      hono: 4.13.24
-      react: 19.2.7
-      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      simple-icons: 16.41.0
-      zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-observability@file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
-    dependencies:
-      '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)
-      '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
-      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      hono: 4.13.24
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-observability@file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
-    dependencies:
-      '@prismshadow/amsp': file:packages/amsp
+      '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       hono: 4.13.24
+      react: 19.2.7
+      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      simple-icons: 16.41.0
+      zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -11522,8 +11179,58 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
+      - react-dom
+      - supports-color
+      - use-sync-external-store
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@prismshadow/penguin-library-observability@file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
+    dependencies:
+      '@prismshadow/amsp': file:packages/amsp
+      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      hono: 4.13.24
+    transitivePeerDependencies:
+      - '@modelcontextprotocol/sdk'
+      - '@types/react'
+      - '@types/react-dom'
+      - bufferutil
+      - immer
+      - react-dom
+      - supports-color
+      - use-sync-external-store
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@prismshadow/penguin-library-observability@file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)':
+    dependencies:
+      '@prismshadow/amsp': file:packages/amsp
+      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)
+      '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
+      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+      hono: 4.13.24
+    transitivePeerDependencies:
+      - '@modelcontextprotocol/sdk'
+      - '@types/react'
+      - '@types/react-dom'
+      - bufferutil
+      - immer
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -11539,10 +11246,10 @@ snapshots:
       '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
-      '@prismshadow/penguin-library-model': file:library/model(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)
+      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-project': file:library/project(@types/react@19.2.17)(supports-color@10.2.2)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react@19.2.17)(supports-color@10.2.2)
+      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       hono: 4.13.24
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
@@ -11550,8 +11257,6 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -11567,10 +11272,10 @@ snapshots:
       '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
-      '@prismshadow/penguin-library-model': file:library/model(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)
+      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-project': file:library/project(supports-color@10.2.2)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-trace': file:library/trace(supports-color@10.2.2)
+      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       hono: 4.13.24
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
@@ -11578,8 +11283,6 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -11587,24 +11290,23 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/penguin-library-organization@file:library/organization(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
+  '@prismshadow/penguin-library-organization@file:library/organization(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
     dependencies:
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-agent': file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-agent': file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-messaging': file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-observability': file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-plugin': file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-messaging': file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-observability': file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-plugin': file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       commander: 13.1.0
       hono: 4.13.24
       react: 19.2.7
@@ -11621,80 +11323,36 @@ snapshots:
       - bufferutil
       - debug
       - immer
-      - micromark
-      - micromark-util-types
       - supports-color
       - use-sync-external-store
       - utf-8-validate
       - ws
       - zod
 
-  '@prismshadow/penguin-library-organization@file:library/organization(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
-    dependencies:
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-agent': file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)
-      '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)
-      '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
-      '@prismshadow/penguin-library-messaging': file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-observability': file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-plugin': file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
-      '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      commander: 13.1.0
-      hono: 4.13.24
-      react: 19.2.7
-      react-dom: 19.2.7(react@19.2.7)
-      react-markdown: 10.1.0(@types/react@19.2.17)(react@19.2.7)(supports-color@10.2.2)
-      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      smol-toml: 1.9.1
-      yaml: 2.9.0
-      zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - debug
-      - immer
-      - micromark
-      - micromark-util-types
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-platform@file:library/platform(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
+  '@prismshadow/penguin-library-platform@file:library/platform(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
     dependencies:
       '@prismshadow/amsp': file:packages/amsp
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-agent': file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-agent': file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-machine': file:library/machine(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(zod@4.6.7)
-      '@prismshadow/penguin-library-messaging': file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-observability': file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-organization': file:library/organization(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-plugin': file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-sandbox': file:library/sandbox(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-machine': file:library/machine(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(zod@4.6.7)
+      '@prismshadow/penguin-library-messaging': file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-observability': file:library/observability(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-organization': file:library/organization(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-plugin': file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-sandbox': file:library/sandbox(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-terminal': file:library/terminal(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(zod@4.6.7)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-workbench': file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-terminal': file:library/terminal(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(zod@4.6.7)
+      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-workbench': file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-workspace': file:library/workspace(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       hono: 4.13.24
     transitivePeerDependencies:
@@ -11704,9 +11362,6 @@ snapshots:
       - bufferutil
       - debug
       - immer
-      - micromark
-      - micromark-util-types
-      - react
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -11714,20 +11369,20 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/penguin-library-plugin@file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
+  '@prismshadow/penguin-library-plugin@file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
     dependencies:
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-hmr': file:packages/hmr(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-messaging': file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-messaging': file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-principal': file:library/principal(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-workbench': file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-workbench': file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       commander: 13.1.0
       fflate: 0.8.3
       hono: 4.13.24
@@ -11744,9 +11399,6 @@ snapshots:
       - bufferutil
       - debug
       - immer
-      - micromark
-      - micromark-util-types
-      - react
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -11754,54 +11406,14 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/penguin-library-plugin@file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
+  '@prismshadow/penguin-library-plugin@file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
     dependencies:
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-hmr': file:packages/hmr(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-messaging': file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-principal': file:library/principal(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
-      '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-workbench': file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      commander: 13.1.0
-      fflate: 0.8.3
-      hono: 4.13.24
-      minimatch: 11.0.12
-      parse5: 8.0.1
-      safe-regex: 2.1.1
-      smol-toml: 1.9.1
-      tar: 8.1.6
-      which: 5.0.0
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - debug
-      - immer
-      - micromark
-      - micromark-util-types
-      - react
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-plugin@file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
-    dependencies:
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-hmr': file:packages/hmr(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
-      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-messaging': file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+      '@prismshadow/penguin-library-messaging': file:library/messaging(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-principal': file:library/principal(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-project': file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
@@ -11824,9 +11436,6 @@ snapshots:
       - bufferutil
       - debug
       - immer
-      - micromark
-      - micromark-util-types
-      - react
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -11834,14 +11443,14 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/penguin-library-plugin@file:library/plugin(@types/react@19.2.17)(react@19.2.7)(supports-color@10.2.2)':
+  '@prismshadow/penguin-library-plugin@file:library/plugin(@types/react@19.2.17)(supports-color@10.2.2)':
     dependencies:
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-hmr': file:packages/hmr(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-messaging': file:library/messaging(@types/react@19.2.17)(react@19.2.7)(supports-color@10.2.2)
+      '@prismshadow/penguin-library-messaging': file:library/messaging(@types/react@19.2.17)(supports-color@10.2.2)
       '@prismshadow/penguin-library-principal': file:library/principal(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-project': file:library/project(@types/react@19.2.17)(supports-color@10.2.2)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
@@ -11864,9 +11473,6 @@ snapshots:
       - bufferutil
       - debug
       - immer
-      - micromark
-      - micromark-util-types
-      - react
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -11904,9 +11510,6 @@ snapshots:
       - bufferutil
       - debug
       - immer
-      - micromark
-      - micromark-util-types
-      - react
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -11938,123 +11541,6 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/penguin-library-project@file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
-    dependencies:
-      '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-agent': file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)
-      '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)
-      '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
-      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-principal': file:library/principal(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
-      '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-workbench': file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      commander: 13.1.0
-      hono: 4.13.24
-      react: 19.2.7
-      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-project@file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)':
-    dependencies:
-      '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-agent': file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
-      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
-      '@prismshadow/penguin-library-principal': file:library/principal(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
-      '@prismshadow/penguin-library-workbench': file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      commander: 13.1.0
-      hono: 4.13.24
-      react: 19.2.7
-      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-project@file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
-    dependencies:
-      '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-agent': file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-principal': file:library/principal(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-workbench': file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      commander: 13.1.0
-      hono: 4.13.24
-      react: 19.2.7
-      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
   '@prismshadow/penguin-library-project@file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
     dependencies:
       '@prismshadow/amsp': file:packages/amsp
@@ -12074,7 +11560,6 @@ snapshots:
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-workbench': file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       commander: 13.1.0
       hono: 4.13.24
       react: 19.2.7
@@ -12085,8 +11570,6 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -12113,7 +11596,6 @@ snapshots:
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
       '@prismshadow/penguin-library-workbench': file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       commander: 13.1.0
       hono: 4.13.24
       react: 19.2.7
@@ -12124,8 +11606,42 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
+      - react-dom
+      - supports-color
+      - use-sync-external-store
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@prismshadow/penguin-library-project@file:library/project(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
+    dependencies:
+      '@prismshadow/amsp': file:packages/amsp
+      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-agent': file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-agent-api': file:library/agent-api(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-cli': file:library/cli(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-principal': file:library/principal(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-workbench': file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      commander: 13.1.0
+      hono: 4.13.24
+      react: 19.2.7
+      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+    transitivePeerDependencies:
+      - '@modelcontextprotocol/sdk'
+      - '@types/react'
+      - '@types/react-dom'
+      - bufferutil
+      - immer
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -12144,15 +11660,14 @@ snapshots:
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-model': file:library/model(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)
+      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-principal': file:library/principal(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react@19.2.17)(supports-color@10.2.2)
+      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-workbench': file:library/workbench(@types/react@19.2.17)(supports-color@10.2.2)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)
       commander: 13.1.0
       hono: 4.13.24
       react: 19.2.7
@@ -12163,8 +11678,6 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -12183,15 +11696,14 @@ snapshots:
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-model': file:library/model(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)
+      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-principal': file:library/principal(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-trace': file:library/trace(supports-color@10.2.2)
+      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-workbench': file:library/workbench(supports-color@10.2.2)
-      '@prismshadow/penguin-ui': file:packages/ui(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)
       commander: 13.1.0
       hono: 4.13.24
       react: 19.2.7
@@ -12202,8 +11714,6 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -12211,10 +11721,10 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/penguin-library-sandbox@file:library/sandbox(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
+  '@prismshadow/penguin-library-sandbox@file:library/sandbox(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
     dependencies:
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-plugin': file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-plugin': file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(debug@4.4.3(supports-color@10.2.2))(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
     transitivePeerDependencies:
@@ -12224,9 +11734,6 @@ snapshots:
       - bufferutil
       - debug
       - immer
-      - micromark
-      - micromark-util-types
-      - react
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -12234,10 +11741,10 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/penguin-library-sandbox@file:library/sandbox(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
+  '@prismshadow/penguin-library-sandbox@file:library/sandbox(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
     dependencies:
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-plugin': file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+      '@prismshadow/penguin-library-plugin': file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
     transitivePeerDependencies:
@@ -12247,32 +11754,6 @@ snapshots:
       - bufferutil
       - debug
       - immer
-      - micromark
-      - micromark-util-types
-      - react
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-sandbox@file:library/sandbox(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
-    dependencies:
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-plugin': file:library/plugin(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
-      '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - debug
-      - immer
-      - micromark
-      - micromark-util-types
-      - react
       - react-dom
       - supports-color
       - use-sync-external-store
@@ -12445,33 +11926,6 @@ snapshots:
       - ws
       - zod
 
-  '@prismshadow/penguin-library-terminal@file:library/terminal(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(zod@4.6.7)':
-    dependencies:
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-machine': file:library/machine(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(zod@4.6.7)
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@xterm/headless': 5.5.0
-      hono: 4.13.24
-      node-pty: 1.1.0
-      ws: 8.23.1
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - react-dom
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - zod
-
   '@prismshadow/penguin-library-terminal@file:library/terminal(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
     dependencies:
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
@@ -12491,96 +11945,35 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - react-dom
       - supports-color
       - use-sync-external-store
       - utf-8-validate
       - zod
 
-  '@prismshadow/penguin-library-trace@file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
+  '@prismshadow/penguin-library-terminal@file:library/terminal(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(zod@4.6.7)':
     dependencies:
-      '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
-      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      hono: 4.13.24
-      react: 19.2.7
-      react-dom: 19.2.7(react@19.2.7)
-      react-markdown: 10.1.0(@types/react@19.2.17)(react@19.2.7)(supports-color@10.2.2)
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-trace@file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)':
-    dependencies:
-      '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      hono: 4.13.24
-      react: 19.2.7
-      react-dom: 19.2.7(react@19.2.7)
-      react-markdown: 10.1.0(@types/react@19.2.17)(react@19.2.7)(supports-color@10.2.2)
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-trace@file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
-    dependencies:
-      '@prismshadow/amsp': file:packages/amsp
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-machine': file:library/machine(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(zod@4.6.7)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@xterm/headless': 5.5.0
       hono: 4.13.24
-      react: 19.2.7
-      react-dom: 19.2.7(react@19.2.7)
-      react-markdown: 10.1.0(@types/react@19.2.17)(react@19.2.7)(supports-color@10.2.2)
+      node-pty: 1.1.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
+      - react-dom
       - supports-color
       - use-sync-external-store
       - utf-8-validate
-      - ws
       - zod
 
   '@prismshadow/penguin-library-trace@file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
@@ -12603,8 +11996,6 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - supports-color
       - use-sync-external-store
       - utf-8-validate
@@ -12631,163 +12022,32 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - supports-color
       - use-sync-external-store
       - utf-8-validate
       - ws
       - zod
 
-  '@prismshadow/penguin-library-trace@file:library/trace(@types/react@19.2.17)(supports-color@10.2.2)':
-    dependencies:
-      '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
-      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-model': file:library/model(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      hono: 4.13.24
-      react: 19.2.7
-      react-dom: 19.2.7(react@19.2.7)
-      react-markdown: 10.1.0(@types/react@19.2.17)(react@19.2.7)(supports-color@10.2.2)
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-trace@file:library/trace(supports-color@10.2.2)':
-    dependencies:
-      '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
-      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-model': file:library/model(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      hono: 4.13.24
-      react: 19.2.7
-      react-dom: 19.2.7(react@19.2.7)
-      react-markdown: 10.1.0(@types/react@19.2.17)(react@19.2.7)(supports-color@10.2.2)
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-workbench@file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
-    dependencies:
-      '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-agent': file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)
-      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
-      '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      fflate: 0.8.3
-      hono: 4.13.24
-      isomorphic-git: 1.44.10
-      react: 19.2.7
-      react-dom: 19.2.7(react@19.2.7)
-      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-workbench@file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)':
-    dependencies:
-      '@prismshadow/amsp': file:packages/amsp
-      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-agent': file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
-      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      fflate: 0.8.3
-      hono: 4.13.24
-      isomorphic-git: 1.44.10
-      react: 19.2.7
-      react-dom: 19.2.7(react@19.2.7)
-      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-    transitivePeerDependencies:
-      - '@modelcontextprotocol/sdk'
-      - '@types/react'
-      - '@types/react-dom'
-      - bufferutil
-      - immer
-      - micromark
-      - micromark-util-types
-      - supports-color
-      - use-sync-external-store
-      - utf-8-validate
-      - ws
-      - zod
-
-  '@prismshadow/penguin-library-workbench@file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
+  '@prismshadow/penguin-library-trace@file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
     dependencies:
       '@prismshadow/amsp': file:packages/amsp
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-agent': file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-model': file:library/model(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      fflate: 0.8.3
       hono: 4.13.24
-      isomorphic-git: 1.44.10
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
-      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      react-markdown: 10.1.0(@types/react@19.2.17)(react@19.2.7)(supports-color@10.2.2)
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - supports-color
       - use-sync-external-store
       - utf-8-validate
@@ -12806,7 +12066,6 @@ snapshots:
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       fflate: 0.8.3
       hono: 4.13.24
       isomorphic-git: 1.44.10
@@ -12819,8 +12078,6 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - supports-color
       - use-sync-external-store
       - utf-8-validate
@@ -12839,7 +12096,6 @@ snapshots:
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       fflate: 0.8.3
       hono: 4.13.24
       isomorphic-git: 1.44.10
@@ -12852,8 +12108,36 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
+      - supports-color
+      - use-sync-external-store
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@prismshadow/penguin-library-workbench@file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)':
+    dependencies:
+      '@prismshadow/amsp': file:packages/amsp
+      '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-agent': file:library/agent(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-http': file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-log': file:library/log(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-scope': file:library/scope(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      fflate: 0.8.3
+      hono: 4.13.24
+      isomorphic-git: 1.44.10
+      react: 19.2.7
+      react-dom: 19.2.7(react@19.2.7)
+      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+    transitivePeerDependencies:
+      - '@modelcontextprotocol/sdk'
+      - '@types/react'
+      - '@types/react-dom'
+      - bufferutil
+      - immer
       - supports-color
       - use-sync-external-store
       - utf-8-validate
@@ -12871,8 +12155,7 @@ snapshots:
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-trace': file:library/trace(@types/react@19.2.17)(supports-color@10.2.2)
-      '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)
+      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       fflate: 0.8.3
       hono: 4.13.24
       isomorphic-git: 1.44.10
@@ -12885,8 +12168,6 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - supports-color
       - use-sync-external-store
       - utf-8-validate
@@ -12904,8 +12185,7 @@ snapshots:
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-library-trace': file:library/trace(supports-color@10.2.2)
-      '@prismshadow/penguin-ui': file:packages/ui(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)
+      '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       fflate: 0.8.3
       hono: 4.13.24
       isomorphic-git: 1.44.10
@@ -12918,8 +12198,6 @@ snapshots:
       - '@types/react-dom'
       - bufferutil
       - immer
-      - micromark
-      - micromark-util-types
       - supports-color
       - use-sync-external-store
       - utf-8-validate
@@ -13191,130 +12469,6 @@ snapshots:
       - utf-8-validate
       - ws
       - zod
-
-  '@prismshadow/penguin-ui@file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
-    dependencies:
-      '@shikijs/langs': 4.3.1
-      '@shikijs/themes': 4.3.1
-      katex: 0.19.1
-      mdast-util-gfm-footnote: 2.1.0(supports-color@10.2.2)
-      mdast-util-gfm-strikethrough: 2.0.0(supports-color@10.2.2)
-      mdast-util-gfm-table: 2.0.0(supports-color@10.2.2)
-      mdast-util-gfm-task-list-item: 2.0.0(supports-color@10.2.2)
-      mermaid: 11.17.2
-      micromark-extension-cjk-friendly: 2.0.2(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))
-      micromark-extension-gfm-footnote: 2.1.0
-      micromark-extension-gfm-strikethrough: 2.1.0
-      micromark-extension-gfm-table: 2.1.1
-      micromark-extension-gfm-task-list-item: 2.1.0
-      react: 19.2.7
-      react-dom: 19.2.7(react@19.2.7)
-      react-markdown: 10.1.0(@types/react@19.2.17)(react@19.2.7)(supports-color@10.2.2)
-      rehype-katex: 7.0.1
-      remark-gfm: 4.0.1(supports-color@10.2.2)
-      remark-math: 6.0.0(supports-color@10.2.2)
-      shiki: 4.3.1
-      zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
-    transitivePeerDependencies:
-      - '@types/react'
-      - immer
-      - micromark
-      - micromark-util-types
-      - supports-color
-      - use-sync-external-store
-
-  '@prismshadow/penguin-ui@file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
-    dependencies:
-      '@shikijs/langs': 4.3.1
-      '@shikijs/themes': 4.3.1
-      katex: 0.19.1
-      mdast-util-gfm-footnote: 2.1.0(supports-color@10.2.2)
-      mdast-util-gfm-strikethrough: 2.0.0(supports-color@10.2.2)
-      mdast-util-gfm-table: 2.0.0(supports-color@10.2.2)
-      mdast-util-gfm-task-list-item: 2.0.0(supports-color@10.2.2)
-      mermaid: 11.17.2
-      micromark-extension-cjk-friendly: 2.0.2(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))
-      micromark-extension-gfm-footnote: 2.1.0
-      micromark-extension-gfm-strikethrough: 2.1.0
-      micromark-extension-gfm-table: 2.1.1
-      micromark-extension-gfm-task-list-item: 2.1.0
-      react: 19.2.7
-      react-dom: 19.2.7(react@19.2.7)
-      react-markdown: 10.1.0(@types/react@19.2.17)(react@19.2.7)(supports-color@10.2.2)
-      rehype-katex: 7.0.1
-      remark-gfm: 4.0.1(supports-color@10.2.2)
-      remark-math: 6.0.0(supports-color@10.2.2)
-      shiki: 4.3.1
-      zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
-    transitivePeerDependencies:
-      - '@types/react'
-      - immer
-      - micromark
-      - micromark-util-types
-      - supports-color
-      - use-sync-external-store
-
-  '@prismshadow/penguin-ui@file:packages/ui(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)':
-    dependencies:
-      '@shikijs/langs': 4.3.1
-      '@shikijs/themes': 4.3.1
-      katex: 0.19.1
-      mdast-util-gfm-footnote: 2.1.0(supports-color@10.2.2)
-      mdast-util-gfm-strikethrough: 2.0.0(supports-color@10.2.2)
-      mdast-util-gfm-table: 2.0.0(supports-color@10.2.2)
-      mdast-util-gfm-task-list-item: 2.0.0(supports-color@10.2.2)
-      mermaid: 11.17.2
-      micromark-extension-cjk-friendly: 2.0.2(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))
-      micromark-extension-gfm-footnote: 2.1.0
-      micromark-extension-gfm-strikethrough: 2.1.0
-      micromark-extension-gfm-table: 2.1.1
-      micromark-extension-gfm-task-list-item: 2.1.0
-      react: 19.2.7
-      react-dom: 19.2.7(react@19.2.7)
-      react-markdown: 10.1.0(@types/react@19.2.17)(react@19.2.7)(supports-color@10.2.2)
-      rehype-katex: 7.0.1
-      remark-gfm: 4.0.1(supports-color@10.2.2)
-      remark-math: 6.0.0(supports-color@10.2.2)
-      shiki: 4.3.1
-      zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
-    transitivePeerDependencies:
-      - '@types/react'
-      - immer
-      - micromark
-      - micromark-util-types
-      - supports-color
-      - use-sync-external-store
-
-  '@prismshadow/penguin-ui@file:packages/ui(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)':
-    dependencies:
-      '@shikijs/langs': 4.3.1
-      '@shikijs/themes': 4.3.1
-      katex: 0.19.1
-      mdast-util-gfm-footnote: 2.1.0(supports-color@10.2.2)
-      mdast-util-gfm-strikethrough: 2.0.0(supports-color@10.2.2)
-      mdast-util-gfm-table: 2.0.0(supports-color@10.2.2)
-      mdast-util-gfm-task-list-item: 2.0.0(supports-color@10.2.2)
-      mermaid: 11.17.2
-      micromark-extension-cjk-friendly: 2.0.2(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))
-      micromark-extension-gfm-footnote: 2.1.0
-      micromark-extension-gfm-strikethrough: 2.1.0
-      micromark-extension-gfm-table: 2.1.1
-      micromark-extension-gfm-task-list-item: 2.1.0
-      react: 19.2.7
-      react-dom: 19.2.7(react@19.2.7)
-      react-markdown: 10.1.0(@types/react@19.2.17)(react@19.2.7)(supports-color@10.2.2)
-      rehype-katex: 7.0.1
-      remark-gfm: 4.0.1(supports-color@10.2.2)
-      remark-math: 6.0.0(supports-color@10.2.2)
-      shiki: 4.3.1
-      zustand: 5.0.15(@types/react@19.2.17)(immer@11.2.14)(react@19.2.7)(use-sync-external-store@1.7.0(react@19.2.7))
-    transitivePeerDependencies:
-      - '@types/react'
-      - immer
-      - micromark
-      - micromark-util-types
-      - supports-color
-      - use-sync-external-store
 
   '@protobufjs/aspromise@1.1.2': {}
 

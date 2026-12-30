@@ -209,7 +209,6 @@
     "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
-    "@prismshadow/penguin-ui": "workspace:*",
     "hono": "4.13.24",
     "remark-parse": "^11.0.0",
     "undici": "^7.29.1",
