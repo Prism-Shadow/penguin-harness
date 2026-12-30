@@ -6666,7 +6666,7 @@ export const zh = {
       edit_file: "编辑",
       exec_command: "执行命令",
       input_command: "跟进命令",
-      run_subagent: "子智能体",
+      run_subagent: "子 Agent",
       input_subagent: "交流",
     } as Record<string, string>,
     /** Names of a tool call's parameter rows, where the argument's own key is not a reader's word. */

@@ -6332,13 +6332,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
      * from this table (MCP tools, names only older Traces carry) renders as itself.
      */
     toolAliases: {
-      read_file: "read",
-      write_file: "write",
-      edit_file: "edit",
-      exec_command: "exec",
-      input_command: "follow",
-      run_subagent: "subagent",
-      input_subagent: "communicate",
+      read_file: "Read",
+      write_file: "Write",
+      edit_file: "Edit",
+      exec_command: "Run command",
+      input_command: "Follow up",
+      run_subagent: "Subagent",
+      input_subagent: "Message",
     } as Record<string, string>,
     toolParamCommand: "Command",
     toolParamContent: "Content",
