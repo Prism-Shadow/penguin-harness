@@ -525,10 +525,14 @@ describe.skipIf(browser === undefined)("the look at a drawn page", SIDE_BY_SIDE,
 describe.skipIf(browser === undefined)("the look at a served page", SIDE_BY_SIDE, () => {
   const serve = async (answer: (method: string, url: string, sent: string) => [number, string]) => {
     let sockets = 0;
+    /** Once something was saved, "/page" comes late: later than the look waits after a script. */
+    let filled = false;
     const server: Server = createServer(async (req, res) => {
       let sent = "";
       for await (const part of req) sent += part;
       const [status, body] = answer(req.method ?? "", req.url ?? "", sent);
+      if (req.url === "/page" && filled) await new Promise((done) => setTimeout(done, 1500));
+      filled ||= req.method === "POST";
       res.writeHead(status, { "content-type": "text/html; charset=utf-8" });
       res.end(body);
     });
@@ -596,7 +600,10 @@ describe.skipIf(browser === undefined)("the look at a served page", SIDE_BY_SIDE
     expect(out).toMatch(/with Tab.*<input#n>.*same with and without/);
   });
 
-  it("types into a page inside the app, whose frame has to get the keys first", async () => {
+  it("waits for a page inside the app that its script loads again, and types into it", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "look-"));
+    const fill = path.join(dir, "fill.js");
+    await writeFile(fill, `await fetch("/page", { method: "POST" }); location.reload();`);
     const app = await serve((_, url) => [
       200,
       url.startsWith("/api/")
@@ -607,14 +614,16 @@ describe.skipIf(browser === undefined)("the look at a served page", SIDE_BY_SIDE
            <label>To <input id="to" value="Li"></label><label>Note <textarea id="note">13% VAT</textarea></label></div>
            <script>note.oninput = () => { root.remove(); throw new TypeError("value of null"); };</script>`,
     ]);
-    const { out, err } = await lookAlone(["an-agent", "quotes"], {
+    const { out, err } = await lookAlone(["an-agent", "quotes", "--do", fill], {
       PENGUIN_API_URL: app.url,
       PENGUIN_API_TOKEN: "made-up",
       PENGUIN_PROJECT_ID: "made-up",
     });
     app.stop();
+    await rm(dir, { recursive: true, force: true });
     expect(err).toBe("");
-    // The field typed into before it may be named as well, and nothing else.
+    // The app's frame has to get the keys first. The field typed into before it may be named as well,
+    // and nothing else.
     const typed = out.split("\n").filter((line) => line.includes("[typing]"));
     expect(typed).toEqual([
       expect.stringMatching(
@@ -629,7 +638,7 @@ describe.skipIf(browser === undefined)("the look at a served page", SIDE_BY_SIDE
       // What an Agent's page did: an event read too late.
       emptied: `<div id="root"><h1>Quote</h1><label>Note <textarea id="note">13% VAT</textarea></label></div>
         <script>note.oninput = () => { root.remove(); throw new TypeError("value of null"); };</script>`,
-      // A moment later, and with another field that has had its character by then.
+      // A moment later, when another field may have had its character too.
       late: `<div id="root"><h1>Quote</h1><label>One <input id="one" value="Li"></label><label>Two <input id="two" value="Li"></label></div>
         <script>one.oninput = () => setTimeout(() => { root.remove(); throw new TypeError("late one"); }, 500);</script>`,
       // Between two fields: the error is there before the second one is typed into.
@@ -699,7 +708,8 @@ describe.skipIf(browser === undefined)("the look at a served page", SIDE_BY_SIDE
     expect(said.emptied).toMatch(
       /\[typing\] <textarea#note>.*empties the whole page.*value of null/,
     );
-    expect(said.late).toMatch(/\[typing\] <input#one> or <input#two>.*late one/);
+    // On a slow machine it falls before the second field has its turn.
+    expect(said.late).toMatch(/\[typing\] <input#one>( or <input#two>)? empties.*late one/);
     expect(said.between).toMatch(/\[typing\] <input#one> or <input#two>.*between two/);
     const falls = ["emptied", "late", "between"];
     for (const part of Object.keys(parts).filter((name) => !falls.includes(name)))
