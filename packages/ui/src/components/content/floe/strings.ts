@@ -43,7 +43,8 @@ export interface FloeStrings {
     undoneTag: string;
     /** Opens the points, the check and the causes behind the outcome. */
     details: string;
-    phase: { baseline: string; review: string; optimize: string; verify: string };
+    /** The steps of a run; the last is what the outcome decides, so a run is never in it. */
+    phase: { baseline: string; review: string; optimize: string; verify: string; upgrade: string };
     /** What the run is doing now, in one sentence. */
     doing: { baseline: string; review: string; optimize: string; verify: string };
     /** The outcome in one sentence: what this run measured, and the version in use now. */
@@ -68,6 +69,8 @@ export interface FloeStrings {
     notChecked: string;
     /** Under that: what became of the lesson, with the reason where the check is one. */
     notSaved: (check?: FloeEvolutionCheck["kind"]) => string;
+    /** The other task went no worse with the lesson, but not better by enough to keep it. */
+    tooLittle: string;
     /** The scores are about a harder task than the reader's own, and why. */
     harder: (title: string) => string;
     score: string;
@@ -128,9 +131,9 @@ export interface FloeStrings {
 }
 
 const staysEn = (version?: string) =>
-  version === undefined ? "the Agent stays as it was" : `the Agent stays on ${version}`;
+  version === undefined ? "the Agent stays as it was" : `the Agent stays at ${version}`;
 const staysZh = (version?: string) =>
-  version === undefined ? "智能体保持原版本" : `智能体保持 ${version}`;
+  version === undefined ? "Agent 保持原版本" : `Agent 保持 ${version}`;
 
 export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
   en: {
@@ -160,33 +163,39 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
     decrease: "Decrease",
     shownAsText: "Shown as text",
     evolution: {
-      name: "Self-evolution",
+      name: "RSI Loop",
       running: "Running",
       outcome: {
         improved: "Upgraded",
-        kept: "Unchanged",
-        rolled_back: "Rolled back",
+        kept: "Nothing to improve",
+        rolled_back: "No upgrade",
         better: "Better result",
       },
       undone: "This upgrade was undone later. The report shows the run as it was.",
       undoneTag: "Undone",
       details: "Details",
-      phase: { baseline: "Answer", review: "Review", optimize: "Learn", verify: "Retest" },
+      phase: {
+        baseline: "First try",
+        review: "Score",
+        optimize: "Improve",
+        verify: "Retest",
+        upgrade: "Upgrade",
+      },
       doing: {
-        baseline: "Doing the task properly first",
-        review: "Scoring the first answer and finding why points were lost",
-        optimize: "Turning the causes into a lesson the Agent can reuse",
-        verify: "Redoing the task with the lesson, then scoring both versions",
+        baseline: "Doing the task as the Agent does it today",
+        review: "Scoring the first try and finding why points were lost",
+        optimize: "Improving it round by round, each one scored",
+        verify: "Testing again: fresh judges first, then another task",
       },
       result: {
         improved: (harder, v) =>
-          `It scored higher ${harder ? "on a harder task" : "this time"}${v === undefined ? ", and the new version is saved" : ` and moved up to ${v}`}`,
+          `The new result did better${harder ? " on a harder task" : ""}, and the Agent ${v === undefined ? "was upgraded" : `moved up to ${v}`}`,
         kept: "Nothing was changed",
         noPointsLost: "No points lost in this review, so nothing was changed",
-        notHigher: (v) => `It did not score higher this time, so ${staysEn(v)}`,
+        notHigher: (v) => `No better version was confirmed this time, so ${staysEn(v)}`,
         checkWorse: (kind, v) =>
-          `It scored higher here but ${kind === "retest" ? "not when tested again" : "lower on a similar task"}, so ${staysEn(v)}`,
-        notConfirmed: (v) => `The gain was not confirmed, so ${staysEn(v)}`,
+          `Better on this task but ${kind === "retest" ? "not when tested again" : "worse on another"}, so ${staysEn(v)}`,
+        notConfirmed: (v) => `No better version was confirmed this time, so ${staysEn(v)}`,
         better: (harder, v) =>
           `${harder ? "The harder task went better" : "You have a better result"}; ${staysEn(v)}`,
         confirmed: "The gain is confirmed",
@@ -196,13 +205,15 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
             : `The Agent moved up from v${from} to v${to}`,
         stays: (v) => staysEn(v).replace("the", "The"),
       },
-      next: "The next step is to check whether this also helps on other tasks. Whether the Agent is upgraded is decided after that.",
+      next: "Next, what worked here is tried on another task. That decides whether the Agent upgrades.",
       notChecked:
         "The check of what worked here was not finished, so it was not saved as a lesson.",
       notSaved: (check) =>
         check === undefined
           ? "What worked here was not saved as a lesson."
           : `What worked here did not help ${check === "retest" ? "when tested again" : "on another task"}, so it was not saved as a lesson.`,
+      tooLittle:
+        "What worked here did not help enough on another task, so it was not saved as a lesson.",
       harder: (title) =>
         `Your own result had next to nothing left to improve, so the Agent was tried on a harder task: ${title}.`,
       score: "Score",
@@ -283,50 +294,62 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
     decrease: "减少",
     shownAsText: "以文本显示",
     evolution: {
-      name: "自进化",
+      name: "RSI Loop 自进化",
       running: "进行中",
-      outcome: { improved: "已升级", kept: "未改动", rolled_back: "已退回", better: "结果更好" },
+      outcome: {
+        improved: "已升级",
+        kept: "无需改进",
+        rolled_back: "未升级",
+        better: "结果更好",
+      },
       undone: "这次升级后来已撤销，报告保留当时的记录。",
       undoneTag: "已撤销",
       details: "详情",
-      phase: { baseline: "作答", review: "评审", optimize: "学习", verify: "复测" },
+      phase: {
+        baseline: "初版",
+        review: "打分",
+        optimize: "改进",
+        verify: "重考",
+        upgrade: "升级",
+      },
       doing: {
-        baseline: "先认真完成一遍任务",
+        baseline: "正在按现在的水平做初版",
         review: "正在给初版打分，并找出丢分原因",
-        optimize: "正在把丢分原因整理成可复用的经验",
-        verify: "正在带着新经验重做，并给两个版本打分",
+        optimize: "正在一轮轮改进，每轮都打分",
+        verify: "正在重考：先由新评委确认，再换一道题检验",
       },
       result: {
         improved: (harder, v) =>
-          `${harder ? "更难的题考得更好" : "这次考得更好"}，${v === undefined ? "新版本已保存" : `已升级到 ${v}`}`,
+          `${harder ? "更难的那道题考得更好" : "新结果考得更好"}，Agent 已升级${v === undefined ? "" : `到 ${v}`}`,
         kept: "未作改动",
         noPointsLost: "这次评审没有丢分，未作改动",
-        notHigher: (v) => `这次没有考得更好，${staysZh(v)}`,
+        notHigher: (v) => `这次没有确认更好的版本，${staysZh(v)}`,
         checkWorse: (kind, v) =>
-          `本题得分更高，但${kind === "retest" ? "再测一次没有提高" : "同类题变差了"}，${staysZh(v)}`,
-        notConfirmed: (v) => `提高没有得到确认，${staysZh(v)}`,
+          `这道题做得更好，但${kind === "retest" ? "再测一次没有提高" : "换一道题变差了"}，${staysZh(v)}`,
+        notConfirmed: (v) => `这次没有确认更好的版本，${staysZh(v)}`,
         better: (harder, v) =>
-          `${harder ? "更难的那道题做得更好了" : "你拿到的结果更好了"}，${staysZh(v)}`,
+          `${harder ? "更难的那道题做得更好了" : "你拿到了更好的结果"}，${staysZh(v)}`,
         confirmed: "提高已得到确认",
         upgraded: (from, to) =>
-          from === undefined ? "智能体已升级" : `智能体已从 v${from} 升级到 v${to}`,
+          from === undefined ? "Agent 已升级" : `Agent 已从 v${from} 升级到 v${to}`,
         stays: staysZh,
       },
-      next: "下一步是检验这次的做法对其他任务是否也有帮助，之后才决定智能体要不要升级。",
+      next: "接下来换一道题检验这次的做法，再决定 Agent 要不要升级。",
       notChecked: "对这次做法的检验没有做完，所以没有保存为经验。",
       notSaved: (check) =>
         check === undefined
           ? "这次有效的做法没有保存为经验。"
           : `这次有效的做法${check === "retest" ? "再测一次没有帮助" : "放到另一道题上没有帮助"}，所以没有保存为经验。`,
+      tooLittle: "这次有效的做法放到另一道题上帮助不够大，所以没有保存为经验。",
       harder: (title) =>
-        `你自己的结果几乎没有可提高的地方，所以换了一道更难的同类题来考智能体：「${title}」。`,
+        `你自己的结果几乎没有可提高的地方，所以换了一道更难的同类题来考 Agent：「${title}」。`,
       score: "得分",
       scoreHarder: "更难那道题的得分",
       gains: "你的结果好在哪里",
       gainsHarder: "更难那道题好在哪里",
       was: "之前：",
       now: "现在：",
-      agent: "智能体版本",
+      agent: "Agent 版本",
       unchanged: "未变",
       skill: "Skill",
       agentsMd: "长期规则",
@@ -365,7 +388,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       causes: "丢分原因",
       lesson: "学到的经验",
       unverified: "未核实",
-      untested: (count) => `上次升级后，智能体有 ${count} 个文件改动过但没有经过测试`,
+      untested: (count) => `上次升级后，Agent 有 ${count} 个文件改动过但没有经过测试`,
     },
   },
 };

@@ -133,18 +133,16 @@ describe("a run that did not improve", () => {
       { lang: "en" },
     ).split("\n")[0]!;
 
-  it("says which of the three reasons it was", () => {
+  it("says whether nothing better was confirmed or another task went worse", () => {
     const total = (a: number, b: number): string =>
       `scores={[{name: "Total", values: [${a}, ${b}], max: 100, total: true}]}`;
     expect(run(total(80, 80))).toBe(
-      "**It did not score higher this time (80 → 80 / 100). The Agent stays on v4.**",
+      "**No better version was confirmed this time (80 → 80 / 100). The Agent stays at v4.**",
     );
     expect(run(`${total(60, 88)} check={{from: 85, to: 85}}`)).toContain(
-      "The gain was not confirmed",
+      "No better version was confirmed this time",
     );
-    expect(run(`${total(60, 90)} check={{from: 85, to: 60}}`)).toContain(
-      "but lower on a similar task",
-    );
+    expect(run(`${total(60, 90)} check={{from: 85, to: 60}}`)).toContain("but worse on another");
   });
 });
 
@@ -162,7 +160,7 @@ describe("a run in rounds", () => {
       `outcome="rolled_back" best="Round 1" rejected={["Round 2"]} ${total(60, 88, 70)} check={{from: 80, to: 64}}
   better={[{what: "Floor", before: "two thirds", after: "one half"}]}`,
     );
-    expect(text).toContain("**You have a better result (60 → 88 / 100). The Agent stays on v4.");
+    expect(text).toContain("**You have a better result (60 → 88 / 100). The Agent stays at v4.");
     expect(text).toContain("did not help on another task");
     expect(text).toContain("- Floor: two thirds → one half");
     // The change is that of the result in use, not of the last round.
@@ -174,7 +172,9 @@ describe("a run in rounds", () => {
       `phase="verify" best="Round 1" rejected={["Round 2"]} ${total(60, 88, 70)}
   better={[{what: "Floor", before: "two thirds", after: "one half"}]}`,
     );
-    expect(text).toContain("**The gain is confirmed (60 → 88 / 100). The next step is to check");
+    expect(text).toContain(
+      "**The gain is confirmed (60 → 88 / 100). Next, what worked here is tried on another task",
+    );
     expect(text).toContain("- Floor: two thirds → one half");
     expect(text).toContain("The judges scored without knowing");
     expect(text).not.toMatch(/running|v4/);
@@ -186,19 +186,22 @@ describe("a run in rounds", () => {
       "**The Agent moved up from v4 to v5.**",
     );
     expect(after('outcome="rolled_back" check={{from: 87, to: 64}}')).toBe(
-      "**The Agent stays on v4. What worked here did not help on another task, so it was not saved.**",
+      "**The Agent stays at v4. What worked here did not help on another task, so it was not saved.**",
+    );
+    expect(after('outcome="rolled_back" check={{from: 64, to: 67}}')).toBe(
+      "**The Agent stays at v4. What worked here did not help enough on another task, so it was not saved.**",
     );
     expect(after('outcome="rolled_back"')).toBe(
-      "**The Agent stays on v4. The check of what worked here was not finished, so it was not saved.**",
+      "**The Agent stays at v4. The check of what worked here was not finished, so it was not saved.**",
     );
   });
 
   it("gives one score where the first result stands", () => {
     expect(run(`outcome="rolled_back" best="First" ${total(62, 58, 60)}`)).toContain(
-      "It did not score higher this time (62 / 100)",
+      "No better version was confirmed this time (62 / 100)",
     );
     expect(run(`outcome="rolled_back" best="First" ${total(62, 80, 60)}`)).toContain(
-      "The gain was not confirmed (62 / 100)",
+      "No better version was confirmed this time (62 / 100)",
     );
   });
 

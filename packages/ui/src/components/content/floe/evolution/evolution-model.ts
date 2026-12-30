@@ -20,11 +20,13 @@ export type EvolutionState = "running" | "result" | "improved" | "kept" | "rolle
 export type EvolutionReason = "not_higher" | "check" | "not_confirmed";
 export type EvolutionStage = "baseline" | "review" | "optimize" | "verify";
 
-export const EVOLUTION_STAGES: readonly EvolutionStage[] = [
+/** The steps a run is drawn with: the last one is what its outcome decides, never one under way. */
+export const EVOLUTION_STAGES: readonly (EvolutionStage | "upgrade")[] = [
   "baseline",
   "review",
   "optimize",
   "verify",
+  "upgrade",
 ];
 
 export interface EvolutionScoreline {
@@ -42,7 +44,7 @@ export interface EvolutionView {
   /** The reader has a better result although the Agent stayed as it was. */
   betterOnly: boolean;
   /** Why the lesson of that result was not kept, where the report shows it. */
-  notSaved?: "worse" | "unfinished";
+  notSaved?: "worse" | "little" | "unfinished";
   /** An earlier report of the same run has the result; this one tells only of the version. */
   versionOnly: boolean;
   /** The entries are rounds the run named itself, not versions of the Agent. */

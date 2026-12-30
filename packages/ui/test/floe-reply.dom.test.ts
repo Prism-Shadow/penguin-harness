@@ -199,7 +199,7 @@ describe("the buttons a self-evolution report ends with", () => {
     expect(page().textContent).toContain("undone later");
     expect(button("Undo this upgrade")!.disabled).toBe(true);
     // The report itself stays the record it was.
-    expect(page().textContent).toContain("It scored higher this time");
+    expect(page().textContent).toContain("The new result did better");
   });
 
   it("follow a run that was rolled back too, whose outcome is said as plainly", async () => {
@@ -224,9 +224,9 @@ describe("a self-evolution report in rounds", () => {
       ),
     );
     const text = page().textContent!;
-    expect(text).toContain("You have a better result; the Agent stays on v4");
+    expect(text).toContain("You have a better result; the Agent stays at v4");
     expect(text).toContain("did not help on another task");
-    expect(text).not.toContain("Rolled back");
+    expect(text).not.toContain("No upgrade");
     // The gain comes before the reasons of the version: score, words, chart.
     expect(text.indexOf("88")).toBeLessThan(text.indexOf("two thirds"));
     expect(text.indexOf("one half")).toBeLessThan(text.indexOf("Score by round"));
@@ -240,8 +240,8 @@ describe("a self-evolution report in rounds", () => {
     expect(text).toContain("The gain is confirmed");
     expect(text).toContain("two thirds");
     expect(text).toContain("Score by round");
-    expect(text).toContain("The next step is to check whether this also helps on other tasks");
-    expect(text).not.toMatch(/v4|Running|Upgraded|Unchanged/);
+    expect(text).toContain("Next, what worked here is tried on another task");
+    expect(text).not.toMatch(/v4|Running|Upgraded|Nothing to improve/);
     expect(page().querySelector('[role="progressbar"]')).toBeNull();
   });
 
@@ -263,9 +263,14 @@ describe("a self-evolution report in rounds", () => {
 
     await after(`outcome="rolled_back" agent={{ from: 4, to: 4 }} check={{ from: 87, to: 64 }}`);
     text = page().textContent!;
-    expect(text).toContain("The Agent stays on v4");
+    expect(text).toContain("The Agent stays at v4");
     expect(text).toContain("did not help on another task");
-    expect(text).toContain("Unchanged");
+    expect(text).toContain("No upgrade");
+    await unmountAll();
+
+    // Better, but not by enough: it did help a little, and the card does not deny it.
+    await after(`outcome="rolled_back" agent={{ from: 4, to: 4 }} check={{ from: 64, to: 67 }}`);
+    expect(page().textContent).toContain("did not help enough on another task");
     await unmountAll();
 
     await after(`outcome="rolled_back" agent={{ from: 4, to: 4 }}`);

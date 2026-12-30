@@ -420,7 +420,7 @@
 }
 .floe-stages {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: calc(var(--ui-space-unit) * 1);
   font-size: var(--ui-text-small-size);
   color: var(--ui-fg-muted);
