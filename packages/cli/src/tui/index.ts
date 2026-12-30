@@ -252,9 +252,14 @@ export async function runTui(
   /** Ctrl+Z: the shell has the terminal until `fg`. */
   const suspend = (): void => {
     tui.stop({ preserveScreen: true });
-    process.kill(process.pid, "SIGTSTP");
+    // The whole group, as the terminal itself would: a wrapper script that waits stops too.
+    process.kill(0, "SIGTSTP");
     // Runs once the process goes on, or at once where nothing could stop it (no job control).
-    setTimeout(() => tui.start(), 50);
+    setTimeout(() => {
+      tui.start();
+      // What asked to be drawn while the screen was away holds back every later drawing.
+      tui.renderNow(true);
+    }, 50);
   };
   tui.setSuspendSignalHandler(suspend);
 

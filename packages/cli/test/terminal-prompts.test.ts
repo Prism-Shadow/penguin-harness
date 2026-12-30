@@ -318,6 +318,8 @@ describe("the CLI's prompts in a terminal", () => {
       else process.kill(chat.pid, "SIGTSTP");
       await vi.waitFor(() => expect(chat.raw()).toContain("\x1b[?1049l"), 5000);
       await vi.waitFor(() => expect(chat.raw().split("\x1b[?1049h")).toHaveLength(3), 5000);
+      // Drawn anew without a key being pressed.
+      await vi.waitFor(() => expect(chat.raw().split("\x1b[?1049h")[2]).toContain("─"), 5000);
       chat.type("/exit\r");
       expect(await chat.exited).toBe(0);
       givenBack(chat);
