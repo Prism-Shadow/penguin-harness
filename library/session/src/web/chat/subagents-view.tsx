@@ -60,7 +60,7 @@ import {
 } from "./agent-topology";
 
 import { useChildSessions, useChildTranscript } from "./use-child-sessions";
-import { AgentTopologyView } from "./agent-topology-view";
+import { AgentTopologyView, NameComing } from "./agent-topology-view";
 import { MessageStream, type StreamRenderContext } from "./message-stream";
 import { RunningSubagentsProvider } from "./running-subagents";
 import { AgentsLowBar, WaitingSign } from "./agents-low-bar";
@@ -119,7 +119,7 @@ export function SubagentsView({
   /** The panel is on screen: its dock is open and its tab in front. */
   onScreen: boolean;
 }) {
-  const { agents, setCurrentAgentId } = useProject();
+  const { agents, agentsLoading, setCurrentAgentId } = useProject();
   const avatarSrc = useAgentAvatarSrc();
   const { sessions } = useSessions();
   const navigate = useNavigate();
@@ -284,12 +284,18 @@ export function SubagentsView({
       shortSessionId(node.sessionId)
     );
   };
-  /** A node's Agent's own picture, the Agent found as the label finds it (the root is this Session's). */
+  /** A node's Agent, found as the label finds it (the root is this Session's). */
+  const agentOf = (node: TopologyNode): string | undefined =>
+    node.depth === 0
+      ? session.agentId
+      : (node.agentId ?? sessions.find((s) => s.sessionId === node.sessionId)?.agentId);
+  /** Until the Agents are read the label is an id, and an id isn't shown for a name. */
+  const nameComing = (node: TopologyNode): boolean => {
+    const agentId = agentsLoading ? agentOf(node) : undefined;
+    return agentId !== undefined && !agents.some((a) => a.agentId === agentId);
+  };
   const avatarFor = (node: TopologyNode): string | undefined => {
-    const agentId =
-      node.depth === 0
-        ? session.agentId
-        : (node.agentId ?? sessions.find((s) => s.sessionId === node.sessionId)?.agentId);
+    const agentId = agentOf(node);
     return agentId === undefined ? undefined : avatarSrc(agentId, machine);
   };
 
@@ -372,6 +378,7 @@ export function SubagentsView({
         nodes={nodes}
         shown={activeNode}
         labelFor={labelFor}
+        nameComing={nameComing}
         avatarFor={avatarFor}
         waitingOf={waitingOf}
         onSelect={choose}
@@ -385,6 +392,7 @@ export function SubagentsView({
           nodes={nodes}
           selectedId={active?.sessionId ?? null}
           labelFor={labelFor}
+          nameComing={nameComing}
           avatarFor={avatarFor}
           waitingOf={waitingOf}
           onSelect={choose}
@@ -431,7 +439,13 @@ export function SubagentsView({
               src={activeAgentId ? avatarSrc(activeAgentId, machine) : undefined}
               size={16}
             />
-            <span className="max-w-1/2 shrink-0 truncate text-xs font-semibold">{activeLabel}</span>
+            {activeNode !== null && nameComing(activeNode) ? (
+              <NameComing />
+            ) : (
+              <span className="max-w-1/2 shrink-0 truncate text-xs font-semibold">
+                {activeLabel}
+              </span>
+            )}
             {activeNode?.description != null && activeNode.description !== activeLabel && (
               <span className="min-w-0 truncate text-xs text-muted-foreground">
                 {activeNode.description}

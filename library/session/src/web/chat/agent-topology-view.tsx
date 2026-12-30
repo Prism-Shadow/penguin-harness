@@ -8,6 +8,7 @@ import {
   AgentAvatar,
   DockSubBar,
   ElapsedTime,
+  Skeleton,
   StatusIcon,
   SubagentChipAvatar,
   SubagentChipDescription,
@@ -42,6 +43,26 @@ export function labelsShared(
     seen.set(label, (seen.get(label) ?? 0) + 1);
   }
   return new Set([...seen].filter(([, count]) => count > 1).map(([label]) => label));
+}
+
+/**
+ * How a node is called. Subagents of one Agent share its name, so the task is what tells them
+ * apart: then the task is the name. Otherwise the task stands beside the name.
+ */
+export function nodeWords(
+  node: TopologyNode,
+  label: string,
+  shared: ReadonlySet<string>,
+): { name: string; task: string | null; byTask: boolean } {
+  const byTask = node.depth > 0 && node.description !== null && shared.has(label);
+  return byTask
+    ? { name: node.description!, task: null, byTask }
+    : { name: label, task: node.description, byTask };
+}
+
+/** The room of an Agent's name while the Agents are read: about as wide as "General Agent". */
+export function NameComing() {
+  return <Skeleton data-slot="agent-name-coming" className="h-3 w-19 shrink-0" />;
 }
 
 /** What a node is doing, or how its run ended: waiting for the person before anything else. */
@@ -87,6 +108,7 @@ export function AgentTopologyView({
   nodes,
   selectedId,
   labelFor,
+  nameComing,
   avatarFor,
   waitingOf,
   onSelect,
@@ -99,6 +121,8 @@ export function AgentTopologyView({
   selectedId: string | null;
   /** A node's name (the panel resolves it; the tree only draws it). */
   labelFor: (node: TopologyNode) => string;
+  /** The name is still being read, and the label only an id. */
+  nameComing?: ((node: TopologyNode) => boolean) | undefined;
   /** A node's Agent's own picture, when it has one (resolved by the panel, like the name). */
   avatarFor: (node: TopologyNode) => string | undefined;
   /** How many of a node's calls wait for the person. */
@@ -143,9 +167,8 @@ export function AgentTopologyView({
     const label = labelFor(node);
     const waiting = waitingOf?.(node) ?? 0;
     const state = nodeState(node, waiting);
-    // Subagents of one Agent share its name, so the task is what tells them apart: it is the name.
-    const byTask = node.depth > 0 && node.description !== null && shared.has(label);
-    const title = byTask ? node.description! : label;
+    const { name, task, byTask } = nodeWords(node, label, shared);
+    const coming = !byTask && nameComing?.(node) === true;
     const below = children.get(node.sessionId) ?? [];
     return (
       <SubagentTreeItem
@@ -153,7 +176,7 @@ export function AgentTopologyView({
         value={node.sessionId}
         status={treeStatus(node, waiting)}
         // Its own name only, without those of the subagents under it.
-        aria-label={[title, byTask && label, state, node.depth > 0 && node.sessionId]
+        aria-label={[coming ? task : name, byTask && label, state, node.depth > 0 && node.sessionId]
           .filter(Boolean)
           .join(" · ")}
       >
@@ -161,10 +184,8 @@ export function AgentTopologyView({
           <SubagentChipAvatar>
             <AgentAvatar id={node.agentId ?? node.sessionId} size="sm" src={avatarFor(node)} />
           </SubagentChipAvatar>
-          <SubagentChipName>{title}</SubagentChipName>
-          {node.description !== null && !byTask && (
-            <SubagentChipDescription>{node.description}</SubagentChipDescription>
-          )}
+          {coming ? <NameComing /> : <SubagentChipName>{name}</SubagentChipName>}
+          {task !== null && <SubagentChipDescription>{task}</SubagentChipDescription>}
           <SubagentTreeMeta>
             <Elapsed node={node} />
           </SubagentTreeMeta>

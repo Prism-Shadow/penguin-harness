@@ -22,7 +22,7 @@ import {
 import { S, WorkMark, sessionWorkLabel } from "@prismshadow/penguin-web/internal";
 
 import type { TopologyNode } from "./agent-topology";
-import { NodeMark, labelsShared, nodeState } from "./agent-topology-view";
+import { NameComing, NodeMark, labelsShared, nodeState, nodeWords } from "./agent-topology-view";
 import { SHOWN_WHEN_LOW } from "./agents-low";
 
 /**
@@ -58,6 +58,7 @@ export function AgentsLowBar({
   nodes,
   shown,
   labelFor,
+  nameComing,
   avatarFor,
   waitingOf,
   onSelect,
@@ -69,6 +70,8 @@ export function AgentsLowBar({
   /** The one on display; null while none is. */
   shown: TopologyNode | null;
   labelFor: (node: TopologyNode) => string;
+  /** The name is still being read, and the label only an id. */
+  nameComing?: ((node: TopologyNode) => boolean) | undefined;
   avatarFor: (node: TopologyNode) => string | undefined;
   waitingOf: (node: TopologyNode) => number;
   onSelect: (node: TopologyNode) => void;
@@ -77,12 +80,14 @@ export function AgentsLowBar({
   sign?: ReactNode;
   pager?: ReactNode;
 }) {
-  // Titled as the graph titles its nodes: by the task where siblings share their Agent's name.
+  // Named as the tree names its rows.
   const shared = labelsShared(nodes, labelFor);
-  const titleOf = (node: TopologyNode) => {
-    const label = labelFor(node);
-    return node.description !== null && shared.has(label) ? node.description : label;
+  const wordsOf = (node: TopologyNode) => {
+    const { name, task, byTask } = nodeWords(node, labelFor(node), shared);
+    const coming = !byTask && nameComing?.(node) === true;
+    return { name: coming ? null : name, task };
   };
+  const onDisplay = shown === null ? null : wordsOf(shown);
   const avatar = (node: TopologyNode) => (
     <AgentAvatar id={node.agentId ?? node.sessionId} src={avatarFor(node)} size="xs" />
   );
@@ -98,7 +103,14 @@ export function AgentsLowBar({
               aria-label={
                 shown === null
                   ? S.subagentPanel.chooseAgent
-                  : `${S.subagentPanel.chooseAgent} · ${titleOf(shown)} · ${nodeState(shown, waitingOf(shown))}`
+                  : [
+                      S.subagentPanel.chooseAgent,
+                      onDisplay?.name,
+                      onDisplay?.task,
+                      nodeState(shown, waitingOf(shown)),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
               }
               className="-ms-2 min-w-0 shrink justify-start gap-1.5 disabled:opacity-100"
             />
@@ -109,7 +121,16 @@ export function AgentsLowBar({
           ) : (
             <>
               {avatar(shown)}
-              <span className="min-w-0 truncate">{titleOf(shown)}</span>
+              {onDisplay?.name == null ? (
+                <NameComing />
+              ) : (
+                <span className="min-w-0 truncate">{onDisplay.name}</span>
+              )}
+              {onDisplay?.task != null && (
+                <span className="hidden min-w-0 shrink-[4] truncate font-normal text-muted-foreground @lg/agents:inline">
+                  {onDisplay.task}
+                </span>
+              )}
               <NodeMark node={shown} waiting={waitingOf(shown)} />
             </>
           )}
@@ -117,22 +138,36 @@ export function AgentsLowBar({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-80 max-w-(--available-width)">
           <DropdownMenuRadioGroup value={shown?.sessionId ?? ""}>
-            {nodes.map((node) => (
-              <DropdownMenuRadioItem
-                key={node.sessionId}
-                value={node.sessionId}
-                closeOnClick
-                data-waiting={waitingOf(node) > 0 ? "" : undefined}
-                onClick={() => onSelect(node)}
-              >
-                {avatar(node)}
-                <span className="min-w-0 flex-1 truncate">{titleOf(node)}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {nodeState(node, waitingOf(node))}
-                </span>
-                <NodeMark node={node} waiting={waitingOf(node)} />
-              </DropdownMenuRadioItem>
-            ))}
+            {nodes.map((node) => {
+              const { name, task } = wordsOf(node);
+              return (
+                <DropdownMenuRadioItem
+                  key={node.sessionId}
+                  value={node.sessionId}
+                  closeOnClick
+                  data-waiting={waitingOf(node) > 0 ? "" : undefined}
+                  onClick={() => onSelect(node)}
+                >
+                  {avatar(node)}
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    {name === null ? (
+                      <span className="flex h-lh items-center">
+                        <NameComing />
+                      </span>
+                    ) : (
+                      <span className="truncate">{name}</span>
+                    )}
+                    {task !== null && (
+                      <span className="truncate text-xs text-muted-foreground">{task}</span>
+                    )}
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {nodeState(node, waitingOf(node))}
+                  </span>
+                  <NodeMark node={node} waiting={waitingOf(node)} />
+                </DropdownMenuRadioItem>
+              );
+            })}
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
