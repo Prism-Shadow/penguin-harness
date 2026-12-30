@@ -12,7 +12,7 @@
  * fails to connect (or an invalid config entry) is reported as a stderr warning and skipped —
  * MCP problems never break Session creation, matching Environment's stance on unrecognized
  * builtin tool names. A server the Agent's vault cannot set up (a `${KEY}` it references is
- * missing) or that needs an OAuth sign-in is never contacted: every phase reports
+ * missing), or that declares an OAuth sign-in the host does not offer, is never contacted: every phase reports
  * it as a failed result carrying its reason, without a transport ever being built.
  *
  * The list the model is given holds for one model context: a server that goes away and comes
@@ -41,6 +41,7 @@ import type { McpServerConnectResult, ToolCallPayload } from "@prismshadow/amsp/
 import type { MCPServerConfig, ToolDefinition, ToolPermission } from "../../interfaces/index.js";
 import { MCP_CALL_NAME } from "../../interfaces/index.js";
 import type { BuiltinTool } from "../tools/types.js";
+import type { McpAuthResolver } from "./auth.js";
 import { isOnDemand, mcpSkipMessage, resolveMCPServers, type SkippedMCPServer } from "./config.js";
 import { McpGateway } from "./gateway.js";
 import { describeError } from "./redaction.js";
@@ -54,6 +55,8 @@ export interface McpToolProviderOptions extends McpSpawnOptions {
    * reference it cannot fill skips that server as "needs setup". Absent = an empty vault.
    */
   vault?: Readonly<Record<string, string>>;
+  /** The host's sign-ins. Absent = an entry that declares `oauth` is skipped as waiting for one. */
+  auth?: McpAuthResolver;
   /** Warning sink; defaults to a `[penguin]`-prefixed stderr line. */
   warn?: (message: string) => void;
 }
@@ -83,9 +86,10 @@ export class McpToolProvider {
   private results: McpServerConnectResult[] = [];
 
   constructor(entries: MCPServerConfig[], options: McpToolProviderOptions = {}) {
-    const { vault, warn, ...spawn } = options;
+    const { vault, warn, auth, ...spawn } = options;
     this.host = {
       spawn,
+      ...(auth !== undefined ? { auth } : {}),
       warn: warn ?? ((message) => process.stderr.write(`[penguin] ${message}\n`)),
     };
     this.configure(entries, vault ?? {});
@@ -133,7 +137,7 @@ export class McpToolProvider {
 
   /** Resolves a server list against the vault into the connectable servers, the skipped ones and the config warnings, keeping config order across both. */
   private configure(entries: MCPServerConfig[], vault: Readonly<Record<string, string>>): void {
-    const resolved = resolveMCPServers(entries, vault);
+    const resolved = resolveMCPServers(entries, vault, { signIn: this.host.auth !== undefined });
     const before = this.servers;
     this.servers = new Map();
     for (const server of resolved.servers) {

@@ -8,6 +8,7 @@ import {
   SdkHttpError,
   SseError,
 } from "@modelcontextprotocol/client";
+import { SIGN_IN_REQUIRED } from "./auth.js";
 
 /** The HTTP status a server refused a request with, when that is what the error says. */
 function httpStatus(err: unknown): number | undefined {
@@ -18,7 +19,7 @@ function httpStatus(err: unknown): number | undefined {
 
 /** The server wants a credential this connection doesn't have. */
 export function wantsSignIn(err: unknown): boolean {
-  return httpStatus(err) === 401;
+  return httpStatus(err) === 401 || (err as { code?: unknown } | null)?.code === SIGN_IN_REQUIRED;
 }
 
 /**

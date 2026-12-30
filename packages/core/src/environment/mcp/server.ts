@@ -9,9 +9,10 @@
  * A call that was sent is not sent again, since the server may have acted on it. The one
  * exception is a request the server certainly did not run (see `wasNotRun`).
  */
-import { SseError } from "@modelcontextprotocol/client";
+import { InsufficientScopeError, SseError } from "@modelcontextprotocol/client";
 import type { CallToolResult, Client, Tool } from "@modelcontextprotocol/client";
 import { raceAbort } from "../../internal/race-abort.js";
+import type { McpAuthResolver, McpServerAuth } from "./auth.js";
 import { sendsAuthorization, type ResolvedMCPServer } from "./config.js";
 import { openConnection, type McpConnection } from "./connection.js";
 import {
@@ -33,6 +34,8 @@ const MAX_SDK_TIMEOUT_MS = 2_147_483_647;
 
 export interface McpServerHost {
   spawn: McpSpawnOptions;
+  /** Absent = the host offers no sign-in. */
+  auth?: McpAuthResolver;
   warn(message: string): void;
 }
 
@@ -53,8 +56,10 @@ export class McpServerClient {
   /** Every client not closed yet. One whose session the server forgot closes after its last call. */
   private readonly open = new Set<Client>();
   private readonly ended = new AbortController();
-  /** The vault values the server was given, for cleaning its answers. */
-  given: readonly GivenValue[];
+  private vault: readonly GivenValue[];
+  /** The sign-in the server is used with, and every access token it was sent. */
+  private auth: McpServerAuth | null = null;
+  private readonly tokens = new Set<string>();
 
   constructor(
     /** The entry as the running context configures it. */
@@ -62,7 +67,15 @@ export class McpServerClient {
     vault: Readonly<Record<string, string>>,
     private readonly host: McpServerHost,
   ) {
-    this.given = vaultValues(settings.vaultKeys ?? [], vault);
+    this.vault = vaultValues(settings.vaultKeys ?? [], vault);
+  }
+
+  /** The vault values and access tokens the server was given, for cleaning its answers. */
+  get given(): readonly GivenValue[] {
+    return [
+      ...this.vault,
+      ...[...this.tokens].map((value) => ({ value, shown: "[access token]" })),
+    ];
   }
 
   get name(): string {
@@ -87,8 +100,44 @@ export class McpServerClient {
   configure(server: ResolvedMCPServer, vault: Readonly<Record<string, string>>): boolean {
     if (JSON.stringify(server.transport) !== JSON.stringify(this.settings.transport)) return false;
     this.settings = server;
-    this.given = vaultValues(server.vaultKeys ?? [], vault);
+    this.vault = vaultValues(server.vaultKeys ?? [], vault);
+    this.followSignIn();
     return true;
+  }
+
+  /**
+   * Gives up a connection that was opened under another sign-in than the server has now: the next
+   * use connects anew, and what the earlier account was offered is not shown to this one.
+   */
+  private followSignIn(): void {
+    if (this.attempt !== null) return;
+    const auth = this.askAuth();
+    if (auth?.identity === this.auth?.identity) return;
+    this.auth = auth;
+    const before = this.live;
+    this.live = null;
+    if (before !== null) this.closeIfDone(before);
+  }
+
+  private askAuth(): McpServerAuth | null {
+    const { name, transport, issuer } = this.settings;
+    if (this.host.auth === undefined || transport.kind === "stdio") return null;
+    if (sendsAuthorization(transport.headers)) return null;
+    const auth = this.host.auth({
+      name,
+      url: transport.url,
+      ...(issuer !== undefined ? { issuer } : {}),
+    });
+    return {
+      identity: auth.identity,
+      token: async () => {
+        const token = await auth.token();
+        if (token !== undefined) this.tokens.add(token);
+        return token;
+      },
+      onUnauthorized: (refused) => auth.onUnauthorized(refused),
+      onInsufficientScope: (scope) => auth.onInsufficientScope(scope),
+    };
   }
 
   /**
@@ -97,6 +146,7 @@ export class McpServerClient {
    */
   async connect(signal?: AbortSignal): Promise<McpConnection> {
     signal?.throwIfAborted();
+    this.followSignIn();
     if (this.live) return this.live;
     this.attempt ??= this.begin().finally(() => (this.attempt = null));
     const connected = await raceAbort(this.attempt, signal);
@@ -112,7 +162,7 @@ export class McpServerClient {
       connection = await openConnection({
         timeoutMs: this.settings.connectTimeoutMs,
         signal,
-        createTransport: () => createTransport(this.settings, this.host.spawn),
+        createTransport: () => createTransport(this.settings, this.host.spawn, this.auth),
       });
     } catch (err) {
       throw this.connectError(err);
@@ -137,7 +187,7 @@ export class McpServerClient {
   }
 
   private connectError(err: unknown): McpConnectError {
-    const detail = redact(describeError(err), this.given);
+    const detail = redact(describeError(this.lacksScope(err) ?? err), this.given);
     const { transport } = this.settings;
     // An entry with a credential of its own is refused for that one: a sign-in wouldn't help.
     if (
@@ -147,8 +197,18 @@ export class McpServerClient {
       return new McpConnectError(detail, "connect_failed");
     }
     return new McpConnectError(
-      `requires a sign-in, which this version does not support yet: ${detail}`,
+      this.auth !== null ? detail : `requires a sign-in, which this host does not offer: ${detail}`,
       "mcp_sign_in_required",
+    );
+  }
+
+  /** Tells the host which access the sign-in lacks, and says so; undefined for any other failure. */
+  private lacksScope(err: unknown): Error | undefined {
+    if (!(err instanceof InsufficientScopeError)) return undefined;
+    const { requiredScope } = err;
+    this.auth?.onInsufficientScope(requiredScope);
+    return new Error(
+      `The sign-in to MCP server "${this.name}" lacks a permission this needs${requiredScope !== undefined ? ` (${requiredScope})` : ""}. The Project owner can grant it in the Agent's settings.`,
     );
   }
 
@@ -237,7 +297,8 @@ export class McpServerClient {
         "This tool asks for input during the call, from the user or the model (MCP elicitation or sampling), which PenguinHarness doesn't support. The call was not completed.",
       );
     }
-    return wantsSignIn(err) ? this.connectError(err) : redactError(err, this.given);
+    if (wantsSignIn(err)) return this.connectError(err);
+    return redactError(this.lacksScope(err) ?? err, this.given);
   }
 
   /** Ends everything for good: child process, calls on their way, an attempt to connect. Idempotent. */

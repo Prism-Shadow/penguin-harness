@@ -2,6 +2,8 @@
  * MCP module barrel — config resolution and the tool provider bridging MCP Servers into
  * Environment.
  */
+export { SIGN_IN_REQUIRED } from "./auth.js";
+export type { McpAuthResolver, McpServerAuth } from "./auth.js";
 export {
   DEFAULT_MCP_CONNECT_TIMEOUT_MS,
   DEFAULT_MCP_PERMISSION,
@@ -15,6 +17,7 @@ export {
   readsVaultReferences,
   resolveMCPServer,
   resolveMCPServers,
+  sendsAuthorization,
   substituteVaultRefs,
 } from "./config.js";
 export type {

@@ -8,6 +8,7 @@ import type { FetchLike, JSONRPCMessage, Transport } from "@modelcontextprotocol
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/client/stdio";
 import type { ConfinedSpawn, SpawnConfiner } from "../../interfaces/index.js";
 import { userAgent } from "../../internal/version.js";
+import type { McpServerAuth } from "./auth.js";
 import type { ResolvedMCPServer } from "./config.js";
 import { describeError } from "./redaction.js";
 
@@ -91,31 +92,49 @@ class AnsweringHttpTransport extends StreamableHTTPClientTransport {
   }
 }
 
+/** The bearer token of the request each response answers: parallel requests may carry different ones. */
+const sentTokens = new WeakMap<Response, string>();
+
 /**
  * Wraps global fetch to add the configured headers to every request (stream GET and POSTs
  * alike), with PenguinHarness's User-Agent among them unless the entry configures its own. The
  * SDK sends requests to the server's own origin only, redirects included.
  */
 function fetchWithHeaders(headers: Record<string, string> | undefined): FetchLike {
-  return (url, init) => {
+  return async (url, init) => {
     const merged = new Headers(init?.headers);
     for (const [key, value] of Object.entries(headers ?? {})) {
       if (!merged.has(key)) merged.set(key, value);
     }
     if (!merged.has("user-agent")) merged.set("user-agent", userAgent());
-    return fetch(url, { ...init, headers: merged });
+    const response = await fetch(url, { ...init, headers: merged });
+    const token = /^Bearer (.+)$/.exec(merged.get("authorization") ?? "")?.[1];
+    if (token !== undefined) sentTokens.set(response, token);
+    return response;
   };
 }
 
 export function createTransport(
   server: ResolvedMCPServer,
   options: McpSpawnOptions,
+  auth: McpServerAuth | null,
 ): OpenedTransport {
   const target = server.transport;
   if (target.kind === "stdio") return createStdio(target, options);
   const Remote = target.kind === "http" ? AnsweringHttpTransport : SSEClientTransport;
   return {
-    transport: new Remote(new URL(target.url), { fetch: fetchWithHeaders(target.headers) }),
+    transport: new Remote(new URL(target.url), {
+      fetch: fetchWithHeaders(target.headers),
+      // Never the SDK's full OAuth provider: that one may start a sign-in of its own.
+      ...(auth !== null
+        ? {
+            authProvider: {
+              token: () => auth.token(),
+              onUnauthorized: ({ response }) => auth.onUnauthorized(sentTokens.get(response)),
+            },
+          }
+        : {}),
+    }),
     stderrTail: () => "",
   };
 }

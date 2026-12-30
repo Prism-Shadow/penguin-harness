@@ -29,7 +29,7 @@
  * connects: the YAML, the config API and the Trace only ever carry the reference. A server
  * whose references the vault cannot fill is not connected but skipped as "needs setup", and
  * one that declares OAuth sign-in (`config.oauth`) without an `Authorization` header is
- * skipped as "sign-in required" — sign-in itself is not supported yet. `${PLUGIN_ROOT}` is
+ * skipped as "sign-in required" where the host offers no sign-in. `${PLUGIN_ROOT}` is
  * not a vault key: installing a plugin's server replaces it with the package's directory.
  *
  * Invalid entries never break Session creation: each problem is reported as a warning and
@@ -217,7 +217,7 @@ export function readsVaultReferences(_entry: MCPServerConfig): boolean {
 /**
  * Whether an entry needs an OAuth sign-in before it can connect: it declares `oauth` and sends
  * no `Authorization` header of its own (a bearer token in the vault is the alternative a
- * server may offer). Sign-in is not supported yet, so such an entry is skipped.
+ * server may offer). A host that offers no sign-in skips such an entry.
  */
 export function needsSignIn(config: Record<string, unknown>): boolean {
   if (config["oauth"] === undefined) return false;
@@ -234,7 +234,7 @@ export function sendsAuthorization(headers: unknown): boolean {
 /** The human-readable reason of a skip — key names only, never a value. */
 export function mcpSkipMessage(skip: MCPServerSkip): string {
   if (skip.reason === "sign_in_required") {
-    return "requires OAuth sign-in, which this version does not support yet";
+    return "requires an OAuth sign-in, which this host does not offer";
   }
   return skip.keys.length === 1
     ? `needs setup: vault key ${skip.keys[0]} is not set`
@@ -427,7 +427,7 @@ export function resolveMCPServer(entry: MCPServerConfig): ResolvedMCPServer {
 /**
  * Resolves a whole `mcpServers` list against the Agent's vault: invalid entries and duplicate
  * names become warnings and are dropped; a valid entry whose references the vault cannot fill,
- * or that needs an OAuth sign-in, is `skipped`; the rest come back typed — references
+ * or that needs an OAuth sign-in while the host offers none, is `skipped`; the rest come back typed — references
  * substituted — and ready to connect. An entry is validated with its references as written (a
  * reference belongs in a header, `env`, `args` or `oauth`, never in the address), then
  * resolved again with the values.
@@ -435,6 +435,7 @@ export function resolveMCPServer(entry: MCPServerConfig): ResolvedMCPServer {
 export function resolveMCPServers(
   entries: MCPServerConfig[],
   vault: Readonly<Record<string, string>> = {},
+  { signIn = false }: { signIn?: boolean } = {},
 ): ResolveMCPServersResult {
   const servers: ResolvedMCPServer[] = [];
   const skipped: SkippedMCPServer[] = [];
@@ -472,7 +473,7 @@ export function resolveMCPServers(
       }
       config = substituted.config;
     }
-    if (needsSignIn(config)) {
+    if (!signIn && needsSignIn(config)) {
       skipped.push({ ...facts, skip: { reason: "sign_in_required" } });
       continue;
     }

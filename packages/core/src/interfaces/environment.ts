@@ -16,6 +16,7 @@
 import type { AmspRecord, ToolCallPayload, ToolDefinition } from "@prismshadow/amsp/records";
 import type { ApproveFn, RunCutoff, ThinkingLevelName } from "./shared.js";
 import type { LLMInterface } from "./llm.js";
+import type { McpAuthResolver } from "../environment/mcp/auth.js";
 // Concrete classes, used only for EnvironmentServices type annotations (type-only import; no runtime dependency, no circular reference).
 import type { CommandSessionManager } from "../environment/tools/command/session-manager.js";
 import type { SubagentSessionManager } from "../environment/tools/subagent/session-manager.js";
@@ -366,6 +367,8 @@ export interface EnvironmentConfig {
    * standalone use).
    */
   confineSpawn?: () => SpawnConfiner | null;
+  /** The host's sign-ins to MCP Servers (see {@link McpAuthResolver}); absent = it offers none. */
+  mcpAuth?: McpAuthResolver;
 }
 
 /**
