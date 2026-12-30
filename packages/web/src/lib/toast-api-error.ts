@@ -8,7 +8,8 @@
  * without a key, and a Project without a default model.
  *
  * A request that found no server at all while the shell's banner says so raises no toast: the
- * banner is the one place that says it, for as long as it lasts (lib/server-reach.ts).
+ * banner is the one place that says it, for as long as it lasts (lib/server-reach.ts). What was to
+ * be changed meanwhile is said to have failed when the server is back, once for all that failed alike.
  */
 import { openReport, type Failure } from "./report";
 import { toast } from "@prismshadow/penguin-kit";
@@ -24,8 +25,18 @@ export function toastApiError(err: unknown, ctx?: FailureContext): void {
   const help = helpWith(err, ctx);
   if (help !== null) return errorWithButton(help.text, help.label, help.press);
   const failure = failureOf(err, ctx);
-  unlessServerAway(err, () => toastFailure(failure));
+  const say = () => toastFailure(failure);
+  if (!(err instanceof ApiError && err.unansweredWrite)) return unlessServerAway(err, say);
+  if (waiting.has(failure.text)) return;
+  waiting.add(failure.text);
+  unlessServerAway(err, () => {
+    waiting.delete(failure.text);
+    say();
+  });
 }
+
+/** The words of failed writes that wait for the server's return. */
+const waiting = new Set<string>();
 
 /** Long enough to reach its button, ms. */
 const BUTTON_STAYS_MS = 10_000;

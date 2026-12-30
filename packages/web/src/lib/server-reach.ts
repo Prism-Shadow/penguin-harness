@@ -6,7 +6,8 @@
  * The API socket is the one connection the page always holds, so its drop, or its silence while
  * an answer is due, is the fact (`apiSocket.awaySince`). A drop shorter than AWAY_GRACE_MS is a blip (a hot update, a laptop
  * changing networks) and says nothing. One place says it: a request that failed only because the
- * server is away raises no toast of its own (`unlessServerAway`).
+ * server is away raises no toast of its own (`unlessServerAway`); a write that failed so is said
+ * once the server is back.
  */
 import { useSyncExternalStore } from "react";
 import { ApiError } from "../api/client";
@@ -73,15 +74,19 @@ export function retryServer(): void {
 /**
  * Runs `say`, which reports `err`, unless the notice already says why: the request found no
  * server. While a drop is too young to be called one, `say` waits for what it turns out to be:
- * a blip is reported as the failure it was for this request, an outage by the notice alone.
+ * a blip is reported as the failure it was for this request, an outage by the notice alone. The
+ * notice does not say that something was not saved, and it goes: a write's `say` waits for the
+ * server's return.
  */
 export function unlessServerAway(err: unknown, say: () => void): void {
   const unreached = err instanceof ApiError && err.status === 0 && err.code === "network_error";
   if (!unreached || stop === null || apiSocket.awaySince() === null) return say();
-  if (reach !== "here") return;
+  const write = err.unansweredWrite;
+  if (reach !== "here" && !write) return;
   const off = subscribe(() => {
-    if (reach === "here" && apiSocket.awaySince() !== null) return;
+    const back = apiSocket.awaySince() === null;
+    if (!back && (write || reach === "here")) return;
     off();
-    if (reach === "here") say();
+    if (back) say();
   });
 }
