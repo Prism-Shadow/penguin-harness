@@ -170,10 +170,11 @@ describe("the Project settings dialog", () => {
     await type(nameField(), "Research lab");
     server.hold();
     await click(button(en.common.save));
-    expect(nameField().disabled).toBe(true);
+    // Not disabled: saved with Enter, it keeps the focus.
+    expect([nameField().readOnly, nameField().disabled]).toEqual([true, false]);
     // This server knows no rename.
     await run(server.release);
-    await waitFor(() => !nameField().disabled);
+    await waitFor(() => !nameField().readOnly);
     expect(nameField().value).toBe("Research lab");
     expect(hasUnsaved()).toBe(true);
   });
