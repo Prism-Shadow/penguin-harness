@@ -23,25 +23,35 @@ export function writerOf(
 
 export interface Change {
   is: "better" | "worse" | "same";
-  /** Signed and written like the values; empty when they are written alike. */
+  /** Signed and written like the values; empty for "same". */
   by: string;
 }
 
-/** The newest version against the one before it, as far as `write` tells them apart. */
+/** Every run of a version, read like the version's own value. */
+const runsOf = (metric: Metric, { of, runs }: Measure): number[] =>
+  runs.map((run) =>
+    metric === "quality" ? (run.steps / of) * 100 : metric === "cost" ? run.usd : run.seconds,
+  );
+
+/**
+ * The newest version against the one before it. Runs of one version differ too, so a version is
+ * better or worse only when all its runs lie on one side of all the runs before.
+ */
 export function changeOf(
   metric: Metric,
   measured: readonly Measure[],
   write: (value: number) => string,
 ): Change | null {
   if (measured.length < 2) return null;
-  const [before, now] = measured.slice(-2).map((measure) => valueOf(metric, measure)) as [
-    number,
-    number,
-  ];
-  if (write(before) === write(now)) return { is: "same", by: "" };
-  const up = now > before;
+  const [before, now] = measured.slice(-2) as [Measure, Measure];
+  const [then, newest] = [runsOf(metric, before), runsOf(metric, now)];
+  const up = Math.min(...newest) > Math.max(...then);
+  const down = Math.max(...newest) < Math.min(...then);
+  const by = valueOf(metric, now) - valueOf(metric, before);
+  if ((!up && !down) || write(valueOf(metric, now)) === write(valueOf(metric, before)))
+    return { is: "same", by: "" };
   return {
     is: up === (metric === "quality") ? "better" : "worse",
-    by: `${up ? "+" : "\u2212"}${write(Math.abs(now - before))}`,
+    by: `${up ? "+" : "\u2212"}${write(Math.abs(by))}`,
   };
 }

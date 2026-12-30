@@ -865,7 +865,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       see: "You should see",
       cleanUp: "Clean up",
       and: ", ",
-      change: { better: "better", worse: "worse", same: "same as before" },
+      change: { better: "better", worse: "worse", same: "about the same" },
       copy: "Copy for your Agent",
       metrics: {
         quality: {
