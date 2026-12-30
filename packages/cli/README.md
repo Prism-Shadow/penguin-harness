@@ -15,6 +15,7 @@ penguin config model add --model-id deepseek-v4-pro --api-key sk-... --set-defau
 penguin run -m "Create hello.txt containing Hello, Penguin"    # one Task, then exit
 penguin chat                                                   # REPL: /compact, /clear, /exit, Ctrl-C interrupts
 penguin chat --resume                                          # resume the latest session
+penguin chat --tui                                             # the same chat, full screen
 ```
 
 Tool calls go through an approval gate — `--approve allow-all` (default) `| deny-all | read-only | always-ask`. Data lives under `~/.penguin/data` (`PENGUIN_HOME` or `--root` override); model credentials come from the Project config or provider env vars (e.g. `DEEPSEEK_API_KEY`).

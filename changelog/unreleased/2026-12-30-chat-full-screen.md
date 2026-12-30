@@ -1,0 +1,17 @@
+# Chat full screen in the terminal
+
+- **Date:** 2026-12-30
+- **Type:** feature
+- **Scope:** `packages/cli`, `library/session`, `packages/docs`
+- **PR:** [#0](https://github.com/Prism-Shadow/penguin-harness/pull/0)
+
+[中文版](2026-12-30-chat-full-screen.zh.md)
+
+`penguin chat --tui` opens the chat full screen. The message box stays in place while the agent works, tool output unfolds and folds again, and the conversation can be scrolled. Plain `penguin chat` is as before.
+
+## Details
+
+- An approval shows the whole call, with hidden characters spelled out. `y` or `n` and Enter answer it, and only on a line begun after the question appeared.
+- A subagent that works on after its run has ended is asked about too.
+- Without a terminal for input and output, the command says so and exits with status 1.
+- `@earendil-works/pi-tui` was added to the CLI's dependencies. It is loaded only with `--tui`.

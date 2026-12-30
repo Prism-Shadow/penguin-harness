@@ -98,6 +98,7 @@ When a new chat opens, it reads the Project's models and checks the model the Se
 | `--thinking <level>` | Pins the Session's thinking level, as on `run`. | The Session's pinned level, else the agent config |
 | `--resume [sessionId]` | Resumes a Session (full id or unique fragment). Without an id, resumes the agent's latest Session. | — |
 | `--verbose` | Shows full tool output instead of collapsing long outputs; see [Tool output collapsing](#tool-output-collapsing). | Long outputs collapsed |
+| `--tui` | Opens the chat full screen; see [Full screen](#full-screen). | Off |
 | `--server <url>` | Target server; see [Server connection](#server-connection). | — |
 
 With `--resume`, the original Session fixes the Workspace and model, so `--workspace`, `--model-id` and `--provider` cannot override them; to change the model, use `/switch-model` inside the resumed chat. `--thinking` is still accepted: it re-pins the existing Session from its next LLM request. Changing the level mid-context costs the provider's cached context, so compact first. On exit, if the Session has any history, the REPL prints a copy-pastable `penguin chat --resume <sessionId>` command.
@@ -105,6 +106,21 @@ With `--resume`, the original Session fixes the Workspace and model, so `--works
 The chat shows every run of its Session, whoever started it. A Session can still be running when you resume it, for example when the terminal that started its Task was closed. The chat then shows the history, then the run so far, and follows the run until it ends before it gives you the prompt. A run started elsewhere while the chat waits at its prompt, in the Web App or another terminal, is shown the same way, its input included. While a run is shown, typing steers it, Ctrl-C stops it, an approval it is waiting on is asked in the chat, and `/exit` leaves the chat while the run goes on. A message sent while the Session compacts waits for the compaction and then runs. Following a run under way needs a server of the same version: with an older one the chat says so in a dim line and shows only the history and what streams from then on.
 
 On a terminal, the REPL marks its prompts with OSC 133 semantic prompt sequences, the ones shells emit for shell integration: `A` and `B` around the `> ` prompt, `C` when a submitted prompt's turn starts, and `D;0` when it ends (`D;1` after an error). A terminal that supports them can jump between prompts and select one turn's output, and a program that runs the chat in a terminal of its own can tell when it is back at its prompt. Other terminals ignore them, and none are written unless both stdin and stdout are a terminal and `TERM` is not `dumb`. The marks are advisory: model output reaches the terminal unfiltered and can contain the same sequences.
+
+### Full screen
+
+`penguin chat --tui` shows the same conversation full screen: the messages scroll above, and the message box and a status line stay at the bottom, so you can write while the agent works. It takes the same options and commands, and what you enter during a run steers it. It needs a terminal for input and output; anywhere else it says so and exits with status 1.
+
+| Key | What it does |
+| --- | --- |
+| Enter | Sends the message. Shift+Enter, or `\` and then Enter, starts a new line. |
+| `/` | Lists the commands. `/compact`, `/clear`, `/goal` and `/switch-model` wait for the end of a run. |
+| Ctrl+O | Shows tool output in full, or folds it again, for the whole conversation. `/verbose` does the same. |
+| Page Up, Page Down, the mouse wheel | Scroll the conversation. When a call that waits for approval is longer than the screen, Page Up and Page Down scroll that call. |
+| Ctrl+C | Denies an open approval, else clears the message box, else stops the run. With nothing to stop, a second press leaves. |
+| Ctrl+D | Leaves when the message box is empty. A run goes on. |
+
+An approval opens above the message box and shows the whole call. It is answered as in the plain chat, with `y` or `n` and Enter, and only by a line begun after the question appeared. The full screen also asks for a subagent that works on after its run has ended.
 
 ### In-REPL commands
 
