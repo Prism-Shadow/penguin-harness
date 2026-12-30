@@ -33,7 +33,6 @@
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "@shikijs/langs": "^4.3.1",
     "@shikijs/themes": "^4.3.1",
-    "@xterm/addon-clipboard": "^0.1.0",
     "@xterm/addon-fit": "^0.10.0",
     "@xterm/xterm": "^5.5.0",
     "copy-to-clipboard": "^4.0.2",

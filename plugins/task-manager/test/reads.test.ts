@@ -3,8 +3,7 @@
  * route may only ask for what the tree shows.
  *
  * - Given Agents with apps, when the tree is read, then no app is listed (that compiles and starts
- *   each one) and no full Agent card is read (that reads every plugin): it takes the apps the
- *   server already knows, and the Agents' names.
+ *   each one) and no full Agent card is read (that reads every plugin): the stubs have neither.
  * - A Session an app opened still shows under that app, by the app's name and its Agent's.
  */
 import { Hono } from "hono";
@@ -14,27 +13,14 @@ import { TaskManagerModule } from "../src/server/module.js";
 import type { TaskTreeResponse } from "../src/types.js";
 
 it("reads the tree without starting an app or reading a full Agent card", async () => {
-  const costly: string[] = [];
   const module = new TaskManagerModule();
   Object.assign(module, {
     clock: { now: () => new Date("2026-12-24T08:00:00.000Z") },
     log: { line: () => {} },
     config: { get: () => ({}) },
     access: { listProjects: async () => [{ projectId: "p", name: "Demo", ownerUserId: "u" }] },
-    agents: {
-      listAgents: async () => {
-        costly.push("listAgents");
-        return [{ agentId: "docs", name: "Docs" }];
-      },
-      agentNames: async () => [{ agentId: "docs", name: "Docs" }],
-    },
-    workbenches: {
-      list: async () => {
-        costly.push("workbenches.list");
-        return [{ id: "tickets", name: "Tickets", pageId: "page-a" }];
-      },
-      known: () => [{ id: "tickets", name: "Tickets", pageId: "page-a" }],
-    },
+    agents: { agentNames: async () => [{ agentId: "docs", name: "Docs" }] },
+    workbenches: { known: () => [{ id: "tickets", name: "Tickets", pageId: "page-a" }] },
     sessionService: {
       listSessions: async () => ({
         sessions: [
@@ -80,5 +66,4 @@ it("reads the tree without starting an app or reading a full Agent card", async 
       sessions: [{ sessionId: "s-1" }],
     },
   ]);
-  expect(costly).toEqual([]);
 });

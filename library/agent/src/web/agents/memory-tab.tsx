@@ -356,6 +356,7 @@ export function MemoryTab({
                 tokens={S.memory.promptPlaceholders.map(([token = ""]) => token)}
                 value={prompts.form.draft.prompt}
                 onChange={(prompt) => prompts.form.patch({ prompt })}
+                disabled={prompts.busy}
               />
             </SettingsBlock>
             <SettingsBlock>
@@ -365,6 +366,7 @@ export function MemoryTab({
                 tokens={S.memory.promptPlaceholders.map(([token = ""]) => token)}
                 value={prompts.form.draft.workspace}
                 onChange={(workspace) => prompts.form.patch({ workspace })}
+                disabled={prompts.busy}
               />
             </SettingsBlock>
           </PromptFold>
