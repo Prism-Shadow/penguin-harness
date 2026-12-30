@@ -1,7 +1,7 @@
 /**
  * The Gallery's data: the app's surfaces as the gallery app lists them
  * (packages/ui-gallery/src/app/surfaces.ts, read as it is: a pure module), their copy in both
- * languages, the framed app's address and the still images scripts/capture-gallery.mjs writes.
+ * languages, the framed app's address and the index's pictures, which scripts/capture-gallery.mjs takes.
  *
  * The framed app is the gallery's own document (packages/ui-gallery/app.html: the real Web App
  * against the in-browser demo API), built into the site's `app/` folder (scripts/build-app.mjs)
@@ -257,14 +257,12 @@ export const surfaceCopy: Record<SurfaceId, { title: L; description: L }> = {
   },
 }
 
-/** The frames, as scripts/capture-gallery.mjs shoots them: CSS size and device pixel ratio. */
+/** The windows the app is shown at, in CSS px. The index's pictures are of the phone's. */
 export const VIEWS = {
-  desktop: { width: 1440, height: 900, scale: 1 },
-  phone: { width: 390, height: 844, scale: 2 },
+  desktop: { width: 1440, height: 900 },
+  phone: { width: 390, height: 844 },
 } as const
 export type View = keyof typeof VIEWS
-
-export type CaptureSet = "before" | "after"
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "")
 
@@ -278,9 +276,8 @@ export function appSrc(surface: Surface, mode: "light" | "dark", lang: "en" | "z
   return `${base}/app/?${q}`
 }
 
-export function stillSrc(set: CaptureSet, view: View, id: SurfaceId, mode: "light" | "dark", lang: "en" | "zh") {
-  return `${base}/gallery/${set}/${view}/${mode}-${lang}/${id}.webp`
-}
+/** The picture of a surface on the index. */
+export const pictureSrc = (id: SurfaceId, mode: "light" | "dark", lang: "en" | "zh") => `${base}/gallery/${mode}-${lang}/${id}.webp`
 
 /**
  * What a card of the index shows of its surface: the phone's picture from this far down, in px of its
