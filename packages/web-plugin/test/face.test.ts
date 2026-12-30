@@ -17,6 +17,7 @@ import {
   ApiError,
   apiFetch,
   defineStrings,
+  isOpenPageDrag,
   openPanel,
   pinnedSessions,
   requestSettings,
@@ -122,6 +123,12 @@ describe("the face's host abilities", () => {
     expect(new HostApiError(409, "busy", "x") instanceof ApiError).toBe(true);
     expect(toneInk.danger).toBe("d");
   });
+});
+
+it("knows a drag that carries an open page from any other", () => {
+  expect(isOpenPageDrag({ types: ["application/x-penguin-open-page"] })).toBe(true);
+  expect(isOpenPageDrag({ types: ["text/plain", "Files"] })).toBe(false);
+  expect(isOpenPageDrag(null)).toBe(false);
 });
 
 describe("a plugin's string tables", () => {
