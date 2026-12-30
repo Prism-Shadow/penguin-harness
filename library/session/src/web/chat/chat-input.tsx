@@ -470,8 +470,6 @@ interface SlashCommand {
   cmd: string;
   desc: string;
   modeName?: string;
-  /** Its list is not there yet, or could not be read: `run` waits for it, or reads it again. */
-  list?: ListRead["state"];
   run: () => void;
 }
 
@@ -523,7 +521,6 @@ function trayStatus(
       const reason = item.error?.reason;
       if (reason === "unreadable") return { state: "error", label: S.chat.attachmentUnreadable };
       if (reason === "heic") return { state: "error", label: S.chat.attachmentHeic };
-      if (reason === "lost") return { state: "error", label: S.chat.attachmentLost };
       if (reason === "too_large") {
         return { state: "error", label: S.chat.attachmentTooLarge(item.name, limitMb) };
       }
@@ -958,8 +955,8 @@ export function ChatInput({
   /** Agent list of the current Project: the `/agent` command's candidates (without any, the command isn't offered). */
   agents: AgentSummary[];
   /**
-   * While there are no Agents, or no models, to list: why, and how to read them again. `/agent` and
-   * `/model` are offered all the same, and one that is run waits and opens its list when it is there.
+   * While there are no Agents, or no models, to list: why, and how to read them again. The rows of
+   * `/agent` and `/model` then say so.
    */
   agentsRead?: ListRead | undefined;
   modelsRead?: ListRead | undefined;
@@ -1100,8 +1097,6 @@ export function ChatInput({
   const [slashIndex, setSlashIndex] = useState(0);
   // Slash token start where Escape closed the menu: it stays shut for that one token.
   const [slashDismissed, setSlashDismissed] = useState<number | null>(null);
-  // The command that was run before its list had arrived (`SlashCommand.list`).
-  const [awaited, setAwaited] = useState<string | null>(null);
   // Switch pickers (opened by /model — session state, the model-picker dialog — and /agent, an
   // upward panel). Each command consumes its slash token immediately (same as /compact), so closing
   // a picker — Escape, click outside, or the picked-current-model no-op — can never re-open the
@@ -1598,14 +1593,26 @@ export function ChatInput({
       setText(next);
       onTextChange?.(next);
     };
-    /** A command whose list is not there: it keeps its text and waits for the list. */
-    const waitFor = (cmd: string, { state, again }: ListRead) => ({
-      list: state,
-      run: () => {
-        if (state === "failed") again();
-        setAwaited(cmd);
-      },
-    });
+    /**
+     * A command that opens a list. While the list is not there the row stays and says why: left
+     * out, the command would go to the model as a message.
+     */
+    const opening = (
+      cmd: string,
+      desc: string,
+      open: (isOpen: boolean) => void,
+      hasList: boolean,
+      read: ListRead | undefined,
+    ): SlashCommand[] => {
+      const run = () => {
+        clearInput();
+        open(true);
+      };
+      if (hasList) return [{ cmd, desc, run }];
+      if (read === undefined) return [];
+      if (read.state === "loading") return [{ cmd, desc: S.common.loading, run: () => {} }];
+      return [{ cmd, desc: S.chat.commandListFailed, run: read.again }];
+    };
     const items: SlashCommand[] = [
       ...(!running && onCompact
         ? [
@@ -1635,44 +1642,17 @@ export function ChatInput({
         : []),
       // Model switch (active idle session only — the parent passes onSwitchModel just there;
       // draft state has its own model picker). Running the command consumes the /model token (like
-      // /compact) and opens the picker; the rest of the draft stays. While the model list is not
-      // there the command waits for it: left out until then, it would go to the model as a message.
-      ...(!running && onSwitchModel && (models?.length || modelsRead)
-        ? [
-            {
-              cmd: "/model",
-              desc: S.chat.switchModel,
-              ...(models?.length
-                ? {
-                    run: () => {
-                      clearInput();
-                      setModelSwitchOpen(true);
-                    },
-                  }
-                : waitFor("/model", modelsRead!)),
-            },
-          ]
+      // /compact) and opens the picker; the rest of the draft stays.
+      ...(!running && onSwitchModel
+        ? opening("/model", S.chat.switchModel, setModelSwitchOpen, !!models?.length, modelsRead)
         : []),
       // Agent handoff: same shape as /model — the command consumes its token and opens the
       // agent picker, whose pick is staged as a chip and only acted on at send time. Gated the
       // same way too: the parent passes onHandoff for an active Session only, because a draft
       // has nothing to hand over (and already picks its Agent in the draft page's own
       // selector).
-      ...(!running && onHandoff && (agents.length > 0 || agentsRead)
-        ? [
-            {
-              cmd: "/agent",
-              desc: S.chat.switchAgent,
-              ...(agents.length > 0
-                ? {
-                    run: () => {
-                      clearInput();
-                      setAgentSwitchOpen(true);
-                    },
-                  }
-                : waitFor("/agent", agentsRead!)),
-            },
-          ]
+      ...(!running && onHandoff
+        ? opening("/agent", S.chat.switchAgent, setAgentSwitchOpen, agents.length > 0, agentsRead)
         : []),
       // Each installed skill gets its own entry: `/<skill_name>` toggles that skill's selection (without sending), description follows the UI language.
       ...skillSlashItems(skills, locale).map((s) => ({
@@ -1747,14 +1727,6 @@ export function ChatInput({
       : [];
   const slashOpen = slashMatches.length > 0;
   const activeSlash = slashMatches[Math.min(slashIndex, slashMatches.length - 1)];
-  // A command that was run too early runs once its list is there. The wait ends when the read
-  // fails, and when writing on or Escape takes the command out of the menu.
-  const waiting = awaited === null ? undefined : slashMatches.find((c) => c.cmd === awaited);
-  useEffect(() => {
-    if (awaited === null || waiting?.list === "loading") return;
-    setAwaited(null);
-    if (waiting?.list === undefined) waiting?.run();
-  }, [awaited, waiting]);
 
   /** Stage a model as the /model chip (null = drop it), keeping the draft cache in step. */
   const stageModel = (m: ModelInfo | null) => {
@@ -2525,15 +2497,7 @@ export function ChatInput({
             </>
           ) : (
             <SlashMenuRows
-              items={slashMatches.map((c) => ({
-                command: c.cmd,
-                description:
-                  c.list === "failed"
-                    ? S.chat.commandListFailed
-                    : c.list === "loading" && c.cmd === awaited
-                      ? S.common.loading
-                      : c.desc,
-              }))}
+              items={slashMatches.map((c) => ({ command: c.cmd, description: c.desc }))}
               active={Math.min(slashIndex, slashMatches.length - 1)}
               onActiveChange={setSlashIndex}
               onRun={(i) => slashMatches[i]?.run()}

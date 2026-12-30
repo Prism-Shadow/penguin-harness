@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 /**
  * `/agent` and `/model` open lists that the page is still reading when it appears. Run that early,
- * a command is not sent to the model as a message: it waits, says so in its row, and opens its list
- * when that arrives. Writing on or Escape ends the wait and leaves the text. After a read that
- * failed the row says so, and choosing it reads the list again. Words that only look like a command
- * are a message.
+ * a command is not sent to the model as a message: its row says that the list is loading, and the
+ * command opens it once it is there. After a read that failed the row says so, and choosing it
+ * reads the list again. Words that only look like a command are a message.
  */
-import { act, createElement as h, useState, type ComponentProps } from "react";
+import { act, createElement as h, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AuthProvider, LocaleProvider, S } from "@prismshadow/penguin-web/internal";
 import { ChatInput, type ListRead } from "@prismshadow/penguin-library-session/web/chat/chat-input";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
@@ -25,7 +24,6 @@ const MODELS = [{ provider: "openai", modelId: "gpt-4o" }] as NonNullable<Props[
 const onSend = vi.fn(async () => true);
 const again = vi.fn();
 const LOADING: ListRead = { state: "loading", again };
-const FAILED: ListRead = { state: "failed", again };
 
 function composer(extra: Partial<Props>) {
   const props = {
@@ -60,7 +58,6 @@ const rows = () =>
   [...document.querySelectorAll("button")]
     .map((row) => row.textContent ?? "")
     .filter((row) => row.startsWith("/"));
-const waiting = () => rows().filter((row) => row.endsWith(S.common.loading));
 const agentList = () =>
   document.querySelector(`input[placeholder="${S.chat.agentSearchPlaceholder}"]`);
 
@@ -94,92 +91,33 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe("a command that is run before its list has arrived", () => {
-  it("/agent waits in its row, then opens the list by itself", async () => {
-    const box = await entered("/agent", { agentsRead: LOADING });
-    expect(onSend).not.toHaveBeenCalled();
-    expect(text().value).toBe("/agent");
-    expect(waiting()).toHaveLength(1);
-    expect(agentList()).toBeNull();
+it.each([
+  ["/agent", { agentsRead: LOADING }, { agents: AGENTS }],
+  ["/model", { modelsRead: LOADING }, { models: MODELS }],
+])(
+  "%s says that its list is loading, and opens it once it is there",
+  async (cmd, before, after) => {
+    const box = await entered(cmd, before);
+    expect(rows()).toEqual([`${cmd}${S.common.loading}`]);
+    expect(text().value).toBe(cmd);
 
-    await box.rerender(composer({ agents: AGENTS }));
-    await waitFor(() => agentList() !== null);
-    expect(text().value).toBe("");
-    expect(onSend).not.toHaveBeenCalled();
-  });
-
-  it("/model waits the same way, for the models", async () => {
-    const box = await entered("/model", { modelsRead: LOADING, agents: AGENTS });
-    expect(text().value).toBe("/model");
-    expect(waiting()).toHaveLength(1);
-
-    await box.rerender(composer({ models: MODELS, agents: AGENTS }));
-    await waitFor(() => document.querySelector('[role="dialog"]') !== null);
-    expect(text().value).toBe("");
-    expect(onSend).not.toHaveBeenCalled();
-  });
-
-  it("writing on ends the wait", async () => {
-    const box = await entered("/agent", { agentsRead: LOADING });
-    await type(text(), "/agent of change");
-    await box.rerender(composer({ agents: AGENTS }));
-    expect(agentList()).toBeNull();
-    expect(text().value).toBe("/agent of change");
-  });
-
-  it("Escape ends the wait", async () => {
-    const box = await entered("/agent", { agentsRead: LOADING });
-    await press("Escape");
-    await box.rerender(composer({ agents: AGENTS }));
-    expect(agentList()).toBeNull();
-    expect(text().value).toBe("/agent");
-  });
-
-  it("a read that failed says so in the row, and choosing the row again reads it again", async () => {
-    const box = await entered("/agent", { agentsRead: LOADING });
-    await box.rerender(composer({ agentsRead: FAILED }));
-    expect(waiting()).toHaveLength(0);
-    expect(rows()).toEqual([`/agent${S.chat.commandListFailed}`]);
-    expect(again).not.toHaveBeenCalled();
-
+    await box.rerender(composer(after));
     await press("Enter");
-    expect(again).toHaveBeenCalledTimes(1);
-    expect(text().value).toBe("/agent");
-    expect(onSend).not.toHaveBeenCalled();
-  });
-
-  it("the list opens by itself after the second read", async () => {
-    let arrive = () => {};
-    function Page() {
-      const [read, setRead] = useState<ListRead["state"] | "there">("failed");
-      arrive = () => setRead("there");
-      return composer(
-        read === "there"
-          ? { agents: AGENTS }
-          : { agentsRead: { state: read, again: () => setRead("loading") } },
-      );
-    }
-    await mount(h(Page));
-    await waitFor(() => document.querySelector("textarea") !== null);
-    await type(text(), "/agent");
-    await press("Enter");
-    expect(waiting()).toHaveLength(1);
-    await act(async () => arrive());
-    await waitFor(() => agentList() !== null);
+    await waitFor(() => agentList() !== null || document.querySelector('[role="dialog"]') !== null);
     expect(text().value).toBe("");
     expect(onSend).not.toHaveBeenCalled();
-  });
+  },
+);
 
-  it("nothing waits before the command is run", async () => {
-    await mount(composer({ agentsRead: LOADING }));
-    await waitFor(() => document.querySelector("textarea") !== null);
-    await type(text(), "/agent");
-    expect(rows()).toHaveLength(1);
-    expect(waiting()).toHaveLength(0);
-  });
+it("a read that failed says so in the row, and choosing it reads again", async () => {
+  await entered("/agent", { agentsRead: { state: "failed", again } });
+  expect(rows()).toEqual([`/agent${S.chat.commandListFailed}`]);
+  expect(again).toHaveBeenCalledTimes(1);
+  expect(text().value).toBe("/agent");
+  expect(onSend).not.toHaveBeenCalled();
+});
 
-  it("a name that only looks like the command is a message", async () => {
-    await entered("/agents", { agentsRead: LOADING, modelsRead: LOADING });
-    expect(onSend).toHaveBeenCalledTimes(1);
-  });
+it("a name that only looks like the command is a message", async () => {
+  await entered("/agents", { agentsRead: LOADING, modelsRead: LOADING });
+  expect(onSend).toHaveBeenCalledTimes(1);
 });
