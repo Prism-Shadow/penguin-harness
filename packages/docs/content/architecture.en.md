@@ -126,7 +126,7 @@ packages/
 │   ├── interfaces/                 # llm.ts · environment.ts · shared.ts (ApproveFn and the vocabulary both sides share)
 │   ├── llm/                        # generative-model.ts MMSP adapter · app-attribution.ts gateway headers · tool-call-ids.ts id uniqueness · context-limits.ts
 │   ├── environment/                # environment.ts execution close-out · tools/ registry, 7 builtin tools, background sessions · mcp/
-│   ├── hooks/                      # the stop / pre_tool_use / user_prompt hook points and the hook-script runner
+│   ├── hooks/                      # the stop / pre_tool_use / tool_result / user_prompt hook points and the hook-script runner
 │   ├── plugins/                    # the built-in plugin library and its loader
 │   ├── plugin/ · kernel/           # the plugin contract a server plugin compiles against · the hot-update module kernel
 │   ├── state/                      # paths · default-config · project-config · model-connection · memory

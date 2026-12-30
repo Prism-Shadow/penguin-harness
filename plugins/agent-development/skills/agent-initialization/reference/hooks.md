@@ -12,6 +12,7 @@ A hook package is `agent_state/hooks/<package_name>/`: a `hooks.json` manifest a
   "version": "<YYYY.MM.DD.N>",
   "user_prompt": [{ "command": "prompt.mjs", "timeout": 10 }],
   "pre_tool_use": [{ "command": "guard.mjs", "timeout": 5 }],
+  "tool_result": [{ "command": "trim.mjs", "timeout": 5 }],
   "stop": [{ "command": "stop.mjs", "timeout": 60 }]
 }
 ```
@@ -37,7 +38,7 @@ Every script gets one JSON object on stdin with these fields, plus the ones of i
 
 | Field | Meaning |
 | --- | --- |
-| `hook` | The point: `user_prompt`, `pre_tool_use` or `stop` |
+| `hook` | The point: `user_prompt`, `pre_tool_use`, `tool_result` or `stop` |
 | `session_id` | The Session's id |
 | `trace_path` | Absolute path of the Trace file being written — a JSONL record of the conversation so far. Absent when the Session keeps no Trace |
 
@@ -76,6 +77,22 @@ Runs once per tool call, before the approval step.
 
 The first decision among all hooks wins. An `allow` never overrides the Project's command policy: a command the policy forbids stays forbidden.
 
+### `tool_result`
+
+Runs once per result a tool returned, a failed one included, before the model reads it. Use it to drop noise (the passing lines of a test run, a progress bar) or to add a note.
+
+| stdin | |
+| --- | --- |
+| `tool_name`, `tool_call_id`, `arguments` | As for `pre_tool_use` |
+| `result` | The result's text, already cut to the tool's output limit, or what the hook before this one made of it |
+| `status` | `completed`, `fatal` (the call failed) or `aborted`. A command that exits non-zero is `completed` |
+
+| stdout | |
+| --- | --- |
+| `result` | The text the model reads instead. Absent or blank leaves the result as it is; at most 16,000 characters longer than the one received |
+
+Status and images stay as they are. The Trace keeps the original, and a `hook` event behind it keeps your text. Say in the text what you left out, or the model takes it for the whole output.
+
 ### `stop`
 
 Runs after every task: the model's final reply, or a cutoff (the user's abort, a failed request, the turn cap).
@@ -106,7 +123,8 @@ Check three more things when nothing happens: the agent's `hooks.enabled` is not
 | --- | --- |
 | `UserPromptSubmit` | `user_prompt` — print `{ "context": … }` instead of plain text |
 | `PreToolUse` | `pre_tool_use` — `permissionDecision` becomes `decision`; filter on `tool_name` inside the script, there is no `matcher` |
+| `PostToolUse` | `tool_result` — print `{ "result": … }`: the original text with the feedback added. It cannot stop the task |
 | `Stop` | `stop` — `{"decision":"block","reason":…}` becomes `{"decision":"continue","input":…}` |
-| `PostToolUse`, `SessionStart`, `Notification`, others | No counterpart. Say so rather than approximating |
+| `SessionStart`, `Notification`, others | No counterpart. Say so rather than approximating |
 
 A Claude Code hook is a shell command; here a command is a Node script. Wrap a shell command with `node:child_process` (`execFileSync`) when you need one, and keep the JSON on stdout yours.

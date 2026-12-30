@@ -434,6 +434,7 @@ interface SubagentPayload {
 interface HookPayload {
   type: "hook";
   hook: "stop" | "pre_tool_use"     // the hook point that fired (see the agent loop's hooks)
+    | "tool_result"                 // tool_result: follows the tool_call_output it changed
     | "user_prompt";                // user_prompt: only for a hook that failed
   name: string;               // the hook's name: "goal", "continual-learning", …
   decision?: "continue" | "stop"    // stop point
@@ -442,7 +443,9 @@ interface HookPayload {
   output?: Record<string, string | number | boolean>;
                               // the hook's own record — the goal hook writes status /
                               // round / tokens_used / budget, the continual-learning hook
-                              // session_id / turns; a continue's injected input is NOT
+                              // session_id / turns, a tool_result hook tool_call_id and
+                              // result, the text the model read instead of the
+                              // tool_call_output's; a continue's injected input is NOT
                               // here: it is the user message that follows
 }
 ```

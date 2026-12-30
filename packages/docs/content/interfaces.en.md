@@ -78,6 +78,7 @@ interface RunOptions {
   signal?: AbortSignal;    // interrupt (e.g. Ctrl-C)
   approve?: ApproveFn;     // per-tool approval; denies everything when omitted
   preToolUse?: PreToolUseFn; // pre-tool-use hook consult; the Session wires it from installed hook packages
+  toolResult?: ToolResultFn; // tool-result hook consult; wired the same way
   userPrompt?: UserPromptFn; // user-prompt hook consult; the Session wires it from installed hook packages
 }
 
