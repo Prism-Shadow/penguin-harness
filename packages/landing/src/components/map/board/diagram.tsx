@@ -1,18 +1,17 @@
 /**
- * The modules on a canvas: the Agent engine in the middle, and around it the layers it works with,
- * a group to a layer and a card to a module.
+ * The modules: the Agent engine in the middle, and around it the layers it works with, a group to a
+ * layer and a card to a module.
  */
 import type { CSSProperties, ReactNode } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import type { NodeIndex } from "../../../lib/map/data";
+import { nodes } from "../../../lib/map/data";
 import { colourOf, ENGINE, LAYERS } from "../../../lib/map/layers";
 import type { Layer } from "../../../lib/map/layers";
 import type { Lit } from "../../../lib/map/lit";
 import { S } from "../../../lib/strings";
-import { Canvas } from "../canvas/canvas";
 import { CardButton } from "../canvas/card";
 import { MapIcon, NodeIcon } from "../map-icon";
-import { Links } from "./links";
+import { Note } from "./note";
 import type { Pointing } from "./tree";
 
 export const moduleStyle = (id: string | null) =>
@@ -23,9 +22,9 @@ export const moduleStyle = (id: string | null) =>
 
 /** What the engine does over and over. */
 function Loop() {
-  const { loop } = S.map.architecture.engine;
+  const { loop } = S.map.board.engine;
   return (
-    <span className="ar-loop">
+    <span className="bd-loop">
       {loop.map((step) => (
         <span key={step}>{step}</span>
       ))}
@@ -34,19 +33,20 @@ function Loop() {
 }
 
 export function Diagram({
-  nodes,
+  active,
   lit,
   chosen,
   onPoint,
   onChoose,
 }: Pointing & {
-  nodes: NodeIndex;
+  /** What is lit. */
+  active: string | null;
   lit: Lit | null;
-  /** The module whose details are open. */
+  /** What is held lit. */
   chosen: string | null;
 }) {
   const { locale } = useSiteLocale();
-  const words = S.map.architecture;
+  const words = S.map.board;
   const card = (id: string) => ({
     id,
     lit: lit?.modules.has(id) ?? false,
@@ -62,11 +62,11 @@ export function Diagram({
       key={layer}
       className="cv-group"
       data-layer={layer}
-      aria-labelledby={`ar-${layer}`}
+      aria-labelledby={`bd-${layer}`}
       style={{ "--g": `var(--map-${layer})` } as CSSProperties}
     >
-      <h3 id={`ar-${layer}`}>{nodes.get(named)!.title[locale]}</h3>
-      <div className="ar-cards">
+      <h3 id={`bd-${layer}`}>{nodes.get(named)!.title[locale]}</h3>
+      <div className="bd-cards">
         {modules.map((node) => (
           <CardButton
             {...card(node.id)}
@@ -80,12 +80,12 @@ export function Diagram({
     </section>
   );
   return (
-    <Canvas label={S.map.canvas.label} focus={chosen}>
-      <div className="ar" data-lit={lit?.modules.size ? "" : undefined}>
-        {LAYERS.map(group)}
+    <>
+      {LAYERS.map(group)}
+      <div className="bd-core">
         <CardButton
           {...card(ENGINE)}
-          className="ar-engine"
+          className="bd-engine"
           icon={<MapIcon name="refresh" />}
           title={words.engine.title}
           line={words.engine.line}
@@ -93,8 +93,8 @@ export function Diagram({
         >
           <Loop />
         </CardButton>
-        <Links lit={lit?.modules} />
+        <Note id={active} />
       </div>
-    </Canvas>
+    </>
   );
 }

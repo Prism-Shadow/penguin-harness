@@ -10,16 +10,21 @@ const read = (href: string) => {
 describe("an address", () => {
   it("brings back what it was written from", () => {
     for (const address of [
-      { id: null, mark: null },
-      { id: "libraries/session", mark: null },
-      { id: null, mark: "entrances/cli/session" },
-      { id: null, mark: "files:packages/core" },
+      { id: null, scenario: null },
+      { id: "libraries/session", scenario: null },
+      { id: "files:packages/core", scenario: null },
+      { id: null, scenario: "robots" },
+      { id: "capabilities/chat", scenario: "robots" },
     ])
       expect(read(writeAddress(address))).toEqual(address);
   });
 
+  it("shows a scenario for the address of its place on the map", () => {
+    expect(read("/map/scenarios/robots/")).toEqual({ id: null, scenario: "robots" });
+  });
+
   it("shows the whole map for the addresses of earlier pages", () => {
     for (const old of ["/map/?tree=cli&mark=chat", "/map/?view=code", "/map/?at=release:ci"])
-      expect(read(old)).toEqual({ id: null, mark: null });
+      expect(read(old)).toEqual({ id: null, scenario: null });
   });
 });

@@ -1,6 +1,6 @@
 /**
- * The Harness Map's page: its head, its parts, and the details over them. The look of each
- * part is in the css file beside it. Ink, lines and the accent are the site's.
+ * The Harness Map's page: its head and its parts. The look of each part is in the css file beside
+ * it. Ink, lines and the accent are the site's.
  */
 .map {
   --map-land: var(--site-canvas);
@@ -10,12 +10,11 @@
   --map-line-strong: #cfd4db;
   --map-ink: #111827;
   --map-muted: #5b6472;
-  --map-lit: var(--color-brand-600);
   --map-lit-ink: var(--color-brand-700);
   --map-raised: #fff;
   --map-done: #15803d;
   --map-lack: #b45309;
-  /* A layer of the architecture has one colour everywhere; numbers are in the accent. */
+  /* A layer has one colour everywhere; numbers are in the accent. */
   --map-talk: #7c4ddb;
   --map-extensions: #178a5f;
   --map-manage: #c2620c;
@@ -43,7 +42,6 @@
   --map-line-strong: #434343;
   --map-ink: #f0f0f0;
   --map-muted: #a6a6a6;
-  --map-lit: var(--color-brand-300);
   --map-lit-ink: var(--color-brand-200);
   --map-raised: #1c1c1c;
   --map-done: #4ade80;
@@ -159,10 +157,16 @@
 .map-part {
   scroll-margin-top: 5rem;
 }
+/* Nearly as wide as the window, where the text around it keeps to its column. */
+.map-board {
+  --width: min(100vw - 3rem, 100rem);
+  width: var(--width);
+  margin-inline: calc(50% - var(--width) / 2);
+}
 .map-part + .map-part {
   margin-top: 5rem;
 }
-/* Until the parts below the architecture are there. */
+/* Until the parts below the canvas are there. */
 .map-rest {
   min-height: 100vh;
 }
@@ -197,357 +201,6 @@
   }
 }
 
-/* ---------- The panel ---------- */
-/* An ordinary drawer at the right edge; the page beside it stays in use. */
-.map-panel {
-  position: fixed;
-  z-index: var(--layer-dock);
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(28rem, 100%);
-  overflow-y: auto;
-  outline: none;
-  border-left: 1px solid var(--map-line);
-  background: var(--map-raised);
-  animation: map-drawer 180ms ease-out;
-  box-shadow: 0 0 2.5rem rgb(17 24 39 / 0.12);
-  overscroll-behavior: contain;
-}
-/* Something lies below the edge: its text fades out over an arrow that leads there. */
-.map-below {
-  position: sticky;
-  bottom: 0;
-  display: grid;
-  height: 6rem;
-  margin-top: -6rem;
-  padding-bottom: 0.75rem;
-  place-items: end center;
-  background: linear-gradient(transparent, var(--map-raised) 75%);
-  pointer-events: none;
-}
-.map-below[hidden] {
-  display: none;
-}
-.map-below button {
-  display: grid;
-  width: 2.25rem;
-  height: 2.25rem;
-  place-items: center;
-  border: 1px solid var(--map-line-strong);
-  border-radius: 50%;
-  background: var(--map-raised);
-  cursor: pointer;
-  pointer-events: auto;
-}
-.map-below button:hover {
-  background: var(--map-hover);
-}
-.map-below svg {
-  width: 1.125rem;
-  height: 1.125rem;
-}
-@keyframes map-drawer {
-  from {
-    transform: translateX(2rem);
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .map-panel {
-    animation: none;
-  }
-}
-.map-status {
-  flex-shrink: 0;
-  padding: 0 0.375rem;
-  border: 1px solid var(--map-line-strong);
-  border-radius: 4px;
-  color: var(--map-muted);
-  font-size: 0.75rem;
-  font-weight: 400;
-  white-space: nowrap;
-}
-
-.map-detail {
-  padding: 1rem 1.75rem 2.5rem;
-}
-.map-detail-top {
-  display: flex;
-  min-height: 2.25rem;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--map-muted);
-}
-.map-detail-top .map-place-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin-left: -0.25rem;
-}
-.map-detail-top button {
-  margin-right: -0.625rem;
-  padding: 0.625rem;
-  border-radius: 8px;
-}
-.map-detail-top button:hover {
-  background: var(--map-tile);
-  color: var(--map-ink);
-}
-.map-detail-top svg {
-  width: 1rem;
-  height: 1rem;
-}
-.map-detail h2 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 0.75rem;
-  margin-top: 0.75rem;
-  font-size: 1.5rem;
-  font-weight: 600;
-  line-height: 2rem;
-  overflow-wrap: anywhere;
-}
-.map-detail h2 > svg {
-  width: 1.5rem;
-  height: 1.5rem;
-  color: var(--map-muted);
-}
-.map-detail-line {
-  margin-top: 0.625rem;
-  font-size: 1.0625rem;
-  line-height: 1.6;
-  text-wrap: pretty;
-}
-.map-about {
-  margin-top: 0.75rem;
-  color: var(--map-muted);
-  font-size: 0.9375rem;
-  line-height: 1.7;
-}
-.map-about * + :is(p, ul, ol) {
-  margin-top: 0.625rem;
-}
-.map-about :is(ul, ol) {
-  padding-left: 1.125rem;
-  list-style: disc;
-}
-.map-about ol {
-  list-style: decimal;
-}
-.map-about a {
-  color: var(--map-lit-ink);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-/* What one must know before relying on it: in ink between the grey paragraphs, not an alarm. */
-.map-caution {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 1rem;
-  font-size: 0.9375rem;
-  font-weight: 500;
-  line-height: 1.5rem;
-}
-.map-caution svg {
-  width: 1.125rem;
-  height: 1.5rem;
-  flex-shrink: 0;
-}
-.map-number {
-  display: inline-grid;
-  width: 1.375rem;
-  height: 1.375rem;
-  flex-shrink: 0;
-  place-items: center;
-  border: 1px solid var(--map-line-strong);
-  border-radius: 50%;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  line-height: 1;
-}
-.map-begin li {
-  display: flex;
-  gap: 0.625rem;
-  font-size: 0.9375rem;
-  line-height: 1.5rem;
-}
-.map-begin li + li {
-  margin-top: 0.5rem;
-}
-.map-begin + * {
-  margin-top: 0.875rem;
-}
-.map-block {
-  margin-top: 1.75rem;
-}
-.map-block h3 {
-  margin-bottom: 0.75rem;
-  font-size: 0.9375rem;
-  font-weight: 600;
-}
-.map-principle {
-  padding-left: 0.875rem;
-  border-left: 3px solid var(--map-lit);
-  font-size: 1rem;
-  line-height: 1.6;
-}
-.map-sizes li {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.map-sizes li + li {
-  margin-top: 0.375rem;
-}
-.map-sizes li > span {
-  color: var(--map-muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-/* What only a developer needs, closed until it is asked for. */
-.map-developers {
-  margin-top: 2rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--map-line);
-}
-.map-developers a {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-.map-developers a svg {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-.map-developers :is(summary, a) {
-  color: var(--map-muted);
-  font-weight: 500;
-  cursor: pointer;
-}
-.map-developers :is(summary, a):hover {
-  color: var(--map-ink);
-}
-.map-developers .map-block {
-  margin-top: 1.25rem;
-}
-.map-facts > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.1875rem 0;
-}
-.map-facts dt,
-.map-layers dt {
-  color: var(--map-muted);
-}
-.map-facts dd {
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
-}
-/* A long value gets the line under its label. */
-.map-facts > div[data-long] {
-  display: block;
-}
-.map-facts > div[data-long] dd {
-  margin-top: 0.125rem;
-  text-align: left;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.map-facts a {
-  text-decoration: underline;
-  text-decoration-color: var(--map-line-strong);
-  text-underline-offset: 3px;
-}
-.map-facts a:hover {
-  text-decoration-color: currentColor;
-}
-.map-layers > div {
-  display: grid;
-  grid-template-columns: 5.5rem 1fr;
-  gap: 0.75rem;
-  padding: 0.25rem 0;
-}
-.map-names {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.125rem 0.75rem;
-}
-.map-place-link {
-  color: var(--map-lit-ink);
-  text-underline-offset: 2px;
-}
-.map-place-link:hover {
-  text-decoration: underline;
-}
-.map-commands li + li {
-  margin-top: 0.375rem;
-}
-.map-commands .map-source,
-.map-code .map-source {
-  display: block;
-}
-.map-source {
-  color: var(--map-muted);
-  font-family: var(--map-mono);
-  font-size: 0.75rem;
-  overflow-wrap: anywhere;
-}
-.map-source:hover {
-  color: var(--map-ink);
-  text-decoration: underline;
-}
-.map-code li + li,
-.map-parts li + li {
-  margin-top: 0.625rem;
-}
-.map-code code {
-  color: var(--map-muted);
-  font-size: 0.75rem;
-}
-.map-parts li > span:last-child {
-  display: block;
-  margin-top: 0.125rem;
-  color: var(--map-muted);
-  line-height: 1.6;
-}
-.map-parts .map-status {
-  margin-left: 0.375rem;
-}
-.map-more {
-  margin-top: 0.5rem;
-  color: var(--map-muted);
-  font-size: 0.8125rem;
-}
-.map-more:hover {
-  color: var(--map-ink);
-  text-decoration: underline;
-}
-.map-links li + li {
-  margin-top: 0.375rem;
-}
-.map-links a {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: var(--map-lit-ink);
-}
-.map-links a:hover {
-  text-decoration: underline;
-}
-.map-links svg {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-.map-within {
-  margin-top: 1.25rem;
-  color: var(--map-muted);
-}
-
 /* ---------- A phone ---------- */
 @media (max-width: 767px) {
   .map {
@@ -555,6 +208,9 @@
   }
   .map-top {
     padding: 1.75rem 0 3rem;
+  }
+  .map-board {
+    --width: 100%;
   }
   .map-part > h2 {
     margin-bottom: 1.25rem;
@@ -568,8 +224,5 @@
   }
   .map-part + .map-part {
     margin-top: 4rem;
-  }
-  .map-detail {
-    padding: 0.75rem 1.25rem 2rem;
   }
 }

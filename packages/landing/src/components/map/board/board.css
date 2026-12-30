@@ -1,0 +1,467 @@
+/**
+ * The board: every area on the same four columns, from the layers over the trees to the
+ * repositories, with a margin at both sides for the lines that pass.
+ */
+.bd {
+  --gap: 12px;
+  --side: 52px;
+  --between: 60px;
+  position: relative;
+  display: grid;
+  padding: 54px var(--side) 36px;
+  gap: var(--between) 20px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+/* What is said on the board itself. */
+.bd-says {
+  position: absolute;
+  color: var(--map-muted);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.bd-says:first-child {
+  top: 18px;
+  left: var(--side);
+}
+
+/* Of an entry: whose it is. Over the trees, where a module's lines run. */
+.bd-used {
+  align-self: end;
+  grid-column: 1 / -1;
+  grid-row: 4;
+  inset: auto 0 calc(100% + 12px);
+}
+
+.bd-used strong {
+  margin-right: 8px;
+  color: var(--map-ink);
+}
+
+/* ---------- The layers around the engine ---------- */
+.bd > .cv-group {
+  grid-column: 1 / -1;
+}
+.bd-cards {
+  display: grid;
+  grid-auto-rows: 1fr;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--gap);
+}
+[data-layer="extensions"] {
+  grid-row: 1;
+}
+[data-layer="manage"] {
+  grid-row: 3;
+}
+/* As wide as a card of the rows above and below, its frame included, and level with the engine. */
+.bd > :is([data-layer="talk"], [data-layer="tools"]) {
+  --inset: 28px;
+  width: calc((100% - var(--inset) - 4 * var(--gap)) / 5 + var(--inset));
+  grid-row: 2;
+  align-self: center;
+}
+.bd > [data-layer="tools"] {
+  justify-self: end;
+}
+:is([data-layer="talk"], [data-layer="tools"]) .bd-cards {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* The engine, in ink rather than in a layer's colour, and what everything keeps to. */
+.bd-core {
+  --inset: 28px;
+  display: flex;
+  width: calc(100% - 2 * ((100% - var(--inset) - 4 * var(--gap)) / 5 + var(--inset) + 88px));
+  flex-direction: column;
+  border: 1px solid var(--cv-edge);
+  border-radius: 18px;
+  background: var(--cv-card);
+  box-shadow: var(--cv-lift);
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: center;
+  transition: border-color 180ms ease-out;
+}
+.bd-core .bd-engine {
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 20px 8px;
+  gap: 4px;
+  border: 0;
+  border-radius: 17px 17px 0 0;
+  background: none;
+  box-shadow: none;
+}
+.bd-core:has(.bd-engine:is(:hover, [data-lit])) {
+  border-color: var(--map-engine);
+}
+.bd-core:has(.bd-engine[aria-pressed="true"]) {
+  box-shadow:
+    0 0 0 1px var(--map-engine),
+    var(--cv-lift);
+}
+.bd-engine .cv-name {
+  gap: 14px;
+}
+.bd-engine .cv-name strong {
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.75rem;
+}
+.bd-engine .cv-tile {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--g);
+  color: var(--cv-card);
+}
+.bd-engine .cv-tile svg {
+  width: 22px;
+  height: 22px;
+}
+.bd-engine .cv-line {
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+/* Three steps, and the way back from the last to the first. */
+.bd-loop {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 10px 0 18px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.bd-loop span {
+  padding: 5px 14px;
+  border: 1px solid var(--cv-line);
+  border-radius: 999px;
+}
+.bd-loop::before {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 34px;
+  bottom: -16px;
+  left: 26px;
+  border: 1px solid var(--cv-wire);
+  border-top: 0;
+  border-radius: 0 0 10px 10px;
+  content: "";
+}
+.bd-loop::after {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 23px;
+  width: 7px;
+  height: 7px;
+  background: var(--cv-wire);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  content: "";
+}
+.bd-loop span + span {
+  position: relative;
+  margin-left: 28px;
+}
+.bd-loop span + span::before {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 1px);
+  width: 28px;
+  height: 1px;
+  background: var(--cv-wire);
+  content: "";
+}
+
+.bd-note {
+  display: flex;
+  height: 78px;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 24px;
+  border-top: 1px solid var(--cv-line);
+  font-size: 0.875rem;
+  gap: 4px;
+  line-height: 1.25rem;
+}
+.bd-note h3 {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  gap: 8px;
+}
+.bd-note h3 > span {
+  color: var(--map-muted);
+  font-weight: 400;
+}
+.bd-note h3 svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--g);
+}
+.bd-note :is(p, ul) {
+  color: var(--map-muted);
+}
+.bd-note[data-lit] p {
+  color: var(--map-ink);
+}
+.bd-note ul {
+  display: grid;
+  gap: 2px 24px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+}
+
+/* What is pointed at stands out, and the rest steps back. */
+.bd[data-lit] .cv-card[data-card]:not([data-lit], .bd-engine) {
+  opacity: 0.42;
+}
+.bd[data-lit] .cv-lines:not(.bd-tree-lines) > path:not([data-lit]) {
+  opacity: 0.35;
+}
+.bd[data-lit] .cv-word:not([data-lit]) {
+  color: color-mix(in srgb, var(--map-muted) 45%, var(--cv-ground));
+}
+.bd .cv-word[data-lit] {
+  color: color-mix(in srgb, var(--g) 72%, var(--map-ink));
+}
+.bd .cv-card[data-lit]:not(.bd-engine) {
+  border-color: var(--g);
+}
+.bd .cv-card[aria-pressed="true"]:not(.bd-engine) {
+  border-color: var(--g);
+  box-shadow:
+    0 0 0 1px var(--g),
+    var(--cv-lift);
+}
+/* From a module to its entries: a line that is there, not one that says what it does. */
+.bd-tree-lines > path {
+  stroke: var(--g);
+  stroke-width: 1.5;
+}
+
+/* ---------- The trees ---------- */
+.bd-tree {
+  min-width: 0;
+  border: 1px solid var(--cv-line);
+  border-radius: 14px;
+  background: var(--cv-card);
+  box-shadow: var(--cv-shadow);
+  grid-row: 4;
+}
+.bd-tree > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 11px 16px 9px 24px;
+  border-bottom: 1px solid var(--cv-line);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  gap: 0 8px;
+  line-height: 1.375rem;
+}
+.bd-tree > h3 > span {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+.bd-tree > h3 b {
+  font-weight: 500;
+}
+.bd-tree > h3 [data-share] b {
+  color: var(--map-ink);
+}
+.bd-list {
+  padding: 8px 10px 10px 24px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.bd-list ul {
+  padding-left: 14px;
+}
+.bd-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+.bd-tree[data-folds] .bd-entry {
+  margin-left: 18px;
+}
+.bd-tree[data-folds] .bd-fold + .bd-entry {
+  margin-left: 0;
+}
+.bd-fold {
+  display: grid;
+  width: 18px;
+  flex-shrink: 0;
+  place-items: center;
+  color: var(--map-muted);
+}
+.bd-fold:hover {
+  color: var(--map-ink);
+}
+.bd-fold svg {
+  width: 12px;
+  height: 12px;
+  transition: rotate 150ms ease-out;
+}
+.bd-fold[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+.bd-entry {
+  --bar: var(--map-bar-data, var(--map-data));
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 24px;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  margin-block: 1px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  gap: 10px;
+  isolation: isolate;
+  text-align: left;
+  transition: opacity 180ms ease-out;
+}
+.bd-entry > i {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  min-width: 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bar) var(--map-bar), transparent);
+  transition: background-color 180ms ease-out;
+}
+.bd-entry > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bd-entry > b {
+  color: color-mix(in srgb, var(--map-ink) 82%, var(--cv-card));
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.bd-entry:hover {
+  background: var(--map-hover);
+}
+.bd-row[data-lit] > .bd-entry {
+  --bar: var(--g-bar, var(--g));
+}
+.bd-row[data-lit] > .bd-entry > b {
+  color: var(--map-ink);
+}
+.bd[data-lit] .bd-row:not([data-lit]) > .bd-entry {
+  opacity: 0.45;
+}
+
+/* ---------- Narrower ---------- */
+@media (max-width: 1199px) {
+  .bd {
+    --gap: 10px;
+    --side: 40px;
+    column-gap: 12px;
+  }
+  .bd .cv-group {
+    padding: 10px;
+  }
+  .bd > :is([data-layer="talk"], [data-layer="tools"]),
+  .bd-core {
+    --inset: 20px;
+  }
+  .bd-core {
+    width: calc(100% - 2 * ((100% - var(--inset) - 4 * var(--gap)) / 5 + var(--inset) + 72px));
+  }
+  .bd .cv-group .cv-card,
+  .rp-card {
+    padding: 11px 10px;
+  }
+  .bd .cv-group .cv-name,
+  .rp-card .cv-name {
+    gap: 8px;
+  }
+  .bd-note {
+    height: 108px;
+    padding: 0 16px;
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+  }
+  .bd-note ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bd-list {
+    padding: 8px 6px 10px 20px;
+    font-size: 0.75rem;
+  }
+  .bd-fold {
+    width: 14px;
+  }
+  .bd-tree[data-folds] .bd-entry {
+    margin-left: 14px;
+  }
+  .bd-tree > h3 {
+    padding: 10px 10px 8px 20px;
+  }
+  .bd-tree > h3 > span {
+    flex-basis: 100%;
+  }
+  .bd-list ul {
+    padding-left: 8px;
+  }
+  .bd-entry {
+    padding-inline: 4px;
+    gap: 6px;
+  }
+}
+@container (max-width: 859px) {
+  .bd {
+    padding: 14px 12px;
+    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bd > *,
+  .bd > .bd-core {
+    width: auto !important;
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+    align-self: stretch !important;
+    justify-self: stretch !important;
+  }
+  .bd > .bd-tree {
+    grid-column: auto !important;
+  }
+  .bd-says {
+    position: static;
+  }
+  .bd-used {
+    display: none;
+  }
+  .bd-says:first-child {
+    order: -2;
+  }
+  .bd-core {
+    order: -1;
+  }
+  .bd-cards,
+  :is([data-layer="talk"], [data-layer="tools"]) .bd-cards {
+    grid-auto-rows: auto;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr));
+  }
+}
+@container (max-width: 599px) {
+  .bd > .bd-tree {
+    grid-column: 1 / -1 !important;
+  }
+  .bd-note {
+    height: 136px;
+  }
+  .bd-note ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

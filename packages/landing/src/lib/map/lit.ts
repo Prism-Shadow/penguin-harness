@@ -1,5 +1,5 @@
 /**
- * What belongs together on the Harness Map: the modules of the diagram, and their entries in the
+ * What belongs together on the Harness Map: the modules, and their entries in the
  * four trees. What holds an entry of a module is lit with it, so that a folded tree shows it too.
  */
 import type { Legend, LegendEntry, LegendId, Reach } from "../../../../docs/map/src/types";
@@ -17,6 +17,8 @@ export interface Links {
   /** What holds an entry, by the entry's id; null at the top. */
   parents: ReadonlyMap<string, string | null>;
   lit(id: string): Lit | null;
+  /** The nearest that can be lit of the places an id names, from itself to the ones above it. */
+  near(id: string): string | null;
 }
 
 /** `entry` as a module of its own: it lights itself, and nothing in the other trees. */
@@ -54,8 +56,14 @@ export function linksOf(legends: readonly Legend[], reach: Readonly<Record<strin
       return [module, entries];
     }),
   );
+  const isLit = (id: string) => entriesOf.has(id) || parents.has(id);
   return {
     parents,
+    near(id) {
+      let at = id;
+      while (!isLit(at) && at.includes("/")) at = at.slice(0, at.lastIndexOf("/"));
+      return isLit(at) ? at : null;
+    },
     lit(id) {
       const entries = entriesOf.get(id);
       if (entries) {

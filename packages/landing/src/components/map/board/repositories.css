@@ -1,0 +1,103 @@
+/* The repositories, on the board's four columns. */
+.rp-card {
+  --g: var(--map-engine);
+  z-index: 0;
+  gap: 10px;
+  grid-column: var(--column);
+  grid-row: calc(6 + var(--row));
+}
+.rp-card .cv-tile {
+  background: color-mix(in srgb, var(--g) 8%, transparent);
+}
+.rp-card .cv-name strong {
+  font-size: 0.875rem;
+}
+.rp-relation {
+  display: none;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+}
+.rp-holds {
+  display: grid;
+  align-content: start;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  gap: 4px;
+  line-height: 1.125rem;
+}
+/* The one everybody works in. */
+.rp-card[data-repository="repositories/penguin-harness"] {
+  flex-direction: row;
+  align-items: center;
+  padding: 22px 24px;
+  gap: 40px;
+  border-color: var(--cv-edge);
+  border-radius: 16px;
+  box-shadow: var(--cv-lift);
+  grid-column: 1 / -1;
+  grid-row: 5;
+
+  .cv-name {
+    flex-shrink: 0;
+    gap: 14px;
+  }
+  .cv-name strong {
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.625rem;
+  }
+  .cv-tile {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    background: var(--g);
+    color: var(--cv-card);
+  }
+  .cv-tile svg {
+    width: 22px;
+    height: 22px;
+  }
+  .rp-holds {
+    flex: 1;
+    font-size: 0.9375rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    line-height: 1.375rem;
+  }
+  .rp-holds > span {
+    padding: 4px 8px 4px 20px;
+    border-left: 1px solid var(--cv-line);
+  }
+}
+/* Over the hub, clear of the line to the first tree. */
+.rp-label {
+  position: static;
+  align-self: start;
+  grid-column: 1;
+  grid-row: 5;
+  translate: 0 -34px;
+}
+@media (max-width: 1099px) {
+  .rp-card[data-repository="repositories/penguin-harness"] .rp-holds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 859px) {
+  .rp-card[data-repository="repositories/penguin-harness"] {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .rp-card[data-repository="repositories/penguin-harness"] .rp-holds {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rp-card[data-repository="repositories/penguin-harness"] .rp-holds > span {
+    padding: 0;
+    border: 0;
+  }
+  .rp-label {
+    translate: none;
+  }
+  .rp-relation {
+    display: block;
+  }
+}

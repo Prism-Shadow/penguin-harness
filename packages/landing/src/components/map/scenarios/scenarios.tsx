@@ -5,8 +5,9 @@
 import { lazy, Suspense, useState } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import { walkPrompt } from "../../../../../docs/map/src/walk-prompt";
-import type { Measure, NodeSummary, Walk } from "../../../../../docs/map/src/types";
+import type { Measure } from "../../../../../docs/map/src/types";
 import { parts } from "../../../lib/map/parts-data";
+import type { Scenario } from "../../../lib/map/parts-data";
 import { METRICS } from "../../../lib/map/metrics";
 import type { Metric } from "../../../lib/map/metrics";
 import { stepParts } from "../../../lib/map/step-text";
@@ -18,8 +19,7 @@ import "./scenarios.css";
 
 const History = lazy(() => import("./history"));
 
-type Scenario = NodeSummary & { walk: Walk };
-const scenarios = parts.nodes.filter((node): node is Scenario => node.walk !== undefined);
+const { scenarios } = parts;
 
 /** A sentence of a step, the words on a button drawn as one. */
 function Step({ children }: { children: string }) {
@@ -69,9 +69,15 @@ function Steps({ title, walk }: Scenario) {
   );
 }
 
-export function Scenarios() {
+export function Scenarios({
+  chosen,
+  onChoose,
+}: {
+  chosen: string | null;
+  onChoose(name: string): void;
+}) {
   const { locale } = useSiteLocale();
-  const [open, setOpen] = useState(scenarios[0]?.id);
+  const open = (scenarios.find(({ id }) => id === `scenarios/${chosen}`) ?? scenarios[0])?.id;
   const [shown, setShown] = useState<{
     scenario: Scenario;
     measured: readonly Measure[];
@@ -89,7 +95,7 @@ export function Scenarios() {
                 type="button"
                 className="sc-title"
                 aria-expanded={unfolded}
-                onClick={() => setOpen(unfolded ? undefined : id)}
+                onClick={() => onChoose(id.split("/").pop()!)}
               >
                 <MapIcon name="chevronRight" />
                 <span>

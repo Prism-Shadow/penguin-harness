@@ -1,5 +1,9 @@
-/** The data of the parts below the architecture. Read only by their own chunk. */
+/** What the parts below the Harness Map's canvas are drawn from. Read only by their own chunk. */
 import source from "virtual:harness-map/parts";
-import type { PartsData } from "./data";
+import type { AtlasWorld, NodeSummary, Walk } from "../../../../docs/map/src/types";
 
-export const parts = source as PartsData;
+export type Scenario = NodeSummary & { walk: Walk };
+
+export const parts = source as Pick<AtlasWorld, "checklist" | "measurement"> & {
+  scenarios: Scenario[];
+};

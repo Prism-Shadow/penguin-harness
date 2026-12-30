@@ -1,12 +1,10 @@
 /**
  * The Vite plugin behind the Harness Map (`/map/`). It has the map read from the repository
  * (packages/docs/map/src/build.ts, in a process of its own) and serves it as modules, cut the way
- * the page loads it (packages/docs/map/src/chunks.ts):
+ * the page loads it (`world` of packages/docs/map/src/chunks.ts):
  *
- * - `virtual:harness-map` — what the architecture is drawn from, plus `loadIndex()` and
- *   `loadRegion(id)`;
- * - `virtual:harness-map/parts` — what the parts below it are drawn from;
- * - `virtual:harness-map/index` and `virtual:harness-map/<region>` — each a chunk of its own;
+ * - `virtual:harness-map` — what the canvas is drawn from;
+ * - `virtual:harness-map/parts` — what the parts below it are drawn from, a chunk of its own;
  * - `/harness-map.md` and `/harness-map.zh.md` — all of it as one text, for an Agent to read.
  *
  * A build stops at a reference into the code that no longer holds. The dev server shows the rest
@@ -24,6 +22,7 @@ import { mapMarkdown } from "../../docs/map/src/markdown";
 import type { Atlas, NodeSummary } from "../../docs/map/src/types";
 
 const MAIN = "virtual:harness-map";
+const PARTS = `${MAIN}/parts`;
 const DOCS = join(dirname(fileURLToPath(import.meta.url)), "../../docs");
 const CONTENT = join(DOCS, "map/content");
 
@@ -33,9 +32,9 @@ interface HarnessMap extends AtlasChunks {
   atlas: Atlas;
 }
 
-/** The groups and their modules, and the principles. */
-const isInArchitecture = ({ id, kind }: NodeSummary) =>
-  id.startsWith("capabilities/") || kind === "principle";
+/** The groups and their modules, the principles and the repositories. */
+const isOnCanvas = ({ id, kind }: NodeSummary) =>
+  id.startsWith("capabilities/") || kind === "principle" || kind === "repository";
 
 const json = (value: unknown) => JSON.stringify(value);
 
@@ -68,29 +67,15 @@ export function harnessMap(): Plugin {
       read().catch(() => undefined);
     },
     resolveId(id) {
-      return id === MAIN || id.startsWith(`${MAIN}/`) ? `\0${id}` : null;
+      return id === MAIN || id === PARTS ? `\0${id}` : null;
     },
     async load(id) {
       if (!id.startsWith(`\0${MAIN}`)) return null;
-      const { world, index, regions } = await read();
-      const name = id.slice(MAIN.length + 2);
-      const { repositories, checklist, measurement, ...first } = world;
-      if (name === "parts")
-        return `export default ${json({ repositories, checklist, measurement, nodes: world.nodes })};`;
-      if (name === "") {
-        const loaders = Object.keys(regions).map(
-          (region) => `${json(region)}: () => import(${json(`${MAIN}/${region}`)})`,
-        );
-        return [
-          `export const world = ${json({ ...first, nodes: first.nodes.filter(isInArchitecture) })};`,
-          `const regions = {${loaders.join(",")}};`,
-          `export const loadIndex = () => import(${json(`${MAIN}/index`)}).then((m) => m.default);`,
-          `export const loadRegion = (id) => regions[id]().then((m) => m.default);`,
-        ].join("\n");
-      }
-      const chunk = name === "index" ? index : regions[name as keyof typeof regions];
-      if (chunk === undefined) throw new Error(`[harness-map] no ${name}`);
-      return `export default ${json(chunk)};`;
+      const { world } = await read();
+      const { checklist, measurement, ...canvas } = world;
+      return id === `\0${PARTS}`
+        ? `export default ${json({ checklist, measurement, scenarios: world.nodes.filter(({ kind }) => kind === "scenario") })};`
+        : `export default ${json({ ...canvas, nodes: world.nodes.filter(isOnCanvas) })};`;
     },
     async generateBundle() {
       const { atlas } = await read();

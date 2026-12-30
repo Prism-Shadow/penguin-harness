@@ -4,6 +4,7 @@
  * it, how to try it after. Written from the same data as the page, so neither can say what the
  * other does not.
  */
+import { diskSpace } from "./disk-space";
 import { PRINCIPLE_GROUP } from "./decisions";
 import { THIS_REPOSITORY } from "./extract/repositories";
 import { COMPONENT_GROUPS, READERS } from "./types";
@@ -142,13 +143,6 @@ const quote = (text: string) =>
     .split("\n")
     .map((line) => (line === "" ? ">" : `> ${line}`))
     .join("\n");
-
-/** `0`, `640 B`, `12.3 KB`, `1.2 MB`. */
-export function diskSpace(bytes: number): string {
-  if (bytes < 1_000) return bytes === 0 ? "0" : `${bytes} B`;
-  const [value, unit] = bytes < 999_500 ? [bytes / 1_000, "KB"] : [bytes / 1_000_000, "MB"];
-  return `${value < 99.95 ? value.toFixed(1).replace(/\.0$/, "") : Math.round(value)} ${unit}`;
-}
 
 export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
   const words = WORDS[locale];

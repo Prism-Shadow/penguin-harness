@@ -3,7 +3,7 @@
  * dragging, with the buttons, with two fingers, or with the wheel while Ctrl or Cmd is held. The
  * wheel by itself scrolls the page. On a phone the sheet is a part of the page like any other.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { S } from "../../../lib/strings";
 import { MapIcon } from "../map-icon";
@@ -13,9 +13,9 @@ const LARGEST = 2.5;
 const STEP = 1.3;
 /** A pointer that moves less than this has clicked. */
 const STILL = 4;
-/** What a card in view keeps from the canvas's edges. */
+/** What the keyboard reaches keeps this from the frame. */
 const MARGIN = 24;
-/** As in canvas.css: narrower, the cards are stacked and nothing moves. */
+/** As in canvas.css: narrower, the areas are stacked and nothing moves. */
 const NARROW = 860;
 
 interface View {
@@ -25,21 +25,10 @@ interface View {
 }
 const WHOLE: View = { scale: 1, x: 0, y: 0 };
 
-export function Canvas({
-  label,
-  focus,
-  children,
-}: {
-  label: string;
-  /** The `data-card` to keep in view, beside the drawer that is open for it. */
-  focus: string | null;
-  children: ReactNode;
-}) {
+export function Canvas({ label, children }: { label: string; children: ReactNode }) {
   const stage = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const view = useRef(WHOLE);
-  /** Whether a person has moved the sheet: then closing the drawer leaves it there. */
-  const moved = useRef(false);
   const [whole, setWhole] = useState(true);
 
   const show = useCallback((next: View, glide = false) => {
@@ -75,7 +64,6 @@ export function Canvas({
       const next = Math.min(LARGEST, Math.max(1, scale * by));
       const { clientWidth, clientHeight } = stage.current!;
       const point = at ?? { x: clientWidth / 2, y: clientHeight / 2 };
-      moved.current = next > 1;
       show(
         kept({
           scale: next,
@@ -88,35 +76,25 @@ export function Canvas({
     [kept, show],
   );
 
-  /** Moves a card into the part of the canvas that nothing covers. */
+  /** Moves what the keyboard reaches into the frame. */
   const bringIn = useCallback(
-    (card: HTMLElement) => {
-      const window = stage.current!.getBoundingClientRect();
-      const box = card.getBoundingClientRect();
-      const drawer = document.querySelector<HTMLElement>(".map-panel")?.offsetWidth ?? 0;
-      const right = Math.min(window.right, innerWidth - drawer) - MARGIN;
+    (target: HTMLElement) => {
+      const frame = stage.current!.getBoundingClientRect();
+      const box = target.getBoundingClientRect();
       const into = (start: number, end: number, from: number, to: number) =>
-        end > to ? to - end : start < from ? from - start : 0;
+        end > to - MARGIN ? to - MARGIN - end : start < from + MARGIN ? from + MARGIN - start : 0;
       const { scale, x, y } = view.current;
       show(
-        {
+        kept({
           scale,
-          x: x + into(box.left, box.right, window.left + MARGIN, right),
-          y: y + into(box.top, box.bottom, window.top + MARGIN, window.bottom - MARGIN),
-        },
+          x: x + into(box.left, box.right, frame.left, frame.right),
+          y: y + into(box.top, box.bottom, frame.top, frame.bottom),
+        }),
         true,
       );
     },
-    [show],
+    [kept, show],
   );
-
-  useLayoutEffect(() => {
-    if (stage.current!.clientWidth < NARROW) return;
-    const card =
-      focus && stage.current!.querySelector<HTMLElement>(`[data-card="${CSS.escape(focus)}"]`);
-    if (card) bringIn(card);
-    else show(moved.current ? kept(view.current) : WHOLE, true);
-  }, [focus, bringIn, kept, show]);
 
   useEffect(() => {
     const on = stage.current!;
@@ -157,7 +135,6 @@ export function Canvas({
       const { scale, x, y } = view.current;
       // A whole sheet gives a little and comes back, so a hand feels that it can be moved.
       const give = scale === 1 ? 0.35 : 1;
-      moved.current = scale > 1;
       show({ scale, x: x + (now.x - last.x) * give, y: y + (now.y - last.y) * give });
     };
     const onUp = (event: PointerEvent) => {
@@ -177,10 +154,7 @@ export function Canvas({
       const target = event.target as HTMLElement;
       if (!narrow() && target.matches(":focus-visible")) bringIn(target);
     };
-    const onResize = () => {
-      if (narrow()) moved.current = false;
-      show(moved.current ? kept(view.current) : WHOLE);
-    };
+    const onResize = () => show(narrow() ? WHOLE : kept(view.current));
     on.addEventListener("wheel", onWheel, { passive: false });
     on.addEventListener("pointerdown", onDown);
     window.addEventListener("pointermove", onMove);
@@ -208,10 +182,7 @@ export function Canvas({
     {
       name: words.fit,
       icon: "cornersOut",
-      act: () => {
-        moved.current = false;
-        show(WHOLE, true);
-      },
+      act: () => show(WHOLE, true),
     },
   ] as const;
   return (

@@ -47,7 +47,10 @@
   background-position: var(--x, 0) var(--y, 0);
   background-size: calc(24px * var(--scale, 1)) calc(24px * var(--scale, 1));
   content: "";
-  mask-image: radial-gradient(ellipse 72% 78% at center, #000 45%, transparent);
+  mask-composite: intersect;
+  mask-image:
+    linear-gradient(to right, transparent, #000 90px calc(100% - 90px), transparent),
+    linear-gradient(transparent, #000 90px calc(100% - 90px), transparent);
   pointer-events: none;
 }
 .cv-sheet {
@@ -170,12 +173,15 @@ a.cv-card:hover {
 }
 
 /* ---------- Buttons ---------- */
+/* In the margin at the right, and in sight as long as the canvas is. */
 .cv-tools {
-  position: absolute;
-  right: 20px;
-  bottom: 10px;
-  display: flex;
+  position: sticky;
+  z-index: 1;
+  bottom: 24px;
+  display: grid;
   overflow: hidden;
+  width: 30px;
+  margin: -110px 9px 24px auto;
   border: 1px solid var(--cv-line);
   border-radius: 8px;
   background: var(--cv-card);
@@ -183,20 +189,19 @@ a.cv-card:hover {
 }
 .cv-tools button {
   display: grid;
-  width: 28px;
-  height: 26px;
+  height: 28px;
   place-items: center;
   color: var(--map-muted);
   transition: color 150ms ease-out;
 }
 .cv-tools button + button {
-  border-left: 1px solid var(--cv-line);
+  border-top: 1px solid var(--cv-line);
 }
 .cv-tools button:hover:not(:disabled) {
   background: var(--map-hover);
   color: var(--map-ink);
 }
-.cv-tools button:disabled {
+.cv-tools button:disabled svg {
   opacity: 0.4;
 }
 .cv-tools svg {
@@ -204,7 +209,7 @@ a.cv-card:hover {
   height: 14px;
 }
 
-/* As NARROW in canvas.tsx: the cards are stacked, and the page alone scrolls. */
+/* As NARROW in canvas.tsx: the areas are stacked, and the page alone scrolls. */
 @container (max-width: 859px) {
   .cv-stage {
     cursor: auto;

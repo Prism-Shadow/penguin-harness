@@ -1,8 +1,8 @@
 /**
- * The lines of the diagram: four that say how the layers work together, and from each lit module
- * its own way to the engine. They run between the cards, never over them.
+ * The lines around the engine: four that say how the layers work together, and from each lit
+ * module its own way to the engine. They run between the cards, never over them.
  */
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback } from "react";
 import type { CSSProperties } from "react";
 import { colourOf, ENGINE, layerOf } from "../../../lib/map/layers";
 import type { LayerId } from "../../../lib/map/layers";
@@ -12,6 +12,7 @@ import { S } from "../../../lib/strings";
 import { boxOf, CLEAR } from "../canvas/box";
 import type { Box } from "../canvas/box";
 import { ArrowHead } from "../canvas/card";
+import { useDrawn } from "./use-drawn";
 
 /** From the group of a layer to the engine; reversed where the engine is what acts. */
 function between(layer: LayerId, group: Box, engine: Box): Point[] {
@@ -90,11 +91,11 @@ const NOTHING: Drawn = { layers: [], ways: [] };
 function draw(sheet: HTMLElement, lit: ReadonlySet<string>): Drawn {
   const find = (attribute: string, id: string) =>
     sheet.querySelector<HTMLElement>(`[data-${attribute}="${CSS.escape(id)}"]`);
-  const engine = boxOf(find("card", ENGINE)!, sheet);
+  const engine = boxOf(sheet.querySelector<HTMLElement>(".bd-core")!, sheet);
   const groups = [...sheet.querySelectorAll<HTMLElement>("[data-layer]")].map((element) => ({
     id: element.dataset.layer as LayerId,
     box: boxOf(element, sheet),
-    gap: parseFloat(getComputedStyle(element.querySelector(".ar-cards")!).rowGap),
+    gap: parseFloat(getComputedStyle(element.querySelector(".bd-cards")!).rowGap),
   }));
   // On a phone the groups stand below each other, and there is nothing between them.
   if (groups[0]!.box.right > engine.left) return NOTHING;
@@ -119,30 +120,26 @@ function draw(sheet: HTMLElement, lit: ReadonlySet<string>): Drawn {
 
 const inLayer = (id: LayerId) => ({ "--g": `var(--map-${id})` }) as CSSProperties;
 
-export function Links({ lit }: { lit: ReadonlySet<string> | undefined }) {
-  const svg = useRef<SVGSVGElement>(null);
-  const [{ layers, ways }, setDrawn] = useState(NOTHING);
-  useLayoutEffect(() => {
-    const sheet = svg.current!.parentElement!;
-    const show = () => setDrawn(draw(sheet, lit ?? new Set()));
-    show();
-    const observer = new ResizeObserver(show);
-    observer.observe(sheet);
-    return () => observer.disconnect();
-  }, [lit]);
-  const words = S.map.architecture.links;
+const NONE: ReadonlySet<string> = new Set();
+
+export function EngineLines({ lit = NONE }: { lit: ReadonlySet<string> | undefined }) {
+  const [svg, { layers, ways }] = useDrawn(
+    useCallback((sheet: HTMLElement) => draw(sheet, lit), [lit]),
+    NOTHING,
+  );
+  const words = S.map.board.links;
   return (
     <>
       <svg ref={svg} className="cv-lines" aria-hidden="true">
         <defs>
-          <ArrowHead id="ar-head" />
+          <ArrowHead id="bd-head" />
         </defs>
         {layers.map(({ id, path }) => (
           <path
             key={id}
             d={path}
-            markerEnd="url(#ar-head)"
-            data-lit={lit?.has(ENGINE) ? "" : undefined}
+            markerEnd="url(#bd-head)"
+            data-lit={lit.has(ENGINE) ? "" : undefined}
             style={inLayer(id)}
           />
         ))}
@@ -150,7 +147,7 @@ export function Links({ lit }: { lit: ReadonlySet<string> | undefined }) {
           <path
             key={id}
             d={path}
-            markerEnd="url(#ar-head)"
+            markerEnd="url(#bd-head)"
             data-lit=""
             style={{ "--g": colourOf(id) } as CSSProperties}
           />
@@ -160,9 +157,7 @@ export function Links({ lit }: { lit: ReadonlySet<string> | undefined }) {
         <span
           key={id}
           className="cv-word"
-          data-lit={
-            [...(lit ?? [])].some((at) => at === ENGINE || layerOf(at) === id) ? "" : undefined
-          }
+          data-lit={[...lit].some((at) => at === ENGINE || layerOf(at) === id) ? "" : undefined}
           style={{ left, top, ...inLayer(id) }}
         >
           {words[id]}

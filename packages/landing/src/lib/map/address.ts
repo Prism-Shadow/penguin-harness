@@ -2,28 +2,31 @@
  * The map's addresses. The address is the state: a link, Back and a reload all restore it.
  *
  *   /map/                 nothing chosen
- *   /map/<id>/            a place, with its details open; a module is lit on the canvas too
- *   /map/?mark=<id>       an entry of a tree that is held lit
- *
- * Any other query is from an earlier page and shows the map with nothing chosen.
+ *   /map/<id>/            a module or an entry of a tree that is held lit; of any other place, the
+ *                         nearest one that its id names
+ *   ?scenario=<name>      the scenario whose steps are shown
  */
 export interface Address {
   id: string | null;
-  mark: string | null;
+  /** The last part of its id. */
+  scenario: string | null;
 }
+
+const SCENARIOS = "scenarios/";
 
 export function readAddress(pathname: string, search: string): Address {
   const id = decodeURIComponent(pathname)
     .replace(/^\/map/, "")
     .replace(/^\/+|\/+$/g, "");
-  if (id !== "") return { id, mark: null };
-  const query = new URLSearchParams(search);
-  return { id: null, mark: ([...query.keys()].join() === "mark" && query.get("mark")) || null };
+  const scenario = new URLSearchParams(search).get("scenario");
+  // A scenario's own place, as other pages link to it.
+  if (id.startsWith(SCENARIOS)) return { id: null, scenario: id.slice(SCENARIOS.length) };
+  return { id: id || null, scenario: scenario || null };
 }
 
-export function writeAddress({ id, mark }: Partial<Address>): string {
-  if (id) return `/map/${id}/`;
-  return mark ? `/map/?mark=${encodeURIComponent(mark)}` : "/map/";
+export function writeAddress({ id, scenario }: Partial<Address>): string {
+  const path = id ? `/map/${encodeURI(id)}/` : "/map/";
+  return scenario ? `${path}?scenario=${encodeURIComponent(scenario)}` : path;
 }
 
 /** A page of this site as a plain link's target: `path` from the site's root, wherever that is. */
