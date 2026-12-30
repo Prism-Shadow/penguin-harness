@@ -149,11 +149,12 @@ import type { QuiescenceEvent } from "./quiescence-watchers.js";
 
 export type { QuiescenceEvent } from "./quiescence-watchers.js";
 import type { LiveRun, LiveTail } from "@prismshadow/penguin-library-session/runtime/live-tail";
-import { unrunSource } from "@prismshadow/penguin-library-session/runtime/session-sources";
+import { unrunSource } from "@prismshadow/penguin-library-session/listing";
 import { StreamErrorWatcher } from "@prismshadow/penguin-library-session/runtime/stream-error-watcher";
 import { decodeCursor } from "@prismshadow/penguin-library-trace/message-window";
 import type { TitleNotifier } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import {
+  Bind,
   Component,
   Interface,
   Module,
@@ -163,16 +164,16 @@ import {
   type Json,
   type Opaque,
 } from "@prismshadow/penguin-core/kernel";
-import { Sandbox } from "@prismshadow/penguin-library-sandbox/service";
-import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
-import { agentWritableRoots } from "@prismshadow/penguin-library-workbench/data-dirs";
-import { SANDBOX_GROUP } from "@prismshadow/penguin-library-sandbox/settings-store";
+import type { Sandbox, SandboxService } from "@prismshadow/penguin-library-sandbox/service";
+import { agentWritableRoots } from "@prismshadow/penguin-library-http/data-dirs";
 import {
+  SANDBOX_GROUP,
   sandboxEnabledOf,
   sandboxPresetsOf,
   sandboxStartOf,
 } from "@prismshadow/penguin-library-sandbox/policy";
-import { PluginConfig, resolveTable } from "@prismshadow/penguin-library-plugin/config";
+import type { PluginConfig } from "@prismshadow/penguin-library-plugin/config";
+import { resolveTable } from "@prismshadow/penguin-library-plugin/config-table";
 import {
   AgentOpener,
   isAgentNotFoundError,
@@ -186,10 +187,9 @@ import {
   type SessionListPaging,
   type SessionService as SessionServiceImpl,
 } from "@prismshadow/penguin-library-session/session-service";
-import { ModelScopeAuth } from "@prismshadow/penguin-library-model/modelscope-auth-service";
+import type { ModelScopeAuth } from "@prismshadow/penguin-library-model/modelscope-auth-service";
 import { TitleGenerator } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { loopbackHostRoles } from "./preview-token.js";
-import type { SandboxService } from "@prismshadow/penguin-library-sandbox/service";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { SessionSource } from "@prismshadow/amsp";
 import type { ListingView } from "@prismshadow/penguin-library-trace/listing";
@@ -212,6 +212,7 @@ import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
 import { supportsChatAudio } from "@prismshadow/penguin-library-model/model-modalities";
 import { MODELSCOPE_PROVIDER_ID } from "@prismshadow/penguin-library-model/model-catalog/catalog";
+import type { AppInitializerFn } from "./app-initializers.js";
 
 /**
  * 409 for when there's nothing to compact: give the specific reason rather than a
@@ -4789,6 +4790,9 @@ export abstract class SessionEnv {
       "running?": "string[]",
     },
   },
+  contributes: {
+    "AppInitializersModule.ready": [{ id: "sessions.adopt-traces" }],
+  },
 })
 export class SessionsModule {
   @Use() private readonly config!: Config;
@@ -4811,7 +4815,7 @@ export class SessionsModule {
   @Use() private readonly traces!: Traces;
   @Use() private readonly traceStore!: TraceIndexStore;
   @Use() private readonly access!: Access;
-  @Use(SandboxModule) private readonly sandbox!: Sandbox;
+  @Use() private readonly sandbox!: Sandbox;
   /** The Sandbox card's presets live in the sandbox's settings group. */
   @Use() private readonly pluginConfig!: PluginConfig;
   @Use() private readonly projectEvents!: ProjectEvents;
@@ -4822,6 +4826,7 @@ export class SessionsModule {
   @Provide() sessionService!: SessionServiceIface;
   @Provide() env!: SessionEnv;
   @Provide() activity!: SessionActivity;
+  @Bind("sessions.adopt-traces") adoptTraces!: AppInitializerFn;
   setup() {
     const { config, settings, authState } = this;
     const log = (line: string) => this.log.info(line);
@@ -5025,6 +5030,14 @@ export class SessionsModule {
       sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
       agentInUse: (projectId, agentId) => manager.agentInUse(projectId, agentId),
       workInProgress: () => manager.workInProgress(),
+    };
+    // Startup adoption sweep: fold Trace-only Sessions into the index, contributed to
+    // `AppInitializersModule.ready` (the boot runs it once the whole tree is up). Fire-and-forget
+    // — a broken trace shard must not block the boot.
+    this.adoptTraces = () => {
+      void sessionService.adoptUnmanagedTraceSessions().catch((err: unknown) => {
+        errors.record({ source: "process", err, code: "trace_adoption_failed" });
+      });
     };
   }
 

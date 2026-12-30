@@ -28,7 +28,10 @@ import {
   scheduleDir,
 } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { SCOPE_SCHEMA_SQL, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { PROJECTS_SCHEMA } from "@prismshadow/penguin-library-project";
+import { SCOPE_SCHEMA, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
@@ -71,8 +74,7 @@ describe("scheduler", () => {
       default_model: { provider: "custom", model_id: "m-bench" },
       models: [{ provider: "custom", model_id: "m-bench" }],
     });
-    db = openDatabase(":memory:");
-    db.exec(SCOPE_SCHEMA_SQL);
+    db = openDatabase(":memory:", [AUTH_SCHEMA, PROJECTS_SCHEMA, SCOPE_SCHEMA, SESSION_SCHEMA]);
     const scopeNodes = wire(ScopeNodesRepo, { db });
     scopeNodes.setup();
     const users = wire(UsersRepo, { db: db });
