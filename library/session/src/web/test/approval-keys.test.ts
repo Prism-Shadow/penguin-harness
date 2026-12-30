@@ -201,6 +201,21 @@ describe("the approval keys", () => {
     expect(onApprove.mock.calls.at(-1)).toEqual(["b", "allow", [], "question-b"]);
   });
 
+  it.each(["KeyY", "KeyN"])("do not answer the same call asked again (%s)", async (key) => {
+    const page = await mount(h(Page, { waits: ["a"] }));
+    await pass(2000);
+    await press(key);
+    await page.rerender(h(Page, { waits: ["a"], again: "-again" }));
+    await press(key);
+    expect(onApprove.mock.calls.map((call) => call.at(-1))).toEqual(["question-a"]);
+    await pass(700);
+    await press(key);
+    expect(onApprove.mock.calls.map((call) => call.at(-1))).toEqual([
+      "question-a",
+      "question-a-again",
+    ]);
+  });
+
   it("answer nothing once a lower window has hidden the title they had shown", async () => {
     await mount(h(Page, { waits: ["a"] }));
     await pass(700);
@@ -281,17 +296,17 @@ describe("a press on the buttons", () => {
   const pressThere = (decision?: "allow" | "deny") =>
     act(async () => void button(decision)?.click());
 
-  it("does not answer the same call asked again in the same place", async () => {
+  it.each(["allow", "deny"] as const)("does not %s the same call asked again there", async (as) => {
     const page = await mount(h(Page, { waits: ["a"] }));
     await pass(2000);
     await page.rerender(h(Page, { waits: ["a"], again: "-again" }));
-    await pressThere();
+    await pressThere(as);
     expect(onApprove).not.toHaveBeenCalled();
     await pass(700);
     // The same question told anew, as after a reconnect, has stood all the while.
     await page.rerender(h(Page, { waits: ["a"], again: "-again" }));
-    await pressThere();
-    expect(onApprove.mock.calls).toEqual([["a", "allow", [], "question-a-again"]]);
+    await pressThere(as);
+    expect(onApprove.mock.calls).toEqual([["a", as, [], "question-a-again"]]);
   });
 
   it("does not answer a card that has waited long, and has just moved under the pointer", async () => {
