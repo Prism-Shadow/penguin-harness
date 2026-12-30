@@ -10,7 +10,7 @@ AI Slides starts with one message box, the layouts to start from, and every deck
 
 ## Details
 
-- The words in an open text box are saved at every pause, and again when a lost connection is back.
+- The words in an open text box are saved at every pause, and again when a lost connection is back. Before, they were saved only when you left the box, so a reload lost them.
 - Two windows on one deck hear of each other's saves. When both change the same thing, yours stays and the other version is in the version history.
 - A message you have not sent stays with its deck while the page is open. If a deck's file is removed while you have changes, the page asks first and can keep them as a new deck.
 - A presentation can be dropped on the page to import it.
