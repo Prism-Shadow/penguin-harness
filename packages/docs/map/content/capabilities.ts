@@ -1,7 +1,7 @@
 import type { CodeRef, FactRef, MapNodeInput, Text } from "../src/types";
 import { footprints } from "./footprints";
 
-/** Capabilities: what a person can do with it, in five groups, in the order they are shown. */
+/** Capabilities: what a person can do with it, in four groups, in the order they are shown. */
 
 const t = (zh: string, en: string): Text => ({ zh, en });
 
@@ -84,271 +84,6 @@ const doc = (page: string, zh: string, en: string) => ({
   label: t(zh, en),
   href: `/docs/${page}/`,
 });
-
-const talk: MapNodeInput[] = [
-  group(
-    "talk",
-    t("对话", "Talk"),
-    t("你怎样把事情交给 AI，它怎样回答你。", "How you hand work to an AI, and how it answers."),
-  ),
-
-  capability("chat", "talk", t("Chat", "Chat"), t("说一句，AI 动手做", "Say it, the AI does it"), {
-    more: t(
-      "像聊天一样交代工作：查资料、写文件、改代码都行。AI 做的每一步都写在对话里；做到一半，你也可以补充要求，或者叫停。\n\n关掉网页，工作不会停，回来看结果就行。",
-      "Give it work the way you would write to a colleague: look something up, write a document, change some code. Every step shows in the chat, and you can add to the request or stop it halfway.\n\nClose the page and the work goes on. Come back for the result.",
-    ),
-    caution: t(
-      "默认情况下它不问就动手，会改文件、运行命令；可以改成先问你。",
-      "By default it changes files and runs commands without asking. You can have it ask first.",
-    ),
-    begin: [
-      t("点「新建对话」，选好文件夹和模型。", "Select New chat, then choose a folder and a model."),
-      t(
-        "想让它先问你，就点输入框旁的盾牌图标，选「总是询问」。",
-        "To be asked first, select the shield beside the message box and choose Ask every time.",
-      ),
-      t("写下想做的事，点「发送」。", "Write what you want done and select Send."),
-    ],
-    wires: ["file:uploads", "skill:agent-development/penguin-orchestration"],
-    code: [
-      at("library/session/src/web/chat", "对话页面", "The chat page"),
-      at(
-        "packages/server/src/http/routes/sessions.ts",
-        "注册对话的 HTTP 接口",
-        "Registers the HTTP routes of a conversation",
-      ),
-      at(
-        "library/platform/src/session-manager.ts",
-        "在服务器里运行每个 Task",
-        "Runs each Task in the server",
-        "SessionManager",
-      ),
-      at(
-        "packages/core/src/engine/context-engine.ts",
-        "请求模型、调用工具的循环",
-        "The loop that calls the model and the tools",
-        "ContextEngine",
-      ),
-      at("packages/cli/src/commands/chat.ts", "CLI：在终端里对话", "CLI: chat in the terminal"),
-      at(
-        "packages/cli/src/commands/run.ts",
-        "CLI：运行一个 Task 后退出",
-        "CLI: run one Task and exit",
-      ),
-    ],
-    links: [doc("chat", "对话指南", "Chat guide")],
-  }),
-  part(
-    "chat/steering",
-    t("插话、排队、打断", "Add to it, queue or interrupt"),
-    t(
-      "AI 正忙时也能发消息：插进去、排队等，或让它停下。",
-      "Write while the AI is busy: slip it in, let it wait, or stop the work.",
-    ),
-    {
-      more: t(
-        "插话会在它的下一步送到；排队的消息等这次做完再发；打断会立即停下，再带着新消息继续。",
-        "A message slipped in reaches it at its next step. A queued one waits until this run is done. An interrupt stops the run at once and goes on from your message.",
-      ),
-      code: [
-        at(
-          "library/session/src/web/chat/steer-mode.ts",
-          "选择发送方式",
-          "The choice of how to send",
-        ),
-        at(
-          "packages/core/src/engine/steering.ts",
-          "把插话并入运行中的 Task",
-          "Merges steering into a running Task",
-        ),
-      ],
-    },
-  ),
-  part(
-    "chat/attachments",
-    t("图片、录音和文件", "Pictures, recordings and files"),
-    t(
-      "拖进对话就能发；录音要选听得懂声音的模型。",
-      "Drop them into the chat. Recordings need a model that can listen.",
-    ),
-    {
-      code: [
-        at(
-          "library/session/src/web/chat/audio-clips.ts",
-          "决定录音作为声音还是文件发送",
-          "Decides whether audio goes as sound or as a file",
-        ),
-        at("library/session/src/web/chat/voice", "录音与语音输入", "Recording and dictation"),
-        disk(
-          "sessionScratchpadDir",
-          "附件存放在 Session 的临时目录，随 Session 删除",
-          "attachments sit in the Session's scratchpad and go with it",
-        ),
-      ],
-    },
-  ),
-  part(
-    "chat/approvals",
-    t("动手前先问你", "Ask before acting"),
-    t(
-      "可以让 AI 每做一步先问你；默认不问，直接做。",
-      "The AI can ask before each action. By default it goes ahead without asking.",
-    ),
-    {
-      more: t(
-        "有四种选择：全部放行、只读放行、总是询问、全部拒绝。对话进行中随时可以换。",
-        "There are four settings: approve everything, approve what only reads, always ask, deny everything. Change it at any point in a chat.",
-      ),
-      code: [
-        at("library/session/src/contract.ts", "各种审批方式", "The approval modes", "ApprovalMode"),
-        at(
-          "library/session/src/runtime/approvals.ts",
-          "保存等待你回答的调用",
-          "Holds the calls that wait for you",
-          "ApprovalRegistry",
-        ),
-      ],
-      links: [doc("tools", "工具与审批", "Tools and approval")],
-    },
-  ),
-  part(
-    "chat/goal-and-plan",
-    t("目标模式与计划模式", "Goal mode and Plan mode"),
-    t(
-      "给个目标，让 AI 一轮轮做下去；或先谈好计划再动手。",
-      "Give it a goal to keep working at, or agree on a plan before it starts.",
-    ),
-    {
-      more: t(
-        "目标模式每做完一轮就检查一次，没达成就接着做，直到完成、卡住或用完预算。计划模式先和你讨论做法，再动手。",
-        "Goal mode checks after each round and carries on until the goal is met, it is stuck, or the budget is used up. Plan mode talks the approach over with you first.",
-      ),
-      code: [
-        at("plugins/goal/hooks", "目标模式的钩子脚本", "The hook scripts of Goal mode"),
-        at("plugins/plan/hooks", "计划模式的钩子脚本", "The hook script of Plan mode"),
-        at(
-          "library/session/src/runtime/goal-plugin.ts",
-          "服务器启动一个目标",
-          "The server's side of starting a goal",
-        ),
-      ],
-      links: [doc("goal-mode", "目标模式", "Goal mode")],
-    },
-  ),
-  part(
-    "chat/subagents",
-    t("子 Agent：叫来帮手", "Subagents: helpers"),
-    t(
-      "事情多时，AI 可以再叫几个帮手，各做一部分。",
-      "For a big job the AI can call in helpers, each with a part of the work.",
-    ),
-    {
-      code: [
-        at(
-          "packages/core/src/environment/tools/run-subagent.ts",
-          "启动子 Agent 的工具",
-          "The tool that starts one",
-        ),
-        at(
-          "library/session/src/web/chat/agent-topology.ts",
-          "画出它们的调用关系",
-          "Draws who called whom",
-        ),
-      ],
-    },
-  ),
-
-  capability("a2ui", "talk", t("A2UI", "A2UI"), t("回答里的表单和图表", "Forms and charts"), {
-    more: t(
-      "有些事点一点比打字快。AI 需要你做选择时，会在回答里放上选项或表单；讲数据和步骤时，会直接画成图表。\n\n你选的、填的，会先变成输入框里的一段文字，看过再发，点「发送」之前什么都不会发出去。",
-      "Some answers are quicker to click than to type. When the AI needs a decision, it puts options or a form in its reply; when it explains numbers or steps, it draws a chart.\n\nWhat you pick or fill in first becomes text in the message box. Nothing goes out until you select Send.",
-    ),
-    caution: t(
-      "在命令行和聊天软件里，它们显示为文字，要打字回答。",
-      "In a terminal or a chat app they appear as plain text, and you answer by typing.",
-    ),
-    begin: [
-      t(
-        "照常提问，也可以直接说「给我几个选项」或「画成图表」。",
-        'Ask as usual, or say "give me options" or "draw this as a chart".',
-      ),
-      t(
-        "在回答里点选或填写，看看输入框里的文字，再点「发送」。",
-        "Click or fill in the reply, check the text in the message box, then select Send.",
-      ),
-    ],
-    wires: ["plugin:a2ui"],
-    code: [
-      at("packages/a2ui/src/catalog.ts", "所有块的类型和上限", "Every block type and its limits"),
-      at("packages/ui/src/components/content/a2ui", "把块画成组件", "Draws the blocks"),
-    ],
-    links: [doc("chat", "对话指南：富输出组件", "Chat guide: rich output")],
-  }),
-  part(
-    "a2ui/choices-and-forms",
-    t("选项与表单", "Choices and forms"),
-    t(
-      "AI 问你时，点选就行，发送之前还能改。",
-      "When the AI asks, click an answer. You can still change it before sending.",
-    ),
-    {
-      code: [
-        at("packages/a2ui/src/form.ts", "表单的字段与校验", "Form fields and their checks"),
-        at("packages/a2ui/src/options.ts", "选项", "Choices"),
-      ],
-    },
-  ),
-  part(
-    "a2ui/charts",
-    t("图表与流程图", "Charts and diagrams"),
-    t("数字画成图表，过程画成流程图。", "Numbers become charts, and processes become diagrams."),
-    {
-      code: [
-        at("packages/a2ui/src/chart.ts", "图表的数据格式", "The data format of charts"),
-        at("packages/a2ui/src/mermaid.ts", "流程图", "Diagrams"),
-      ],
-    },
-  ),
-  part(
-    "a2ui/steps",
-    t("步骤与提示", "Steps and warnings"),
-    t(
-      "要你动手的事一步步写清，该小心的提前说。",
-      "What you have to do, step by step, with a warning before a risky one.",
-    ),
-    {
-      code: [
-        at(
-          "packages/ui/src/components/content/a2ui/callout-block.tsx",
-          "提示块",
-          "The callout block",
-        ),
-      ],
-    },
-  ),
-  part(
-    "a2ui/widgets",
-    t("小组件", "Widgets"),
-    t(
-      "天气、时钟、倒计时，直接显示在回答里。",
-      "Weather, clocks and countdowns, right inside the answer.",
-    ),
-    {
-      code: [at("packages/a2ui/src/catalog.ts", "小组件的数据格式", "The data format of widgets")],
-    },
-  ),
-  part(
-    "a2ui/fallback",
-    t("文字版本", "Plain-text version"),
-    t(
-      "在聊天软件里看，同样的内容变成文字。",
-      "In a chat app or the command line, the same content reads as text.",
-    ),
-    {
-      code: [at("packages/a2ui/src/fallback.ts", "把块写成文字", "Writes a block as text")],
-    },
-  ),
-];
 
 const manage: MapNodeInput[] = [
   group(
@@ -620,6 +355,9 @@ const manage: MapNodeInput[] = [
       "plugin:rsi-workbench",
       "plugin:default-rsi-toolkit",
       "plugin:continual-learning",
+      "repository:penguin-harness-apps",
+      "repository:penguin-harness-rsi-platform",
+      "repository:penguin-harness-benchmark",
     ],
     code: [
       at("library/agent/src/agent-service.ts", "创建与管理 Agent", "Creates and manages Agents"),
@@ -1052,67 +790,440 @@ const manage: MapNodeInput[] = [
   ),
 ];
 
-const core: MapNodeInput[] = [
+const talk: MapNodeInput[] = [
   group(
-    "core",
-    t("核心组件", "Core"),
-    t(
-      "用哪个模型，会哪些本领，花了多少。",
-      "Which model, which abilities and apps, and what it all takes.",
-    ),
+    "talk",
+    t("对话", "Conversation"),
+    t("你怎样把事情交给 AI，它怎样回答你。", "How you hand work to an AI, and how it answers."),
   ),
 
-  capability("model", "core", t("模型库", "Model"), t("接入各家模型", "Any model, your key"), {
+  capability("chat", "talk", t("Chat", "Chat"), t("说一句，AI 动手做", "Say it, the AI does it"), {
     more: t(
-      "用哪家的模型由你决定。DeepSeek、OpenAI、Google 这样的公司会给你一个密钥，填进来就能用。TokenDance 和 Penguin Go 点一下登录就行，装在自己电脑上的模型也能接。\n\n能力强的通常更贵。小事选便宜的，对话进行到一半也能换。",
-      "You decide whose model the AI runs on. Companies such as DeepSeek, OpenAI and Google give you a key: enter it here and their models work. TokenDance and Penguin Go only need you to sign in, and a model on your own computer works too.\n\nThe most capable ones usually cost more. Take a cheaper one for small jobs, and change it in the middle of a chat if you like.",
+      "像聊天一样交代工作：查资料、写文件、改代码都行。AI 做的每一步都写在对话里；做到一半，你也可以补充要求，或者叫停。\n\n关掉网页，工作不会停，回来看结果就行。",
+      "Give it work the way you would write to a colleague: look something up, write a document, change some code. Every step shows in the chat, and you can add to the request or stop it halfway.\n\nClose the page and the work goes on. Come back for the result.",
     ),
     caution: t(
-      "用哪家的模型，对话内容就会发给哪家，费用也由它向你收。",
-      "Your chats are sent to the company whose model you use, and that company bills you.",
+      "默认情况下它不问就动手，会改文件、运行命令；可以改成先问你。",
+      "By default it changes files and runs commands without asking. You can have it ask first.",
+    ),
+    begin: [
+      t("点「新建对话」，选好文件夹和模型。", "Select New chat, then choose a folder and a model."),
+      t(
+        "想让它先问你，就点输入框旁的盾牌图标，选「总是询问」。",
+        "To be asked first, select the shield beside the message box and choose Ask every time.",
+      ),
+      t("写下想做的事，点「发送」。", "Write what you want done and select Send."),
+    ],
+    wires: ["file:uploads", "skill:agent-development/penguin-orchestration"],
+    code: [
+      at("library/session/src/web/chat", "对话页面", "The chat page"),
+      at(
+        "packages/server/src/http/routes/sessions.ts",
+        "注册对话的 HTTP 接口",
+        "Registers the HTTP routes of a conversation",
+      ),
+      at(
+        "library/platform/src/session-manager.ts",
+        "在服务器里运行每个 Task",
+        "Runs each Task in the server",
+        "SessionManager",
+      ),
+      at(
+        "packages/core/src/engine/context-engine.ts",
+        "请求模型、调用工具的循环",
+        "The loop that calls the model and the tools",
+        "ContextEngine",
+      ),
+      at("packages/cli/src/commands/chat.ts", "CLI：在终端里对话", "CLI: chat in the terminal"),
+      at(
+        "packages/cli/src/commands/run.ts",
+        "CLI：运行一个 Task 后退出",
+        "CLI: run one Task and exit",
+      ),
+    ],
+    links: [doc("chat", "对话指南", "Chat guide")],
+  }),
+  part(
+    "chat/steering",
+    t("插话、排队、打断", "Add to it, queue or interrupt"),
+    t(
+      "AI 正忙时也能发消息：插进去、排队等，或让它停下。",
+      "Write while the AI is busy: slip it in, let it wait, or stop the work.",
+    ),
+    {
+      more: t(
+        "插话会在它的下一步送到；排队的消息等这次做完再发；打断会立即停下，再带着新消息继续。",
+        "A message slipped in reaches it at its next step. A queued one waits until this run is done. An interrupt stops the run at once and goes on from your message.",
+      ),
+      code: [
+        at(
+          "library/session/src/web/chat/steer-mode.ts",
+          "选择发送方式",
+          "The choice of how to send",
+        ),
+        at(
+          "packages/core/src/engine/steering.ts",
+          "把插话并入运行中的 Task",
+          "Merges steering into a running Task",
+        ),
+      ],
+    },
+  ),
+  part(
+    "chat/attachments",
+    t("图片、录音和文件", "Pictures, recordings and files"),
+    t(
+      "拖进对话就能发；录音要选听得懂声音的模型。",
+      "Drop them into the chat. Recordings need a model that can listen.",
+    ),
+    {
+      code: [
+        at(
+          "library/session/src/web/chat/audio-clips.ts",
+          "决定录音作为声音还是文件发送",
+          "Decides whether audio goes as sound or as a file",
+        ),
+        at("library/session/src/web/chat/voice", "录音与语音输入", "Recording and dictation"),
+        disk(
+          "sessionScratchpadDir",
+          "附件存放在 Session 的临时目录，随 Session 删除",
+          "attachments sit in the Session's scratchpad and go with it",
+        ),
+      ],
+    },
+  ),
+  part(
+    "chat/approvals",
+    t("动手前先问你", "Ask before acting"),
+    t(
+      "可以让 AI 每做一步先问你；默认不问，直接做。",
+      "The AI can ask before each action. By default it goes ahead without asking.",
+    ),
+    {
+      more: t(
+        "有四种选择：全部放行、只读放行、总是询问、全部拒绝。对话进行中随时可以换。",
+        "There are four settings: approve everything, approve what only reads, always ask, deny everything. Change it at any point in a chat.",
+      ),
+      code: [
+        at("library/session/src/contract.ts", "各种审批方式", "The approval modes", "ApprovalMode"),
+        at(
+          "library/session/src/runtime/approvals.ts",
+          "保存等待你回答的调用",
+          "Holds the calls that wait for you",
+          "ApprovalRegistry",
+        ),
+      ],
+      links: [doc("tools", "工具与审批", "Tools and approval")],
+    },
+  ),
+  part(
+    "chat/goal-and-plan",
+    t("目标模式与计划模式", "Goal mode and Plan mode"),
+    t(
+      "给个目标，让 AI 一轮轮做下去；或先谈好计划再动手。",
+      "Give it a goal to keep working at, or agree on a plan before it starts.",
+    ),
+    {
+      more: t(
+        "目标模式每做完一轮就检查一次，没达成就接着做，直到完成、卡住或用完预算。计划模式先和你讨论做法，再动手。",
+        "Goal mode checks after each round and carries on until the goal is met, it is stuck, or the budget is used up. Plan mode talks the approach over with you first.",
+      ),
+      code: [
+        at("plugins/goal/hooks", "目标模式的钩子脚本", "The hook scripts of Goal mode"),
+        at("plugins/plan/hooks", "计划模式的钩子脚本", "The hook script of Plan mode"),
+        at(
+          "library/session/src/runtime/goal-plugin.ts",
+          "服务器启动一个目标",
+          "The server's side of starting a goal",
+        ),
+      ],
+      links: [doc("goal-mode", "目标模式", "Goal mode")],
+    },
+  ),
+  part(
+    "chat/subagents",
+    t("子 Agent：叫来帮手", "Subagents: helpers"),
+    t(
+      "事情多时，AI 可以再叫几个帮手，各做一部分。",
+      "For a big job the AI can call in helpers, each with a part of the work.",
+    ),
+    {
+      code: [
+        at(
+          "packages/core/src/environment/tools/run-subagent.ts",
+          "启动子 Agent 的工具",
+          "The tool that starts one",
+        ),
+        at(
+          "library/session/src/web/chat/agent-topology.ts",
+          "画出它们的调用关系",
+          "Draws who called whom",
+        ),
+      ],
+    },
+  ),
+
+  capability("a2ui", "talk", t("A2UI", "A2UI"), t("回答里的表单和图表", "Forms and charts"), {
+    more: t(
+      "有些事点一点比打字快。AI 需要你做选择时，会在回答里放上选项或表单；讲数据和步骤时，会直接画成图表。\n\n你选的、填的，会先变成输入框里的一段文字，看过再发，点「发送」之前什么都不会发出去。",
+      "Some answers are quicker to click than to type. When the AI needs a decision, it puts options or a form in its reply; when it explains numbers or steps, it draws a chart.\n\nWhat you pick or fill in first becomes text in the message box. Nothing goes out until you select Send.",
+    ),
+    caution: t(
+      "在命令行和聊天软件里，它们显示为文字，要打字回答。",
+      "In a terminal or a chat app they appear as plain text, and you answer by typing.",
     ),
     begin: [
       t(
-        "打开「应用中心」里的「模型库」。有「未连接」字样的几家，点它登录就行，不用密钥。",
-        "Open Models in the App Center. Where a company shows Not connected, select that and sign in; you need no key.",
+        "照常提问，也可以直接说「给我几个选项」或「画成图表」。",
+        'Ask as usual, or say "give me options" or "draw this as a chart".',
       ),
       t(
-        "别家点齿轮、「分组设置…」、「前往密钥管理」，注册后把密钥复制回来保存。",
-        "For the others: the gear, Group settings…, Manage keys. Sign up there, copy the key back and save.",
-      ),
-      t(
-        "点「默认模型设置」选一个，新对话就会用它。",
-        "Select Default model settings and pick one. New chats will use it.",
+        "在回答里点选或填写，看看输入框里的文字，再点「发送」。",
+        "Click or fill in the reply, check the text in the message box, then select Send.",
       ),
     ],
-    wires: [
-      "command:config model",
-      "file:projects/<project>/.project_config.toml",
-      "skill:agent-development/penguin-config",
-      "skill:agent-development/unified-llm-api",
-      "skill:model-development/ollama",
-      "skill:model-development/vllm",
-    ],
+    wires: ["plugin:a2ui", "repository:penguin-harness-apps"],
     code: [
-      at(
-        "library/model/src/models-routes.ts",
-        "读写 Project 的模型表",
-        "Reads and writes the Project's model table",
-      ),
-      at(
-        "library/project/src/cli/config-model.ts",
-        "CLI：直接修改模型和密钥",
-        "CLI: edit models and keys in the files",
-      ),
-      at("library/model/src/web/models", "模型库页面", "The Models page"),
-      at(
-        "packages/core/src/llm/generative-model.ts",
-        "把请求交给 MMSP",
-        "Hands each request to MMSP",
-      ),
+      at("packages/a2ui/src/catalog.ts", "所有块的类型和上限", "Every block type and its limits"),
+      at("packages/ui/src/components/content/a2ui", "把块画成组件", "Draws the blocks"),
     ],
-    links: [doc("models", "模型与供应商", "Models and providers")],
+    links: [doc("chat", "对话指南：富输出组件", "Chat guide: rich output")],
   }),
+  part(
+    "a2ui/choices-and-forms",
+    t("选项与表单", "Choices and forms"),
+    t(
+      "AI 问你时，点选就行，发送之前还能改。",
+      "When the AI asks, click an answer. You can still change it before sending.",
+    ),
+    {
+      code: [
+        at("packages/a2ui/src/form.ts", "表单的字段与校验", "Form fields and their checks"),
+        at("packages/a2ui/src/options.ts", "选项", "Choices"),
+      ],
+    },
+  ),
+  part(
+    "a2ui/charts",
+    t("图表与流程图", "Charts and diagrams"),
+    t("数字画成图表，过程画成流程图。", "Numbers become charts, and processes become diagrams."),
+    {
+      code: [
+        at("packages/a2ui/src/chart.ts", "图表的数据格式", "The data format of charts"),
+        at("packages/a2ui/src/mermaid.ts", "流程图", "Diagrams"),
+      ],
+    },
+  ),
+  part(
+    "a2ui/steps",
+    t("步骤与提示", "Steps and warnings"),
+    t(
+      "要你动手的事一步步写清，该小心的提前说。",
+      "What you have to do, step by step, with a warning before a risky one.",
+    ),
+    {
+      code: [
+        at(
+          "packages/ui/src/components/content/a2ui/callout-block.tsx",
+          "提示块",
+          "The callout block",
+        ),
+      ],
+    },
+  ),
+  part(
+    "a2ui/widgets",
+    t("小组件", "Widgets"),
+    t(
+      "天气、时钟、倒计时，直接显示在回答里。",
+      "Weather, clocks and countdowns, right inside the answer.",
+    ),
+    {
+      code: [at("packages/a2ui/src/catalog.ts", "小组件的数据格式", "The data format of widgets")],
+    },
+  ),
+  part(
+    "a2ui/fallback",
+    t("文字版本", "Plain-text version"),
+    t(
+      "在聊天软件里看，同样的内容变成文字。",
+      "In a chat app or the command line, the same content reads as text.",
+    ),
+    {
+      code: [at("packages/a2ui/src/fallback.ts", "把块写成文字", "Writes a block as text")],
+    },
+  ),
+];
+
+const tools: MapNodeInput[] = [
+  group(
+    "tools",
+    t("工具", "Tools"),
+    t("能搜，也能看、画、说。", "It can search, see, draw and speak."),
+  ),
+  capability(
+    "search",
+    "tools",
+    t("搜索", "Search"),
+    t("联网搜索，答案附来源", "Answers with sources"),
+    {
+      more: t(
+        "新闻、价格、软件的最新版本，AI 自己记不住，它会先上网查，再告诉你，并附上看过的网页。\n\n问题大一些，就说「深入研究一下」：它会查很多网页，写成一份带出处的报告。",
+        "The AI does not know today's news, prices or software versions by heart. It looks them up first, then answers and shows the pages it read.\n\nFor a bigger question, ask it to research in depth: it reads many pages and writes a report with its sources.",
+      ),
+      caution: t(
+        "每次搜索单独计费，深入研究会搜很多次。要紧的事，点开出处看一眼。",
+        "Every search is billed on its own, and a report takes many. For anything important, open the sources yourself.",
+      ),
+      begin: [
+        t(
+          "打开「模型库」的「默认模型设置」，在「工具」下选好网页搜索和读取网页的模型。",
+          "Open Models, then Default model settings, and choose a model for web search and one for reading a web page.",
+        ),
+        t(
+          "在对话里说：搜一下这周末上海有什么展览。",
+          "Ask in a chat: search for exhibitions in London this weekend.",
+        ),
+      ],
+      wires: [
+        "command:tools search",
+        "command:tools fetch",
+        "repository:model-message-stream-protocol",
+        "repository:penguin-harness-apps",
+      ],
+      code: [
+        at(
+          "plugins/multimodal-tools/src/operations.ts",
+          "搜索和读网页的定义",
+          "Defines search and fetch",
+          "OPERATIONS",
+        ),
+        at(
+          "plugins/multimodal-tools/src/accepts.ts",
+          "哪些模型能搜索",
+          "Which models can search",
+          "ACCEPTS",
+        ),
+        at(
+          "plugins/multimodal-tools/skills/deep-research/SKILL.md",
+          "多次搜索，写成带来源的报告",
+          "Many searches, one report with its sources",
+        ),
+      ],
+      links: [doc("models", "模型与供应商", "Models and providers")],
+    },
+  ),
+  capability(
+    "multimodal",
+    "tools",
+    t("多模态", "Multimodal"),
+    t("看图、画图、视频和语音", "Images, video, speech"),
+    {
+      more: t(
+        "聊天用的模型不一定会看图或画图。它可以把这样的事交给擅长的模型：看图、画图、做视频、朗读、把录音变成文字，每件事用哪个模型由你选。\n\n想专门画图，打开「图像工作室」。",
+        "The model you chat with may not see or draw. It can hand such a job to one that does: reading a picture, drawing, making a video, reading aloud, or turning a recording into text. You choose the model for each.\n\nTo work on pictures alone, open Image Studio.",
+      ),
+      caution: t(
+        "每次使用单独计费，图片和视频通常比文字贵得多。",
+        "Each use is billed on its own. Pictures and video usually cost far more than text.",
+      ),
+      begin: [
+        t(
+          "打开「模型库」的「默认模型设置」，在「多模态」下给要用的各选一个模型。",
+          "Open Models, then Default model settings, and choose a model for each job you want.",
+        ),
+        t(
+          "在对话里直接说：画一只在台灯下看书的企鹅。",
+          "Then just ask in a chat: draw a penguin reading under a desk lamp.",
+        ),
+        t(
+          "想用说的，点输入框旁的话筒。",
+          "To speak instead of typing, select the microphone beside the message box.",
+        ),
+      ],
+      wires: [
+        "file:projects/<project>/.multimodal-tools",
+        ...["i2t", "t2i", "t2v", "t2s", "s2t", "t2t", "list", "status", "cancel"].map(
+          (name) => `command:tools ${name}`,
+        ),
+        "repository:model-message-stream-protocol",
+        "repository:penguin-harness-apps",
+      ],
+      code: [
+        at("plugins/multimodal-tools/src/tools.ts", "执行每个工具", "Runs each tool"),
+        at("plugins/multimodal-tools/src/runs.ts", "保存每次运行和结果", "Keeps each run"),
+        at("plugins/multimodal-tools/workbenches/images/index.ts", "图像工作室", "Image Studio"),
+      ],
+      links: [doc("models", "模型与供应商", "Models and providers")],
+    },
+  ),
+];
+
+const extensions: MapNodeInput[] = [
+  group(
+    "extensions",
+    t("插件", "Plugins"),
+    t("要用哪个就打开哪个，各管一件事。", "Open the one you need. Each does one job."),
+  ),
+
+  capability(
+    "model",
+    "extensions",
+    t("模型库", "Model"),
+    t("接入各家模型", "Any model, your key"),
+    {
+      more: t(
+        "用哪家的模型由你决定。DeepSeek、OpenAI、Google 这样的公司会给你一个密钥，填进来就能用。TokenDance 和 Penguin Go 点一下登录就行，装在自己电脑上的模型也能接。\n\n能力强的通常更贵。小事选便宜的，对话进行到一半也能换。",
+        "You decide whose model the AI runs on. Companies such as DeepSeek, OpenAI and Google give you a key: enter it here and their models work. TokenDance and Penguin Go only need you to sign in, and a model on your own computer works too.\n\nThe most capable ones usually cost more. Take a cheaper one for small jobs, and change it in the middle of a chat if you like.",
+      ),
+      caution: t(
+        "用哪家的模型，对话内容就会发给哪家，费用也由它向你收。",
+        "Your chats are sent to the company whose model you use, and that company bills you.",
+      ),
+      begin: [
+        t(
+          "打开「应用中心」里的「模型库」。有「未连接」字样的几家，点它登录就行，不用密钥。",
+          "Open Models in the App Center. Where a company shows Not connected, select that and sign in; you need no key.",
+        ),
+        t(
+          "别家点齿轮、「分组设置…」、「前往密钥管理」，注册后把密钥复制回来保存。",
+          "For the others: the gear, Group settings…, Manage keys. Sign up there, copy the key back and save.",
+        ),
+        t(
+          "点「默认模型设置」选一个，新对话就会用它。",
+          "Select Default model settings and pick one. New chats will use it.",
+        ),
+      ],
+      wires: [
+        "command:config model",
+        "file:projects/<project>/.project_config.toml",
+        "skill:agent-development/penguin-config",
+        "skill:agent-development/unified-llm-api",
+        "skill:model-development/ollama",
+        "skill:model-development/vllm",
+        "repository:model-message-stream-protocol",
+      ],
+      code: [
+        at(
+          "library/model/src/models-routes.ts",
+          "读写 Project 的模型表",
+          "Reads and writes the Project's model table",
+        ),
+        at(
+          "library/project/src/cli/config-model.ts",
+          "CLI：直接修改模型和密钥",
+          "CLI: edit models and keys in the files",
+        ),
+        at("library/model/src/web/models", "模型库页面", "The Models page"),
+        at(
+          "packages/core/src/llm/generative-model.ts",
+          "把请求交给 MMSP",
+          "Hands each request to MMSP",
+        ),
+      ],
+      links: [doc("models", "模型与供应商", "Models and providers")],
+    },
+  ),
   part(
     "model/connect",
     t("连接账号与密钥", "Accounts and keys"),
@@ -1217,7 +1328,7 @@ const core: MapNodeInput[] = [
 
   capability(
     "plugins",
-    "core",
+    "extensions",
     t("插件市场", "Plugins"),
     t("给 AI 的应用商店", "An app store for the AI"),
     {
@@ -1257,6 +1368,8 @@ const core: MapNodeInput[] = [
         "extensions/skills/skill-porting/skill-porting",
         "extensions/skills/skill-porting/plugin-porting",
         "plugin:penguin-testing-electron",
+        "repository:penguin-harness-plugins",
+        "repository:penguin-harness-apps",
       ],
       code: [
         at("library/plugin/src/web", "插件市场页面", "The Plugins page"),
@@ -1318,7 +1431,7 @@ const core: MapNodeInput[] = [
 
   capability(
     "app-center",
-    "core",
+    "extensions",
     t("应用中心", "App Center"),
     t("所有应用的桌面", "Home screen for apps"),
     {
@@ -1345,6 +1458,7 @@ const core: MapNodeInput[] = [
         "plugin:agent-state-gix",
         "plugin:agent-state-gitcl",
         "skill:agent-development/penguin-plugin",
+        "repository:penguin-harness-apps",
       ],
       code: [
         at("library/workbench/src/web/app-center", "应用中心页面", "The App Center page"),
@@ -1402,7 +1516,7 @@ const core: MapNodeInput[] = [
     },
   ),
 
-  capability("cost", "core", t("成本中心", "Cost"), t("用量和花费", "Tokens and spending"), {
+  capability("cost", "extensions", t("成本中心", "Cost"), t("用量和花费", "Tokens and spending"), {
     more: t(
       "今天、最近 7 天和更久花了多少，一眼就能看到，也能只看某个 Agent 或某个模型。\n\n想少花一点，先看哪个模型花得最多，给小事换个便宜的。",
       "See at a glance what today, the last 7 days or a longer time cost, for everything or for one Agent or model.\n\nTo spend less, look for the model that costs most and give small jobs a cheaper one.",
@@ -1487,7 +1601,7 @@ const core: MapNodeInput[] = [
 
   capability(
     "resources",
-    "core",
+    "extensions",
     t("任务管理器", "Resources"),
     t("任务和磁盘占用", "Tasks and disk usage"),
     {
@@ -1594,21 +1708,10 @@ const core: MapNodeInput[] = [
       ],
     },
   ),
-];
-
-const sidebar: MapNodeInput[] = [
-  group(
-    "sidebar",
-    t("侧边栏", "Side panel"),
-    t(
-      "在对话旁边打开，看它做，也能搭把手。",
-      "Opens beside a chat, to watch the work or lend a hand.",
-    ),
-  ),
 
   capability(
     "file-browser",
-    "sidebar",
+    "extensions",
     t("文件浏览", "File Browser"),
     t("类似 VS Code 的本地编辑器", "A local VS Code"),
     {
@@ -1715,7 +1818,7 @@ const sidebar: MapNodeInput[] = [
 
   capability(
     "terminal",
-    "sidebar",
+    "extensions",
     t("Terminal", "Terminal"),
     t("对话旁的命令行", "A shell beside the chat"),
     {
@@ -1802,7 +1905,7 @@ const sidebar: MapNodeInput[] = [
 
   capability(
     "trigger",
-    "sidebar",
+    "extensions",
     t("定时任务", "Trigger"),
     t("到点自动开工", "Starts on schedule"),
     {
@@ -1931,7 +2034,7 @@ const sidebar: MapNodeInput[] = [
 
   capability(
     "browser",
-    "sidebar",
+    "extensions",
     t("Browser", "Browser"),
     t("AI 能操作的浏览器", "A browser the AI drives"),
     {
@@ -2059,7 +2162,7 @@ const sidebar: MapNodeInput[] = [
 
   capability(
     "world",
-    "sidebar",
+    "extensions",
     t("消息渠道", "World"),
     t("在飞书、微信里派活", "Work from chat apps"),
     {
@@ -2176,103 +2279,6 @@ const sidebar: MapNodeInput[] = [
   ),
 ];
 
-const tools: MapNodeInput[] = [
-  group(
-    "tools",
-    t("工具", "Tools"),
-    t("能搜，也能看、画、说。", "It can search, see, draw and speak."),
-  ),
-  capability(
-    "search",
-    "tools",
-    t("搜索", "Search"),
-    t("联网搜索，答案附来源", "Answers with sources"),
-    {
-      more: t(
-        "新闻、价格、软件的最新版本，AI 自己记不住，它会先上网查，再告诉你，并附上看过的网页。\n\n问题大一些，就说「深入研究一下」：它会查很多网页，写成一份带出处的报告。",
-        "The AI does not know today's news, prices or software versions by heart. It looks them up first, then answers and shows the pages it read.\n\nFor a bigger question, ask it to research in depth: it reads many pages and writes a report with its sources.",
-      ),
-      caution: t(
-        "每次搜索单独计费，深入研究会搜很多次。要紧的事，点开出处看一眼。",
-        "Every search is billed on its own, and a report takes many. For anything important, open the sources yourself.",
-      ),
-      begin: [
-        t(
-          "打开「模型库」的「默认模型设置」，在「工具」下选好网页搜索和读取网页的模型。",
-          "Open Models, then Default model settings, and choose a model for web search and one for reading a web page.",
-        ),
-        t(
-          "在对话里说：搜一下这周末上海有什么展览。",
-          "Ask in a chat: search for exhibitions in London this weekend.",
-        ),
-      ],
-      wires: ["command:tools search", "command:tools fetch"],
-      code: [
-        at(
-          "plugins/multimodal-tools/src/operations.ts",
-          "搜索和读网页的定义",
-          "Defines search and fetch",
-          "OPERATIONS",
-        ),
-        at(
-          "plugins/multimodal-tools/src/accepts.ts",
-          "哪些模型能搜索",
-          "Which models can search",
-          "ACCEPTS",
-        ),
-        at(
-          "plugins/multimodal-tools/skills/deep-research/SKILL.md",
-          "多次搜索，写成带来源的报告",
-          "Many searches, one report with its sources",
-        ),
-      ],
-      links: [doc("models", "模型与供应商", "Models and providers")],
-    },
-  ),
-  capability(
-    "multimodal",
-    "tools",
-    t("多模态", "Multimodal"),
-    t("看图、画图、视频和语音", "Images, video, speech"),
-    {
-      more: t(
-        "聊天用的模型不一定会看图或画图。它可以把这样的事交给擅长的模型：看图、画图、做视频、朗读、把录音变成文字，每件事用哪个模型由你选。\n\n想专门画图，打开「图像工作室」。",
-        "The model you chat with may not see or draw. It can hand such a job to one that does: reading a picture, drawing, making a video, reading aloud, or turning a recording into text. You choose the model for each.\n\nTo work on pictures alone, open Image Studio.",
-      ),
-      caution: t(
-        "每次使用单独计费，图片和视频通常比文字贵得多。",
-        "Each use is billed on its own. Pictures and video usually cost far more than text.",
-      ),
-      begin: [
-        t(
-          "打开「模型库」的「默认模型设置」，在「多模态」下给要用的各选一个模型。",
-          "Open Models, then Default model settings, and choose a model for each job you want.",
-        ),
-        t(
-          "在对话里直接说：画一只在台灯下看书的企鹅。",
-          "Then just ask in a chat: draw a penguin reading under a desk lamp.",
-        ),
-        t(
-          "想用说的，点输入框旁的话筒。",
-          "To speak instead of typing, select the microphone beside the message box.",
-        ),
-      ],
-      wires: [
-        "file:projects/<project>/.multimodal-tools",
-        ...["i2t", "t2i", "t2v", "t2s", "s2t", "t2t", "list", "status", "cancel"].map(
-          (name) => `command:tools ${name}`,
-        ),
-      ],
-      code: [
-        at("plugins/multimodal-tools/src/tools.ts", "执行每个工具", "Runs each tool"),
-        at("plugins/multimodal-tools/src/runs.ts", "保存每次运行和结果", "Keeps each run"),
-        at("plugins/multimodal-tools/workbenches/images/index.ts", "图像工作室", "Image Studio"),
-      ],
-      links: [doc("models", "模型与供应商", "Models and providers")],
-    },
-  ),
-];
-
 /** Not built yet. */
 const planned = (id: string, title: Text, line: Text, why: Text): MapNodeInput =>
   part(id, title, line, { status: "planned", more: why });
@@ -2330,10 +2336,9 @@ export const nodes: MapNodeInput[] = [
     weight: 1,
     stat: { label: t("项能力", "capabilities"), from: "count:capabilities" },
   },
-  ...talk,
   ...manage,
-  ...core,
-  ...sidebar,
+  ...talk,
   ...tools,
+  ...extensions,
   ...ideas,
 ];
