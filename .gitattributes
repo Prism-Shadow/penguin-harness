@@ -19,3 +19,5 @@
 packages/kit/src/index.ts linguist-generated
 packages/kit/src/styles/layout.css linguist-generated
 packages/kit/src/data/*.json linguist-generated
+# Pictures of the finished example apps as text: a Skill holds text files only.
+plugins/agent-development/skills/penguin-plugin/examples/pictures.json linguist-generated
