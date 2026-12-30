@@ -15,7 +15,9 @@ export const ADMIN_PASSWORD = "penguin-2026";
 
 /** Log in: the cookie lands in the given request context (page.request is the browser context); returns user. */
 export async function login(ctx, userId, password) {
-  const post = () => ctx.post(`${BASE}/api/auth/login`, { data: { userId, password } });
+  // The server may close an idle connection just as this request goes out on it.
+  const post = () =>
+    ctx.post(`${BASE}/api/auth/login`, { data: { userId, password }, maxRetries: 2 });
   let res = await post();
   // The page is served before the API is: until then the server answers 503 "starting".
   for (let tries = 0; res.status() === 503 && tries < 60; tries++) {
