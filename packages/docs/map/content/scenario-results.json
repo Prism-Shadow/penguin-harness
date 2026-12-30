@@ -1,0 +1,78 @@
+{
+  "date": "2026-12-30",
+  "model": "deepseek-flash",
+  "now": "9f5d4b396",
+  "before": "e73360e02",
+  "scenarios": {
+    "many-apps": {
+      "now": {
+        "right": 3,
+        "runs": 3,
+        "usd": 0.017,
+        "seconds": 65
+      },
+      "before": {
+        "right": 3,
+        "runs": 3,
+        "usd": 0.038,
+        "seconds": 70
+      }
+    },
+    "self-improving-agent": {
+      "now": {
+        "right": 3,
+        "runs": 3,
+        "usd": 0.029,
+        "seconds": 48
+      },
+      "before": {
+        "right": 3,
+        "runs": 3,
+        "usd": 0.028,
+        "seconds": 55
+      }
+    },
+    "plugin-app": {
+      "now": {
+        "right": 3,
+        "runs": 3,
+        "usd": 0.101,
+        "seconds": 190
+      },
+      "before": {
+        "right": 3,
+        "runs": 3,
+        "usd": 0.122,
+        "seconds": 301
+      }
+    },
+    "robots": {
+      "now": {
+        "right": 3,
+        "runs": 3,
+        "usd": 0.01,
+        "seconds": 153
+      },
+      "before": {
+        "right": 3,
+        "runs": 3,
+        "usd": 0.021,
+        "seconds": 181
+      }
+    },
+    "browser-operations": {
+      "now": {
+        "right": 3,
+        "runs": 3,
+        "usd": 0.021,
+        "seconds": 84
+      },
+      "before": {
+        "right": 3,
+        "runs": 3,
+        "usd": 0.02,
+        "seconds": 118
+      }
+    }
+  }
+}
