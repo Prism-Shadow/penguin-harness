@@ -11,5 +11,8 @@ When an app was compiled, after an edit or an update of PenguinHarness, the serv
 ## Details
 
 - An app is checked as before, and its errors are told in the same words. The version already running serves until the new one is ready.
-- The thread ends when nothing has been compiled for a minute, which gives its memory back. Quitting no longer waits for a compile.
+- An app that stops the compiler, or isn't compiled after five minutes, fails alone, with a message and Reload. The others are compiled all the same.
+- In the desktop app on macOS, a process of its own compiles, because macOS gives such a thread very little of a busy processor.
+- Opening the App Center gets the compiler ready when no app there has been opened since the update, or ever. The first opening is shorter for it.
+- The thread or the process ends when nothing has been compiled for a minute, which gives its memory back. Quitting no longer waits for a compile.
 - If the thread can't be started, the server compiles as before and says so in its log.
