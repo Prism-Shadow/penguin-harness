@@ -91,14 +91,10 @@ test("archived chats live on the Settings page, and an archived URL shows its st
 
   // Archive a conversation from its row.
   const archiveRow = async (title) => {
-    const row = sidebar.locator("li", { hasText: title });
+    const row = sidebar.locator('[data-sidebar="menu-item"]', { hasText: title });
     await row.hover();
     await row.getByRole("button", { name: "更多操作" }).click();
-    // The menu's item carries its word; the row's own hover button only an aria-label.
-    await page
-      .getByRole("button", { name: "归档", exact: true })
-      .filter({ hasText: "归档" })
-      .click();
+    await page.getByRole("menuitem", { name: "归档", exact: true }).click();
     await expect(sidebar.getByText(title)).toHaveCount(0);
   };
   await archiveRow("Quarterly report");

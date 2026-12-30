@@ -308,17 +308,14 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
 
   const sidebar = page.getByRole("complementary");
 
-  // --- group collapse / expand (the header button shows the group name, so its state
-  //     lives on aria-label rather than a duplicate title tooltip) ---
+  const workspace = sidebar.getByRole("button", { name: /^临时工作区/ });
   await expect(sidebar.getByText("Configure Tailwind theme")).toBeVisible();
-  await sidebar.locator('button[aria-label="折叠"]').first().click();
-  await expect(sidebar.getByText("Configure Tailwind theme")).toHaveCount(0);
-  // The collapse state persists across a reload (localStorage, keyed per Project): the group
-  // comes back rendered collapsed (an "展开" header), with its rows still hidden.
+  await workspace.click();
+  await expect(sidebar.getByText("Configure Tailwind theme")).toBeHidden();
   await page.reload();
-  await expect(sidebar.locator('button[aria-label="展开"]').first()).toBeVisible();
-  await expect(sidebar.getByText("Configure Tailwind theme")).toHaveCount(0);
-  await sidebar.locator('button[aria-label="展开"]').first().click();
+  await expect(workspace).toHaveAttribute("aria-expanded", "false");
+  await expect(sidebar.getByText("Configure Tailwind theme")).toBeHidden();
+  await workspace.click();
   await expect(sidebar.getByText("Configure Tailwind theme")).toBeVisible();
 
   // --- settings: adjustable accent color + font size (default gray/white) ---
@@ -353,7 +350,7 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   const renameTarget = sidebar.locator("li", { hasText: "Configure Tailwind theme" }).first();
   await renameTarget.hover();
   await renameTarget.getByRole("button", { name: "更多操作" }).click();
-  await page.getByRole("button", { name: "重命名对话" }).click();
+  await page.getByRole("menuitem", { name: "重命名" }).click();
   await page.getByLabel("标题").fill("My renamed title");
   await page.getByRole("button", { name: "保存" }).click();
   await expect(sidebar.getByText("My renamed title")).toBeVisible();
@@ -373,7 +370,10 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await throwaway.hover();
   await throwaway.getByRole("button", { name: "更多操作" }).click();
   // The menu's item carries its word; the row's own hover button only an aria-label.
-  await page.getByRole("button", { name: "归档", exact: true }).filter({ hasText: "归档" }).click();
+  await page
+    .getByRole("menuitem", { name: "归档", exact: true })
+    .filter({ hasText: "归档" })
+    .click();
   await expect(sidebar.getByText("新对话")).toHaveCount(0);
   // Its URL shows the archived stub, which deletes it after asking.
   await page.goto(`${BASE}/chat/${throwawayId}`);

@@ -5,13 +5,13 @@
  * - the draft auto-caches (body persisted via debounce): after a page reload, both the body and
  *   the selections are restored, and the cache clears once sending succeeds;
  * - the sidebar defaults to grouping by Workspace: temporary workspaces merge into one
- *   "临时工作区" group, a named directory groups under its basename, and that group header's
- *   "+" pre-fills the draft's Workspace (via router state, applied once per navigation — a
- *   manual change made afterwards survives a reload instead of being re-overridden);
- * - the group header's hover pin toggle lifts a group above the unpinned ones in its mode and
- *   persists per Project (order re-checked after a reload);
- * - after switching the sidebar to agent mode (toggle persisted in localStorage), the agent
- *   group header's "+" creates a draft scoped to that group's Agent (explicitly set via router
+ *   "临时工作区" group, a named directory groups under its basename, and "New chat" in that
+ *   group's menu pre-fills the draft's Workspace (via router state, applied once per navigation —
+ *   a manual change made afterwards survives a reload instead of being re-overridden);
+ * - "Pin" in the group's menu lifts a group above the unpinned ones in its mode and persists per
+ *   Project (order re-checked after a reload);
+ * - after switching the sidebar to agent mode (persisted in localStorage), "New chat" in the
+ *   agent group's menu creates a draft scoped to that group's Agent (explicitly set via router
  *   state, overriding the cache);
  * - both switch commands are **staged**: `/model` and `/agent` pin a chip and send nothing, the
  *   chip is cached with the body text (it survives a reload), and pressing Enter afterwards is
@@ -176,10 +176,23 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // Scoped to the sidebar (<aside>): the draft page's Workspace pill reads 临时工作区 too
   // (S.chat.workspaceAuto === S.chat.tempWorkspaces), so a page-wide text lookup would be
   // ambiguous whenever both are on screen. ——
-  await expect(page.locator("aside").getByText("临时工作区", { exact: true })).toBeVisible();
+  const aside = page.locator("aside");
+  /** A group's button, which also says whether the group is pinned. */
+  const named = (name) => ({ name: new RegExp(`^${name}( 已置顶)?$`) });
+  const group = (name) => aside.getByRole("button", named(name));
+  /** A group's own row, which has its menu's button. */
+  const groupRow = (name) =>
+    aside.getByRole("listitem").filter({ has: page.getByRole("button", named(name)) });
+  const groupCommand = async (name, command) => {
+    const row = groupRow(name);
+    await row.hover();
+    await row.getByRole("button", { name: /^(工作区选项|更多操作)$/ }).click();
+    await page.getByRole("menuitem", { name: command, exact: true }).click();
+  };
+  await expect(group("临时工作区")).toBeVisible();
 
-  // A session in a named Workspace groups under that directory's basename, and its group
-  // header's "+" pre-fills the draft's Workspace selection with the group's path.
+  // A session in a named Workspace groups under that directory's basename, and "New chat" in its
+  // menu pre-fills the draft's Workspace selection with the group's path.
   const namedWs = mkdtempSync(join(tmpdir(), "penguin-e2e-ws-"));
   const namedRes = await page.request.post(
     `${BASE}/api/projects/${projectId}/agents/default_agent/sessions`,
@@ -188,11 +201,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   expect(namedRes.ok(), "create session in named workspace").toBeTruthy();
   await page.reload();
   const wsLabel = basename(namedWs);
-  const wsHeader = page
-    .getByText(wsLabel, { exact: true })
-    .locator("xpath=ancestor::div[contains(@class,'items-center')][1]");
-  await wsHeader.hover();
-  await wsHeader.getByRole("button", { name: "在此工作区新建对话" }).click();
+  await groupCommand(wsLabel, "新建对话");
   await expect(page.getByRole("heading", { name: "PenguinHarness" })).toBeVisible();
   const place = page.locator("main").getByRole("button", { name: /, 工作区$/ });
   await expect(place).toContainText(wsLabel);
@@ -241,57 +250,40 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   await expect(place).toContainText(parentLabel);
   await expect(place).not.toContainText(wsLabel);
 
-  // —— Pinning: the header's hover pin toggle lifts a group above the others in its mode and
-  // persists per Project (localStorage penguin.sidebarPinnedGroups.<projectId>); order is
-  // asserted geometrically, like layout.spec does for the login language buttons. ——
-  // Sidebar-scoped for the same reason as the group assertion above: the draft's Workspace
-  // pill would also read 临时工作区 whenever its selection is empty.
-  const tempLabel = page.locator("aside").getByText("临时工作区", { exact: true });
-  const namedLabel = page.getByText(wsLabel, { exact: true });
-  const yOf = async (locator) => (await locator.boundingBox())?.y ?? -1;
+  // —— Pinning: "Pin" in a group's menu lifts it above the others in its mode and persists per
+  // Project (localStorage penguin.sidebarPinnedGroups.<projectId>); order is asserted
+  // geometrically, like layout.spec does for the login language buttons. ——
+  const above = async (first, second) => {
+    const [a, b] = await Promise.all([group(first).boundingBox(), group(second).boundingBox()]);
+    return a !== null && b !== null && a.y < b.y;
+  };
   // Unpinned baseline: the merged temp group sits below the named group.
-  await expect(tempLabel).toBeVisible();
-  expect(await yOf(tempLabel)).toBeGreaterThan(await yOf(namedLabel));
-  const tempHeader = tempLabel.locator("xpath=ancestor::div[contains(@class,'items-center')][1]");
-  await tempHeader.hover();
-  await tempHeader.getByRole("button", { name: "置顶分组" }).click();
+  await expect.poll(() => above(wsLabel, "临时工作区")).toBe(true);
+  await groupCommand("临时工作区", "置顶");
   await expect
     .poll(() =>
       page.evaluate((k) => localStorage.getItem(k), `penguin.sidebarPinnedGroups.${projectId}`),
     )
     .toContain("temp-workspaces");
-  await expect.poll(async () => (await yOf(tempLabel)) < (await yOf(namedLabel))).toBe(true);
-  // Pinned state and order survive a reload. The pin button's accessible name is STATIC
-  // ("置顶分组"); the state lives in aria-pressed alone (review: a name swapping to 取消置顶
-  // alongside aria-pressed announces the state twice in conflicting ways).
+  await expect.poll(() => above("临时工作区", wsLabel)).toBe(true);
+  await expect(group("临时工作区")).toHaveAccessibleName("临时工作区 已置顶");
+  // Pinned state and order survive a reload, and the menu then offers to unpin.
   await page.reload();
-  await expect(tempLabel).toBeVisible();
-  await expect.poll(async () => (await yOf(tempLabel)) < (await yOf(namedLabel))).toBe(true);
-  const tempPin = tempHeader.getByRole("button", { name: "置顶分组" });
-  await expect(tempPin).toHaveAttribute("aria-pressed", "true");
-  // The pinned action remains opaque with the mouse elsewhere; another group's pin
-  // is hidden until hover. After the reorder, the named header can be under the previous mouse position.
-  await page.mouse.move(640, 500);
-  await expect.poll(() => tempPin.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
-  await expect(wsHeader.getByRole("button", { name: "置顶分组" })).toBeHidden();
-  await wsHeader.hover();
-  await expect(wsHeader.getByRole("button", { name: "置顶分组" })).toBeVisible();
+  await expect.poll(() => above("临时工作区", wsLabel)).toBe(true);
+  await groupRow("临时工作区").getByRole("button", { name: "工作区选项" }).click();
+  await expect(page.getByRole("menuitem", { name: "取消置顶" })).toBeVisible();
+  await page.keyboard.press("Escape");
 
-  // —— Switch the sidebar to agent mode via the header's list-settings menu (persists in
-  // localStorage; the grouping radios moved from the inline toggle into this menu) ——
+  // —— Switch the sidebar to agent mode in the list's options (persists in localStorage) ——
   await page.getByRole("button", { name: "列表选项" }).click();
-  await page.getByRole("menuitemradio", { name: "按智能体分组" }).click();
+  await page.getByRole("menuitemradio", { name: "Agent", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem("penguin.sidebarGroupMode")))
     .toBe("agent");
+  await page.keyboard.press("Escape");
 
-  // —— Sidebar group-header "+": create a draft with that group's Agent (overrides the previously cached Agent) ——
-  const helperHeader = page.getByText("Helper Agent", { exact: true }).first();
-  await expect(helperHeader).toBeVisible();
-  const groupRow = helperHeader.locator("xpath=ancestor::div[contains(@class,'items-center')][1]");
-  await groupRow.hover();
-  await groupRow.getByRole("button", { name: "新建对话" }).click();
-
+  // —— "New chat" in an Agent group's menu: a draft with that group's Agent (overrides the previously cached Agent) ——
+  await groupCommand("Helper Agent", "新建对话");
   await expect(page.getByRole("button", { name: /选择 Agent$/ })).toContainText("Helper Agent");
   await ta.fill("First message for helper");
   await page.getByRole("button", { name: "发送", exact: true }).click();

@@ -99,7 +99,7 @@ test("the first message from home leads on to its conversation", async ({ page }
 
 test("a first message left for New chat that then arrives is no draft", async ({ page }) => {
   const { frames, box } = await open(page, "parkedfirst", { conversation: false });
-  const drafts = page.getByRole("button", { name: /折叠|展开/ }).filter({ hasText: "草稿" });
+  const drafts = page.getByRole("button", { name: "草稿", exact: true });
   const created = Promise.withResolvers();
   frames.slowDown((call) => (isCreate(call) ? created.promise.then(() => 0) : 0));
   await write(page, "the first message");

@@ -3,7 +3,7 @@
  * end through the browser with the mock LLM — the sequence a user reported on 2026-10-10:
  *
  * 1. An organization exists with a CEO and one hire. Development mode lists both on the Agents
- *    page under 「公司模式创建」, each with its organization and title, and the hire's delete
+ *    page under 「公司模式员工」, each with its organization and title, and the hire's delete
  *    button is off; the server refuses the delete outright (409 agent_employed).
  * 2. A development conversation runs, so it is the latest conversation of the user.
  * 3. An employee whose Agent no longer exists is seeded on disk, its desk naming a Session that
@@ -156,8 +156,10 @@ test("an employee's Agent cannot be deleted, and a deleted one never opens anoth
   // The desk row is there, marked, and opens nothing — not the dead desk, not the latest
   // development conversation.
   const sidebar = page.getByRole("complementary");
-  const ghostRow = sidebar.getByRole("button", { name: `${GHOST} 的工位 · Agent 已删除` });
-  await expect(ghostRow).toHaveAttribute("aria-disabled", "true");
+  const ghostRow = sidebar.getByRole("button", {
+    name: `${GHOST} · Agent 已删除，无法打开工位`,
+  });
+  await expect(ghostRow).toBeDisabled();
   await ghostRow.click({ force: true });
   await expect(page).toHaveURL(new RegExp(`/org/${projectId}/${ORG}/chart$`));
 

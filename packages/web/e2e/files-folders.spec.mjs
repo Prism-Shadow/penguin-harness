@@ -84,13 +84,10 @@ async function openFiles(page, sessionId) {
 
 /** "Browse files" in the menu of the sidebar's newest Workspace group called `name`. */
 async function browseGroup(page, name) {
-  await page.getByText(name, { exact: true }).first().hover();
-  await page
-    .locator('div[class*="group/header"]')
-    .filter({ hasText: name })
-    .getByRole("button", { name: "工作区选项" })
-    .click();
-  await page.getByRole("menuitem", { name: "打开文件浏览" }).click();
+  const group = page.getByRole("button", { name, exact: true }).first();
+  await group.hover();
+  await group.locator('xpath=following::button[@aria-label="工作区选项"][1]').click();
+  await page.getByRole("menuitem", { name: "浏览文件" }).click();
 }
 
 test("new folders and text files are made where asked, and a taken name changes nothing", async ({

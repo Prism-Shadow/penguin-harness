@@ -57,7 +57,7 @@ test("new-chat click parks typed text as a sendable draft conversation", async (
   // Clicking "New chat" parks the typed text: a 草稿 group appears with the row, and the
   // composer comes back empty.
   await page.getByRole("button", { name: "新建对话" }).first().click();
-  const draftGroup = page.getByRole("button", { name: /折叠|展开/ }).filter({ hasText: "草稿" });
+  const draftGroup = page.getByRole("button", { name: "草稿", exact: true });
   await expect(draftGroup).toBeVisible();
   const row = page.getByText("draft to park: build me a metronome").first();
   await expect(row).toBeVisible();
@@ -96,7 +96,7 @@ test("new-chat click parks typed text as a sendable draft conversation", async (
   await expect(row2).toBeVisible();
   await row2.hover();
   await page.getByRole("button", { name: "删除草稿" }).first().click();
-  await page.getByRole("dialog").getByRole("button", { name: "删除", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "删除", exact: true }).click();
   await expect(page.getByText("second parked draft")).toHaveCount(0);
 });
 

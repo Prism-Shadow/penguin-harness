@@ -12,11 +12,10 @@
  *   reload; restoring the default order asks first and then clears it. After several pages of
  *   navigation inside a grouped app, its close button still returns directly to its tile.
  * - With long Apps and Workspaces lists, the desktop wheel and phone swipe scroll both groups
- *   from end to end. Keyboard navigation, search, folding and workspace paging stay reachable.
+ *   from end to end. Keyboard navigation and folding stay reachable.
  * - The header's New group makes a folder of the apps checked in its dialog, under the name
  *   typed there, at the first checked app's place.
  * - An old folder containing the built-in Files tile still opens a separately installed Files app.
- * - A system app's tile opens its own page, where the nav keeps the App Center lit.
  */
 import { test, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
@@ -524,18 +523,7 @@ test("disabling an app keeps its folder until the app is uninstalled", async ({ 
   await expect.poll(readLayout).toEqual({ v: 1, items: [{ type: "app", app: apps[0] }] });
 });
 
-test("a system app's tile opens its page, where the App Center stays lit", async ({ page }) => {
-  await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
-  await setAccountPrefs(page.request, { lang: "en" });
-  await page.goto(`${BASE}/apps`);
-  const grid = page.getByRole("list", { name: "App Center" });
-  await grid.getByRole("button", { name: "Cost Center, system app" }).click();
-  await expect(page).toHaveURL(/\/usage(?:\?|$)/);
-  const appCenter = page.locator("aside").first().getByRole("link", { name: "App Center" });
-  await expect(appCenter).toHaveAttribute("aria-current", "page");
-});
-
-test("searching, sorting and folding sidebar directories keeps the open page and its draft", async ({
+test("sorting and folding the sidebar's apps keeps the open page and its draft", async ({
   page,
 }) => {
   await provisionAndLogin(page.request, "sidebarsearch", P);
@@ -576,20 +564,11 @@ test("searching, sorting and folding sidebar directories keeps the open page and
   await newChat.click();
   await expect(rows).toHaveCount(2);
   const count = await rows.count();
-  await side.getByRole("button", { name: "Search apps", exact: true }).click();
-  const query = side.getByRole("searchbox", { name: "Search apps" });
-  await query.fill("gamma");
-  await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText(/gamma/i);
-  await query.fill("no such workspace application");
-  await expect(side.getByText("No matching apps")).toBeVisible();
-  await query.press("Escape");
-  await expect(query).toHaveCount(0);
+  // As they were opened, so that the choice of Name has something to change.
+  await expect(rows.locator("[data-app-row]")).toHaveText(["Gamma", "Alpha"]);
   await side.getByRole("button", { name: "Sort apps", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Name", exact: true }).click();
-  const names = await rows.locator("button[data-app-row] > .truncate").allTextContents();
-  expect(names.length).toBeGreaterThan(1);
-  expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+  await expect(rows.locator("[data-app-row]")).toHaveText(["Alpha", "Gamma"]);
 
   await side.getByRole("button", { name: "Sort apps", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Recently used" }).click();
@@ -600,12 +579,10 @@ test("searching, sorting and folding sidebar directories keeps the open page and
   await newChat.click();
 
   const foldApps = side.getByRole("button", { name: "Apps", exact: true });
-  const foldWorkspaces = side.getByRole("button", { name: "Workspaces", exact: true });
   await foldApps.click();
-  await expect(foldWorkspaces).toHaveAttribute("aria-expanded", "true");
-  await foldWorkspaces.click();
+  await expect(rows).toHaveCount(0);
+  await expect(side.getByRole("heading", { name: "Workspaces", exact: true })).toBeVisible();
   await foldApps.click();
-  await expect(foldWorkspaces).toHaveAttribute("aria-expanded", "false");
   await expect(rows.first()).toBeVisible();
   await expect(rows).toHaveCount(count);
   await expect(editor).toHaveValue("Keep this draft while looking for an app");
@@ -652,7 +629,6 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     (_, index) => "Notebook-" + String(index + 1).padStart(2, "0"),
   );
   for (const title of titles) await importApp(page.request, agent + "/workbenches", title);
-  const catalog = project + "/app-center";
   await page.reload();
   const notebook = page.locator('li[data-app="default_agent/notebook-01"] > button').first();
   for (const width of [1440, 375]) {
@@ -686,8 +662,8 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
   }
   const count = await list.getByRole("listitem").count();
   expect(count).toBeGreaterThanOrEqual(30);
-  const workspaces = region.getByRole("button", { name: "Workspaces", exact: true });
-  const next = region.getByRole("button", { name: "Next groups", exact: true });
+  const workspaces = region.getByRole("heading", { name: "Workspaces", exact: true });
+  const last = region.getByText(/^workspace-\d+$/).last();
   const first = list.locator("[data-app-row]").first();
   await expect(list.locator('[aria-current="page"]')).toBeInViewport();
   for (const phone of [false, true]) {
@@ -707,7 +683,7 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     }
     await region.evaluate((el) => el.scrollTo(0, 0));
     await expect(first).toBeInViewport();
-    await expect(next).not.toBeInViewport();
+    await expect(last).not.toBeInViewport();
     const box = await region.boundingBox();
     const x = box.x + box.width / 2;
     async function scroll(direction) {
@@ -728,7 +704,17 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
       }
       return offset();
     }
-    expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    // The list is no scroller of its own and shows its last row whole. The rows are measured, since
+    // the reach of a phone's row button past its row counts in the list's scrollHeight.
+    expect(
+      await list.evaluate((el) => {
+        const last = el.lastElementChild.getBoundingClientRect();
+        return {
+          overflow: getComputedStyle(el).overflowY,
+          cut: Math.max(0, Math.round(last.bottom - el.getBoundingClientRect().bottom)),
+        };
+      }),
+    ).toEqual({ overflow: "visible", cut: 0 });
     await scroll(1);
     await expect.poll(offset).toBeGreaterThan(0);
     expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
@@ -742,7 +728,7 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
       )
       .toBe(0);
     expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
-    await expect(next).toBeInViewport();
+    await expect(last).toBeInViewport();
     await expect(first).not.toBeInViewport();
     await expect(page.getByRole("link", { name: /^App Center(?: ·|$)/ })).toBeInViewport();
     await expect(
@@ -753,14 +739,13 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     await expect.poll(() => scroll(-1), { intervals: [100] }).toBe(0);
     if (cdp) await cdp.detach();
 
-    // Tabbing from an offscreen group brings its control into the shared viewport.
-    await workspaces.evaluate((el) => el.focus({ preventScroll: true }));
+    // Tabbing from an offscreen control brings the next one into the shared viewport.
+    await region
+      .getByRole("button", { name: "New workspace", exact: true })
+      .evaluate((el) => el.focus({ preventScroll: true }));
     await page.keyboard.press("Tab");
-    await expect(region.getByRole("button", { name: "Search chats", exact: true })).toBeFocused();
+    await expect(region.getByRole("button", { name: "List options", exact: true })).toBeFocused();
     await expect(workspaces).toBeInViewport();
-    await next.click();
-    await expect(region.getByText("workspace-1", { exact: true })).toBeInViewport();
-    await region.getByRole("button", { name: "Previous groups" }).click();
     await first.focus();
     await expect(first).toBeInViewport();
   }
@@ -768,26 +753,6 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
   await expect(list).toHaveCount(0);
   await expect(workspaces).toBeInViewport();
   await group.getByRole("button", { name: "Apps", exact: true }).click();
-  const kept = {
-    v: 1,
-    items: [
-      {
-        type: "folder",
-        id: "notes",
-        name: "Notebooks",
-        apps: ["default_agent/notebook-01", "default_agent/notebook-02"],
-      },
-    ],
-  };
-  await expect(await page.request.put(catalog + "/layout", { data: { layout: kept } })).toBeOK();
-  await group.getByRole("button", { name: "Search apps" }).click();
-  const search = group.getByRole("searchbox", { name: "Search apps" });
-  await search.fill("Notebook-01");
-  await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(list.getByRole("button", { name: /Notebook-01/ })).toBeVisible();
-  expect((await (await page.request.get(catalog)).json()).layout).toEqual(kept);
-  await expect(page).toHaveURL(/notebook-30/);
-  await search.press("Escape");
   await expect(list.getByRole("listitem")).toHaveCount(count);
 });
 

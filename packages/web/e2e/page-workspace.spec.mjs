@@ -123,6 +123,8 @@ test("a Session deleted elsewhere drops the upload that waited in it", async ({ 
   );
   await expect(await page.request.delete("/api/sessions/" + first.slice(5))).toBeOK();
   await dropped;
+  // While the pointer is on the list, the row stays in its place, dimmed.
+  await page.mouse.move(900, 300);
   await expect(sessionRow(page, first)).toHaveCount(0);
 });
 
