@@ -5,12 +5,8 @@
  * Then what the page says of each is counted from them: the lines of the app, those of its drawings, and
  *   the kit's names without the types. The notes for our own checks are no line of the Agent's.
  *
- * Given the 33 builds,
- * Then the averages and the per cents are those of the published count, and every build that is called
- *   finished was not stopped.
- *
- * Given a wish,
- * Then the sentence for the Agent names the guide of this very site and ends with the wish.
+ * Given the kit's names an app imports,
+ * Then the kit's lines are those of the files behind them, each file once, without notes and empty lines.
  *
  * And no penguin of the app is on the page but the logo.
  */
@@ -19,30 +15,25 @@ import fs from "node:fs"
 import path from "node:path"
 import test from "node:test"
 
-import { count, countAll } from "../count-app-lines.mjs"
-import { builds, characters, finished, less, mean } from "../../src/home/builds.ts"
-import { sentenceFor } from "../../src/home/sentence.ts"
+import { count, countAll } from "./app-lines.mjs"
+import { codeLines, kitLines, reached } from "./kit-lines.mjs"
 
 const src = path.join(import.meta.dirname, "../../src")
 
 test("what is said of an app is counted from its files", () => {
   const app = 'import * as React from "react"\nimport { Button, type Color } from "@prismshadow/penguin-kit"\n\n// ui-allow raw-color: a note\nexport default () => <Button />\n'
-  assert.deepEqual(count(app, "// a leaf\nexport const Leaf = null\n"), { lines: 4, drawing: 2, names: ["Button"] })
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(src, "home/app-lines.json"), "utf8")), countAll())
+  const { kit, ...own } = count(app, "// a leaf\nexport const Leaf = null\n")
+  assert.deepEqual(own, { lines: 4, drawing: 2, names: ["Button"] })
+  assert.equal(kit, kitLines(["Button"]))
+  assert.deepEqual(Object.keys(countAll()), ["darkroom", "florist", "menu", "roast", "wall"])
 })
 
-test("the comparison says what the builds were", () => {
-  assert.deepEqual([builds.kit.length, builds.earlier.length], [15, 18])
-  assert.deepEqual([finished("kit"), finished("earlier")], [14, 3])
-  assert.deepEqual([mean("kit", "tokens").toFixed(1), mean("earlier", "tokens").toFixed(1)], ["12.2", "14.2"])
-  assert.equal(less(mean("kit", "tokens"), mean("earlier", "tokens")), 14)
-  assert.deepEqual([mean("kit", "css"), Math.round(mean("earlier", "css"))], [0, 1236])
-  assert.equal(less(characters.kit, characters.earlier), 37)
-})
-
-test("the sentence for the Agent has the guide's address and the wish", () => {
-  assert.equal(sentenceFor("en", "https://kit.example/", "I keep bees."), "Read https://kit.example/skills.md and use Penguin Kit to build this app: I keep bees.")
-  assert.equal(sentenceFor("zh", "https://kit.example/", "我养蜂。"), "读一下 https://kit.example/skills.md，用 Penguin Kit 做这个应用：我养蜂。")
+test("the kit's lines are the code behind the names", () => {
+  assert.equal(codeLines("// a\nconst a = 1\n\n/** b\n c */\nexport const b = () => <p>\n {/* note */}\n hi\n</p>\n"), 4)
+  assert.equal(kitLines(["FieldLabel", "Field"]), kitLines(["Field"]))
+  const files = reached(["Button"]).map((file) => path.basename(file))
+  assert.ok(files.includes("button.tsx") && !files.includes("index.ts") && !files.some((file) => /test/.test(file)), files.join())
+  assert.throws(() => kitLines(["NoSuchPart"]))
 })
 
 test("no penguin of the app is on the page", () => {

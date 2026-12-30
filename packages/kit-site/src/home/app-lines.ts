@@ -1,7 +1,8 @@
-import counted from "./app-lines.json"
+import counted from "virtual:app-lines"
+import type { AppName } from "virtual:app-lines"
 import { components } from "../site/registry"
 
-export type AppName = keyof typeof counted
+export type { AppName } from "virtual:app-lines"
 
 const kebab = (name: string) => name.replace(/(?<=[a-z0-9])(?=[A-Z])/g, "-").toLowerCase()
 const known = new Map(components.map((c) => [c.slug, c]))
@@ -13,8 +14,8 @@ function partOf(name: string) {
   return known.get(words.join("-"))
 }
 
-/** What the Agent wrote for an app, and what it took from the kit, as the components' pages name it. */
+/** What the Agent wrote for an app, and what it took from the kit, as the components' pages name it, with the lines behind that. */
 export function linesOf(app: AppName) {
-  const { lines, drawing, names } = counted[app]
-  return { lines, drawing, parts: [...new Set(names.map(partOf))].filter((part) => part !== undefined) }
+  const { lines, drawing, kit, names } = counted[app]
+  return { lines, drawing, kit, parts: [...new Set(names.map(partOf))].filter((part) => part !== undefined) }
 }

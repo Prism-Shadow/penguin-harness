@@ -4,8 +4,8 @@ import { Link } from "react-router"
 import { Button, CopyButton, PromptInput, PromptInputTextarea, Suggestion, Suggestions, cn } from "@prismshadow/penguin-kit"
 
 import { type Lang, usePrefs } from "../site/prefs"
+import { DOWNLOAD } from "../site/repository"
 import { mainNav } from "../site/site-nav"
-import { sentenceFor } from "./sentence"
 
 const copy = {
   en: {
@@ -20,10 +20,11 @@ const copy = {
       ["Choir", "a choir", "I lead a choir of forty. Show me who can sing on Sunday and which voice is short."],
     ],
     empty: "Write what you want first.",
-    tell: "Tell your coding agent",
-    take: "Copy for your agent",
-    npm: "Not on npm yet.",
-    install: "Install it from the repository",
+    tell: "Tell the Agent in PenguinHarness",
+    make: "Build me an app: ",
+    take: "Copy for the Agent",
+    none: "No PenguinHarness yet?",
+    download: "Download it",
     look: "Or look around first",
   },
   zh: {
@@ -38,10 +39,11 @@ const copy = {
       ["合唱团", "合唱团", "我带一个四十人的合唱团。周日谁能来，哪个声部人不够，替我数好。"],
     ],
     empty: "先写下你想要的应用。",
-    tell: "对你的编程 Agent 说",
-    take: "复制给你的 Agent",
-    npm: "还没有发布到 npm，",
-    install: "从仓库安装",
+    tell: "在 PenguinHarness 里对 Agent 说",
+    make: "做一个应用：",
+    take: "复制给 Agent",
+    none: "还没有 PenguinHarness？",
+    download: "去官网下载",
     look: "也可以先逛逛",
   },
 } satisfies Record<Lang, unknown>
@@ -49,7 +51,7 @@ const copy = {
 /** The walls of the empty shop, one paint for each trade; whoever writes their own wish has the first. */
 const PAINT = ["bg-kind-3/40", "bg-kind-2/40", "bg-kind-1/40", "bg-kind-4/40"]
 
-/** The last place on the walk is empty: what the reader wishes for goes in, and comes out as the sentence for their Agent. */
+/** The last place on the walk is empty: what the reader wishes for goes in, and comes out as the sentence for the Agent. */
 export function Yours() {
   const { lang } = usePrefs()
   const t = copy[lang]
@@ -59,7 +61,7 @@ export function Yours() {
   const said = wish ?? example
   const empty = said.trim() === ""
   const box = React.useRef<HTMLTextAreaElement>(null)
-  const sentence = sentenceFor(lang, new URL(import.meta.env.BASE_URL, location.origin).href, said.trim())
+  const sentence = t.make + said.trim()
   return (
     <>
       <section className={cn("mt-24 px-(--site-page-px) py-14 transition-[background-color] duration-(--duration-spring-effects-slow) @5xl/page:mt-40 @5xl/page:py-24", PAINT[trade])}>
@@ -104,11 +106,11 @@ export function Yours() {
           </CopyButton>
         </div>
         <p className="mt-6 text-sm">
-          {t.npm}
+          {t.none}
           {lang === "en" ? " " : null}
-          <Link to="/docs/installation" className="kit-link">
-            {t.install}
-          </Link>
+          <a href={DOWNLOAD} className="kit-link">
+            {t.download}
+          </a>
         </p>
       </div>
       </section>
