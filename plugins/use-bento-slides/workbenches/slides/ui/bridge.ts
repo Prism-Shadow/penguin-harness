@@ -84,6 +84,12 @@ export function connectSave(token: string, capture: (event: Event) => boolean, l
   });
 }
 
+// Installed in the head of the editor. Bento writes several pictures into a folder it asks for, and a
+// sandboxed frame may not ask: without the question each picture is a download.
+export function withoutFolders() {
+  Object.defineProperty(window, "showDirectoryPicker", { value: undefined });
+}
+
 // Installed in the head of the editor and the player. Bento reads its language, its theme and the
 // width of its columns from localStorage as it starts, which a frame without an origin does not have.
 export function keepSettings(settings: Record<string, string>) {
@@ -329,6 +335,16 @@ export function bridge(token: string) {
     post({ type: "loaded", id: id, ok: report !== false, before: before, doc: doc });
   }
 
+  // An entry of Bento's save menu, which this page's File menu stands for. Bento fills the menu as it
+  // opens, and an entry that is pressed closes it.
+  const pressEntry = (words: string) => {
+    const menu = document.querySelector<HTMLElement>(".ed-split-caret");
+    menu?.click();
+    const entries = document.querySelectorAll<HTMLElement>(".ed-save-menu .ed-btn");
+    ([...entries].find((entry) => entry.textContent?.startsWith(words)) ?? menu)?.click();
+    window.focus();
+  };
+
   window.addEventListener("message", function (event) {
     var data = event.data;
     if (event.source !== parent || !data || data[TAG] !== 1 || data.token !== token) return;
@@ -341,6 +357,10 @@ export function bridge(token: string) {
       document.getElementById("penguin-look")!.textContent = data.look.css;
       document.documentElement.dataset["theme"] = data.look.theme;
       document.documentElement.style.colorScheme = data.look.theme;
+    }
+    if (data.type === "press" && ready()) {
+      leaveBox();
+      pressEntry(data.words);
     }
     if (data.type === "load" && ready()) load(data.id, data.json);
     if (data.type === "read" && ready()) {

@@ -14,8 +14,9 @@ import {
   editorDocument,
   editorToken,
   keepSettings,
+  withoutFolders,
 } from "./bridge.js";
-import { editorLook, onLookChange } from "./editor-look.js";
+import { ENTRIES, editorLook, onLookChange } from "./editor-look.js";
 import { createStore } from "./store.js";
 import { S, locale } from "./strings.js";
 import {
@@ -180,6 +181,7 @@ function frameHead(token: string): string {
       "bento-auto-check": "off",
       "bento-slideshow-started": "1",
     }),
+    run(withoutFolders),
     script(
       `(${connectSave.toString()})(${JSON.stringify(token)},(${captureSave.toString()}),${JSON.stringify(S.saveDeck)})`,
     ),
@@ -236,6 +238,12 @@ function tellEditor(message: Record<string, unknown>) {
 export function setSide(side: "chat" | "format" | null) {
   page.set({ side });
   tellEditor({ type: "format", open: side === "format" });
+}
+/** Presses an entry of the editor's own save menu; what it opens stands over the slides. */
+export function pressInEditor(entry: keyof typeof ENTRIES) {
+  if (!roomy.matches && page.get().side === "chat") setSide(null);
+  tellEditor({ type: "press", words: ENTRIES[entry][locale] });
+  frame?.focus();
 }
 // Without that room the conversation takes the slides' place, and only when it is asked for.
 roomy.addEventListener("change", () => {

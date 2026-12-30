@@ -9,6 +9,7 @@ const en = {
     `Could not save this presentation (${why}). Your edits are still open.`,
   notSaved: "Not saved",
   pptx: "Export as PowerPoint file (.pptx)",
+  exportImages: "Export as images…",
   unsupportedPowerPoint:
     "This deck contains media or a graphic PowerPoint export cannot reproduce. Download HTML to keep the complete deck.",
   present: "Present",
@@ -141,6 +142,7 @@ const zh: typeof en = {
   saveFailed: (why: string) => `无法保存这份文稿（${why}），编辑内容仍保留在这里。`,
   notSaved: "未保存",
   pptx: "导出为 PowerPoint 文件（.pptx）",
+  exportImages: "导出为图片…",
   unsupportedPowerPoint: "文稿含有尚不能导出到 PowerPoint 的媒体或图形。下载 HTML 可保留整份文稿。",
   present: "放映",
   backToEdit: "返回编辑",

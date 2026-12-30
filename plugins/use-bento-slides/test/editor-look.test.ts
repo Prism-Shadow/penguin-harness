@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 import { expect, it } from "vitest";
+import { ENTRIES } from "../workbenches/slides/ui/editor-look.js";
 
 const ui = new URL("../workbenches/slides/ui/", import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, ui), "utf8");
@@ -30,7 +31,7 @@ const code = block("bento-rt");
 const look = read("editor-look.ts");
 
 it("finds every class and colour the page's look names", () => {
-  const classes = new Set(look.match(/\.ed-[a-z-]+/g));
+  const classes = new Set(look.match(/\.(ed|bkd)-[a-z-]+/g));
   expect(classes.size).toBeGreaterThan(10);
   for (const name of classes) expect(css + code, name).toContain(name.slice(1));
   const colors = [...look.matchAll(/"(--[a-z0-9-]+)": "--/g)].map(([, name]) => name!);
@@ -45,4 +46,14 @@ it("finds the settings the frame starts with, and the words of both languages", 
   expect(code).toContain('code:"zh-Hans"');
   for (const name of [".ed-player", ".ed-thumb", ".ed-dirty"])
     expect(code, name).toContain(name.slice(1));
+});
+
+// The File menu presses these where Bento has them: in the menu beside its save button.
+it("finds the entries of the save menu in both languages", () => {
+  const menu = code.slice(code.indexOf("buildSaveAsItems(e,"), code.indexOf("fillPhoneSaveAs(e,"));
+  for (const { en, zh } of Object.values(ENTRIES)) {
+    expect(menu, en).toContain(`b("${en}")`);
+    expect(code, zh).toMatch(new RegExp(`"${en}":\\[[^\\]]*"${zh}"`));
+  }
+  for (const name of ["ed-split-caret", "ed-save-menu"]) expect(code, name).toContain(name);
 });

@@ -23,6 +23,7 @@ import {
   download,
   page,
   playerHtml,
+  pressInEditor,
   savedSnapshot,
   saveCurrent,
   setSide,
@@ -174,6 +175,12 @@ function App() {
             label: S.pptx,
             disabled: waits,
             onPress: () => void exportAs("pptx", exportPowerPoint),
+          },
+          {
+            id: "images",
+            label: S.exportImages,
+            disabled: waits,
+            onPress: () => pressInEditor("images"),
           },
           {
             id: "export",

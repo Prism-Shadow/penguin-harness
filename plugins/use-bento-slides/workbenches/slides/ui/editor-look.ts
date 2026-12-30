@@ -37,7 +37,13 @@ const OURS = [
   ".ed-panel-toggle",
 ];
 
-const FRAME = ".ed-topbar, .ed-sidebar > .ed-btn, .ed-props, .ed-zoombar, .ed-menu, .ed-ctxmenu";
+/** What Bento's own save menu calls the entries this page's File menu presses there. */
+export const ENTRIES = {
+  images: { en: "Export slides as images…", zh: "将幻灯片导出为图片…" },
+};
+
+const FRAME =
+  ".ed-topbar, .ed-sidebar > .ed-btn, .ed-props, .ed-zoombar, .ed-menu, .ed-ctxmenu, .bkd-card";
 
 const LAYOUT = `
   html ${OURS.join(", html ")} { display: none; }
@@ -49,6 +55,8 @@ const LAYOUT = `
   .ed-root:has(.ed-sidebar:not(.ed-collapsed)) .ed-phone-tools > .ed-btn { background: var(--chrome-2); }
   .ed-canvas-wrap.ed-canvas-wrap { background: var(--chrome); }
   .ed-main .ed-sidebar, .ed-main .ed-props { background: var(--surface); }
+  .bkd-card.bkd-card select { width: auto; max-width: 70%; padding-inline-end: 24px; }
+  .bkd-card .ed-btn.ed-primary { background: var(--accent); color: var(--accent-on); }
   .ed-props.ed-props input { accent-color: var(--accent); }
   /* A column stands beside the slide, never over it, and one at a time where there is little room. */
   @media (max-width: 700px) {
