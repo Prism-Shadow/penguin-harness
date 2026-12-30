@@ -486,7 +486,7 @@ function SubagentComposer({
   controlRef: RefObject<ComposerControl | null>;
   sessionId: string;
   childSessionId: string;
-  workspace?: string | null;
+  workspace: string;
   running: boolean;
   meta: NestedSessionMeta | null;
   contextNow: number;
@@ -504,9 +504,9 @@ function SubagentComposer({
 }) {
   const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
-  // Skills of the CHILD's agent (plus any discovered in the shared Workspace; the child's agent
-  // may differ from the parent's): candidates for the toolbar dropdown and the slash menu. A child
-  // shares its parent's Workspace, so its Agent is the one on the parent Session's machine.
+  // Skills of the CHILD's agent (it may differ from the parent's): candidates for the
+  // toolbar dropdown and the slash menu. A child shares its parent's Workspace, so its Agent
+  // is the one on the parent Session's machine.
   const { skills } = useAgentSkills(
     projectId,
     meta?.agentId ?? null,

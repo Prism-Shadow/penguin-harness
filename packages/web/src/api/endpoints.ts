@@ -2366,17 +2366,12 @@ export const getAgentSkills = (
   projectId: string,
   agentId: string,
   machineId: string | null,
-  workspace?: string | null,
-) => {
-  const trimmed = workspace?.trim();
-  return apiFetch<AgentSkillsResponse>(
+  workspace?: string,
+) =>
+  apiFetch<AgentSkillsResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/skills`,
-    {
-      server: machineId,
-      ...(trimmed ? { query: { workspace: trimmed } } : {}),
-    },
+    { server: machineId, query: { workspace: workspace || undefined } },
   ).then((r) => ({ ...r, skills: iconsOn(r.skills, machineId) }));
-};
 
 export const getAgentHooks = (projectId: string, agentId: string, machineId: string | null) =>
   apiFetch<AgentHooksResponse>(

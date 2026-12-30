@@ -216,14 +216,13 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSessionId, streamSessionId, taskCount, liveSpawn]);
 
-  // Skills offered by the session's Agent (plus any discovered in its Workspace), on its machine
-  // (candidates for the input area's skill dropdown); a switch clears them, which also clears the
-  // input area's selection.
+  // Skills of the session's Agent and Workspace, on its machine (candidates for the input area's
+  // skill dropdown); a switch clears them, which also clears the input area's selection.
   const { skills: agentSkills } = useAgentSkills(
     projectId,
     selectedAgentId,
     selectedAgentMachine,
-    selected?.workspace ?? null,
+    selected?.workspace,
   );
 
   // Two readouts come off the session Agent's config, via the same agent-config endpoint the

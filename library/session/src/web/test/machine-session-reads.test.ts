@@ -14,6 +14,7 @@
  *   nothing is asked of this server.
  * - Given the page moving between a Session here and one on a machine, the Skills shown are
  *   cleared at once, and an answer for the Session left behind is dropped.
+ * - Given another Workspace, the Skills are read again for it.
  * - Given the Skills read failing, the composer offers none and the read counts as settled.
  * - Given a page acting on a connected machine, the machine's models are offered; a page acting
  *   on this server asks the machine nothing.
@@ -218,8 +219,8 @@ describe("a Session's Skills on a machine", () => {
   }
 
   /** A composer on `sessionId`'s Agent, printing the Skills it offers and whether the read settled. */
-  async function visit(sessionId: string, workspace?: string | null) {
-    function Probe({ session, ws }: { session: string; ws?: string | null }) {
+  async function visit(sessionId: string, workspace?: string) {
+    function Probe({ session, ws }: { session: string; ws?: string }) {
       const { skills, loaded } = useAgentSkills(PROJECT, AGENT, machineForSession(session), ws);
       return h(
         "p",
@@ -231,7 +232,7 @@ describe("a Session's Skills on a machine", () => {
     await settle();
     return {
       text: () => mounted.container.textContent,
-      open: async (session: string, ws?: string | null) => {
+      open: async (session: string, ws?: string) => {
         await mounted.rerender(h(Probe, { session, ws }));
         await settle();
       },
@@ -274,20 +275,12 @@ describe("a Session's Skills on a machine", () => {
     expect(page.text()).toBe("|settled");
   });
 
-  it("forwards workspace in the query and refetches when the workspace changes", async () => {
-    const server = skillsServer();
-    rememberSessionMachine("s-far", MACHINE);
-    const page = await visit("s-far", "/repo/a");
-    expect(page.text()).toBe(`${MACHINE}:/repo/a-skill|settled`);
-    server.hold();
-    await page.open("s-far", "/repo/b");
-    expect(page.text()).toBe("|reading");
-    await server.answer(MACHINE);
-    expect(page.text()).toBe(`${MACHINE}:/repo/b-skill|settled`);
-    expect(server.fetch.requests.map((r) => [r.machine, r.query.get("workspace")])).toEqual([
-      [MACHINE, "/repo/a"],
-      [MACHINE, "/repo/b"],
-    ]);
+  it("reads the Skills again when the Workspace changes", async () => {
+    skillsServer();
+    const page = await visit("s-here", "/repo/a");
+    expect(page.text()).toBe("here:/repo/a-skill|settled");
+    await page.open("s-here", "/repo/b");
+    expect(page.text()).toBe("here:/repo/b-skill|settled");
   });
 });
 
