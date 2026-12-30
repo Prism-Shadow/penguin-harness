@@ -1,15 +1,16 @@
-# Project and Workspace Skill Discovery
+# Skills in the Workspace
 
 - **Date:** 2026-12-18
 - **Type:** feature
-- **Scope:** `core`, `library/plugin`, `web`
+- **Scope:** `core`, `library/plugin`, `library/workspace`, `web`
 - **PR:** [#2302](https://github.com/Prism-Shadow/penguin-harness/pull/2302)
 
 [中文版](2026-12-18-discover-skills.zh.md)
 
-Added automatic Skill discovery for persistent Workspaces, explicit SDK user-home discovery, manual-only `disable-model-invocation` support, and workspace-aware Skill listing in the Web composer.
+A Session now offers the Skills of the repository it works in, without installing them on the Agent.
 
 ## Details
 
-- Added in-place Skill discovery in `core` for persistent Workspaces (`.agents/skills` then `.claude/skills` to the Git root), explicit `createAgent({ userHomeDir })` user-home Skills, and installed Skills; external Skills pass absolute `SKILL.md` paths in `{{SKILL_METADATA}}`, `disable-model-invocation: true` skips automatic metadata, and explicit `[use_skills]` notes send the absolute `SKILL.md` path and tell the model to resolve relative resources there.
-- Extended `GET /api/projects/:projectId/agents/:agentId/skills` with optional `?workspace=<absPath>` discovery (plain requests stay installed-only) and updated the Web composer's **Skills** menu and `/` picker to list active Workspace and manual-only Skills.
+- Skills in `.agents/skills` and `.claude/skills` are read from the Workspace up to the Git root; the nearest copy of a name wins, before an installed one. They are listed in the system prompt with the path of their `SKILL.md`, and in the message box's **Skills** menu and `/` picker.
+- `disable-model-invocation: true` in a `SKILL.md` keeps the Skill out of the system prompt; a user can still select it.
+- `GET /api/projects/:projectId/agents/:agentId/skills` takes an optional `?workspace=<absolute path>`; without it, only installed Skills are returned, as before.

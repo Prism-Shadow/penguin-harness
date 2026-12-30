@@ -1,15 +1,16 @@
-# 项目与 Workspace Skill 自动发现
+# Workspace 中的 Skill
 
 - **Date:** 2026-12-18
 - **Type:** feature
-- **Scope:** `core`, `library/plugin`, `web`
+- **Scope:** `core`, `library/plugin`, `library/workspace`, `web`
 - **PR:** [#2302](https://github.com/Prism-Shadow/penguin-harness/pull/2302)
 
 [English](2026-12-18-discover-skills.md)
 
-新增持久化 Workspace 的项目 Skill 自动发现、SDK 显式用户目录发现、`disable-model-invocation` 手动触发支持，以及 Web 输入框的 Workspace Skill 列表查询。
+Session 现在可以直接使用所在代码仓库里的 Skill，无需先安装到 Agent 上。
 
 ## 细节
 
-- 在 `core` 中新增持久化 Workspace（`.agents/skills` 与 `.claude/skills` 向上至 Git 根目录）、显式 `createAgent({ userHomeDir })` 用户目录与已安装 Skill 的就地发现；外部 Skill 在 `{{SKILL_METADATA}}` 中附带绝对 `SKILL.md` 路径，`disable-model-invocation: true` 跳过自动元数据注入，显式 `[use_skills]` 说明发送绝对 `SKILL.md` 路径并提示模型以该路径为基准解析相对资源。
-- 为 `GET /api/projects/:projectId/agents/:agentId/skills` 增加可选的 `?workspace=<absPath>` 发现参数（不带参数时仍只返回已安装 Skill），并更新 Web 输入框的**技能**菜单与 `/` 选择器以列出当前 Workspace 与手动触发 Skill。
+- 从 Workspace 向上直到 Git 根目录，读取每一级的 `.agents/skills` 和 `.claude/skills`；同名时离 Workspace 最近的一个优先，已安装的排在最后。这些 Skill 会连同 `SKILL.md` 的路径列进系统提示词，也会出现在消息输入框的**技能**菜单和 `/` 选择器里。
+- `SKILL.md` 中写 `disable-model-invocation: true`，这个 Skill 就不会列进系统提示词，用户仍然可以选中它。
+- `GET /api/projects/:projectId/agents/:agentId/skills` 新增可选参数 `?workspace=<绝对路径>`；不带时和以前一样，只返回已安装的 Skill。
