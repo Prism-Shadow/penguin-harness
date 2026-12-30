@@ -2,7 +2,7 @@
 import * as React from "react"
 import { AnimatedNumber, AppTitleRow, Button, Field, FieldLabel, Input, NumberInput, PictureChoice, PictureChoiceLabel, PictureChoiceMedia, PictureChoices, useKitLocale, type KitLocale } from "@prismshadow/penguin-kit"
 
-import { Bouquet, Flower, papers, type Kind, type Paper, type Stem } from "./florist-art"
+import { Bouquet, Flower, papers, type Kind, type Paper, type Stem } from "./art"
 
 const KINDS: { kind: Kind; price: number }[] = [
   { kind: "peony", price: 22 },
@@ -67,7 +67,7 @@ function put(stems: Stem[], kind: Kind): Stem[] {
 const bunch = (kinds: Kind[]) => kinds.reduce<Stem[]>(put, [])
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
-export function FloristApp() {
+export default function FloristApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 }) {
   const t = TEXT[useKitLocale()]
   const [stems, setStems] = React.useState(() => bunch(still() ? [...FIRST, ...THEN] : FIRST))
   const [paper, setPaper] = React.useState<Paper>("navy")
@@ -99,11 +99,11 @@ export function FloristApp() {
 
   return (
     <div className="@container/app flex h-full flex-col" onPointerDown={() => setMine(true)} onKeyDown={() => setMine(true)}>
-      <AppTitleRow title={t.name} buttons={[{ id: "fresh", label: t.fresh, onPress: () => (setStems([]), setTied(false)) }]} />
-      <div className="grid min-h-0 flex-1 @2xl/app:grid-cols-[minmax(0,1fr)_21rem] @2xl/app:grid-rows-[minmax(0,1fr)]">
+      <AppTitleRow title={t.name} headingLevel={headingLevel} buttons={[{ id: "fresh", label: t.fresh, onPress: () => (setStems([]), setTied(false)) }]} />
+      <div className="grid min-h-0 flex-1 grid-cols-1 @2xl/app:grid-cols-[minmax(0,1fr)_21rem] @2xl/app:grid-rows-[minmax(0,1fr)]">
         <section className="relative flex flex-col overflow-hidden bg-[#ffcf3f] text-[#2a1d00] @max-2xl/app:h-104 dark:bg-[#eab52a]">
-          <div className="px-5 pt-4 @4xl/app:px-7 @4xl/app:pt-6">
-            <h2 className="text-2xl font-medium @4xl/app:text-4xl">{t.who}</h2>
+          <div className="px-5 pt-4 @max-2xl/app:pe-36 @4xl/app:px-7 @4xl/app:pt-6">
+            <p className="text-2xl font-medium @4xl/app:text-4xl">{t.who}</p>
             <p className="mt-1 @4xl/app:text-lg">{t.when}</p>
           </div>
           <div className="relative min-h-0 flex-1">
@@ -113,7 +113,8 @@ export function FloristApp() {
           {/* ui-allow hand-box: the card that goes with the flowers, with the words as they are typed */}
           <p className="absolute end-4 top-4 max-w-32 rotate-3 rounded-md bg-white px-3 py-2 font-serif leading-snug wrap-break-word @2xl/app:top-auto @2xl/app:bottom-4 @4xl/app:end-8 @4xl/app:bottom-8 @4xl/app:max-w-40 @4xl/app:px-4 @4xl/app:py-3 @4xl/app:text-lg">{words ?? t.words}</p>
         </section>
-        <section className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4 @2xl/app:p-5">
+        <section className="flex min-h-0 flex-col">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 @2xl/app:p-5">
           <ul className="flex flex-col divide-y">
             {KINDS.map(({ kind, price }) => (
               <li key={kind} className="flex items-center gap-3 py-1.5 first:pt-0">
@@ -127,7 +128,7 @@ export function FloristApp() {
             ))}
           </ul>
           <div>
-            <h3 id="paper" className="mb-2 text-sm font-medium">{t.paper}</h3>
+            <p id="paper" className="mb-2 text-sm font-medium">{t.paper}</p>
             <PictureChoices aria-labelledby="paper" value={paper} onValueChange={(to) => setPaper(to as Paper)} className="grid-cols-4">
               {PAPERS.map((p) => (
                 <PictureChoice key={p} value={p}>
@@ -143,7 +144,9 @@ export function FloristApp() {
             <FieldLabel htmlFor="card-words">{t.card}</FieldLabel>
             <Input id="card-words" maxLength={40} value={words ?? t.words} onChange={(event) => setWords(event.target.value)} />
           </Field>
-          <div className="mt-auto flex items-end justify-between gap-3 border-t pt-4">
+          </div>
+          {/* The sum and the button stay in sight, however low the window is. */}
+          <div className="flex items-end justify-between gap-3 border-t p-4 @2xl/app:px-5">
             <div>
               <p className="text-4xl leading-none font-medium tabular-nums">
                 <AnimatedNumber value={total} formatter={(n) => `${t.money}${Math.round(n)}`} />

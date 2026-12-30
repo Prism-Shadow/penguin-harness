@@ -20,6 +20,7 @@ const files = {
   demo: () => import("../pages/view").then((m) => m.ViewPage),
   block: () => import("../pages/view").then((m) => m.BlockView),
   app: () => import("../pages/agent-app").then((m) => m.AgentAppView),
+  roast: () => import("../pages/roast-view").then((m) => m.RoastView),
   stresses: () => import("./stress").then((m) => m.StressIndex),
   stress: () => import("./stress").then((m) => m.StressRoute),
 }

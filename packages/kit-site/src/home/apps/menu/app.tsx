@@ -25,7 +25,7 @@ const DISHES: Dish[] = [
 const HOUSE = { zh: "河埠头", en: "The Landing" }
 const LINES: Record<KitLocale, string> = { zh: "十二月三十日，鱼是早上到的", en: "30 December. The fish came in this morning." }
 
-export default function MenuApp() {
+export default function MenuApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 }) {
   const kit = useKitLocale()
   const t = TEXT[kit]
   const [lang, setLang] = React.useState<KitLocale>()
@@ -35,7 +35,7 @@ export default function MenuApp() {
   const dishes = DISHES.filter((d) => !off.includes(d.id))
   return (
     <Card flush className="@container/app h-full gap-0">
-      <AppTitleRow title={t.name} />
+      <AppTitleRow title={t.name} headingLevel={headingLevel} />
       <div className="grid min-h-0 flex-1 @2xl/app:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="relative grid min-h-136 place-items-center overflow-hidden bg-[#2450c4] p-5 @2xl/app:p-8 dark:bg-[#1d43a8]">
           <Plate className="absolute -start-20 -bottom-44 size-120" />
@@ -53,7 +53,7 @@ export default function MenuApp() {
             <SegmentedItem value="en">English</SegmentedItem>
           </Segmented>
           <div>
-            <h3 className="text-sm font-medium">{t.on}</h3>
+            <p className="text-sm font-medium">{t.on}</p>
             <ul className="mt-1 flex flex-col divide-y">
               {DISHES.map((d) => (
                 <li key={d.id}>
@@ -81,11 +81,11 @@ function Upright({ line, dishes }: { line: string; dishes: Dish[] }) {
   return (
     <div className="flex size-full flex-row-reverse justify-between">
       <header className="flex gap-2 [writing-mode:vertical-rl]">
-        <h3 className="text-5xl tracking-widest">{HOUSE.zh}</h3>
+        <p className="text-3xl tracking-widest @md/app:text-5xl">{HOUSE.zh}</p>
         <p className="text-sm tracking-widest">{line}</p>
       </header>
       {dishes.map((d) => (
-        <p key={d.id} className="flex items-center justify-between text-xl tracking-[0.2em] [writing-mode:vertical-rl] @3xl/app:text-3xl">
+        <p key={d.id} className="flex items-center justify-between text-lg tracking-[0.2em] @md/app:text-xl [writing-mode:vertical-rl] @3xl/app:text-3xl">
           {d.zh}
           <span className="text-base">{d.said}元</span>
         </p>
@@ -99,7 +99,7 @@ function Level({ line, dishes }: { line: string; dishes: Dish[] }) {
   return (
     <div className="flex w-full flex-col justify-between gap-3">
       <header className="text-center">
-        <h3 className="text-4xl tracking-tight">{HOUSE.en}</h3>
+        <p className="text-4xl tracking-tight">{HOUSE.en}</p>
         <p className="mt-1 text-sm italic">{line}</p>
       </header>
       {dishes.map((d) => (

@@ -31,6 +31,7 @@ function App() {
           <React.Suspense>
           <Routes>
             <Route path="/view/:name" element={<Page of="demo" />} />
+            <Route path="/view/roast" element={<Page of="roast" />} />
             <Route path="/view/blocks/:name" element={<Page of="block" />} />
             <Route path="/view/apps/:name" element={<Page of="app" />} />
             <Route path="/stress" element={<Page of="stresses" />} />

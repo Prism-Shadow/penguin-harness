@@ -5,6 +5,7 @@ import { Button, CopyButton, PromptInput, PromptInputTextarea, Suggestion, Sugge
 
 import { type Lang, usePrefs } from "../site/prefs"
 import { mainNav } from "../site/site-nav"
+import { sentenceFor } from "./sentence"
 
 const copy = {
   en: {
@@ -19,7 +20,6 @@ const copy = {
       ["Choir", "a choir", "I lead a choir of forty. Show me who can sing on Sunday and which voice is short."],
     ],
     tell: "Tell your coding agent",
-    line: ["Read ", " and use Penguin Kit to build this app: "],
     take: "Copy for your agent",
     npm: "Not on npm yet.",
     install: "Install it from the repository",
@@ -37,7 +37,6 @@ const copy = {
       ["合唱团", "合唱团", "我带一个四十人的合唱团。周日谁能来，哪个声部人不够，替我数好。"],
     ],
     tell: "对你的编程 Agent 说",
-    line: ["读一下 ", "，用 Penguin Kit 做这个应用："],
     take: "复制给你的 Agent",
     npm: "还没有发布到 npm，",
     install: "从仓库安装",
@@ -46,17 +45,17 @@ const copy = {
 } satisfies Record<Lang, unknown>
 
 /** The walls of the empty shop, one paint for each trade; whoever writes their own wish has the first. */
-const PAINT = ["bg-[#7fd8bd] dark:bg-[#0c4a3b]", "bg-[#ffb067] dark:bg-[#6b3508]", "bg-[#93caf7] dark:bg-[#123f66]", "bg-[#cdb6f7] dark:bg-[#44297a]"]
+const PAINT = ["bg-kind-3/40", "bg-kind-2/40", "bg-kind-1/40", "bg-kind-4/40"]
 
 /** The last place on the walk is empty: what the reader wishes for goes in, and comes out as the sentence for their Agent. */
 export function Yours() {
   const { lang } = usePrefs()
   const t = copy[lang]
   const [wish, setWish] = React.useState<string>()
-  const origin = new URL(import.meta.env.BASE_URL, location.origin).href
   const [trade, setTrade] = React.useState(0)
   const [, who, example] = t.trades[trade]
   const said = wish ?? example
+  const sentence = sentenceFor(lang, new URL(import.meta.env.BASE_URL, location.origin).href, said)
   return (
     <>
       <section className={cn("mt-24 px-(--site-page-px) py-14 transition-[background-color] duration-(--duration-spring-effects-slow) @5xl/page:mt-40 @5xl/page:py-24", PAINT[trade])}>
@@ -69,7 +68,7 @@ export function Yours() {
           {t.who}
         </p>
         <PromptInput variant="raised" className="mt-3" onSubmit={() => false}>
-          <PromptInputTextarea aria-labelledby="wish" value={said} onChange={(event) => setWish(event.target.value)} className="min-h-24 text-xl leading-relaxed @3xl/page:text-2xl @3xl/page:leading-relaxed" />
+          <PromptInputTextarea aria-labelledby="wish" value={said} onChange={(event) => setWish(event.target.value)} className="text-xl leading-relaxed @3xl/page:text-2xl @3xl/page:leading-relaxed" />
         </PromptInput>
         <Suggestions className="mt-3 flex-wrap">
           {t.trades.map(([name], i) => (
@@ -86,14 +85,11 @@ export function Yours() {
         <div className="mt-14 grid items-end gap-x-12 gap-y-6 border-t border-foreground/20 pt-8 @3xl/page:grid-cols-[minmax(0,1fr)_auto]">
           <div>
             <h3 className="font-medium">{t.tell}</h3>
-            <p className="mt-2 max-w-2xl text-lg leading-relaxed text-pretty">
-              {t.line[0]}
-              <span className="wrap-anywhere">{origin}skills.md</span>
-              {t.line[1]}
-              {said}
+            <p className="mt-2 max-w-2xl text-lg leading-relaxed text-pretty wrap-anywhere">
+              {sentence}
             </p>
           </div>
-          <CopyButton value={`${t.line[0]}${origin}skills.md${t.line[1]}${said}`} size="lg" variant="default">
+          <CopyButton value={sentence} size="lg" variant="default">
             {t.take}
           </CopyButton>
         </div>

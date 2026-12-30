@@ -2,8 +2,7 @@
 import * as React from "react"
 import { AppTitleRow, IconText, Segmented, SegmentedItem, Slider, StatusIcon, useKitLocale, type KitLocale } from "@prismshadow/penguin-kit"
 
-import { useInSight } from "../shop"
-import { Boards, ClimberFigure, HoldShape, WALL, loose, pale, plastic, type Climber, type Hold, type Point } from "./wall-art"
+import { Boards, ClimberFigure, HoldShape, WALL, loose, pale, plastic, type Climber, type Hold, type Point } from "./art"
 
 const en = {
   name: "Route setting",
@@ -61,24 +60,45 @@ function tooFar(route: Hold[], height: number) {
   return null
 }
 
-export default function WallApp() {
+export default function WallApp({ playing = true, headingLevel }: { playing?: boolean; headingLevel?: 1 | 2 | 3 }) {
   const t = TEXT[useKitLocale()]
   const [holds, setHolds] = React.useState(SET)
   const [route, setRoute] = React.useState(START.route)
   const [height, setHeight] = React.useState(START.height)
   const [run, setRun] = React.useState(0)
-  const place = React.useRef<HTMLDivElement>(null)
-  const seen = useInSight(place)
+  // The hold the arrow keys are at: the wall is one stop of the Tab key.
+  const [at, setAt] = React.useState(START.route * 20)
+  const wall = React.useRef<SVGSVGElement>(null)
   const line = React.useMemo(() => routeOf(holds, route), [holds, route])
   const wrong = React.useMemo(() => tooFar(line, height), [line, height])
-  const figure = useClimb(line, height, wrong, run, seen)
+  const figure = useClimb(line, height, wrong, run, playing)
   const middle = line.length ? line.reduce((sum, h) => sum + h.x, 0) / line.length : 700
   const press = (hold: Hold) => setHolds((was) => was.map((h) => (h.id !== hold.id ? h : { ...h, route: h.route === route ? (SET.find((s) => s.id === h.id)!.route === route ? -1 : SET.find((s) => s.id === h.id)!.route) : route })))
 
+  /** The arrow keys go to the nearest hold on that side, Enter and Space press the one they are at. */
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const from = holds.find((h) => h.id === at)!
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault()
+      return press(from)
+    }
+    const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key]
+    if (!way) return
+    event.preventDefault()
+    const far = (h: Hold) => {
+      const [dx, dy] = [h.x - from.x, h.y - from.y]
+      const ahead = dx * way[0] + dy * way[1]
+      return ahead < 12 ? Infinity : ahead + 2.5 * Math.abs(dx * way[1] + dy * way[0])
+    }
+    const next = holds.reduce((best, h) => (far(h) < far(best) ? h : best), from)
+    if (next !== from) wall.current!.querySelector<SVGGElement>(`[data-hold="${next.id}"]`)!.focus({ preventScroll: true })
+  }
+
   return (
-    <div ref={place} className="@container/app flex flex-col">
+    <div className="@container/app flex flex-col">
       <AppTitleRow
         title={t.name}
+        headingLevel={headingLevel}
         buttons={[
           { id: "reset", label: t.reset, disabled: holds === SET, onPress: () => setHolds(SET) },
           { id: "again", label: t.again, icon: "play", primary: true, onPress: () => setRun(run + 1) },
@@ -95,7 +115,7 @@ export default function WallApp() {
             </SegmentedItem>
           ))}
         </Segmented>
-        <div className="flex min-w-72 grow items-center gap-4 @2xl/app:max-w-md">
+        <div className="flex min-w-60 grow items-center gap-4 @2xl/app:max-w-md">
           <span className="shrink-0 text-sm tabular-nums">{t.height(height)}</span>
           <Slider aria-label={t.height(height)} min={120} max={195} value={[height]} onValueChange={(to) => setHeight(Array.isArray(to) ? to[0] : (to as number))} />
         </div>
@@ -112,6 +132,8 @@ export default function WallApp() {
       {/* As wide as the window; on a phone, the part with the route. */}
       <div className="@container/wall h-120 overflow-hidden @4xl/app:aspect-[1400/690] @4xl/app:h-auto">
         <svg
+          ref={wall}
+          onKeyDown={onKeyDown}
           viewBox={`0 0 ${WALL.width} ${WALL.height}`}
           role="group"
           aria-label={`${t.routes[route]} ${GRADES[route]}`}
@@ -122,7 +144,8 @@ export default function WallApp() {
           {holds.map((h) => {
             const on = h.route === route
             return (
-              <g key={h.id} transform={`translate(${h.x} ${h.y})`} role="button" tabIndex={0} aria-pressed={on} aria-label={t.hold(h.id + 1)} onClick={() => press(h)} onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && (event.preventDefault(), press(h))} className="cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid">
+              <g key={h.id} transform={`translate(${h.x} ${h.y})`} data-hold={h.id} role="button" tabIndex={h.id === at ? 0 : -1} aria-pressed={on} aria-label={t.hold(h.id + 1)} onClick={() => press(h)} onFocus={() => setAt(h.id)} className="group/hold cursor-pointer outline-none">
+                <circle r={h.size * 1.7} fill="none" strokeWidth={5} className="stroke-ring opacity-0 group-focus-visible/hold:opacity-100" />
                 <g className="transition-[scale] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) hover:scale-112 motion-reduce:transition-none">
                   <HoldShape hold={h} tone={h.route < 0 ? loose : (on ? plastic : pale)[h.route]} />
                 </g>

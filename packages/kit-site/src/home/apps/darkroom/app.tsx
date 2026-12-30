@@ -2,8 +2,6 @@
 import * as React from "react"
 import { AppTitleRow, Button, Progress, useKitLocale, type KitLocale } from "@prismshadow/penguin-kit"
 
-import { useInSight } from "../shop"
-
 const en = {
   name: "Darkroom",
   print: "Print 7 of 12",
@@ -45,21 +43,19 @@ const LIGHT = {
 } as React.CSSProperties
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
 
-export default function DarkroomApp() {
+export default function DarkroomApp({ playing = true, headingLevel }: { playing?: boolean; headingLevel?: 1 | 2 | 3 }) {
   const t = TEXT[useKitLocale()]
   const [tray, setTray] = React.useState(0)
   const [lengths, setLengths] = React.useState(SECONDS)
   // The sheet that is on this page has lain in the developer for a while.
   const [gone, setGone] = React.useState(74)
-  const place = React.useRef<HTMLDivElement>(null)
-  const seen = useInSight(place)
   const left = Math.max(0, lengths[tray] - gone)
   const calls = left === 0
   React.useEffect(() => {
-    if (calls || !seen) return
+    if (calls || !playing) return
     const timer = setInterval(() => setGone((n) => n + 1), 1000)
     return () => clearInterval(timer)
-  }, [calls, seen])
+  }, [calls, playing])
   const go = () => {
     setTray((tray + 1) % 4)
     setGone(0)
@@ -69,8 +65,8 @@ export default function DarkroomApp() {
 
   return (
     // ui-allow hand-box, page-background: a phone in the dark, whose ground is part of the picture
-    <div ref={place} className="dark relative flex h-full flex-col overflow-hidden rounded-2xl bg-background text-foreground" style={LIGHT}>
-      <AppTitleRow title={t.name} status={t.print} />
+    <div className="dark relative flex h-full flex-col overflow-hidden rounded-2xl bg-background text-foreground" style={LIGHT}>
+      <AppTitleRow title={t.name} status={t.print} headingLevel={headingLevel} />
       <div className="flex flex-1 flex-col p-5">
         {/* ui-allow hand-box: the tray, seen from above, with the sheet in it */}
         <div className="grid h-80 place-items-center rounded-xl bg-[#4a0f0a]">
@@ -78,9 +74,9 @@ export default function DarkroomApp() {
         </div>
         <p className="mt-6 text-lg">{t.trays[tray]}</p>
         <p className="text-8xl leading-none font-medium tracking-tighter tabular-nums">{clock(left)}</p>
-        <ol className="mt-auto grid grid-cols-4 gap-2">
+        <ol className="mt-auto flex gap-3">
           {t.trays.map((name, i) => (
-            <li key={name} className={i === tray ? "text-sm" : "text-sm text-muted-foreground"}>
+            <li key={name} className={i === tray ? "flex-auto text-sm" : "flex-auto text-sm text-muted-foreground"}>
               <Progress aria-label={name} value={i < tray ? 100 : i === tray ? (100 * (lengths[i] - left)) / lengths[i] : 0} />
               <p className="mt-2">{name}</p>
               <p className="tabular-nums">{clock(lengths[i])}</p>
