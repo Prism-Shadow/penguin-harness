@@ -7,7 +7,7 @@
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Clock, Log, Paths } from "../hmr/capabilities.js";
-import { Snapshots } from "@prismshadow/penguin-library-agent/contract";
+import type { Snapshots } from "@prismshadow/penguin-library-agent/contract";
 import { SnapshotService } from "@prismshadow/penguin-library-agent/snapshot-service";
 
 export { SnapshotService } from "@prismshadow/penguin-library-agent/snapshot-service";
