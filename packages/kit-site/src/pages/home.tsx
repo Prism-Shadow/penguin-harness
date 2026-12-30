@@ -6,13 +6,14 @@ import { AlreadyWritten } from "../home/already-written"
 import { AppPlace } from "../home/app-place"
 import { MadeOf } from "../home/made-of"
 import { WithoutSaying } from "../home/without-saying"
-import { Words } from "../home/words"
+import { Asked, Words } from "../home/words"
 import { Yours } from "../home/yours"
 import { type Lang, usePrefs } from "../site/prefs"
 import { components } from "../site/registry"
 import { DOWNLOAD } from "../site/repository"
 
 const darkroom = () => import("../home/apps/darkroom/app")
+const lease = () => import("../home/apps/lease/app")
 const menu = () => import("../home/apps/menu/app")
 const wall = () => import("../home/apps/wall/app")
 
@@ -23,6 +24,7 @@ const copy = {
     lead: `The component library of PenguinHarness: ${components.length} React parts are there already. The Agent writes only what is the shop’s own.`,
     start: "Download PenguinHarness",
     browse: "Browse components",
+    lease: "“Make me a page for this: I’m about to sign a lease. The Agent goes through it clause by clause, rewrites what is bad for me, and asks before it writes to the landlord.”",
     wall: "One for a climbing gym.",
     darkroom: ["One for a darkroom.", "Quiet while the paper lies in its tray. It speaks up when a hand is needed."],
     menu: ["One for a kitchen.", "Turn the sheet into Chinese."],
@@ -33,6 +35,7 @@ const copy = {
     lead: `它是 PenguinHarness 的组件库，${components.length} 个 React 组件都是现成的，Agent 只写这家店自己的东西。`,
     start: "下载 PenguinHarness",
     browse: "浏览组件",
+    lease: "「搓一个页面：我要签租房合同，Agent 一条一条看，对我不利的改好，发给房东之前先问我。」",
     wall: "给岩馆的。",
     darkroom: ["给暗房的。", "相纸泡着的时候它不出声，要你动手了才亮起来。"],
     menu: ["给饭馆的。", "把菜单换成 English 看看。"],
@@ -70,6 +73,10 @@ export function HomePage() {
         <div className="border-t [contain-intrinsic-height:auto_80rem] [content-visibility:auto] @6xl/page:min-h-0 @6xl/page:border-s @6xl/page:border-t-0">
           <FloristApp headingLevel={2} />
         </div>
+      </section>
+      <section className="pt-24 @5xl/page:pt-40" data-app="lease">
+        <Asked say={t.lease} app="lease" className="px-(--site-page-px)" />
+        <AppPlace load={lease} headingLevel={2} className="mt-10 border-y @5xl/page:mt-14 @5xl/page:h-[calc(100svh-var(--shell-row))] @5xl/page:max-h-240 @5xl/page:min-h-160" />
       </section>
       <AlreadyWritten />
       <section className="pt-24 @5xl/page:pt-40">

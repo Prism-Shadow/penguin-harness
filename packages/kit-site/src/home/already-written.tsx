@@ -7,7 +7,7 @@ import { useInSight } from "./app-place"
 import { Title } from "./words"
 
 /** In the order of the page. */
-const APPS: AppName[] = ["florist", "wall", "darkroom", "menu", "roast"]
+const APPS = ["florist", "wall", "darkroom", "menu", "roast"] satisfies AppName[]
 const ROWS = APPS.map((app) => ({ app, ...linesOf(app) }))
 /** The longest bar leaves room for its number. */
 const TOP = Math.max(...ROWS.map((row) => row.kit))
