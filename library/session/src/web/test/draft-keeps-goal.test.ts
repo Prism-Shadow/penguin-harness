@@ -16,7 +16,6 @@ import { afterEach, expect, it } from "vitest";
 import {
   draftKey,
   loadDraft,
-  parseDraft,
   saveDraft,
 } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import {
@@ -136,11 +135,4 @@ it("ends with the goal that was sent, not with another message", () => {
     expect(loadDraft(NEW_CHAT).text).toBe(", and then rest");
     expect(stored()).toEqual(left);
   }
-});
-
-it("reads goal mode with a budget, without one, and nothing else", () => {
-  expect(parseDraft('{"goal":{"budget":"2m"}}').goal).toEqual({ budget: "2m" });
-  expect(parseDraft('{"goal":true}').goal).toBe(true);
-  expect(parseDraft('{"goal":{"budget":5}}').goal).toBeUndefined();
-  expect(parseDraft('{"goal":null}').goal).toBeUndefined();
 });

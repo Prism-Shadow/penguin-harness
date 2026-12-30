@@ -252,6 +252,7 @@ export function usePromptInjection({
           tokens={promptStrings.promptPlaceholders.map(([token]) => token)}
           value={prompt.form.draft}
           onChange={prompt.form.setDraft}
+          disabled={prompt.busy}
         />
       </SettingsBlock>
     </PromptFold>

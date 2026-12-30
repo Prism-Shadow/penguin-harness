@@ -66,7 +66,8 @@ describe("a parked draft whose message was on its way when the page was loaded a
     ["keeps what was written after it", "fix and more", ["and more"]],
   ])("%s", async (_, text, left) => {
     const { texts } = await sidebar({ text, sending: posted }, true);
-    await waitFor(() => texts().join() === left.join());
+    // The row has its new title with the next pause in the typing.
+    await vi.waitFor(() => expect(texts()).toEqual(left));
   });
 
   it("stays when the server never got it", async () => {

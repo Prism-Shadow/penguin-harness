@@ -139,10 +139,10 @@ const UNCLASSIFIED_ON_PURPOSE: Record<string, string> = {
     "sessionStorage: the conversation a tab is on, forgotten as soon as it is left",
   "penguin.safeMode":
     "sessionStorage: scoped to one tab's safe mode, so it cannot outlive a data root",
+  "penguin.draftFiles":
+    "an IndexedDB database, not a key: each record carries the install id, and those of another are swept",
   "penguin.settingsVisit":
     "sessionStorage: an address and scroll positions of one tab's history, which no sweep reaches",
-  "penguin.keptFiles":
-    "an IndexedDB database, not a key: each row carries the install id, and the rows of another are swept",
   "penguin.somethingAddedLater":
     "this file's own fixture: the sweep test below plants it to prove an unclassified key is left alone — the scan reads it here because the test moved into the scanned tree",
 };

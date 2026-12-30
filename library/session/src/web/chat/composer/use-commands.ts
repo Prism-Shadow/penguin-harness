@@ -2,7 +2,7 @@
  * The box's slash commands. A slash opens their list wherever the caret is; running one takes only
  * its own word out of the text, and Escape closes the list for that word alone.
  */
-import { useEffect, useState, type KeyboardEvent, type RefObject } from "react";
+import { useState, type KeyboardEvent, type RefObject } from "react";
 import type { AgentSummary, ModelInfo } from "@prismshadow/penguin-server/api";
 import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
 import { S, skillSlashItems, useLocale } from "@prismshadow/penguin-web/internal";
@@ -16,7 +16,7 @@ export interface SlashCommand {
   desc: string;
   /** The mode it turns on: written before a message, it does so and leaves the rest. */
   modeName?: string;
-  /** Its list is not there yet, or could not be read: `run` waits for it, or reads it again. */
+  /** Its list is not there: it is being read, or that failed and `run` reads it again. */
   list?: ListRead["state"];
   run: () => void;
 }
@@ -68,8 +68,6 @@ export function useCommands({
   const [index, setIndex] = useState(0);
   /** Where the word begins whose list Escape closed. */
   const [dismissed, setDismissed] = useState<number | null>(null);
-  /** The command that was run before its list had arrived. */
-  const [awaited, setAwaited] = useState<string | null>(null);
   const token = isOff ? null : matchSlash(text, caret);
 
   /** A command that takes its word out of the text, then acts. */
@@ -81,7 +79,10 @@ export function useCommands({
       act();
     },
   });
-  /** One that opens a list; while that is being read it keeps its word and waits. */
+  /**
+   * One that opens a list. While that is not there its row stays and says why: left out, the word
+   * would go to the model as a message.
+   */
   const opener = (
     cmd: string,
     desc: string,
@@ -91,10 +92,7 @@ export function useCommands({
   ): SlashCommand[] => {
     if (!open || (!hasList && !read)) return [];
     if (hasList) return [command(cmd, desc, open)];
-    const run = () => {
-      if (read!.state === "failed") read!.again();
-      setAwaited(cmd);
-    };
+    const run = read!.state === "failed" ? read!.again : () => {};
     return [{ cmd, desc, list: read!.state, run }];
   };
   const all: SlashCommand[] = running
@@ -125,21 +123,11 @@ export function useCommands({
       : [];
   const active = Math.min(index, matches.length - 1);
 
-  // A command run too early runs once its list is there. The wait ends when the read fails, and
-  // when writing on or Escape takes the command out of the list.
-  const waiting = awaited === null ? undefined : matches.find(({ cmd }) => cmd === awaited);
-  useEffect(() => {
-    if (awaited === null || waiting?.list === "loading") return;
-    setAwaited(null);
-    if (waiting?.list === undefined) waiting?.run();
-  }, [awaited, waiting]);
-
   return {
     all,
     matches,
     active,
     setActive: setIndex,
-    awaited,
     /** The text was edited, with the caret at `caret`. */
     onEdit: (value: string, caret: number) => {
       const next = value.includes("/") ? matchSlash(value, caret) : null;

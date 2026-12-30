@@ -13,4 +13,4 @@ Sending a message while scrolled up in a conversation left the page where it was
 
 - Scroll up at any time, on the way down or while the answer arrives, and the page stays where you put it.
 - Steering and queued messages do the same, and so does a message to a subagent.
-- A message that could not be sent, one sent from another window and one a schedule sends leave the page alone.
+- A message sent from another window and one a schedule sends leave the page alone.

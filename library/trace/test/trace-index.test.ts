@@ -7,6 +7,7 @@
  * / as `cli`, without being rewritten.
  * Four-digit shard filenames (`_1000.jsonl` and above) are indexed in numeric order while
  * non-canonical `_0001.jsonl` files are ignored.
+ * An index made by a build that kept marks has a column more; it is opened, read and written.
  * While the database takes no writes, as on a full disk, every Session is still found and read,
  * with files that grew, new files and new Sessions, and without files that are gone, also after a
  * restart. Once writes work again, a read brings the index up to date.
@@ -26,7 +27,9 @@ import {
   traceCopyFileName,
   userText,
 } from "@prismshadow/penguin-core";
+import { applySchemas } from "@prismshadow/penguin-library-db";
 import type { SessionMetaPayload, SessionSource } from "@prismshadow/penguin-core";
+import { TRACE_SCHEMA } from "../src/schema.js";
 import { TraceIndexService } from "../src/trace-index.js";
 import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
 
@@ -372,6 +375,31 @@ describe("trace-index", () => {
     expect(stored.listFilesBySession(P, A, S1)[0]?.sizeBytes).toBe(size);
     expect(stored.getSession(S2)?.metaRead).toBe(true);
     warned.mockRestore();
+  });
+
+  it("opens an index that still has the column of marks, and reads and writes its rows", async () => {
+    const file = await writeTraceFile(root, P, A, "2026-07-05", S1, 1, [
+      sessionMeta(meta(S1)),
+      userText("before"),
+    ]);
+    await h.traceIndex.reconcileAgent(P, A);
+    h.db.exec("ALTER TABLE trace_files ADD COLUMN marks TEXT; UPDATE trace_files SET marks = '{}'");
+    // As at a start: the schema is put to a database that already is.
+    applySchemas(h.db, [TRACE_SCHEMA]);
+    await fs.appendFile(file, `${JSON.stringify(userText("after"))}\n`);
+    const again = makeTraceHarness(root, { db: h.db });
+    const { messages } = await again.service.readHistoryWindow(P, A, S1, {
+      kind: "tail",
+      limit: 5,
+    });
+    expect(messages.map((m) => (m.payload as { text?: string }).text).filter(Boolean)).toEqual([
+      "before",
+      "after",
+    ]);
+    const { size } = await fs.stat(file);
+    expect(again.traceIndex.repo.listFilesByAgent(P, A)).toMatchObject([
+      { sessionId: S1, fileIndex: 1, sizeBytes: size },
+    ]);
   });
 
   it("indexes 4-digit shards (_1000.jsonl) in numeric order and ignores non-canonical _0002.jsonl", async () => {

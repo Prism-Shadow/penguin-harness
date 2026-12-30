@@ -1,12 +1,6 @@
-import { AttachmentTray } from "./attachment-tray/tray";
-import {
-  forgetAllKeptFiles,
-  forgetKeptFiles,
-  holdsKeptFiles,
-  keepFiles,
-  moveKeptFiles,
-  sessionFilesDraft,
-} from "./attachment-tray/kept-files";
+import { AttachmentTray, type TrayKeep } from "./attachment-tray/tray";
+import { dropKept, moveKept, putKept, readKept, type KeptFile } from "./attachment-tray/kept-files";
+import { INSTALL_ID_KEY } from "./install-scope";
 import type { ComposerReference } from "./workspace-tree";
 
 /**
@@ -19,6 +13,128 @@ export interface DraftUploads {
   /** What the message quotes, until the page is loaded again. */
   references?: readonly ComposerReference[];
 }
+
+/** How long a message's files are kept after they last changed. */
+const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Where site data is blocked, a message's files last as long as the page. */
+const ignored = () => {};
+
+function installId(): string | null {
+  try {
+    return localStorage.getItem(INSTALL_ID_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Reads and writes of kept files under way; none of them rejects. */
+const busy = new Set<Promise<unknown>>();
+
+function track(work: Promise<unknown>): void {
+  const done: Promise<unknown> = work.catch(ignored).finally(() => busy.delete(done));
+  busy.add(done);
+}
+
+/** Once what is attached by now is kept, and what the open drafts had is back. */
+export async function filesSettled(): Promise<void> {
+  await Promise.all(busy);
+}
+
+/** What a tray holds, as it is kept. */
+function filesOf(tray: AttachmentTray): KeptFile[] {
+  const { images, files, audio } = tray.getSnapshot();
+  // A picture that is still being read, or that nothing here can read, has neither.
+  return [...audio, ...images, ...files].flatMap(({ id, kind, name, server, blob, url }) => {
+    const content = blob ?? url;
+    return content === null ? [] : [{ id, kind, name, server, content }];
+  });
+}
+
+/** A tray's draft in this browser, and what was last written of it. */
+class Keep implements TrayKeep {
+  reading = true;
+  last: KeptFile[] = [];
+
+  constructor(
+    readonly draft: string,
+    private readonly tray: AttachmentTray,
+  ) {}
+
+  changed(): void {
+    const { draft, last } = this;
+    const files = filesOf(this.tray);
+    const isKept = (file: KeptFile, i: number) =>
+      file.id === last[i]!.id && file.content === last[i]!.content;
+    if (files.length === last.length && files.every(isKept)) return;
+    this.last = files;
+    const drop = () => dropKept((kept) => kept.draft === draft);
+    track(
+      files.length === 0
+        ? drop()
+        : // Without room, those of before would come back in place of these; a later change is its own put.
+          putKept({ draft, install: installId(), keptAt: Date.now(), files }).catch(() =>
+            this.last === files ? drop() : undefined,
+          ),
+    );
+  }
+}
+
+/**
+ * Keeps what `tray` holds under `draft` in this browser from now on, and brings back what the draft
+ * had. A tray that was kept under another draft (one that was parked, or became a conversation)
+ * takes its files along.
+ */
+export function keepFiles(tray: AttachmentTray, draft: string): void {
+  const before = tray.keep as Keep | null;
+  if (before?.draft === draft) return;
+  const keep = new Keep(draft, tray);
+  const moved = new Set(tray.ids);
+  // IndexedDB does these in the order they are asked for.
+  if (before?.reading) track(moveKept(before.draft, draft));
+  track(
+    readKept(draft).then((kept) => {
+      keep.reading = false;
+      if (!kept || kept.install !== installId() || tray.keep !== keep) return;
+      if (keep.last.length === 0) keep.last = kept.files;
+      const here = new Set(tray.ids);
+      tray.bringBack(kept.files.filter(({ id }) => id === undefined || !here.has(id)));
+    }),
+  );
+  tray.keepIn(keep);
+  if (before && !before.reading)
+    track(dropKept((kept, { id }) => kept.draft === before.draft && moved.has(id!)));
+}
+
+/** Drops a draft that was sent, discarded, or whose conversation was deleted. */
+export function forgetKeptFiles(draft: string): void {
+  track(dropKept((kept) => kept.draft === draft));
+}
+
+/** Drops what went with a message, whichever composer still names it. */
+export function forgetSentFiles(ids: readonly string[]): void {
+  if (ids.length > 0) track(dropKept((_, { id }) => id !== undefined && ids.includes(id)));
+}
+
+/** Drops what the composer of a deleted conversation had, whoever wrote there. */
+export async function forgetSessionFiles(sessionId: string): Promise<void> {
+  const ofSession = `,"session",${JSON.stringify(sessionId)}]`;
+  await dropKept(({ draft }) => draft.endsWith(ofSession)).catch(ignored);
+}
+
+/** Once per page: drops what is too old, and what belongs to another data root at this address. */
+export function sweepKeptFiles(): void {
+  const oldest = Date.now() - KEPT_MS;
+  track(dropKept(({ install, keptAt }) => install !== installId() || keptAt < oldest));
+}
+
+/** The draft of a conversation's composer, as its files are kept under. */
+export const sessionFilesDraft = (userId: string, sessionId: string): string =>
+  JSON.stringify([userId, "session", sessionId]);
+
+/** The same files on the page that a deleted conversation leaves, which `forgetSessionFiles` spares. */
+export const leftFilesDraft = (userId: string, sessionId: string): string =>
+  JSON.stringify([userId, "left", sessionId]);
 
 const uploads = new Map<string, DraftUploads>();
 const uploadKey = (user: string, project: string, id?: string) =>
@@ -45,7 +161,9 @@ export function hasDraftUploads(user: string, project: string): boolean {
  * loaded, among those kept in this browser.
  */
 export async function draftUploadsWait(user: string, project: string): Promise<boolean> {
-  return hasDraftUploads(user, project) || (await holdsKeptFiles(uploadKey(user, project)));
+  if (hasDraftUploads(user, project)) return true;
+  const kept = await readKept(uploadKey(user, project)).catch(ignored);
+  return !!kept && kept.install === installId();
 }
 
 export function forgetDraftUploads(user: string, project: string, id?: string): void {
@@ -72,7 +190,7 @@ export function parkDraftUploads(user: string, project: string, id: string): voi
     uploads.set(parked, value);
     uploads.delete(key);
     keepFiles(value.tray, parked);
-  } else moveKeptFiles(key, parked);
+  } else track(moveKept(key, parked));
 }
 
 /** Gives a draft's tray, files and all, to the conversation `sessionId` that the draft became. */
@@ -95,12 +213,7 @@ export function takeUpDraftUploads(user: string, project: string, tray: Attachme
   const before = uploads.get(key);
   if (before) {
     // Files alone make no draft to be parked, so those waiting there stay, beside these.
-    const { images, audio, files } = before.tray.getSnapshot();
-    tray.bringBack([
-      ...images.map((image) => ({ ...image, size: 0, type: "", upload: null })),
-      ...audio.map((clip) => ({ ...clip, upload: null })),
-      ...files.map((file) => ({ ...file, upload: null })),
-    ]);
+    tray.bringBack(filesOf(before.tray));
     discard(before);
   }
   uploads.set(key, { ...before, tray });
@@ -122,5 +235,5 @@ export function clearDraftUploads(): void {
 export function discardDraftUploads(): void {
   uploads.forEach(discard);
   uploads.clear();
-  forgetAllKeptFiles();
+  track(dropKept(() => true));
 }

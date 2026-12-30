@@ -171,8 +171,6 @@ async function decodeAll(fake: ReturnType<typeof fakePorts>): Promise<void> {
 
 afterEach(() => vi.restoreAllMocks());
 
-afterEach(() => vi.restoreAllMocks());
-
 describe("attachment tray", () => {
   it("tiles a whole batch at once and decodes at most two images at a time", async () => {
     const fake = fakePorts();

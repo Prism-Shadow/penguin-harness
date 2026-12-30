@@ -25,7 +25,7 @@
 import type { UploadLimits } from "@prismshadow/penguin-server/api";
 import { randomHex } from "../random-id";
 import { MB_BYTES } from "../upload-limits";
-import type { KeptFile, TrayKeep } from "./kept-files";
+import type { KeptFile } from "./kept-files";
 import { IMAGE_SOURCE_MAX_MB } from "./image-plan";
 import type { ImageQuality } from "./image-plan";
 import { UnreadableImage } from "./image-process";
@@ -39,10 +39,9 @@ export type TrayItemState = "processing" | "uploading" | "ready" | "error";
  * Why an item stopped: `unreadable` (the browser could not decode the image — not retryable),
  * `heic` (the same, for a HEIC photo, which most browsers cannot decode: the tile says how to get
  * a JPEG instead), `too_large` (over a per-file ceiling the server named), `refused` (another
- * reason the server named, in `message`), `network` (no answer, after the automatic retries),
- * `lost` (kept with the draft, but its bytes are not here any more: only its name is left).
+ * reason the server named, in `message`), `network` (no answer, after the automatic retries).
  */
-export type TrayErrorReason = "unreadable" | "heic" | "too_large" | "refused" | "network" | "lost";
+export type TrayErrorReason = "unreadable" | "heic" | "too_large" | "refused" | "network";
 
 interface TrayItemBase {
   /** This tray's key for the item (stable across state changes). */
@@ -88,6 +87,12 @@ export interface TrayAudio extends TrayItemBase {
 }
 
 export type TrayItem = TrayImage | TrayAudio | TrayFile;
+
+/** Keeps a draft's files in this browser (draft-uploads.ts): it hears of every change. */
+export interface TrayKeep {
+  readonly draft: string;
+  changed(): void;
+}
 
 export interface TraySnapshot {
   readonly audio: readonly TrayAudio[];
@@ -185,7 +190,7 @@ function dataUrlType(dataUrl: string): string {
 const nextId = () => `att-${randomHex(16)}`;
 
 /** An hour less than the server keeps an unused upload for (STAGED_UPLOAD_TTL_MS in upload-staging.ts). */
-export const UPLOAD_KEPT_MS = 23 * 60 * 60 * 1000;
+const UPLOAD_KEPT_MS = 23 * 60 * 60 * 1000;
 
 /** Progress is drawn in whole steps: a repaint per percent of a fast upload is wasted work. */
 const PROGRESS_STEP = 0.05;
@@ -234,7 +239,7 @@ export class AttachmentTray {
     return [...this.#images, ...this.#audio, ...this.#files];
   }
 
-  /** Where the draft's files are kept across a reload (kept-files.ts); null: nowhere. */
+  /** Where the draft's files are kept across a reload; null: nowhere. */
   get keep(): TrayKeep | null {
     return this.#keep;
   }
@@ -242,12 +247,12 @@ export class AttachmentTray {
   /** Reports every change to `keep` from now on, except `dispose`, which drops the tray, not the draft. */
   keepIn(keep: TrayKeep | null): void {
     this.#keep = keep;
-    keep?.changed(this.#all());
+    keep?.changed();
   }
 
   #emit(): void {
-    this.#keep?.changed(this.#all());
     this.#snapshot = { images: this.#images, audio: this.#audio, files: this.#files };
+    this.#keep?.changed();
     for (const listener of this.#listeners) listener();
   }
 
@@ -439,38 +444,25 @@ export class AttachmentTray {
   }
 
   /**
-   * Puts back what a draft had before a reload (kept-files.ts), in front of what was staged
-   * since. A file whose staged copy still counts is ready at once and one without uploads again;
-   * one whose bytes are gone stays as a failed item under its name, to be attached again.
+   * Puts back what a draft had before a reload, or what another tray had (draft-uploads.ts), in front
+   * of what was staged since. They were taken once, so no limit applies again; those with bytes here
+   * upload again.
    */
-  bringBack(
-    kept: readonly Pick<
-      KeptFile,
-      "id" | "kind" | "clip" | "name" | "size" | "type" | "server" | "blob" | "url" | "upload"
-    >[],
-  ): void {
+  bringBack(kept: readonly KeptFile[]): void {
     const images: TrayImage[] = [];
     const audio: TrayAudio[] = [];
     const files: TrayFile[] = [];
-    for (const { id, kind, clip, name, size, type, server, blob, url, upload } of kept) {
+    for (const { id = nextId(), kind, name, server, content } of kept) {
       if (this.#sent.has(id)) continue;
-      const item = { id, name, progress: 0, error: null, server, blob, url, upload };
-      if (blob === null && url === null) {
-        files.push({
-          ...item,
-          kind: "file",
-          size,
-          type,
-          state: "error",
-          error: { reason: "lost" },
-        });
-      } else if (kind === "audio" || clip) {
-        audio.push(this.#clip({ id, name, size, type }, blob, url));
-      } else if (kind === "file") {
-        const state = upload || blob === null ? "ready" : "uploading";
-        files.push({ ...item, kind, size, type, state });
-      } else {
-        const state = blob === null ? "ready" : "processing";
+      const [blob, url] = typeof content === "string" ? [null, content] : [content, null];
+      const size = blob ? blob.size : dataUrlBytes(url!);
+      const type = blob ? blob.type : dataUrlType(url!);
+      const item = { id, name, progress: 0, error: null, server, blob, url, upload: null };
+      if (kind === "audio") audio.push(this.#clip({ id, name, size, type }, blob, url));
+      else if (kind === "file")
+        files.push({ ...item, kind, size, type, state: blob ? "uploading" : "ready" });
+      else {
+        const state = blob ? "processing" : "ready";
         images.push({ ...item, kind, thumbUrl: url, fullUrl: url, state });
       }
     }
@@ -478,11 +470,11 @@ export class AttachmentTray {
     this.#audio = [...audio, ...this.#audio];
     this.#files = [...files, ...this.#files];
     this.#emit();
-    for (const { id, blob, state } of images) {
+    for (const { id, blob } of images) {
       // The bytes are the copy to send already: this only makes the tile's pictures.
-      if (state === "processing" && blob) void this.#prepareThenUpload(id, blob, "original");
+      if (blob) void this.#prepareThenUpload(id, blob, "original");
     }
-    for (const { id, state } of files) if (state === "uploading") void this.#upload(id);
+    for (const { id, blob } of files) if (blob) void this.#upload(id);
   }
 
   /** Takes one item back: its work stops, its staged copy is dropped, its pictures released. */
@@ -525,7 +517,7 @@ export class AttachmentTray {
 
   /**
    * Throws everything away (a discarded draft, an unmounted composer that owned its tray). The
-   * staged copies go too, unless the draft is kept and may name them again.
+   * staged copies go too, unless the draft is kept: a message of it may still name them.
    */
   dispose(): void {
     const kept = this.#keep !== null;

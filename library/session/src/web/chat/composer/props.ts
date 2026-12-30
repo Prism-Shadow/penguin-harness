@@ -129,7 +129,7 @@ export interface ChatInputProps {
   // —— Model, thinking level, context ——
   modelRef: ModelRefDto | null;
   models?: ModelInfo[];
-  /** While the models have not been read: `/model` waits for them. */
+  /** While the models have not been read: `/model` says so. */
   modelsRead?: ListRead | undefined;
   /** No model is known yet, but one will be: a message may be sent, and `onSend` waits for it. */
   modelsPending?: boolean;
@@ -173,7 +173,7 @@ export interface ChatInputProps {
 
   // —— Agents, Skills, modes ——
   agents: AgentSummary[];
-  /** While the Agents have not been read: `/agent` waits for them. */
+  /** While the Agents have not been read: `/agent` says so. */
   agentsRead?: ListRead | undefined;
   /** The machine `agents` lives on, for their pictures; null for this server. */
   agentsMachineId?: string | null;

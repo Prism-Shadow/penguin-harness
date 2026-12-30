@@ -1,7 +1,7 @@
 /**
  * The draft of a conversation's message box, kept in this browser by person and conversation: its
- * text, its `/agent` or `/model` pick and its Skills. Text is written a moment after the last key,
- * and at once when the page may be gone; a pick is written at once. An empty draft leaves no entry.
+ * text, its `/agent` or `/model` pick and its Skills. All of it is written at once, a key as well as
+ * a pick: a window may close right after one. An empty draft leaves no entry.
  *
  * A message sent from here marks the draft until its answer is in (sent-draft.ts): `unanswered` is
  * the mark of one this page has not heard back about. The answer can come when another page holds
@@ -24,7 +24,6 @@ import {
   type DraftCache,
   type SendingMark,
 } from "./draft-cache";
-import { onPageLeave } from "./on-page-leave";
 import {
   isRewritten,
   isUnderWay,
@@ -34,8 +33,6 @@ import {
   sentFromStored,
   type SentDraft,
 } from "./sent-draft";
-
-const SAVE_DEBOUNCE_MS = 300;
 
 const newDraftId = (): string => randomHex(16);
 
@@ -77,7 +74,6 @@ export function useSessionDraft(sessionId: string | null) {
   const live = useRef({ key, draft: { ...begun } });
   /** The conversation on screen here: a page can live on without. */
   const openKey = useRef<string | null>(null);
-  const timer = useRef<number | null>(null);
   /** The conversation that has gone, whose draft is this browser's own from then on (`keep`). */
   const goneFrom = useRef<string | null>(null);
   // What this page has learnt since of the mark it found, for the Session it learnt it in.
@@ -88,12 +84,7 @@ export function useSessionDraft(sessionId: string | null) {
   /** The message another window sent out of this draft, by its mark's time. */
   const sentElsewhere = useRef<string | null>(null);
 
-  const cancelPending = () => {
-    if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = null;
-  };
   const persistNow = useCallback(() => {
-    cancelPending();
     if (!key || !goneKey) return;
     if (goneFrom.current === key) writeDraft(goneKey, live.current.draft, browserStorage);
     else {
@@ -111,18 +102,15 @@ export function useSessionDraft(sessionId: string | null) {
     [key],
   );
 
-  // On to another conversation: the last one's cleanup writes what it still had to, then `live` is
-  // the next one's.
+  // On to another conversation: `live` is the next one's.
   useEffect(() => {
     if (live.current.key !== key) live.current = { key, draft: { ...begun } };
     openKey.current = key;
     return () => {
-      if (timer.current !== null) persistNow();
       openKey.current = null;
       goneFrom.current = null;
     };
-  }, [key, begun, persistNow]);
-  useEffect(() => onPageLeave(() => timer.current !== null && persistNow()), [persistNow]);
+  }, [key, begun]);
 
   const onTextChange = useCallback(
     (text: string, editedAt?: number) => {
@@ -140,8 +128,7 @@ export function useSessionDraft(sessionId: string | null) {
       if (openKey.current !== key) return;
       // What is written from here on is another draft than the one other windows may show.
       if (text === "") change({ id: newDraftId() });
-      cancelPending();
-      timer.current = window.setTimeout(persistNow, SAVE_DEBOUNCE_MS);
+      persistNow();
     },
     [key, change, persistNow],
   );

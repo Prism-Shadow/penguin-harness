@@ -45,7 +45,7 @@ import { HistoryTransferLine } from "./history-loading";
 import { openLinkByContributor } from "./link-actions";
 import { PlainLinksProvider } from "./linked-text";
 import { useOpenAtQuestion } from "./open-at-question";
-import { useOwnSend } from "./own-send";
+import { OWN_SEND_EVENT } from "./own-send";
 import { usePresence } from "./presence";
 import { TranscriptFollowingContext, TranscriptPaintedContext } from "./reply-markdown";
 import { ReplyTableRule } from "./reply-table-box";
@@ -136,11 +136,7 @@ function OlderLine({ older }: { older: OlderHistoryControls }) {
       </Marker>
     );
   }
-  return (
-    <div data-history-line="" className="flex min-h-7 items-center justify-center">
-      {line}
-    </div>
-  );
+  return <div className="flex min-h-7 items-center justify-center">{line}</div>;
 }
 
 /**
@@ -235,7 +231,16 @@ export const MessageStream = memo(function MessageStream({
   const toLatest = () => {
     if (!scroll.follow.stick && !scroll.isGliding) scroll.toLatest();
   };
-  useOwnSend({ scrollRef: scroll.ref, items, version, toLatest });
+  // A message sent from the composer beside this (own-send.ts).
+  const toLatestRef = useRef(toLatest);
+  toLatestRef.current = toLatest;
+  useEffect(() => {
+    const el = scroll.ref.current;
+    if (!el) return undefined;
+    const onOwnSend = () => toLatestRef.current();
+    el.addEventListener(OWN_SEND_EVENT, onOwnSend);
+    return () => el.removeEventListener(OWN_SEND_EVENT, onOwnSend);
+  }, [scroll.ref]);
   useOpenAtQuestion({
     visit: questionVisit,
     waits: ctx.pendingApprovals.size > 0,

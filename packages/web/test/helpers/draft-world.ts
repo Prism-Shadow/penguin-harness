@@ -157,7 +157,7 @@ export function draftWorld(
       | ChatDefaultsDto
       | ((machine: string | null) => ChatDefaultsDto | Response | Promise<ChatDefaultsDto>);
     models?: ModelsResponse | null;
-    readModels?: () => Response | undefined;
+    readModels?: () => Response | Promise<Response | undefined> | undefined;
     agents?: () => Response | Promise<Response> | undefined;
     role?: ProjectRole;
     plugins?: { library: PluginItem[]; hooks: string[] };
@@ -253,7 +253,7 @@ export function draftWorld(
       const answered = await defaults(machine);
       return answered instanceof Response ? answered : json(answered);
     }
-    if (path === `${project}/models`) return options.readModels?.() ?? json(projectModels);
+    if (path === `${project}/models`) return (await options.readModels?.()) ?? json(projectModels);
     if (path === `${project}/agents` && method === "GET") {
       const answered = machine === null ? await options.agents?.() : undefined;
       if (answered !== undefined) return answered;

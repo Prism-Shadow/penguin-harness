@@ -1,5 +1,5 @@
 import type { ServerEvent } from "@prismshadow/penguin-server/api";
-import { forgetSessionFiles } from "../lib/attachment-tray/kept-files";
+import { forgetSessionFiles } from "../lib/draft-uploads";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
 import { publishMachinesChanged } from "./machines";
 import type { SessionsStore } from "./sessions-store";

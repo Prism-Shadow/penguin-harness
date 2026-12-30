@@ -43,9 +43,8 @@
  * is set aside and comes back after it, with what is pasted at the question; the end of the input
  * denies.
  * Ctrl-C behavior (state-dependent): buffer has content -> clear it; awaiting approval
- * -> deny; running -> abort the current turn; empty buffer -> y/N exit confirmation. While a run
- * is followed and the server is away (session-view.ts), nothing can be denied or aborted: it leaves
- * the chat.
+ * -> deny; running -> abort the current turn, or leave the chat while the server is away; empty
+ * buffer -> y/N exit confirmation.
  *
  * Without a terminal and without `--approve`, a new chat whose mode asks (the Project's default,
  * for one) stops at the first call that needs an approval and exits 1, as `penguin run` does.
@@ -157,9 +156,6 @@ interface RlInternals {
  * than the gap between two keys, shorter than reading a question takes.
  */
 const TYPING_PAUSE_MS = 400;
-
-/** How long a Ctrl-C tries to reach a server that is away before it leaves the chat. */
-const ABORT_WAIT_MS = 1000;
 
 const MAIN_PROMPT = "> ";
 const CONT_PROMPT = "… ";
@@ -535,7 +531,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         if (marksOn) out.write(promptMark(kind, exitCode));
       };
       /** Set while a run is followed; SIGINT posts /abort through it exactly once per run. */
-      let abortTurn: (() => Promise<unknown>) | null = null;
+      let abortTurn: (() => void) | null = null;
       let pendingLine: ((line: string | null | typeof BUSY) => void) | null = null;
       let pendingApproval: ((decision: ApprovalDecision | null) => void) | null = null;
       /** What Enter alone does at the open approval question. */
@@ -822,64 +818,32 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             return;
           }
           const text = message.trim();
-          if (text.length === 0) return;
           // Leaving: the subscription ends, the run goes on on the server.
           if (text === "/exit" || text === "/quit") {
             rl.close();
             return;
           }
-          steer(text);
+          if (text.length > 0) steer(text);
         }
       });
-
-      const leave = (): void => {
-        if (closed) return;
-        out.write("\n");
-        rl.close();
-      };
-
-      /** Ctrl-C while a run is followed: stops it, or leaves the chat when no server hears that. */
-      const interrupt = async (): Promise<void> => {
-        const away = view?.connected === false;
-        const abort = abortTurn;
-        abortTurn = null;
-        if (abort === null) {
-          if (away) leave();
-          return;
-        }
-        const answer = abort();
-        if (!away) {
-          out.write(`\n${t.taskInterrupted()}\n`);
-          // Any answer will do: a run that is over already is refused.
-          answer.catch((err: unknown) => {
-            if (!(err instanceof ApiError)) leave();
-          });
-          return;
-        }
-        const taken = await Promise.race([
-          answer.then(
-            () => true,
-            () => false,
-          ),
-          delay(ABORT_WAIT_MS, false, { ref: false }),
-        ]);
-        if (taken) renderer.note(t.taskInterrupted());
-        else leave();
-      };
 
       rl.on("SIGINT", () => {
         const hasBuffer = rli.line.length > 0 || composer.hasPending();
         const action = decideSigint(state, hasBuffer);
         if (action === "deny") {
-          if (view?.connected === false) leave();
-          else if (pendingApproval) {
-            const resolve = pendingApproval;
-            pendingApproval = null;
-            out.write("\n");
-            resolve("deny");
-          }
+          const resolve = pendingApproval;
+          pendingApproval = null;
+          out.write("\n");
+          resolve?.("deny");
         } else if (action === "abort") {
-          void interrupt();
+          if (view?.away) {
+            out.write("\n");
+            rl.close();
+          } else if (abortTurn) {
+            out.write(`\n${t.taskInterrupted()}\n`);
+            abortTurn();
+            abortTurn = null;
+          }
         } else if (action === "clear") {
           composer.reset();
           rl.setPrompt(MAIN_PROMPT);
@@ -892,7 +856,8 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           rl.setPrompt(t.confirmExit());
           rl.prompt();
         } else {
-          leave();
+          out.write("\n");
+          rl.close();
         }
       });
 
@@ -1050,14 +1015,12 @@ export function registerChatCommand(chat: Command, t: Messages): void {
 
       /**
        * The view of `current`, joined now when the chat has none on it (a Session just created or
-       * switched to), or when the server was away: the run that follows is then seen from its start.
+       * switched to) or its server was away: the run that follows is then seen from its start.
        */
       const viewOn = async (current: SessionInfo): Promise<SessionView> => {
-        if (view !== null && view.sessionId === current.sessionId) {
-          if (view.connected) return view;
-          // While it is still away, the message fails here, at once, and the view goes on waiting.
-          await getSessionInfo(client, current.sessionId);
-        }
+        if (view?.sessionId === current.sessionId && view.connected) return view;
+        // A server still away says so at once; a new stream would first try for seconds.
+        if (view?.sessionId === current.sessionId) await getSessionInfo(client, current.sessionId);
         view?.close();
         view = null;
         const { view: joined } = await SessionView.join(viewOptions(current.sessionId));
@@ -1068,7 +1031,14 @@ export function registerChatCommand(chat: Command, t: Messages): void {
 
       /** Runs `body` as this chat's turn on `current`: Ctrl-C POSTs /abort, exactly once. */
       const asTurn = async <T>(current: SessionView, body: () => Promise<T>): Promise<T> => {
-        abortTurn = () => client.request("POST", `/api/sessions/${current.sessionId}/abort`);
+        let aborted = false;
+        abortTurn = () => {
+          if (aborted) return;
+          aborted = true;
+          void client
+            .request("POST", `/api/sessions/${current.sessionId}/abort`)
+            .catch(() => undefined);
+        };
         try {
           return await body();
         } finally {

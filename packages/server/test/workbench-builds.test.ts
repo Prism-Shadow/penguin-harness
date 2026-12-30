@@ -15,6 +15,8 @@
  * - Given a page made of the kit, then its hints are kept with the output; where they are missing or
  *   other code found them, the next start looks for them again, and does not compile.
  * - Given a Workbench that failed, or one that uses a package from its folder, then nothing is kept.
+ * - Given the folder as a server leaves it that keeps output by a stamp in it and writes no record,
+ *   then it is compiled again: same revision, no error, no new version.
  * - Given an explicit reload, then it is compiled.
  * - Given a record that cannot be written, then the Workbench loads all the same.
  * - Given a removed Workbench, then its record is gone.
@@ -209,6 +211,24 @@ describe("a Workbench's compiled output", { timeout: 60_000 }, () => {
     expect((await one(client, "damaged")).error).toBeNull();
     expect(await answer(client, "damaged")).toBe("damaged");
     await fs.access(out);
+  });
+
+  it("takes over the output of a server that kept it by a stamp, with no new version", async () => {
+    const { info, out } = await loadedOnce("stamped", { "index.ts": index('"stamped"') });
+    // What that server compiled, and the stamp beside it.
+    await fs.rm(recordOf("stamped"));
+    await fs.appendFile(out, "// compiled by another server\n");
+    await fs.writeFile(path.join(path.dirname(out), "stamp"), "f".repeat(64));
+    const client = await start();
+    const versions = async () =>
+      ((await (await client.get(`${BASE}/stamped/history`)).json()) as { versions: unknown[] })
+        .versions;
+    const before = (await versions()).length;
+    expect(await one(client, "stamped")).toMatchObject({ revision: info.revision, error: null });
+    expect(await answer(client, "stamped")).toBe("stamped");
+    expect(await versions()).toHaveLength(before);
+    expect(await fs.readdir(path.dirname(out))).not.toContain("stamp");
+    await fs.access(recordOf("stamped"));
   });
 
   it("does not keep a failed load, nor one that uses a package from its folder", async () => {

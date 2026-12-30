@@ -13,9 +13,9 @@
  * (Http.fetchAs) — no credential travels with a frame, and there is nothing in a frame to
  * forge.
  *
- * Calls start in the order they arrive, except that one asking for an event stream starts ahead
- * of the others: a page that opens a conversation sends its history and some ten smaller reads in
- * one packet, and the history is what the reader waits for (see `start`).
+ * A page that opens a conversation sends its history, an event stream, and some ten smaller reads
+ * in one packet. The history is what the reader waits for, so plain reads start behind it
+ * (see `start`).
  *
  * A call that asks for an event stream is answered directly: its route sends the stream to
  * the call's own answer (stream-answer.ts) — a start frame, one frame per event, an end —
@@ -219,23 +219,19 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
   });
   ws.on("error", (err) => deps.log(`[socket] ${err.message}`));
 
-  /** The starts of the calls that are no streams, one after another. */
+  /** The starts of the plain reads, one after another. */
   let turns: Promise<void> = Promise.resolve();
 
   /**
-   * Starts a call: a stream at once, any other in a turn of the event loop of its own. The frames
-   * of one packet are handed over in one go, so without the turns the synchronous part of every
-   * call in it would run before the first of them could go on past its first `await`.
-   *
-   * A read whose caller is gone by then is dropped. Anything else has arrived and is carried out,
-   * as if it had started on arrival: the page that saves a draft as it closes ends its socket
-   * right behind the call.
+   * Starts a call: a plain read in a turn of the event loop of its own, any other at once. The
+   * frames of one packet are handed over in one go, so without the turns the synchronous part of
+   * every read in it would run before a stream among them could go on past its first `await`.
    */
   async function start(frame: CallFrame, controller: AbortController): Promise<void> {
-    if (!wantsStream(frame)) {
+    if (frame.call.method === "GET" && !wantsStream(frame)) {
       turns = turns.then(() => new Promise((resolve) => setImmediate(resolve)));
       await turns;
-      if (controller.signal.aborted && frame.call.method === "GET") return;
+      if (controller.signal.aborted) return;
     }
     await dispatch(frame, controller);
   }
@@ -263,8 +259,7 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
       method: call.method,
       headers,
       ...(body !== undefined ? { body } : {}),
-      // A caller that went before the start can stop nothing: such a call runs to its end (`start`).
-      ...(controller.signal.aborted ? {} : { signal: controller.signal }),
+      signal: controller.signal,
     });
     // The client marks a stream call with the one header of its own it may set (CALL_HEADERS
     // lets it through): that call is handed the answer bound to its id, for its route to

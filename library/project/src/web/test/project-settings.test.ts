@@ -3,8 +3,8 @@
  * The Project dialogs: what was typed is not lost, and a permission the file misspells is named.
  *
  * - Given edits, the rail and Escape ask before they drop them; given none, they don't.
- * - Given a save on its way, nothing closes the dialog or leaves its page, and what is typed on
- *   meanwhile stays, unsaved.
+ * - Given a save on its way, nothing closes the dialog or leaves its page and nothing can be
+ *   edited.
  * - Given a misspelled approval mode, the Defaults page names it to owner and member, and Save writes
  *   the stricter mode shown.
  * - Deleting the Project and removing a member ask first; Save on Defaults keeps every field.
@@ -76,12 +76,13 @@ it("asks before the rail or Escape drops an edit, and not without one", async ()
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-it("holds the dialog and its page while a save runs, and keeps what is typed on", async () => {
+it("holds the dialog, its page and the name while a save runs", async () => {
   const { server, onClose } = await openGeneral();
   await type(nameField(), "Research lab");
   server.hold();
   await save();
-  await type(nameField(), "Research lab 2");
+  // Not disabled: saved with Enter, it keeps the focus.
+  expect([nameField().readOnly, nameField().disabled]).toEqual([true, false]);
   const leaves = [
     pressEscape,
     () => click(button("Close")),
@@ -93,12 +94,11 @@ it("holds the dialog and its page while a save runs, and keeps what is typed on"
     expect(asked()).toBe(false);
   }
   expect(onClose).not.toHaveBeenCalled();
-  expect(nameField().value).toBe("Research lab 2");
 
   await run(server.release);
-  await waitFor(() => !button(en.common.save).disabled);
-  expect(nameField().value).toBe("Research lab 2");
-  expect(hasUnsaved()).toBe(true);
+  await waitFor(() => !nameField().readOnly);
+  expect(nameField().value).toBe("Research lab");
+  expect(hasUnsaved()).toBe(false);
 });
 
 it("names a misspelled approval mode, and Save writes the one that stands in for it", async () => {

@@ -7,6 +7,8 @@
  * - A page whose props no longer fit the runtime's types fails the load by file, line and
  *   column, and the pages that were serving keep serving — even on a reload of their own
  *   revision.
+ * - After a start the page is served as it was compiled, unless the runtime's types changed: it is
+ *   checked again then.
  * - A workbench without TSX is untouched: its HTML comes back as written but for the audio
  *   script first in its head, and its other files byte for byte.
  * - An import of a package the runtime does not provide, or of code outside `ui/`, is refused
@@ -28,7 +30,15 @@ import { agentStateDir } from "@prismshadow/penguin-core";
 import { WorkbenchBuilds } from "@prismshadow/penguin-library-workbench/builds";
 import type { WorkbenchInfo } from "../src/api/types.js";
 import { addKit, webDistWithUiRuntime } from "./fixtures/workbench-runtime.js";
-import { apiClient, createTestApp, makeTempRoot, pageAsWritten, provisionUser } from "./helpers.js";
+import {
+  apiClient,
+  createTestApp,
+  loginUser,
+  makeTempRoot,
+  pageAsWritten,
+  provisionUser,
+  restartTestApp,
+} from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "owner-ui";
@@ -217,6 +227,44 @@ describe("TSX pages", { timeout: 30_000 }, () => {
       await fs.writeFile(types, original);
     }
   });
+
+  it(
+    "serves the page after a start, and checks it again when the runtime's types changed",
+    {
+      timeout: 120_000,
+    },
+    async () => {
+      const web = await webDistWithUiRuntime(await makeTempRoot());
+      let t = await createTestApp({ config: { webDist: web }, durableDatabase: true });
+      try {
+        await ownerOf(t);
+        const { cookie } = await loginUser(t.app, "owner", "password-123");
+        const files = { "ui/index.html": HTML, "ui/app.tsx": PAGE };
+        const dir = await writeWorkbench(t.root, "board", files);
+        const { revision } = await reload(apiClient(t.app, cookie), "board");
+        const emitted = path.join(dir, ".build", revision, "ui", "app.js");
+        const { mtimeMs } = await fs.stat(emitted);
+
+        t = await restartTestApp(t);
+        const page = await apiClient(t.app, cookie).get(`${BASE}/board/ui/app.js`);
+        expect(await page.text()).toBe(await fs.readFile(emitted, "utf8"));
+        expect((await fs.stat(emitted)).mtimeMs).toBe(mtimeMs);
+
+        const types = path.join(
+          web,
+          "workbench-runtime/types/node_modules/@prismshadow/penguin-ui/index.d.ts",
+        );
+        const text = await fs.readFile(types, "utf8");
+        await fs.writeFile(types, text.replace('"primary" | "secondary"', '"secondary"'));
+        t = await restartTestApp(t);
+        const listed = await apiClient(t.app, cookie).get(`${BASE}?id=board`);
+        const { workbenches } = (await listed.json()) as { workbenches: WorkbenchInfo[] };
+        expect(workbenches[0]!.error).toMatch(/^ui\/app\.tsx:\d+:\d+ TS2322 /);
+      } finally {
+        await t.cleanup();
+      }
+    },
+  );
 
   it("serves a workbench without TSX as written, but for the audio script first", async () => {
     const plain = await writeWorkbench(t.root, "plain", {

@@ -19,7 +19,6 @@
  * - Given an Agent list that failed, a message that starts to wait asks for it again.
  * - Given a waiting message, Send says it is waiting, to a screen reader too, and takes no second
  *   press.
- * - Given Enter pressed on text not saved yet, the draft holds it at once.
  * - Given an answer that was lost, a notice says that this is being found out; it closes by itself
  *   once it is known, and only then another says that the message did not arrive.
  * - Given a file the server has lost, the message goes to the Session once it is uploaded again.
@@ -232,6 +231,36 @@ describe("a message sent before the page knows all it needs", () => {
     ).toEqual(["m-1"]);
   });
 
+  it("goes out by itself when the models come after a read that failed", async () => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "performance"],
+      shouldAdvanceTime: true,
+    });
+    let down = true;
+    let failAll = () => {};
+    const broken = new Promise<void>((resolve) => (failAll = resolve));
+    const world = draftWorld({
+      readModels: async () => {
+        if (!down) return undefined;
+        await broken;
+        throw new Error("offline");
+      },
+    });
+    const router = await typed();
+    await click(button(S.chat.send));
+    await run(() => failAll());
+    await settle();
+    expect(world.creates()).toEqual([]);
+    expect(hasButton(S.chat.sendWaiting)).toBe(true);
+    expect(composer().value).toBe(MESSAGE);
+
+    // The page asks again by itself, a second later.
+    down = false;
+    await run(() => vi.advanceTimersByTimeAsync(1_100));
+    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+    expect(world.creates()).toHaveLength(1);
+  });
+
   it("is not refused in the moment between the models and the choice of the default one", async () => {
     const world = draftWorld({ models: null });
     await typed();
@@ -314,16 +343,6 @@ describe("a message sent before the page knows all it needs", () => {
     await defaults.arrive();
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
     expect(world.creates()).toHaveLength(1);
-  });
-
-  it("saves the text at once", async () => {
-    draftWorld({ chatDefaults: lateDefaults().chatDefaults });
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
-    await typed({ agentId: AGENT_ID });
-    await type(composer(), `${MESSAGE} now`);
-    expect(loadDraft(DRAFT_KEY).text).not.toBe(`${MESSAGE} now`);
-    await click(button(S.chat.send));
-    expect(loadDraft(DRAFT_KEY).text).toBe(`${MESSAGE} now`);
   });
 });
 
