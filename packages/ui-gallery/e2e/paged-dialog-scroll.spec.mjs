@@ -82,6 +82,7 @@ for (const [name, size] of [
     await scrollPane(dialog, 1);
     const end = await layout(dialog);
     expect(end.railTop).toBe(before.railTop);
-    expect(end.lastRowBottom).toBeLessThanOrEqual(end.footTop + 0.5);
+    // The scroll offset stops on whole pixels, the rows end on fractions of one.
+    expect(end.lastRowBottom).toBeLessThan(end.footTop + 1);
   });
 }
