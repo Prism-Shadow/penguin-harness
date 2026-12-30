@@ -341,13 +341,13 @@ penguin agent plugin rm penguin-notes --agent-id helper
 
 ```bash
 penguin agent mcp ls --agent-id <id> [--project-id <id>] [--json] [--server <url>]
-penguin agent mcp login <server> --agent-id <id> [--paste] [--project-id <id>] [--json] [--server <url>]
+penguin agent mcp login <server> --agent-id <id> [--project-id <id>] [--json] [--server <url>]
 penguin agent mcp logout <server> --agent-id <id> [--project-id <id>] [--json] [--server <url>]
 ```
 
-- `ls` 列出 Agent 的 `http` 与 `sse` Server，以及登录状态、授权的主机和登录人。它会询问状态未知的 Server，可能需要几秒钟。任何成员都可以运行。
+- `ls` 列出要求登录或已经登录的 Server，以及授权的主机和登录人。它会询问其余 Server 是否需要登录，可能需要几秒钟。任何成员都可以运行。
 - `login` 打印要求授权的主机和要打开的地址，然后等待你授权。之后所有使用这个 Agent 的人都以该账户访问这个 Server。请先核对主机：它由 MCP Server 指定。
-- 浏览器跳不回服务器时，把它最后停留的地址粘贴到终端。带 `--paste` 时，命令只从标准输入读取这个地址。
+- 浏览器跳不回服务器时，把它最后停留的地址粘贴到终端。
 - `logout` 删除 Agent 对该 Server 的登录。
 
 `login` 和 `logout` 仅限 Project owner，并且需要人的登录，与 [penguin agent api](#penguin-agent-api) 的修改相同：先运行 `penguin auth login`。地址写到标准错误，结果写到标准输出；登录失败时给出原因并以退出码 1 退出。

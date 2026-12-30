@@ -7,7 +7,8 @@
  *   own, opens the page on the click, and reports the outcome the server answers.
  * - Where no browser can come back, and wherever the owner says it didn't, the pasted address
  *   finishes the sign-in; an address that isn't this sign-in's is said and can be corrected.
- * - An Agent on a connected machine asks that machine's server, for a pasted sign-in.
+ * - An Agent on a connected machine asks that machine's server. There, and where the browser is
+ *   sent to another origin than the page's, the address is asked for at once.
  * - Signed in: the button opens who signed in and at which host, with Sign out; permissions that
  *   calls lacked are named and offered.
  * - A member sees the state and gets no button.
@@ -46,7 +47,9 @@ const t = en.mcpAuth;
 const BASE = "/api/projects/p1/agents/a1/mcp-oauth";
 const STARTED = {
   flowId: "f1",
-  authorizeUrl: "https://login.example/authorize?state=s",
+  authorizeUrl: `https://login.example/authorize?state=s&redirect_uri=${encodeURIComponent(
+    `${window.location.origin}/api/mcp-oauth/callback`,
+  )}`,
   authorizationHost: "login.example",
   serverHost: "mcp.example",
   scopes: ["mail.read"],
@@ -142,11 +145,15 @@ describe("signing in", () => {
     });
   });
 
-  it("on a machine the machine's server is asked, for a pasted sign-in", async () => {
-    await show(true, "m1");
+  it.each([
+    ["a connected machine", "m1", STARTED.authorizeUrl],
+    ["another origin", null, "https://login.example/a?redirect_uri=http://127.0.0.1:1/callback"],
+  ])("asks for the address at once for %s", async (_name, machine, authorizeUrl) => {
+    answer = (r) => (r.path.endsWith("/start") ? json({ ...STARTED, authorizeUrl }) : undefined);
+    await show(true, machine);
     await click(button(t.signIn));
     await waitFor(() => dialogText().includes("login.example"));
-    expect(sent("/servers/mail/start")[0]).toMatchObject({ machine: "m1" });
+    expect(sent("/servers/mail/start")[0]!.machine ?? null).toBe(machine);
     await click(button(t.openPage));
     expect(field(t.addressLabel)).toBeDefined();
   });

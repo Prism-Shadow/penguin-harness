@@ -250,7 +250,7 @@ Leave a field empty to use the default. Select **Save** to save the table. For t
 
 ### Add an MCP server
 
-MCP servers add external tools to the agent. Their tools are named `mcp__<name>__<tool>`. Changes in the **MCP Servers** section save immediately, each on its own: what was changed in another window in the meantime stays. If the server you edit or remove was itself changed or removed elsewhere, nothing is saved and the page says so.
+MCP servers add external tools to the agent. Their tools are named `mcp__<name>__<tool>`. Changes in the **MCP Servers** section save immediately.
 
 1. On the **Tools** tab, select **Add MCP Server**.
 2. Choose the transport:
@@ -285,11 +285,10 @@ Installing a plugin that carries MCP servers adds them to this list too; see [In
 A row may also show an icon for a server that cannot connect yet. A conversation skips that server, and its MCP connect row says why:
 
 - A key icon: the server needs setup, because the vault lacks keys its entry references. Point at it for their names. The Project owner adds them on the **Vault** tab, or with **Set up** in the plugin's install flow, on its agents step.
-- **Needs sign-in**: the server requires a sign-in; see [Sign in to an MCP server](#sign-in-to-an-mcp-server).
 
 ### Sign in to an MCP server
 
-Some `http` and `sse` servers ask for a sign-in with OAuth instead of a token. The list asks such servers when it opens and shows **Sign in** on their rows. Only the Project owner signs in and out; other members see where each server stands.
+Some `http` and `sse` servers ask for a sign-in with OAuth instead of a token. The list asks such servers when it opens and shows **Sign in** on their rows. Only the Project owner signs in and out; other members see whether the agent is signed in.
 
 > [!WARNING]
 > The sign-in belongs to the agent. Everyone who uses the agent acts on the server with the account that is signed in, so sign in with an account whose access you want to share with them.
@@ -301,7 +300,7 @@ Some `http` and `sse` servers ask for a sign-in with OAuth instead of a token. T
 
 New conversations can use the server at once; a running one can after its context is next compacted, or from its next call when the server is on demand.
 
-Select **Signed in** to see which host approved, who signed in and what access was granted, and to sign out. **Grant access** appears after the server refused a call because the sign-in lacks a permission. **Sign in again** appears when the sign-in has ended and could not be renewed.
+Select **Signed in** to see which host approved, who signed in and what access was granted, and to sign out. **Grant more access** appears after the server refused a call because the sign-in lacks a permission. **Sign in** comes back when the sign-in has ended and could not be renewed.
 
 Changing the server's URL signs the agent out of it, and so does removing the server. If the sign-in service doesn't accept new apps by itself, register one there and set `oauth.client_id` in the entry; see [MCP sign-in](/tools#mcp-sign-in).
 

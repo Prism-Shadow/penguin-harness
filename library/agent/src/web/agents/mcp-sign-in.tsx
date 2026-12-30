@@ -201,8 +201,7 @@ function SignInFlow({
   const [opened, setOpened] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<ReactNode>(null);
-  // A machine's server is reached through this one, so no browser can be sent back to it.
-  const [pasting, setPasting] = useState(machineId !== null);
+  const [pasting, setPasting] = useState(false);
   const [address, setAddress] = useState("");
   /** The pasted address was not taken; the flow stays open. */
   const [wrongAddress, setWrongAddress] = useState(false);
@@ -220,7 +219,14 @@ function SignInFlow({
     setError(null);
     setAddress("");
     api.startMcpSignIn(projectId, agentId, server.name, machineId).then(
-      (started) => !cancelled && setFlow(started),
+      (started) => {
+        if (cancelled) return;
+        // Where the browser ends on another origin than this page's, nothing there may answer. A
+        // machine's server, reached through this one, is never found there.
+        const back = new URL(started.authorizeUrl).searchParams.get("redirect_uri") ?? "";
+        setPasting(machineId !== null || !back.startsWith(`${window.location.origin}/`));
+        setFlow(started);
+      },
       (cause: unknown) => !cancelled && setError(startError(cause)),
     );
     return () => {
