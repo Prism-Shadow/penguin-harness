@@ -68,7 +68,7 @@ The order is not arbitrary, and its constraints are hard:
 - The instance lock is checked **before** the database opens, because `web.db` is single-writer.
 - The plugin host enters the registry with the other capabilities before the platform boots, so the plugin objects ⑤ imported are there for the first App to reuse, as each App's are for the next.
 - The platform, with the whole business surface in it, finishes booting before ⑧ hands the listener its app.
-- The port is bound early on purpose. Until ⑧, every request gets `503 penguin-server is starting` with `retry-after: 1`, so a client that arrives early sees "starting" rather than a refused connection. **No business request is ever served before the platform and plugins are in place.**
+- The port is bound early on purpose. Until ⑧, every request gets `503 penguin-server is starting` with `retry-after: 1`, so a client that arrives early sees "starting" rather than a refused connection. A browser that opens a page gets the same 503 as a small page that reloads itself every two seconds, so it lands on the address that was asked for. **No business request is ever served before the platform and plugins are in place.**
 - The port announcement comes last, because the desktop shell opens its window on it.
 - `installProcessHandlers` comes after `listen`, so shutdown can never fire before there is a listener for it to close.
 
