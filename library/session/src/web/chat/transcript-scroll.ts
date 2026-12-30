@@ -6,7 +6,7 @@
  * What changes the height is answered in one place, `resized`: a ResizeObserver runs after the layout
  * and before the frame is painted, so the reader never sees the text elsewhere.
  */
-import { HOLD_PLACE, READER_JUMP } from "@prismshadow/penguin-web/internal";
+import { HOLD_PLACE, READER_JUMP, inEditable } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, HistoryTransfer } from "@prismshadow/penguin-web/internal";
 import { createFlag } from "./flag-store";
 import {
@@ -75,6 +75,12 @@ const SCROLL_RESTS_MS = 120;
 /** Coming this near to the top asks for older messages. */
 const OLDER_TRIGGER_PX = 300;
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+
+function goalOf({ key, metaKey, target }: KeyboardEvent): "top" | "end" | null {
+  if (inEditable(target as Node)) return null;
+  if (key === "Home" || (key === "ArrowUp" && metaKey)) return "top";
+  return key === "End" || (key === "ArrowDown" && metaKey) ? "end" : null;
+}
 
 /** Where a scrollbar that lies over the content can be pressed (px from the edge). */
 const OVERLAID_BAR_PX = 16;
@@ -176,6 +182,11 @@ export class TranscriptScroll {
   /** The word a reader who has scrolled up is at, held when the width changes. */
   private resting: (ReadingLine & { edges: Edges; inPassing: boolean }) | null = null;
   private restTimer = 0;
+  /**
+   * Where a key asked for the first or the last text. Rows that get their height on the way bring the
+   * view to rest short of it.
+   */
+  private goal: "top" | "end" | null = null;
   private noteFrame = 0;
   private syncFrame = 0;
   /** The width the transcript was last laid out at. */
@@ -291,6 +302,12 @@ export class TranscriptScroll {
     this.restTimer = window.setTimeout(() => {
       this.restTimer = 0;
       const el = this.ref.current;
+      if (el && this.goal !== null) {
+        const { scrollTop } = el;
+        el.scrollTop = this.goal === "top" ? 0 : el.scrollHeight;
+        // Its scroll event has the view rest here again, and by then more rows may have been measured.
+        if (el.scrollTop === scrollTop) this.goal = null;
+      }
       if (el && el.scrollHeight > 0 && !this.follow.stick && this.line === null) this.note(el);
     }, SCROLL_RESTS_MS);
   }
@@ -578,6 +595,7 @@ export class TranscriptScroll {
     if (!this.untouched && lastTop !== null && el.scrollTop < lastTop - 1) this.stopGlide();
     const followed = follow.stick;
     follow.scrolled(metricsOf(el));
+    if (this.goal === "end" && follow.stick) this.goal = null;
     // Back at the end and let go: what moves the view from here on is layout.
     if (!followed && follow.stick && !this.pressed) this.untouched = true;
     if (this.settling && !this.isGliding) followToBottom(el, follow);
@@ -590,7 +608,10 @@ export class TranscriptScroll {
 
   private loadOlder(): void {
     const { older } = this.shown;
-    if (older?.hasMore && !older.loading) older.onLoad();
+    if (!older?.hasMore || older.loading) return;
+    // What joins holds the text, or one press of Home would load the whole history page by page.
+    this.goal = null;
+    older.onLoad();
   }
 
   /** The reader's hand is on the view. */
@@ -760,6 +781,7 @@ export class TranscriptScroll {
       // The wheel runs on after it has brought the view to its end.
       if (event instanceof WheelEvent && event.deltaY >= 0 && follow.stick) return;
       this.untouched = false;
+      this.goal = event instanceof KeyboardEvent ? goalOf(event) : null;
       if (this.line?.touched === false) this.line.touched = true;
       this.pressed = event.type === "pointerdown" || event.type === "touchstart";
       this.bar.set(event instanceof PointerEvent && isOnScrollbar(el, event));
