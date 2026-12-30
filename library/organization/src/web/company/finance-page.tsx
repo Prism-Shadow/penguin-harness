@@ -145,7 +145,7 @@ function Indent({ depth }: { depth: number }) {
   return (
     <span
       aria-hidden
-      className="shrink-0 @max-xl/main:max-w-8"
+      className="shrink-0 @max-3xl/main:max-w-8"
       style={{ width: depth * INDENT_PX }}
     />
   );
@@ -502,14 +502,14 @@ export function FinancePage() {
           </StatDescription>
         </Stat>
 
-        {/* In a narrow column the spend folds under each employee's name, so every figure stays on
-            screen without a sideways scroll. */}
+        {/* What has no room for a column of its own folds under each employee's name, the state first and
+            then the spend, so every figure stays on screen without a sideways scroll. */}
         <FinanceSection title={S.company.finance.spendTree}>
-          <Table className="@max-xl/main:table-fixed">
+          <Table className="@max-3xl/main:table-fixed">
             <TableHeader>
               <TableRow>
                 <TableHead>{S.company.calendar.employee}</TableHead>
-                <TableHead className="@max-xl/main:hidden">
+                <TableHead className="@max-3xl/main:hidden">
                   <span className="inline-flex items-center gap-1">
                     {S.company.finance.cumulative}
                     <InfoPopover subject={S.company.finance.cumulative}>
@@ -517,8 +517,8 @@ export function FinancePage() {
                     </InfoPopover>
                   </span>
                 </TableHead>
-                <TableHead className="@max-xl/main:hidden">{S.company.status}</TableHead>
-                <TableHead className="text-end @max-xl/main:w-32">
+                <TableHead className="@max-4xl/main:hidden">{S.company.status}</TableHead>
+                <TableHead className="text-end @max-3xl/main:w-32">
                   {S.company.finance.budget}
                 </TableHead>
               </TableRow>
@@ -542,7 +542,7 @@ export function FinancePage() {
                 // Three tracks, the same in every row: the bar, the figure and the warning's own slot,
                 // kept when it is empty, so the bars are one length and the figures one column.
                 const spendCell = employee.cumulative > 0 && (
-                  <div className="flex min-w-0 items-center gap-2 @xl/main:min-w-40">
+                  <div className="flex min-w-0 items-center gap-2 @3xl/main:min-w-40">
                     <span className="min-w-0 flex-1">
                       {employee.budget !== undefined && (
                         <SpendBar
@@ -551,7 +551,7 @@ export function FinancePage() {
                         />
                       )}
                     </span>
-                    <span className="shrink-0 text-end font-medium tabular-nums @xl/main:min-w-20">
+                    <span className="shrink-0 text-end font-medium tabular-nums @3xl/main:min-w-20">
                       {formatOrgMoney(employee.cumulative, currency)}
                     </span>
                     <span className="flex size-4 shrink-0 items-center justify-center">
@@ -561,19 +561,21 @@ export function FinancePage() {
                 );
                 const state = states.get(employee.agentId);
                 // A pause has its mark beside the amount.
-                const stateCell = state !== undefined && (
-                  <Status
-                    status={
-                      state === "running" ? "running" : state === "paused" ? "warning" : "idle"
-                    }
-                  >
-                    {state === "running" && <StatusIcon />}
-                    <StatusLabel>{S.company.employeeStates[state] ?? state}</StatusLabel>
-                  </Status>
-                );
+                const stateWord = state && (S.company.employeeStates[state] ?? state);
+                const stateCell =
+                  state === "running" ? (
+                    <Status status="running">
+                      <StatusIcon />
+                      <StatusLabel>{stateWord}</StatusLabel>
+                    </Status>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">{stateWord}</span>
+                  );
                 return (
                   <TableRow key={employee.agentId}>
-                    <TableCell>
+                    {/* The budget's box is wider than its folded column: there it opens below the name,
+                        in room that this cell keeps for it. */}
+                    <TableCell className={editing ? "@max-3xl/main:pb-20" : ""}>
                       <div className="flex min-w-0 items-center gap-2">
                         <Indent depth={depth} />
                         <EmployeeAvatar
@@ -594,15 +596,15 @@ export function FinancePage() {
                                       </Badge>
                                     )}
                                 </span>
-                                <span className="truncate text-xs text-muted-foreground @max-xl/main:whitespace-normal">
+                                <span className="truncate text-xs text-muted-foreground @max-3xl/main:whitespace-normal">
                                   {leads.has(employee.agentId)
                                     ? `${employee.title} · ${S.company.finance.withReports}`
                                     : employee.title}
                                 </span>
-                                <div className="@xl/main:hidden">
+                                <div className="@4xl/main:hidden @max-3xl/main:whitespace-normal">
                                   {stateCell}
-                                  {spendCell}
                                 </div>
+                                <div className="@3xl/main:hidden">{spendCell}</div>
                               </div>
                             }
                           />
@@ -612,18 +614,20 @@ export function FinancePage() {
                         </Tooltip>
                       </div>
                     </TableCell>
-                    <TableCell className="@max-xl/main:hidden">{spendCell}</TableCell>
-                    <TableCell className="@max-xl/main:hidden">{stateCell}</TableCell>
-                    <TableCell className="text-end">
+                    <TableCell className="@max-3xl/main:hidden">{spendCell}</TableCell>
+                    <TableCell className="@max-4xl/main:hidden">{stateCell}</TableCell>
+                    <TableCell className="relative text-end">
                       {editing ? (
-                        <BudgetEditor
-                          initial={employee.budget}
-                          name={employee.name}
-                          currency={currency}
-                          busy={busy}
-                          onSave={(value) => void saveBudget(employee.agentId, value)}
-                          onCancel={() => setEditingId(null)}
-                        />
+                        <div className="@max-3xl/main:absolute @max-3xl/main:end-2 @max-3xl/main:bottom-2">
+                          <BudgetEditor
+                            initial={employee.budget}
+                            name={employee.name}
+                            currency={currency}
+                            busy={busy}
+                            onSave={(value) => void saveBudget(employee.agentId, value)}
+                            onCancel={() => setEditingId(null)}
+                          />
+                        </div>
                       ) : (
                         <Tooltip>
                           <TooltipTrigger
@@ -692,12 +696,12 @@ export function FinancePage() {
             title={S.company.finance.ticketsTable}
             info={S.company.finance.ticketsInfo}
           >
-            <Table className="@max-xl/main:table-fixed">
+            <Table className="@max-3xl/main:table-fixed">
               <TableHeader>
                 <TableRow>
                   <TableHead>{S.nav.org.tickets}</TableHead>
-                  <TableHead className="@max-xl/main:hidden">{S.company.status}</TableHead>
-                  <TableHead className="text-end @max-xl/main:w-32">
+                  <TableHead className="@max-3xl/main:hidden">{S.company.status}</TableHead>
+                  <TableHead className="text-end @max-3xl/main:w-32">
                     <span className="inline-flex items-center gap-1">
                       {S.company.finance.rolledUp}
                       <InfoPopover subject={S.company.finance.rolledUp}>
@@ -759,16 +763,21 @@ export function FinancePage() {
                             <span className="block min-w-0 truncate">{ticket.title}</span>
                           </TitleButton>
                           {children > 0 && !open && (
-                            <span className="shrink-0 text-xs text-muted-foreground">
+                            <span className="shrink-0 text-xs text-muted-foreground @max-3xl/main:hidden">
                               {S.company.finance.childCount(children)}
                             </span>
                           )}
                         </div>
-                        <div className="mt-1 @xl/main:hidden">
+                        <div className="mt-1 flex flex-wrap items-center gap-2 @3xl/main:hidden">
                           <TicketStatusBadge status={ticket.status} />
+                          {children > 0 && !open && (
+                            <span className="text-xs text-muted-foreground">
+                              {S.company.finance.childCount(children)}
+                            </span>
+                          )}
                         </div>
                       </TableCell>
-                      <TableCell className="@max-xl/main:hidden">
+                      <TableCell className="@max-3xl/main:hidden">
                         <TicketStatusBadge status={ticket.status} />
                       </TableCell>
                       <TableCell className="text-end font-medium tabular-nums">
