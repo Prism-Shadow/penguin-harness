@@ -23,7 +23,7 @@ const en = {
   said: ["My toes hit the front.", "I’m always a 39. This feels like a 38.", "Lovely boots. One size up, please?"],
   slip: ["Old shape, 255 mm inside", "New shape, 248 mm inside"],
   turns: {
-    why: { ask: "Why did returns go up?", answer: "The December batch of Swift boots runs a size small.", claims: [["71 of the 97 pairs sent back are this one style", "orders"], ["Two in three notes say they are too tight", "notes"], ["The new batch has a new shape, 7 mm shorter inside", "stock"]] },
+    why: { ask: "Why did returns go up?", answer: "The December batch of Swift boots runs a size small.", claims: [["71 of the 97 pairs sent back are this one style", "orders"], ["Two in three notes say they are too tight", "notes"], ["This batch has a new shape, 7 mm shorter inside", "stock"]] },
     who: { ask: "Who else will send theirs back?", steps: [["Looking for boots not sent back", "Found boots not sent back", "158 pairs", [["Sold", "229"], ["Sent back", "71"]]], ["Leaving out those past 14 days", "Left out those past 14 days", "46 pairs", [["Past 14 days", "112"], ["Still open", "46"]]]], answer: "46 people can still return them.", claims: [["Their boots came within the last 14 days", "orders"]] },
     page: { ask: "What should the product page say?", steps: [["Reading the product page", "Read the product page", "1 line on size", [["Size", "True to size."]]]], answer: "One line on it is wrong now.", claims: [["The page still tells people to buy their usual size", "shop"]] },
   } as Record<Ask, Turn>,
