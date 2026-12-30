@@ -317,6 +317,9 @@ export function FilesToolbar({
   const findOpen = find !== undefined && find !== null && find !== false;
   const narrowPreview = layout.narrow && previewShown;
   const hasActions = children !== undefined && children !== null && children !== false;
+  // In a panel with room for a row or two, as over a phone's keyboard, the actions take the path's
+  // place, and the file has the second line.
+  const oneLineIfLow = narrowPreview && hasActions && !findOpen;
   // The find bar and the path share one cell. In one column the cell and the group around it draw no
   // box (`contents`), so the find takes the bar's last line; it is one element in both, and typing
   // goes on in it as the panel narrows.
@@ -338,6 +341,7 @@ export function FilesToolbar({
             ? cn(
                 "h-auto flex-wrap py-1",
                 compact ? "min-h-9" : "min-h-[calc(var(--pane-header-height)-1px)]",
+                oneLineIfLow && "[@container_(max-height:9rem)]:flex-nowrap",
               )
             : cn("flex-nowrap", !compact && "h-[calc(var(--pane-header-height)-1px)]"),
         )}
@@ -367,7 +371,12 @@ export function FilesToolbar({
             className={narrowPreview ? "contents" : "flex min-w-0 flex-1 items-center"}
           >
             {(!findOpen || narrowPreview) && (
-              <div className="flex min-w-0 flex-1 items-center">
+              <div
+                className={cn(
+                  "flex min-w-0 flex-1 items-center",
+                  oneLineIfLow && "[@container_(max-height:9rem)]:hidden",
+                )}
+              >
                 <FilesPath crumbs={crumbs} title={crumbTitle} className="px-1 text-sm" />
               </div>
             )}
@@ -388,6 +397,7 @@ export function FilesToolbar({
               // On its own line in one column, still end-aligned: the shared actions keep their
               // places at the row's end whatever comes and goes before them.
               narrowPreview ? "w-full flex-wrap justify-end pb-0.5" : "shrink-0 flex-nowrap",
+              oneLineIfLow && "[@container_(max-height:9rem)]:flex-nowrap",
             )}
           >
             {children}

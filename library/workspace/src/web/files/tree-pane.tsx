@@ -132,8 +132,12 @@ export function TreePane({
 
   return (
     <div className="@container/file-tree flex h-full min-h-0 flex-1 flex-col">
+      {/* A panel with room for a row or two, as over a phone's keyboard, keeps it for the files. */}
       {path && (
-        <DockSubBar {...(compact ? { size: "sm" as const } : {})} className={FILES_GUTTER}>
+        <DockSubBar
+          {...(compact ? { size: "sm" as const } : {})}
+          className={cn("[@container_(max-height:9rem)]:hidden", FILES_GUTTER)}
+        >
           {path}
         </DockSubBar>
       )}
