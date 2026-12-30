@@ -100,6 +100,7 @@ import type {
   AgentsResponse,
 } from "../src/api/types.js";
 import nodeFs from "node:fs";
+import { strToU8, zipSync } from "fflate";
 import git from "isomorphic-git";
 import type { GitEngine, GitEngineSource } from "@prismshadow/penguin-core/plugin";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
@@ -1092,11 +1093,26 @@ export const row: Row = { id: "x" };\n`;
         expect((await reload()).error).toBeNull();
         expect(await versions()).toEqual(before);
         expect(logged.join("\n")).toContain("version not recorded: could not read notes.txt");
+
+        // Going back would lose the edit, which no version holds.
+        const back = await owner.post(`${base}/demo/rollback`, { revision: before[0]!.revision });
+        expect(back.status).toBe(409);
+        expect(await back.text()).toContain("Could not read notes.txt");
+        const zip = zipSync({
+          "demo/package.json": await fs.readFile(path.join(dir, "package.json")),
+          "demo/index.ts": strToU8(indexSource("uploaded")),
+        });
+        const dataBase64 = Buffer.from(zip).toString("base64");
+        const upload = await owner.post(`${base}/archive`, { dataBase64, overwrite: true });
+        expect(upload.status).toBe(409);
+        expect(await fs.readFile(path.join(dir, "index.ts"), "utf8")).toBe(indexSource("bonjour"));
       } finally {
         spy.mockRestore();
       }
-      const { revision } = await reload();
-      expect((await versions())[0]!.revision).toBe(revision);
+      // Readable again: the edit gets its version first.
+      const back = await owner.post(`${base}/demo/rollback`, { revision: before[0]!.revision });
+      expect(back.status, await back.text()).toBe(200);
+      expect(await versions()).toHaveLength(before.length + 2);
     },
   );
 

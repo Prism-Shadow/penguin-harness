@@ -847,6 +847,7 @@ export class WorkbenchService implements Workbenches {
         .catch(() => undefined)
         .then(async () => {
           if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
+          await this.keepCurrent(projectId, agentId, folder);
           await restoreSourceFromDir(folder, async (incoming) => {
             const extracted = await this.fromRepo(k, () =>
               this.repo(projectId, agentId).extractAt(repoPath(folder.id), revision, incoming, {
@@ -1172,6 +1173,8 @@ export class WorkbenchService implements Workbenches {
         const t = this.pending.get(k);
         if (t) clearTimeout(t);
         this.pending.delete(k);
+        const folder = await readFolder(path.join(base, id), id);
+        if (folder !== null) await this.keepCurrent(projectId, agentId, folder);
         await write();
       });
     this.queue.set(k, swap);
@@ -2008,6 +2011,26 @@ export class WorkbenchService implements Workbenches {
       this.unrecorded.set(k, { revision: folder.revision, by });
       this.log.warn(`${k}@${folder.revision}: version not recorded: ${messageOf(err)}`);
     }
+  }
+
+  /**
+   * Before the source is replaced: an edit whose version is still missing gets it, and one that
+   * can have none, because a file can't be read, is not overwritten.
+   */
+  private async keepCurrent(
+    projectId: string,
+    agentId: string,
+    folder: WorkbenchFolder,
+  ): Promise<void> {
+    if (folder.unread.length > 0) {
+      throw new HttpError(
+        409,
+        "workbench_conflict",
+        `Could not read ${folder.unread.join(", ")}, so the current files are in no version and would be lost. Make it readable or delete it, then try again.`,
+      );
+    }
+    const left = this.unrecorded.get(key(projectId, agentId, folder.id));
+    if (left) await this.recordRevision(projectId, agentId, folder, left.by);
   }
 
   /** Serializes a deferred version retry on the same per-workbench queue as loads. */
