@@ -3,7 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** fix
 - **Scope:** `library/project`, `library/machine`, `packages/server`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2597](https://github.com/Prism-Shadow/penguin-harness/pull/2597)
 - **Breaking:** yes
 
 [English](2026-12-30-sandbox-and-defaults-loosening.md)
