@@ -114,7 +114,7 @@ function bringBack(tray: AttachmentTray, kept: readonly KeptFile[]): void {
 
 /** Brings back what the browser has of a message, and keeps every change from now on. */
 function keep(held: Held): void {
-  const last = new Map<string, KeptFile["content"]>();
+  const last = new Map<string, KeptFile["quality"]>();
   let returning = false;
   let ended = false;
   const forget = held.tray.subscribe(() => {
@@ -122,11 +122,9 @@ function keep(held: Held): void {
     const gone = [...last.keys()].filter((id) => !files.some((f) => f.id === id));
     // Each write copies the message's files again: prepared pictures are written once all are.
     const preparing = files.some(({ quality }) => quality);
-    const changed = files.filter(
-      ({ id, content }) => !last.has(id) || (!preparing && last.get(id) !== content),
-    );
+    const changed = files.filter(({ id }) => !last.has(id) || (!preparing && last.get(id)));
     for (const id of gone) last.delete(id);
-    for (const { id, content } of changed) last.set(id, content);
+    for (const { id, quality } of changed) last.set(id, quality);
     if (gone.length > 0) dropFiles(gone);
     if (changed.length === 0 || returning) return;
     putKept({ draft: held.key, install: installId(), keptAt: Date.now(), files: changed })
@@ -142,6 +140,7 @@ function keep(held: Held): void {
     returning = true;
     bringBack(held.tray, kept.files);
     returning = false;
+    for (const { id, quality } of kept.files) last.set(id, quality);
   }, ignored);
 }
 

@@ -262,6 +262,19 @@ it("keeps the picked picture until its copy to send is there", async () => {
   expect([preparing.at(-1)!.source.size, preparing.at(-1)!.quality]).toEqual([4, "original"]);
 });
 
+it("does not write a picture again that only came back, not even one sent from another tab since", async () => {
+  const photo = new File(["photo"], "photo.jpg", { type: "image/jpeg" });
+  (await draft()).addImages([photo], { ...INTAKE, quality: "normalized" });
+  preparing.at(-1)!.ready("copy");
+  await settle();
+  reload();
+  await draft();
+  records.clear();
+  preparing.at(-1)!.ready("copy");
+  await settle();
+  expect([...records.keys()]).toEqual([]);
+});
+
 it("does not bring back a sent file whose deletion the reload cut off", async () => {
   const tray = await draft();
   await addFile(tray, "sent.csv");
