@@ -1,6 +1,8 @@
 // What a persistent goal (PRFC-0032) tells the model: the message of each round, the one behind
-// a user's message at rest, and the ones a running Task is told — that a limit was reached, and
-// the goal again after a compaction. Text only: the decisions are persistent.mjs's.
+// a user's message at rest, the ones a running Task is told — that a limit was reached, and the
+// goal again after a compaction — and that the goal is over. Text only: the decisions are
+// persistent.mjs's. A message that is the first since a compaction has to say everything the
+// goal needs, for the model has nothing else to go by.
 import { visiblePath } from "./lib.mjs";
 import { modelView } from "./record.mjs";
 
@@ -13,12 +15,15 @@ function duration(ms) {
   return `${s}s`;
 }
 
-/** The pieces of `work` that are not among what is `running`. */
-export const endedOf = (work, running) =>
-  work.filter((w) => !running.some((r) => r.kind === w.kind && r.id === w.id));
+/** The pieces of `work` that are not among `others`. */
+export const notAmong = (work, others) =>
+  work.filter((w) => !others.some((o) => o.kind === w.kind && o.id === w.id));
 
 /** One line per piece of background work, as every message lists it. */
 const workLines = (work) => work.map((w) => `- ${w.kind} ${w.id}: ${w.label}`);
+
+/** What runs, where a compaction may have taken it out of the context. */
+const runningLines = (title, work) => (work.length === 0 ? [] : ["", title, ...workLines(work)]);
 
 /** What still runs, in a message that opens with work that has ended. Set well apart from that work: a model that takes one for the other rests on something that never ends. */
 const stillRunningLines = (work) =>
@@ -172,7 +177,7 @@ const ABOUT = {
 
 /** The message behind one that arrived while the goal rests, or said again to the Task that answers it: answer it, then rest again if the awaited work is still among what is `running`. */
 export function interjectionMessage(goal, goalFile, now, { running, about, compacted = false }) {
-  const ended = endedOf(goal.awaiting, running);
+  const ended = notAmong(goal.awaiting, running);
   return [
     "This message was sent automatically by goal mode. The persistent goal is resting.",
     ...(compacted
@@ -185,6 +190,7 @@ export function interjectionMessage(goal, goalFile, now, { running, about, compa
         ended.includes(w) ? { ...w, label: `${w.label} (no longer running)` } : w,
       ),
     ),
+    ...runningLines("Also running:", notAmong(running, goal.awaiting)),
     "",
     "Once you have answered, end your turn and leave `status` as `resting`. If all of that work",
     "is still running then, the goal rests again and makes no request until some of it ends.",
@@ -215,13 +221,14 @@ const NOTHING_NEW_LINES = [
   "it. If a result has not arrived, say so instead of starting the work again.",
 ];
 
-/** The wrap-up's message, for whichever limit was reached: a round of its own, or — `duringTask` — the rest of the Task that was running. */
-export function wrapUpMessage(goal, goalFile, now, { duringTask = false } = {}) {
+/** The wrap-up's message, for whichever limit was reached: a round of its own, or — `duringTask` — the rest of the Task that was running. `running` is what runs, when the model has lost sight of it. */
+export function wrapUpMessage(goal, goalFile, now, { duringTask = false, running = [] } = {}) {
   const ending = goal.wrap_up === "time" ? "time_limited" : "budget_limited";
   return [
     ...(duringTask ? ["This message was sent automatically by goal mode."] : []),
     LIMIT_REACHED[goal.wrap_up],
     ...NOTHING_NEW_LINES,
+    ...runningLines("Still running:", running),
     "",
     ...objectiveLines(goal, false),
     ...updateLines(goal),
@@ -252,8 +259,13 @@ const HOW_IT_ENDED = {
   aborted: () => " Its run was cut off.",
 };
 
-/** What the first Task after a goal that ended short of `complete` carries behind its own input. A model that is asked to go on would otherwise take the goal for live, and count on a round that never comes. */
-export function endedMessage(goal) {
+/**
+ * What the first Task after a goal that ended short of `complete` carries behind its own input. A
+ * model that is asked to go on would otherwise take the goal for live, and count on a round that
+ * never comes. When a compaction has taken the goal out of the context since (`forgotten`), it
+ * could not go on either: what the goal was after, and what is `running`, is said again then.
+ */
+export function endedMessage(goal, { forgotten = false, running = [] } = {}) {
   return [
     "This message was sent automatically by goal mode. The persistent goal has ended as",
     `\`${goal.status}\`.${HOW_IT_ENDED[goal.status]?.(goal) ?? ""}`,
@@ -269,9 +281,19 @@ export function endedMessage(goal) {
           "Respond to the message above on its own. It may be something the goal was waiting for, but",
           "do not go on with the goal unless that message, or the user later, asks you to.",
         ]),
+    ...(forgotten
+      ? [
+          "",
+          "The context has been compacted. The objective, for when you are to go on with it:",
+          "",
+          goal.objective,
+          ...updateLines(goal),
+        ]
+      : []),
     "",
     "Background work the goal started may still be running and no longer reports: check on it",
     "yourself if its result is needed. What you start from now on runs and reports as usual.",
+    ...runningLines("Still running:", forgotten ? running : []),
   ].join("\n");
 }
 
@@ -319,7 +341,7 @@ export const NOTES = {
 
 /** What a woken round opens with: why the rest ended, what does not run any more, what still does, and whether a message of the user's waits above (`answer`). */
 export function wakeNote({ cause, awaited, running, idle, answer }) {
-  const ended = endedOf(awaited, running);
+  const ended = notAmong(awaited, running);
   const opening =
     cause === "lost"
       ? [

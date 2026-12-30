@@ -38,7 +38,7 @@ const PROJECT = "p1";
 const AGENT = "goal_agent";
 export const OBJECTIVE = "Improve validation accuracy in at most two candidate attempts.";
 
-/** Marks the prompt of the subagent a goal rests on, so its requests are told apart. */
+/** Opens the prompt of the subagent a goal rests on, so its requests are told apart. */
 export const REVIEW = "REVIEW-CANDIDATE";
 /** How a compaction asks for its summary: core's own words, in no other request. */
 const COMPACTION = "Compact the transcript above into a hand-off";
@@ -59,6 +59,8 @@ export const command = (cmd: string, input: Record<string, unknown> = {}): MockR
 /** An evaluation: waits for the test's release, then prints its result. */
 export const EVALUATION =
   'while [ ! -f release ]; do sleep 0.02; done; echo "accuracy 85%, tokens 1200"';
+/** A requirement the user adds while the goal is live. */
+export const CONSTRAINT = "The candidate must use no more tokens than the baseline.";
 
 export class GoalSession {
   /** What the model answers the goal's Session, request by request; past the end, plain text. */
@@ -69,6 +71,9 @@ export class GoalSession {
   /** The goal Session's own requests, as the text each one sent; a compaction's are left out. */
   readonly requests: string[] = [];
   compactions = 0;
+  /** What happens while a compaction's request is answered, and as soon as the compaction is over. */
+  whileCompacting?: () => Promise<void>;
+  onCompacted?: () => void;
   private readonly reviews: Array<{ answered: Promise<void>; answer: () => void }> = [];
 
   private constructor(
@@ -144,6 +149,9 @@ export class GoalSession {
       const event = JSON.parse(e.data) as { type: string; goal: GoalStateView };
       if (event.type === "goal_state") goal!.states.push(event.goal);
     });
+    channels.get(row.sessionId).subscribe((e) => {
+      if (e.data.includes('"type":"compaction_end"')) goal!.onCompacted?.();
+    });
     return goal;
   }
 
@@ -177,13 +185,17 @@ export class GoalSession {
 
   private answer(request: { messages?: unknown[] }): { reply: MockReply; hold?: Promise<void> } {
     const text = requestText(request);
-    if (JSON.stringify(request.messages?.[0] ?? {}).includes(REVIEW)) {
+    const [first] = (request.messages ?? []) as Array<{ content?: Array<{ text?: string }> }>;
+    if (first?.content?.[0]?.text?.startsWith(REVIEW)) {
       const review = this.nextReview();
       return { reply: "The candidate holds up.", hold: review.answered };
     }
     if (text.includes(COMPACTION)) {
       this.compactions += 1;
-      return { reply: "[summary]\nWorked on the task.\n[/summary]" };
+      return {
+        reply: "[summary]\nWorked on the task.\n[/summary]",
+        hold: this.whileCompacting?.(),
+      };
     }
     const step = this.script[this.requests.length];
     this.requests.push(text);
@@ -245,6 +257,26 @@ export class GoalSession {
   }
   say(text: string): Promise<unknown> {
     return this.manager.startTask(this.row.sessionId, [userText(text)], { steerIfBusy: true });
+  }
+  /** Starts a goal, and sends `texts` into its first round while the command that opens it waits for the release. */
+  async startAndSay(
+    texts: string[],
+    limits: { budget?: number; timeLimit?: number } = {},
+  ): Promise<void> {
+    await this.start(limits);
+    await waitFor(() => this.requests.length === 1, 20_000);
+    for (const text of texts) await this.say(text);
+    await this.release();
+  }
+  /** Has a resting goal's time run out, without the wait: the next thing that reaches it finds the deadline passed. */
+  async expire(): Promise<void> {
+    const record = { ...(await this.record()), deadline: new Date().toISOString() };
+    await fs.writeFile(this.scratchpadFile("GOAL.record.json"), JSON.stringify(record));
+  }
+  /** Waits until the goal's deadline has passed. */
+  pastDeadline(): Promise<void> {
+    const deadline = Date.parse(this.states.at(-1)!.persistent!.deadline!);
+    return waitFor(() => Date.now() > deadline, 20_000);
   }
   release(): Promise<void> {
     return fs.writeFile(path.join(this.workspace, "release"), "");

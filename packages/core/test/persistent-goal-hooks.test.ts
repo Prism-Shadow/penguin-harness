@@ -37,11 +37,14 @@
  * While a Task runs:
  * - A limit turns the rest of the Task into the wrap-up: the goal ends when the Task does, and
  *   the model's file is left alone meanwhile. A goal the model has already ended is not touched.
+ * - A limit takes in the messages the Task has received, like a compaction. When the context was
+ *   compacted as well, what is told also names the work that runs, even to a model that had
+ *   already ended the goal: it has nothing else to go by.
  * - A Task the host cuts off past its wrap-up ends the goal as the limit, not as `cancelled`.
  * - After a compaction the Task is told the goal again, with the messages it has received so far,
  *   each recorded once, and what still runs; after a limit it is told to wrap up again. In an
- *   answer at rest it is told of the rest, and which of the awaited work no longer runs, unless
- *   the model has withdrawn that rest.
+ *   answer at rest it is told of the rest, which of the awaited work no longer runs and what else
+ *   does, unless the model has withdrawn that rest.
  * - The usage in either message is what the goal has used by then, the running Task included,
  *   which still counts once when it ends.
  *
@@ -59,12 +62,14 @@
  *   goals before it.
  * - A user message to a rest whose work is gone with no report pending ends the goal as
  *   `aborted`; with a report pending it is answered like any other.
- * - The deadline starts the wrap-up round.
+ * - The deadline starts the wrap-up round. It names the work that runs if the context has been
+ *   compacted since the goal's last message, as one that follows a Task does.
  * - A Task that began without the goal's message (the script failed then) still has the user's
  *   message recorded when it ends, also with another plugin's context behind it, and only its
  *   own usage is counted.
  * - A cancelled goal, and one whose run is gone, stay ended: nothing wakes them. The model learns
- *   of it once, from the next Task; an ending of its own is not told.
+ *   of it once, from the next Task; an ending of its own is not told. If the context has been
+ *   compacted since, it is given the objective, the updates and the work that runs with it.
  *
  * Goals that are not persistent:
  * - `resting` stays outside their protocol and ends them as `blocked`, as any unknown status does,
@@ -190,6 +195,11 @@ const usage = (total: number) => ({
     session: { total, cache_read: 0, cache_write: 0, output: 0 },
     request: { total, cache_read: 0, cache_write: 0, output: 0 },
   },
+});
+/** The end of a compaction: the model has nothing of what the records before it say. */
+const compacted = (status = "completed") => ({
+  type: "event_msg",
+  payload: { type: "compaction_end", status },
 });
 const requestEnd = (status = "completed") => ({
   type: "event_msg",
@@ -464,7 +474,8 @@ describe("while a Task runs", () => {
       new RegExp(`${told}\\. .*\\nThe system refuses it: every command, every subagent`),
     );
     expect(await fs.readFile(goalFile, "utf8")).toBe(before);
-    expect(tell("limit", { limit })).toEqual({});
+    // Asked again when the answer got lost on its way.
+    expect(tell("limit", { limit }).context).toContain(told);
     await ask("resting");
     await task([usage(10), toolCall(), requestEnd()]);
     expect(stop([evalA])).toMatchObject({
@@ -474,11 +485,40 @@ describe("while a Task runs", () => {
   });
 
   it("a limit says nothing to a Task whose model has already ended the goal", async () => {
-    start();
+    const round = harness(start().context!);
     await ask("complete");
+    await task([round, usage(10), toolCall()]);
     expect(tell("limit", { limit: "time" })).toEqual({});
-    await task([usage(10), toolCall(), requestEnd()]);
+    await task([round, usage(10), toolCall(), requestEnd()]);
     expect(stop()).toMatchObject({ output: { status: "complete" } });
+  });
+
+  it("a limit takes in the Task's messages, and after a compaction it leaves nothing out", async () => {
+    const round = harness(start({ budget: 50 }).context!);
+    const said = [round, usage(40), steering("use fewer tokens")];
+    const limit = { limit: "budget", background_work: JSON.stringify([evalA, reviewer]) };
+    await task(said);
+    // The context still holds what was started. One that a compaction failed to replace does too.
+    for (const more of [[], [compacted("aborted")]]) {
+      await task([...said, ...more]);
+      const { context } = tell("limit", limit);
+      expect(context).toContain("1. use fewer tokens");
+      expect(context).not.toContain("proc-a");
+    }
+    await ask("complete");
+    await task([...said, compacted()]);
+    const { context } = tell("limit", limit);
+    expect(context).toContain("reached its token budget");
+    expect(context).toContain("improve validation accuracy");
+    expect(context).toContain("1. use fewer tokens");
+    expect(context).toContain(
+      "Still running:\n- command proc-a: python eval.py A\n- subagent sub-1: review candidate\n",
+    );
+    // Told in the new context, it knows again.
+    const told = harness(`[user_steering]\n${context}\n[/user_steering]`);
+    await task([...said, compacted(), told, usage(5)]);
+    expect(tell("limit", limit)).toEqual({});
+    expect((await readGoal()).updates).toMatchObject([{ text: "use fewer tokens" }]);
   });
 
   it("a Task cut off past its wrap-up ends the goal as the limit", async () => {
@@ -514,9 +554,11 @@ describe("while a Task runs", () => {
     await restingOnA();
     wake({ cause: "user", prompt: "how is it going?", background_work: JSON.stringify([evalA]) });
     await task([usage(10)]);
-    const { context } = tell("restate", { background_work: JSON.stringify([evalA]) });
+    const { context } = tell("restate", { background_work: JSON.stringify([evalA, devServer]) });
     expect(context).toContain("The persistent goal is resting");
     expect(context).toContain("The context was just compacted");
+    // What the answer itself has started, for example.
+    expect(context).toContain("\nAlso running:\n- command proc-dev: npm run dev\n");
     expect(context).toContain("1. how is it going?");
     expect(context).not.toContain("work toward the objective until it");
     expect(context).toContain("- command proc-a: python eval.py A\n");
@@ -534,7 +576,9 @@ describe("while a Task runs", () => {
     start();
     tell("limit", { limit: "budget" });
     await task([usage(10)]);
-    expect(tell("restate").context).toContain("reached its token budget");
+    const { context } = tell("restate", { background_work: JSON.stringify([evalA]) });
+    expect(context).toContain("reached its token budget");
+    expect(context).toContain("Still running:\n- command proc-a: ");
   });
 
   it("what the Task is told counts what it has used so far, and it still counts once", async () => {
@@ -734,11 +778,38 @@ describe("re-entry of a resting goal", () => {
     expect((await readGoal()).silent).toEqual(kept.silent);
   });
 
-  it("the deadline starts the wrap-up round", async () => {
-    await restingOnA();
-    const answer = wake({ cause: "deadline" });
-    expect(answer.context).toContain("reached its deadline");
-    expect(await readGoal()).toMatchObject({ status: "wrapping_up", wrap_up: "time", round: 2 });
+  it("the deadline starts the wrap-up round, which names what runs once the context was compacted", async () => {
+    const round = harness(start().context!);
+    await ask("resting");
+    await task([round, usage(100), toolCall(), requestEnd()]);
+    stop([evalA]);
+    const rest = await readGoal();
+    const deadline = () =>
+      wake({
+        cause: "deadline",
+        trace_path: tracePath,
+        background_work: JSON.stringify([evalA]),
+      }).context;
+    const { round: next, status } = { ...rest, round: 2, status: "wrapping_up" };
+    expect(deadline()).toMatch(/reached its deadline(?![^]*proc-a)/);
+    expect(await readGoal()).toMatchObject({ status, wrap_up: "time", round: next });
+    // The user compacts by hand while the goal rests.
+    await fs.writeFile(recordFile, JSON.stringify(rest), "utf8");
+    await task([round, usage(100), toolCall(), requestEnd(), compacted()]);
+    expect(deadline()).toMatch(/reached its deadline[^]*Still running:\n- command proc-a: /);
+  });
+
+  it("a wrap-up round names what runs when the Task before it ended with a compaction", async () => {
+    const round = harness(start({ budget: 50 }).context!);
+    const done = [round, usage(60), toolCall(), requestEnd()];
+    await task(done);
+    const kept = await readGoal();
+    expect(stop([evalA]).input).toMatch(/reached its token budget(?![^]*proc-a)/);
+    await fs.writeFile(recordFile, JSON.stringify(kept), "utf8");
+    await task([...done, compacted()]);
+    expect(stop([evalA]).input).toMatch(
+      /reached its token budget[^]*Still running:\n- command proc-a/,
+    );
   });
 
   it.each([
@@ -770,6 +841,25 @@ describe("re-entry of a resting goal", () => {
     expect(context).toContain("Go on with the objective once the user has answered");
     expect(context).not.toContain("do not go on");
     expect(tell("ended")).toEqual({});
+  });
+
+  it("a goal that is over is told in full when the context was compacted since", async () => {
+    const round = harness(start().context!);
+    await ask("blocked");
+    const asked = [round, usage(10), steering("use fewer tokens"), toolCall(), requestEnd()];
+    await task(asked);
+    stop();
+    const ended = await readGoal();
+    const work = { background_work: JSON.stringify([{ ...reviewer, reports: false }]) };
+    const { context: short } = tell("ended", work);
+    expect(short).not.toMatch(/improve validation accuracy|use fewer tokens|sub-1/);
+    await fs.writeFile(recordFile, JSON.stringify(ended), "utf8");
+    await task([...asked, compacted()]);
+    const { context } = tell("ended", work);
+    expect(context).toContain("Go on with the objective once the user has answered");
+    expect(context).toMatch(/has been compacted\. [^\n]*\n\nimprove validation accuracy\n/);
+    expect(context).toContain("\n1. use fewer tokens\n");
+    expect(context).toMatch(/no longer reports[^]*Still running:\n- subagent sub-1: /);
   });
 
   it("a goal that is complete is not told as over", async () => {

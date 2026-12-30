@@ -156,7 +156,7 @@ A persistent goal is for an objective whose time is mostly spent waiting: a trai
 
 The time limit fixes a deadline when the goal starts. Time spent resting counts, and sending a message does not move it.
 
-Persistent goals need version `2026.12.29.1` or later of the goal plugin's hook package. On an agent with an older one, starting a persistent goal is refused with `409 goal_plugin_outdated`: update the plugin first.
+Persistent goals need version `2026.12.30.1` or later of the goal plugin's hook package. On an agent with an older one, starting a persistent goal is refused with `409 goal_plugin_outdated`: update the plugin first.
 
 ### Resting
 
@@ -173,7 +173,7 @@ Four things wake a resting goal:
 
 ### Your messages
 
-Every message you send while the goal is live is kept word for word as an **update**, whether it arrives during a round, between two rounds or during a rest. One you [queue](/chat#steer-queue-or-interrupt), or send from a connected chat app, waits as usual until the run has ended: by then the goal rests or is over. Every later round restates all updates in order. When the context is compacted in the middle of a round, the running Task is told the objective and the updates again, so a requirement you add is not lost with the context. A later update overrides an earlier one where they conflict. An attached image or audio clip is only noted in the update, not repeated.
+Every message you send while the goal is live is kept word for word as an **update**, whether it arrives during a round, between two rounds or during a rest. One you [queue](/chat#steer-queue-or-interrupt), or send from a connected chat app, waits as usual until the run has ended: by then the goal rests or is over. Every later round restates all updates in order. When the context is compacted in the middle of a round, the running Task is told the objective and the updates again before its next request, also when that is the wrap-up, so a requirement you add is not lost with the context. A later update overrides an earlier one where they conflict. An attached image or audio clip is only noted in the update, not repeated.
 
 ### Limits
 
@@ -202,7 +202,7 @@ If the deadline passes while a Task runs, every tool call that is waiting for yo
 
 The goal line then shows the ending and how long the goal ran. It stays there, after a page reload too, until you send the next message.
 
-Nothing resumes a goal that has ended. You can still ask the model to go on, as an answer to a `blocked` goal does. It then works as in any conversation, with no further rounds and outside the goal's limits. Unless the goal ended as `complete`, a note with your next message, or with the next report, tells the model so. To have the rest done as a goal, start a new one.
+Nothing resumes a goal that has ended. You can still ask the model to go on, as an answer to a `blocked` goal does. It then works as in any conversation, with no further rounds and outside the goal's limits. Unless the goal ended as `complete`, a note with your next message, or with the next report, tells the model so. If the context was compacted before that, the note repeats the objective and the updates. To have the rest done as a goal, start a new one.
 
 To stop a persistent goal, use the stop button on the goal line. It works while the goal rests too, and makes no model request. The composer's regular stop interrupts a running round, and the goal ends as `cancelled` as well. So does [**Interrupt**](/chat#steer-queue-or-interrupt): your message then runs as an ordinary Task. Starting another goal on the Session stops a persistent goal that is resting there, also as `cancelled`.
 
@@ -226,7 +226,7 @@ Goal mode is not built into the core. The `goal` plugin is a [hook package](/ski
 - `start.mjs` is its host-triggered [`user_prompt` hook](/agent-loop#user-prompt-hooks), marked `"trigger": "host"`: it runs when a goal starts, never on an ordinary prompt. It writes the goal file and answers with round 1's protocol message as its expansion `context`.
 - `stop.mjs` is a [stop hook](/agent-loop#stop-hooks). After every Task it reads the Session's Trace and answers `continue` with the next round's message, or `stop`.
 
-For a persistent goal, the stop hook also reads the Session's live background work from its input (`background_work`) to decide whether a rest can be granted, and its `stop` answer for a rest carries `status: resting`, which is not an ending. Everything the server has to ask the plugin outside the stop hook goes through the same host-triggered `user_prompt` command that starts a goal, with an `action` beside the prompt: `wake`, `cancel` and `abandon` (the run that carried the goal is gone) between Tasks, `ended` before the next Task after a goal that was stopped or broke off, and `limit`, `cut_off` and `restate` (the context was compacted) while a Task runs. What the plugin answers during a Task reaches the model as a `[user_steering]` message stamped `sender: "harness"`.
+For a persistent goal, the stop hook also reads the Session's live background work from its input (`background_work`) to decide whether a rest can be granted, and its `stop` answer for a rest carries `status: resting`, which is not an ending. Everything the server has to ask the plugin outside the stop hook goes through the same host-triggered `user_prompt` command that starts a goal, with an `action` beside the prompt: `wake`, `cancel` and `abandon` (the run that carried the goal is gone) between Tasks, `ended` before the next Task after a goal that did not end as `complete`, and `limit`, `cut_off` and `restate` (the context was compacted) while a Task runs. What the plugin answers during a Task reaches the model as a `[user_steering]` message stamped `sender: "harness"`.
 
 Nothing in the core SDK knows what a goal is. The loop that consults hooks is generic.
 

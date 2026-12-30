@@ -17,7 +17,12 @@
  *   in it does not get to, whatever still runs.
  * - Given a message sent into a round whose context is compacted before the round ends, the first
  *   request on the new context carries the objective, the message, the usage so far and the goal's
- *   protocol.
+ *   protocol. With a limit reached by the reply before the compaction, by the compaction's own
+ *   request or while that runs, it is the wrap-up's request, and carries the same.
+ * - Given a message that comes in just when a compaction at a round's end is over, the round goes on
+ *   to answer it with the objective, the updates and the work that runs in front of it.
+ * - Given a request that the provider refuses, so that the turn is sent again on a new context, that
+ *   request carries the goal and every message the user has sent, however many followed.
  * - Given a message sent between two rounds, the next round takes it in, and the goal keeps it.
  */
 import { existsSync } from "node:fs";
@@ -26,7 +31,15 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { hooksDir } from "@prismshadow/penguin-core";
 import { waitFor } from "./helpers.js";
-import { EVALUATION, GoalSession, OBJECTIVE, REVIEW, call, command } from "./goal-session.js";
+import {
+  CONSTRAINT,
+  EVALUATION,
+  GoalSession,
+  OBJECTIVE,
+  REVIEW,
+  call,
+  command,
+} from "./goal-session.js";
 
 /** What one request of the scripted model costs (live-session.ts). */
 const COST = 45;
@@ -79,7 +92,6 @@ describe("persistent goals while a round runs", { timeout: 30_000 }, () => {
       const handle = (kind: string) =>
         new RegExp(`with ${kind} ([\\w-]+)`).exec(goal.requests.join("\n"))![1]!;
       const processes = () => goal.manager.listProcesses(goal.row.sessionId);
-      const deadline = () => Date.parse(goal.states.at(-1)?.persistent?.deadline ?? "");
       const evaluateB = "echo 83% > B";
       const refused = [
         () => command(evaluateB, { run_in_background: true }),
@@ -88,8 +100,9 @@ describe("persistent goals while a round runs", { timeout: 30_000 }, () => {
         () => call("input_subagent", { subagent_id: handle("subagent_id"), prompt: "Now B." }),
         () => call("input_command", { process_id: handle("process_id"), chars: "B\n" }),
       ];
-      const past = async () =>
-        void (Number.isNaN(deadline()) || (await waitFor(() => Date.now() > deadline(), 20_000)));
+      const past = async () => {
+        if (limits.timeLimit) await goal.pastDeadline();
+      };
       goal.script.push(
         { reply: command(EVALUATION, { run_in_background: true }) },
         { reply: call("run_subagent", { prompt: `${REVIEW} A`, run_in_background: true }) },
@@ -143,29 +156,75 @@ describe("persistent goals while a round runs", { timeout: 30_000 }, () => {
     expect(goal.states.at(-1)).toMatchObject({ status: "budget_limited", rounds: 2 });
   });
 
-  it("a message sent into the round survives a compaction before the round ends", async () => {
+  it.each<{ limit: string; budget?: number; timeLimit?: number }>([
+    { limit: "no limit" },
+    { limit: "the budget used up before it", budget: 3 * COST },
+    { limit: "the budget used up by it", budget: 4 * COST },
+    { limit: "the deadline passed in it", timeLimit: 3 },
+  ])(
+    "a message sent into the round survives its compaction, with $limit",
+    async ({ budget, timeLimit }) => {
+      goal = await GoalSession.open({ compactAfterTurns: 3 });
+      goal.script.push(
+        { reply: command(EVALUATION) },
+        { reply: command("echo second") },
+        { reply: command("echo third") },
+        { reply: "Kept within the baseline.", status: "complete" },
+      );
+      if (timeLimit) goal.whileCompacting = () => goal.pastDeadline();
+      await goal.startAndSay([CONSTRAINT], { budget, timeLimit });
+      await goal.ended();
+      expect(goal.compactions).toBe(1);
+      expect(goal.requests).toHaveLength(4);
+      const last = goal.requests.at(-1)!;
+      expect(last).not.toContain("echo second");
+      expect(last).toContain(OBJECTIVE);
+      expect(last).toContain(`1. ${CONSTRAINT}`);
+      // Three requests and the compaction's own.
+      expect(last).toContain(`Tokens used: ${4 * COST}${budget ? ` / ${budget}` : ""}.`);
+      const limited = budget !== undefined || timeLimit !== undefined;
+      expect(last.split(WRAP_UP)).toHaveLength(limited ? 2 : 1);
+      expect(last.includes("to `resting` when nothing is left to do")).toBe(!limited);
+      expect((await goal.record()).updates).toMatchObject([{ text: CONSTRAINT }]);
+    },
+  );
+
+  it("a message that comes in behind a compaction at the round's end is answered with the goal in view", async () => {
     goal = await GoalSession.open({ compactAfterTurns: 3 });
-    const constraint = "The candidate must use no more tokens than the baseline.";
+    const question = "How is it going?";
     goal.script.push(
-      { reply: command("while [ ! -f release ]; do sleep 0.02; done") },
+      { reply: command(EVALUATION) },
+      { reply: command("sleep 30", { run_in_background: true }) },
+      { reply: "Waiting.", status: "resting" },
+      { reply: "Still at it." },
+    );
+    goal.onCompacted = () => void goal.say(question);
+    await goal.startAndSay([CONSTRAINT]);
+    await waitFor(() => goal.requests.length === 4, 20_000);
+    await goal.idle();
+    const answer = goal.requests[3]!;
+    // Into the round that was about to end, not as a Task of its own.
+    expect(answer).toContain(`[user_steering]\\n${question}`);
+    expect(answer).toContain(OBJECTIVE);
+    expect(answer).toContain(`1. ${CONSTRAINT}`);
+    expect(answer).toMatch(/still running:\\n- command proc-\w+: sleep 30/);
+    expect(goal.states.at(-1)).toMatchObject({ status: "resting", rounds: 1 });
+  });
+
+  it("a turn the provider refused is sent again with the goal, however much was said since", async () => {
+    goal = await GoalSession.open();
+    goal.script.push(
+      { reply: command(EVALUATION) },
       { reply: command("echo second") },
-      { reply: command("echo third") },
+      { reply: { refuse: { message: "prompt is too long" } } },
       { reply: "Kept within the baseline.", status: "complete" },
     );
-    await goal.start();
-    await waitFor(() => goal.requests.length === 1, 20_000);
-    await goal.say(constraint);
-    await goal.release();
+    await goal.startAndSay([CONSTRAINT, "One.", "Two.", "Three."]);
     await goal.ended();
-    expect(goal.compactions).toBe(1);
-    const opening = goal.requests[3]!;
-    expect(opening).not.toContain("echo second");
-    expect(opening).toContain(OBJECTIVE);
-    expect(opening).toContain(`1. ${constraint}`);
-    expect(opening).toContain("to `resting` when nothing is left to do");
-    // Three requests and the compaction's own.
-    expect(opening).toContain(`Tokens used: ${4 * COST}.`);
-    expect((await goal.record()).updates).toMatchObject([{ text: constraint }]);
+    expect(goal.requests).toHaveLength(4);
+    expect(goal.requests[3]).toContain(OBJECTIVE);
+    expect(goal.requests[3]).toContain(`1. ${CONSTRAINT}\\n2. One.\\n3. Two.\\n4. Three.`);
+    expect(goal.states.at(-1)).toMatchObject({ status: "complete", rounds: 1 });
   });
 
   it("a message sent between two rounds is taken in by the next one", async () => {

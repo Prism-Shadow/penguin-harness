@@ -6,9 +6,9 @@
 import { MAX_ROUNDS, isRoundInput, readRoundRecords, stopReasonOf } from "./lib.mjs";
 import {
   NOTES,
-  endedOf,
   interjectionMessage,
   isGoalMessage,
+  notAmong,
   roundMessage,
   wakeNote,
   wrapUpMessage,
@@ -79,6 +79,21 @@ export const readTaskRecords = (file, sessionId, records) =>
     records,
     (r) => isMainRecord(r) && r.type === "event_msg" && r.payload?.type === "task_begin",
   );
+
+/**
+ * Whether the model has lost sight of the goal: a compaction has replaced its context, and no
+ * message of the goal's has followed. `records` are the Session's latest, from its Trace.
+ */
+export function forgotten(records) {
+  const last = records.findLast(
+    (r) =>
+      isMainRecord(r) &&
+      (r.payload?.type === "compaction_end"
+        ? r.payload.status === "completed"
+        : r.payload?.sender === "harness" && isGoalMessage(r.payload.text)),
+  );
+  return last?.payload.type !== "text";
+}
 
 /** The blocks the product puts in front of a user's message, as the host strips them off the objective (core's stripLeadingMarkerBlocks). Any other is the user's own. */
 const MARKER_BLOCK =
@@ -182,12 +197,12 @@ const spend = (goal) => `tokens ${goal.tokens_used}${goal.budget > 0 ? ` / ${goa
 const stopAnswer = (goal, reason) => ({ decision: "stop", reason, output: hookRecord(goal) });
 
 /** Opens the wrap-up round: the goal's last, whatever the model leaves in its file. */
-function wrapUpRound(goal, goalFile, now, limit) {
+function wrapUpRound(goal, goalFile, now, limit, { running, records }) {
   goal.round += 1;
   goal.wrap_up = limit;
   goal.status = "wrapping_up";
   goal.awaiting = [];
-  return wrapUpMessage(goal, goalFile, now);
+  return wrapUpMessage(goal, goalFile, now, { running: forgotten(records) ? running : [] });
 }
 
 /** Opens the next working round. */
@@ -241,9 +256,10 @@ export function decide(goal, goalFile, now, { asked, taskRecords, work }) {
   if (cutoff) return end("aborted");
   if (goal.round >= MAX_ROUNDS) return end("aborted");
 
+  const running = awaitable(work);
   const limit = limitReached(goal, now);
   if (limit) {
-    const input = wrapUpRound(goal, goalFile, now, limit);
+    const input = wrapUpRound(goal, goalFile, now, limit, { running, records: taskRecords });
     const why = limit === "time" ? "deadline passed" : "budget reached";
     return {
       decision: "continue",
@@ -254,11 +270,10 @@ export function decide(goal, goalFile, now, { asked, taskRecords, work }) {
   }
 
   goal.idle_rounds = asked === "resting" || acted(taskRecords) ? 0 : goal.idle_rounds + 1;
-  const running = awaitable(work);
   // A report that came while the goal answered a message, or a loss, ends the rest as it would
   // have without the message. The status says `resting` since before it: going by that, the goal
   // could rest on for good on something else that runs, a service for example.
-  const ended = endedOf(goal.awaiting, running);
+  const ended = notAmong(goal.awaiting, running);
   const rests = asked === "resting" || goal.idle_rounds >= IDLE_ROUNDS;
   if (rests && running.length > 0 && ended.length === 0) {
     goal.status = "resting";
@@ -289,18 +304,20 @@ export function decide(goal, goalFile, now, { asked, taskRecords, work }) {
  *   prompt, whose Task starts no work of the goal's); the goal stays resting and answers it. When
  *   nothing it waits for is left and no report is pending (the server restarted), the rest
  *   cannot end: the goal ends as `aborted` and the message runs as an ordinary Task.
+ *
+ * `records` are the Session's latest.
  */
-export function wake(goal, goalFile, now, { cause, text, work, reportsPending }) {
+export function wake(goal, goalFile, now, { cause, text, work, reportsPending, records }) {
   if (text) goal.updates.push({ at: now.toISOString(), text });
   const running = awaitable(work);
-  const waiting = endedOf(goal.awaiting, running).length < goal.awaiting.length;
+  const waiting = notAmong(goal.awaiting, running).length < goal.awaiting.length;
   // Before any limit: the page has shown this goal as over since the server came back.
   if (cause === "user" && !waiting && !reportsPending) {
     endGoal(goal, "aborted", now);
     return null;
   }
   const limit = cause === "deadline" ? "time" : limitReached(goal, now);
-  if (limit) return wrapUpRound(goal, goalFile, now, limit);
+  if (limit) return wrapUpRound(goal, goalFile, now, limit, { running, records });
   if (cause === "report" || cause === "lost") {
     const note = wakeNote({
       cause,
@@ -316,11 +333,27 @@ export function wake(goal, goalFile, now, { cause, text, work, reportsPending })
   return interjectionMessage(goal, goalFile, now, { running, about: text ? "update" : "other" });
 }
 
-/** What a running Task is told. `used` is what the goal has used by now: the record counts a Task's Tokens when it ends. */
-function taskMessage(goal, goalFile, now, used, { work = [], asked } = {}) {
+/**
+ * What a running Task is told: that the goal has reached its `limit`, so that the rest of the Task
+ * is the wrap-up, or, without one, the goal again, which a compaction took out of the context
+ * with everything said about it. The two can fall together, so either way the messages the user
+ * has sent into the Task are taken in first, and a model that has lost sight of the goal is told
+ * all of it. Null when there is nothing to say: the model has ended the goal itself, and knows.
+ *
+ * `used` is what the goal has used by now (the record counts a Task's Tokens when it ends) and
+ * `asked` the `status` in the model's file.
+ */
+export function tellTask(goal, goalFile, now, used, { limit, taskRecords, work, asked }) {
+  recordUpdates(goal, taskRecords);
+  const lost = limit === null || forgotten(taskRecords);
+  if (limit !== null) {
+    if (VERDICTS.has(asked) && !lost) return null;
+    goal.wrap_up = limit;
+    goal.status = "wrapping_up";
+  }
   const current = { ...goal, tokens_used: used };
-  if (goal.wrap_up) return wrapUpMessage(current, goalFile, now, { duringTask: true });
-  const running = awaitable(work);
+  const running = lost ? awaitable(work) : [];
+  if (goal.wrap_up) return wrapUpMessage(current, goalFile, now, { duringTask: true, running });
   // At rest the Task answers a message, and is no round, unless the model has withdrawn the rest
   // to act on what it was told.
   if (goal.status === "resting" && asked !== "active") {
@@ -329,17 +362,4 @@ function taskMessage(goal, goalFile, now, used, { work = [], asked } = {}) {
   }
   current.status = "active";
   return roundMessage(current, goalFile, now, { note: NOTES.compacted(running) });
-}
-
-/** A limit was reached while a Task runs: the rest of that Task is the wrap-up. Returns what to tell it. */
-export function limitDuringTask(goal, goalFile, now, used, limit) {
-  goal.wrap_up = limit;
-  goal.status = "wrapping_up";
-  return taskMessage(goal, goalFile, now, used);
-}
-
-/** A compaction inside a Task took the goal's message, and the user's, out of the context: what to tell the Task again, by its records, the live background work and the `status` in the model's file. */
-export function restate(goal, goalFile, now, used, { taskRecords, work, asked }) {
-  recordUpdates(goal, taskRecords);
-  return taskMessage(goal, goalFile, now, used, { work, asked });
 }

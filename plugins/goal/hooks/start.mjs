@@ -32,15 +32,15 @@
 //   "abandon" — the run that carried the goal is gone without a word (the server crashed): it
 //               ends as `aborted`; no context.
 //   "ended"   — a Task is about to start after the goal has ended. `context` says so, once; none
-//               = it was said, or the goal is complete.
+//               = it was said, or the goal is complete. `background_work` as for "wake".
 // While its Task runs (the record alone is written — GOAL.json may be under the model's hands):
 //   "limit"   — a limit was reached: `limit` is `time` or `budget`. `context` tells the Task to
-//               wrap up; none = the model has already ended the goal.
+//               wrap up; none = the model has ended the goal itself, and still knows of it.
 //   "cut_off" — the host is about to stop a Task that went on past its wrap-up for `limit`; no
 //               context.
-//   "restate" — the context was compacted. `context` is the goal again, the user's messages of
-//               this Task included; `background_work` as for "wake".
-//   With "limit" and "restate", `tokens_used` is what the goal has used by now, this Task included.
+//   "restate" — the context was compacted. `context` is the goal again.
+//   With "limit" and "restate", `tokens_used` is what the goal has used by now, this Task included,
+//   and `background_work` is as for "wake". Both take in the user's messages of this Task.
 import path from "node:path";
 import {
   GOAL_FILE,
@@ -52,9 +52,9 @@ import {
 import {
   backgroundWorkOf,
   endGoal,
-  limitDuringTask,
+  forgotten,
   readTaskRecords,
-  restate,
+  tellTask,
   wake,
 } from "./persistent.mjs";
 import { endedMessage, roundMessage } from "./persistent-messages.mjs";
@@ -77,6 +77,9 @@ if (!scratchpadDir || (action === "start" && !objective)) {
   process.exit(1);
 }
 const goalFile = path.join(scratchpadDir, GOAL_FILE);
+const tracePath = String(input.trace_path || "");
+/** The records of the Session's current context, in which it may have forgotten the goal. */
+const latestRecords = () => (tracePath ? readTrace(tracePath) : []);
 const now = new Date();
 const answer = (context) => process.stdout.write(`${JSON.stringify(context ? { context } : {})}\n`);
 
@@ -107,7 +110,10 @@ function tellEnding(goal) {
   if (goal.told || goal.status === "complete") return null;
   goal.told = true;
   saveRecord(scratchpadDir, goal);
-  return endedMessage(goal);
+  return endedMessage(goal, {
+    forgotten: forgotten(latestRecords()),
+    running: backgroundWorkOf(input.background_work),
+  });
 }
 
 /** Does what `action` says to a live persistent goal and returns the message for the model, if any. */
@@ -121,6 +127,7 @@ function tell(goal) {
         text: objective,
         work: backgroundWorkOf(input.background_work),
         reportsPending: input.reports_pending === true,
+        records: latestRecords(),
       });
       saveBetweenTasks(scratchpadDir, goal);
       return message;
@@ -130,16 +137,15 @@ function tell(goal) {
       endGoal(goal, action === "cancel" ? "cancelled" : "aborted", now);
       saveBetweenTasks(scratchpadDir, goal);
       return null;
-    case "limit": {
-      const asked = readAskedStatus(scratchpadDir);
-      if (goal.wrap_up || asked === "complete" || asked === "blocked") return null;
-      const message = limitDuringTask(
-        goal,
-        goalFile,
-        now,
-        used,
-        input.limit === "budget" ? "budget" : "time",
-      );
+    case "limit":
+    case "restate": {
+      const sessionId = String(input.session_id || "");
+      const message = tellTask(goal, goalFile, now, used, {
+        limit: action === "restate" ? null : input.limit === "budget" ? "budget" : "time",
+        taskRecords: tracePath ? readTaskRecords(tracePath, sessionId, latestRecords()) : [],
+        work: backgroundWorkOf(input.background_work),
+        asked: readAskedStatus(scratchpadDir),
+      });
       saveRecord(scratchpadDir, goal);
       return message;
     }
@@ -149,17 +155,6 @@ function tell(goal) {
       goal.wrap_up ??= input.limit === "budget" ? "budget" : "time";
       saveRecord(scratchpadDir, goal);
       return null;
-    case "restate": {
-      const trace = String(input.trace_path || "");
-      const sessionId = String(input.session_id || "");
-      const message = restate(goal, goalFile, now, used, {
-        taskRecords: trace ? readTaskRecords(trace, sessionId, readTrace(trace)) : [],
-        work: backgroundWorkOf(input.background_work),
-        asked: readAskedStatus(scratchpadDir),
-      });
-      saveRecord(scratchpadDir, goal);
-      return message;
-    }
     default:
       return null;
   }

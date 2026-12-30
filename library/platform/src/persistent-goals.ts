@@ -249,24 +249,27 @@ interface TaskWatch {
   open: number;
   /** Inside a compaction, whose requests and Tokens are not the reply's. */
   compacting: boolean;
+  /** A compaction took the goal, and what the user wrote, out of the context, and the model has not been told again. */
+  forgotten: boolean;
   /** The limit reached during the Task, or before a wrap-up round began. */
   limit: "time" | "budget" | null;
   /** The model was told of the limit. */
   told: boolean;
   /** Requests made since. */
   requests: number;
-  /** A message of the goal's waits in core's steering queue. */
-  queued: boolean;
+  /** A message of the goal's that waits in core's steering queue. */
+  queued: AmspRecord[] | null;
 }
 
 const newTask = (goal: PersistentGoalState | null | undefined): TaskWatch => ({
   goesOn: false,
   open: 0,
   compacting: false,
+  forgotten: false,
   limit: goal?.wrapUp ?? null,
   told: goal?.wrapUp != null,
   requests: 0,
-  queued: false,
+  queued: null,
 });
 
 export class PersistentGoals {
@@ -388,7 +391,7 @@ export class PersistentGoals {
   private async withEnding(entry: RuntimeEntry, input: readonly AmspRecord[]): Promise<Reentry> {
     const starts = input.length > 0 || (entry.session.hasPendingBackgroundNotices?.() ?? false);
     if (!entry.goalUnheard || !starts) return { messages: [] };
-    const message = await this.ask(entry, "ended");
+    const message = await this.ask(entry, "ended", { background_work: workOf(entry) });
     entry.goalUnheard = false;
     return { messages: message ? [userText(message, "harness")] : [] };
   }
@@ -540,6 +543,12 @@ export class PersistentGoals {
     if (waiting && this.host.steer(entry, waiting)) {
       entry.followUps.splice(entry.followUps.indexOf(waiting), 1);
     }
+    // The first record of the context a compaction opened: the Task goes on there, and what is
+    // queued by now goes out with its next request.
+    if (msg.type === "session_meta") {
+      if (task.forgotten) await this.tell(entry, task);
+      return;
+    }
     const p = msg.payload as {
       type?: string;
       status?: string;
@@ -548,14 +557,14 @@ export class PersistentGoals {
     };
     switch (p.type) {
       case "text":
-        if (p.sender === "harness") task.queued = false;
+        if (p.sender === "harness") task.queued = null;
         return;
       case "compaction_begin":
         task.compacting = true;
         return;
       case "compaction_end":
         task.compacting = false;
-        if (p.status === "completed") await this.tell(entry, task, "compacted");
+        if (p.status === "completed") task.forgotten = true;
         return;
       case "request_begin":
         if (task.compacting) return;
@@ -579,42 +588,54 @@ export class PersistentGoals {
         // As the plugin counts it: uncached input plus output (lib.mjs, uncachedTokens).
         entry.goalRun!.used += Math.max(0, (p.request?.total ?? 0) - (p.request?.cache_read ?? 0));
         this.publish(entry);
-        if (!task.compacting) await this.tell(entry, task);
+        if (!task.compacting && this.requestsAgain(entry, task)) await this.tell(entry, task);
         return;
       case "tool_call_output":
         task.open -= 1;
         // The last call of the last request it may make has returned: the next one is not sent.
         if (task.requests >= WRAP_UP_REQUESTS && task.open <= 0) await this.cutOff(entry, task);
-        else await this.tell(entry, task);
+        else if (this.requestsAgain(entry, task)) await this.tell(entry, task);
         return;
     }
   }
 
-  /**
-   * Tells the Task what it must know before its next request: that a limit was reached, so the
-   * rest of it is the wrap-up, or the goal again when a compaction took it out of the context. A
-   * Task with no further request coming is told nothing: the stop hook at its end decides.
-   */
-  private async tell(entry: RuntimeEntry, task: TaskWatch, compacted?: "compacted"): Promise<void> {
-    const { goal } = entry;
-    const goesOn =
+  /** Whether the Task makes another request. One that does not is told nothing: the stop hook at its end decides. */
+  private requestsAgain(entry: RuntimeEntry, task: TaskWatch): boolean {
+    return (
       task.goesOn ||
       entry.pendingSteering.length > 0 ||
-      (entry.session.hasPendingBackgroundNotices?.() ?? false);
-    if (!goal || !goesOn) return;
-    const used = { tokens_used: usedBy(goal, entry) };
+      (entry.session.hasPendingBackgroundNotices?.() ?? false)
+    );
+  }
+
+  /**
+   * Tells the Task what it must know before its next request, if there is anything: that a limit
+   * was reached, so the rest of it is the wrap-up, and the goal again when a compaction took it
+   * out of the context. One message says both. It takes the place of one that still waits to be
+   * delivered, for that was written for the context before.
+   */
+  private async tell(entry: RuntimeEntry, task: TaskWatch): Promise<void> {
+    const { goal } = entry;
+    if (!goal) return;
     task.limit ??= limitOf(entry);
-    let message: string | null;
-    if (task.limit !== null && !task.told) {
-      message = await this.ask(entry, "limit", { limit: task.limit, ...used });
-      // Not told: asked again before the next request, and cut off after as many as ever.
-      if (message === null) return;
-      task.told = true;
-      await this.follows(entry);
-    } else if (compacted && !task.queued) {
-      message = await this.ask(entry, "restate", { background_work: workOf(entry), ...used });
-    } else return;
-    if (message) task.queued = entry.session.steer([userText(message, "harness")]);
+    const limit = task.told ? null : task.limit;
+    if (limit === null && !task.forgotten) return;
+    const extras = { background_work: workOf(entry), tokens_used: usedBy(goal, entry) };
+    const message =
+      limit === null
+        ? await this.ask(entry, "restate", extras)
+        : await this.ask(entry, "limit", { limit, ...extras });
+    // Not told: asked again before the next request. Past a limit it is cut off after as many as ever.
+    if (message === null) return;
+    if (limit !== null) await this.follows(entry);
+    if (message) {
+      const input = [userText(message, "harness")];
+      if (task.queued) entry.session.unsteer?.(task.queued);
+      if (!entry.session.steer(input)) return;
+      task.queued = input;
+    }
+    task.forgotten = false;
+    task.told ||= limit !== null;
   }
 
   /** Stops a Task that goes on past its wrap-up. The record learns first that it was the limit, not the user: from the plugin, or as the ending when it cannot be asked. */

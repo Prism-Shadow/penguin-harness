@@ -34,8 +34,11 @@
  * - Given a limit reached in a Task, told to it yet or not, or a wrap-up round, a call that may
  *   start work is refused before anybody is asked, even one that the Agent's settings call
  *   read-only; reading, writing files, and waiting for or stopping what runs are not.
- * - Given a compaction inside a Task, the Task is told the goal again, also when a refused
- *   request caused it; one at the Task's end tells nothing.
+ * - Given a compaction inside a Task, the Task is told the goal again before its next request,
+ *   also when a refused request caused it, or when only a message that has just come in makes the
+ *   Task go on; one at the Task's end tells nothing. A script that failed then is asked again.
+ * - Given a limit reached before such a compaction or by it, one message tells the Task both:
+ *   the one that waited to be delivered is taken back, and written anew for the new context.
  * - Given a message that arrives between two Tasks, the next Task gets it as steering; when the
  *   run ends instead, it starts a Task of its own.
  *
@@ -76,6 +79,7 @@ import {
   imageUrlMessage,
   requestBegin,
   requestEnd,
+  sessionMeta,
   sessionScratchpadDir,
   tokenUsage,
   toolCall,
@@ -113,10 +117,24 @@ function* request(calls = 0, tokens = 10): Generator<AmspRecord> {
   for (const id of ids) yield toolCallOutput({ toolCallId: id, output: "", status: "completed" });
 }
 
-function* compaction(): Generator<AmspRecord> {
+/** The first record of the context a compaction has opened. */
+const opening = sessionMeta({
+  session_id: "s",
+  model_id: "m",
+  provider: "custom",
+  model_context_window: 1000,
+  system_prompt: "sys",
+  agent_state: "/root/p1/a1/agent_state",
+  workspace: "/tmp/w",
+  source: "user",
+});
+
+/** A compaction; `goesOn` when the Task then uses the context that it has opened. */
+function* compaction(goesOn = true): Generator<AmspRecord> {
   yield compactionBegin({ reason: "context", mode: "summarize", context: 1000, turns: 1 });
   yield* request(0);
   yield compactionEnd({ reason: "context", mode: "summarize", status: "completed" });
+  if (goesOn) yield opening;
 }
 
 interface RunOptions {
@@ -257,7 +275,7 @@ describe("persistent goals in the session manager", () => {
     root = await makeTempRoot();
     sessionId = uniqueSessionId();
     const row = sessionRow(sessionId, { projectId: "p1", agentId: "a1" });
-    await installGoalPackage("2026.12.29.1");
+    await installGoalPackage("2026.12.30.1");
     recordFile = path.join(sessionScratchpadDir(root, "p1", "a1", sessionId), "GOAL.record.json");
     await fs.mkdir(path.dirname(recordFile), { recursive: true });
     db = openDatabase(":memory:", [SESSION_SCHEMA]);
@@ -286,6 +304,12 @@ describe("persistent goals in the session manager", () => {
       steer: (input) => {
         if (taskOpen) steered.push(...input.map(textOf));
         return taskOpen;
+      },
+      // Nothing here delivers what waits, so all of it can be taken back.
+      unsteer: (input) => {
+        const at = steered.indexOf(textOf(input[0]!));
+        if (at >= 0) steered.splice(at, 1);
+        return at >= 0;
       },
       listBackgroundWork: () =>
         [...(working ? [EVAL] : []), ...others].map((w) => ({ ...w, reports: true })),
@@ -778,7 +802,7 @@ describe("persistent goals in the session manager", () => {
         yield* compaction();
         expect(steered).toEqual(["the goal again, 1 at work"]);
         yield* request(0);
-        yield* compaction();
+        yield* compaction(false);
         yield* ends("complete");
       });
       await start();
@@ -786,6 +810,56 @@ describe("persistent goals in the session manager", () => {
       expect(steered).toHaveLength(1);
       expect(states().at(-1)).toMatchObject({ status: "complete" });
     });
+
+    it("a message that makes the Task go on behind a compaction at its end finds the goal there", async () => {
+      runs.push(async function* () {
+        yield* request(0);
+        yield* compaction();
+        expect(steered).toEqual(["the goal again, 1 at work"]);
+        yield* request(0);
+        yield* ends("complete");
+      });
+      await start();
+      await idle();
+      expect(steered).toHaveLength(1);
+    });
+
+    it("a compaction whose word for the Task failed is made up for before a later request", async () => {
+      failing.add("restate");
+      runs.push(async function* () {
+        yield* request(1);
+        yield* compaction();
+        expect(steered).toEqual([]);
+        failing.clear();
+        yield* request(1);
+        expect(steered).toEqual(["the goal again, 1 at work"]);
+        yield* request(1);
+        yield* ends("complete");
+      });
+      await start();
+      await idle();
+      expect(steered).toHaveLength(1);
+    });
+
+    it.each([
+      ["before a compaction", 100, ["limit: budget"], "the goal again, 1 at work"],
+      ["by a compaction", 105, [], "limit: budget"],
+    ])(
+      "a budget used up %s is told once, for the context that follows",
+      async (_case, budget, before, after) => {
+        runs.push(async function* () {
+          yield* request(1, 100);
+          expect(steered).toEqual(before);
+          yield* compaction();
+          expect(steered).toEqual([after]);
+          yield* request(1);
+          yield* ends("budget_limited");
+        });
+        await start({ budget });
+        await idle();
+        expect(steered).toEqual([after]);
+      },
+    );
 
     it("a compaction that a refused request caused brings the goal back too", async () => {
       runs.push(async function* () {
