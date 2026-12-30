@@ -1517,4 +1517,120 @@ describe("Durable freeze commitment and restart determination (PRFC-0033)", () =
     expect(msgsC).toContain("Unfrozen Reply B");
     expect(msgsC).toContain("token-u3");
   });
+
+  it("allows workbench runtime reload/state updates while rejecting source, state.json.tmp, and symlink tampering", async () => {
+    await createAgent({ root: tmpRoot });
+    const stateDir = agentStateDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const wbDir = path.join(stateDir, "workbenches", "ops-board");
+    await fs.mkdir(path.join(wbDir, ".build"), { recursive: true });
+    await fs.mkdir(path.join(wbDir, ".harness", "ui"), { recursive: true });
+
+    await fs.writeFile(
+      path.join(wbDir, "package.json"),
+      JSON.stringify({ name: "ops-board", version: "0.1.0" }, null, 2),
+      "utf8",
+    );
+    await fs.writeFile(path.join(wbDir, "index.ts"), "export default { modules: {} };\n", "utf8");
+    // Fixed-name state.json.tmp can be a regular workbench source file and must remain sealed.
+    await fs.writeFile(path.join(wbDir, "state.json.tmp"), "source-template-v1\n", "utf8");
+    await fs.writeFile(
+      path.join(wbDir, "state.json"),
+      JSON.stringify({ ticketCount: 41 }, null, 2),
+      "utf8",
+    );
+    await fs.writeFile(
+      path.join(wbDir, ".build", "status.json"),
+      JSON.stringify({ ok: true, checkedAt: "2026-12-30T00:00:00.000Z" }),
+      "utf8",
+    );
+
+    const seal = await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "freeze agent with ops-board workbench",
+    });
+
+    const sealedPaths = seal.entries.map((e) => e.path);
+    expect(sealedPaths).toContain("workbenches/ops-board/package.json");
+    expect(sealedPaths).toContain("workbenches/ops-board/index.ts");
+    expect(sealedPaths).toContain("workbenches/ops-board/state.json.tmp");
+    expect(sealedPaths).not.toContain("workbenches/ops-board/state.json");
+    expect(sealedPaths).not.toContain("workbenches/ops-board/.build/status.json");
+
+    expect((await verifyAgentEvolutionFreeze(coords())).frozen).toBe(true);
+
+    // 1. Updating .build/status.json (simulating writeLoadStatus on reload) passes verification
+    await fs.writeFile(
+      path.join(wbDir, ".build", "status.json"),
+      JSON.stringify({ ok: true, checkedAt: "2026-12-30T07:45:00.000Z" }),
+      "utf8",
+    );
+    expect((await verifyAgentEvolutionFreeze(coords())).frozen).toBe(true);
+
+    // 2. Updating state.json and host staging file state.json.penguin-tmp<hex> (writeState) passes
+    const stagedTmp = path.join(wbDir, "state.json.penguin-tmpa1b2c3d4e5f6");
+    await fs.writeFile(stagedTmp, JSON.stringify({ ticketCount: 42 }, null, 2), "utf8");
+    expect((await verifyAgentEvolutionFreeze(coords())).frozen).toBe(true);
+    await fs.rename(stagedTmp, path.join(wbDir, "state.json"));
+    expect((await verifyAgentEvolutionFreeze(coords())).frozen).toBe(true);
+
+    // 3. First-load harness type generation under .harness/ and .harness/ui/ passes
+    await fs.writeFile(
+      path.join(wbDir, ".harness", "host.d.ts"),
+      "export interface WorkbenchHost {}\n",
+      "utf8",
+    );
+    await fs.writeFile(
+      path.join(wbDir, ".harness", "ui", "runtime.d.ts"),
+      "export type PageProps = Record<string, unknown>;\n",
+      "utf8",
+    );
+    expect((await verifyAgentEvolutionFreeze(coords())).frozen).toBe(true);
+
+    // 4. Modifying sealed workbench source index.ts fails closed with EvolutionFreezeTamperedError
+    const origIndex = await fs.readFile(path.join(wbDir, "index.ts"), "utf8");
+    await fs.writeFile(
+      path.join(wbDir, "index.ts"),
+      "export default { modules: { injected: true } };\n",
+      "utf8",
+    );
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof EvolutionFreezeTamperedError &&
+        err.drift.modified.includes("workbenches/ops-board/index.ts"),
+    );
+    await fs.writeFile(path.join(wbDir, "index.ts"), origIndex, "utf8");
+    expect((await verifyAgentEvolutionFreeze(coords())).frozen).toBe(true);
+
+    // 5. Modifying fixed-name state.json.tmp STILL fails closed (must remain protected as source)
+    const origStateTmp = await fs.readFile(path.join(wbDir, "state.json.tmp"), "utf8");
+    await fs.writeFile(path.join(wbDir, "state.json.tmp"), "tampered-source\n", "utf8");
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof EvolutionFreezeTamperedError &&
+        err.drift.modified.includes("workbenches/ops-board/state.json.tmp"),
+    );
+    await fs.writeFile(path.join(wbDir, "state.json.tmp"), origStateTmp, "utf8");
+    expect((await verifyAgentEvolutionFreeze(coords())).frozen).toBe(true);
+
+    // 6. Placing a symlink at excluded runtime paths (state.json or inside .build/) STILL fails closed
+    const outsideTarget = path.join(tmpRoot, "outside-secret.txt");
+    await fs.writeFile(outsideTarget, "secret", "utf8");
+    const buildLink = path.join(wbDir, ".build", "evil-link");
+    await fs.symlink(outsideTarget, buildLink);
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof EvolutionFreezeTamperedError &&
+        err.drift.symlinks.includes("workbenches/ops-board/.build/evil-link"),
+    );
+    await fs.rm(buildLink, { force: true });
+
+    await fs.rm(path.join(wbDir, "state.json"), { force: true });
+    await fs.symlink(outsideTarget, path.join(wbDir, "state.json"));
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof EvolutionFreezeTamperedError &&
+        err.drift.symlinks.includes("workbenches/ops-board/state.json"),
+    );
+  });
 });

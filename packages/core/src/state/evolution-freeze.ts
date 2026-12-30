@@ -264,6 +264,37 @@ const FORBIDDEN_HUMAN_ACTORS = new Set([
 const VAULT_REL_PATH = ".vault.toml";
 
 /**
+ * Matches host-staged atomic write temp files created by `writeState` (`library/workbench/src/store.ts`):
+ * `state.json.penguin-tmp<random>`. Fixed-name `state.json.tmp` can be a workbench source file and is NOT matched.
+ */
+const WORKBENCH_STATE_TMP_RE = /^state\.json\.penguin-tmp[A-Za-z0-9_-]+$/;
+
+/**
+ * Returns true for host-managed runtime artifacts under `agent_state/workbenches/<id>/` that sit
+ * alongside sealed workbench source files (aligned with PRFC-0033 and `library/workbench/src/store.ts`):
+ * - `.build/**` (compiled JS and `.build/status.json` updated by `writeLoadStatus`)
+ * - `.harness/**` (server-generated harness type declarations on first load / TSX compile)
+ * - `state.json` and transient `state.json.penguin-tmp<random>` (written by `writeState`)
+ *
+ * Symlinks anywhere under `agent_state/` (including these paths) are checked before this predicate
+ * and remain forbidden / treated as tampering.
+ */
+function isExcludedWorkbenchRuntimePath(relPath: string): boolean {
+  const parts = relPath.split("/");
+  if (parts.length < 3 || parts[0] !== "workbenches" || !parts[1]) {
+    return false;
+  }
+  const entry = parts[2]!;
+  if (entry === ".build" || entry === ".harness") {
+    return true;
+  }
+  if (parts.length === 3 && (entry === "state.json" || WORKBENCH_STATE_TMP_RE.test(entry))) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Deterministic Unicode code-point (UTF-8 byte-order equivalent) comparison, independent of OS
  * locale and UTF-16 surrogate pair ordering (e.g. U+FF21 `Ａ` < U+1F4DD `📝`).
  */
@@ -493,6 +524,9 @@ export async function computeFrozenSurfaceManifest(
         continue;
       }
       if (allowVaultUpdates && relPath === VAULT_REL_PATH) {
+        continue;
+      }
+      if (isExcludedWorkbenchRuntimePath(relPath)) {
         continue;
       }
       const bytes = await fs.readFile(absPath);
