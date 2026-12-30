@@ -6,6 +6,8 @@
  *   why; given somebody else answered first, it closes and nothing is said.
  * - Given a message whose answer was lost, the notice that this is being found out closes as soon as
  *   it is known, whether the message arrived or not (chat/session/main-chat-sends.tsx).
+ * - Given Interrupt on a waiting message, the answer leaves its row alone: only the event that puts
+ *   it in the other queue does that, and the answer can come first.
  *
  * An archive that was refused: conversation-acts.test.ts. That neither is said twice while
  * PenguinHarness is out of reach: packages/web's server-away.test.ts.
@@ -64,6 +66,19 @@ it("says that an answer to an approval didn't arrive, unless somebody else gave 
   await act(() => onApprove("call-2", "allow", []));
   expect(resolveApproval).toHaveBeenCalledOnce();
   expect(toasts).toHaveLength(1);
+});
+
+it("leaves a waiting message in its row when the answer to Interrupt comes before the event", async () => {
+  const forgetSteering = vi.fn();
+  const { onInterruptSteering } = await hook(useMainChatComposer, {
+    selected: SESSION,
+    unanswered: null,
+    handedOn: null,
+    stream: { forgetSteering },
+    onInterruptSteering: async () => true,
+  });
+  expect(await onInterruptSteering("steer-1")).toBe(true);
+  expect(forgetSteering).not.toHaveBeenCalled();
 });
 
 it.each([
