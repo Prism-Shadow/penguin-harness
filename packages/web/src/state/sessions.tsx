@@ -19,7 +19,8 @@ import { useShallow } from "zustand/react/shallow";
 import { probeSession } from "../api/session-probe";
 import { openMachineEvents, openUserEvents } from "../api/sse";
 import { publishUserEvent } from "../lib/amsp/user-events";
-import { keepMap, keepSame } from "../lib/keep-rows";
+import { keepEqual } from "../lib/keep-equal";
+import { keepMap } from "../lib/keep-rows";
 import { noteLocalShown, useLocalShown } from "../lib/local-first";
 import {
   machineAgentsOutOfReach,
@@ -121,7 +122,7 @@ const listedFor = (state: SessionsStoreState, projectId: string | null) =>
 const split = (ids: string) => (ids === "" ? [] : ids.split(","));
 
 /** The value of the render before while this one says the same. */
-function useKept<T>(value: T, keep: (held: T, next: T) => T = keepSame): T {
+function useKept<T>(value: T, keep: (held: T, next: T) => T = keepEqual): T {
   const kept = useRef(value);
   return (kept.current = keep(kept.current, value));
 }
