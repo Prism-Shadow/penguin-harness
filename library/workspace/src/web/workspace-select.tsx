@@ -183,10 +183,10 @@ export function WorkspaceSelect({
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="max-w-[min(16rem,100%)] min-w-0 font-normal"
+          className="max-w-full min-w-0 font-normal"
         >
           <FolderIcon className="text-muted-foreground" />
-          <span className={cn("min-w-0 truncate", trimmed && "font-mono")}>{label}</span>
+          <span className={cn("min-w-0 max-w-52 truncate", trimmed && "font-mono")}>{label}</span>
           <ChevronDownIcon className="text-muted-foreground" />
         </Button>,
       )}
