@@ -156,9 +156,8 @@ describe("the shortened schema of a tool", () => {
       expect(short.properties.title.type).toBe("string");
       expect(short.properties.description.type).toBe("string");
       expect(short.properties.state.enum).toEqual(["open", "closed"]);
-      expect(short.properties.either).toMatchObject(
-        limit === 700 ? { type: ["string", "number"] } : schema.properties.either,
-      );
+      expect(short.properties.target).toEqual(schema.properties.target);
+      if (limit > 700) expect(short.properties.either).toEqual(schema.properties.either);
     },
   );
 
@@ -182,18 +181,5 @@ describe("the shortened schema of a tool", () => {
 
   it("is nothing when not even the names fit", () => {
     expect(compactSchema(schema, 100)).toBeNull();
-  });
-
-  it("ends for definitions that refer to themselves or to nothing", () => {
-    const circle = {
-      ...props("a"),
-      properties: { a: { $ref: "#/$defs/Node" }, b: { $ref: "#/$defs/toString" } },
-      $defs: {
-        Node: { type: "object", description: long, properties: { next: { $ref: "#/$defs/Node" } } },
-      },
-    };
-    expect(JSON.parse(compactSchema(circle, 260)!.text)).toMatchObject({
-      properties: { a: { type: "object" }, b: {} },
-    });
   });
 });

@@ -462,7 +462,7 @@ What differs from a direct Server:
 - **Approval and hooks.** A call is judged as the tool it names: by that Server's `permission` and that tool's annotation. `mcp_search` is `r`. `mcp_call` connects the Server before the approval, because only the live list says what a tool may do. A call allowed as `r` is refused if the Server says that its tool writes by the time the call is sent; made again, it is judged anew. Hooks see the call under the name `mcp__<server>__<tool>` with the tool's own arguments, as for a direct Server.
 - **Limits.** `timeoutMs` and `maxOutputLength` of the Server apply to its calls.
 
-Arguments that don't fit a tool's schema are refused with the schema, and the call does not reach the Server. A schema longer than 5,000 characters is shortened in search results; searching for the tool's name with `limit: 1` shows more of it.
+The Server checks the arguments of a call and its own error goes to the model, as for a direct Server. A schema longer than 5,000 characters is shortened in search results; searching for the tool's name with `limit: 1` shows more of it.
 
 A tool whose name spans several lines is left out.
 

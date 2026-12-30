@@ -2508,10 +2508,6 @@ export const zh = {
     mcpTestPending: "测试中…",
     mcpTestBadge: (toolCount: number, latencyMs?: number): string =>
       `${toolCount} 个工具${latencyMs !== undefined ? ` · ${(latencyMs / 1000).toFixed(1)}s` : ""}`,
-    /** Under it: what the definitions of these tools take in a request. */
-    mcpTestTokens: (tokens: string): string => `约 ${tokens} Token`,
-    /** Below it for an on-demand server, whose definitions are in no request. */
-    mcpTestTokensIfDirect: "仅直接提供时",
     mcpTestBadgeFail: "连接失败",
     mcpDeleteTitle: "删除 MCP Server",
     mcpDeleteConfirm: (name: string): string =>

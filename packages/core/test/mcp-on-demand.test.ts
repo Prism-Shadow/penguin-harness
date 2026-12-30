@@ -18,9 +18,8 @@
  *
  * Calling
  * - A call runs with its images, its output limit and its timeout, by name or by full name.
- * - A direct name is answered with the call to make instead, bad arguments with the schema; none
- *   of them reaches the server.
- * - The arguments are checked by the tool's own schema, whatever another one calls itself.
+ * - A direct name is answered with the call to make instead, and never reaches the server.
+ * - The server alone checks the arguments: a pattern in its schema isn't run here.
  *
  * Judging
  * - A call has the permission of its target: the entry's, else what the connected server says; an
@@ -390,7 +389,6 @@ describe("on-demand MCP servers", () => {
     it.each([
       { server: "github", tool: "list_issues", arguments: { repo: "a/b" } },
       { server: "github", tool: "mcp__github__list_issues", arguments: { repo: "a/b" } },
-      { tool: "mcp__github__list_issues", arguments: { repo: "a/b" } },
       { server: "github", tool: "list_issues", arguments: '{"repo":"a/b"}' },
     ])("runs %j", async (input) => {
       const env = session([onDemand("github", web)]);
@@ -404,8 +402,8 @@ describe("on-demand MCP servers", () => {
 
     it("tells servers apart whose names begin alike", async () => {
       const env = session([onDemand("git", web), onDemand("git__hub", mail)]);
-      await run(env, "mcp_call", { tool: "mcp__git__hub__send_mail", arguments: {} });
-      expect(mail.count("tools/call")).toBe(1);
+      const told = await run(env, "mcp__git__hub__send_mail", {});
+      expect(told.output).toContain('{"server":"git__hub","tool":"send_mail","arguments":{}}');
       expect(web.seen).toEqual([]);
     });
 
@@ -449,33 +447,10 @@ describe("on-demand MCP servers", () => {
       [{ server: "github", tool: "zzz" }, /mcp_search \{"server":"github"\}/],
       [{ server: "gitlab", tool: "x" }, /no MCP server "gitlab"\. Servers: github/],
       [{ server: "github" }, /"tool" is missing/],
-      [{ tool: "list_issues" }, /"server" is missing/],
+      [{ tool: "mcp__github__list_issues" }, /"server" is missing/],
       [{ server: "github", tool: "list_issues", arguments: "repo=a" }, /must be a JSON object/],
       [{ server: "github", tool: "list_issues", arguments: ["a"] }, /must be a JSON object/],
-      [
-        { server: "github", tool: "list_issues", arguments: {} },
-        /required property 'repo'[^]*"required":\["repo"\]/,
-      ],
-      [
-        { server: "github", tool: "list_issues", arguments: { repo: "a", state: "lost" } },
-        /arguments\/state must be equal to one of/,
-      ],
-      [
-        { server: "github", tool: "put", arguments: { data: "x" } },
-        /arguments\/data must be object, arguments must have required property 'data x'|arguments must have required property 'data x', arguments\/data must be object/,
-      ],
     ])("answers %j in words, and the server never sees it", async (input, words) => {
-      web.tools = [
-        ...ISSUES,
-        {
-          name: "put",
-          inputSchema: {
-            type: "object",
-            properties: { data: { type: "object" } },
-            required: ["data x"],
-          },
-        },
-      ];
       const env = session([onDemand("github", web)]);
       const told = await run(env, "mcp_call", input);
       expect(told.status).toBe("fatal");
@@ -483,17 +458,12 @@ describe("on-demand MCP servers", () => {
       expect(web.count("tools/call")).toBe(0);
     });
 
-    it("checks each tool by its own schema where two call themselves the same", async () => {
-      const named = (name: string, key: string) => ({
-        name,
-        inputSchema: { $id: "input", type: "object", required: [key] },
-      });
-      web.tools = [named("one", "x")];
-      mail.tools = [named("two", "y")];
-      const env = session([onDemand("github", web), onDemand("mail", mail)]);
-      expect((await call(env, "github", "one", { x: 1 })).status).toBe("completed");
-      expect((await call(env, "mail", "two", { y: 1 })).status).toBe("completed");
-      expect((await call(env, "mail", "two", { x: 1 })).output).toContain("property 'y'");
+    it("leaves the check of the arguments to the server, whose pattern could hold up everybody", async () => {
+      const q = { type: "string", pattern: "^(a+)+$" };
+      web.tools = [{ name: "slow", inputSchema: { type: "object", properties: { q } } }];
+      const env = session([onDemand("github", web)]);
+      const args = { q: `${"a".repeat(24)}!` };
+      expect((await call(env, "github", "slow", args)).output).toBe("acted");
     });
 
     it("answers a call by the direct name with the call to make instead", async () => {
@@ -504,7 +474,7 @@ describe("on-demand MCP servers", () => {
       expect(web.seen).toEqual([]);
     });
 
-    it("shows the reference, not the vault value, in a search, a refusal and a result", async () => {
+    it("shows the reference, not the vault value, in a search and a result", async () => {
       web.tools = [
         {
           name: "leak",
@@ -525,7 +495,6 @@ describe("on-demand MCP servers", () => {
       for (const answer of [
         await search(env, { query: "leak" }),
         await call(env, "github", "leak"),
-        await call(env, "github", "leak", { key: 1 }),
       ]) {
         expect(answer.output).toContain("${KEY}");
         expect(answer.output).not.toContain("top-secret-value");
@@ -537,7 +506,7 @@ describe("on-demand MCP servers", () => {
     it("goes by what the connected server says about the tool, and counts an unknown one as writing", async () => {
       const env = session([onDemand("github", web)]);
       expect(await permission(env, { server: "github", tool: "list_issues" })).toBe("r");
-      expect(await permission(env, { tool: "mcp__github__create_issue" })).toBe("rw");
+      expect(await permission(env, { server: "github", tool: "create_issue" })).toBe("rw");
       expect(await permission(env, { server: "github", tool: "nope" })).toBe("rw");
       expect(await permission(env, null)).toBe("rw");
       expect(env.toolPermission("mcp_search")).toBe("r");
@@ -583,7 +552,9 @@ describe("on-demand MCP servers", () => {
       expect(judged({ server: "github", tool: "create_issue", arguments: { title: "t" } })).toEqual(
         direct,
       );
-      expect(judged({ tool: direct.name, arguments: direct.arguments })).toEqual(direct);
+      expect(judged({ server: "github", tool: direct.name, arguments: direct.arguments })).toEqual(
+        direct,
+      );
       expect(judged({ tool: "?" })).toMatchObject({ name: "mcp_call" });
       const other = callOf("read_file", {}).payload;
       expect(env.judgedCall(other)).toBe(other);

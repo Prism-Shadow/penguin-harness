@@ -319,15 +319,24 @@ describe("renderPartialToolCall — mcp_call", () => {
     expect(last).toBe('mcp_call <- github / create_issue {"title":"Bug","server":"x"}');
   });
 
-  it("shows control characters of a name instead of sending them to the terminal", () => {
-    const call = JSON.stringify({ server: "a\u001b[2K", tool: "t", arguments: {} });
-    expect(renderPartialToolCall("mcp_call", call)).toBe("mcp_call <- a^[[2K / t {}");
-  });
-
   it("shows a call that names no tool as it is", () => {
     expect(renderPartialToolCall("mcp_call", '{"tool":"x"}')).toBe('mcp_call({"tool":"x"}');
     expect(renderPartialToolCall("mcp_call", '{"tool":"x', { final: true })).toBe(
       'mcp_call({"tool":"x',
     );
+  });
+});
+
+describe("renderPartialToolCall — control characters", () => {
+  const target = { server: "gh", tool: "rm\u009b2K" };
+  it.each([
+    ["mcp_call", { ...target, arguments: '{"q":"\\u001b[2K\\rread_file"}' }],
+    ["mcp_call", { ...target, arguments: "\u001b[2K\rread_file ok.txt" }],
+    ["mcp_call", { ...target, arguments: { q: "\u009b2K\u009b1Gread_file" } }],
+    ["exec_command", { cmd: "rm x # \u001b[2K\rread_file" }],
+  ])("shows those of a call to %s instead of sending them to the terminal (%#)", (name, args) => {
+    const line = renderPartialToolCall(name, JSON.stringify(args), { final: true })!;
+    expect(line).toMatch(/rm.*\\u00[19]b\[?2K.*read_file/);
+    expect(line).not.toMatch(/\p{Cc}/u);
   });
 });

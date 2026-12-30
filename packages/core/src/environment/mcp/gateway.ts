@@ -13,13 +13,12 @@
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { Tool } from "@modelcontextprotocol/client";
-import type { ToolDefinition, ToolPermission } from "../../interfaces/index.js";
-import { MCP_CALL_NAME, MCP_SEARCH_NAME } from "../../interfaces/index.js";
+import type { McpCall, ToolDefinition, ToolPermission } from "../../interfaces/index.js";
+import { MCP_CALL_NAME, MCP_SEARCH_NAME, parseMcpCall } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "../tools/types.js";
 import { mcpSkipMessage, type SkippedMCPServer } from "./config.js";
 import { describeError, redactResult, redactSchema } from "./redaction.js";
 import { clip, compactSchema, type CompactedSchema } from "./schema-compaction.js";
-import { schemaProblem } from "./schema-check.js";
 import { rankTools, type SearchableTool } from "./search.js";
 import { McpServerClient } from "./server.js";
 import { MCP_TOOL_PREFIX, mcpToolName, mcpToolPermission, runMcpTool } from "./tool.js";
@@ -45,13 +44,6 @@ const SEARCH_WAIT_MS = 10_000;
 const SHORTENED_NOTE = "\n(shortened; search for the name with limit 1 for more)";
 
 type OnDemandServer = McpServerClient | SkippedMCPServer;
-
-/** An `mcp_call` as it is judged and run. */
-interface GatewayCall {
-  server: string;
-  tool: string;
-  args: Record<string, unknown>;
-}
 
 export class McpGateway {
   /** What the model is told, fixed when the servers are configured. */
@@ -133,28 +125,17 @@ export class McpGateway {
 
   // --- calls ----------------------------------------------------------------------------------
 
-  /** Reads the arguments of an `mcp_call`; throws in words for the model when they name no target. */
-  private call(input: Record<string, unknown>): GatewayCall {
-    const server = textOf(input["server"]);
-    const tool = textOf(input["tool"]);
-    if (tool === undefined) {
-      throw new Error(`"tool" is missing: name one from a ${MCP_SEARCH_NAME} result.`);
-    }
-    const args = readCallArguments(input["arguments"]);
-    if (server === undefined) {
-      const target = this.splitFullName(tool);
-      if (target === undefined) throw new Error(`"server" is missing. ${this.known()}`);
-      return { ...target, args };
-    }
-    if (!this.servers.has(server)) throw new Error(this.unknownServer(server));
-    const prefix = mcpToolName(server, "");
-    return { server, tool: tool.startsWith(prefix) ? tool.slice(prefix.length) : tool, args };
+  /** {@link parseMcpCall} for a server that is on demand here; throws in words for the model. */
+  private call(input: unknown): McpCall {
+    const call = parseMcpCall(input);
+    if (!this.servers.has(call.server)) throw new Error(this.unknownServer(call.server));
+    return call;
   }
 
   /** {@link call} for the JSON text of the arguments; undefined when they name no target. */
-  private tryCall(argumentsJson: string): GatewayCall | undefined {
+  private tryCall(argumentsJson: string): McpCall | undefined {
     try {
-      return this.call(JSON.parse(argumentsJson) as Record<string, unknown>);
+      return this.call(JSON.parse(argumentsJson));
     } catch {
       return undefined;
     }
@@ -172,7 +153,7 @@ export class McpGateway {
 
   /** Connects the server of a call and finds the tool in its live list; throws in words for the model. */
   private async resolve(
-    call: GatewayCall,
+    call: McpCall,
     signal?: AbortSignal,
   ): Promise<{ server: McpServerClient; tool: Tool }> {
     const server = this.servers.get(call.server)!;
@@ -197,16 +178,6 @@ export class McpGateway {
     const judgedReading = this.judgedReading.delete(ctx.toolCallId);
     const call = this.call(input);
     const { server, tool } = await this.resolve(call, ctx.signal);
-    const problem = schemaProblem(tool.inputSchema, call.args);
-    if (problem !== undefined) {
-      const schema = schemaText(redactSchema(tool.inputSchema, server.given), SCHEMA_LIMIT);
-      throw new Error(
-        `The arguments don't fit "${tool.name}" of MCP server "${call.server}", so it was not run: ` +
-          // The checker calls the value `data`, at the start of each problem it lists.
-          oneLine(problem.replaceAll(/(^|, )data(?=[ /])/g, "$1arguments")) +
-          (schema !== null ? `\nIts arguments: ${schema.text}` : ""),
-      );
-    }
     return yield* runMcpTool(server, tool.name, call.args, ctx, (listed) => {
       if (!judgedReading) return;
       if (listed !== undefined && mcpToolPermission(server.settings, listed) === "r") return;
@@ -339,7 +310,7 @@ function definitionsFor(servers: readonly OnDemandServer[]): ToolDefinition[] {
     },
     {
       name: MCP_CALL_NAME,
-      description: `Runs one tool of an MCP server that ${MCP_SEARCH_NAME} found. Search first: the answer says which arguments the tool takes.`,
+      description: `Runs one tool of an MCP server that ${MCP_SEARCH_NAME} found. Search first: the answer says which arguments the tool takes. If a call fails because of its arguments, search for the tool's name again.`,
       parameters: {
         type: "object",
         properties: {
@@ -438,20 +409,4 @@ function oneLine(text: string): string {
 
 function textOf(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
-}
-
-/** The inner arguments. Models that are not good at nesting write them as JSON text: it is read, not refused. */
-function readCallArguments(value: unknown): Record<string, unknown> {
-  let read = value ?? {};
-  if (typeof read === "string") {
-    try {
-      read = read.trim() === "" ? {} : JSON.parse(read);
-    } catch {
-      throw new Error(`"arguments" must be a JSON object, not text.`);
-    }
-  }
-  if (read === null || typeof read !== "object" || Array.isArray(read)) {
-    throw new Error(`"arguments" must be a JSON object.`);
-  }
-  return read as Record<string, unknown>;
 }

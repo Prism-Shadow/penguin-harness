@@ -3,9 +3,9 @@
  *
  * - The target is the server and tool the call names; a field of the tool's own arguments is
  *   never taken for it, and of two fields of one name the last counts, as in the call itself.
- * - A full tool name reads the same as the two names; arguments written as text as the JSON they
- *   hold.
- * - There is nothing to read while the arguments stream, or in a call that names no tool.
+ * - A full tool name reads the same as the short one; arguments written as text read as the JSON
+ *   they hold.
+ * - There is nothing to read while the arguments stream, or in a call that can't run.
  */
 import { expect, it } from "vitest";
 import { readMcpCall } from "../src/interfaces/mcp-gateway.js";
@@ -21,13 +21,17 @@ it("names the server and tool of the call, not those in its arguments", () => {
 
 it("reads a full name, and arguments written as text", () => {
   expect(readMcpCall('{"server":"a__b","tool":"mcp__a__b__list"}')?.target).toBe("a__b / list");
-  expect(readMcpCall('{"tool":"mcp__github__list","arguments":"{\\"a\\":1}"}')).toEqual({
-    target: "mcp__github__list",
-    argumentsText: '{"a":1}',
-  });
+  expect(
+    readMcpCall('{"server":"github","tool":"list","arguments":"{\\"a\\": \\"\\\\u001b\\"}"}'),
+  ).toEqual({ target: "github / list", argumentsText: String.raw`{"a":"\u001b"}` });
 });
 
-it.each(["", '{"server":"s","tool":"li', "null", "[]", '{"tool":"list"}', '{"server":"s"}'])(
-  "has nothing to say about %j",
-  (text) => expect(readMcpCall(text)).toBeNull(),
-);
+it.each([
+  "",
+  '{"server":"s","tool":"li',
+  "null",
+  "[]",
+  '{"tool":"mcp__s__list"}',
+  '{"server":"s"}',
+  '{"server":"s","tool":"list","arguments":"\\u001b[2K"}',
+])("has nothing to say about %j", (text) => expect(readMcpCall(text)).toBeNull());
