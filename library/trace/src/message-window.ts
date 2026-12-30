@@ -102,13 +102,13 @@ interface TaskCarry {
   toolMs: number;
 }
 
-export type ToolRun = readonly [startMs: number, endMs: number];
+type ToolRun = readonly [startMs: number, endMs: number];
 
 /**
  * Adds a settled run to a Task's union, so its tool time is known at every step without going
  * through all its runs again. Runs come nearly in order: the search begins at the last one.
  */
-export function addToolRun(task: Pick<TaskCarry, "toolIntervals" | "toolMs">, run: ToolRun): void {
+function addToolRun(task: TaskCarry, run: ToolRun): void {
   const runs = task.toolIntervals;
   let [start, end] = run;
   let from = runs.length;
