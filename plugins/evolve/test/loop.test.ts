@@ -201,30 +201,42 @@ describe("the comparison with what others worked out", () => {
   it("shows where his version is wrong by whoever wrote the input", () => {
     const [all] = compared({});
     // The authors bring 1 to 120 in turn, three of four with what is right; the first version knows 10.
-    expect(all).toContain("50 of 120 inputs seen, 0 settled by you. On 30 yours lacks a figure");
+    expect(all).toContain("60 of 120 inputs seen, 0 settled by you. On 38 yours lacks a figure");
     expect(all).toMatch(/Input:\n {4}11\nRight, by whoever wrote it: 22\nyours:\n {4}\?/);
     expect(all).not.toMatch(/Input:\n {4}9\n/);
   });
 
-  it("and where it differs from the first one, when nobody said what is right", () => {
-    const wrong = doubles(120).replace("$((n * 2))", "$((n * 2 + (n == 6)))");
-    const [changed] = compared({ program: wrong });
-    expect(changed).toMatch(/Input:\n {4}6\nyours:\n {4}13\nfirst:\n {4}12/);
+  it("and where it states a figure although the person has to be asked", () => {
+    const [seen] = compared({ program: doubles(120) });
+    expect(seen).toContain("120 of 120 inputs seen, 0 settled by you. On 0 yours lacks a figure");
+    expect(seen).toMatch(/Input:\n {4}6\nRight, by whoever wrote it: \(the person has to be asked/);
   });
 
   it("opens new inputs once all before are right, and says how he did on them at first sight", () => {
-    const [few, more] = compared({ program: doubles(52) }, { program: doubles(120) });
-    expect(few).toContain("All before are right. 50 new ones: at first sight yours is wrong on 36");
-    expect(few).toContain("100 of 120 inputs seen");
+    const [few, more] = compared({ program: doubles(62) }, { program: doubles(120) });
+    expect(few).toContain("All before are right. 30 new ones: at first sight yours is wrong on 21");
+    expect(few).toContain("90 of 120 inputs seen");
     expect(more).toContain("at first sight yours is wrong on 0");
     expect(more).toContain("120 of 120 inputs seen");
+  });
+
+  it("gives him half of the inputs to read before he writes", () => {
+    on(PROGRAM, GAIN);
+    let list = "";
+    stage.before = (step, { dir }) => {
+      if (step === "work") list = fs.readFileSync(path.join(dir, "work/inputs.md"), "utf8");
+    };
+    stage.evolve();
+    expect(list).toContain("## 60\n60\nRight: 120");
+    expect(list).toContain("## 6\n6\nRight: (the person has to be asked something first)");
+    expect(list).not.toContain("## 61\n");
   });
 
   it("leaves out what he has settled", () => {
     const [all, rest] = compared({}, { settled: ["11"] });
     expect(all).toContain("## 11\n");
     expect(rest).not.toContain("## 11\n");
-    expect(rest).toContain("On 29 yours lacks");
+    expect(rest).toContain("On 37 yours lacks");
   });
 });
 
@@ -358,6 +370,15 @@ describe("what is written before the first version", () => {
     stage.beforeFirst = () => stage.timePasses(12 * 60);
     stage.evolve();
     expect(stage.started.filter((s) => s === "open" || s === "sealed-1")).toHaveLength(2);
+    expect(stage.version()).toBe(5);
+  });
+
+  it("is not what the user was told at the start, whatever stood around it", () => {
+    on(PROGRAM, GAIN);
+    stage.send(PROGRAM);
+    stage.endTurn(stage.tool("begin"));
+    stage.play();
+    expect(stage.said.filter((s) => s === "Here is double.sh.")).toHaveLength(1);
     expect(stage.version()).toBe(5);
   });
 

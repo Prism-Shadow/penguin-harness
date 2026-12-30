@@ -236,7 +236,7 @@ export class Stage {
   /** The first version: what the main Agent does with the user's message. */
   firstVersion() {
     this.send(this.request);
-    this.opening = this.tool("begin").split("\n\n").slice(1).join("\n\n");
+    this.opening = /<message>\n(.*)\n<\/message>/s.exec(this.tool("begin"))![1];
     this.endTurn("");
   }
   /** The same for work that only gets one quick check: the main Agent does it in the same turn. */

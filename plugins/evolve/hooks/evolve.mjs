@@ -6,8 +6,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { undo, upgradeInUse } from "./agent-state.mjs";
-import { compareTo, statusFor } from "./briefs.mjs";
-import { readChecks, readInputs, readMarks, sheetText } from "./exam.mjs";
+import { atFirst, inputsOf, statusFor } from "./briefs.mjs";
+import { readChecks, readInputs, readMarks, sheetText, wrongOn } from "./exam.mjs";
 import { parseLoose, readJson, readText, writeJson } from "./files.mjs";
 import { enter } from "./lock.mjs";
 import { openingText, takeNews, undoneText } from "./report.mjs";
@@ -35,7 +35,7 @@ function forMain(scratchpad, command, id) {
   }
   if (command === "begin") {
     const { language } = begin(scratchpad, "loop");
-    return `Begun. Now write the lines below to the user, word for word and nothing else, and end your turn with them. In a few seconds you are told to go on with his task.\n\n${openingText(language)}`;
+    return `Begun. Your message to the user is now the text between the two marks, word for word, and it ends your turn: in a few seconds you are told to go on with his task.\n<message>\n${openingText(language)}\n</message>`;
   }
   if (command === "undo") {
     const agentDir = path.dirname(path.dirname(scratchpad));
@@ -73,33 +73,35 @@ function onCopy(dir, use) {
 }
 
 const AT_A_TIME = 20;
-const BATCH = 50;
 /** For the worker: where his version is wrong by what others worked out, on what he has seen so far. */
 function compared(run, job, settled) {
   const dir = jobDir(run, job);
   if (!passOf(run).program) return "There is no program to compare.";
   const file = path.join(dir, "seen.json");
-  const seen = readJson(file) ?? { open: BATCH, settled: [] };
-  seen.settled = [...new Set([...seen.settled, ...settled.map(Number)])];
   const at = placesOf(run, passOf(run));
+  const inputs = inputsOf(at);
+  const seen = readJson(file) ?? { open: atFirst(inputs), settled: [] };
+  seen.settled = [...new Set([...seen.settled, ...settled.map(Number)])];
+  const start = readJson(at.open).checks.find((c) => c.run).run;
   const look = () => {
-    const { all, found } = onCopy(dir, (yours) => compareTo(dir, at, yours, seen.open));
+    const found = onCopy(dir, (yours) => wrongOn(start, inputs.slice(0, seen.open), yours));
     const left = found.filter((r) => !seen.settled.includes(r.n));
-    return { all, left, wrong: left.filter((r) => r.far > 1) };
+    return { left, wrong: left.filter((r) => r.sure) };
   };
   const lines = [];
-  let { all, left, wrong } = look();
-  while (wrong.length === 0 && seen.open < all) {
-    seen.open += BATCH;
-    ({ all, left, wrong } = look());
+  let { left, wrong } = look();
+  while (wrong.length === 0 && seen.open < inputs.length) {
+    const more = Math.min(Math.ceil(inputs.length / 4), inputs.length - seen.open);
+    seen.open += more;
+    ({ left, wrong } = look());
     lines.push(
-      `All before are right. ${BATCH} new ones: at first sight yours is wrong on ${wrong.length} of them.`,
+      `All before are right. ${more} new ones: at first sight yours is wrong on ${wrong.length} of them.`,
     );
   }
   writeJson(file, seen);
   const rest = left.length - wrong.length;
   lines.push(
-    `${Math.min(seen.open, all)} of ${all} inputs seen, ${seen.settled.length} settled by you. On ${wrong.length} yours lacks a figure that is right by the writer; on ${rest} more he gave none, and yours has others than the first version.`,
+    `${seen.open} of ${inputs.length} inputs seen, ${seen.settled.length} settled by you. On ${wrong.length} yours lacks a figure that is right by the writer; on ${rest} more it states one where the person has to be asked first.`,
   );
   return [lines.join("\n"), ...left.slice(0, AT_A_TIME).map((r) => r.shown)].join("\n\n");
 }

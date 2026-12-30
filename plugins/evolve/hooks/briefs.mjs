@@ -5,7 +5,7 @@
 //   <job>/work/                    where the subagent works, and what it hands in
 import fs from "node:fs";
 import path from "node:path";
-import { differences, isProgram, sheetText, unseal, writeForm } from "./exam.mjs";
+import { ASK, caseText, isProgram, sheetText, unseal, writeForm } from "./exam.mjs";
 import { readJson, readText, visiblePath, writeJson, writeLauncher, writeText } from "./files.mjs";
 import {
   APART,
@@ -39,6 +39,10 @@ const PEOPLE = {
   4: "They tell a story: the facts lie scattered in it and over several lines, in an unusual order, with questions and small talk between them and figures that do not matter. What holds for all things is said once, at the beginning or the end; some change their mind on the way.",
 };
 
+/** Asked for cases, an author puts all of one into a single line, or, told of it, none. */
+const TALK =
+  "If the program holds a conversation, half of them say everything in one line, and the other half tell it bit by bit, in two to five lines: one fact, then the next, a word in between.";
+
 const checksFor = (many, spread) => `Write about ${many} checks to \`checks.json\`, a list of
 \`{ "tried": "", "right": "", "words": "", "run": "", "stdin": "", "files": {}, "wish": false }\`
 - \`tried\`: one thing the user will do with the result or has to learn from it. He reads this line when it fails, so use plain words.
@@ -66,7 +70,7 @@ Somebody does the task below. Your checks decide in the end whether a new versio
 ${task(request)}
 ${checksFor(
   "40",
-  `If the result is a program, each check is one person who brings something to it. ${PEOPLE[n]} Each is another person with other facts and his own words, as such people really talk. If it is no program, about 20 checks are enough: every figure and conclusion the user relies on, each worked out by you.`,
+  `If the result is a program, each check is one person who brings something to it. ${TALK} ${PEOPLE[n]} Each is another person with other facts and his own words, as such people really talk. If it is no program, about 20 checks are enough: every figure and conclusion the user relies on, each worked out by you.`,
 )}
 
 ${done(evolve)}`,
@@ -76,7 +80,7 @@ Somebody does the task below, and you never see his result. What you write shows
 
 ${task(request)}
 **If the result is a program**, write \`inputs.json\`: a JSON list of 100, each \`{ "stdin": "", "right": "" }\`:
-- \`stdin\`: what one person types to the program, line by line. ${PEOPLE[n]} Each is another person, with other facts and his own words, as such people really talk.
+- \`stdin\`: what one person types to the program, line by line. ${TALK} ${PEOPLE[n]} Each is another person, with other facts and his own words, as such people really talk.
 - \`right\`: only the figures that the right last answer has to have, such as "12.5, 87.5". You know what the person means, a program may not: so work them out from the facts as he means them, and not by a program that reads his words. Put the facts into a small script that does the sums. Where he left something out on purpose and has to be asked, it is "".
 
 If it takes arguments or reads files, write 40 instead, each with \`"run": "python3 name.py data.csv"\` and \`"files": { "data.csv": "content" }\` as well.
@@ -92,7 +96,8 @@ ${task(request)}
 - \`result/\` holds his files with the first version in them, \`answer.md\` its message to him. Change both in place; what they are when you stop is your version. \`first/\` holds the first version untouched.
 ${
   program
-    ? `- \`${evolve} compare\` runs your version on what several people thought of as inputs. It shows where yours lacks a figure that is right by whoever wrote the input, or comes to others than the first version where he gave none. Settle each by the task: he can be wrong too; \`${evolve} compare 3 17\` leaves 3 and 17 out from then on. Once all that you have seen are right it opens 50 new ones and says on how many your version was wrong at first sight. That is how the user will meet it, so go on until a new batch is as good as clean: if one is not, your program was fitted to what it had seen, and the part that reads the input wants rebuilding rather than another case.`
+    ? `- \`inputs.md\` has what several people thought of as inputs, each with the figures that are right by its writer. Read it before you write: it shows in how many ways the same thing is said. Then write the part that reads the input anew, for all of them at once. Versions that were mended case after case grew long and were no better on new inputs.
+- \`${evolve} compare\` runs your version on them and shows where it lacks such a figure, or states one where the person has to be asked first. Settle each by the task: the writer can be wrong too; \`${evolve} compare 3 17\` leaves 3 and 17 out from then on. Once all are right it opens new ones and says on how many your version was wrong at first sight. That is how the user will meet it: when those are more than a few, the reading part is still wrong as a whole.`
     : `- \`figures-1.md\` and \`figures-2.md\` are what two others came to who did the task alone, as far as there are any. Where one of them differs from the first version, find out from the task who is right: two who agree can be wrong together.`
 }
 - \`${evolve} exam\` shows checks somebody wrote from the task${program ? " and what your version prints for them" : ""}. One of them can be wrong: the task decides.
@@ -199,7 +204,8 @@ export function layJob(run, job) {
   if (kind === "work") {
     for (const name of ["first", "result"]) layOut(path.join(work, name), at.first, at.origin);
     writeText(path.join(work, "answer.md"), readText(path.join(at.first, "answer.md")));
-    if (!p.program) layFigures(work, at);
+    if (p.program) writeText(path.join(work, "inputs.md"), listOf(inputsOf(at)));
+    else layFigures(work, at);
     facts.short = Math.round((Date.parse(job.until) - Date.now()) / 60_000);
   }
   if (kind === "grade") {
@@ -245,16 +251,19 @@ function layFigures(work, at) {
   }
 }
 
-/** Where a version is wrong, or other than the first one, on the first `open` of what people bring. */
-export function compareTo(dir, at, yours, open) {
+/** So many of the inputs the worker has from the start; the others tell him how he does on new ones. */
+export const atFirst = (inputs) => Math.ceil(inputs.length / 2);
+const listOf = (inputs) =>
+  inputs
+    .slice(0, atFirst(inputs))
+    .map((c, i) => `## ${i + 1}\n${caseText(c)}\nRight: ${c.right || ASK}`)
+    .join("\n\n");
+
+/** What people bring, one of each author in turn, so that every batch has people of all kinds. */
+export function inputsOf(at) {
   const lists = APART.map((n) => readJson(at.inputs(n))?.inputs ?? []);
-  // One of each author in turn, so that every batch has people of all kinds.
-  const written = lists.flatMap((list, n) => list.map((c, i) => [i, n, c]));
-  const inputs = written.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , c]) => c);
-  const { run } = readJson(at.open).checks.find((c) => c.run);
-  // The first version as well: what that had right is easily lost.
-  const versions = { yours, first: path.join(dir, "work/first") };
-  return differences(run, inputs, versions, path.join(dir, "known.json"), open);
+  const all = lists.flatMap((list, n) => list.map((c, i) => [i, n, c]));
+  return all.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , c]) => c);
 }
 
 /** The versions side by side under their labels, the sheet and the form; returns their lengths. */

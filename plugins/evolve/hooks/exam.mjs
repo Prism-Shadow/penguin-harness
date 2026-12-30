@@ -31,7 +31,7 @@ function caseOf(value) {
   };
 }
 /** The same for a reader. */
-const caseText = ({ run, stdin, files = {} }) =>
+export const caseText = ({ run, stdin, files = {} }) =>
   [
     ...(Object.keys(files).length > 0 ? [run] : []),
     ...(stdin.trim() ? [stdin.trim()] : []),
@@ -139,45 +139,37 @@ function sideBySide(outs) {
 const numbers = (words) =>
   new Set((words.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map(Number));
 const ALIKE = 3;
+export const ASK = "(the person has to be asked something first)";
 /**
- * Of the first `open` inputs those on which a version is wrong by the figures their writer gave, or,
- * where he gave none, comes to others than the first version. Who wrote an input knows what is meant
- * by it, which programs can all get wrong in the same way. What the first version prints is kept in
- * the file `known`.
+ * The inputs on which a program is wrong by whoever wrote them: it lacks a figure he gave, or it
+ * states one where he gave none, because the person has to be asked first. He knows what is meant
+ * by an input, which programs made for the same task can all get wrong in the same way.
  */
-export function differences(run, inputs, { yours, first }, known, open) {
+export function wrongOn(run, inputs, dir) {
   const cases = inputs.map((c) => ({ run, ...c }));
-  const before = readText(known);
-  const firsts = before ? JSON.parse(before) : outputsOf(cases, first);
-  if (!before) writeJson(known, firsts);
-  const rows = outputsOf(cases.slice(0, open), yours).map((out, i) => {
+  const rows = outputsOf(cases, dir).map((out, i) => {
     const { right = "", ...c } = cases[i];
     const has = numbers(out);
     const asked = [...numbers(right)].filter((n) => n !== 0);
-    const other = [...numbers(firsts[i])].sort().join() !== [...has].sort().join();
-    const said = right ? `\nRight, by whoever wrote it: ${right}` : "";
-    const printed = sideBySide([
-      ["yours", out],
-      ["first", firsts[i]],
-    ]);
+    const typed = numbers(caseText(c));
     return {
       n: i + 1,
       answer: out.replace(/\d+/g, "0"),
-      shown: `## ${i + 1}\nInput:\n    ${quoted(caseText(c))}${said}\n${printed}`,
-      far: asked.length > 0 ? 2 * asked.some((n) => !has.has(n)) : Number(other),
+      shown: `## ${i + 1}\nInput:\n    ${quoted(caseText(c))}\nRight, by whoever wrote it: ${right || ASK}\nyours:\n    ${quoted(out)}`,
+      sure: asked.some((n) => !has.has(n)),
+      far: asked.length > 0 ? asked.some((n) => !has.has(n)) : [...has].some((n) => !typed.has(n)),
     };
   });
   // One fault can be behind most of them: what is answered alike comes up ALIKE times, then the
   // others have their turn.
   const seen = new Map();
-  const found = rows
-    .filter((r) => r.far > 0)
+  return rows
+    .filter((r) => r.far)
     .map((r) => {
       seen.set(r.answer, (seen.get(r.answer) ?? 0) + 1);
       return { ...r, turn: Math.ceil(seen.get(r.answer) / ALIKE) };
     })
-    .sort((a, b) => b.far - a.far || a.turn - b.turn);
-  return { all: cases.length, found };
+    .sort((a, b) => b.sure - a.sure || a.turn - b.turn);
 }
 
 /** Inputs an author wrote for a program: what it is started with, and the figures that are right. */

@@ -10,7 +10,7 @@ import path from "node:path";
 import { callFor } from "./briefs.mjs";
 import { readInput } from "./files.mjs";
 import { enter } from "./lock.mjs";
-import { leftOut, takeNews, tellsCard, untell, withoutCard } from "./report.mjs";
+import { leftOut, openingText, takeNews, tellsCard, untell, withoutCard } from "./report.mjs";
 import {
   advance,
   collect,
@@ -47,7 +47,7 @@ const WORDS =
   "make it your message to him, word for word to its last line, with nothing before or after it";
 const CARD =
   ". The block `<Evolution … />` is part of it: the app draws it as the card on which he sees the result";
-/** More words than a main Agent has for ending its turn: then it did the task at once. */
+/** More than a main Agent writes after the opening when it ends its turn: it did the task at once. */
 const WORDY = 300;
 /** So often is the main Agent asked for the same thing before the run goes on without it. */
 const ASKS = 2;
@@ -151,7 +151,8 @@ function firstVersion(task, end) {
   const early =
     !run.told_first &&
     run.jobs.every((j) => j.state === "due") &&
-    (words.length > WORDY || changedFiles(run.workspace, origin).length > 0);
+    (words.split(openingText(run.language)).pop().length > WORDY ||
+      changedFiles(run.workspace, origin).length > 0);
   if (!run.told_first && !early) {
     const job = nextJob(run);
     if (job) return startJob(job);

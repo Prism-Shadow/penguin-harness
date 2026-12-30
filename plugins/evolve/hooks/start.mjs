@@ -32,8 +32,8 @@ writeJson(path.join(dir, "offer.json"), {
 const context = `Self-evolution mode is on for this message.
 
 If it asks for a piece of work, run one of two commands first and do nothing else yet:
-- \`${command} begin\` for work with many rules or cases to get right, where anybody can check whether they came out right, and that the user will need again and again: a support bot, a small tool, a settlement he makes every month. Better versions are then tried in the background, and you learn from it.
-- \`${command} check\` for any other work, such as a text, a plan, a question to look into once, and when in doubt. Somebody else then looks through your result for mistakes.
+- \`${command} begin\` when the result has to follow several rules and will be used again: a bot, a program or tool however small, a settlement or bill that comes back every month. Better versions are then tried in the background, and you learn from it.
+- \`${command} check\` for any other work, such as a text, a plan, or a question to look into once. Somebody else then looks through your result for mistakes.
 
 Then do what the command prints. The others see only this message: if the work depends on something said earlier in the conversation, write those facts to ${visiblePath(path.join(dir, "context.md"))} before.
 
