@@ -210,20 +210,6 @@ export async function isTemporaryWorkspace(
   return segments.length >= 3 && segments[1] === "workspaces";
 }
 
-/** The same check for a resolved Agent directory, plus its siblings' when the Project is known. */
-export async function isTemporaryWorkspaceFrom(args: {
-  agentDir: string;
-  workspaceDir: string;
-  legacyScope?: { root: string; projectId: string };
-}): Promise<boolean> {
-  if (await isTemporaryWorkspaceInAgentDir(args.agentDir, args.workspaceDir)) return true;
-  const scope = args.legacyScope;
-  return (
-    scope !== undefined &&
-    (await isTemporaryWorkspace(scope.root, scope.projectId, args.workspaceDir))
-  );
-}
-
 /**
  * Creates a scope's empty `MEMORY.md` when it does not exist yet. Existing content — including
  * a deliberately emptied file — is never touched: the index is the model's document, the
@@ -341,7 +327,15 @@ export async function resolveSessionMemoryFrom(args: {
   try {
     const userDir = await ensureUserMemoryDirIn(args.agentDir);
     const userIndex = await readScopeIndex(userDir);
-    if (await isTemporaryWorkspaceFrom(args)) return { userDir, userIndex };
+    const isTemp =
+      (await isTemporaryWorkspaceInAgentDir(args.agentDir, args.workspaceDir)) ||
+      (args.legacyScope !== undefined &&
+        (await isTemporaryWorkspace(
+          args.legacyScope.root,
+          args.legacyScope.projectId,
+          args.workspaceDir,
+        )));
+    if (isTemp) return { userDir, userIndex };
     const identity = await workspaceMemoryIdentity(args.workspaceDir);
     const dir = await ensureWorkspaceMemoryDirIn(
       args.agentDir,

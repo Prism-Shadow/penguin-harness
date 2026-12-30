@@ -56,10 +56,9 @@ export {
   validateDraftShortcuts,
 } from "./draft-shortcuts.js";
 export {
-  SKILL_SOURCE_DIRS,
   discoverDirectorySkills,
   directorySkillIcon,
   resolveDirectorySkills,
 } from "./directory-skills.js";
-export type { SkillSourceDir, DirectorySkill, DirectorySkillEntry } from "./directory-skills.js";
+export type { DirectorySkill, DirectorySkillEntry } from "./directory-skills.js";
 export { default } from "./plugin.js";

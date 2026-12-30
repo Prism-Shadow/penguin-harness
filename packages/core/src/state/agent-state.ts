@@ -588,7 +588,7 @@ function vaultSection(config: VaultConfig | undefined, keys: string[] | undefine
  */
 function skillsSection(
   config: SkillsConfig | undefined,
-  skills: readonly PromptSkillMetadata[] | undefined,
+  skills: readonly AvailableSkill[] | undefined,
 ): string {
   if (config?.enabled === false || skills === undefined) return "";
   const promptText = config?.prompt ?? DEFAULT_SKILLS_PROMPT;
@@ -747,6 +747,12 @@ export async function removeSkill(
 export interface InstalledSkill extends SkillMetadata {
   /** `skills/<name>/icon.<ext>` (readInstalledIcon) — the plugin's icon for a library install, a custom one for a user-authored skill; omitted when there is none that reads clean (the frontend then draws the book glyph). */
   icon?: IconImage;
+}
+
+/** A Skill a Session can use: an installed one, or one found in its Workspace (./skill-discovery.ts). */
+export interface AvailableSkill extends InstalledSkill {
+  /** Absolute path of the `SKILL.md` of a Skill found in the Workspace; absent for an installed one. */
+  workspaceFile?: string;
 }
 
 /**
@@ -1244,34 +1250,20 @@ export async function listInstalledHooks(
 }
 
 /**
- * Skill metadata entry accepted by prompt assembly: plain `SkillMetadata`, an `InstalledSkill`,
- * or a `DiscoveredSkill` carrying its source and `SKILL.md` path.
+ * Skill metadata section: the replacement value for `{{SKILL_METADATA}}`, one line per Skill in
+ * the form `- \`name\` — description` (just the name when description is empty); an empty array
+ * returns an empty string. A Skill from the Workspace also names its file, since the prompt's own
+ * words send the model to the installed ones. A `disable-model-invocation` Skill is left out: only
+ * the user selects it. The full body is read by the model on demand via shell.
  */
-export type PromptSkillMetadata = SkillMetadata & {
-  source?: "project" | "user" | "installed";
-  skillFile?: string;
-};
-
-/**
- * Skill metadata section: the replacement value for `{{SKILL_METADATA}}`, one line per visible
- * Skill in the form `- \`name\` — description` (just the name when description is empty); an
- * external (project or user) Skill appends `(read \`<path>\` directly)` with its absolute
- * `SKILL.md` path so that path takes priority over the installed `agent_state/skills/` path in
- * default or persisted prompts. Skills with `disable-model-invocation: true` are omitted from
- * the prompt while remaining explicitly selectable via `[use_skills]`. An empty list returns an
- * empty string. The full body is read by the model on demand.
- */
-export function skillMetadataSection(skills: readonly PromptSkillMetadata[]): string {
+export function skillMetadataSection(skills: readonly AvailableSkill[]): string {
   return skills
     .filter((s) => !s.disableModelInvocation)
     .map((s) => {
-      const location =
-        s.source !== undefined && s.source !== "installed" && s.skillFile
-          ? ` (read \`${modelVisiblePath(s.skillFile)}\` directly)`
-          : "";
-      return s.description
-        ? `- \`${s.name}\`${location} — ${s.description}`
-        : `- \`${s.name}\`${location}`;
+      const where = s.workspaceFile
+        ? ` (read \`${modelVisiblePath(s.workspaceFile)}\` directly)`
+        : "";
+      return `- \`${s.name}\`${where}${s.description ? ` — ${s.description}` : ""}`;
     })
     .join("\n");
 }
@@ -1389,7 +1381,7 @@ export function assembleSystemPrompt(
   state: Pick<AgentState, "systemConfig" | "agentsMd"> & { agentId?: string },
   sessionEnvironment?: SessionEnvironmentValues,
   vaultKeys?: string[],
-  skillMetadata?: readonly PromptSkillMetadata[],
+  skillMetadata?: readonly AvailableSkill[],
   memory?: SessionMemory | null,
   scheduleNames?: string[],
 ): string {

@@ -1,36 +1,22 @@
 /**
- * Skills read from a directory the user picked, rather than from the built-in library.
+ * Skills read from a directory the user picked, rather than from the built-in library. Core's
+ * `scanSkills` finds them and holds the rules for what counts as one; a Session's Workspace is
+ * read by the same scan. This module adds what an install needs: the icon and the other files.
  *
- * A coding agent writes its Skills into one of two places in a checkout — `.agents/skills/` or
- * `.claude/skills/` — so both are read. `.claude` is very often a symlink to `.agents` (it is in
- * this repository), which would otherwise offer every Skill twice: the two roots are resolved
- * through `realpath` and a shared target is read once. Where both exist as real directories and
- * carry the same Skill name, `.agents` wins — it is the canonical location and `.claude` is the
- * compatibility alias.
- *
- * A directory the user points at is untrusted input in exactly the way an uploaded archive is, so
- * this reuses the archive import's caps (@prismshadow/penguin-library-http/skill-import-limits) and its walk discipline: **every**
- * file is read only after an `lstat`/`Dirent` says it is a regular file within the cap, so a
- * symlink cannot pull in a file outside the Skill directory, a FIFO or device node cannot block
- * the read forever, and an oversized file is refused before it is in memory rather than after.
- * A directory without a parseable `SKILL.md` is not a Skill and is passed over rather than
- * reported — these trees hold plenty that was never meant to be installed — and so is a Skill
- * whose files cannot be read or exceed the caps: one bad Skill must not hide the rest.
- *
- * Discovery is metadata-only. Auxiliary files are the installable payload, so they are read for
- * the names actually picked (`resolveDirectorySkills`) and never for a listing. A Skill's icon is
- * whichever `icon.<ext>` its directory carries, read by core's reader (a plain file within the
- * icon cap, its format told by its bytes), the same one an installed Skill's is read with.
+ * The other files are as untrusted as `SKILL.md`, so they take the archive import's caps
+ * (@prismshadow/penguin-library-http/skill-import-limits), and only regular files are read: a link
+ * cannot pull in a file from outside the Skill directory. They are read for the names actually
+ * picked (`resolveDirectorySkills`), never for a listing.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
   isIconFileName,
-  parseSkillFrontmatter,
   PLUGIN_NAME_PATTERN,
   readInstalledIcon,
+  scanSkills,
 } from "@prismshadow/penguin-core";
-import type { IconImage, SkillMetadata } from "@prismshadow/penguin-core";
+import type { IconImage, ScannedSkill } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http";
 import {
   MAX_ARCHIVE_FILES,
@@ -39,52 +25,18 @@ import {
   skillTooLarge,
 } from "@prismshadow/penguin-library-http/skill-import-limits";
 
-/** The two layouts a coding agent writes, in precedence order: `.agents` wins a name collision. */
-export const SKILL_SOURCE_DIRS = [".agents/skills", ".claude/skills"] as const;
-
-export type SkillSourceDir = (typeof SKILL_SOURCE_DIRS)[number];
-
 /** A Skill found on disk: library-shaped, so `installSkill` takes it unchanged. */
-export interface DirectorySkill extends SkillMetadata {
-  content: string;
+export interface DirectorySkill extends Omit<ScannedSkill, "abs"> {
   icon?: IconImage;
   files?: Record<string, string>;
-  /** Which of the two layouts it came from — shown in the picker so the origin is visible. */
-  source: SkillSourceDir;
 }
 
 /**
  * What discovery returns: everything a picker needs, plus the resolved directory so an install
  * can go back for the payload. Never serialized — the route projects through `toMetadataItem`.
  */
-export interface DirectorySkillEntry extends Omit<DirectorySkill, "files"> {
-  /** Absolute path of the Skill's own directory. */
-  abs: string;
-}
-
-/**
- * The distinct Skill roots under `dir`, in precedence order. A missing or unreadable root is
- * skipped; two roots resolving to the same real directory (the `.claude` → `.agents` symlink)
- * collapse to one, so its Skills are offered once.
- */
-async function resolveSkillRoots(
-  dir: string,
-): Promise<Array<{ abs: string; source: SkillSourceDir }>> {
-  const roots: Array<{ abs: string; source: SkillSourceDir }> = [];
-  const seen = new Set<string>();
-  for (const source of SKILL_SOURCE_DIRS) {
-    let abs: string;
-    try {
-      abs = await fs.realpath(path.join(dir, source));
-      if (!(await fs.stat(abs)).isDirectory()) continue;
-    } catch {
-      continue;
-    }
-    if (seen.has(abs)) continue;
-    seen.add(abs);
-    roots.push({ abs, source });
-  }
-  return roots;
+export interface DirectorySkillEntry extends ScannedSkill {
+  icon?: IconImage;
 }
 
 /**
@@ -100,26 +52,6 @@ function isSafeSkillFilePath(rel: string): boolean {
     !rel.includes("\\") &&
     !rel.split("/").some((segment) => segment === "..")
   );
-}
-
-/**
- * Reads a Skill's `SKILL.md`, or undefined when it is not there. `lstat` first, and only a
- * regular file within the per-file cap is read: a symlink named `SKILL.md` is how a file outside
- * the Skill directory would otherwise be handed back verbatim in a listing, a FIFO would block
- * the read (and its libuv threadpool thread) forever, and a size taken from the stat refuses an
- * oversized file before it is in memory rather than after. The icon is read by core's reader,
- * which holds to the same discipline.
- */
-async function readSkillFile(file: string): Promise<string | undefined> {
-  let stat;
-  try {
-    stat = await fs.lstat(file);
-  } catch {
-    return undefined;
-  }
-  if (!stat.isFile()) return undefined;
-  if (stat.size > MAX_FILE_BYTES) throw skillTooLarge();
-  return fs.readFile(file, "utf8");
 }
 
 /**
@@ -158,58 +90,14 @@ async function readAuxiliaryFiles(dir: string): Promise<Record<string, string>> 
   return files;
 }
 
-/** One candidate directory's metadata, or null when it is not an installable Skill. */
-async function readSkillEntry(
-  abs: string,
-  name: string,
-  source: SkillSourceDir,
-): Promise<DirectorySkillEntry | null> {
-  const content = await readSkillFile(path.join(abs, "SKILL.md"));
-  if (content === undefined) return null;
-  const metadata = parseSkillFrontmatter(content);
-  if (!metadata) return null;
-  const icon = await readInstalledIcon(abs);
-  return {
-    ...metadata,
-    // The directory name is authoritative: it is what the Skill installs as, and frontmatter
-    // that disagrees with its own directory would install under a name the user did not pick.
-    name,
-    content,
-    ...(icon !== undefined ? { icon } : {}),
-    source,
-    abs,
-  };
-}
-
-/**
- * Every installable Skill under `dir`, name-sorted. An absent or empty `.agents/skills` and
- * `.claude/skills` is a quiet empty list, not an error — pointing at a directory that simply has
- * no Skills is a normal thing to do.
- */
+/** Every installable Skill under `dir`, name-sorted, each with its own icon. */
 export async function discoverDirectorySkills(dir: string): Promise<DirectorySkillEntry[]> {
-  const byName = new Map<string, DirectorySkillEntry>();
-  for (const root of await resolveSkillRoots(dir)) {
-    let entries: import("node:fs").Dirent[];
-    try {
-      entries = await fs.readdir(root.abs, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      // A symlinked Skill directory is not a directory to Dirent, so it is skipped here too.
-      if (!entry.isDirectory() || !PLUGIN_NAME_PATTERN.test(entry.name)) continue;
-      if (byName.has(entry.name)) continue; // earlier root wins: .agents over .claude
-      // One Skill that cannot be read — an unreadable file, an oversized SKILL.md — is passed
-      // over like any other non-installable directory, rather than failing the whole listing.
-      const skill = await readSkillEntry(
-        path.join(root.abs, entry.name),
-        entry.name,
-        root.source,
-      ).catch(() => null);
-      if (skill) byName.set(entry.name, skill);
-    }
-  }
-  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return Promise.all(
+    (await scanSkills(dir)).map(async (skill) => {
+      const icon = await readInstalledIcon(skill.abs);
+      return icon === undefined ? skill : { ...skill, icon };
+    }),
+  );
 }
 
 /**

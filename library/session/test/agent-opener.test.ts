@@ -12,7 +12,6 @@ import {
   compactionEnd,
   isSessionMeta,
   sessionMeta,
-  skillsDirFrom,
   systemConfigPathFrom,
   tracesDirFrom,
   userText,
@@ -178,50 +177,6 @@ describe("DirectoryAgentOpener", () => {
       await first.dispose?.();
       await second.dispose?.();
     }
-  });
-
-  it("offers workspace, bound-user and installed Skills from the opened directory", async () => {
-    const dir = path.join(root, "skills-agent");
-    await fs.mkdir(path.dirname(systemConfigPathFrom(dir)), { recursive: true });
-    await fs.writeFile(
-      systemConfigPathFrom(dir),
-      'system_prompt: "SKILLS {{SKILLS}}"\nskills:\n  prompt: "{{SKILL_METADATA}}"\n',
-      "utf8",
-    );
-    const ws = path.join(root, "ws-skills");
-    const home = path.join(root, "home");
-    const write = async (skillsRoot: string, name: string, description: string) => {
-      await fs.mkdir(path.join(skillsRoot, name), { recursive: true });
-      await fs.writeFile(
-        path.join(skillsRoot, name, "SKILL.md"),
-        `---\nname: ${name}\ndescription: ${description}\n---\n\nSteps.\n`,
-        "utf8",
-      );
-    };
-    await write(path.join(ws, ".agents", "skills"), "shared", "from the workspace");
-    await write(path.join(home, ".agents", "skills"), "homely", "from the user home");
-    await write(skillsDirFrom(dir), "shared", "from the Agent");
-    await write(skillsDirFrom(dir), "own", "installed only");
-
-    const promptWith = async (assembly?: { userHomeDir: string }): Promise<string> => {
-      const agent = await opener.openExisting(dir, {
-        projectConfig: async () => anthropicConfig("claude-sonnet-4-6"),
-        ...(assembly !== undefined ? { assembly } : {}),
-      });
-      const session = await agent.createSession({ workspaceDir: ws });
-      try {
-        return isSessionMeta(session.metaMessage) ? session.metaMessage.payload.system_prompt : "";
-      } finally {
-        await session.dispose?.();
-      }
-    };
-
-    const bound = await promptWith({ userHomeDir: home });
-    expect(bound).toContain("from the workspace");
-    expect(bound).toContain("from the user home");
-    expect(bound).toContain("installed only");
-    expect(bound).not.toContain("from the Agent");
-    expect(await promptWith()).not.toContain("from the user home");
   });
 
   it("keeps missing directories absent and distinguishes malformed or directory configs", async () => {

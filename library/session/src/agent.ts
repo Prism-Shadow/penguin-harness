@@ -92,8 +92,6 @@ export interface AgentOpenOptions {
     promptSections?: () => readonly PromptSection[];
     supportsChatAudio?: (modelId: string, clientType?: string, baseUrl?: string) => boolean;
     resolveModelApiKey?: (context: ModelRequestContext) => Promise<string | undefined>;
-    /** Home of the local user this Agent works for; its `~/.agents/skills` join Skill discovery. Never the process's own home by default. */
-    userHomeDir?: string;
   };
 }
 

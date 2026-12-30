@@ -1,6 +1,6 @@
 /**
  * An Agent's installed Skills:
- *   GET      /api/projects/:p/agents/:a/skills            # installed list (any member); ?workspace= adds workspace discovery
+ *   GET      /api/projects/:p/agents/:a/skills            # installed list (any member); ?workspace= adds the Skills found there
  *   POST     /api/projects/:p/agents/:a/skills/template-placeholder  # insert/migrate the {{SKILLS}} placeholder (any member)
  *   POST     /api/projects/:p/agents/:a/skills/archive    # install one skill from an uploaded zip (any member)
  *   GET      /api/projects/:p/agents/:a/skills/:name/archive  # export one installed skill as a zip (any member)
@@ -18,7 +18,8 @@ import path from "node:path";
 import { strFromU8, zipSync } from "fflate";
 import { Hono } from "hono";
 import {
-  discoverSkills,
+  agentDir,
+  listAvailableSkills,
   listInstalledSkills,
   readInstalledIcon,
   removeSkill,
@@ -57,7 +58,6 @@ import {
   skillTooLarge,
   unzipBounded,
 } from "@prismshadow/penguin-library-http/skill-import-limits";
-import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/workspace-guard";
 import type { PluginAgentConfig, PluginProcessConfig } from "../ports.js";
 import type { Access } from "@prismshadow/penguin-library-project";
 
@@ -182,17 +182,15 @@ export function agentSkillsRoutes(deps: SkillsRouteDeps): Hono<AppEnv> {
     workspace?: string,
   ): Promise<AgentSkillsResponse> => {
     const { root } = deps.config;
-    const iconRoute = (name: string) => agentSkillIconRoute(projectId, agentId, name);
-    if (workspace !== undefined) {
-      const skills = await discoverSkills({ root, projectId, agentId, workspaceDir: workspace });
-      return {
-        skills: skills.map((skill) =>
-          toSkillItem(skill, skill.source === "installed" ? iconRoute(skill.name) : undefined),
-        ),
-      };
-    }
-    const skills = await listInstalledSkills(root, projectId, agentId);
-    return { skills: skills.map((skill) => toSkillItem(skill, iconRoute(skill.name))) };
+    const skills =
+      workspace === undefined
+        ? await listInstalledSkills(root, projectId, agentId)
+        : await listAvailableSkills(agentDir(root, projectId, agentId), workspace);
+    return {
+      skills: skills.map((skill) =>
+        toSkillItem(skill, agentSkillIconRoute(projectId, agentId, skill.name)),
+      ),
+    };
   };
 
   app.get("/", async (c) => {
@@ -201,14 +199,11 @@ export function agentSkillsRoutes(deps: SkillsRouteDeps): Hono<AppEnv> {
     const agentId = requireValidId(c, "agentId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
     await deps.agentConfigService.requireExists(projectId, agentId);
-    const rawWorkspace = c.req.query("workspace");
-    if (rawWorkspace === undefined) return c.json(await listResponse(projectId, agentId));
-    const workspace = rawWorkspace.trim();
-    if (!path.isAbsolute(workspace)) {
+    const workspace = c.req.query("workspace");
+    if (workspace !== undefined && !path.isAbsolute(workspace)) {
       throw new HttpError(400, "workspace_not_found", "workspace must be an absolute path.");
     }
-    const resolved = await assertWorkspaceAllowed({ workspace });
-    return c.json(await listResponse(projectId, agentId, resolved));
+    return c.json(await listResponse(projectId, agentId, workspace));
   });
 
   // Insert (or migrate a legacy hardcoded # Skills section to) the {{SKILLS}} placeholder —

@@ -30,13 +30,12 @@ import {
   DEFAULT_COMPACTION_PROMPT,
   DEFAULT_COMPACTION_REMINDER,
   defaultProjectConfig,
-  discoverSkillsFrom,
   ensureDataRootLayout,
   ensureWorktreeMemoryMerged,
-  formatExplicitSkillsResolution,
   formatModelRef,
   getModel,
   listInstalledHooksFrom,
+  listAvailableSkills,
   listScheduleNamesFrom,
   loadAgentState,
   loadAgentVaultFrom,
@@ -50,14 +49,13 @@ import {
   relocatedSystemPrompt,
   relocatedWorkspace,
   sameModelRef,
-  selectDiscoveredSkills,
+  selectedSkillsNote,
   sessionScratchpadDirFrom,
   systemConfigPath,
   systemConfigPathFrom,
   tracesDirFrom,
   type AgentState,
   type CompactionConfig,
-  type DiscoveredSkill,
   type ExistingAgentDirState,
   type InstalledHook,
   type ModelRef,
@@ -194,13 +192,6 @@ export interface CreateAgentOptions {
    * hot push that changes the set reaches the next Session without a restart.
    */
   assembly?: AgentAssembly;
-  /**
-   * Explicit local OS user home directory whose `~/.agents/skills` should be included in Skill
-   * discovery (below project skills and above agent-installed skills). Deliberately never
-   * defaults to `os.homedir()` — only pass when explicitly bound to a local user, never a server
-   * process's default home. Inherited by subagent Agents like `proxyEnv`.
-   */
-  userHomeDir?: string;
 }
 
 /**
@@ -221,12 +212,6 @@ export interface AgentAssembly {
    * rotate short-lived credentials here; core neither knows nor interprets the provider.
    */
   resolveModelApiKey?(context: ModelRequestContext): Promise<string | undefined>;
-  /**
-   * Explicit local OS user home directory whose `~/.agents/skills` should be included in Skill
-   * discovery (below project skills and above agent-installed skills). Never defaults to
-   * `os.homedir()`.
-   */
-  userHomeDir?: string;
 }
 
 export interface ModelRequestContext {
@@ -640,9 +625,6 @@ function withPromptSections(prompt: string, sections: readonly PromptSection[]):
  * does (state/layout-migration/, until 1.0).
  */
 export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent> {
-  if (opts.userHomeDir !== undefined) {
-    opts = { ...opts, assembly: { ...opts.assembly, userHomeDir: opts.userHomeDir } };
-  }
   await ensureDataRootLayout(opts.root ?? resolveRoot());
   // Old per-worktree Workspace Memory joins its main checkout's (until 1.0, see the module).
   await ensureWorktreeMemoryMerged(opts.root ?? resolveRoot());
@@ -783,18 +765,6 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     );
   }
 
-  /** Discovers Skills for a Workspace using this Agent's directory and bound user home. */
-  private discoverSessionSkills(workspaceDir: string): Promise<DiscoveredSkill[]> {
-    const legacyScope = this.legacyHostScope();
-    const userHomeDir = this.assembly?.userHomeDir;
-    return discoverSkillsFrom({
-      agentDir: this.dir,
-      workspaceDir,
-      ...(legacyScope !== undefined ? { legacyScope } : {}),
-      ...(userHomeDir !== undefined ? { userHomeDir } : {}),
-    });
-  }
-
   /**
    * Assembles what a model context runs with, from the Agent State as it is on disk **now**:
    * `system_config.yaml` in full — the prompt template with its section prompts and toggles,
@@ -850,7 +820,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       child || state.systemConfig.hooks?.enabled === false ? [] : await listInstalledHooksFrom(dir);
     let systemPrompt = opts.systemPrompt;
     if (systemPrompt === undefined) {
-      const skills = await this.discoverSessionSkills(spec.workspaceDir);
+      const skills = await listAvailableSkills(dir, spec.workspaceDir);
       // Schedule task names for the {{SCHEDULES}} roster (names only; the files' contents are
       // the server-side scheduler's concern).
       const scheduleNames = await listScheduleNamesFrom(dir);
@@ -1464,12 +1434,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       // set, on. Tool permissions need no seam of their own: Session.toolPermission
       // answers from the Environment's toolset, which each rotation re-equips.
       commandPolicy: rt.commandPolicy,
-      // Explicit `[use_skills]` selection uses the exact same discovery (project, bound user
-      // home, and installed — including `disable-model-invocation: true`) as prompt assembly.
-      resolveExplicitSkills: async (names) => {
-        const discovered = await this.discoverSessionSkills(spec.workspaceDir);
-        return formatExplicitSkillsResolution(selectDiscoveredSkills(discovered, names));
-      },
+      selectedSkillsNote: (names) => selectedSkillsNote(this.dir, spec.workspaceDir, names),
       ...extras,
     });
   }
