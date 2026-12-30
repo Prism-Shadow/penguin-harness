@@ -56,6 +56,13 @@ interface Place {
   end: End;
 }
 
+/** A selection over rows of which some are not mounted. */
+interface Reach {
+  from: Place;
+  to: Place;
+  missing: string[];
+}
+
 const keyOf = (el: Element) => (el as HTMLElement).dataset.streamBlock;
 const rowsIn = (parent: Element) =>
   new Map(
@@ -206,7 +213,7 @@ export function useKeptSelection<T extends Row>(
   });
 
   /** The kept ends in the order of the page, where a row between them is not mounted. */
-  const reach = useCallback((): { from: Place; to: Place; missing: string[] } | null => {
+  const reach = useCallback((): Reach | null => {
     const content = scrollRef.current?.firstElementChild;
     if (!content || kept.current === null) return null;
     const list = blocksRef.current;
@@ -231,7 +238,7 @@ export function useKeptSelection<T extends Row>(
 
   /** What is selected, row by row in runs: the text of those that are there, null for the missing ones. */
   const parts = useCallback(
-    ({ from, to }: { from: Place; to: Place }) => {
+    ({ from, to }: Reach) => {
       const content = scrollRef.current!.firstElementChild!;
       const list = blocksRef.current.slice();
       const read = (keys: readonly string[], rows: ReadonlyMap<string, Element>) => {
@@ -276,20 +283,26 @@ export function useKeptSelection<T extends Row>(
       for (const run of runs) if (run.text !== null) run.text = read(run.keys, rows);
       return {
         runs,
-        readAside: (keys: readonly string[]) => read(keys, rowsIn(asideRef.current!)),
+        read,
         whole: () => joined([above, ...runs.map((run) => run.text ?? ""), below]),
       };
     },
     [scrollRef],
   );
-  const drawAside = useCallback(
-    (keys: readonly string[]) => {
+  /** Draws the rows of `keys` beside the transcript for `read`. They are gone when this returns. */
+  const withAside = useCallback(
+    (keys: readonly string[], read: (rows: ReadonlyMap<string, Element>) => string) => {
       const host = scrollRef.current?.parentElement;
       if (!host) throw new Error("The conversation was left.");
       flushSync(() => setAside({ host, keys: new Set(keys) }));
-      // A long reply may be drawn in part.
-      for (const part of asideRef.current!.querySelectorAll('[data-slot="markdown"]'))
-        part.dispatchEvent(new Event(REPLY_READ));
+      try {
+        // A long reply may be drawn in part.
+        for (const part of asideRef.current!.querySelectorAll('[data-slot="markdown"]'))
+          part.dispatchEvent(new Event(REPLY_READ));
+        return read(rowsIn(asideRef.current!));
+      } finally {
+        flushSync(() => setAside(null));
+      }
     },
     [scrollRef],
   );
@@ -335,36 +348,24 @@ export function useKeptSelection<T extends Row>(
       note();
       const picked = reach();
       if (picked === null) return null;
-      const { runs, readAside, whole } = parts(picked);
-      try {
-        for (const run of runs) {
-          if (run.text !== null) continue;
-          drawAside(run.keys);
-          run.text = readAside(run.keys);
-        }
-      } finally {
-        flushSync(() => setAside(null));
-      }
+      const { runs, read, whole } = parts(picked);
+      for (const run of runs) run.text ??= withAside(run.keys, (rows) => read(run.keys, rows));
       return whole();
     };
-    const readInSteps = async (picked: NonNullable<ReturnType<typeof reach>>) => {
-      const { runs, readAside, whole } = parts(picked);
-      try {
-        for (const run of runs) {
-          if (run.text !== null) continue;
-          const texts: string[] = [];
-          for (let i = 0; i < run.keys.length; i += STEP_ROWS) {
-            await new Promise((resolve) => requestAnimationFrame(resolve));
-            const keys = run.keys.slice(i, i + STEP_ROWS);
-            drawAside(keys);
-            texts.push(readAside(keys));
-          }
-          run.text = joined(texts);
+    const readInSteps = async (picked: Reach, signal: AbortSignal) => {
+      const { runs, read, whole } = parts(picked);
+      for (const run of runs) {
+        if (run.text !== null) continue;
+        const texts: string[] = [];
+        for (let i = 0; i < run.keys.length; i += STEP_ROWS) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          signal.throwIfAborted();
+          const keys = run.keys.slice(i, i + STEP_ROWS);
+          texts.push(withAside(keys, (rows) => read(keys, rows)));
         }
-        return whole();
-      } finally {
-        setAside(null);
+        run.text = joined(texts);
       }
+      return whole();
     };
     const onCopy = (event: ClipboardEvent) => {
       if (event.defaultPrevented || !event.clipboardData) return;
@@ -379,9 +380,12 @@ export function useKeptSelection<T extends Row>(
       }
       event.preventDefault();
       const id = toast.loading(S.common.copying);
-      void writeClipboardLater(readInSteps(picked)).then((ok) =>
-        ok ? toast.success(S.common.copied, { id }) : toast.error(S.common.copyFailed, { id }),
-      );
+      void writeClipboardLater((signal) => readInSteps(picked, signal)).then((ok) => {
+        // Something else was copied meanwhile.
+        if (ok === null) toast.dismiss(id);
+        else if (ok) toast.success(S.common.copied, { id });
+        else toast.error(S.common.copyFailed, { id });
+      });
     };
     // Text that is dragged out; a picture or a link that is dragged is not the selection.
     const onDragStart = ({ target, dataTransfer }: DragEvent) => {
@@ -404,7 +408,7 @@ export function useKeptSelection<T extends Row>(
       window.removeEventListener("copy", onCopy, true);
       window.removeEventListener("dragstart", onDragStart, true);
     };
-  }, [scrollRef, reach, parts, drawAside]);
+  }, [scrollRef, reach, parts, withAside]);
 
   if (aside === null) return null;
   return createPortal(

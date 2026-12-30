@@ -167,10 +167,11 @@ test("a press with Shift, far from the first one", async ({ page }) => {
   await pressWithShift(page, 63);
   expectWhole(await copied(page), 64, TURNS - 1);
 
-  // The menu's own row, pressed on a word in the middle of it.
+  // The menu's own row, pressed on the half of the message that is selected.
   const text = await page.evaluate(() => navigator.clipboard.readText());
   await page.evaluate(() => navigator.clipboard.writeText("(cleared)"));
-  await page.mouse.click(...(await middle(message(page, 64))), { button: "right" });
+  const [atX, atY] = await middle(message(page, 63));
+  await page.mouse.click(atX + 15, atY, { button: "right" });
   await page.getByRole("menuitem", { name: "复制", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()), { timeout: 20_000 })
@@ -299,6 +300,44 @@ test("select all, with so many loaded that they come in over several frames", as
   await page.keyboard.press(`${MOD}+a`);
   expect(await copied(page)).toEqual(numbers(1, TURNS));
   await expect(page.getByText("已复制", { exact: true })).toBeVisible();
+});
+
+test("a copy that takes several frames ends as the next one begins", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page);
+  await transcript(page).hover({ position: CLEAR });
+  await wheelTo(page, 1, -3000);
+  await page.mouse.click(...(await middle(message(page, 1))));
+  const read = () => page.evaluate(() => navigator.clipboard.readText());
+  const isRunning = () => expect(page.getByText("正在复制…", { exact: true })).toBeVisible();
+  await page.evaluate(() => navigator.clipboard.writeText("(cleared)"));
+
+  // The same again: each message once.
+  await page.keyboard.press(`${MOD}+a`);
+  await page.keyboard.press(`${MOD}+c`);
+  await isRunning();
+  expect(await copied(page)).toEqual(numbers(1, TURNS));
+  await expect(page.getByText("已复制", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("正在复制…", { exact: true })).toHaveCount(0);
+
+  // A button's text stays, and so does a word.
+  const [x, y] = await middle(message(page, 1));
+  for (const next of [
+    () =>
+      message(page, 1).locator("xpath=ancestor::*[@data-stream-block]").getByRole("button").click(),
+    async () => {
+      await page.mouse.dblclick(x - 15, y);
+      await page.keyboard.press(`${MOD}+c`);
+    },
+  ]) {
+    await page.keyboard.press(`${MOD}+a`);
+    await page.keyboard.press(`${MOD}+c`);
+    await isRunning();
+    await next();
+    await expect(page.getByText("正在复制…", { exact: true })).toHaveCount(0);
+    await page.waitForTimeout(1500);
+    expect(["Passage 1.", "Passage"]).toContain(await read());
+  }
 });
 
 test("select all while a reply is written", async ({ page }) => {
