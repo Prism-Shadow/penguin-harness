@@ -1,16 +1,13 @@
 #!/usr/bin/env node
 /**
- * Captures the Gallery's still images: every surface of the app (packages/ui-gallery/src/app/
- * surfaces.ts), framed against the in-browser demo API, in light and dark, English and Chinese,
- * at the desktop window (1440 × 900) and the phone (390 × 844), as WebP under
- * public/gallery/<set>/<view>/<mode>-<lang>/<surface>.webp. The Gallery compares the two sets:
- * `before` (the original UI, captured once at the P4 baseline) and `after` (the rewritten app,
- * refreshed by rerunning this script). The index's cards show a part of the phone pictures. Each run
- * records what it captured in src/site/gallery-captures.json (the commit, the sizes, the date).
+ * Takes the pictures of the Gallery's index: every surface of the app (packages/ui-gallery/src/app/
+ * surfaces.ts), framed against the in-browser demo API on a phone (390 × 844), in light and dark,
+ * English and Chinese, as WebP under public/gallery/<mode>-<lang>/<surface>.webp. A card of the index
+ * shows a part of its picture. Each run records the commit and the date in
+ * src/site/gallery-captures.json.
  *
- *   node packages/kit-site/scripts/capture-gallery.mjs --set before --ref b4fde291a
- *   node packages/kit-site/scripts/capture-gallery.mjs --set after --ref HEAD
- *   node packages/kit-site/scripts/capture-gallery.mjs --set after --base http://localhost:7372/app.html
+ *   node packages/kit-site/scripts/capture-gallery.mjs --ref HEAD
+ *   node packages/kit-site/scripts/capture-gallery.mjs --base http://localhost:7372/app.html
  *
  * Where the app comes from, one of:
  *   --ref <git ref>   check the ref out in a temporary detached worktree, install it (offline
@@ -20,24 +17,18 @@
  *                     (http://localhost:7372/app.html) or the kit site's (http://localhost:7391/app/)
  *
  * Options (comma lists):
- *   --set       before | after                    (required)
  *   --surfaces  surface ids, or all               (default all)
  *   --modes     light,dark                        (default both)
  *   --langs     en,zh                             (default both)
- *   --views     desktop,phone                     (default both)
  *   --quality   WebP quality, 0–100               (default 74)
  *   --port      the --ref server's port           (default 7430)
  *   --commit    with --base, the commit the served app was built from (default: this checkout's HEAD)
  *   --settle    ms the page must have stood still before its picture (default 1500)
  *
- * Every shot is taken at one moment and in one timezone (`CAPTURE_CLOCK`). The pictures are for
- * the site alone: Kit Checks compares the app with sets it draws itself
+ * Every shot is taken at one moment and in one timezone (`CAPTURE_CLOCK`), at 2× (780 × 1688): a card
+ * is about as wide as the phone, where a 1× shot reads blurry on a phone or a Retina screen. The
+ * pictures are for the site alone: Kit Checks looks at the app in sets it draws itself
  * (packages/ui-gallery/scripts/check-pictures.mjs).
- *
- * Sizes: the desktop window is shot at 1× (1440 × 900): the page shows it at most ~1100 CSS px
- * wide, so 1× is already more pixels than a 1× screen shows, and a 2× set would triple the
- * site's weight. The phone is shot at 2× (780 × 1688): it is shown at its own width, where a 1×
- * shot reads blurry on a phone or a Retina screen.
  */
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -61,23 +52,17 @@ const args = Object.fromEntries(
 );
 const list = (v, fallback) => (v ? v.split(",") : fallback);
 
-const set = args.set;
-if (set !== "before" && set !== "after") fail("--set takes before or after");
 if (!args.ref === !args.base) fail("give one of --ref <git ref> or --base <url>");
 const surfaces = !args.surfaces || args.surfaces === "all" ? [...SURFACE_IDS] : list(args.surfaces, []);
 for (const id of surfaces) if (!surfaceById(id)) fail(`unknown surface: ${id}`);
 const modes = list(args.modes, ["light", "dark"]);
 const langs = list(args.langs, ["en", "zh"]);
-const views = list(args.views, ["desktop", "phone"]);
 const quality = Number(args.quality ?? 74) / 100;
 const port = Number(args.port ?? 7430);
 const settle = Number(args.settle ?? 1500);
 
-/** The frames, as the Gallery page shows them (src/site/gallery.ts keeps the same numbers). */
-const VIEWS = {
-  desktop: { width: 1440, height: 900, scale: 1 },
-  phone: { width: 390, height: 844, scale: 2 },
-};
+/** The phone, as the Gallery shows it (src/site/gallery.ts keeps the same size). */
+const PHONE = { width: 390, height: 844, scale: 2 };
 
 function fail(message) {
   console.error(`capture-gallery: ${message}`);
@@ -177,7 +162,7 @@ if (args.ref) {
   source = { base: args.base, commit, stop() {} };
 }
 
-const root = path.join(site, "public/gallery", set);
+const root = path.join(site, "public/gallery");
 const browser = await chromium.launch();
 // WebP comes from Chromium's own encoder: a canvas in a blank page, so the script needs no image
 // library and runs the same wherever Playwright does.
@@ -204,52 +189,41 @@ async function webp(png, width, height) {
 let shots = 0;
 let bytes = 0;
 try {
-  for (const view of views) {
-    const frame = VIEWS[view];
-    if (!frame) fail(`unknown view: ${view}`);
-    const context = await browser.newContext({
-      viewport: { width: frame.width, height: frame.height },
-      deviceScaleFactor: frame.scale,
-      timezoneId: CAPTURE_CLOCK.timezoneId,
-    });
-    const page = await context.newPage();
-    await holdStill(page, CAPTURE_CLOCK.time);
-    for (const mode of modes) {
-      for (const lang of langs) {
-        const dir = path.join(root, view, `${mode}-${lang}`);
-        fs.mkdirSync(dir, { recursive: true });
-        for (const id of surfaces) {
-          const surface = surfaceById(id);
-          await page.goto(frameUrl(source.base, surface, mode, lang), { waitUntil: "load" });
-          await page.waitForSelector("html[data-gallery-ready]", { timeout: 60_000 });
-          // A surface that opens Settings is not ready until its page is on screen.
-          if (surface.open) await page.waitForSelector("[data-settings-page]", { timeout: 30_000 });
-          await settled(page, { quiet: settle });
-          const png = await page.screenshot();
-          const file = path.join(dir, `${id}.webp`);
-          const image = await webp(png, frame.width * frame.scale, frame.height * frame.scale);
-          fs.writeFileSync(file, image);
-          bytes += image.length;
-          shots += 1;
-          console.log(`${path.relative(process.cwd(), file)}  ${(image.length / 1024).toFixed(0)} KB`);
-        }
+  const context = await browser.newContext({
+    viewport: { width: PHONE.width, height: PHONE.height },
+    deviceScaleFactor: PHONE.scale,
+    timezoneId: CAPTURE_CLOCK.timezoneId,
+  });
+  const page = await context.newPage();
+  await holdStill(page, CAPTURE_CLOCK.time);
+  for (const mode of modes) {
+    for (const lang of langs) {
+      const dir = path.join(root, `${mode}-${lang}`);
+      fs.mkdirSync(dir, { recursive: true });
+      for (const id of surfaces) {
+        const surface = surfaceById(id);
+        await page.goto(frameUrl(source.base, surface, mode, lang), { waitUntil: "load" });
+        await page.waitForSelector("html[data-gallery-ready]", { timeout: 60_000 });
+        // A surface that opens Settings is not ready until its page is on screen.
+        if (surface.open) await page.waitForSelector("[data-settings-page]", { timeout: 30_000 });
+        await settled(page, { quiet: settle });
+        const png = await page.screenshot();
+        const file = path.join(dir, `${id}.webp`);
+        const image = await webp(png, PHONE.width * PHONE.scale, PHONE.height * PHONE.scale);
+        fs.writeFileSync(file, image);
+        bytes += image.length;
+        shots += 1;
+        console.log(`${path.relative(process.cwd(), file)}  ${(image.length / 1024).toFixed(0)} KB`);
       }
     }
-    await context.close();
   }
+  await context.close();
 } finally {
   await browser.close();
   source.stop();
 }
 
-// What this set shows: the commit and when.
-const manifestFile = path.join(site, "src/site/gallery-captures.json");
-const manifest = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, "utf8")) : {};
-manifest[set] = {
-  commit: source.commit,
-  ref: args.ref ?? null,
-  capturedAt: new Date().toISOString().slice(0, 10),
-  views: { ...manifest[set]?.views, ...Object.fromEntries(views.map((v) => [v, VIEWS[v]])) },
-};
-fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+// What the pictures show: the commit and when.
+const record = { commit: source.commit, ref: args.ref ?? null, capturedAt: new Date().toISOString().slice(0, 10) };
+fs.writeFileSync(path.join(site, "src/site/gallery-captures.json"), `${JSON.stringify(record, null, 2)}\n`);
 console.log(`${shots} shots, ${(bytes / 1024 / 1024).toFixed(1)} MB written`);

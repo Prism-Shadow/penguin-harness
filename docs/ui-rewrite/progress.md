@@ -93,7 +93,7 @@ PRFC-0010 settles how UI enters the Web App: the kernel module tree and slots, p
 
 - Foundation and kit gaps landed (InfoPopover, Fold, TitleBar controls, SidebarResizeHandle reset); `check-kit-native.mjs` is the mechanical gate for "native, not fitted".
 - Every slice is merged into `ui-rewrite`: shell (app-shell, sidebar-07, login blocks), composer, transcript, sessions and dock, company mode, Agents, models and machines, plugins and App Center, settings and projects, workspace/terminal/Traces/usage/Task Manager/messaging/sandbox. 306 kit files, 0 gate problems; web typecheck clean; web suite 5250 passed.
-- The Gallery (`/gallery`) compares every surface with the original: "after" stills from the integrated app, "before" from `b4fde291a` (company surfaces from the baseline plus the demo organization).
+- The Gallery (`/gallery`) shows every surface live. Its comparison with the original, from `b4fde291a`, was removed on 2026-12-30, once the whole app had moved to the kit.
 - Parity pass done: 28 lost capabilities found (1 P0: phone composer could not send or stop), all fixed or logged to [polish.md](polish.md).
 - Round 1 fixes landed through the Forms pass at `e194b1b31`. The Web suite passed 5,266 cases with two skips. The kit-native check covered 452 files.
 - Round 2 covered 32 Gallery surfaces in English and Chinese, light and dark, at 1440 and 390 px. Reviewers also checked narrow layouts, keyboard navigation, long names and hover states. The motion check sampled the sidebar and scrim. Desktop results cover the Gallery window fixture only.
