@@ -393,6 +393,7 @@ const IDS = {
   ring: "no-focus-ring",
   error: "page-throws",
   empty: "empty-page",
+  refused: "script-refused",
   typed: "typed-text-changed",
   emptied: "typing-empties-page",
 };
@@ -482,15 +483,23 @@ async function open(trial = false) {
   let refused;
   let sealed = false;
   let heldBack = 0;
+  /** What was sent to be saved, and which of it the server refused. */
+  const sent = new Map();
+  const refusals = [];
   const home = new URL(plainUrl ?? base).origin;
   browser.listen((message) => {
     if (message.sessionId !== sessionId) return;
     if (message.method === "Runtime.exceptionThrown") {
       const thrown = message.params.exceptionDetails;
       errors.push((thrown.exception?.description ?? thrown.text).split("\n")[0]);
+    } else if (message.method === "Network.requestWillBeSent") {
+      const { requestId, request } = message.params;
+      if (!/^(GET|HEAD|OPTIONS)$/.test(request.method)) sent.set(requestId, request);
     } else if (message.method === "Network.responseReceived") {
-      const { type, response } = message.params;
+      const { requestId, type, response } = message.params;
       if (type === "Document" && response.status >= 400) refused = response;
+      if (sent.has(requestId) && response.status >= 400)
+        refusals.push({ ...sent.get(requestId), status: response.status });
     } else if (message.method === "Fetch.requestPaused") {
       const { requestId, request } = message.params;
       const url = new URL(request.url);
@@ -636,13 +645,13 @@ async function open(trial = false) {
     await page("Page.addScriptToEvaluateOnNewDocument", { source: "__seal()" });
     await evaluate("__seal()");
   };
-  return { page, size, evaluate, inFrame, run, errors, heldBack: () => heldBack, seal };
+  return { page, size, evaluate, inFrame, run, errors, refusals, heldBack: () => heldBack, seal };
 }
 
 async function look() {
   const opened = await open();
   if (opened === null) return;
-  const { page, size, evaluate, inFrame, run, errors } = opened;
+  const { page, size, evaluate, inFrame, run, errors, refusals } = opened;
   const capture = async (clip) => {
     const { data } = await page("Page.captureScreenshot", { format: "png", clip });
     return Buffer.from(data, "base64");
@@ -670,7 +679,23 @@ async function look() {
   if (script) {
     await inFrame("__look.still()");
     await designed("as it opens", inFrame);
+    const before = refusals.length;
     await run(script);
+    // fetch() doesn't throw at a refusal, and an empty page looks sound.
+    const [first, ...others] = refusals.slice(before);
+    if (first) {
+      const type = Object.entries(first.headers).find(([name]) => /^content-type$/i.test(name));
+      add(
+        "wide",
+        "refused",
+        `The server refused what ${path.basename(script)} sent, so the page was seen without it: ${first.status} for ${first.method} ${new URL(first.url).pathname}.${
+          type && /^text\/plain/.test(type[1])
+            ? ' It went as plain text: add headers: { "content-type": "application/json" }.'
+            : " Let the script throw the answer's text, which says why."
+        }`,
+        others.length,
+      );
+    }
   }
 
   await inFrame("__look.atOnce()");
