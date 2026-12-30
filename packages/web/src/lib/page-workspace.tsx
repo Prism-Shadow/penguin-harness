@@ -41,14 +41,16 @@ import { PageWorkspaceContext as Context, type SessionLocation } from "./page-wo
 interface DockOperations {
   clearDockPages(): void;
   closeDockPage(key: string): void;
-  dockActiveKey(position: "right"): string | null;
-  openPanel(key: string, position: "right"): void;
+  dockActiveKey(position: "right" | "bottom"): string | null;
+  panelDock(key: string): "right" | "bottom" | null;
+  openPanel(key: string, position?: "right"): void;
   /** The user asked for this page: its pairing brings the dock forward even if put away. */
   revealDockPage(key: string): void;
 }
 
 export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: DockOperations }) {
-  const { clearDockPages, closeDockPage, dockActiveKey, openPanel, revealDockPage } = dock;
+  const { clearDockPages, closeDockPage, dockActiveKey, panelDock, openPanel, revealDockPage } =
+    dock;
   const userId = useAuth().user?.userId ?? null;
   const projectId = useProject().currentProject?.projectId ?? null;
   const location = useLocation();
@@ -392,7 +394,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
         hosts.current.set(session.id, session);
       }
       if (!returning && pair?.app.id === page.id && pair.session.id === session.id)
-        openPanel(dockPageKey(page.id), "right");
+        openPanel(dockPageKey(page.id));
       go(paired(ref.current, session, page), target === id && currentId === page.id);
     }
     const ordinary = pageForDrag("chat:" + id);
@@ -484,8 +486,17 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
         });
   }
   const focus = (page: OpenPage) => {
+    // Both docks can show an app. Focusing the other one changes the address while
+    // keeping the Session and both of its docks on screen.
+    if (pair && page.id !== pair.app.id && panelDock(dockPageKey(page.id))) {
+      openBesideSession(
+        pageSessionId(pair.session),
+        page.kind === "catalog" ? { ...page, catalogDock: true } : page,
+      );
+      return;
+    }
     if (pair && pair.app.id === page.id && pair.app.catalogDock) {
-      openPanel(dockPageKey(page.id), "right");
+      openPanel(dockPageKey(page.id));
       return;
     }
     if (pair && pair.app.id === page.id) {
@@ -528,6 +539,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
         }
       : removed;
     const pair = sessionAppPair(before);
+    const edge = panelDock(dockPageKey(id)) ?? "right";
     if (page.kind !== "session") {
       // Closed, minimized or gone, the page leaves the dock it was shown in open, as a closed
       // panel tab does: on the next tab, or on the start page when it was the last.
@@ -537,7 +549,9 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
         if (attached.id === id) bySession.current.delete(sid);
     }
     if (pair && pair.app.id === id) {
-      const active = dockPageId(dockActiveKey("right") ?? "");
+      const active =
+        dockPageId(dockActiveKey(edge) ?? "") ??
+        dockPageId(dockActiveKey(edge === "right" ? "bottom" : "right") ?? "");
       const found = next.pages.find((p) => p.id === active);
       const prior =
         found &&
@@ -622,7 +636,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       const app = { ...docked.app, path: page.path, title: page.title };
       revealDockPage(dockPageKey(page.id));
       if (pair?.app.id === page.id && pair.session.id === session.id)
-        openPanel(dockPageKey(page.id), "right");
+        openPanel(dockPageKey(page.id));
       go(paired(ref.current, session, app));
       return;
     }

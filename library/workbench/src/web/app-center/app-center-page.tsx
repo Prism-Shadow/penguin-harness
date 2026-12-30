@@ -203,7 +203,8 @@ export function AppCenterPage() {
   const { locale } = useLocale();
   const navigate = useNavigate();
   const workspace = usePageWorkspace();
-  const docked = workspace != null && sessionAppPair(workspace.layout)?.app.kind === "catalog";
+  // The catalog may still be visible after its app moves to the other dock.
+  const docked = workspace != null && sessionAppPair(workspace.layout) !== null;
   const gridClass = docked
     ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,6rem),1fr))] gap-2 @md/catalog:gap-4"
     : GRID;
@@ -395,7 +396,7 @@ export function AppCenterPage() {
     openApp?.type === "app" && !openApp.shortcut.unavailable && opensInWindow(openApp)
       ? openApp
       : null;
-  const windowShown = openKey !== null && runningIds.has(openKey);
+  const windowShown = !docked && openKey !== null && runningIds.has(openKey);
   // A window leaving the address hands the focus back to the tile that opened it.
   const previousWindow = useRef(openKey);
   useLayoutEffect(() => {

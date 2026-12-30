@@ -36,9 +36,7 @@
  * - There is one view per open dock; a hidden dock keeps its view to stay mounted on, an empty
  *   one has none.
  * - At most one surface is fullscreen, and only an open dock with tabs enters it. It lasts while
- *   that dock is open and no dock it covers comes forward: the right dock's cover is its own row,
- *   so the bottom dock opening or activating leaves it, while the bottom dock's cover reaches the
- *   right dock, so the right dock opening or activating ends it. Hiding the surface ends either;
+ *   that dock is open and the other dock stays in the background. Hiding the surface ends either;
  *   switching tabs within it does not, nor does closing its last tab, which leaves its start page
  *   at full screen.
  * - An app page closed in its dock leaves the dock open, on its start page when it was the last
@@ -549,15 +547,16 @@ describe("fullscreen", () => {
     expect(dock.fullscreenDock()).toBe("right");
   });
 
-  it("keeps the bottom fullscreen when the uncovered right dock receives a panel", () => {
-    dock.openPanel("memory", "right");
+  it("reveals the right dock when opened or focused under a fullscreen bottom dock", () => {
     dock.openPanel("workspace", "bottom");
     dock.setDockFullscreen("bottom");
     dock.toggleDock("right");
-    dock.toggleDock("right");
+    expect(dock.fullscreenDock()).toBeNull();
+
+    dock.openPanel("memory", "right");
+    dock.setDockFullscreen("bottom");
     dock.activateTab("memory");
-    dock.openPanel("trace", "right");
-    expect(dock.fullscreenDock()).toBe("bottom");
+    expect(dock.fullscreenDock()).toBeNull();
   });
 
   it("reveals the bottom dock when it opens or receives focus under a fullscreen right dock", () => {
@@ -690,6 +689,32 @@ it("an app page closed in its dock leaves the dock open, on its start page when 
     { position: "right", merged: false, tabs: [], activeKey: null },
   ]);
   expect(dock.fullscreenDock()).toBe("right");
+});
+
+it("keeps a moved app over its terminal until the user closes it or moves it back", () => {
+  const app = ":app:board";
+  dock.openPanel("terminal", "bottom");
+  dock.openPanel("memory", "bottom");
+  dock.activateTab("terminal");
+  dock.openDockPage(app, null);
+  dock.moveDock("right", "bottom");
+  dock.revealDockPage(app);
+  dock.attachDockPage(app, null, true);
+  expect(dock.dockActiveKey("bottom")).toBe(app);
+  expect(dock.dockTabs("bottom").map(dock.tabKey)).toEqual(["terminal", "memory", app]);
+  expect(dock.isDockVisible("right")).toBe(false);
+  dock.closeDockPage(app);
+  expect(dock.dockActiveKey("bottom")).toBe("terminal");
+
+  dock.openDockPage(app, null);
+  dock.moveTab(app, "bottom");
+  dock.activateTab("terminal");
+  dock.openDockPage(app, null);
+  expect(dock.isTabShown(app)).toBe(true);
+  expect(dock.panelDock(app)).toBe("bottom");
+  dock.moveTab(app, "right");
+  expect(dock.dockActiveKey("right")).toBe(app);
+  expect(dock.dockActiveKey("bottom")).toBe("terminal");
 });
 
 it("removing app tabs restores the user's last active ordinary panel", () => {

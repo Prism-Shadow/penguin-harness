@@ -43,13 +43,12 @@
  * until its definition arrives; only a key that cannot be a panel id at all is dropped.
  *
  * One surface at a time can be fullscreen. The right covers the Session, including the bottom
- * dock, and the bottom covers the center below the toolbar. Fullscreen stays in memory, so
+ * dock, and the bottom covers the Session below the toolbar. Fullscreen stays in memory, so
  * switching away and back restores it; a reload or the breakpoint flipping clears it. A surface
  * enters it only with tabs, and it holds while that surface stays open — on its start page too,
  * once its last tab closes, since closing a tab changes what the dock shows and not its size —
  * and no dock it COVERS is brought forward (checked after every mutation, in commit()): the
- * bottom dock taking the stage under a fullscreen right dock drops it, so what was asked for is
- * seen rather than opening under the cover.
+ * other dock coming forward ends fullscreen, so the requested tab is visible.
  *
  * A store (rather than component state) because the consumers live far apart: the chat
  * toolbar toggles the docks, the global hotkey flips the terminal panel, AppLayout points the
@@ -229,7 +228,7 @@ const beforePage = new WeakMap<
 >();
 const beforePageFocus = new WeakMap<ScopeLayout, DockPosition>();
 // A contextual workbench can temporarily present a native panel already in this layout.
-// Its stored tab and the user's chosen edge stay intact while the app occupies the right dock.
+// Its stored tab and the user's chosen edge stay intact while the app occupies a dock.
 const contextualPanels = new WeakMap<ScopeLayout, Map<string, { id: string; borrowed: boolean }>>();
 export function borrowedDockPanel(key: string): string | undefined {
   const panel = contextualPanels.get(layout)?.get(key);
@@ -248,7 +247,7 @@ function standIn(key: string, nativeId: string | null): void {
 
 export function openDockPage(key: string, nativeId: string | null): void {
   standIn(key, nativeId);
-  openPanel(key, "right");
+  openPanel(key);
 }
 
 /** The page the user asked to open just now; at most one is pending. */
@@ -725,24 +724,31 @@ export function activateTab(key: string): void {
   commit();
 }
 
+/** A transient app can enter a dock by itself or with the whole strip. */
+function rememberBeforePage(area: DockAreaState): void {
+  if (!area.active || isPanelId(area.active))
+    beforePage.set(area, { active: area.active, open: area.open, putAway: area.putAway });
+  const focused = layout[layout.focus].active;
+  if (!focused || isPanelId(focused)) beforePageFocus.set(layout, layout.focus);
+}
+
 /** Adds a tab (moving it from the other dock) and shows it, or with `show` false only selects it. */
 function insertTab(tab: DockTab, position: DockPosition, show = true): void {
   const key = tabKey(tab);
-  if (!isPanelId(key)) {
-    const area = layout[position];
-    if (!area.active || isPanelId(area.active))
-      beforePage.set(area, { active: area.active, open: area.open, putAway: area.putAway });
-    if (!layout[layout.focus].active || isPanelId(layout[layout.focus].active!))
-      beforePageFocus.set(layout, layout.focus);
-  }
+  if (!isPanelId(key)) rememberBeforePage(layout[position]);
   const existing = findTab(key);
   if (existing && existing.position !== position) {
     layout[existing.position].tabs = layout[existing.position].tabs.filter(
       (t) => tabKey(t) !== key,
     );
     if (layout[existing.position].active === key) {
-      const rest = layout[existing.position].tabs;
-      layout[existing.position].active = rest.length > 0 ? tabKey(rest[rest.length - 1]!) : null;
+      const source = layout[existing.position];
+      const previous = isPanelId(key) ? undefined : beforePage.get(source)?.active;
+      const selected =
+        source.tabs.findLast((t) => !isPanelId(tabKey(t))) ??
+        source.tabs.find((t) => tabKey(t) === previous) ??
+        source.tabs.at(-1);
+      source.active = selected ? tabKey(selected) : null;
     }
   }
   if (!existing || existing.position !== position) {
@@ -861,6 +867,7 @@ export function moveDock(from: DockPosition, to: DockPosition): void {
   instant += 1;
   const shown = source.active;
   const target = area(to);
+  if (shown && !isPanelId(shown)) rememberBeforePage(target);
   target.tabs = [...target.tabs, ...source.tabs];
   source.tabs = [];
   source.active = null;
@@ -940,11 +947,11 @@ function fullscreenEligible(
   return candidate[position].open && (!entering || candidate[position].tabs.length > 0);
 }
 
-/** Reveal a newly focused dock underneath a cover. The right cover includes the bottom dock. */
+/** Both fullscreen surfaces cover the other dock, so bring a newly focused dock into view. */
 function reconcileFullscreen(candidate: ScopeLayout = layout): void {
   const fullscreen = fullscreenByLayout.get(candidate) ?? null;
   if (fullscreen === null) return;
-  const coveredTakesStage = !narrow && fullscreen === "right" && candidate.focus === "bottom";
+  const coveredTakesStage = !narrow && fullscreen !== candidate.focus;
   if (!fullscreenEligible(fullscreen, candidate) || coveredTakesStage)
     fullscreenByLayout.delete(candidate);
 }

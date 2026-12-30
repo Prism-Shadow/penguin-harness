@@ -247,6 +247,53 @@ test("the workbench opened beside a conversation returns to its docked App Cente
   await expect(dockAt(page, "right").locator('[data-tab-id="trace"]')).toBeVisible();
 });
 
+test("a live workbench moves into an occupied bottom dock and back without reloading", async ({
+  page,
+}) => {
+  await openChat(page);
+  await openDock(page, "bottom", "trace");
+  await launchFromChat(page);
+  const right = dockAt(page, "right");
+  const bottom = dockAt(page, "bottom");
+  const frame = appWindow(page).locator("iframe[title='Clear']");
+  const app = `[data-tab-id=":app:${KEY}"]`;
+  await expect(frame).toBeVisible();
+  await frame.evaluate((node) => (node.contentWindow.__tag = "kept"));
+
+  await right.getByTestId("dock-move").click();
+  await expect(right).toHaveCount(0);
+  await expect(bottom.locator(app)).toHaveAttribute("data-active", "true");
+  await expect(frame).toBeVisible();
+  await bottom.locator('[data-tab-id="trace"]').click();
+  await expect(frame).toBeHidden();
+  await row(page).click();
+  await expect(bottom.locator(app)).toHaveAttribute("data-active", "true");
+  await expect(frame).toBeVisible();
+  await expect(right).toHaveCount(0);
+
+  // Drag only the app back, leaving the App Center on screen in the other dock.
+  const tab = await bottom.locator(app).boundingBox();
+  await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(tab.x, tab.y - 100, { steps: 4 });
+  const target = page.locator('[data-testid="dock-layout-target"][data-dock-pos="right"]');
+  await expect(target).toBeVisible();
+  const box = await target.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect(right.locator(app)).toHaveAttribute("data-active", "true");
+  await expect(bottom.locator('[data-tab-id=":catalog"]')).toHaveAttribute("data-active", "true");
+  await expect(page.getByRole("list", { name: "应用中心", exact: true })).toBeVisible();
+  await expect(frame).toBeVisible();
+
+  await bottom.getByTestId("dock-fullscreen").click();
+  await expect(bottom).toHaveAttribute("data-fullscreen", "full");
+  await expect(frame).toBeHidden();
+  await bottom.getByTestId("dock-fullscreen").click();
+  await expect(frame).toBeVisible();
+  expect(await frame.evaluate((node) => node.contentWindow.__tag)).toBe("kept");
+});
+
 test("the page is see-through unless it paints its own background, and the bar switches pages", async ({
   page,
 }) => {

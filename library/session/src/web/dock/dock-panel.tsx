@@ -187,7 +187,12 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
       <ScopedPanelSession path={owner?.path}>
         {page && session ? (
           <CrashBoundary resetKey={id}>
-            <SessionAppDockBody page={page} sessionId={pageSessionId(session)} active={active} />
+            {/* App frames live outside the dock and would otherwise float above its cover. */}
+            <SessionAppDockBody
+              page={page}
+              sessionId={pageSessionId(session)}
+              active={active && (fullscreen || fullscreenDock() === null)}
+            />
           </CrashBoundary>
         ) : Body !== undefined ? (
           // A panel that crashes (a plugin's, or one of ours) takes down its own tab, not the
