@@ -1,5 +1,5 @@
 /**
- * Pages the owner refused on 2026-12-24 and 25, built after what stood on them: each as it was, with
+ * Pages that were refused, built after what stood on them: each as it was, with
  * the fault its rule has to find, and repaired. They hold what the short examples of the rules leave
  * out: names for a screen reader that differ, a main button in a rail of its own, a page several
  * windows high whose cards mostly lie below the first.

@@ -1,7 +1,7 @@
 /**
  * The rules about a page's design (library/ui-rules/rules, one file each) against the program that
  * measures them, look-design.mjs: every rule finds its own bad example, and none says anything about
- * a good one. The pages the owner refused are found too (./refused-pages.ts), and a page that is
+ * a good one. Pages that were refused before are found too (./refused-pages.ts), and a page that is
  * still loading is said to be not judged. A rule without a check, or a check without a rule, fails.
  */
 import { execFile } from "node:child_process";

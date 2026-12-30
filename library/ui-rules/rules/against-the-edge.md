@@ -3,7 +3,7 @@ id: against-the-edge
 checked by: drawn
 for: our screens, Agents' pages
 level: problem
-from: packages/kit-site/src/content/components/page-header.mdx, PageFrame
+from: the kit's page-header, PageFrame
 ruled: 2026-12-26, a list and its detail stood against the side of an Agent's page
 ---
 

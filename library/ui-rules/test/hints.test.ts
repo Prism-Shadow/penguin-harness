@@ -108,7 +108,10 @@ describe("the hints about a page", () => {
   });
 
   it("send to a page the kit has", () => {
-    const pages = resolve(import.meta.dirname, "../../../packages/kit-site/src/content/components");
+    const skill = resolve(
+      import.meta.dirname,
+      "../../../plugins/agent-development/skills/penguin-plugin",
+    );
     const parts = [COMPONENTS, WIDGETS].flatMap((table) => Object.values(table));
     for (const part of new Set([
       ...parts,
@@ -116,6 +119,6 @@ describe("the hints about a page", () => {
         " ",
       ),
     ]))
-      expect(existsSync(resolve(pages, guideOf(part).replace("kit/", "") + "x")), part).toBe(true);
+      expect(existsSync(resolve(skill, guideOf(part))), part).toBe(true);
   });
 });

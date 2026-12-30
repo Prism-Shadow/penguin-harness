@@ -14,3 +14,14 @@
 # Binary assets: never subject to text normalization or diffs.
 *.png binary
 *.webp binary
+
+# Written by a program from the kit's parts, not by hand: folded in a review.
+packages/kit/src/index.ts linguist-generated
+packages/kit/src/styles/layout.css linguist-generated
+packages/kit/src/data/*.json linguist-generated
+# Pictures of the finished example apps as text: a Skill holds text files only.
+plugins/agent-development/skills/penguin-plugin/examples/pictures.json linguist-generated
+# One page for each part of the kit. A program writes the imports and the props into them.
+plugins/agent-development/skills/penguin-plugin/kit/*.md linguist-generated
+plugins/agent-development/skills/penguin-plugin/kit/flows/*.md linguist-generated
+plugins/agent-development/skills/penguin-plugin/kit/index.md -linguist-generated
