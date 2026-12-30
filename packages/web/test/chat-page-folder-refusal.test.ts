@@ -8,7 +8,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { Route, Routes } from "react-router";
-import { Toaster } from "@prismshadow/penguin-ui";
 import { ChatPage } from "@prismshadow/penguin-library-session/web/chat/chat-page";
 import { CompanyContext } from "../src/lib/company-context";
 import type { CompanyContextValue } from "../src/lib/company-context";
@@ -17,6 +16,7 @@ import { ThemeProvider } from "../src/state/theme";
 import { AGENT_ID, PROJECT_ID, draftWorld, mountInWorld } from "./helpers/draft-world";
 import { run, type, unmountAll } from "./helpers/dom";
 import { json } from "./helpers/fetch";
+import { hearToasts } from "./helpers/toasts";
 
 // The page's socket is the test's to drive, as in draft-send.test.ts.
 vi.mock("./socket-stand-in", async (importActual) => {
@@ -64,13 +64,17 @@ beforeEach(async () => {
     body: "{}",
   });
 });
-afterEach(unmountAll);
+afterEach(async () => {
+  await unmountAll();
+  vi.restoreAllMocks();
+});
 
 it.each([
   ["the line alone says that the folder is gone", true],
   ["a toast says any other refusal", false],
 ])("%s", async (_, gone) => {
   trouble = gone;
+  const heard = hearToasts();
   await mountInWorld(
     h(
       ThemeProvider,
@@ -79,7 +83,6 @@ it.each([
         CompanyContext.Provider,
         { value: { workMode: "development" } as unknown as CompanyContextValue },
         h(Routes, null, h(Route, { path: "/chat/:sessionId?", element: h(ChatPage) })),
-        h(Toaster),
       ),
     ),
     "/chat/session-1",
@@ -90,12 +93,8 @@ it.each([
   await run(() => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   await until(() => asked === 1);
   const line = () => document.querySelector("[data-folder-gone]");
-  // The page's other notices (no key yet) have the same slot.
   const refusals: string[] = ["It can't go on.", S.errors.byCode.workspace_missing];
-  const said = () =>
-    [...document.querySelectorAll("[data-slot=body]")]
-      .map((e) => e.textContent)
-      .filter((text) => refusals.includes(text));
+  const said = () => heard.map(([, text]) => text).filter((text) => refusals.includes(text));
   await until(() => (gone ? line() !== null : said().length > 0));
   await run(() => new Promise((resolve) => setTimeout(resolve, 100)));
   expect(line() !== null).toBe(gone);

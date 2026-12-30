@@ -220,11 +220,11 @@ describe("a conversation that goes while it is open", () => {
     expect(address()).toBe("/chat/new");
   });
 
-  it("asks the server when the list lets go of it, and says so when it is not there", async () => {
+  it("asks the server when the list lets go of it, and says that it isn't there", async () => {
     await type(box()!, TYPED);
     world.lose("session-1", "deleted");
     await run(() => place.list.reload());
-    await waitForMotion(() => says(S.chat.sessionDeleted));
+    await waitForMotion(() => says(S.chat.sessionNotFound));
     expect(address()).toBe("/chat/session-1");
     expect(kept()).toBe(TYPED);
   });

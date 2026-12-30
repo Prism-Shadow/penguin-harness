@@ -24,10 +24,9 @@ export interface RouteProbeHandlers<T> {
   found(row: T, listLoading: boolean): void;
   /**
    * The lookup settled it after the list had: the Session is not there. `cause` is the lookup's
-   * rejection, or null when it answered with a row the page may not show. `listFailed`: there is
-   * no list to have settled, because it could not be read.
+   * rejection, or null when it answered with a row the page may not show.
    */
-  gone(cause: unknown, listFailed: boolean): void;
+  gone(cause: unknown): void;
 }
 
 export class RouteProbe {
@@ -60,7 +59,7 @@ export class RouteProbe {
       if (this.inFlight === key) this.inFlight = null;
       if (this.routed !== key) return;
       if (row !== null) on.found(row, this.listLoading);
-      else if (!this.listLoading || this.listFailed) on.gone(cause, this.listFailed);
+      else if (!this.listLoading || this.listFailed) on.gone(cause);
     };
     lookup().then(
       (row) => settle(row, null),

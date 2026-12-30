@@ -8,9 +8,8 @@
  *   switch never shows the previous Project's conversation;
  * - a route naming no Session and one of another Project (a Project switch) open the latest
  *   conversation;
- * - a Session known to be deleted, one that was open here and is not there any more, one the
- *   server never had and one nobody answered about are each said in place, never replaced by
- *   another conversation;
+ * - a Session known to be deleted, one the server does not have for this user and one nobody
+ *   answered about are each said in place, never replaced by another conversation;
  * - an archived Session is shown as its stub, never as a conversation (so nothing reads its
  *   transcript), and the same Session unarchived is the conversation again.
  */
@@ -131,10 +130,6 @@ describe("routeSessionOutcome", () => {
     expect(routeSessionOutcome({ ...settled, deleted: true })).toBe("deleted");
     expect(routeSessionOutcome({ ...settled, deleted: true, pending: true })).toBe("deleted");
     expect(routeSessionOutcome({ ...settled, deleted: true, missing: true })).toBe("deleted");
-  });
-
-  it("says that a Session was deleted when it was open here and the server has it no more", () => {
-    expect(routeSessionOutcome({ ...settled, missing: true, wasOpen: true })).toBe("deleted");
   });
 
   it("says in place that nobody answered about the Session, rather than opening another", () => {

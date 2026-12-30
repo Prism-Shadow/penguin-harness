@@ -31,8 +31,9 @@ import {
 import type { ThinkingSwitchItem } from "@prismshadow/penguin-web/internal-hub";
 
 /**
- * Whether the picker is disabled: a switch compacts, and the server neither starts nor queues a
- * compaction while a Task runs or another compaction is under way.
+ * Whether the picker's models are off (its thinking levels are not): a switch compacts, and the
+ * server neither starts nor queues a compaction while a Task runs or another compaction is under
+ * way.
  */
 export function sessionModelPickerDisabled(status: SessionStatus): boolean {
   return status === "running" || status === "compacting";

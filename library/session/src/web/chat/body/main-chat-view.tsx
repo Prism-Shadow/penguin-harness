@@ -22,8 +22,9 @@ import { agentPagePath } from "../session/main-chat-dock";
 import { handoffFailure } from "../request-notice";
 import { MachineCover } from "../machine-cover";
 import { offlineCover } from "../offline-session-history";
-import { FolderGoneLine } from "./folder-gone-line";
 import { ownSend } from "../own-send";
+import { FolderGoneLine } from "./folder-gone-line";
+import { SessionDetails } from "./session-details";
 
 export function createMainChatView(
   scope: ReturnType<typeof useChatController> & {
@@ -67,6 +68,7 @@ export function createMainChatView(
     agentSkills,
     agentSkillsAnswer,
     agentThinkingLevel,
+    agentSettingsRead,
     compactionLimit,
     onChangeCompactionLimit,
     onSend,
@@ -79,7 +81,6 @@ export function createMainChatView(
     onInterruptFollowUp,
     onInterruptSteering,
     composerRef,
-    streamScrollRef,
     onRecallSteering,
     returned,
     onRecallFollowUp,
@@ -90,6 +91,8 @@ export function createMainChatView(
     modelPricing,
     setFailureShown,
     offlineHistory,
+    repliesReady,
+    streamScrollRef,
   } = scope;
 
   // Header statistics (chip row + info dropdown), live while a Task runs; recomputed every
@@ -127,7 +130,9 @@ export function createMainChatView(
     { counting: !stream.loading, scope: selected?.sessionId ?? null },
   );
   // Read once it stays read: history read again mid-run keeps the header's figures on screen.
-  if (selected && (!stream.loading || stream.error || offlineHistory)) {
+  // With the messages, not before them: beside the figures stands the outline's button, and whether
+  // it is needed is measured on the messages.
+  if (selected && ((!stream.loading && repliesReady) || stream.error || offlineHistory)) {
     historyReadRef.current = selected.sessionId;
   }
   const historyRead = historyReadRef.current === (selected?.sessionId ?? null);
@@ -250,6 +255,20 @@ export function createMainChatView(
         ? { initialPendingModelRef: sessionDraft.switchModelRef }
         : {})}
       onPendingModelChange={onDraftPendingModelChange}
+      detailsRead={
+        agentsRead?.state !== "loading" && modelsRead?.state !== "loading" && agentSettingsRead
+      }
+      // The home's pickers, settled: where this conversation runs (session-details.tsx).
+      details={
+        <SessionDetails
+          session={selected}
+          agent={sessionAgent}
+          agentsComing={agentsRead?.state === "loading"}
+          onOpenAgent={() =>
+            navigate(agentPagePath(selected.agentId, machineForSession(selected.sessionId)))
+          }
+        />
+      }
       // The conversation's machine out of reach: the box says where it stands, over what is
       // typed in it, which stays as it was until the machine is back.
       cover={

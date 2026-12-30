@@ -4,7 +4,8 @@
  * meanwhile stays closed. A reload goes on with the visit, so the conversation that was listed for
  * it is kept in the tab (`sessionStorage`); one that had not loaded yet by then is still to come.
  */
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { usePageArrival } from "@prismshadow/penguin-web/internal";
 
 const KEY = "penguin.listedVisit";
 
@@ -67,7 +68,8 @@ function leave(sessionId: string | null): void {
 }
 
 /**
- * Whether the window's address names this conversation. On the way from another page to a
+ * Whether the window's address names this conversation, or a page in one of its panels, which
+ * takes the address while the conversation stays beside it. On the way from another page to a
  * conversation, the workspace shows the last one for a moment first: nobody came to that one. The
  * page's own route can't tell, it still names the conversation it was left at.
  */
@@ -91,14 +93,19 @@ export function useListedVisit(
   sessionId: string | null,
   list: () => void,
 ): void {
-  useEffect(
-    () => (isAddressed(routeSessionId) ? stayOn(routeSessionId) : undefined),
-    [routeSessionId],
-  );
+  const arrival = usePageArrival();
+  const arrivedAs = useRef<number | null>(null);
+  useEffect(() => {
+    if (!isAddressed(routeSessionId)) return;
+    // Come back to while its page was still on its way out: left all the same.
+    if (arrivedAs.current !== null && arrivedAs.current !== arrival) leave(routeSessionId);
+    arrivedAs.current = arrival;
+    return stayOn(routeSessionId);
+  }, [routeSessionId, arrival]);
 
   useEffect(() => {
     if (sessionId !== null && isAddressed(routeSessionId) && startsVisit(sessionId)) list();
     // The visit is the conversation entered, not its caches or its title.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId]);
+  }, [sessionId, arrival]);
 }

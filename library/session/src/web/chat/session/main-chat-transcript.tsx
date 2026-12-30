@@ -9,7 +9,6 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { StreamModel } from "@prismshadow/penguin-web/internal";
 
-import { useOutlineRailFit } from "../conversation-outline";
 import { buildInputHistory } from "../input-history";
 import { buildOutline } from "../outline-model";
 import { useDeletedMemories, useMemoryListing } from "../use-memory-listing";
@@ -41,9 +40,8 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     : sessionId
       ? (machineForSession(sessionId) ?? (sessionKnownHere(sessionId) ? null : undefined))
       : undefined;
-  // A deep link can already be reading the right Session through the hub before
-  // the machine list supplies its owner. Keep that stream and its mounted composer.
-  // An actual move between two confirmed owners gets fresh history and subscriptions.
+  // A link can open the right Session before the list of machines says whose it is: the stream
+  // stays then. A real move between two machines gets a new one.
   const route = useRef({ scopeKey, owner, generation: 0 });
   const previous = route.current;
   if (previous.scopeKey !== scopeKey) {
@@ -56,9 +54,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     };
   }
 
-  // A conversation whose machine the machines account reads as away opens nothing until it is
-  // back: the offline view shows the hub's cached copy meanwhile, and no read retries against a
-  // machine known to be down.
+  // With its machine away nothing is opened: the page shows the hub's copy meanwhile.
   const hold = useMachineHold(
     projectId,
     scope.user?.userId ?? null,
@@ -73,6 +69,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     setTitle,
     JSON.stringify([scopeKey, route.current.generation]),
     hold,
+    selected?.lastActiveAt ?? null,
   );
 
   // The message box's draft, by Session: its text, what is staged, its skills.
@@ -111,12 +108,8 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     [scope.scopedHost?.isolatedDraft, userId, sessionId, ownPage],
   );
 
-  // The rendered transcript: backfilled older windows (frozen items, negative ids) ahead
-  // of the live tail model's items. Keyed on the prefix's identity as well as the stream
-  // version: the controller prepends synchronously and its repaint signal is throttled, so
-  // a render forced by anything else in between must not pair the NEW prepend count (read
-  // live below) with the OLD item list — the stream would anchor against a layout that has
-  // not changed yet and leave the commit that does change it unanchored.
+  // The older items before the live ones. On the older ones' identity too: they are put in at once
+  // and the version moves later, and a render in between must not count them without having them.
   const allItems = useMemo(
     () =>
       stream.prefixItems.length > 0
@@ -137,10 +130,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     allItems,
     scope.offlineOwner,
   );
-  // Derivations over the stream items (the model mutates in place, so `version` — its own
-  // repaint signal — keys the memos; the session id covers a switch racing a same-valued
-  // version): the composer's ↑/↓ recall list and the left outline's entries. Both read the
-  // LOADED transcript (prefix included), so backfilling extends recall and the index alike.
+  // The items change in place, so `version` keys what is made from them.
   const inputHistory = useMemo(
     () => buildInputHistory(allItems),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -216,15 +206,15 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   const sendWaiting = asking || lookingBack;
   /** What Send waits for then: whether the last message arrived, not for that one to go. */
   const sendChecking = sendWaiting && !isUnderWay(unanswered);
+  // On `loading` and the items too: they are there before the version moves on, and the count of
+  // the turns before them has changed with them.
   const outline = useMemo(
     () => buildOutline(allItems),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stream.version, routeSessionId],
+    [stream.version, stream.loading, allItems, routeSessionId],
   );
-  // The subagents panel's model view: the live model, with backfilled windows' items and
-  // nested subagent models merged in — a chip clicked on a backfilled turn must still
-  // resolve its historical Task slice and child conversation. Scalar fields snapshot per
-  // version, which is exactly as fresh as everything else the panel renders.
+  // The live model with the older items and their subagents, for the Agents panel: a row in an
+  // older turn has to find its Task.
   const panelModel = useMemo<StreamModel>(
     () =>
       stream.prefixItems.length > 0 || stream.prefixSubagents.size > 0
@@ -237,11 +227,8 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [stream.version, routeSessionId],
   );
-  // This conversation's memory changes, aggregated across every visible Task for the Memory
-  // panel and the card (version keys the memo like panelModel). Backfilled windows are read
-  // here too, but each builds its own model, and a model derives rows only once a session_meta
-  // has told it where the Memory root is — so a window that starts mid-shard contributes none
-  // (see collectTaskMemoryChanges).
+  // The memories changed in all Tasks on this page. A window that starts in the middle of a shard
+  // doesn't know where the memories are, and gives none.
   const rawMemoryChanges = useMemo(
     () =>
       aggregateMemoryChanges(
@@ -252,21 +239,15 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [stream.version, routeSessionId],
   );
-  // Identity-stable view of the rows: the memo above re-derives on EVERY streamed message
-  // (version bumps per tick), but downstream effects — the listing fetch, the detail
-  // refetch — and memos key on the array's identity. Keeping the previous reference while
-  // the content is unchanged is what stops the Memory panel flashing during a streaming
-  // reply; only a settled Task that actually changed memory swaps it.
+  // The same array while its content is the same: what reads it fetches anew when it changes, and a
+  // version comes with every chunk.
   const memoryChangesRef = useRef(rawMemoryChanges);
   if (!sameMemoryChanges(memoryChangesRef.current, rawMemoryChanges)) {
     memoryChangesRef.current = rawMemoryChanges;
   }
   const sessionMemoryChanges = memoryChangesRef.current;
-  // The Agent's memory listing, fetched once the Memory panel is open here — as its own tab
-  // (its body is mounted even behind another tab) or as the Memory tool beside the Session —
-  // or this conversation has changes to mark; shared by the Memory panel and the card's
-  // deleted-row marking. Read from the machine the conversation is on: its Agent is that
-  // machine's, and so is its memory.
+  // The Agent's memories, from the machine of the conversation, once the panel is open or something
+  // changed here.
   const memoryListing = useMemoryListing(
     projectId,
     selected?.agentId ?? null,
@@ -281,13 +262,12 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     scope.uiScopeKey,
     sessionId,
   );
+  /** This conversation's card can't tell yet which of its memories are still there. */
+  const memoryUnknown =
+    sessionMemoryChanges.length > 0 && !memoryListing.settled && deletedMemoryKeys === undefined;
   // The message stream's scroll container, exposed by MessageStream for the outline's
   // jump/scrollspy (anchors are queried inside it, never document-wide).
   const streamScrollRef = useRef<HTMLDivElement | null>(null);
-  // Which outline shape fits: the gutter tick rail, or (exactly when it can't show —
-  // phones without hover, and any window whose gutter a docked panel ate) the toolbar's
-  // dropdown index button.
-  const railFit = useOutlineRailFit(streamScrollRef, stream.version, stream.loading);
   return {
     ...scope,
     offlineHistory,
@@ -298,6 +278,8 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     onDraftPendingModelChange,
     onDraftSkillsChange,
     discardSessionDraft,
+    typedText,
+    keepTyped,
     markDraftSending,
     refuseDraft,
     loseDraftAnswer,
@@ -311,8 +293,6 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     handedOn,
     sendWaiting,
     sendChecking,
-    typedText,
-    keepTyped,
     allItems,
     inputHistory,
     outline,
@@ -322,7 +302,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     sessionMemoryChanges,
     memoryListing,
     deletedMemoryKeys,
+    memoryUnknown,
     streamScrollRef,
-    railFit,
   };
 }

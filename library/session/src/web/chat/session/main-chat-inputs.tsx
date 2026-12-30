@@ -1,15 +1,19 @@
 import {
   Scoped,
+  scoped,
   scopedValue,
   useAuth,
   useProject,
-  useSessions,
+  useSessionDeleted,
+  useSessionRows,
+  useSessionsBase,
+  useSessionsStore,
   useTheme,
   type PermissionPick,
 } from "@prismshadow/penguin-web/internal";
 import { useCompany } from "@prismshadow/penguin-web/internal-hub";
 import type { StagedThinkingSwitch } from "@prismshadow/penguin-web/internal-hub";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import type {
   CostParts,
@@ -21,8 +25,9 @@ import type {
 import { createFlag } from "../flag-store";
 import { createCostStatHold } from "../header-stats";
 import type { SwitchContextShape } from "../model-switch";
+import { DRAFT_SESSION_ID } from "../draft-sessions";
 import type { ListRead } from "../chat-input";
-import { lastUsage } from "./last-read";
+import { lastModels, lastUsage } from "./last-read";
 
 /** Exact consecutive main ChatPage statements 0..25; called once, in original order. */
 export function useMainChatInputs() {
@@ -36,8 +41,19 @@ export function useMainChatInputs() {
     useProject();
   const projectId = currentProject?.projectId ?? null;
   const agentId = currentAgent?.agentId ?? null;
+  const routeSessionId = params.sessionId ?? null;
+  // The list's row of the conversation this page shows, if it holds one: the page is not drawn
+  // again for the others.
+  const listRows = useSessionRows((rows) => rows.filter((s) => s.sessionId === routeSessionId));
+  // Its deletion is followed by itself: the row can have left the list before that is known.
+  const routeSessionDeleted = useSessionDeleted(routeSessionId);
+  const sessionsStore = useSessionsStore();
+  /** The whole list as it is by now, for a step that goes on to another conversation. */
+  const allConversations = useCallback(
+    () => sessionsStore?.getState().sessions ?? [],
+    [sessionsStore],
+  );
   const {
-    sessions,
     loading: sessionsLoading,
     listFailure,
     machineLabels,
@@ -51,7 +67,7 @@ export function useMainChatInputs() {
     replace,
     setStatus,
     setTitle,
-  } = useSessions();
+  } = useSessionsBase();
 
   // Cost chip state lives in a mutable per-session hold (header-stats.ts, pure/unit-tested):
   // the fetched session cost + a client-settled live base + the last shown value, advanced once
@@ -73,7 +89,13 @@ export function useMainChatInputs() {
   } | null>(null);
   const modeSaving = permissionPick !== null;
   /** This server's model configuration for the Project (the page's own while it acts here). */
-  const [localModelsRead, setLocalModels] = useState<Scoped<ModelsResponse> | null>(null);
+  // A conversation starts from what the last page read. A draft waits for its own read: it takes
+  // its first model from the Project's default, which may have changed since.
+  const [localModelsRead, setLocalModels] = useState<Scoped<ModelsResponse> | null>(() => {
+    const opensSession = params.sessionId !== undefined && params.sessionId !== DRAFT_SESSION_ID;
+    const held = opensSession ? lastModels.get(user?.userId, projectId) : null;
+    return held !== null && projectId !== null ? scoped(projectId, held) : null;
+  });
   const localModels = scopedValue(localModelsRead, projectId);
   /** The last read of the models failed: none are on their way. */
   const [modelsFailed, setModelsFailed] = useState(false);
@@ -146,7 +168,9 @@ export function useMainChatInputs() {
     agentsRead,
     projectId,
     agentId,
-    sessions,
+    routeSessionId,
+    listRows,
+    allConversations,
     sessionsLoading,
     listFailure,
     machineLabels,
@@ -157,6 +181,7 @@ export function useMainChatInputs() {
     addSession,
     removeSession,
     isSessionDeleted,
+    routeSessionDeleted,
     replace,
     setStatus,
     setTitle,

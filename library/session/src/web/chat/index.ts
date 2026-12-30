@@ -3,8 +3,11 @@
  * the new-chat draft's route and cache for the
  * surfaces that seed it (an Agent card, a plugin's quick start, "Create with AI", the Project's
  * chat defaults), the draft storage an organization channel's composer shares, the Skill text
- * helpers, the transcript's follow-the-bottom scroller and the short Session id.
+ * helpers, the transcript's follow-the-bottom scroller, which conversations are still in memory,
+ * the keyboard for the conversation whose row was pressed and the short Session id.
  */
+export { findForkPosition } from "./fork-position";
+
 export { ChatDrafts } from "./iface";
 export type { ParkedDraft } from "./iface";
 export { DRAFT_SESSION_ID, parkActiveDraft } from "./draft-sessions";
@@ -16,18 +19,15 @@ export {
   loadDraft,
   saveDraft,
 } from "./draft-cache";
+export { onPageLeave } from "./on-page-leave";
 export type { DraftCache, DraftStorage } from "./draft-cache";
 export { hasUnsentDraft, prepareNewChatDraft } from "./new-chat";
-export { onPageLeave } from "./on-page-leave";
 export { dispatchChatDefaultsChanged } from "./chat-defaults-event";
 export type { ChatDefaultsChangedDetail } from "./chat-defaults-event";
-export {
-  BOOK_ICON,
-  filterSkills,
-  localizedShortText,
-  localizedText,
-} from "@prismshadow/penguin-web/internal";
+export { filterSkills, localizedShortText, localizedText } from "@prismshadow/penguin-web/internal";
 export { createStreamFollow, stickToBottom } from "./stream-follow";
+export { isConversationKept } from "./use-session-stream";
+export { typeInto } from "./type-ahead";
 
 export { shortSessionId } from "./agent-topology";
 
@@ -42,6 +42,8 @@ export { draftSessionTitle } from "./draft-sessions";
 export type { DraftSessionEntry } from "./draft-sessions";
 
 export { useDraftSessions } from "./draft-sessions";
+
+export { useArrivedDrafts } from "./use-arrived-drafts";
 
 export { sessionDraftKey } from "./draft-cache";
 

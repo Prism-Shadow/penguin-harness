@@ -1,11 +1,18 @@
-import { Activity, type ReactNode } from "react";
+import { Activity, memo, useMemo, type ReactNode } from "react";
 import { Button } from "@prismshadow/penguin-kit";
 import { MessagesSquareIcon } from "lucide-react";
-import { ListFailedState, S, apiErrorText } from "@prismshadow/penguin-web/internal";
+import {
+  ListFailedState,
+  S,
+  apiErrorText,
+  latestConversation,
+  withoutOrgSessions,
+} from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
+import { questionVisit } from "../open-at-question";
+import { RunningSubagentsProvider } from "../running-subagents";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
-import { ComposerFooter } from "./composer-footer";
 import { DraftView } from "./draft-view";
 import { GoalStatusBanner } from "../goal-banner";
 import { RouteOfflineNotice } from "../route-offline-notice";
@@ -17,8 +24,8 @@ import {
   offlineItems,
 } from "../offline-session-history";
 import { HistoryLoadFailed } from "../history-load-failed";
-import { HistoryBars, HistoryLoading } from "../history-loading";
 import { HistoryUnread } from "../history-unread";
+import { HistoryBars, HistoryLoading } from "../history-loading";
 import { RequestFailureDialog } from "../request-failure-dialog";
 import { MachineRestartNotice } from "../machine-restart-notice";
 import { UnsavedNotice } from "../unsaved-notice";
@@ -39,12 +46,129 @@ import {
 import { ArchivedSessionStub } from "../archived-session-stub";
 import { GoneConversation } from "../gone-conversation";
 import { AFTER_DELETE, pathAfterDelete } from "../../lib/leaving-session";
+import { releaseSessionCache } from "../../lib/session-cache-release";
 import type { MainChatView } from "./main-chat-view";
 import { PaneState } from "./transcript-parts";
+import { Arrival } from "../arrival";
 import { EmptyChat } from "../empty-desk";
+import { ComposerFooter } from "./composer-footer";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
 const NO_LOAD = () => {};
+
+/**
+ * Memoized bridge between ChatPage and MessageStream so dock opens, toolbar updates, and
+ * unrelated ChatPage renders do not allocate fresh `older` / `outline` props or re-render
+ * the entire transcript.
+ */
+const MainChatStream = memo(function MainChatStream({
+  showCopy,
+  copy,
+  allItems,
+  stream,
+  offline,
+  ctx,
+  streamScrollRef,
+  addComposerReference,
+  outline,
+  railFit,
+  question,
+}: {
+  showCopy: boolean;
+  copy: MainChatView["allItems"] | null;
+  allItems: MainChatView["allItems"];
+  stream: MainChatView["stream"];
+  offline: MainChatView["offlineHistory"];
+  ctx: MainChatView["ctx"];
+  streamScrollRef: MainChatView["streamScrollRef"];
+  addComposerReference: MainChatView["addComposerReference"];
+  outline: MainChatView["outline"];
+  railFit: MainChatView["railFit"];
+  question: string | null;
+}) {
+  const onLoadOlder = offline === null ? stream.loadOlder : NO_LOAD;
+  const older = useMemo(
+    () => ({
+      hasMore: stream.older.hasMore,
+      loading: stream.older.loading,
+      error: stream.older.error,
+      errorCause: stream.older.errorCause,
+      prependedCount: stream.prefixItems.length,
+      onLoad: onLoadOlder,
+      transfer: stream.transfer,
+      beyondTail: stream.older.beyondTail,
+      rereads: stream.older.rereads,
+      held: stream.older.held,
+    }),
+    [
+      stream.older.hasMore,
+      stream.older.loading,
+      stream.older.error,
+      stream.older.errorCause,
+      stream.prefixItems.length,
+      onLoadOlder,
+      stream.transfer,
+      stream.older.beyondTail,
+      stream.older.rereads,
+      stream.older.held,
+    ],
+  );
+  const running = stream.taskState !== "idle";
+  const outlineNode = useMemo(
+    () =>
+      !showCopy && (
+        <ConversationOutline
+          entries={outline}
+          turnOffset={stream.outlineOffset}
+          version={stream.version}
+          scrollRef={streamScrollRef}
+          running={running}
+          fit={railFit}
+        />
+      ),
+    [showCopy, outline, stream.outlineOffset, stream.version, streamScrollRef, running, railFit],
+  );
+  return (
+    <RunningSubagentsProvider subagents={stream.subagents}>
+      <MessageStream
+        items={showCopy && copy ? copy : allItems}
+        version={showCopy && copy ? -1 - copy.length : stream.version}
+        ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
+        scrollElRef={streamScrollRef}
+        onAddExcerpt={addComposerReference}
+        older={older}
+        outline={outlineNode}
+        questionVisit={question}
+      />
+    </RunningSubagentsProvider>
+  );
+});
+
+/**
+ * Whether the page is about to open another conversation, or a new one where there is none: the
+ * address changes right after this render (session/main-chat-lifecycle.tsx). A page behind another
+ * one does that once it is in front.
+ */
+function goesOn(scope: MainChatView): boolean {
+  return (
+    scope.routeOutcome === "redirect" &&
+    (scope.paneFocused || latestConversation(withoutOrgSessions(scope.allConversations())) !== null)
+  );
+}
+
+/** Whether the page still waits for the conversation it opens: which one, its record, or then its messages. */
+export function awaitsHistory(scope: MainChatView): boolean {
+  if (scope.draft) return false;
+  if (!scope.selected)
+    return (
+      scope.routeOutcome !== "deleted" &&
+      scope.listFailure === null &&
+      (scope.sessionsLoading ||
+        (scope.routeSessionPending && scope.probeUnanswered === null) ||
+        goesOn(scope))
+    );
+  return scope.historyFailure === null && (scope.stream.loading || !scope.repliesReady);
+}
 
 export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
   const {
@@ -54,10 +178,12 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     projectId,
     sessionsLoading,
     listFailure,
+    historyFailure,
     machineLabels,
     removeSession,
     replace,
     models,
+    readModelsAgain,
     modelsRead,
     parkedDraftId,
     draft,
@@ -70,6 +196,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     archivedRow,
     stream,
     allItems,
+    repliesReady,
     failureShown,
     setFailureShown,
     modelAsked,
@@ -102,7 +229,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
   // A conversation whose machine is out of reach (or was, and is being read afresh): its
   // transcript stays where it is, read-only, and the input box carries the machine's state.
   const offline = offlineHistory && (selected || routeSessionPending) ? offlineHistory : null;
-  const liveReady = !stream.loading && !stream.error;
+  // The list has said all it will for now: what is in it, or that it could not be read.
+  const listSettled = !sessionsLoading || listFailure !== null;
+  const liveReady = !stream.loading && !stream.error && repliesReady;
   const copy = offline !== null ? offlineItems(offline) : null;
   // While the live read cannot show (held for the machine, reading again now that it is back,
   // given up), the copy stands in — in the same stream, so the reader stays where they were.
@@ -149,7 +278,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                   key={`draft:${projectId}:${parkedDraftId ?? location.key}`}
                   projectId={projectId}
                   models={models}
-                  {...(modelsRead ? { onModelsNeeded: modelsRead.again } : {})}
+                  onModelsNeeded={readModelsAgain}
                   modelsRead={modelsRead}
                   {...(parkedDraftId !== null ? { draftId: parkedDraftId } : {})}
                   composerRef={composerRef}
@@ -158,11 +287,12 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                   onAgentChange={onDraftAgent}
                 />
               ) : (
-                // Keyed by Session: the whole block does a light fade-in when switching sessions.
+                // Keyed by Session: a switch starts the block fresh, painted settled (switching
+                // is frequent; a fade on each would flash the transcript).
                 <div
                   key={routed?.sessionId ?? "empty"}
                   data-prompt-input-room=""
-                  className="style-penguin relative anim-fade flex min-h-0 flex-1 flex-col"
+                  className="style-penguin relative flex min-h-0 flex-1 flex-col"
                 >
                   {archivedRow ? (
                     <ArchivedSessionStub
@@ -174,47 +304,55 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                         replace(row);
                       }}
                       onDeleted={(row) => {
+                        releaseSessionCache(row.sessionId);
                         removeSession(row.sessionId);
-                        navigate(pathAfterDelete(scope.sessions, row), { state: AFTER_DELETE });
+                        navigate(pathAfterDelete(scope.allConversations(), row), {
+                          state: AFTER_DELETE,
+                        });
                       }}
                     />
                   ) : selected ? (
                     <>
-                      {offline !== null ? (
-                        copy === null && <OfflineHistoryNote copy={offline.copy} />
-                      ) : stream.error ? (
-                        // History failed to load: say why and offer the way on, instead of staying on
-                        // a misleading empty state — for a conversation on a machine out of reach,
-                        // the machine's state rather than the transport's error.
-                        <HistoryLoadFailed
-                          projectId={projectId}
-                          sessionId={selected.sessionId}
-                          error={stream.error}
-                          cause={stream.errorCause}
-                          onRetry={stream.retry}
-                        />
-                      ) : stream.loading ? (
-                        // The skeleton, and past a second, for a conversation on a machine, how far
-                        // its newest messages have come over and how the link stands.
-                        <HistoryLoading
-                          projectId={projectId}
-                          sessionId={selected.sessionId}
-                          progress={stream.transfer.window}
-                          onRetryNow={stream.retryNow}
-                        />
-                      ) : null}
-                      {/* A resumed pane reopens its stream. Keep the composer mounted while
-                          history loads so its unsent text, files and selection survive. */}
+                      {/* What stands in for the messages takes their room: the input box under it
+                          is in its place from the first frame. */}
+                      {!liveReady && !showCopy && (
+                        <div className="min-h-0 flex-1">
+                          {offline !== null ? (
+                            <OfflineHistoryNote copy={offline.copy} />
+                          ) : historyFailure !== null ? (
+                            // History failed to load: say why and offer the way on, instead of staying on
+                            // a misleading empty state — for a conversation on a machine out of reach,
+                            // the machine's state rather than the transport's error.
+                            <HistoryLoadFailed
+                              projectId={projectId}
+                              sessionId={selected.sessionId}
+                              error={historyFailure.error}
+                              cause={historyFailure.cause}
+                              asking={historyFailure.asking}
+                              onRetry={stream.retry}
+                            />
+                          ) : (
+                            // The skeleton, and past a second, for a conversation on a machine, how far
+                            // its newest messages have come over and how the link stands.
+                            <HistoryLoading
+                              projectId={projectId}
+                              sessionId={selected.sessionId}
+                              progress={stream.transfer.window}
+                              onRetryNow={stream.retryNow}
+                            />
+                          )}
+                        </div>
+                      )}
                       <Activity mode={liveReady || showCopy ? "visible" : "hidden"}>
                         {/* The empty state shares the same structure as the message stream (message
                            area + bottom input area). The first message leaves the composer in place. */}
                         {/* `relative`: the floating dock launcher below anchors to this body —
                             the region between the toolbar and the composer — so clamping to
-                            it keeps the launcher off both. On a phone the ball rides over the
-                            transcript's right edge, so a Compact work group's head
-                            (ActivityGroup) ends its pager short of it through
-                            --activity-head-reserve. */}
-                        <div className="relative min-h-0 flex-1 max-sm:[--activity-head-reserve:62px]">
+                            it keeps the launcher off both. On a phone it is tucked to a
+                            tab in the transcript's own side padding, clear of every row.
+                            `isolate` keeps its layers under the composer, which an expanded
+                            message box lays over it. */}
+                        <Arrival className="relative isolate min-h-0 flex-1">
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (
@@ -231,48 +369,18 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               }
                             >
                               <ConversationCitedFiles projectId={projectId} orgId={selected?.orgId}>
-                                <MessageStream
-                                  items={showCopy ? copy : allItems}
-                                  // The copy's own count, apart from every live version.
-                                  version={showCopy ? -1 - copy.length : stream.version}
-                                  ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
-                                  scrollElRef={streamScrollRef}
-                                  // The selection menu's "Add to conversation": the excerpt is staged
-                                  // in this composer as a chip, the same way the Files panel stages a
-                                  // quoted range.
-                                  onAddExcerpt={addComposerReference}
-                                  // Scroll-up backfill of older history windows (tail-first
-                                  // loading): near-top scrolling prepends the previous window,
-                                  // scroll position anchored (see MessageStream).
-                                  older={{
-                                    hasMore: stream.older.hasMore,
-                                    loading: stream.older.loading,
-                                    error: stream.older.error,
-                                    errorCause: stream.older.errorCause,
-                                    prependedCount: stream.prefixItems.length,
-                                    // Nothing earlier is asked of a machine out of reach; the
-                                    // row above keeps its place, saying nothing, until it is back.
-                                    onLoad: offline === null ? stream.loadOlder : NO_LOAD,
-                                    transfer: stream.transfer,
-                                    beyondTail: stream.older.beyondTail,
-                                    rereads: stream.older.rereads,
-                                    held: stream.older.held,
-                                  }}
-                                  // Tick-rail minimap over the stream's left gutter (zero layout
-                                  // width; hides itself when the gutter is too narrow or the
-                                  // pointer can't hover).
-                                  outline={
-                                    !showCopy && (
-                                      <ConversationOutline
-                                        entries={outline}
-                                        turnOffset={stream.outlineOffset}
-                                        version={stream.version}
-                                        scrollRef={streamScrollRef}
-                                        running={stream.taskState !== "idle"}
-                                        fit={railFit}
-                                      />
-                                    )
-                                  }
+                                <MainChatStream
+                                  showCopy={showCopy}
+                                  copy={copy}
+                                  allItems={allItems}
+                                  stream={stream}
+                                  offline={offline}
+                                  ctx={ctx}
+                                  streamScrollRef={streamScrollRef}
+                                  addComposerReference={addComposerReference}
+                                  outline={outline}
+                                  railFit={railFit}
+                                  question={liveReady ? questionVisit(location) : null}
                                 />
                               </ConversationCitedFiles>
                             </PathCapsulesProvider>
@@ -299,7 +407,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             <ModelPickerModal
                               open={modelAsked}
                               onClose={() => setModelAsked(false)}
-                              title={S.chat.switchModelTitle}
+                              title={S.chat.chooseModel}
                               models={models.models}
                               value={activeModelRef}
                               {...(models.defaultModel !== undefined
@@ -311,41 +419,39 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               }}
                             />
                           )}
-                        </div>
+                        </Arrival>
                       </Activity>
-                      {/* Its own Activity: the input box stands while the machine is out of
-                          reach, its cover saying where things stand, over the copy or a note. */}
-                      <Activity mode={liveReady || offline !== null ? "visible" : "hidden"}>
-                        <div
+                      {/* The input box waits for nothing: it stands while the messages load, when
+                          they could not be read, and while the machine is out of reach, its cover
+                          saying where things stand. */}
+                      {/* The page's foot, the home's too (ComposerFooter): the goal bar,
+                            notices and composer on the transcript's centred column. */}
+                      <Arrival className="shrink-0">
+                        <ComposerFooter
                           ref={
                             bottomMount.open && bottomMount.view?.merged
                               ? measureMergedComposer
                               : measureComposer
                           }
-                          className="shrink-0"
                         >
-                          {/* The page's foot (ComposerFooter): the goal bar, notices and composer on
-                              the transcript's centred column. */}
-                          <ComposerFooter>
-                            {/* Goal banner docked above the composer: an in-flight goal's progress
+                          {/* Goal banner docked above the composer: an in-flight goal's progress
                                 (restored on load while still active), or the terminal state reached
                                 during this page's lifetime. The stop button is the composer's
                                 regular stop (one abort ends the whole goal loop). */}
-                            {/* A conversation on a machine whose server needs a restart: its live
+                          {/* A conversation on a machine whose server needs a restart: its live
                                 updates stay away until then, and this says so instead of the
                                 stream retrying in silence. */}
-                            {!draft && pageMachineId !== null && (
-                              <MachineRestartNotice machineId={pageMachineId} />
-                            )}
-                            {!draft && selected?.unsaved && (
-                              <UnsavedNotice unsaved={selected.unsaved} />
-                            )}
-                            {stream.goal && <GoalStatusBanner goal={stream.goal} />}
-                            {folderNotice}
-                            {input}
-                          </ComposerFooter>
-                        </div>
-                      </Activity>
+                          {!draft && pageMachineId !== null && (
+                            <MachineRestartNotice machineId={pageMachineId} />
+                          )}
+                          {!draft && selected?.unsaved && (
+                            <UnsavedNotice unsaved={selected.unsaved} />
+                          )}
+                          {stream.goal && <GoalStatusBanner goal={stream.goal} />}
+                          {folderNotice}
+                          {input}
+                        </ComposerFooter>
+                      </Arrival>
                     </>
                   ) : offline !== null ? (
                     // A link the list does not hold yet: the copy, and the cover where the
@@ -358,8 +464,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       disconnected={scope.disconnectedMachineIds}
                       labels={machineLabels}
                     />
-                  ) : routeOutcome === "deleted" ||
-                    ((!sessionsLoading || listFailure !== null) && routeOutcome === "notFound") ? (
+                  ) : routeOutcome === "deleted" || (listSettled && routeOutcome === "notFound") ? (
                     // Gone, or a dead link: said in place, with the one way on that fits the mode
                     // — a new conversation, or back to the organization in company mode.
                     <GoneConversation
@@ -369,23 +474,20 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       onNewChat={company.workMode === "company" ? null : scope.newChatWithTyped}
                       onOverview={() => navigate("/org")}
                     />
-                  ) : (!sessionsLoading || listFailure !== null) &&
-                    scope.probeUnanswered &&
-                    scope.routeSessionId ? (
+                  ) : listSettled && scope.probeUnanswered && scope.routeSessionId ? (
                     <HistoryLoadFailed
                       projectId={projectId}
                       sessionId={scope.routeSessionId}
                       error={apiErrorText(scope.probeUnanswered.cause)}
                       cause={scope.probeUnanswered.cause}
-                      onRetry={() => {
-                        scope.retryRoute();
-                        void listFailure?.retry();
-                      }}
+                      asking={routeSessionPending}
+                      onRetry={scope.retryRoute}
                     />
                   ) : listFailure !== null && !scope.routeSessionId ? (
                     // No conversation is named, and which one was last isn't known.
                     <ListFailedState failure={listFailure} />
-                  ) : sessionsLoading || routeSessionPending ? (
+                  ) : sessionsLoading || routeSessionPending || goesOn(scope) ? (
+                    // Nothing is said of a list with conversations in it: the last one opens next.
                     <HistoryBars />
                   ) : (
                     <PaneState icon={<MessagesSquareIcon />} title={S.chat.noSessions}>

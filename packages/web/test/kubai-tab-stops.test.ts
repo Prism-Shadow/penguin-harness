@@ -1,9 +1,12 @@
 /** @vitest-environment jsdom */
 /**
- * No Kubai icon is a Tab stop of its own. Its own runtime listens for the focus on the `<svg>`, and
- * Chromium lets the keyboard reach such an svg: a nameless Tab inside every button. jsdom has no such
- * rule, so the suite holds the cause: through the app's stand-in (src/lib/kubai-runtime.js) an icon
- * binds nothing, whatever trigger it asks for.
+ * No Kubai icon is a Tab stop of its own (p4-r1-a11y-001), and none plays its own hover motion
+ * (the motion audit's ML6: Kubai's tween runs far past the kit's motion tokens). Kubai's default
+ * trigger, `hover`, bound focus listeners on the icon's own `<svg>`, and Chromium makes such an
+ * svg keyboard-focusable: each icon inside a button took a second, nameless Tab. jsdom has no
+ * such rule, so the suite pins the cause instead: through the app's module graph (the
+ * `kubai-icons/runtime` alias, src/lib/kubai-runtime.js) an icon binds nothing, on its svg or on
+ * its control, whatever trigger it asks for.
  */
 import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";

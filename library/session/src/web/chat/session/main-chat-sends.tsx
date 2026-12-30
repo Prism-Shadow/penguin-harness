@@ -85,7 +85,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   const lastTaken = useRef<{ id: string; mark: SendingMark } | null>(null);
 
   const { retry: readHistory } = stream;
-  const historyUnread = stream.error !== null;
+  const historyUnread = stream.error !== null || stream.unread !== null;
   /**
    * A message goes out. Its draft is marked before anything is asked for (sent-draft.ts), and a
    * page this conversation is opened in meanwhile knows that it is on its way.

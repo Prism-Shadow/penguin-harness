@@ -349,7 +349,13 @@ export {
   useModuleGates,
 } from "./lib/module-gate";
 export * from "./lib/page-agent";
-export { PageIdentity, PaneFocus, usePageArrival, usePaneFocus } from "./lib/page-focus";
+export {
+  PageArrival,
+  PageIdentity,
+  PaneFocus,
+  usePageArrival,
+  usePaneFocus,
+} from "./lib/page-focus";
 export { goAhead, isSessionLeft, useIsPageLeft, usePageSession } from "./lib/page-asked";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";

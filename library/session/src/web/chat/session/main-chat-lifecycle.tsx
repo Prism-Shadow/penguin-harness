@@ -5,9 +5,13 @@ import {
   keepEqual,
   latestConversation,
   machineForSession,
+  mayPass,
   noteSessionSeen,
+  watchSession,
+  onModelsChanged,
   scoped,
   toastApiError,
+  useAskAgain,
   withoutOrgSessions,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -17,14 +21,15 @@ import {
   openTempSession,
 } from "@prismshadow/penguin-web/internal-hub";
 import { handOverSession } from "../session-handover";
+import { moveSessionUiSnapshot } from "../session-ui-state";
 import { readSessionUsage } from "./session-usage-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
 
 import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
-import type { ListRead } from "../chat-input";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
+import type { ListRead } from "../chat-input";
 import { routeSessionOutcome, sessionForProject } from "../session-project";
 import { RouteProbe } from "../route-probe";
 
@@ -32,7 +37,6 @@ import { CHAT_DEFAULTS_CHANGED_EVENT, chatDefaultsChangedDetail } from "../chat-
 import { goalPluginGate } from "../goal-plugin-gate";
 import { usePromptModes, useSessionSwitches } from "../prompt-modes";
 import { useAgentSkills } from "../use-agent-skills";
-import { moveSessionUiSnapshot } from "../session-ui-state";
 import { applyUsageFetch } from "../header-stats";
 
 import {
@@ -45,10 +49,13 @@ import {
 import { advancePanelTaskScope, createPanelTaskScope } from "../panel-task-scope";
 import { exitedProcessIds, reportableProcessFailure } from "../process-list";
 import { useAgentSettings } from "./use-agent-settings";
+import { useOutlineRailFit } from "../conversation-outline";
 import { PROCESS_POLL_MS, readUntilAnswered } from "./main-chat-helpers";
 import { useNamedFiles } from "../named-files";
+import { useReplyReady } from "../reply-ready";
 import { useListedVisit } from "./listed-visit";
-import { lastUsage } from "./last-read";
+import { asksAgain, useHistoryFailure } from "./use-history-failure";
+import { lastModels, lastUsage } from "./last-read";
 import type { useMainChatTranscript } from "./main-chat-transcript";
 
 /** Exact consecutive main ChatPage statements 76..128; called once, in original order. */
@@ -59,8 +66,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     setCurrentAgentId,
     reloadAgents,
     agents,
+    agentsRead,
     projectId,
-    sessions,
+    listRows,
+    allConversations,
     sessionsLoading,
     listFailure,
     machineLabels,
@@ -75,8 +84,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     bumpUsageStamp,
     setCredentialGuide,
     infoOpen,
-    models,
     setModels,
+    models,
     modelsFailed,
     setModelsFailed,
     processes,
@@ -99,10 +108,13 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     deleted,
     missing,
     probeUnanswered,
-    wasOpen,
     routed,
     selected,
     stream,
+    streamScrollRef,
+    allItems,
+    uiScopeKey,
+    memoryUnknown,
     user,
   } = scope;
 
@@ -136,9 +148,17 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         : null,
     [projectId, selectedAgentId, selectedAgentMachine],
   );
+  // What the composer offers is asked for once the conversation's messages are there (or would not
+  // come), never in front of them; what is known of the Agent already is offered at once.
+  const messagesShown = !stream.loading;
   // The composer's switches the Session's Agent offers, and the ones on in this Session
   // (prompt-modes.ts): every send but a goal carries them.
-  const promptModes = usePromptModes(projectId, selectedAgentId, selectedAgentMachine);
+  const promptModes = usePromptModes(
+    projectId,
+    selectedAgentId,
+    selectedAgentMachine,
+    messagesShown,
+  );
   const switches = useSessionSwitches(user?.userId ?? null, selectedSessionId, promptModes);
   // The thinking level pinned on THIS Session, read straight off the Session row
   // (SessionInfo.thinkingLevel, written by the picker through PATCH — see
@@ -156,12 +176,25 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   useEffect(() => {
     if (selectedSessionId && selectedAgentId && selectedAgentKnown)
       setCurrentAgentId(selectedAgentId);
-    else if (selectedSessionId && selectedAgentId)
+    // Not while the list is still being read, nor for an Agent of another machine, which is never in it.
+    else if (
+      selectedSessionId &&
+      selectedAgentId &&
+      agentsRead === undefined &&
+      selectedAgentMachine === null
+    )
       console.warn(
         `[chat] the Agent ${selectedAgentId} of ${selectedSessionId} is not in this server's Agent list; the conversation renders under the Session's own Agent id`,
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedSessionId, selectedAgentId, selectedAgentKnown, setCurrentAgentId]);
+  }, [
+    selectedSessionId,
+    selectedAgentId,
+    selectedAgentKnown,
+    selectedAgentMachine,
+    agentsRead === undefined,
+    setCurrentAgentId,
+  ]);
 
   const selectedOrgId = selected?.orgId ?? null;
   const selectedTitle = selected?.title ?? "";
@@ -220,19 +253,17 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   }, [selectedSessionId, streamSessionId, taskCount, liveSpawn]);
 
   // Skills installed on the session's Agent, on its machine (candidates for the input area's
-  // skill dropdown); a switch clears them, which also clears the input area's selection.
+  // skill dropdown).
   const { skills: agentSkills, answer: agentSkillsAnswer } = useAgentSkills(
     projectId,
     selectedAgentId,
     selectedAgentMachine,
+    messagesShown,
   );
 
-  const { agentThinkingLevel, compactionLimit, onChangeCompactionLimit } = useAgentSettings(
-    user?.userId,
-    projectId,
-    selectedAgentId,
-    selectedAgentMachine,
-  );
+  const userId = user?.userId;
+  const { agentThinkingLevel, compactionLimit, agentSettingsRead, onChangeCompactionLimit } =
+    useAgentSettings(userId, projectId, selectedAgentId, selectedAgentMachine);
 
   // The Session list is paged: a deep-linked Session (old bookmark, cross-page jump) may sit
   // beyond the loaded pages. Look it up directly and insert it before the auto-select effect
@@ -341,8 +372,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       async () => sessionForProject((await api.getSession(routeSessionId)).session, projectId),
       {
         found: (session, listLoading) => {
-          setProbeError(null);
           scope.setOfflineOwner(null);
+          setProbeError(null);
           setFetchedSession(session);
           // add() invalidates a reload in flight. During the sidebar's first load that threw
           // the whole load away, leaving the list on this one row and still loading; the
@@ -356,17 +387,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         },
         // Only once the list has settled: a failure while it loads is not a verdict, and
         // this effect re-runs when it settles and asks again.
-        gone: (cause, listFailed) => {
-          // The Session list could not be read either: nobody knows whether the Session is there, so
-          // the page says that and asks again with every read of the list.
-          if (
-            listFailed &&
-            (!(cause instanceof ApiError) || cause.status === 0 || cause.status >= 500)
-          ) {
-            setProbeError({ key: probeKey, cause });
-            return;
-          }
-          setProbeError(null);
+        gone: (cause) => {
           // A known owner is authoritative on a deep link, even before the sidebar's
           // machine lists settle. A machine_no_answer only names a possible owner.
           if (
@@ -383,6 +404,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
           } else if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) {
             scope.setOfflineOwner(null);
           }
+          setProbeError(null);
           setProbeFailedKey(probeKey);
           // Only an answer that the Session does not exist settles it as missing. A failure to
           // get any answer is not that: the page stays, and can ask again.
@@ -392,7 +414,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         },
       },
     );
-    // `selected` rather than `sessions`: while the routed row stays unloaded, list churn
+    // `selected` rather than the list's rows: while the routed row stays unloaded, list churn
     // (status flips, new pages) keeps it null and leaves the in-flight lookup alone —
     // depending on the array identity cancelled and re-issued it on every user event.
   }, [
@@ -415,10 +437,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     const row = addWhenListed.current;
     if (sessionsLoading || row === null) return;
     addWhenListed.current = null;
-    if (row.sessionId !== routeSessionId || sessions.some((s) => s.sessionId === row.sessionId))
+    if (row.sessionId !== routeSessionId || listRows.some((s) => s.sessionId === row.sessionId))
       return;
     addSession(row);
-  }, [sessionsLoading, sessions, routeSessionId, addSession]);
+  }, [sessionsLoading, listRows, routeSessionId, addSession]);
 
   /**
    * What becomes of the routed Session (session-project.ts): shown, still being looked for, or
@@ -430,18 +452,17 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     routeSessionId,
     deleted,
     missing,
-    wasOpen,
     unanswered: probeUnanswered !== null,
   });
-  /** Asks again after a lookup that got no answer. */
-  const retryRoute = useCallback(() => {
-    setProbeError(null);
-    setProbeFailedKey(null);
-  }, [setProbeError, setProbeFailedKey]);
+  /** Asks again after a lookup that got no answer; what it failed with stands until it is settled. */
+  const retryRoute = useCallback(() => setProbeFailedKey(null), [setProbeFailedKey]);
+  useAskAgain(
+    probeUnanswered !== null && mayPass(probeUnanswered.cause) ? probeKey : null,
+    retryRoute,
+  );
 
   // Auto-select the last conversation when the route doesn't select one: the most recently
-  // ACTIVE loaded conversation of the user's own (`user` source), the same rule the collapsed
-  // rail's entry follows — archived rows are hidden by choice and background Sessions were
+  // ACTIVE loaded conversation of the user's own (`user` source) — archived rows are hidden by choice and background Sessions were
   // opened by a program, so neither is auto-opened. If there is none, fall back to draft state
   // (instead of auto-creating one). A route that names a conversation is never answered with
   // another one, gone or not: whoever was typing in it would go on typing over there.
@@ -455,9 +476,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     // An organization's desk or ticket Session is never auto-opened: landing in one by default
     // would put the user inside a conversation the scheduler drives, and company mode's own
     // groups are where it is reached.
-    const last = latestConversation(withoutOrgSessions(sessions));
+    const last = latestConversation(withoutOrgSessions(allConversations()));
     navigate(`/chat/${last ? last.sessionId : DRAFT_SESSION_ID}${rest}`, { replace: true });
-  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, rest, sessions, navigate]);
+  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, rest, allConversations, navigate]);
 
   // Sync task_state to the sidebar list badge.
   //
@@ -528,28 +549,64 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     if (stream.taskState !== "idle") return; // Still working: nothing settled to have read yet.
     noteSessionSeen(projectId, selectedSessionId, selectedLastActiveAt);
   }, [projectId, selectedSessionId, selectedLastActiveAt, stream.taskState]);
+  // The end of a run comes from the server with the row's new time: what is on screen is read in
+  // that same update, before the effect above could.
+  useEffect(() => {
+    if (projectId === null || selectedSessionId === null) return undefined;
+    return watchSession(projectId, selectedSessionId);
+  }, [projectId, selectedSessionId]);
 
-  // Which of the files the replies name exist: kept with the Session, asked again behind it.
+  // Why its messages could not be read. On a machine the notice follows the machine's own link.
+  const historyFailure = useHistoryFailure(selectedSessionId, stream);
+  useAskAgain(
+    historyFailure !== null &&
+      selectedSessionId !== null &&
+      asksAgain(historyFailure.cause, machineForSession(selectedSessionId) !== null)
+      ? selectedSessionId
+      : null,
+    stream.retry,
+  );
+
   const workspace = selected?.workspace ?? null;
+  // Which of the files the replies name exist: kept with the Session, asked again behind it.
+  const arrived = selected !== null && !stream.loading && stream.error === null;
   const files = useNamedFiles({
-    scopeKey: scope.uiScopeKey,
+    scopeKey: uiScopeKey,
     sessionId: selectedSessionId,
     workspace,
-    arrived: selected !== null && !stream.loading && stream.error === null,
-    items: scope.allItems,
+    arrived,
+    items: allItems,
     older: stream.prefixItems,
     said: stream.namedFiles,
   });
+  const repliesReady = useReplyReady({
+    files,
+    workspace,
+    arrived,
+    items: allItems,
+    memoryUnknown,
+  });
+  // Which outline shape fits: the gutter tick rail, or (exactly when it can't show —
+  // phones without hover, and any window whose gutter a docked panel ate) the toolbar's
+  // dropdown index button. Measured on the messages, which wait for what they name, too.
+  const railFit = useOutlineRailFit(
+    streamScrollRef,
+    stream.version,
+    stream.loading || !repliesReady,
+  );
 
-  // Session switch: resets the usage-fetch marker, any
-  // thinking-level switch staged behind its dialog (per-session UI state — a compaction
-  // that self-heals to a new session id routes through here too and drops the held pick),
-  // a model switch waiting behind its own dialog (it was asked of the conversation left),
-  // and the popover's per-session data (process list / token buckets / cost parts),
-  // avoiding stale data from the previous Session (the panel jump commands reset in their
-  // own effect above, and the cost hold re-keys itself inside advanceCostStat). The thinking level itself needs no reset — it is read off the
-  // selected Session row, so it changes with the session by construction.
+  // Session switch: resets the usage-fetch marker, any thinking-level switch staged behind its
+  // dialog (per-session UI state — a compaction that self-heals to a new session id routes
+  // through here too and drops the held pick), a model switch waiting behind its own dialog (it
+  // was asked of the conversation left), and the popover's per-session data (process list / token
+  // buckets / cost parts), avoiding stale data from the previous Session (the panel jump commands
+  // reset in their own effect above, and the cost hold re-keys itself inside advanceCostStat).
+  // The thinking level itself needs no reset — it is read off the selected Session row, so it
+  // changes with the session by construction.
+  const prevResetSessionRef = useRef(routeSessionId);
   useEffect(() => {
+    if (prevResetSessionRef.current === routeSessionId) return;
+    prevResetSessionRef.current = routeSessionId;
     usageAppliedRef.current = null;
     setThinkingSwitch(null);
     setModelSwitchAsk(null);
@@ -747,8 +804,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     [runProcessAction, exitedIds],
   );
 
-  // This server's model config (context window + credential guide): read once per Project, again after
-  // a failure until it comes: a new chat's first message waits for it (draft-view.tsx).
+  // This server's model config (context window + credential guide): read once per Project, again
+  // after a failure until it comes: a new chat's first message waits for it (use-send-wait.ts).
   //
   // The credential guide **only ever nags once per lifetime** (first entry after registration):
   // gated by the server prefs' credentialGuideSeen — previously it checked "default model has no
@@ -756,10 +813,14 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // users who simply don't intend to configure a key / use environment variables instead.
   // "Has a key" is hasConfiguredKey, the same rule the model library and the model picker use: a
   // model backed by an exported environment variable is configured and must not be nagged.
+  const prevModelsProjectRef = useRef<string | null | undefined>(projectId);
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;
-    setModels(null);
+    if (prevModelsProjectRef.current !== projectId) {
+      prevModelsProjectRef.current = projectId;
+      setModels(null);
+    }
     setModelsFailed(false);
     void (async () => {
       try {
@@ -769,7 +830,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
           () => setModelsFailed(true),
         );
         if (res === null) return;
-        setModels(scoped(projectId, res));
+        lastModels.set(userId, projectId, res);
+        setModels((held) => keepEqual(held, scoped(projectId, res)));
         const { prefs } = await api.getPrefs();
         if (cancelled || prefs.credentialGuideSeen) return;
         const def = res.models.find((m) => sameModelRef(m, res.defaultModel));
@@ -780,33 +842,35 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         void api.putPrefs({ credentialGuideSeen: true }).catch(() => undefined);
       } catch {
         // A failed fetch doesn't affect the rest of the page.
-        if (!cancelled) setModelsFailed(true);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, userId]);
 
   /** While there are no models to list: they are being read, or that failed and can be repeated. */
-  const modelsRead = useMemo<ListRead | undefined>(
-    () =>
-      models !== null
-        ? undefined
-        : {
-            state: modelsFailed ? "failed" : "loading",
-            again: () => {
-              if (!projectId) return;
-              setModelsFailed(false);
-              api.getModels(projectId, null).then(
-                // For another Project by now, `scoped` keeps it from being used.
-                (res) => setModels(scoped(projectId, res)),
-                () => setModelsFailed(true),
-              );
-            },
+  const modelsRead = useMemo<ListRead | undefined>(() => {
+    if (models !== null) return undefined;
+    const current = () => prevModelsProjectRef.current === projectId;
+    return {
+      state: modelsFailed ? "failed" : "loading",
+      again: () => {
+        if (!projectId) return;
+        setModelsFailed(false);
+        api.getModels(projectId, null).then(
+          (res) => {
+            if (!current()) return;
+            lastModels.set(userId, projectId, res);
+            setModels((held) => keepEqual(held, scoped(projectId, res)));
           },
-    [models, modelsFailed, projectId],
-  );
+          () => {
+            if (current()) setModelsFailed(true);
+          },
+        );
+      },
+    };
+  }, [models, modelsFailed, projectId, userId]);
 
   // Project new-chat defaults saved in this tab (project-settings dialog) with a CHANGED
   // default model: refetch the model config so the "project default" marker and a later
@@ -820,6 +884,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     const onEvent = (e: Event) => {
       const detail = chatDefaultsChangedDetail(e, projectId);
       if (!detail || detail.defaultModel === undefined) return;
+      lastModels.forget(userId, projectId);
       setModels(null);
       setModelsFailed(false);
       void readUntilAnswered(
@@ -827,7 +892,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         () => cancelled,
         () => setModelsFailed(true),
       ).then((res) => {
-        if (res !== null) setModels(scoped(projectId, res));
+        if (res === null) return;
+        lastModels.set(userId, projectId, res);
+        setModels((held) => keepEqual(held, scoped(projectId, res)));
       });
     };
     window.addEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
@@ -835,7 +902,29 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       cancelled = true;
       window.removeEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
     };
-  }, [projectId]);
+  }, [projectId, userId]);
+
+  // An open conversation reads the models again when they changed, or when a config file that could
+  // not be read has been mended. A draft is mounted afresh then.
+  useEffect(() => {
+    if (!projectId || !selectedSessionId) return;
+    let cancelled = false;
+    const stop = onModelsChanged((changed) => {
+      if (changed !== projectId) return;
+      api
+        .getModels(projectId, null)
+        .then((res) => {
+          if (cancelled) return;
+          lastModels.set(userId, projectId, res);
+          setModels((held) => keepEqual(held, scoped(projectId, res)));
+        })
+        .catch(() => undefined);
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [projectId, selectedSessionId, userId]);
 
   // Self-heal: the server returned a new session_id, update the route and list (shared by tasks and compact).
   const syncHealedSessionId = useCallback(
@@ -845,16 +934,17 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       // Same conversation under a new id: its docks follow, or they are stranded under
       // an id nothing routes to again — its shells first, so its tabs stay its own. Only
       // someone still on the old id is taken to the new one; whoever moved on stays put.
-      moveSessionUiSnapshot(scope.uiScopeKey, currentId, respondedId);
+      moveSessionUiSnapshot(uiScopeKey, currentId, respondedId);
       await handOverSession(currentId, respondedId);
       await reownTerminals(currentId, respondedId);
       if (adoptDockScope(currentId, respondedId))
         navigate(`/chat/${respondedId}`, { replace: true });
     },
-    [reloadSessions, navigate, scope.uiScopeKey],
+    [reloadSessions, navigate, uiScopeKey],
   );
   return {
     ...scope,
+    modelsRead,
     selectedSessionId,
     selectedAgentId,
     goalPlugin,
@@ -866,8 +956,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     liveSpawn,
     agentSkills,
     agentSkillsAnswer,
-    modelsRead,
     agentThinkingLevel,
+    agentSettingsRead,
     compactionLimit,
     onChangeCompactionLimit,
     routeSessionOwner,
@@ -879,11 +969,14 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     addWhenListed,
     routeOutcome,
     retryRoute,
+    historyFailure,
     prevTaskRef,
     settledTurnSignal,
     setSettledTurnSignal,
     selectedLastActiveAt,
     files,
+    repliesReady,
+    railFit,
     selectedSessionIdRef,
     runningProcessCount,
     processesCanChange,
@@ -893,6 +986,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     onRemoveProcess,
     exitedIds,
     onClearExitedProcesses,
+    uiScopeKey,
     syncHealedSessionId,
   };
 }

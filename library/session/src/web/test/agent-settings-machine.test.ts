@@ -186,8 +186,8 @@ it("never draws one server's values in a conversation on the other", async () =>
   expect(shown()).toEqual([THERE, "high", 250_000]);
   await goTo(HERE);
   await goTo(THERE);
-  expect(everShown(HERE).filter((pair) => pair !== "- -")).toEqual(["low 100000"]);
-  expect(everShown(THERE).filter((pair) => pair !== "- -")).toEqual(["high 250000"]);
+  expect(everShown(HERE)).toEqual(["- -", "low 100000"]);
+  expect(everShown(THERE)).toEqual(["- -", "high 250000"]);
 });
 
 it("puts a change back where it was made, after the page moved on", async () => {

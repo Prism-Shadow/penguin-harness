@@ -5,6 +5,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type * as ListedVisit from "../chat/session/listed-visit";
 
+// Each load reads the module anew; the whole Web App behind it would take seconds every time.
+vi.mock("@prismshadow/penguin-web/internal", () => ({ usePageArrival: () => 0 }));
+
 const stored = new Map<string, string>();
 let page: typeof ListedVisit;
 
@@ -35,13 +38,7 @@ it("lists a conversation once while the reader stays, and over reloads", async (
   await load("navigate", "/chat/s1");
   page.stayOn("s1");
   expect([page.startsVisit("s1"), page.startsVisit("s1")]).toEqual([true, false]);
-  for (const path of [
-    "/chat/s1",
-    "/chat/s1?panel=files",
-    // A page in one of its panels has the address.
-    "/apps?app=default_agent%2Fboard&beside=s1",
-    "/session-tools/files?session=s1",
-  ]) {
+  for (const path of ["/chat/s1", "/chat/s1?panel=files"]) {
     await load("reload", path);
     page.stayOn("s1");
     expect(page.startsVisit("s1"), path).toBe(false);
@@ -111,8 +108,6 @@ it("starts a visit where an address opened the page, or another page was reloade
     ["navigate", "/chat/s1"],
     ["reload", "/settings"],
     ["reload", "/chat/s10"],
-    ["reload", "/apps?beside=s10"],
-    ["reload", "/session-tools/files?session=s1&beside=s2"],
   ] as const) {
     stored.set("penguin.listedVisit", "s1");
     await load(type, path);

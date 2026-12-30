@@ -378,7 +378,7 @@ describe("the models a page on a machine offers", () => {
 
   async function visit(modules: Modules, machineId: string | null) {
     function Probe({ machine }: { machine: string | null }) {
-      const offered = modules.models.useMachineModels(PROJECT, machine);
+      const offered = modules.models.useMachineModels(PROJECT, machine).models;
       return h("p", null, offered === null ? "—" : offered.models.map((m) => m.modelId).join(","));
     }
     const tree = (machine: string | null) =>
