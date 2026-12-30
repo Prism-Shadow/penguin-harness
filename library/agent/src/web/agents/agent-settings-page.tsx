@@ -241,7 +241,7 @@ export function AgentSettingsPage() {
         .then((res) => {
           // Asked before a write and answered after it: the write's own answer is the newer one.
           const now = lastStored.current;
-          if (opts?.keepStale && now !== before && now?.scope === scope) return;
+          if (now !== before && now?.scope === scope) return;
           setDataRead(scoped(scope, res));
         })
         .catch((e: unknown) => {

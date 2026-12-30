@@ -12,6 +12,8 @@
  * - A stored command's row keeps its arguments apart: one that contains blanks is quoted.
  * - A saved entry closes the dialog without asking and joins the list.
  * - Back on the Agent's own page the new entry is counted, and the next one is written beside it.
+ * - A server saved while the page was left, and stored after the read of coming back was answered, is
+ *   there, and the next one is written beside it.
  * - A plugin's server is there after its install, and gone after its uninstall, when the next one is
  *   written, also when the page's own read answers after the Tools part was opened.
  * - A refused save keeps the dialog open with the reason over its footer, still unsaved.
@@ -23,7 +25,7 @@
  *   next edit.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createElement as h, useState } from "react";
+import { Activity, createElement as h, useState } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
 import { hasUnsaved } from "@prismshadow/penguin-kit";
@@ -32,6 +34,7 @@ import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents
 import { McpServersSection } from "@prismshadow/penguin-library-agent/web/agents/mcp-servers-section";
 import {
   AGENT_ID,
+  PROJECT_ID,
   agentConfig,
   agentServer,
   buttonIn,
@@ -57,6 +60,7 @@ import {
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { holdNextRead } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 const STORED: MCPServerConfig = {
   name: "search",
@@ -252,6 +256,35 @@ describe("the MCP Server dialog", () => {
       expect(link("tools")!.textContent).toContain(`${i + 1} MCP`);
       await click(link("tools")!);
     }
+    expect(server.config().config.mcpServers.map((entry) => entry.name)).toEqual([
+      "files",
+      "search",
+    ]);
+  });
+
+  it("keeps a server that was being saved as the page was left and come back to", async () => {
+    const server = agentServer();
+    let show!: (mode: "visible" | "hidden") => void;
+    const Kept = () => {
+      const [mode, setMode] = useState<"visible" | "hidden">("visible");
+      show = setMode;
+      return h(Activity, { mode, children: h(AgentSettingsPage) });
+    };
+    await mountAgentApp(h(Kept), { at: `/agents/${AGENT_ID}?tab=tools` });
+    await waitFor(() => hasButton(en.agent.mcpAdd));
+    await addOne("files");
+    server.hold();
+    await click(dialogSave());
+    await run(() => show("hidden"));
+    const read = holdNextRead(`/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/config`);
+    await run(() => show("visible"));
+    await waitFor(read.asked);
+    await run(() => server.release());
+    await waitFor(() => hasButton(en.agent.mcpAdd));
+    await run(read.release);
+    await addOne("search");
+    await click(dialogSave());
+    await waitFor(() => server.config().config.mcpServers.length !== 1);
     expect(server.config().config.mcpServers.map((entry) => entry.name)).toEqual([
       "files",
       "search",

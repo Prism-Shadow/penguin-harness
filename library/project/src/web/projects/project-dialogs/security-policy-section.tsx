@@ -307,13 +307,17 @@ export function SecurityPolicySection({
   const resting = useRef(false);
   resting.current =
     saved !== null && !touched && !confirmRestore && !busy && !policySwitch.busy && !toggling;
+  /** Counts the reads, and whatever has moved since: an answer from before a write is not taken. */
+  const asked = useRef(0);
+  if (!resting.current) asked.current++;
   useEffect(() => {
     let cancelled = false;
     const back = () => {
       if (document.visibilityState !== "visible" || !resting.current) return;
+      const ask = ++asked.current;
       api.getCommandPolicy(projectId).then(
         (res) => {
-          if (!cancelled && resting.current) setSaved(res);
+          if (!cancelled && ask === asked.current) setSaved(res);
         },
         () => undefined,
       );

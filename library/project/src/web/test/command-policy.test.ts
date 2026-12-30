@@ -15,7 +15,8 @@
  * - Given a policy changed meanwhile, in the file or on another page, nothing that was added there is
  *   dropped without a word: a switch is written over the rules as they are now; beside an unsaved
  *   edit nothing is written, the page says so, and the next Save replaces the policy.
- * - Coming back to the window shows the policy as it is now, unless something is being edited.
+ * - Coming back to the window shows the policy as it is now, unless something is being edited, or was
+ *   written while that read was out.
  * - A factory rule reads as our sentence only while it is unchanged, and the sentence's example is a
  *   command that very rule catches.
  */
@@ -36,7 +37,7 @@ import {
   waitFor,
   waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
-import { json } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { holdNextRead, json } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import {
   FACTORY_RULE,
@@ -336,6 +337,19 @@ it("shows the policy as it is now when the window comes back, but never under an
   await settle();
   expect(shows(ADDED.name)).toBe(true);
   expect(shows("no-curl")).toBe(true);
+});
+
+it("keeps a switch flipped before the read of coming back answers", async () => {
+  const page = await open();
+  const read = holdNextRead("/api/projects/p1/command-policy");
+  await comeBack();
+  await waitFor(read.asked);
+  await click(ruleSwitch(FACTORY_RULE.name));
+  await waitFor(() => page.server.policyPuts().length === 1);
+  await settle();
+  await run(read.release);
+  await settle();
+  expect(isOn(ruleSwitch(FACTORY_RULE.name))).toBe(false);
 });
 
 it("reads a factory rule somebody changed by its own words", async () => {
