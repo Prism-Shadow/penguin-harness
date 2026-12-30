@@ -69,7 +69,7 @@ When `--timeout` expires, `run` prints what has rendered so far and a dim still-
 
 `run` returns the agent's final answer. When the Task completes while a command or subagent the agent started with `run_in_background` still owes its report, `run` keeps waiting. The report starts the Session's next Task, which `run` renders too, and `run` exits once the Session owes nothing more. Its exit code and `--json` status are the last Task's. Work that never reports, such as a dev server left running past its yield window, does not hold `run`. A server older than this behaviour does not say whether reports are owed; `run` then exits when the first Task ends, as before.
 
-Ctrl-C at an approval prompt denies that tool call. While `run` waits for owed background reports, no Task is running: Ctrl-C ends the wait at once with the answer so far, the last Task's, and exits as that Task did. The background work keeps running, and its report later arrives in the Session as a new Task. At any other time Ctrl-C aborts the Task on the server.
+Ctrl-C at an approval prompt denies that tool call. A `run` or `session input` that an agent started asks nothing: the approval stays open in the app for you, and the command waits. While `run` waits for owed background reports, no Task is running: Ctrl-C ends the wait at once with the answer so far, the last Task's, and exits as that Task did. The background work keeps running, and its report later arrives in the Session as a new Task. At any other time Ctrl-C aborts the Task on the server.
 
 ```bash
 penguin run -m "Summarize the code structure of this directory"
