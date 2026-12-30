@@ -1,5 +1,5 @@
 /**
- * One settings list, one kind of icon: a list whose rows have line icons in
+ * One settings list, one kind of icon (owner, 2026-12-24): a list whose rows have line icons in
  * grey tiles has no coloured drawing in it, a plugin's, a provider's or a theme's, and a list of
  * drawings has no grey tile. A person's picture is neither, nor is a checkbox or a row on its way.
  *
