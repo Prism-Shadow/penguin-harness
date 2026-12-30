@@ -13,7 +13,7 @@ penguin run --agent-id <agent> -m "<request>" --timeout 10m --json
 # after 10m only the waiting ends: status "running", exit 0
 ```
 
-Without `--agent-id` it is your own Agent. The other chat sees only the message: put paths, limits and the form of the answer in it. For a long text use `-m "$(cat request.md)"`.
+Without `--agent-id` it is your own Agent. The other chat sees only the message: put paths, limits and the form of the answer in it. For a long text use `-m "$(cat request.md)"`; for much material, write it into a file in your folder and name the file in the message, since the new chat works in the same folder.
 
 Folder, model, approval mode and thinking level are your own unless you set them: `--workspace <existing path>`, `--model-id <id> --provider <group>` (always both), `--approve allow-all|read-only|always-ask|deny-all`, `--thinking <level>`.
 
@@ -28,7 +28,15 @@ penguin session log <id> --tail 20                 # what it did, step by step
 
 `<id>` is the session id or its last 8 characters; always pass it, since without it the command takes the newest chat. A run that failed or was stopped also reads as `idle`: check that the answer is whole.
 
-Several at once: start each with `--background`, keep the ids, then read each with `penguin session input <id>`.
+To hear when a run ends without asking for it, start `penguin run` without `--background` through your own command tool in the background (`run_in_background`): its end arrives as a message.
+
+Several at once, one command and all answers in it:
+
+```bash
+for a in <agent> <agent>; do echo "$a: $(penguin run --agent-id $a -m "<request>" --json)" & done; wait
+```
+
+For long ones start each with `--background`, keep the ids, then read each with `penguin session input <id>`.
 
 ## Goal mode
 
