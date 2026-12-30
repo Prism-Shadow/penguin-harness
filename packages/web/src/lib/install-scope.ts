@@ -519,9 +519,9 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "family",
-    key: "penguin.draftMarks.",
+    key: "penguin.newChatRead.",
     scope: "install",
-    why: "The marks of the New chat words one user wrote in this browser, beside that journal: they judge the drafts of the account on this root, and a new root's account holds none.",
+    why: "The revisions of one user's New chat drafts this browser has read: they name drafts of the account on this root.",
   },
   {
     kind: "exact",

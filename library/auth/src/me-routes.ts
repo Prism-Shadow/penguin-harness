@@ -269,8 +269,12 @@ export interface MeRouteDeps {
   validateKeybindings: (value: unknown) => StoredKeybindings;
   /** The workspace domain's drafts parser and the account's bounds on them. */
   parseDraftsPatch: (body: Record<string, unknown>) => readonly DraftWrite[];
-  /** The keys of a PATCH body that keep what the account holds (the workspace domain's rule). */
-  draftsToKeep: (body: Record<string, unknown>, held: () => StoredDraft[]) => string[];
+  /** Which of a PATCH's writes go through, and the keys that keep another browser's words. */
+  newChatWrites: (
+    body: Record<string, unknown>,
+    writes: readonly DraftWrite[],
+    held: () => StoredDraft[],
+  ) => { writes: readonly DraftWrite[]; kept: string[] };
   draftsMaxCount: number;
   draftsMaxTotalChars: number;
   /** The fixed upload-limit constants (the setting domain's attachment-limits file owns the numbers). */
@@ -556,14 +560,14 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
   app.patch("/drafts", async (c) => {
     const body = await readJson(c);
     const { userId } = c.var.user;
-    const writes = deps.parseDraftsPatch(body);
     // Read and written without a pause, so no other request comes in between.
-    const kept = deps.draftsToKeep(body, () => deps.draftsRepo.list(userId));
-    deps.draftsRepo.apply(
-      userId,
-      writes.filter(({ key }) => !kept.includes(key)),
-      { maxCount: deps.draftsMaxCount, maxChars: deps.draftsMaxTotalChars },
+    const { writes, kept } = deps.newChatWrites(body, deps.parseDraftsPatch(body), () =>
+      deps.draftsRepo.list(userId),
     );
+    deps.draftsRepo.apply(userId, writes, {
+      maxCount: deps.draftsMaxCount,
+      maxChars: deps.draftsMaxTotalChars,
+    });
     return c.json({ kept } satisfies DraftsPatchResponse);
   });
 

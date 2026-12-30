@@ -10,14 +10,13 @@
  * The per-user bound is enforced by the repo on every write (oldest out first): a draft is a
  * convenience, and a browser that saves one must never be refused because older ones piled up.
  */
+import { randomUUID } from "node:crypto";
 import { badRequest } from "@prismshadow/penguin-library-http";
 import type { DraftWrite } from "@prismshadow/penguin-library-auth";
 import {
   DRAFT_KINDS,
-  DRAFT_OVER_MAX_MARKS,
   DRAFT_VALUE_MAX_CHARS,
   DRAFTS_PATCH_MAX_ENTRIES,
-  draftMark,
   type DraftKind,
 } from "./drafts.js";
 
@@ -90,37 +89,46 @@ export function parseDraftsPatch(body: Record<string, unknown>): DraftWrite[] {
   });
 }
 
-/** The words of a stored draft, "" when it has none. */
-function textOf(valueJson: string): string {
-  try {
-    const { text } = (JSON.parse(valueJson) ?? {}) as { text?: unknown };
-    return typeof text === "string" && text.trim() !== "" ? text : "";
-  } catch {
-    return "";
-  }
+/** A stored New chat draft: its words ("" for none), the browser they are from and their revision. */
+function chatDraft(valueJson: string | null | undefined) {
+  const value = JSON.parse(valueJson ?? "null") as Record<string, unknown> | null;
+  const text = typeof value?.text === "string" && value.text.trim() !== "" ? value.text : "";
+  return { value, text, browser: value?.browser, rev: value?.rev };
 }
 
 /**
- * The drafts of a PATCH body that must stay as the account holds them: those the body names in
- * `over`, by the marks of the words it may replace, while other words stand there.
+ * A Project has one New chat for every device, so its words are stored with the browser that wrote
+ * them and a revision, and a browser that has not read another's words does not write over them:
+ * those drafts are `kept` and leave the writes. Writing the same words again (a page that opens
+ * does) does not make them another's.
  */
-export function draftsToKeep(
+export function newChatWrites(
   body: Record<string, unknown>,
+  writes: readonly DraftWrite[],
   held: () => ReadonlyArray<{ key: string; valueJson: string }>,
-): string[] {
-  const { over } = body;
-  if (over === undefined) return [];
-  const isMarks = (v: unknown): v is string[] =>
-    Array.isArray(v) && v.length <= DRAFT_OVER_MAX_MARKS && v.every((m) => typeof m === "string");
-  if (typeof over !== "object" || over === null || !Object.values(over).every(isMarks)) {
-    throw badRequest(
-      `over must be an object of draft key to at most ${DRAFT_OVER_MAX_MARKS} marks.`,
-    );
+): { writes: readonly DraftWrite[]; kept: string[] } {
+  const { browser, read = {} } = body;
+  const isChat = ({ key }: { key: string }) => key.startsWith("chat:");
+  // A page from before drafts had revisions writes every draft, as it did then.
+  if (browser === undefined || !writes.some(isChat)) return { writes, kept: [] };
+  if (typeof browser !== "string" || typeof read !== "object" || read === null) {
+    throw badRequest("browser must be a string, and read an object of draft key to revision.");
   }
-  return held()
-    .filter(({ key, valueJson }) => {
-      const text = Object.hasOwn(over, key) ? textOf(valueJson) : "";
-      return text !== "" && !(over as Record<string, string[]>)[key]!.includes(draftMark(text));
-    })
-    .map(({ key }) => key);
+  const account = new Map(held().map(({ key, valueJson }) => [key, valueJson]));
+  const kept: string[] = [];
+  const written = writes.flatMap((write) => {
+    if (!isChat(write)) return [write];
+    const there = chatDraft(account.get(write.key));
+    const next = chatDraft(write.valueJson);
+    const same = next.text === there.text && there.rev !== undefined;
+    const known = there.browser === browser || there.rev === (read as typeof body)[write.key];
+    if (there.text !== "" && !same && !known) {
+      kept.push(write.key);
+      return [];
+    }
+    if (next.value === null) return [write];
+    const mark = same ? { browser: there.browser, rev: there.rev } : { browser, rev: randomUUID() };
+    return [{ ...write, valueJson: JSON.stringify({ ...next.value, ...mark }) }];
+  });
+  return { writes: written, kept };
 }

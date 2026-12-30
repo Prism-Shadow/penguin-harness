@@ -11,8 +11,9 @@
  *   user wrote and the other user sees none of it.
  * - Given a patch with one bad entry (an unknown kind, a value over the cap, too many entries),
  *   when it is sent, then it is refused whole and nothing in it is stored.
- * - Given a draft that names the texts it may go over, when the account holds other words there,
- *   then those stay, the answer names the key, and the rest of the patch is written.
+ * - Given a New chat draft with another browser's words, when a browser that has not read them, or
+ *   only an older revision, writes there, then they stay, the answer names the key, and the rest of
+ *   the patch is written. Without words nothing is in the way.
  * - Given an account at its draft bound, when a patch writes one more, then the least recently
  *   written draft outside that patch goes and the new one stays.
  */
@@ -20,7 +21,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   DRAFT_VALUE_MAX_CHARS,
   DRAFTS_PATCH_MAX_ENTRIES,
-  draftMark,
 } from "@prismshadow/penguin-library-workspace/drafts";
 import { DRAFTS_MAX_COUNT } from "@prismshadow/penguin-library-workspace/user-drafts";
 import type { DraftsPatchResponse, DraftsResponse } from "../src/me-routes.js";
@@ -97,35 +97,37 @@ describe("/api/me/drafts", () => {
     expect(await draftsOf(ann)).toEqual({});
   });
 
-  it("writes a draft only over the words it names, and says which stayed", async () => {
+  it("keeps a New chat draft of another browser until its latest words have been read", async () => {
     const chat = "chat:ann-default_project";
-    const write = async (value: unknown, over: string[]) => {
+    const write = async (browser: string, value: unknown, read = {}) => {
       const res = await ann.patch("/api/me/drafts", {
-        drafts: { [chat]: value, "session:session-1": { text: "reply" } },
-        over: { [chat]: over.map(draftMark) },
+        drafts: { [chat]: value, "session:session-1": { text: `from ${browser}` } },
+        browser,
+        read,
       });
       expect(res.status).toBe(200);
       return ((await res.json()) as DraftsPatchResponse).kept;
     };
-    // Nothing is there yet, or a draft without words: free to write.
-    expect(await write({ text: " " }, [])).toEqual([]);
-    expect(await write({ text: "half a sentence" }, [])).toEqual([]);
+    const held = async () => (await draftsOf(ann))[chat] as { text: string; rev: string };
 
-    expect(await write({ text: "other words" }, ["half a"])).toEqual([chat]);
-    expect(await write(null, [])).toEqual([chat]);
-    expect(await draftsOf(ann)).toEqual({
-      [chat]: { text: "half a sentence" },
-      "session:session-1": { text: "reply" },
-    });
+    expect(await write("laptop", { text: "half" })).toEqual([]);
+    const { rev } = await held();
+    expect(await write("phone", { text: "other words" })).toEqual([chat]);
+    expect(await write("phone", null)).toEqual([chat]);
+    expect((await draftsOf(ann))["session:session-1"]).toEqual({ text: "from phone" });
 
-    expect(await write({ text: "a whole sentence" }, ["half a sentence"])).toEqual([]);
-    expect(await write(null, ["half a sentence", "a whole sentence"])).toEqual([]);
-    expect(await draftsOf(ann)).toEqual({ "session:session-1": { text: "reply" } });
+    expect(await write("laptop", { text: "half a sentence" })).toEqual([]);
+    expect(await write("phone", null, { [chat]: rev })).toEqual([chat]);
+    expect((await held()).text).toBe("half a sentence");
 
-    const drafts = { [chat]: { text: "x" } };
-    for (const over of [{ [chat]: "x" }, { [chat]: [1] }]) {
-      expect((await ann.patch("/api/me/drafts", { drafts, over })).status).toBe(400);
-    }
+    expect(await write("phone", { text: "read" }, { [chat]: (await held()).rev })).toEqual([]);
+    expect(await write("phone", { text: " " })).toEqual([]);
+    expect(await write("laptop", { text: "free again" })).toEqual([]);
+    expect(await write("laptop", null)).toEqual([]);
+    expect(await held()).toBeUndefined();
+
+    const res = await ann.patch("/api/me/drafts", { drafts: { [chat]: {} }, browser: 1 });
+    expect(res.status).toBe(400);
   });
 
   it("keeps an account within its bound by dropping its least recently written drafts", async () => {
