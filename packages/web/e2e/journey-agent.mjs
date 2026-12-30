@@ -5,17 +5,22 @@
  * real — the shell tool, the server the Agent finds in its environment, the plugin library, the
  * workbench host.
  *
- *   build-app                          write a plugin package with one workbench into the
- *                                      Workspace, link it into the server and install it on the
- *                                      current Agent, as the penguin-plugin Skill says to
- *   update-app                         edit that package and install it again
- *   evaluate <benchmark dir> <model>   append the tested Agent's first evaluation
- *   optimize <benchmark dir> <model>   change the tested Agent and append its better evaluation
+ *   build-app <en|zh>                  write a plugin package with one workbench, a small money book,
+ *                                      into the Workspace, link it into the server and install it
+ *                                      on the current Agent, as the penguin-plugin Skill says to
+ *   update-app <en|zh>                 edit that package and install it again
+ *   evaluate <benchmark dir> <model> <agent>
+ *                                      append that Agent's first evaluation
+ *   optimize <benchmark dir> <model> <agent> <rule>
+ *                                      teach that Agent the rule and append its better evaluation
+ *   build-support <document> <model>   make a customer service Agent from the document and a
+ *                                      Benchmark with a case for each of its first three sections,
+ *                                      then teach it a section a round and record every score
  *   draw [<picture>]                   have the Project's image model draw, from the picture when
  *                                      there is one, and write down what was drawn
  *   file-report <site>                 add up the shop's orders and file the day's report there
  *
- * The last two work through `penguin`, as the multimodal-tools and browser-automation Skills say
+ * `draw` and `file-report` work through `penguin`, as the multimodal-tools and browser-automation Skills say
  * to, and print the sentence the Agent answers with as `reply: …`.
  */
 import { execFile } from "node:child_process";
@@ -23,7 +28,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
-const APP = "expense-log";
+const APP = "money-book";
 const [action, ...args] = process.argv.slice(2);
 
 async function post(route, data) {
@@ -43,40 +48,92 @@ const project = process.env.PENGUIN_PROJECT_ID;
 const agentDir = path.resolve("..", "..");
 const agent = path.basename(agentDir);
 
-const page = (budget) => `<!doctype html>
-<html lang="en">
-  <head><meta charset="utf-8"><title>Expense log</title></head>
+const APP_WORDS = {
+  en: {
+    title: "Money Book",
+    amount: "Amount",
+    note: "Note",
+    income: "Income",
+    expense: "Expense",
+    balance: "Balance",
+    budget: "Monthly budget",
+    left: "Left",
+  },
+  zh: {
+    title: "小账本",
+    amount: "金额",
+    note: "说明",
+    income: "收入",
+    expense: "支出",
+    balance: "结余",
+    budget: "每月预算",
+    left: "还剩",
+  },
+};
+
+const page = (lang, budget) => {
+  const words = APP_WORDS[lang];
+  return `<!doctype html>
+<html lang="${lang}">
+  <head><meta charset="utf-8"><title>${words.title}</title></head>
   <body>
-    <h1>Expense log</h1>
-    ${budget ? "<p>Monthly budget: 500</p>" : ""}
-    <form><input aria-label="Expense"><button>Add</button></form>
+    <h1>${words.title}</h1>
+    <p id="totals"></p>
+    <form>
+      <label>${words.amount} <input name="amount" inputmode="decimal" required></label>
+      <label>${words.note} <input name="note" required></label>
+      <button value="income">${words.income}</button>
+      <button value="expense">${words.expense}</button>
+    </form>
     <ul></ul>
     <script type="module">
-      const api = new URL("../api/expenses", location.href);
-      const list = document.querySelector("ul");
+      const words = ${JSON.stringify(words)};
+      const budget = ${budget};
+      const api = new URL("../api/entries", location.href);
       const show = async (answer) => {
-        const { expenses } = await (await answer).json();
-        list.replaceChildren(
-          ...expenses.map((text) => Object.assign(document.createElement("li"), { textContent: text })),
+        const { entries } = await (await answer).json();
+        const sum = (kind) =>
+          entries.reduce((total, entry) => total + (entry.kind === kind ? entry.amount : 0), 0);
+        const [income, expense] = [sum("income"), sum("expense")];
+        document.getElementById("totals").textContent = [
+          words.income + " " + income,
+          words.expense + " " + expense,
+          words.balance + " " + (income - expense),
+          ...(budget === null
+            ? []
+            : [words.budget + " " + budget, words.left + " " + (budget - expense)]),
+        ].join(" / ");
+        document.querySelector("ul").replaceChildren(
+          ...entries.map(({ kind, amount, note }) =>
+            Object.assign(document.createElement("li"), {
+              textContent: words[kind] + " " + amount + " " + note,
+            }),
+          ),
         );
       };
       document.querySelector("form").addEventListener("submit", (event) => {
         event.preventDefault();
-        const input = document.querySelector("input");
+        const form = new FormData(event.target);
+        const entry = {
+          kind: event.submitter.value,
+          amount: Number(form.get("amount")),
+          note: form.get("note"),
+        };
+        event.target.reset();
         void show(
           fetch(api, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ text: input.value }),
+            body: JSON.stringify(entry),
           }),
         );
-        input.value = "";
       });
       void show(fetch(api));
     </script>
   </body>
 </html>
 `;
+};
 
 const HANDLER = `import type { WorkbenchPackage } from "@prismshadow/penguin-server/plugin";
 export default {
@@ -87,13 +144,13 @@ export default {
           api: {
             main: {
               async handle(req) {
-                const state = (use.host.getState() ?? {}) as { expenses?: string[] };
-                let expenses = state.expenses ?? [];
+                const state = (use.host.getState() ?? {}) as { entries?: unknown[] };
+                let entries = state.entries ?? [];
                 if (req.method === "POST") {
-                  expenses = [...expenses, (req.body as { text: string }).text];
-                  use.host.setState({ expenses });
+                  entries = [...entries, req.body];
+                  use.host.setState({ entries });
                 }
-                return { body: { expenses } };
+                return { body: { entries } };
               },
             },
           },
@@ -115,12 +172,12 @@ async function write(dir, files) {
   }
 }
 
-async function writeApp({ version, budget }) {
+async function writeApp({ lang, version, budget }) {
   await write(path.resolve(APP), {
     "package.json": {
       name: APP,
       version: "1.0.0",
-      description: "Logs expenses.",
+      description: "Keeps income and expenses.",
       type: "module",
       files: ["workbenches", "ifaces.json"],
     },
@@ -130,8 +187,8 @@ async function writeApp({ version, budget }) {
       ifaces: {},
       types: {},
       modules: {
-        ExpenseLog: {
-          name: "ExpenseLog",
+        MoneyBook: {
+          name: "MoneyBook",
           kind: "component",
           requires: {},
           provides: {},
@@ -143,7 +200,7 @@ async function writeApp({ version, budget }) {
           children: [],
         },
       },
-      plugin: { modules: ["ExpenseLog"], replaces: [] },
+      plugin: { modules: ["MoneyBook"], replaces: [] },
     },
     [`workbenches/${APP}/package.json`]: {
       name: `${APP}-workbench`,
@@ -151,7 +208,7 @@ async function writeApp({ version, budget }) {
       type: "module",
       penguin: {
         version,
-        appCenter: { title: "Expense log", titleZh: "支出簿" },
+        appCenter: { title: APP_WORDS.en.title, titleZh: APP_WORDS.zh.title },
         modules: [
           {
             name: "Workbench",
@@ -162,8 +219,8 @@ async function writeApp({ version, budget }) {
                 {
                   id: `${APP}.main`,
                   key: "main",
-                  title: "Expense log",
-                  titleZh: "支出簿",
+                  title: APP_WORDS.en.title,
+                  titleZh: APP_WORDS.zh.title,
                   renderer: { iframe: { src: "ui/index.html" } },
                 },
               ],
@@ -173,26 +230,26 @@ async function writeApp({ version, budget }) {
       },
     },
     [`workbenches/${APP}/index.ts`]: HANDLER,
-    [`workbenches/${APP}/ui/index.html`]: page(budget),
+    [`workbenches/${APP}/ui/index.html`]: page(lang, budget),
   });
 }
 
 const install = () => post(`/agents/${agent}/plugins`, { names: [APP] });
 
-/** One evaluation of both Cases, in the scoreboard's own shape. */
-async function appendEvaluation(benchmark, modelId, { version, scores, title }) {
+/** One evaluation, a score for each case, in the scoreboard's own shape. */
+async function appendEvaluation(benchmark, { tested, modelId, version, scores, title }) {
   const cases = (await fs.readdir(benchmark)).filter((name) => name.startsWith("CASE-")).sort();
   const mean = scores.reduce((sum, score) => sum + score, 0) / scores.length;
   const lines = [
     `  - time: ${new Date().toISOString()}`,
-    `    agent_id: ${agent}`,
+    `    agent_id: ${tested}`,
     `    version: ${version}`,
     `    provider: custom`,
     `    model_id: ${modelId}`,
     `    thinking_level: medium`,
     `    summary_title: ${title}`,
     `    summary: ${title}`,
-    `    score: ${mean}`,
+    `    score: ${Number(mean.toFixed(2))}`,
     `    cost: null`,
     `    duration_ms: 1000`,
     `    cases:`,
@@ -208,7 +265,78 @@ async function appendEvaluation(benchmark, modelId, { version, scores, title }) 
       `            session_id: session-${version}-${index}`,
     ]),
   ];
-  await fs.appendFile(path.join(benchmark, "scoreboard.yaml"), `${lines.join("\n")}\n`);
+  const scoreboard = path.join(benchmark, "scoreboard.yaml");
+  const known = await fs.readFile(scoreboard, "utf8");
+  await fs.writeFile(
+    scoreboard,
+    `${known.replace(/^evaluations: \[\]\s*$/m, "evaluations:").trimEnd()}\n${lines.join("\n")}\n`,
+  );
+}
+
+const stateOf = (tested) => path.join(path.dirname(agentDir), tested, "agent_state");
+
+/** Adds the text to what the Agent reads before every task, as its next version. */
+async function teach(tested, text, version) {
+  await fs.appendFile(path.join(stateOf(tested), "AGENTS.md"), `\n${text}\n`);
+  const config = path.join(stateOf(tested), "system_config.yaml");
+  const known = await fs.readFile(config, "utf8");
+  const line = `version: ${version}`;
+  await fs.writeFile(
+    config,
+    /^version:/m.test(known) ? known.replace(/^version:.*$/m, line) : `${line}\n${known}`,
+  );
+}
+
+const SUPPORT = { id: "shop_helper", benchmark: "shop-helper" };
+
+async function buildSupport(document, modelId) {
+  const zh = document.endsWith(".zh.md");
+  const name = zh ? "小店客服" : "Shop Helper";
+  const [, ...sections] = (await fs.readFile(document, "utf8")).split(/^## /m);
+  const lessons = sections.slice(0, 3);
+  const heading = (section) => section.slice(0, section.indexOf("\n")).trim();
+  await post("/agents", { agentId: SUPPORT.id, name });
+  await fs.writeFile(
+    path.join(stateOf(SUPPORT.id), "AGENTS.md"),
+    `# ${name}\n\n## ${sections.slice(3).join("## ")}`,
+  );
+
+  const benchmark = path.join(agentDir, "app", "data", "benchmark", SUPPORT.benchmark);
+  await write(benchmark, {
+    "benchmark_config.toml": [
+      `id = "${SUPPORT.benchmark}"`,
+      `title = "${name}"`,
+      `status = "published"`,
+      `runs = 1`,
+      "",
+      "[origin]",
+      `kind = "agent"`,
+      "",
+    ].join("\n"),
+    "scoreboard.yaml": "evaluations: []\n",
+    ...Object.fromEntries(
+      lessons.flatMap((section, index) => {
+        const folder = `CASE-00${index + 1}-question`;
+        return [
+          [`${folder}/statement/README.md`, `# ${heading(section)}\n`],
+          [`${folder}/rubric/README.md`, `- 100: ${section.split("\n- ")[1]}\n`],
+        ];
+      }),
+    ),
+  });
+
+  // A round teaches one section of the document, and a case is right once its section is known.
+  for (let known = 0; known <= lessons.length; known++) {
+    const lesson = lessons[known - 1];
+    if (lesson !== undefined) await teach(SUPPORT.id, `## ${lesson}`, known + 1);
+    await appendEvaluation(benchmark, {
+      tested: SUPPORT.id,
+      modelId,
+      version: known + 1,
+      scores: lessons.map((_, index) => (index < known ? 100 : 30)),
+      title: lesson === undefined ? name : heading(lesson),
+    });
+  }
 }
 
 const run = promisify(execFile);
@@ -254,26 +382,27 @@ async function fileReport(site) {
 }
 
 if (action === "build-app") {
-  await writeApp({ version: "2026.12.22.1", budget: false });
+  await writeApp({ lang: args[0], version: "2026.12.22.1", budget: null });
   await post("/plugins/installed/link", { dir: path.resolve(APP), overwrite: true });
   await install();
 } else if (action === "update-app") {
-  await writeApp({ version: "2026.12.22.2", budget: true });
+  await writeApp({ lang: args[0], version: "2026.12.22.2", budget: 2000 });
   await install();
 } else if (action === "evaluate") {
-  const [benchmark, model] = args;
-  await appendEvaluation(benchmark, model, {
+  const [benchmark, modelId, tested] = args;
+  await appendEvaluation(benchmark, {
+    tested,
+    modelId,
     version: 1,
-    scores: [40, 60],
+    scores: [40],
     title: "First evaluation",
   });
 } else if (action === "optimize") {
-  const [benchmark, model] = args;
-  await fs.appendFile(
-    path.join(agentDir, "agent_state", "AGENTS.md"),
-    "\nCheck every file you wrote against the request.\n",
-  );
-  await appendEvaluation(benchmark, model, { version: 2, scores: [80, 90], title: "Checks files" });
+  const [benchmark, modelId, tested, rule] = args;
+  await teach(tested, rule, 2);
+  await appendEvaluation(benchmark, { tested, modelId, version: 2, scores: [100], title: rule });
+} else if (action === "build-support") {
+  await buildSupport(args[0], args[1]);
 } else if (action === "draw") {
   console.log(`reply: ${await draw(args[0])}`);
 } else if (action === "file-report") {

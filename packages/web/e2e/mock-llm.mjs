@@ -1,9 +1,10 @@
 /**
  * Mock Anthropic Messages API (streaming SSE) for E2E.
  * Branches on request body:
- *  - the journeys (journey-*.spec): the app's own "Build New App", Evaluate and Optimize prompts,
- *    a picture for the "journey robot" and a chore on the "journey shop" ->
- *    tool_use(exec_command) running journey-agent.mjs, then a one-line reply;
+ *  - the journeys (journey-*.spec): "Money Book" and its "monthly budget", the workbench's
+ *    Evaluate and Optimize prompts, "Shop Helper", a picture for the "journey robot" and a chore
+ *    on the "journey shop" -> tool_use(exec_command) running journey-agent.mjs, then a one-line
+ *    reply; a question to an Agent that was taught -> what its system prompt says about it;
  *    "journey held reply" -> a reply held open until GET /journey/release
  *  - title request (prompt contains "concise title") -> short text
  *  - files-card probe ("files card test") -> text with two backtick paths (one real, one missing)
@@ -117,7 +118,9 @@ const heldReplies = [];
  * prompt that stops saying what an Agent needs fails the spec. `cmd` is null once the request's
  * command has run; what it printed as `reply: …` is then part of what the Agent says.
  */
-function journeyTurn(messages) {
+function journeyTurn({ messages, system, model }) {
+  // What an Agent was taught stands in its AGENTS.md, which comes with the system prompt.
+  const taught = (pattern) => pattern.exec(JSON.stringify(system))?.slice(1).find(Boolean);
   const textOf = (message) =>
     typeof message.content === "string"
       ? message.content
@@ -125,25 +128,46 @@ function journeyTurn(messages) {
           .filter((part) => part.type === "text")
           .map((part) => part.text)
           .join("\n");
-  const field = (text, name) => new RegExp("- " + name + ": `([^`]+)`").exec(text)?.[1] ?? "";
+  const field = (text, name) => new RegExp(`- ${name}[:：] ?\`([^\`]+)\``).exec(text)?.[1] ?? "";
   for (let at = messages.length - 1; at >= 0; at--) {
     if (messages[at].role !== "user") continue;
     const text = textOf(messages[at]);
     const shop = /journey shop at (http:\/\/[\w.:]+)/.exec(text)?.[1];
     let args = null;
     let reply = "";
-    if (text.includes("journey expense log")) {
-      args = ["build-app"];
-      reply = "Expense log is on the App Center.";
-    } else if (text.includes("journey monthly budget")) {
-      args = ["update-app"];
-      reply = "The monthly budget is in the open app.";
-    } else if (text.includes("evaluate the Test Agent on this frozen Benchmark")) {
-      args = ["evaluate", field(text, "BENCHMARK_DIR"), field(text, "model_id")];
-      reply = "Recorded one evaluation.";
-    } else if (text.includes("improve the Test Agent against its frozen Benchmark")) {
-      args = ["optimize", field(text, "BENCHMARK_DIR"), field(text, "model_id")];
-      reply = "Kept version 2: its score is higher.";
+    const lang = /\p{Script=Han}/u.test(text) ? "zh" : "en";
+    const say = (en, zh) => (lang === "zh" ? zh : en);
+    if (/monthly budget|每月预算/.test(text)) {
+      args = ["update-app", lang];
+      reply = say("Money Book has the monthly budget now.", "小账本加上了每月预算。");
+    } else if (/Money Book|小账本/.test(text)) {
+      args = ["build-app", lang];
+      reply = say("Money Book is in the App Center.", "小账本已经在应用中心里了。");
+    } else if (/evaluate the Test Agent on this frozen|已冻结的 Benchmark 上评估/.test(text)) {
+      args = [
+        "evaluate",
+        ...["BENCHMARK_DIR", "model_id", "test_agent_id"].map((n) => field(text, n)),
+      ];
+      reply = say("Recorded one evaluation.", "记下了一次评估。");
+    } else if (/the Test Agent against its frozen|已冻结的 Benchmark 优化/.test(text)) {
+      // The person's own words, the Focus, come before the workbench's part of the prompt.
+      const rule = text.replace(/^\[use_skills\][^]*?\[\/use_skills\]\s*/, "").split("\n\n")[0];
+      args = [
+        "optimize",
+        ...["BENCHMARK_DIR", "model_id", "test_agent_id"].map((n) => field(text, n)),
+        rule,
+      ];
+      reply = say("Kept version 2: its score is higher.", "保留了第 2 版：分数更高。");
+    } else if (/Shop Helper|小店客服/.test(text)) {
+      args = ["build-support", /\[attached file: ([^\]]+)\]/.exec(text)?.[1] ?? "", model];
+      reply = say("Shop Helper went from 30 to 100.", "小店客服从 30 分到了 100 分。");
+    } else if (/order B52|订单 B52/i.test(text)) {
+      const colleague = taught(/order number go to (\w+)|订单号的留言都交给([^。\s"\\]+)/);
+      return { cmd: null, reply: colleague ?? say("I do not know.", "我不知道。") };
+    } else if (/for 20 days|20 天/.test(text)) {
+      const rule = taught(/([^"\\]*(?:within 14 days|14 天内)[^"\\]*)/);
+      const reply = rule === undefined ? say("I do not know.", "我不知道。") : say("No", "不能退");
+      return { cmd: null, reply: rule === undefined ? reply : `${reply}: ${rule}` };
     } else if (text.includes("journey robot: draw")) {
       // The size is in the picture's own bytes: the Agent can only name it when they reached it.
       const picture = (Array.isArray(messages[at].content) ? messages[at].content : []).find(
@@ -350,7 +374,7 @@ const server = http.createServer((req, res) => {
       return;
     }
 
-    const journey = journeyTurn(messages);
+    const journey = journeyTurn({ messages, system: json.system, model: json.model });
     if (journey?.cmd) {
       const input = JSON.stringify({ cmd: journey.cmd, yield_time_ms: 60_000 });
       block(
