@@ -56,7 +56,7 @@
   padding: 1.5rem 2rem 1.75rem;
   gap: 1.5rem 2.5rem;
   font-size: 0.875rem;
-  grid-template-columns: 17.5rem minmax(0, 1fr) 15.5rem;
+  grid-template-columns: 20rem minmax(0, 1fr) 15rem;
 }
 .wm-side {
   display: flex;
@@ -223,7 +223,6 @@
 .wm-region {
   color: var(--map-muted);
   font-size: 0.8125rem;
-  letter-spacing: 0.08em;
 }
 /* The dot stands on the place itself, the name behind it. */
 .wm-city {
