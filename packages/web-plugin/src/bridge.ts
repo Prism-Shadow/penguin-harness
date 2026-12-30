@@ -256,6 +256,17 @@ export function isTabShown(kind: string): boolean {
   return need("isTabShown")(kind);
 }
 
+/**
+ * Whether a drag event carries one of the app's open pages.
+ *
+ * @deprecated The app drags its pages by the pointer, so no drag event of its own carries one, and
+ * this is false for each. What lies over the app and lets such a drag through follows the press
+ * (`pointerdown` on the window) instead.
+ */
+export function isOpenPageDrag(data: Pick<DataTransfer, "types"> | null | undefined): boolean {
+  return data?.types.includes("application/x-penguin-open-page") ?? false;
+}
+
 export function currentDockScope(): string {
   return need("currentDockScope")();
 }
