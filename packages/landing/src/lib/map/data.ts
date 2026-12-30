@@ -3,7 +3,7 @@ import source from "virtual:harness-map";
 import type { AtlasWorld, NodeSummary } from "../../../../docs/map/src/types";
 
 /** `nodes`: the groups and their modules, the principles and the repositories. */
-export const world = source as Omit<AtlasWorld, "checklist" | "measurement">;
+export const world = source as Omit<AtlasWorld, "checklist" | "downloads" | "measurement">;
 
 /** By id. */
 export const nodes: ReadonlyMap<string, NodeSummary> = new Map(

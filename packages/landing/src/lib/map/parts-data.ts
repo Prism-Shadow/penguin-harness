@@ -4,6 +4,6 @@ import type { AtlasWorld, NodeSummary, Walk } from "../../../../docs/map/src/typ
 
 export type Scenario = NodeSummary & { walk: Walk };
 
-export const parts = source as Pick<AtlasWorld, "checklist" | "measurement"> & {
+export const parts = source as Pick<AtlasWorld, "checklist" | "downloads" | "measurement"> & {
   scenarios: Scenario[];
 };

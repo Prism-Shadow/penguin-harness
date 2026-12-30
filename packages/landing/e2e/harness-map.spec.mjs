@@ -488,14 +488,22 @@ for (const width of [1440, 1024])
       expect(Math.max(...slack)).toBeLessThan(0.6);
     });
 
-test("the checklist has every module, and its counts are those of the list", async ({ page }) => {
+test("the checks count their own ticks, and a tick leads to what it stands for", async ({
+  page,
+}) => {
   await open(page);
-  const list = page.locator("#checklist");
-  await expect(list.locator("tbody tr:has(td)")).toHaveCount(19);
-  const counts = await list.locator(".ck-counts b").allTextContents();
-  expect(counts).toHaveLength(3);
-  for (const [at, count] of counts.entries())
-    expect(count).toBe(`${await list.locator(`td:nth-child(${at + 2}) a`).count()}/19`);
+  const documents = page.getByRole("region", { name: "Documents" });
+  const downloads = page.getByRole("region", { name: "Downloads from outside" });
+  await expect(documents.locator("tbody tr")).toHaveCount(19);
+  for (const table of [documents, downloads]) {
+    const rows = await table.locator("tbody tr").count();
+    for (const [at, count] of (await table.locator("thead b").allTextContents()).entries())
+      expect(count).toBe(`${await table.locator(`td:nth-child(${at + 2}) a`).count()}/${rows}`);
+  }
+  await expect(
+    documents.getByRole("row", { name: /^Chat/ }).getByRole("link").first(),
+  ).toHaveAttribute("href", /\/docs\/chat\//);
+  await expect(downloads.getByRole("link").first()).toHaveAttribute("href", /#L\d+$/);
 });
 
 test("the chosen scenario shows its steps, copies them, and is in the address", async ({

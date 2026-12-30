@@ -1,114 +1,109 @@
-/* The checklist, quieter than the canvas over it and the scenarios below: a row to a module under its layer's name, a document to a column. */
-.ck-counts {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  margin: 0.5rem 0 1.5rem;
-  color: var(--map-muted);
-  font-size: 1rem;
-  gap: 0.25rem 2rem;
+/* Two short tables side by side, quieter than the canvas over them and the scenarios below. */
+.ck-both {
+  display: grid;
+  align-items: start;
+  margin-top: 1.5rem;
+  gap: 2.5rem 4rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.ck-counts b {
-  margin-left: 0.5rem;
+.ck h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+.ck table {
+  display: table;
+  width: 100%;
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.ck :is(th, td) {
+  height: 2rem;
+  padding: 0 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-align: center;
+  white-space: nowrap;
+}
+.ck th:first-child {
+  width: 100%;
+  padding-left: 0;
+  text-align: left;
+}
+.ck thead th {
+  padding-block: 0.5rem;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  vertical-align: bottom;
+}
+.ck thead b {
+  display: block;
   color: var(--map-ink);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
-.ck {
-  display: table;
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  table-layout: fixed;
-}
-.ck :is(th, td) {
-  height: 2.5rem;
-  padding: 0.5rem 1rem 0.5rem 0;
-  line-height: 1.375rem;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.ck thead th {
-  color: var(--map-muted);
-  font-weight: 500;
-}
-.ck thead th:first-child {
-  width: 24%;
-}
 .ck tbody tr > * {
   border-top: 1px solid var(--map-line);
 }
-.ck .ck-layer th {
-  height: auto;
-  padding-top: 1.25rem;
-  border-top: 0;
-  color: color-mix(in srgb, var(--g) 72%, var(--map-ink));
-  font-size: 0.8125rem;
+.ck tbody th {
   font-weight: 500;
 }
-.ck tbody:nth-child(2) .ck-layer th {
-  padding-top: 0.5rem;
-}
-.ck tbody th[scope="row"] {
-  font-size: 0.9375rem;
-  font-weight: 500;
-}
-.ck th[scope="row"] > span {
+.ck tbody th > span {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: 0.5rem;
 }
-.ck th[scope="row"] svg {
-  width: 1.125rem;
-  height: 1.125rem;
+.ck tbody th svg {
+  width: 1rem;
+  height: 1rem;
   flex-shrink: 0;
   color: var(--g);
 }
-.ck td a {
-  position: relative;
-  display: flex;
-  gap: 0.5rem;
+.ck small {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
 }
-.ck td a:hover > span {
-  color: var(--map-lit-ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.ck td a {
+  display: inline-grid;
+  width: 2rem;
+  height: 1.625rem;
+  border-radius: 6px;
+  color: var(--map-done);
+  place-items: center;
+}
+.ck td a:hover {
+  background: color-mix(in srgb, var(--map-done) 14%, transparent);
 }
 .ck td svg {
   width: 1rem;
-  height: 1.375rem;
-  flex-shrink: 0;
-  color: var(--map-done);
+  height: 1rem;
 }
 .ck-none {
   color: var(--map-lack);
+  font-size: 0.8125rem;
   font-weight: 500;
 }
-/* On a phone the marks alone, each still a link with its document's name. */
+@media (max-width: 1023px) {
+  .ck-both {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 767px) {
+  .ck :is(th, td) {
+    padding-inline: 0.25rem;
+  }
   .ck thead th {
     font-size: 0.75rem;
     line-height: 1rem;
-    vertical-align: bottom;
+    white-space: normal;
   }
-  .ck thead th:first-child {
-    width: 40%;
+  .ck tbody th {
+    white-space: normal;
   }
-  .ck :is(th, td) {
-    padding-right: 0.5rem;
-  }
-  .ck td a {
-    height: 100%;
-    align-items: center;
-  }
-  .ck td a > span {
-    position: absolute;
-    overflow: hidden;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-  }
-  .ck td svg {
-    width: 1.25rem;
+  .ck small {
+    display: none;
   }
 }

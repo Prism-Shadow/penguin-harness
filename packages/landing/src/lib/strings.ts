@@ -877,10 +877,16 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     },
     /** Whether each module has its three documents. */
     checklist: {
-      title: "文档检查",
+      title: "检查",
+      documents: "文档",
       module: "模块",
       readers: { person: "用户文档", developer: "Agent 开发文档", agent: "Agent 使用文档" },
       none: "缺",
+      downloads: "外部下载",
+      download: "下载内容",
+      mirror: "默认带国内镜像",
+      fallback: "失败自动切换",
+      proof: (download: string, check: string) => `${download}：${check}，查看代码`,
     },
     scenarios: {
       title: "场景",

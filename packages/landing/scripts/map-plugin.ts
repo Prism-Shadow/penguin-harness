@@ -72,9 +72,9 @@ export function harnessMap(): Plugin {
     async load(id) {
       if (!id.startsWith(`\0${MAIN}`)) return null;
       const { world } = await read();
-      const { checklist, measurement, ...canvas } = world;
+      const { checklist, downloads, measurement, ...canvas } = world;
       return id === `\0${PARTS}`
-        ? `export default ${json({ checklist, measurement, scenarios: world.nodes.filter(({ kind }) => kind === "scenario") })};`
+        ? `export default ${json({ checklist, downloads, measurement, scenarios: world.nodes.filter(({ kind }) => kind === "scenario") })};`
         : `export default ${json({ ...canvas, nodes: world.nodes.filter(isOnCanvas) })};`;
     },
     async generateBundle() {
