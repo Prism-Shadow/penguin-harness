@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 /**
  * Which panel of a conversation a page opens in (lib/page-workspace.tsx, the dock store), with the
- * real panels, App Center and app windows.
+ * real page area, panels, App Center and app windows.
  *
  * Given App Center moved to the bottom panel,
  * When the reader clicks into it, chooses its tab or opens an app there,
@@ -12,16 +12,18 @@
  *
  * Given one page in each panel, when the window loads again, then both are back where they stood,
  * and an app that is gone says so in its own panel.
+ *
+ * Given an app that fills the page, when it is closed, then it ends and does not start again.
  */
-import { createElement as h, useSyncExternalStore } from "react";
-import { Route, Routes } from "react-router";
+import { createElement as h, useSyncExternalStore, type ReactNode } from "react";
+import { Route, Routes, type Location } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import * as dock from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import { DockPanel } from "@prismshadow/penguin-library-session/web/dock/dock-panel";
 import { DockScope } from "@prismshadow/penguin-library-session/web/dock/dock-scope";
-import { PageSlot } from "../src/lib/page-slot";
-import { usePageWorkspace } from "../src/lib/page-workspace-context";
+import { PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace";
+import { getLatestPageWorkspace } from "../src/lib/page-workspace-context";
 import { useRunningAppRecords } from "../src/lib/running-apps";
 import { slotDomId } from "../src/lib/session-app-dock";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -60,42 +62,26 @@ const workbench = (id: string, title: string) => ({
   appCenter: { show: true },
 });
 
-/** The page area: a slot for each open page but an app's window, and the conversation's panels. An app
- * has its page until its window is up, as in the shell. */
-function PageArea() {
-  const { layout } = usePageWorkspace()!;
-  const apps = useRunningAppRecords();
+/** The conversation's panels, over the page area as the shell has it. */
+function Panels() {
   useSyncExternalStore(dock.subscribeDock, dock.dockVersion);
-  return h(
-    "main",
-    { "data-page-viewport": "" },
-    layout.pages
-      .filter((page) => page.kind !== "window" || !apps.some((app) => "app:" + app.key === page.id))
-      .map((page) =>
-        h(PageSlot, {
-          key: page.id,
-          id: page.id,
-          children:
-            page.kind === "catalog" || page.kind === "window"
-              ? h(
-                  Routes,
-                  { location: page.path },
-                  h(Route, { path: "/apps", element: h(AppCenterPage) }),
-                )
-              : h("p", null, page.title),
-        }),
-      ),
-    dock
-      .dockViews()
-      .map((view) => h(DockPanel, { key: view.position, view, animateEntrance: false })),
-  );
+  return dock
+    .dockViews()
+    .map((view) => h(DockPanel, { key: view.position, view, animateEntrance: false }));
 }
+const renderRoute = (location: string | Location) =>
+  h(
+    Routes,
+    { location },
+    h(Route, { path: "/apps", element: h(AppCenterPage) }),
+    h(Route, { path: "*", element: h("p") }),
+  );
 
 const RIGHT = { left: 700, top: 0, width: 300, height: 800 };
 const BOTTOM = { left: 0, top: 500, width: 700, height: 300 };
 
 /** The window, with the conversation on screen and what its panels kept. */
-async function load() {
+async function load(beside: ReactNode = null) {
   setActiveStrings(en);
   agentServer(undefined, {
     workbenches: [workbench("board", "Board"), workbench("notes", "Notes")] as never,
@@ -105,7 +91,19 @@ async function load() {
     route: "/apps",
     at: "/chat/here",
     pages: SYSTEM_APP_PAGES,
-    layers: [h(ThemeProvider, null, h(WorkspaceWindows, null, h(DockScope), h(PageArea)))],
+    layers: [
+      h(
+        ThemeProvider,
+        null,
+        h(
+          WorkspaceWindows,
+          null,
+          h(DockScope),
+          beside,
+          h(PageArea, { renderRoute, layers: h(Panels) }),
+        ),
+      ),
+    ],
   });
 }
 
@@ -235,6 +233,26 @@ it("leaves the other panel's page as it was when one closes", async () => {
   await click(panelOf("bottom").querySelector('[data-slot="dock-tab-close"]')!);
   expect(drawnIn(BOARD)).toBeNull();
   expect(drawnIn(CENTER)).toBe("right");
+});
+
+it("ends an app that fills the page when it is closed, and does not start it again", async () => {
+  const seen: string[] = [];
+  const Running = () => {
+    seen.push(
+      useRunningAppRecords()
+        .map((app) => app.key)
+        .join(),
+    );
+    return null;
+  };
+  const router = await load(h(Running));
+  await run(() => router.navigate(`/apps?app=${BOARD.slice(4)}`));
+  await waitFor(() => slot(BOARD)?.querySelector("[data-window]") != null);
+  seen.length = 0;
+  await run(() => getLatestPageWorkspace()!.close(BOARD));
+  await waitFor(() => whereIs(router) === "/chat/here");
+  await run(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect([...new Set(seen)]).toEqual([""]);
 });
 
 it.each([
