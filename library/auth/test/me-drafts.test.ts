@@ -70,6 +70,7 @@ describe("/api/me/drafts", () => {
       "chat:ann-default_project": {
         text: "half a sentence",
         modelRef: { provider: "a", modelId: "m" },
+        rev: expect.any(String),
       },
       "parked:ann-default_project": [{ id: "draft-0000aaaa", savedAt: "", draft: { text: "x" } }],
     });
