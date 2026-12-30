@@ -17,6 +17,7 @@
  *   again, then the file is uploaded again, and the message names that copy.
  * - Given files attached while a message goes to a run that has just ended, then its second try takes
  *   only its own file, and theirs stay in the box, uploaded or not.
+ * - Given an upload that is still running, Enter sends nothing and says why; the words stay.
  * - Given a message whose file the server has lost, it can have the box upload it again.
  */
 import { Activity, createElement as h, type ComponentProps } from "react";
@@ -51,6 +52,7 @@ import {
   type FakeFetch,
 } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 
 let server: FakeFetch;
 /** How the server's staging answers the next uploads. */
@@ -272,6 +274,20 @@ describe("the attachments of an unsent message", () => {
     await click(button(S.chat.send));
     expect(files(sent[0])).toEqual([{ type: "file", fileName: "old.txt", uploadId: "up-2" }]);
     expect(dropped()).toEqual(["up-1"]);
+  });
+
+  it("hold the message while one is still uploading", async () => {
+    const toasts = hearToasts();
+    stage = () => new Promise(() => {});
+    await open("a");
+    await attach("slow.txt");
+    const words = document.querySelector("textarea")!;
+    await type(words, "Read it");
+    await enter(words);
+    expect(sent).toEqual([]);
+    expect(words.value).toBe("Read it");
+    expect(attached()).toEqual(["slow.txt"]);
+    expect(toasts).toEqual([["info", S.chat.attachmentsPending]]);
   });
 
   it("are uploaded again for the message on its way when the server has lost them", async () => {

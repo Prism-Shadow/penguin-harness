@@ -6,12 +6,13 @@
  * - Given a message or steering whose file the server has lost, the box uploads it again and it goes
  *   once more, naming the new copy, under the same key; given that is lost too, or the box has no copy,
  *   it ends as refused, says why, and is not tried again.
+ * - Every message says which permission the page showed, also one to a running Agent.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useMainChatSends } from "@prismshadow/penguin-library-session/web/chat/session/main-chat-sends";
 import type { SentDraft } from "@prismshadow/penguin-library-session/web/chat/sent-draft";
-import { LocaleProvider } from "@prismshadow/penguin-web/internal";
+import { LocaleProvider, shownPermission } from "@prismshadow/penguin-web/internal";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import {
   apiError,
@@ -121,4 +122,9 @@ it("says why when there is no copy to upload again", async () => {
   expect(end).toBe("failed");
   expect(server.requests).toHaveLength(1);
   expect(toasts).toHaveLength(1);
+});
+
+it.each(["message", "steering"] as const)("a %s says which permission was shown", async (way) => {
+  await act(async () => void (await WAYS[way](sent())));
+  expect(bodies()).toEqual([expect.objectContaining({ noLooserThan: shownPermission(SESSION) })]);
 });
