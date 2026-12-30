@@ -66,6 +66,7 @@
   color: var(--g);
 }
 .ck td a {
+  position: relative;
   display: flex;
   gap: 0.5rem;
 }
@@ -84,37 +85,34 @@
   color: var(--map-lack);
   font-weight: 500;
 }
+/* On a phone the marks alone, each still a link with its document's name. */
 @media (max-width: 767px) {
   .ck {
-    display: block;
-    padding: 0 1rem 0.5rem;
+    padding: 0.5rem 1rem 0.75rem;
   }
-  .ck tbody,
-  .ck tbody tr {
-    display: block;
+  .ck thead th {
+    font-size: 0.75rem;
+    line-height: 1rem;
+    vertical-align: bottom;
   }
-  .ck thead {
-    display: none;
+  .ck thead th:first-child {
+    width: 40%;
   }
-  .ck tbody tr:not(.ck-layer) {
-    padding: 0.625rem 0;
-    border-top: 1px solid var(--map-line);
+  .ck :is(th, td) {
+    padding-right: 0.5rem;
   }
-  .ck tbody :is(th, td) {
-    display: flex;
-    height: auto;
+  .ck td a {
+    height: 100%;
     align-items: center;
-    padding: 0.1875rem 0;
-    border-top: 0;
-    gap: 0.5rem;
   }
-  .ck .ck-layer th {
-    padding: 1.25rem 0 0.5rem;
+  .ck td a > span {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
-  .ck td::before {
-    width: 8.5rem;
-    flex-shrink: 0;
-    color: var(--map-muted);
-    content: attr(data-reader);
+  .ck td svg {
+    width: 1.25rem;
   }
 }

@@ -76,7 +76,7 @@ export function Checklist() {
                   </span>
                 </th>
                 {READERS.map((reader) => (
-                  <td key={reader} data-reader={words.readers[reader]}>
+                  <td key={reader}>
                     <Document page={world.checklist[node.id]?.[reader]} />
                   </td>
                 ))}

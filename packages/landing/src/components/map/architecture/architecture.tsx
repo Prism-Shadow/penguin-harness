@@ -116,7 +116,7 @@ export function Architecture({
             />
           ))}
         </div>
-        <Lines frame={frame} ends={ends} />
+        <Lines ends={ends} />
       </div>
     </>
   );

@@ -2,8 +2,7 @@
  * The way from the strip to what is lit in the trees: one line along them, and down the left side of
  * each. Only where the trees stand in one row.
  */
-import { useLayoutEffect, useState } from "react";
-import type { RefObject } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 const CORNER = 8;
 
@@ -40,10 +39,11 @@ function draw(frame: HTMLElement): string[] {
   });
 }
 
-export function Lines({ frame, ends }: { frame: RefObject<HTMLElement | null>; ends: unknown }) {
+export function Lines({ ends }: { ends: ReadonlySet<string> | null }) {
+  const svg = useRef<SVGSVGElement>(null);
   const [path, setPath] = useState("");
   useLayoutEffect(() => {
-    const at = frame.current!;
+    const at = svg.current!.parentElement!;
     const show = () => setPath(ends ? draw(at).join("") : "");
     show();
     if (!ends) return;
@@ -54,9 +54,9 @@ export function Lines({ frame, ends }: { frame: RefObject<HTMLElement | null>; e
       observer.disconnect();
       at.removeEventListener("scroll", show, { capture: true });
     };
-  }, [frame, ends]);
+  }, [ends]);
   return (
-    <svg className="ar-lines" aria-hidden="true">
+    <svg ref={svg} className="ar-lines" aria-hidden="true">
       {path && <path d={path} />}
     </svg>
   );

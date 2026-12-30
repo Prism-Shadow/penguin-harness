@@ -19,11 +19,12 @@
   --map-talk: #7c4ddb;
   --map-extensions: #178a5f;
   --map-manage: #c2620c;
-  --map-tools: #33598f;
+  --map-tools: #b8327f;
   --map-engine: #1f2937;
+  --map-engine-bar: var(--map-engine);
   --map-data: var(--color-brand-600);
   /* How much of its colour a bar behind a text takes. */
-  --map-bar: 22%;
+  --map-bar: 42%;
   --map-shadow: 0 1px 2px rgb(17 24 39 / 0.06), 0 4px 16px rgb(17 24 39 / 0.08);
   /* The app icons' corner, as at home-screen size. */
   --ui-radius-lg: 12px;
@@ -47,13 +48,16 @@
   --map-raised: #1c1c1c;
   --map-done: #4ade80;
   --map-lack: #fbbf24;
-  --map-talk: #a98bf0;
-  --map-extensions: #3fb983;
-  --map-manage: #e2914a;
-  --map-tools: #8fb0de;
+  --map-talk: #9a7bea;
+  --map-extensions: #2fa873;
+  --map-manage: #cf7c30;
+  --map-tools: #d65fa8;
   --map-engine: #e6e6e6;
+  --map-engine-bar: #757575;
   --map-data: var(--color-brand-300);
-  --map-bar: 36%;
+  --map-bar: 62%;
+  /* Under light text the accent itself: its lighter step would turn grey here. */
+  --map-bar-data: var(--color-brand-600);
   --map-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.35);
 }
 .map button {

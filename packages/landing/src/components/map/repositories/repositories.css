@@ -73,8 +73,9 @@
 }
 .rp .cv-word {
   width: max-content;
-  max-width: 96px;
+  max-width: 104px;
   text-align: center;
+  white-space: normal;
 }
 .rp-side .cv-name strong {
   font-size: 0.875rem;
@@ -85,7 +86,7 @@
     gap: 108px;
   }
   .rp .cv-word {
-    max-width: 72px;
+    max-width: 68px;
     padding: 1px 4px;
   }
 }

@@ -117,6 +117,8 @@ function draw(sheet: HTMLElement, lit: ReadonlySet<string>): Drawn {
   };
 }
 
+const inLayer = (id: LayerId) => ({ "--g": `var(--map-${id})` }) as CSSProperties;
+
 export function Links({ lit }: { lit: ReadonlySet<string> | undefined }) {
   const svg = useRef<SVGSVGElement>(null);
   const [{ layers, ways }, setDrawn] = useState(NOTHING);
@@ -141,6 +143,7 @@ export function Links({ lit }: { lit: ReadonlySet<string> | undefined }) {
             d={path}
             markerEnd="url(#ar-head)"
             data-lit={lit?.has(ENGINE) ? "" : undefined}
+            style={inLayer(id)}
           />
         ))}
         {ways.map(({ id, path }) => (
@@ -157,8 +160,10 @@ export function Links({ lit }: { lit: ReadonlySet<string> | undefined }) {
         <span
           key={id}
           className="cv-word"
-          data-lit={[...(lit ?? [])].some((module) => layerOf(module) === id) ? "" : undefined}
-          style={{ left, top, "--g": `var(--map-${id})` } as CSSProperties}
+          data-lit={
+            [...(lit ?? [])].some((at) => at === ENGINE || layerOf(at) === id) ? "" : undefined
+          }
+          style={{ left, top, ...inLayer(id) }}
         >
           {words[id]}
         </span>

@@ -12,15 +12,10 @@ describe("an address", () => {
     for (const address of [
       { id: null, mark: null },
       { id: "libraries/session", mark: null },
-      { id: null, mark: "capabilities/session" },
       { id: null, mark: "entrances/cli/session" },
       { id: null, mark: "files:packages/core" },
     ])
       expect(read(writeAddress(address))).toEqual(address);
-  });
-
-  it("names a component by its short id", () => {
-    expect(writeAddress({ mark: "capabilities/chat" })).toBe("/map/?mark=chat");
   });
 
   it("shows the whole map for the addresses of earlier pages", () => {

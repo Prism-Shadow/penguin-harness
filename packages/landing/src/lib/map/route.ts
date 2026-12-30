@@ -13,13 +13,14 @@ export function roundedPath(points: readonly Point[], radius = 10): string {
       const after = way[at + 1];
       if (!before) return `M${x} ${y}`;
       if (!after) return `L${x} ${y}`;
+      const away = ([toX, toY]: Point) => Math.hypot(toX - x, toY - y);
+      const round = Math.min(radius, away(before) / 2, away(after) / 2);
       /** As far from the corner as the curve begins, on the way to another point. */
-      const towards = ([toX, toY]: Point): Point => {
-        const length = Math.hypot(toX - x, toY - y);
-        const part = Math.min(radius, length / 2) / length;
-        return [x + (toX - x) * part, y + (toY - y) * part];
+      const towards = (to: Point) => {
+        const part = round / away(to);
+        return `${x + (to[0] - x) * part} ${y + (to[1] - y) * part}`;
       };
-      return `L${towards(before).join(" ")}Q${x} ${y} ${towards(after).join(" ")}`;
+      return `L${towards(before)}Q${x} ${y} ${towards(after)}`;
     })
     .join("");
 }

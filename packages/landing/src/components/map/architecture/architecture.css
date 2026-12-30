@@ -218,7 +218,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  padding: 12px 16px 10px;
+  padding: 12px 16px 10px 22px;
   border-bottom: 1px solid var(--map-line);
   font-size: 0.9375rem;
   font-weight: 600;
@@ -279,7 +279,7 @@
   rotate: 90deg;
 }
 .ar-entry {
-  --bar: var(--map-data);
+  --bar: var(--map-bar-data, var(--map-data));
   position: relative;
   display: flex;
   min-width: 0;
@@ -319,14 +319,11 @@
   background: var(--map-hover);
 }
 .ar-row[data-lit] > .ar-entry {
-  --bar: var(--g);
+  --bar: var(--g-bar, var(--g));
   font-weight: 500;
 }
 .ar-row[data-lit] > .ar-entry > b {
   color: var(--map-ink);
-}
-.ar-row[data-end] > .ar-entry {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g) 60%, transparent);
 }
 .ar-trees[data-lit] .ar-row:not([data-lit]) > .ar-entry {
   opacity: 0.45;
@@ -398,6 +395,7 @@
   }
   .ar-cards,
   :is([data-layer="talk"], [data-layer="tools"]) .ar-cards {
+    grid-auto-rows: auto;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr));
   }
 }

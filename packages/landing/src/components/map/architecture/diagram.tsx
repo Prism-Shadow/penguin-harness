@@ -23,7 +23,11 @@ export function ModuleIcon({ node }: { node: NodeSummary }) {
   return icon && <MapIcon name={icon} path={artOf(node.id)?.glyph} />;
 }
 
-export const moduleStyle = (id: string | null) => ({ "--g": colourOf(id) }) as CSSProperties;
+export const moduleStyle = (id: string | null) =>
+  ({
+    "--g": colourOf(id),
+    ...(id === ENGINE && { "--g-bar": "var(--map-engine-bar)" }),
+  }) as CSSProperties;
 
 /** What the engine does over and over. */
 function Loop() {
