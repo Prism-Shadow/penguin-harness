@@ -208,7 +208,7 @@ export const MessageStream = memo(function MessageStream({
   findRegion?: string;
 }) {
   const navigate = useNavigate();
-  const selectionMenu = useStreamSelectionMenu(onAddExcerpt);
+  const selectionMenu = useStreamSelectionMenu(onAddExcerpt, items, ctx);
   const awaited = awaitedAnswer(items, ctx.taskRunning);
   const { scroll, rowsView, searched } = useTranscriptScroll({
     findRegion,

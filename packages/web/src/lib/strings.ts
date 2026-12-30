@@ -6694,7 +6694,12 @@ export const zh = {
         .join("，"),
     approvalWaiting: "待审批",
     copyCode: "复制代码",
+    copyPlain: "复制为纯文本",
     copyReply: "复制回复",
+    /** The conversation's own menu, on a picture and on a message or the text selected in it. */
+    copyImage: "复制图片",
+    copyImageFailed: "没能复制这张图片。",
+    quote: "引用",
     /** A table in a reply, as the region its sideways scroll box is named. */
     replyTable: "表格",
     /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */

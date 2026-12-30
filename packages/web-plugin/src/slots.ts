@@ -219,8 +219,10 @@ export type SessionHandover = (fromScope: string, toSessionId: string) => Promis
 
 /** One row of a web link's context menu. */
 export interface LinkRow {
-  /** Its glyph's path (an `ICONS` value). */
-  glyph: string;
+  /** Its icon's name, as a page names its own (`PageData.icon`). */
+  icon?: string;
+  /** Older plugins hand over the path data of a 24×24 line drawing instead. */
+  glyph?: string;
   label: string;
   onSelect: () => void;
 }
