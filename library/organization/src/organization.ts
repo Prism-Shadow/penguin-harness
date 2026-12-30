@@ -2,7 +2,6 @@
  * The organization mechanisms: what a node may require, declared apart from what
  * implements it.
  */
-import type { OrgTriggerKind } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { Opaque } from "@prismshadow/penguin-core/kernel";
 import type {
@@ -15,12 +14,17 @@ import type {
   OrgTicketSessionRow,
   OrgTicketStateRow,
 } from "./organizations.js";
+import type { OrgCalendarOutcome } from "./types.js";
 
-/** From packages/server (api/types.ts): the org runtime's calendar/ticket outcomes -
- * the org cache rows carry them. */
-export type OrgCalendarOutcome = "fired" | "queued" | "paused" | "missed" | "error";
-
-export type OrgTicketChange = "assigned" | "blocked" | "blocker_closed" | "done" | "rejected";
+export type {
+  CompanyServerEvent,
+  OrgCalendarOutcome,
+  OrgChannelMessage,
+  OrgChannelNotice,
+  OrgChannelNoticeKind,
+  OrgTicketChange,
+  OrgTriggerKind,
+} from "./types.js";
 
 /**
  * OrgCache: the mechanism OrgCacheRepo implements. The whole repo, except that
@@ -148,76 +152,3 @@ export abstract class OrgCache {
   abstract deleteOrg(projectId: string, orgId: string): void;
   abstract deleteProject(projectId: string): void;
 }
-
-export type OrgChannelNoticeKind =
-  | "employee_joined"
-  | "employee_left"
-  | "channel_created"
-  | "channel_archived"
-  | "channel_unarchived"
-  | "channel_joined"
-  | "channel_invited"
-  | "channel_left"
-  | "channel_removed"
-  | "budget_warned"
-  | "budget_paused"
-  /**
-   * Legacy, read-only: ticket changes no longer write into a channel — the board is read from
-   * the board and the overview's inbox. These three kinds stay so the lines already in an
-   * organization's message files keep rendering; nothing writes them any more.
-   */
-  | "ticket_blocked"
-  | "ticket_done"
-  | "ticket_rejected";
-
-export interface OrgChannelNotice {
-  kind: OrgChannelNoticeKind;
-  params: Record<string, string>;
-}
-
-export interface OrgChannelMessage {
-  id: string;
-  /** ISO 8601 UTC. */
-  time: string;
-  /** `agent:<id>` / `user:<id>` / `system`. */
-  sender: string;
-  hop: number;
-  text: string;
-  /** Principals mentioned, `all` included. */
-  mentions: string[];
-  refs?: { ticket?: string; session?: string; replyTo?: string };
-  /** Present on `system` lines the server wrote with a structured notice; absent on lines from before the field existed. */
-  notice?: OrgChannelNotice;
-}
-
-export type { OrgTriggerKind };
-
-export type CompanyServerEvent =
-  /** A work run (desk session) or ticket session was started by the organization scheduler or a ticket start. */
-  | {
-      type: "org_run";
-      projectId: string;
-      orgId: string;
-      agentId: string;
-      sessionId: string;
-      kind: OrgTriggerKind;
-    }
-  /** A new channel message (mentions included, so the client can tell whether it is addressed). */
-  | {
-      type: "org_channel";
-      projectId: string;
-      orgId: string;
-      channelId: string;
-      message: OrgChannelMessage;
-    }
-  /** A ticket's status, owner, blocked state or contributing sessions changed. */
-  | { type: "org_ticket"; projectId: string; orgId: string; ticketId: string; change: string }
-  /** Budget warning, pause or resume for an employee. */
-  | {
-      type: "org_budget";
-      projectId: string;
-      orgId: string;
-      agentId: string;
-      state: "warned" | "paused" | "resumed";
-      ratio: number;
-    };

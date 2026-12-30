@@ -646,7 +646,7 @@ export type {
   HistoryPartFrame,
   HistoryProgress,
   HistoryWindowPart,
-} from "@prismshadow/penguin-library-trace";
+} from "@prismshadow/penguin-library-trace/types";
 
 /**
  * The sandbox command policy's wire shape (the [command_policy] block a machine syncs with
@@ -657,7 +657,7 @@ export type {
 export type {
   CommandPolicyActionDto,
   CommandPolicyRuleDto,
-} from "@prismshadow/penguin-library-project";
+} from "@prismshadow/penguin-library-project/types";
 
 /** How a library plugin's server module stands on this server (PRFC-0031). */
 export type PluginModuleState =

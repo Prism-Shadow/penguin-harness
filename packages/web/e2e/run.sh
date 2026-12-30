@@ -20,14 +20,9 @@ cleanup() {
 trap cleanup EXIT
 
 if [ "${SKIP_BUILD:-0}" != "1" ]; then
-  echo "== build core/server/web =="
+  echo "== build server dependencies, server and web =="
   (cd "$ROOT" \
-    && pnpm --filter @prismshadow/penguin-core build \
-    && pnpm --filter @prismshadow/penguin-server build \
-    && pnpm --filter @penguinharness/browser-automation build \
-    && pnpm --filter @penguinharness/computer-use build \
-    && pnpm --filter @penguinharness/storage build \
-    && pnpm --filter @penguinharness/backup build \
+    && node scripts/ci-build.mjs '@prismshadow/penguin-server...' \
     && pnpm --filter @prismshadow/penguin-web build) || { echo "BUILD FAILED"; exit 1; }
 fi
 

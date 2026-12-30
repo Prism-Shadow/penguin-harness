@@ -46,12 +46,6 @@ export abstract class PluginChannels {
   abstract peekUser(userId: string): PluginChannel | undefined;
 }
 
-/** The plugin domain's clock (the server's `Clock` satisfies it). */
-@Interface()
-export abstract class PluginClock {
-  abstract now(): Date;
-}
-
 /**
  * The server's own platform facts the plugin loader reads: where a pushed bundle's assets are
  * unpacked (the server's `unpackedAssetsDir`), and the platform's own interface table

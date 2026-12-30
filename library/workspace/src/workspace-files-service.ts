@@ -14,21 +14,23 @@ import type {
   WorkspaceFilesResponse,
   WorkspaceSearchHit,
   WorkspaceSearchResponse,
+} from "./types.js";
+import type {
   WorkspaceFileContent,
   WorkspaceFileReadOptions,
   WorkspaceFileStat,
   WorkspaceFileStream,
-} from "./types.js";
+  WorkspaceFiles,
+} from "./contract.js";
 export type {
   WorkspaceFileContent,
   WorkspaceFileReadOptions,
   WorkspaceFileStat,
   WorkspaceFileStream,
 };
-import { HttpError } from "@prismshadow/penguin-library-http";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
-import { Component } from "@prismshadow/penguin-core/kernel";
-import type { WorkspaceFiles } from "./contract.js";
+import { Component } from "@prismshadow/penguin-core/plugin";
 import { contentTypeForPath, MAX_UPLOAD_BYTES } from "./workspace-file-policy.js";
 
 /**

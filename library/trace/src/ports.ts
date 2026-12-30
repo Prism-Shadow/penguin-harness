@@ -20,12 +20,6 @@ export abstract class TracePaths {
   abstract root: string;
 }
 
-/** The harness history's clock (the server's `Clock` satisfies it). */
-@Interface()
-export abstract class HarnessHistoryClock {
-  abstract now(): Date;
-}
-
 /** What the harness history notifies through: live clients reload once a version lands (the server's `Channels` satisfies it). */
 @Interface()
 export abstract class HarnessHistoryChannels {

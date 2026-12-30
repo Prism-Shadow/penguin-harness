@@ -26,6 +26,7 @@
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SETTINGS_SCHEMA } from "../src/schema.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import type {
@@ -71,7 +72,7 @@ function testNormalizeProxyUrl(raw: string): string | null {
 /** One app per describe: the routes over a real SQLite settings repo, plus one probe recorder. */
 async function mount() {
   const root = await makeTempRoot();
-  const db = openDatabase(":memory:");
+  const db = openDatabase(":memory:", [SETTINGS_SCHEMA]);
   const repo = wireRepo(db);
   const probes: string[] = [];
   const proxied: unknown[] = [];
