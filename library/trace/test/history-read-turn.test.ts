@@ -7,14 +7,13 @@
  * - Given a Session the index knows, its window is read within one turn of the event loop, its
  *   subagent's Trace included, and no other Session's file is looked for, also right after a
  *   restart, when the index has not been compared with the disk yet.
- * - Given a file written after the ones the index knows, the read holds its records.
- * - Given a known file that is gone, the read holds what is left.
- * - Given an earlier file put back that the index does not know, the read holds it.
+ * - Given files before and after the ones the index knows, the read holds their records; given a
+ *   known file that is gone, it holds what is left.
  * - Given an older file that grew, the window scan kept for it is not used any more.
- * - Given subagents that together outweigh what one turn reads, the loop turns between them.
+ * - Given a file that takes longer than one turn may, the loop turns while it is read.
  */
 import fs from "node:fs/promises";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   assistantText,
   sessionMeta,
@@ -60,6 +59,7 @@ beforeEach(async () => {
   h = makeTraceHarness(root);
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   h.close();
   await fs.rm(root, { recursive: true, force: true });
 });
@@ -95,6 +95,8 @@ it("reads a known Session's window in one turn, without looking at the others", 
   await write(OTHER, 1, [meta(OTHER), userText("elsewhere")], "2026-07-19");
   await h.traceIndex.reconcileAgent(P, A);
 
+  // A busy machine must not make this read a long one.
+  vi.spyOn(performance, "now").mockReturnValue(0);
   const { service, index } = restarted();
   const { texts, turned } = await read(service);
   expect(texts).toEqual(["ask", "child ask", "child answer", "answer"]);
@@ -102,11 +104,14 @@ it("reads a known Session's window in one turn, without looking at the others", 
   expect(index.counters).toEqual({ gateStats: 0, dirScans: 0, headReads: 0 });
 });
 
-it("holds a file written after the ones the index knows", async () => {
-  await write(S, 1, [meta(S), userText("first"), assistantText("one")]);
-  await h.traceIndex.reconcileAgent(P, A);
+it("holds files the index does not know, before and after the known one", async () => {
   await write(S, 2, [meta(S), userText("second"), assistantText("two")]);
-  expect((await read(h.service)).texts).toEqual(["first", "one", "second", "two"]);
+  await h.traceIndex.reconcileAgent(P, A);
+  await write(S, 1, [meta(S), userText("first"), assistantText("one")]);
+  const both = ["first", "one", "second", "two"];
+  expect((await read(h.service)).texts).toEqual(both);
+  await write(S, 3, [meta(S), userText("third")]);
+  expect((await read(h.service)).texts).toEqual([...both, "third"]);
 });
 
 it("holds what is left when a known file is gone", async () => {
@@ -115,13 +120,6 @@ it("holds what is left when a known file is gone", async () => {
   await h.traceIndex.reconcileAgent(P, A);
   await fs.rm(second);
   expect((await read(h.service)).texts).toEqual(["first", "one"]);
-});
-
-it("holds an earlier file that was put back", async () => {
-  await write(S, 2, [meta(S), userText("second"), assistantText("two")]);
-  await h.traceIndex.reconcileAgent(P, A);
-  await write(S, 1, [meta(S), userText("first"), assistantText("one")]);
-  expect((await read(h.service)).texts).toEqual(["first", "one", "second", "two"]);
 });
 
 it("scans an older file again once it grew", async () => {
@@ -137,12 +135,13 @@ it("scans an older file again once it grew", async () => {
   expect(await prior()).toBe(30);
 });
 
-it("lets the event loop turn between subagents that are large together", async () => {
-  const children = [1, 2, 3].map((n) => `session-2026-07-20-10-00-0${n}-ccdd000${n}`);
-  await write(S, 1, [meta(S), userText("ask"), ...children.map((id) => subagentEvent(id))]);
-  for (const id of children) {
-    await write(id, 1, [meta(id), assistantText("x".repeat(2 * 1024 * 1024))]);
-  }
+it("lets the event loop turn while it reads a long file", async () => {
+  const said = "é".repeat(200_000);
+  await write(S, 1, [meta(S), userText("ask"), ...[1, 2, 3].map(() => assistantText(said))]);
   await h.traceIndex.reconcileAgent(P, A);
-  expect((await read(h.service)).turned).toBe(true);
+  let clock = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (clock += 10));
+  const { texts, turned } = await read(h.service);
+  expect(turned).toBe(true);
+  expect(texts).toHaveLength(4);
 });
