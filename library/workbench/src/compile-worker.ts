@@ -11,6 +11,7 @@ import { parentPort, Worker } from "node:worker_threads";
 import { pathToFileURL } from "node:url";
 import type { TypeScript } from "@prismshadow/penguin-library-http/typescript";
 import { buildWorkbench, parseDeclarations } from "./build.js";
+import { findHints } from "./page-hints.js";
 import { installUiTypes, requireUiRuntime, type WebFiles } from "./ui-runtime.js";
 import type { ThreadAnswer, ThreadData, ThreadOrder } from "./compiler-thread.js";
 
@@ -31,6 +32,16 @@ function asBuffers(web: WebFiles): WebFiles {
 const onOrder = (order: ThreadOrder) => {
   if ("data" in order) {
     data = order.data;
+    return;
+  }
+  if ("hints" in order) {
+    const { id, hints } = order;
+    answer({ taken: id });
+    try {
+      answer({ id, output: findHints(hints) });
+    } catch (err) {
+      answer({ id, error: err instanceof Error ? err.message : String(err) });
+    }
     return;
   }
   if ("pageTypes" in order) {

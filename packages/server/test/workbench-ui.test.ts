@@ -14,14 +14,18 @@
  * - A page that imports the component kit is sent the kit's stylesheet and the sheet of its own
  *   classes, loads the parts and icons it names and no more, and is checked against the kit's
  *   types; a page beside it that draws with the UI package is served as before.
+ * - Such a page is answered before anybody looks for hints about it; they come afterwards, beside
+ *   the build and in the status, with the part to write instead of what is made by hand. A page of
+ *   the UI package gets none.
  * - Without a runtime, a TSX workbench fails saying where it looked, and a plain one loads.
  *
  * Loads go through `reload` rather than the listing, so no folder watcher reloads beside them.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { agentStateDir } from "@prismshadow/penguin-core";
+import { WorkbenchBuilds } from "@prismshadow/penguin-library-workbench/builds";
 import type { WorkbenchInfo } from "../src/api/types.js";
 import { addKit, webDistWithUiRuntime } from "./fixtures/workbench-runtime.js";
 import { apiClient, createTestApp, makeTempRoot, pageAsWritten, provisionUser } from "./helpers.js";
@@ -379,6 +383,44 @@ describe("pages that draw with the component kit", { timeout: 30_000 }, () => {
     expect(await cache("penguin-kit.css")).toBe("no-cache");
   });
 
+  // It compiles a page and then waits for a second job behind that: alone on a busy machine it took
+  // from 18 s to more than 30 s. The other cases here compile once or not at all.
+  it("answers the load first, and then says what the page makes by hand", async () => {
+    const byHand = await writeWorkbench(t.root, "byhand", {
+      "ui/index.html": HTML,
+      "ui/app.tsx": KIT_PAGE.replace("<Add size={16} />", '<div role="progressbar" />'),
+    });
+    const at = async () =>
+      ((await (await owner.get(BASE)).json()) as { workbenches: WorkbenchInfo[] }).workbenches.find(
+        (one) => one.id === "byhand",
+      )!;
+    const first = await reload(owner, "byhand");
+    expect([first.error, first.pageHints]).toEqual([null, null]);
+    await expect
+      .poll(async () => (await at()).pageHints, { timeout: 90_000 })
+      .toBeInstanceOf(Array);
+    const { pageHints, hints, revision } = await at();
+    expect(hints).toEqual([]);
+    expect(pageHints![0]).toMatch(/^1\. ui\/app\.tsx:7: role="progressbar" made by hand\./);
+    const read = async (rel: string) =>
+      JSON.parse(await fs.readFile(path.join(byHand, ".build", rel), "utf8")) as unknown;
+    await expect
+      .poll(() => read("status.json"), { timeout: 10_000 })
+      .toMatchObject({ error: null, pageHints });
+    expect(await read(`${revision}/ui/__hints__.json`)).toMatchObject({ hints: pageHints });
+
+    // Where nobody could look, it says so: no hints would pass for a page with nothing to mend.
+    const looks = vi
+      .spyOn(WorkbenchBuilds.prototype as unknown as { hints(): Promise<string[]> }, "hints")
+      .mockRejectedValueOnce(new Error("it took too long"));
+    await reload(owner, "byhand");
+    await expect
+      .poll(async () => (await at()).pageHints, { timeout: 90_000 })
+      .toEqual([expect.stringMatching(/^Not looked for: it took too long\..* Reload/)]);
+    expect(looks).toHaveBeenCalledOnce();
+    looks.mockRestore();
+  }, 120_000);
+
   it("refuses a prop the kit does not have, by file and line", async () => {
     const file = path.join(dir, "ui", "app.tsx");
     await fs.writeFile(file, KIT_PAGE.replace("className=", "tone="));
@@ -392,7 +434,7 @@ describe("pages that draw with the component kit", { timeout: 30_000 }, () => {
   it("leaves a page of the UI package as it was", async () => {
     await writeWorkbench(t.root, "board", { "ui/index.html": HTML, "ui/app.tsx": PAGE });
     const board = await reload(owner, "board");
-    expect(board.error).toBeNull();
+    expect([board.error, board.pageHints]).toEqual([null, undefined]);
     const index = await owner.get(`${BASE}/board/ui/index.html`);
     expect(pastAudio(await index.text())).toBe(
       HTML.replace("<head>", `<head>${runtimeTags("../")}`),
