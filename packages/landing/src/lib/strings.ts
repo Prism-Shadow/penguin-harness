@@ -879,7 +879,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     checklist: {
       title: "文档检查",
       module: "模块",
-      readers: { person: "给人看", developer: "给开发 Agent", agent: "给运行时 Agent" },
+      readers: { person: "用户文档", developer: "Agent 开发文档", agent: "Agent 使用文档" },
       none: "缺",
     },
     scenarios: {
