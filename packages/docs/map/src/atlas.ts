@@ -12,7 +12,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { extractAll } from "../../references/src/extract/index";
 import type { ExtractedData } from "../../references/src/types";
-import { regionOf } from "./chunks";
+import { regionOf } from "./world";
 import { checkDecisions } from "./decisions";
 import { FactResolver, MapReferenceError } from "./extract/facts";
 import { namesPath, readDataPaths } from "./extract/files";
@@ -35,7 +35,6 @@ import type {
   Atlas,
   Budget,
   ContentModule,
-  Journey,
   MapEdge,
   MapLink,
   MapNode,
@@ -50,7 +49,6 @@ export interface MapContent {
   regions: string[];
   nodes: MapNodeInput[];
   edges: MapEdge[];
-  journeys: Journey[];
   repositories?: Repositories;
   /** Missing until the scenarios are measured. */
   results?: ScenarioResults;
@@ -78,13 +76,13 @@ const MOST_STEPS = 3;
 const MAX_CODE_LINKS = 8;
 
 /** What content files export beside the places of a region. */
-type Extras = Partial<Pick<MapContent, "journeys">> & {
+type Extras = {
   repositoryGuides?: Repositories["guides"];
   repositoryRelations?: Repositories["relations"];
   setupPrompt?: Text;
 };
 
-/** Reads `content/`: one module per region, the journeys, the prompt and the measured scenarios. */
+/** Reads `content/`: one module per region, the prompt and the measured scenarios. */
 export async function loadContent(dir: string): Promise<MapContent> {
   const read = async (name: string): Promise<Partial<ContentModule> & Extras> => {
     const file = path.join(dir, `${name}.ts`);
@@ -99,7 +97,6 @@ export async function loadContent(dir: string): Promise<MapContent> {
     regions: REGION_IDS.filter((_, index) => regions[index]!.nodes !== undefined),
     nodes: regions.flatMap((module) => module.nodes ?? []),
     edges: regions.flatMap((module) => module.edges ?? []),
-    journeys: (await read("journeys")).journeys ?? [],
     ...(guides && setupPrompt && { repositories: { guides, relations, setupPrompt } }),
     ...(fs.existsSync(results) && {
       results: JSON.parse(fs.readFileSync(results, "utf8")) as ScenarioResults,
@@ -286,7 +283,7 @@ export function buildAtlas(
   const nodes = withResults(drawn, content.results, errors);
 
   const edges = joinEdges(content.edges, nodes, found, bound);
-  checkShape(repo, nodes, edges, content.journeys, pages, errors);
+  checkShape(repo, nodes, edges, pages, errors);
   if (content.regions.includes("capabilities")) checkPages(data, nodes, omissions);
 
   const limits = JSON.parse(
@@ -357,7 +354,6 @@ export function buildAtlas(
       version,
       nodes,
       edges,
-      journeys: content.journeys,
       trees,
       wires,
       legends,
@@ -448,7 +444,6 @@ function checkShape(
   repo: string,
   nodes: readonly MapNode[],
   edges: readonly MapEdge[],
-  journeys: readonly Journey[],
   pages: ReadonlyMap<string, MapLink[]>,
   errors: string[],
 ): void {
@@ -536,11 +531,6 @@ function checkShape(
   for (const { from, to } of edges) {
     known("an edge", from);
     known("an edge", to);
-  }
-  for (const journey of journeys) {
-    for (const step of journey.steps) known(`journey ${journey.id}`, step.node);
-    if (journey.test !== undefined && !fs.existsSync(path.join(repo, journey.test)))
-      errors.push(`journey ${journey.id}: ${journey.test} does not exist`);
   }
 }
 

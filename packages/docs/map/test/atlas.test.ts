@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildAtlas, loadContent, ownerOf } from "../src/atlas";
 import type { AtlasResult } from "../src/atlas";
-import { splitAtlas } from "../src/chunks";
+import { worldOf } from "../src/world";
 import { walk } from "../src/trees";
 import type { TreeEntry } from "../src/types";
 
@@ -61,7 +61,7 @@ describe("the Harness Map of this repository", () => {
   });
 
   it("keeps the first screen small", () => {
-    const { world } = splitAtlas(map.atlas);
+    const world = worldOf(map.atlas);
     expect(gzipSync(JSON.stringify(world)).length).toBeLessThan(30_000);
   });
 });
