@@ -206,7 +206,7 @@ export const en: Strings = {
   evolution: {
     title: "Recorded RSI Loops",
     subtitle: [
-      "Turn on Self-evolution mode in a conversation and give the agent a real task.",
+      "Turn on Self-evolution mode in a conversation and give the agent work that comes back.",
       "It scores its first answer, improves it, tests it again and keeps what worked as a lesson.",
     ],
     cases: {
@@ -361,7 +361,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     eyebrow: "How does an agent improve itself?",
     title: "RSI Loop: it upgrades only when it scores higher",
     subtitle: [
-      "RSI Loop is how an agent improves itself on real work: its result is scored, improved and tested again.",
+      "RSI Loop is how an agent improves itself on work that comes back: its result is scored, improved and tested again.",
       "The agent upgrades only if the new result does better; if not, it stays as it was.",
     ],
     steps: [
@@ -395,7 +395,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     casesLink: "Watch the recorded runs",
     docsLink: "How each step works",
     foot: [
-      "It suits data analysis, comparing options and writing programs. If the first try is already good, the agent says so.",
+      "Best for work with many rules that comes back: support bots, small tools, settlements. Anything else gets one quick check.",
       "It starts only when you turn it on and send a task. Much slower than a normal answer, at many times the cost.",
       "RSI stands for recursive self-improvement.",
     ],
@@ -417,7 +417,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       },
       evolve: {
         name: "Self-evolution mode",
-        desc: "Runs an RSI Loop, the platform's core ability, on a real task you send. It suits data analysis, comparing options and writing programs. The agent upgrades only if the new result does better.",
+        desc: "Runs an RSI Loop, the platform's core ability: the agent upgrades only if the new result does better. Best for work with many rules that comes back: support bots, small tools, settlements. Anything else gets one quick check.",
       },
     },
     foot: "Modes use extra tokens. Self-evolution mode puts many subagents to work and costs many times as much as a normal answer.",

@@ -213,7 +213,7 @@ export const zh = {
   evolution: {
     title: "RSI Loop 的真实运行",
     subtitle: [
-      "在对话里打开自进化模式，交给 Agent 一件真实的工作。",
+      "在对话里打开自进化模式，交给 Agent 一件规则多、会反复做的工作。",
       "先给初版打分，再改进、重考，把有效的做法留作经验。",
     ],
     /** By case id. */
@@ -363,7 +363,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     eyebrow: "Agent 怎样改进自己？",
     title: "RSI Loop 自进化：考得更好，才升级",
     subtitle: [
-      "RSI Loop 是 Agent 的自进化：交给它一件真实的工作，结果先打分，再改进，再重考。",
+      "RSI Loop 是 Agent 的自进化：交给它一件规则多、会反复做的工作，结果先打分，再改进，再重考。",
       "新结果考得更好，Agent 才升级；没有更好，就保持原样。",
     ],
     steps: [
@@ -396,7 +396,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     casesLink: "看真实运行的回放",
     docsLink: "了解每一步",
     foot: [
-      "适合数据分析、方案比较和写程序。初版已经很好时，Agent 会直说。",
+      "适合规则多、会反复做的任务，例如客服机器人、小工具、结算。其他任务只快速复核一遍。",
       "只在你打开它并交来一件工作时才开始。比普通回答慢得多，花费高出许多倍。",
       "RSI 是 recursive self-improvement（递归自我进化）的缩写。",
     ],
@@ -417,7 +417,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       },
       evolve: {
         name: "自进化模式",
-        desc: "用你交来的一件真实工作跑一次 RSI Loop，这是平台的核心能力。适合数据分析、方案比较和写程序；新结果考得更好，Agent 才升级。",
+        desc: "运行 RSI Loop，这是平台的核心能力：新结果考得更好，Agent 才升级。适合规则多、会反复做的任务，例如客服机器人、小工具、结算。其他任务只快速复核一遍。",
       },
     },
     foot: "打开模式会多用 Token。自进化模式要用很多个子 Agent，花费比普通回答高出许多倍。",
