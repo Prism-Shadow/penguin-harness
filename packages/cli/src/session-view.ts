@@ -12,7 +12,7 @@
  *
  * A run is followed with watchTask, from the moment the stream leaves idle to the moment it
  * returns to it. While idle, records are not shown (a background subagent's output, say):
- * the prompt owns the screen then.
+ * the prompt owns the screen then, unless the screen says otherwise (`whileIdle`).
  *
  * A server that goes away ends nothing here: the stream waits for it, which is said once while a
  * run is followed, and goes on where it stopped.
@@ -55,6 +55,11 @@ export interface SessionViewOptions {
    * the prompt makes way for it.
    */
   onBusy: () => void;
+  /**
+   * The screen can take records and questions while the Session is idle: a subagent that outlived
+   * its run sends them. Without it they are passed over, as the prompt owns the screen then.
+   */
+  whileIdle?: boolean;
 }
 
 export class SessionView {
@@ -192,6 +197,21 @@ export class SessionView {
   private async follow(): Promise<void> {
     const { client, sessionId, t, approvalPrompt, out } = this.opts;
     try {
+      if (this.opts.whileIdle === true) {
+        const goal = (): { out: typeof out } | undefined => (this.goalNext ? { out } : undefined);
+        await watchTask(this.stream, {
+          client,
+          sessionId,
+          t,
+          renderer: this.opts.renderer(),
+          approvalPrompt,
+          get goal() {
+            return goal();
+          },
+          onState: (state) => this.onState(state),
+        });
+        return;
+      }
       for (;;) {
         if (this.state === "idle") {
           const next = await this.nextRun();
@@ -217,6 +237,17 @@ export class SessionView {
       this.state = "idle";
       this.failure = err;
       this.settleWaiters();
+    }
+  }
+
+  private onState(state: SessionStatus): void {
+    const wasIdle = this.state === "idle";
+    if (state === "idle") {
+      this.goalNext = false;
+      this.runEnded();
+    } else {
+      this.state = state;
+      if (wasIdle) this.opts.onBusy();
     }
   }
 

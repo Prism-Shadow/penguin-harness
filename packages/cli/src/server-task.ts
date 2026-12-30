@@ -23,6 +23,7 @@ import type {
 } from "@prismshadow/penguin-core";
 import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
 
+import type { SessionStatus } from "@prismshadow/penguin-server/api";
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
 import { ApiError, ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
 
@@ -274,6 +275,12 @@ export interface WatchTaskOptions {
     onWaiting?: (waiting: boolean) => void;
     onFollowUpTask?: () => void;
   };
+  /**
+   * Follows the Session through its idle times too, and hears each state: a subagent can outlive
+   * the run that started it, and its records and questions come while the Session is idle. The
+   * watch then ends with the stream.
+   */
+  onState?: (state: SessionStatus) => void;
 }
 
 /** Result of one watched task. */
@@ -395,6 +402,15 @@ export async function watchTask(
   stream.onDrop = () => closeQuestions(true);
   let ranToIdle = false;
 
+  const endRun = (): void => {
+    renderer?.endTask(Date.now() - segmentStartedAt);
+    if (opts.goal && outcome) {
+      opts.goal.out.write(
+        `${dim(t.goalFinished(outcome.outcome, outcome.rounds, humanizeTokens(outcome.tokensUsed)))}\n`,
+      );
+    }
+  };
+
   for (;;) {
     const frame = await nextFrameOrDeadline(stream, opts.deadlineMs).catch((err: unknown) => {
       closeQuestions(true); // the stream is lost
@@ -436,6 +452,16 @@ export async function watchTask(
       }
       if (ev.type === "task_state") {
         if (ev.contextWindow !== undefined) renderer?.setContextWindow(ev.contextWindow);
+        if (opts.onState && ev.state !== undefined) {
+          if (ev.state === "idle") {
+            closeQuestions(false);
+            endRun();
+            outcome = undefined;
+            round = 0;
+          }
+          opts.onState(ev.state);
+          continue;
+        }
         if (ev.state === "idle") {
           const owed =
             opts.untilQuiescent !== undefined &&
@@ -511,12 +537,7 @@ export async function watchTask(
   closeQuestions(!ranToIdle);
   // Settle any prompt still in flight.
   await promptChain.catch(() => undefined);
-  renderer?.endTask(Date.now() - segmentStartedAt);
-  if (opts.goal && outcome) {
-    opts.goal.out.write(
-      `${dim(t.goalFinished(outcome.outcome, outcome.rounds, humanizeTokens(outcome.tokensUsed)))}\n`,
-    );
-  }
+  endRun();
   const end: TaskEnd = timedOut || waiting ? { status: "completed" } : tally.end();
   return {
     end,

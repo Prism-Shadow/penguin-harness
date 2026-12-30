@@ -69,6 +69,8 @@ export interface ChatScreen {
   turnEnded: (failed: boolean) => void;
   /** `/clear`: the next run belongs to another Session. */
   cleared: () => void;
+  /** See SessionViewOptions. */
+  whileIdle?: boolean;
 }
 
 /** The chat's flags, as far as they say which Session it is on or what a new one is created with. */
@@ -80,6 +82,8 @@ export interface ChatSessionOptions {
   agentId?: string;
   /** A Session's id or a fragment of it; `true` is the agent's most recent. */
   resume?: string | true;
+  /** The terminal UI is the screen: the command that comes back to the Session says so. */
+  tui?: boolean;
   workspace?: string;
   modelId?: string;
   provider?: string;
@@ -267,10 +271,10 @@ export class ChatSession {
    */
   get resumeHint(): string | null {
     if (!this.resumable || this.session === null) return null;
-    const { projectId, agentId } = this.opts;
+    const { projectId, agentId, tui } = this.opts;
     return dim(
       this.t.resumeHint(
-        `penguin chat --resume ${this.session.sessionId}` +
+        `penguin chat${tui ? " --tui" : ""} --resume ${this.session.sessionId}` +
           (projectId ? ` --project-id ${projectId}` : "") +
           (agentId ? ` --agent-id ${agentId}` : ""),
       ),
@@ -597,8 +601,8 @@ export class ChatSession {
 
   private viewOptions(sessionId: string): SessionViewOptions {
     const { client, t, screen } = this;
-    const { renderer, approvalPrompt, out, onBusy } = screen;
-    return { client, sessionId, t, renderer, approvalPrompt, out, onBusy };
+    const { renderer, approvalPrompt, out, onBusy, whileIdle } = screen;
+    return { client, sessionId, t, renderer, approvalPrompt, out, onBusy, whileIdle };
   }
 
   /**
