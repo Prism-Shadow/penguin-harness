@@ -125,8 +125,8 @@ const defaults: MapNodeInput[] = [
     1,
     t("默认不询问就执行", "Tools run without asking"),
     t(
-      "新对话批准每一次工具调用，命令也在内。",
-      "A new chat approves every tool call, commands included.",
+      "新对话里工具调用一律自动放行，命令也在内。",
+      "A new chat lets every tool call run unasked, commands included.",
     ),
     {
       more: t(
@@ -510,8 +510,8 @@ const defaults: MapNodeInput[] = [
     2,
     t("新默认值不会进入旧 Agent", "Old Agents keep old defaults"),
     t(
-      "升级应用后，已有 Agent 仍用创建时的配置。",
-      "After an update, an Agent keeps the settings it was created with.",
+      "已有 Agent 仍用创建时的配置，直到你更新它。",
+      "An Agent keeps the settings it was created with until you update it.",
     ),
     {
       more: t(
@@ -647,8 +647,8 @@ const defaults: MapNodeInput[] = [
     2,
     t("旧数据兼容到 1.0", "Old data works until 1.0"),
     t(
-      "数据迁移保留到下一个大版本才会清理。",
-      "Data migrations stay until the next major version removes them.",
+      "数据迁移保留到下一个大版本 1.0 才清理。",
+      "Data migrations stay until 1.0, the next major version.",
     ),
     {
       more: t(
