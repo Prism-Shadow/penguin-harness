@@ -144,7 +144,7 @@ interface NodeBase {
    */
   begin?: Text[];
   links?: MapLink[];
-  /** A scenario: the way an Agent takes through it, and how well it goes. */
+  /** A scenario: its steps on screen, and how well they go. */
   walk?: Walk;
   /**
    * In a tree: shared by every capability, or needed to make the product at all, so it gets no
@@ -306,43 +306,58 @@ export interface MapEdge {
   kind: "uses" | "serves" | "ships";
 }
 
-/** A scenario: a way an Agent can take. */
+/** A scenario: a way through the product, walked on screen. */
 export interface Walk {
-  /** The way in one sentence, a clause a step: at most 110 characters in zh, 200 in en. */
-  path: Text;
-  /** The components it passes, in order: its route on the map. */
+  /** What has to be there before the first step. */
+  needs?: Text;
+  steps: WalkStep[];
+  /** How to remove what the walk made. */
+  cleanUp: Text;
+  /** The components it passes, in order. */
   route: string[];
-  /** What to hand to an Agent so that it walks the way and reports the three numbers. */
-  prompt: Text;
-  /** What does not work yet, a phrase. */
-  missing?: Text;
   /** The nightly spec that walks it. */
-  test?: string;
-  /** Filled by the build from `content/scenario-results.json`; absent: not measured. */
-  measured?: { now: Measure; before?: Measure };
+  test: string;
+  /** Filled by the build from `content/scenario-results.json`, oldest first; absent: not measured. */
+  measured?: Measure[];
 }
 
-/** Quality, cost and speed of a scenario, from runs with a real model. */
+/** One step, as a person takes it. */
+export interface WalkStep {
+  /** Where, which button by the words on it, what to type. */
+  do: Text;
+  /** What is on screen when it worked. */
+  see: Text;
+}
+
+/** Quality, cost and speed of a scenario in one version, from runs with a real model. */
 export interface Measure {
-  /** Runs in which every check passed, out of `runs`. */
-  right: number;
-  runs: number;
-  /** US dollars a run, at the list price. */
+  version: string;
+  /** The day of the runs, `YYYY-MM-DD`. */
+  date: string;
+  /** Steps that worked out of all steps, from 0 to 1, over all runs. */
+  quality: number;
+  /** The middle run: US dollars at the list price, and seconds from the first step to the last. */
   usd: number;
-  /** Seconds until a run is done. */
+  seconds: number;
+  /** The steps a run had. */
+  of: number;
+  runs: WalkRun[];
+}
+
+export interface WalkRun {
+  /** How many steps worked. */
+  steps: number;
+  usd: number;
   seconds: number;
 }
 
-/** `content/scenario-results.json`. */
+/** `content/scenario-results.json`. A version is added with each release; the older ones stay. */
 export interface ScenarioResults {
-  /** The day of the runs, `YYYY-MM-DD`, and the model they used. */
-  date: string;
   model: string;
-  /** The commits measured. */
-  now: string;
-  before: string;
-  /** By the last part of a scenario's id. */
-  scenarios: Record<string, { now: Measure; before?: Measure }>;
+  /** Oldest first. */
+  versions: { name: string; commit: string; date: string }[];
+  /** By the last part of a scenario's id, then by version. One that is missing was not measured. */
+  scenarios: Record<string, Record<string, { of: number; runs: WalkRun[] } | { skipped: string }>>;
 }
 
 export interface JourneyStep {
@@ -463,7 +478,7 @@ export interface Atlas {
   footprints: Record<string, Footprint>;
   checklist: Checklist;
   /** Of the scenarios' numbers. Missing until something is measured. */
-  measurement?: Pick<ScenarioResults, "date" | "model">;
+  measurement?: Pick<ScenarioResults, "model">;
   /** Lines of source no capability owns, and all lines: the footprints and `shared` add up to it. */
   lines: { shared: number; all: number };
   /** Missing until the content has it. */

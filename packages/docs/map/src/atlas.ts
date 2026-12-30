@@ -364,7 +364,7 @@ export function buildAtlas(
       footprints,
       checklist: buildChecklist(footprints),
       ...(content.results && {
-        measurement: { date: content.results.date, model: content.results.model },
+        measurement: { model: content.results.model },
       }),
       lines,
       ...(content.repositories && { repositories: content.repositories }),

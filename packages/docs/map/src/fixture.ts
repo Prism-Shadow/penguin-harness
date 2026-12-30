@@ -6,7 +6,7 @@
 import { buildChecklist } from "./checklist";
 import { fixtureData, fixtureFootprints, fixtureLines } from "./fixture-footprints";
 import { fixtureLegends, fixtureReach, OTHER_REPOSITORIES } from "./fixture-legends";
-import type { Atlas, MapNode, NodeKind, Text } from "./types";
+import type { Atlas, MapNode, Measure, NodeKind, Text } from "./types";
 
 const t = (zh: string, en: string): Text => ({ zh, en });
 
@@ -29,6 +29,28 @@ function node(
     ...rest,
   };
 }
+
+const step = (zh: string, en: string, seenZh: string, seenEn: string) => ({
+  do: t(zh, en),
+  see: t(seenZh, seenEn),
+});
+
+/** Runs of a scenario of three steps that differ only in how far they came. */
+const measure = (
+  version: string,
+  date: string,
+  worked: number[],
+  usd: number,
+  seconds: number,
+): Measure => ({
+  version,
+  date,
+  quality: worked.reduce((sum, steps) => sum + steps, 0) / (3 * worked.length),
+  usd,
+  seconds,
+  of: 3,
+  runs: worked.map((steps) => ({ steps, usd, seconds })),
+});
 
 const count = (value: number, zh: string, en: string) => ({
   label: t(zh, en),
@@ -134,20 +156,34 @@ const nodes: MapNode[] = [
     t("看得见、听得懂，在群里回话。", "Sees, hears and answers in a group chat."),
     {
       walk: {
-        path: t(
-          "在群里发一张图，Agent 看图，再把画好的新图发回来。",
-          "Send a picture to a group; the Agent looks at it and sends a new one back.",
-        ),
+        steps: [
+          step(
+            "打开「应用中心」，点「远程控制」，连上测试群。",
+            "Open the App Center, click Remote control, and connect the test group.",
+            "连接显示「已连接」。",
+            "The connection says Connected.",
+          ),
+          step(
+            "在群里发一张照片，写上「照着画一张夜晚的」。",
+            "Send a photo to the group and write: draw the same place at night.",
+            "Agent 回一张新图。",
+            "The Agent answers with a new picture.",
+          ),
+          step(
+            "回到 PenguinHarness，在左侧点开这段对话。",
+            "Back in PenguinHarness, open the conversation on the left.",
+            "照片和新图都在。",
+            "The photo and the new picture are both there.",
+          ),
+        ],
+        cleanUp: t("删掉这段对话。", "Delete the conversation."),
         route: ["capabilities/world", "capabilities/chat", "capabilities/multimodal"],
-        prompt: t(
-          "看一下我发的图，照着画一张夜晚的，再发回来。",
-          "Look at the picture I sent, draw the same place at night, and send it back.",
-        ),
-        missing: t("有的渠道不收语音", "Some apps take no voice messages"),
-        measured: {
-          now: { usd: 0.12, seconds: 95, right: 3, runs: 3 },
-          before: { usd: 0.19, seconds: 140, right: 2, runs: 3 },
-        },
+        test: "packages/docs/map/test/fixture.test.ts",
+        measured: [
+          measure("0.2.22", "2026-12-08", [2, 3, 2], 0.19, 140),
+          measure("0.2.23", "2026-12-16", [3, 3, 2], 0.16, 121),
+          measure("next", "2026-12-22", [3, 3, 3], 0.12, 95),
+        ],
       },
     },
   ),
@@ -158,13 +194,30 @@ const nodes: MapNode[] = [
     t("在领域任务上越用越好。", "Gets better at a domain by working in it."),
     {
       walk: {
-        path: t(
-          "做一次测试，写下缺的规则，再测一次，分数高了才留下。",
-          "Test it, write the rule it lacks, test again, and keep the rule if the score rose.",
-        ),
+        steps: [
+          step(
+            "打开「自进化工作台」，点「导入评测集」。",
+            "Open the Self-Evolution Workbench and click Import benchmark.",
+            "列表里多了一套题。",
+            "The list has one more benchmark.",
+          ),
+          step(
+            "点「开始」，等它跑完。",
+            "Click Start and wait until it is done.",
+            "显示第一次的分数。",
+            "The first score is shown.",
+          ),
+          step(
+            "点「改进」，再跑一次。",
+            "Click Improve and run it again.",
+            "两次分数并排显示。",
+            "Both scores stand side by side.",
+          ),
+        ],
+        cleanUp: t("删掉这段对话。", "Delete the conversation."),
         route: ["capabilities/agent", "capabilities/chat", "capabilities/cost"],
-        prompt: t("测试这个 Agent，再改进它。", "Test this Agent, then improve it."),
         test: "packages/docs/map/test/fixture.test.ts",
+        measured: [measure("next", "2026-12-22", [3, 3, 3], 0.05, 60)],
       },
     },
   ),
@@ -175,10 +228,24 @@ const nodes: MapNode[] = [
     t("构建、调优并发布到市场。", "Build it, tune it, publish it."),
     {
       walk: {
-        path: t("说一句话，看它做完。", "Say one sentence and watch it done."),
+        steps: [
+          step(
+            "点「新建对话」，说出要做的事，点「发送」。",
+            "Click New chat, say what to do, and click Send.",
+            "Agent 开始干活。",
+            "The Agent starts to work.",
+          ),
+          step(
+            "等它做完。",
+            "Wait until it is done.",
+            "它说做好了，并给出结果。",
+            "It says so and gives the result.",
+          ),
+          step("点开结果。", "Open the result.", "内容和要求的一样。", "It is what was asked for."),
+        ],
+        cleanUp: t("删掉这段对话。", "Delete the conversation."),
         route: ["capabilities/chat"],
-        prompt: t("做一个记账应用。", "Make an expense log."),
-        missing: t("还要人来审核", "A person still reviews it"),
+        test: "packages/docs/map/test/fixture.test.ts",
       },
     },
   ),
@@ -189,10 +256,24 @@ const nodes: MapNode[] = [
     t("重复的网页工作交给 Agent。", "Leave repetitive web work to an Agent."),
     {
       walk: {
-        path: t("说一句话，看它做完。", "Say one sentence and watch it done."),
+        steps: [
+          step(
+            "点「新建对话」，说出要做的事，点「发送」。",
+            "Click New chat, say what to do, and click Send.",
+            "Agent 开始干活。",
+            "The Agent starts to work.",
+          ),
+          step(
+            "等它做完。",
+            "Wait until it is done.",
+            "它说做好了，并给出结果。",
+            "It says so and gives the result.",
+          ),
+          step("点开结果。", "Open the result.", "内容和要求的一样。", "It is what was asked for."),
+        ],
+        cleanUp: t("删掉这段对话。", "Delete the conversation."),
         route: ["capabilities/chat"],
-        prompt: t("把今天的订单加起来，填进报表。", "Add up today's orders and file the total."),
-        missing: t("还要人来审核", "A person still reviews it"),
+        test: "packages/docs/map/test/fixture.test.ts",
       },
     },
   ),
@@ -578,5 +659,5 @@ export const fixtureAtlas: Atlas = {
   legends: fixtureLegends,
   reach: fixtureReach,
   checklist: buildChecklist(fixtureFootprints),
-  measurement: { date: "2026-12-22", model: "example-model" },
+  measurement: { model: "example-model" },
 };

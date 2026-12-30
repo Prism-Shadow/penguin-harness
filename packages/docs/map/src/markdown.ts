@@ -8,6 +8,7 @@ import { PRINCIPLE_GROUP } from "./decisions";
 import { THIS_REPOSITORY } from "./extract/repositories";
 import { COMPONENT_GROUPS, READERS } from "./types";
 import type { Atlas, LegendEntry, LegendId, MapNode, Measure, Text, Tree } from "./types";
+import { walkPrompt } from "./walk-prompt";
 
 export type MapLocale = keyof Text;
 
@@ -49,17 +50,15 @@ const WORDS = {
     noScenario: "没有，跑上一列文件里写的测试",
     scenarios: "场景",
     scenariosIntro:
-      "用来检验改动：把 Prompt 交给一个能运行 `penguin` 的 Agent。目标都是质量更好、成本更低、速度更快。",
+      "用来检验改动：把 Prompt 交给一个能操作浏览器的 Agent，它像用户一样在界面上走完。目标都是质量更好、成本更低、速度更快。",
     route: "经过",
     prompt: "Prompt",
-    missing: "还做不到",
     test: "每晚的测试",
-    now: "现在",
-    before: "改动前",
+    numbers: "各版本的数字",
     unmeasured: "未测",
-    measure: (m: Measure, usd: string) =>
-      `${m.runs} 次里 ${m.right} 次全部通过，每次 ${usd} 美元、${m.seconds} 秒`,
-    measured: (day: string, model: string) => `数字由 ${model} 在 ${day} 跑出，花费按标价计。`,
+    measure: (m: Measure, percent: number, usd: string) =>
+      `${m.version} 走通 ${percent}%、${usd} 美元、${Math.round(m.seconds)} 秒`,
+    measured: (model: string) => `数字由 ${model} 跑出，取每个版本各次的中间值，花费按标价计。`,
     setup: "搭建开发环境",
     setupIntro: "用户想动手时，照这段做：",
     rules: "默认值、版本与发布",
@@ -108,18 +107,16 @@ const WORDS = {
     noScenario: "none, run the tests that file names",
     scenarios: "Scenarios",
     scenariosIntro:
-      "To try a change, hand a prompt to an Agent that can run `penguin`. The aim is always better quality, lower cost and more speed.",
+      "To try a change, hand a prompt to an Agent that can work a browser; it walks the scenario on screen as a user would. The aim is always better quality, lower cost and more speed.",
     route: "Passes",
     prompt: "Prompt",
-    missing: "Not possible yet",
     test: "Nightly test",
-    now: "Now",
-    before: "Before",
+    numbers: "Numbers by version",
     unmeasured: "not measured",
-    measure: (m: Measure, usd: string) =>
-      `${m.right} of ${m.runs} runs passed every check, $${usd} and ${m.seconds} seconds a run`,
-    measured: (day: string, model: string) =>
-      `Measured with ${model} on ${day}, at the list price.`,
+    measure: (m: Measure, percent: number, usd: string) =>
+      `${m.version} ${percent}% of the steps worked, $${usd}, ${Math.round(m.seconds)} seconds`,
+    measured: (model: string) =>
+      `Measured with ${model}, the middle run of each version, at the list price.`,
     setup: "Set up a development environment",
     setupIntro: "When the user wants to start, follow this:",
     rules: "Defaults, versions and releases",
@@ -301,22 +298,26 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
   section(
     2,
     words.scenarios,
-    `${words.scenariosIntro}${measurement ? ` ${words.measured(measurement.date, measurement.model)}` : ""}`,
+    `${words.scenariosIntro}${measurement ? ` ${words.measured(measurement.model)}` : ""}`,
     "",
   );
-  const numbers = (measure: Measure) => words.measure(measure, String(measure.usd));
+  const numbers = (measure: Measure) =>
+    words.measure(
+      measure,
+      Math.round(100 * measure.quality),
+      String(Number(measure.usd.toFixed(4))),
+    );
   for (const node of scenarios) {
-    const { path, route, prompt, missing, test, measured } = node.walk!;
-    out.push(`### ${say(node.title)}`, "", say(path), "");
-    const said: [string, string | undefined][] = [
+    const { route, test, measured } = node.walk!;
+    out.push(`### ${say(node.title)}`, "", say(node.line), "");
+    const said: [string, string][] = [
       [words.route, route.map((id) => say(byId.get(id)!.title)).join(" → ")],
-      [words.now, measured ? numbers(measured.now) : words.unmeasured],
-      [words.before, measured?.before && numbers(measured.before)],
-      [words.missing, missing && say(missing)],
-      [words.test, test && `\`${test}\``],
+      [words.numbers, measured?.map(numbers).join(words.semicolon) ?? words.unmeasured],
+      [words.test, `\`${test}\``],
     ];
-    for (const [label, value] of said) if (value) out.push(`- ${label}${words.colon}${value}`);
-    out.push(`- ${words.prompt}${words.colon}`.trimEnd(), "", quote(say(prompt)), "");
+    for (const [label, value] of said) out.push(`- ${label}${words.colon}${value}`);
+    out.push(`- ${words.prompt}${words.colon}`.trimEnd(), "");
+    out.push(quote(walkPrompt(node.title, node.walk!, locale)), "");
   }
 
   if (atlas.repositories)

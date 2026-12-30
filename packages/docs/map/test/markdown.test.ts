@@ -72,14 +72,13 @@ describe("the map as text for an Agent that explains these repositories", () => 
     );
   });
 
-  it("gives a scenario with its prompt, its numbers and what is missing", () => {
+  it("gives a scenario with its prompt and its numbers in every version", () => {
     const robots = english.slice(english.indexOf("### Multimodal robots"));
     const own = robots.slice(0, robots.indexOf("\n### ", 1));
     expect(own).toContain("Passes: World → Chat → Multimodal");
-    expect(own).toContain("Now: 3 of 3 runs passed every check, $0.12 and 95 seconds a run");
-    expect(own).toContain("Before: 2 of 3 runs");
-    expect(own).toContain("Not possible yet: Some apps take no voice messages");
-    expect(own).toContain("\n> Look at the picture I sent");
-    expect(english).toContain("Now: not measured");
+    expect(own).toContain("0.2.22 78% of the steps worked, $0.19, 140 seconds");
+    expect(own).toContain("next 100% of the steps worked, $0.12, 95 seconds");
+    expect(own).toContain("\n> 1. Open the App Center");
+    expect(english).toContain("Numbers by version: not measured");
   });
 });
