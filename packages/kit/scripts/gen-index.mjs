@@ -32,8 +32,12 @@ const lines = [
   // once from the live theme (`timingOf`), the reduced-motion test.
   'export { usePresence, useSwapAnimation, fadeIn, fadeOut, holdClip, panelFadeThrough, prefersReducedMotion, timingOf } from "./lib/presence"',
   'export { moveFocusInGrid } from "./lib/grid-focus"',
+  // Past chart.tsx, so that a key alone doesn't bring Recharts into the file it stands in.
+  'export { ChartKey, ChartSwatch, type ChartKeyItem } from "./lib/chart-key"',
   // What a host that keeps its pages in memory gives each of them: where its overlays hang.
   'export { useDrag, type DragHandlers, type DragOptions, type DragOver, type DragSource, type DragSettle } from "./lib/drag"',
+  // The one thing `useDrag` does that a drag of one's own still needs.
+  'export { keepTouch } from "./lib/keep-touch"',
   'export { DragRoom, type RoomSpot } from "./lib/drag-room"',
   'export { useReorder, type ReorderMove, type ReorderOptions } from "./lib/reorder"',
   'export { EscapeStep } from "./lib/escape-step"',
