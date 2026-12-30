@@ -75,7 +75,7 @@ describe("plugin selection for ordinary new Agents", () => {
     const res = await admin.get("/api/plugins");
     const listed = ((await res.json()) as PluginLibraryResponse).groups.flatMap((g) => g.plugins);
     expect(listed.map((plugin) => plugin.name)).toEqual(expect.arrayContaining(["goal", "plan"]));
-    // Neither is ticked for a new Agent in the Create dialog; Self-Evolution Mode is.
+    // Neither is ticked for a new Agent in the Create dialog; RSI Loop is.
     const ticked = listed.filter((p) => p.defaultInstall === true).map((p) => p.name);
     expect(ticked).not.toContain("goal");
     expect(ticked).not.toContain("plan");

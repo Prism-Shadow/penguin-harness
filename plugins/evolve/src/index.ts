@@ -2,8 +2,11 @@ import { Component } from "@prismshadow/penguin-core/plugin";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 
 /**
- * Self-Evolution Mode: a switch of the composer (`composerMode`), shown as a button under the text
- * box (`composerButton`). A task sent with it on is done by background subagents, improved and tested
+ * RSI Loop: a switch of the composer (`composerMode`), shown as a button under the text box
+ * (`composerButton`). Its name and descriptions stand here and, for the English description, in
+ * `package.json`. The prompts under `hooks` say Self-Evolution Mode: they are text for the model.
+ *
+ * A task sent with it on is done by background subagents, improved and tested
  * again: a text in situations of its use, a program with tests, none of it seen by whoever improved it.
  * What helped becomes a lesson, and the Agent's version goes up only when that lesson helps on
  * another task, too. `hooks/start.mjs` opens a run, `hooks/stop.mjs` keeps it going,
@@ -17,12 +20,12 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
     "PluginLibraryModule.cards": [
       {
         id: "evolve.card",
-        title: "Self-Evolution Mode",
-        titleZh: "自进化模式",
+        title: "RSI Loop",
+        titleZh: "RSI Loop 自进化",
         descriptionZh:
           "后台子 Agent 给初版打分，再改进，并用新的情况重考；确认更好的结果归你。有效的做法在一道同类题上确有帮助，Agent 才升级一个版本。适合规则多、会反复做的任务，例如客服机器人、小工具、结算。其他任务只快速复核一遍。",
         shortDescription:
-          "Scores the result, improves it and tests it again; the agent upgrades only for a higher score. Much slower than a normal answer, at many times the cost. Best for work with many rules that comes back: support bots, small tools, settlements. Anything else gets one quick check.",
+          "Scores the result, improves it and tests it again; the agent upgrades only if the new result does better. Much slower than a normal answer, at many times the cost. Best for work with many rules that comes back: support bots, small tools, settlements. Anything else gets one quick check.",
         shortDescriptionZh:
           "结果会打分、改进、重考，考得更好 Agent 才升级。比普通回答慢得多，花费高出许多倍。适合规则多、会反复做的任务，例如客服机器人、小工具、结算。其他任务只快速复核一遍。",
         category: "rsi",

@@ -1,7 +1,7 @@
 {
   "name": "@penguinharness/evolve",
   "version": "0.2.23",
-  "description": "Subagents score a result, improve it and test it again on new cases. The agent goes up one version only if the lesson also helps on a similar task. Best for work with many rules that comes back: support bots, small tools, settlements. Anything else gets one quick check.",
+  "description": "RSI Loop: subagents score a result, improve it and test it again on new cases. The agent goes up one version only if the lesson also helps on a similar task. Best for work with many rules that comes back: support bots, small tools, settlements. Anything else gets one quick check.",
   "keywords": [
     "penguin-plugin",
     "penguinharness",
