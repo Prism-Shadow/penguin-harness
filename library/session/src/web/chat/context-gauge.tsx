@@ -283,7 +283,8 @@ export function ContextGauge({
               unknown={unknown}
               cutAt={cutAt}
               reloadTick={reloadTick}
-              automatic={compactionLimit === null}
+              compactionLimit={compactionLimit}
+              saving={savingThreshold}
               editable={onChangeCompactionLimit !== undefined}
               pendingThreshold={pendingThreshold}
               onPendingThreshold={setPendingThreshold}
@@ -316,7 +317,8 @@ function ContextPanel({
   unknown,
   cutAt,
   reloadTick,
-  automatic,
+  compactionLimit,
+  saving,
   editable,
   pendingThreshold,
   onPendingThreshold,
@@ -334,8 +336,10 @@ function ContextPanel({
   cutAt: number | null;
   /** Changes when a threshold write lands, re-running the fetch so the snapshot below stops being older than the config. */
   reloadTick: number;
-  /** The Agent sets no threshold of its own. */
-  automatic: boolean;
+  /** The Agent's own threshold: null is automatic, undefined not known (yet), when nothing is said or offered. */
+  compactionLimit: number | null | undefined;
+  /** A threshold is being written. */
+  saving: boolean;
   /** Whether the cutter accepts a gesture at all. */
   editable: boolean;
   /** The value the cutter is being dragged (or arrowed) to, held by the gauge above. */
@@ -512,10 +516,10 @@ function ContextPanel({
               pendingThreshold !== null ? "invisible" : ""
             }`}
           >
-            {automatic ? (
+            {compactionLimit === null ? (
               <span>{S.chat.contextThresholdAutomatic}</span>
-            ) : editable ? (
-              <Button variant="link" size="sm" onClick={onUseAutomatic}>
+            ) : editable && compactionLimit !== undefined ? (
+              <Button variant="link" size="sm" disabled={saving} onClick={onUseAutomatic}>
                 {S.chat.contextThresholdUseAutomatic}
               </Button>
             ) : null}
