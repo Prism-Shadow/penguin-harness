@@ -173,6 +173,8 @@ export function exchanges(
   const out: Exchange[] = [];
   const answer = (exchange: Exchange, message: TalkMessage) => {
     if (message.role === "error") {
+      // The kept messages tell a stop as an error too, in the server's words.
+      if (exchange.status === "stopped") return;
       exchange.status = "failed";
       exchange.error = message.text;
       return;
