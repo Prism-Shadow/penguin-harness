@@ -15,5 +15,6 @@ export default defineConfig({
     ],
   },
   // The drawn ones mostly wait, so many go side by side: see AT_ONCE in test/looks.ts.
-  test: { maxConcurrency: 12 },
+  // The limits end a test that hangs. A slow machine must not reach them.
+  test: { maxConcurrency: 12, testTimeout: 60_000, hookTimeout: 60_000 },
 });

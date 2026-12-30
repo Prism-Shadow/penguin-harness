@@ -50,17 +50,20 @@ it("what the guide's index names is on disk before any app is loaded", async () 
     expect(await fs.readdir(path.join(skill, "starts", start!))).toContain("index.ts");
 });
 
-/** Runs the check against a server that answers the list of workbenches after `seconds`; its clock runs 100 times as fast. */
-async function check(seconds: number) {
+/**
+ * Runs the check, its clock `speed` times as fast, against a server that answers the list of
+ * workbenches once the check has said `answersAt`, or never.
+ */
+async function check(speed: number, answersAt?: string) {
+  let answer = () => {};
   server = http.createServer((req, res) => {
     if (!req.url!.endsWith("/workbenches"))
       return void res.end(JSON.stringify({ agents: [{ agentId: agent }] }));
     const board = { id: "board", error: null, tabs: [{ key: "main" }], hints: [] };
-    setTimeout(() => res.end(JSON.stringify({ workbenches: [board] })), seconds * 10).unref();
+    answer = () => void res.end(JSON.stringify({ workbenches: [board] }));
   });
   await new Promise<void>((done) => server!.listen(0, "127.0.0.1", done));
-  const clock =
-    "data:text/javascript,const real = setInterval; globalThis.setInterval = (f, ms) => real(f, ms / 100);";
+  const clock = `data:text/javascript,const real = setInterval; globalThis.setInterval = (f, ms) => real(f, ms / ${speed});`;
   const child = spawn(
     process.execPath,
     [
@@ -82,25 +85,28 @@ async function check(seconds: number) {
   let out = "";
   let err = "";
   child.stdout.on("data", (chunk) => (out += chunk));
-  child.stderr.on("data", (chunk) => (err += chunk));
+  child.stderr.on("data", (chunk) => {
+    err += chunk;
+    if (answersAt && err.includes(answersAt)) answer();
+  });
   const code = await new Promise((done) => child.on("close", done));
   return { code, out, err };
 }
 
 it("a slow load is waited for, and the check says it is still loading", async () => {
-  const { code, out, err } = await check(200);
+  const { code, out, err } = await check(20, "Still loading after 30 seconds.");
   expect(err).toContain("Still loading after 30 seconds.");
   expect(JSON.parse(out)).toMatchObject({ id: "board", error: null });
   expect(code).toBe(0);
-}, 30_000);
+});
 
 it("a server that never answers is given up after five minutes", async () => {
-  const { code, out, err } = await check(100_000);
+  const { code, out, err } = await check(100);
   expect(err).toContain("Still loading after 285 seconds.");
   expect(err).toContain("No answer in 5 minutes.");
   expect(out).toBe("");
   expect(code).toBe(1);
-}, 60_000);
+});
 
 const helper = path.join(plugin, "skills/penguin-plugin/scripts/new.mjs");
 /** Runs the helper that makes an app from a start. */
@@ -130,7 +136,7 @@ it("an app is made from each start, under its own name and titles", async () => 
       { id: `my-${start}.main`, title: 'The "tide" table', titleZh: "潮汐表" },
     ]);
   }
-}, 30_000);
+});
 
 it("a folder that has files is left as it is", async () => {
   await fs.writeFile(path.join(root, "mine.txt"), "mine");
@@ -138,4 +144,4 @@ it("a folder that has files is left as it is", async () => {
   expect(err).toContain("already has files");
   expect(code).toBe(1);
   expect(await fs.readdir(root)).toEqual(["mine.txt"]);
-}, 30_000);
+});
