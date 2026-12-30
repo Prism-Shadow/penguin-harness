@@ -38,7 +38,7 @@ export function worldNodes(nodes: readonly MapNode[]): MapNode[] {
 
 export function splitAtlas(atlas: Atlas): AtlasChunks {
   const { commit, date, version, legends, reach, checklist, measurement } = atlas;
-  const { nodes, edges, footprints } = atlas;
+  const { nodes, edges, footprints, repositories } = atlas;
   const principles = Object.entries(footprints).map(([id, { principle }]) => [
     id,
     principle ? { principle } : {},
@@ -54,6 +54,12 @@ export function splitAtlas(atlas: Atlas): AtlasChunks {
       ...(measurement && { measurement }),
       footprints: Object.fromEntries(principles),
       nodes: worldNodes(nodes).map(summary),
+      ...(repositories && {
+        repositories: {
+          accepts: Object.fromEntries(repositories.guides.map(({ id, accepts }) => [id, accepts])),
+          relations: repositories.relations,
+        },
+      }),
     },
     index: { edges, footprints, nodes: nodes.map(summary) },
     regions: Object.fromEntries(

@@ -18,7 +18,8 @@ import { FactResolver, MapReferenceError } from "./extract/facts";
 import { namesPath, readDataPaths } from "./extract/files";
 import { codeCounts, codePages, commandLeaves, DEFAULT_GROUPS, findPlaces } from "./extract/found";
 import type { FoundPlace } from "./extract/found";
-import { readRepositorySnapshot, repositoryWires } from "./extract/repositories";
+import { readDataSnapshot } from "./extract/data-files";
+import { repositoryWires } from "./extract/repositories";
 import { readFolders, readSkills } from "./extract/skills";
 import { readPinnedPlugins, readWorkspaces, runsOn } from "./extract/workspaces";
 import type { Workspace } from "./extract/workspaces";
@@ -78,6 +79,7 @@ const MAX_CODE_LINKS = 8;
 /** What content files export beside the places of a region. */
 type Extras = Partial<Pick<MapContent, "journeys">> & {
   repositoryGuides?: Repositories["guides"];
+  repositoryRelations?: Repositories["relations"];
   setupPrompt?: Text;
 };
 
@@ -88,7 +90,8 @@ export async function loadContent(dir: string): Promise<MapContent> {
     return fs.existsSync(file) ? await import(/* @vite-ignore */ pathToFileURL(file).href) : {};
   };
   const regions = await Promise.all(REGION_IDS.map(read));
-  const { repositoryGuides: guides } = await read("repositories");
+  const { repositoryGuides: guides, repositoryRelations: relations = [] } =
+    await read("repositories");
   const { setupPrompt } = await read("setup-prompt");
   const results = path.join(dir, RESULTS_FILE);
   return {
@@ -96,7 +99,7 @@ export async function loadContent(dir: string): Promise<MapContent> {
     nodes: regions.flatMap((module) => module.nodes ?? []),
     edges: regions.flatMap((module) => module.edges ?? []),
     journeys: (await read("journeys")).journeys ?? [],
-    ...(guides && setupPrompt && { repositories: { guides, setupPrompt } }),
+    ...(guides && setupPrompt && { repositories: { guides, relations, setupPrompt } }),
     ...(fs.existsSync(results) && {
       results: JSON.parse(fs.readFileSync(results, "utf8")) as ScenarioResults,
     }),
@@ -330,20 +333,17 @@ export function buildAtlas(
     trees,
     wires,
     footprints,
-    lines: lines.all,
-    snapshot: readRepositorySnapshot(repo),
+    data: readDataSnapshot(repo),
     tracked: trackedFiles(repo),
     help,
     skills: skillSizes,
-    repositories: elsewhere,
   });
   omissions.push(...unplaced.omissions);
 
   checkDecisions(repo, nodes, footprints, errors);
-  for (const id of content.repositories?.guides.flatMap((guide) => [
-    guide.id,
-    ...(guide.via ? [guide.via] : []),
-  ]) ?? [])
+  for (const id of content.repositories?.guides
+    .flatMap((guide) => [guide.id, ...(guide.via ? [guide.via] : [])])
+    .concat(content.repositories.relations.flatMap(({ from, to }) => [from, to])) ?? [])
     if (!nodes.some((node) => node.id === id))
       errors.push(`the repositories: ${id} is not on the map`);
 
@@ -361,6 +361,9 @@ export function buildAtlas(
       wires,
       legends,
       reach,
+      elsewhere: Object.fromEntries(
+        [...elsewhere].map(([id, names]) => [id, names.map((name) => `repositories/${name}`)]),
+      ),
       footprints,
       checklist: buildChecklist(footprints),
       ...(content.results && {

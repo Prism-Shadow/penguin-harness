@@ -1,5 +1,5 @@
 /** The four trees of the fixture and what each component lights in them. The numbers are examples. */
-import { fixtureFootprints, fixtureLines } from "./fixture-footprints";
+import { fixtureFootprints } from "./fixture-footprints";
 import type { Legend, LegendEntry, LegendId, Reach } from "./types";
 
 type Sizes = Record<string, number>;
@@ -41,19 +41,11 @@ const plugin = (name: string, skills: Sizes): LegendEntry => {
   return entry(`extensions/plugins/${name}`, name, only, only ? [] : inside);
 };
 
-export const OTHER_REPOSITORIES: Sizes = {
-  "penguin-harness-apps": 134_740,
-  "model-message-stream-protocol": 70_384,
-  "penguin-harness-rsi-platform": 14_114,
-  "penguin-harness-community": 7_955,
-  "penguin-harness-plugins": 6_657,
-  "penguin-harness-benchmark": 1_744,
-};
+/** A folder of the data folder; its children keep their place when they are empty. */
+const disk = (id: string, name: string, own: number, inside: LegendEntry[] = []): LegendEntry =>
+  entry(`engine/disk/${id}`, name, own, inside);
 
 const ENTRIES: Record<LegendId, LegendEntry[]> = {
-  repositories: Object.entries({ "penguin-harness": fixtureLines.all, ...OTHER_REPOSITORIES }).map(
-    ([name, lines]) => entry(`repositories/${name}`, name, lines),
-  ),
   files: [
     folder("engine", "packages", 3, {
       web: 739,
@@ -88,6 +80,24 @@ const ENTRIES: Record<LegendId, LegendEntry[]> = {
     folder("files/scripts", "scripts", 109),
     entry("files/root", "./", 27),
   ],
+  data: [
+    disk("project", "projects/<project>/", 0, [
+      disk("project-config", ".project_config.toml", 1),
+      disk("agent", "agents/<agent>/", 0, [
+        disk("agent-state", "agent_state/", 1, [
+          disk("skills", "skills/", 96),
+          disk("agents-md", "AGENTS.md", 1),
+          disk("system-config", "system_config.yaml", 1),
+          disk("memory", "memory/<scope>/", 0),
+          disk("schedule", "schedule/", 0),
+        ]),
+        disk("traces", "traces/", 1),
+        disk("scratchpad", "scratchpad/<session>/", 0),
+      ]),
+    ]),
+    disk("web-db", "web.db", 1),
+    disk("machines", "machines/", 0),
+  ],
   cli: [
     command("browser", 910, { exec: 1_179, type: 1_084, click: 1_002, open: 558 }),
     command("agent", 702, { create: 1_060, export: 1_186, import: 673, ls: 361 }),
@@ -117,52 +127,52 @@ export const fixtureLegends: Legend[] = (Object.keys(ENTRIES) as LegendId[]).map
   return {
     id,
     total: entries.reduce((all, { size }) => all + size, 0),
-    ...(id === "repositories" && { measured: "2026-12-22" }),
+    ...(id === "data" && { measured: "2026-12-22" }),
     entries,
   };
 });
 
-const [HERE, APPS, MMSP] = [
-  "repositories/penguin-harness",
-  "repositories/penguin-harness-apps",
-  "repositories/model-message-stream-protocol",
-];
 type Lit = Partial<Record<LegendId, string[]>>;
 const LIT: Record<string, Lit> = {
   chat: {
     files: ["libraries/session", "engine/core"],
     cli: ["entrances/cli/run", "entrances/cli/chat"],
   },
-  a2ui: { repositories: [APPS!], files: ["engine/a2ui"] },
-  machines: { files: ["libraries/machine"] },
-  project: { files: ["libraries/project"], cli: ["entrances/cli/project"] },
+  a2ui: { files: ["engine/a2ui"] },
+  machines: { files: ["libraries/machine"], data: ["engine/disk/machines"] },
+  project: {
+    files: ["libraries/project"],
+    data: ["engine/disk/project-config"],
+    cli: ["entrances/cli/project"],
+  },
   agent: {
-    repositories: [APPS!],
     files: ["libraries/agent"],
+    data: ["engine/disk/agent-state"],
     cli: ["entrances/cli/agent"],
     skills: ["extensions/skills/agent-development/agent-initialization"],
   },
   workspace: { files: ["libraries/workspace"] },
-  session: { files: ["libraries/session"], cli: ["entrances/cli/session"] },
-  search: { repositories: [MMSP!], cli: ["entrances/cli/tools/search"] },
+  session: {
+    files: ["libraries/session"],
+    data: ["engine/disk/traces"],
+    cli: ["entrances/cli/session"],
+  },
+  search: { cli: ["entrances/cli/tools/search"] },
   multimodal: {
-    repositories: [MMSP!],
     files: ["extensions/plugins/multimodal-tools"],
     cli: ["entrances/cli/tools/t2i", "entrances/cli/tools/i2t"],
     skills: ["extensions/skills/multimodal-tools/multimodal-tools"],
   },
   model: {
-    repositories: [MMSP!],
     files: ["libraries/model"],
     skills: ["extensions/skills/agent-development/unified-llm-api"],
   },
   plugins: {
-    repositories: [APPS!, "repositories/penguin-harness-plugins"],
     files: ["libraries/plugin"],
     cli: ["entrances/cli/plugin"],
     skills: ["extensions/skills/agent-development/penguin-plugin"],
   },
-  "app-center": { repositories: [APPS!], files: ["libraries/workbench"] },
+  "app-center": { files: ["libraries/workbench"] },
   cost: { files: ["libraries/observability"], cli: ["entrances/cli/cost"] },
   resources: {
     files: ["extensions/plugins/task-manager"],
@@ -170,7 +180,11 @@ const LIT: Record<string, Lit> = {
   },
   "file-browser": { files: ["libraries/workspace"] },
   terminal: { files: ["libraries/terminal"] },
-  trigger: { files: ["libraries/session"], cli: ["entrances/cli/schedule"] },
+  trigger: {
+    files: ["libraries/session"],
+    data: ["engine/disk/schedule"],
+    cli: ["entrances/cli/schedule"],
+  },
   browser: {
     files: ["extensions/plugins/browser-automation"],
     cli: ["entrances/cli/browser"],
@@ -196,16 +210,13 @@ function light(tree: LegendId, named: readonly string[]): Reach[LegendId] {
 }
 
 export const fixtureReach: Record<string, Reach> = Object.fromEntries(
-  Object.entries(fixtureFootprints).map(([id, { lines }]) => {
+  Object.keys(fixtureFootprints).map((id) => {
     const lit = LIT[id.slice(id.lastIndexOf("/") + 1)] ?? {};
     return [
       id,
       {
-        repositories: {
-          size: lines,
-          entries: light("repositories", [HERE!, ...(lit.repositories ?? [])]).entries,
-        },
         files: light("files", lit.files ?? []),
+        data: light("data", lit.data ?? []),
         cli: light("cli", lit.cli ?? []),
         skills: light("skills", lit.skills ?? []),
       },

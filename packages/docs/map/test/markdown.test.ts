@@ -81,4 +81,14 @@ describe("the map as text for an Agent that explains these repositories", () => 
     expect(own).toContain("\n> 1. Open the App Center");
     expect(english).toContain("Numbers by version: not measured");
   });
+
+  it("says what to put in which repository, and how they hang together", () => {
+    expect(english).toContain("  - Put here: Self-Evolution Workbench, Methods");
+    expect(english).toContain("model-message-stream-protocol → penguin-harness (calls the models)");
+  });
+
+  it("lists the data folder down to its files, with what fills only with use", () => {
+    expect(english).toMatch(/\n {4}- `agent_state\/` 99/);
+    expect(english).toMatch(/\n {6}- `schedule\/` 0/);
+  });
 });

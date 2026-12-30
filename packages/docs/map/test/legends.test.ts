@@ -1,4 +1,8 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { countDataFiles } from "../src/extract/data-files";
 import { repositoryWires } from "../src/extract/repositories";
 import { buildLegends } from "../src/legends";
 import type { LegendSources } from "../src/legends";
@@ -29,9 +33,11 @@ const sources: LegendSources = {
     place("chat", "capability"),
     place("files", "capability"),
     place("lone", "capability"),
-    place("repositories/penguin-harness", "repository"),
     place("repositories/apps", "repository"),
-    place("repositories/empty", "repository"),
+    place("disk/agent", "part", { source: "file:agents/<agent>" }),
+    place("disk/traces", "part", { source: "file:agents/<agent>/traces" }),
+    place("disk/drafts", "part", { source: "file:agents/<agent>/drafts" }),
+    place("disk/lock", "part", { source: "file:server.lock", weight: 3 }),
     place("libraries/session", "library", { source: "library:session" }),
     place("libraries/scripts", "part", { source: "folder:scripts" }),
     place("skills/draw", "skill", { parent: "plugins/kit" }),
@@ -69,21 +75,36 @@ const sources: LegendSources = {
         { id: "plugins/none", name: "none/" },
       ],
     },
+    {
+      id: "data",
+      entries: [
+        { id: "disk/lock", name: "server.lock", base: true },
+        {
+          id: "disk/agent",
+          name: "agents/<agent>/",
+          children: [
+            { id: "disk/drafts", name: "drafts/" },
+            { id: "disk/traces", name: "traces/" },
+          ],
+        },
+      ],
+    },
   ] as Tree[],
   wires: [
     { feature: "chat", entry: "cli/agent" },
     { feature: "files", entry: "cli/agent/file" },
     { feature: "chat", entry: "skills/b" },
+    { feature: "chat", entry: "disk/traces" },
   ],
   footprints: {
     chat: footprint([{ path: "library/session", lines: 100 }], [30]),
     files: footprint([{ path: "library/session/src/files", lines: 20 }]),
     lone: footprint([]),
   },
-  lines: 500,
-  snapshot: {
+  data: {
     measured: "2026-12-30",
-    repositories: { apps: { commit: "a", lines: 900 }, empty: { commit: "b", lines: 0 } },
+    version: "1.0.0",
+    files: { "server.lock": 1, "agents/<agent>": 2, "agents/<agent>/traces": 3 },
   },
   tracked: [
     "README.md",
@@ -100,21 +121,27 @@ const sources: LegendSources = {
     ["skills/a", skill(20)],
     ["skills/b", skill(30)],
   ]),
-  repositories: new Map([["chat", ["apps"]]]),
 };
 
 const { legends, reach, omissions } = buildLegends(sources);
 const legend = (id: LegendId) => legends.find((item) => item.id === id)!;
 
 describe("the four trees", () => {
-  it("show repositories by their lines, this one as built, and none without any", () => {
-    expect(legend("repositories")).toEqual({
-      id: "repositories",
+  it("count a new installation's data, empty places too, without what the server keeps for itself", () => {
+    expect(legend("data")).toEqual({
+      id: "data",
       measured: "2026-12-30",
-      total: 1_400,
+      total: 5,
       entries: [
-        { id: "repositories/apps", name: "apps", size: 900 },
-        { id: "repositories/penguin-harness", name: "penguin-harness", size: 500 },
+        {
+          id: "disk/agent",
+          name: "agents/<agent>/",
+          size: 5,
+          children: [
+            { id: "disk/traces", name: "traces/", size: 3 },
+            { id: "disk/drafts", name: "drafts/", size: 0 },
+          ],
+        },
       ],
     });
   });
@@ -164,16 +191,14 @@ describe("the four trees", () => {
     ]);
   });
 
-  it("report a command without a length, a length without a command, and an uncounted repository", () => {
+  it("report a command without a length, and a length without a command", () => {
     expect(omissions).toEqual([]);
     const { agent: _agent, ...help } = sources.help;
     const stale = buildLegends({
       ...sources,
       help: { ...help, gone: 3 },
-      snapshot: { ...sources.snapshot, repositories: { empty: { commit: "b", lines: 0 } } },
     });
     expect(stale.omissions).toEqual([
-      expect.stringMatching(/^repositories\/apps is not counted yet/),
       expect.stringMatching(/^`penguin agent` is not in .*cli-help\.json/),
       expect.stringMatching(/^`penguin gone` is only in .*cli-help\.json/),
     ]);
@@ -183,8 +208,8 @@ describe("the four trees", () => {
 describe("what a component lights", () => {
   it("is what is its own, without the folders around it", () => {
     expect(reach.chat).toEqual({
-      repositories: { size: 100, entries: ["repositories/apps", "repositories/penguin-harness"] },
       files: { size: 2, entries: ["libraries/session"] },
+      data: { size: 3, entries: ["disk/traces"] },
       cli: { size: 15, entries: ["cli/agent", "cli/agent/ls"] },
       skills: { size: 30, entries: ["skills/b"] },
     });
@@ -193,14 +218,24 @@ describe("what a component lights", () => {
       cli: { size: 7, entries: ["cli/agent/file"] },
     });
   });
+});
 
-  it("is always this repository, even when nothing is its own", () => {
-    expect(reach.lone).toEqual({
-      repositories: { size: 0, entries: ["repositories/penguin-harness"] },
-      files: { size: 0, entries: [] },
-      cli: { size: 0, entries: [] },
-      skills: { size: 0, entries: [] },
-    });
+describe("the files of a data folder", () => {
+  it("count for the place that says the most of their path, a link for none", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "harness-map-"));
+    try {
+      for (const file of ["agents/a/traces/1.jsonl", "agents/b/traces/x/2.jsonl", "agents/a/new"]) {
+        fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+        fs.writeFileSync(path.join(root, file), "");
+      }
+      fs.symlinkSync("agents", path.join(root, "old"));
+      expect(countDataFiles(root, ["agents/<agent>", "agents/<agent>/traces", "<any>"])).toEqual({
+        "agents/<agent>": 1,
+        "agents/<agent>/traces": 2,
+      });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

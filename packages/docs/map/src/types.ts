@@ -404,8 +404,8 @@ export interface Wire {
   entry: string;
 }
 
-/** The trees beside the world map, in this order. */
-export const LEGEND_IDS = ["repositories", "files", "cli", "skills"] as const;
+/** The trees below the diagram, in this order. */
+export const LEGEND_IDS = ["files", "data", "cli", "skills"] as const;
 export type LegendId = (typeof LEGEND_IDS)[number];
 
 /** What one tree says of an entry: its name and the tree's one number. */
@@ -419,16 +419,17 @@ export interface LegendEntry {
 }
 
 /**
- * A tree beside the world map. It shows one number and nothing else: lines of source of a
- * repository, tracked files of a folder, characters a command's `--help` prints, characters of a
- * `SKILL.md` without its head. An entry of size 0 is left out.
+ * A tree below the diagram. It shows one number and nothing else: tracked files of a folder, files
+ * a new installation has in its data folder after one conversation, characters a command's `--help`
+ * prints, characters of a `SKILL.md` without its head. An entry of size 0 is left out, except from
+ * the data folder, where it is a folder that fills with use.
  */
 export interface Legend {
   id: LegendId;
   /** The sum of the entries. */
   total: number;
   entries: LegendEntry[];
-  /** `repositories` only: the day the other repositories were counted, `YYYY-MM-DD`. */
+  /** `data` only: the day it was counted, `YYYY-MM-DD`. */
   measured?: string;
 }
 
@@ -439,9 +440,17 @@ export interface Legend {
  */
 export type Reach = Record<LegendId, { size: number; entries: string[] }>;
 
+/** An arrow between two repositories: what the first one does for the second, in a word or two. */
+export interface RepositoryRelation {
+  from: string;
+  to: string;
+  label: Text;
+}
+
 /** How somebody starts working on the code, in this repository or one of the others. */
 export interface Repositories {
   guides: RepositoryGuide[];
+  relations: RepositoryRelation[];
   /** From an empty folder to a running copy, for any coding agent. */
   setupPrompt: Text;
 }
@@ -475,6 +484,8 @@ export interface Atlas {
   legends: Legend[];
   /** By a capability's id, as `footprints`. */
   reach: Record<string, Reach>;
+  /** A capability's id -> the other repositories that carry part of it. */
+  elsewhere: Record<string, string[]>;
   footprints: Record<string, Footprint>;
   checklist: Checklist;
   /** Of the scenarios' numbers. Missing until something is measured. */
@@ -491,7 +502,7 @@ export type NodeSummary = Omit<
   "note" | "more" | "caution" | "begin" | "facts" | "code" | "links"
 >;
 
-/** In the page's own chunk: the world map, the trees beside it, and the scenarios. */
+/** In the page's own chunk: the diagram, the trees below it, the repositories and the scenarios. */
 export interface AtlasWorld extends Pick<
   Atlas,
   "commit" | "date" | "version" | "legends" | "reach" | "checklist" | "measurement"
@@ -500,6 +511,8 @@ export interface AtlasWorld extends Pick<
   nodes: NodeSummary[];
   /** By a capability's id. The rest of a footprint is in the index. */
   footprints: Record<string, Pick<Footprint, "principle">>;
+  /** What belongs in each repository, by its id, and what one does for another. */
+  repositories?: { accepts: Record<string, Text[]>; relations: RepositoryRelation[] };
 }
 
 /** Loaded after the first paint: every place by name, how they connect, and what each is made of. */
