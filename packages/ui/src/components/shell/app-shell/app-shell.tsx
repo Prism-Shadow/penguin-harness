@@ -23,8 +23,7 @@
  * keeps the theme's own framing, as in a browser, ruled off from the band by the line that rules
  * it off from the column. The band drags the window; its controls do not.
  */
-import { useRef, type ReactNode } from "react";
-import { useMeasuredWidth } from "../../layout/measure/use-measured-width";
+import type { ReactNode } from "react";
 import { NavColumn } from "./nav-column";
 import type { NavResize } from "./nav-column";
 import { WallpaperContext, WallpaperLayer } from "./wallpaper";
@@ -67,12 +66,9 @@ export function AppShell({
   overlays,
   band,
 }: AppShellProps) {
-  const shellRef = useRef<HTMLDivElement>(null);
-  const shellWidth = useMeasuredWidth(shellRef);
   return (
     <WallpaperContext.Provider value={background}>
       <div
-        ref={shellRef}
         data-wallpaper={background === undefined ? undefined : ""}
         data-window-band={band === undefined ? undefined : ""}
         className={`ui-shell flex h-full ${navHidden ? "[&>[data-slot=nav]]:hidden" : ""} pt-[var(--window-band-height,0px)]${band === undefined ? "" : " relative"}`}
@@ -87,7 +83,7 @@ export function AppShell({
             {band}
           </div>
         )}
-        <NavColumn shellWidth={shellWidth} collapsed={navCollapsed} resize={navResize}>
+        <NavColumn collapsed={navCollapsed} resize={navResize}>
           {nav}
         </NavColumn>
         <div data-slot="main" className="flex min-w-0 flex-1 flex-col">

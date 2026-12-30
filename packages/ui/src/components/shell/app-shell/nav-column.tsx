@@ -4,7 +4,7 @@
  *
  * Width. Folded, the column is the rail's width. Open, it is the theme's own width until the
  * reader drags the edge, and from then on the dragged width in px, brought within the current
- * shell's bounds (nav-width.ts) as it is drawn: a shell that narrows shows the column at its
+ * window's bounds (nav-width.ts) as it is drawn: a window that narrows shows the column at its
  * ceiling without touching the width the caller keeps, so the column comes back as the window
  * widens again.
  *
@@ -53,13 +53,10 @@ const RAIL_WIDTH = " w-12";
 const THEME_WIDTH = " w-64 lg:w-72";
 
 export function NavColumn({
-  shellWidth,
   collapsed,
   resize,
   children,
 }: {
-  /** The shell may occupy only part of the window. */
-  shellWidth: number;
   /** Folded to the rail's width. */
   collapsed: boolean;
   /** Given, the open column's end edge carries the resize handle. */
@@ -68,7 +65,6 @@ export function NavColumn({
   children: ReactNode;
 }) {
   const windowWidth = useWindowWidth();
-  const available = shellWidth || windowWidth;
   const columnRef = useRef<HTMLElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   // The width a drag has asked for while it holds the handle, and the last one handed out, which
@@ -84,9 +80,11 @@ export function NavColumn({
     setLive(null);
   }
 
-  const chosen = live ?? resize?.width ?? null;
+  const chosen = resize?.width ?? null;
   // The width drawn, in px; null while a class gives it (the rail, or the theme's own width).
-  const width = collapsed || chosen === null ? null : clampNavWidth(chosen, available);
+  const width = collapsed
+    ? null
+    : (live ?? (chosen === null ? null : clampNavWidth(chosen, windowWidth)));
   const sizeClass = collapsed ? RAIL_WIDTH : width === null ? THEME_WIDTH : "";
   const sizeStyle = width === null ? undefined : { width };
   // The theme's width as laid out, for the handle to report and to step from: measured only
@@ -99,7 +97,7 @@ export function NavColumn({
     // Against the column's own start edge rather than an accumulated delta, so a drag that
     // outruns the bounds comes back in step instead of offset by however far it overshot.
     const start = columnRef.current?.getBoundingClientRect().left ?? 0;
-    const next = event.clientX - start;
+    const next = clampNavWidth(event.clientX - start, windowWidth);
     requested.current = next;
     setLive(next);
   };
@@ -111,12 +109,12 @@ export function NavColumn({
     const next = requested.current;
     requested.current = null;
     // A press that never moved (each half of a double click) keeps the width it found.
-    if (committed && next !== null) resize?.onChange(clampNavWidth(next, available));
+    if (committed && next !== null) resize?.onChange(next);
     setDragging(false);
     setLive(null);
   };
   const step = (delta: number): void => {
-    if (shown !== undefined) resize?.onChange(clampNavWidth(shown + delta, available));
+    if (shown !== undefined) resize?.onChange(clampNavWidth(shown + delta, windowWidth));
   };
 
   return (
@@ -144,7 +142,7 @@ export function NavColumn({
           label={resize.label}
           value={shown}
           min={NAV_MIN_WIDTH}
-          max={navMaxWidth(available)}
+          max={navMaxWidth(windowWidth)}
           onResizeStart={begin}
           onResize={follow}
           onResizeEnd={end}
