@@ -65,9 +65,7 @@ for (const { mode, lost, how } of [
     await page.request.put(`${BASE}/api/me/prefs`, { data: { steerMode: mode } });
     const socket = await watchSocket(page);
     await page.goto(`${BASE}/chat/${other}`);
-    const row = page
-      .locator(`:is(aside, [data-slot=sidebar]) [data-session-id="${asked}"]`)
-      .first();
+    const row = page.locator(`[data-slot=sidebar] [data-session-id="${asked}"]`).first();
     await expect(row).toBeVisible();
     // Nobody tells this page how the conversation is doing until `heard`.
     const { promise: heard, resolve: hear } = Promise.withResolvers();

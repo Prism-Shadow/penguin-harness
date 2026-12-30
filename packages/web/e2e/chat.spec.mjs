@@ -1,16 +1,18 @@
 import { test, expect } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
-const U = "e2euser";
+// A new account each time: a run after another would find that one's conversations in its sidebar.
+const user = () => `e2euser_${randomUUID().slice(0, 8)}`;
 const P = "password123";
 
 test("chat + tool approval + stats/cost/copy + traces + files", async ({ page }) => {
   // --- seed via API (cookies land in the browser context) ---
-  await provisionAndLogin(page.request, U, P);
+  await provisionAndLogin(page.request, user(), P);
   // Compact mode lets the reader close and reopen a group during an approval.
   // Standard mode keeps it open until a decision is made.
   await setAccountPrefs(page.request, { activityDisplayMode: "compact", currency: "USD" });
@@ -187,15 +189,12 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await msgCopy.click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Help me set up @theme");
 
-  // --- traces --- the dock's Trace panel is the only way to read a Trace. It opens on
-  // THIS conversation's newest file, so there is no tree to drill down. The bottom dock,
-  // to leave the right one closed for the files block below; scope to <main> (which holds
-  // the docks) since the global sidebar also lists the session title.
+  // Open this conversation's Trace in the bottom dock so the files dock stays closed.
   await page.getByTestId("dock-toggle-bottom").click();
   const bottomDock = page.locator("[data-testid='dock'][data-position='bottom']");
   await bottomDock.getByTestId("dock-pick-trace").click();
-  const main = page.locator("main");
-  await expect(main.locator('[data-tab-id="trace"][data-active="true"]')).toBeVisible();
+  const main = bottomDock.getByRole("tabpanel", { name: "Trace 观测" });
+  await expect(bottomDock.getByRole("tab", { name: "Trace 观测", selected: true })).toBeVisible();
   // The sticky toolbar names the Session's own Trace file: its number, date and size.
   await expect(main).toContainText(/#\d{3}\s*\d+月\d+日\s*[\d.]+\s?KB/);
   // The legend distinguishes tool execution from model replies.
@@ -296,14 +295,19 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
     0,
   );
   // Clicking the row opens the Files panel preview via the normalized relative path.
+  await page.getByTestId("dock-toggle-right").click();
+  await expect(page.getByRole("tabpanel", { name: "文件浏览" })).toHaveCount(0);
   await cardRow.click();
+  await expect(page.getByRole("tabpanel", { name: "文件浏览" })).toBeVisible();
   await expect(page.locator("iframe")).toBeVisible();
   await expect(page.frameLocator("iframe").locator("#shim-ok")).toHaveText("1");
 
   // --- sidebar collapse / expand ---
+  // While it folds the window's row and the rail each have the button; then one is left.
   await page.getByRole("button", { name: "收起侧栏" }).click();
-  await expect(page.getByRole("button", { name: "展开侧栏" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "展开侧栏" })).toHaveCount(1);
   await page.getByRole("button", { name: "展开侧栏" }).click();
+  await expect(page.getByRole("button", { name: "收起侧栏" })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "收起侧栏" })).toBeVisible();
 
   const sidebar = page.getByRole("complementary");
@@ -320,11 +324,7 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
 
   // --- settings: adjustable accent color + font size (default gray/white) ---
   const conversation = page.url();
-  await sidebar
-    .getByRole("button", { name: new RegExp(U), expanded: false })
-    .last()
-    .click();
-  await page.getByRole("menuitem", { name: "设置", exact: true }).click();
+  await sidebar.getByRole("button", { name: "设置", exact: true }).click();
   await page
     .getByRole("navigation", { name: "设置分类" })
     .getByRole("link", { name: "外观", exact: true })
