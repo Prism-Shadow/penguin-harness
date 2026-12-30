@@ -850,10 +850,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
         this.assembly?.promptSections?.() ?? [],
       );
       const projectInstructions = await loadProjectInstructions(spec.workspaceDir);
-      if (projectInstructions !== "") {
-        if (systemPrompt === "") systemPrompt = projectInstructions;
-        else systemPrompt += `\n\n${projectInstructions}`;
-      }
+      systemPrompt = [systemPrompt, projectInstructions].filter((part) => part !== "").join("\n\n");
     }
 
     // Tool exposure is capped by depth: a (leaf) child Agent that has reached the max spawn

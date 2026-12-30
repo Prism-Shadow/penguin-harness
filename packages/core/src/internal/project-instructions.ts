@@ -1,59 +1,46 @@
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { modelVisiblePath } from "./model-visible-path.js";
-import { projectDirectories } from "./project-directories.js";
 
-const FILENAMES = ["AGENTS.override.md", "AGENTS.md", "CLAUDE.md"] as const;
+/** The first of these with any text speaks for its directory. */
+const FILENAMES = ["AGENTS.override.md", "AGENTS.md", "CLAUDE.md"];
+/** For all directories together, the labels included. */
 const MAX_BYTES = 32 * 1024;
 
-/** Loads up to 32 KiB of project instructions across {@link projectDirectories}. */
+/** From the nearest Git root (a linked worktree's `.git` is a file) down to `cwd`; outside Git, `cwd` alone. */
+function projectDirectories(cwd: string): string[] {
+  const dirs = [path.resolve(cwd)];
+  while (!existsSync(path.join(dirs[0]!, ".git"))) {
+    const parent = path.dirname(dirs[0]!);
+    if (parent === dirs[0]) return dirs.slice(-1);
+    dirs.unshift(parent);
+  }
+  return dirs;
+}
+
+/** A file's text; empty when it is missing, unreadable or no regular file (a link to a device never ends). */
+async function readText(file: string): Promise<string> {
+  try {
+    return (await fs.stat(file)).isFile() ? (await fs.readFile(file, "utf8")).trimEnd() : "";
+  } catch {
+    return "";
+  }
+}
+
+/** The instruction files a repository keeps for Agents, for the end of the system prompt; empty without any. */
 export async function loadProjectInstructions(cwd: string): Promise<string> {
-  const chunks: string[] = [];
-  let remaining = MAX_BYTES;
-
-  for (const dir of await projectDirectories(cwd)) {
+  let section = "";
+  for (const dir of projectDirectories(cwd)) {
     for (const name of FILENAMES) {
-      const filePath = path.join(dir, name);
-      try {
-        const stat = await fs.stat(filePath);
-        if (!stat.isFile() || stat.size === 0) continue;
-
-        const header = chunks.length === 0 ? "# Project instructions\n\n" : "\n\n";
-        const prefix = `${header}Instructions from ${modelVisiblePath(filePath)}:\n`;
-        const prefixBytes = Buffer.byteLength(prefix, "utf8");
-        const budget = remaining - prefixBytes;
-        if (budget <= 0) return chunks.join("");
-
-        const buffer = Buffer.allocUnsafe(Math.min(stat.size, budget));
-        let bytesRead = 0;
-        const handle = await fs.open(filePath, "r");
-        try {
-          while (bytesRead < buffer.length) {
-            const r = await handle.read(buffer, bytesRead, buffer.length - bytesRead, bytesRead);
-            if (r.bytesRead === 0) break;
-            bytesRead += r.bytesRead;
-          }
-        } finally {
-          await handle.close();
-        }
-
-        const truncated = stat.size > budget;
-        const decoder = new TextDecoder("utf-8", { fatal: true });
-        const text = decoder.decode(buffer.subarray(0, bytesRead), { stream: true }).trimEnd();
-        if (!text) {
-          if (truncated) return chunks.join("");
-          continue;
-        }
-
-        chunks.push(`${prefix}${text}`);
-        remaining -= prefixBytes + Buffer.byteLength(text, "utf8");
-        if (truncated || remaining <= 0) return chunks.join("");
-        break;
-      } catch {
-        continue;
-      }
+      const file = path.join(dir, name);
+      const text = await readText(file);
+      if (text === "") continue;
+      section += section === "" ? "# Project instructions\n\n" : "\n\n";
+      section += `Instructions from ${modelVisiblePath(file)}:\n${text}`;
+      break;
     }
   }
-
-  return chunks.join("");
+  // As a stream, the decoder leaves out a character that the cut went through.
+  return new TextDecoder().decode(Buffer.from(section).subarray(0, MAX_BYTES), { stream: true });
 }
