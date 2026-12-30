@@ -773,6 +773,7 @@ for (const where of ["a conversation", "a new chat"]) {
     const waits = where === "a new chat" ? await held(page, words) : null;
     if (waits) {
       await page.goto(`${BASE}/chat/new`);
+      await expect(page.locator('[data-slot="waiting"] button')).toBeVisible();
     }
     const composer = page.locator('[data-slot="composer"]').filter({ visible: true });
     const text = composer.locator("textarea");

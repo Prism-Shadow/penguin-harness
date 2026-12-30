@@ -11,7 +11,13 @@ import {
   CommandList,
   Truncate,
 } from "@prismshadow/penguin-kit";
-import { S, useLocale, useProject } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  useLocale,
+  useProject,
+  useWaitingChats,
+  WaitingChats,
+} from "@prismshadow/penguin-web/internal";
 import { TileIcon } from "@prismshadow/penguin-web/internal-hub";
 
 import { EXAMPLE_TASKS, type ExampleTaskId } from "./example-tasks";
@@ -81,9 +87,28 @@ export function StartDashboard({
           />
         </div>
       </div>
-      {/* The conversation's foot, as in every conversation (ComposerFooter): the message box and
-          its row. */}
-      <ComposerFooter>{composer}</ComposerFooter>
+      {/* The conversation's foot, as in every conversation (ComposerFooter): what waits on the
+          person just above the composer, then the message box and its row. */}
+      <ComposerFooter>
+        <WaitingRow />
+        {composer}
+      </ComposerFooter>
+    </div>
+  );
+}
+
+/**
+ * The home speaks about other work only when it needs the person: one row, just above the
+ * composer and on its edges, while a conversation waits on an approval. Nothing waiting, it takes
+ * no room: the foot grows upward, so the composer under it never moves.
+ */
+function WaitingRow() {
+  return (
+    <div data-slot="waiting" className="mb-2 flex w-full empty:hidden">
+      <WaitingChats
+        chats={useWaitingChats()}
+        className="rounded-[calc(var(--radius-2xl)+var(--spacing))]"
+      />
     </div>
   );
 }
