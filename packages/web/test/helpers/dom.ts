@@ -9,6 +9,7 @@
  * work in `act`, so effects have run and state has settled by the time it returns. A node suite
  * that only asks where a click landed uses the stand-in elements of `fake-dom.ts`.
  */
+import { vi } from "vitest";
 import { act, type ReactElement } from "react";
 
 import { createRoot, type Root } from "react-dom/client";
@@ -156,6 +157,10 @@ export async function click(element: Element): Promise<void> {
     element.dispatchEvent(new MouseEvent("click", init));
   });
   await settle();
+  // A menu opens on such a press at once, and is asked to open again in the next frame, for Base UI
+  // waits a frame after the mouse goes down. What is chosen before that frame would open it anew.
+  if (element.closest("[aria-haspopup]") !== null && !vi.isFakeTimers())
+    await act(async () => void (await new Promise((done) => requestAnimationFrame(done))));
 }
 
 /**
