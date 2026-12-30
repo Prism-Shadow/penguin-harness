@@ -1865,7 +1865,7 @@ export const en: Strings = {
     aiCreatePlaceholder: "Describe the app you want, such as a board for daily to-dos",
     /** The fixed instruction after the user's draft: an app of the Agent's own, a plugin package with a workbench, shown here. */
     aiCreateTail:
-      "Build it as an app of your own, not as a separate project: settle the interface with the web-design Skill, then follow the penguin-plugin Skill to make it a plugin package with a workbench, install it on this agent, and check that it loads and has its tile in the App Center. Tell me its name when you are done.",
+      "Build it as an app of your own, not as a separate project: follow the penguin-plugin Skill to make it a plugin package with a workbench, install it on this agent, and check that it loads and has its tile in the App Center. Tell me its name when you are done.",
     aiCreateExamples: {
       board: {
         label: "Daily to-do board",
@@ -3614,7 +3614,7 @@ export const en: Strings = {
     } as Record<string, string | undefined>,
     /** In place of balanceFailed: nothing was asked and nothing failed (`custom_base_url`). */
     balanceOwnAddress: (label: string): string =>
-      `No balance: this group's requests go to another address, not to ${label}`,
+      `No balance: this provider's requests go to another address, not to ${label}`,
     /** Appended when the vendor answered with an HTTP error. */
     balanceStatus: (status: number): string => ` (HTTP ${status})`,
     /** The balance menu's pin: keeps it beside the user name at the sidebar's bottom-left, one at a time. */
@@ -4588,7 +4588,7 @@ export const en: Strings = {
       moduleAvailable: "Not installed on the server",
       restart: "Installed; loads after a server restart",
       failed: (reason: string) => `Failed to load: ${reason}`,
-      elsewhere: (machines: string) => `Runs only on ${machines}, not on this server`,
+      elsewhere: (machines: string) => `Runs only on ${machines}, not on this machine`,
       /** A machine's section: listed for that machine, not reported running there yet (null: unnamed). */
       unsynced: (machine: string | null) =>
         machine === null ? "Installed, not on that machine yet" : `Not on ${machine} yet`,
@@ -6265,7 +6265,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       ticket_notice: "Ticket notice",
       ticket_work: "Ticket work",
     } as Record<string, string>,
-    orgTriggerBudget: (budget: string): string => `budget ${budget}`,
+    orgTriggerBudget: (budget: string): string => `Budget ${budget}`,
     /** One-line notice of a `[background_task_done]` harness message (run_in_background completion): the collapsed row's whole label. */
     backgroundDone: (kind: "command" | "subagent", status: "completed" | "failed" | "stopped") => {
       const what = kind === "command" ? "Background command" : "Background task";

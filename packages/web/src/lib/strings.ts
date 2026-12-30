@@ -2032,7 +2032,7 @@ export const zh = {
     aiCreatePlaceholder: "描述你想要的应用，例如：一个记录每日待办的看板",
     /** The fixed instruction after the user's draft: an app of the Agent's own, a plugin package with a workbench, shown here. */
     aiCreateTail:
-      "请把它做成你自己的应用，不要另建独立项目：先按 web-design Skill 定下界面，再按 penguin-plugin Skill 把它做成带工作台（Workbench）的插件包，安装到当前 Agent 上，检查它能正常加载、并且在应用中心有它的图标。完成后告诉我它的名称。",
+      "请把它做成你自己的应用，不要另建独立项目：按 penguin-plugin Skill 把它做成带工作台（Workbench）的插件包，安装到当前 Agent 上，检查它能正常加载、并且在应用中心有它的图标。完成后告诉我它的名称。",
     aiCreateExamples: {
       board: {
         label: "每日待办看板",
@@ -2102,7 +2102,7 @@ export const zh = {
   /** The App info dialog, opened from the avatar menu: identity, links, update, release notes, credits. */
   appInfo: {
     /** The avatar-menu row. */
-    menuEntry: "应用信息",
+    menuEntry: "关于",
     /** The muted labels before the two addresses the identity block links to. */
     homepage: "主页",
     repository: "GitHub",
@@ -3895,7 +3895,7 @@ export const zh = {
     } as Record<string, string | undefined>,
     /** In place of balanceFailed: nothing was asked and nothing failed (`custom_base_url`). */
     balanceOwnAddress: (label: string): string =>
-      `不查询余额：该分组的请求发往其他地址，而非 ${label}`,
+      `不查询余额：这个 Provider 的请求发往其他地址，而非 ${label}`,
     /** Appended when the vendor answered with an HTTP error. */
     balanceStatus: (status: number): string => `（HTTP ${status}）`,
     /** The balance menu's pin: keeps it beside the user name at the sidebar's bottom-left, one at a time. */
