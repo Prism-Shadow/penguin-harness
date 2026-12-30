@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 
 const world = (page) => page.locator("#world");
-const city = (page, name) => world(page).locator(".wm-city").filter({ hasText: name });
+const city = (page, name) => world(page).getByRole("button", { name, exact: true });
 const entry = (page, legend, name) =>
   world(page)
     .locator(`[data-legend=${legend}] .wm-row`)
@@ -106,7 +106,7 @@ test("pointing at a component lights its entries and its share; leaving puts it 
   page,
 }) => {
   await open(page);
-  const total = await world(page).locator("[data-legend=cli] h3").innerText();
+  const total = await world(page).locator("[data-legend=cli] h3").textContent();
   await city(page, "Session").hover();
   await expect(lit(page, ".wm-city")).toHaveText(["Session"]);
   await expect(entry(page, "cli", "session")).toHaveAttribute("data-lit", "");
@@ -159,6 +159,7 @@ test("works from the keyboard, up to the details and back", async ({ page }) => 
   await expect(lit(page, ".wm-city")).toHaveText(["Session"]);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/mark=session$/);
+  await expect(city(page, "Session")).toHaveAttribute("aria-pressed", "true");
   await world(page).getByRole("link", { name: "Learn more" }).focus();
   await page.keyboard.press("Enter");
   await expect(drawer(page)).toBeFocused();

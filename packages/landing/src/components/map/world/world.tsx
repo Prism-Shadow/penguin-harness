@@ -40,6 +40,13 @@ function Note({ id, nodes }: { id: string | null; nodes: NodeIndex }) {
   const { locale } = useSiteLocale();
   const node = id === null ? undefined : nodes.get(id);
   const principle = id === null ? undefined : world.footprints[id]?.principle;
+  if (node?.walk)
+    return (
+      <div className="wm-note">
+        <h3>{node.title[locale]}</h3>
+        <p>{node.walk.path[locale]}</p>
+      </div>
+    );
   if (!node || !principle)
     return (
       <div className="wm-note">
@@ -92,7 +99,7 @@ export function WorldMap({
   const tree = (id: LegendId) => (
     <LegendTree
       legend={legends[id]}
-      lit={lit?.entries ?? null}
+      lit={lit && !lit.route ? lit.entries : null}
       share={lit?.share?.[id]}
       open={open}
       onOpen={(entry) =>
@@ -109,7 +116,7 @@ export function WorldMap({
   const city = active !== null && active in world.reach ? active : null;
   return (
     <Canvas>
-      <div className="wm" data-lit={lit ? "" : undefined}>
+      <div className="wm" data-lit={lit && !lit.route ? "" : undefined}>
         <div className="wm-side">
           {tree("repositories")}
           {tree("files")}
