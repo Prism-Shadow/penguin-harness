@@ -212,14 +212,15 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
   section(3, `${words.skills}${total("skills")}`);
   listed("skills", ({ name }) => name, true);
 
+  // The ones for every change in full; of the others, enough to know which one to look up.
+  const principles = [...below(PRINCIPLE_GROUP)].sort((a, b) => a.weight - b.weight);
   section(
     2,
     words.principles,
-    ...below(PRINCIPLE_GROUP).map(({ title, line, more }) =>
-      [`- **${say(title)}**${words.colon}${say(line)}`, more && say(more).replace(/\n+/g, " ")]
-        .filter(Boolean)
-        .join(" "),
-    ),
+    ...principles.map(({ title, line, more, weight }) => {
+      const why = more && weight === 1 ? ` ${say(more).replace(/\n+/g, " ")}` : "";
+      return `- **${say(title)}**${words.colon}${say(line)}${why}`;
+    }),
   );
 
   /** Where the component's wires end in a tree: by the names on the way there. */

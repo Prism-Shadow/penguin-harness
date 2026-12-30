@@ -205,6 +205,8 @@ export type DocumentRef = string;
 export interface MapDocument {
   /** Of a section: the page's title and its own. */
   title: Text;
+  /** The section's own title. */
+  section?: Text;
   /** By language, for a section's anchor is its heading. */
   href: Text;
   /** Characters of the page (in English), the section or the file, without its front matter. */
@@ -220,7 +222,7 @@ export interface Guide {
   path?: string;
 }
 
-/** What a reader begins with, and its characters. */
+/** What a reader begins with, and its characters. A section goes by its own title alone. */
 export interface CheckedDocument {
   title: Text;
   href: Text;
