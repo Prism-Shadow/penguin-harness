@@ -31,11 +31,20 @@ them when the task reaches them:
 | `reference/model-catalog.md` | Touching the server's model catalog, pricing, provider groups, which environment variable a keyless row reads, or glyphs |
 | `reference/authoring.md` | Writing a blog post, auditing prose, or proposing a simplification |
 | [`penguin-harness-writing`](../penguin-harness-writing/SKILL.md) | **Every time** you draft, revise, translate or review a PR title or description, documentation, a blog post or landing copy. Write and check it yourself. |
-| [`design-principles`](../design-principles/SKILL.md), [`project-goals`](../project-goals/SKILL.md), [`empirical-research`](../empirical-research/SKILL.md) | **Choosing between options, or judging a new idea**: the principles to decide by, what success means for the project and each component, and how to test an idea and when to ask the owner |
+| `reference/principles.md` | **Choosing between options**, or before changing a component: the principles, the one rule that decides most for each component, and what checks it |
+| `reference/scenarios.md` | **Trying an idea, or claiming that something got better**: the scenarios to measure with, their three numbers, and the steps from an idea to keep, change or drop |
 | `reference/release.md` | Preparing a release: the branch order, what changes, the announcement, the blog post and its screenshots |
 | `reference/testing.md` | **Writing or changing any test**: scenarios first, behaviour only, one fake per boundary, branch coverage, speed, CI time as a cost |
 | `reference/ai-slop.md` | **Every** change a user sees or reads: UI, styles, UI strings, docs, landing, blog, changelog — the rules, the scanner, the catalogue of tells |
 | `penguin-harness-frontend/reference/ui-review.md` | **Every** UI change, after the PR is pushed and before you report: the real-browser review, its checklist and the failures that made it mandatory |
+
+## Decide alone, or ask
+
+Decide alone when the principles leave one answer and the change can be undone. Name the principle in
+the PR. Ask the owner when two principles disagree or none applies, and always before you spend money
+beyond the agreed limit, delete data, publish or merge, or change what happens to data and settings
+people already have. Ask one question that a word can answer: two to four options, what each costs, and
+the one you would take. Meanwhile go on with everything that does not depend on it.
 
 ## No AI slop — every time something is rendered or written
 
