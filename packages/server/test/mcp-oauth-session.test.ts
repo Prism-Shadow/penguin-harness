@@ -121,11 +121,7 @@ it("a Session works with a signed-in server and never shows its credential", asy
   const tested = () =>
     client.post(`${AGENT}/config/mcp-test`, { name: "mail", config: { url: mcp.url } });
   expect(await (await tested()).json()).toMatchObject({ ok: false, signInRequired: true });
-  const started = (await (
-    await client.post(`${AGENT}/mcp-oauth/servers/mail/start`, {})
-  ).json()) as { flowId: string; authorizeUrl: string };
-  await t.app.request(as.approve(started.authorizeUrl));
-  await client.get(`${AGENT}/mcp-oauth/flows/${started.flowId}`);
+  await signIn(client);
   expect(await (await tested()).json()).toMatchObject({ ok: true, tools: ["mcp__mail__echo"] });
 
   script.push(
@@ -158,7 +154,7 @@ it("a Session works with a signed-in server and never shows its credential", asy
     access_token: string;
     refresh_token: string;
   };
-  expect(mcp.bearers()).toContain(row.access_token);
+  expect(mcp.seen.at(-1)!.headers.authorization).toBe(`Bearer ${row.access_token}`);
   const exchange = as.tokenRequests("authorization_code")[0]!;
   const secrets = [
     row.access_token,
@@ -228,10 +224,9 @@ it("an on-demand server serves the running Session from the next call after the 
   expect(new Set(lists).size).toBe(1);
 
   const { servers } = (await (await client.get(`${AGENT}/mcp-oauth`)).json()) as {
-    servers: { wantedScopes?: string[] }[];
+    servers: unknown[];
   };
-  expect(servers).toMatchObject([{ name: "mail", state: "connected" }]);
-  expect(servers[0]!.wantedScopes).toContain("mail.send");
+  expect(servers).toMatchObject([{ name: "mail", signedIn: true, missingScopes: ["mail.send"] }]);
 
   const row = t.deps.db
     .prepare("SELECT access_token, refresh_token FROM mcp_credentials")

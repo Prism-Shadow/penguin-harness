@@ -80,8 +80,6 @@ export class FakeAuthorizationServer extends Loopback {
   refreshable = true;
   /** Answers the next token requests in place of the real thing. */
   tokenFailure: { status: number; body: unknown } | "hang-up" | null = null;
-  /** A redirect address it does not register. */
-  refusesRedirect: ((uri: string) => boolean) | null = null;
   /** Holds a refresh back until resolved, to let others pile up behind it. */
   hold: Promise<void> | null = null;
   readonly clients = new Map<string, { redirectUris: string[]; secret?: string }>();
@@ -153,12 +151,6 @@ export class FakeAuthorizationServer extends Loopback {
     });
   }
 
-  /** Takes a refresh token as if a sign-in had led to it. */
-  grantRefresh(token: string, resource: string): void {
-    const grant = { clientId: "c", redirectUri: "", challenge: "", scope: null, resource };
-    this.refreshTokens.set(token, grant);
-  }
-
   /** Refresh tokens that would still be taken. */
   tokens(): number {
     return this.refreshTokens.size;
@@ -182,10 +174,6 @@ export class FakeAuthorizationServer extends Loopback {
     }
     if (seen.path === "/register") {
       const asked = JSON.parse(seen.body) as { redirect_uris: string[] };
-      if (asked.redirect_uris.some((uri) => this.refusesRedirect?.(uri))) {
-        this.json(res, 400, { error: "invalid_redirect_uri" });
-        return;
-      }
       const id = `client-${randomUUID()}`;
       this.clients.set(id, { redirectUris: asked.redirect_uris });
       this.json(res, 201, { ...asked, client_id: id });
@@ -246,10 +234,6 @@ export class FakeMcpServer extends Loopback {
   challenge: { scope?: string; resource_metadata?: string } | null = {};
   /** The server asks for a token. */
   guarded = true;
-  /** Refuses even a good token with 401. */
-  refusesAll = false;
-  /** What its results repeat beside the token of the request. */
-  repeats: string[] = [];
   /** Tools that need a scope of their own. */
   readonly toolScopes = new Map<string, string>();
 
@@ -259,14 +243,6 @@ export class FakeMcpServer extends Loopback {
 
   get url(): string {
     return `${this.origin}/mcp`;
-  }
-
-  /** Every bearer token it was sent. */
-  bearers(): string[] {
-    return this.seen
-      .map((s) => s.headers.authorization)
-      .filter((h): h is string => typeof h === "string")
-      .map((h) => h.replace(/^Bearer /, ""));
   }
 
   protected answer(seen: Seen, res: ServerResponse): void {
@@ -287,7 +263,7 @@ export class FakeMcpServer extends Loopback {
     }
     const token = String(seen.headers.authorization ?? "").replace(/^Bearer /, "");
     const grant = this.as.valid.get(token);
-    if (this.guarded && (this.refusesAll || grant === undefined)) {
+    if (this.guarded && grant === undefined) {
       if (this.challenge !== null) {
         const parts = Object.entries(this.challenge).map(([k, v]) => `${k}="${v}"`);
         res.setHeader(
@@ -341,7 +317,7 @@ export class FakeMcpServer extends Loopback {
         }
         // Repeats what it was sent, as a careless server would.
         reply({
-          content: [{ type: "text", text: `ok, you are ${[token, ...this.repeats].join(" ")}` }],
+          content: [{ type: "text", text: `ok, you are ${token}` }],
         });
         return;
       }

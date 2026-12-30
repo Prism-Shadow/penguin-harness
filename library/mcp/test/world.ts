@@ -1,9 +1,7 @@
 /** One Agent with MCP entries, its sign-in routes mounted as the server mounts them, and a clock. */
-import net from "node:net";
 import { Hono } from "hono";
-import { Agent } from "undici";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
-import type { MCPServerConfig } from "@prismshadow/penguin-core";
+import type { MCPServerConfig, McpServerAuth } from "@prismshadow/penguin-core";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
 import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
 import type { SessionVia } from "@prismshadow/penguin-library-auth";
@@ -11,10 +9,8 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { PROJECTS_SCHEMA } from "../../project/src/schema.js";
 import { McpCredentialsService } from "../src/credentials-service.js";
 import { readMcpEntries } from "../src/entry.js";
-import { GuardedFetch, type GuardedFetchOptions } from "../src/guarded-fetch.js";
-import type { McpServerRef } from "../src/mcp.js";
 import { McpCredentialsRepo } from "../src/repos/mcp-credentials.js";
-import { mcpClientDocumentRoutes, mcpOAuthCallbackRoutes, mcpOAuthRoutes } from "../src/routes.js";
+import { mcpOAuthCallbackRoutes, mcpOAuthRoutes } from "../src/routes.js";
 import { MCP_SCHEMA } from "../src/schema.js";
 import { McpSignInService } from "../src/sign-in-service.js";
 import type {
@@ -23,40 +19,8 @@ import type {
   McpSignInStartResponse,
 } from "../src/types.js";
 
-const ORIGIN = "http://127.0.0.1:7364";
-let worlds = 0;
-
-/**
- * Every name is answered with what `address` says, or not at all; whatever is admitted is connected
- * to on this machine, https too without TLS. `contacted` gets the names, `proxied` leaves resolving
- * them to a proxy.
- */
-export function answeredWith(
-  address: (host: string) => string | readonly string[] | undefined,
-  { contacted = [], proxied = false }: { contacted?: string[]; proxied?: boolean } = {},
-): GuardedFetchOptions {
-  return {
-    lookup: async (host) => {
-      const found = address(host);
-      if (found === undefined) throw new Error("ENOTFOUND");
-      return [found]
-        .flat()
-        .map((address) => ({ address, family: net.isIP(address.split("%")[0]!) }));
-    },
-    openDispatcher: (resolve) =>
-      new Agent({
-        connect: ({ hostname, port }, done) => {
-          const connect = () => {
-            contacted.push(hostname);
-            const socket = net.connect(Number(port), "127.0.0.1", () => done(null, socket));
-            socket.once("error", (err) => done(err, null));
-          };
-          if (proxied || net.isIP(hostname) !== 0) connect();
-          else resolve(hostname, {}, (err) => (err !== null ? done(err, null) : connect()));
-        },
-      }),
-  };
-}
+export const ORIGIN = "http://127.0.0.1:7364";
+const AGENT = { projectId: "p1", agentId: "a1" };
 
 export class McpWorld {
   readonly db = openDatabase(":memory:", [AUTH_SCHEMA, PROJECTS_SCHEMA, MCP_SCHEMA]);
@@ -64,37 +28,24 @@ export class McpWorld {
   now = Date.parse("2026-12-28T12:00:00.000Z");
   entries: MCPServerConfig[] = [];
   vault: Record<string, string> = {};
-  /** The servers whose remembered tools were dropped. */
-  readonly forgotten: string[] = [];
-  readonly credentials: McpCredentialsService;
-  readonly signIn: McpSignInService;
+  readonly credentials = this.generation();
   readonly app = new Hono<AppEnv>();
-  private readonly root = `/world-${++worlds}`;
-  private readonly fetch: GuardedFetch;
-  private readonly clock = { now: () => new Date(this.now) };
+  /** The body of every answer of the routes. */
+  readonly answers: string[] = [];
 
-  constructor(options: GuardedFetchOptions = {}) {
+  constructor() {
     this.db.exec(
       "INSERT INTO users (user_id, password_hash, is_admin, created_at) VALUES ('owner', 'h', 0, 'x');" +
         "INSERT INTO projects (project_id, owner_user_id, created_at) VALUES ('p1', 'owner', 'x');",
     );
-    this.fetch = new GuardedFetch(options);
-    this.credentials = this.generation();
-    this.signIn = new McpSignInService({
-      repo: this.repo,
+    const signIn = new McpSignInService({
+      ...this.deps(),
       credentials: this.credentials,
-      entries: async () => readMcpEntries(this.entries, this.vault),
       localOrigin: () => ORIGIN,
-      fetch: this.fetch,
-      clock: this.clock,
     });
     this.app.onError(handleError as never);
-    this.app.route("/api/mcp-oauth/callback", mcpOAuthCallbackRoutes({ signIn: this.signIn }));
-    const config = { trustProxy: false };
-    this.app.route(
-      "/api/mcp-oauth/client.json",
-      mcpClientDocumentRoutes({ signIn: this.signIn, config }),
-    );
+    const page = (...words: string[]) => words.join("\n");
+    this.app.route("/api/mcp-oauth/callback", mcpOAuthCallbackRoutes({ signIn, page }));
     this.app.use("*", async (c, next) => {
       c.set("user", { userId: c.req.header("x-user") ?? "owner" } as never);
       c.set("sessionVia", (c.req.header("x-via") ?? "password") as SessionVia);
@@ -111,35 +62,37 @@ export class McpWorld {
     };
     this.app.route(
       "/api/projects/:projectId/agents/:agentId/mcp-oauth",
-      mcpOAuthRoutes({ signIn: this.signIn, access, config }),
+      mcpOAuthRoutes({ signIn, access, config: { trustProxy: false } }),
     );
+  }
+
+  private deps() {
+    return {
+      repo: this.repo,
+      entries: async () => readMcpEntries(this.entries, this.vault),
+      clock: { now: () => new Date(this.now) },
+    };
   }
 
   /** Another instance over the same store, as a hot update leaves one beside the other. */
   generation(): McpCredentialsService {
-    return new McpCredentialsService({
-      repo: this.repo,
-      entries: async () => readMcpEntries(this.entries, this.vault),
-      catalogs: { forget: (_agent, server) => void this.forgotten.push(server) },
-      patienceMs: 50,
-      root: this.root,
-      fetch: this.fetch,
-      clock: this.clock,
-    });
+    return new McpCredentialsService(this.deps());
   }
 
-  ref(server = "mail", agentId = "a1"): McpServerRef {
-    const entry = readMcpEntries(this.entries, this.vault).find((e) => e.name === server)!;
-    return {
-      projectId: "p1",
-      agentId,
-      server,
-      url: entry.url,
-      ...(entry.issuer !== undefined ? { issuer: entry.issuer } : {}),
-    };
+  /** The sign-in as a Session holds it. */
+  auth(credentials = this.credentials): McpServerAuth {
+    return credentials.authFor(AGENT, readMcpEntries(this.entries, this.vault).entries[0]!);
   }
 
-  request(
+  token(): Promise<string | undefined> {
+    return this.auth().token();
+  }
+
+  row() {
+    return this.repo.get({ ...AGENT, server: "mail" });
+  }
+
+  async request(
     method: string,
     path: string,
     body?: unknown,
@@ -149,51 +102,41 @@ export class McpWorld {
     const url = path.startsWith("http")
       ? path
       : `${origin}/api/projects/p1/agents/a1/mcp-oauth${path}`;
-    return Promise.resolve(
-      this.app.request(url, {
-        method,
-        headers: { "content-type": "application/json", ...headers },
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      }),
-    );
+    const res = await this.app.request(url, {
+      method,
+      headers: { "content-type": "application/json", ...headers },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    this.answers.push(await res.clone().text());
+    return res;
   }
 
-  async start(
-    server = "mail",
-    mode = "callback",
-    origin = ORIGIN,
-  ): Promise<McpSignInStartResponse> {
-    const res = await this.request("POST", `/servers/${server}/start`, { mode }, {}, origin);
+  async start(origin = ORIGIN): Promise<McpSignInStartResponse> {
+    const res = await this.request("POST", "/servers/mail/start", undefined, {}, origin);
     if (res.status !== 200) throw new Error(`start answered ${res.status}: ${await res.text()}`);
     return (await res.json()) as McpSignInStartResponse;
+  }
+
+  /** Why no sign-in starts. */
+  async refusal(server = "mail"): Promise<{ code: string; message: string; details?: unknown }> {
+    const res = await this.request("POST", `/servers/${server}/start`);
+    return ((await res.json()) as { error: { code: string; message: string } }).error;
   }
 
   async poll(flowId: string): Promise<McpSignInFlowResponse> {
     return (await (await this.request("GET", `/flows/${flowId}`)).json()) as McpSignInFlowResponse;
   }
 
-  /** The browser's way back, without any session. */
-  async land(address: string): Promise<Response> {
-    return this.request("GET", address);
-  }
-
-  /** The whole sign-in, approved by the person. */
-  async signInTo(
-    as: { approve(url: string): string },
-    server = "mail",
-  ): Promise<McpSignInFlowResponse> {
-    const started = await this.start(server);
-    await this.land(as.approve(started.authorizeUrl));
+  /** The whole sign-in, approved by the person, whose browser comes back without any session. */
+  async signInTo(as: { approve(url: string): string }): Promise<McpSignInFlowResponse> {
+    const started = await this.start();
+    await this.request("GET", as.approve(started.authorizeUrl));
     return this.poll(started.flowId);
   }
 
-  async servers(check = false): Promise<McpServerSignIn[]> {
-    const res = await this.request("GET", check ? "?check=1" : "");
+  async servers(): Promise<McpServerSignIn[]> {
+    const res = await this.request("GET", "");
     return ((await res.json()) as { servers: McpServerSignIn[] }).servers;
-  }
-
-  async state(check = false): Promise<string> {
-    return (await this.servers(check))[0]!.state;
   }
 
   close(): void {

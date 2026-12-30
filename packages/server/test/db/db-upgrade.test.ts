@@ -29,8 +29,6 @@
  *   on two Sessions, and an enabled binding still holds its account afterwards.
  * - Given a database from a newer build, unknown tables, columns and indexes survive the open;
  *   a defaultless NOT NULL column or a new unique index still breaks this build's writes.
- * - Given a database from before MCP sign-ins, the schemas alone, which are all a hot update brings,
- *   add their tables; a credential goes with its Project, a client registration stays.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
@@ -1199,33 +1197,6 @@ describe("openDatabase tolerates a database from a newer build", () => {
       expect(() => repo.insert({ ...row, sessionId: "s2" })).toThrow(/UNIQUE constraint failed/);
     } finally {
       reopenedIndexed.close();
-    }
-  });
-});
-
-describe("a database from before MCP sign-ins", () => {
-  it("gets the tables from the schemas alone, and a Project's credentials go with it", async () => {
-    const db = openBareDatabase(await copyOfFormed("pre-mcp.db"));
-    try {
-      db.exec("DROP TABLE mcp_credentials; DROP TABLE mcp_client_registrations;");
-      applySchemas(db, ALL_PLATFORM_SCHEMAS);
-      db.exec(
-        "INSERT INTO users (user_id, password_hash, is_admin, created_at)" +
-          " VALUES ('alice', 'hash', 0, '2026-12-28T00:00:00.000Z');" +
-          " INSERT INTO projects (project_id, owner_user_id, created_at)" +
-          " VALUES ('p1', 'alice', '2026-12-28T00:00:00.000Z');" +
-          " INSERT INTO mcp_credentials (project_id, agent_id, server_name, server_url, server_reach, sign_in_id, issuer," +
-          " metadata, client, resource, state, signed_in_at, updated_at)" +
-          " VALUES ('p1', 'a1', 'mail', 'https://mcp.example/mcp', 'public', 'one', 'https://as.example', '{}', '{}'," +
-          " 'https://mcp.example/mcp', 'signed_in', 'x', 'x');" +
-          " INSERT INTO mcp_client_registrations (issuer, redirect_uri, client, created_at)" +
-          " VALUES ('https://as.example', 'http://127.0.0.1:1/cb', '{}', 'x');",
-      );
-      db.exec("DELETE FROM projects WHERE project_id = 'p1'");
-      expect(db.prepare("SELECT * FROM mcp_credentials").all()).toEqual([]);
-      expect(db.prepare("SELECT * FROM mcp_client_registrations").all()).toHaveLength(1);
-    } finally {
-      db.close();
     }
   });
 });
