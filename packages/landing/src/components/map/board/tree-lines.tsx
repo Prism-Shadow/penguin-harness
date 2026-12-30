@@ -71,7 +71,7 @@ function wayDown(module: string, sheet: HTMLElement, along: number): Point[] {
 function draw(sheet: HTMLElement, module: string): string {
   const trees = [...sheet.querySelectorAll<HTMLElement>(".bd-tree")];
   const boxes = trees.map((tree) => boxOf(tree, sheet));
-  if (new Set(boxes.map(({ top }) => top)).size !== 1) return "";
+  if (new Set(boxes.map(({ top }) => Math.round(top))).size !== 1) return "";
   const layers = [...sheet.querySelectorAll<HTMLElement>("[data-layer]")].map((at) =>
     boxOf(at, sheet),
   );

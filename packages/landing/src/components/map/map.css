@@ -177,28 +177,15 @@
   line-height: 2.5rem;
   text-align: center;
 }
+#checklist > h2 {
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
 .map-part > p {
   margin: 0.25rem 0 1.5rem;
   color: var(--map-muted);
   font-size: 1rem;
   text-align: center;
-}
-.map-card {
-  padding: 1.5rem;
-  border: 1px solid var(--map-line);
-  border-radius: 16px;
-  background: var(--map-raised);
-  box-shadow:
-    0 1px 2px rgb(17 24 39 / 0.03),
-    0 8px 32px rgb(17 24 39 / 0.04);
-}
-:root.dark .map-card {
-  box-shadow: none;
-}
-@media (max-width: 767px) {
-  .map-card {
-    padding: 1rem;
-  }
 }
 
 /* ---------- A phone ---------- */

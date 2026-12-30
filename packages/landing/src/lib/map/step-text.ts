@@ -11,6 +11,9 @@ const BUTTON_COLUMNS = 26;
 const columns = (text: string) =>
   [...text].reduce((sum, letter) => sum + (letter > "\u2e80" ? 2 : 1), 0);
 
+/** A sentence is something to type or to read, however short. */
+const SENTENCE = /[。！？.!?]$/;
+
 /** Splits a step at its quotation marks: 「」 in Chinese, "" or \u201c\u201d in English. */
 export function stepParts(step: string): StepPart[] {
   const parts: StepPart[] = [];
@@ -19,7 +22,7 @@ export function stepParts(step: string): StepPart[] {
     const words = (match[1] ?? match[2] ?? match[3])!;
     if (match.index > from) parts.push({ text: step.slice(from, match.index) });
     parts.push(
-      columns(words) <= BUTTON_COLUMNS
+      columns(words) <= BUTTON_COLUMNS && !SENTENCE.test(words)
         ? { text: words, is: "button" }
         : { text: match[0], is: "quote" },
     );

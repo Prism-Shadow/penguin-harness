@@ -1,193 +1,257 @@
-/* The scenarios: a row to each, one of them open. */
+/* The scenarios: a list, and beside it the one that is chosen. */
 .sc {
   display: grid;
-  gap: 12px;
+  min-height: 60rem;
+  border: 1px solid var(--map-line);
+  border-radius: 16px;
+  background: var(--sc-list);
+  grid-template-columns: 19rem minmax(0, 1fr);
+  grid-template-rows: repeat(5, auto) 1fr;
+  padding-block: 10px;
+  scroll-margin-top: 4.5rem;
+
+  --sc-list: #fbfbfc;
 }
-.sc .sc-one {
-  overflow: hidden;
-  padding: 0;
-  border-radius: 14px;
-}
-.sc-one > header {
-  display: flex;
-  align-items: stretch;
-  justify-content: space-between;
-}
-.sc-title {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  align-items: center;
-  padding: 18px 16px 18px 20px;
-  gap: 14px;
-  text-align: left;
-}
-.map .sc-title {
-  cursor: pointer;
-}
-.sc-title > svg {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  color: var(--map-muted);
-  transition: rotate 180ms ease-out;
-}
-.sc-title[aria-expanded="true"] > svg {
-  rotate: 90deg;
-}
-.sc-title:hover > svg {
-  color: var(--map-ink);
-}
-.sc-title strong {
-  display: block;
-  font-size: 1.0625rem;
-  font-weight: 600;
-  line-height: 1.5rem;
-}
-.sc-title span span {
-  color: var(--map-muted);
-  line-height: 1.25rem;
+:root.dark .sc {
+  --sc-list: #0f0f10;
 }
 
-/* ---------- The three numbers ---------- */
-.sc-metrics {
-  display: flex;
-  flex-shrink: 0;
-}
-.sc-metric {
+/* ---------- The list ---------- */
+.sc-row {
   display: grid;
-  width: 196px;
-  align-content: center;
-  align-items: end;
-  padding: 10px 18px;
-  border-left: 1px solid var(--map-line);
-  gap: 0 10px;
-  grid-template-columns: 1fr auto;
+  align-content: start;
+  margin: 0 10px 2px;
+  padding: 11px 14px 12px 10px;
+  border-radius: 10px;
+  column-gap: 10px;
+  grid-column: 1;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  scroll-margin-top: 4.5rem;
   text-align: left;
   transition: background-color 150ms ease-out;
 }
-.map button.sc-metric {
+.map .sc-row {
   cursor: pointer;
 }
-button.sc-metric:hover {
+.sc-row > span {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.125rem;
+}
+.sc-row > span:first-child {
+  line-height: 1.375rem;
+  text-align: right;
+}
+.sc-row strong {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.375rem;
+}
+.sc-row > span:last-child {
+  margin-top: 2px;
+  grid-column: 2;
+}
+.sc-row:hover {
+  background: color-mix(in srgb, var(--map-hover) 60%, transparent);
+}
+.sc-row[aria-expanded="true"] {
+  background: var(--map-hover);
+}
+
+/* ---------- The chosen one ---------- */
+.sc-detail {
+  min-width: 0;
+  margin-block: -10px;
+  border-left: 1px solid var(--map-line);
+  border-radius: 0 15px 15px 0;
+  background: var(--map-raised);
+  grid-column: 2;
+  grid-row: 1 / -1;
+}
+/* Its name and the button stay in sight. */
+.sc-detail > header {
+  position: sticky;
+  z-index: 1;
+  top: 3.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px 16px 32px;
+  border-bottom: 1px solid var(--map-line);
+  border-radius: 0 15px 0 0;
+  background: var(--map-raised);
+  gap: 16px;
+}
+.sc-detail h3 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.75rem;
+}
+.sc-detail > header p {
+  color: var(--map-muted);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+.sc-detail .map-copy {
+  height: 2.25rem;
+  flex-shrink: 0;
+}
+
+/* The three numbers, a thin line between them. */
+.sc-metrics {
+  display: grid;
+  padding: 20px 20px 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sc-metric {
+  display: grid;
+  min-width: 0;
+  align-items: baseline;
+  padding: 8px 12px 12px;
+  border-radius: 10px;
+  column-gap: 10px;
+  grid-template-columns: auto minmax(0, 1fr);
+  text-align: left;
+  transition: background-color 150ms ease-out;
+}
+.map .sc-metric {
+  cursor: pointer;
+}
+.sc-metric:hover {
   background: var(--map-tile);
 }
 .sc-metric > span {
   color: var(--map-muted);
   font-size: 0.8125rem;
-  grid-column: 1;
-  line-height: 1.125rem;
+  grid-column: 1 / -1;
+  line-height: 1.25rem;
 }
 .sc-metric > b {
-  font-size: 1.0625rem;
+  font-size: 1.75rem;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-  grid-column: 1;
-  line-height: 1.5rem;
+  letter-spacing: -0.02em;
+  line-height: 2.375rem;
   white-space: nowrap;
-}
-.sc-metric > svg {
-  width: 84px;
-  height: auto;
-  grid-column: 2;
-  grid-row: 1 / span 2;
 }
 .sc-metric > em {
   color: var(--map-muted);
-  font-size: 0.875rem;
-  white-space: nowrap;
+  font-size: 0.8125rem;
   font-style: normal;
-  grid-column: 1;
-  line-height: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.125rem;
+}
+.sc-metric > em[data-change="better"] {
+  color: var(--map-done);
+}
+.sc-metric > em[data-change="worse"] {
+  color: var(--map-lack);
+}
+.sc-metric > .sc-spark {
+  display: block;
+  height: 48px;
+  margin-top: 6px;
+}
+.sc-unmeasured {
+  margin: 20px 32px 0;
+  color: var(--map-muted);
+  line-height: 1.375rem;
+}
+.sc-unmeasured span {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--map-line);
+  border-radius: 999px;
+  font-size: 0.8125rem;
 }
 
-/* ---------- The steps ---------- */
-.sc-body {
-  padding: 4px 24px 24px 50px;
-  border-top: 1px solid var(--map-line);
-  font-size: 0.9375rem;
-  line-height: 1.625rem;
-}
-.sc-aside {
-  display: flex;
-  padding: 14px 0;
-  color: var(--map-muted);
-  gap: 12px;
-}
-.sc-aside b {
-  flex-shrink: 0;
-  color: var(--map-ink);
-  font-weight: 500;
-}
+/* The way through it: a stop to a step on one thin line. */
 .sc-steps {
-  counter-reset: step;
-}
-.sc-heads,
-.sc-steps > li {
-  display: grid;
-  padding: 12px 0 12px 40px;
-  border-top: 1px solid var(--map-line);
-  gap: 4px 40px;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-}
-.sc-heads {
-  padding-block: 8px;
-  color: var(--map-muted);
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
+  padding: 24px 32px 28px;
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
 }
 .sc-steps > li {
   position: relative;
-  counter-increment: step;
+  max-width: 46rem;
+  padding: 0 0 26px 44px;
 }
-.sc-body > .sc-heads:first-child {
-  border-top: 0;
+.sc-steps > li:last-child {
+  padding-bottom: 0;
+}
+.sc-steps > li:not(:last-child)::after {
+  position: absolute;
+  top: 28px;
+  bottom: 4px;
+  left: 12px;
+  width: 1px;
+  background: var(--map-line-strong);
+  content: "";
 }
 .sc-steps > li::before {
   position: absolute;
-  top: 13px;
+  top: 0;
   left: 0;
   display: grid;
-  width: 24px;
-  height: 24px;
+  width: 25px;
+  height: 25px;
   border: 1px solid var(--map-line-strong);
   border-radius: 50%;
-  content: counter(step);
+  content: attr(data-step);
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
+  font-weight: 500;
   line-height: 1;
   place-items: center;
 }
-.sc-steps > li:last-child {
-  border-bottom: 1px solid var(--map-line);
+/* No step: a point on the line. */
+.sc-steps > .sc-stop::before {
+  top: 8px;
+  left: 8px;
+  width: 9px;
+  height: 9px;
+  border-width: 2px;
+  content: "";
+}
+.sc-steps > .sc-stop:not(:last-child)::after {
+  top: 22px;
+}
+.sc-stop h4 {
+  font-weight: 500;
+}
+.sc-stop p {
+  color: var(--map-muted);
+}
+.sc-see {
+  display: flex;
+  margin-top: 6px;
+  color: var(--map-muted);
+  font-size: 0.875rem;
+  gap: 8px;
+  line-height: 1.375rem;
+}
+.sc-see svg {
+  width: 0.9375rem;
+  height: 1.375rem;
+  flex-shrink: 0;
+  color: var(--map-done);
 }
 .sc kbd {
   display: inline-block;
   margin: 0 2px;
-  padding: 0 7px;
-  border: 1px solid var(--map-line-strong);
+  padding: 0 6px;
+  border: 1px solid var(--map-line);
+  border-bottom-width: 2px;
   border-radius: 6px;
   background: var(--map-tile);
-  font-family: inherit;
-  font-size: 0.875rem;
-  font-weight: 500;
-  line-height: 1.375rem;
-  white-space: nowrap;
-}
-.sc-aside kbd {
   color: var(--map-ink);
-}
-.sc-see {
-  color: var(--map-muted);
-}
-.sc-see b {
-  display: none;
-  margin-right: 8px;
+  font-family: inherit;
+  font-size: 0.8125rem;
   font-weight: 500;
-}
-.sc-body .map-copy {
-  height: 2.25rem;
-  margin-top: 4px;
+  line-height: 1.25rem;
+  white-space: nowrap;
 }
 
 /* ---------- The dialog ---------- */
@@ -243,56 +307,75 @@ button.sc-metric:hover {
 
 /* ---------- Narrower ---------- */
 @media (max-width: 1099px) {
-  .sc-metric {
-    width: 126px;
-    padding: 12px;
+  .sc {
+    grid-template-columns: 15rem minmax(0, 1fr);
   }
-  .sc-metric > svg {
-    margin-top: 4px;
-    grid-column: 1;
-    grid-row: auto;
+  .sc-row {
+    margin-inline: 8px;
   }
-}
-@media (max-width: 767px) {
-  .sc-one > header {
-    flex-direction: column;
-  }
-  .sc-title {
-    padding: 16px;
+  .sc-detail > header {
+    padding-left: 24px;
   }
   .sc-metrics {
-    border-top: 1px solid var(--map-line);
+    padding-inline: 12px;
   }
-  .sc-metric {
-    width: auto;
-    min-width: 0;
-    flex: 1;
-    padding: 12px 10px 12px 14px;
+  .sc-metric > b {
+    font-size: 1.5rem;
   }
-  .sc-metric:first-child {
+  .sc-steps {
+    padding-inline: 24px;
+  }
+  .sc-unmeasured {
+    margin-inline: 24px;
+  }
+}
+/* On a phone each opens in its place. */
+@media (max-width: 767px) {
+  .sc {
+    display: block;
+    min-height: 0;
+    padding-block: 6px;
+  }
+  .sc-row {
+    width: calc(100% - 12px);
+    margin-inline: 6px;
+  }
+  .sc-detail {
+    margin-block: 4px 8px;
+    border-block: 1px solid var(--map-line);
     border-left: 0;
+    border-radius: 0;
   }
-  .sc-metric > svg {
-    width: 100%;
-    max-width: 84px;
+  .sc-detail > header {
+    position: static;
+    padding: 14px 16px 0;
+    border: 0;
   }
-  .sc-body {
-    padding: 4px 16px 20px;
-  }
-  .sc-aside {
-    display: block;
-  }
-  .sc-aside b {
-    display: block;
-  }
-  .sc-heads {
+  /* The row above has said it. */
+  .sc-detail > header > div {
     display: none;
   }
-  .sc-see b {
-    display: inline;
+  .sc-metrics {
+    padding: 12px 6px 0;
+  }
+  .sc-metric {
+    padding: 6px 10px 8px;
+  }
+  .sc-metric > b {
+    font-size: 1.25rem;
+    grid-column: 1 / -1;
+    line-height: 1.75rem;
+  }
+  .sc-metric > em {
+    grid-column: 1 / -1;
+  }
+  .sc-unmeasured {
+    margin: 14px 16px 0;
+  }
+  .sc-steps {
+    padding: 18px 16px 22px;
   }
   .sc-steps > li {
-    padding-left: 36px;
-    grid-template-columns: minmax(0, 1fr);
+    padding-left: 38px;
   }
 }

@@ -1,7 +1,7 @@
 /** How the Harness Map writes a scenario: the buttons in its steps, and its three numbers. */
 import { describe, expect, it } from "vitest";
 import type { Measure } from "../../docs/map/src/types";
-import { valueOf, writerOf } from "../src/lib/map/metrics";
+import { changeOf, valueOf, writerOf } from "../src/lib/map/metrics";
 import { stepParts } from "../src/lib/map/step-text";
 
 const buttons = (step: string) =>
@@ -29,6 +29,7 @@ describe("a step", () => {
         .map(({ text }) => text)
         .join(""),
     ).toBe(step.replace('"Send"', "Send"));
+    expect(buttons("填：顾客留言：“订单没有收到。”点「开始」。")).toEqual(["开始"]);
   });
 });
 
@@ -54,5 +55,24 @@ describe("a number", () => {
   it("keeps small costs apart, all of them to the same digits", () => {
     const all = [measure(0.031), measure(0.04)];
     expect(all.map((one) => write("cost", one, all))).toEqual(["$0.031", "$0.040"]);
+  });
+
+  it("tells whether the newest version is better, by what the number stands for", () => {
+    const change = (metric: Parameters<typeof valueOf>[0], ...all: Measure[]) =>
+      changeOf(
+        metric,
+        all,
+        writerOf(metric, all, (n) => `${n} s`),
+      );
+    const [dear, cheap] = [measure(0.21), measure(0.15)];
+    expect(change("cost", dear, cheap)).toEqual({ is: "better", by: "\u2212$0.06" });
+    expect(change("cost", cheap, dear)).toEqual({ is: "worse", by: "+$0.06" });
+    const [low, high] = [
+      { ...dear, quality: 0.5 },
+      { ...dear, quality: 0.75 },
+    ];
+    expect(change("quality", low, high)).toEqual({ is: "better", by: "+25%" });
+    expect(change("speed", dear, { ...dear, seconds: 1234.1 })?.is).toBe("same");
+    expect(change("speed", dear)).toBeNull();
   });
 });

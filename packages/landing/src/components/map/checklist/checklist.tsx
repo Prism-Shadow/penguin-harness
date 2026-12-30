@@ -49,7 +49,7 @@ export function Checklist() {
           </li>
         ))}
       </ul>
-      <table className="map-card ck">
+      <table className="ck">
         <thead>
           <tr>
             <th scope="col">{words.module}</th>

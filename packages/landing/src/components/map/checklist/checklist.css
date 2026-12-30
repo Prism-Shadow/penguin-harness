@@ -1,4 +1,4 @@
-/* The checklist: a row to a module under its layer's name, a document to a column. */
+/* The checklist, quieter than the canvas over it and the scenarios below: a row to a module under its layer's name, a document to a column. */
 .ck-counts {
   display: flex;
   flex-wrap: wrap;
@@ -19,7 +19,6 @@
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  padding: 0.5rem 1.5rem 1rem;
   table-layout: fixed;
 }
 .ck :is(th, td) {
@@ -87,9 +86,6 @@
 }
 /* On a phone the marks alone, each still a link with its document's name. */
 @media (max-width: 767px) {
-  .ck {
-    padding: 0.5rem 1rem 0.75rem;
-  }
   .ck thead th {
     font-size: 0.75rem;
     line-height: 1rem;

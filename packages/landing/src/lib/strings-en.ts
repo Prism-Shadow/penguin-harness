@@ -862,9 +862,10 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       title: "Scenarios",
       goal: "Every scenario has the same goal: better quality, lower cost, higher speed",
       needs: "Before you start",
-      do: "Do this",
       see: "You should see",
       cleanUp: "Clean up",
+      and: ", ",
+      change: { better: "better", worse: "worse", same: "same as before" },
       copy: "Copy for your Agent",
       metrics: {
         quality: {

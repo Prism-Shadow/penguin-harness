@@ -20,3 +20,28 @@ export function writerOf(
   const digits = Math.max(...measured.map(({ usd }) => usd)) < 0.1 ? 3 : 2;
   return (value) => (value === 0 ? "$0" : `$${value.toFixed(digits)}`);
 }
+
+export interface Change {
+  is: "better" | "worse" | "same";
+  /** Signed and written like the values; empty when they are written alike. */
+  by: string;
+}
+
+/** The newest version against the one before it, as far as `write` tells them apart. */
+export function changeOf(
+  metric: Metric,
+  measured: readonly Measure[],
+  write: (value: number) => string,
+): Change | null {
+  if (measured.length < 2) return null;
+  const [before, now] = measured.slice(-2).map((measure) => valueOf(metric, measure)) as [
+    number,
+    number,
+  ];
+  if (write(before) === write(now)) return { is: "same", by: "" };
+  const up = now > before;
+  return {
+    is: up === (metric === "quality") ? "better" : "worse",
+    by: `${up ? "+" : "\u2212"}${write(Math.abs(now - before))}`,
+  };
+}

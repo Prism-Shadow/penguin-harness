@@ -1,7 +1,7 @@
-/** One number of a scenario, with its line over the versions; a click opens all of them. */
-import { Sparkline } from "@prismshadow/penguin-ui/site";
+/** One number of a scenario: its newest value, the change, and its line; a click opens it all. */
+import { Sparkline, useChartWidth } from "@prismshadow/penguin-ui/site";
 import type { Measure } from "../../../../../docs/map/src/types";
-import { valueOf, writerOf } from "../../../lib/map/metrics";
+import { changeOf, valueOf, writerOf } from "../../../lib/map/metrics";
 import type { Metric } from "../../../lib/map/metrics";
 import { S } from "../../../lib/strings";
 
@@ -11,28 +11,23 @@ const LEAST = { quality: 20, part: 0.4 };
 export const versionName = (version: string): string =>
   version === "next" ? S.map.scenarios.next : version;
 
-export function MetricCell({
+export function MetricTile({
   metric,
   measured,
   onOpen,
 }: {
   metric: Metric;
-  measured: readonly Measure[] | undefined;
+  /** At least one. */
+  measured: readonly Measure[];
   onOpen(): void;
 }) {
   const words = S.map.scenarios;
   const { title, means } = words.metrics[metric];
-  const last = measured?.at(-1);
-  if (!measured || !last)
-    return (
-      <div className="sc-metric" data-metric={metric}>
-        <span>{title}</span>
-        <em>{words.unmeasured}</em>
-      </div>
-    );
+  const [frame, width] = useChartWidth();
   const values = measured.map((measure) => valueOf(metric, measure));
   const write = writerOf(metric, measured, words.seconds);
   const value = write(values.at(-1)!);
+  const change = changeOf(metric, measured, write);
   return (
     <button
       type="button"
@@ -44,22 +39,31 @@ export function MetricCell({
     >
       <span>{title}</span>
       <b>{value}</b>
-      <Sparkline
-        area
-        marker
-        tone="info"
-        scale="range"
-        minSpan={metric === "quality" ? LEAST.quality : LEAST.part * Math.max(...values)}
-        width={96}
-        height={28}
-        values={values}
-        label={words.history(
-          title,
-          measured
-            .map((measure, at) => `${versionName(measure.version)} ${write(values[at]!)}`)
-            .join(S.map.comma),
+      {change && (
+        <em data-change={change.is}>
+          {change.by} {words.change[change.is]}
+        </em>
+      )}
+      <span ref={frame} className="sc-spark">
+        {width > 0 && (
+          <Sparkline
+            area
+            marker
+            tone="info"
+            scale="range"
+            minSpan={metric === "quality" ? LEAST.quality : LEAST.part * Math.max(...values)}
+            width={width}
+            height={48}
+            values={values}
+            label={words.history(
+              title,
+              measured
+                .map((measure, at) => `${versionName(measure.version)} ${write(values[at]!)}`)
+                .join(S.map.comma),
+            )}
+          />
         )}
-      />
+      </span>
     </button>
   );
 }

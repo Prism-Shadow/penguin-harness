@@ -1,4 +1,4 @@
-/** Where an element lies on its sheet, whatever the sheet's scale. */
+/** Where an element lies on its sheet, whatever the scale of the canvas that holds the sheet. */
 export interface Box {
   left: number;
   top: number;
@@ -10,25 +10,16 @@ export interface Box {
 }
 
 export function boxOf(element: HTMLElement, sheet: HTMLElement): Box {
-  let left = 0;
-  let top = 0;
-  for (
-    let at: HTMLElement | null = element;
-    at && at !== sheet;
-    at = at.offsetParent as HTMLElement | null
-  ) {
-    left += at.offsetLeft;
-    top += at.offsetTop;
-  }
-  const { offsetWidth: width, offsetHeight: height } = element;
-  return {
-    left,
-    top,
-    right: left + width,
-    bottom: top + height,
-    x: left + width / 2,
-    y: top + height / 2,
+  const { left, top, width, height } = element.getBoundingClientRect();
+  const origin = sheet.getBoundingClientRect();
+  const { a: scale } = new DOMMatrix(getComputedStyle(sheet.parentElement!).transform);
+  const box = {
+    left: (left - origin.left) / scale,
+    top: (top - origin.top) / scale,
+    right: (left + width - origin.left) / scale,
+    bottom: (top + height - origin.top) / scale,
   };
+  return { ...box, x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
 }
 
 /** A line ends this short of what it leads to. */

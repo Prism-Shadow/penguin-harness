@@ -1,16 +1,15 @@
-/** The Harness Map as its readers meet it: the prompt, the architecture with its trees, the repositories, the documents and the scenarios. */
+/** The Harness Map as its readers meet it: the prompt, the canvas, the documents and the scenarios. */
 import { expect, test } from "@playwright/test";
 
-const part = (page) => page.locator("#architecture");
+const part = (page) => page.locator("#board");
 const card = (page, name) => part(page).getByRole("button", { name, exact: true });
 const entry = (page, tree, name) =>
   part(page)
-    .locator(`[data-tree=${tree}] .ar-row`)
-    .filter({ has: page.locator(".ar-entry > span", { hasText: new RegExp(`^${name}$`) }) })
+    .locator(`[data-tree=${tree}] .bd-row`)
+    .filter({ has: page.locator(".bd-entry > span", { hasText: new RegExp(`^${name}$`) }) })
     .first();
 const litCards = (page) => part(page).locator(".cv-card[data-lit] strong");
-const drawer = (page) => page.getByRole("complementary", { name: "Details" });
-const title = (page) => drawer(page).getByRole("heading", { level: 2 });
+const note = (page) => part(page).locator(".bd-note");
 const scaleOf = (page) =>
   part(page)
     .locator(".cv-sheet")
@@ -20,7 +19,7 @@ async function open(page, path = "/map/", { locale = "en", width = 1440, height 
   await page.setViewportSize({ width, height });
   await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), locale);
   await page.goto(path);
-  await expect(page.locator(".map[data-ready]")).toBeAttached();
+  await expect(page.locator("#scenarios")).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -34,17 +33,14 @@ const untidy = (page) =>
     while (walk.nextNode()) {
       const node = walk.currentNode;
       const parent = node.parentElement;
-      const other = ".sr-only, svg, aside, [aria-hidden=true]";
+      const other = ".sr-only, svg, [aria-hidden=true]";
       if (!node.data.trim() || parent.closest(other)) continue;
       if (!parent.checkVisibility({ visibilityProperty: true })) continue;
       // Read out only.
       if (getComputedStyle(parent).clipPath !== "none") continue;
       const range = document.createRange();
       range.selectNodeContents(node);
-      const list = parent.closest(".ar-list")?.getBoundingClientRect();
-      for (const rect of range.getClientRects())
-        if (!list || (rect.top >= list.top && rect.bottom <= list.bottom))
-          lines.push({ node, rect });
+      for (const rect of range.getClientRects()) lines.push({ node, rect });
       for (let at = parent; at !== root; at = at.parentElement)
         // A canvas may be moved out of its frame.
         if (
@@ -84,28 +80,35 @@ for (const width of [1920, 1440, 1024, 800, 390])
       expect(smallest).toBeGreaterThanOrEqual(12);
     });
 
-test("the parts stand in their order, each under its title", async ({ page }) => {
-  for (const [locale, titles] of [
-    ["en", ["Architecture", "Repositories", "Document check", "Scenarios"]],
-    ["zh", ["架构", "仓库", "文档检查", "场景"]],
-  ]) {
-    await open(page, "/map/", { locale });
-    await expect(page.locator(".map-part > h2")).toHaveText(titles);
-  }
+test("the modules, the four trees and the repositories stand on one canvas", async ({ page }) => {
+  await open(page);
+  const canvas = part(page).locator(".cv-sheet");
+  await expect(canvas.locator("[data-card]")).toHaveCount(20);
+  await expect(canvas.locator(".bd-tree > h3")).toHaveText([
+    /^Project code.*lines/,
+    /^Data files.*MB/,
+    /^CLI.*characters/,
+    /^Skills.*characters/,
+  ]);
+  await expect(canvas.locator("[data-repository]")).toHaveCount(7);
+  // Every row can be seen: only the page scrolls.
+  for (const tree of await canvas.locator(".bd-tree").all())
+    expect(await tree.evaluate((at) => at.scrollHeight - at.clientHeight)).toBeLessThanOrEqual(0);
+  const [wide, text] = await Promise.all(
+    [part(page), page.locator("#checklist")].map((at) => at.boundingBox()),
+  );
+  expect(wide.width).toBeGreaterThan(text.width);
 });
 
-test("the engine and every module are on one screen, over the four trees", async ({ page }) => {
+test("a tree that unfolds moves nothing above it", async ({ page }) => {
   await open(page);
-  await expect(part(page).locator(".cv-card")).toHaveCount(20);
-  const heading = await page.locator("#map-architecture").boundingBox();
-  const canvas = await part(page).locator(".cv").boundingBox();
-  expect(canvas.y + canvas.height - heading.y).toBeLessThanOrEqual(900 - 64);
-  await expect(part(page).locator(".ar-tree > h3")).toHaveText([
-    /^Project files/,
-    /^Data files/,
-    /^CLI/,
-    /^Skills/,
-  ]);
+  const place = () =>
+    entry(page, "files", "library/").evaluate((at) => at.getBoundingClientRect().top + scrollY);
+  const [before, height] = [await place(), (await part(page).boundingBox()).height];
+  await part(page).getByRole("button", { name: "Inside library/" }).click();
+  await expect(entry(page, "files", "session/")).toBeVisible();
+  expect(await place()).toBe(before);
+  expect((await part(page).boundingBox()).height).toBeGreaterThan(height);
 });
 
 test("no line of the canvas crosses a card", async ({ page }) => {
@@ -114,7 +117,7 @@ test("no line of the canvas crosses a card", async ({ page }) => {
     await card(page, name).hover();
     await expect(litCards(page)).toHaveText([name]);
     const crossed = await part(page).evaluate((root) => {
-      const cards = [...root.querySelectorAll(".cv-card")].map((at) => ({
+      const cards = [...root.querySelectorAll(".cv-card[data-card]")].map((at) => ({
         name: at.querySelector("strong").textContent,
         box: at.getBoundingClientRect(),
       }));
@@ -146,77 +149,79 @@ test("pointing at a module lights its entries and its share; leaving puts it out
   await expect(litCards(page)).toHaveText(["Session"]);
   await expect(entry(page, "cli", "session")).toHaveAttribute("data-lit", "");
   await expect(number).not.toHaveText(total);
-  await expect(part(page).locator(".ar-note h3")).toContainText("Session");
-  await expect(part(page).locator(".ar-lines path")).toBeAttached();
+  await expect(note(page)).toContainText("Session");
+  await expect(part(page).locator(".bd-tree-lines path")).toBeAttached();
   await page.locator("h1").hover();
   await expect(litCards(page)).toHaveCount(0);
   await expect(number).toHaveText(total);
+  await expect(note(page)).toContainText("Principles");
   await expect(page).toHaveURL(/\/map\/$/);
 });
 
-test("an entry lights the modules it is for, and a click holds it", async ({ page }) => {
+test("a click holds the light until it is let go", async ({ page }) => {
+  await open(page);
+  for (const letGo of [
+    () => card(page, "Chat").click(),
+    () => part(page).locator(".bd-says").first().click(),
+    () => page.keyboard.press("Escape"),
+  ]) {
+    await card(page, "Chat").click();
+    await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
+    await expect(card(page, "Chat")).toHaveAttribute("aria-pressed", "true");
+    // Held, it does not follow the pointer.
+    await card(page, "Session").hover();
+    await expect(litCards(page)).toHaveText(["Chat"]);
+    await letGo();
+    await expect(page).toHaveURL(/\/map\/$/);
+    await expect(card(page, "Chat")).toHaveAttribute("aria-pressed", "false");
+  }
+  await card(page, "Chat").click();
+  await card(page, "Session").click();
+  await expect(litCards(page)).toHaveText(["Session"]);
+});
+
+test("an entry names and lights the modules it is for, and can be held too", async ({ page }) => {
   await open(page);
   const session = entry(page, "cli", "session");
-  await session.hover();
+  await session.locator(".bd-entry").hover();
   await expect(litCards(page).filter({ hasText: "Session" })).toHaveCount(1);
-  await session.locator(".ar-entry").click();
-  await expect(page).toHaveURL(/\/map\/\?mark=/);
+  await expect(part(page).getByText(/^session\s*Used by .*Session/)).toBeVisible();
+  await session.locator(".bd-entry").click();
   await page.locator("h1").hover();
   await expect(session).toHaveAttribute("data-lit", "");
   await page.reload();
   await expect(session).toHaveAttribute("data-lit", "");
-  await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/\/map\/$/);
+  await expect(session).toBeInViewport();
+});
+
+test("an address below a module or an entry lights the nearest that can be", async ({ page }) => {
+  await open(page, "/map/capabilities/chat/no-such-place/");
+  await expect(litCards(page)).toHaveText(["Chat"]);
+  await expect(card(page, "Chat")).toBeInViewport();
+  await open(page, "/map/libraries/session/no-such-place/");
+  await expect(entry(page, "files", "session/")).toHaveAttribute("data-lit", "");
+  await open(page, "/map/nowhere/");
+  await expect(litCards(page)).toHaveCount(0);
+  await expect(page.locator("h1")).toBeInViewport();
 });
 
 test("an opened entry shows which of its own entries are meant", async ({ page }) => {
-  await open(page, "/map/capabilities/file-browser/");
-  await expect(entry(page, "files", "packages/")).toHaveAttribute("data-lit", "");
-  await part(page).getByRole("button", { name: "Inside packages/" }).click();
-  await expect(entry(page, "files", "web/")).toHaveAttribute("data-lit", "");
-  await expect(entry(page, "files", "cli/")).not.toHaveAttribute("data-lit", "");
+  await open(page, "/map/capabilities/session/");
+  await expect(entry(page, "files", "library/")).toHaveAttribute("data-lit", "");
+  await part(page).getByRole("button", { name: "Inside library/" }).click();
+  await expect(entry(page, "files", "session/")).toHaveAttribute("data-lit", "");
+  await expect(entry(page, "files", "db/")).not.toHaveAttribute("data-lit", "");
 });
 
-test("a click opens a module's details beside it, and the canvas keeps it in view", async ({
-  page,
-}) => {
-  await open(page);
-  await card(page, "Session").click();
-  await expect(page).toHaveURL(/\/map\/capabilities\/session\/$/);
-  await expect(title(page)).toContainText("Session");
-  await expect(card(page, "Session")).toHaveAttribute("aria-pressed", "true");
-  const panel = await drawer(page).boundingBox();
-  await expect
-    .poll(async () => {
-      const box = await card(page, "Session").boundingBox();
-      return box.x + box.width;
-    })
-    .toBeLessThan(panel.x);
-  // The next module is one click away.
-  await card(page, "Workspace").click();
-  await expect(title(page)).toContainText("Workspace");
-  for (const close of [
-    () => card(page, "Chat").click(),
-    () => page.keyboard.press("Escape"),
-    () => drawer(page).getByRole("button", { name: "Close" }).click(),
-  ]) {
-    await open(page, "/map/capabilities/chat/");
-    await expect(litCards(page)).toHaveText(["Chat"]);
-    await close();
-    await expect(page).toHaveURL(/\/map\/$/);
-    await expect(drawer(page)).toHaveCount(0);
-  }
-});
-
-test("works from the keyboard, up to the details and back", async ({ page }) => {
+test("works from the keyboard", async ({ page }) => {
   await open(page);
   await card(page, "Session").focus();
   await expect(litCards(page)).toHaveText(["Session"]);
   await page.keyboard.press("Enter");
-  await expect(drawer(page)).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(drawer(page)).toHaveCount(0);
+  await expect(card(page, "Session")).toHaveAttribute("aria-pressed", "true");
   await expect(card(page, "Session")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(card(page, "Session")).toHaveAttribute("aria-pressed", "false");
 });
 
 test("the canvas enlarges, moves, and shows all again", async ({ page }) => {
@@ -226,14 +231,12 @@ test("the canvas enlarges, moves, and shows all again", async ({ page }) => {
   await part(page).getByRole("button", { name: "Zoom in" }).click();
   await expect.poll(() => scaleOf(page)).toBeGreaterThan(1.2);
 
-  const stage = await part(page).locator(".cv-stage").boundingBox();
   const at = () => card(page, "Agent engine").boundingBox();
   const before = await at();
-  await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
+  const [x, y] = [before.x + before.width / 2, before.y + before.height / 2];
+  await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(stage.x + stage.width / 2 + 90, stage.y + stage.height / 2 + 30, {
-    steps: 4,
-  });
+  await page.mouse.move(x + 90, y + 30, { steps: 4 });
   await page.mouse.up();
   expect((await at()).x - before.x).toBeGreaterThan(60);
   // The end of a drag chooses nothing.
@@ -255,19 +258,51 @@ test("the wheel scrolls the page, and with Ctrl it enlarges the canvas", async (
   await expect.poll(() => scaleOf(page)).toBeGreaterThan(1);
 });
 
-test("every repository says what belongs in it, around the main one", async ({ page }) => {
+test("every repository says what belongs in it", async ({ page }) => {
   await open(page);
-  const cards = page.locator("#repositories .cv-card");
-  await expect(cards).toHaveCount(7);
+  const cards = part(page).locator("[data-repository]");
   for (const one of await cards.all()) {
     await expect(one).toHaveAttribute("href", /^https:\/\/github\.com\/Prism-Shadow\//);
     await expect(one.locator(".rp-holds > span").first()).not.toBeEmpty();
   }
-  await expect(page.locator("#repositories .cv-lines > path")).toHaveCount(6);
   // On a phone the relation is in words on the card.
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator("#repositories .rp-relation:visible")).toHaveCount(6);
+  await expect(part(page).locator(".rp-relation:visible")).toHaveCount(6);
 });
+
+for (const width of [1440, 1024])
+  for (const locale of ["zh", "en"])
+    test(`lines at rest are straight and end in the middle of cards, ${width} ${locale}`, async ({
+      page,
+    }) => {
+      await open(page, "/map/", { locale, width });
+      const slack = await part(page).evaluate((root) => {
+        const middles = (selector) =>
+          [...root.querySelectorAll(selector)].map((at) => {
+            const { left, right, top, bottom } = at.getBoundingClientRect();
+            return { x: (left + right) / 2, y: (top + bottom) / 2 };
+          });
+        const boxes = middles("[data-repository], .bd-tree, .bd-core, [data-layer]");
+        const words = middles(".cv-word");
+        return [...root.querySelectorAll(".cv-lines > path")].map((path) => {
+          const at = (part) =>
+            path
+              .getPointAtLength(part * path.getTotalLength())
+              .matrixTransform(path.getScreenCTM());
+          const [from, half, to] = [at(0), at(0.5), at(1)];
+          const across = Math.abs(from.x - to.x) < Math.abs(from.y - to.y) ? "x" : "y";
+          const off = (all) => Math.min(...all.map((one) => Math.abs(one[across] - from[across])));
+          return Math.max(
+            Math.abs(from[across] - to[across]),
+            Math.abs(from[across] - half[across]),
+            off(boxes),
+            off(words),
+          );
+        });
+      });
+      expect(slack).toHaveLength(13);
+      expect(Math.max(...slack)).toBeLessThan(0.6);
+    });
 
 test("the checklist has every module, and its counts are those of the list", async ({ page }) => {
   await open(page);
@@ -279,25 +314,42 @@ test("the checklist has every module, and its counts are those of the list", asy
     expect(count).toBe(`${await list.locator(`td:nth-child(${at + 2}) a`).count()}/19`);
 });
 
-test("a scenario shows its steps and copies them for an Agent", async ({ page, context }) => {
+test("the chosen scenario shows its steps, copies them, and is in the address", async ({
+  page,
+  context,
+}) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await open(page);
-  const scenarios = page.locator("[data-scenario]");
-  const first = scenarios.first();
-  await expect(first.locator(".sc-steps > li").first()).toBeVisible();
-  await first.getByRole("button", { name: /^Copy for/ }).click();
-  await expect(first.locator(".site-copy-done")).toBeVisible();
-  const steps = await first.locator(".sc-steps > li").count();
+  const detail = page.locator("#scenarios article");
+  await expect(detail.getByRole("heading").first()).toHaveText("An Agent that improves itself");
+  await detail.getByRole("button", { name: /^Copy for/ }).click();
+  await expect(detail.locator(".site-copy-done")).toBeVisible();
+  const steps = await detail.locator("[data-step]").count();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`\n${steps}. `);
-  // Opening the next one closes it.
-  await scenarios.nth(1).locator("[aria-expanded]").click();
-  await expect(scenarios.nth(1).locator(".sc-steps > li").first()).toBeVisible();
-  await expect(first.locator(".sc-steps")).toHaveCount(0);
+
+  await page.locator("[data-scenario=robots]").click();
+  await expect(detail.getByRole("heading").first()).toHaveText("Multimodal robot");
+  await expect(page).toHaveURL(/\?scenario=robots$/);
+  await page.reload();
+  await expect(detail.getByRole("heading").first()).toHaveText("Multimodal robot");
+  await expect(detail.getByRole("heading").first()).toBeInViewport();
+});
+
+test("on a phone a scenario opens in its place in the list", async ({ page }) => {
+  await open(page, "/map/", { width: 390 });
+  const row = page.locator("[data-scenario=robots]");
+  await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(row).toBeInViewport();
+  const [button, steps] = await Promise.all(
+    [row, page.locator("#scenarios .sc-steps")].map((at) => at.boundingBox()),
+  );
+  expect(steps.y).toBeGreaterThan(button.y);
 });
 
 test("a scenario's number opens all that was measured, one number at a time", async ({ page }) => {
   await open(page);
-  const cost = page.locator("button.sc-metric[data-metric=cost]").first();
+  const cost = page.locator(".sc-metric[data-metric=cost]").first();
   test.skip((await cost.count()) === 0, "nothing has been measured yet");
   await cost.click();
   const dialog = page.getByRole("dialog");
@@ -309,22 +361,6 @@ test("a scenario's number opens all that was measured, one number at a time", as
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(cost).toBeFocused();
-});
-
-test("details open on their address; one that has gone, on the nearest", async ({ page }) => {
-  await open(page, "/map/libraries/session/");
-  await expect(title(page)).toHaveText("session");
-  await page.goto("/map/capabilities/chat/no-such-place/");
-  await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
-  await expect(drawer(page).getByRole("heading", { name: "What you can do" })).toBeVisible();
-});
-
-test("a drawer that goes on below says so, until its end is in sight", async ({ page }) => {
-  await open(page, "/map/capabilities/session/", { height: 700 });
-  const below = drawer(page).locator(".map-below");
-  await expect(below).toBeVisible();
-  await drawer(page).evaluate((at) => at.scrollTo(0, at.scrollHeight));
-  await expect(below).toBeHidden();
 });
 
 test("hands an Agent the whole map as text", async ({ page, context }) => {
@@ -358,11 +394,4 @@ test("copies where the browser has no Clipboard API", async ({ page }) => {
   await page.locator(".map-top .map-copy").click();
   await expect(page.locator(".map-top .map-copy")).toContainText("Copied");
   expect(await page.evaluate(() => window.copiedText)).toContain("/harness-map.md");
-});
-
-test("the text of a place stays when it cannot be formatted", async ({ page }) => {
-  await page.route(/map-markdown/, (route) => route.abort());
-  // Built, the site first loads the page afresh once, in case it was a new release.
-  await page.goto("/map/capabilities/chat/");
-  await expect(page.locator(".map-about p").first()).not.toBeEmpty();
 });

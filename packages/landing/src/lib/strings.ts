@@ -876,9 +876,11 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       title: "场景",
       goal: "每个场景的目标都一样：质量更好，成本更低，速度更快",
       needs: "开始前",
-      do: "操作",
       see: "应看到",
       cleanUp: "最后清理",
+      and: "、",
+      /** The newest version against the one before it, after the difference. */
+      change: { better: "更好", worse: "更差", same: "与上一版持平" },
       copy: "复制给 Agent",
       metrics: {
         quality: { title: "质量", means: "走通的步骤占全部步骤的比例，越高越好" },
