@@ -41,7 +41,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
     "PluginLibraryModule.hooks": [
       {
         id: "evolve.hooks",
-        version: "2026.12.31.1",
+        version: "2026.12.31.2",
         path: "hooks",
         user_prompt: [
           { command: "start.mjs", timeout: 30, trigger: "host" },

@@ -39,9 +39,12 @@ const PEOPLE = {
   4: "They tell a story: the facts lie scattered in it and over several lines, in an unusual order, with questions and small talk between them and figures that do not matter. What holds for all things is said once, at the beginning or the end; some change their mind on the way.",
 };
 
-/** Asked for cases, an author puts all of one into a single line, or, told of it, none. */
+/**
+ * Left to himself, an author has one habit for all: everything in one line, or a question at every
+ * end. A bot that answered only when asked was right on all inputs of such authors.
+ */
 const TALK =
-  "If the program holds a conversation, half of them say everything in one line, and the other half tell it bit by bit, in two to five lines: one fact, then the next, a word in between.";
+  "If the program holds a conversation, half of them say everything in one line, and the other half tell it bit by bit, in two to five lines: one fact, then the next, a word in between. In both halves, every second one ends with a question, and the others end with their last fact: they want the same answer without asking for it.";
 
 const checksFor = (many, spread) => `Write about ${many} checks to \`checks.json\`, a list of
 \`{ "tried": "", "right": "", "words": "", "run": "", "stdin": "", "files": {}, "wish": false }\`
