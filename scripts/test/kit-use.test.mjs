@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { areaOf, countHands, isOwnLook, readSome } from "../lib/kit-use.mjs";
+import { areaOf, countHands, isOwnLook, readSome, surfaceOf } from "../lib/kit-use.mjs";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -50,4 +50,10 @@ test("an app an Agent wrote has colours and drawings of its own, and no card box
 test("the page around the apps is held to the site's rules", (t) => {
   assert.deepEqual(kindsOf(t, "packages/kit-site/src/home/shop.tsx"), ["box", "color", "svg"]);
   assert.ok(!isOwnLook("packages/kit-site/src/home/shop.tsx", "fixed-color"));
+});
+
+test("the apps on the kit's site are held to every rule of the site but their own look", () => {
+  const app = "packages/kit-site/src/home/apps/shop/app.tsx";
+  assert.equal(surfaceOf(app), surfaceOf("packages/kit-site/src/home/shop.tsx"));
+  assert.ok(!isOwnLook(app, "raw-z-index"));
 });

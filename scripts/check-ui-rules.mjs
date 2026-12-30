@@ -42,7 +42,6 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { tsImport } from "tsx/esm/api";
 import {
-  agentAppsOf,
   areaOf,
   counted,
   countHands,
@@ -50,6 +49,7 @@ import {
   isOwnLook,
   readScreens,
   readSome,
+  surfaceOf,
 } from "./lib/kit-use.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -71,11 +71,6 @@ const SHARED = /^packages\/kit\/src\/(?!testing\/)/;
 const PRODUCT = /^(packages\/web\/src|(library|plugins)\/[^/]+\/src\/web)\//;
 const PAGE = /^(plugins\/[^/]+\/workbenches\/[^/]+)\/ui\//;
 
-/** The surface whose rules a file outside the three groups below is held to. */
-const surfaceOf = (path) =>
-  agentAppsOf(path) === undefined && /^packages\/kit-site\/|\.mdx?(#|$)/.test(path)
-    ? "product"
-    : "standalone";
 /** Code without any of these draws nothing a rule could be about. */
 const MARKUP = /<\/[a-z]|\/>|\bclassName\b|\bcssText\b|\.style\b|@keyframes/i;
 const elsewhere = (path) => !SHARED.test(path) && !PRODUCT.test(path) && !PAGE.test(path);

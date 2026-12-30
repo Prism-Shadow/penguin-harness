@@ -208,6 +208,10 @@ const OWN_LOOK = new Set(["color", "svg", "fixed-color"]);
 export const agentAppsOf = (path) => AGENT_APPS.find((folder) => path.startsWith(`${folder}/`));
 export const isOwnLook = (path, kind) => OWN_LOOK.has(kind) && agentAppsOf(path) !== undefined;
 
+/** The surface whose rules a file outside the screens, the Workbench pages and the kit is held to. */
+export const surfaceOf = (path) =>
+  /^packages\/kit-site\/|\.mdx?(#|$)/.test(path) ? "product" : "standalone";
+
 /** The groups of `readScreens` or `readSome` with what each draws by hand. */
 export const countHands = (groups) =>
   groups.map(({ name, library, inside, files, drawn }) => {
