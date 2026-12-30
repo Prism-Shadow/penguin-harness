@@ -955,7 +955,7 @@ function setTrayLocale(next: TrayLocale): void {
     logLine(`[shell] the tray language could not be saved: ${String(err)}`);
   }
   tray?.setLocale(next);
-  appMenuBar?.redraw();
+  appMenuBar?.refresh();
   pushTrayStatus();
 }
 
@@ -1679,7 +1679,6 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       menuCommands = installMenuCommands(ipcMain, {
         ownPage: (event) => ownAppPage(event, "menu message"),
         changed: () => {
-          appMenuBar?.redraw();
           appMenuBar?.refresh();
         },
         now: Date.now,

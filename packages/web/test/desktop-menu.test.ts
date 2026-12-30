@@ -8,12 +8,17 @@
  *   a dialog is open), the menu is told so, with its key; and told again once it would, whether a
  *   surface came, the focus moved, the dialog closed or the pointer went to the menu bar.
  * - Given a key changed in Settings › Keyboard, or a keyboard layout that arrives, it is told again.
+ * - Given a panel the keyboard is in, the menu closes its tab from the moment one is there, however
+ *   it was opened, until the last one is gone, however it was closed.
  * - Given an entry chosen in the menu, the command's own handler runs, once.
  * - Given an open dialog, an entry runs nothing behind it, like its key; the palette still opens.
  * - Given a command the page does not offer the menu, or does not know, nothing runs.
  * - Given the page signed out, the menu is told that nothing answers, and hears no more of keys.
  */
+import { createElement as h, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Dock, DockHeader, DockTab, DockTabList } from "@prismshadow/penguin-kit";
+import * as dock from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import { popEscLayer, pushEscLayer } from "@prismshadow/penguin-ui";
 import { onCommand, setShortcutBlocker } from "../src/lib/shortcuts/dispatcher";
 import { setHostForTests, setPlatformForTests } from "../src/lib/shortcuts/platform";
@@ -25,6 +30,7 @@ import {
 import { parseChord } from "../src/lib/shortcuts/chord";
 import { holdCommandsBehindLayers } from "../src/lib/shortcuts/open-layers";
 import { serveDesktopMenu } from "../src/web-app/desktop-menu";
+import { mount, run, unmountAll } from "./helpers/dom";
 
 /** The shell's side: what it was told last, and a menu to choose from. */
 function fakeShell() {
@@ -100,6 +106,9 @@ describe("the keys beside the menu's entries", () => {
     // A terminal's or an editor's own keys are no business of a menu.
     expect(shell.keys()).not.toHaveProperty(["terminal.close"]);
     expect(shell.keys()).not.toHaveProperty(["editor.save"]);
+    // With no panel in front the menu closes the window.
+    expect(shell.keys()["dock.closeTab"]).toBe("Command+W");
+    expect(shell.offers("dock.closeTab")).toBe(false);
   });
 
   it("change with a binding, and go with one that is taken away", () => {
@@ -123,6 +132,35 @@ describe("the keys beside the menu's entries", () => {
     expect(shell.keys()["sidebar.toggle"]).toBe("Command+M");
     expect(shell.keys()["find.all"]).toBeNull();
   });
+});
+
+/** The right panel, drawn from the dock's store, with the start page's one tile. */
+function Panel() {
+  useSyncExternalStore(dock.subscribeDock, dock.dockVersion);
+  const keys = dock.dockTabs("right").map(dock.tabKey);
+  const tab = (key: string) => h(DockTab, { key, value: key, onClose: () => {} } as never, key);
+  return h(
+    Dock,
+    { value: dock.dockActiveKey("right"), open: true } as never,
+    h(DockHeader, null, h(DockTabList, null, keys.map(tab))),
+    h("p", { id: "start-page" }),
+  );
+}
+
+it("offers to close a tab while the panel has one, though neither focus nor press said so", async () => {
+  await mount(h(Panel));
+  const { shell } = serve();
+  const offered = () => shell.offers("dock.closeTab");
+  // Sooner than the menu's look after any other change, or a quick ⌘W would close the window.
+  const soon = { timeout: 100, interval: 5 };
+  const press = new Event("pointerdown", { bubbles: true });
+  await run(() => void document.getElementById("start-page")!.dispatchEvent(press));
+  expect(offered()).toBe(false);
+  await run(() => dock.openNativePanel("workspace"));
+  await vi.waitFor(() => expect(offered()).toBe(true), soon);
+  await run(() => dock.removeTab("workspace"));
+  await vi.waitFor(() => expect(offered()).toBe(false), soon);
+  await unmountAll();
 });
 
 describe("an entry that would do nothing now", () => {
@@ -161,13 +199,15 @@ describe("an entry that would do nothing now", () => {
     expect(shell.told).toHaveLength(told);
   });
 
-  it("is greyed behind an open dialog, except the palette", () => {
-    for (const id of ["sidebar.toggle", "palette.toggle"] as const) counted(id);
+  it("is greyed behind an open dialog, but for the palette and the tab ⌘W would close", () => {
+    for (const id of ["sidebar.toggle", "palette.toggle", "dock.closeTab"] as const) counted(id);
     const { shell } = serve();
     setShortcutBlocker(() => true);
     leave();
     expect(shell.offers("sidebar.toggle")).toBe(false);
     expect(shell.offers("palette.toggle")).toBe(true);
+    // Greyed, it would leave ⌘W to the window under the dialog.
+    expect(shell.offers("dock.closeTab")).toBe(true);
     setShortcutBlocker(null);
     leave();
     expect(shell.offers("sidebar.toggle")).toBe(true);

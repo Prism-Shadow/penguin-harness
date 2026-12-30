@@ -18,6 +18,7 @@ import {
   SquarePenIcon,
   SquareTerminalIcon,
   SquareXIcon,
+  TabGroupIcon,
   TerminalIcon,
   TextSearchIcon,
 } from "kubai-icons-react/line";
@@ -34,6 +35,7 @@ export const COMMAND_ICONS: Readonly<Record<CommandId, KubaiIconComponent>> = {
   "sidebar.toggle": SidebarIcon,
   "dock.toggleRight": PanelRightIcon,
   "dock.toggleBottom": PanelBottomIcon,
+  "dock.closeTab": TabGroupIcon,
   "terminal.toggle": TerminalIcon,
   "terminal.new": SquareTerminalIcon,
   "terminal.close": SquareXIcon,
