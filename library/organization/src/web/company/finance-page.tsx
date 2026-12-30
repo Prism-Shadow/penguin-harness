@@ -76,7 +76,7 @@ import {
   ReadFailed,
 } from "@prismshadow/penguin-web/internal";
 
-import { RequestsChart } from "@prismshadow/penguin-library-observability/web";
+import { RequestsChart, chartsSoon } from "@prismshadow/penguin-library-observability/web";
 
 import { useCompany } from "./company-state";
 
@@ -285,6 +285,7 @@ export function BudgetEditor({
 }
 
 export function FinancePage() {
+  useEffect(chartsSoon, []);
   const { projectId, orgId, org } = useOrg();
   const company = useCompany();
   const { currency } = useTheme();

@@ -1,20 +1,11 @@
 /**
- * What the cost center's charts share on the kit's Chart: the empty line, the right-hand rate axis,
- * the marks where the axis skipped empty intervals, the tooltip's rows, and the width and height that
- * settle. The lines are in chart-marks.tsx.
+ * What the cost center's charts share on the kit's Chart: the empty line, the tooltip's rows, and
+ * the width and height that settle. Nothing here needs Recharts: the axes are in chart-axes.tsx, the
+ * lines in chart-marks.tsx.
  */
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
-import { ReferenceLine, YAxis } from "recharts";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   ChartSwatch,
-  ChartTooltipContent,
   Empty as KitEmpty,
   EmptyDescription,
   cn,
@@ -23,8 +14,7 @@ import {
   useSwapAnimation,
 } from "@prismshadow/penguin-kit";
 
-import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
-import { S, bucketFullLabel, formatPercent, useLocale } from "@prismshadow/penguin-web/internal";
+import { S, formatPercent } from "@prismshadow/penguin-web/internal";
 
 /** Empty state for a chart card (defaults to "no usage records yet"; the errors panel passes its own copy). */
 export function Empty({ text }: { text?: string }) {
@@ -35,26 +25,11 @@ export function Empty({ text }: { text?: string }) {
   );
 }
 
-/** The id of the right-hand 0–100% axis every rate line is drawn against. */
-export const RATE_AXIS = "rate";
+/** The height of a plot, also while its code is on its way. */
+export const PLOT_HEIGHT = "h-56";
 
-/** The right-hand 0–100% axis of a chart that carries a rate. */
-export function rateAxis() {
-  return (
-    <YAxis
-      yAxisId={RATE_AXIS}
-      orientation="right"
-      domain={[0, 100]}
-      includeHidden
-      ticks={[0, 50, 100]}
-      tickFormatter={(v: number) => `${v}%`}
-      tickLine={false}
-      axisLine={false}
-      // "100%" whole at every text size: the svg's edge never cuts its percent sign.
-      width="auto"
-    />
-  );
-}
+/** The chart frame: the kit container across its card; each chart names its height. */
+export const CHART_CLASS = "aspect-auto w-full";
 
 /** A measured zero prints 0%; an unavailable ratio prints a dash. */
 export function formatRate(v: number | null | undefined): string {
@@ -70,22 +45,6 @@ export function closeOnEscape(event: KeyboardEvent<HTMLElement>) {
   event.preventDefault();
   const target = event.target;
   if (target instanceof SVGElement || target instanceof HTMLElement) target.blur();
-}
-
-/** Dashed hairlines where the axis skipped an empty interval: at the end of the bucket before it. */
-export function axisBreaks(buckets: readonly string[], breaks: readonly number[] | undefined) {
-  return (breaks ?? [])
-    .filter((i) => buckets[i] !== undefined)
-    .map((i) => (
-      <ReferenceLine
-        key={`break-${i}`}
-        x={buckets[i]}
-        position="end"
-        stroke="var(--border)"
-        strokeDasharray="2 3"
-        ifOverflow="extendDomain"
-      />
-    ));
 }
 
 /**
@@ -128,33 +87,6 @@ export function TooltipItem({
         <span className="font-medium text-foreground tabular-nums">{values.join(" · ")}</span>
       </div>
     </div>
-  );
-}
-
-/** The kit's tooltip for one bucket of `series`; a bucket without a request says so in place of its rows. */
-export function BucketTooltip({
-  series,
-  payload,
-  formatter,
-  granularity,
-  ...props
-}: { series: readonly UsageSeriesPoint[]; granularity: UsageGranularity } & ComponentProps<
-  typeof ChartTooltipContent
->) {
-  const { locale } = useLocale();
-  const bucket = (payload?.[0]?.payload as { bucket?: string } | undefined)?.bucket;
-  const idle = series.some((p) => p.bucket === bucket && p.requests === 0 && p.total === 0);
-  return (
-    <ChartTooltipContent
-      {...props}
-      labelFormatter={() =>
-        bucket === undefined ? "" : bucketFullLabel(granularity, bucket, locale)
-      }
-      payload={idle ? payload?.slice(0, 1) : payload}
-      formatter={
-        idle ? () => <span className="text-muted-foreground">{S.usage.noUse}</span> : formatter
-      }
-    />
   );
 }
 

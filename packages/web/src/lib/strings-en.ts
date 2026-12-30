@@ -1549,6 +1549,10 @@ export const en: Strings = {
     projectOnGitHub: "Project on GitHub",
     newWindow: "New Window",
   },
+  latePart: {
+    failed: "This part could not be loaded",
+    body: "The connection may have dropped, or the app has a new version. Reload and try again.",
+  },
   rescue: {
     title: "Something broke the page",
     desc: "A page failed while rendering. Reload, reload without server contributions such as plugin pages, or roll back in the harness history.",

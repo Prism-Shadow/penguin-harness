@@ -75,6 +75,7 @@ export { keepReadingPlace, type KeptPlace, type ReadingPlace } from "./lib/readi
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
+export * from "./lib/late-part";
 export * from "./lib/report";
 export { redactSecrets } from "./lib/report/redact";
 export * from "./lib/format";
