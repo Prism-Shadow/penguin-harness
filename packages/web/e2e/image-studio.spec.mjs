@@ -5,6 +5,7 @@
  * - Given a model, when a description is sent with another ratio, then a sheet of that ratio stands
  *   where the picture will be, the button cancels, and the picture comes without moving anything.
  * - And a press on the button that cancels, by the mouse or a key, sends nothing: a picture costs money.
+ * - And where the history can't be read, that stands in its place, and the box takes words all the same.
  * - And a request that fails keeps the words and the reference images for another try.
  * - And a picture taken as a reference goes with the next description, beside the words there are.
  * - And what a person wrote over a brief, or in a new one, is there again when they come back, and so
@@ -115,7 +116,8 @@ async function open(page, world) {
     if (request.url().includes("/references/"))
       return world.reading.then(() => route.fulfill({ contentType: "image/png", body: PNG }));
     const id = /\/jobs\/([^/]+)$/.exec(new URL(request.url()).pathname)?.[1];
-    if (!id) return route.fulfill({ json: { jobs: world.jobs } });
+    if (!id)
+      return route.fulfill(world.lost ? { status: 500, json: {} } : { json: { jobs: world.jobs } });
     const job = world.jobs.find((one) => one.id === id);
     const made = (world.pictures[job.sessionId] ?? 1) > 0;
     const running = world.busy && !made && !job.stopRequested;
@@ -156,6 +158,26 @@ test("without an image model the page says so, and its button opens Models", asy
   await expect(frame.getByRole("button")).toHaveCount(1);
   await frame.getByRole("button", { name: "选择图像模型" }).click();
   await expect(page).toHaveURL(/\/models/);
+});
+
+test("a history that can't be read stands beside a box that works", async ({ page }) => {
+  const world = { jobs: [briefOf(1), briefOf(2)], lost: true, busy: true, pictures: { s3: 0 } };
+  const frame = await open(page, world);
+  const history = frame.getByRole("navigation", { name: "历史记录" });
+  await expect(history.getByText("无法读取历史记录")).toBeVisible({ timeout: 60_000 });
+  await words(frame).fill("黄昏的港湾");
+  // Trying again takes nothing from the box, whether it helps or not.
+  await history.getByRole("button", { name: "重试" }).click();
+  await expect(history.getByText("无法读取历史记录")).toBeVisible();
+  await expect(words(frame)).toHaveValue("黄昏的港湾");
+  world.lost = false;
+  await history.getByRole("button", { name: "重试" }).click();
+  await expect(history.getByRole("button", { name: /^灯塔/ })).toHaveCount(2);
+  await expect(history.getByText("无法读取历史记录")).toHaveCount(0);
+  await expect(words(frame)).toHaveValue("黄昏的港湾");
+  await words(frame).press("Enter");
+  await expect(history.getByRole("listitem")).toHaveCount(3);
+  expect(world.sent).toMatchObject([{ prompt: "黄昏的港湾" }]);
 });
 
 test("a description is drawn where its sheet stood, and nothing moves", async ({ page }) => {

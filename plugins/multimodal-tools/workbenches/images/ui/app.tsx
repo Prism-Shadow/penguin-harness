@@ -49,7 +49,9 @@ const draftOf = ({ key, drafts }: Box, job: Job | null): Draft =>
 
 function App() {
   const [setup, setSetup] = useState<Setup | null>(null);
-  const [jobs, setJobs] = useState<Job[] | "unreadable" | null>(null);
+  const [jobs, setJobs] = useState<Job[] | null>(null);
+  /** What was made before can't be read. Writing and sending go on. */
+  const [unreadable, setUnreadable] = useState(false);
   const [box, setBox] = useState<Box>({ key: NEW, turn: 0, drafts: {} });
   const [outcomes, setOutcomes] = useState<Record<string, Outcome | "unreadable">>({});
   const [thumbs, setThumbs] = useState<Record<string, string | null>>({});
@@ -63,7 +65,7 @@ function App() {
   const past = narrow ? instead : beside;
   const main = useRef<HTMLElement>(null);
 
-  const list = Array.isArray(jobs) ? jobs : [];
+  const list = jobs ?? [];
   const job = list.find((j) => j.id === box.key) ?? null;
   const draft = draftOf(box, job);
   const outcome = job ? outcomes[job.id] : undefined;
@@ -100,19 +102,23 @@ function App() {
     window.addEventListener("focus", again);
     return () => window.removeEventListener("focus", again);
   }, [refreshSetup]);
-  const readJobs = useCallback(() => {
-    api.readJobs().then(
-      (read) => {
-        setJobs(read);
-        if (read[0]) choose(read[0]);
-      },
-      (error: unknown) => {
-        console.error(error);
-        setJobs("unreadable");
-      },
-    );
-  }, [choose]);
-  useEffect(readJobs, [readJobs]);
+  const readJobs = useCallback(async () => {
+    try {
+      const read = await api.readJobs();
+      setJobs(read);
+      setUnreadable(false);
+      return read;
+    } catch (error) {
+      console.error(error);
+      setJobs((all) => all ?? []);
+      setUnreadable(true);
+      return [];
+    }
+  }, []);
+  // Only as the page opens: later the box may hold somebody's words.
+  useEffect(() => {
+    void readJobs().then(([newest]) => newest && choose(newest));
+  }, [readJobs, choose]);
 
   // The open brief is read until it is done, and again by itself when it could not be read.
   useEffect(() => {
@@ -166,10 +172,7 @@ function App() {
       ...all,
       [started.id]: { pictures: [], working: true, stopped: false, reason: "" },
     }));
-    setJobs((all) => [
-      started,
-      ...(Array.isArray(all) ? all : []).filter((j) => j.id !== started.id),
-    ]);
+    setJobs((all) => [started, ...(all ?? []).filter((j) => j.id !== started.id)]);
     // The box stays as it is, now with the brief that was sent, unless another was opened meanwhile.
     setBox((now) => {
       const { [from]: sent, ...drafts } = now.drafts;
@@ -199,7 +202,7 @@ function App() {
   };
 
   // One brief is the page itself: a history begins with the second.
-  const hasPast = list.length > 1;
+  const hasPast = list.length > 1 || unreadable;
   const titled = (page: ReactNode) => (
     <div className="flex h-dvh flex-col">
       <AppTitleRow
@@ -236,20 +239,6 @@ function App() {
   );
 
   if (setup === null || jobs === null) return titled(null);
-  if (jobs === "unreadable")
-    return titled(
-      <Middle icon={<UnplugIcon />} title={S.historyUnreadable}>
-        <Button
-          variant="outline"
-          onClick={() => {
-            setJobs(null);
-            readJobs();
-          }}
-        >
-          {S.retry}
-        </Button>
-      </Middle>,
-    );
 
   const openModels = () => void api.openModels().catch(api.say);
   const unset =
@@ -260,7 +249,7 @@ function App() {
         : setup.state === "unavailable"
           ? { text: S.unavailable, label: S.retry, go: () => void refreshSetup() }
           : null;
-  if (unset && list.length === 0)
+  if (unset && list.length === 0 && !unreadable)
     return titled(
       <Middle icon={<ImageIcon />} title={unset.text}>
         <Button onClick={unset.go}>{unset.label}</Button>
@@ -365,6 +354,13 @@ function App() {
       </main>
       {past && hasPast && (
         <nav aria-label={S.history} className="w-full shrink-0 overflow-y-auto p-3 md:w-64 md:ps-0">
+          {unreadable && (
+            <Middle icon={<UnplugIcon />} title={S.historyUnreadable}>
+              <Button variant="outline" onClick={() => void readJobs()}>
+                {S.retry}
+              </Button>
+            </Middle>
+          )}
           <Past
             jobs={list}
             current={box.key}
