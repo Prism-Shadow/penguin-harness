@@ -155,7 +155,8 @@ function SiteSidebar({ onSearch }: { onSearch: () => void }) {
   const home = pathname === "/"
   return (
     <>
-      <SidebarHeader className="pb-0 md:pt-0">
+      {/* Folded, the sidebar has its preferences over the foot: in a low window the places scroll above them. */}
+      <SidebarHeader className={cn("pb-0 md:pt-0", folded && "no-scrollbar min-h-0 shrink justify-start overflow-y-auto")}>
         <nav aria-label={t.mainNav}>
           <SidebarMenu compact>
             <SidebarMenuItem>
@@ -203,7 +204,7 @@ function SiteSidebar({ onSearch }: { onSearch: () => void }) {
         </nav>
       </SidebarHeader>
       {/* A list that goes on ends at a plain edge: the kit's fade takes its size from here. */}
-      <SidebarContent className="gap-0 [--scroll-fade-size:0px]">
+      <SidebarContent className={cn("gap-0 [--scroll-fade-size:0px]", folded && "min-h-26")}>
         <SidebarOpenOnly list>
           <nav aria-label={t.nav[shown]}>
             <PageTree key={shown} section={shown} />
