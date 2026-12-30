@@ -443,6 +443,7 @@ export function inPage() {
   /** What a script keeps moving, found out once. */
   const restless = new WeakSet();
   let focused = null;
+  let met = new WeakSet();
   let field = null;
   /** The words on screen, but for what stands in the field itself. */
   const said = (el) =>
@@ -846,11 +847,16 @@ export function inPage() {
       document.head.append(sheet);
       document.activeElement?.blur();
       window.focus();
+      met = new WeakSet();
       return 0;
     },
+    /** What Tab has come to: "round" once it has left the page or begins again. */
     focused() {
       const el = document.activeElement;
-      if (!el || el === document.body || !shown(el)) return null;
+      // Inside a frame Tab goes on, and from here it is the frame each time.
+      if (!el || el === document.body || (met.has(el) && el.tagName !== "IFRAME")) return "round";
+      met.add(el);
+      if (!shown(el)) return null;
       focused = el;
       return { who: name(el), kind: `${el.tagName}|${el.type ?? ""}|${el.className}` };
     },

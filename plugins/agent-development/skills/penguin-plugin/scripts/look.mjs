@@ -62,7 +62,10 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** A limit for something else: it doesn't keep the process up once that has come first. */
 const limit = (ms, value) => new Promise((resolve) => setTimeout(resolve, ms, value).unref());
 
-/** An installed browser that understands the pipe: the one PENGUIN_LOOK_BROWSER names, else the user's own. */
+/**
+ * An installed browser that understands the pipe: the one PENGUIN_LOOK_BROWSER names, else the
+ * user's own. The name may also be the address (ws://…) of one that runs already.
+ */
 function findBrowser() {
   const home = os.homedir();
   const mac = ["Google Chrome", "Microsoft Edge", "Chromium", "Brave Browser"].flatMap((name) =>
@@ -126,6 +129,66 @@ function removeProfile(tmp, profile) {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 }
 
+/** Calls over `write`, and what `take` gets back from the browser. */
+function speaker(write) {
+  const waiting = new Map();
+  const listeners = new Set();
+  let id = 0;
+  let gone = false;
+  const end = (why) => {
+    gone = true;
+    for (const { reject } of waiting.values()) reject(new Error(why));
+    waiting.clear();
+  };
+  const take = (text) => {
+    const message = JSON.parse(text);
+    const call = waiting.get(message.id);
+    if (!call) {
+      for (const listener of listeners) listener(message);
+      return;
+    }
+    waiting.delete(message.id);
+    if (message.error) call.reject(new Error(message.error.message));
+    else call.resolve(message.result);
+  };
+  const send = (method, params = {}, sessionId) =>
+    new Promise((resolve, reject) => {
+      if (gone) return reject(new Error("The browser is gone"));
+      const call = ++id;
+      waiting.set(call, { resolve, reject });
+      write(JSON.stringify({ id: call, method, params, sessionId }));
+      limit(60_000).then(() => {
+        if (waiting.delete(call))
+          reject(
+            new Error("the page didn't answer for 60 seconds: a script of it may run in a loop"),
+          );
+      });
+    });
+  return {
+    send,
+    take,
+    end,
+    gone: () => gone,
+    listen: (listener) => listeners.add(listener),
+  };
+}
+
+/** A browser that runs already: many looks can share it, each in a storage of its own. */
+async function joinBrowser(address) {
+  const socket = new WebSocket(address);
+  const { send, take, end, listen } = speaker((text) => socket.send(text));
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = () => reject(new Error(`no browser at ${address}`));
+  });
+  socket.onmessage = ({ data }) => take(data);
+  socket.onclose = () => end("The browser ended before the look was done");
+  const { browserContextId } = await send("Target.createBrowserContext", {
+    disposeOnDetach: true,
+  });
+  return { send, listen, browserContextId, close: async () => socket.close() };
+}
+
 /** The browser, spoken to over file descriptors 3 and 4. */
 function openBrowser(file, options = []) {
   const [tmp, profile] = profileFolder();
@@ -145,6 +208,9 @@ function openBrowser(file, options = []) {
       "--disable-client-side-phishing-detection",
       "--disable-domain-reliability",
       "--no-pings",
+      // The trial load is ended by a crash, and writing a report of it takes seconds.
+      "--disable-breakpad",
+      "--disable-crash-reporter",
       // Chrome would ask Google about the fields of the page's forms, and for hints and translations.
       "--disable-features=AutofillServerCommunication,OptimizationHints,OptimizationGuideModelDownloading,Translate,MediaRouter,InterestFeedContentSuggestions,ChromeWhatsNewUI",
       "--hide-scrollbars=false",
@@ -163,16 +229,8 @@ function openBrowser(file, options = []) {
       env: { ...process.env, TMPDIR: tmp, MAC_CHROMIUM_TMPDIR: tmp },
     },
   );
-  const waiting = new Map();
-  const listeners = new Set();
-  let id = 0;
+  const { send, take, end, gone, listen } = speaker((text) => child.stdio[3].write(`${text}\0`));
   let rest = "";
-  let gone = false;
-  const end = (why) => {
-    gone = true;
-    for (const { reject } of waiting.values()) reject(new Error(why));
-    waiting.clear();
-  };
   child.on("error", (e) => end(`The browser did not start: ${e.message}`));
   child.on("exit", () => end("The browser ended before the look was done"));
   child.stdio[3].on("error", () => {});
@@ -180,34 +238,11 @@ function openBrowser(file, options = []) {
   child.stdio[4].on("data", (chunk) => {
     const parts = (rest + chunk).split("\0");
     rest = parts.pop();
-    for (const part of parts) {
-      const message = JSON.parse(part);
-      const call = waiting.get(message.id);
-      if (!call) {
-        for (const listener of listeners) listener(message);
-        continue;
-      }
-      waiting.delete(message.id);
-      if (message.error) call.reject(new Error(message.error.message));
-      else call.resolve(message.result);
-    }
+    for (const part of parts) take(part);
   });
-  const send = (method, params = {}, sessionId) =>
-    new Promise((resolve, reject) => {
-      if (gone) return reject(new Error("The browser is gone"));
-      const call = ++id;
-      waiting.set(call, { resolve, reject });
-      child.stdio[3].write(`${JSON.stringify({ id: call, method, params, sessionId })}\0`);
-      limit(60_000).then(() => {
-        if (waiting.delete(call))
-          reject(
-            new Error("the page didn't answer for 60 seconds: a script of it may run in a loop"),
-          );
-      });
-    });
   const close = async () => {
     await Promise.race([send("Browser.close").catch(() => {}), limit(3000)]);
-    if (!gone) child.kill("SIGKILL");
+    if (!gone()) child.kill("SIGKILL");
     await wait(100);
     removeProfile(tmp, profile);
   };
@@ -220,7 +255,7 @@ function openBrowser(file, options = []) {
         process.exit(2);
       });
     });
-  return { send, listen: (listener) => listeners.add(listener), close };
+  return { send, listen, close };
 }
 
 /** Reads the browser's own PNG: 8 bits a channel, not interlaced. */
@@ -320,7 +355,8 @@ if (!plainUrl) {
     process.exit(2);
   }
 }
-const file = findBrowser();
+const shared = /^wss?:/.test(process.env.PENGUIN_LOOK_BROWSER ?? "");
+const file = shared ? process.env.PENGUIN_LOOK_BROWSER : findBrowser();
 if (!file) {
   console.error(
     "Not looked at: no Chrome, Edge or Chromium on this machine. Say in your reply that nobody has seen the page drawn yet; don't install a browser for it.",
@@ -351,8 +387,12 @@ async function draws(candidate) {
 }
 let browser;
 let answer = "no";
+if (shared) {
+  browser = await joinBrowser(file);
+  answer = "yes";
+}
 // In a Session's sandbox the browser can't build its own inside it; the Session's holds it then.
-for (const options of [[], ["--no-sandbox"]]) {
+for (const options of shared ? [] : [[], ["--no-sandbox"]]) {
   try {
     browser = openBrowser(file, options);
   } catch {
@@ -473,10 +513,12 @@ const SEALABLE = `(() => {
  * can only read, and only from the page's own address. Until then it loads as the first one did.
  */
 async function open(trial = false) {
-  const { browserContextId } = trial ? await browser.send("Target.createBrowserContext") : {};
+  const { browserContextId } = trial
+    ? await browser.send("Target.createBrowserContext", { disposeOnDetach: true })
+    : browser;
   const { targetId } = await browser.send("Target.createTarget", {
     url: "about:blank",
-    ...(trial ? { browserContextId } : {}),
+    browserContextId,
   });
   const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
   const page = (method, params) => browser.send(method, params, sessionId);
@@ -542,9 +584,9 @@ async function open(trial = false) {
     await page("Page.addScriptToEvaluateOnNewDocument", {
       source: "if (window === top) delete window.WebSocket;",
     });
+  // Another page may lie over it, and keys go only where the focus is.
+  await page("Emulation.setFocusEmulationEnabled", { enabled: true });
   if (trial) {
-    // It opens behind the first page, and keys go only where the focus is.
-    await page("Emulation.setFocusEmulationEnabled", { enabled: true });
     await page("Page.addScriptToEvaluateOnNewDocument", { source: SEALABLE });
     await page("Network.setBypassServiceWorker", { bypass: true });
   }
@@ -603,7 +645,7 @@ async function open(trial = false) {
       return null;
     }
     if (now - since.any > 90_000) throw new Error("the page did not open within 90 seconds");
-    await wait(500);
+    await wait(100);
   }
   // The app's own button over the page isn't part of the page.
   if (!plainUrl)
@@ -703,7 +745,8 @@ async function look() {
 
   /** Text against the colour really painted under it, the letters taken out of the picture. */
   const paint = async (state, only) => {
-    await inFrame("__look.still()");
+    // A press or a pointer may have moved something; a new size has been waited for already.
+    if (only) await inFrame("__look.still()");
     const texts = await inFrame(`__look.texts(${only ?? ""})`);
     await inFrame("__look.hideLetters(true)");
     await wait(60);
@@ -798,6 +841,7 @@ async function look() {
     });
     await wait(220);
     const spot = await inFrame("__look.focused()");
+    if (spot === "round") break;
     if (!spot || met.has(spot.kind)) continue;
     met.add(spot.kind);
     let changed = 0;

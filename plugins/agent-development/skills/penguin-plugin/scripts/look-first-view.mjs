@@ -392,7 +392,9 @@ export function firstView() {
       `has a color of its own, and its words begin right at its edge. Give it room inside, \`px-3 py-2\` at least, and round it.`,
     );
   // Words that touch or cross the upper or lower edge of the small area they stand in, such as a day tile: by what is seen of the
-  // letters, not by their line. What is laid over a corner on purpose is left alone.
+  // letters, not by their line: how high a line is, and where the letters stand in it, differs from font to font. What is laid
+  // over a corner on purpose is left alone.
+  const pen = document.createElement("canvas").getContext("2d");
   const cramped = all.find((el) => {
     if (el.matches("html, body") || el.closest("svg")) return false;
     const b = box(el);
@@ -412,10 +414,14 @@ export function firstView() {
       if (free) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
-      const half = parseFloat(style(by).fontSize) * 0.45;
+      pen.font = style(by).font;
+      const letters = pen.measureText(n.data.trim());
       for (const r of range.getClientRects()) {
-        const middle = (r.top + r.bottom) / 2;
-        const above = Math.max(b.top - (middle - half), middle + half - b.bottom);
+        const line = r.top + letters.fontBoundingBoxAscent;
+        const above = Math.max(
+          b.top - (line - letters.actualBoundingBoxAscent),
+          line + letters.actualBoundingBoxDescent - b.bottom,
+        );
         if (r.width > 4 && above > -1.5) return true;
       }
     }

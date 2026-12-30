@@ -4,39 +4,23 @@
  * the two kinds that once cried wolf included (small targets, controls without a name).
  * A machine without a browser is told apart from a page without faults.
  */
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { browser, lookAlone, Looks, type Looked } from "./looks.js";
 
-const script = fileURLToPath(new URL("../skills/penguin-plugin/scripts/look.mjs", import.meta.url));
-const browser = [
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/usr/bin/google-chrome",
-  "/usr/bin/chromium",
-  "/usr/bin/chromium-browser",
-].find((file) => existsSync(file));
+const SIDE_BY_SIDE = { concurrent: true, timeout: 240_000 };
+let looks: Looks;
+/** One look in the browser that all of them share. */
+const look = (args: string[]): Promise<Looked> => looks.at(args);
+beforeAll(async () => {
+  if (browser !== undefined) looks = await Looks.start();
+});
+afterAll(() => looks?.stop());
 
-interface Looked {
-  code: number;
-  out: string;
-  err: string;
-}
-const look = (args: string[], env: NodeJS.ProcessEnv = {}): Promise<Looked> =>
-  new Promise((resolve) => {
-    execFile(
-      process.execPath,
-      [script, ...args],
-      { env: { ...process.env, ...env } },
-      (error, out, err) =>
-        resolve({ code: typeof error?.code === "number" ? error.code : 0, out, err }),
-    );
-  });
 const page = (body: string, css = ""): string =>
   `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><meta name="viewport" content="width=device-width"><style>body{font:16px sans-serif;margin:24px;color:#222;background:#fff}${css}</style>${body}`)}`;
 
@@ -68,7 +52,7 @@ const BARS = `ul{list-style:none;padding:0} li{gap:8px;align-items:center} .loos
   .even{display:grid;grid-template-columns:1fr 90px} .t{flex:1;height:8px;background:#ddd}
   .t i{display:block;width:40%;height:8px;background:#36c} .line{line-height:1.5}`;
 
-describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 240_000 }, () => {
+describe.skipIf(browser === undefined)("the look at a drawn page", SIDE_BY_SIDE, () => {
   it("finds nothing on a sound page", async () => {
     const seen = await look(["--url", SOUND]);
     expect(seen.err).toBe("");
@@ -77,7 +61,8 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
   });
 
   it("names what a person would see, each fault once, with its element", async () => {
-    const { code, out } = await look(["--url", FAULTY]);
+    // This one and the page inside the app start a browser of their own, as for an Agent.
+    const { code, out } = await lookAlone(["--url", FAULTY]);
     expect(code).toBe(1);
     const lines = out.split("\n").filter((line) => /^\d+\. /.test(line));
     for (const part of [
@@ -211,6 +196,9 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       `<div class="card cut" style="position:relative"><p style="margin:0">${LONG}</p><div style="position:absolute;inset:auto 0 0;height:40px;background:linear-gradient(transparent,#fff)"></div></div>`,
       `<div class="card scroll" style="font-family:monospace;white-space:nowrap"><div>2026-12-25 10:00 server request finished path=/api/orders status=200</div></div>`,
       `<div style="display:grid;grid-template-columns:repeat(12,1fr);max-width:320px"><div style="grid-column:3/5;height:24px;background:#cde;white-space:nowrap">Design of the pier</div></div>`,
+      // Letters of the same height in a lower line, as in the usual font of a Linux server.
+      `<style>@font-face{font-family:flat;src:local("Liberation Sans"),local("Arial");ascent-override:88%;descent-override:19%;line-gap-override:0%}</style>
+       <div style="width:80px;height:24px;background:#cde;font-family:flat">Design</div>`,
       `<div style="width:300px;max-width:100%;box-sizing:border-box;height:28px;padding:3px;background:#eee"><div style="width:64px;height:22px;background:#9cf;white-space:nowrap">Storage, 12 of 64 GB</div></div>`,
       `<div style="position:relative;height:60px;width:140px"><div style="position:absolute;inset:4px 0 auto;height:28px;overflow:hidden;background:#cde">Meeting with the harbour master about the pier</div></div>`,
       `<div class="scroll"><table><tr>${wide}<tr>${wide}<tr>${wide}</table></div>`,
@@ -229,7 +217,7 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     expect(seen.out).toContain("Nothing found in the states it was seen in.");
   });
 
-  it("takes a place to drop files for work, and a drawing past the edge for no edge", async () => {
+  it("takes a place to drop files for work", async () => {
     const drop = (inside: string) =>
       page(
         `<h1>Receipts</h1><section class="area">${inside}</section>
@@ -240,21 +228,25 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     expect(open.out).not.toContain("[work-starts-low]");
     const idle = await look(["--url", drop("<p>Every receipt in its place</p>")]);
     expect(idle.out).toContain("[work-starts-low]");
+  });
 
+  it("names content off its title's edge, and takes a drawing past the page for no edge", async () => {
     const under = (left: number) =>
       page(
         `<header><h1>Receipts</h1></header><main><p style="margin-left:${left}px">Ten this month</p></main>`,
         `body{margin:0} header{padding:8px 13px} p{white-space:nowrap}`,
       );
-    expect((await look(["--url", under(45)])).out).toContain("[title-off-its-edge]");
-    expect((await look(["--url", under(-20)])).out).not.toContain("[title-off-its-edge]");
+    const [near, past] = await Promise.all([45, -20].map((left) => look(["--url", under(left)])));
+    expect(near!.out).toContain("[title-off-its-edge]");
+    expect(past!.out).not.toContain("[title-off-its-edge]");
   });
 
-  it("names what pushes the work out of the first view, and leaves a page that opens at it", async () => {
-    const row = (name: string) => `<li><b>${name}</b><br>Friday at ten</li>`;
-    const css = `ul{list-style:none;padding:0} li{padding:12px 0} header{padding:0}
-      .area{background:#174a43;color:#fff;height:300px;padding:20px;border-radius:12px} .area b{font-size:32px}
-      .two{display:grid;grid-template-columns:1fr 2fr;gap:24px} canvas{width:600px;height:300px}`;
+  const row = (name: string) => `<li><b>${name}</b><br>Friday at ten</li>`;
+  const css = `ul{list-style:none;padding:0} li{padding:12px 0} header{padding:0}
+    .area{background:#174a43;color:#fff;height:300px;padding:20px;border-radius:12px} .area b{font-size:32px}
+    .two{display:grid;grid-template-columns:1fr 2fr;gap:24px} canvas{width:600px;height:300px}`;
+
+  it("names an area that stands over the work, and asks nothing about one beside it", async () => {
     const banner = await look([
       "--url",
       page(
@@ -268,6 +260,9 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     );
     expect(banner.out).toMatch(/<section\.area> .*says “Harbour”.*\[said-twice\]/);
     expect(banner.out).toMatch(/A question, no fault: <section\.area>.*across the page/);
+    expect(banner.out).toMatch(
+      /first row, chart, field or text at 4\d\d px of 800.*\[work-starts-low\]/,
+    );
     const beside = await look([
       "--url",
       page(
@@ -277,9 +272,9 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       ),
     ]);
     expect(beside.out).not.toContain("A question, no fault");
-    expect(banner.out).toMatch(
-      /first row, chart, field or text at 4\d\d px of 800.*\[work-starts-low\]/,
-    );
+  });
+
+  it("names a chart that the lower edge cuts, and a form that runs on below it", async () => {
     const cut = await look([
       "--url",
       page(
@@ -290,6 +285,9 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     ]);
     expect(cut.out).toMatch(/<canvas> .*is cut off by the lower edge at 1280 × 800.*\[chart-cut\]/);
     expect(cut.out).toMatch(/<form> .*runs on below the edge.*\[half-empty\]/);
+  });
+
+  it("names fields with their button far away", async () => {
     const far = await look([
       "--url",
       page(
@@ -299,6 +297,9 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       ),
     ]);
     expect(far.out).toMatch(/<section> .*has fields and no button near them.*\[send-far-away\]/);
+  });
+
+  it("names rows so high that a window holds only a few", async () => {
     const tall = await look([
       "--url",
       page(
@@ -306,6 +307,12 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
         `ul{list-style:none;padding:0} li{padding:50px 0}`,
       ),
     ]);
+    expect(tall.out).toMatch(
+      /<li> .*a window of 1280 × 800 holds 4\.\d rows: 5 at least.*\[few-rows\]/,
+    );
+  });
+
+  it("names a mark that says the same on each row, and words too close to an edge", async () => {
     const form = await look([
       "--url",
       page(
@@ -319,6 +326,9 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     expect(form.out).toMatch(/“28 Dec” .*says the same on 3 rows.*\[same-mark\]/);
     expect(form.out).toMatch(/“12 Sat” .*is too small for its words.*\[words-past-the-edge\]/);
     expect(form.out).toMatch(/<form> .*its words begin right at its edge.*\[words-on-the-edge\]/);
+  });
+
+  it("names what is stuck to the side of its card or to the app's top row", async () => {
     // A tick at the side of its card, and a page that begins right under the app's top row.
     const card = (pad: string) =>
       `<section style="margin:0 24px 24px;border:1px solid #888;border-radius:12px;padding:12px ${pad}"><label style="display:flex;gap:12px"><input type="checkbox">Harbour, Friday</label><p>Ten letters to go</p></section>`;
@@ -338,7 +348,9 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       page(`${top("20px")}<h1 style="margin:0">Today</h1>${card("16px")}</div>`, bare),
     ]);
     expect(roomy.out).not.toMatch(/stuck-to-the/);
-    // A title that is the text again, what is done with it under its last line, and a row without a picture.
+  });
+
+  it("names a title that is the text again, and a button under the text's last line", async () => {
     const letter =
       "The parcel came on Friday and one of the four cups in it was broken at the rim.";
     const text = `${letter} ${"I would like a new one, and I can send the old one back. ".repeat(5)}`;
@@ -352,6 +364,9 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     expect(under.out).toMatch(/“Copy” .*under the last line.*\[under-the-text\]/);
     const over = await look(["--url", reply("<button>Copy</button>", "")]);
     expect(over.out).not.toMatch(/title-is-the-text|under-the-text/);
+  });
+
+  it("names a row without a picture, whose name begins beside the others", async () => {
     const rows = (tile: (i: number) => string) =>
       page(
         `<h1>Papers</h1><ul>${["Harbour", "Station", "Old mill", "Bridge"].map((name, i) => `<li>${tile(i)}<span>${name}</span></li>`).join("")}</ul>`,
@@ -363,9 +378,9 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     );
     const straight = await look(["--url", rows(() => "<i></i>")]);
     expect(straight.out).not.toMatch(/names-out-of-line/);
-    expect(tall.out).toMatch(
-      /<li> .*a window of 1280 × 800 holds 4\.\d rows: 5 at least.*\[few-rows\]/,
-    );
+  });
+
+  it("leaves a page that opens at its work", async () => {
     const sound = await look([
       "--url",
       page(
@@ -446,11 +461,12 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       `<table${slot}><tr><th>Part</th><th>Count</th></tr><tr><td>Bolt</td><td>4</td></tr></table>`;
     const kits = `<div data-slot="table-container">${table(' data-slot="table"')}</div>
       <div data-slot="markdown">${table()}</div>`;
-    const own = await look(["--url", page(`<h1>Stock</h1>${kits}${table()}`)]);
-    expect(own.out.match(/is a table of the page's own/g)).toHaveLength(1);
-    expect(own.out).toContain("[own-table]");
-    for (const body of [`<h1>Stock</h1>${kits}`, `<h1>Stock</h1>${table()}`])
-      expect((await look(["--url", page(body)])).out).not.toContain("own-table");
+    const [own, ...others] = await Promise.all(
+      [kits + table(), kits, table()].map((body) => look(["--url", page(`<h1>Stock</h1>${body}`)])),
+    );
+    expect(own!.out.match(/is a table of the page's own/g)).toHaveLength(1);
+    expect(own!.out).toContain("[own-table]");
+    for (const { out } of others) expect(out).not.toContain("own-table");
   });
 
   it("names what the page throws once something in it is pressed, and says whose dialog to take", async () => {
@@ -506,7 +522,7 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
   });
 });
 
-describe.skipIf(browser === undefined)("the look at a served page", { timeout: 240_000 }, () => {
+describe.skipIf(browser === undefined)("the look at a served page", SIDE_BY_SIDE, () => {
   const serve = async (answer: (method: string, url: string, sent: string) => [number, string]) => {
     let sockets = 0;
     const server: Server = createServer(async (req, res) => {
@@ -591,7 +607,7 @@ describe.skipIf(browser === undefined)("the look at a served page", { timeout: 2
            <label>To <input id="to" value="Li"></label><label>Note <textarea id="note">13% VAT</textarea></label></div>
            <script>note.oninput = () => { root.remove(); throw new TypeError("value of null"); };</script>`,
     ]);
-    const { out, err } = await look(["an-agent", "quotes"], {
+    const { out, err } = await lookAlone(["an-agent", "quotes"], {
       PENGUIN_API_URL: app.url,
       PENGUIN_API_TOKEN: "made-up",
       PENGUIN_PROJECT_ID: "made-up",
@@ -699,7 +715,7 @@ describe.skipIf(browser === undefined)("the look at a served page", { timeout: 2
 describe("the look without what it needs", () => {
   it("says how to call it outside a Session", async () => {
     const env = { PENGUIN_API_URL: "", PENGUIN_API_TOKEN: "", PENGUIN_PROJECT_ID: "" };
-    const { code, err } = await look(["agent", "app"], env);
+    const { code, err } = await lookAlone(["agent", "app"], env);
     expect(code).toBe(2);
     expect(err).toContain("Usage: node look.mjs");
   });
