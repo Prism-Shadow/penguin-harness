@@ -25,7 +25,7 @@ const en = {
   letter: { ask: "Send this to Mr Hale?", yes: "Send", no: "Not yet", sent: "Sent to Mr Hale", kept: "Not sent", reopen: "Look at the letter again" },
   after: "It’s with him. Sign when the new lease is here.",
   more: "Add a line to the letter",
-  added: "It’s in the letter.",
+  added: "It goes into the letter.",
   goOn: "Go on",
   clauses: [
     { text: "The flat is Flat 5, 12 Mill Lane, Leeds. It is let as a home." },
@@ -60,7 +60,7 @@ const TEXT: Record<KitLocale, typeof en> = {
     letter: { ask: "发给房东周先生？", yes: "发送", no: "先不发", sent: "已发给周先生", kept: "没有发送", reopen: "再看看这封信" },
     after: "信到他那儿了。等新合同来了再签。",
     more: "信里再加一句",
-    added: "加进信里了。",
+    added: "会写进信里。",
     goOn: "接着看",
     clauses: [
       { text: "房屋为文华苑 3 幢 502 室，两室一厅，用于居住。" },
@@ -107,7 +107,11 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
   const [stopped, setStopped] = React.useState(false)
   const [dropped, setDropped] = React.useState<number[]>([])
   const [tone, setTone] = React.useState("0")
-  const [lines, setLines] = React.useState<string[]>([])
+  const [lines, setLines] = React.useState<{ at: number; text: string }[]>([])
+  const [writing, setWriting] = React.useState(false)
+  // Whoever pressed a key goes on in the box, since the button they were on goes.
+  const box = React.useRef<HTMLTextAreaElement>(null)
+  const goOn = (stop: boolean) => (document.activeElement?.matches(":focus-visible") && box.current!.focus(), setStopped(stop))
   const [sent, setSent] = React.useState<boolean>()
   const { scrollToMessage, scrollToEnd } = useMessageScroller()
   const done = clock >= when.letter
@@ -122,6 +126,7 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
   const read = Math.min(t.clauses.length, Math.max(0, Math.floor((clock - 600) / 320)))
   const step = clock < when.looks ? 0 : clock < when.finds[0].say ? 1 : clock < when.verdict ? 2 : sent ? 4 : 3
   const now = when.finds.findLast((f) => clock >= f.say && clock < when.verdict)?.i ?? (read < t.clauses.length ? read : undefined)
+  const spoken = when.finds.filter((f) => clock >= f.say).length
   const changes = when.bad.filter((i) => !dropped.includes(i))
   const found = when.finds.filter((f) => clock >= f.diff).length
   const changed = React.useMemo(() => when.bad.slice(0, found).filter((i) => !dropped.includes(i)), [when, found, dropped])
@@ -129,23 +134,34 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
   const goTo = React.useCallback((i: number) => void scrollToMessage(`find-${i}`, { behavior: "smooth" }), [scrollToMessage])
   // With nothing to change there is no letter, and the work ends with the third step.
   const none = clock >= when.verdict && !changes.length
-  const letter = [t.open[+tone], ...changes.map((i) => `${t.clause(i + 1)}: ${t.clauses[i].ask}`), ...lines, t.close[+tone]]
+  const letter = [t.open[+tone], ...changes.map((i) => `${t.clause(i + 1)}: ${t.clauses[i].ask}`), ...lines.map((line) => line.text), t.close[+tone]]
   // The plan lies open while it is worked on, where there is room for it, unless somebody folds it.
   const phone = useIsMobile()
   const [plan, setPlan] = React.useState<boolean>()
   const open = plan ?? (!phone && clock < when.letter)
-  const restart = () => (setClock(still() ? Infinity : 0), setStopped(false), setDropped([]), setLines([]), setSent(undefined), setPlan(undefined), scrollToMessage("first"))
+  const restart = () => (setClock(still() ? Infinity : 0), setStopped(false), setDropped([]), setLines([]), setWriting(false), setSent(undefined), setPlan(undefined), scrollToMessage("first"))
+
+  /** What was typed between two moments, so that it stays where it was said. */
+  const said = (from: number, to: number) =>
+    lines.map(({ at, text }, i) =>
+      at < from || at >= to ? null : (
+        <React.Fragment key={i}>
+          <Said id={`line-${i}`} mine>{text}</Said>
+          <Said id={`added-${i}`}>{t.added}</Said>
+        </React.Fragment>
+      ),
+    )
 
   return (
     <div className="@container/app flex h-full flex-col [--control-on:#ff86bf] [--primary-foreground:#2b0a1c] [--primary:#ff86bf]">
-      <AppTitleRow title={t.name} headingLevel={headingLevel} buttons={[{ id: "again", label: t.again, disabled: clock === 0, onPress: restart }]} />
+      <AppTitleRow title={t.name} headingLevel={headingLevel} buttons={[{ id: "again", label: t.again, onPress: restart }]} />
       <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] @4xl/app:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] @4xl/app:grid-rows-[minmax(0,1fr)]">
-        <Paper words={t.paper} clauses={t.clauses} read={read} now={now} changed={changed} nameOf={t.clause} onOpen={goTo} />
+        <Paper words={t.paper} clauses={t.clauses} read={read} now={now} spoken={when.bad[spoken - 1] ?? -1} changed={changed} nameOf={t.clause} onOpen={goTo} />
         <section className="flex min-h-0 flex-col">
           <Steps t={t} steps={none ? t.steps.slice(0, 3) : t.steps} step={step} stopped={stopped} open={open} onOpen={setPlan} />
           <MessageScroller className="flex-1">
             <MessageScrollerViewport className="overscroll-auto">
-              <MessageScrollerContent className="gap-7 p-5 @4xl/app:px-8">
+              <MessageScrollerContent aria-busy={working} className="gap-7 p-5 @4xl/app:px-8">
                 <Said id="first" mine>
                   <Attachment size="sm" className="mb-2">
                     <AttachmentMedia><FileIcon name={t.file} />
@@ -155,8 +171,14 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
                   <span className="block">{t.first}</span>
                 </Said>
                 <Work t={t} bad={when.bad} read={read} looks={Math.min(when.bad.length * 2, Math.max(0, Math.ceil((clock - when.looks) / 325)))} />
+                {none ? null : said(0, when.finds[0].say)}
                 {when.finds.map(({ i, say, diff }, n) =>
-                  clock < say ? null : <Find key={i} t={t} i={i} n={n + 1} letters={Math.min(t.clauses[i].why!.length, Math.floor((clock - say) / perLetter))} shown={Math.min(3, Math.max(0, Math.ceil((clock - diff + 1) / 60)))} dropped={dropped.includes(i)} sent={!!sent} onDrop={drop} />
+                  clock < say ? null : (
+                    <React.Fragment key={i}>
+                      <Find t={t} i={i} n={n + 1} letters={Math.min(t.clauses[i].why!.length, Math.floor((clock - say) / perLetter))} shown={Math.min(3, Math.max(0, Math.ceil((clock - diff + 1) / 60)))} dropped={dropped.includes(i)} sent={!!sent} onDrop={drop} />
+                      {none ? null : said(say, when.finds[n + 1]?.say ?? when.verdict)}
+                    </React.Fragment>
+                  )
                 )}
                 {clock < when.verdict ? null : (
                   <Said id="verdict">
@@ -164,12 +186,7 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
                     {changes.includes(3) ? <span className="mt-2 block">{t.gain}</span> : null}
                   </Said>
                 )}
-                {none ? null : lines.map((line, i) => (
-                  <React.Fragment key={i}>
-                    <Said id={`line-${i}`} mine>{line}</Said>
-                    <Said id={`added-${i}`}>{t.added}</Said>
-                  </React.Fragment>
-                ))}
+                {none ? null : said(when.verdict, Infinity)}
                 {clock < when.letter || none ? null : (
                   <MessageScrollerItem messageId="letter">
                     <Confirmation state={sent === undefined ? "approval-requested" : sent ? "output-available" : "output-denied"} approval={sent === undefined ? undefined : { id: "letter", approved: sent }}>
@@ -195,14 +212,14 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
             <MessageScrollerButton />
           </MessageScroller>
           <div className="flex items-center gap-2 px-5 pb-5 @4xl/app:px-8">
-            {stopped && !done ? <Button size="lg" onClick={() => setStopped(false)}>{t.goOn}</Button> : null}
+            {stopped && !done ? <Button size="lg" onClick={() => goOn(false)}>{t.goOn}</Button> : null}
             {sent === false && !none ? <Button size="lg" variant="outline" onClick={() => setSent(undefined)}>{t.letter.reopen}</Button> : null}
             {sent !== undefined || (done && none) ? null : (
-              <PromptInput inline variant="raised" className="flex-1" onSubmit={({ text }) => (text.trim() ? setLines([...lines, text.trim()]) : false)}>
-                <PromptInputTextarea aria-label={t.more} placeholder={t.more} />
+              <PromptInput inline variant="raised" className="flex-1" onSubmit={({ text }) => (setWriting(false), text.trim() && setLines([...lines, { at: Math.min(clock, when.letter), text: text.trim() }]), undefined)}>
+                <PromptInputTextarea ref={box} aria-label={t.more} placeholder={t.more} onChange={(event) => setWriting(event.target.value.trim() !== "")} />
                 <PromptInputFooter>
                   <PromptInputTools />
-                  <PromptInputSubmit status={working ? "streaming" : "ready"} onStop={() => setStopped(true)} />
+                  <PromptInputSubmit status={working && !writing ? "streaming" : "ready"} onStop={() => goOn(true)} />
                 </PromptInputFooter>
               </PromptInput>
             )}
@@ -306,7 +323,7 @@ const Find = React.memo(function Find({ t, i, n, letters, shown, dropped, sent, 
 })
 
 /** The lease itself. The ink comes as it is read, the marker goes over what is bad, and better words take the place. */
-const Paper = React.memo(function Paper({ words, clauses, read, now, changed, nameOf, onOpen }: { words: typeof en.paper; clauses: Clause[]; read: number; now?: number; changed: number[]; nameOf: (n: number) => string; onOpen: (i: number) => void }) {
+const Paper = React.memo(function Paper({ words, clauses, read, now, spoken, changed, nameOf, onOpen }: { words: typeof en.paper; clauses: Clause[]; read: number; now?: number; spoken: number; changed: number[]; nameOf: (n: number) => string; onOpen: (i: number) => void }) {
   const box = React.useRef<HTMLDivElement>(null)
   // Where the lease is taller than its place, it goes along with the Agent.
   React.useEffect(() => {
@@ -320,7 +337,8 @@ const Paper = React.memo(function Paper({ words, clauses, read, now, changed, na
         <ol className="mt-6 space-y-4 leading-relaxed">
           {clauses.map(({ text, why, better }, i) => (
             <li key={i} className={`flex gap-3 transition-opacity duration-(--duration-spring-effects-slow) ${i < read ? "" : "opacity-35"}`}>
-              {why && i < read ? (
+              {/* The number leads to what was said about the clause, once it was. */}
+              {why && i <= spoken ? (
                 <Button size="icon-xs" shape="pill" className="font-sans tabular-nums" aria-label={nameOf(i + 1)} onClick={() => onOpen(i)}>
                   {i + 1}
                 </Button>
