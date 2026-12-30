@@ -18,6 +18,7 @@
  *
  * - An Enter in the stand-in sends its words as soon as the composer can, once. Given the person
  *   went elsewhere and comes back, the words are there once.
+ * - Given another account signs in, it finds none of what was typed before.
  *
  * And for a conversation that was asked for:
  * - The words join the draft its composer has, at the caret. An Enter after them sends them there,
@@ -45,7 +46,9 @@ import {
   typeInto,
   useTypeAhead,
 } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
+import { AuthProvider, useAuth } from "@prismshadow/penguin-web/internal";
 import { mount, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 const SESSION = "session-new";
 const standIn = () => document.querySelector<HTMLTextAreaElement>("textarea[data-next-message]");
@@ -172,6 +175,34 @@ describe("typing on after a send from home", () => {
     type(standIn()!, "and more!");
     await run(() => show(true));
     await waitFor(() => composer().value === "and more!");
+    expect(sent).toEqual([]);
+  });
+
+  it("leaves nothing to the next account that signs in", async () => {
+    pointer(false);
+    let userId = "ada";
+    stubFetch(({ path }) =>
+      path === "/api/me" ? json({ user: { userId }, uploadLimits: {} }) : apiError(404, "none"),
+    );
+    let auth!: ReturnType<typeof useAuth>;
+    const Account = () => {
+      auth = useAuth();
+      return null;
+    };
+    await mount(h(AuthProvider, null, h(Account), h(Conversation)));
+    await waitFor(() => auth.user?.userId === "ada");
+    holdTyping(homeBox(""), SESSION, "", () => {});
+    type(standIn()!, "for my eyes");
+    key(standIn()!, "Enter");
+    await run(() => auth.refresh());
+    expect(standIn()).not.toBeNull();
+
+    userId = "ben";
+    await run(() => auth.refresh());
+    expect(standIn()).toBeNull();
+    await run(() => show(true));
+    await run(() => {});
+    expect(composer().value).toBe("");
     expect(sent).toEqual([]);
   });
 
