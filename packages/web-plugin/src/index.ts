@@ -61,6 +61,8 @@ export type {
   LinkAction,
   LinkRow,
   Ordered,
+  LiveBlock,
+  LiveBlockProps,
   ReplyBlocks,
   ReplyTurnInput,
   ReplyBodyProps,
@@ -69,5 +71,7 @@ export type {
   SettingsPageProps,
   SettingsSectionCode,
   SettingsSectionData,
+  ToolbarPanel,
+  ToolbarPanelData,
   UserEventHandler,
 } from "./slots";

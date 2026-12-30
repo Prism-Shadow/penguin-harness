@@ -552,3 +552,101 @@
     --_pad: calc(var(--ui-space-unit) * 3);
   }
 }
+
+/* The board of Sessions: a column for each way one can stand, entries ruled off, never boxed. */
+.floe-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: calc(var(--ui-space-unit) * 5);
+}
+/* Four columns stand in one row or two and two, never three and one. */
+.floe-board:has(> :nth-child(4)) {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(10rem, min(40%, (44rem - 100%) * 999))), 1fr)
+  );
+}
+/* In a side panel the panel is what gives the width, and it scrolls. */
+.floe-board-pane {
+  container-type: inline-size;
+  height: 100%;
+  overflow-y: auto;
+  padding: calc(var(--ui-space-unit) * 4);
+}
+.floe-board-column {
+  min-width: 0;
+}
+.floe .floe-board-head {
+  margin: 0;
+  padding-bottom: calc(var(--ui-space-unit) * 1.5);
+  border-bottom: 1px solid var(--ui-line);
+  font-size: inherit;
+  font-weight: var(--ui-weight-strong);
+  color: var(--ui-fg-emphasis);
+}
+.floe-board-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.floe-board-entry {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(var(--ui-space-unit) * 0.75);
+  margin: 0;
+  padding: calc(var(--ui-space-unit) * 2.5) 0;
+}
+.floe-board-entry + .floe-board-entry {
+  border-top: 1px solid var(--ui-line-muted);
+}
+.floe-board-title {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.floe-board-state,
+.floe-board-line,
+.floe-board-jump {
+  font-size: var(--ui-text-small-size);
+  line-height: var(--ui-text-small-lh);
+}
+.floe-board-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: calc(var(--ui-space-unit) * 1.5);
+}
+.floe-board-line {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+/* A question is read to its end, where it asks. */
+[data-state="question"] > .floe-board-line {
+  -webkit-line-clamp: none;
+}
+.floe-board-folder {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ui-fg-muted);
+}
+.floe-board-actions {
+  margin-top: calc(var(--ui-space-unit) * 1);
+}
+/* A link that looks like the buttons beside it. */
+.md-body .floe-board-actions a {
+  color: inherit;
+  text-decoration: none;
+}
+.floe-board-actions,
+.floe-board-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--ui-space-unit) * 1.5) calc(var(--ui-space-unit) * 1.5);
+}

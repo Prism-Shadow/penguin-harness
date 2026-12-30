@@ -28,6 +28,7 @@ const COMPONENTS: Readonly<Record<FloeName, "blocks" | "text" | "nothing">> = {
   Form: "blocks",
   Button: "text",
   Evolution: "nothing",
+  Sessions: "nothing",
 };
 
 export const FLOE_NAMES = Object.keys(COMPONENTS) as readonly FloeName[];

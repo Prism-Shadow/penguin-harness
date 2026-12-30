@@ -207,6 +207,7 @@ import type {
 } from "../../../../web/src/api/tool-types";
 import { payloadOf } from "./types";
 import { taskTree } from "./tasks-demo";
+import type { WorkersResponse } from "@penguinharness/multi-session/types";
 import type { TaskTreeResponse } from "@penguinharness/task-manager/types";
 import { restorePlan, restoredAgent, restoredProject, restoredTraces } from "./backup-demo";
 import type {
@@ -1688,6 +1689,10 @@ router
     return json({ sessionId } satisfies TaskCreateResponse, 202);
   })
   .get("/api/sessions/:sessionId/goal", (): GoalResponse => ({ goal: null }))
+  // Multi-session mode: no conversation of the demo hands work out.
+  .get("/api/sessions/:sessionId/workers", (): WorkersResponse => ({ workers: [] }))
+  .post("/api/sessions/:sessionId/workers/:workerId/stop", () => readOnly("stop a worker"))
+  .post("/api/sessions/:sessionId/workers/:workerId/checked", () => readOnly("check a worker off"))
   // The Agent API's approvals resource on the cookie door, which the API tab's Try it reads
   // through the SDK: the demo's runs decide their calls themselves, so a look with `wait` holds a
   // moment, as the server's would, and finds nothing.

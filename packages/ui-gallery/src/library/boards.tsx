@@ -25,6 +25,7 @@ import { DrivingBoard } from "./boards/driving";
 import { EmptyBoard } from "./boards/empty";
 import { FilesBoard } from "./boards/files";
 import { EvolutionBoard, FloeBoard } from "./boards/floe";
+import { SessionsBoard } from "./boards/sessions";
 import { InputsBoard } from "./boards/inputs";
 import { LayoutBoard } from "./boards/layout";
 import { LoadingBoard } from "./boards/loading";
@@ -69,6 +70,7 @@ export const BOARDS: Readonly<Record<TopicId, ComponentType<BoardProps>>> = {
   content: ContentBoard,
   floe: FloeBoard,
   evolution: EvolutionBoard,
+  sessions: SessionsBoard,
   layout: LayoutBoard,
   data: DataBoard,
   machines: MachinesBoard,

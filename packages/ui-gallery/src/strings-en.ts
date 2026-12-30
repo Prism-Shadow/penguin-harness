@@ -597,6 +597,11 @@ export const en: GalleryStrings = {
         description:
           "The result card of Self-Evolution Mode: improved, rolled back for either reason, unchanged, a rejected attempt before an adopted one, and the run while it goes on.",
       },
+      sessions: {
+        title: "Session board",
+        description:
+          "The live board in a reply: how the Sessions a conversation started stand and what can be done, with 1, 5 and 20 of them, while it is read, when an update failed, the one line where it is named again, the toolbar button that opens it, and the board in the side panel.",
+      },
       content: {
         title: "Content",
         description:
@@ -1615,6 +1620,37 @@ export const en: GalleryStrings = {
       dropAttach: "Drop files to attach",
       dropAttachHint: "Images and files are added to the message draft",
       dropUpload: (dir: string) => `Drop to upload into ${dir}`,
+    },
+    sessions: {
+      hint: "The Sessions are made up for this board. Stop and Mark checked work on this page.",
+      one: "1 Session",
+      five: "5 Sessions, each in another state",
+      twenty: "20 Sessions",
+      loading: "Read for the first time",
+      stale: "The last update failed",
+      again: "The board named again in the same conversation",
+      button: "The toolbar's button: none, 2 and 120 Sessions need the reader",
+      pane: "In the side panel",
+      minutes: (n: number) => `${n} min ago`,
+      asks: "After a partial refund, should the $30 discount be taken back in proportion?",
+      finished: "Fixed and tested, 3 files changed.",
+      broke: "Installing the dependencies failed: the registry answered 403.",
+      tasks: [
+        {
+          title: "Discount wrong in the cart",
+          folder: "~/work/shop",
+        },
+        {
+          title: "Sort the September meeting notes",
+          folder: "~/Documents/meetings-2026",
+        },
+        {
+          title: "Update the sign-in page's dependencies and fix the type errors",
+          folder: "~/work/web-login",
+        },
+        { title: "Nightly backup script", folder: "/srv/backup/nightly" },
+        { title: "New home page", folder: "~/work/site" },
+      ],
     },
     floe: {
       replies: "Replies",

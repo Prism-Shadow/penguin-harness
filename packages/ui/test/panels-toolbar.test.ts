@@ -42,6 +42,21 @@ describe("PanelsToolbar", () => {
     expect(html.match(/bg-tone-attention-emphasis/g)).toHaveLength(1);
   });
 
+  it("says how many things wait inside, up to 99, and nothing when none does", () => {
+    const html = (count: number) =>
+      renderStatic(
+        createElement(PanelsToolbar, {
+          toggles: [
+            { key: "b", label: "Board", glyph: "M0 0h1", active: false, count, onToggle: () => {} },
+          ],
+        }),
+      );
+    expect(html(2)).toMatch(/aria-label="Board \(2\)".*>2</);
+    expect(html(120)).toContain(">99+<");
+    expect(html(0)).toContain('aria-label="Board"');
+    expect(html(0)).not.toContain(">0<");
+  });
+
   it("a toggle with nothing to open yet is disabled and its tooltip says why", () => {
     const html = renderStatic(
       createElement(PanelsToolbar, {

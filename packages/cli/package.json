@@ -39,6 +39,7 @@
     "@penguinharness/floe": "workspace:*",
     "@penguinharness/goal": "workspace:*",
     "@penguinharness/model-development": "workspace:*",
+    "@penguinharness/multi-session": "workspace:*",
     "@penguinharness/multimodal-tools": "workspace:*",
     "@penguinharness/penguin-support": "workspace:*",
     "@penguinharness/plan": "workspace:*",

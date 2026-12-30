@@ -87,6 +87,7 @@ Agent 工作台的页面沿用同样的地址、消息与上下文，在它的�
 | 浮冰 | `@penguinharness/floe` | 是 |
 | 目标模式 | `@penguinharness/goal` | 是 |
 | 模型开发 | `@penguinharness/model-development` | 是 |
+| 多会话模式 | `@penguinharness/multi-session` | 是 |
 | 多模态工具 | `@penguinharness/multimodal-tools` | 是 |
 | 计划模式 | `@penguinharness/plan` | 是 |
 | 自进化工作台 | `@penguinharness/rsi-workbench` | 是 |

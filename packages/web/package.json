@@ -20,6 +20,7 @@
     "@penguinharness/backup": "workspace:*",
     "@penguinharness/browser-automation": "workspace:*",
     "@penguinharness/floe": "workspace:*",
+    "@penguinharness/multi-session": "workspace:*",
     "@penguinharness/storage": "workspace:*",
     "@penguinharness/task-manager": "workspace:*",
     "@prismshadow/amsp": "workspace:*",

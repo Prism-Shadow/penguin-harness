@@ -44,6 +44,8 @@ export type PanelId = string;
 export interface DockPanelBodyProps {
   /** The tab is the shown one AND its dock is open (bodies gate polling / reloads on it). */
   active: boolean;
+  /** The conversation it is docked beside; absent in a draft. */
+  sessionId?: string;
   scope?: SessionWorkbenchScope;
 }
 

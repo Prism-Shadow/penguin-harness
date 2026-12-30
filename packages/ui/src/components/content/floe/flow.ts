@@ -42,6 +42,7 @@ const PLATED: ReadonlySet<FloeName> = new Set([
   "Callout",
   "Form",
   "Evolution",
+  "Sessions",
 ]);
 
 function groupOf(node: FloeNode, onPage: boolean): "node" | "stats" | "inline" | "loose" {
