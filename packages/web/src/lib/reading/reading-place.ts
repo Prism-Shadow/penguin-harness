@@ -170,6 +170,9 @@ export function keepReadingPlace(
   return {
     box,
     release: () => {
+      // Left before the scroll had rested: where it stands now is the place. A box that is gone or
+      // hidden has none to read.
+      if (resting !== undefined && box.clientWidth > 0) read();
       clearTimeout(resting);
       far.release();
       observer?.disconnect();
