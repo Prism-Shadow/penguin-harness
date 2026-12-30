@@ -401,7 +401,7 @@ penguin agent api status --agent-id helper --json
 
 ## penguin project
 
-`penguin project ls` 列出这个账号能访问的 Project——自己的和共享的——包括 id、显示名称和角色。支持 `--json` 和 `--server`。
+`penguin project ls` 列出这个账户能访问的 Project——自己的和共享的——包括 id、显示名称和角色。支持 `--json` 和 `--server`。
 
 ```bash
 penguin project ls
@@ -810,7 +810,7 @@ penguin backup restore <部分>|all <文件> [--replace] [--yes]                
 ```
 
 - 备份以服务器给的文件名（`PenguinHarness-<部分>-<日期>-<时间>.tar.gz`）保存在当前文件夹，或 `--out` 指定的文件夹，或保存为 `--out` 指定的文件，只有你自己可读。保存后命令会把它读一遍：打印各项数量，以及因超出 Agent 包上限或无法读取而未包含的 Agent。读不完整的文件会被删除，并报 `backup_incomplete`。
-- 任何备份都不含账号与登录、API key 与 Vault 的值、消息机器人、对话里的附件、Workspace 文件夹和用量记录。备份文件里有对话内容，请像对待对话本身一样妥善保管。
+- 任何备份都不含账户与登录、API key 与 Vault 的值、消息机器人、对话里的附件、Workspace 文件夹和用量记录。备份文件里有对话内容，请像对待对话本身一样妥善保管。
 - `restore` 先读完整个文件，拒绝不是备份、已损坏或不完整、由更新的格式制作、或不含该部分的文件。它打印备份由谁、何时制作，每部分一行，以及被跳过的项（按名称并附原因），然后停下：不加 `--yes` 时只列出不恢复。`restore all` 恢复文件中的所有部分；写部分名则从任何含有该部分的文件中只恢复这一部分。
 - 本机已有的内容默认保留，除非加 `--replace`：此时 Project 的模型与设置被替换，本机已填的 API key 保留；Agent 的 State 先保存快照再替换。恢复的对话放在「已归档对话」中，定时任务恢复后处于关闭状态，最后几行写明还需要做什么：要填的 key、Vault 的值、要打开的任务。Ctrl-C 在当前一项完成后停止；已恢复的内容保留，再次恢复会跳过它们。有失败或被停止时退出码为 1。
 - 两者都需要本人登录：本地 API 令牌会被拒绝（`human_required`），所以先用 [`penguin auth login`](#penguin-auth-login) 登录。`--server` 与其他命令相同；服务器没有运行备份模块时以 `backup_unavailable` 失败。
@@ -984,7 +984,7 @@ penguin server status [--root <dir>]
 penguin server reset-admin-password
 ```
 
-内置的 `admin` 账号回到未认领状态：密码换成一个没人见过的随机值，它的所有会话全部吊销。重新启动服务器，打开它打印的首次登录链接设置新密码即可，中间不需要记下任何东西。其他账号由管理员在**设置 › 账户与用户**的**用户管理**中重置，这条命令只处理 `admin`。数据根目录照常取自 `PENGUIN_HOME`。
+内置的 `admin` 账户回到未认领状态：密码换成一个没人见过的随机值，它的所有会话全部吊销。重新启动服务器，打开它打印的首次登录链接设置新密码即可，中间不需要记下任何东西。其他账户由管理员在**设置 › 账户与用户**的**用户管理**中重置，这条命令只处理 `admin`。数据根目录照常取自 `PENGUIN_HOME`。
 
 ### penguin server stop
 
@@ -1062,12 +1062,12 @@ penguin auth token                      # no password: minted from this data roo
 
 `login` 使用密码向正在运行的服务器请求会话，和浏览器的登录页完全一样。目标默认是这个数据根目录上运行的服务器，从它的锁文件读出，所以登录你自己的服务器不需要 URL。
 
-交互式运行时，`login` 先问账号、再问密码，密码提示中会显示账号名，因此不会把一个账号的密码误输入给另一个账号。如果以非交互方式提供密码（`--password` 或 `PENGUIN_PASSWORD`），这两个问题都不会出现，因为脚本无法回答。
+交互式运行时，`login` 先问账户、再问密码，密码提示中会显示账户名，因此不会把一个账户的密码误输入给另一个账户。如果以非交互方式提供密码（`--password` 或 `PENGUIN_PASSWORD`），这两个问题都不会出现，因为脚本无法回答。
 
 | 选项 | 说明 | 默认值 |
 | --- | --- | --- |
 | `--server <url>` | 要登录的服务器。 | 这个数据根目录上运行的服务器 |
-| `--user-id <id>` | 账号。省略时会询问；直接回车表示 `admin`。 | `admin` |
+| `--user-id <id>` | 账户。省略时会询问；直接回车表示 `admin`。 | `admin` |
 | `--password <pw>` | 密码。也可以从 `PENGUIN_PASSWORD` 读取；否则会提示输入且不回显。 | — |
 | `--print` | 同时把 session token 打印到 stdout，供管道使用。 | — |
 
@@ -1076,7 +1076,7 @@ penguin auth token                      # no password: minted from this data roo
 
 ### penguin auth token
 
-`token` 完全不需要密码。它直接往数据根目录的 `web.db` 里写一条会话记录，授权依据是：你能读写这个数据根目录，而它本来就保存着 token 能触达的全部凭证。因此 `token` 是**数据根目录所有者**的工具：多用户部署时，数据根目录属于运行服务器的操作系统账号，其他人一律用 `auth login` 登录。数据根目录上从未运行过服务器时命令会失败，因为还没有 `web.db` 可写；服务器正在启动、端口已能连上而账号尚未创建时，命令会等它创建完成，最多等 20 秒。在拿不出密码的场合使用它：
+`token` 完全不需要密码。它直接往数据根目录的 `web.db` 里写一条会话记录，授权依据是：你能读写这个数据根目录，而它本来就保存着 token 能触达的全部凭证。因此 `token` 是**数据根目录所有者**的工具：多用户部署时，数据根目录属于运行服务器的操作系统账号，其他人一律用 `auth login` 登录。数据根目录上从未运行过服务器时命令会失败，因为还没有 `web.db` 可写；服务器正在启动、端口已能连上而账户尚未创建时，命令会等它创建完成，最多等 20 秒。在拿不出密码的场合使用它：
 
 - 管理员密码由人手动设置过的机器。
 - 不能保存密码的脚本。
@@ -1084,7 +1084,7 @@ penguin auth token                      # no password: minted from this data roo
 
 | 选项 | 说明 | 默认值 |
 | --- | --- | --- |
-| `--user-id <id>` | 账号。 | `admin` |
+| `--user-id <id>` | 账户。 | `admin` |
 | `--ttl-seconds <n>` | 会话有效期（秒）：正整数，上限 30 天。 | `3600` |
 | `--mark` | 在 token 之前打印一行固定标记，供从 shell 输出中解析 token 的调用方使用——这类 shell 的登录配置可能会打印横幅。 | — |
 

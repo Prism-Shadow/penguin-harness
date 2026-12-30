@@ -44,7 +44,7 @@ API 接受两种凭证：Cookie 会话和本地 API token。
 
 - Cookie 会话：浏览器（通过带 `Origin` 的登录请求）拿到的会话 Cookie 名为 `penguin_session_<port>`（HttpOnly，SameSite=Lax），`<port>` 是它访问服务器所用地址的端口。地址里没有端口，或客户端（CLI、curl）不发送 `Origin` 时，名字是 `penguin_session`；浏览器沿用旧名的 Cookie 仍被接受。普通登录会话有效期为 30 天，并采用滑动续期；由 CLI 和 Remote 铸造的短期会话保持签发时设置的到期时间。
 - 密码以 scrypt 哈希存储。会话是 `auth_sessions` 表中的一行，以随机 Cookie token 的 sha256 为键；原始 token 从不存储。会话重启后依然有效，符合条件的会话会在原地续期；登出则删除这一行。
-- 不开放注册。启动时，服务器会用一个随机密码初始化内置管理员 `admin`：密码哈希后保存，明文随即丢弃，没有任何人见过它。在设置密码之前，每次启动都会打印一条首次登录链接，用来认领账号。自动化场景可以改用 `PENGUIN_SEED_ADMIN_PASSWORD` 固定一个已知密码。其余所有账号都由管理员创建。
+- 不开放注册。启动时，服务器会用一个随机密码初始化内置管理员 `admin`：密码哈希后保存，明文随即丢弃，没有任何人见过它。在设置密码之前，每次启动都会打印一条首次登录链接，用来认领账户。自动化场景可以改用 `PENGUIN_SEED_ADMIN_PASSWORD` 固定一个已知密码。其余所有账户都由管理员创建。
 - 仅限同源：未启用任何 CORS 中间件。例外是 Agent API 的 `/api/amsp/v1`：它应答任何来源的预检，并在带 `Authorization` 的请求上返回 `Access-Control-Allow-Origin: *`。这组路由不接受上面两种凭证：请求出示的是该 Agent 的 API 密钥；Agent 允许无密钥访问时，也可以不出示。见 [Agent API](/agent-api)。
 - 标为「仅管理员」的路由，对其他用户一律返回 `403` `admin_required`。
 
@@ -90,9 +90,9 @@ curl -H "Authorization: Bearer $(cat ~/.penguin/data/api-token)" \
 
 桌面端的服务端信任转发头，并据此得出浏览器所在的地址（见[安全](/security#网络暴露面)）。因此本地代理转发每个请求时（含 WebSocket 升级），都应当让 `Host` 保持为公网主机名，并把 `X-Forwarded-Proto` 覆盖为 `https`、把 `X-Forwarded-Host` 覆盖为公网主机名，各只带一个值。对于在此之前发布的桌面端，它还把浏览器的 `Origin` 由 `https://<公网主机名>` 改写为 `http://<公网主机名>`，只有桌面端的服务端接受这个改写后的值；0.3.0 之前它不再改写 `Origin`，只发送这两个头；从 0.3.0 起，服务端不再接受改写后的 `http://` Origin。
 
-## 认证与账号
+## 认证与账户
 
-登录、登出、账号认领，以及当前用户的密码、资料、偏好设置、已归档对话和存储空间。
+登录、登出、账户认领，以及当前用户的密码、资料、偏好设置、已归档对话和存储空间。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -106,7 +106,7 @@ curl -H "Authorization: Bearer $(cat ~/.penguin/data/api-token)" \
 | GET | `/api/me/prefs` | 读取 UI 偏好 |
 | PUT | `/api/me/prefs` | 写入 UI 偏好（浅合并）；拒绝 `browserBackend`（`400`），它经由 [`PUT /api/builtin-browser/backend`](#agent-浏览器) 选择；同样拒绝 `backgroundImageId`，它只由背景图片接口写入 |
 | GET | `/api/me/drafts` | 你尚未发送的草稿：`{drafts: {<kind>:<id>: value}}` |
-| PATCH | `/api/me/drafts` | 按键写入草稿，值为 `null` 即删除：`{drafts, over?}` → `{kept}`，每次至多 50 条。`over: {<键>: [标记]}` 用标记指明草稿可以覆盖哪些文字；`kept` 列出因账号中存有其他文字而未写入的草稿 |
+| PATCH | `/api/me/drafts` | 按键写入草稿，值为 `null` 即删除：`{drafts, over?}` → `{kept}`，每次至多 50 条。`over: {<键>: [标记]}` 用标记指明草稿可以覆盖哪些文字；`kept` 列出因账户中存有其他文字而未写入的草稿 |
 | GET | `/api/me/background-image` | 你的背景图片：`{image, imageId}`，没有时两者都为 `null` |
 | PUT | `/api/me/background-image` | 设置背景图片（不超过 1 MiB 的 PNG、JPEG 或 WebP data URL），传 `null` 即移除：`{image}` → `{imageId}` |
 | GET | `/api/me/archived-sessions/groups` | [设置 › 存储与备份 › 已归档对话](/settings#已归档对话)的分组：`?q=&source=&projectId=&servers=` → `{groups, total, asOf}` |
@@ -151,7 +151,7 @@ curl -H "Authorization: Bearer $(cat ~/.penguin/data/api-token)" \
 | POST | `/api/admin/users/:userId/password` | 重置密码，并使这个用户的所有登录会话失效 |
 | DELETE | `/api/admin/users/:userId` | 删除用户 |
 
-用户列表的每一行都会带上账号昵称（如果设置过）。列表中刻意不放头像：列表不分页，每个账号再附一个 data URL 会让响应体膨胀到淹没其他内容。
+用户列表的每一行都会带上账户昵称（如果设置过）。列表中刻意不放头像：列表不分页，每个账户再附一个 data URL 会让响应体膨胀到淹没其他内容。
 
 ## 服务器设置（仅管理员）
 
@@ -246,7 +246,7 @@ PUT 时，请求省略的字段保持原值，`null` 或 `""` 清除该字段，
 | POST | `/api/admin/backup/restore/agent-state` | 从 Agent 包添加一个 Agent，或替换它的 State：`{agent, dataBase64, replace}` → `{result, reason?, todo}` |
 | POST | `/api/admin/backup/restore/traces` | 导入一个 Agent 的对话，放入已归档：`{projectId, agentId, sessions}` → `{imported, skipped}` |
 
-- 备份文件是 gzip 压缩的 tar：最前面是 `backup.json`（格式、所含部分、制作它的版本与系统），中间按恢复顺序放各部分，最后是 `summary.json`；缺少它即说明文件不完整。文件中不含任何秘密：Project 配置中的 API key 全部去掉，`[plugins]` 表不带；Agent 包不含 Vault 的值；账号、登录、消息机器人、Workspace 文件夹与用量一概不含。Agent 包超出上限或无法读取的 Agent 不会被包含，并在 summary 中列出。
+- 备份文件是 gzip 压缩的 tar：最前面是 `backup.json`（格式、所含部分、制作它的版本与系统），中间按恢复顺序放各部分，最后是 `summary.json`；缺少它即说明文件不完整。文件中不含任何秘密：Project 配置中的 API key 全部去掉，`[plugins]` 表不带；Agent 包不含 Vault 的值；账户、登录、消息机器人、Workspace 文件夹与用量一概不含。Agent 包超出上限或无法读取的 Agent 不会被包含，并在 summary 中列出。
 - 恢复由客户端回放：读取文件、请求计划，然后按文件顺序每项发一个请求——缺少的 Project 先经 `POST /api/projects` 创建，插件经 `POST /api/projects/:projectId/plugins/installed` 安装到使用它的 Project。服务器不保留上传内容，也不保留恢复状态。
 - `restore/projects` 按宿主读取配置文件的方式读取配置，读不了时以 `400` `invalid_config` 拒绝，不写入任何内容。替换时，备份中也有的供应商与模型保留本机已填的 API key，本机自己的 `[plugins]` 表也保留；不在这台电脑上的默认 Workspace 文件夹会被去掉。`todo` 列出仍没有 key 的位置与被去掉的 Workspace。
 - `restore/agent-state` 在 id 未被占用时添加 Agent；本机已有时跳过（`present`），除非 `replace`。替换会保留该 Agent 的对话、Vault 与 Workspace，并先为它的 State 保存一个快照；系统 Agent 从不被替换。Agent 的定时任务恢复后处于关闭状态。`todo` 列出它的 Vault key 与被关闭的定时任务。
