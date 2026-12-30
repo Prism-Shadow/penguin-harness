@@ -1,6 +1,6 @@
 /**
- * Counts what the home page says of each of its apps: the lines the Agent wrote, the lines of the
- * drawings beside them, the names the app takes from the kit instead of writing them, and the lines
+ * Counts what the home page says of each of its apps: the lines the Agent wrote, its drawings
+ * included, the names the app takes from the kit instead of writing them, and the lines
  * of the kit behind those names (kit-lines.mjs). Counted as the site is built (vite.config.ts), so a
  * number on the page is never older than the code.
  */
@@ -18,7 +18,7 @@ const taken = (text) => (text.match(/import \{([^}]*)\} from "@prismshadow\/peng
 /** @param {string} app its file @param {string} [art] its drawings */
 export function count(app, art = "") {
   const names = [...new Set([...taken(app), ...taken(art)])].filter((name) => name && !name.startsWith("type "))
-  return { lines: linesOf(app), drawing: linesOf(art), kit: kitLines(names), names }
+  return { lines: linesOf(app) + linesOf(art), kit: kitLines(names), names }
 }
 
 export function countAll() {

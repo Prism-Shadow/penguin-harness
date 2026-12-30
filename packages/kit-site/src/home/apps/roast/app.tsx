@@ -7,7 +7,6 @@ import { Alert, AlertAction, AlertDescription, AlertTitle, AppTitleRow, Button, 
 const en = {
   name: "Roast",
   bean: "Yirgacheffe, 6 kg",
-  fast: "A second here is 15 in the drum",
   phases: ["Drying", "Browning", "First crack", "Roasted too far"],
   rise: (n: string) => `${n}° a minute`,
   time: "In the drum",
@@ -28,7 +27,6 @@ const TEXT: Record<KitLocale, typeof en> = {
   zh: {
     name: "烘豆",
     bean: "耶加雪菲，6 kg",
-    fast: "这里 1 秒，锅里 15 秒",
     phases: ["脱水", "上色", "一爆", "过头了"],
     rise: (n) => `每分钟 ${n}°`,
     time: "入锅",
@@ -152,7 +150,6 @@ export default function RoastApp({ playing = true, trouble = false, headingLevel
           <div className={cn("flex flex-wrap items-end gap-x-10 gap-y-3", LOW.figures)}>
             <Figure name={t.time} value={clock(at)} />
             <Figure name={t.after} value={after ? clock(after) : "—"} />
-            <p className="ms-auto text-sm text-muted-foreground @max-2xl/app:hidden">{t.fast}</p>
           </div>
           <Batch value={temps}>
             <Chart />

@@ -14,7 +14,7 @@ const files = import.meta.glob<{ default: string }>("./apps/*/*.tsx", { query: "
 
 const copy = {
   en: {
-    wrote: (lines: number, drawing: number) => `The Agent wrote ${lines} lines for this app${drawing ? `, and ${drawing} lines of drawing` : ""}. `,
+    wrote: (lines: number) => `The Agent wrote ${lines} lines. `,
     comma: ", ",
     and: " and ",
     came: " came from Penguin Kit.",
@@ -23,10 +23,10 @@ const copy = {
     art: "Drawing",
   },
   zh: {
-    wrote: (lines: number, drawing: number) => `Agent 写了 ${lines} 行${drawing ? `，另有 ${drawing} 行画图` : ""}。`,
+    wrote: (lines: number) => `Agent 写了 ${lines} 行。`,
     comma: "、",
     and: "、",
-    came: " 来自 Penguin Kit，不用它写。",
+    came: " 来自 Penguin Kit。",
     code: "看代码",
     app: "应用",
     art: "画图",
@@ -37,11 +37,11 @@ const copy = {
 export function MadeOf({ app, className }: { app: AppName; className?: string }) {
   const { lang } = usePrefs()
   const t = copy[lang]
-  const { lines, drawing, parts } = linesOf(app)
+  const { lines, parts } = linesOf(app)
   return (
     <div className={cn("flex flex-col items-start gap-3", className)}>
       <p className="max-w-md text-pretty">
-        {t.wrote(lines, drawing)}
+        {t.wrote(lines)}
         {parts.map((part, i) => (
           <React.Fragment key={part.slug}>
             {i === 0 ? null : i === parts.length - 1 ? t.and : t.comma}
@@ -61,7 +61,7 @@ export function MadeOf({ app, className }: { app: AppName; className?: string })
           <Tabs defaultValue="app" className="min-h-0 flex-1">
             <SheetHeader>
               <SheetTitle>{t.code}</SheetTitle>
-              {drawing ? (
+              {files[`./apps/${app}/art.tsx`] ? (
                 <TabsList>
                   <TabsTrigger value="app">{t.app}</TabsTrigger>
                   <TabsTrigger value="art">{t.art}</TabsTrigger>
