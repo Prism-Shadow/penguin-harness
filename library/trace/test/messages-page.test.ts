@@ -741,6 +741,31 @@ describe("messages windowed reads", () => {
     expect(tail.prior.toolMs).toBe(7_000 + 3_000);
   });
 
+  it("a page that starts inside a Task counts only the tools before it, at the first visit too", async () => {
+    const t = (sec: number) => `2026-07-20T10:00:${String(sec).padStart(2, "0")}.000Z`;
+    const step = (sec: number, id: string) => [
+      at(t(sec), requestBegin()),
+      at(t(sec), toolCall({ name: "exec", arguments: "{}", toolCallId: id })),
+      at(t(sec), requestEnd("completed")),
+      at(t(sec + 4), toolCallOutput({ output: "o", toolCallId: id, status: "completed" })),
+    ];
+    const files = [
+      [at(t(0), userText("q1")), ...step(1, "a")],
+      [...step(10, "b"), ...step(20, "c")],
+      [at(t(30), assistantText("done"))],
+    ];
+    for (const [i, records] of files.entries()) {
+      const file = [sessionMeta(metaPayload()), ...records];
+      await writeTraceFile(root, P, A, "2026-07-20", S, i + 1, file);
+    }
+    // The page holds the newest step alone: it begins in the second file, behind two runs of 4 s.
+    const page = () => service.readMessagesPage(P, A, S, { kind: "tail", limit: 1, budget: 1 });
+    const first = await page();
+    expect(decodeCursor(first.before!)).toEqual({ fileIndex: 2, ordinal: 5 });
+    expect(first.prior.toolMs).toBe(8_000);
+    expect((await page()).prior).toEqual(first.prior);
+  });
+
   it("cursor edge cases: unknown shard yields an empty end-of-history page; empty sessions page cleanly", async () => {
     expect(await service.readMessagesPage(P, A, S, { kind: "tail", limit: 5 })).toEqual({
       messages: [],
