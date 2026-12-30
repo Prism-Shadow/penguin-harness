@@ -40,7 +40,7 @@ afterAll(async () => {
 
 const agent = () => `/api/projects/${projectId}/agents/worker`;
 const rows = () =>
-  t.deps.db.prepare("SELECT * FROM mcp_credentials WHERE project_id = ?").all(projectId).length;
+  t.deps.db.prepare("SELECT * FROM mcp_sign_ins WHERE project_id = ?").all(projectId).length;
 const saveServers = (url: string) =>
   owner.put(`${agent()}/config`, {
     config: { mcpServers: [{ name: "mail", config: { url } }] },

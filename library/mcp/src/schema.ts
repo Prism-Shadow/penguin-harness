@@ -4,7 +4,7 @@ import { CreateTable, type DbSchema } from "@prismshadow/penguin-library-db";
 
 export const MCP_SCHEMA: DbSchema = [
   new CreateTable(`
-CREATE TABLE IF NOT EXISTS mcp_credentials ( -- NOT a cache: the only copy of what an Agent's MCP server sign-ins yielded. Never returned by an API, never written into Agent State, a Trace, a snapshot or an export; lost rows cost a new sign-in
+CREATE TABLE IF NOT EXISTS mcp_sign_ins ( -- NOT a cache: the only copy of what an Agent's MCP server sign-ins yielded. Never returned by an API, never written into Agent State, a Trace, a snapshot or an export; lost rows cost a new sign-in
   project_id        TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
   agent_id          TEXT NOT NULL,
   server_name       TEXT NOT NULL,               -- the entry's name in system_config.yaml

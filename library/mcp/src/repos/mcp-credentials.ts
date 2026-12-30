@@ -76,7 +76,7 @@ export class McpCredentialsRepo {
 
   listByAgent(projectId: string, agentId: string): McpCredentialRow[] {
     const rows = this.db
-      .prepare("SELECT * FROM mcp_credentials WHERE project_id = ? AND agent_id = ?")
+      .prepare("SELECT * FROM mcp_sign_ins WHERE project_id = ? AND agent_id = ?")
       .all(projectId, agentId) as Row[];
     return rows.map(toRow);
   }
@@ -85,7 +85,7 @@ export class McpCredentialsRepo {
   save(row: Omit<McpCredentialRow, "signInId" | "wantedScope" | "refreshedAt">): void {
     this.db
       .prepare(
-        `INSERT OR REPLACE INTO mcp_credentials
+        `INSERT OR REPLACE INTO mcp_sign_ins
            (project_id, agent_id, server_name, server_url, issuer, metadata, client, resource, scope,
             access_token, refresh_token, access_expires_at, sign_in_id, signed_in_by, signed_in_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -112,7 +112,7 @@ export class McpCredentialsRepo {
   /** Throws when the database takes no writes: then nothing may be asked for that has to be stored. */
   requireWritable(row: McpCredentialRow): void {
     this.db
-      .prepare("UPDATE mcp_credentials SET sign_in_id = sign_in_id WHERE sign_in_id = ?")
+      .prepare("UPDATE mcp_sign_ins SET sign_in_id = sign_in_id WHERE sign_in_id = ?")
       .run(row.signInId);
   }
 
@@ -120,7 +120,7 @@ export class McpCredentialsRepo {
   replaceTokens(over: McpCredentialRow, tokens: McpCredentialTokens, now: string): boolean {
     const done = this.db
       .prepare(
-        `UPDATE mcp_credentials
+        `UPDATE mcp_sign_ins
          SET access_token = ?, refresh_token = ?, access_expires_at = ?, scope = ?, refreshed_at = ?
          ${AS_READ}`,
       )
@@ -139,18 +139,18 @@ export class McpCredentialsRepo {
   /** Drops the tokens of a sign-in that is over; whose it was stays, for the person to read. */
   end(over: McpCredentialRow): void {
     this.db
-      .prepare(`UPDATE mcp_credentials SET access_token = NULL, refresh_token = NULL ${AS_READ}`)
+      .prepare(`UPDATE mcp_sign_ins SET access_token = NULL, refresh_token = NULL ${AS_READ}`)
       .run(over.signInId, over.accessToken);
   }
 
   /** Remembers scopes that a call was refused for. */
   want(row: McpCredentialRow, scope: string): void {
     this.db
-      .prepare("UPDATE mcp_credentials SET wanted_scope = ? WHERE sign_in_id = ?")
+      .prepare("UPDATE mcp_sign_ins SET wanted_scope = ? WHERE sign_in_id = ?")
       .run(scope, row.signInId);
   }
 
   delete(row: McpCredentialRow): void {
-    this.db.prepare("DELETE FROM mcp_credentials WHERE sign_in_id = ?").run(row.signInId);
+    this.db.prepare("DELETE FROM mcp_sign_ins WHERE sign_in_id = ?").run(row.signInId);
   }
 }

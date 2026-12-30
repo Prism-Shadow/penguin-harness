@@ -5,7 +5,7 @@ import type { MCPServerConfig, McpServerAuth } from "@prismshadow/penguin-core";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
 import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
 import type { SessionVia } from "@prismshadow/penguin-library-auth";
-import { openDatabase } from "@prismshadow/penguin-library-db";
+import { openDatabase, type Db, type DbSchema } from "@prismshadow/penguin-library-db";
 import { PROJECTS_SCHEMA } from "../../project/src/schema.js";
 import { McpCredentialsService } from "../src/credentials-service.js";
 import { readMcpEntries } from "../src/entry.js";
@@ -23,17 +23,21 @@ export const ORIGIN = "http://127.0.0.1:7364";
 const AGENT = { projectId: "p1", agentId: "a1" };
 
 export class McpWorld {
-  readonly db = openDatabase(":memory:", [AUTH_SCHEMA, PROJECTS_SCHEMA, MCP_SCHEMA]);
-  readonly repo = new McpCredentialsRepo(this.db);
+  readonly db: Db;
+  readonly repo: McpCredentialsRepo;
   now = Date.parse("2026-12-28T12:00:00.000Z");
   entries: MCPServerConfig[] = [];
   vault: Record<string, string> = {};
-  readonly credentials = this.generation();
+  readonly credentials: McpCredentialsService;
   readonly app = new Hono<AppEnv>();
   /** The body of every answer of the routes. */
   readonly answers: string[] = [];
 
-  constructor() {
+  /** `before`: what another version left in the database. */
+  constructor(before: DbSchema = []) {
+    this.db = openDatabase(":memory:", [AUTH_SCHEMA, PROJECTS_SCHEMA, before, MCP_SCHEMA]);
+    this.repo = new McpCredentialsRepo(this.db);
+    this.credentials = this.generation();
     this.db.exec(
       "INSERT INTO users (user_id, password_hash, is_admin, created_at) VALUES ('owner', 'h', 0, 'x');" +
         "INSERT INTO projects (project_id, owner_user_id, created_at) VALUES ('p1', 'owner', 'x');",
