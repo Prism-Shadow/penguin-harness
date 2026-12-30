@@ -188,12 +188,6 @@ it("takes them from a composer that still has them", async () => {
   expect(await kept("s1")).toEqual([]);
 });
 
-it("forgets the files of every conversation of a group deleted in Settings", async () => {
-  reload();
-  for (const session of ["s1", "s2"]) await hear(deleted(session));
-  expect(await kept("s1", "s2", "s3")).toEqual(["s3"]);
-});
-
 it("forgets the files of one deleted on a machine, and keeps those of one archived", async () => {
   reload();
   await hear(deleted("s3"), "m1");

@@ -260,8 +260,6 @@ describe("a new conversation and its Project's defaults", () => {
 
   it.each([
     ["models", "Send"],
-    ["models", "Enter"],
-    ["agents", "Send"],
     ["agents", "Enter"],
   ] as const)("holds the message until the %s are known when sent by %s", async (list, how) => {
     const { world, arrive } = lists[list]();

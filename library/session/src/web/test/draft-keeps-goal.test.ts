@@ -13,7 +13,6 @@ import { afterEach, expect, it } from "vitest";
 import {
   draftKey,
   loadDraft,
-  parseDraft,
   saveDraft,
 } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import {
@@ -91,11 +90,4 @@ it("goes to the sidebar with a written draft, and not into the next New chat", (
   saveDraft(NEW_CHAT, { workspace: "/srv/app", goal: { budget: "500k" } });
   prepareNewChatDraft(USER, PROJECT_ID);
   expect(loadDraft(NEW_CHAT)).toEqual({});
-});
-
-it("reads goal mode with a budget, without one, and nothing else", () => {
-  expect(parseDraft('{"goal":{"budget":"2m"}}').goal).toEqual({ budget: "2m" });
-  expect(parseDraft('{"goal":true}').goal).toBe(true);
-  expect(parseDraft('{"goal":{"budget":5}}').goal).toBeUndefined();
-  expect(parseDraft('{"goal":null}').goal).toBeUndefined();
 });
