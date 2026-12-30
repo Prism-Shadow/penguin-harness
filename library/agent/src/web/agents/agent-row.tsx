@@ -210,6 +210,20 @@ export function AgentRow({
       </Tip>
     ) : null;
 
+  /**
+   * Behind the defaults, on a machine: this server's Agents are named by the notice above the list,
+   * which updates them all. Opens the overview, where the update action lives. Not on a row that
+   * cannot open it.
+   */
+  const outdated = a.kernelOutdated && reachable && !system && machineId !== null && (
+    <Badge
+      variant="info"
+      render={<Link to={agentSettingsPath(a.agentId, machineId, "overview")} onClick={follow} />}
+    >
+      {S.agent.kernelOutdatedHint}
+    </Badge>
+  );
+
   /** The Agent's one menu. New chat is the button beside it, so it is not said again here. */
   const menu = (): RowActionItem[] => {
     if (!reachable) return [];
@@ -313,7 +327,7 @@ export function AgentRow({
           <AgentAvatar id={a.agentId} size="sm" />
         </ItemMedia>
         <ItemContent className="min-w-0 flex-row flex-wrap items-center gap-x-3 gap-y-1">
-          <ItemTitle className="max-w-full min-w-0 gap-2 font-normal">
+          <ItemTitle className="max-w-full min-w-0 flex-wrap gap-x-2 gap-y-1 font-normal">
             <AgentNameLink
               agentId={a.agentId}
               name={agentDisplayName(a)}
@@ -322,6 +336,8 @@ export function AgentRow({
               onFollow={reachable ? () => {} : null}
             />
             {plug}
+            <AgentApiMark enabled={a.apiEnabled} />
+            {outdated}
           </ItemTitle>
         </ItemContent>
         {actions(true)}
@@ -358,19 +374,7 @@ export function AgentRow({
           )}
           {plug}
           <AgentApiMark enabled={a.apiEnabled} />
-          {/* Behind the defaults, on a machine: this server's Agents are named by the notice above
-              the list, which updates them all. Opens the overview, where the update action lives.
-              Not on a row that cannot open it. */}
-          {a.kernelOutdated && reachable && !system && machineId !== null && (
-            <Badge
-              variant="info"
-              render={
-                <Link to={agentSettingsPath(a.agentId, machineId, "overview")} onClick={follow} />
-              }
-            >
-              {S.agent.kernelOutdatedHint}
-            </Badge>
-          )}
+          {outdated}
         </ItemTitle>
         <ItemDescription className="line-clamp-2">
           {system ? S.agent.systemDescription : (a.description ?? "")}
