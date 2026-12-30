@@ -132,22 +132,14 @@ export const repositoryRelations: RepositoryRelation[] = [
     t("负责调用模型", "calls the models"),
   ),
   relation("penguin-harness-rsi-platform", "penguin-harness", t("内置工作台", "ships inside")),
-  relation(
-    "penguin-harness-plugins",
-    "penguin-harness",
-    t("供插件市场读取", "feeds the plugin market"),
-  ),
+  relation("penguin-harness-plugins", "penguin-harness", t("供插件市场读取", "feeds the market")),
   relation("penguin-harness-apps", "penguin-harness-plugins", t("登记上架", "listed through")),
   relation(
     "penguin-harness-benchmark",
     "penguin-harness-rsi-platform",
     t("提供题库", "gives Benchmarks"),
   ),
-  relation(
-    "penguin-harness-community",
-    "penguin-harness",
-    t("存放图片与视频", "keeps the site's media"),
-  ),
+  relation("penguin-harness-community", "penguin-harness", t("存放图片与视频", "hosts the media")),
 ];
 
 const guide = (
