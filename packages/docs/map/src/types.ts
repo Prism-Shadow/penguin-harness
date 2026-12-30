@@ -234,6 +234,32 @@ export interface CheckedDocument {
  */
 export type Checklist = Record<string, Record<Reader, CheckedDocument | null>>;
 
+/** A line of the code that shows something: the file, and text it has to contain. */
+export interface DownloadProof {
+  file: string;
+  shows: string;
+}
+
+/** Something PenguinHarness fetches from outside, as the content writes it. */
+export interface Download {
+  id: string;
+  title: Text;
+  /** Where it comes from first. */
+  origin: Text;
+  /** The files that name its address. */
+  files: string[];
+  /** The mirror, on without a setting. `null`: there is none. */
+  mirror: DownloadProof | null;
+  /** Going there when the original address does not answer. `null`: it does not. */
+  fallback: DownloadProof | null;
+}
+
+/** The same with its proofs found: links to the lines of code. */
+export interface CheckedDownload extends Pick<Download, "id" | "title" | "origin"> {
+  mirror: string | null;
+  fallback: string | null;
+}
+
 /** What a capability consists of, counted in the code. */
 export interface Footprint {
   /** Lines of source as in `MapNode.size`: the sum of `code`. */
@@ -331,7 +357,7 @@ export interface WalkStep {
 /** Quality, cost and speed of a scenario in one version, from runs with a real model. */
 export interface Measure {
   version: string;
-  /** The day of the runs, `YYYY-MM-DD`. */
+  /** The day of the version, `YYYY-MM-DD`. */
   date: string;
   /** Steps that worked out of all steps, from 0 to 1, over all runs. */
   quality: number;
@@ -470,6 +496,7 @@ export interface Atlas {
   elsewhere: Record<string, string[]>;
   footprints: Record<string, Footprint>;
   checklist: Checklist;
+  downloads: CheckedDownload[];
   /** Of the scenarios' numbers. Missing until something is measured. */
   measurement?: Pick<ScenarioResults, "model">;
   /** Lines of source no capability owns, and all lines: the footprints and `shared` add up to it. */
@@ -487,7 +514,7 @@ export type NodeSummary = Omit<
 /** All the page needs: the diagram, the trees below it, the repositories and the scenarios. */
 export interface AtlasWorld extends Pick<
   Atlas,
-  "commit" | "date" | "version" | "legends" | "reach" | "checklist" | "measurement"
+  "commit" | "date" | "version" | "legends" | "reach" | "checklist" | "downloads" | "measurement"
 > {
   /** Every region and the nodes named on it. */
   nodes: NodeSummary[];

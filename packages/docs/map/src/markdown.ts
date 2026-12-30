@@ -48,7 +48,12 @@ const WORDS = {
     data: "数据",
     elsewhere: "另有一部分在",
     checklist: "每个组件的三份文档",
-    checklistHead: ["组件", "人看的文档", "使用它之前读", "修改它之前读", "改完用哪个场景检验"],
+    checklistHead: ["组件", "用户文档", "Agent 使用文档", "Agent 开发文档", "改完用哪个场景检验"],
+    downloads: "外部下载",
+    downloadsIntro:
+      "每一项都应默认带国内镜像，原始地址不可用时自动切换。新增下载时照此实现，并登记到 `packages/docs/map/content/downloads.ts`。",
+    downloadsHead: ["下载", "原始来源", "默认带镜像", "自动切换"],
+    yes: "有",
     none: "没有",
     noScenario: "没有，跑上一列文件里写的测试",
     scenarios: "场景",
@@ -103,11 +108,16 @@ const WORDS = {
     checklist: "The three documents of each component",
     checklistHead: [
       "Component",
-      "For people",
-      "Read before using it",
-      "Read before changing it",
+      "User docs",
+      "Agent usage docs",
+      "Agent development docs",
       "Scenario to check a change with",
     ],
+    downloads: "Downloads from outside",
+    downloadsIntro:
+      "Each should have a mirror in China by default and go there by itself when the original address does not answer. Build a new one that way, and list it in `packages/docs/map/content/downloads.ts`.",
+    downloadsHead: ["Download", "Original source", "Mirror by default", "Switches by itself"],
+    yes: "yes",
     none: "none",
     noScenario: "none, run the tests that file names",
     scenarios: "Scenarios",
@@ -314,6 +324,14 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
           .join(words.semicolon) || words.noScenario,
       ]),
     );
+
+  if (atlas.downloads.length > 0) {
+    section(3, words.downloads, words.downloadsIntro, "");
+    out.push(row(words.downloadsHead), row(words.downloadsHead.map(() => "---")));
+    const proof = (href: string | null) => (href ? `[${words.yes}](${href})` : words.none);
+    for (const { title, origin, mirror, fallback } of atlas.downloads)
+      out.push(row([say(title), say(origin), proof(mirror), proof(fallback)]));
+  }
 
   const { measurement } = atlas;
   section(

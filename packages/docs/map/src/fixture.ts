@@ -675,6 +675,22 @@ export const fixtureAtlas: Atlas = {
     "capabilities/app-center": ["repositories/penguin-harness-apps"],
   },
   checklist: buildChecklist(fixtureFootprints),
+  downloads: [
+    {
+      id: "update",
+      title: t("程序更新", "Program updates"),
+      origin: t("GitHub", "GitHub"),
+      mirror: "https://example.com/update#L1",
+      fallback: "https://example.com/update#L2",
+    },
+    {
+      id: "image",
+      title: t("系统镜像", "System image"),
+      origin: t("Ubuntu", "Ubuntu"),
+      mirror: null,
+      fallback: null,
+    },
+  ],
   measurement: { model: "example-model" },
   repositories: {
     guides: Object.entries(REPOSITORIES).map(([name, { accepts }]) => ({
