@@ -337,7 +337,18 @@ test("a copy that takes several frames ends as the next one begins", async ({ pa
   await wheelTo(page, 1, -3000);
   await page.mouse.click(...(await centred(page, 1)));
   const read = () => page.evaluate(() => navigator.clipboard.readText());
-  const isRunning = () => expect(page.getByText("正在复制…", { exact: true })).toBeVisible();
+  // Noted by the page: on a busy machine the message is gone between two looks from here.
+  await page.evaluate(() => {
+    window.copies = 0;
+    new MutationObserver((changes) => {
+      for (const { addedNodes } of changes)
+        for (const node of addedNodes) if (node.textContent === "正在复制…") window.copies += 1;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  const isRunning = async () => {
+    await expect.poll(() => page.evaluate(() => window.copies)).toBeGreaterThan(0);
+    await page.evaluate(() => (window.copies = 0));
+  };
   await page.evaluate(() => navigator.clipboard.writeText("(cleared)"));
 
   // The same again: each message once.

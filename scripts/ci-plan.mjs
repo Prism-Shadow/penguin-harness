@@ -70,6 +70,11 @@ const isOsCoupledDir = (dir) =>
   /^library\/(?:terminal|sandbox)(?:\/|$)/.test(dir) ||
   /^plugins\/(?:sandbox-[a-z]+|agent-state-(?:gix|gitcl))(?:\/|$)/.test(dir);
 /**
+ * Suites that keep every processor busy, with browser pages side by side. A job runs each by itself
+ * after its other packages, whose tests have short time limits.
+ */
+const RUNS_ALONE = new Set(["@penguinharness/agent-development"]);
+/**
  * Packages that read a library package's web half alone: a library change on the server side
  * skips them, and a change on the web side skips the server, which imports only the root barrel.
  */
@@ -156,6 +161,13 @@ export function crossOSRequested({ event, platforms }) {
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 const command = (names, task) =>
   `pnpm ${names.map((name) => `--filter ${quote(name)}`).join(" ")} ${task}`;
+const testCommands = (names, task) =>
+  [
+    names.filter((name) => !RUNS_ALONE.has(name)),
+    ...names.filter((name) => RUNS_ALONE.has(name)).map((name) => [name]),
+  ]
+    .filter((group) => group.length)
+    .map((group) => command(group, task));
 
 export function planCI({
   cwd = process.cwd(),
@@ -1048,7 +1060,7 @@ export function planCI({
     shard: name,
     packages: names,
     build: build(names),
-    tests: command(names, testTask(extra.split)),
+    tests: testCommands(names, testTask(extra.split)).join(" && "),
     ...extra,
   });
   /**
@@ -1115,7 +1127,7 @@ export function planCI({
           `${testTask(entry.split)} --coverage --coverage.reporter=text-summary --coverage.reporter=json-summary --coverage.reporter=lcov`,
         ),
       ),
-      ...(ordinary.length ? [command(ordinary, testTask(entry.split))] : []),
+      ...testCommands(ordinary, testTask(entry.split)),
     ].join(" && ");
   }
   // macOS keeps its sites in one job: a full run already fills the account's five concurrent macOS

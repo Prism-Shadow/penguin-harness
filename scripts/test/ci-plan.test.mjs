@@ -691,6 +691,34 @@ describe("affected CI", { concurrency: false }, () => {
     assert.ok(!withoutGallery.linux.include.some((shard) => shard.gallery));
   });
 
+  it("runs a suite that fills the machine by itself, after the job's other packages", () => {
+    const alone = "@penguinharness/agent-development";
+    const its = `pnpm --filter '${alone}' test`;
+    write(
+      "plugins/agent-development/package.json",
+      JSON.stringify({ name: alone, scripts: { test: "echo ok" } }),
+    );
+    const added = commit();
+    const full = planCI({ cwd, base: added, full: true, platforms: "all" });
+    for (const matrix of [full.linux, full.macos, full.windows]) {
+      const [job, ...others] = matrix.include.filter((entry) => entry.packages.includes(alone));
+      assert.deepEqual(others, []);
+      const [shared, last, ...more] = job.tests.split(" && ");
+      assert.deepEqual([last, ...more], [its]);
+      assert.ok(!shared.includes(alone));
+      // Every other package of the job is still in the shared run.
+      for (const name of job.packages.filter((name) => name !== alone))
+        assert.ok(shared.includes(`'${name}'`), name);
+    }
+    write("plugins/agent-development/test/look.test.js", "changed\n");
+    commit();
+    const only = planCI({ cwd, base: added }).linux.include;
+    assert.deepEqual(
+      only.filter((entry) => entry.packages.includes(alone)).map((entry) => entry.tests),
+      [its],
+    );
+  });
+
   it("without the web among them, ui and cli run whole in one Linux job", () => {
     const plan = changed("packages/cli/src/index.js");
     const shard = plan.linux.include.find((entry) => entry.packages.includes(name("cli")));
