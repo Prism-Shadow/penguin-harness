@@ -3,7 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** feat
 - **Scope:** `packages/ui`, `library/session`, `packages/web`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2603](https://github.com/Prism-Shadow/penguin-harness/pull/2603)
 
 [中文版](2026-12-30-background-work-line.zh.md)
 
