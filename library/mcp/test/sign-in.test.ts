@@ -141,6 +141,17 @@ describe("the page the person is sent to", () => {
     expect((await world.servers())[0]!.missingScopes).toBeUndefined();
   });
 
+  it("isn't asked for ever more scopes by a server that refuses every call", async () => {
+    await world.signInTo(as);
+    world.auth().onInsufficientScope("mail.send");
+    world.auth().onInsufficientScope("x".repeat(5_000));
+    for (let i = 0; i < 200; i++) world.auth().onInsufficientScope(`s${i}-${"x".repeat(60)}`);
+    const { missingScopes } = (await world.servers())[0]!;
+    expect(missingScopes).toContain("mail.send");
+    expect(missingScopes!.length).toBeLessThanOrEqual(50);
+    expect((await world.start()).authorizeUrl.length).toBeLessThan(6_000);
+  });
+
   it.each([
     ["not_supported", "without PKCE", { code_challenge_methods_supported: undefined }, {}],
     ["not_supported", "with plain PKCE", { code_challenge_methods_supported: ["plain"] }, {}],
@@ -361,6 +372,16 @@ describe("who may sign in and out", () => {
     await expect.poll(() => as.asked("/revoke").length).toBe(1);
     expect(new URLSearchParams(as.asked("/revoke")[0]!.body).get("token")).toMatch(/^refresh-/);
     expect(await signOut()).toEqual({ signedOut: false });
+  });
+
+  it("one whose entry lacks a vault key by now is still shown, and can be ended", async () => {
+    use({ headers: { "x-key": "${KEY}" } });
+    world.vault = { KEY: "v" };
+    await world.signInTo(as);
+    world.vault = {};
+    expect(await world.servers()).toMatchObject([{ name: "mail", signedIn: true, account: {} }]);
+    await world.request("DELETE", "/servers/mail");
+    expect(await world.servers()).toEqual([]);
   });
 
   it("no answer holds a token, a code or a verifier", async () => {

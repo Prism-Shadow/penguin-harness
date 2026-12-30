@@ -106,18 +106,16 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Whose sign-in the Agent uses, and the way out. */
-function SignedIn({
+/** The way out, also of a sign-in that has ended: what is left of it goes. */
+function useSignOut({
   projectId,
   agentId,
   machineId,
   server,
   onClose,
   onChanged,
-  onGrantMore,
-}: McpSignInProps & { onClose: () => void; onGrantMore: () => void }) {
+}: McpSignInProps & { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
-  const { account, missingScopes } = server;
   const signOut = async () => {
     setBusy(true);
     try {
@@ -130,6 +128,14 @@ function SignedIn({
       setBusy(false);
     }
   };
+  return { busy, signOut };
+}
+
+/** Whose sign-in the Agent uses, and the way out. */
+function SignedIn(props: McpSignInProps & { onClose: () => void; onGrantMore: () => void }) {
+  const { server, onClose, onGrantMore } = props;
+  const { busy, signOut } = useSignOut(props);
+  const { account, missingScopes } = server;
   return (
     <Modal
       open
@@ -189,14 +195,9 @@ function startError(cause: unknown): ReactNode {
   );
 }
 
-function SignInFlow({
-  projectId,
-  agentId,
-  machineId,
-  server,
-  onClose,
-  onChanged,
-}: McpSignInProps & { onClose: () => void }) {
+function SignInFlow(props: McpSignInProps & { onClose: () => void }) {
+  const { projectId, agentId, machineId, server, onClose, onChanged } = props;
+  const { busy, signOut } = useSignOut(props);
   /** As it was when the dialog opened: the outcome changes the row behind it. */
   const [isForMore] = useState(server.signedIn);
   const [flow, setFlow] = useState<McpSignInStartResponse | null>(null);
@@ -330,7 +331,12 @@ function SignInFlow({
       ) : (
         <div className="space-y-3">
           {!server.signedIn && server.account !== undefined && (
-            <p className="text-sm">{S.mcpAuth.accessEnded}</p>
+            <p className="flex flex-wrap items-baseline gap-x-3 text-sm">
+              {S.mcpAuth.accessEnded}
+              <Button size="sm" variant="link" disabled={busy} onClick={() => void signOut()}>
+                {S.mcpAuth.signOut}
+              </Button>
+            </p>
           )}
           <p className="text-sm text-fg-muted">{S.mcpAuth.sharedIdentity}</p>
           {error !== null && <div className="text-xs text-red-600 dark:text-red-400">{error}</div>}

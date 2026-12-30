@@ -201,6 +201,16 @@ describe("a signed-in server", () => {
     expect(sent("/servers/mail").map((r) => r.method)).toEqual(["DELETE"]);
   });
 
+  it("that has ended can be signed out of as well", async () => {
+    state = { name: "mail", signedIn: false, account };
+    await show();
+    await click(button(t.signIn));
+    await waitFor(() => dialogText().includes(t.accessEnded));
+    await click(button(t.signOut));
+    await waitFor(() => dialogs().length === 0);
+    expect(sent("/servers/mail").map((r) => r.method)).toEqual(["DELETE"]);
+  });
+
   it("offers the access that calls lacked", async () => {
     state = { name: "mail", signedIn: true, account, missingScopes: ["mail.send"] };
     await show();

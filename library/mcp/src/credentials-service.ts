@@ -20,7 +20,7 @@ import { SIGN_IN_REQUIRED, type McpServerAuth } from "@prismshadow/penguin-core"
 import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import { canonicalUrl, sameIssuer, type readMcpEntries } from "./entry.js";
 import { McpCredentials } from "./mcp.js";
-import { missingScopes, revoke, storedTokens } from "./protocol.js";
+import { missingScopes, revoke, splitScopes, storedTokens } from "./protocol.js";
 import type {
   McpCredentialRow,
   McpCredentialsRepo,
@@ -31,6 +31,10 @@ import { REFRESH_TIMEOUT_MS, signInFetch, type Lookup } from "./sign-in-fetch.js
 const RENEW_BEFORE_MS = 30_000;
 /** A renewed token refused within this time was refused on its own account, not because it is old. */
 const REFUSED_AT_ONCE_MS = 60_000;
+
+/** What a sign-in may be asked for beyond what it has. The server writes it, call by call. */
+const MAX_WANTED_SCOPES = 50;
+const MAX_WANTED_LENGTH = 4_000;
 
 /** What ends a sign-in when a refresh is answered with it. */
 const ENDS_SIGN_IN: readonly string[] = [
@@ -103,7 +107,11 @@ export class McpCredentialsService implements McpCredentials {
         const row = this.current(agent, server);
         if (row?.signInId !== signInId || row === undefined) return;
         if (missingScopes(scope, row.scope).length === 0) return;
-        this.deps.repo.want(row, computeScopeUnion(row.wantedScope ?? undefined, scope)!);
+        const wanted = computeScopeUnion(row.wantedScope ?? undefined, scope)!;
+        // Too much: what was asked for before stays.
+        if (wanted.length > MAX_WANTED_LENGTH) return;
+        if (splitScopes(wanted).length > MAX_WANTED_SCOPES) return;
+        this.deps.repo.want(row, wanted);
       },
     };
   }

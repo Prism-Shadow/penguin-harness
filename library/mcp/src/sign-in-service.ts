@@ -34,6 +34,7 @@ import {
   storedTokens,
   type AuthorizationServer,
 } from "./protocol.js";
+import type { McpCredentialRow } from "./repos/mcp-credentials.js";
 import { mayCarryToken, mayOpen, signInFetch } from "./sign-in-fetch.js";
 import type {
   McpServerSignIn,
@@ -111,6 +112,22 @@ function receivesRedirects(origin: string): boolean {
   return /^(?:https:\/\/|http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::|$))/.test(origin);
 }
 
+/** A credential as the owner sees it. */
+function standing(row: McpCredentialRow): McpServerSignIn {
+  const missing = missingScopes(row.wantedScope, row.scope);
+  return {
+    name: row.server,
+    signedIn: row.accessToken !== null,
+    account: {
+      issuerHost: new URL(row.issuer).host,
+      scopes: splitScopes(row.scope),
+      ...(row.signedInBy !== null ? { signedInBy: row.signedInBy } : {}),
+      signedInAt: row.signedInAt,
+    },
+    ...(missing.length > 0 ? { missingScopes: missing } : {}),
+  };
+}
+
 export class McpSignInService implements McpSignIn {
   private readonly flows = new Map<string, Flow>();
   private readonly clock: Clock;
@@ -126,7 +143,7 @@ export class McpSignInService implements McpSignIn {
   async list(projectId: string, agentId: string): Promise<McpServerSignIn[]> {
     // The file can be edited by hand, and a snapshot or a plugin replaces entries as well.
     await this.deps.credentials.prune(projectId, agentId);
-    const { entries } = await this.deps.entries(projectId, agentId);
+    const { entries, waiting } = await this.deps.entries(projectId, agentId);
     const servers = entries.map(async (entry): Promise<McpServerSignIn[]> => {
       const { name } = entry;
       const row = this.deps.credentials.current({ projectId, agentId }, entry);
@@ -134,19 +151,13 @@ export class McpSignInService implements McpSignIn {
         const asks = entry.declared || (await this.probe(entry))?.status === 401;
         return asks ? [{ name, signedIn: false }] : [];
       }
-      const missing = missingScopes(row.wantedScope, row.scope);
-      const account = {
-        issuerHost: new URL(row.issuer).host,
-        scopes: splitScopes(row.scope),
-        ...(row.signedInBy !== null ? { signedInBy: row.signedInBy } : {}),
-        signedInAt: row.signedInAt,
-      };
-      const signedIn = row.accessToken !== null;
-      return [
-        { name, signedIn, account, ...(missing.length > 0 ? { missingScopes: missing } : {}) },
-      ];
+      return [standing(row)];
     });
-    return (await Promise.all(servers)).flat();
+    // An entry that lacks a vault key can't be asked, but its sign-in can be ended.
+    const kept = this.deps.repo
+      .listByAgent(projectId, agentId)
+      .filter(({ server }) => waiting.includes(server));
+    return [...(await Promise.all(servers)).flat(), ...kept.map(standing)];
   }
 
   /** The server's answer to something small without a credential; null when it doesn't answer. */
