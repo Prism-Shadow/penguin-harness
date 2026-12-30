@@ -288,7 +288,7 @@ test("a page wears the reader's own theme, and drops it with the default look", 
     const accent = () =>
       root.evaluate((e) => getComputedStyle(e).getPropertyValue("--ui-accent").trim());
     await expect.poll(accent).toBe("#1f7a4d");
-    await page.keyboard.press("Alt+Shift+Digit0");
+    await page.keyboard.press(`${process.platform === "darwin" ? "Meta+" : ""}Alt+Shift+Digit0`);
     await expect.poll(accent).not.toBe("#1f7a4d");
   } finally {
     await setAccountPrefs(page.request, { themeMode: null, ownThemes: null, ownTheme: null });
