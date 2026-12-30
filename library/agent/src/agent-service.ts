@@ -224,7 +224,8 @@ export class AgentService implements AgentLifecycle {
    * (see `ensureSystemAgent`).
    */
   private async listedRows(projectId: string) {
-    await this.ensureSystemAgent(projectId);
+    // Only pre-system Projects need backfilling. Indexed Agents open in the list below.
+    if (!this.agents.exists(projectId, SYSTEM_AGENT_ID)) await this.ensureSystemAgent(projectId);
     const known = new Map(this.agents.list(projectId).map((r) => [r.agentId, r]));
 
     let entries: string[] = [];

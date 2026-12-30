@@ -422,6 +422,7 @@ describe("the App Center", { timeout: 30_000 }, () => {
     stranger = apiClient(t.app, (await provisionUser(t.app, "stranger")).cookie);
     const project = await owner.post("/api/projects", { projectId: PROJECT, name: "home" });
     expect(project.status, await project.text()).toBe(201);
+    await t.deps.agentConfigService.requireExists(PROJECT, AGENT);
     // What the new Project's default Agent ships, read from its folder. Not through the App
     // Center: listing it starts a watcher on each Agent's workbenches, so the fixtures written
     // below on this Agent would load (and fail, having no index.ts) 300 ms after their last
