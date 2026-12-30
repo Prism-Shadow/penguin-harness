@@ -12,6 +12,9 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "./dropdown-menu"
 import { Toggle } from "./toggle"
@@ -25,10 +28,18 @@ interface AppTitleRowAction {
   onPress: () => void
 }
 
-interface AppTitleRowEntry extends AppTitleRowAction {
-  /** The keys that do the same on the page. */
-  shortcut?: string
-}
+type AppTitleRowEntry =
+  | (AppTitleRowAction & {
+      /** The keys that do the same on the page. */
+      shortcut?: string
+    })
+  | {
+      id: string
+      label: string
+      disabled?: boolean
+      /** The entry opens a menu beside it, for what is needed now and then. */
+      menu: readonly AppTitleRowAction[]
+    }
 
 type AppTitleRowButton =
   | (AppTitleRowAction & {
@@ -52,8 +63,11 @@ const MESSAGE = "penguin:title-row"
 const ICONS = { panel: PanelRightIcon, play: PlayIcon }
 
 const withoutPress = ({ onPress: _, ...said }: AppTitleRowAction) => said
+const saidOfEntry = (entry: AppTitleRowEntry) =>
+  "menu" in entry ? { ...entry, menu: entry.menu.map(withoutPress) } : withoutPress(entry)
 const saidOf = (button: AppTitleRowButton) =>
-  "menu" in button ? { ...button, menu: button.menu.map((group) => group.map(withoutPress)) } : withoutPress(button)
+  "menu" in button ? { ...button, menu: button.menu.map((group) => group.map(saidOfEntry)) } : withoutPress(button)
+const actionsIn = (entry: AppTitleRowEntry) => ("menu" in entry ? entry.menu : [entry])
 
 /**
  * The title and the buttons of an app's page. The app shows them on its window's top row: the page
@@ -91,7 +105,7 @@ function AppTitleRow({
   })
   const actions = React.useRef(new Map<string, AppTitleRowAction>())
   React.useEffect(() => {
-    const all = buttons.flatMap((button) => ("menu" in button ? button.menu.flat() : [button]))
+    const all = buttons.flatMap((button) => ("menu" in button ? button.menu.flat().flatMap(actionsIn) : [button]))
     actions.current = new Map((back ? [back, ...all] : all).map((action) => [action.id, action]))
   })
   React.useEffect(() => {
@@ -206,12 +220,27 @@ function RowMenu({ button, disabled }: { button: Extract<AppTitleRowButton, { me
           <React.Fragment key={index}>
             {index > 0 && <DropdownMenuSeparator />}
             <DropdownMenuGroup>
-              {group.map((entry) => (
-                <DropdownMenuItem key={entry.id} data-press={entry.id} disabled={entry.disabled} onClick={entry.onPress}>
-                  {entry.label}
-                  {entry.shortcut && <DropdownMenuShortcut>{entry.shortcut}</DropdownMenuShortcut>}
-                </DropdownMenuItem>
-              ))}
+              {group.map((entry) =>
+                "menu" in entry ? (
+                  <DropdownMenuSub key={entry.id}>
+                    <DropdownMenuSubTrigger data-press={entry.id} disabled={entry.disabled}>
+                      {entry.label}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                      {entry.menu.map(({ id, label, disabled: off, onPress }) => (
+                        <DropdownMenuItem key={id} data-press={id} disabled={off} onClick={onPress}>
+                          {label}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                ) : (
+                  <DropdownMenuItem key={entry.id} data-press={entry.id} disabled={entry.disabled} onClick={entry.onPress}>
+                    {entry.label}
+                    {entry.shortcut && <DropdownMenuShortcut>{entry.shortcut}</DropdownMenuShortcut>}
+                  </DropdownMenuItem>
+                )
+              )}
             </DropdownMenuGroup>
           </React.Fragment>
         ))}

@@ -63,7 +63,7 @@ import { AppTitleRow, toast } from "@prismshadow/penguin-kit"
 | `id` | `string` | 在这一行里只用一次 |
 | `label` | `string` | |
 | `onPress` | `() => void` | 带 `menu` 的按钮没有 |
-| `menu` | `{ id, label, onPress, shortcut?, disabled? }[][]` | 菜单项，按组排列 |
+| `menu` | `{ id, label, onPress, shortcut?, disabled? }[][]` | 菜单项，按组排列。菜单项也可以带自己的 `menu`（一个列表），在旁边展开 |
 | `icon` | `"panel" \| "play"` | |
 | `primary` | `boolean` | 页面唯一的主要操作 |
 | `pressed` | `boolean` | 使按钮成为开关，对应内容打开时保持按下 |

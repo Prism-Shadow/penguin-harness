@@ -9,7 +9,7 @@
  *   when nothing does.
  *
  * When the app reports a press,
- * Then that action runs, an entry of a menu included; one that is disabled, unknown or said by
+ * Then that action runs, an entry of a menu or of the menu beside it included; one that is disabled, unknown or said by
  *   another window runs nothing.
  *
  * And a button given `pressed` is a switch that says so, here and to the app, with its hint.
@@ -48,7 +48,7 @@ afterEach(async () => {
 
 type Props = ComponentProps<typeof AppTitleRow>
 const setup = (more: Partial<Props> = {}) => {
-  const press = { back: vi.fn(), save: vi.fn(), history: vi.fn(), present: vi.fn() }
+  const press = { back: vi.fn(), save: vi.fn(), history: vi.fn(), present: vi.fn(), shrink: vi.fn() }
   const props: Props = {
     title: "Harbour plan",
     status: "Saved",
@@ -59,7 +59,10 @@ const setup = (more: Partial<Props> = {}) => {
         label: "File",
         menu: [
           [{ id: "save", label: "Save", shortcut: "⌘S", onPress: press.save }],
-          [{ id: "history", label: "History", disabled: true, onPress: press.history }],
+          [
+            { id: "history", label: "History", disabled: true, onPress: press.history },
+            { id: "more", label: "More", menu: [{ id: "shrink", label: "Compress", onPress: press.shrink }] },
+          ],
         ],
       },
       { id: "present", label: "Present", icon: "play", primary: true, onPress: press.present },
@@ -103,7 +106,10 @@ it("tells the app the whole row, anew only when it changes", async () => {
             label: "File",
             menu: [
               [{ id: "save", label: "Save", shortcut: "⌘S" }],
-              [{ id: "history", label: "History", disabled: true }],
+              [
+                { id: "history", label: "History", disabled: true },
+                { id: "more", label: "More", menu: [{ id: "shrink", label: "Compress" }] },
+              ],
             ],
           },
           { id: "present", label: "Present", icon: "play", primary: true },
@@ -124,7 +130,9 @@ it("runs what the app reports pressed", async () => {
   await draw(props)
   await reported("save")
   await reported("decks")
+  await reported("shrink")
   expect(press.save).toHaveBeenCalledOnce()
+  expect(press.shrink).toHaveBeenCalledOnce()
   expect(press.back).toHaveBeenCalledOnce()
   await reported("history")
   await reported("nobody")

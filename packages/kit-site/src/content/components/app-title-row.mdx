@@ -61,7 +61,7 @@ Put it first on the page, once. Give the page no header of its own beside it.
 | `id` | `string` | Used once on the row |
 | `label` | `string` | |
 | `onPress` | `() => void` | Not on a button with a `menu` |
-| `menu` | `{ id, label, onPress, shortcut?, disabled? }[][]` | Its entries, in groups |
+| `menu` | `{ id, label, onPress, shortcut?, disabled? }[][]` | Its entries, in groups. An entry with a `menu` of its own, a plain list, opens it beside itself |
 | `icon` | `"panel" \| "play"` | |
 | `primary` | `boolean` | The page’s one main action |
 | `pressed` | `boolean` | Makes it a switch, pressed while what it shows is open |

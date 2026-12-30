@@ -23,6 +23,9 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   NativeSelect,
   NativeSelectOption,
@@ -120,6 +123,11 @@ function RowMenu({ button, off, press }: PartProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   /** The page hears of it once the menu is gone: the focus may go to what the page opens. */
   const picked = useRef<{ id: string; byHand: boolean } | null>(null);
+  const pick =
+    (id: string) =>
+    ({ detail }: MouseEvent) => {
+      picked.current = { id, byHand: detail > 0 };
+    };
   return (
     <DropdownMenu
       onOpenChangeComplete={(open) => {
@@ -142,20 +150,31 @@ function RowMenu({ button, off, press }: PartProps) {
           <Fragment key={group[0]!.id}>
             {index > 0 && <DropdownMenuSeparator />}
             <DropdownMenuGroup>
-              {group.map(({ id, label, disabled, shortcut }) => (
-                <DropdownMenuItem
-                  key={id}
-                  disabled={disabled}
-                  onClick={({ detail }) => {
-                    picked.current = { id, byHand: detail > 0 };
-                  }}
-                >
-                  {label}
-                  {shortcut !== undefined && (
-                    <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut>
-                  )}
-                </DropdownMenuItem>
-              ))}
+              {group.map(({ id, label, disabled, shortcut, menu }) =>
+                menu ? (
+                  <DropdownMenuSub key={id}>
+                    <DropdownMenuSubTrigger disabled={disabled}>{label}</DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                      {menu.map((entry) => (
+                        <DropdownMenuItem
+                          key={entry.id}
+                          disabled={entry.disabled}
+                          onClick={pick(entry.id)}
+                        >
+                          {entry.label}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                ) : (
+                  <DropdownMenuItem key={id} disabled={disabled} onClick={pick(id)}>
+                    {label}
+                    {shortcut !== undefined && (
+                      <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut>
+                    )}
+                  </DropdownMenuItem>
+                ),
+              )}
             </DropdownMenuGroup>
           </Fragment>
         ))}
