@@ -174,6 +174,8 @@ export type { SessionTitleResult } from "./internal/session-title.js";
 // re-exported, because the server appends `[attached file: …]` lines for the composer's
 // uploads and both producers must place them identically (see the markers module).
 export { appendAttachmentLines } from "./internal/session-support.js";
+// A host reads it off the scratchpad of a Session it has not loaded.
+export { hasHookWake } from "./internal/hook-wake.js";
 // `formatSessionId` mints Session ids (`session-YYYY-MM-DD-HH-mm-ss-<8-hex>`).
 // COMPAT(0.3.0): `formatPageId` is deprecated (server Workbench minting now uses `ScopeIds`
 // `page-YYYY-MM-DD-<14-char Base58>` ids) and kept exported during 0.2.x for existing consumers.

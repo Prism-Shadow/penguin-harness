@@ -22,6 +22,7 @@ import {
   PlusIcon,
   RecordButton,
   Spinner,
+  ToolbarToggle,
   type FloatingBallPlacement,
   type RecordButtonState,
 } from "@prismshadow/penguin-ui";
@@ -152,6 +153,9 @@ export function ButtonsBoard() {
           </div>
         </div>
       </BoardGroup>
+      <BoardGroup title={t.toggle} aside={t.toggleHint}>
+        <ToolbarToggleStage />
+      </BoardGroup>
       <BoardGroup title={t.record} aside={t.recordHint}>
         <RecordButtonStage />
       </BoardGroup>
@@ -207,6 +211,36 @@ function FloatingBallStage() {
           presses,
         )}
       </span>
+    </div>
+  );
+}
+
+/** The composer's toggle, on and off, in a wide card and in one too narrow for its words. */
+function ToolbarToggleStage() {
+  const { S } = useGallery();
+  const t = S.library.buttons;
+  const [on, setOn] = useState(true);
+  const toggle = (state: boolean, disabled = false) => (
+    <ToolbarToggle
+      glyph={<GlyphIcon d={ICONS.sparkle} size={ICON_SIZE.iconButton} />}
+      label={t.toggleLabel}
+      tooltip={t.toggleTooltip}
+      on={state}
+      disabled={disabled}
+      onToggle={() => setOn((v) => !v)}
+    />
+  );
+  return (
+    <div className="lib-stack lib-stack-wide">
+      <div className="@container flex w-[44rem] max-w-full items-center gap-2">
+        {toggle(on)}
+        {toggle(!on)}
+        {toggle(false, true)}
+      </div>
+      <div className="@container flex w-60 items-center gap-2">
+        {toggle(on)}
+        {toggle(!on)}
+      </div>
     </div>
   );
 }

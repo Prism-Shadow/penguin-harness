@@ -727,6 +727,10 @@ export const zh = {
       inlineRead: "朗读回复",
       inlineFork: "从这里分叉",
       inlineBusy: "正在准备",
+      toggle: "输入框开关",
+      toggleHint: "输入框工具栏里常驻的开关：打开时填充主题色，文字不变；卡片变窄时只留图标。",
+      toggleLabel: "自动复核",
+      toggleTooltip: "发送后先复核再回答",
       record: "语音输入按钮",
       recordHint:
         "排在发送按钮左侧，整个录音过程都不挪位：空闲是麦克风，录音中按一下完成，转写时转圈等待。",

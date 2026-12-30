@@ -15,6 +15,7 @@ import type {
   EnvironmentInterface,
   LLMInterface,
   PreToolUseFn,
+  TaskEnding,
   UserPromptFn,
 } from "../interfaces/index.js";
 
@@ -90,7 +91,7 @@ export interface OpenContextOptions {
  * Options for `run`.
  * Docs: /docs/agent-loop § "Inputs and outputs".
  */
-export interface RunOptions {
+export interface RunOptions extends TaskEnding {
   /** Abort signal (e.g. Ctrl-C). */
   signal?: AbortSignal;
   /** Per-tool approval callback; defaults to denying everything (conservative, to avoid accidental approval when unattended). */

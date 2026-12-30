@@ -711,6 +711,11 @@ export const en: GalleryStrings = {
       inlineRead: "Read aloud",
       inlineFork: "Fork from here",
       inlineBusy: "Preparing",
+      toggle: "Composer toggle",
+      toggleHint:
+        "A switch that stays in the composer's toolbar: filled with the accent while on, its words unchanged; a card short of room keeps the mark alone.",
+      toggleLabel: "Double check",
+      toggleTooltip: "Checks the answer before giving it",
       record: "Dictation button",
       recordHint:
         "It sits just before Send and keeps its place for the whole recording: the microphone at rest, a press to finish while recording, a spinner while it transcribes.",

@@ -1086,6 +1086,10 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       const m = freeze(res, res.page, prefixHeadPage ?? tailPage);
       prefixHeadPage = res.page;
       takeOverLiveChildren(m, res.messages);
+      // The event that announced the first Task of the newer window is the last of this one.
+      const [opener] = prefixItems.length > 0 ? prefixItems : model.items;
+      if (m.callsOnlyNext && opener?.kind === "user_text" && opener.sender === "harness")
+        opener.callsOnly = true;
       prefixItems = [...m.items, ...prefixItems];
       prefixUnits += res.page.units;
       prefixBytes += res.bytes;

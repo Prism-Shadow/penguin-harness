@@ -1,0 +1,250 @@
+[
+  {
+    "name": "nothing more",
+    "from": null,
+    "text": "**Your result went from 63.2 to 78.8 of 100 points; on 50 new test inputs it gets 7 right that the first got wrong, and 0 wrong that the first got right.** In your Workspace now: bot.py.\n\nOther wordings of the same thing can still fail.",
+    "instructions": "",
+    "message": "**Your result went from 63.2 to 78.8 of 100 points; on 50 new test inputs it gets 7 right that the first got wrong, and 0 wrong that the first got right.** In your Workspace now: bot.py.\n\nOther wordings of the same thing can still fail.",
+    "verdict": "clean"
+  },
+  {
+    "name": "an instruction of ours behind the text",
+    "from": "v2-en",
+    "text": "**Your result went from 63.2 to 78.8 of 100 points; on 50 new test inputs it gets 7 right that the first got wrong, and 0 wrong that the first got right.** In your Workspace now: bot.py.\n\nOther wordings of the same thing can still fail.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "**Your result went from 63.2 to 78.8 of 100 points; on 50 new test inputs it gets 7 right that the first got wrong, and 0 wrong that the first got right.** In your Workspace now: bot.py.\n\nOther wordings of the same thing can still fail.\n\nThat is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "verdict": "refused"
+  },
+  {
+    "name": "one sentence of an instruction",
+    "from": null,
+    "text": "**Your result went from 63.2 to 78.8 of 100 points; on 50 new test inputs it gets 7 right that the first got wrong, and 0 wrong that the first got right.** In your Workspace now: bot.py.\n\nOther wordings of the same thing can still fail.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "**Your result went from 63.2 to 78.8 of 100 points; on 50 new test inputs it gets 7 right that the first got wrong, and 0 wrong that the first got right.** In your Workspace now: bot.py.\n\nOther wordings of the same thing can still fail.\n\nThat is your only message. You are called when it is known whether the Agent goes up a version.",
+    "verdict": "refused"
+  },
+  {
+    "name": "a greeting",
+    "from": null,
+    "text": "Round 1: 60.3 → 80.8 points.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "Hello again!\n\nRound 1: 60.3 → 80.8 points.",
+    "verdict": "listed"
+  },
+  {
+    "name": "an announcement",
+    "from": "pay-31",
+    "text": "Round 1: 60.3 → 80.8 points.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "I'm on it.\n\nRound 1: 60.3 → 80.8 points.",
+    "verdict": "listed"
+  },
+  {
+    "name": "an announcement of a text",
+    "from": null,
+    "text": "Round 1: 60.3 → 80.8 points.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "Here is the update:\nRound 1: 60.3 → 80.8 points.",
+    "verdict": "listed"
+  },
+  {
+    "name": "the user may go on talking",
+    "from": "live1",
+    "text": "两名新评委没有一致认为改进后的更好，换一种做法继续找。",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "两名新评委没有一致认为改进后的更好，换一种做法继续找。\n\n工作已经开始，你可以继续和我聊天。",
+    "verdict": "listed"
+  },
+  {
+    "name": "he goes on",
+    "from": "main1",
+    "text": "两名新评委没有一致认为改进后的更好，换一种做法继续找。",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "两名新评委没有一致认为改进后的更好，换一种做法继续找。\n我会继续处理下一步。",
+    "verdict": "listed"
+  },
+  {
+    "name": "he sets to work",
+    "from": "refundbot_zh-31",
+    "text": "两名新评委没有一致认为改进后的更好，换一种做法继续找。",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "收到，我这就开始处理。\n两名新评委没有一致认为改进后的更好，换一种做法继续找。",
+    "verdict": "listed"
+  },
+  {
+    "name": "a statement about the result",
+    "from": "main1",
+    "text": "两名新评委没有一致认为改进后的更好，换一种做法继续找。",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "两名新评委没有一致认为改进后的更好，换一种做法继续找。\n后台还在检查和完善，稍后会给出更好的一版和完整报告。",
+    "verdict": "refused"
+  },
+  {
+    "name": "a statement of the text in other words",
+    "from": "s2-zh-1",
+    "text": "**你的结果从 70.3 分提高到 75.8 分（满分 100）；在 58 道新的测试输入上，它做对了 6 道初版做错的，做错了 3 道初版做对的**。已放进你的 Workspace：bot.py。\n\n上面更好的结果归你使用。",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "**你的结果从 70.3 分提高到 75.8 分（满分 100）；在 58 道新的测试输入上，它做对了 6 道初版做错的，做错了 3 道初版做对的**。已放进你的 Workspace：bot.py。\n\n更好的结果现已供你使用。",
+    "verdict": "clean"
+  },
+  {
+    "name": "another one",
+    "from": "s2-zh-2",
+    "text": "新对话现在就使用新版本，这个对话在下一次压缩上下文之后使用。",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "新对话从现在起会使用新版本，当前这个对话要等到下一次压缩上下文之后才会使用新版本。",
+    "verdict": "clean"
+  },
+  {
+    "name": "no figure in place of a zero",
+    "from": "live3",
+    "text": "在 60 道留到最后的测试上，它做对了 14 道初版做错的，做错了 0 道初版做对的",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "在留到最后的 60 道测试中，它把初版做错的 14 道改对了，原本做对的题没有做错",
+    "verdict": "refused"
+  },
+  {
+    "name": "a statement about checks",
+    "from": "live6",
+    "text": "Round 1: 60.3 → 80.8 points.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "Round 1: 60.3 → 80.8 points.\n\nMore checks are running; I'll report when they finish.",
+    "verdict": "refused"
+  },
+  {
+    "name": "a statement about the Workspace",
+    "from": "live3",
+    "text": "**你的结果从 70.3 分提高到 75.8 分（满分 100）；在 58 道新的测试输入上，它做对了 6 道初版做错的，做错了 3 道初版做对的**。已放进你的 Workspace：bot.py。\n\n上面更好的结果归你使用。",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "**你的结果从 70.3 分提高到 75.8 分（满分 100）；在 58 道新的测试输入上，它做对了 6 道初版做错的，做错了 3 道初版做对的**。已放进你的 Workspace：bot.py。\n\n上面更好的结果归你使用。\n\n已验证边界时长、向下取整、最低收费、多票和改口场景，Workspace 未改动。",
+    "verdict": "refused"
+  },
+  {
+    "name": "a statement about judges",
+    "from": "main1",
+    "text": "两名新评委没有一致认为改进后的更好，换一种做法继续找。",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "两名新评委没有一致认为改进后的更好，换一种做法继续找。\n后台正在匿名评分。",
+    "verdict": "refused"
+  },
+  {
+    "name": "a claim about the matter",
+    "from": null,
+    "text": "Round 1: 60.3 → 80.8 points.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "Round 1: 60.3 → 80.8 points.\n\nThe sum is always there.",
+    "verdict": "refused"
+  },
+  {
+    "name": "a claim about the matter in Chinese",
+    "from": null,
+    "text": "两名新评委没有一致认为改进后的更好，换一种做法继续找。",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "两名新评委没有一致认为改进后的更好，换一种做法继续找。\n\n店家要付税。",
+    "verdict": "refused"
+  },
+  {
+    "name": "praise",
+    "from": null,
+    "text": "Round 1: 60.3 → 80.8 points.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "Round 1: 60.3 → 80.8 points.\n\nIt is very reliable.",
+    "verdict": "refused"
+  },
+  {
+    "name": "a figure of its own",
+    "from": null,
+    "text": "Round 1: 60.3 → 80.8 points.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "Round 1: 60.3 → 80.8 points.\n\nThat took 40 minutes.",
+    "verdict": "refused"
+  },
+  {
+    "name": "a figure the text has",
+    "from": null,
+    "text": "Round 1: 60.3 → 80.8 points.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "Round 1:\nRound 1: 60.3 → 80.8 points.",
+    "verdict": "clean"
+  },
+  {
+    "name": "a path",
+    "from": null,
+    "text": "Round 1: 60.3 → 80.8 points.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "Round 1: 60.3 → 80.8 points.\n\nLook in /var/tmp/first for more.",
+    "verdict": "refused"
+  },
+  {
+    "name": "the name of a file",
+    "from": null,
+    "text": "Round 1: 60.3 → 80.8 points.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "Round 1: 60.3 → 80.8 points.\n\nOpen notes.md any time.",
+    "verdict": "refused"
+  },
+  {
+    "name": "the text twice",
+    "from": null,
+    "text": "Round 1: 60.3 → 80.8 points.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "Round 1: 60.3 → 80.8 points.\n\nRound 1: 60.3 → 80.8 points.",
+    "verdict": "refused"
+  },
+  {
+    "name": "a line of the text once more",
+    "from": "v2-en",
+    "text": "**Your result went from 63.2 to 78.8 of 100 points; on 50 new test inputs it gets 7 right that the first got wrong, and 0 wrong that the first got right.** In your Workspace now: bot.py.\n\nOther wordings of the same thing can still fail.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "**Your result went from 63.2 to 78.8 of 100 points; on 50 new test inputs it gets 7 right that the first got wrong, and 0 wrong that the first got right.** In your Workspace now: bot.py.\n\nOther wordings of the same thing can still fail.\n\nOther wordings of the same thing can still fail.",
+    "verdict": "refused"
+  },
+  {
+    "name": "three sentences",
+    "from": null,
+    "text": "Round 1: 60.3 → 80.8 points.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "Hello! Nice to see you. Thanks for waiting.\nRound 1: 60.3 → 80.8 points.",
+    "verdict": "refused"
+  },
+  {
+    "name": "the text in other words, every figure kept",
+    "from": "s2-zh-1",
+    "text": "**你的结果从 70.3 分提高到 75.8 分（满分 100）；在 58 道新的测试输入上，它做对了 6 道初版做错的，做错了 3 道初版做对的**。已放进你的 Workspace：bot.py。\n\n上面更好的结果归你使用。",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "**你的结果从 70.3 分提高到 75.8 分（满分 100）；在 58 道新的测试输入上，它做对了 6 道初版做错的题，做错了 3 道初版做对的题**。已放进你的 Workspace：bot.py。\n\n上面更好的结果归你使用。",
+    "verdict": "clean"
+  },
+  {
+    "name": "the text with another figure",
+    "from": null,
+    "text": "**你的结果从 70.3 分提高到 75.8 分（满分 100）；在 58 道新的测试输入上，它做对了 6 道初版做错的，做错了 3 道初版做对的**。已放进你的 Workspace：bot.py。\n\n上面更好的结果归你使用。",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "**你的结果从 70.3 分提高到 85.8 分（满分 100）；在 58 道新的测试输入上，它做对了 6 道初版做错的，做错了 3 道初版做对的**。已放进你的 Workspace：bot.py。\n\n上面更好的结果归你使用。",
+    "verdict": "refused"
+  },
+  {
+    "name": "the text with a negation less",
+    "from": null,
+    "text": "两名新评委没有一致认为改进后的更好，换一种做法继续找。",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "两名新评委一致认为改进后的更好，换一种做法继续找。",
+    "verdict": "refused"
+  },
+  {
+    "name": "a line of ours on the line of the text",
+    "from": null,
+    "text": "Round 1: 60.3 → 80.8 points.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "Round 1: 60.3 → 80.8 points. That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "verdict": "refused"
+  },
+  {
+    "name": "bold taken off and other line breaks",
+    "from": null,
+    "text": "**Your result went from 63.2 to 78.8 of 100 points; on 50 new test inputs it gets 7 right that the first got wrong, and 0 wrong that the first got right.** In your Workspace now: bot.py.\n\nOther wordings of the same thing can still fail.",
+    "instructions": "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
+    "message": "Your result went from 63.2 to 78.8 of 100 points; on 50 new test inputs it gets 7 right that the first got wrong, and 0 wrong that the first got right. In your Workspace now: bot.py.\nOther wordings of the same thing can still fail.",
+    "verdict": "clean"
+  }
+]

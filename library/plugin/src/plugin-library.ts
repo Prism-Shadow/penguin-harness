@@ -249,6 +249,7 @@ export function toPluginItem(plugin: LibraryPlugin): PluginItem {
     ...(plugin.quickStart !== undefined ? { quickStart: plugin.quickStart } : {}),
     ...(plugin.onboarding !== undefined ? { onboarding: plugin.onboarding } : {}),
     ...(plugin.composerMode ? { composerMode: true as const } : {}),
+    ...(plugin.composerButton ? { composerButton: true as const } : {}),
     ...(plugin.composerCommand ? { composerCommand: plugin.composerCommand } : {}),
     ...(plugin.defaultInstall ? { defaultInstall: true as const } : {}),
     mcpServers: plugin.mcpServers.map(toPluginMcpServerItem),

@@ -88,6 +88,7 @@ Agent 工作台的页面沿用同样的地址、消息与上下文，在它的�
 | 模型开发 | `@penguinharness/model-development` | 是 |
 | 多模态工具 | `@penguinharness/multimodal-tools` | 是 |
 | 计划模式 | `@penguinharness/plan` | 是 |
+| 自进化模式 | `@penguinharness/evolve` | 是 |
 | 自进化工作台 | `@penguinharness/rsi-workbench` | 是 |
 | 外部插件移植 | `@penguinharness/skill-porting` | 是 |
 | 软件开发 | `@penguinharness/software-development` | 是 |
@@ -100,7 +101,7 @@ Agent 工作台的页面沿用同样的地址、消息与上下文，在它的�
 | Firecrawl 搜索 | `@penguinharness/use-firecrawl` | 否 |
 
 - `default_agent` 只在创建时装一次插件，之后升级 PenguinHarness 不会给它增删插件。多模态工具从 0.2.19 起才有，在那之前创建的 `default_agent` 没有它，请在**插件**页安装。不再预装的插件（例如 Firecrawl 搜索）会一直留在已有的 `default_agent` 上，直到你卸载它。
-- 你创建的 Agent 一开始不带插件。在**创建 Agent** 对话框的**插件**字段里挑选它需要的插件，或者之后再装。
+- 你在 Web App 创建的 Agent 一开始只带[自进化模式](/self-evolution-mode)，没有其他插件。在**创建 Agent** 对话框的**插件**字段里挑选它需要的插件，或者之后再装。
 - 默认 Project 的客服 Agent「PenguinHarness Support」自带「PenguinHarness 问答助手」。
 - 服务端插件（例如 Agent 沙箱后端）运行在服务端而不是 Agent 上，这里不列出，见[服务端插件](/skills#服务端插件)。
 

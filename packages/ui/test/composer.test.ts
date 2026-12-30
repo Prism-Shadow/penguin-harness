@@ -12,6 +12,7 @@ import {
   SlashMenu,
   SlashPicker,
 } from "../src/components/chat/composer/composer";
+import { ToolbarToggle } from "../src/components/chat/composer/toolbar-toggle";
 import { ToolbarTrigger } from "../src/components/chat/composer/toolbar-trigger";
 import { classTokens, renderStatic } from "../src/testing";
 
@@ -171,5 +172,24 @@ describe("ToolbarTrigger", () => {
     expect(html).toContain('data-tooltip="Thinking level: High"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain(">High</span>");
+  });
+});
+
+describe("ToolbarToggle", () => {
+  it("keeps its name and says its state to assistive technology", () => {
+    const html = (on: boolean) =>
+      renderStatic(
+        createElement(ToolbarToggle, {
+          glyph: "*",
+          label: "Double check",
+          tooltip: "Checks the answer first",
+          on,
+          onToggle: () => {},
+        }),
+      );
+    for (const on of [true, false]) {
+      expect(html(on)).toContain('aria-label="Double check"');
+      expect(html(on)).toContain(`aria-pressed="${on}"`);
+    }
   });
 });

@@ -50,8 +50,10 @@
  *     (finalizeHistory). Either way the duration comes from Trace timestamps
  *     alone and never the local clock, so a round settles to the same figure
  *     watched live and replayed after a reload. A stats row is only added if token_usage occurred during the Task.
- *     The Trace's Task records (task_begin / task_end) are ignored outright, at every level:
- *     segmentation is still derived as above, so a Trace reads the same with or without them.
+ *     The Trace's Task records (task_begin / task_end) segment nothing, at any level: that is
+ *     still derived as above, so a Trace reads the same with or without them. A task_begin only
+ *     says that the completion notices before it were not the new Task's (UserTextItem.unasked),
+ *     and those behind it not the last one's.
  *   - Overlap-dedup helpers: buildDedupIndex/isDuplicate
  *     judge duplicates by exact match of the envelope JSON; when a complete
  *     message hits the dedup check, discardFragmentFor also discards the corresponding in-flight fragment.
@@ -123,6 +125,10 @@ export interface UserTextItem {
   text: string;
   /** Set for a harness-injected input (a stop hook's continue, the goal plugin's round protocol): rendered with an origin caption, skipped by input history and the outline. */
   sender?: "harness";
+  /** The hook that wrote this input asked for a Task that ends with its first tool calls (`output.calls_only` on its event), so the model says nothing in it. */
+  callsOnly?: true;
+  /** Set for a completion notice until the model is asked in its Task; it stays when a hook took the notice instead of the model. */
+  unasked?: true;
   /** Message timestamp (milliseconds): shown on footer hover. History and real time share the same source — this message's own timestamp. */
   atMs?: number;
 }
@@ -735,6 +741,10 @@ export interface StreamModel {
    * dropped, so the Agent panel never lists it and it gets no nested model and no row here.
    */
   detachedChildren: Set<string>;
+  /** The last stop hook to go on asked for a Task of calls only: the harness input behind it opens that one. */
+  callsOnlyNext: boolean;
+  /** The completion notices of the current Task that the model has not been asked about yet. */
+  unasked: UserTextItem[];
   /** toolCallIds whose approval was clicked on this end (shares the reference with nested models, labeled "manual"). */
   localDecisions: Set<string>;
   /** Approval decisions that arrived before their tool card (backfilled when the card is created). */
@@ -875,6 +885,8 @@ function newModel(
     taskRecords: [],
     unconfirmedSubagents: new Set(),
     detachedChildren: new Set(),
+    callsOnlyNext: false,
+    unasked: [],
     localDecisions,
     pendingDecisions: new Map(),
     pendingDecisionTs: new Map(),
@@ -1671,13 +1683,19 @@ function handleComplete(
         // A complete text message on the main session's user side: starts a new Task.
         startTask(model, timestamp, nowMs);
         const atMs = tsOf(timestamp);
-        model.items.push({
+        const callsOnly = p.sender === "harness" && model.callsOnlyNext;
+        model.callsOnlyNext = false;
+        const opener: UserTextItem = {
           kind: "user_text",
           id: nextId(model),
           text: p.text,
           ...(p.sender === "harness" ? { sender: "harness" as const } : {}),
+          ...(callsOnly ? { callsOnly } : {}),
+          ...(notice !== null ? { unasked: true as const } : {}),
           ...(atMs !== undefined ? { atMs } : {}),
-        });
+        };
+        model.items.push(opener);
+        if (opener.unasked) model.unasked.push(opener);
         return;
       }
       touchTask(model, timestamp);
@@ -2033,6 +2051,11 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       // The event names the child before any of the child's records arrive.
       const spawned = p.hook === "stop" ? p.output?.session_id : undefined;
       if (typeof spawned === "string") model.detachedChildren.add(spawned);
+      if (p.hook === "stop" && p.decision === "continue") {
+        model.callsOnlyNext = p.output?.calls_only === true;
+        // The hook has its own word about the notices it was asked about.
+        model.unasked = [];
+      }
       return;
     }
     case "approval_decision": {
@@ -2250,6 +2273,7 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
         return;
       }
       model.taskOutcome = null;
+      for (const opener of model.unasked.splice(0)) delete opener.unasked;
       // A retry request was sent: mark the waiting reconnect hint as resent (a no-op when there's no such item before a normal first request).
       const waiting = findLastWaitingReconnect(model);
       if (waiting) waiting.retrying = true;
@@ -2645,6 +2669,11 @@ function noteTaskRecord(model: StreamModel, msg: AmspRecord): void {
   // Filed as the Session's own record, as routeNested hands a child its records.
   const { origin: _origin, ...own } = msg;
   target.taskRecords.push(own);
+  if (!isEventMessage(msg) || msg.payload.type !== "task_begin") return;
+  // What comes now is a new Task's, also when the one before ended with its tool calls
+  // (StopHookResult.callsOnly): a notice behind those is not injected into it.
+  target.unasked = [];
+  target.turnToolOutputs = false;
 }
 
 /**

@@ -66,18 +66,19 @@ const shipped = [...Object.keys(serverPackage.dependencies), ...releases]
   .filter((name) => name.startsWith("@penguinharness/"))
   .sort();
 
+const docsPage = (lang: "en" | "zh") =>
+  readFileSync(path.join(repo, "packages", "docs", "content", `plugins.${lang}.md`), "utf8");
+
 /** The status table of the docs' Plugins page in `lang`: one row per `@penguinharness/*` package, as written. */
 function docsStatusTable(lang: "en" | "zh") {
-  const page = readFileSync(
-    path.join(repo, "packages", "docs", "content", `plugins.${lang}.md`),
-    "utf8",
-  );
-  return page.split(/\r?\n/).flatMap((line) => {
-    const row = /^\|(.*)\|$/.exec(line);
-    const cells = row ? row[1]!.split("|").map((cell) => cell.trim()) : [];
-    const pkg = /^`(@penguinharness\/[^`]+)`$/.exec(cells[1] ?? "")?.[1];
-    return pkg ? [{ pkg, title: cells[0], defaultAgent: cells[2] }] : [];
-  });
+  return docsPage(lang)
+    .split(/\r?\n/)
+    .flatMap((line) => {
+      const row = /^\|(.*)\|$/.exec(line);
+      const cells = row ? row[1]!.split("|").map((cell) => cell.trim()) : [];
+      const pkg = /^`(@penguinharness\/[^`]+)`$/.exec(cells[1] ?? "")?.[1];
+      return pkg ? [{ pkg, title: cells[0], defaultAgent: cells[2] }] : [];
+    });
 }
 
 describe("the shipped library", () => {
@@ -224,8 +225,6 @@ describe("the shipped library", () => {
 
   it("the docs' Plugins page lists every shipped plugin in both languages, under its card title, saying which ones a new default_agent gets", () => {
     const plugins = loadLibraryPlugins();
-    // A plugin every new agent gets would need a column of its own in the table.
-    expect(plugins.filter((p) => p.defaultInstall).map((p) => p.name)).toEqual([]);
     const languages = [
       { lang: "en", yes: "Yes", no: "No", title: (p: LibraryPlugin) => p.title },
       { lang: "zh", yes: "是", no: "否", title: (p: LibraryPlugin) => p.titleZh },
@@ -241,6 +240,11 @@ describe("the shipped library", () => {
           }))
           .sort(byPackage),
       );
+      // The table has no column for the plugins every new agent gets, so the text names them.
+      const text = docsPage(lang).replace(/^\|.*$/gm, "");
+      for (const plugin of plugins.filter((p) => p.defaultInstall)) {
+        expect(text, lang).toContain(title(plugin));
+      }
     }
   });
 
