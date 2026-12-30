@@ -2,7 +2,7 @@
  * Settings › Storage & backup, top to bottom: what the data takes and the ways to make room (the
  * storage plugin's first part), for an administrator the backup (the backup plugin's), the
  * import of a conversation, and what each Project and folder takes, folded. The archived chats are a
- * sub-page; the storage plugin's reviews are its own sub-pages (`storage/storage/<review>`).
+ * sub-page; the storage plugin's reviews are its own sub-pages (`storage/<review>`).
  */
 import { useProjectIfAny } from "@prismshadow/penguin-web/internal";
 import { ArchivedCard } from "../../archived-card";

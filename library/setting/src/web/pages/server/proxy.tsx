@@ -18,6 +18,7 @@ import {
   SettingsSwitchRow,
 } from "../../settings-kit";
 import { useProxySettings, type ProxySettingsState } from "../../use-proxy-settings";
+import type { ReadServerSettings } from "../../server-settings";
 import { ProbeResults } from "./probe-results";
 import { T } from "./strings";
 
@@ -32,8 +33,8 @@ function summary({ results, probing, targets }: ProxySettingsState["probe"]): st
     : T.probe.someReached(reached, targets.length);
 }
 
-export function ServerProxy() {
-  const { hydrated, forApp, forAgent, held, heldHint, address, probe } = useProxySettings();
+export function ServerProxy({ read }: { read: ReadServerSettings }) {
+  const { hydrated, forApp, forAgent, held, heldHint, address, probe } = useProxySettings(read);
   const { targets, results, probing } = probe;
   return (
     <>

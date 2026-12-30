@@ -13,6 +13,7 @@ import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import {
   STORED_SETTINGS,
   adminSettingsServer,
+  readSettings,
 } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
   button,
@@ -48,7 +49,7 @@ async function openPage() {
       }),
     },
   );
-  await mount(h(ServerProxy));
+  await mount(h(ServerProxy, { read: readSettings }));
   await waitFor(() => document.querySelector('input[aria-label="Proxy address"]:enabled') !== null);
   await settle();
   return server;

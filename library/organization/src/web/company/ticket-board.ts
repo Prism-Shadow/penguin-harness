@@ -43,27 +43,23 @@ export function isOpen(status: OrgTicketStatus): boolean {
   return status !== "done" && status !== "rejected";
 }
 
-/** What the board shows: everything, or one of the things that ask for a hand. */
+/** What the board shows: everything, what asks for a hand, or what is the reader's own. */
 export const TICKET_SHOWS = ["all", "blocked", "overdue", "mine"] as const;
 export type TicketShow = (typeof TICKET_SHOWS)[number];
 
-/** The choice an address names: `?blocked=1` (the overview's link) or `?show=`. */
+/** The choice an address names: `?blocked=1` or `?show=`. */
 export function showOf(params: URLSearchParams): TicketShow {
   if (params.get("blocked") === "1") return "blocked";
   const named = params.get("show");
   return TICKET_SHOWS.find((s) => s === named) ?? "all";
 }
 
-/**
- * An open ticket that goes on only with the reader's own word: it is theirs, or it is held up until
- * they have decided. `me` is their principal.
- */
+/** An open ticket that is held up until the reader, whose principal `me` is, has decided. */
 export function waitsForMe(
-  t: Pick<OrgTicketItem, "status" | "owner" | "blockedBy" | "blocked">,
+  t: Pick<OrgTicketItem, "status" | "blockedBy" | "blocked">,
   me: string | null,
 ): boolean {
-  if (me === null || !isOpen(t.status)) return false;
-  return isBlocked(t) ? t.blockedBy === me : t.owner === me;
+  return me !== null && isOpen(t.status) && isBlocked(t) && t.blockedBy === me;
 }
 
 /** Whether a ticket is among those `show` asks for. */
@@ -74,7 +70,7 @@ export function isShown(
 ): boolean {
   if (show === "blocked") return isOpen(t.status) && isBlocked(t);
   if (show === "overdue") return isOpen(t.status) && isOverdue(t.due, todayKey);
-  if (show === "mine") return waitsForMe(t, me);
+  if (show === "mine") return isOpen(t.status) && t.owner === me;
   return true;
 }
 
@@ -100,12 +96,12 @@ export function shortDay(due: string, todayKey: string): string {
   return due.startsWith(todayKey.slice(0, 5)) ? due.slice(5) : due;
 }
 
-/** What asks for a hand stands first: the reader's own word, then what is held up, then what is late. */
+/** What asks for a hand stands first: what only the reader moves on, what is held up, what is late. */
 function needRank(t: OrgTicketItem, about: { me: string | null; todayKey: string }): number {
-  const rank = (["mine", "blocked", "overdue"] as const).findIndex((show) =>
-    isShown(t, show, about),
-  );
-  return rank < 0 ? 3 : rank;
+  if (waitsForMe(t, about.me)) return 0;
+  if (isShown(t, "blocked", about)) return 1;
+  if (isShown(t, "mine", about)) return 0;
+  return isShown(t, "overdue", about) ? 2 : 3;
 }
 
 /**

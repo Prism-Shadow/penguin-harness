@@ -989,7 +989,7 @@ export const zh = {
   },
   settings: {
     language: "语言",
-    /** Sidebar user-menu row opening the Settings dialog, and that dialog's title. */
+    /** The account menu's row that opens Settings, and the title there. */
     title: "设置",
     /** At phone width a page's explanation is a fold at its top; this names it by the page. */
     aboutPage: (page: string): string => `${page}说明`,
@@ -1018,7 +1018,7 @@ export const zh = {
     pluginPartServer: "对本服务端的所有用户",
     /** The rail's last group: a page per plugin that has options. */
     groupPlugins: "插件",
-    /** Personal pages of the settings dialog. */
+    /** Names of the settings that were pages of their own. */
     profile: "个人资料",
     /** Settings › Personal › Archived chats, and the "?" beside its heading. */
     archivedTitle: "已归档对话",
@@ -2317,16 +2317,16 @@ export const zh = {
     /** Said when the dialog was closed while the request ran, and the thing was created all the same. */
     createdAnyway: (name: string): string => `「${name}」已创建`,
     /** Said when it failed after the dialog was closed. */
-    notCreated: (name: string, reason: string): string => `「${name}」没有创建成功：${reason}`,
+    notCreated: (name: string, reason: string): string =>
+      `「${name}」没有创建成功，填写的内容已保留。${reason}`,
+    /** Above the fields of a create dialog that opened with it. */
+    draftRestored: "已恢复上次填写的内容",
     /**
-     * The id field's generate button — its label says who proposes the id, its tooltip says
-     * what the proposal is derived from — and the clause the hint appends for it. The clause
-     * carries its own leading separator: what joins two clauses is punctuation, and
-     * punctuation belongs to the language.
+     * The id field's generate button: its label says who proposes the id, its tooltip says what
+     * the proposal is derived from.
      */
     generateIdLabel: "用 AI 生成",
     generateId: "从名称生成 ID",
-    idGenerateHint: "；也可以从显示名生成",
     /** What the field says about the id a proposal just filled in (see id-suggest-notice.ts). */
     idSuggest: {
       /** Under an id transliterated from the name: quiet, because nothing went wrong. */
@@ -2492,7 +2492,7 @@ export const zh = {
     chatDefaultsThinkingNotSet: "未设置（跟随智能体配置）",
     /** The model default shares its source with the Models page (the same default_model); this is just another entry point. */
     chatDefaultsModelHint: "与模型页的默认模型同步",
-    /** Settings dialog tab rail. */
+    /** The tabs of the Project settings dialog. */
     settingsTabGeneral: "通用",
     settingsTabMembers: "成员",
     settingsTabDefaults: "默认值",
@@ -4693,8 +4693,6 @@ export const zh = {
     backToMarket: "回到插件市场",
     details: "详情",
     options: "选项",
-    /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
-    openSettings: "设置",
     pageDesc:
       "所有插件按分类列出。只含技能和／或钩子包的插件随本次构建自带，装到 Agent 上使用；服务端模块插件（如 Agent 运行沙箱后端）由管理员安装到整个服务端。",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -7639,7 +7637,6 @@ export const zh = {
     ceoBudget: "CEO 预算",
     ceoBudgetHint: "每月上限；CEO 的预算就是整家公司的预算",
     /** The create dialog's draft (org-draft.ts): restored on reopen, dropped on create or on demand. */
-    draftRestored: "已恢复上次未提交的草稿",
     clearDraft: "清空草稿",
     clearDraftConfirmLabel: "清空",
     clearDraftConfirm: "清空草稿？表单里填写的内容与保存的草稿都会被清掉，无法恢复。",
@@ -7961,12 +7958,12 @@ export const zh = {
         rejected: "已拒绝",
       } as Record<string, string>,
       show: "显示哪些工单",
-      shows: { all: "全部", blocked: "被阻塞", overdue: "已逾期", mine: "等你处理" },
+      shows: { all: "全部", blocked: "被阻塞", overdue: "已逾期", mine: "我负责的" },
       noneShown: {
         all: "没有工单",
         blocked: "没有被阻塞的工单",
         overdue: "没有逾期的工单",
-        mine: "没有等你处理的工单",
+        mine: "没有你负责的未完成工单",
       },
       waitsOn: (name: string): string => `等 ${name}`,
       waitsForYou: "等你处理",
@@ -8034,6 +8031,9 @@ export const zh = {
       /** The opened ticket's column, a choice that moves it. */
       columnLabel: "所在的列",
       rejectReason: "拒绝理由",
+      /** Said when the server refused a move, or didn't answer. */
+      notMoved: (title: string, reason: string): string => `「${title}」没有移动：${reason}`,
+      notRejected: (title: string, reason: string): string => `「${title}」没有拒绝成功：${reason}`,
       rejectReasonHint: "一句话说明为什么拒绝，记入工单的结果",
       invalid: "该工单无效：状态与所在列不符，或 id 重复",
       invalidFiles: "无法解析的工单文件",
@@ -8325,6 +8325,8 @@ export const zh = {
     /** A later read failed: what the last one brought is still on screen. */
     stale: "刷新失败，显示的是上次读取的数据",
     usage: "无法加载成本数据",
+    serverSettings: "无法加载服务器设置",
+    users: "无法加载用户列表",
     orgFinance: "无法加载财务数据",
     orgChart: "无法加载组织图",
     orgBoard: "无法加载工单看板",

@@ -24,14 +24,6 @@ import { StartCard, StartWaiting } from "./start-card";
 import { T } from "./strings";
 import { useStart } from "./use-start";
 
-/** The contributed parts this page places itself, and those its own browser part stands for. */
-export const PLACES: readonly string[] = [
-  "browserAccess",
-  "browserBackend",
-  "browser",
-  "chromeExtension",
-];
-
 export function AccessPage(props: PageProps) {
   return props.model.viewer.isAdmin ? <AdminAccess {...props} /> : <MemberAccess {...props} />;
 }

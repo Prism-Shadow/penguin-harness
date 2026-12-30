@@ -721,9 +721,7 @@ describe("taskRoutes actions (kill session & signal process)", () => {
 
     // Signaling a pending approval denies it.
     expect((await postSignal("s-1", "tc-pending", "SIGTERM")).status).toBe(204);
-    expect(deniedApprovals).toEqual([
-      { sessionId: "s-1", toolCallId: "tc-pending" },
-    ]);
+    expect(deniedApprovals).toEqual([{ sessionId: "s-1", toolCallId: "tc-pending" }]);
 
     // Invalid signal, unknown process, or inaccessible session.
     expect((await postSignal("s-1", "proc-run", "SIGUSR99")).status).toBe(400);

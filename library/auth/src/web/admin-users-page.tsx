@@ -1,6 +1,6 @@
 /**
- * User management (admin only): user list + create / reset password / delete. Rendered as
- * a page of the Settings dialog rather than a routed page of its own.
+ * The users of this server, a card of Settings › Account & users for an administrator: the list,
+ * create, reset password, delete. A list that can't be read says so in one notice, with Retry.
  * Registration is closed: new users are created here, with the initial password set by the admin and
  * communicated offline; deleting a user also deletes all their Projects (including data directories),
  * with a confirmation dialog.
@@ -58,6 +58,7 @@ import * as api from "@prismshadow/penguin-web/internal";
 import {
   ControlIcon,
   ApiError,
+  ReadFailed,
   S,
   USERNAME_PATTERN,
   apiErrorText,
@@ -85,7 +86,7 @@ function ErrorNote({ children }: { children: ReactNode }) {
 export function AdminUsersSection({ children }: { children?: ReactNode }) {
   const { user } = useAuth();
   const [users, setUsers] = useState<UserInfo[] | null>(null);
-  const [listError, setListError] = useState<ReactNode>(null);
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const createId = useId();
   const [resetting, setResetting] = useState<UserInfo | null>(null);
@@ -94,9 +95,9 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
   const reload = useCallback(async () => {
     try {
       setUsers((await api.adminListUsers()).users);
-      setListError(null);
-    } catch (e) {
-      setListError(failureNode(e, { what: "the users could not be listed" }));
+      setFailure(null);
+    } catch (cause) {
+      setFailure({ cause });
     }
   }, []);
 
@@ -104,11 +105,10 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
     if (user?.isAdmin) void reload();
   }, [user?.isAdmin, reload]);
 
-  const settled = users !== null || listError !== null;
+  const settled = users !== null || failure !== null;
   const arrived = useArrived(settled);
 
-  // Registry guard fallback: the settings dialog never offers this page to non-admins; render
-  // nothing rather than half a surface if reached anyway.
+  // The page draws this for an administrator only; nothing rather than half a card for anyone else.
   if (user && !user.isAdmin) return null;
 
   return (
@@ -117,6 +117,14 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
           the end; adding an account is the card's last row. */}
       <InsetGroup>
         <InsetGroupLabel>{S.admin.users}</InsetGroupLabel>
+        {failure !== null && (
+          <ReadFailed
+            title={users === null ? S.readFailed.users : S.readFailed.stale}
+            cause={failure.cause}
+            context={{ what: "the users could not be listed" }}
+            onRetry={reload}
+          />
+        )}
         <InsetGroupContent data-settings-anchor="users">
           {!settled && (
             <Item size="sm" aria-busy>
@@ -197,7 +205,6 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
           )}
         </InsetGroupContent>
       </InsetGroup>
-      {listError && <ErrorNote>{listError}</ErrorNote>}
       {arrived && children}
 
       {createOpen && (

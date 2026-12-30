@@ -7,10 +7,11 @@
  * - A plugin that starts a program on the server is asked about first, with its command.
  * - On a machine the Agent is made there, from that machine's library, and this server is not written.
  * - An unticked default plugin stays out.
- * - Closed while the request runs, it goes nowhere, and a failure is still said.
+ * - Closed while the request runs, it goes nowhere. A failure is still said, and the next opening has
+ *   what was typed.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { act, createElement as h, useState } from "react";
+import { act, createElement as h, Fragment, useState } from "react";
 import { useNavigate } from "react-router";
 import { hasUnsaved } from "@prismshadow/penguin-kit";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
@@ -100,7 +101,8 @@ function Harness({
 }) {
   const [open, setOpen] = useState(true);
   const navigate = useNavigate();
-  return h(CreateAgentDialog, {
+  const again = h("button", { onClick: () => setOpen(true) }, "Open again");
+  const dialog = h(CreateAgentDialog, {
     open,
     projectId: PROJECT_ID,
     library,
@@ -113,6 +115,7 @@ function Harness({
       navigate(machineId === null ? "/agents" : `/agents/${agentId}?machine=${machineId}`);
     },
   });
+  return h(Fragment, null, again, dialog);
 }
 
 /** The dialog over this server's `library`, offered as the Agents page offers it. */
@@ -339,7 +342,7 @@ describe("creating an Agent", () => {
     expect(hasUnsaved()).toBe(false);
   });
 
-  it("says that it failed when the dialog was closed before the answer", async () => {
+  it("says that it failed when the dialog was closed before the answer, and has the words again", async () => {
     const { server } = await openCreate();
     server.refuseNext(400, "invalid_request");
     server.hold();
@@ -350,5 +353,8 @@ describe("creating an Agent", () => {
     await act(async () => server.release());
     await waitFor(() => toasts("error").length === 1);
     expect(toasts("error")[0]).toContain("Harbour");
+    await click(button("Open again"));
+    await waitFor(() => dialogs().length === 1);
+    expect(name().value).toBe("Harbour");
   });
 });

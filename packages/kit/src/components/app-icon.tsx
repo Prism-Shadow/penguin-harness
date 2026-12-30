@@ -2,7 +2,7 @@ import * as React from "react"
 import { APP_ICON_LIGHTS, TILE_LIGHTS } from "../lib/app-icon-lights"
 import { cn, cssUrl } from "../lib/utils"
 
-// An app's icon. Ours wear the owner's own drawings: static SVG files
+// An app's icon. Ours wear drawings of their own: static SVG files
 // (`src/assets/app-icons/<name>.svg`), flat, free of any tile, the same in every theme. What it draws,
 // first that applies:
 // 1. `app` (a system page key, a session tool's kind, `<plugin>/<workbench>`) or `plugin` (our plugin's package name): its drawing, when it has one.

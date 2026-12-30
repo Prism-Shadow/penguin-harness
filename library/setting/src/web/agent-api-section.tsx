@@ -4,12 +4,14 @@
  */
 import { S } from "@prismshadow/penguin-web/internal";
 import { WebhookIcon } from "kubai-icons-react/line";
+import type { ReadServerSettings } from "./server-settings";
 import { ServerSwitchCard } from "./server-switch";
 
-export function AgentApiSection() {
+export function AgentApiSection({ read }: { read: ReadServerSettings }) {
   const words = S.settings;
   return (
     <ServerSwitchCard
+      read={read}
       setting="agentApiEnabled"
       unread
       failed="the Agent API could not be switched"

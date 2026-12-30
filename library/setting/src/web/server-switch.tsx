@@ -6,16 +6,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { ServerSettingsUpdateRequest } from "@prismshadow/penguin-server/api";
 import { Alert, AlertDescription } from "@prismshadow/penguin-kit";
-import {
-  S,
-  adminGetSettings,
-  adminPutSettings,
-  failureNode,
-  toastApiError,
-} from "@prismshadow/penguin-web/internal";
+import { S, adminPutSettings, failureNode } from "@prismshadow/penguin-web/internal";
+import type { ReadServerSettings } from "./server-settings";
 import { ConfirmDialog, SettingsCard, SettingsSwitchRow, type RowIcon } from "./settings-kit";
 
 export function ServerSwitchCard({
+  read,
   setting,
   unread = false,
   failed,
@@ -25,6 +21,7 @@ export function ServerSwitchCard({
   children,
   ...card
 }: {
+  read: ReadServerSettings;
   setting: keyof ServerSettingsUpdateRequest & ("agentApiEnabled" | "companyMode");
   /** What it shows until the server has answered. */
   unread?: boolean;
@@ -48,14 +45,14 @@ export function ServerSwitchCard({
 
   useEffect(() => {
     let left = false;
-    adminGetSettings().then(
-      ({ settings }) => !left && setStored(settings[setting]),
-      (reason: unknown) => !left && toastApiError(reason),
+    read().then(
+      (settings) => !left && setStored(settings[setting]),
+      () => undefined,
     );
     return () => {
       left = true;
     };
-  }, [setting]);
+  }, [read, setting]);
 
   const write = async (next: boolean) => {
     if (stored === null || writing !== null) return;

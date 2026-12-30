@@ -64,6 +64,27 @@ export function stubFetch(handler: FetchHandler = () => apiError(404, "not_found
 }
 
 /**
+ * Delays the next GET of `path` on the fake installed: it answers what is stored as it is asked, and
+ * the page hears it on `release()`, after what happened meanwhile.
+ */
+export function holdNextRead(path: string): { asked(): boolean; release(): void } {
+  const answer = globalThis.fetch;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let asked = false;
+  vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+    const response = await answer(input, init);
+    const at = new URL(String(input), "http://localhost").pathname;
+    if (!asked && at === path && (init?.method ?? "GET") === "GET") {
+      asked = true;
+      await released;
+    }
+    return response;
+  });
+  return { asked: () => asked, release };
+}
+
+/**
  * Routes the page's XMLHttpRequests through the same fake, for the one caller that needs XHR's
  * upload progress (lib/attachment-tray stage-upload.ts): each `send` is one request on the stubbed
  * `fetch`, recorded and answered like any other, its body reported as fully sent once answered.

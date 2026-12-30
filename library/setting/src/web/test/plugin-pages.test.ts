@@ -1,5 +1,5 @@
 /**
- * The Settings dialog's plugin pages (lib/plugin-pages.ts): which plugins get a page for which
+ * The plugins' own pages of options (lib/plugin-pages.ts): which plugins get a page for which
  * viewer, what each page holds and is called, and where a request for one lands.
  *
  * - An admin gets a page for every plugin with a settings group or a contributed page; a member

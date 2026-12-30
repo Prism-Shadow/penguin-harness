@@ -10,8 +10,8 @@
  *   starts again, then nothing is rewritten.
  * - Given a write that fails, then the Project is not finished, and the next start migrates it.
  * - Given no ledger (a narrow service), the App start migrates nothing.
- * - Given a Project the image-input, output-limit and Penguin Go off-peak migrations also
- *   change, when the App starts, then the four run in that order, each handed what the one before
+ * - Given a Project the image-input, output-limit, gateway-key and Penguin Go off-peak migrations
+ *   also change, when the App starts, then the five run in that order, each handed what the one before
  *   it wrote, and every change is kept.
  */
 import fs from "node:fs/promises";

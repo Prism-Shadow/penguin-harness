@@ -23,13 +23,14 @@ import {
   Spinner,
   discardUnsaved,
   toast,
-  useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-kit";
 import { S, api, focusFirstInvalid, toastApiError } from "@prismshadow/penguin-web/internal";
 import {
   DetailsFold,
+  RestoredDraft,
   sayNotCreated,
+  useCreateDraft,
   useCreateRun,
 } from "@prismshadow/penguin-web/features/semantic-id";
 import { TextField } from "./form-fields";
@@ -56,7 +57,7 @@ interface CreateTicketDialogProps {
 
 /** The create form, mounted per opening. Exported for test/company-dialogs-guard.test.ts. */
 export function CreateTicketDialog({ open, ...props }: CreateTicketDialogProps) {
-  // Mounted only while open (and through its exit, DialogPresence), so every opening starts blank.
+  // Mounted only while open (and through its exit, DialogPresence), so every opening starts anew.
   return (
     <DialogPresence when={open}>
       {(_, presence) => <CreateTicketForm {...props} {...presence} />}
@@ -74,7 +75,8 @@ function CreateTicketForm({
   open,
   onOpenChangeComplete,
 }: Omit<CreateTicketDialogProps, "open"> & Required<DialogPresenceProps>) {
-  const form = useFormDraft(
+  const form = useCreateDraft(
+    `ticket/${projectId}/${orgId}`,
     {
       title: "",
       slug: "",
@@ -98,7 +100,7 @@ function CreateTicketForm({
     },
   );
   const { title, slug, goal, acceptance, owner, parent, notify, priority, due } = form.draft;
-  const run = useCreateRun(() => discardUnsaved(form.scope));
+  const run = useCreateRun(form);
   const { busy } = run;
   const memberIds = useProjectMemberIds(projectId);
   const askClose = useGuardedClose(onClose, form.scope);
@@ -141,7 +143,7 @@ function CreateTicketForm({
       if (!current.left) discardUnsaved(form.scope);
       onCreated(detail.ticketId, current.left);
     } catch (e) {
-      if (current.left) sayNotCreated(title.trim(), e, "a ticket could not be created");
+      if (current.left) sayNotCreated(current, title.trim(), e, "a ticket could not be created");
       else toastApiError(e);
     } finally {
       run.end(current);
@@ -171,6 +173,7 @@ function CreateTicketForm({
         >
           <DialogBody>
             <FieldGroup className="gap-4">
+              <RestoredDraft restored={form.restored} />
               <TextField
                 id={`${ids}-title`}
                 label={S.company.tickets.ticketTitle}

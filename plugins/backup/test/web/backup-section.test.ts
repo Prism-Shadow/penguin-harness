@@ -12,9 +12,12 @@
  *   named and its size, with nothing to show in a folder (a browser has none to show).
  * - Given the server refuses the backup, the card says it failed and why, with Retry; Retry asks
  *   again and, answered, the card names the file.
+ * - Given a file that is no backup, by its ending or by what it holds, the restore's dialog says so
+ *   and nothing is sent.
  */
 // The face's host first: the page downloads through the app's own downloader.
 import "@prismshadow/penguin-web/test/plugin-host";
+import { File } from "node:buffer";
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BackupSection } from "../../src/web/backup-section";
@@ -26,6 +29,7 @@ import {
   button,
   click,
   mount,
+  pickFile,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -175,5 +179,19 @@ describe("the backup in a browser", () => {
       "/api/admin/backup/all",
     ]);
     expect(saved).toEqual([NAME]);
+  });
+
+  it.each(["holiday.png", "archive.tar.gz"])("says that %s is not a backup", async (name) => {
+    const server = stubFetch(() => apiError(500, "internal"));
+    await open();
+    const picked = new File(["not a backup"], name) as unknown as globalThis.File;
+    await pickFile(document.querySelector<HTMLInputElement>('input[type="file"]')!, picked);
+    await waitFor(
+      () =>
+        document
+          .querySelector('[role="dialog"]')
+          ?.textContent?.includes(S.backup.dialog.problem.not_a_backup) === true,
+    );
+    expect(server.requests).toEqual([]);
   });
 });

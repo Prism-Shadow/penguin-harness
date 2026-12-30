@@ -1,7 +1,6 @@
 /**
- * The overview page's shaping (pure, unit tested): the employee counts, the board as a
- * segmented bar, today's calendar as an ordered timeline with each instance's outcome, the
- * spend against the budget, the inbox — what names the reader, what is stuck and what has
+ * The overview page's shaping (pure, unit tested): the employee counts, how many tickets there are,
+ * today's calendar as an ordered timeline with each instance's outcome, the inbox — what names the reader, what is stuck and what has
  * landed, newest first — and whether an organization is still fresh enough that a three-step
  * guide serves it better than an empty dashboard.
  */
@@ -14,18 +13,13 @@ import type {
   OrgTicketItem,
   OrgTicketStatus,
 } from "@prismshadow/penguin-library-organization/types";
-import type { Tone } from "@prismshadow/penguin-web/internal";
 import { DEFAULT_CHANNEL_ID } from "./channel-list";
 import { mentionNameHandles, mentionRuns } from "./channel-mentions";
 import { TICKET_COLUMNS, ticketCreatedDate } from "./ticket-board";
 
 export interface EmployeeCounts {
   total: number;
-  /** Employees whose desk session exists. */
-  onDesk: number;
   running: number;
-  /** Budget-paused. */
-  paused: number;
 }
 
 /**
@@ -36,54 +30,24 @@ export interface EmployeeCounts {
  * not name — or a page that passes no map at all — falls back to the snapshot.
  */
 export function employeeCounts(
-  employees: ReadonlyArray<Pick<OrgEmployeeItem, "agentId" | "state" | "desk">>,
+  employees: ReadonlyArray<Pick<OrgEmployeeItem, "agentId" | "state">>,
   liveStates?: ReadonlyMap<string, OrgEmployeeState>,
 ): EmployeeCounts {
-  let onDesk = 0;
-  let running = 0;
-  let paused = 0;
-  for (const e of employees) {
-    if (e.desk !== undefined) onDesk += 1;
-    const state = liveStates?.get(e.agentId) ?? e.state;
-    if (state === "running") running += 1;
-    else if (state === "paused") paused += 1;
-  }
-  return { total: employees.length, onDesk, running, paused };
-}
-
-export interface BoardSegment {
-  status: OrgTicketStatus;
-  count: number;
-  /** 0–1 share of the whole board; 0 on an empty board. */
-  share: number;
+  const running = employees.filter((e) => (liveStates?.get(e.agentId) ?? e.state) === "running");
+  return { total: employees.length, running: running.length };
 }
 
 export interface BoardSummary {
-  segments: BoardSegment[];
   total: number;
   /** proposed + in_progress + review: what is still moving. */
   open: number;
 }
 
-/** The board as a segmented bar: every column in lifecycle order, its count and its share. */
 export function boardSummary(board: Partial<Record<OrgTicketStatus, number>>): BoardSummary {
   const total = TICKET_COLUMNS.reduce((n, c) => n + (board[c] ?? 0), 0);
-  const segments = TICKET_COLUMNS.map((status) => {
-    const count = board[status] ?? 0;
-    return { status, count, share: total === 0 ? 0 : count / total };
-  });
   const open = (board.proposed ?? 0) + (board.in_progress ?? 0) + (board.review ?? 0);
-  return { segments, total, open };
+  return { total, open };
 }
-
-/** The bar's fill per column, in the same tones the ticket status badges wear (done takes a heavier neutral, as its badge does). */
-export const BOARD_SEGMENT_TONE: Record<OrgTicketStatus, Tone | "done"> = {
-  proposed: "muted",
-  in_progress: "busy",
-  review: "attention",
-  done: "done",
-  rejected: "danger",
-};
 
 /** What today's timeline says about one instance: its recorded outcome, or that it is still ahead. */
 export type TimelineMark = OrgCalendarOutcome | "upcoming";
@@ -97,17 +61,6 @@ export interface TimelineEntry {
   mark: TimelineMark;
 }
 
-export interface TodaySummary {
-  entries: TimelineEntry[];
-  total: number;
-  fired: number;
-  queued: number;
-  /** missed + error: instances that did not run as planned. */
-  failed: number;
-  paused: number;
-  upcoming: number;
-}
-
 const parse = (iso: string | undefined): number | null => {
   if (iso === undefined) return null;
   const ms = Date.parse(iso);
@@ -115,67 +68,23 @@ const parse = (iso: string | undefined): number | null => {
 };
 
 /** Today's events in time order, each with the mark its outcome earns; unknown times sort last. */
-export function todaySummary(
+export function todayEntries(
   today: ReadonlyArray<
     Pick<
       OrgCalendarItem,
       "agentId" | "name" | "title" | "lastFiredAt" | "nextFireAt" | "lastOutcome"
     >
   >,
-): TodaySummary {
-  const counts = { fired: 0, queued: 0, failed: 0, paused: 0, upcoming: 0 };
-  const entries: TimelineEntry[] = today.map((ev) => {
-    const mark: TimelineMark = ev.lastOutcome ?? "upcoming";
-    if (mark === "fired") counts.fired += 1;
-    else if (mark === "queued") counts.queued += 1;
-    else if (mark === "paused") counts.paused += 1;
-    else if (mark === "upcoming") counts.upcoming += 1;
-    else counts.failed += 1;
-    return {
+): TimelineEntry[] {
+  return today
+    .map((ev) => ({
       key: `${ev.agentId}/${ev.name}`,
       agentId: ev.agentId,
       title: ev.title ?? ev.name,
       at: parse(ev.lastFiredAt) ?? parse(ev.nextFireAt),
-      mark,
-    };
-  });
-  entries.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || a.key.localeCompare(b.key));
-  return { entries, total: today.length, ...counts };
-}
-
-/** The tone a timeline mark takes: fired is done well, queued waits, missed and error failed, paused recedes, upcoming waits on time. */
-export const TIMELINE_TONE: Record<TimelineMark, Tone> = {
-  fired: "success",
-  queued: "attention",
-  paused: "muted",
-  missed: "danger",
-  error: "danger",
-  upcoming: "attention",
-};
-
-export interface SpendSummaryView {
-  cost: number;
-  budget: number | null;
-  /** cost / budget, unclamped; null without a budget. */
-  ratio: number | null;
-  /** budget − cost; negative when over; null without a budget. */
-  remaining: number | null;
-}
-
-export function spendSummary(spend: {
-  cost: number;
-  budget?: number;
-  ratio?: number;
-}): SpendSummaryView {
-  if (spend.budget === undefined || spend.budget <= 0) {
-    return { cost: spend.cost, budget: null, ratio: null, remaining: null };
-  }
-  return {
-    cost: spend.cost,
-    budget: spend.budget,
-    ratio: spend.ratio ?? spend.cost / spend.budget,
-    remaining: spend.budget - spend.cost,
-  };
+      mark: ev.lastOutcome ?? ("upcoming" as const),
+    }))
+    .sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || a.key.localeCompare(b.key));
 }
 
 /**
@@ -209,7 +118,6 @@ export interface InboxRow {
   detail?: string;
   /** ISO 8601, or null when the source carries no time at all. */
   time: string | null;
-  tone: Tone;
   target: InboxTarget;
 }
 
@@ -303,7 +211,6 @@ export function inboxRows(input: InboxInput): InboxRow[] {
       title: mentionText(firstLine(message.text), input.names, input.employeeNames ?? new Map()),
       detail: input.names(message.sender),
       time: message.time,
-      tone: "attention",
       target: { kind: "channel", channelId: DEFAULT_CHANNEL_ID },
     });
   }
@@ -316,7 +223,6 @@ export function inboxRows(input: InboxInput): InboxRow[] {
       title: ticket.title,
       ...(detail !== "" ? { detail } : {}),
       time: ticketTime(ticket.ticketId),
-      tone: "attention",
       target: { kind: "ticket", ticketId: ticket.ticketId },
     });
   }
@@ -329,8 +235,6 @@ export function inboxRows(input: InboxInput): InboxRow[] {
       ...(ticket.owner !== undefined ? { detail: input.names(ticket.owner) } : {}),
       // A ticket closed before the field existed still has the day it was filed to rank by.
       time: ticket.closedAt ?? ticketTime(ticket.ticketId),
-      // Nothing is asked of the reader: the row is news, and its mark recedes.
-      tone: "muted",
       target: { kind: "ticket", ticketId: ticket.ticketId },
     });
   }
@@ -382,17 +286,4 @@ export function firstSteps(input: {
   const fresh = input.employeeCount <= 1 && input.boardTotal === 0;
   const next = FIRST_STEPS.find((step) => !done[step]) ?? null;
   return { fresh, done, next };
-}
-
-/** Characters of a mission the hero's single clamped line holds, near enough to guess by. */
-const MISSION_ONE_LINE = 48;
-
-/**
- * Whether the hero's mission fold should offer its toggle before the browser has measured
- * anything: a mission that carries a line break, or one longer than a line holds. The page
- * corrects this from the element's own overflow once it has laid out, so the guess only has to
- * be right often enough that the toggle does not flicker in on the first paint.
- */
-export function missionClampedGuess(mission: string): boolean {
-  return mission.includes("\n") || mission.trim().length > MISSION_ONE_LINE;
 }

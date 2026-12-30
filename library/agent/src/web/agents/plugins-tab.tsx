@@ -407,7 +407,7 @@ export function PluginsTab({
   );
   const barActions: Record<PluginsSubPage, ReactNode> = {
     plugins: (
-      // A line of its own on a phone, so the placeholder is never cut (p4-r1-edge-A016).
+      // A line of its own on a phone, so the placeholder is never cut.
       <SearchInput
         className="min-w-0 basis-full sm:w-56 sm:basis-auto"
         value={query}

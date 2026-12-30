@@ -19,10 +19,13 @@
  *   page is told, so the page's move to the new desk session is not held by the leave guard.
  * - A new ticket (library/organization/src/web/company/create-ticket-dialog.tsx) checks its title and its slug's
  *   rule when Create is pressed (always pressable), each problem said under its field.
+ * - Rejecting a ticket closes once the server has the reason: until then nothing can be pressed, and
+ *   a refused one keeps the reason and says which ticket.
  * - Hire is always pressable: on an empty form it asks for the name and hires nothing. A new
  *   employee takes only a name: the id is made from it, and the rest stands under Details. A thinking level picked there is written to the new
  *   Agent; when that fails, the hire stands. A hire that got no answer is looked for on the chart
- *   before the next press sends another one. A hire writes at once; a new Agent whose picked plugin
+ *   before the next press sends another one, also when the form was closed meanwhile and opened again
+ *   with what was typed. A hire writes at once; a new Agent whose picked plugin
  *   runs a stdio MCP server asks first, showing the command it runs on this server, and the
  *   question's own Hire hires. Every Agent of the Project but the system Agent can be hired as it is.
  * - An employee's edit sends only the fields that changed, a budget only when it is one, and Esc
@@ -53,6 +56,7 @@ import {
 import { ChannelTextDialog } from "@prismshadow/penguin-library-organization/web/company/channel-dialogs";
 import { CalendarEventDialog } from "@prismshadow/penguin-library-organization/web/company/calendar-event-dialog";
 import { CreateTicketDialog } from "@prismshadow/penguin-library-organization/web/company/create-ticket-dialog";
+import { RejectTicketDialog } from "@prismshadow/penguin-library-organization/web/company/ticket-dialog";
 import { ThemeProvider, useTheme, type CurrencyPref } from "../src/state/theme";
 import { AuthProvider } from "../src/state/auth";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
@@ -61,6 +65,7 @@ import { whenOf } from "../src/lib/schedule-when";
 import { LocaleProvider } from "../src/state/locale";
 import { SessionsProvider } from "../src/state/sessions";
 import "./helpers/kit-beside";
+import { ApiError } from "../src/api/client";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { buttonIn, topDialog } from "./helpers/agent-app";
 import { PROJECT } from "./helpers/project-settings";
@@ -451,6 +456,48 @@ describe("the new ticket dialog", () => {
   });
 });
 
+describe("rejecting a ticket", () => {
+  beforeAll(() => setActiveStrings(en));
+  afterAll(() => setActiveStrings(zh));
+  afterEach(async () => {
+    await unmountAll();
+  });
+
+  it("keeps the reason until the server has it, and names the ticket it refused", async () => {
+    let answer = { ok: () => {}, refuse: (_: Error) => {} };
+    const onConfirm = vi.fn(
+      (_reason: string) =>
+        new Promise<void>((ok, refuse) => {
+          answer = { ok, refuse };
+        }),
+    );
+    const onClose = vi.fn();
+    await mount(h(RejectTicketDialog, { title: "Paint the oars", onClose, onConfirm }));
+    const reason = () => field(en.company.tickets.rejectReason);
+    const reject = () => buttonIn(topDialog(), en.company.tickets.reject);
+    await type(reason(), "Painted last week");
+    await click(reject());
+    expect(reject().disabled).toBe(true);
+    expect(buttonIn(topDialog(), en.common.cancel).disabled).toBe(true);
+    await run(() =>
+      topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    );
+    expect(onClose).not.toHaveBeenCalled();
+
+    await run(() => answer.refuse(new ApiError(500, "internal", "out of paint")));
+    expect(topDialog().textContent).toContain(
+      en.company.tickets.notRejected("Paint the oars", "").trim(),
+    );
+    expect(reason().value).toBe("Painted last week");
+    expect(onClose).not.toHaveBeenCalled();
+
+    await click(reject());
+    await run(() => answer.ok());
+    expect(onConfirm.mock.calls).toEqual([["Painted last week"], ["Painted last week"]]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("a desk renewal", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
@@ -637,8 +684,7 @@ describe("hiring", () => {
     await unmountAll();
   });
 
-  async function openHire() {
-    const network = companyServer();
+  async function openHire(manager = CEO, network = companyServer()) {
     const onHired = vi.fn();
     const onClose = vi.fn();
     await mountInCompany(
@@ -646,8 +692,8 @@ describe("hiring", () => {
         open: true,
         projectId: "p1",
         orgId: "acme",
-        manager: CEO,
-        employees: [CEO],
+        manager,
+        employees: [CEO, EMPLOYEE],
         onClose,
         onHired,
       }),
@@ -799,6 +845,42 @@ describe("hiring", () => {
     ).toEqual(landed ? ["wren"] : ["wren", "wren"]);
     expect(said.mock.calls.map(([text]) => text)).toEqual([en.company.chart.hired("Wren")]);
     said.mockRestore();
+  });
+
+  it("opened again after a hire that was left and got no answer, has the words and hires nobody twice", async () => {
+    const network = companyServer();
+    const answered = fetch;
+    let drop = () => {};
+    vi.stubGlobal("fetch", async (input: string | URL, init: RequestInit = {}) => {
+      if (String(input).endsWith("/acme/chart"))
+        return json({ employees: [CEO, { ...EMPLOYEE, agentId: "wren", name: "Wren" }] });
+      const response = await answered(input, init);
+      if (init.method === "POST" && String(input).endsWith("/employees"))
+        await new Promise((_, refuse) => (drop = () => refuse(new TypeError("Failed to fetch"))));
+      return response;
+    });
+    const first = await openHire(CEO, network);
+    await type(field(en.company.chart.employeeName), "Wren");
+    await click(button(en.semanticId.details));
+    await type(field(en.company.chart.duties), "Keeps the guide true");
+    await click(button(en.company.chart.hire));
+    await waitFor(() => hires(network).length === 1);
+    await click(button(en.common.cancel));
+    expect(first.onClose).toHaveBeenCalledTimes(1);
+    await unmountAll();
+    await run(() => drop());
+
+    const { onClose } = await openHire(EMPLOYEE, network);
+    expect(field(en.company.chart.employeeName).value).toBe("Wren");
+    await click(button(en.semanticId.details));
+    expect(field(en.company.chart.duties).value).toBe("Keeps the guide true");
+    // Opened from another person this time, who is then the manager.
+    expect(topDialog().querySelector('[data-slot="select-trigger"]')!.textContent).toContain(
+      EMPLOYEE.name,
+    );
+    await click(button(en.company.chart.hire));
+    await waitFor(() => onClose.mock.calls.length === 1);
+    expect(hires(network)).toHaveLength(1);
   });
 
   it("asks before a new Agent whose picked plugin runs a stdio server is hired, and the question's Hire hires", async () => {

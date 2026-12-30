@@ -24,7 +24,8 @@ export function fillsPane(category: SettingsCategoryKey, sub: readonly string[])
 }
 
 /**
- * A contributed page's own sub-page (`/settings/<category>/<page>/<sub-page>`). One that is not
+ * A contributed page's own sub-page (`/settings/<category>/<page>/<sub-page>`, without `<page>`
+ * where that is the category's name too). One that is not
  * there falls back to its category, once the contributions are known.
  */
 function ContributedSubPage({
@@ -37,14 +38,14 @@ function ContributedSubPage({
   model: SettingsModel;
 }) {
   const settled = useContributionsSettled();
-  const [key = "", name = ""] = sub;
+  const [key = "", name = ""] = sub.length === 1 ? [category, ...sub] : sub;
   const props = useSectionProps(key, category);
   const section = contributedIn(category, model.contributed, model.viewer).find(
     (s) => s.data.key === key,
   );
   const pages = section?.code.pages;
   const page =
-    sub.length === 2 && pages !== undefined && Object.hasOwn(pages, name) ? pages[name] : undefined;
+    sub.length <= 2 && pages !== undefined && Object.hasOwn(pages, name) ? pages[name] : undefined;
   if (section === undefined || page === undefined) {
     return settled || section !== undefined ? (
       <Navigate replace to={settingsPath({ category })} />

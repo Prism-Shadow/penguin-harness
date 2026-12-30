@@ -25,6 +25,7 @@ import {
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
+import type { ReadServerSettings } from "./server-settings";
 import { type RowIcon, SettingsCard, SettingsFormFooter, SettingsRow } from "./settings-kit";
 import { MessageSquareIcon, PaperclipIcon } from "kubai-icons-react/line";
 
@@ -139,7 +140,7 @@ export function limitErrors(
   return errors;
 }
 
-export function UploadsSection() {
+export function UploadsSection({ read }: { read: ReadServerSettings }) {
   const { uploadLimits, refresh } = useAuth();
   /** Stored settings as hydrated on mount (null until then). */
   const [settings, setSettings] = useState<ServerSettings | null>(null);
@@ -164,19 +165,14 @@ export function UploadsSection() {
 
   useEffect(() => {
     let cancelled = false;
-    void api
-      .adminGetSettings()
-      .then((res) => {
-        if (!cancelled) adopt(res.settings);
-      })
-      .catch((e: unknown) => {
-        // Controls stay disabled; leaving and returning to the section retries the fetch.
-        if (!cancelled) toastApiError(e);
-      });
+    read().then(
+      (settings) => !cancelled && adopt(settings),
+      () => undefined,
+    );
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [read]);
 
   // Both boxes are checked once Save is pressed, and from then on as they change. Not as one is left:
   // the error's line would push Reset and Save from under the press that leaves it. The server's own

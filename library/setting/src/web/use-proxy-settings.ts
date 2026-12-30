@@ -26,11 +26,12 @@ import {
   useInstantSetting,
 } from "@prismshadow/penguin-web/internal";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
+import type { ReadServerSettings } from "./server-settings";
 import { proxyAddressShape, typedAddress, wholeAddress } from "./proxy-address";
 
 export type ProxySettingsState = ReturnType<typeof useProxySettings>;
 
-export function useProxySettings() {
+export function useProxySettings(read: ReadServerSettings) {
   /** Stored settings as hydrated on mount (null until then): what the switches show, the address's baseline. */
   const [settings, setSettings] = useState<ServerSettings | null>(null);
   /** The address form. Trimmed before comparing: Save sends it trimmed. */
@@ -77,16 +78,11 @@ export function useProxySettings() {
 
   useEffect(() => {
     let cancelled = false;
-    void api
-      .adminGetSettings()
-      .then((res) => {
-        if (!cancelled) adopt(res.settings);
-      })
-      .catch((e: unknown) => {
-        // Controls stay disabled; leaving and returning to the section retries the fetch.
-        if (!cancelled) toastApiError(e);
-      });
-    // No second toast on top of the settings' one: the block stays empty.
+    read().then(
+      (stored) => !cancelled && adopt(stored),
+      () => undefined,
+    );
+    // Not said: without it there is nobody to test, and the button waits.
     void api
       .adminGetProxyProbeTargets()
       .then((res) => {
@@ -98,7 +94,7 @@ export function useProxySettings() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [read]);
 
   /** Writes the address alone; the stored (normalized) form comes back as the new baseline. */
   const save = async () => {

@@ -124,6 +124,7 @@ import {
 import { WorkspaceSelect } from "@prismshadow/penguin-library-workspace/web";
 import {
   SemanticIdDetails,
+  RestoredDraft,
   sayNotCreated,
   useCreateRun,
   useSemanticId,
@@ -526,7 +527,7 @@ export function CreateOrganizationDialog({
       onCreated(detail, current.left);
     } catch (e) {
       if (current.left) {
-        sayNotCreated(name.trim() || ids.value, e, "an organization could not be created");
+        sayNotCreated(current, name.trim() || ids.value, e, "an organization could not be created");
         return;
       }
       if (ids.refusesTyped(e)) setIdError(apiErrorText(e));
@@ -550,12 +551,7 @@ export function CreateOrganizationDialog({
         {/* Seven fields, one of them a textarea: the body scrolls between a fixed header and footer. */}
         <DialogBody>
           <FieldGroup className="gap-4">
-            {restored && (
-              <Alert>
-                <InfoIcon />
-                <AlertDescription>{S.company.draftRestored}</AlertDescription>
-              </Alert>
-            )}
+            <RestoredDraft restored={restored} />
             {projects.length > 1 && (
               <SelectField
                 label={S.project.switcher}

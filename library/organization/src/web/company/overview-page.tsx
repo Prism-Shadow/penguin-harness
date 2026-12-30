@@ -93,8 +93,7 @@ import {
   employeeCounts,
   firstSteps,
   inboxRows,
-  spendSummary,
-  todaySummary,
+  todayEntries,
   type FirstStep,
   type InboxCategory,
   type InboxRow,
@@ -472,8 +471,10 @@ export function OverviewPage() {
     ),
   );
   const board = boardSummary(detail.board);
-  const today = todaySummary(detail.today);
-  const spend = spendSummary(detail.spend);
+  const today = todayEntries(detail.today);
+  const { spend } = detail;
+  // A budget of nothing is none.
+  const spendLimit = spend.budget === 0 ? undefined : spend.budget;
   const steps = firstSteps({
     employeeCount: chart.employees.length,
     boardTotal: board.total,
@@ -578,13 +579,13 @@ export function OverviewPage() {
               {S.company.overview.ticketsCount(board.open)}
             </Figure>
             <Figure to={orgPagePath(projectId, orgId, "calendar")} page={S.nav.org.calendar}>
-              {S.company.overview.todayCount(today.total)}
+              {S.company.overview.todayCount(today.length)}
             </Figure>
             {spend.cost > 0 && (
               <Figure to={orgPagePath(projectId, orgId, "finance")} page={S.nav.org.finance}>
                 {S.company.overview.spent(
                   formatOrgMoney(spend.cost, currency),
-                  spend.budget === null ? undefined : formatOrgMoney(spend.budget, currency),
+                  spendLimit === undefined ? undefined : formatOrgMoney(spendLimit, currency),
                 )}
               </Figure>
             )}
@@ -600,11 +601,11 @@ export function OverviewPage() {
             )}
           </OrgSection>
 
-          {today.entries.length > 0 && (
+          {today.length > 0 && (
             <OrgSection title={S.company.overview.today}>
               <div className="flex flex-col items-start gap-2">
                 <ItemGroup flush className="gap-1">
-                  {today.entries.slice(0, TIMELINE_ROWS).map((entry) => (
+                  {today.slice(0, TIMELINE_ROWS).map((entry) => (
                     <OverviewRow
                       key={entry.key}
                       media={
@@ -634,9 +635,9 @@ export function OverviewPage() {
                     />
                   ))}
                 </ItemGroup>
-                {today.entries.length > TIMELINE_ROWS && (
+                {today.length > TIMELINE_ROWS && (
                   <Button variant="link" size="xs" onClick={() => page("calendar")}>
-                    {S.company.overview.timelineMore(today.entries.length - TIMELINE_ROWS)}
+                    {S.company.overview.timelineMore(today.length - TIMELINE_ROWS)}
                   </Button>
                 )}
               </div>

@@ -8,6 +8,7 @@
  *   speed test leaves a video model out. An answer for an old connection is dropped.
  * - Given a dialog left open, a failed request's link to another model asks about its edits, and then
  *   opens that model with its own values; a second opening of one model never has the first's edits.
+ * - What was typed or opened in one Project is not there in the next, though the page stays mounted.
  * - A provider that signs in and whose models work on keys of their own still offers Sign in.
  * - "Use model" chooses a tool model for every job it can do, after naming them.
  * - An import writes the ticked models once, with the connection once; the second click of a
@@ -43,6 +44,7 @@ import {
   LocaleProvider,
   ProjectProvider,
   ThemeProvider,
+  useProject,
 } from "@prismshadow/penguin-web/internal";
 import { modelEditPath } from "@prismshadow/penguin-library-model/web/connect-link";
 import { ModelsPage } from "@prismshadow/penguin-library-model/web/models/models-page";
@@ -137,7 +139,9 @@ function modelsServer(
   const inputProbes: { path: string; body: unknown }[] = [];
   const inputAnswers: (Response | Promise<Response>)[] = [];
   let detection: ModelProtocolDetectResponse = { probes: [] };
-  stubFetch((req) => {
+  stubFetch((asked) => {
+    // The second Project has the first one's models.
+    const req = { ...asked, path: asked.path.replace("/projects/p2/", "/projects/p1/") };
     if (req.path === "/api/projects/p1/models/detect" && req.method === "POST") {
       return json(detection);
     }
@@ -152,7 +156,8 @@ function modelsServer(
       return listGate === null ? answer : listGate.then(() => answer);
     }
     if (req.path === "/api/me") return json(ADMIN_ME);
-    if (req.path === "/api/projects") return json({ projects: [PROJECT] });
+    if (req.path === "/api/projects")
+      return json({ projects: [PROJECT, { ...PROJECT, projectId: "p2", name: "P2" }] });
     if (req.path === "/api/projects/p1/agents") return json({ agents: [] });
     if (req.path === "/api/projects/p1/usage/model-totals") return json({ totals: [] });
     if (req.path === "/api/projects/p1/models" && req.method === "GET") {
@@ -271,6 +276,13 @@ function Links() {
   return null;
 }
 
+/** Changes the Project under the page, which stays mounted. */
+let toProject: (id: string) => void;
+function Projects() {
+  toProject = useProject().setCurrentProjectId;
+  return null;
+}
+
 const mountModelsPage = (at = "/models") =>
   mount(
     h(
@@ -283,7 +295,11 @@ const mountModelsPage = (at = "/models") =>
         h(
           ThemeProvider,
           null,
-          h(AuthProvider, null, h(ProjectProvider, null, h(ModelsPage), h(UnsavedPrompt))),
+          h(
+            AuthProvider,
+            null,
+            h(ProjectProvider, null, h(Projects), h(ModelsPage), h(UnsavedPrompt)),
+          ),
         ),
       ),
     ),
@@ -673,6 +689,24 @@ describe("the model config dialog", () => {
     );
     await waitFor(() => server.puts.length === 1);
     expect(server.puts[0]!.models.map((m) => m.modelId)).toEqual(["atlas-1"]);
+  });
+
+  it("leaves a key that was typed, and an open dialog, in their Project", async () => {
+    await openModelsPage([ATLAS, deepseek()]);
+    await openProvider("deepseek");
+    const key = () =>
+      document.querySelector<HTMLInputElement>(`input[placeholder="${en.models.pasteKey}"]`);
+    await type(key()!, "sk-made-up");
+    await run(() => toProject("p2"));
+    await waitFor(() => key() !== null && key()!.value === "");
+    await run(() => toProject("p1"));
+    await waitFor(() => key() !== null);
+    expect(key()!.value).toBe("");
+    await type(searchBox(), "a");
+    await waitFor(() => card("Atlas") !== undefined);
+    await editAtlas();
+    await run(() => toProject("p2"));
+    await waitFor(() => dialogs().length === 0);
   });
 
   it("keeps the dialog and its edits when the question is answered with going on", async () => {

@@ -6,7 +6,7 @@
 
 [中文版](2026-12-25-agent-parts.zh.md)
 
-Memory, keys, schedules, the API and plugins are cards of rows now, as in Settings. What a page holds comes first, and what is told to the model is folded at its end. The button that adds something is always at the right of the title or the heading, where a growing list doesn't move it.
+Memory, keys, the API and plugins are cards of rows now, as in Settings. What a page holds comes first, and what is told to the model is folded at its end. The button that adds something is always at the right of the title or the heading, where a growing list doesn't move it.
 
 - **Keys:** the word is "Keys" everywhere. A key is typed by hand or prepared by AI from one button.
 - **Memory:** a press opens a memory, where it is edited or deleted. A long list shows its first six.
@@ -16,4 +16,4 @@ Memory, keys, schedules, the API and plugins are cards of rows now, as in Settin
 - **MCP servers:** the fields of the dialog are locked while it saves.
 - **Costs:** the row "last 30 days" opens the Cost Center at 30 days.
 - **Conversations:** one without a message is left out, as in the sidebar.
-- **Approval mode:** the texts about tools and MCP servers, and an organization's settings, call the mode "Allow reads", as the menu does. They used to say "Read-only".
+- **Approval mode:** the texts about tools and MCP servers call the mode "Approve read-only", as the menu does. They used to say "Read-only".

@@ -101,8 +101,6 @@ export const zh = {
     openFailed: (reason: string): string => `无法打开标签页：${reason}`,
     closeFailed: (reason: string): string => `无法关闭标签页：${reason}`,
     /** The two backends, as Settings › Browser offers them (desktop app). */
-    backendBuiltin: "内置",
-    backendChrome: "系统 Chrome",
     /** The Chrome surface's menu row: the user's Chrome as the server last said. */
     chromeConnected: (name: string | null): string =>
       name !== null ? `Chrome：已连接 · ${name}` : "Chrome：已连接",
@@ -328,12 +326,8 @@ export const zh = {
   browserSettings: {
     /** The backend choice; only on the desktop app, which has both. */
     backend: "Agent 使用的浏览器",
-    /** The heading over the links and input rows. */
-    prefsTitle: "链接与操作",
     /** The paired card's last row: its button. */
     connect: "连接",
-    backendInfo:
-      "内置浏览器在桌面应用里，有自己的登录状态；系统 Chrome 是你自己的 Chrome，Agent 只操作它打开的标签页和你交给它的标签页。Agent 自己不能切换。",
     /** Where a plain click on a conversation’s web link opens; only in the desktop app, with the built-in browser in use. */
     links: "打开链接的方式",
     linksInfo: "单击对话里的网页链接时在哪里打开。按住 Ctrl 或 ⌘ 单击总是用系统浏览器。",
@@ -487,8 +481,6 @@ export const en: BrowserStrings = {
     },
     openFailed: (reason: string): string => `Could not open a tab: ${reason}`,
     closeFailed: (reason: string): string => `Could not close the tab: ${reason}`,
-    backendBuiltin: "Built-in",
-    backendChrome: "System Chrome",
     chromeConnected: (name: string | null): string =>
       name !== null ? `Chrome: connected · ${name}` : "Chrome: connected",
     chromeNotConnected: "Chrome: not connected",
@@ -677,10 +669,7 @@ export const en: BrowserStrings = {
 
   browserSettings: {
     backend: "Browser agents use",
-    prefsTitle: "Links & control",
     connect: "Connect",
-    backendInfo:
-      "The built-in browser lives in the desktop app and keeps its own sign-ins. System Chrome is your own Chrome, where agents act only in the tabs they open and the tabs you hand them. Agents cannot switch it themselves.",
     links: "Open links in",
     linksInfo:
       "Where a click on a conversation’s web link opens it. Ctrl- or ⌘-click always uses the system browser.",

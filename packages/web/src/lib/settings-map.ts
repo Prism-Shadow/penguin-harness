@@ -102,6 +102,14 @@ export const MOVED: Readonly<Record<string, Moved>> = {
 /** The page of what a plugin adds to an old page that is no page of Settings now (Usage & costs). */
 const REST: SettingsPageKey = "general";
 
+/** A sub-page of the part that bears its page's name says it once: `storage/all-chats`. */
+function saidOnce(target: SettingsTarget): SettingsTarget {
+  const [part, name] = target.sub ?? [];
+  return target.sub?.length === 2 && part === target.category
+    ? { ...target, sub: [name!] }
+    : target;
+}
+
 /** Where an old address is now; a new one is where it is. */
 export function newPlace(target: SettingsTarget): SettingsPlace {
   const { category, sub = [], anchor } = target;
@@ -111,7 +119,7 @@ export function newPlace(target: SettingsTarget): SettingsPlace {
   // page its old one went to; a plugin's own page stays (`plugins/<package>`).
   const carries = MOVED[path] === undefined && category !== "plugins";
   let moved = row ?? MOVED[path] ?? (carries ? MOVED[category] : undefined);
-  if (moved === undefined) return target;
+  if (moved === undefined) return saidOnce(target);
   if (carries && sub.length > 0 && "outside" in moved) moved = { page: REST };
   if ("outside" in moved) {
     // An entry with a row says all of the place, as a row's own does; else the row goes along.
@@ -121,11 +129,11 @@ export function newPlace(target: SettingsTarget): SettingsPlace {
   const nextSub = moved.sub ?? (carries ? sub : []);
   // The row that was asked for; the entry's own names the part of the page the old one became.
   const nextAnchor = anchor ?? (nextSub.length > 0 ? undefined : moved.anchor);
-  return {
+  return saidOnce({
     category: moved.page,
     ...(nextSub.length > 0 ? { sub: nextSub } : {}),
     ...(nextAnchor !== undefined ? { anchor: nextAnchor } : {}),
-  };
+  });
 }
 
 /** The page a part joins that a plugin adds, under `key`, to `category` (an old name, mostly). */

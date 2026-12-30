@@ -856,7 +856,7 @@ export const en: Strings = {
   },
   settings: {
     language: "Language",
-    /** Sidebar user-menu row opening the Settings dialog, and that dialog's title. */
+    /** The account menu's row that opens Settings, and the title there. */
     title: "Settings",
     aboutPage: (page: string): string => `About ${page}`,
     agentApiToggle: "Allow the Agent API",
@@ -885,7 +885,7 @@ export const en: Strings = {
     pluginPartServer: "For everyone on this server",
     /** The rail's last group: a page per plugin that has options. */
     groupPlugins: "Plugins",
-    /** Personal pages of the settings dialog. */
+    /** Names of the settings that were pages of their own. */
     profile: "Profile",
     archivedTitle: "Archived chats",
     archivedInfo:
@@ -2165,16 +2165,16 @@ export const en: Strings = {
     /** Said when the dialog was closed while the request ran, and the thing was created all the same. */
     createdAnyway: (name: string): string => `“${name}” was created`,
     /** Said when it failed after the dialog was closed. */
-    notCreated: (name: string, reason: string): string => `“${name}” was not created: ${reason}`,
+    notCreated: (name: string, reason: string): string =>
+      `“${name}” was not created. What you typed is kept. ${reason}`,
+    /** Above the fields of a create dialog that opened with it. */
+    draftRestored: "What you typed last time is back",
     /**
-     * The id field's generate button — its label says who proposes the id, its tooltip says
-     * what the proposal is derived from — and the clause the hint appends for it. The clause
-     * carries its own leading separator: what joins two clauses is punctuation, and
-     * punctuation belongs to the language.
+     * The id field's generate button: its label says who proposes the id, its tooltip says what
+     * the proposal is derived from.
      */
     generateIdLabel: "Generate with AI",
     generateId: "Generate an id from the name",
-    idGenerateHint: "; you can also generate one from the display name",
     /** What the field says about the id a proposal just filled in (see id-suggest-notice.ts). */
     idSuggest: {
       /** Under an id transliterated from the name: quiet, because nothing went wrong. */
@@ -2342,7 +2342,7 @@ export const en: Strings = {
     chatDefaultsThinkingNotSet: "Not set (follow the agent's config)",
     /** The model default is single-sourced with the Models page (the same default_model); this is just another entry point. */
     chatDefaultsModelHint: "Same default model as the Models page",
-    /** Settings dialog tab rail. */
+    /** The tabs of the Project settings dialog. */
     settingsTabGeneral: "General",
     settingsTabMembers: "Members",
     settingsTabDefaults: "Defaults",
@@ -4456,8 +4456,6 @@ export const en: Strings = {
     backToMarket: "Back to Plugins",
     details: "Details",
     options: "Options",
-    /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
-    openSettings: "Settings",
     pageDesc:
       "Every plugin, by category. Plugins of skills and/or a hook package ship with this build and are installed on Agents; server-module plugins, such as the Agent Sandbox backends, are installed on the whole server by an admin.",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -7295,7 +7293,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     ceoBudget: "CEO budget",
     ceoBudgetHint: "A monthly cap; the CEO's budget is the whole company's",
     /** The create dialog's draft (org-draft.ts): restored on reopen, dropped on create or on demand. */
-    draftRestored: "Restored the draft you had not submitted",
     clearDraft: "Clear draft",
     clearDraftConfirmLabel: "Clear",
     clearDraftConfirm:
@@ -7643,13 +7640,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
         all: "All",
         blocked: "Blocked",
         overdue: "Overdue",
-        mine: "Waiting for you",
+        mine: "Yours",
       },
       noneShown: {
         all: "No tickets",
         blocked: "No blocked tickets",
         overdue: "No overdue tickets",
-        mine: "No tickets wait for you",
+        mine: "You own no open ticket",
       },
       waitsOn: (name: string): string => `Waiting on ${name}`,
       waitsForYou: "Waiting for you",
@@ -7716,6 +7713,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The opened ticket's column, a choice that moves it. */
       columnLabel: "Column",
       rejectReason: "Rejection reason",
+      /** Said when the server refused a move, or didn't answer. */
+      notMoved: (title: string, reason: string): string => `“${title}” was not moved: ${reason}`,
+      notRejected: (title: string, reason: string): string =>
+        `“${title}” was not rejected: ${reason}`,
       rejectReasonHint: "One line on why, recorded under the ticket's result",
       invalid:
         "This ticket is invalid: its status disagrees with its column, or its id is duplicated",
@@ -7987,6 +7988,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** A later read failed: what the last one brought is still on screen. */
     stale: "The refresh failed; this is the last data read",
     usage: "Couldn't load the costs",
+    serverSettings: "Couldn't load the server's settings",
+    users: "Couldn't load the users",
     orgFinance: "Couldn't load the finances",
     orgChart: "Couldn't load the org chart",
     orgBoard: "Couldn't load the ticket board",

@@ -77,9 +77,6 @@ import { channelLabel, inviteCandidates, isAllHands, type InviteCandidate } from
 
 import { parsePrincipal } from "./principals";
 
-/** Opening a desk session (the open door): the member popover's employee rows, and the org chart's node menu. */
-export const DESK_ICON = DoorOpenIcon;
-
 /**
  * In a short header the name keeps 5rem. For that the row first says less, then Invite and the members
  * go into the menu, and in the shortest the channel's mark goes. Its place closes with the row, pixel

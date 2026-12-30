@@ -1,16 +1,11 @@
 /**
- * Settings › Agent access, the part every user sees: the user's agent browser, a
- * page this feature contributes (`SettingsModule.sections`), in the kit's inset cards — the
- * link and input preferences as rows, the paired Chromes as rows of their own card (a Badge for
- * the state, Revoke at the row's end), the kit `AlertDialog` before a revoke. Which browser the
- * Agents drive is Settings › Agent access (browser-backend-section.tsx).
+ * Two parts of the agent browser on Settings › Agent access (browser-access-section.tsx): the input
+ * preference as a row, and the paired Chromes as rows of their own card (a Badge for the state,
+ * Revoke at the row's end), with the kit's `AlertDialog` before a revoke.
  *
  * - "Let me use the browser while the Agent drives" (off by default): off, the page ignores the
  *   user's clicks, scrolling and keys while an agent's turn holds it, until they take control. It
  *   applies on the click, to the turns already under way too; an agent's token cannot write it.
- * - Open links in: the in-app browser (the default) or the system browser — only in a desktop
- *   window that shows the built-in browser, the one place a link click can open in it. It too
- *   applies on the click, and a refusal puts the stored choice back.
  * - The Chromes paired to the account: the extension's name, its version, when it was last
  *   connected, and a dot for whether it is connected now. Revoke asks first — the agents lose
  *   that Chrome and it has to be paired again — and the list follows the server's word on the
@@ -42,7 +37,6 @@ import {
 import * as api from "./api";
 import { apiErrorText, formatDateTime, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { S } from "./strings";
-import { LinksRow, useLinksChoosable } from "./browser-links-section";
 import { browserState, subscribeBrowser } from "./browser-store";
 import { PairingDialog } from "./pairing-dialog";
 import { GlobeIcon, HandIcon, PlugZapIcon } from "kubai-icons-react/line";
@@ -261,22 +255,5 @@ export function PairedCard() {
         }}
       />
     </>
-  );
-}
-
-export function BrowserSection() {
-  const linksChoosable = useLinksChoosable();
-  return (
-    <div className="flex flex-col gap-6">
-      {/* Not drawn while it holds no row yet (the switch is still being read). */}
-      <InsetGroup className="has-[[data-slot=inset-group-content]:empty]:hidden">
-        <InsetGroupLabel>{S.browserSettings.prefsTitle}</InsetGroupLabel>
-        <InsetGroupContent className="empty:hidden">
-          {linksChoosable && <LinksRow />}
-          <UserInputRow />
-        </InsetGroupContent>
-      </InsetGroup>
-      <PairedCard />
-    </div>
   );
 }

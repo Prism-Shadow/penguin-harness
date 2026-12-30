@@ -24,12 +24,7 @@ import {
 import { MENU_KEY } from "../../lib/menu-keys";
 import { S } from "../../lib/strings";
 import { onSelection } from "./text-selection";
-import {
-  ROW_MENU_WIDTH,
-  RowContextMenu,
-  RowMenuItems,
-  type RowActionItem,
-} from "./row-menu";
+import { ROW_MENU_WIDTH, RowContextMenu, RowMenuItems, type RowActionItem } from "./row-menu";
 
 type GetItems = () => readonly RowActionItem[];
 
