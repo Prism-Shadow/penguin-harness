@@ -76,7 +76,7 @@ export function CostRanking({
               {columns.map((column, i) => (
                 <TableHead
                   key={column}
-                  className={i === last ? "w-24 text-end" : `w-24 text-end ${NARROW_HIDDEN}`}
+                  className={i === last ? "w-24 text-end" : `w-28 text-end ${NARROW_HIDDEN}`}
                 >
                   {column}
                 </TableHead>
