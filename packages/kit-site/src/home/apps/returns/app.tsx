@@ -2,7 +2,7 @@
 import * as React from "react"
 import { MessagesSquareIcon, ReceiptTextIcon, SquareIcon, WarehouseIcon } from "lucide-react"
 import { BarChart, XAxis } from "recharts"
-import { AppTitleRow, Bubble, BubbleContent, BubbleGroup, Button, Card, CardContent, ChartBar, ChartContainer, ChartKey, ChartTooltip, ChartTooltipContent, Citation, CitationContent, CitationDescription, CitationSource, CitationTrigger, CodeBlock, CodeBlockContent, CodeBlockLine, Collapsible, CollapsibleContent, Confirmation, ConfirmationAccepted, ConfirmationAction, ConfirmationActions, ConfirmationRejected, ConfirmationRequest, ConfirmationTitle, MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport, Status, SubagentChip, SubagentChipAvatar, SubagentChipName, Suggestion, Suggestions, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Textarea, Tool, ToolContent, ToolHeader, ToolMeta, ToolTitle, useKitLocale, useMessageScroller, type KitLocale } from "@prismshadow/penguin-kit"
+import { AppTitleRow, Bubble, BubbleContent, BubbleGroup, Button, Card, CardContent, ChartBar, ChartContainer, ChartKey, ChartTooltip, ChartTooltipContent, Citation, CitationContent, CitationDescription, CitationSource, CitationTrigger, cn, CodeBlock, CodeBlockContent, CodeBlockLine, Collapsible, CollapsibleContent, Confirmation, ConfirmationAccepted, ConfirmationAction, ConfirmationActions, ConfirmationRejected, ConfirmationRequest, ConfirmationTitle, MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport, Status, SubagentChip, SubagentChipAvatar, SubagentChipName, Suggestion, Suggestions, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Textarea, Tool, ToolContent, ToolHeader, ToolMeta, ToolTitle, useKitLocale, useMessageScroller, type KitLocale } from "@prismshadow/penguin-kit"
 
 type Ask = "why" | "who" | "page"
 type Source = "orders" | "notes" | "stock" | "shop"
@@ -15,7 +15,7 @@ const en = {
   fresh: "Start over",
   helpers: {
     orders: { name: "Orders", steps: [["Reading December’s orders", "Read December’s orders", "1,284", [["All orders", "1,284"], ["Sent back", "97"]]], ["Splitting them by style", "Split them by style", "36 styles", [["Swift boots", "71 of 229"], ["35 other styles", "26 of 1,055"]]]] },
-    notes: { name: "Return notes", steps: [["Reading the notes", "Read the notes", "97", [["Newest", "Dec 29"], ["Oldest", "Dec 2"]]], ["Sorting them by reason", "Sorted them by reason", "4 reasons", [["Too small", "64"], ["Changed my mind", "15"], ["Color", "9"], ["Other", "9"]]]] },
+    notes: { name: "Return notes", steps: [["Reading the notes", "Read the notes", "97", [["Newest", "Dec 27"], ["Oldest", "Dec 2"]]], ["Sorting them by reason", "Sorted them by reason", "4 reasons", [["Too small", "64"], ["Changed my mind", "15"], ["Color", "9"], ["Other", "9"]]]] },
     stock: { name: "Warehouse", steps: [["Checking parcels and post", "Checked parcels and post", "no change", [["Days on the way", "2.1, was 2.2"], ["Damaged", "3, was 4"]]], ["Comparing the deliveries", "Compared the deliveries", "2 batches", [["October 6", "300 pairs"], ["December 2", "300 pairs"]]]] },
   } as Record<"orders" | "notes" | "stock", { name: string; steps: Step[] }>,
   boots: "Swift boots",
@@ -34,6 +34,7 @@ const en = {
   ask: { who: ["Write to these 46?", "Send 46 letters", "Don’t send", "46 letters sent", "Nothing was sent"], page: ["Change the product page?", "Change it", "Leave it", "The page now says: This batch runs small. Buy one size up.", "The page stays as it was"] } as Record<"who" | "page", string[]>,
   was: "True to size. Buy what you usually wear.",
   now: "This batch runs small. Buy one size up.",
+  looking: "Looking",
   busy: (n: number) => (n ? `${n} still looking` : "Writing it up"),
   stop: "Stop",
   stopped: "Stopped",
@@ -46,7 +47,7 @@ const TEXT: Record<KitLocale, typeof en> = {
     fresh: "从头来",
     helpers: {
       orders: { name: "订单", steps: [["正在读十二月的订单", "读了十二月的订单", "1,284 笔", [["全部订单", "1,284"], ["退回", "97"]]], ["正在按款式拆开", "按款式拆开", "36 款", [["雨燕靴", "229 双退 71"], ["其余 35 款", "1,055 双退 26"]]]] },
-      notes: { name: "退货留言", steps: [["正在读留言", "读了留言", "97 条", [["最新", "12 月 29 日"], ["最早", "12 月 2 日"]]], ["正在按原因归类", "按原因归类", "4 类", [["偏小", "64"], ["不想要了", "15"], ["颜色", "9"], ["其他", "9"]]]] },
+      notes: { name: "退货留言", steps: [["正在读留言", "读了留言", "97 条", [["最新", "12 月 27 日"], ["最早", "12 月 2 日"]]], ["正在按原因归类", "按原因归类", "4 类", [["偏小", "64"], ["不想要了", "15"], ["颜色", "9"], ["其他", "9"]]]] },
       stock: { name: "仓库", steps: [["正在查包裹和快递", "查了包裹和快递", "没变化", [["路上天数", "2.1，原先 2.2"], ["破损", "3 件，原先 4 件"]]], ["正在比对进货单", "比对了进货单", "2 批", [["10 月 6 日", "300 双"], ["12 月 2 日", "300 双"]]]] },
     },
     boots: "雨燕靴",
@@ -65,6 +66,7 @@ const TEXT: Record<KitLocale, typeof en> = {
     ask: { who: ["给这 46 位写信？", "寄出 46 封", "先不寄", "46 封都寄出了", "一封也没寄"], page: ["改商品页？", "改掉", "先不改", "商品页现在写着：这一批偏小，请买大一码。", "商品页没动"] },
     was: "尺码标准，按平时的码买。",
     now: "这一批偏小，请买大一码。",
+    looking: "正在查",
     busy: (n) => (n ? `还有 ${n} 路在查` : "正在写结论"),
     stop: "停下",
     stopped: "停下了",
@@ -106,7 +108,7 @@ export default function ReturnsApp({ playing = true, headingLevel }: { playing?:
       <MessageScrollerProvider key={round} autoScroll={busy} scrollPreviousItemPeek={0}>
         <MessageScroller className="flex-1">
           <MessageScrollerViewport className="scrollbar-none overscroll-auto">
-            <MessageScrollerContent className="gap-0">
+            <MessageScrollerContent aria-busy={busy && !stopped} className="gap-0">
               {asked.map((id) => (
                 <TurnOf key={id} id={id} at={id === last ? clock : 999} stopped={busy && stopped && id === last} sources={sources} />
               ))}
@@ -121,7 +123,7 @@ export default function ReturnsApp({ playing = true, headingLevel }: { playing?:
           <div className="flex h-16 items-center gap-2 border-t px-5 py-3 @4xl/app:px-8">
             {busy ? (
               <>
-                <Status status={stopped ? "stopped" : "running"} className="me-auto">{stopped ? t.stopped : t.busy(last === "why" ? WHERE.filter((w) => clock < PACE[w][2]).length : 0)}</Status>
+                <Status status={stopped ? "stopped" : "running"} className="me-auto">{stopped ? t.stopped : last !== "why" && clock < start(last, t.turns[last]) ? t.looking : t.busy(last === "why" ? WHERE.filter((w) => clock < PACE[w][2]).length : 0)}</Status>
                 <Button variant="outline" onClick={() => setStopped(!stopped)}>
                   {stopped ? null : <SquareIcon />}
                   {stopped ? t.on : t.stop}
@@ -165,13 +167,13 @@ function TurnOf({ id, at, stopped, sources }: { id: Ask; at: number; stopped: bo
       <MessageScrollerItem messageId={`${id}-answer`}>
         <div className="grid grid-cols-1 items-start gap-x-16 gap-y-6 px-5 py-5 empty:hidden @4xl/app:grid-cols-2 @4xl/app:px-8 @4xl/app:py-10">
           <div className="flex min-w-0 flex-col gap-4 empty:hidden">
-            {turn.steps?.map((step, i) => (at >= i * 12 + (stopped ? 12 : 2) ? <StepOf key={step[1]} step={step} done={at >= i * 12 + 12} /> : null))}
+            {turn.steps?.map((step, i) => (at >= i * 12 + 2 ? <StepOf key={step[1]} step={step} done={at >= i * 12 + 12} stopped={stopped} /> : null))}
             {at >= from ? <p className="text-4xl leading-tight font-semibold tracking-tight break-keep wrap-break-word @6xl/app:text-5xl @6xl/app:leading-tight">{turn.answer}</p> : null}
             <ul className="flex flex-col gap-2 text-lg empty:hidden">
               {turn.claims.map(([text, source], i) => (at >= from + 5 + i * 9 ? <Claim key={text} text={text} index={sources.indexOf(source) + 1} source={t.sources[source]} /> : null))}
             </ul>
           </div>
-          {id === "why" ? at >= end(id, turn) - 3 ? <Figures whole={done} /> : null : done ? <Approval id={id} /> : null}
+          {id === "why" ? at >= from ? <Figures drawn={Math.min(5, at - from)} whole={done} /> : null : done ? <Approval id={id} /> : null}
         </div>
       </MessageScrollerItem>
     </>
@@ -192,7 +194,7 @@ const Helper = React.memo(function Helper({ who, stopped, far }: { who: (typeof 
           </SubagentChipAvatar>
           <SubagentChipName>{t.helpers[who].name}</SubagentChipName>
         </SubagentChip>
-        {t.helpers[who].steps.map((step, i) => (far > (stopped ? i + 1 : i) ? <div key={step[1]} className={i < Math.min(far, 2) - 1 ? "@max-4xl/app:hidden" : undefined}><StepOf step={step} done={far > i + 1} /></div> : null))}
+        {t.helpers[who].steps.map((step, i) => (far > i ? <div key={step[1]} className={i < Math.min(far, 2) - 1 ? "@max-4xl/app:hidden" : undefined}><StepOf step={step} done={far > i + 1} stopped={stopped} /></div> : null))}
         {found ? (
           <div className="mt-auto transition-opacity duration-(--duration-spring-effects-slow) starting:opacity-0">
             {who === "orders" ? (
@@ -222,10 +224,10 @@ const Helper = React.memo(function Helper({ who, stopped, far }: { who: (typeof 
   )
 })
 
-/** A step of the work. It opens to what was read. */
-const StepOf = React.memo(function StepOf({ step: [doing, did, result, rows], done }: { step: Step; done: boolean }) {
+/** A step of the work, done, at work or stopped at it. It opens to what was read. */
+const StepOf = React.memo(function StepOf({ step: [doing, did, result, rows], done, stopped }: { step: Step; done: boolean; stopped: boolean }) {
   return (
-    <Tool state={done ? "output-available" : "input-available"}>
+    <Tool state={done ? "output-available" : stopped ? "output-cancelled" : "input-available"}>
       <ToolHeader>
         <ToolTitle>{done ? did : doing}</ToolTitle>
         {done ? <ToolMeta>{result}</ToolMeta> : null}
@@ -279,24 +281,24 @@ const Claim = React.memo(function Claim({ text, index, source }: { text: string;
   )
 })
 
-/** The weeks, and then the sizes of the boot that comes back. */
-const Figures = React.memo(function Figures({ whole }: { whole: boolean }) {
+/** The weeks, and then the sizes of the boot that comes back. The chart is drawn a part at a time, before it is shown. */
+const Figures = React.memo(function Figures({ drawn, whole }: { drawn: number; whole: boolean }) {
   const t = TEXT[useKitLocale()]
   const locale = useKitLocale()
-  const config = { boots: { label: t.boots, color: BLUE }, rest: { label: t.rest, color: "var(--muted-foreground)" } }
+  const config = { boots: { label: t.boots, color: BLUE }, rest: { label: t.rest, color: "color-mix(in oklab, var(--muted-foreground) 45%, var(--background))" } }
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className={cn("flex min-w-0 flex-col gap-3 transition-opacity duration-(--duration-spring-effects-slow)", !whole && "opacity-0")}>
       <p className="font-medium">{t.chart}</p>
       <ChartContainer config={config} className="aspect-auto h-52 w-full">
         <BarChart accessibilityLayer aria-label={t.chart} data={BACK.map(([boots, rest], i) => ({ week: new Date(2026, 10, 2 + i * 7).toLocaleDateString(locale, { month: "numeric", day: "numeric" }), boots, rest }))}>
           <XAxis dataKey="week" tickLine={false} axisLine={false} tickMargin={8} />
-          <ChartTooltip content={<ChartTooltipContent />} />
-          <ChartBar dataKey="rest" stackId="back" fill="var(--color-rest)" fillOpacity={0.45} />
-          <ChartBar dataKey="boots" stackId="back" fill="var(--color-boots)" radius={[3, 3, 0, 0]} />
+          {drawn > 1 ? <ChartTooltip content={<ChartTooltipContent />} /> : null}
+          {drawn > 2 ? <ChartBar dataKey="rest" stackId="back" fill="var(--color-rest)" /> : null}
+          {drawn > 3 ? <ChartBar dataKey="boots" stackId="back" fill="var(--color-boots)" radius={[3, 3, 0, 0]} /> : null}
         </BarChart>
       </ChartContainer>
       <ChartKey aria-label={t.chart} items={(["boots", "rest"] as const).map((key) => ({ key, ...config[key] }))} />
-      {whole ? <Rows head={t.table} rows={SIZES.map(([size, sold, back]) => [size, sold, back, `${Math.round((back / sold) * 100)}%`])} /> : null}
+      {drawn > 4 ? <Rows head={t.table} rows={SIZES.map(([size, sold, back]) => [size, sold, back, `${Math.round((back / sold) * 100)}%`])} /> : null}
     </div>
   )
 })
