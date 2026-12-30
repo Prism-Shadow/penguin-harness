@@ -122,7 +122,7 @@ export default function FloristApp({ playing = true, headingLevel }: { playing?:
           <p className="absolute end-4 top-4 max-w-32 rotate-3 rounded-md bg-white px-3 py-2 font-serif leading-snug wrap-break-word @2xl/app:top-auto @2xl/app:bottom-4 @4xl/app:end-8 @4xl/app:bottom-8 @4xl/app:max-w-40 @4xl/app:px-4 @4xl/app:py-3 @4xl/app:text-lg">{words ?? t.words}</p>
         </section>
         <section className="flex min-h-0 flex-col">
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 @2xl/app:p-5">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 p-4 @2xl/app:p-5">
           <ul className="flex flex-col divide-y">
             {KINDS.map(({ kind, price }) => (
               <Row key={kind} kind={kind} name={t.flowers[kind]} price={`${t.money}${price}`} count={count(kind)} full={full} onSet={set} />

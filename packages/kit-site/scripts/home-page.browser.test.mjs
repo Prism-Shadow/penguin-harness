@@ -33,6 +33,10 @@
  * When the reader scrolls on, down or up,
  * Then the page goes on.
  *
+ * Given the pointer rests on something that scrolls inside an app,
+ * When the wheel goes on turning,
+ * Then the page goes on after it.
+ *
  * Given any width and the largest texts,
  * Then the lease's page is no higher than the window, however long its talk gets.
  *
@@ -264,6 +268,31 @@ for (const [how, viewport] of [["mouse", { width: 1440, height: 900 }], ["touch"
         await page.waitForTimeout(200)
         const moved = (await top()) - before
         assert.ok(moved * -way > 150, `${app}, ${way < 0 ? "down" : "up"}: the page moved ${moved} px`)
+      }
+    }
+  })
+
+for (const [width, height, text] of [[768, 1024, 16], [1440, 900, 16], [1280, 720, 20], [390, 844, 24]])
+  test(`the wheel gets past whatever scrolls in an app: ${width}, text ${text}`, async (t) => {
+    const { page } = await open(t, "/?lang=en", { viewport: { width, height } })
+    // With motion: a list that is a fraction of a pixel too long then keeps the wheel for good.
+    await page.evaluate((text) => (document.documentElement.style.fontSize = `${text}px`), text)
+    const top = () => page.evaluate(() => document.querySelector("#site-page").scrollTop)
+    for (const place of ["[data-first] > :last-child", ...["florist", "lease", "wall", "returns"].map((app) => `[data-app=${app}] > :last-child`)]) {
+      await goTo(page, place)
+      await page.locator(place).getByRole("button").first().waitFor()
+      await page.waitForTimeout(500)
+      const inner = await page.locator(place).evaluateHandle((el) => [...el.querySelectorAll("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight))
+      for (const [, box] of await inner.getProperties()) {
+        const scroller = box.asElement()
+        await scroller.evaluate((e) => e.scrollIntoView({ block: "center" }))
+        const at = await scroller.boundingBox()
+        await page.mouse.move(at.x + at.width / 2, Math.min(at.y + at.height / 2, height - 20))
+        await page.waitForTimeout(700)
+        const before = await top()
+        let turns = 0
+        while ((await top()) < before + 40 && turns++ < 20) (await page.mouse.wheel(0, 400), await page.waitForTimeout(150))
+        assert.ok(turns < 20, `${place}: the page stands still over ${await scroller.evaluate((e) => `${e.tagName} ${e.className}`.slice(0, 80))}`)
       }
     }
   })

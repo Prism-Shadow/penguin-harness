@@ -92,7 +92,7 @@ export function HomePage() {
         </header>
         <AppPlace load={alarm} headingLevel={2} waiting={ALARM_PLACE} room={`${WHOLE} @6xl/page:h-auto @6xl/page:min-h-0`} className="border-t @6xl/page:border-s @6xl/page:border-t-0" />
       </section>
-      <Built app="florist" load={florist} room="h-290 @2xl/page:h-184">
+      <Built app="florist" load={florist} room="h-326 @2xl/page:h-208">
         <Words title={t.florist} app="florist" wide className="px-(--site-page-px)" />
       </Built>
       <Built app="lease" load={lease} room="h-196 @4xl/page:h-[calc(100svh-var(--shell-row))] @4xl/page:max-h-240 @4xl/page:min-h-128">
