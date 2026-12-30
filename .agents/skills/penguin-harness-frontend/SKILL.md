@@ -172,7 +172,7 @@ before any request. The helpers decide, so a call site never does:
 - **Nothing blurs what is behind it** (owner, 2026-12-22): a menu or a bar is solid, and the page behind a
   dialog is dimmed.
 - A z-index is a layer with a name, never a number: `z-sticky`, `z-raised`, `z-handle`.
-  `packages/ui/src/layers.css` lists them with what each is for. Pick by what the element is for, not by
+  `packages/kit/src/themes/layers.css` lists them with what each is for. Pick by what the element is for, not by
   what it should beat. The kit's own dialogs, sheets and popovers stand at 50, its toasts, menus, lists and hints at 60, outside that list:
   what you fix over the whole app and a dialog must cover takes `z-handle` or a lower layer, never
   `z-menu`.
