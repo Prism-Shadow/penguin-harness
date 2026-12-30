@@ -85,7 +85,7 @@ export class Question {
 
   private show(tc: AmspRecord<ToolCallPayload>): void {
     const text = new Text(callText(tc.payload.arguments), 2, 0);
-    this.body = new ScrollView(text, { scrollbar: "always" });
+    this.body = new ScrollView(text, { scrollbar: "hidden" });
     const title = this.t.tui.question(spellOut(tc.payload.name), (tc.origin?.length ?? 0) > 0);
     const hint: Component = {
       invalidate: () => {},
@@ -94,7 +94,10 @@ export class Question {
         // The height is that of the frame before: another frame follows where it changes the hint.
         const room = this.body.viewportHeight;
         const overflows = room > 0 && text.render(width).length > room;
-        if (overflows !== this.overflows) queueMicrotask(this.changed);
+        if (overflows !== this.overflows) {
+          this.body.setScrollbar(overflows ? "always" : "hidden");
+          queueMicrotask(this.changed);
+        }
         this.overflows = overflows;
         const { answer, finishFirst, scroll } = this.t.tui;
         const line = this.editor.getText() !== "" && !this.mayAnswer ? finishFirst : answer;
@@ -102,7 +105,7 @@ export class Question {
       },
     };
     this.panel.clear();
-    this.panel.addChild(new Text(`\n${yellow(bold(title))}`, 0, 0), { shrink: 0 });
+    this.panel.addChild(new Text(`\n${yellow("●")} ${bold(title)}`, 0, 0), { shrink: 0 });
     this.panel.addChild(this.body, { shrink: 1, minSize: 1 });
     this.panel.addChild(hint, { shrink: 0 });
     this.changed();

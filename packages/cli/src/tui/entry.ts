@@ -257,7 +257,7 @@ function shown(item: ChatItem | Notice): string {
     case "mcp_connect":
       return `${item.running}`;
     case "reconnect":
-      return `${item.attempt} ${item.gaveUp}`;
+      return `${item.status} ${item.attempt} ${item.gaveUp}`;
     default:
       return "";
   }
