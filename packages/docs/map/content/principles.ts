@@ -48,7 +48,7 @@ export const principles: MapNodeInput[] = [
   },
   overall(
     "context",
-    t("Agent 只读干活要用的", "An Agent reads only what the job needs"),
+    t("上下文只放任务所需", "An Agent reads only what the job needs"),
     t(
       "放进上下文的每个字，每次请求都要付钱。",
       "Every word in its context is paid for on each request.",
@@ -64,7 +64,7 @@ export const principles: MapNodeInput[] = [
   ),
   overall(
     "structure",
-    t("结构够用就好，不多加", "Least structure that works"),
+    t("结构从简，不做多余抽象", "Least structure that works"),
     t(
       "每个选项和层都要有人懂、有人维护。",
       "Somebody has to know and keep every option and layer.",
@@ -80,8 +80,8 @@ export const principles: MapNodeInput[] = [
   ),
   overall(
     "silent",
-    t("出了错要说出来", "Nothing fails or disappears silently"),
-    t("出了什么事，在用户遇到的地方说清楚。", "What went wrong is said where you meet it."),
+    t("错误与丢失必须可见", "Nothing fails or disappears silently"),
+    t("在用户遇到问题的位置说明原因。", "What went wrong is said where you meet it."),
     t(
       "宁可明确拒绝并说明怎么办，也不悄悄猜。",
       "A plain refusal that says what to do, over a quiet guess.",
@@ -93,7 +93,7 @@ export const principles: MapNodeInput[] = [
   ),
   overall(
     "evidence",
-    t("好不好，量过才算", "Better means measured"),
+    t("改进以实测为准", "Better means measured"),
     t(
       "同样的任务新旧各跑一遍，质量、成本、速度一起看。",
       "Old against new on the same tasks: quality, cost and speed together.",
@@ -109,7 +109,7 @@ export const principles: MapNodeInput[] = [
   ),
   principle(
     "files",
-    t("文件是唯一真相", "Files are the truth"),
+    t("文件是唯一事实来源", "Files are the truth"),
     t(
       "决定运行的内容都在能读能改的文件里。",
       "What shapes a run is in files you can read and edit.",
@@ -125,7 +125,7 @@ export const principles: MapNodeInput[] = [
   ),
   principle(
     "limits",
-    t("能改自己，不能改限制", "An Agent edits itself, never its limits"),
+    t("Agent 可改自身，不可改限制", "An Agent edits itself, never its limits"),
     t(
       "提示词和 Skill 它能改，权限和密钥不能。",
       "Prompts and Skills are its own; keys and permissions are not.",
@@ -151,7 +151,7 @@ export const principles: MapNodeInput[] = [
   ),
   principle(
     "once",
-    t("一个事实只记一次", "Record a fact once"),
+    t("每个事实只记录一次", "Record a fact once"),
     t("能从已有记录推出来的，不再另存。", "What the records already say is not stored again."),
     t(
       "哪里都没有、各处都在猜的事实，在源头记一次。",
@@ -164,9 +164,9 @@ export const principles: MapNodeInput[] = [
   ),
   principle(
     "work",
-    t("不打断，也不丢失", "Work and choices survive"),
+    t("不中断任务，不丢失设置", "Work and choices survive"),
     t("正在做的事、没发出的话和设置都留着。", "Running work, unsent text and settings are kept."),
-    t("更新等手里的活做完，不为早一点而打断。", "An update waits for running work to finish."),
+    t("更新等待运行中的任务完成，不中断它。", "An update waits for running work to finish."),
     t(
       "对话还在运行，就为了新版本重启。",
       "A restart for a new version in the middle of a conversation.",
@@ -174,8 +174,8 @@ export const principles: MapNodeInput[] = [
   ),
   principle(
     "break",
-    t("该断就断，重要的才迁移", "Break cleanly, migrate what people would miss"),
-    t("旧格式的代码要背很多年。", "Code for an old format is carried for years."),
+    t("旧格式直接弃用，重要数据迁移", "Break cleanly, migrate what people would miss"),
+    t("兼容旧格式的代码需要长期维护。", "Code for an old format is carried for years."),
     t(
       "只少一点方便的，直接断开并写明怎么办；会丢数据的，迁移一次。",
       "Where little is lost, break and say what to do. Where data would be lost, migrate once.",
@@ -184,7 +184,7 @@ export const principles: MapNodeInput[] = [
   ),
   principle(
     "cause",
-    t("找到根因，一次修全", "Fix the cause, everywhere it occurs"),
+    t("定位根因，全面修复", "Fix the cause, everywhere it occurs"),
     t("只修一处，别人还会再遇到。", "Fixed in one place, the next person meets it again."),
     t(
       "宁可改动大一些、一次根除；新功能可以另开一次改动。",
@@ -197,7 +197,7 @@ export const principles: MapNodeInput[] = [
   ),
   principle(
     "quiet",
-    t("界面安静而一致", "Quiet, consistent interface"),
+    t("界面克制且一致", "Quiet, consistent interface"),
     t("只显示要用的，同一种东西同一个样子。", "Shows what you need, and like things look alike."),
     t(
       "先照旁边的页面和大家熟悉的工具做；先删，再加。",
