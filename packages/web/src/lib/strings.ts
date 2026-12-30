@@ -2203,6 +2203,7 @@ export const zh = {
       denied: "授权未获同意。",
       refused: "登录服务拒绝了请求，或它的答复无法采用。请重新开始。",
       entry_changed: "期间此 Server 的条目被修改，或又开始了一次登录。请重新开始。",
+      failed: "PenguinHarness 未能完成登录，原因见服务器日志。",
     },
   },
   agent: {

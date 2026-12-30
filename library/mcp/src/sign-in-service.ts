@@ -91,7 +91,20 @@ const MESSAGES: Record<McpSignInErrorCode, string> = {
   refused: "The authorization server refused, or its answer could not be used. Start again.",
   entry_changed:
     "The server's entry was changed, or another sign-in was started, in the meantime. Start again.",
+  failed: "PenguinHarness could not finish the sign-in. The reason is in the server's log.",
 };
+
+/**
+ * A failure of our own, for the log. Its message may quote a config file or the vault; only the
+ * database's is told, which names tables and columns and no value.
+ */
+function logFailure(err: unknown): void {
+  const { name, code, message } = err as Partial<NodeJS.ErrnoException>;
+  const said = [name, code, code === "ERR_SQLITE_ERROR" ? message : undefined];
+  console.error(
+    `[mcp-oauth] A sign-in was approved but not kept: ${said.filter(Boolean).join(" ")}`,
+  );
+}
 
 /** Whether an authorization server may redirect a browser to this origin: https, or this very machine. */
 function receivesRedirects(origin: string): boolean {
@@ -372,7 +385,9 @@ export class McpSignInService implements McpSignIn {
       });
     } catch (err) {
       this.deps.credentials.giveBack(issued, tokens);
-      throw err;
+      if (err instanceof McpSignInError) throw err;
+      logFailure(err);
+      throw new McpSignInError("failed");
     }
   }
 

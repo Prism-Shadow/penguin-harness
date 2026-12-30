@@ -2090,6 +2090,7 @@ export const en: Strings = {
       refused: "The sign-in service refused, or its answer could not be used. Start again.",
       entry_changed:
         "The server's entry was changed, or another sign-in was started, in the meantime. Start again.",
+      failed: "PenguinHarness could not finish the sign-in. The reason is in the server's log.",
     },
   },
   agent: {

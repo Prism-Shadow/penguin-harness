@@ -22,7 +22,7 @@
  * - No member, stranger or local API token starts, finishes or ends a sign-in.
  * - No answer holds a token, a code, a verifier or a client secret.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CreateTable } from "@prismshadow/penguin-library-db";
 import { FakeAuthorizationServer, FakeMcpServer } from "./fakes.js";
 import { McpWorld, ORIGIN } from "./world.js";
@@ -275,6 +275,42 @@ describe("the way back", () => {
     expect(world.row()).toBeUndefined();
     await expect.poll(() => as.tokens()).toBe(0);
   });
+});
+
+describe("a failure of our own", () => {
+  it.each([
+    ["the database's", "ERR_SQLITE_ERROR NOT NULL constraint failed"],
+    ["any other", "SyntaxError"],
+  ])(
+    "%s isn't put on the authorization server, and is logged without a secret",
+    async (_name, logged) => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      try {
+        const started = await world.start();
+        await land(as.approve(started.authorizeUrl));
+        if (logged === "SyntaxError") {
+          // As a parser does, it quotes the file.
+          vi.spyOn(world.repo, "save").mockImplementation(({ accessToken }) => {
+            throw new SyntaxError(`Unexpected token in KEY=${accessToken}`);
+          });
+        } else {
+          world.db.exec(
+            "CREATE TRIGGER full BEFORE INSERT ON mcp_sign_ins BEGIN SELECT RAISE(ABORT, 'NOT NULL constraint failed'); END",
+          );
+        }
+        expect(await world.poll(started.flowId)).toMatchObject({
+          status: "error",
+          error: "failed",
+        });
+        const said = log.mock.calls.join("\n");
+        expect(said).toContain(logged);
+        expect(said).not.toMatch(/access-|refresh-|KEY=/);
+        await expect.poll(() => as.tokens()).toBe(0);
+      } finally {
+        log.mockRestore();
+      }
+    },
+  );
 });
 
 describe("pasting the address", () => {
