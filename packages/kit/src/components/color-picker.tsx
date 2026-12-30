@@ -5,6 +5,7 @@ import { Radio as RadioPrimitive } from "@base-ui/react/radio"
 import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group"
 import { Slider as SliderPrimitive } from "@base-ui/react/slider"
 import { useShown } from "../lib/controlled"
+import { keepTouch } from "../lib/keep-touch"
 import { cn } from "../lib/utils"
 
 import { useKitStrings } from "./kit-provider"
@@ -235,6 +236,7 @@ function ColorPickerArea({ className, ...props }: React.ComponentProps<"div">) {
       onPointerDown={(event) => {
         if (disabled || event.button !== 0) return
         event.currentTarget.setPointerCapture(event.pointerId)
+        keepTouch(event.currentTarget, event.pointerId)
         move(event)
         thumb.current?.focus({ preventScroll: true })
         event.preventDefault()
@@ -294,7 +296,10 @@ function ColorPickerHue({ className, ...props }: Omit<SliderPrimitive.Root.Props
       className={cn("pk-color-picker-hue w-full", className)}
       {...props}
     >
-      <SliderPrimitive.Control className="pk-color-picker-hue-control relative flex w-full touch-none items-center select-none">
+      <SliderPrimitive.Control
+        className="pk-color-picker-hue-control relative flex w-full touch-none items-center select-none"
+        onPointerDown={(event) => keepTouch(event.currentTarget, event.pointerId)}
+      >
         <SliderPrimitive.Track className="pk-color-picker-hue-track relative w-full">
           <SliderPrimitive.Thumb
             aria-label={t.hue}

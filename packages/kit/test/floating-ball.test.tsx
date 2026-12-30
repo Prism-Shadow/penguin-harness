@@ -85,3 +85,32 @@ it("can't be put away where it is the way out", () => {
   expect(ball()!.hasAttribute("data-tucked")).toBe(false)
   expect(host.querySelectorAll("button")).toHaveLength(1)
 })
+
+// The browser would coast on from a quick drag, and Chrome takes the next tap for the one that stops it.
+it("takes a finger's moves for itself until the finger is up", () => {
+  act(() =>
+    root.render(
+      <FloatingBall>
+        <FloatingBallTrigger aria-label="Panels" />
+      </FloatingBall>
+    )
+  )
+  const button = host.querySelector<HTMLElement>('[data-slot="floating-ball-trigger"]')!
+  button.setPointerCapture = () => {}
+  const pointer = (type: string) =>
+    act(() => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 })
+      Object.defineProperty(event, "pointerId", { value: 1 })
+      button.dispatchEvent(event)
+    })
+  const taken = () => {
+    const event = new Event("touchmove", { bubbles: true, cancelable: true })
+    button.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  expect(taken()).toBe(false)
+  pointer("pointerdown")
+  expect(taken()).toBe(true)
+  pointer("pointerup")
+  expect(taken()).toBe(false)
+})

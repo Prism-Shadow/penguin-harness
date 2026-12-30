@@ -14,6 +14,7 @@ export { usePresence, useSwapAnimation, fadeIn, fadeOut, holdClip, panelFadeThro
 export { moveFocusInGrid } from "./lib/grid-focus"
 export { ChartKey, ChartSwatch, type ChartKeyItem } from "./lib/chart-key"
 export { useDrag, type DragHandlers, type DragOptions, type DragOver, type DragSource, type DragSettle } from "./lib/drag"
+export { keepTouch } from "./lib/keep-touch"
 export { DragRoom, type RoomSpot } from "./lib/drag-room"
 export { useReorder, type ReorderMove, type ReorderOptions } from "./lib/reorder"
 export { EscapeStep } from "./lib/escape-step"
