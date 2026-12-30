@@ -4,9 +4,6 @@ import { ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, MonitorIcon, Rotat
 import {
   Button,
   ButtonGroup,
-  Tabs,
-  TabsList,
-  TabsTrigger,
   ToggleGroup,
   ToggleGroupItem,
   Tooltip,
@@ -21,11 +18,10 @@ import {
   VIEWS,
   appSrc,
   groupTitles,
-  stillSrc,
+  pictureSrc,
   subjects,
   surfaceCopy,
   surfaceSequence,
-  type CaptureSet,
   type Surface,
   type View,
 } from "../site/gallery"
@@ -38,22 +34,13 @@ import { strings } from "../site/strings"
 const copy = {
   en: {
     title: "The PenguinHarness app",
-    lead: "Every page of the app this kit was made for, running on example data. Open one and use it, or compare it with how it looked before the kit.",
+    lead: "Every page of the app this kit was made for, running on example data. Open one and use it.",
     openApp: "Open the app",
-    live: "Live",
-    compare: "Compare",
     view: "Window width",
     desktop: "Desktop",
     phone: "Phone",
-    layout: "Comparison",
-    sideBySide: "Side by side",
-    slider: "Slider",
     open: "Open in a new tab",
     reload: "Reload",
-    before: "Before the kit",
-    after: "With the kit",
-    divider: "Divider between before and after",
-    noStill: "Not captured yet.",
     frame: (title: string) => `The app: ${title}`,
     pan: (title: string) => `The app at desktop width, scrolls sideways: ${title}`,
   },
@@ -67,34 +54,21 @@ const copy = {
         <wbr />
         每个页面都能打开试用，
         <wbr />
-        里面是示例数据；
-        <wbr />
-        也可以和用组件库之前
-        <wbr />
-        的样子对比。
+        里面是示例数据。
       </span>
     ),
     openApp: "打开应用",
-    live: "实时",
-    compare: "对比",
     view: "窗口宽度",
     desktop: "桌面",
     phone: "手机",
-    layout: "对比方式",
-    sideBySide: "并排",
-    slider: "滑块",
     open: "在新标签页打开",
     reload: "重新加载",
-    before: "用组件库之前",
-    after: "用组件库之后",
-    divider: "之前与之后的分界",
-    noStill: "还没有截图。",
     frame: (title: string) => `应用：${title}`,
     pan: (title: string) => `桌面宽度的应用，可左右滚动：${title}`,
   },
 }
 
-/** The mode the site is showing, with “system” resolved: the frame and the stills take one or the other. */
+/** The mode the site is showing, with “system” resolved: the frame and the pictures take one or the other. */
 function useShownMode(): "light" | "dark" {
   const { mode } = usePrefs()
   const [systemDark, setSystemDark] = React.useState(() => matchMedia("(prefers-color-scheme: dark)").matches)
@@ -188,7 +162,7 @@ function SurfaceCard({ surface, mode, first }: { surface: Surface; mode: "light"
     <Link to={`/gallery/${surface.id}`} className="group/card flex flex-col gap-3 rounded-xl outline-none" data-surface={surface.id}>
       <div className="bg-muted aspect-[16/10] overflow-hidden rounded-lg border transition-colors group-hover/card:border-ring/60 group-focus-visible/card:ring-ring/50 group-focus-visible/card:ring-3">
         <img
-          src={stillSrc("after", "phone", surface.id, mode, lang)}
+          src={pictureSrc(surface.id, mode, lang)}
           alt=""
           width={VIEWS.phone.width}
           height={VIEWS.phone.height}
@@ -207,7 +181,7 @@ function SurfaceCard({ surface, mode, first }: { surface: Surface; mode: "light"
   )
 }
 
-/** /gallery/<surface>: the live app at that surface, or the original and the rewrite compared. */
+/** /gallery/<surface>: the live app at that surface. */
 export function GallerySurface() {
   const { id = "" } = useParams()
   const { lang } = usePrefs()
@@ -216,9 +190,7 @@ export function GallerySurface() {
   const narrow = useIsNarrow()
   const i = surfaceSequence.findIndex((s) => s.id === id)
   const surface = surfaceSequence[i]
-  const [tab, setTab] = React.useState<"live" | "compare">("live")
   const [view, setView] = React.useState<View | null>(null)
-  const [layout, setLayout] = React.useState<"side" | "slider">("side")
   const [reload, setReload] = React.useState(0)
   const [columnRef, column] = useWidth<HTMLDivElement>()
   if (!surface) return <NotFound />
@@ -238,34 +210,14 @@ export function GallerySurface() {
       <article className="w-full max-w-[72rem] min-w-0 pb-6 lg:pb-8" data-page="gallery-surface" data-surface={surface.id}>
         {/* The h1 is the first thing in the column, on the title line every page shares; from lg the
             group's name sits over it in the padding (below lg the sidebar sheet names the group). */}
-        <header className="relative mb-6">
+        <header ref={columnRef} className="relative mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
           <p className="text-muted-foreground absolute bottom-full mb-2 text-sm max-lg:hidden">{groupTitles[surface.group][lang]}</p>
-          <h1 className="font-heading scroll-m-6 text-3xl font-semibold tracking-tight">{c.title[lang]}</h1>
-          <p className="text-muted-foreground mt-2 max-w-[40rem] text-base text-pretty">{c.description[lang]}</p>
-        </header>
-
-        <div ref={columnRef} className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Tabs value={tab} onValueChange={(v) => setTab(v as "live" | "compare")}>
-            <TabsList>
-              <TabsTrigger value="live">{t.live}</TabsTrigger>
-              <TabsTrigger value="compare">{t.compare}</TabsTrigger>
-            </TabsList>
-          </Tabs>
-          {/* One 32px row: default-size tabs, joined outline groups of the default size, and open /
-              reload as a joined outline pair (no bordered box around loose ghost toggles). */}
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            {tab === "compare" ? (
-              <ToggleGroup
-                variant="outline"
-                spacing={0}
-                value={[layout]}
-                onValueChange={(v) => v[0] && setLayout(v[0] as "side" | "slider")}
-                aria-label={t.layout}
-              >
-                <ToggleGroupItem value="side">{t.sideBySide}</ToggleGroupItem>
-                <ToggleGroupItem value="slider">{t.slider}</ToggleGroupItem>
-              </ToggleGroup>
-            ) : null}
+          <div className="min-w-0 flex-[1_1_20rem]">
+            <h1 className="font-heading scroll-m-6 text-3xl font-semibold tracking-tight">{c.title[lang]}</h1>
+            <p className="text-muted-foreground mt-2 max-w-[40rem] text-base text-pretty">{c.description[lang]}</p>
+          </div>
+          {/* Beside the words where both have room, and under them, at the window's own edge, where not. */}
+          <div className="flex shrink-0 items-center gap-2">
             <ToggleGroup variant="outline" spacing={0} value={[shownView]} onValueChange={(v) => v[0] && setView(v[0] as View)} aria-label={t.view}>
               {(["desktop", "phone"] as const).map((v) => (
                 <Tooltip key={v}>
@@ -276,26 +228,18 @@ export function GallerySurface() {
                 </Tooltip>
               ))}
             </ToggleGroup>
-            {tab === "live" ? (
-              <ButtonGroup>
-                <IconAction label={t.open} render={<a href={src} target="_blank" rel="noreferrer" />}>
-                  <ExternalLinkIcon />
-                </IconAction>
-                <IconAction label={t.reload} onClick={() => setReload((n) => n + 1)}>
-                  <RotateCwIcon />
-                </IconAction>
-              </ButtonGroup>
-            ) : null}
+            <ButtonGroup>
+              <IconAction label={t.open} render={<a href={src} target="_blank" rel="noreferrer" />}>
+                <ExternalLinkIcon />
+              </IconAction>
+              <IconAction label={t.reload} onClick={() => setReload((n) => n + 1)}>
+                <RotateCwIcon />
+              </IconAction>
+            </ButtonGroup>
           </div>
-        </div>
+        </header>
 
-        {tab === "live" ? (
-          <LiveFrame key={`${src}#${reload}#${shownView}`} src={src} view={shownView} title={t.frame(c.title[lang])} panLabel={t.pan(c.title[lang])} />
-        ) : layout === "side" ? (
-          <SideBySide surface={surface} view={shownView} mode={mode} />
-        ) : (
-          <CompareSlider key={`${surface.id}-${shownView}`} surface={surface} view={shownView} mode={mode} />
-        )}
+        <LiveFrame key={`${src}#${reload}#${shownView}`} src={src} view={shownView} title={t.frame(c.title[lang])} panLabel={t.pan(c.title[lang])} />
 
         <nav aria-label={strings[lang].pager} className="mt-12 flex min-h-16 items-center justify-between gap-2">
           {prev ? (
@@ -363,132 +307,6 @@ function LiveFrame({ src, view, title, panLabel }: { src: string; view: View; ti
         ) : null}
       </div>
     </div>
-  )
-}
-
-/** One still, or a note where the set has no picture of this surface yet. */
-function Still({ set, surface, view, mode, className }: { set: CaptureSet; surface: Surface; view: View; mode: "light" | "dark"; className?: string }) {
-  const { lang } = usePrefs()
-  const t = copy[lang]
-  const size = VIEWS[view]
-  const [missing, setMissing] = React.useState(false)
-  const src = stillSrc(set, view, surface.id, mode, lang)
-  React.useEffect(() => setMissing(false), [src])
-  if (missing) {
-    return (
-      <div className={cn("text-muted-foreground bg-muted/40 flex items-center justify-center text-sm", className)} style={{ aspectRatio: `${size.width} / ${size.height}` }}>
-        {t.noStill}
-      </div>
-    )
-  }
-  return (
-    <img
-      src={src}
-      alt={`${set === "before" ? t.before : t.after}: ${surfaceCopy[surface.id].title[lang]}`}
-      width={size.width}
-      height={size.height}
-      decoding="async"
-      draggable={false}
-      onError={() => setMissing(true)}
-      className={cn("block h-auto w-full select-none", className)}
-    />
-  )
-}
-
-function StillCaption({ set }: { set: CaptureSet }) {
-  const { lang } = usePrefs()
-  return <figcaption className="text-sm font-medium">{set === "before" ? copy[lang].before : copy[lang].after}</figcaption>
-}
-
-/** The original and the rewrite next to each other; two desktop windows stack below md. */
-function SideBySide({ surface, view, mode }: { surface: Surface; view: View; mode: "light" | "dark" }) {
-  return (
-    <div className={cn("grid gap-4", view === "desktop" ? "md:grid-cols-2" : "mx-auto max-w-[49rem] grid-cols-2")} data-compare="side">
-      {(["before", "after"] as const).map((set) => (
-        <figure key={set} className="flex min-w-0 flex-col gap-2">
-          <StillCaption set={set} />
-          <div className="overflow-hidden rounded-xl border">
-            <Still set={set} surface={surface} view={view} mode={mode} />
-          </div>
-        </figure>
-      ))}
-    </div>
-  )
-}
-
-/**
- * The two stills stacked, the original on the left of a divider and the rewrite on its right.
- * Drag anywhere on the picture, or focus the handle and use the arrow keys (Shift for a bigger
- * step, Home and End for the edges).
- */
-function CompareSlider({ surface, view, mode }: { surface: Surface; view: View; mode: "light" | "dark" }) {
-  const { lang } = usePrefs()
-  const t = copy[lang]
-  const [at, setAt] = React.useState(50)
-  const stage = React.useRef<HTMLDivElement>(null)
-  const dragging = React.useRef(false)
-  const moveTo = (clientX: number) => {
-    const r = stage.current?.getBoundingClientRect()
-    if (!r || !r.width) return
-    setAt(Math.min(100, Math.max(0, ((clientX - r.left) / r.width) * 100)))
-  }
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const step = e.shiftKey ? 10 : 2
-    const next =
-      e.key === "ArrowLeft" || e.key === "ArrowDown"
-        ? at - step
-        : e.key === "ArrowRight" || e.key === "ArrowUp"
-          ? at + step
-          : e.key === "Home"
-            ? 0
-            : e.key === "End"
-              ? 100
-              : null
-    if (next === null) return
-    e.preventDefault()
-    setAt(Math.min(100, Math.max(0, next)))
-  }
-  return (
-    <figure className={cn("flex flex-col gap-2", view === "phone" && "mx-auto w-full max-w-[24.375rem]")} data-compare="slider">
-      <div className="flex items-baseline justify-between gap-4">
-        <StillCaption set="before" />
-        <StillCaption set="after" />
-      </div>
-      <div
-        ref={stage}
-        className="relative cursor-ew-resize touch-pan-y overflow-hidden rounded-xl border select-none"
-        onPointerDown={(e) => {
-          if (e.button !== 0) return
-          dragging.current = true
-          e.currentTarget.setPointerCapture(e.pointerId)
-          moveTo(e.clientX)
-        }}
-        onPointerMove={(e) => dragging.current && moveTo(e.clientX)}
-        onPointerUp={() => (dragging.current = false)}
-        onPointerCancel={() => (dragging.current = false)}
-      >
-        <Still set="after" surface={surface} view={view} mode={mode} />
-        <div className="absolute inset-0" style={{ clipPath: `inset(0 ${100 - at}% 0 0)` }}>
-          <Still set="before" surface={surface} view={view} mode={mode} />
-        </div>
-        <div className="pointer-events-none absolute inset-y-0 -ml-px w-0.5 bg-white/90 shadow-[0_0_0_1px_rgb(0_0_0/0.25)]" style={{ left: `${at}%` }} />
-        <div
-          role="slider"
-          tabIndex={0}
-          aria-label={t.divider}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(at)}
-          aria-valuetext={`${t.before} ${Math.round(at)}%`}
-          onKeyDown={onKeyDown}
-          className="bg-background text-foreground focus-visible:ring-ring/50 absolute top-1/2 flex size-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border shadow-sm outline-none focus-visible:ring-3"
-          style={{ left: `${at}%` }}
-        >
-          <ChevronLeftIcon className="size-3.5" />
-          <ChevronRightIcon className="-ml-1 size-3.5" />
-        </div>
-      </div>
-    </figure>
   )
 }
 
