@@ -732,19 +732,11 @@ export class StreamRenderer {
     this.drain();
   }
 
-  /** A goal round can finish while the same draft is still being edited. */
-  printGoalRound(text: string, previousRoundElapsed?: number): void {
+  /** A line while a draft is being edited, which stays below it: a goal round, news of the connection. */
+  printAboveInput(text: string, previousRoundElapsed?: number): void {
     const redraw = this.hideInput?.();
     if (previousRoundElapsed !== undefined) this.endTask(previousRoundElapsed);
     this.printLine(text);
-    redraw?.();
-  }
-
-  /** One line about the connection, beside what is being typed or asked, which stays. A locked screen stays locked. */
-  note(text: string): void {
-    const redraw = this.hideInput?.();
-    this.finishLine();
-    this.out.write(`${dim(text, this.c)}\n`);
     redraw?.();
   }
 

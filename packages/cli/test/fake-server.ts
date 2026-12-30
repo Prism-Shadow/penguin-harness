@@ -489,7 +489,9 @@ export class FakeServer {
   latencyMs = 0;
   private readonly subscribers = new Map<string, Subscriber[]>();
   private savedFetch: typeof globalThis.fetch | null = null;
+  /** Crashed, by `vanish`, and not back yet; the streams it had can't be resumed after that. */
   private gone = false;
+  private restarted = false;
   /** The requests that did not reach it while it was gone. */
   missed = 0;
   private savedEnv = new Map<string, string | undefined>();
@@ -564,6 +566,17 @@ export class FakeServer {
     this.closeStreams();
   }
 
+  /** The server crashes: its streams end, and no request reaches it until `comeBack`. */
+  vanish(): void {
+    this.gone = true;
+    this.restarted = true;
+    this.closeStreams();
+  }
+
+  comeBack(): void {
+    this.gone = false;
+  }
+
   private closeStreams(): void {
     for (const subs of this.subscribers.values()) {
       for (const sub of subs) {
@@ -577,30 +590,6 @@ export class FakeServer {
         }
       }
     }
-  }
-
-  /**
-   * The server is gone, as after a crash: no request reaches it any more, and its streams end —
-   * unless `streamsTell` is false, as when the network goes: nobody hears of it there.
-   */
-  vanish(streamsTell = true): void {
-    this.gone = true;
-    if (streamsTell) this.closeStreams();
-  }
-
-  /** Its streams end, and it goes on answering. */
-  dropStreams(): void {
-    this.closeStreams();
-  }
-
-  /** How many streams are open on a Session. */
-  watching(sessionId: string): number {
-    return (this.subscribers.get(sessionId) ?? []).filter((sub) => !sub.closed).length;
-  }
-
-  /** It is back after `vanish`, with its Sessions as they are now. */
-  comeBack(): void {
-    this.gone = false;
   }
 
   /**
@@ -2500,7 +2489,9 @@ export class FakeServer {
               },
               { once: true },
             );
+            const resumed = new Headers(init?.headers).has("last-event-id");
             const snapshot: Json[] = [
+              ...(resumed && server.restarted ? [{ type: "resync_required" }] : []),
               server.stateEvent(state),
               ...(state.status === "idle" ? [] : server.pendingApprovals),
             ];

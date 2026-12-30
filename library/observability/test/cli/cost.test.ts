@@ -41,7 +41,6 @@ const en: CostMessages = {
     sessionAmbiguous: (ref, candidates) => `session ${ref} is ambiguous: ${candidates.join(", ")}`,
     streamLost: (detail) => `stream lost: ${detail}`,
     streamWaiting: (detail) => `stream waiting: ${detail}`,
-    streamBack: () => "stream back",
     streamResynced: () => "stream resynced",
     timeoutInvalid: (value) => `invalid timeout: ${value}`,
     stillRunning: (shortId) => `still running: ${shortId}`,

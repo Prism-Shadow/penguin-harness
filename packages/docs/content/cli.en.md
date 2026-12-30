@@ -141,7 +141,7 @@ What Ctrl-C does depends on the REPL's state:
 | Input buffer not empty | Clears the current input. |
 | Idle with an empty buffer | Shows an exit confirmation (y/N). |
 
-If the server goes away while a run is shown, the chat says so once and keeps trying to reach it, at most 10 seconds apart. When the server is back, the chat says that too and goes on with the run where it stopped. If the run ended in the meantime, you get the prompt back. A server that goes away while the chat waits at its prompt is noticed with the next message.
+If the server goes away while a run is shown, the chat says so once and tries to reach it every 1.5 seconds. Once the server is back, the chat goes on with the run, or gives you the prompt if the run has ended. An open approval question is taken back and asked again only if the server still waits for the answer.
 
 ## penguin session
 
