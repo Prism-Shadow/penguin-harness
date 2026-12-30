@@ -41,7 +41,9 @@ import {
 
 import {
   SemanticIdDetails,
+  RestoredDraft,
   sayNotCreated,
+  useCreateDraft,
   useCreateRun,
   useSemanticId,
 } from "@prismshadow/penguin-web/features/semantic-id";
@@ -102,7 +104,7 @@ interface NewChannelDialogProps {
 }
 
 export function NewChannelDialog({ open, ...props }: NewChannelDialogProps) {
-  // Mounted only while open (and through its exit): every opening starts empty.
+  // Mounted only while open (and through its exit): every opening starts anew.
   return (
     <DialogPresence when={open}>
       {(_, presence) => <NewChannelForm {...props} presence={presence} />}
@@ -118,12 +120,16 @@ function NewChannelForm({
   onClose,
   onCreated,
 }: Omit<NewChannelDialogProps, "open"> & { presence: Required<DialogPresenceProps> }) {
-  const form = useFormDraft({ channelId: "", name: "", purpose: "" });
+  const form = useCreateDraft(`channel/${projectId}/${orgId}`, {
+    channelId: "",
+    name: "",
+    purpose: "",
+  });
   const { channelId, name, purpose } = form.draft;
   /** What the server refused about the id; cleared by the next edit of it. */
   const [refusedId, setRefusedId] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<ReactNode>(null);
-  const run = useCreateRun(() => discardUnsaved(form.scope));
+  const run = useCreateRun(form);
   const { busy } = run;
   const askClose = useGuardedClose(onClose, form.scope);
   const requestClose = () => run.leave(askClose, onClose);
@@ -162,7 +168,7 @@ function NewChannelForm({
       onCreated(created, current.left);
     } catch (e) {
       if (current.left) {
-        sayNotCreated(name.trim() || ids.value, e, "a channel could not be created");
+        sayNotCreated(current, name.trim() || ids.value, e, "a channel could not be created");
         return;
       }
       if (ids.refusesTyped(e)) setRefusedId(apiErrorText(e));
@@ -190,6 +196,7 @@ function NewChannelForm({
       }
     >
       <FieldGroup className="gap-4">
+        <RestoredDraft restored={form.restored} />
         {/* The name is all it takes: the id is made from it, and stands folded away at the end. */}
         <TextField
           label={S.company.channels.nameField}

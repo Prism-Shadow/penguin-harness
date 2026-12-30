@@ -12,7 +12,7 @@
  * model context, so that config is what the edit writes. A level picked inside the desk session pins
  * only that session, which the dialog says when the current desk is pinned.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 
 import type { AgentModelConfigDto } from "@prismshadow/penguin-library-agent/types";
 import type {
@@ -85,11 +85,13 @@ import {
   focusFirstInvalid,
   inOpenDialog,
 } from "@prismshadow/penguin-web/internal";
-import type { ThinkingRow } from "@prismshadow/penguin-web/internal";
+import type { Currency, ThinkingRow } from "@prismshadow/penguin-web/internal";
 import {
   DetailsFold,
   MadeIdField,
+  RestoredDraft,
   sayNotCreated,
+  useCreateDraft,
   useCreateRun,
   useSemanticId,
 } from "@prismshadow/penguin-web/features/semantic-id";
@@ -289,7 +291,14 @@ interface HireDraft {
   /** The new Agent's thinking level; empty for the Project's default. */
   level: string;
   budget: string;
+  /** The currency the form was opened in: a number typed never changes its money. */
+  currency: Currency;
   workspace: string;
+  /**
+   * A new employee whose hire got no answer, or a server's failure: they may stand on the chart all
+   * the same, and the next press looks there first instead of hiring them a second time.
+   */
+  unsure: { agentId: string; name: string } | null;
 }
 
 interface HireDialogProps extends DialogPresenceProps {
@@ -337,8 +346,6 @@ export function HireDialog({
   }, []);
   const { agents, agentsLoading, reloadAgents } = useProject();
   const { currency: shownCurrency } = useTheme();
-  /** The currency the form was opened in: a number typed never changes its money. */
-  const [currency] = useState(shownCurrency);
   const company = useCompany();
 
   /** Agents of the Project not yet in the organization; never the system Agent, which takes no work. */
@@ -356,9 +363,13 @@ export function HireDialog({
     plugins: DEFAULT_EMPLOYEE_PLUGINS,
     level: "",
     budget: "",
+    currency: shownCurrency,
     workspace: "",
+    unsure: null,
   }));
-  const form = useFormDraft(opening, {
+  const form = useCreateDraft(`hire/${projectId}/${orgId}`, opening, {
+    // Opened from a person, it hires for them.
+    restore: (d) => (chooseManager ? d : { ...d, reportsTo: manager.agentId }),
     normalize: (d) => ({
       ...d,
       name: d.name.trim(),
@@ -370,21 +381,16 @@ export function HireDialog({
       workspace: d.workspace.trim(),
     }),
   });
-  const { source, agentId, name, newId, title, duties, plugins, level, budget, workspace } =
-    form.draft;
+  const { source, agentId, name, newId, title, duties, plugins, level } = form.draft;
+  const { budget, currency, workspace, unsure } = form.draft;
   const [pluginsOpen, setPluginsOpen] = useState(false);
   const levels = useNewcomerLevels(projectId, orgId);
   /** What the server refused about the typed id, under it until the next edit. */
   const [refused, setRefused] = useState<ReactNode>(undefined);
   /** Any other failure of the hire. */
   const [failed, setFailed] = useState<ReactNode>(undefined);
-  const run = useCreateRun(() => discardUnsaved(form.scope));
+  const run = useCreateRun(form);
   const { busy } = run;
-  /**
-   * A new employee whose hire got no answer, or a server's failure: they may stand on the chart all
-   * the same, and the next press looks there first instead of hiring them a second time.
-   */
-  const unsure = useRef<{ agentId: string; name: string } | null>(null);
   /** Hiring waits on the confirmation a new Agent's stdio MCP server asks for: the command it runs on this server. */
   const [stdioConfirmOpen, setStdioConfirmOpen] = useState(false);
   const askClose = useGuardedClose(onClose, form.scope);
@@ -446,11 +452,10 @@ export function HireDialog({
     let sent: string | null = null;
     try {
       // Another name is another person; the one before stands on the chart if they were hired.
-      const before = unsure.current;
       const landed =
-        source === "new" && before !== null && before.name === name.trim()
+        source === "new" && unsure !== null && unsure.name === name.trim()
           ? (await api.getOrgChart(projectId, orgId)).employees.find(
-              (e) => e.agentId === before.agentId,
+              (e) => e.agentId === unsure.agentId,
             )
           : undefined;
       // The box speaks the reader's currency; the chart file holds USD.
@@ -479,7 +484,6 @@ export function HireDialog({
                 },
               });
             }, current)));
-      unsure.current = null;
       // The hire stands from here on: a level that can't be written is said by itself.
       let levelFailed: unknown;
       if (source === "new" && level !== "") {
@@ -518,10 +522,15 @@ export function HireDialog({
       const what = "an employee could not be hired";
       // A refusal (4xx) hired nobody, and its id may be somebody else's.
       const refusal = e instanceof ApiError && e.status >= 400 && e.status < 500;
-      if (sent !== null) unsure.current = refusal ? null : { agentId: sent, name: name.trim() };
+      const learned =
+        sent === null ? {} : { unsure: refusal ? null : { agentId: sent, name: name.trim() } };
       if (sent !== null && !refusal) onHired();
-      if (current.left) sayNotCreated(hireName, e, what);
-      else (ids.refusesTyped(e) ? setRefused : setFailed)(failureNode(e, { what }));
+      if (current.left) {
+        sayNotCreated(current, hireName, e, what, learned);
+        return;
+      }
+      form.patch(learned);
+      (ids.refusesTyped(e) ? setRefused : setFailed)(failureNode(e, { what }));
     } finally {
       run.end(current);
     }
@@ -546,6 +555,7 @@ export function HireDialog({
         failed={failed}
       >
         <FieldGroup className="gap-4">
+          <RestoredDraft restored={form.restored} />
           {/* Always here, so that nothing moves the name when the Agents arrive. */}
           <Segmented
             aria-label={S.company.chart.hireSource}

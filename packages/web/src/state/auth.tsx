@@ -12,6 +12,7 @@
 import { clearDraftUploads, discardDraftUploads } from "../lib/draft-uploads";
 import { sweepKeptFiles } from "../lib/attachment-tray/kept-files";
 import { clearDownloads } from "../lib/downloads";
+import { dropKeptDrafts } from "../lib/kept-drafts";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
 import type { MeResponse, UploadLimits, UserInfo } from "@prismshadow/penguin-server/api";
@@ -178,6 +179,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (userId: string, password: string) => {
     const res = await api.login({ userId, password });
+    dropKeptDrafts();
     // previewIsolated only rides on GET /api/me, and the mount-time fetch ran before
     // this session existed — without a refetch, a deployment with no separate preview
     // origin would keep the optimistic `true` after a UI login (navigation is

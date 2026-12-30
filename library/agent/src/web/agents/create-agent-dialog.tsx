@@ -40,7 +40,6 @@ import {
   Textarea,
   toast,
   discardUnsaved,
-  useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-kit";
 import { SquareTerminalIcon } from "lucide-react";
@@ -61,8 +60,10 @@ import {
   type PickableItem,
 } from "../skills";
 import {
+  RestoredDraft,
   SemanticIdDetails,
   sayNotCreated,
+  useCreateDraft,
   useCreateRun,
   useSemanticId,
   WorkspaceSelect,
@@ -189,9 +190,11 @@ function CreateAgentForm({
    * hand it to the wrong control.
    */
   const nameRef = useRef<HTMLInputElement>(null);
-  const form = useFormDraft(initial === undefined ? EMPTY : { ...EMPTY, ...initial }, {
-    normalize: normalizeCreate(defaults),
-  });
+  const form = useCreateDraft(
+    `agent/${projectId ?? ""}`,
+    initial === undefined ? EMPTY : { ...EMPTY, ...initial },
+    { normalize: normalizeCreate(defaults) },
+  );
   const {
     location,
     name,
@@ -247,7 +250,7 @@ function CreateAgentForm({
   const [refused, setRefused] = useState<ReactNode>(undefined);
   /** Any other failure of the create. */
   const [failed, setFailed] = useState<ReactNode>(undefined);
-  const run = useCreateRun(() => discardUnsaved(form.scope));
+  const run = useCreateRun(form);
   const { busy } = run;
   const askClose = useGuardedClose(onClose, form.scope);
   const requestClose = () => run.leave(askClose, onClose);
@@ -288,7 +291,7 @@ function CreateAgentForm({
       return;
     }
     let cancelled = false;
-    // Its rows could else be picked and sent with the new directory.
+    // Its rows could else be picked for the new directory.
     setDirSkills(null);
     setDirSkillsError(null);
     api
@@ -306,17 +309,17 @@ function CreateAgentForm({
     };
   }, [projectId, skillsDir, location]);
 
-  // Names no longer on offer are dropped.
+  // Names no longer on offer are dropped, once the directory has been read.
   const { setDraft } = form;
   useEffect(() => {
     setDraft((d) => {
       if (d.dirSkills.length === 0) return d;
-      if (dirSkills === null) return { ...d, dirSkills: [] };
+      if (dirSkills === null) return dirSkillsError === null ? d : { ...d, dirSkills: [] };
       const available = new Set(dirSkills.map((skill) => skill.name));
       const next = d.dirSkills.filter((n) => available.has(n));
       return next.length === d.dirSkills.length ? d : { ...d, dirSkills: next };
     });
-  }, [dirSkills, setDraft]);
+  }, [dirSkills, dirSkillsError, setDraft]);
 
   /** They run a command on this server whenever a Session of the Agent starts. */
   const stdioSeeds = (library ?? []).filter(
@@ -361,7 +364,7 @@ function CreateAgentForm({
       await onCreated(res.agent.agentId, location, res.agent, current.left);
     } catch (e) {
       if (current.left) {
-        sayNotCreated(name.trim() || ids.value, e, "an Agent could not be created");
+        sayNotCreated(current, name.trim() || ids.value, e, "an Agent could not be created");
         return;
       }
       (ids.refusesTyped(e) ? setRefused : setFailed)(
@@ -395,6 +398,7 @@ function CreateAgentForm({
           </DialogHeader>
           <DialogBody>
             <FieldGroup className="gap-4">
+              <RestoredDraft restored={form.restored} />
               {machines.length > 0 && (
                 <Field>
                   <FieldLabel htmlFor={`${fieldId}-location`} info={S.agent.createLocationInfo}>
@@ -513,7 +517,7 @@ function CreateAgentForm({
                   key={location ?? HERE}
                   projectId={projectId ?? ""}
                   workspace={skillsDir}
-                  onChange={(next) => form.patch({ skillsDir: next })}
+                  onChange={(next) => form.patch({ skillsDir: next, dirSkills: [] })}
                   machineId={location}
                   chooseMachine={false}
                   variant="form"

@@ -22,7 +22,8 @@
  * - Hire is always pressable: on an empty form it asks for the name and hires nothing. A new
  *   employee takes only a name: the id is made from it, and the rest stands under Details. A thinking level picked there is written to the new
  *   Agent; when that fails, the hire stands. A hire that got no answer is looked for on the chart
- *   before the next press sends another one. A hire writes at once; a new Agent whose picked plugin
+ *   before the next press sends another one, also when the form was closed meanwhile and opened again
+ *   with what was typed. A hire writes at once; a new Agent whose picked plugin
  *   runs a stdio MCP server asks first, showing the command it runs on this server, and the
  *   question's own Hire hires. Every Agent of the Project but the system Agent can be hired as it is.
  * - An employee's edit sends only the fields that changed, a budget only when it is one, and Esc
@@ -636,8 +637,7 @@ describe("hiring", () => {
     await unmountAll();
   });
 
-  async function openHire() {
-    const network = companyServer();
+  async function openHire(manager = CEO, network = companyServer()) {
     const onHired = vi.fn();
     const onClose = vi.fn();
     await mountInCompany(
@@ -645,8 +645,8 @@ describe("hiring", () => {
         open: true,
         projectId: "p1",
         orgId: "acme",
-        manager: CEO,
-        employees: [CEO],
+        manager,
+        employees: [CEO, EMPLOYEE],
         onClose,
         onHired,
       }),
@@ -798,6 +798,42 @@ describe("hiring", () => {
     ).toEqual(landed ? ["wren"] : ["wren", "wren"]);
     expect(said.mock.calls.map(([text]) => text)).toEqual([en.company.chart.hired("Wren")]);
     said.mockRestore();
+  });
+
+  it("opened again after a hire that was left and got no answer, has the words and hires nobody twice", async () => {
+    const network = companyServer();
+    const answered = fetch;
+    let drop = () => {};
+    vi.stubGlobal("fetch", async (input: string | URL, init: RequestInit = {}) => {
+      if (String(input).endsWith("/acme/chart"))
+        return json({ employees: [CEO, { ...EMPLOYEE, agentId: "wren", name: "Wren" }] });
+      const response = await answered(input, init);
+      if (init.method === "POST" && String(input).endsWith("/employees"))
+        await new Promise((_, refuse) => (drop = () => refuse(new TypeError("Failed to fetch"))));
+      return response;
+    });
+    const first = await openHire(CEO, network);
+    await type(field(en.company.chart.employeeName), "Wren");
+    await click(button(en.semanticId.details));
+    await type(field(en.company.chart.duties), "Keeps the guide true");
+    await click(button(en.company.chart.hire));
+    await waitFor(() => hires(network).length === 1);
+    await click(button(en.common.cancel));
+    expect(first.onClose).toHaveBeenCalledTimes(1);
+    await unmountAll();
+    await run(() => drop());
+
+    const { onClose } = await openHire(EMPLOYEE, network);
+    expect(field(en.company.chart.employeeName).value).toBe("Wren");
+    await click(button(en.semanticId.details));
+    expect(field(en.company.chart.duties).value).toBe("Keeps the guide true");
+    // Opened from another person this time, who is then the manager.
+    expect(topDialog().querySelector('[data-slot="select-trigger"]')!.textContent).toContain(
+      EMPLOYEE.name,
+    );
+    await click(button(en.company.chart.hire));
+    await waitFor(() => onClose.mock.calls.length === 1);
+    expect(hires(network)).toHaveLength(1);
   });
 
   it("asks before a new Agent whose picked plugin runs a stdio server is hired, and the question's Hire hires", async () => {

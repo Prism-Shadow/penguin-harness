@@ -31,12 +31,17 @@ export function toastApiError(err: unknown, ctx?: FailureContext): void {
 const BUTTON_STAYS_MS = 10_000;
 
 /** An error with a button, which closes the toast as it is pressed. */
-function errorWithButton(text: string, label: string, press: () => void): void {
+function errorWithButton(
+  text: string,
+  label: string,
+  press: () => void,
+  more?: { description: string },
+): void {
   const onClick = () => {
     press();
     toast.close(id);
   };
-  const id = toast.error(text, { duration: BUTTON_STAYS_MS, action: { label, onClick } });
+  const id = toast.error(text, { ...more, duration: BUTTON_STAYS_MS, action: { label, onClick } });
 }
 
 /** What sets the thing the refusal was for; null for every other failure. */
@@ -60,10 +65,15 @@ function helpWith(
   };
 }
 
-export function toastFailure({ text, report }: Failure): void {
-  if (report === null) toast.error(text);
+/** `title`: what failed, over the failure's own words. */
+export function toastFailure({ text, report }: Failure, title?: string): void {
+  const more = title === undefined ? undefined : { description: text };
+  if (report === null) toast.error(title ?? text, more);
   else
-    errorWithButton(text, S.report.action, () =>
-      openReport(typeof report === "function" ? report() : report),
+    errorWithButton(
+      title ?? text,
+      S.report.action,
+      () => openReport(typeof report === "function" ? report() : report),
+      more,
     );
 }

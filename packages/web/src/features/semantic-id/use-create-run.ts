@@ -1,26 +1,41 @@
 /**
  * A create dialog's request, which never holds the person: Cancel and Escape close the dialog at
  * once while it runs. The request can't be called back, so its end is said either way: a thing that
- * was created all the same is listed, and nobody is taken to it.
+ * was created all the same is listed, and nobody is taken to it. One that was refused is said by its
+ * name, and what was typed waits for the dialog's next opening (use-create-draft.tsx).
  */
 import { useRef, useState } from "react";
+import { discardUnsaved } from "@prismshadow/penguin-kit";
 import { failureOf } from "../../lib/failure";
+import { keepDraft } from "../../lib/kept-drafts";
 import { S } from "../../lib/strings";
 import { toastFailure } from "../../lib/toast-api-error";
+import type { CreateDraft } from "./use-create-draft";
 
 export interface CreateRun {
   /** The person closed the dialog before the answer came. */
   left: boolean;
+  /** What the form held then, and where its next opening looks for it. */
+  held?: Pick<CreateDraft<object>, "place" | "draft">;
 }
 
-/** Says that a request failed after its dialog was closed: the form is gone, so the name is said. */
-export function sayNotCreated(name: string, e: unknown, what: string): void {
-  const failure = failureOf(e, { what });
-  toastFailure({ ...failure, text: S.semanticId.notCreated(name, failure.text) });
+/**
+ * Says that a request failed after its dialog was closed, by the name that was typed, and keeps the
+ * rest of it; `learned` joins that, when the failure itself told the form something.
+ */
+export function sayNotCreated(
+  run: CreateRun,
+  name: string,
+  e: unknown,
+  what: string,
+  learned?: object,
+): void {
+  if (run.held !== undefined) keepDraft(run.held.place, { ...run.held.draft, ...learned });
+  toastFailure(failureOf(e, { what }), S.semanticId.notCreated(name));
 }
 
-/** `forget` drops what the form holds as unsaved: its content is on its way. */
-export function useCreateRun(forget?: () => void) {
+/** `form`: the dialog's draft; a dialog that keeps its own passes none. */
+export function useCreateRun(form?: Pick<CreateDraft<object>, "place" | "draft" | "scope">) {
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const current = useRef<CreateRun | null>(null);
@@ -30,7 +45,7 @@ export function useCreateRun(forget?: () => void) {
     /** Its answer is still to come, also after the dialog was closed: no second one until then. */
     waiting,
     start: (): CreateRun => {
-      const run = { left: false };
+      const run: CreateRun = { left: false };
       current.current = run;
       setBusy(true);
       setWaiting(true);
@@ -52,7 +67,11 @@ export function useCreateRun(forget?: () => void) {
       run.left = true;
       current.current = null;
       setBusy(false);
-      forget?.();
+      if (form !== undefined) {
+        run.held = { place: form.place, draft: form.draft };
+        // Its content is on its way: nothing here is unsaved.
+        discardUnsaved(form.scope);
+      }
       close();
     },
   };
