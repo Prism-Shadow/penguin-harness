@@ -49,4 +49,4 @@ describe("ModelSelectorDialog", () => {
   })
 })
 
-// P4-parity-b-011: the list was announced as cmdk's default "Suggestions".
+// The list was announced as cmdk's default "Suggestions".

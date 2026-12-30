@@ -17,7 +17,7 @@
  * - The system Agent's own page leads to its plugins and system apps only, and a link to any other
  *   part lands on it: it names the Agent from the dictionary and offers no edit, save or export,
  *   and the Plugins part lists the system apps the viewer sees, read-only, each with its own icon
- *   (one thing, one icon: owner 2026-12-24) and opening its page:
+ *   (one thing, one icon: since 2026-12-24) and opening its page:
  *   Machines is available to administrators.
  * - The plugin market's install guide offers neither this server's system Agent nor a
  *   machine's.

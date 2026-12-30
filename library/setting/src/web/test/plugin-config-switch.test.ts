@@ -4,7 +4,7 @@
 //   directory writable" where the backends in use cannot close it), the switch is held and the
 //   reason stands under it, in the page's language.
 // - Given a switch whose manifest gives it a hint, the hint is on screen under its name, with its
-//   description: a Settings row's explanation is its description (the owner's ruling of
+//   description: a Settings row's explanation is its description (since
 //   2026-12-22), and there is no "?".
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createElement } from "react";
