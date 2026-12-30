@@ -7,6 +7,8 @@
  * Given a screenshot, the Kimi K3.2 Flash, Claude 5.6 and Gemini Helium presets send it to the
  * selected vendor or OpenRouter with that provider's model id. A refusal sends no second request.
  * The official Claude 5.6 presets withhold fast mode. OpenRouter keeps its Responses protocol.
+ * Given a Project with a gateway key, the selected chat preset sends the model id and key to
+ * the gateway's Chat Completions or Responses path, including when using a vendor's client.
  * Given a recording and a large Agent budget, the outgoing Penguin Go Argon request keeps
  * the audio and stays within the Gemini output limit. A smaller budget passes through unchanged.
  * Given OpenCode Go's group key, Gemini 4 Argon streams a tool call through
@@ -276,6 +278,42 @@ describe("model-catalog", () => {
       expect(url.origin + url.pathname).toBe(`https://${endpoint}`);
       expect(JSON.parse(request.body).model).toBe(modelId);
       expect(request.body).toContain(PNG_BASE64);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    ["tokendance", "kimi-k3.2-flash", "chat/completions"],
+    ["tokendance", "glm-5.4", "chat/completions"],
+    ["tokendance", "minimax-m4", "responses"],
+    ["tokendance", "hy4.1-flash", "responses"],
+    ["openrouter", "moonshotai/kimi-k3.2-flash", "chat/completions"],
+    ["openrouter", "tencent/hy4.1-flash", "responses"],
+  ] as const)("%s sends %s through %s with the gateway key", async (provider, modelId, path) => {
+    const entry = presetModelEntries().find(
+      (row) => row.provider === provider && row.model_id === modelId,
+    )!;
+    const providers = presetProviderTable();
+    providers[provider]!.api_key = "group-key";
+    const connection = storedConnection(entry, providers);
+    const fake = stubFetch(() =>
+      Response.json({ error: { message: "test-reject" } }, { status: 400 }),
+    );
+    try {
+      await runOnce(
+        new GenerativeModel({
+          modelId: entry.model_id,
+          apiKey: connection.apiKey!,
+          baseUrl: connection.baseUrl!,
+          clientType: connection.clientType!,
+        }),
+      );
+      expect(fake.calls).toHaveLength(1);
+      const request = fake.calls[0]!;
+      expect(request.url).toBe(`${providers[provider]!.base_url}/${path}`);
+      expect(request.headers.get("authorization")).toBe("Bearer group-key");
+      expect(JSON.parse(request.body)).toMatchObject({ model: modelId, stream: true });
     } finally {
       vi.unstubAllGlobals();
     }
@@ -1099,10 +1137,17 @@ describe("MMSP's clients as the catalog reads them", () => {
         continue;
       }
       if (
+        (m.provider === "tokendance" || m.provider === "openrouter") &&
+        m.clientType === "moonshot-official"
+      ) {
+        expect(env!.envKey, m.modelId).toBe("MOONSHOT_API_KEY");
+        expect(env!.envBaseUrlKey, m.modelId).toBe("MOONSHOT_BASE_URL");
+        expect(m.baseUrl, m.modelId).toBe(provider.gatewayBaseUrl);
+        continue;
+      }
+      if (
         m.provider === "tokendance" &&
-        ["minimax-official", "zai-official", "moonshot-official", "deepseek-official"].includes(
-          m.clientType ?? "",
-        )
+        ["minimax-official", "zai-official", "deepseek-official"].includes(m.clientType ?? "")
       ) {
         // A vendor's own client on the gateway, pinned so the thinking level reaches the model:
         // its pair is the vendor's, which MMSP reads for no base URL only, so the row names the

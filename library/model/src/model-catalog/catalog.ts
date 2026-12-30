@@ -86,8 +86,8 @@
  * an unpinned gateway id would be placed by its own spelling — `deepseek-ai/DeepSeek-V4` would
  * reach DeepSeek's official client aimed at a gateway, and `openai/gpt-5.6-sol` would throw
  * outright (no known family begins with "openai/"). Gateway protocols are pinned:
- * - `openai-responses` for OpenRouter chat and hand-added models, with `openai-image`
- *   pinned on its dedicated image endpoint;
+ * - `openai-responses` by default for OpenRouter, with `moonshot-official` for Kimi K3.2 Flash
+ *   and `openai-image` for the dedicated image endpoint;
  * - `openai-chat` for the other OpenAI-compatible gateway rows (the generic Chat Completions
  *   client — the bare "openai" spelling is a deprecated upstream alias, see
  *   canonicalClientType);
@@ -1035,8 +1035,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // 2026-12-16 from the models API and the per-model endpoints API; each names the endpoint
   // whose price the models API quotes.
   //
-  // Chat presets inherit Responses from the group. Dedicated image presets pin their own
-  // client so MMSP sends the prompt to the Images endpoint at the same gateway base URL.
+  // Most chat presets inherit Responses from the group. Kimi K3.2 Flash uses Moonshot's
+  // Chat Completions client and dedicated image presets use the Images endpoint.
   //
   // Price buckets: cache_read stores the published input_cache_read
   // (falling back to the input price for the rows without one — the :free rows and the
@@ -1456,6 +1456,19 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Both OpenRouter endpoints list the same completion limit (2026-12-30).
+    // Moonshot's client forwards the thinking level on Chat Completions.
+    modelId: "moonshotai/kimi-k3.2-flash",
+    displayName: "Kimi K3.2 Flash",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    maxOutputTokens: 943718,
+    pricing: usd(0.006, 0.3, 1.2),
+    supportsVision: true,
+    clientType: "moonshot-official",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
     // Read 2026-10-24 from the models API and the per-model endpoints API: $2 input / $10
     // output / $0.20 cache read over 1,048,576 tokens, image input, served by Moonshot AI alone
     // and with no promotion on the default endpoint (`discount: 0`). The listing's
@@ -1816,6 +1829,19 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "openrouter",
     contextWindow: 256000,
     pricing: usd(0.04, 0.2, 1.15),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
+    // OpenRouter quotes Tencent's discounted prices (endpoints API, 2026-12-30).
+    modelId: "tencent/hy4.1-flash",
+    displayName: "Hy4.1 Flash",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    maxOutputTokens: 65536,
+    pricing: usd(0.003, 0.07, 0.281),
+    discount: 0.5,
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -2643,17 +2669,25 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
-    // TokenDance's 2026-11-25 listing: text and image input, list price with no promotion.
-    // Pinned to MMSP's Z.AI client on the gateway's Chat Completions path, as MMSP's registry
-    // pins it, so the thinking level reaches the model; the client forwards its images from
-    // MMSP 0.5.13.
+    // TokenDance's Chat Completions rates are 10% below its reference prices (2026-12-30).
     modelId: "glm-5.4",
     displayName: "GLM-5.4",
     provider: "tokendance",
     contextWindow: 1000000,
     pricing: cny(2, 8, 28),
+    discount: 0.1,
     supportsVision: true,
     clientType: "zai-official",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
+    modelId: "hy4.1-flash",
+    displayName: "Hy4.1 Flash",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.02, 0.5, 2),
+    supportsVision: true,
+    clientType: "openai-responses",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2730,6 +2764,16 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
+    modelId: "kimi-k3.2-flash",
+    displayName: "Kimi K3.2 Flash",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.04, 2, 8),
+    supportsVision: true,
+    clientType: "moonshot-official",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
     // inclusionAI's Ling-3.0-flash: text only, with the 256,000-token window the listing gives
     // (the model's native length; its description says it extends to 1M). 65% off a CNY 0.4
     // input / 1.2 output / 0.08 cache hit list, so the gateway bills 0.14 / 0.42 / 0.028. The
@@ -2800,10 +2844,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
-    // CNY 5 input / 20 output / 0.3 cache hit over a 1,000,000-token window, text and image
-    // input, undiscounted: the public catalog's Responses rate (read 2026-12-09). Pinned to
-    // MiniMax's own Responses client on the gateway, as the registry MMSP 0.5.13 is to ship pins
-    // it, so its tool calls are read the way MiniMax's endpoint streams them.
+    // TokenDance's Responses rate (2026-12-30). MiniMax's client handles the gateway's
+    // streamed tool calls.
     modelId: "minimax-m4",
     displayName: "MiniMax M4",
     provider: "tokendance",
@@ -4846,7 +4888,7 @@ export function providerInfo(providerId: string): ModelProviderInfo | undefined 
  * undefined when the group pins none — an unknown id (a user-defined group) included.
  *
  * Six groups pin: vLLM, whose models are served by the user's own vLLM adapter,
- * OpenRouter, whose chat models speak the Responses API at its preset base
+ * OpenRouter, whose chat models default to the Responses API at its preset base
  * URL, and TokenDance, SiliconFlow, Atlas Cloud and Runcrate, whose models all speak Chat
  * Completions (TokenDance's presets pin their own client where the gateway serves one that
  * carries the thinking level).
