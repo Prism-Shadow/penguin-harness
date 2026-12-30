@@ -1,10 +1,10 @@
 /**
  * Mock Anthropic Messages API (streaming SSE) for E2E.
  * Branches on request body:
- *  - the journeys (journey-*.spec): "Money Book" and its "monthly budget", the workbench's
- *    Evaluate and Optimize prompts, "Shop Helper", a picture for the "journey robot" and a chore
- *    on the "journey shop" -> tool_use(exec_command) running journey-agent.mjs, then a one-line
- *    reply; a question to an Agent that was taught -> what its system prompt says about it;
+ *  - the journeys (journey-*.spec): what the person writes in walks/*.mjs, and the Self-Evolution
+ *    Workbench's own Evaluate and Optimize prompts -> tool_use(exec_command) running
+ *    journey-agent.mjs, then a one-line reply; a question to an Agent that was taught -> what its
+ *    system prompt says about it;
  *    "journey held reply" -> a reply held open until GET /journey/release
  *  - title request (prompt contains "concise title") -> short text
  *  - files-card probe ("files card test") -> text with two backtick paths (one real, one missing)
@@ -43,6 +43,8 @@
 import http from "node:http";
 import { fileURLToPath } from "node:url";
 import { NIGHT, SUNRISE, pngSize } from "./journey-pictures.mjs";
+import { CHORE } from "./walks/browser-operations.mjs";
+import { SAY } from "./walks/robots.mjs";
 
 /** The run_subagent prompt; also the marker the mock uses to detect "this is the child session's own request". */
 const SUBAGENT_PROMPT = "Count the TODO items in the repository";
@@ -112,6 +114,9 @@ function block(res, index, start, deltas, extra) {
 /** Replies a journey spec holds open: each entry finishes one of them. */
 const heldReplies = [];
 
+/** Whether a message carries what the person of walks/robots.mjs writes, in either language. */
+const says = (text, what) => Object.values(SAY).some((say) => text.includes(say[what]));
+
 /**
  * What the shell of a journey spec's Agent runs for the conversation's newest request, and what
  * the Agent says once it has run. The home page's examples send the app's own prompts, so a
@@ -132,7 +137,7 @@ function journeyTurn({ messages, system, model }) {
   for (let at = messages.length - 1; at >= 0; at--) {
     if (messages[at].role !== "user") continue;
     const text = textOf(messages[at]);
-    const shop = /journey shop at (http:\/\/[\w.:]+)/.exec(text)?.[1];
+    const shop = /http:\/\/[\w.:]+\/practice\/shop\//.exec(text)?.[0] ?? "";
     let args = null;
     let reply = "";
     const lang = /\p{Script=Han}/u.test(text) ? "zh" : "en";
@@ -168,20 +173,22 @@ function journeyTurn({ messages, system, model }) {
       const rule = taught(/([^"\\]*(?:within 14 days|14 天内)[^"\\]*)/);
       const reply = rule === undefined ? say("I do not know.", "我不知道。") : say("No", "不能退");
       return { cmd: null, reply: rule === undefined ? reply : `${reply}: ${rule}` };
-    } else if (text.includes("journey robot: draw")) {
+    } else if (says(text, "first")) {
+      return { cmd: null, reply: "Hello! I am ready to draw." };
+    } else if (says(text, "daily")) {
+      args = ["draw"];
+    } else if (says(text, "picture")) {
       // The size is in the picture's own bytes: the Agent can only name it when they reached it.
       const picture = (Array.isArray(messages[at].content) ? messages[at].content : []).find(
         (part) => part.type === "image",
       );
       const path = /\[attached image: ([^\]]+)\]/.exec(text)?.[1];
-      args = path === undefined ? ["draw"] : ["draw", path];
+      args = ["draw", path];
       if (picture !== undefined) {
         const { width, height } = pngSize(Buffer.from(picture.source.data, "base64"));
         reply = `Your picture is ${width} by ${height}. `;
       }
-    } else if (text.includes("journey robot")) {
-      return { cmd: null, reply: "Ready. Send me a picture and say what to draw from it." };
-    } else if (shop !== undefined) {
+    } else if (Object.values(CHORE).some((chore) => text.includes(chore(shop)))) {
       args = ["file-report", shop];
     }
     if (args === null) continue;

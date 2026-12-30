@@ -23,12 +23,12 @@ import {
 } from "./self-evolution-workbench.mjs";
 
 const document = (name) =>
-  fileURLToPath(new URL(`../../../../examples/support/${name}`, import.meta.url));
+  fileURLToPath(new URL(`../../../../packages/landing/public/practice/${name}`, import.meta.url));
 
 /** What the person reads and types, word for word as in the steps. */
 export const WORDS = {
   en: {
-    document: document("shop.md"),
+    document: document("shop-guide.md"),
     more: "More input options",
     upload: /^Upload file/,
     agent: "Shop Helper",
@@ -39,7 +39,7 @@ export const WORDS = {
     refusal: /\b(no|not|cannot|can't|unable|unfortunately)\b/i,
   },
   zh: {
-    document: document("shop.zh.md"),
+    document: document("shop-guide.zh.md"),
     more: "更多输入方式",
     upload: /^上传文件/,
     agent: "小店客服",
