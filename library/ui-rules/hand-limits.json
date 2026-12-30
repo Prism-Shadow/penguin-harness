@@ -3,7 +3,8 @@
     "excused-box": 2
   },
   "library/model": {
-    "excused-role": 2
+    "excused-role": 2,
+    "excused-svg": 1
   },
   "library/organization": {
     "excused-box": 3,

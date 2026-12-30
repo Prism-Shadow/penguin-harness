@@ -206,7 +206,7 @@ export function ProviderMark({
       {...(OWN_GROUPS.has(id) && { src: PENGUIN_LOGO_URL })}
     >
       {glyph && (
-        // ui-allow hand-svg: a provider's own mark, which no icon set that we use has
+        // ui-allow hand-svg: the kit's logo takes a mark of several paths as its child
         <svg viewBox={glyph.viewBox ?? "0 0 24 24"} fill="currentColor">
           {glyph.path}
         </svg>
