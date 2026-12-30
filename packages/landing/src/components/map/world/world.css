@@ -223,7 +223,6 @@
 .wm-region {
   color: var(--map-muted);
   font-size: 0.8125rem;
-  letter-spacing: 0.08em;
 }
 /* The dot stands on the place itself, the name behind it. */
 .wm-city {
