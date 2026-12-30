@@ -1,15 +1,16 @@
 /**
  * Fills on a custom background, measured where only a browser can: the computed colours of the
  * framed app (`app.html`), with the background seeded the way a user's browser holds it (the
- * frame's `wallpaper` params write the two storage keys) and the initial-password banner raised
+ * frame's `wallpaper` params write the two storage keys) and the conversation's notices raised
  * (`notices=1`). The approval conversation then holds a user bubble, a tool call waiting on
- * approval in its card, and the banner across the content pane.
+ * approval in its card, the initial-password banner across the content pane and the
+ * context-window notice over the message box.
  *
  * - Given a background, in each theme, the image is drawn under the shell, and the sidebar, the
- *   user bubble, the banner and the approval card let it through: translucent, never clear and
+ *   user bubble, both notices and the approval card let it through: translucent, never clear and
  *   never an opaque plate over it. (The message box is opaque over it.)
  * - Given no background, the bubble is opaque, a gray for the theme's own accent.
- * - Given a background and reduced transparency, the sidebar, the bubble and the banner are
+ * - Given a background and reduced transparency, the sidebar, the bubble and the notices are
  *   opaque.
  * - Given a background, a toast in Frost floats outside the shell on its own opaque surface.
  *
@@ -29,9 +30,11 @@ const SETTINGS = JSON.stringify({ transparency: 25, mode: "cover", position: "ce
 
 const SELECTORS = {
   layer: ".ui-shell > [data-wallpaper-layer]",
-  sidebar: '[data-slot="sidebar-inner"]',
+  // What the sidebar lays over the image is drawn by the page's surface, up to their common edge.
+  sidebar: ".pk-app-shell-surface::before",
   bubble: '[data-slot="bubble-content"]',
   banner: '[data-slot="alert-banner"]',
+  notice: '[data-slot="alert"]',
   approval: '[data-slot="confirmation"]',
 };
 
@@ -53,7 +56,7 @@ test.beforeAll(async ({ browser }) => {
   await page.close();
 });
 
-/** Opens the approval conversation, waiting until the bubble, the banner and the card are up. */
+/** Opens the approval conversation, waiting until the bubble, the notices and the card are up. */
 async function openChat(page, { theme, mode = "light", wallpaper }) {
   await page.setViewportSize({ width: 1280, height: 800 });
   const params = new URLSearchParams({
@@ -75,7 +78,7 @@ async function openChat(page, { theme, mode = "light", wallpaper }) {
   // The dev server compiles the whole app on the first visit, and may reload it once while it
   // optimizes the app's dependencies; the frame's state is all in its URL, so a reload is harmless.
   await expect(page.locator(SELECTORS.bubble).first()).toBeVisible({ timeout: 45_000 });
-  for (const selector of [SELECTORS.banner, SELECTORS.approval]) {
+  for (const selector of [SELECTORS.banner, SELECTORS.notice, SELECTORS.approval]) {
     await expect(page.locator(selector).first()).toBeVisible();
   }
 }
@@ -89,11 +92,12 @@ const fills = (page, selectors = SELECTORS) =>
     const canvas = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
     const out = {};
     for (const [name, selector] of Object.entries(selectors)) {
-      const el = document.querySelector(selector);
+      const [box, pseudo] = selector.split("::");
+      const el = document.querySelector(box);
       if (name === "layer") out.layer = el !== null;
       else if (el !== null) {
         canvas.clearRect(0, 0, 1, 1);
-        canvas.fillStyle = getComputedStyle(el).backgroundColor;
+        canvas.fillStyle = getComputedStyle(el, pseudo && `::${pseudo}`).backgroundColor;
         canvas.fillRect(0, 0, 1, 1);
         const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data;
         out[name] = { r, g, b, a: a / 255 };
@@ -106,13 +110,13 @@ const translucent = (c) => c.a > 0 && c.a < 1;
 
 test.describe("message fills on a custom background", () => {
   for (const [theme, mode] of BACKGROUND_CASES) {
-    test(`let the image through the sidebar, the bubble, the banner and the approval card (${theme}, ${mode})`, async ({
+    test(`let the image through the sidebar, the bubble, the notices and the approval card (${theme}, ${mode})`, async ({
       page,
     }) => {
       await openChat(page, { theme, mode, wallpaper: true });
       const f = await fills(page);
       expect(f.layer).toBe(true);
-      for (const name of ["sidebar", "bubble", "banner", "approval"]) {
+      for (const name of ["sidebar", "bubble", "banner", "notice", "approval"]) {
         expect.soft(translucent(f[name]), `${name} ${JSON.stringify(f[name])}`).toBe(true);
       }
     });
@@ -143,7 +147,7 @@ test.describe("message fills on a custom background", () => {
     test.skip(!reduced, "this Chromium does not emulate prefers-reduced-transparency");
     const f = await fills(page);
     expect(f.layer).toBe(true);
-    for (const name of ["sidebar", "bubble", "banner"]) {
+    for (const name of ["sidebar", "bubble", "banner", "notice"]) {
       expect(f[name].a, `${name} ${JSON.stringify(f[name])}`).toBe(1);
     }
   });
@@ -151,7 +155,7 @@ test.describe("message fills on a custom background", () => {
   test("float a toast on its own opaque surface, outside the shell (Frost)", async ({ page }) => {
     await openChat(page, { theme: "modern", wallpaper: true });
     await page.locator('[data-session-id="s-publish"]').click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Copy session ID" }).click();
+    await page.getByRole("menuitem", { name: "Copy ID" }).click();
     const toast = page.locator('[data-slot="toast"]').last();
     await expect(toast).toBeVisible();
     expect(await toast.evaluate((el) => el.closest(".ui-shell") !== null)).toBe(false);
