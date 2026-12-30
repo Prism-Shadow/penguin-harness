@@ -1035,11 +1035,42 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     const before = await compiled();
     await reload();
     expect(await compiled()).not.toBe(before);
-    // A package of its own changes under the same revision.
-    await fs.mkdir(path.join(dir, "node_modules"));
-    await reload();
-    expect(await compiles()).toBe(true);
   });
+
+  it(
+    "compiles at each start when it reads more than its own source",
+    {
+      timeout: 120_000,
+    },
+    async () => {
+      // Beside the folder, so no revision covers it.
+      const shared = path.join(path.dirname(dir), "shared", "types.d.ts");
+      await fs.mkdir(path.dirname(shared), { recursive: true });
+      await fs.writeFile(shared, "export interface Row { id: string }\n");
+      const source = `import type { Row } from "../shared/types.js";\n${indexSource("hello")}
+export const row: Row = { id: "x" };\n`;
+      await fs.writeFile(path.join(dir, "index.ts"), source);
+      expect((await list())[0]!.error).toBeNull();
+      await fs.writeFile(shared, "export interface Row { id: number }\n");
+      const start = async () => {
+        const log = (line: string) => logged.push(line);
+        t = await restartTestApp(t, { log, plugins: await testGitEnginePlugins() });
+        owner = apiClient(t.app, cookie);
+        return (await list())[0]!;
+      };
+      expect((await start()).error).toContain("TS2322");
+
+      // Neither a package of its own.
+      await fs.writeFile(path.join(dir, "index.ts"), indexSource("hello"));
+      await fs.mkdir(path.join(dir, "node_modules"));
+      const { revision, error } = await reload();
+      expect(error).toBeNull();
+      const entry = path.join(dir, ".build", revision, "index.js");
+      const { mtimeMs } = await fs.stat(entry);
+      await start();
+      expect((await fs.stat(entry)).mtimeMs).not.toBe(mtimeMs);
+    },
+  );
 
   it(
     "records no version while a file can't be read, and names it in the log",

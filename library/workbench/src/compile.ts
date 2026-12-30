@@ -147,7 +147,7 @@ export function compileWorkbench(
     if (program.isSourceFileFromExternalLibrary(source)) continue;
     emitWhole(ts, program, source, dir);
   }
-  return readsSourceOnly(program, folder);
+  return readsSourceOnly(ts, program, folder);
 }
 
 /** Emits one file whole or throws: on a full disk the compiler's own writer leaves it cut short. */
@@ -165,20 +165,32 @@ export function emitWhole(
 }
 
 /**
- * Whether the revision covers all that `program` read in the folder. It doesn't with a package
- * installed there, a linked file or `state.json`: those change under the same revision, so such
- * output is made anew at each start.
+ * Whether the revision and this server cover all that `program` read. They don't with a package
+ * the author installed, a linked file, `state.json` or a file beside the folder: those change
+ * under the same revision, so such output is made anew at each start.
  */
 export function readsSourceOnly(
+  ts: TypeScript,
   program: import("typescript").Program,
   { dir, files }: WorkbenchFolder,
 ): boolean {
   if (fs.existsSync(path.join(dir, "node_modules"))) return false;
+  const slashed = (file: string) => file.split(path.sep).join("/");
   const covered = new Set([...files, CHECK_FILE]);
-  return program.getSourceFiles().every(({ fileName }) => {
-    const rel = path.relative(dir, fileName).split(path.sep).join("/");
-    return covered.has(rel) || /^(\.\.|\.harness)\//.test(rel) || path.isAbsolute(rel);
-  });
+  // The compiler names a file it found in a `node_modules`, the pages' types too, by its real path.
+  const folders = [dir, fs.realpathSync(dir)];
+  // The server's own declarations: installed where the compiler's and Node's are.
+  const installation = (file: string) => slashed(file).split("/node_modules/")[0]!;
+  const options = program.getCompilerOptions();
+  const own = [ts.getDefaultLibFilePath(options), ...(options.typeRoots ?? [])].map(installation);
+  return program.getSourceFiles().every(
+    ({ fileName }) =>
+      own.includes(installation(fileName)) ||
+      folders.some((folder) => {
+        const rel = slashed(path.relative(folder, fileName));
+        return covered.has(rel) || rel.startsWith(`${HARNESS_DIR}/`);
+      }),
+  );
 }
 
 /** What the last load came to, beside the emitted code: see {@link writeLoadStatus}. */

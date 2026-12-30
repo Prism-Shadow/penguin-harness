@@ -210,7 +210,7 @@ export function compileWorkbenchUi(
     throw err;
   }
   return {
-    sourceOnly: readsSourceOnly(program, folder),
+    sourceOnly: readsSourceOnly(ts, program, folder),
     commit() {
       // A reload of the serving revision replaces pages in use: they are moved aside, not
       // deleted, until the new ones are in, and moved back if they cannot be.
