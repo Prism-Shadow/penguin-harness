@@ -311,6 +311,7 @@ export type { DragSignal, DropRegionAction } from "./lib/file-drop";
 export { readPaste } from "./lib/paste-files";
 export { TEXT_ONLY_BOX, refusePastedFiles } from "./lib/text-only-box";
 export * from "./lib/file-path";
+export { FindSlot } from "./components/find/find-slot";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";
 export { FindRevealContext, useRegionRevealed } from "./lib/find-expand";
 export { useAssistiveTechnology } from "./lib/window-bridge";

@@ -86,6 +86,7 @@
 @source "../web-app/page-strip.tsx";
 @source "../web-app/server-away-notice.tsx";
 @source "../lib/report";
+@source "../components/find";
 @source "../reply-cards";
 @source "../../../../library/session/src/web/chat";
 @source "../../../../library/session/src/web/schedules";

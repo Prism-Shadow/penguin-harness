@@ -2186,11 +2186,15 @@ export const zh = {
    * button (`scopeThisRegion`).
    */
   find: {
-    placeholder: "在当前区域查找…",
+    /** The field's hint, short enough for a phone: the search is limited to one region, or not. */
+    placeholder: "在此处查找…",
+    placeholderAll: "查找…",
     next: "下一个",
     prev: "上一个",
     close: "关闭",
     caseSensitive: "区分大小写",
+    /** The menu a short bar keeps its rarer controls in. */
+    options: "查找选项",
     /** Counter line when the query matches nothing. */
     noResults: "无结果",
     regionConversation: "对话",
