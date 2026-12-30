@@ -145,9 +145,9 @@ export function McpServerDialog({
   const [testing, setTesting] = useState(false);
   /** The machine the Agent lives on: the probe runs there, where the server would. */
   const machineId = useAgentLocation();
-  // The probe's "save first" answer (an unsaved entry that reads the vault), shown beside the
-  // test button until the form changes.
-  const [saveFirst, setSaveFirst] = useState(false);
+  // The probe's answers that are no failure, shown beside the test button until the form changes:
+  // the entry reads the vault and is not saved as it is, or its server wants a sign-in.
+  const [testNote, setTestNote] = useState<"save" | "signIn" | null>(null);
   /** What the tools take in every request when they are direct, as the last test measured it. */
   const [measured, setMeasured] = useState<{ tools: number; bytes: number } | null>(null);
   /** A test was asked for an entry that cannot be built: every error shows, untouched or not. */
@@ -221,7 +221,7 @@ export function McpServerDialog({
   const patch = (next: Partial<McpServerFormState>) => {
     form.patch(next);
     setRefused(null);
-    setSaveFirst(false);
+    setTestNote(null);
   };
 
   /**
@@ -237,14 +237,15 @@ export function McpServerDialog({
       return;
     }
     setTesting(true);
-    setSaveFirst(false);
+    setTestNote(null);
     try {
       const res = await api.testAgentMcpServer(projectId, agentId, tested.server, machineId);
       if (res.ok) {
         const tools = res.tools?.length ?? 0;
         if (res.definitionBytes !== undefined) setMeasured({ tools, bytes: res.definitionBytes });
         toastSuccess(S.agent.mcpTestOk(tools, res.latencyMs));
-      } else if (res.saveFirst === true) setSaveFirst(true);
+      } else if (res.saveFirst === true) setTestNote("save");
+      else if (res.signInRequired === true) setTestNote("signIn");
       // The report carries the server's words masked: a stdio child can print its command
       // line, a URL or an environment value.
       else
@@ -329,16 +330,15 @@ export function McpServerDialog({
           >
             {testing ? S.agent.mcpTesting : S.agent.mcpTest}
           </Button>
-          {/* Not a failure: the entry reads the vault and is not saved as it is, so the test
-              fills nothing in — a muted line with the key in the attention tone, no red. */}
-          {saveFirst && (
+          {/* Not a failure: a muted line with its glyph in the attention tone, no red. */}
+          {testNote !== null && (
             <span className={`inline-flex items-center ${ICON_GAP.row} text-xs text-fg-muted`}>
               <GlyphIcon
-                d={ICONS.key}
+                d={testNote === "save" ? ICONS.key : ICONS.signIn}
                 size={ICON_SIZE.inlineGlyph}
                 className={`shrink-0 ${toneInk.attention}`}
               />
-              {S.agent.mcpTestSaveFirst}
+              {testNote === "save" ? S.agent.mcpTestSaveFirst : S.mcpAuth.testSignIn}
             </span>
           )}
         </div>

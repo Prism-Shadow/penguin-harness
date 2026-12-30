@@ -2740,9 +2740,7 @@ router
   }))
   .get("/api/projects/:projectId/agents/:agentId/mcp-oauth", (ctx): McpSignInsResponse => ({
     servers: configOf(ctx).config.mcpServers.flatMap(({ name, config }) =>
-      config.url === undefined
-        ? []
-        : [{ name, state: config.oauth === undefined ? "not_needed" : "sign_in" }],
+      config.oauth === undefined ? [] : [{ name, signedIn: false }],
     ),
   }))
   .post("/api/projects/:projectId/agents/:agentId/mcp-oauth/servers/:name/start", () =>

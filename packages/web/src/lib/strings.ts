@@ -2151,6 +2151,60 @@ export const zh = {
     noAgent: "当前 Project 还没有智能体",
   },
 
+  /** Signing an agent in to a remote MCP server (OAuth). */
+  mcpAuth: {
+    signIn: "登录",
+    signedIn: "已登录",
+    signOut: "退出登录",
+    grantMore: "授予更多权限",
+    needsSignIn: "需要登录",
+    ownerSignsIn: "由 Project 所有者登录此 Server",
+    signedInAs: (user: string): string => cjk`由 ${user} 登录`,
+    title: (server: string): string => cjk`登录 ${server}`,
+    accountTitle: (server: string): string => cjk`${server} 的登录`,
+    sharedIdentity: "所有使用该 Agent 的人，都以登录的这个账户访问此 Server。",
+    accessEnded: "此前的登录已过期或已被撤销。",
+    approveAt: "授权页所在",
+    /** Under the approval page's host, when it is not the server's own. */
+    chosenByServer: "这个地址由 MCP Server 指定，不认识就取消。",
+    approvedAt: "授权于",
+    forServer: "用于 Server",
+    access: "权限",
+    accessMissing: "还需要",
+    signedInBy: "登录人",
+    penguinUser: (user: string): string => cjk`${user}（PenguinHarness 用户）`,
+    signedInAt: "登录时间",
+    starting: "正在向 Server 查询登录方式…",
+    openPage: "打开登录页",
+    openPageAgain: "再次打开登录页",
+    waiting: "等待你在浏览器中授权…",
+    pasteInstead: "浏览器没有跳回来？粘贴它的地址",
+    addressLabel: "浏览器最后停留的地址",
+    addressHint: "授权后页面可能显示错误。请从地址栏复制完整地址。",
+    wrongAddress: "这不是本次登录最后停留的地址，请复制完整地址。",
+    finish: "完成",
+    retry: "重新开始",
+    expired: "本次登录已过期或已用过，请重新开始。",
+    done: (server: string): string =>
+      cjk`已登录。新会话现在就能使用 ${server}；进行中的会话要到下次压缩上下文之后，按需连接的 Server 则立即可用。`,
+    signedOut: (server: string): string => cjk`已退出 ${server}`,
+    testSignIn: "此 Server 需要登录。保存后，点列表中它名称下方的「登录」。",
+    errors: {
+      not_supported: "此 Server 没有 PenguinHarness 支持的登录方式。",
+      client_id_needed:
+        "登录服务不接受自动注册。请在那里用下面的回调地址注册一个应用，并在此 Server 的条目中设置 oauth.client_id。",
+      issuer_needed:
+        "条目中有客户端密钥，但没有写明它属于哪个登录服务。Server 指明的是下面这个。如果应用就是在那里注册的，请在条目中把它设为 oauth.issuer。",
+      https_needed:
+        "此 Server 的地址以 http:// 开头，access token 会以明文传输。请在条目中改用 https:// 地址。",
+      unsafe_address:
+        "登录会转到内网地址。如果登录服务确实在那里，请在条目中把它的地址设为 oauth.issuer。",
+      unreachable: "Server 或它的登录服务没有响应，请稍后再试。",
+      denied: "授权未获同意。",
+      refused: "登录服务拒绝了请求，或它的答复无法采用。请重新开始。",
+      entry_changed: "期间此 Server 的条目被修改，或又开始了一次登录。请重新开始。",
+    },
+  },
   agent: {
     /**
      * Toast after a save on this page: when the change reaches a Session. Core assembles the
@@ -4265,7 +4319,7 @@ export const zh = {
     /** Appended to the needs-setup sentence: where the values go, and who may write them. */
     mcpSetUpWhere: "在「密钥保险柜」中填写",
     mcpSetUpByOwner: "由 Project owner 填写",
-    mcpSignIn: "需要 OAuth 登录——当前版本尚不支持",
+    mcpSignIn: "需要登录，由 Project 所有者在该 Agent 的「工具」页完成",
     mcpRunsCommand: (command: string): string => cjk`Agent 的会话会在本服务器上运行 ${command}`,
     /** The confirm before installing a plugin with a stdio server (any member): the command the server will run. */
     installStdioTitle: (plugin: string, agent: string): string =>

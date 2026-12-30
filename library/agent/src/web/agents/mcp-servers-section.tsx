@@ -23,8 +23,8 @@
  * which plugin (by its title, read from the library once), the edit dialog says reinstalling
  * the plugin replaces the entry, and the removal says Install on Agent can put it back. What
  * keeps a server from connecting — vault keys its `${KEY}` references name and the vault
- * lacks, an OAuth sign-in this version cannot do — is read from the server (GET …/mcp-servers)
- * and shown as marks in a status column, whoever added the server.
+ * lacks — is read from the server (GET …/mcp-servers) and shown as marks in a status column,
+ * whoever added the server. A remote server's sign-in stands under its name (mcp-sign-in.tsx).
  */
 import { useCallback, useEffect, useState } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
@@ -68,6 +68,7 @@ import {
   type McpExposure,
 } from "./mcp-servers-form";
 import { McpServerDialog } from "./mcp-server-dialog";
+import { McpSignIn, useMcpSignIns } from "./mcp-sign-in";
 import type { Failure } from "@prismshadow/penguin-ui";
 
 /** Table cell summary: the spawn line for stdio, the URL for http/sse. */
@@ -114,6 +115,8 @@ function TestBadge({
       </>
     );
   }
+  // The row says already that the server wants a sign-in.
+  if (result.signInRequired === true) return null;
   // The row changed on disk since the list was read: nothing was tested, nothing failed.
   if (result.saveFirst === true) {
     return (
@@ -180,6 +183,7 @@ export function McpServersSection({
     );
   }, [projectId, agentId, machineId]);
   useEffect(reloadStatus, [reloadStatus]);
+  const signIns = useMcpSignIns({ projectId, agentId, machineId });
 
   // The library, once, for the titles of the plugins that installed servers here.
   const hasPluginEntries = servers.some((entry) => entry.plugin !== undefined);
@@ -219,6 +223,7 @@ export function McpServersSection({
       );
       setServers(res.config.mcpServers);
       reloadStatus();
+      signIns.reload();
       toastSuccess(S.agent.savedTakesEffect);
       return null;
     } catch (e) {
@@ -268,10 +273,7 @@ export function McpServersSection({
   if (!projectId) return null;
 
   const showBadges = rowResults.size > 0;
-  const waiting = (name: string) => {
-    const state = status.get(name);
-    return state !== undefined && (state.missingKeys.length > 0 || state.signIn);
-  };
+  const waiting = (name: string) => (status.get(name)?.missingKeys.length ?? 0) > 0;
   const showStatus = servers.some((entry) => waiting(entry.name));
 
   return (
@@ -290,7 +292,7 @@ export function McpServersSection({
             <TableHeaderCell>{S.agent.mcpTransport}</TableHeaderCell>
             <TableHeaderCell>{S.agent.mcpPermission}</TableHeaderCell>
             <TableHeaderCell>{S.agent.mcpTarget}</TableHeaderCell>
-            {/* What a server waits for (vault keys, a sign-in): a column only while one does (no headline). */}
+            {/* The vault keys a server waits for: a column only while one does (no headline). */}
             {showStatus && <TableHeaderCell />}
             {/* Bulk-test badge column appears only once results exist (no headline). */}
             {showBadges && <TableHeaderCell />}
@@ -338,6 +340,18 @@ export function McpServersSection({
                       {S.agent.mcpExposureOnDemand}
                     </span>
                   )}
+                  {signIns.servers.has(entry.name) && (
+                    <span className="block font-sans">
+                      <McpSignIn
+                        projectId={projectId}
+                        agentId={agentId}
+                        machineId={machineId}
+                        isOwner={isOwner}
+                        server={signIns.servers.get(entry.name)!}
+                        onChanged={signIns.reload}
+                      />
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell className="font-mono text-xs text-gray-500 dark:text-gray-400">
                   {transportOf(entry)}
@@ -364,7 +378,7 @@ export function McpServersSection({
                       <McpServerMarks
                         keys={status.get(entry.name)?.missingKeys ?? []}
                         where={isOwner ? S.plugins.mcpSetUpWhere : S.plugins.mcpSetUpByOwner}
-                        signIn={status.get(entry.name)?.signIn ?? false}
+                        signIn={false}
                       />
                     )}
                   </TableCell>

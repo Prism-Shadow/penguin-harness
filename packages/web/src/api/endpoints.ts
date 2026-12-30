@@ -1,8 +1,6 @@
 import type {
   McpSignInFlowResponse,
-  McpSignInPasteRequest,
   McpSignInsResponse,
-  McpSignInStartRequest,
   McpSignInStartResponse,
   McpSignOutResponse,
 } from "@prismshadow/penguin-library-mcp/types";
@@ -2392,28 +2390,20 @@ export const getAgentMcpServers = (projectId: string, agentId: string, machineId
 const mcpOAuthPath = (projectId: string, agentId: string) =>
   `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/mcp-oauth`;
 
-/** Where the Agent's remote MCP servers stand with their sign-ins; `check` asks the ones nothing is known about. */
-export const getMcpSignIns = (
-  projectId: string,
-  agentId: string,
-  check: boolean,
-  machineId: string | null,
-) =>
-  apiFetch<McpSignInsResponse>(`${mcpOAuthPath(projectId, agentId)}${check ? "?check=1" : ""}`, {
-    server: machineId,
-  });
+/** The Agent's remote MCP servers that have a sign-in or ask for one. */
+export const getMcpSignIns = (projectId: string, agentId: string, machineId: string | null) =>
+  apiFetch<McpSignInsResponse>(mcpOAuthPath(projectId, agentId), { server: machineId });
 
 /** Opens a sign-in to one MCP server (owner only). */
 export const startMcpSignIn = (
   projectId: string,
   agentId: string,
   name: string,
-  body: McpSignInStartRequest,
   machineId: string | null,
 ) =>
   apiFetch<McpSignInStartResponse>(
     `${mcpOAuthPath(projectId, agentId)}/servers/${encodeURIComponent(name)}/start`,
-    { method: "POST", body, server: machineId },
+    { method: "POST", server: machineId },
   );
 
 /** How a sign-in stands; finishes it once the browser is back. */
@@ -2433,12 +2423,12 @@ export const pasteMcpSignIn = (
   projectId: string,
   agentId: string,
   flowId: string,
-  body: McpSignInPasteRequest,
+  url: string,
   machineId: string | null,
 ) =>
   apiFetch<McpSignInFlowResponse>(
     `${mcpOAuthPath(projectId, agentId)}/flows/${encodeURIComponent(flowId)}/paste`,
-    { method: "POST", body, server: machineId },
+    { method: "POST", body: { url }, server: machineId },
   );
 
 /** Signs the Agent out of one MCP server (owner only). */

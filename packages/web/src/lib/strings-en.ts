@@ -2036,6 +2036,62 @@ export const en: Strings = {
     noAgent: "This Project has no agent yet",
   },
 
+  /** Signing an agent in to a remote MCP server (OAuth). */
+  mcpAuth: {
+    signIn: "Sign in",
+    signedIn: "Signed in",
+    signOut: "Sign out",
+    grantMore: "Grant more access",
+    needsSignIn: "Needs sign-in",
+    ownerSignsIn: "The Project owner signs in to this server",
+    signedInAs: (user: string): string => `${user} signed in`,
+    title: (server: string): string => `Sign in to ${server}`,
+    accountTitle: (server: string): string => `Sign-in to ${server}`,
+    sharedIdentity:
+      "Everyone who uses this agent acts on the server with the account that is signed in.",
+    accessEnded: "The earlier sign-in has expired or was withdrawn.",
+    approveAt: "Approve on",
+    chosenByServer: "The MCP server chose this address. Cancel if you don't know it.",
+    approvedAt: "Approved on",
+    forServer: "For the server",
+    access: "Access",
+    accessMissing: "Also needed",
+    signedInBy: "Signed in by",
+    penguinUser: (user: string): string => `${user} (PenguinHarness user)`,
+    signedInAt: "Signed in at",
+    starting: "Asking the server how to sign in…",
+    openPage: "Open sign-in page",
+    openPageAgain: "Open the page again",
+    waiting: "Waiting for your approval in the browser…",
+    pasteInstead: "The browser didn't come back? Paste its address",
+    addressLabel: "Address the browser ended on",
+    addressHint:
+      "The page may show an error after you approve. Copy the whole address from the address bar.",
+    wrongAddress: "This is not the address this sign-in ended on. Copy the whole address.",
+    finish: "Finish",
+    retry: "Start again",
+    expired: "This sign-in has expired or was already used. Start again.",
+    done: (server: string): string =>
+      `Signed in. New conversations can use ${server} now. Running ones can after their next compaction, or at once if the server is on demand.`,
+    signedOut: (server: string): string => `Signed out of ${server}`,
+    testSignIn: "This server needs a sign-in. Once it is saved, use Sign in below its name.",
+    errors: {
+      not_supported: "This server offers no sign-in that PenguinHarness supports.",
+      client_id_needed:
+        "The sign-in service doesn't accept new apps by itself. Register one there with the address below, and set oauth.client_id in this server's entry.",
+      issuer_needed:
+        "The entry has a client secret but doesn't say which sign-in service it is for. The server names the one below. If the app is registered there, set it as oauth.issuer in this server's entry.",
+      https_needed:
+        "The server's address starts with http://, so its access token would travel unencrypted. Use the https:// address in the server's entry.",
+      unsafe_address:
+        "The sign-in leads into a private network. If the sign-in service is really there, set its address as oauth.issuer in this server's entry.",
+      unreachable: "The server or its sign-in service did not answer. Try again later.",
+      denied: "Access was not approved.",
+      refused: "The sign-in service refused, or its answer could not be used. Start again.",
+      entry_changed:
+        "The server's entry was changed, or another sign-in was started, in the meantime. Start again.",
+    },
+  },
   agent: {
     savedTakesEffect:
       "Saved. New conversations pick it up right away; running ones after their next compaction.",
@@ -4080,7 +4136,7 @@ export const en: Strings = {
     mcpNeedsSetup: (keys: string[]): string => `Needs setup: ${keys.join(", ")}`,
     mcpSetUpWhere: "set it in the Vault tab",
     mcpSetUpByOwner: "the Project owner sets it",
-    mcpSignIn: "Sign-in (OAuth) required — not available in this version",
+    mcpSignIn: "Needs a sign-in, which the Project owner does on the agent's Tools tab",
     mcpRunsCommand: (command: string): string =>
       `Runs ${command} on this server during agent sessions`,
     installStdioTitle: (plugin: string, agent: string): string => `Install ${plugin} on ${agent}?`,
