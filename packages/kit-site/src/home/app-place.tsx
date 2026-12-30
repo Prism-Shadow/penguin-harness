@@ -22,7 +22,7 @@ export function AppPlace({ load, headingLevel, className }: { load: () => Promis
   const seen = useInSight(place)
   const [near, setNear] = React.useState(false)
   React.useEffect(() => {
-    const eye = new IntersectionObserver(([entry]) => entry.isIntersecting && (setNear(true), eye.disconnect()), { rootMargin: "600px 0px" })
+    const eye = new IntersectionObserver((entries) => entries.some((entry) => entry.isIntersecting) && (setNear(true), eye.disconnect()), { rootMargin: "600px 0px" })
     eye.observe(place.current!)
     return () => eye.disconnect()
   }, [])
@@ -37,7 +37,8 @@ export function AppPlace({ load, headingLevel, className }: { load: () => Promis
 export function useInSight(ref: React.RefObject<HTMLElement | null>, threshold = 0.4) {
   const [seen, setSeen] = React.useState(false)
   React.useEffect(() => {
-    const eye = new IntersectionObserver(([entry]) => setSeen(entry.isIntersecting), { threshold })
+    // Out of sight and back at once comes as one call: the last word counts.
+    const eye = new IntersectionObserver((entries) => setSeen(entries.at(-1)!.isIntersecting), { threshold })
     eye.observe(ref.current!)
     return () => eye.disconnect()
   }, [ref, threshold])

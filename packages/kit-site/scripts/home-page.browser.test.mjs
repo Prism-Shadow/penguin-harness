@@ -23,6 +23,9 @@
  * Given somebody wants no motion,
  * Then the roast's curve is drawn, and falls once the flame is out.
  *
+ * Given the reader jumps away from an Agent's page and straight back,
+ * Then it goes on with its work.
+ *
  *   node --test scripts/home-page.browser.test.mjs
  *   SLOWER=12 node --test scripts/home-page.browser.test.mjs   as on a machine 12 times slower
  */
@@ -183,4 +186,21 @@ test("without motion the roast's curve is drawn, and falls when the flame is out
   await app.getByText("The flame is out").waitFor()
   assert.match(await app.getByText("° a minute").textContent(), /^−/)
   assert.ok((await height()) > 50)
+})
+
+test("an Agent's page that was out of sight for a moment goes on", async (t) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  t.after(() => context.close())
+  const page = await context.newPage()
+  // On a busy machine the browser tells both in one call: what was, then what is.
+  await page.addInitScript(() => {
+    const Real = window.IntersectionObserver
+    window.IntersectionObserver = class extends Real {
+      constructor(tell, options) {
+        super((entries, eye) => tell(entries.flatMap((e) => [{ target: e.target, isIntersecting: !e.isIntersecting }, e]), eye), options)
+      }
+    }
+  })
+  await page.goto(`${origin}/?lang=en`)
+  await page.locator("[data-first] [data-slot=tool]").nth(1).waitFor({ timeout: 15_000 })
 })
