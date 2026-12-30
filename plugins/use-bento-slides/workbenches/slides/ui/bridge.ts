@@ -342,7 +342,33 @@ export function bridge(token: string) {
     menu?.click();
     const entries = document.querySelectorAll<HTMLElement>(".ed-save-menu .ed-btn");
     ([...entries].find((entry) => entry.textContent?.startsWith(words)) ?? menu)?.click();
-    window.focus();
+  };
+  // Two things stand in Bento's window about itself only, which this page has no button for: the
+  // deck's properties, and making its pictures smaller, whose own dialog follows.
+  const pressAbout = (only: "properties" | "pictures", done: string) => {
+    document.querySelector<HTMLElement>(".ed-logo")?.click();
+    const about = document.querySelector<HTMLElement>(".ed-about-overlay");
+    if (!about) return;
+    about.dataset["only"] = only;
+    // A press beside the window is how Bento closes it.
+    const close = () => about.click();
+    if (only === "pictures") {
+      about.querySelector<HTMLElement>(".ed-about-auto > .ed-btn")?.click();
+      close();
+      return;
+    }
+    const button = document.createElement("button");
+    button.className = "ed-btn ed-btn-primary";
+    button.dataset["done"] = "";
+    button.textContent = done;
+    button.addEventListener("click", close);
+    const row = document.createElement("div");
+    row.dataset["done"] = "";
+    row.style.textAlign = "end";
+    row.append(button);
+    about.firstElementChild?.append(row);
+    about.querySelector("input[type=text]")?.scrollIntoView();
+    about.querySelector<HTMLElement>("input[type=text]")?.focus();
   };
 
   window.addEventListener("message", function (event) {
@@ -360,7 +386,10 @@ export function bridge(token: string) {
     }
     if (data.type === "press" && ready()) {
       leaveBox();
-      pressEntry(data.words);
+      if (data.what === "keys") document.querySelector<HTMLElement>(".ed-btn-help")?.click();
+      else if (data.words) pressEntry(data.words);
+      else pressAbout(data.what, data.done);
+      window.focus();
     }
     if (data.type === "load" && ready()) load(data.id, data.json);
     if (data.type === "read" && ready()) {

@@ -18,6 +18,7 @@ Image Studio was a long form beside an empty grey field. Without an image model 
 - What you write over an earlier description, or in a new one, stays there while you look at others, with its ratio and reference images.
 - Several pictures of one description stand side by side. A press on a picture opens it large.
 - The history is a list with small pictures instead of a menu of descriptions. It appears with the second picture.
+- When the history can't be read, that stands in its place with **Try again**, and you can write and send meanwhile.
 - After a failure the page gives the reason and offers **Try again**. A failed request also keeps the text and the reference images in the box.
 - An installed copy takes the new page with its next update in App Center.
 - `PromptInput` in penguin-kit keeps its text and files when `onSubmit` returns or resolves `false`.

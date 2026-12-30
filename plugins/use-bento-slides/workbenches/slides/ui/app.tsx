@@ -168,6 +168,12 @@ function App() {
             onPress: () => void saveCurrent(),
           },
           { id: "history", label: S.history, onPress: () => setDialog({ kind: "history" }) },
+          {
+            id: "properties",
+            label: S.properties,
+            disabled: waits,
+            onPress: () => pressInEditor("properties"),
+          },
         ],
         [
           {
@@ -187,6 +193,22 @@ function App() {
             label: S.exportDeck,
             disabled: waits,
             onPress: () => void exportAs("bento.html", deckPage),
+          },
+        ],
+        [
+          {
+            id: "more",
+            label: S.more,
+            disabled: waits,
+            menu: [
+              {
+                id: "pictures",
+                label: S.compressPictures,
+                onPress: () => pressInEditor("pictures"),
+              },
+              { id: "json", label: S.replaceJson, onPress: () => pressInEditor("json") },
+              { id: "keys", label: S.shortcuts, onPress: () => pressInEditor("keys") },
+            ],
           },
         ],
       ],

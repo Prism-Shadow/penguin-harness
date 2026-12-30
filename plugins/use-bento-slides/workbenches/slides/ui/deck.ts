@@ -113,6 +113,12 @@ const setSync = (sync: Sync) => page.set({ sync });
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 let runtime: string | null = null;
+/** Who answers a comment: the person signed in to the app. */
+let author: string = S.you;
+void fetch("/api/me")
+  .then((answer) => answer.json() as Promise<{ user?: { userId?: string; displayName?: string } }>)
+  .then(({ user }) => (author = user?.displayName || user?.userId || author))
+  .catch(() => {});
 let connected = false;
 let frame: HTMLIFrameElement | null = null;
 /** The editor's frame, from the part that draws it. */
@@ -180,6 +186,9 @@ function frameHead(token: string): string {
       "bento-ed-panels": JSON.stringify({ left: 156, right: 260 }),
       "bento-auto-check": "off",
       "bento-slideshow-started": "1",
+      // Bento asks for it at the first answer to a comment, in a window its frame may not open: without
+      // a name it takes none.
+      "bento-author": author,
     }),
     run(withoutFolders),
     script(
@@ -239,10 +248,11 @@ export function setSide(side: "chat" | "format" | null) {
   page.set({ side });
   tellEditor({ type: "format", open: side === "format" });
 }
-/** Presses an entry of the editor's own save menu; what it opens stands over the slides. */
-export function pressInEditor(entry: keyof typeof ENTRIES) {
+/** Opens a window of the editor's own over the slides. */
+export function pressInEditor(what: keyof typeof ENTRIES | "properties" | "pictures" | "keys") {
   if (!roomy.matches && page.get().side === "chat") setSide(null);
-  tellEditor({ type: "press", words: ENTRIES[entry][locale] });
+  const words = what in ENTRIES ? ENTRIES[what as keyof typeof ENTRIES][locale] : null;
+  tellEditor({ type: "press", what, words, done: S.done });
   frame?.focus();
 }
 // Without that room the conversation takes the slides' place, and only when it is asked for.

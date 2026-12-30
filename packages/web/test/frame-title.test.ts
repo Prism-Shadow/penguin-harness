@@ -29,6 +29,8 @@ it("leaves out what is wrong and keeps the rest", () => {
           [
             { id: "b", label: "Also taken" },
             { id: "d", label: "D" },
+            { id: "e", label: "E", menu: [{ id: "d", label: "Taken" }] },
+            { id: "f", label: "F", menu: [{ id: "g", label: "G", disabled: true }] },
           ],
         ],
       },
@@ -46,7 +48,17 @@ it("leaves out what is wrong and keeps the rest", () => {
         label: "C",
         disabled: false,
         primary: false,
-        menu: [[{ id: "d", label: "D", disabled: false }]],
+        menu: [
+          [
+            { id: "d", label: "D", disabled: false },
+            {
+              id: "f",
+              label: "F",
+              disabled: false,
+              menu: [{ id: "g", label: "G", disabled: true }],
+            },
+          ],
+        ],
       },
     ],
   });

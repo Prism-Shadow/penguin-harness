@@ -28,6 +28,8 @@ interface Pressable {
 export interface TitleRowEntry extends Pressable {
   /** The keys that do the same in the page. */
   shortcut?: string;
+  /** An entry that opens a menu beside it. */
+  menu?: Pressable[];
 }
 
 export interface TitleRowButton extends Pressable {
@@ -75,7 +77,12 @@ function entryOf(value: unknown, ids: Set<string>): TitleRowEntry[] {
   if (found === null) return [];
   const { said, ...entry } = found;
   const shortcut = words(said["shortcut"]);
-  return [{ ...entry, ...(shortcut === "" ? {} : { shortcut }) }];
+  if (!Array.isArray(said["menu"])) return [{ ...entry, ...(shortcut === "" ? {} : { shortcut }) }];
+  const menu = said["menu"].flatMap((one) => {
+    const inIt = pressable(one, ids);
+    return inIt === null ? [] : [{ id: inIt.id, label: inIt.label, disabled: inIt.disabled }];
+  });
+  return menu.length > 0 ? [{ ...entry, menu }] : [];
 }
 
 function buttonOf(value: unknown, ids: Set<string>): TitleRowButton[] {
