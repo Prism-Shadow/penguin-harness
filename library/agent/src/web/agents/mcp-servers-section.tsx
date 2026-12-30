@@ -28,6 +28,7 @@
  * and shown as marks on the row, whoever added the server.
  */
 import { useCallback, useEffect, useState } from "react";
+import { commandLine } from "@prismshadow/penguin-core/interfaces";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import {
   Badge,
@@ -81,7 +82,7 @@ function targetOf(entry: MCPServerConfig): string {
   const c = entry.config;
   if (typeof c["url"] === "string") return c["url"];
   if (typeof c["command"] !== "string") return "";
-  return [c["command"], ...(Array.isArray(c["args"]) ? c["args"].map(String) : [])].join(" ");
+  return commandLine(c["command"], Array.isArray(c["args"]) ? c["args"].map(String) : []);
 }
 
 /** One row's bulk-test outcome ("pending" while its turn runs). */

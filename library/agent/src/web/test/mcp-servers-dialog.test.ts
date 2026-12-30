@@ -9,6 +9,7 @@
  * - Esc, Cancel, a press outside and the × each ask while anything is typed; "keep editing"
  *   leaves the dialog and the typing.
  * - An untouched dialog closes at once.
+ * - A stored command's row keeps its arguments apart: one that contains blanks is quoted.
  * - A saved entry closes the dialog without asking and joins the list.
  * - Back on the Agent's own page the new entry is counted, and the next one is written beside it.
  * - A server saved while the page was left, and stored after the read of coming back was answered, is
@@ -173,6 +174,11 @@ describe("the MCP Server dialog", () => {
   afterAll(() => setActiveStrings(zh));
   afterEach(async () => {
     await unmountAll();
+  });
+
+  it("shows a stored command with its arguments kept apart", async () => {
+    await openSection([{ name: "local", config: { command: "sh", args: ["-c", "rm a b", 8080] } }]);
+    expect(document.body.textContent).toContain('sh -c "rm a b" 8080');
   });
 
   it("checks on Save: an empty entry names its name and address, and nothing is written", async () => {
