@@ -2,6 +2,7 @@
  * The API tab's Try it, run against a fake server that streams as the real one does.
  *
  * - A run reads as numbered rows and the next one goes on in its Session.
+ * - The fragments of one message are one row, and the complete record's words take their place.
  * - A refusal, a broken stream and an unfinished run are each said.
  * - An answer goes to the question of the card that was pressed.
  * - Stop aborts the Session, or closes the request before there is one.
@@ -254,6 +255,28 @@ describe("the panel", () => {
     fetch.answer(() => sse([ev({ type: "task_begin" }), ev({ type: "task_end" })]));
     await runTry(TARGET, h.dispatch, tryBody(h.state), new AbortController().signal);
     expect(fetch.requests.at(-1)!.body).toEqual({ input: "And now?", session_id: SESSION });
+  });
+
+  it("puts the fragments of each message in a row of its own, until the complete record is there", async () => {
+    const fragment = (id: string, args: string) =>
+      partial("partial_tool_call", "delta", { name: "", arguments: args, tool_call_id: id });
+    stubFetch(() =>
+      sse([
+        meta(),
+        fragment("c1", '{"cmd":'),
+        fragment("c2", '{"cmd":"pwd"}'),
+        fragment("c1", '"ls"}'),
+        partial("partial_text", "delta", { role: "assistant", text: "It's 9:30" }),
+        msg({ type: "text", role: "assistant", text: "It is 09:30 UTC." }),
+      ]),
+    );
+    const h = harness();
+    await runTry(TARGET, h.dispatch, tryBody(h.state), new AbortController().signal);
+    expect(h.state.rows.slice(1)).toMatchObject([
+      { label: "tool_call", text: '{"cmd":"ls"}' },
+      { label: "tool_call", text: '{"cmd":"pwd"}' },
+      { label: "text", text: "It is 09:30 UTC." },
+    ]);
   });
 
   it("shows a refusal, a broken stream and an unfinished run in the outcome strip", async () => {
