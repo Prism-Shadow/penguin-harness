@@ -5,7 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { focusIsVisible } from "./keyboard-focus"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../src/components/tooltip"
 
-// P4-parity-b-009: Escape on a menu handed focus back to its trigger, the trigger's Tooltip
+// Escape on a menu handed focus back to its trigger, the trigger's Tooltip
 // opened on that focus, and the next Escape went to the tooltip instead of the sheet around it.
 
 declare global {
