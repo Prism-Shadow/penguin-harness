@@ -211,6 +211,7 @@ describe("what a capability consists of", () => {
     expect(page).toMatchObject({ title: { zh: "对话", en: "Chat" }, href: text("/docs/chat/") });
     expect(section).toEqual({
       title: { zh: "对话：你的文件", en: "Chat: Your files" },
+      section: { zh: "你的文件", en: "Your files" },
       href: { zh: "/docs/chat/#你的文件", en: "/docs/chat/#your-files" },
       size: "### Your `files`\n\nDrop them.".length,
     });
