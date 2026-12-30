@@ -81,17 +81,21 @@ Freezing an Agent must lock everything that defines its **identity, instructions
     │   ├── memory/**                (user & workspace indexes, topics, topic scripts)
     │   ├── hooks/**                 (installed hook packages)
     │   ├── schedule/**              (scheduled task definitions)
-    │   └── workbenches/**           (attached workbench bundles)
+    │   └── workbenches/<id>/**      (workbench source & assets; runtime `.build/**` and `state.json` excluded & redirected)
     ├── evolution_freeze.json        [SEAL — write-denied to Agent/tools; human-admin managed]
     ├── evolution_freeze_audit.jsonl [APPEND-ONLY AUDIT — write-denied to Agent/tools]
     ├── traces/                      [WRITABLE — session audit traces]
     ├── scratchpad/                  [WRITABLE — per-session scratch & handoff files]
-    ├── app/                         [WRITABLE — workbench operational data & cache]
+    ├── app/                         [WRITABLE — workbench operational data, cache, and frozen workbench runtime state/build cache]
     ├── workspaces/                  [WRITABLE — subject to PRFC-0009 sandbox preset]
     └── snapshots/                   [WRITABLE — operator snapshots]
 ```
 
-Because PenguinHarness already places workbench operational data (`app/data/<workbenchId>`, `app/cache/<workbenchId>`) beside `agent_state/` rather than inside it, freezing `agent_state/` preserves normal workbench state while preventing workbench code or Agent prompts from drifting.
+While `host.dataPaths()` already places large workbench data and caches under `<agentDir>/app/` (`app/data/<workbenchId>`, `app/cache/<workbenchId>`, `app/state/<workbenchId>`), PenguinHarness's mutable workbench loader writes two runtime artifacts inside `agent_state/workbenches/<id>/`: compiled output and load status under `.build/` (including `.build/status.json` updated on every load via `writeLoadStatus`) and the workbench's own JSON document `state.json` (written via `WorkbenchHost.setState`). Under Evolution Freeze, these runtime files are strictly separated from sealed workbench code so ordinary reloads and business-state writes never mutate the sealed manifest:
+
+- **Sealed source**: only workbench source and static assets (`package.json`, `index.ts`, `ui/**`, assets, and installation markers) are hashed into `entries` and locked against modification (`423 Locked` `evolution_frozen` at the control plane; `EvolutionFreezeWriteDeniedError` in Agent file tools).
+- **Manifest exclusion**: `workbenches/<id>/.build/**`, `workbenches/<id>/state.json`, and `workbenches/<id>/state.json.tmp` are excluded from `entries` (while symlinks anywhere under `agent_state/`, including those paths, remain forbidden and are treated as tampering; Agent file tools remain write-denied across all of `agent_state/`).
+- **Frozen workbench loading & runtime write redirection**: when an Agent is frozen, `WorkbenchService` loads each workbench strictly from its verified sealed source revision, writes compiled outputs and load status (`status.json`) to `<agentDir>/app/cache/workbenches/<id>/` (reusing cached build output keyed by the sealed revision hash or recompiling from the sealed source on demand without writing into `agent_state/`), and redirects `WorkbenchHost.getState` / `setState` persistence to `<agentDir>/app/state/workbenches/<id>/state.json` (reading any pre-freeze `agent_state/workbenches/<id>/state.json` as a read-only initial seed on first access if the redirected state file does not yet exist). This keeps workbench reload and `setState` updates working across restarts in both Tier 1 (harness-enforced) and Tier 2 (OS read-only bind-mount of `agent_state/`) deployments without invalidating `surface_root_digest`.
 
 ### Enterprise lifecycle: Train, Freeze, Serve, Re-release
 
@@ -155,9 +159,9 @@ An Agent is declared **expected-to-be-frozen** whenever **any** of the following
    - `freeze` has never been run on `research-bot`. `<projectDir>/evolution_freeze_registry.json` has no entry for `research-bot` (or does not exist), `evolution_freeze_audit.jsonl` has no `freeze` event, host policy `require_frozen` is `false`, and `evolution_freeze.json` is absent.
    - **After restart**: verification returns **`Mutable`**. Sessions, memory updates, and RSI toolkits operate normally.
 2. **Frozen, then seal missing across restart (`prod-support`)**:
-   - An administrator previously ran `freeze` on `prod-support`, persisting `agents["prod-support"] = { frozen: true, surface_root_digest: "a1b2..." }` in `<projectDir>/evolution_freeze_registry.json` and appending a `freeze` event to `evolution_freeze_audit.jsonl`. Host-level `require_frozen` is `false`.
-   - Before a server restart, `<agentDir>/evolution_freeze.json` is deleted (or moved/corrupted) without running `unfreeze`.
-   - **After restart**: before opening any model context or scheduled task, verification reads `evolution_freeze_registry.json` (and the unclosed `freeze` record in `evolution_freeze_audit.jsonl`), determines `prod-support` must be frozen, finds `evolution_freeze.json` missing, and **fails closed** with `EvolutionFreezeMissingSealError` while recording `verify_failed` in the audit log. Even if `evolution_freeze_audit.jsonl` were also deleted, `evolution_freeze_registry.json` at Project scope still enforces fail-closed rejection; and if an attacker writes a forged `evolution_freeze.json` with a different digest over modified `agent_state/`, the digest mismatch against `evolution_freeze_registry.json` fails closed with `EvolutionFreezeInvalidSealError`.
+   - An administrator previously ran `freeze` on `prod-support`, leaving `<projectDir>/evolution_freeze_registry.json` intact and complete with `agents["prod-support"] = { frozen: true, surface_root_digest: "a1b2...", policy: { memory_mode: "read_only", hooks_policy: "disabled", require_sandbox: true, allow_vault_updates: false }, policy_digest: "c3d4..." }` and an unclosed `freeze` event in `evolution_freeze_audit.jsonl`. Host-level `require_frozen` is `false`.
+   - Before a server restart, **only** `<agentDir>/evolution_freeze.json` is deleted or moved without running `unfreeze` (the registry entry and its `policy` / `policy_digest` remain intact).
+   - **After restart**: before opening any model context or scheduled task, verification reads the complete registry record (and the unclosed `freeze` record in `evolution_freeze_audit.jsonl`), determines `prod-support` must be frozen, finds `evolution_freeze.json` absent, and **fails closed** with `EvolutionFreezeMissingSealError` while recording `verify_failed` in the audit log. Even if `evolution_freeze_audit.jsonl` were also deleted, the intact `evolution_freeze_registry.json` entry still enforces `EvolutionFreezeMissingSealError`. By contrast, if `evolution_freeze.json` is present on disk but **corrupted** (malformed JSON, truncated, or a symlink), or replaced with a forged seal whose `surface_root_digest` or `policy`/`policy_digest` disagrees with `evolution_freeze_registry.json`, verification fails closed with `EvolutionFreezeInvalidSealError` (see the failure-mode table below).
 3. **Authorized unfreeze (`prod-support` maintenance window)**:
    - An authenticated human administrator executes `unfreeze` on `prod-support` with reason `"CHG-2026-042: update compliance prompt"`. The control plane appends an `unfreeze` event to `evolution_freeze_audit.jsonl`, removes `evolution_freeze.json`, and atomically deletes `agents["prod-support"]` from `<projectDir>/evolution_freeze_registry.json`.
    - **After restart**: `evolution_freeze_registry.json` has no active entry for `prod-support`, the latest lifecycle transition in `evolution_freeze_audit.jsonl` is `unfreeze` (preserving full audit history), and `evolution_freeze.json` is absent.
@@ -167,6 +171,10 @@ An Agent is declared **expected-to-be-frozen** whenever **any** of the following
    - An administrator freezes `prod-support` with `policy: { memory_mode: "disabled", hooks_policy: "disabled", require_sandbox: true, allow_vault_updates: false }`. Both `surface_root_digest` and `policy` / `policy_digest` are persisted in `<projectDir>/evolution_freeze_registry.json`.
    - Before restart, every file inside `agent_state/` remains byte-for-byte unchanged (so `surface_root_digest` still verifies against `agent_state/`), but `<agentDir>/evolution_freeze.json` is modified to relax `memory_mode` to `"read_only"` or `hooks_policy` to `"read_only_verified"`.
    - **After restart (acceptance expectation)**: verification recomputes the canonical `policy_digest` and compares `seal.policy` against `<projectDir>/evolution_freeze_registry.json`, detects the policy mismatch despite unchanged files, **fails closed** with `EvolutionFreezeInvalidSealError`, appends `verify_failed` to `evolution_freeze_audit.jsonl`, and refuses to open the model context or start/resume any Session.
+5. **Frozen Agent reloads a workbench and updates business state across restart (`prod-support` with `ops-board`)**:
+   - An administrator freezes `prod-support` with an attached workbench at `agent_state/workbenches/ops-board/` (`package.json`, `index.ts`, and `ui/**` are hashed into `entries`; `.build/**` and `state.json` are excluded).
+   - After a server restart, `WorkbenchService` verifies the freeze seal, reloads `ops-board` from its sealed source (writing compiled artifacts and load status `status.json` to `<agentDir>/app/cache/workbenches/ops-board/` rather than into `agent_state/`), and serves user interactions that invoke `host.setState({ ticketCount: 42 })` (persisted to `<agentDir>/app/state/workbenches/ops-board/state.json`).
+   - **Verification expectation**: subsequent `verify` calls and Session opens recompute the canonical manifest over `agent_state/` and find both `surface_root_digest` and `policy_digest` unchanged, returning **`Frozen (Verified)`**. Conversely, editing `agent_state/workbenches/ops-board/index.ts` or placing a symlink at `agent_state/workbenches/ops-board/state.json` fails closed with `EvolutionFreezeTamperedError`.
 
 ### Canonical Freeze Seal format
 
@@ -187,14 +195,14 @@ A v1 seal records:
   - `allow_vault_updates`: `false` (default — `.vault.toml` is sealed; setting `true` excludes `.vault.toml` from the manifest so credential rotation does not require unfreezing while still keeping `.vault.toml` write-denied to the Agent)
 - `hash_algorithm`: `"sha256"`
 - `surface_root_digest`: SHA-256 hex digest over the canonical newline-delimited serialization of sorted entries (`<posix_rel_path>\0<entry_kind>\0<size>\0<sha256>\n`)
-- `entries`: sorted array of `{ path, sha256, size }` for every regular file under `agent_state/`
+- `entries`: sorted array of `{ path, sha256, size }` for every regular file under `agent_state/` excluding workbench runtime artifacts (`workbenches/<id>/.build/**`, `workbenches/<id>/state.json`, `workbenches/<id>/state.json.tmp`) and, when `policy.allow_vault_updates` is `true`, `.vault.toml`
 - `signature`: optional detached enterprise signature envelope (`{ key_id, algorithm, value }`) over the canonical payload excluding `signature`, allowing CI/KMS attestation
 
 #### Canonicalization and symlink rules
 
 - Relative paths are normalized to POSIX `/` separators and sorted lexicographically by UTF-8 code point order so seals are identical across Linux, macOS, and Windows.
 - Symbolic links anywhere inside `agent_state/` are **rejected at freeze time and treated as tampering at verify time**. Allowing a symlink inside a frozen tree would let an external writable file silently change Agent behavior without altering the link itself.
-- Empty directories are excluded from `entries`; only regular files determine the canonical digest.
+- Empty directories and workbench runtime artifacts (`workbenches/<id>/.build/**`, `workbenches/<id>/state.json`, `workbenches/<id>/state.json.tmp`) are excluded from `entries`; only sealed regular files determine `surface_root_digest`, while the no-symlink rule still applies across the entire `agent_state/` tree (including excluded runtime paths).
 - `.vault.toml` is hashed by bytes when included in the manifest, and **neither the seal nor any error message or audit log may ever include file contents or secret values**.
 
 ### Verification timing and distinct failure modes

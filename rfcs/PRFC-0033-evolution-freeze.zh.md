@@ -81,17 +81,21 @@ PenguinHarness 的安全模型建立在一条坦诚公理之上：**能够读取
     │   ├── memory/**                (用户/工作区记忆索引、主题与主题脚本)
     │   ├── hooks/**                 (已安装钩子包)
     │   ├── schedule/**              (定时任务定义)
-    │   └── workbenches/**           (已挂载工作台代码包)
+    │   └── workbenches/<id>/**      (工作台源码与静态资产；运行时 `.build/**` 与 `state.json` 排除出封签并重定向写入)
     ├── evolution_freeze.json        [冻结封签 —— 禁止 Agent/工具写入；仅人类管理员管理]
     ├── evolution_freeze_audit.jsonl [只追加审计日志 —— 禁止 Agent/工具写入]
     ├── traces/                      [可写 —— 会话执行审计轨迹]
     ├── scratchpad/                  [可写 —— 会话级草稿与交接文件]
-    ├── app/                         [可写 —— 工作台运行数据与缓存]
+    ├── app/                         [可写 —— 工作台运行数据、缓存及冻结态重定向的工作台状态/编译缓存]
     ├── workspaces/                  [可写 —— 受 PRFC-0009 沙箱预设约束]
     └── snapshots/                   [可写 —— 运维快照]
 ```
 
-由于 PenguinHarness 已经将工作台业务运行数据（`app/data/<workbenchId>`、`app/cache/<workbenchId>`）存放在 `agent_state/` 旁而非其内部，冻结 `agent_state/` 既能锁死工作台代码与 Agent 提示词，又不会妨碍工作台持续读写业务数据。
+除 `host.dataPaths()` 已存放在 `<agentDir>/app/` 下的工作台运行数据与缓存（`app/data/<workbenchId>`、`app/cache/<workbenchId>`、`app/state/<workbenchId>`）之外，PenguinHarness 现有可变态工作台加载器还会在 `agent_state/workbenches/<id>/` 内写入两类运行时产物：每次加载都会经 `writeLoadStatus` 更新的 `.build/` 编译目录与 `.build/status.json`，以及工作台调用 `WorkbenchHost.setState` 写入的业务状态文件 `state.json`。在 Evolution Freeze 下，这两类运行时产物与封签锁定的工作台源码严格分离，确保正常重载与业务状态写入不会破坏封签清单：
+
+- **封签锁定范围**：仅将工作台源码、静态资产与启停标记（`package.json`、`index.ts`、`ui/**` 等）纳入 `entries` 清单并只读锁定（控制面写接口返回 `423 Locked` `evolution_frozen`，Agent 文件工具抛出 `EvolutionFreezeWriteDeniedError`）。
+- **清单排除规则**：`workbenches/<id>/.build/**`、`workbenches/<id>/state.json` 与 `workbenches/<id>/state.json.tmp` 排除出规范化 `entries` 清单（但整个 `agent_state/` 目录——含上述排除路径——仍严格执行零符号链接规则，任何位置出现软链均判定为篡改；Agent 文件工具仍禁止写入 `agent_state/` 下任何路径）。
+- **冻结态工作台加载与运行时写入重定向**：当 Agent 处于冻结态时，`WorkbenchService` 严格从已校验的封签源码修订加载工作台，将编译输出与加载状态（`status.json`）重定向写入 `<agentDir>/app/cache/workbenches/<id>/`（按封签源码修订哈希复用或按需重新编译，不向 `agent_state/` 写入），并将 `WorkbenchHost.getState` / `setState` 的业务状态持久化重定向至 `<agentDir>/app/state/workbenches/<id>/state.json`（若重定向文件尚不存在，首次读取时仅以只读方式继承冻结前的 `agent_state/workbenches/<id>/state.json` 作为初始种子）。由此，无论在 Tier 1（Harness 强制）还是 Tier 2（操作系统只读挂载 `agent_state/`）部署下，重启后再次加载工作台及持续调用 `setState` 更新业务状态均不会改变 `surface_root_digest`。
 
 ### 企业生命周期：训练、冻结、服务、受控再发布
 
@@ -149,15 +153,15 @@ Evolution Freeze 将生产治理收敛为清晰的四步工作流：
 | 无 | `true` | **缺失 / 不可读** | **`Frozen (Compromised / Unverified)`** | **默认拒绝**：抛出 `EvolutionFreezeMissingSealError`，写入 `verify_failed` 审计，拒绝打开上下文。 |
 | 任意 | 任意 | 存在，但损坏、为软链、身份不符、`surface_root_digest` 或 `policy`/`policy_digest` 与登记表不符，或 `agent_state/` 漂移 | **`Frozen (Compromised / Unverified)`** | **默认拒绝**：抛出 `EvolutionFreezeInvalidSealError` 或 `EvolutionFreezeTamperedError`，写入 `verify_failed` 审计，拒绝打开上下文。 |
 
-#### 重启判定三类示例
+#### 重启判定示例
 
 1. **示例一：从未冻结（`research-bot`）**
    - `research-bot` 从未执行过 `freeze`：`<projectDir>/evolution_freeze_registry.json` 中没有该 Agent 条目（或文件不存在），`evolution_freeze_audit.jsonl` 无 `freeze` 记录，宿主策略 `require_frozen` 为 `false`，且不存在 `evolution_freeze.json`。
    - **重启后预期行为**：校验返回 **`Mutable`**，会话、记忆写入与 RSI 工具链均照常运行。
 2. **示例二：已冻结但缺少封签（`prod-support`）**
-   - 管理员此前对 `prod-support` 执行过 `freeze`，系统已在 `<projectDir>/evolution_freeze_registry.json` 持久写入 `agents["prod-support"] = { frozen: true, surface_root_digest: "a1b2..." }` 并在 `evolution_freeze_audit.jsonl` 记录了 `freeze` 事件；此时宿主机全局 `require_frozen` 仍为 `false`。
-   - 服务端重启前，`<agentDir>/evolution_freeze.json` 未经 `unfreeze` 即被误删或遭篡改删除。
-   - **重启后预期行为**：在打开模型上下文或执行定时任务前，校验器读取 `evolution_freeze_registry.json`（及 `evolution_freeze_audit.jsonl` 中未关闭的 `freeze` 记录），判定 `prod-support` 必须处于冻结态，随即发现 `evolution_freeze.json` 缺失，直接进入 **`Frozen (Compromised / Unverified)`** 并**默认拒绝**抛出 `EvolutionFreezeMissingSealError`，同时向审计日志追加 `verify_failed`，绝不退化为 `Mutable`。即便 `evolution_freeze_audit.jsonl` 一并被删，项目级 `evolution_freeze_registry.json` 仍会拦截启动；若攻击者篡改 `agent_state/` 后伪造了一份自洽的新 `evolution_freeze.json`，其 `surface_root_digest` 与登记表不符，同样会被 `EvolutionFreezeInvalidSealError` 拦截。
+   - 管理员此前对 `prod-support` 执行过 `freeze`，`<projectDir>/evolution_freeze_registry.json` 登记表保持完整，包含 `agents["prod-support"] = { frozen: true, surface_root_digest: "a1b2...", policy: { memory_mode: "read_only", hooks_policy: "disabled", require_sandbox: true, allow_vault_updates: false }, policy_digest: "c3d4..." }`，且 `evolution_freeze_audit.jsonl` 中存在未关闭的 `freeze` 记录；此时宿主机全局 `require_frozen` 仍为 `false`。
+   - 服务端重启前，**仅** `<agentDir>/evolution_freeze.json` 封签文件未经 `unfreeze` 被删除或移走（登记表及其中的 `policy` 与 `policy_digest` 均完好无损）。
+   - **重启后预期行为**：在打开模型上下文或执行定时任务前，校验器读取完整的登记表记录（及 `evolution_freeze_audit.jsonl` 中未关闭的 `freeze` 记录），判定 `prod-support` 必须处于冻结态，随即发现 `evolution_freeze.json` 缺失，直接进入 **`Frozen (Compromised / Unverified)`** 并**默认拒绝**抛出 `EvolutionFreezeMissingSealError`，同时向审计日志追加 `verify_failed`，绝不退化为 `Mutable`。即便 `evolution_freeze_audit.jsonl` 一并被删，完整的项目级登记表仍会按 `EvolutionFreezeMissingSealError` 拦截。相对地，若 `evolution_freeze.json` 仍存在于磁盘但已**损坏**（JSON 畸形、截断或被替换为软链），或被替换为 `surface_root_digest` / `policy` / `policy_digest` 与登记表不符的伪造封签，则按下方错误分类表归为 `EvolutionFreezeInvalidSealError` 并默认拒绝。
 3. **示例三：已授权解冻（`prod-support` 维护窗口）**
    - 已认证的人类管理员填写变更原因 `"CHG-2026-042: 升级合规提示词"` 对 `prod-support` 执行 `unfreeze`。控制面依次向 `evolution_freeze_audit.jsonl` 追加 `unfreeze` 记录、删除 `evolution_freeze.json`，并从 `<projectDir>/evolution_freeze_registry.json` 原子移除 `agents["prod-support"]`。
    - **重启后预期行为**：项目登记表中已无 `prod-support` 的冻结承诺，`evolution_freeze_audit.jsonl` 最近一条生命周期事件为 `unfreeze`（历史冻结与解冻审计轨迹完整保留），且无 `evolution_freeze.json`。
@@ -167,6 +171,10 @@ Evolution Freeze 将生产治理收敛为清晰的四步工作流：
    - 管理员以 `policy: { memory_mode: "disabled", hooks_policy: "disabled", require_sandbox: true, allow_vault_updates: false }` 冻结 `prod-support`，`<projectDir>/evolution_freeze_registry.json` 同步持久记录 `surface_root_digest` 与 `policy` / `policy_digest`。
    - 重启前，`agent_state/` 内所有文件保持逐字节不变（`surface_root_digest` 仍与目录一致），但 `<agentDir>/evolution_freeze.json` 被改写为 `memory_mode: "read_only"` 或 `hooks_policy: "read_only_verified"`。
    - **重启后验收预期**：校验器重新计算规范化 `policy_digest` 并将 `seal.policy` 与 `<projectDir>/evolution_freeze_registry.json` 比对，在文件清单未变的情况下仍识别出策略不一致，直接**默认拒绝**抛出 `EvolutionFreezeInvalidSealError`，向 `evolution_freeze_audit.jsonl` 追加 `verify_failed`，并拒绝打开模型上下文及启动/恢复任何 Session。
+5. **示例五：重启后重载工作台并更新业务状态仍通过校验（带 `ops-board` 工作台的 `prod-support`）**
+   - 管理员冻结携带 `agent_state/workbenches/ops-board/` 工作台的 `prod-support`（`package.json`、`index.ts`、`ui/**` 计入 `entries` 封签，`.build/**` 与 `state.json` 排除出清单）。
+   - 服务端重启后，`WorkbenchService` 先校验冻结封签，再从已封签源码重新加载 `ops-board`（将编译产物与加载状态 `status.json` 写入 `<agentDir>/app/cache/workbenches/ops-board/` 而非 `agent_state/`），随后用户在界面操作触发 `host.setState({ ticketCount: 42 })`（写入 `<agentDir>/app/state/workbenches/ops-board/state.json`）。
+   - **校验预期**：后续 `verify` 与打开新 Session 时重新计算 `agent_state/` 清单，`surface_root_digest` 与 `policy_digest` 保持完全一致，仍以 **`Frozen (Verified)`** 通过校验；而若修改 `agent_state/workbenches/ops-board/index.ts` 或在 `agent_state/workbenches/ops-board/state.json` 放置符号链接，则立即抛出 `EvolutionFreezeTamperedError` 默认拒绝。
 
 ### 规范化冻结封签格式
 
@@ -187,14 +195,14 @@ v1 封签字段包括：
   - `allow_vault_updates`：`false`（默认将 `.vault.toml` 纳入封签；设为 `true` 时将其排除出清单以支持免解冻轮换凭据，但仍对 Agent 运行时保持写拒绝）
 - `hash_algorithm`：`"sha256"`
 - `surface_root_digest`：对按规范排序后的文件条目序列化文本（`<posix_rel_path>\0<entry_kind>\0<size>\0<sha256>\n`）计算得到的 SHA-256 十六进制摘要
-- `entries`：按路径排序的 `agent_state/` 下全部常规文件列表 `{ path, sha256, size }`
+- `entries`：按路径排序的 `agent_state/` 下全部常规文件列表 `{ path, sha256, size }`，排除工作台运行时产物（`workbenches/<id>/.build/**`、`workbenches/<id>/state.json`、`workbenches/<id>/state.json.tmp`）以及当 `policy.allow_vault_updates` 为 `true` 时的 `.vault.toml`
 - `signature`：可选的分离式企业签名信封（`{ key_id, algorithm, value }`），覆盖去除 `signature` 字段后的规范化载荷，用于 CI/KMS 签名背书
 
 #### 规范化与符号链接规则
 
 - 相对路径统一规范为 POSIX `/` 分隔符，并按 UTF-8 码点字典序排序，确保 Linux、macOS 与 Windows 生成完全一致的封签。
 - **`agent_state/` 内任何位置的符号链接在冻结时一律拒绝，在验签时一律判定为篡改**。若允许冻结目录包含软链，外部可写文件便可绕过封签静默改变 Agent 行为。
-- 空目录不计入 `entries`；仅常规文件参与规范化摘要计算。
+- 空目录与工作台运行时产物（`workbenches/<id>/.build/**`、`workbenches/<id>/state.json`、`workbenches/<id>/state.json.tmp`）不计入 `entries`；仅封签常规文件参与 `surface_root_digest` 计算，但零符号链接规则仍覆盖整个 `agent_state/` 目录树（含上述排除路径）。
 - `.vault.toml` 纳入清单时仅对其原始字节做哈希，**封签文件、错误消息与审计日志绝不得包含任何文件内容或密钥明文**。
 
 ### 校验时机与独立具名错误
