@@ -61,6 +61,13 @@
               data-copy="history"
             ></button>
             <hr role="separator" />
+            <button
+              id="publish"
+              type="button"
+              role="menuitem"
+              tabindex="-1"
+              data-copy="publish"
+            ></button>
             <button id="pptx" type="button" role="menuitem" tabindex="-1" data-copy="pptx"></button>
             <button
               id="export"
@@ -224,6 +231,17 @@
           <div class="dialog-actions">
             <button id="create-cancel" type="button" data-copy="cancel"></button
             ><button type="submit" class="wb-primary" data-copy="create"></button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="site-dialog" aria-labelledby="site-heading">
+        <form method="dialog">
+          <h2 id="site-heading" data-copy="siteReady"></h2>
+          <a id="site-link" target="_blank" rel="noopener noreferrer"></a>
+          <p id="site-scope" data-copy="localSite"></p>
+          <div class="dialog-actions">
+            <button type="submit" data-copy="close"></button>
+            <button type="button" id="copy-site" class="wb-primary" data-copy="copySite"></button>
           </div>
         </form>
       </dialog>

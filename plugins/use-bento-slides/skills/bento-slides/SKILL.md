@@ -23,6 +23,21 @@ If the user's message only invokes this skill (e.g. "use bento-slides skill") wi
 
 The workbench shows the deck in Bento's editor and loads whatever you save within a second, so the user watches your work land: save small, finished steps.
 
+### Publish a saved deck
+
+Only publish when the user asks. Use the deck ID from the file, never a title match.
+In a Harness session, use the injected `PENGUIN_API_URL` with
+`Authorization: Bearer <PENGUIN_API_TOKEN>` from the environment. Under
+`/api/projects/<PENGUIN_PROJECT_ID>/agents/<PENGUIN_AGENT_ID>/workbenches/slides/api`:
+
+1. GET `/decks/<deck-id>`. Check the returned text is the intended deck.
+2. POST `/decks/<deck-id>/publish` with JSON `{"base":"<rev from the GET>"}`.
+   If the revision changed, review the new content before trying again.
+3. Return the response's `url` as a link. A .localhost link works on the host machine only.
+
+This publishes the visible slides without speaker notes. Never publish the decks folder
+or fall back to sharing the raw file. Visitors edit their own copy.
+
 ### Where the decks are
 
 ```

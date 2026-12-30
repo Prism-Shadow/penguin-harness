@@ -15,6 +15,7 @@
  *   POST   /decks                { id?, text } creates one; answers its id and revision
  *   GET    /decks/:id            { id, rev, text }
  *   PUT    /decks/:id            { text, base } -> { rev }, or 409 { rev, text } when not made from the file's revision
+ *   POST   /decks/:id/publish  { base } publishes the saved revision and returns { url }
  *   DELETE /decks/:id            the deck file and its history
  *   GET    /decks/:id/history    { versions: { name, at, by, size }[] }, newest first
  *   GET    /decks/:id/history/:name  { name, text }: one version a save replaced
@@ -26,7 +27,7 @@
  *   POST   /export?name=…        keeps a file the page built in the cache folder; answers the link that downloads it
  *   GET    /export/:token
  */
-import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { WorkbenchPackage, WorkbenchResponse } from "@prismshadow/penguin-server/plugin";
 
@@ -490,6 +491,36 @@ export default {
                     : null;
                   if (text === null) return json({ error: "no such version" }, 404);
                   return json({ name, text });
+                }
+
+                const publish = /^\/decks\/([^/]+)\/publish$/.exec(route)?.[1];
+                if (publish && method === "POST") {
+                  if (typeof host.publishSite !== "function")
+                    return json({ error: "siteUnavailable" }, 501);
+                  if (!DECK_ID.test(publish)) return json({ error: "no such deck" }, 404);
+                  const text = await readDeck(publish);
+                  if (text === null) return json({ error: "no such deck" }, 404);
+                  if (body.base !== (await revisionOf(text)))
+                    return json({ error: "siteChanged" }, 409);
+                  const dir = await mkdtemp(path.join(host.dataPaths().cacheDir, "site-"));
+                  try {
+                    // The handler runs in .build/<revision>, beside the workbench's ui tree.
+                    const { prepareSite } = await import(
+                      new URL("../../ui/publish.js", import.meta.url).href
+                    );
+                    const title = await prepareSite(text, dir);
+                    const url = await host.publishSite(dir, title || "slides");
+                    return json({ url });
+                  } catch (err) {
+                    if (
+                      err instanceof Error &&
+                      ["unsupportedSite", "noSlides", "siteFields"].includes(err.message)
+                    )
+                      return json({ error: err.message }, 400);
+                    throw err;
+                  } finally {
+                    await rm(dir, { recursive: true, force: true });
+                  }
                 }
 
                 const deck = /^\/decks\/([^/]+)$/.exec(route)?.[1];

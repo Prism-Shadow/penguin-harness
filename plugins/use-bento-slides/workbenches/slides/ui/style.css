@@ -321,6 +321,7 @@ body {
   position: relative;
 }
 #create-dialog,
+#site-dialog,
 #history-dialog,
 #player {
   color: var(--wb-fg);
@@ -328,6 +329,18 @@ body {
   border: 1px solid var(--wb-border);
   border-radius: var(--wb-radius);
   padding: 0;
+}
+#site-dialog {
+  max-width: min(30rem, 90vw);
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+#site-link {
+  color: var(--wb-accent);
+  user-select: all;
+}
+#site-scope {
+  color: var(--wb-muted);
 }
 dialog::backdrop {
   background: rgb(18 24 30 / 0.48);

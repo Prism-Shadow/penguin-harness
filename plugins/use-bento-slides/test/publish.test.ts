@@ -1,0 +1,73 @@
+import { expect, it } from "vitest";
+import { publicDeck } from "../workbenches/slides/ui/publish.js";
+import { templateDeck } from "../workbenches/slides/ui/templates.js";
+
+it("shares the visible deck and linked states without the working file's private data", () => {
+  const doc = templateDeck("en", "brief", "The pilot");
+  const cover = doc.slides[0];
+  const link = (id: string) => ({ id: "next", type: "text", html: "Next", link: id });
+  Object.assign(doc, { collab: { room: "PRIVATE" }, assets: { unused: "PRIVATE" } });
+  Object.assign(cover, { notes: "PRIVATE", comments: ["PRIVATE"] });
+  Object.assign(cover.elements[0], { metadata: "PRIVATE", link: "draft" });
+  cover.elements.push(link("more"));
+  doc.slides.push(
+    { id: "draft", hidden: true, elements: [link("more")] },
+    { id: "orphan", stateOf: cover.id, elements: [link("draft")] },
+    { id: "more", stateOf: cover.id, elements: [link(cover.id)] },
+  );
+  const copy = publicDeck(doc);
+  expect(copy.slides.map((s) => s.id)).toEqual(["cover", "scope", "stages", "decision", "more"]);
+  expect(copy.slides[0].elements.at(-1).link).toBe("more");
+  expect(copy.slides.at(-1).elements[0].link).toBe("cover");
+  expect(copy.slides[0].elements[0]).not.toHaveProperty("link");
+  expect(JSON.stringify(copy)).not.toContain("PRIVATE");
+  expect(cover.notes).toBe("PRIVATE");
+  expect(cover.elements[0].link).toBe("draft");
+});
+
+it("keeps a gradient-only shape and the elements an arrow follows", () => {
+  const doc = templateDeck("en", "brief", "Flow");
+  const items = doc.slides[0].elements;
+  const fillGradient = {
+    angle: 80,
+    stops: [
+      { at: 0, color: "#487eca" },
+      { at: 1, color: "#2b595b" },
+    ],
+  };
+  Object.assign(items[0], { fill: "transparent", fillGradient });
+  const from = { el: items[1].id, side: "right" };
+  const to = { el: items[2].id, side: "left" };
+  items.push({ id: "arrow", type: "shape", shape: "line", from, to, lineEnd: "arrow" });
+  const published = publicDeck(doc).slides[0].elements;
+  expect(published[0].fillGradient).toEqual(fillGradient);
+  expect(published.at(-1)).toMatchObject({ from, to, lineEnd: "arrow" });
+});
+
+it("does not publish an empty site or quietly drop an unsupported drawing", () => {
+  const doc = templateDeck("en", "brief", "New project");
+  expect(() => publicDeck({ ...doc, slides: [] })).toThrow("noSlides");
+  doc.slides[0].elements.push({ type: "image", src: "asset:logo" });
+  expect(() => publicDeck(doc)).toThrow("unsupportedSite");
+});
+
+it("keeps only a chart's link to a public table on the same slide", () => {
+  const doc = templateDeck("en", "brief", "Agenda");
+  const chart = (tableId: string) => ({
+    type: "chart",
+    id: "chart-" + tableId,
+    source: { tableId, path: "PRIVATE" },
+  });
+  doc.slides[0].elements = [
+    chart("local"),
+    chart("other"),
+    chart("text"),
+    { id: "local", type: "table" },
+    { id: "text", type: "text" },
+  ];
+  doc.slides[1].elements = [{ id: "other", type: "table" }];
+  const [linked, other, text] = publicDeck(doc).slides[0].elements;
+  expect(linked.source).toEqual({ tableId: "local" });
+  expect(other.source).toBeUndefined();
+  expect(text.source).toBeUndefined();
+});
