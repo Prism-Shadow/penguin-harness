@@ -4,10 +4,11 @@
  * A page that opens a conversation sends the history and its smaller reads together, and the
  * socket hands their frames over in one go.
  *
- * - Given a stream call among one-shot calls, its route gets past every step that waits for no
- *   file or timer before the first one-shot route starts, although that one was sent first.
- * - The one-shot calls start in the order they were sent, each in its own turn of the event loop:
- *   what one leaves for the next turn runs before the one after it.
+ * - A stream's route gets past every step that waits for no file or timer before the first plain
+ *   read starts, although that one was sent first. The reads start in the order they were sent,
+ *   each in a turn of the event loop of its own.
+ * - A write starts as it arrives: the page that saves a draft as it closes ends its socket right
+ *   behind the call.
  *
  * The socket is a stand-in with the `ws` surface serveApiSocket uses; the routes are fetches.
  */
@@ -34,7 +35,7 @@ class StandInSocket extends EventEmitter {
   }
 }
 
-it("starts the stream call first, and each other call in a turn of its own", async () => {
+it("starts a write at once, then the stream, then each read in a turn of its own", async () => {
   const ws = new StandInSocket();
   const seen: string[] = [];
   serveApiSocket(ws as unknown as WebSocket, {
@@ -55,16 +56,15 @@ it("starts the stream call first, and each other call in a turn of its own", asy
     origin: "http://localhost:7364",
     log: () => undefined,
   });
-  const call = (id: number, path: string, accept?: string) =>
-    ws.frame({
-      id,
-      call: { method: "GET", path, ...(accept !== undefined ? { headers: { accept } } : {}) },
-    });
+  const call = (id: number, path: string, rest: object = {}) =>
+    ws.frame({ id, call: { method: "GET", path, ...rest } });
   call(1, "/api/first");
-  call(2, "/api/sessions/s/history", "text/event-stream");
+  call(2, "/api/sessions/s/history", { headers: { accept: "text/event-stream" } });
   call(3, "/api/second");
-  await vi.waitFor(() => expect(seen).toHaveLength(5));
-  expect(seen).toEqual([
+  call(4, "/api/me/drafts", { method: "PATCH", body: {} });
+  expect(seen).toEqual(["/api/me/drafts"]);
+  await vi.waitFor(() => expect(seen).toHaveLength(7));
+  expect(seen.filter((step) => !step.startsWith("/api/me/drafts"))).toEqual([
     "history",
     "/api/first",
     "/api/first later",
