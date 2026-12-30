@@ -30,7 +30,7 @@ import type { Messages } from "@prismshadow/penguin-server/cli";
 import { ChatSession, type ChatScreen, type ChatSessionOptions } from "../chat-session.js";
 import { Entry, type Notice } from "./entry.js";
 import { Question } from "./question.js";
-import { clean } from "./text.js";
+import { clean, cleanLine } from "./text.js";
 import { cyan, dim, editorTheme, reverse, yellow } from "./theme.js";
 
 /** The entries of the conversation, each kept with the lines it was last drawn with. */
@@ -189,7 +189,7 @@ export async function runTui(
       const used = transcript.model.stats.contextNow;
       const right =
         contextWindow > 0 && used > 0 ? `${Math.round((100 * used) / contextWindow)}%` : "";
-      const left = `${style(state)}${dim(clean(` · ${session.modelId} · ${session.workspace}`))}`;
+      const left = `${style(state)}${dim(cleanLine(` · ${session.modelId} · ${session.workspace}`))}`;
       const room = Math.max(1, width - visibleWidth(right) - 1);
       return [`${truncateToWidth(left, room, "…", true)} ${dim(right)}`];
     },

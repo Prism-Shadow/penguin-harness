@@ -24,7 +24,7 @@ import type { Messages } from "@prismshadow/penguin-server/cli";
 import { formatModelLabel } from "../switch-model-command.js";
 import { humanizeDuration } from "../render.js";
 import { renderPartialToolCall } from "../tool-render.js";
-import { clean } from "./text.js";
+import { clean, cleanLine } from "./text.js";
 import { bold, cyan, dim, green, markdownTheme, red, yellow } from "./theme.js";
 
 /** How many of a tool's last lines show while the block is folded. */
@@ -164,7 +164,7 @@ export class Entry implements Component {
     const child = item.subagent;
     return [
       truncateToWidth(
-        `${mark(!item.outputComplete, refused || failed)} ${clean(call)}`,
+        `${mark(!item.outputComplete, refused || failed)} ${cleanLine(call)}`,
         Math.max(8, width - (suffix === "" ? 0 : 28)),
         "…",
       ) + suffix,
@@ -189,27 +189,19 @@ function background(text: string, width: number): string[] | null {
   const parsed = parseBackgroundTaskDoneMessage(text);
   if (parsed === null) return null;
   const { id, detail, status } = parsed.done;
-  const line = `${mark(false, status !== "completed")} ${dim(clean([id, detail].filter(Boolean).join(" · ")))}`;
+  const line = `${mark(false, status !== "completed")} ${dim(cleanLine([id, detail].filter(Boolean).join(" · ")))}`;
   return [truncateToWidth(line, width, "…")];
 }
 
-/** A subagent on one line: whether it works, who it is, and what it did last. */
+/** A subagent on one line: whether it works, who it is, and the last tool it called. */
 function childLine(child: StreamModel, id: string, width: number): string {
-  const facts = [child.meta?.agentId ?? id, lastActivity(child)].filter(Boolean);
-  const line = `${mark(sessionRunning(child), false)} ${dim(clean(facts.join(" · ")))}`;
-  return truncateToWidth(line.replaceAll("\n", " "), width, "…");
+  const facts = [child.meta?.agentId ?? id, lastTool(child)].filter(Boolean);
+  const line = `${mark(sessionRunning(child), false)} ${dim(cleanLine(facts.join(" · ")))}`;
+  return truncateToWidth(line, width, "…");
 }
 
-function lastActivity(child: StreamModel): string {
-  const last = child.items.findLast((i) => i.kind === "tool_call" || i.kind === "assistant_text");
-  if (last?.kind === "tool_call") {
-    return (
-      renderPartialToolCall(last.name, last.argumentsText, { final: last.callComplete }) ??
-      last.name
-    );
-  }
-  return last?.kind === "assistant_text" ? last.text.trim().slice(-200).split("\n").at(-1)! : "";
-}
+const lastTool = (child: StreamModel): string =>
+  child.items.findLast((item) => item.kind === "tool_call")?.name ?? "";
 
 /**
  * The last `count` lines of a tool's output, and what a command did: the harness appends that as
@@ -264,6 +256,4 @@ function shown(item: ChatItem | Notice): string {
 }
 
 const shownChild = (child: StreamModel | undefined): string =>
-  child === undefined
-    ? ""
-    : `${child.meta?.agentId} ${sessionRunning(child)} ${child.items.length} ${lastActivity(child)}`;
+  child === undefined ? "" : `${child.meta?.agentId} ${sessionRunning(child)} ${lastTool(child)}`;

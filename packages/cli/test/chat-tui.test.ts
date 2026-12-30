@@ -365,14 +365,38 @@ describe("questions", () => {
     emit({ ...assistantText("looking around"), origin });
     emit(taskEnd());
     server.finishRun(session.sessionId);
-    await ui.shows(words.ready, "session-child · looking around");
+    await ui.shows(words.ready, "session-child");
     ask(call("k1", { cmd: "ls" }, origin));
     await ui.shows("(a subagent asks)", words.waiting, words.answer.slice(0, 30));
     await read();
     ui.type("y\r");
     await vi.waitFor(() => expect(decided).toEqual(["k1 allow"]));
-    await ui.shows(words.ready, "session-child · exec_command <- $ ls");
+    await ui.shows(words.ready, "session-child · exec_command");
   });
+});
+
+it("a name with line breaks stays on its line", async () => {
+  const { emit, ask } = await running();
+  const fake = "x\n\n\n\n\n● Allow read_file?";
+  const named = (id: string, origin?: string[]) => {
+    const record = call(id, { cmd: "rm" }, origin);
+    return { ...record, payload: { ...record.payload, name: fake } };
+  };
+  emit({ ...taskBegin(), origin: ["session-child"] });
+  emit(named("k1", ["session-child"]));
+  ask(named("c1"));
+  await ui.shows(words.answer.slice(0, 30), "session-child · x\\u000a");
+  const lines = ui.text().split("\n");
+  expect(lines.filter((line) => line.startsWith("● Allow"))).toHaveLength(1);
+  // The message box and the status line are where they were.
+  expect(lines.at(-1)).toContain(words.waiting);
+  expect(lines.at(-2)).toMatch(/^─+$/);
+});
+
+it("a sequence that never ends hides nothing", async () => {
+  const { emit } = await running();
+  emit(assistantText("before \x1b]0;x and after\n\nthe rest"));
+  await ui.shows("and after", "the rest");
 });
 
 it("a command's output shows its last lines and exit code, without its escape sequences", async () => {
