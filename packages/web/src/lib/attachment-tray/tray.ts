@@ -547,12 +547,34 @@ export class AttachmentTray {
 
   /** Uploads again what waited so long that the server drops it, or has: it is `busy` until then. */
   renew(): void {
-    for (const { id, blob, upload } of this.#all()) {
-      if (!blob || !upload || Date.now() - upload.at < UPLOAD_KEPT_MS) continue;
-      this.ports.unstage(upload.uploadId, upload.server);
-      this.#patch(id, { state: "uploading", progress: 0, upload: null });
-      void this.#upload(id);
+    for (const item of this.#all()) {
+      if (item.blob && item.upload && Date.now() - item.upload.at >= UPLOAD_KEPT_MS)
+        void this.#uploadAgain(item);
     }
+  }
+
+  /**
+   * Uploads again those of `uploadIds` whose bytes are here, after the server said that it has lost
+   * one. Answers each with its new id; null when none could be, or one of them failed.
+   */
+  async uploadAgain(uploadIds: readonly string[]): Promise<ReadonlyMap<string, string> | null> {
+    const lost = this.#all().filter(
+      ({ blob, upload }) => blob !== null && upload !== null && uploadIds.includes(upload.uploadId),
+    );
+    await Promise.all(lost.map((item) => this.#uploadAgain(item)));
+    const renewed = new Map<string, string>();
+    for (const { id, upload } of lost) {
+      const now = this.#find(id)?.upload;
+      if (!now) return null;
+      renewed.set(upload!.uploadId, now.uploadId);
+    }
+    return renewed.size > 0 ? renewed : null;
+  }
+
+  #uploadAgain({ id, upload }: TrayItem): Promise<void> {
+    if (upload) this.ports.unstage(upload.uploadId, upload.server);
+    this.#patch(id, { state: "uploading", progress: 0, upload: null });
+    return this.#upload(id);
   }
 
   #release(item: TrayItem, unstageIt: boolean): void {

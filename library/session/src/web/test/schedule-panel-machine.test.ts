@@ -6,6 +6,8 @@
  *
  * - Given a task bound to the conversation on the machine, the panel lists it; a task of this
  *   server bound to the same conversation id is not the machine's and is not listed.
+ * - Given a task that ran, its row says when, on screen and not only on hover; one that never ran
+ *   says nothing of it.
  * - Given the switch on that task, the change is written on the machine, and this server's tasks
  *   are left as they were.
  * - Given an edit from the row menu, the saved task lands on the machine.
@@ -15,7 +17,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import type { ScheduleItem, SessionInfo } from "@prismshadow/penguin-server/api";
 import { SchedulePanel } from "@prismshadow/penguin-library-session/web/schedules/schedule-panel";
-import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { describeInstant, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import {
   AGENT_ID,
   PROJECT_ID,
@@ -114,6 +116,20 @@ describe("the scheduled-tasks panel of a conversation on a machine", () => {
   it("lists the machine's task for the conversation, and not this server's", async () => {
     await openPanel();
     expect(document.body.textContent).not.toContain("Not this conversation");
+  });
+
+  it("says on the row when a task last ran", async () => {
+    await openPanel([
+      { ...task("report", "Write the report."), lastFiredAt: "2026-10-16T01:00:00.000Z" },
+    ]);
+    const lines = [...document.querySelectorAll('[data-slot="item"]')].map(
+      (row) => row.textContent,
+    );
+    const when = describeInstant("2026-10-16T01:00:00.000Z", "en", new Date());
+    expect(lines.filter((line) => line?.includes(en.agent.scheduleLastFired(when)))).toEqual([
+      expect.stringContaining("Write the report."),
+    ]);
+    expect(lines.filter((line) => line?.includes(en.agent.scheduleLastFired("")))).toHaveLength(1);
   });
 
   it("writes the switch on the machine, leaving this server's tasks as they were", async () => {

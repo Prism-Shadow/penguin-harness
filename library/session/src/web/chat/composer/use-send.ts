@@ -148,6 +148,7 @@ export function useSend({
     return {
       ...took,
       box: textareaRef.current,
+      uploadAgain: (uploadIds) => tray.uploadAgain(uploadIds),
       left,
       handOver: () => {
         const rest = left();

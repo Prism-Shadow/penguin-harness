@@ -2690,7 +2690,7 @@ export const en: Strings = {
     /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
     scheduleSwitch: (name: string): string => `Run ${name} on schedule`,
     scheduleRowActions: (name: string): string => `More actions for ${name}`,
-    scheduleLastFired: (when: string): string => `Last fired ${when}`,
+    scheduleLastFired: (when: string): string => `Last run: ${when}`,
     tabApi: "API",
     agentsMd: "AGENTS.md",
     systemPrompt: "System prompt",

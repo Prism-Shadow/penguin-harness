@@ -361,7 +361,6 @@ export * from "./lib/page-workspace-context";
 export * from "./lib/page-reload";
 export {
   BUILTIN_PRESETS,
-  PERMISSION_LEVEL_TONE,
   UNCONFINED,
   approvalModePick,
   draftSandboxAfter,

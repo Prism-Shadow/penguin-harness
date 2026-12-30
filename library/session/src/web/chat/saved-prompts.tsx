@@ -31,12 +31,7 @@ import {
   type UserShortcut,
 } from "./user-shortcuts";
 
-import {
-  ManageButton,
-  PromptButton,
-  shortPromptTitle,
-  type PromptAction,
-} from "./prompt-action-row";
+import { shortPromptTitle, type PromptAction } from "./prompt-action-row";
 import { ShortcutDialog } from "./shortcut-dialog";
 
 export function SavedPrompts({
@@ -47,7 +42,8 @@ export function SavedPrompts({
   locale,
 }: {
   locale: string;
-  renderActions?: (actions: PromptAction[], manage?: PromptAction) => ReactNode;
+  /** Draws them, beside the page's own suggestions. */
+  renderActions: (actions: PromptAction[], manage?: PromptAction) => ReactNode;
   exampleText?: string | null;
   /** The composer's current text, read at click time — a new shortcut starts from what was typed. */
   readComposerText: () => string;
@@ -159,16 +155,7 @@ export function SavedPrompts({
   }
   return (
     <>
-      {renderActions ? (
-        renderActions(actions, manage)
-      ) : (
-        <>
-          {actions.map((action) => (
-            <PromptButton key={action.id} action={action} />
-          ))}
-          {manage && <ManageButton action={manage} />}
-        </>
-      )}
+      {renderActions(actions, manage)}
       <Dialog open={managing} onOpenChange={setManaging}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
