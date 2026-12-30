@@ -157,11 +157,20 @@ export async function promptApproval(
   // The caller's stream, or the terminal's, which this prompt releases once it is answered.
   const terminal = opts.input === undefined ? terminalInput() : null;
   const input: NodeJS.ReadableStream = terminal?.stream ?? opts.input ?? process.stdin;
-  const output = opts.output ?? process.stdout;
-  const t = opts.t ?? defaultApprovalMessages();
-  if ((input as Partial<ReadStream>).isTTY && (await discardTypeAhead(input as ReadStream))) {
+  if (!input.readable) {
+    // An already-ended or closed stream never emits `end`/`close` again; attaching readline
+    // to it would hang instead of denying.
     terminal?.release();
     return "deny";
+  }
+  const output = opts.output ?? process.stdout;
+  const t = opts.t ?? defaultApprovalMessages();
+  if ((input as Partial<ReadStream>).isTTY) {
+    const interrupted = await discardTypeAhead(input as ReadStream);
+    if (interrupted || !input.readable) {
+      terminal?.release();
+      return "deny";
+    }
   }
   const rl = createInterface({ input, output });
   return new Promise((resolve) => {
@@ -172,6 +181,7 @@ export async function promptApproval(
       // Only clear our own slot: even under concurrent prompts (upstream already serializes
       // this; this is a defensive check), don't clobber someone else's deny hook.
       if (activePromptDeny === deny) activePromptDeny = null;
+      input.off("close", deny);
       rl.close();
       terminal?.release();
       resolve(decision);
@@ -181,7 +191,8 @@ export async function promptApproval(
     // denyActivePrompt (no duplicate SIGINT listener registered here); input-stream EOF/close
     // is likewise treated as a deny, to avoid hanging.
     activePromptDeny = deny;
-    rl.on("close", () => finish("deny"));
+    rl.on("close", deny);
+    input.once("close", deny);
     const giveUp = (): void => {
       output.write("\n");
       finish(undefined);
