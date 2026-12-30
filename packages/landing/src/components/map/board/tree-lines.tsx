@@ -14,6 +14,9 @@ import { useDrawn } from "./use-drawn";
 /** How far a line keeps from the layers it passes. */
 const BESIDE = 13;
 
+/** Where it branches off, this much before the branch. */
+const TURN = 20;
+
 /** From the module's card to `along`, the height at which the line runs above the trees. */
 function wayDown(module: string, sheet: HTMLElement, along: number): Point[] {
   const box = (selector: string): Box => boxOf(sheet.querySelector<HTMLElement>(selector)!, sheet);
@@ -78,6 +81,10 @@ function draw(sheet: HTMLElement, module: string): string {
   const above = Math.max(...layers.map(({ bottom }) => bottom));
   const along = Math.round((above + boxes[0]!.top) / 2) + 0.5;
   const way = wayDown(module, sheet, along);
+  const [from] = way.at(-1)!;
+  /** Where the line turns down to a tree. */
+  const sideOf = (at: number) => Math.round(boxes[at]!.left) + 12.5;
+  const reached = trees.flatMap((tree, at) => (tree.querySelector("[data-end]") ? [at] : []));
   return trees
     .flatMap((tree, at) => {
       const ends = [...tree.querySelectorAll<HTMLElement>("[data-end]")].map((row) =>
@@ -85,10 +92,15 @@ function draw(sheet: HTMLElement, module: string): string {
         boxOf(row.firstElementChild as HTMLElement, sheet),
       );
       if (ends.length === 0) return [];
-      const side = Math.round(boxes[at]!.left) + 12.5;
+      const side = sideOf(at);
+      // The line is drawn once, to the farthest tree on this side; the others branch off it.
+      const farther = reached.some((other) =>
+        side < from ? sideOf(other) < side : sideOf(other) > side,
+      );
+      const start = farther ? [[side + (side < from ? TURN : -TURN), along] as const] : way;
       const last = Math.round(Math.max(...ends.map(({ y }) => y))) + 0.5;
       return [
-        roundedPath([...way, [side, along], [side, last]]),
+        roundedPath([...start, [side, along], [side, last]]),
         ...ends.map(({ left, y }) => `M${side} ${Math.round(y) + 0.5}H${left}`),
       ];
     })

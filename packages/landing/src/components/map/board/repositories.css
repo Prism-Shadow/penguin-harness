@@ -19,7 +19,9 @@
   font-size: 0.8125rem;
   gap: 1px;
   line-height: 1.0625rem;
+  /* Chinese goes on in the next line after a sign, not within a word. */
   text-wrap: balance;
+  word-break: keep-all;
 }
 .rp-card[data-repository="repositories/penguin-harness"] {
   height: 56px;
@@ -69,27 +71,30 @@
 .rp-row {
   display: flex;
   margin-top: calc(46px - var(--between));
-  gap: 14px;
+  gap: 10px;
   grid-column: 1 / -1;
   grid-row: 6;
 }
 .rp-row .rp-card {
   flex: 1 1 0;
   justify-content: start;
-  padding: 10px 10px 11px;
+  padding: 10px 9px 11px;
   align-items: stretch;
 }
 /* Its name breaks into two lines. */
+.rp-row .cv-name {
+  gap: 8px;
+}
 .rp-row .cv-name strong {
   font-size: 0.875rem;
   line-height: 1.125rem;
 }
 /* Room for the line to its neighbour. */
 .rp-card[data-beside]:first-child {
-  margin-right: 92px;
+  margin-right: 86px;
 }
 .rp-card[data-beside]:last-child {
-  margin-left: 92px;
+  margin-left: 86px;
 }
 .rp-word {
   padding-block: 0;
