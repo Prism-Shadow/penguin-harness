@@ -346,12 +346,6 @@ export const KEY_RULES: readonly KeyRule[] = [
     why: "How each model group orders its models, as differences from price low to high; a view preference, and a user-defined group name is inert where no Project has it.",
   },
   {
-    kind: "exact",
-    key: "penguin.pluginsGroupBy",
-    scope: "browser",
-    why: "How the Plugins page groups its cards (category, status, contents or none) — the MODE, valid against any root.",
-  },
-  {
     kind: "family",
     key: "penguin.pluginInstalls.",
     scope: "install",
@@ -362,12 +356,6 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.pluginsLayout",
     scope: "browser",
     why: "The plugin market's view, list or cards — no longer read: the market has one view. It names nothing on the server.",
-  },
-  {
-    kind: "exact",
-    key: "penguin.pluginsSort",
-    scope: "browser",
-    why: "How the Plugins page orders its cards (selected first, recently updated, most used, name) — the MODE, valid against any root.",
   },
   {
     kind: "exact",
