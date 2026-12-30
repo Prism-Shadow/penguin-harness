@@ -438,7 +438,7 @@ export class ServerCommand {
         key: "server.reset-admin-password",
         summary: {
           en: "Reset the Web admin account so the next server start prints a new first-login link (the server must be stopped)",
-          zh: "重置 Web 管理员账号，下次启动服务时会打印新的首次登录链接（须先停止服务）",
+          zh: "重置 Web 管理员账户，下次启动服务时会打印新的首次登录链接（须先停止服务）",
         },
       },
     ],

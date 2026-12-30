@@ -2525,7 +2525,7 @@ export const zh = {
     /** Login footer: the offline rescue for a forgotten admin password; the command follows on a line of its own. */
     forgotAdminNote: "忘记管理员密码？停止服务后执行：",
     /** Login footer, after the command: the way back in for everyone but the admin. */
-    forgotOtherAccounts: "其他账号请联系管理员重置密码。",
+    forgotOtherAccounts: "其他账户请联系管理员重置密码。",
     /** Login footer: the link to the docs' first sign-in steps (the first-login link the server prints). */
     firstLoginHelp: "首次登录说明",
     /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
@@ -2720,7 +2720,7 @@ export const zh = {
     deleteConfirm: "确认删除该 Project？项目目录将被递归删除，不可恢复。",
     deleteDefaultForbidden: "default_project 与 CLI 共用，不允许在 Web 端删除",
     deleteLastForbidden:
-      "这是当前账号最后一个 Project，删除后将无 Project 可用；请先创建新的 Project",
+      "这是当前账户最后一个 Project，删除后将无 Project 可用；请先创建新的 Project",
     noCredentialTitle: "尚未配置模型 credential",
     noCredentialBody: "当前 Project 的默认模型尚未配置 API key，发起对话前请先前往模型页配置。",
     noChatModels: "请为这个项目添加一个支持对话的模型，然后发送消息。",
