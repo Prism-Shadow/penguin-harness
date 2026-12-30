@@ -8,8 +8,12 @@
  * - Given a resumed running Task, when a line is typed, then it steers the Task.
  * - Given a narrow terminal, editing a steering message shows its localized prompt before
  *   submission, preserves cursor edits, and keeps streamed output out of the draft.
- * - Given an unfinished steering draft, an approval answer and more typing in the same input
- *   chunk leave the draft editable after the decision.
+ * - Given a line begun before an approval opened, then its Enter sends it and never answers,
+ *   whatever it reads by then; the question is asked after it, and Ctrl-C denies and keeps it.
+ * - Given an open approval, then only y and n answer it: any other line or a paste goes to the
+ *   Task as a message, a bare Enter does nothing, and the question is asked again.
+ * - Given an open approval, when the run ends or the call is answered elsewhere, then the
+ *   question closes and what is being typed stays; a subagent's question outlives the run.
  * - Given a draft across goal rounds, the round announcement redraws it before more input.
  * - Given a previous entry in readline history, Ctrl-P recalls it under the steering prompt.
  * - Given a second draft already being edited, the first submission’s confirmation waits for the edit.
@@ -42,6 +46,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import {
+  approvalDecision,
   assistantText,
   compactionBegin,
   compactionEnd,
@@ -54,7 +59,8 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import { registerChatCommand } from "../src/commands/chat.js";
-import { getMessages } from "@prismshadow/penguin-server/cli";
+import { watchTask, type SessionStream } from "../src/server-task.js";
+import { getMessages, type ServerClient } from "@prismshadow/penguin-server/cli";
 import { FakeServer, type FakeSessionState } from "./fake-server.js";
 
 // The pauses between two tries, cut short.
@@ -234,28 +240,151 @@ describe("chat --resume on a Session that is still running", () => {
     },
   );
 
-  it("restores an active draft after an approval submitted in the same chunk as more typing", async () => {
-    const session = runningSession();
-    const chat = await resumeRunning(true);
-    chat.type("unfinished");
-    const question = chat.next(t.approvePrompt());
-    server.emitServerEvent(SESSION_ID, {
-      type: "approval_request",
-      toolCall: toolCall({
-        name: "exec_command",
-        arguments: '{"cmd":"ls"}',
-        toolCallId: "approval",
-      }),
+  describe("an approval that opens in a terminal", () => {
+    const decisions = (): unknown[] =>
+      server.requests.filter((r) => r.path.endsWith("/approvals/c1")).map((r) => r.body);
+    /** The approval request arrives; resolves once the chat has printed `shown`. */
+    const requestApproval = async (chat: Chat, shown: string, origin?: string[]): Promise<void> => {
+      const printed = chat.next(shown);
+      server.emitServerEvent(SESSION_ID, {
+        type: "approval_request",
+        toolCall: {
+          ...toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
+          ...(origin ? { origin } : {}),
+        },
+      });
+      await printed();
+    };
+
+    it.each([
+      { begun: "run the", rest: " tests too", sent: ["run the tests too"] },
+      { begun: "they", rest: "", sent: ["they"] },
+      { begun: "y", rest: "", sent: ["y"] },
+      { begun: "m", rest: "\x7fy", sent: ["y"] },
+      { begun: "m", rest: "\x7f", sent: [] },
+    ])("is not answered by the line begun before it: %j", async ({ begun, rest, sent }) => {
+      const session = runningSession();
+      const chat = await resumeRunning(true);
+      chat.type(begun);
+      await requestApproval(chat, "exec_command");
+      const question = chat.next(t.approvePrompt());
+      chat.type(`${rest}\r`);
+      await question();
+      await vi.waitFor(() => expect(steerTexts(session)).toEqual(sent));
+      expect(decisions()).toEqual([]);
+      chat.type("y\r");
+      await vi.waitFor(() => expect(decisions()).toEqual([{ decision: "allow" }]));
+      await endAndExit(chat, session, "\r");
     });
-    await question();
-    chat.type("n\r draft");
-    await vi.waitFor(() => expect(chat.printed()).toContain("[denied]"));
-    expect(chat.printed().slice(chat.printed().lastIndexOf("[denied]"))).toContain(
-      "> Steer unfinished draft",
-    );
-    chat.type("\r");
-    await vi.waitFor(() => expect(steerTexts(session)).toEqual(["unfinished draft"]));
-    await endAndExit(chat, session, "\r");
+
+    it("is denied by Ctrl-C while a line is being written, and the line stays", async () => {
+      const session = runningSession();
+      const chat = await resumeRunning(true);
+      chat.type("unfinished");
+      await requestApproval(chat, "exec_command");
+      const denied = chat.next("[denied]");
+      chat.type("\x03");
+      await denied();
+      chat.type(" draft\r");
+      await vi.waitFor(() => expect(steerTexts(session)).toEqual(["unfinished draft"]));
+      expect(decisions()).toEqual([{ decision: "deny" }]);
+      expect(session.aborts).toBe(0);
+      await endAndExit(chat, session, "\r");
+    });
+
+    it("closes when the run ends, and what is being typed stays", async () => {
+      const session = runningSession();
+      const chat = await resumeRunning(true);
+      await requestApproval(chat, t.approvePrompt());
+      chat.type("next");
+      const prompt = chat.next("> next");
+      endRun(session);
+      await prompt();
+      chat.type(" task\r");
+      await vi.waitFor(() => expect(taskTexts(session)).toEqual(["next task"]));
+      expect(session.steers).toEqual([]);
+      expect(decisions()).toEqual([]);
+      chat.type("/exit\r");
+      await chat.done;
+    });
+
+    it("closes when the call is answered elsewhere, and typing steers the run again", async () => {
+      const session = runningSession();
+      const chat = await resumeRunning(true);
+      await requestApproval(chat, t.approvePrompt());
+      const approved = chat.next("[approved]");
+      server.emit(SESSION_ID, approvalDecision("allow", "c1"));
+      await approved();
+      const steering = chat.next(t.steerPrompt());
+      chat.type("y");
+      await steering();
+      chat.type("\r");
+      await vi.waitFor(() => expect(steerTexts(session)).toEqual(["y"]));
+      expect(decisions()).toEqual([]);
+      await endAndExit(chat, session, "\r");
+    });
+
+    it("closes when the stream is lost", async () => {
+      const frames = [
+        {
+          event: "server_event",
+          data: JSON.stringify({
+            type: "approval_request",
+            toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+          }),
+        },
+      ];
+      const next = async (): Promise<unknown> => {
+        await new Promise((resolve) => setImmediate(resolve));
+        if (frames.length === 0) throw new Error("stream lost");
+        return frames.shift();
+      };
+      let question: AbortSignal | undefined;
+      const watched = watchTask({ next } as unknown as SessionStream, {
+        client: {} as ServerClient,
+        sessionId: SESSION_ID,
+        t,
+        approvalPrompt: (_tc, closed) => {
+          question = closed;
+          return new Promise(() => {});
+        },
+      });
+      await expect(watched).rejects.toThrow("stream lost");
+      expect(question?.aborted).toBe(true);
+    });
+
+    it("stays open for a subagent's call when the run ends: the subagent goes on", async () => {
+      const session = runningSession();
+      const chat = await resumeRunning(true);
+      await requestApproval(chat, t.approvePrompt(), ["session-child"]);
+      const prompt = chat.next("> ");
+      endRun(session);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      chat.type("y\r");
+      await vi.waitFor(() => expect(decisions()).toEqual([{ decision: "allow" }]));
+      await prompt();
+      chat.type("/exit\r");
+      await chat.done;
+    });
+
+    it("is answered by y or n only; other text is sent as a message", async () => {
+      const session = runningSession();
+      const chat = await resumeRunning(true);
+      await requestApproval(chat, t.approvePrompt());
+      for (const typed of ["\r", "next message\r", "\x1b[200~y\x1b[201~\r"]) {
+        const again = chat.next(t.approvePrompt());
+        chat.type(typed);
+        await again();
+      }
+      await vi.waitFor(() => expect(steerTexts(session)).toEqual(["next message", "y"]));
+      expect(decisions()).toEqual([]);
+      chat.type("n\r draft"); // the answer and more typing in one chunk
+      await vi.waitFor(() => expect(decisions()).toEqual([{ decision: "deny" }]));
+      expect(chat.printed().slice(chat.printed().lastIndexOf("[denied]"))).toContain("draft");
+      chat.type("\r");
+      await vi.waitFor(() => expect(steerTexts(session)).toEqual(["next message", "y", "draft"]));
+      await endAndExit(chat, session, "\r");
+    });
   });
 
   it("redraws the unfinished draft after a goal moves to its next round", async () => {

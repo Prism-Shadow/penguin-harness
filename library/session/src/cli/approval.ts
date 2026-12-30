@@ -6,6 +6,8 @@
  * Docs: /docs/cli § "Approval modes (--approve)"; /docs/tools § "Approval".
  */
 import { createInterface } from "node:readline";
+import type { ReadStream } from "node:tty";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import type { ApprovalDecision, ApproveFn } from "@prismshadow/penguin-core";
 import type { CliCommandMessages } from "@prismshadow/penguin-core/cli";
 import {
@@ -93,6 +95,8 @@ export interface PromptApprovalOptions {
   input?: NodeJS.ReadableStream;
   /** Stream to print the approval prompt to; defaults to `process.stdout`. */
   output?: NodeJS.WritableStream;
+  /** Aborts once nobody waits for the answer any more: the question closes without one. */
+  closed?: AbortSignal;
 }
 
 /**
@@ -120,21 +124,49 @@ function defaultApprovalMessages(): ApprovalMessages {
 }
 
 /**
+ * Throws away what was typed at a terminal nobody was reading: it answers no question asked
+ * later. Raw mode, or a line without its Enter would stay behind in the terminal. Two turns of
+ * the event loop, because only the second is sure to look at the input again. True for a Ctrl-C,
+ * which raw mode hands over as a character: it denies.
+ */
+async function discardTypeAhead(input: ReadStream): Promise<boolean> {
+  let interrupted = false;
+  const discard = (chunk: Buffer | string): void => {
+    interrupted ||= chunk.toString().includes("\x03");
+  };
+  input.setRawMode(true);
+  input.on("data", discard);
+  await nextTurn();
+  await nextTurn();
+  input.off("data", discard);
+  input.pause();
+  input.setRawMode(false);
+  return interrupted;
+}
+
+/**
  * One-off interactive approval Q&A (for non-persistent REPL scenarios like `run`). The pending
  * tool call has already been streamed above. Input-stream EOF/close is treated as a deny;
  * Ctrl-C while waiting is collapsed to a deny by the caller (run) via `denyActivePrompt`. The
- * readline instance is closed after reading.
+ * readline instance is closed after reading. What a terminal had buffered is thrown away first;
+ * a pipe keeps its lines, which are its answers.
  */
-export function promptApproval(opts: PromptApprovalOptions = {}): Promise<ApprovalDecision> {
+export async function promptApproval(
+  opts: PromptApprovalOptions = {},
+): Promise<ApprovalDecision | undefined> {
   // The caller's stream, or the terminal's, which this prompt releases once it is answered.
   const terminal = opts.input === undefined ? terminalInput() : null;
   const input: NodeJS.ReadableStream = terminal?.stream ?? opts.input ?? process.stdin;
   const output = opts.output ?? process.stdout;
   const t = opts.t ?? defaultApprovalMessages();
+  if ((input as Partial<ReadStream>).isTTY && (await discardTypeAhead(input as ReadStream))) {
+    terminal?.release();
+    return "deny";
+  }
   const rl = createInterface({ input, output });
-  return new Promise<ApprovalDecision>((resolve) => {
+  return new Promise((resolve) => {
     let resolved = false;
-    const finish = (decision: ApprovalDecision) => {
+    const finish = (decision: ApprovalDecision | undefined) => {
       if (resolved) return;
       resolved = true;
       // Only clear our own slot: even under concurrent prompts (upstream already serializes
@@ -150,25 +182,30 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
     // is likewise treated as a deny, to avoid hanging.
     activePromptDeny = deny;
     rl.on("close", () => finish("deny"));
-    rl.question(t.approvePrompt(), (answer) => {
-      // Tool approval defaults to allow: a bare Enter (empty input) counts as allow.
-      finish(parseApprovalAnswer(answer, "allow"));
-    });
+    const giveUp = (): void => {
+      output.write("\n");
+      finish(undefined);
+    };
+    if (opts.closed?.aborted) return giveUp();
+    opts.closed?.addEventListener("abort", giveUp, { once: true });
+    const ask = (): void =>
+      rl.question(t.approvePrompt(), (answer) => {
+        const decision = parseApprovalAnswer(answer);
+        if (decision === undefined) ask();
+        else finish(decision);
+      });
+    ask();
   });
 }
 
 /**
  * Parse an approval/confirmation answer (trimmed, case-insensitive): `y`/`yes` → allow,
- * `n`/`no` → deny, everything else (including empty input/bare Enter) → `fallback`. Tool
- * approval defaults to allow (pass `"allow"`); exit/restart-style confirmations default to no
- * (the default `"deny"`).
+ * `n`/`no` → deny. Anything else is no answer, a bare Enter included: it may have been typed
+ * before the question was seen.
  */
-export function parseApprovalAnswer(
-  answer: string,
-  fallback: ApprovalDecision = "deny",
-): ApprovalDecision {
+export function parseApprovalAnswer(answer: string): ApprovalDecision | undefined {
   const normalized = answer.trim().toLowerCase();
   if (normalized === "y" || normalized === "yes") return "allow";
   if (normalized === "n" || normalized === "no") return "deny";
-  return fallback;
+  return undefined;
 }

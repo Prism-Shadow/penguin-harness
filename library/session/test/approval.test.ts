@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Readable, Writable } from "node:stream";
+import { PassThrough, Readable, Writable } from "node:stream";
 import { toolCall } from "@prismshadow/penguin-core";
 import type { AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
 import { makeApprove, promptApproval, resolveApprovalMode } from "../src/cli/approval.js";
@@ -43,17 +43,7 @@ describe("promptApproval", () => {
     });
     expect(decision).toBe("allow");
     // Output is exactly the approval prompt itself — no input echo, no repeated tool-call rendering.
-    expect(text()).toBe("? Approve this tool call? [Y/n] ");
-  });
-
-  it('returns "allow" on empty input (Enter) — tool approval defaults to yes', async () => {
-    const { stream } = collector();
-    const decision = await promptApproval({
-      input: Readable.from(["\n"]),
-      output: stream,
-      t,
-    });
-    expect(decision).toBe("allow");
+    expect(text()).toBe("? Approve this tool call? [y/n] ");
   });
 
   it('returns "allow" for "yes" (case-insensitive, trimmed)', async () => {
@@ -76,14 +66,35 @@ describe("promptApproval", () => {
     expect(decision).toBe("deny");
   });
 
-  it('returns "allow" for unrelated input (tool approval defaults to yes)', async () => {
-    const { stream } = collector();
+  it("asks again on a bare Enter and on unrelated input, until y or n", async () => {
+    const { stream, text } = collector();
     const decision = await promptApproval({
-      input: Readable.from(["maybe\n"]),
+      input: Readable.from(["\nmaybe\ny\n"]),
       output: stream,
       t,
     });
     expect(decision).toBe("allow");
+    expect(text()).toBe(t.approvePrompt().repeat(3));
+  });
+
+  it("closes without a decision once nobody waits for the answer", async () => {
+    const closed = new AbortController();
+    const decision = promptApproval({
+      input: new PassThrough(),
+      output: collector().stream,
+      t,
+      closed: closed.signal,
+    });
+    closed.abort();
+    expect(await decision).toBeUndefined();
+  });
+
+  it("denies on a Ctrl-C pressed while a terminal's earlier input is thrown away", async () => {
+    const input = Object.assign(new PassThrough(), { isTTY: true, setRawMode: () => input });
+    input.write("y\n\x03");
+    const { stream, text } = collector();
+    expect(await promptApproval({ input, output: stream, t })).toBe("deny");
+    expect(text()).toBe("");
   });
 
   it('returns "deny" when the input stream ends (EOF) instead of hanging', async () => {

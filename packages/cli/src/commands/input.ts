@@ -211,7 +211,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
           sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          approvalPrompt: () => promptApproval({ t }),
+          approvalPrompt: (_tc, closed) => promptApproval({ t, closed }),
           onAssistantText: (chunk) => {
             texts.push(chunk);
           },

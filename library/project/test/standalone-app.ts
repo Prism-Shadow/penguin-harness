@@ -132,12 +132,14 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
   const errorRecorder = wire(ErrorRecorder, { errors: errorsRepo, clock });
 
   const projectConfigService = wire(ProjectConfigService, {
+    projects,
     paths: { root },
     promotions: undefined,
     providerAuthTokens: undefined,
   });
   const access = wire(ProjectAccess, { projects, members, projectConfig: projectConfigService });
   const projectService = wire(ProjectService, {
+    db,
     paths: { root },
     access,
     users,
@@ -172,7 +174,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     clock,
   });
 
-  const agentConfigService = wire(AgentConfigService, { paths: { root } });
+  const agentConfigService = wire(AgentConfigService, { paths: { root }, agents });
   const agentService = wire(AgentService, {
     paths: { root },
     agents,

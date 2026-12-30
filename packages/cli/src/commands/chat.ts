@@ -341,7 +341,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         sessionId,
         t,
         renderer: () => renderer,
-        approvalPrompt: (tc, gone) => interactivePrompt(tc, gone),
+        approvalPrompt: (tc, closed) => interactivePrompt(tc, closed),
         out,
         onBusy: () => onBusy(),
       });
@@ -428,7 +428,9 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       };
       // Let readline erase its own wrapped rows. The draft and its cursor survive a
       // run ending or an approval temporarily taking the terminal.
-      const eraseInput = (): void => {
+      const hideSteeringPrompt = (): (() => void) | undefined => {
+        if (!steeringVisible) return;
+        steeringVisible = false;
         const { line, cursor } = rli;
         rli.line = "";
         rli.cursor = 0;
@@ -436,11 +438,6 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         rl.prompt(true);
         rli.line = line;
         rli.cursor = cursor;
-      };
-      const hideSteeringPrompt = (): (() => void) | undefined => {
-        if (!steeringVisible) return;
-        steeringVisible = false;
-        eraseInput();
         return showSteeringPrompt;
       };
       if (isTTY) {
@@ -473,9 +470,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       /** Set while a run is followed; SIGINT posts /abort through it exactly once per run. */
       let abortTurn: (() => void) | null = null;
       let pendingLine: ((line: string | null | typeof BUSY) => void) | null = null;
-      let pendingApproval: ((decision: ApprovalDecision | null) => void) | null = null;
-      /** Typed at a question the lost server took along; it stands again when the next one is asked. */
-      let untakenAnswer = "";
+      let pendingApproval: ((decision: ApprovalDecision | undefined) => void) | null = null;
       /** Settles when readline closes: `/exit` typed while a run is followed leaves it running. */
       let markClosed: () => void = () => {};
       const closing = new Promise<void>((resolve) => {
@@ -528,11 +523,13 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       if (pasteFilter) {
         // A paste is message text whether or not a Task runs: it waits in the composer for
         // Enter, which sends it as the next prompt or, mid-run, as steering, the same as a
-        // typed line. Only the y/N answers (approval, exit confirmation) take no paste.
+        // typed line. It is never an answer: the exit confirmation takes none, an approval
+        // waits for the message.
         pasteFilter.on("paste", (text: string) => {
-          if (state !== "idle" && state !== "running") return;
+          if (state === "confirming-exit") return;
           const { lineCount, normalized } = composer.pushPaste(text);
           if (lineCount === 0) return;
+          if (state === "approving") state = "running";
           if (state === "running") {
             // Through the renderer, which finishes an open streamed line first; the hold then
             // keeps further output off the pasted text until it is sent.
@@ -654,11 +651,15 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           return;
         }
         if (state === "approving" && pendingApproval) {
-          const resolve = pendingApproval;
-          pendingApproval = null;
-          // Tool approval defaults to allow: pressing Enter (empty input) is treated as allow.
-          resolve(parseApprovalAnswer(line, "allow"));
-          return;
+          state = "running";
+          const decision = parseApprovalAnswer(line);
+          if (decision !== undefined) {
+            const resolve = pendingApproval;
+            pendingApproval = null;
+            resolve(decision);
+            return;
+          }
+          // No answer: a message to the run, below, which asks again.
         }
         // running: a non-empty message becomes a steering message for the running Task, a
         // paste waiting in the composer included (this Enter sends it whole).
@@ -675,26 +676,21 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             return;
           }
           const text = message.trim();
-          if (text.length === 0) return;
           // Leaving: the subscription ends, the run goes on on the server.
           if (text === "/exit" || text === "/quit") {
             rl.close();
             return;
           }
-          steer(text);
+          if (text.length > 0) steer(text);
+          if (pendingApproval) askApproval();
         }
       });
 
       rl.on("SIGINT", () => {
         const hasBuffer = rli.line.length > 0 || composer.hasPending();
-        const action = decideSigint(state, hasBuffer);
+        const action = decideSigint(pendingApproval ? "approving" : state, hasBuffer);
         if (action === "deny") {
-          if (pendingApproval) {
-            const resolve = pendingApproval;
-            pendingApproval = null;
-            out.write("\n");
-            resolve("deny");
-          }
+          closeApproval("deny");
         } else if (action === "abort") {
           if (view?.connected === false) {
             out.write("\n");
@@ -773,38 +769,39 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           }
         });
 
+      const askApproval = (): void => {
+        state = "approving";
+        rl.setPrompt(t.approvePrompt());
+        rl.prompt();
+      };
+
+      /** Ends the open question without a line: Ctrl-C denies, a call that needs no answer has none. */
+      const closeApproval = (decision?: ApprovalDecision): void => {
+        const resolve = pendingApproval;
+        if (resolve === null) return;
+        pendingApproval = null;
+        state = "running";
+        // Text under way stays, under the steering prompt the renderer draws around.
+        if (rli.line.length > 0 || composer.hasPending()) showSteeringPrompt();
+        else out.write("\n");
+        resolve(decision);
+      };
+
       // Interactive approval prompt: reuses the persistent readline; the tool call is
-      // already rendered above via streaming, so it is not re-rendered here.
-      const interactivePrompt: ApprovalPrompt = (_tc, gone) =>
+      // already rendered above via streaming, so it is not re-rendered here. A line begun
+      // before it opened is a message, whatever it reads once entered: it stays in place and
+      // the question waits for its Enter (the line handler asks then).
+      const interactivePrompt: ApprovalPrompt = (_tc, closed) =>
         new Promise((resolve) => {
-          const { line, cursor } = rli;
-          rli.line = "";
-          rli.cursor = 0;
-          state = "approving";
-          pendingApproval = (decision) => {
-            state = "running";
-            rli.line = line;
-            rli.cursor = cursor;
-            // A paste still waiting for Enter holds output again before the screen unlocks
-            // and drains what queued during the question.
-            syncInputHold();
-            resolve(decision);
-            if (line.length > 0 || composer.hasPending()) queueMicrotask(showSteeringPrompt);
-          };
-          rl.setPrompt(t.approvePrompt());
-          rl.prompt();
-          if (isTTY && untakenAnswer !== "") rl.write(untakenAnswer);
-          untakenAnswer = "";
-          // An Enter must never answer a question that no server waits on.
-          gone.addEventListener("abort", () => {
-            if (pendingApproval === null) return;
-            untakenAnswer = rli.line;
-            if (isTTY && out.isTTY) eraseInput();
-            else out.write("\n");
-            const withdraw = pendingApproval;
-            pendingApproval = null;
-            withdraw(null);
-          });
+          pendingApproval = resolve;
+          closed.addEventListener("abort", () => closeApproval());
+          if (rli.line.length === 0 && !composer.hasPending()) {
+            askApproval();
+            return;
+          }
+          state = "running";
+          out.write(`${dim(t.approvalAfterLine())}\n`);
+          showSteeringPrompt();
         });
 
       /**

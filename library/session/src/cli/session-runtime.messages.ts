@@ -144,7 +144,7 @@ export const sessionruntimeEn: SessionRuntimeText = {
     return `[goal] ${label} · ${rounds} round${rounds === 1 ? "" : "s"} · tokens ${tokens}`;
   },
 
-  approvePrompt: () => "? Approve this tool call? [Y/n] ",
+  approvePrompt: () => "? Approve this tool call? [y/n] ",
 
   approveModeInvalid: (value) =>
     `Invalid approval mode "${value}". Use allow-all, deny-all, read-only, or always-ask.`,
@@ -191,7 +191,7 @@ export const sessionruntimeZh: SessionRuntimeText = {
     return `[目标] ${label} · 共 ${rounds} 轮 · tokens ${tokens}`;
   },
 
-  approvePrompt: () => "? 批准此工具调用？[Y/n] ",
+  approvePrompt: () => "? 批准此工具调用？[y/n] ",
 
   approveModeInvalid: (value) =>
     `无效的审批模式 "${value}"。请使用 allow-all、deny-all、read-only 或 always-ask。`,

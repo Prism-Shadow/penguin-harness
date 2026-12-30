@@ -7,7 +7,7 @@
  *   - default-event frames are records, fed straight into StreamRenderer.handle —
  *     the same protocol core streams, so rendering is unchanged;
  *   - `server_event` frames carry `task_state` (end detection; the first event on a
- *     fresh subscription is an authoritative snapshot), `approval_request` (the [Y/n]
+ *     fresh subscription is an authoritative snapshot), `approval_request` (the [y/n]
  *     prompt → POST /approvals/:toolCallId) and the goal progress events.
  *
  * Reconnects ride Last-Event-ID: the stream keeps the last seen frame id and reopens
@@ -15,7 +15,12 @@
  * notice — the messages endpoint still holds the full history for `penguin session log`.
  */
 import { setTimeout as delay } from "node:timers/promises";
-import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
+import type {
+  AmspRecord,
+  ApprovalDecision,
+  ApprovalDecisionPayload,
+  ToolCallPayload,
+} from "@prismshadow/penguin-core";
 import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
 
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
@@ -70,7 +75,6 @@ export class SessionStream {
   private readonly abort = new AbortController();
   private iterator: AsyncGenerator<SseFrame> | null = null;
   private attempts = 0;
-  private connection = new AbortController();
   /** Told once per outage that outlasts the first tries; only a server that refuses then ends the stream. */
   onAway?: (detail: string) => void;
   /** Frames up to this event id, within its epoch, were read before the history was: see skipThrough. */
@@ -94,11 +98,6 @@ export class SessionStream {
   /** False from a drop until the next frame. */
   get connected(): boolean {
     return this.attempts === 0;
-  }
-
-  /** Aborts when the connection drops that the last frame came over. */
-  get dropped(): AbortSignal {
-    return this.connection.signal;
   }
 
   /**
@@ -158,8 +157,6 @@ export class SessionStream {
 
   private async backoff(err?: unknown): Promise<void> {
     this.attempts += 1;
-    this.connection.abort();
-    this.connection = new AbortController();
     const late = this.attempts - SessionStream.MAX_RECONNECTS;
     if (late > 0) {
       const detail = err instanceof Error ? err.message : String(err ?? "connection lost");
@@ -192,14 +189,17 @@ export class SessionStream {
 }
 
 /**
- * Asks about one call. `gone` aborts when the connection that brought the question drops: the
- * prompt takes it back and answers null. The server asks again, on the next connection, what it
- * still waits for.
+ * Asks about one tool call. `closed` aborts once the call needs no answer any more; the prompt
+ * then resolves to undefined.
  */
 export type ApprovalPrompt = (
   tc: AmspRecord<ToolCallPayload>,
-  gone: AbortSignal,
-) => Promise<ApprovalDecision | null>;
+  closed: AbortSignal,
+) => Promise<ApprovalDecision | undefined>;
+
+/** A call by its id and the subagents it came through: ids alone can repeat between them. */
+const callKey = (origin: readonly string[] | undefined, toolCallId: string): string =>
+  [...(origin ?? []), toolCallId].join("/");
 
 export interface WatchTaskOptions {
   client: ServerClient;
@@ -208,7 +208,7 @@ export interface WatchTaskOptions {
   /** Renders the stream; omit for `--json` runs (messages are still parsed for text collection). */
   renderer?: StreamRenderer;
   /**
-   * Answers an `approval_request` (the [Y/n] prompt); the decision is POSTed back.
+   * Answers an `approval_request` (the [y/n] prompt); the decision is POSTed back.
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
    * `--json` collectors) must never decide another surface's approvals.
    */
@@ -322,30 +322,31 @@ export async function watchTask(
   // Approval prompts serialize on a promise chain: concurrent requests (parent +
   // subagent) must not interleave their Q&A on one stdin.
   let promptChain: Promise<unknown> = Promise.resolve();
-  /** The connection each call was asked about on: a reconnect can bring one question twice. */
-  const asked = new Map<string, AbortSignal>();
+  /** The calls asked about, or waiting their turn to be, until they are answered. */
+  const unanswered = new Map<string, { ofSubagent: boolean; closed: AbortController }>();
 
   const answerApproval = (ev: ServerEventFrame): void => {
     const tc = ev.toolCall;
     if (tc === undefined || opts.approvalPrompt === undefined) return;
     const prompt = opts.approvalPrompt;
-    const gone = stream.dropped;
-    const call = [...(ev.origin ?? []), tc.payload.tool_call_id].join(" ");
-    if (asked.get(call) === gone) return;
-    asked.set(call, gone);
+    const key = callKey(tc.origin, tc.payload.tool_call_id);
+    if (unanswered.has(key)) return; // sent again after a reconnect
+    const closed = new AbortController();
+    unanswered.set(key, { ofSubagent: (tc.origin?.length ?? 0) > 0, closed });
     const run = async (): Promise<void> => {
-      if (gone.aborted) return;
-      let decision: ApprovalDecision | null = "deny";
+      if (closed.signal.aborted) return;
+      let decision: ApprovalDecision | undefined = "deny";
       renderer?.beginUserPrompt(tc);
       try {
-        decision = await prompt(tc, gone);
+        decision = await prompt(tc, closed.signal);
       } finally {
+        unanswered.delete(key);
         // The decision line renders before the screen unlocks, keeping
         // call → prompt → result adjacent (same contract as the core-direct loop).
-        if (decision !== null) renderer?.noteApprovalDecision(tc, decision);
+        if (decision !== undefined) renderer?.noteApprovalDecision(tc, decision);
         renderer?.endUserPrompt();
       }
-      if (decision === null) return;
+      if (decision === undefined) return;
       try {
         await opts.client.request(
           "POST",
@@ -359,8 +360,19 @@ export async function watchTask(
     promptChain = promptChain.then(run, run);
   };
 
+  /** Closes what nobody waits for any more. A subagent outlives the run, and so does its question. */
+  const closeQuestions = (subagentsToo: boolean): void => {
+    for (const { ofSubagent, closed } of unanswered.values()) {
+      if (subagentsToo || !ofSubagent) closed.abort();
+    }
+  };
+  let ranToIdle = false;
+
   for (;;) {
-    const frame = await nextFrameOrDeadline(stream, opts.deadlineMs);
+    const frame = await nextFrameOrDeadline(stream, opts.deadlineMs).catch((err: unknown) => {
+      closeQuestions(true); // the stream is lost
+      throw err;
+    });
     if (frame === "timeout") {
       timedOut = true;
       break;
@@ -402,7 +414,10 @@ export async function watchTask(
             opts.untilQuiescent !== undefined &&
             ev.quiescent === false &&
             tally.end().status === "completed";
-          if (!owed) break;
+          if (!owed) {
+            ranToIdle = true;
+            break;
+          }
           if (!awaitingReports) {
             awaitingReports = true;
             opts.untilQuiescent?.onWaiting?.(true);
@@ -430,6 +445,11 @@ export async function watchTask(
     if (frame.event !== undefined) continue; // unknown named events: skip
     if (waiting) continue;
     const msg = JSON.parse(frame.data) as AmspRecord;
+    // Answered, here or on another surface.
+    const decided = msg.payload as Partial<ApprovalDecisionPayload>;
+    if (decided.type === "approval_decision" && decided.tool_call_id !== undefined) {
+      unanswered.get(callKey(msg.origin, decided.tool_call_id))?.closed.abort();
+    }
     tally.add(msg);
     if (opts.goal) {
       // A hook's input is a round boundary: round 1's protocol message (sent right behind
@@ -461,7 +481,8 @@ export async function watchTask(
     }
     renderer?.handle(msg);
   }
-  // Settle any prompt still in flight (the run ended while a question was open).
+  closeQuestions(!ranToIdle);
+  // Settle any prompt still in flight.
   await promptChain.catch(() => undefined);
   renderer?.endTask(Date.now() - segmentStartedAt);
   if (opts.goal && outcome) {
