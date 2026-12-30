@@ -3,6 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** process
 - **Scope:** `scripts`, `library`
+- **PR:** [#2594](https://github.com/Prism-Shadow/penguin-harness/pull/2594)
 
 [中文版](2026-12-30-image-without-declarations.zh.md)
 
