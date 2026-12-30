@@ -62,8 +62,12 @@ export function Canvas({ label, children }: { label: string; children: ReactNode
     (by: number, at?: { x: number; y: number }) => {
       const { scale, x, y } = view.current;
       const next = Math.min(LARGEST, Math.max(1, scale * by));
-      const { clientWidth, clientHeight } = stage.current!;
-      const point = at ?? { x: clientWidth / 2, y: clientHeight / 2 };
+      // With a button: around the middle of what the window shows of the canvas.
+      const { left, right, top, bottom } = stage.current!.getBoundingClientRect();
+      const point = at ?? {
+        x: (right - left) / 2,
+        y: (Math.max(0, top) + Math.min(innerHeight, bottom)) / 2 - top,
+      };
       show(
         kept({
           scale: next,

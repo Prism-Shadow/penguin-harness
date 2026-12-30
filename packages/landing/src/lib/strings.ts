@@ -819,14 +819,14 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     /** Between items on one line. */
     comma: "，",
     description:
-      "PenguinHarness 的技术全览图：有哪些模块，每个模块占哪些文件、命令和 Skill，什么东西该放进哪个仓库。让你的 Agent 快速了解项目全貌。",
+      "PenguinHarness 的技术全览图：有哪些模块，每个模块占哪些代码、数据、命令和 Skill，什么东西该放进哪个仓库。让你的 Agent 快速了解项目全貌。",
     lead: "PenguinHarness 的技术全览图，让你的 Agent 快速了解项目全貌",
     /** What an Agent is handed to read the whole map and explain how to look after it. */
     prompt: {
       title: "让 Agent 讲清楚怎样维护这个项目",
       copy: "复制给 Agent",
       text: (url: string) =>
-        `请读完 ${url} 。这是 PenguinHarness 的技术全览：有哪些模块，每个模块占哪些项目文件、数据文件、CLI 命令和 Skill，要守哪条原则，以及什么东西该放进哪个仓库。然后告诉我：\n1. 这些仓库各管什么，一处改动该落在哪个仓库、哪个文件夹。\n2. 改一个模块之前要读哪份 Skill、守哪条原则，改完用哪个场景检验质量、成本和速度。\n3. 现在哪里最占 Agent 的上下文，先精简哪一处最划算。\n最后问我想改什么。要动手时，按文中「搭建开发环境」一节做。`,
+        `请读完 ${url} 。这是 PenguinHarness 的技术全览：有哪些模块，每个模块占哪些项目代码、数据文件、CLI 命令和 Skill，要守哪条原则，以及什么东西该放进哪个仓库。然后告诉我：\n1. 这些仓库各管什么，一处改动该落在哪个仓库、哪个文件夹。\n2. 改一个模块之前要读哪份 Skill、守哪条原则，改完用哪个场景检验质量、成本和速度。\n3. 现在哪里最占 Agent 的上下文，先精简哪一处最划算。\n最后问我想改什么。要动手时，按文中「搭建开发环境」一节做。`,
     },
     /** The buttons of a canvas. */
     canvas: { label: "画布", in: "放大", out: "缩小", fit: "显示全部" },

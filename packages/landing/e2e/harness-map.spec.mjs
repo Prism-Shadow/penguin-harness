@@ -63,7 +63,7 @@ const untidy = (page) =>
     return faults;
   });
 
-for (const width of [1920, 1440, 1024, 800, 390])
+for (const width of [1920, 1440, 1024, 912, 800, 390])
   for (const locale of ["zh", "en"])
     test(`text is whole, clear of other text and large enough, ${width} ${locale}`, async ({
       page,
@@ -229,7 +229,10 @@ test("the canvas enlarges, moves, and shows all again", async ({ page }) => {
   const all = part(page).getByRole("button", { name: "Show all" });
   await expect(all).toBeDisabled();
   await part(page).getByRole("button", { name: "Zoom in" }).click();
-  await expect.poll(() => scaleOf(page)).toBeGreaterThan(1.2);
+  await expect.poll(() => scaleOf(page)).toBeCloseTo(1.3, 3);
+  await card(page, "Agent engine").evaluate((at) =>
+    at.scrollIntoView({ block: "center", behavior: "instant" }),
+  );
 
   const at = () => card(page, "Agent engine").boundingBox();
   const before = await at();

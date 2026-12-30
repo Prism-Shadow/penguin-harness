@@ -811,13 +811,13 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     title: "Harness Map",
     comma: ", ",
     description:
-      "The technical map of PenguinHarness: its modules, the files, commands and Skills each of them has, and what belongs in which repository. Let your Agent know the whole project in minutes.",
+      "The technical map of PenguinHarness: its modules, the code, data, commands and Skills each of them has, and what belongs in which repository. Let your Agent know the whole project in minutes.",
     lead: "The technical map of PenguinHarness. Let your Agent know the whole project in minutes",
     prompt: {
       title: "Have your Agent explain how to look after this project",
       copy: "Copy for your Agent",
       text: (url: string) =>
-        `Read all of ${url} . It is the technical overview of PenguinHarness: its modules, the project files, data files, CLI commands and Skills each of them has, the principle each follows, and what belongs in which repository. Then tell me:\n1. What each repository is for, and which repository and folder a change belongs in.\n2. Which Skill to read and which principle to keep before changing a module, and which scenario to check quality, cost and speed with afterwards.\n3. What takes the most of an Agent's context today, and what is best trimmed first.\nThen ask me what I want to change. To start work, follow its section "Set up for development".`,
+        `Read all of ${url} . It is the technical overview of PenguinHarness: its modules, the project code, data files, CLI commands and Skills each of them has, the principle each follows, and what belongs in which repository. Then tell me:\n1. What each repository is for, and which repository and folder a change belongs in.\n2. Which Skill to read and which principle to keep before changing a module, and which scenario to check quality, cost and speed with afterwards.\n3. What takes the most of an Agent's context today, and what is best trimmed first.\nThen ask me what I want to change. To start work, follow its section "Set up for development".`,
     },
     canvas: { label: "Canvas", in: "Zoom in", out: "Zoom out", fit: "Show all" },
     board: {

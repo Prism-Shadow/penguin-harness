@@ -24,10 +24,6 @@
   --map-data: var(--color-brand-600);
   /* How much of its colour a bar behind a text takes. */
   --map-bar: 42%;
-  --map-shadow: 0 1px 2px rgb(17 24 39 / 0.06), 0 4px 16px rgb(17 24 39 / 0.08);
-  /* The app icons' corner, as at home-screen size. */
-  --ui-radius-lg: 12px;
-  --map-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   max-width: 80rem;
   margin: 0 auto;
   padding: 0 1.5rem 6rem;
@@ -56,7 +52,6 @@
   --map-bar: 62%;
   /* Under light text the accent itself: its lighter step would turn grey here. */
   --map-bar-data: var(--color-brand-600);
-  --map-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.35);
 }
 .map button {
   cursor: default;
