@@ -5203,7 +5203,7 @@ export const en: Strings = {
       `Compacting the context on "${from}" — the conversation moves to "${to}" when it finishes.`,
     modelSwitchInSessionSwitching: (to: string): string => `Switching to "${to}".`,
     modelSwitchInSessionApplied: (to: string): string => `Switched to "${to}".`,
-    workspaceHere: "here",
+    workspaceHere: "This machine",
     /** Why a listed machine cannot be picked — shown ON its row, where the question is asked. */
     workspaceMachineWhy: {
       "no-identity": "not identified",
@@ -5574,13 +5574,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "Mid-run send mode",
     steerModeSteer: "Steer",
-    steerModeSteerHint: "Steer now: delivered to the running agent with the next turn",
+    steerModeSteerHint: "Goes into the run with the agent’s next turn.",
     steerModeFollowUp: "Queue",
-    steerModeFollowUpHint:
-      "Queue a follow-up: sent automatically as a new message when this run finishes",
+    steerModeFollowUpHint: "Waits, and is sent when the run ends.",
     steerModeInterrupt: "Interrupt",
-    steerModeInterruptHint:
-      "Interrupt this run: stop it and send the message right after the turn it cut",
+    steerModeInterruptHint: "Stops the run and is sent right away.",
     uploadOriginal: "Upload original images",
     uploadOriginalInfo:
       "Photos keep full size and quality, using more data. Over 3.75 MB or 8000 px they are still compressed for the model.",
@@ -5992,8 +5990,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionRefusedHint:
       "The conversation is still there, but that machine refuses this server's reads.",
     sessionNotFound: "This conversation does not exist or was deleted",
-    sessionNotFoundHint:
-      "The conversation this link points to is gone, or you do not have access to it.",
+    sessionNotFoundHint: "It is gone, or you do not have access to it.",
     sessionDeleted: "This conversation was deleted",
     typedBefore: "What you typed and did not send",
     newChatWithTyped: "Start a new chat with it",
@@ -6610,13 +6607,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
     harnessInjected: "Injected by the harness",
     /** The goal line's fixed phrase; the objective follows it as the line's subject. */
     goalLabel: "Goal",
-    goalProgress: (rounds: number, tokens: string): string => `round ${rounds} · tokens ${tokens}`,
+    goalProgress: (rounds: number, tokens: string): string => `Round ${rounds} · ${tokens} tokens`,
     goalStatus: {
-      active: "running",
-      complete: "complete",
-      blocked: "blocked",
-      budget_limited: "budget exhausted",
-      aborted: "interrupted",
+      active: "Running",
+      complete: "Complete",
+      blocked: "Blocked",
+      budget_limited: "Budget exhausted",
+      aborted: "Interrupted",
     } as Record<string, string>,
     linkMenu: {
       openExternal: "Open in system browser",

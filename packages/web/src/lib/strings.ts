@@ -5384,8 +5384,8 @@ export const zh = {
       xhigh: "极高",
       max: "最高",
     } satisfies Record<ThinkingLevelName, string> as Readonly<Record<string, string>>,
-    /** Dropdown-row variant of the name above: choosing is where the wire value earns its place, so a menu row annotates the Chinese name with the value the pick will send. Only the composer's own dropdown uses it — a native `<select>` renders the picked option's text on the collapsed control too, which would put the annotation straight back onto a trigger. */
-    thinkingLevelMenuName: (name: string, level: string): string => `${name} (${level})`,
+    /** A dropdown row's name: the tier's plain word, as on the trigger. The wire value is not shown (the second parameter is dropped): an enum in parentheses is machine copy on a menu of five words. */
+    thinkingLevelMenuName: (name: string, _level: string): string => name,
     /** Mid-chat switch guard (issue #310): confirm before a level change that costs prompt-cache hits over the existing history. Title is the dialog's accessible name only. */
     thinkingSwitchTitle: "切换思考等级",
     thinkingSwitchBody: (to: string): string =>
@@ -5807,11 +5807,11 @@ export const zh = {
     /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "运行中发送方式",
     steerModeSteer: "引导",
-    steerModeSteerHint: "立即插话：随下一轮对话送达运行中的 Agent",
+    steerModeSteerHint: "随下一轮对话送达运行中的 Agent。",
     steerModeFollowUp: "排队",
-    steerModeFollowUpHint: "排队跟进：本轮结束后自动作为新消息发送",
+    steerModeFollowUpHint: "等本轮运行结束后自动发送。",
     steerModeInterrupt: "打断",
-    steerModeInterruptHint: "打断本轮：停止运行，消息接在被打断的那一轮之后立即发送",
+    steerModeInterruptHint: "停止本轮运行，立即发送。",
     /** "Upload original images" switch in the "+" menu's settings rows, and what it changes, behind its "?". */
     uploadOriginal: "上传原图",
     uploadOriginalInfo:
@@ -6267,7 +6267,7 @@ export const zh = {
     sessionRefusedHint: "对话仍在那台机器上，但它拒绝了本服务端的读取。",
     /** The routed conversation does not exist (a stale link, or deleted elsewhere): said in place, never swapped for another conversation. */
     sessionNotFound: "会话不存在或已被删除",
-    sessionNotFoundHint: "这个链接指向的会话已经不在了，或者你没有访问它的权限。",
+    sessionNotFoundHint: "它已经不在了，或者你没有访问它的权限。",
     /** The open conversation has gone: what its page says, over what was typed in it and not sent. */
     sessionDeleted: "这个对话已被删除",
     typedBefore: "你写好但没有发送的内容",
@@ -6555,7 +6555,7 @@ export const zh = {
     /** First message body auto-sent when `/model` is staged and the composer is empty (same convention as skillsAutoMessage). */
     modelSwitchAutoMessage: "换用新模型继续这段对话",
     /** The scheduled-task note's fixed phrase; the task's name follows it as the note's subject. */
-    scheduledLabel: "定时任务触发",
+    scheduledLabel: "定时任务",
     /** `[org_trigger]` banner: what the organization scheduler sent this desk or ticket session, folded into one line — this fixed phrase, then the organization's name. */
     orgTriggerLabel: "组织触发",
     orgTriggerKinds: {
@@ -6977,10 +6977,10 @@ export const zh = {
     goalPluginMissing: "目标模式需要 goal 插件：安装到此 Agent 后即可发起目标。",
     goalPluginInstall: "安装到此 Agent",
     /** Label of the collapsed card a harness-injected user message renders as (a stop hook's continue, a goal round's protocol, a user_prompt hook's expansion). */
-    harnessInjected: "由 harness 注入",
+    harnessInjected: "由 Harness 注入",
     /** The goal line's fixed phrase; the objective follows it as the line's subject. */
     goalLabel: "目标",
-    goalProgress: (rounds: number, tokens: string): string => `第 ${rounds} 轮 · tokens ${tokens}`,
+    goalProgress: (rounds: number, tokens: string): string => `第 ${rounds} 轮 · Token ${tokens}`,
     goalStatus: {
       active: "进行中",
       complete: "已完成",
