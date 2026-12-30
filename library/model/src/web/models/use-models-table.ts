@@ -42,7 +42,9 @@ export function useModelsTable(
 
   /** This page is telling the others that the table changed, so it doesn't read it again itself. */
   const telling = useRef(false);
-  const adopt = useCallback(
+  /** Reads asked and writes landed so far: a read's answer applies only while nothing newer has come. */
+  const asked = useRef(0);
+  const show = useCallback(
     (res: ModelsResponse) => {
       setStored(res);
       setRows(res.models.map(toRow));
@@ -56,14 +58,26 @@ export function useModelsTable(
     },
     [projectId],
   );
+  /** Takes what a write answered: a read asked before it holds the table from before. */
+  const adopt = useCallback(
+    (res: ModelsResponse) => {
+      asked.current++;
+      show(res);
+    },
+    [show],
+  );
 
   const load = useCallback(async () => {
     if (!projectId) return;
+    const ask = ++asked.current;
     setLoadError(null);
     try {
-      adopt(await api.getModels(projectId, null));
+      const res = await api.getModels(projectId, null);
+      if (ask === asked.current) show(res);
     } catch (e) {
-      setLoadError(failureNode(e, { what: "a Project's models could not be listed" }));
+      if (ask === asked.current) {
+        setLoadError(failureNode(e, { what: "a Project's models could not be listed" }));
+      }
     }
     try {
       const totals = await api.getUsageModelTotals(projectId);
@@ -73,7 +87,7 @@ export function useModelsTable(
     } catch {
       setUsedTokens(undefined);
     }
-  }, [projectId, adopt]);
+  }, [projectId, show]);
 
   /** Reads the table from nothing. */
   const reload = useCallback(() => {
