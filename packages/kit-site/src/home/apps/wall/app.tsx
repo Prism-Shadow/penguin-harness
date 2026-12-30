@@ -115,7 +115,7 @@ export default function WallApp({ playing = true, headingLevel }: { playing?: bo
             </SegmentedItem>
           ))}
         </Segmented>
-        <div className="flex min-w-60 grow items-center gap-4 @2xl/app:max-w-md">
+        <div className="flex min-w-0 grow basis-60 items-center gap-4 @2xl/app:max-w-md">
           <span className="shrink-0 text-sm tabular-nums">{t.height(height)}</span>
           <Slider aria-label={t.height(height)} min={120} max={195} value={[height]} onValueChange={(to) => setHeight(Array.isArray(to) ? to[0] : (to as number))} />
         </div>
