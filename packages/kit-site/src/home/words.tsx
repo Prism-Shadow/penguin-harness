@@ -30,3 +30,13 @@ export const Words = React.memo(function Words({ title, text, app, wide, classNa
     </div>
   )
 })
+
+/** The sentence that an Agent's page was made with, and what the page is made of. */
+export function Asked({ say, app, className }: { say: string; app: AppName; className?: string }) {
+  return (
+    <div className={cn("grid grid-cols-1 items-end gap-x-12 gap-y-6 @5xl/page:grid-cols-[1fr_auto]", className)}>
+      <h2 className="max-w-4xl font-heading text-3xl leading-tight font-semibold tracking-tight text-pretty @3xl/page:text-5xl @3xl/page:leading-[1.2]">{say}</h2>
+      <MadeOf app={app} className="@5xl/page:max-w-md" />
+    </div>
+  )
+}
