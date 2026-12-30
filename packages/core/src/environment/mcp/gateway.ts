@@ -19,7 +19,6 @@ import type { BuiltinTool, ToolExecutionContext, ToolResult } from "../tools/typ
 import { mcpSkipMessage, type SkippedMCPServer } from "./config.js";
 import { describeError, redactResult, redactSchema } from "./redaction.js";
 import { clip, compactSchema, type CompactedSchema } from "./schema-compaction.js";
-import { schemaProblem } from "./schema-check.js";
 import { rankTools, type SearchableTool } from "./search.js";
 import { McpServerClient } from "./server.js";
 import { MCP_TOOL_PREFIX, mcpToolName, mcpToolPermission, runMcpTool } from "./tool.js";
@@ -197,16 +196,6 @@ export class McpGateway {
     const judgedReading = this.judgedReading.delete(ctx.toolCallId);
     const call = this.call(input);
     const { server, tool } = await this.resolve(call, ctx.signal);
-    const problem = schemaProblem(tool.inputSchema, call.args);
-    if (problem !== undefined) {
-      const schema = schemaText(redactSchema(tool.inputSchema, server.given), SCHEMA_LIMIT);
-      throw new Error(
-        `The arguments don't fit "${tool.name}" of MCP server "${call.server}", so it was not run: ` +
-          // The checker calls the value `data`, at the start of each problem it lists.
-          oneLine(problem.replaceAll(/(^|, )data(?=[ /])/g, "$1arguments")) +
-          (schema !== null ? `\nIts arguments: ${schema.text}` : ""),
-      );
-    }
     return yield* runMcpTool(server, tool.name, call.args, ctx, (listed) => {
       if (!judgedReading) return;
       if (listed !== undefined && mcpToolPermission(server.settings, listed) === "r") return;
@@ -339,7 +328,7 @@ function definitionsFor(servers: readonly OnDemandServer[]): ToolDefinition[] {
     },
     {
       name: MCP_CALL_NAME,
-      description: `Runs one tool of an MCP server that ${MCP_SEARCH_NAME} found. Search first: the answer says which arguments the tool takes.`,
+      description: `Runs one tool of an MCP server that ${MCP_SEARCH_NAME} found. Search first: the answer says which arguments the tool takes. If a call fails because of its arguments, search for the tool's name again.`,
       parameters: {
         type: "object",
         properties: {

@@ -462,7 +462,7 @@ tools:
 - **审批与钩子。** 调用按它指名的工具判断：看该 Server 的 `permission` 和该工具的标注。`mcp_search` 为 `r`。`mcp_call` 会在审批之前连接 Server，因为只有实时列表能说明工具会做什么。以 `r` 放行的调用，如果在发出时 Server 已把该工具标为可写，就会被拒绝；再次调用时重新判断。钩子看到的名称是 `mcp__<server>__<tool>`，参数是该工具自己的参数，与直接提供的 Server 相同。
 - **限制。** Server 的 `timeoutMs` 和 `maxOutputLength` 对它的调用生效。
 
-参数不符合工具的 schema 时，调用会被拒绝并附上 schema，不会到达 Server。超过 5,000 个字符的 schema 在搜索结果里会缩短；用工具名搜索并设 `limit: 1`，可以看到更多内容。
+调用的参数由 Server 检查，它返回的错误会交给模型，与直接提供的 Server 相同。超过 5,000 个字符的 schema 在搜索结果里会缩短；用工具名搜索并设 `limit: 1`，可以看到更多内容。
 
 名称跨多行的工具不会提供。
 

@@ -1,8 +1,7 @@
 /**
  * Shortens the JSON Schema of a tool's arguments until it fits a limit, in three steps: fewer
- * words, then two levels of parameters, then the names and types at the top. The server's own
- * schema still checks the arguments, so a shortened one can cost a turn, never let a wrong call
- * through.
+ * words, then two levels of parameters, then the names and types at the top. The server checks the
+ * arguments by the whole schema, so what is missing here can cost a turn.
  */
 type Schema = Record<string, unknown>;
 
