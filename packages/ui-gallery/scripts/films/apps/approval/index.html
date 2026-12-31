@@ -1,0 +1,244 @@
+<!doctype html>
+<!-- A stand-in for the approval administration of Feishu / Lark, with its words and its steps but
+     none of its marks: what the Agent's browser shows in the approval scene. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f5f6f7;
+        color: #1f2329;
+        font:
+          14px/1.5 "MiSans",
+          "Noto Sans CJK SC",
+          "Inter",
+          system-ui,
+          sans-serif;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 18px;
+        border-bottom: 1px solid #dee0e3;
+        background: #fff;
+      }
+      header b {
+        font-size: 16px;
+        font-weight: 600;
+      }
+      button {
+        padding: 7px 18px;
+        border: 0;
+        border-radius: 6px;
+        background: #3370ff;
+        color: #fff;
+        font: inherit;
+        font-weight: 500;
+      }
+      button[data-done] {
+        background: #e8f7ee;
+        color: #16803c;
+      }
+      main {
+        display: grid;
+        gap: 12px;
+        padding: 14px 18px;
+      }
+      section {
+        padding: 14px 16px 16px;
+        border-radius: 8px;
+        background: #fff;
+      }
+      h2 {
+        margin: 0 0 10px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .input {
+        display: flex;
+        align-items: center;
+        height: 36px;
+        padding: 0 11px;
+        border: 1px solid #d0d3d6;
+        border-radius: 6px;
+        white-space: pre;
+      }
+      .input[data-focus] {
+        border-color: #3370ff;
+        box-shadow: 0 0 0 2px rgb(51 112 255 / 0.18);
+      }
+      .hint {
+        color: #8f959e;
+      }
+      .fields {
+        display: flex;
+        gap: 8px;
+      }
+      .chip {
+        padding: 6px 13px;
+        border: 1px solid #d0d3d6;
+        border-radius: 6px;
+        animation: come 200ms ease both;
+      }
+      .add {
+        border: 1px dashed #a9b0b8;
+        background: none;
+        color: #3370ff;
+      }
+      .flow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .node {
+        display: grid;
+        gap: 1px;
+        min-width: 92px;
+        padding: 8px 12px;
+        border: 1px solid #d0d3d6;
+        border-left: 3px solid #3370ff;
+        border-radius: 6px;
+        animation: come 220ms ease both;
+      }
+      .node small {
+        color: #646a73;
+        font-size: 12px;
+      }
+      .flow i {
+        width: 16px;
+        height: 1px;
+        background: #8f959e;
+      }
+      @keyframes come {
+        from {
+          opacity: 0;
+          transform: translateX(-6px);
+        }
+      }
+      @media (max-width: 560px) {
+        header {
+          padding: 9px 14px;
+        }
+        main {
+          gap: 8px;
+          padding: 8px 10px;
+        }
+        section {
+          padding: 10px 12px 12px;
+        }
+        h2 {
+          margin-bottom: 7px;
+        }
+        .flow {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 0;
+        }
+        .flow i {
+          width: 1px;
+          height: 8px;
+          margin-left: 18px;
+        }
+        .node {
+          display: flex;
+          justify-content: space-between;
+          padding: 7px 12px;
+        }
+        .add {
+          padding: 6px 12px;
+          text-align: left;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header><b></b><button id="publish"></button></header>
+    <main>
+      <section>
+        <h2></h2>
+        <div class="input" id="name"><span class="hint"></span></div>
+      </section>
+      <section>
+        <h2></h2>
+        <div class="fields" id="fields"></div>
+      </section>
+      <section>
+        <h2></h2>
+        <div class="flow" id="flow"></div>
+      </section>
+    </main>
+    <script>
+      const zh = location.hostname.endsWith("feishu.cn");
+      const T = zh
+        ? {
+            title: "新建审批",
+            publish: "发布",
+            done: "已发布",
+            heads: ["审批名称", "表单内容", "审批流程"],
+            hint: "请输入审批名称",
+            fields: ["采购物品", "金额", "附件"],
+            add: "添加审批人",
+            nodes: [
+              ["提交人", "发起申请"],
+              ["直属主管", "审批"],
+              ["财务", "复核"],
+            ],
+          }
+        : {
+            title: "New approval",
+            publish: "Publish",
+            done: "Published",
+            heads: ["Approval name", "Form", "Approval flow"],
+            hint: "Enter a name",
+            fields: ["Item", "Amount", "Attachment"],
+            add: "Add approver",
+            nodes: [
+              ["Requester", "Submits"],
+              ["Manager", "Approves"],
+              ["Finance", "Reviews"],
+            ],
+          };
+      const $ = (selector) => document.querySelector(selector);
+      $("header b").textContent = T.title;
+      $("#publish").textContent = T.publish;
+      $(".hint").textContent = T.hint;
+      document.querySelectorAll("h2").forEach((head, i) => (head.textContent = T.heads[i]));
+      $("#fields").innerHTML = T.fields
+        .map((field) => `<span class="chip">${field}</span>`)
+        .join("");
+      let nodes = 1;
+      function flow() {
+        $("#flow").innerHTML =
+          T.nodes
+            .slice(0, nodes)
+            .map(([who, what]) => `<div class="node">${who}<small>${what}</small></div>`)
+            .join("<i></i>") +
+          (nodes < T.nodes.length ? `<i></i><button class="add" id="add">${T.add}</button>` : "");
+        [...document.querySelectorAll(".node")]
+          .slice(0, -1)
+          .forEach((node) => (node.style.animation = "none"));
+      }
+      flow();
+      const name = $("#name");
+      name.addEventListener("click", () => {
+        name.dataset.focus = "";
+        name.textContent = "";
+      });
+      $("#flow").addEventListener("click", (event) => {
+        if (event.target.id !== "add") return;
+        delete name.dataset.focus;
+        nodes += 1;
+        flow();
+      });
+      $("#publish").addEventListener("click", () => {
+        $("#publish").textContent = T.done;
+        $("#publish").dataset.done = "";
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- The congratulation video, drawn: film.mjs photographs it into congrats.mp4. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      body {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 960px;
+        height: 540px;
+        margin: 0;
+        overflow: hidden;
+        background:
+          radial-gradient(circle at 50% 46%, rgb(253 186 116 / 0.55), transparent 58%),
+          linear-gradient(160deg, #450a0a, #b91c1c 60%, #ea580c);
+        color: #fff;
+        font-family: "MiSans", "Noto Sans CJK SC", "Inter", system-ui, sans-serif;
+        text-align: center;
+      }
+      h1 {
+        margin: 0;
+        font-size: 76px;
+        font-weight: 700;
+        animation: rise 900ms cubic-bezier(0.2, 0.9, 0.3, 1.2) 200ms both;
+      }
+      div {
+        position: relative;
+      }
+      svg {
+        width: 118px;
+        margin-bottom: 14px;
+        filter: drop-shadow(0 10px 18px rgb(0 0 0 / 0.35));
+        animation: rise 900ms cubic-bezier(0.2, 0.9, 0.3, 1.35) both;
+      }
+      p {
+        margin: 14px 0 0;
+        font-size: 30px;
+        animation: rise 800ms ease 900ms both;
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(46px) scale(0.92);
+        }
+      }
+      i {
+        position: absolute;
+        top: -30px;
+        width: 12px;
+        height: 22px;
+        border-radius: 2px;
+        animation: fall linear infinite both;
+      }
+      @keyframes fall {
+        to {
+          transform: translateY(620px) rotate(680deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div>
+      <svg viewBox="0 0 120 120">
+        <path d="M30 16h60v28c0 22-12 34-30 34S30 66 30 44z" fill="#fbbf24" />
+        <path
+          d="M30 24H12v10c0 12 8 20 20 20M90 24h18v10c0 12-8 20-20 20"
+          fill="none"
+          stroke="#fbbf24"
+          stroke-width="7"
+        />
+        <path d="M54 76h12v14H54zM36 90h48v14H36z" fill="#f59e0b" />
+        <path
+          d="m60 28 4.6 9.6 10.4 1.4-7.6 7.2 1.9 10.4L60 51.4l-9.3 5.2 1.9-10.4-7.6-7.2 10.4-1.4z"
+          fill="#fff"
+        />
+      </svg>
+      <h1></h1>
+      <p></p>
+    </div>
+    <script>
+      const zh = location.hash === "#zh";
+      document.querySelector("h1").textContent = zh ? "恭喜中奖！" : "Congratulations!";
+      document.querySelector("p").textContent = zh
+        ? "感谢一年来的付出"
+        : "Thank you for a great year";
+      const colours = ["#fde047", "#fff", "#fdba74", "#fecaca"];
+      for (let n = 0; n < 46; n += 1) {
+        const paper = document.createElement("i");
+        paper.style.cssText = `left:${(n * 137) % 960}px;background:${colours[n % 4]};animation-duration:${2600 + ((n * 311) % 1800)}ms;animation-delay:-${(n * 733) % 4000}ms`;
+        document.body.append(paper);
+      }
+    </script>
+  </body>
+</html>
