@@ -94,7 +94,7 @@
   font-size: 0.8125rem;
   font-weight: 500;
 }
-@media (max-width: 1023px) {
+@media (max-width: 1199px) {
   .ck-both {
     grid-template-columns: minmax(0, 1fr);
   }

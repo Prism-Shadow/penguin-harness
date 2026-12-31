@@ -233,20 +233,28 @@ a.cv-card:hover {
 }
 
 /* ---------- Over the sheet, at one size ---------- */
-.cv-hint {
+.cv-hint,
+.cv-says {
   position: absolute;
   bottom: 13px;
   left: 14px;
   max-width: min(100% - 270px, 40rem);
-  padding: 7px 12px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
   border-radius: 9px;
-  background: color-mix(in srgb, var(--cv-ground) 88%, transparent);
   color: var(--map-muted);
   font-size: 0.8125rem;
   line-height: 1.25rem;
   pointer-events: none;
 }
-.cv-hint strong {
+.cv-frame[data-moves] ~ .cv-hint {
+  display: none;
+}
+.cv-says {
+  border-color: var(--cv-edge);
+  background: var(--cv-card);
+}
+.cv-says strong {
   margin-right: 6px;
   color: var(--map-ink);
   font-weight: 600;
@@ -316,6 +324,7 @@ a.cv-card:hover {
     transform: none !important;
   }
   .cv-hint,
+  .cv-says,
   .cv-tools,
   .cv-word,
   .cv-lines {

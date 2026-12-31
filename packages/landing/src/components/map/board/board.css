@@ -341,10 +341,7 @@
   opacity: 0.45;
 }
 
-/* The smallest of a level: named in grey, and opened within their level. */
-.bd-row[data-rest] > .bd-entry > span {
-  color: var(--map-muted);
-}
+/* The smallest of a level open within it. */
 .bd-list ul[data-rest] {
   padding-left: 0;
 }

@@ -258,10 +258,18 @@ test("the smallest entries of a level are in one row, which opens", async ({ pag
   await expect(entry(page, "cli", "update")).not.toHaveAttribute("data-lit", "");
 });
 
-test("says how to use it until a module has been chosen", async ({ page }) => {
+test("says how to use it while all is in sight and until a module has been chosen", async ({
+  page,
+}) => {
   await open(page);
   const hint = part(page).getByText(/^Point at a module/);
   await expect(hint).toBeVisible();
+  await enlarge(page);
+  await expect(hint).toBeHidden();
+  await button(page, "Show all").click();
+  await expect(hint).toBeVisible();
+  await card(page, "Chat").hover();
+  await expect(hint).toBeHidden();
   await card(page, "Chat").click();
   await expect(hint).toHaveCount(0);
   await page.keyboard.press("Escape");

@@ -78,14 +78,13 @@ export function Board({
   return (
     <Canvas
       label={S.map.canvas.label}
-      hint={
-        used ? (
-          <p id="bd-used">
+      hint={active === null && !told && words.how}
+      says={
+        used && (
+          <span id="bd-used">
             <strong>{used.rest ? words.rest(used.children!.length) : used.name}</strong>{" "}
             {users(lit!)}
-          </p>
-        ) : (
-          !told && <p>{words.how}</p>
+          </span>
         )
       }
       onEscape={chosen === null ? null : () => onChoose(null)}
