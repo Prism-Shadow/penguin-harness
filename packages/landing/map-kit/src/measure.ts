@@ -289,7 +289,7 @@ export function reportOf({
     ...[...leftOut].map(
       ([why, names]) => `  ${why}: ${n(names.length)}, such as ${names.slice(0, 3).join(", ")}`,
     ),
-    ...(files > 0 ? ["  Name in `count` what people here wrote all the same."] : []),
+    ...(files > 0 ? ["  If code of the project itself is among them, name it in `count`."] : []),
     ...(data
       ? [`Data folder: ${n(sum(data.bytes.values()))} bytes, measured on ${data.date}`]
       : []),

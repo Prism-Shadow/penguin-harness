@@ -126,6 +126,8 @@ export function firstInput(root: string): string {
 
   // Tracked code that is not the project's own work, such as demos.
   "leaveOut": [],
+  // Code of the project that \`measure\` leaves out by its name or place.
+  "count": [],
   // The folder it keeps its data in, after a fresh start and one typical use; null if there is none.
   // { "folder": "~/.${name}", "when": "after one run" }
   "data": null,
