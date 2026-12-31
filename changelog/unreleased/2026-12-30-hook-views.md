@@ -3,7 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** feat
 - **Scope:** `library/session`, `library/messaging`, `packages/amsp`, `packages/web-plugin`, `packages/web`, `packages/cli`
-- **PR:** [#PR](https://github.com/Prism-Shadow/penguin-harness/pull/PR)
+- **PR:** [#2609](https://github.com/Prism-Shadow/penguin-harness/pull/2609)
 
 [中文版](2026-12-30-hook-views.zh.md)
 
