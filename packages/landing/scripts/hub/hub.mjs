@@ -41,6 +41,15 @@ export function publishedLibraryPackages() {
 
 const link = ({ id, title, titleZh }) => (titleZh ? { id, title, titleZh } : { id, title });
 
+/** Every plugin the site lists: the packages it can read, and the published index's other rows. */
+export function listPlugins({ pluginsDir = PLUGINS_DIR, published = readPublished() } = {}) {
+  const library = readPlugins(
+    pluginsDir,
+    pluginsDir === PLUGINS_DIR ? publishedLibraryPackages() : [],
+  );
+  return [...library, ...indexPlugins(published.index ?? [], library)];
+}
+
 /**
  * Read every source and join them. `refresh` re-clones the benchmark repository; `published` is
  * what the network gave this build, the market document and the index's rows (published.mjs).
@@ -52,11 +61,7 @@ export function loadHub({
   pluginsDir = PLUGINS_DIR,
   published = readPublished(),
 } = {}) {
-  const library = readPlugins(
-    pluginsDir,
-    pluginsDir === PLUGINS_DIR ? publishedLibraryPackages() : [],
-  );
-  const listed = [...library, ...indexPlugins(published.index ?? [], library)];
+  const listed = listPlugins({ pluginsDir, published });
   const { market, artOf, popularityOf } = marketFor(published.market, listed);
   const selected = new Set(market.selected);
   const plugins = listed.map((plugin) => {
