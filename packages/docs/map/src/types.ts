@@ -261,6 +261,27 @@ export interface CheckedDownload extends Pick<Download, "id" | "title" | "origin
   fallback: string | null;
 }
 
+/**
+ * Where an official plugin takes effect after an installation: each stands in the first group that
+ * fits, and the system Agent lists all its apps, a plugin of another group among them.
+ */
+export const SHIPPED_GROUPS = [
+  "default-agent",
+  "system-agent",
+  "support-agent",
+  "every-project",
+  "on-demand",
+] as const;
+
+export interface ShippedPlugin {
+  id: string;
+  title: Text;
+  href?: Record<"zh" | "en", string>;
+}
+
+/** The plugins that come with an installation, by where they take effect. Read from the code. */
+export type ShippedPlugins = Record<(typeof SHIPPED_GROUPS)[number], ShippedPlugin[]>;
+
 /** What a capability consists of, counted in the code. */
 export interface Footprint {
   /** Lines of source as in `MapNode.size`: the sum of `code`. */
@@ -498,6 +519,7 @@ export interface Atlas {
   footprints: Record<string, Footprint>;
   checklist: Checklist;
   downloads: CheckedDownload[];
+  shipped: ShippedPlugins;
   /** Of the scenarios' numbers. Missing until something is measured. */
   measurement?: Pick<ScenarioResults, "model">;
   /** Lines of source no capability owns, and all lines: the footprints and `shared` add up to it. */
@@ -515,7 +537,15 @@ export type NodeSummary = Omit<
 /** All the page needs: the diagram, the trees below it, the repositories and the scenarios. */
 export interface AtlasWorld extends Pick<
   Atlas,
-  "commit" | "date" | "version" | "legends" | "reach" | "checklist" | "downloads" | "measurement"
+  | "commit"
+  | "date"
+  | "version"
+  | "legends"
+  | "reach"
+  | "checklist"
+  | "downloads"
+  | "shipped"
+  | "measurement"
 > {
   /** Every region and the nodes named on it. */
   nodes: NodeSummary[];
