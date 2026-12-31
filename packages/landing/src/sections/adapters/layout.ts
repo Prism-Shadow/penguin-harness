@@ -181,3 +181,14 @@ export function travelAlong(layout: Layout, logo: Point): Point[] {
     (p) => !under(p, layout.agent, layout.agentTile) && !under(p, logo, layout.tile),
   );
 }
+
+/** A wire cut into short lengths, from the agent outwards, so it can be drawn one after another. */
+export function wireLengths(wire: Wire, count: number): string[] {
+  const points = pointsAlong(wire, count * 4);
+  return Array.from({ length: count }, (_, n) =>
+    points
+      .slice(n * 4, n * 4 + 5)
+      .map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+      .join(""),
+  );
+}
