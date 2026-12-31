@@ -600,13 +600,7 @@ export class ConsoleLog implements Log {
   }
 }
 
-/** Wall-clock time; a test replaces it with a frozen one. */
-@Component()
-export class SystemClock implements Clock {
-  now(): Date {
-    return new Date();
-  }
-}
+export { SystemClock } from "@prismshadow/penguin-library-sys";
 
 /** The data root, read off the config. */
 @Component()

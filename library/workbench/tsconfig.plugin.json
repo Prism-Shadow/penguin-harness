@@ -7,6 +7,7 @@
       "@prismshadow/penguin-core/plugin": ["../../packages/core/src/plugin/index.ts"],
       "@prismshadow/penguin-hmr": ["../../packages/hmr/src/index.ts"],
       "@prismshadow/penguin-library-db": ["../../library/db/src/index.ts"],
+      "@prismshadow/penguin-library-sys": ["../../library/sys/src/index.ts"],
       "@prismshadow/penguin-library-http/*": ["../../library/http/src/*"],
       "@prismshadow/penguin-library-scope": ["../../library/scope/src/index.ts"]
     }
