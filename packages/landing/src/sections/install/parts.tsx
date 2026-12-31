@@ -16,7 +16,7 @@ export function Choice<Id extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className={`flex gap-6 border-b border-gray-200 dark:border-gray-800 ${className}`}
+      className={`flex gap-6 border-b border-(--look-line) ${className}`}
     >
       {options.map(({ id, name }) => (
         <button
@@ -27,8 +27,8 @@ export function Choice<Id extends string>({
           onClick={() => onChoose(id)}
           className={`-mb-px min-h-11 border-b-2 text-sm font-medium transition-colors ${
             id === chosen
-              ? "border-brand-600 text-gray-900 dark:border-brand-400 dark:text-gray-100"
-              : "border-transparent text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
+              ? "border-(--look-light) text-(--look-ink)"
+              : "border-transparent text-(--look-soft) hover:text-(--look-ink)"
           }`}
         >
           {name}
@@ -40,16 +40,13 @@ export function Choice<Id extends string>({
 
 export function Steps({ steps, className = "" }: { steps: readonly string[]; className?: string }) {
   return (
-    <ol className={`border-t border-gray-200 dark:border-gray-800 ${className}`}>
+    <ol className={`border-t border-(--look-line) ${className}`}>
       {steps.map((step, index) => (
         <li
           key={step}
-          className="flex items-baseline gap-4 border-b border-gray-200 py-3 text-sm leading-6 dark:border-gray-800"
+          className="flex items-baseline gap-4 border-b border-(--look-line) py-3 text-sm leading-6"
         >
-          <span
-            aria-hidden="true"
-            className="font-mono text-xs text-gray-500 tabular-nums dark:text-gray-400"
-          >
+          <span aria-hidden="true" className="font-mono text-xs text-(--look-soft) tabular-nums">
             {index + 1}
           </span>
           {step}

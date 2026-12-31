@@ -200,7 +200,7 @@ export const zh = {
   /** What the same tasks cost (sections/results); the figures are lib/benchmark-data.ts. */
   results: {
     title: (least: number, most: number) => `效果对比：成本为同类产品的 1/${most} 至 1/${least}`,
-    lead: "相同任务，各产品使用各自常用的模型，按官方价格计费。",
+    lead: "相同任务，各用常用模型，按官方价格计费。",
     product: "产品与模型",
     cost: "成本",
     accuracy: "准确率",
@@ -221,7 +221,7 @@ export const zh = {
 
   scenarios: {
     title: "行业应用：已在企业生产环境中运行",
-    lead: "两家企业使用 PenguinHarness 构建并部署了自己的 Agent。",
+    lead: "体检报告质控与产线设备巡检。",
     items: [
       {
         title: "体检报告质控",
@@ -255,6 +255,84 @@ export const zh = {
       cta: "下载桌面版",
       steps: ["下载对应系统的安装包", "打开应用，按引导配置模型", "描述需求，生成第一个 AI 应用"],
     },
+  },
+
+  /** The arrows under a row of cards (components/slider). */
+  slider: { back: "上一项", on: "下一项" },
+
+  /** User voices (sections/voices); the posts themselves are in posts.ts. */
+  voices: {
+    title: "用户评价",
+    lead: "来自公开平台的真实反馈。",
+    original: "查看原文",
+    translated: "译文：",
+  },
+
+  /** Every answer is taken from the page of the docs it links to: change them together. */
+  faq: {
+    title: "常见问题",
+    lead: "部署、模型、数据与费用。",
+    items: [
+      {
+        question: "PenguinHarness 是什么？",
+        answer:
+          "PenguinHarness 是开源的 Agent 平台，可部署在自己的电脑或服务器上。Agent 应用的开发、运行、评分与优化在同一套系统中完成。",
+        page: { name: "产品介绍", path: "introduction/" },
+      },
+      {
+        question: "是否需要编程基础？",
+        answer:
+          "不需要。桌面版提供完整界面，以对话描述需求即可生成应用，全程无需终端；开发者另有命令行、SDK 与 API 可用。",
+        page: { name: "快速开始", path: "quickstart/" },
+      },
+      {
+        question: "RSI Loop 做什么，需要准备什么？",
+        answer:
+          "RSI Loop 以一组测试题为 Agent 评分，据此修改 AGENTS.md 或 Skill，仅在评分提升时保留新版本，模型保持不变。所需的是一个可用的模型和一组测试题，测试题可由 AI 生成。",
+        page: { name: "自我进化", path: "self-improvement/" },
+      },
+      {
+        question: "支持哪些模型？",
+        answer:
+          "支持 1,000 多个在线与本地模型，使用自己的 API Key 接入。本地模型可通过 vLLM 等兼容 OpenAI 协议的服务连接。",
+        page: { name: "模型与 Provider", path: "models/" },
+      },
+      {
+        question: "数据存放在哪里？",
+        answer:
+          "对话、配置与密钥存放在运行 PenguinHarness 的设备上，默认目录为 ~/.penguin/data。对话内容会发送至所选的模型服务；使用本地模型时，无需发送给外部模型厂商。",
+        page: { name: "安全模型", path: "security/" },
+      },
+      {
+        question: "支持哪些系统？",
+        answer:
+          "桌面版支持 macOS 11 及以上、Windows 10 及以上（x64）和 Linux（x64）。服务器可通过一行命令或 Docker 部署。",
+        page: { name: "安装说明", path: "quickstart/" },
+      },
+      {
+        question: "如何收费？",
+        answer:
+          "PenguinHarness 采用 Apache 2.0 协议开源，免费使用。模型费用由模型厂商收取，用量与估算费用可在成本中心查看。",
+        page: { name: "成本中心", path: "usage/" },
+      },
+      {
+        question: "与 Claude Code、Codex 有何不同？",
+        answer:
+          "Claude Code 与 Codex 是编程 Agent；PenguinHarness 是开发、运行并持续优化多个 Agent 应用的平台，模型可自由选择。在两者中配置好的 Agent 可以迁移过来。",
+        page: { name: "迁移 Agent", path: "agents/" },
+      },
+      {
+        question: "是否适合部署在企业服务器上？",
+        answer:
+          "适合。系统支持多用户登录，并按 Project 划分成员权限。服务默认仅监听本机，对外开放时应置于 HTTPS 反向代理之后。",
+        page: { name: "Web App 部署", path: "web-app/" },
+      },
+      {
+        question: "如何添加插件？",
+        answer: "在「插件市场」中选择插件并安装到 Agent。内置插件无需下载，断网时也能安装。",
+        page: { name: "技能与插件", path: "skills/" },
+      },
+    ],
   },
 
   updates: {

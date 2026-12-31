@@ -43,14 +43,8 @@ function Measure({
   return (
     <td role="cell">
       <span className="results-value">
-        <span className="results-label mr-auto text-xs text-gray-500 dark:text-gray-400">
-          {label}
-        </span>
-        {note && (
-          <span className="font-mono text-xs text-gray-500 md:order-last dark:text-gray-400">
-            {note}
-          </span>
-        )}
+        <span className="results-label mr-auto text-xs text-(--look-faint)">{label}</span>
+        {note && <span className="font-mono text-xs text-(--look-soft) md:order-last">{note}</span>}
         <span className="text-sm font-medium">{value}</span>
       </span>
       <span className="results-bar" style={{ "--share": share } as CSSProperties} />
@@ -78,10 +72,10 @@ function Suite({
     <table ref={ref} role="table" className="results block w-full" data-arrived={arrived}>
       <caption>
         <span className="text-lg font-semibold tracking-tight">{name}</span>
-        <span className="text-sm text-gray-500 dark:text-gray-400">{tasks}</span>
-        <span className="text-sm text-gray-600 md:ml-auto dark:text-gray-400">{finding}</span>
+        <span className="text-sm text-(--look-faint)">{tasks}</span>
+        <span className="text-sm text-(--look-soft) md:ml-auto">{finding}</span>
       </caption>
-      <thead className="block text-xs text-gray-500 dark:text-gray-400">
+      <thead className="block text-xs text-(--look-faint)">
         <tr role="row">
           <th role="columnheader">{T.product}</th>
           <th role="columnheader">{T.cost} ↓</th>
@@ -97,7 +91,7 @@ function Suite({
                 <HarnessLogo kind={row.kind} className="h-4 w-4 shrink-0" />
                 {row.framework}
               </span>
-              <span className="mt-0.5 block font-mono text-xs text-gray-500 dark:text-gray-400">
+              <span className="mt-0.5 block font-mono text-xs text-(--look-faint)">
                 {row.model}
               </span>
             </th>
@@ -138,11 +132,11 @@ export function Results() {
         <Suite {...T.data} rows={DATA_BENCH} />
         <Suite {...T.code} rows={CODE_BENCH} />
       </div>
-      <p className="mt-6 flex flex-wrap items-baseline gap-x-6 gap-y-2 text-sm leading-6 text-gray-500 dark:text-gray-400">
+      <p className="mt-6 flex flex-wrap items-baseline gap-x-6 gap-y-2 text-sm leading-6 text-(--look-faint)">
         <span className="max-w-3xl text-pretty">{T.method}</span>
         <Link
           to={COST_RESULTS_PATHS[locale]}
-          className="inline-flex items-center gap-1.5 font-medium text-brand-700 hover:text-brand-600 md:ml-auto dark:text-brand-300 dark:hover:text-brand-200"
+          className="inline-flex items-center gap-1.5 font-medium text-(--look-accent) hover:underline md:ml-auto"
         >
           {T.all}
           <ArrowRightIcon className="h-3.5 w-3.5" />
