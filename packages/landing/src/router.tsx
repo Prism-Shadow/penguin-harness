@@ -52,6 +52,7 @@ const BenchmarksPage = routePage(() => import("./pages/hub/benchmarks"), "Benchm
 const BenchmarkPage = routePage(() => import("./pages/hub/benchmark"), "BenchmarkPage");
 const LeaderboardsPage = routePage(() => import("./pages/hub/leaderboards"), "LeaderboardsPage");
 const LeaderboardPage = routePage(() => import("./pages/hub/leaderboard"), "LeaderboardPage");
+const MapPage = routePage(() => import("./pages/map/map-page"), "MapPage");
 const RfcsPage = routePage(() => import("./pages/rfcs"), "RfcsPage");
 const RfcDocPage = routePage(() => import("./pages/rfc-doc"), "RfcDocPage");
 
@@ -102,14 +103,18 @@ function Layout() {
   const location = useLocation();
   const navigationType = useNavigationType();
   useRouteCanonical(location.pathname);
-  useRouteScroll(location);
+  // On the Harness Map a chosen scenario is in the address; the page stays where it is.
+  const onMap = /^\/map(\/|$)/.test(location.pathname);
+  useRouteScroll(onMap ? { ...location, key: `map${location.hash}` } : location);
   // After the route scroll: Back to a hub list puts it where the visitor left it.
   useListReturn(location, navigationType);
 
   return (
     <div className="relative flex min-h-full flex-col">
       {/* The home page draws scenes of its own; a colour drifting behind them blurs both. */}
-      {location.pathname !== "/" && !location.pathname.startsWith("/rfcs") && <NeonBackground />}
+      {!onMap && location.pathname !== "/" && !location.pathname.startsWith("/rfcs") && (
+        <NeonBackground />
+      )}
       <AnnouncementBar />
       <SiteNav
         siteRoot={import.meta.env.BASE_URL}
@@ -149,6 +154,8 @@ export function AppRouter() {
               ["/benchmarks/:id", BenchmarkPage],
               ["/leaderboards", LeaderboardsPage],
               ["/leaderboards/:id", LeaderboardPage],
+              ["/map", MapPage],
+              ["/map/*", MapPage],
               ["/rfcs", RfcsPage],
               ["/rfcs/:id", RfcDocPage],
             ] as const

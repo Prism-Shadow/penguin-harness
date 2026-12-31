@@ -241,6 +241,7 @@ describe("the site bar", () => {
     benchmarks: "Benchmarks",
     leaderboards: "Leaderboards",
     rfcs: "RFCs",
+    map: "Harness Map",
     amsp: "AMSP",
     docs: "Docs",
     gallery: "Theme Packs",
@@ -298,6 +299,7 @@ describe("the site bar", () => {
         attrs!.includes('aria-current="page"'),
       ]),
     ).toEqual([
+      ["Harness Map", false],
       ["RFCs", false],
       ["AMSP", true],
       ["Theme Packs", false],
@@ -307,6 +309,7 @@ describe("the site bar", () => {
   it("marks a list page as current on its detail pages, and nothing on a lookalike path", () => {
     expect(currentAt("/plugins/goal/")).toEqual(["Plugins"]);
     expect(currentAt("/leaderboards")).toEqual(["Leaderboards"]);
+    expect(moreTriggerAt("/map/capabilities/chat/")).toContain("data-current");
     expect(currentAt("/benchmarks-old")).toEqual([]);
   });
 });

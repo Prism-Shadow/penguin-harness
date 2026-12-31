@@ -31,11 +31,21 @@ import { blogFrontmatter } from "./scripts/frontmatter-plugin";
 import { figures } from "./scripts/figures-plugin";
 import { homeFilms } from "./scripts/home-films-plugin";
 import { hubData } from "./scripts/hub-plugin";
+import { harnessMap } from "./scripts/map-plugin";
 import { rfcPrStatus } from "./scripts/rfc-plugin";
 
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
-  plugins: [blogFrontmatter(), hubData(), figures(), homeFilms(), rfcPrStatus(), react(), tailwindcss()],
+  plugins: [
+    blogFrontmatter(),
+    hubData(),
+    harnessMap(),
+    figures(),
+    homeFilms(),
+    rfcPrStatus(),
+    react(),
+    tailwindcss(),
+  ],
   // Fixed PenguinHarness dev ports (stand alone — only the main server default is
   // shared, as DEFAULT_SERVER_PORT in core; vite configs cannot import core TS): this
   // server's, and the gallery's, whose frames the home page shows.
