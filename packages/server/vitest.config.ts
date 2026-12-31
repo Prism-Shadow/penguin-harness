@@ -48,20 +48,17 @@ import { coverageConfigDefaults, defineConfig } from "vitest/config";
 import { WeightedShards } from "./test/setup/weighted-shards";
 
 /**
- * Workers: one per core on macOS, at most four; two elsewhere. Each worker boots app trees and
- * runs real TypeScript compilers, so the count that pays is the number of physical cores. The
- * macOS runner's three vCPUs are three cores: three workers ran the suite there in 96 s (two:
- * 114–171 s). The Linux and Windows runners' four vCPUs are two cores with two threads each:
- * four workers on Linux doubled the summed test time (226 → 465 s) for no shorter run, and a
- * third on Windows nearly doubled every file's time for no shorter shard. `availableParallelism`
- * counts threads, not cores, which is why it is consulted only where the two are the same.
+ * Workers: one per CPU on macOS and Linux, at most four; two on Windows. The macOS runner's three
+ * vCPUs are three cores: three workers ran the suite there in 96 s (two: 114–171 s). On the Linux
+ * runner's four vCPUs a quarter of the suite took 230 s with two workers, 155 with three and 123
+ * with four, its summed test time the same (412, 407, 415 s; 2026-12-30): the tests mostly wait.
+ * On Windows a third worker nearly doubled every file's time for no shorter shard.
  *
  * `maxWorkers` is the only worker knob: vitest 4 replaced tinypool with its own pool and dropped
  * `minWorkers`, which under vitest 3 kept tinypool from terminating an idle worker and failing a
  * run after every file had passed.
  */
-const WORKERS =
-  process.platform === "darwin" ? Math.max(1, Math.min(4, availableParallelism())) : 2;
+const WORKERS = process.platform === "win32" ? 2 : Math.max(1, Math.min(4, availableParallelism()));
 
 export default defineConfig({
   // The browser suites that boot the App load the browser-automation plugin from its sources

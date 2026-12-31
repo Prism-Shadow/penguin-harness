@@ -23,6 +23,45 @@ const manifest = parseManifest({
 });
 
 describe("interface check", () => {
+  it("compiles what fits once for a caller that keeps note, and everything else every time", () => {
+    let programs = 0;
+    const counting = {
+      ...ts,
+      createProgram: (...args: Parameters<typeof ts.createProgram>) => {
+        programs++;
+        return ts.createProgram(...args);
+      },
+    } as unknown as typeof ts;
+    const key = "@example/contracts#Counter";
+    const table = (returns: string): IfaceTable => ({
+      ifaces: {
+        [key]: {
+          name: "Counter",
+          slots: {},
+          methods: { next: { params: [], returns: { data: returns } } },
+        },
+      },
+      types: {},
+    });
+    const fitting = new Set<string>();
+    const ask = (ours: string, noted?: Set<string>) =>
+      checkIfaces(
+        counting,
+        table(ours),
+        table("number"),
+        [{ module: "Example", alias: "counter", direction: "requires", key }],
+        noted,
+      ).problems.length;
+    expect([ask("number", fitting), ask("number", fitting)]).toEqual([0, 0]);
+    expect(programs).toBe(1);
+    // A misfit is compiled every time, and noting a fit never hides one.
+    expect([ask("string", fitting), ask("string", fitting)]).toEqual([1, 1]);
+    expect(programs).toBe(3);
+    // Without a set, nothing is remembered.
+    expect([ask("number"), ask("number")]).toEqual([0, 0]);
+    expect(programs).toBe(5);
+  });
+
   it("compares declarations whose names collide with the renderer's library types", () => {
     const key = "@example/contracts#Service";
     const names = [
