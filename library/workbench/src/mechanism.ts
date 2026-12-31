@@ -163,19 +163,15 @@ export abstract class WorkbenchHost {
 @Interface()
 export abstract class Workbenches {
   /**
-   * Lists every workbench of the Agent, loading enabled workbenches that are stale.
-   *
-   * Enabled workbenches boot as live Pages and publish a server-allocated `pageId` after their
-   * load succeeds. Disabled workbenches are unloaded if live and returned as folder descriptors
-   * without booting, reserving, or carrying a `pageId`. Observed missing folders drop their live
-   * instances and cached `pageId` bindings.
+   * Lists installed workbenches without starting, reloading or stopping them.
+   * Live Pages keep their identity. Unopened folders have no pageId, even when enabled.
    */
   abstract list(projectId: string, agentId: string): Promise<WorkbenchInfo[]>;
   /**
-   * Returns one workbench as {@link list} does, or `null` when the Agent has no such workbench.
+   * Opens one workbench, or `null` when the Agent has no such workbench.
    *
    * Only this workbench is read or loaded, so opening one page does not wait for the Agent's
-   * others. Like {@link list}, booting an enabled workbench publishes a server-allocated `pageId`
+   * others. Booting an enabled workbench publishes a server-allocated `pageId`
    * after its load succeeds, while a disabled workbench is unloaded if live and returned as a
    * descriptor without reserving or carrying a `pageId`; an absent folder drops any live instance
    * and cached `pageId` binding.

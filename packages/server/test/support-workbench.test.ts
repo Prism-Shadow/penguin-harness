@@ -236,7 +236,7 @@ describe("built-in support workbench", { timeout: 30000 }, () => {
     expect(await (await admin.get(`${agent}/plugins`)).json()).toMatchObject({
       workbenches: [{ name: "support", plugin: "penguin-support" }],
     });
-    const list = await admin.get(`${agent}/workbenches`);
+    const list = await admin.get(`${agent}/workbenches?id=support`);
     expect(await list.json()).toMatchObject({
       workbenches: [{ error: null, tabs: [{ key: "support" }] }],
     });
@@ -265,7 +265,7 @@ describe("built-in support workbench", { timeout: 30000 }, () => {
     // Let it do so with the old types still present, as a file watcher can on a slower disk.
     const originalRm = fs.rm.bind(fs);
     const rm = vi.spyOn(fs, "rm").mockImplementation(async (target, options) => {
-      if (target === path.join(disk, ".harness")) await admin.get(`${agent}/workbenches`);
+      if (target === path.join(disk, ".harness")) await admin.get(`${agent}/workbenches?id=support`);
       await originalRm(target, options);
     });
     try {
@@ -276,7 +276,7 @@ describe("built-in support workbench", { timeout: 30000 }, () => {
       rm.mockRestore();
     }
 
-    expect(await (await admin.get(`${agent}/workbenches`)).json()).toMatchObject({
+    expect(await (await admin.get(`${agent}/workbenches?id=support`)).json()).toMatchObject({
       workbenches: [{ error: null }],
     });
     expect(await fs.readFile(authored, "utf8")).toMatch(/\bsubscribe: /);

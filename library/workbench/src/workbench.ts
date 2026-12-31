@@ -9,10 +9,10 @@
 /**
  * Descriptor and runtime status of one workbench as the server holds it.
  *
- * A workbench that does not run (its own switch or the Agent-wide one is off) is read as a
+ * A workbench that does not run (not yet opened, or switched off) is read as a
  * folder descriptor alone, never booted for the query: `revision` and `uiRev` are its source's
- * as it stands on disk (so history still marks the current version), `tabs` and `hints` are
- * empty, `error` is null (nothing was tried), `loadedAt` is null, and `appCenter` and `icon`
+ * as it stands on disk (so history still marks the current version), only manifest hints are
+ * available, `error` is null (nothing was tried), `loadedAt` is null, and `appCenter` and `icon`
  * are read from its `package.json` as for one that runs. Such a descriptor omits `pageId`.
  */
 export interface WorkbenchInfo {
@@ -36,7 +36,7 @@ export interface WorkbenchInfo {
   revision: string;
   /** Content revision of `ui/`: the cache key of the workbench's pages. Null when it has no `ui/`. */
   uiRev: string | null;
-  /** The tabs of the instance that is SERVING — the previous one's while `error` is set. */
+  /** Serving tabs, or declared tabs for an enabled workbench not yet opened. */
   tabs: WorkbenchTab[];
   /**
    * When the serving instance (or the failed attempt, with none serving) was loaded; null while

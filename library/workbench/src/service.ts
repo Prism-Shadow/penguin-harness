@@ -427,23 +427,46 @@ export class WorkbenchService implements Workbenches {
 
   async list(projectId: string, agentId: string): Promise<WorkbenchInfo[]> {
     agentId = await this.canonicalAgentId(projectId, agentId);
-    await this.migrate(projectId, agentId);
+    await this.held.get(`${projectId}/${agentId}`);
     this.watch(projectId, agentId);
-    const base = workbenchesDir(this.paths.root, projectId, agentId);
-    const folders = await listFolders(base);
-    const all = !(await isSwitchedOff(base));
-    const out: WorkbenchInfo[] = [];
-    for (const folder of folders) {
-      try {
-        const { info, unloaded } = await this.settle(projectId, agentId, folder, all);
-        // A marker written by hand is only seen here: what it unloaded is news to open pages.
-        if (unloaded) this.notify(projectId, agentId, info);
-        out.push(info);
-      } catch (err) {
-        if (!(err instanceof WorkbenchNotFound)) throw err;
+    const folders = await listFolders(workbenchesDir(this.paths.root, projectId, agentId));
+    // A legacy directory can still contain versions awaiting import. Discovery must not
+    // import them. Once migrated, the old path is a link back to the folders above.
+    const old = path.join(agentDir(this.paths.root, projectId, agentId), "workbenches");
+    if ((await fs.promises.lstat(old).catch(() => null))?.isDirectory()) {
+      const installed = new Set(folders.map((folder) => folder.id));
+      for (const folder of await listFolders(old)) {
+        if (!installed.has(folder.id)) folders.push(folder);
       }
     }
-    this.pruneMissing(projectId, agentId, folders);
+    const out: WorkbenchInfo[] = [];
+    for (const folder of folders) {
+      const live = this.loaded.get(key(projectId, agentId, folder.id));
+      if (live) {
+        out.push(await this.info(projectId, agentId, folder.id, live));
+        continue;
+      }
+      const enabled = !(await isSwitchedOff(folder.dir));
+      const info = await this.idleInfo(
+        projectId,
+        agentId,
+        folder,
+        enabled,
+        await readAppCenterManifest(folder.dir, folder.id),
+      );
+      // The Workspace directory needs declared tabs to offer an unopened app.
+      if (enabled) {
+        try {
+          info.tabs = contributedTabs(
+            await readManifests(folder),
+            uiBase(projectId, agentId, folder.id),
+          );
+        } catch {
+          // Keep an invalid installation visible. Opening it reports the load error.
+        }
+      }
+      out.push(info);
+    }
     return out;
   }
 
@@ -477,7 +500,6 @@ export class WorkbenchService implements Workbenches {
 
   async agentEnabled(projectId: string, agentId: string): Promise<boolean> {
     agentId = await this.canonicalAgentId(projectId, agentId);
-    await this.migrate(projectId, agentId);
     return !(await isSwitchedOff(workbenchesDir(this.paths.root, projectId, agentId)));
   }
 
@@ -487,7 +509,7 @@ export class WorkbenchService implements Workbenches {
    * the folder's compile/boot lifecycle, only look at its `package.json`. The registration
    * here is the folder's declaration, not a loaded instance: tabs carry their renderer as
    * declared, `loadedAt` is this read's time, `error`/`hints` stay empty — the manifest uses
-   * none of them, and anything that wants the live instance asks {@link list}.
+   * none of them, and opening the live instance goes through {@link one}.
    */
   async describe(projectId: string, agentId: string, workbenchId: string): Promise<WorkbenchInfo> {
     if (!isWorkbenchId(workbenchId)) throw new WorkbenchNotFound("no such workbench");
@@ -1264,7 +1286,7 @@ export class WorkbenchService implements Workbenches {
       tabs: [],
       loadedAt: null,
       error: null,
-      hints: [],
+      hints: enabled && declared.hint !== null ? [declared.hint] : [],
       showInSidebar: !(await isSwitchedOff(folder.dir, HIDDEN_FROM_SIDEBAR)),
       enabled,
       ...(appCenter !== undefined ? { appCenter } : {}),
@@ -2007,9 +2029,12 @@ export class WorkbenchService implements Workbenches {
       watcher.close();
       this.watchers.delete(k);
       // Watch before scanning: edits made during the first load must still be noticed.
-      void this.list(projectId, agentId).catch((err) =>
-        this.log.line(`[workbenches] ${k}: ${messageOf(err)}`),
-      );
+      this.watch(projectId, agentId);
+      void listFolders(declared)
+        .then((folders) => {
+          for (const folder of folders) this.schedule(projectId, agentId, folder.id);
+        })
+        .catch((err) => this.log.line(`[workbenches] ${k}: ${messageOf(err)}`));
     };
     const watcher = { close: () => fs.unwatchFile(declared, appeared) };
     try {

@@ -136,7 +136,7 @@ export class TaskManagerModule {
           ownerUserId: row.ownerUserId,
         })),
       agentsOf,
-      // Each workbench listed by the server carries its in-memory page id (`WorkbenchInfo.pageId`).
+      // Only live Pages have a page id. Listing installed workbenches does not open them.
       pagesOf: async (projectId, agentId) => {
         const infos = await workbenches.list(projectId, agentId).catch((err: unknown) => {
           log.line(

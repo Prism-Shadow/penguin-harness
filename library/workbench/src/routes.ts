@@ -2,7 +2,7 @@
  * Agent-scoped workbench routes, mounted at /api/projects/:projectId/agents/:agentId/workbenches:
  *
  *   GET    /                       the Agent's workbenches, disabled ones included, and the
- *                                  Agent-wide switch (loads any that run and changed on disk)
+ *                                  Agent-wide switch (does not load workbenches)
  *   GET    /?id=<id>               the same answer for that one workbench alone (none when there
  *                                  is no such workbench): only it is loaded, so a page opened on
  *                                  its own does not wait for the Agent's other workbenches
@@ -752,7 +752,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
   // The same files for every workbench, but only under one that exists: a page of another
   // Project, or of a workbench since removed, gets the 404 its own files would, and one that
   // is turned off the 409 its own files would. Asked of that one folder, not of the listing:
-  // the listing loads every workbench of the Agent that runs.
+  // the listing never loads a workbench.
   app.get("/:id/sdk/:file", async (c) => {
     const { projectId, agentId } = scope(c);
     const id = c.req.param("id");

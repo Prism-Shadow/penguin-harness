@@ -425,6 +425,7 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
   });
 
   it("lists both workbenches and scopes each history and rollback to its installed id", async () => {
+    await listOf(owner, `${BASE}?id=benchmark`);
     const installed = await listOf(owner);
     const preset = installed.find((workbench) => workbench.id === "benchmark");
     expect(preset).toMatchObject({ error: null });
@@ -940,7 +941,7 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     }
     await fs.writeFile(path.join(legacy, "state.json"), JSON.stringify({ count: 40 }));
     const route = `/api/projects/${PROJECT}/agents/legacy/workbenches`;
-    const [converted] = await listOf(owner, route);
+    const [converted] = await listOf(owner, `${route}?id=demo`);
     expect(converted).toMatchObject({ id: "demo", error: null });
     expect(await (await owner.post(`${route}/demo/api/count`, {})).json()).toEqual({ count: 41 });
     await expect(fs.stat(legacy)).rejects.toMatchObject({ code: "ENOENT" });
@@ -953,7 +954,10 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     const scripted = path.join(agentStateDir(t.root, PROJECT, "scripter"), "workbenches", "demo");
     await writeDemo(scripted);
     await fs.rename(path.join(scripted, "index.ts"), path.join(scripted, "index.mjs"));
-    const [refused] = await listOf(owner, `/api/projects/${PROJECT}/agents/scripter/workbenches`);
+    const [refused] = await listOf(
+      owner,
+      `/api/projects/${PROJECT}/agents/scripter/workbenches?id=demo`,
+    );
     expect(refused!.error).toContain(
       "a workbench is written in TypeScript: rename index.mjs to index.ts",
     );
@@ -1001,19 +1005,19 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     await writeDemo(dir);
   });
 
-  const list = () => listOf(owner, base);
+  const openDemo = () => listOf(owner, `${base}?id=demo`);
   const versions = async (): Promise<WorkbenchVersion[]> =>
     ((await (await owner.get(`${base}/demo/history`)).json()) as { versions: WorkbenchVersion[] })
       .versions;
 
-  it("keeps one loaded instance for concurrent first reads", async () => {
-    const results = await Promise.all(Array.from({ length: 4 }, () => list()));
+  it("keeps one loaded instance for concurrent opens", async () => {
+    const results = await Promise.all(Array.from({ length: 4 }, () => openDemo()));
     expect(results.every(([w]) => w?.error === null)).toBe(true);
     expect(new Set(results.map(([w]) => w!.loadedAt)).size).toBe(1);
-    expect((await list())[0]?.loadedAt).toBe(results[0]![0]!.loadedAt);
+    expect((await openDemo())[0]?.loadedAt).toBe(results[0]![0]!.loadedAt);
   });
 
-  it("lists one workbench by id and loads that one alone", async () => {
+  it("lists enabled workbenches without opening them and keeps each open Page", async () => {
     const other = path.join(path.dirname(dir), "other");
     await writeDemo(other);
     // Only the HTTP read is under test. A native watcher can separately build a sibling
@@ -1031,8 +1035,20 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     const body = (await res.json()) as { workbenches: WorkbenchInfo[]; enabled: boolean };
     expect(body.workbenches.map((w) => [w.id, w.error])).toEqual([["demo", null]]);
     expect(body.enabled).toBe(true);
+    const first = body.workbenches[0]!.pageId;
+    expect(first).toBeDefined();
+    for (const rows of [await listOf(owner, base), await listOf(owner, base)]) {
+      expect(rows.find((w) => w.id === "demo")?.pageId).toBe(first);
+      const cold = rows.find((w) => w.id === "other");
+      expect(cold).toMatchObject({ enabled: true, loadedAt: null, tabs: [{ key: "board" }] });
+      expect(cold?.pageId).toBeUndefined();
+    }
     // Never compiled: a load writes its output and its status under `.build/`.
     await expect(fs.stat(path.join(other, ".build"))).rejects.toMatchObject({ code: "ENOENT" });
+    const [second] = await listOf(owner, `${base}?id=other`);
+    expect(second?.pageId).toBeDefined();
+    expect(second?.pageId).not.toBe(first);
+    expect((await listOf(owner, base)).find((w) => w.id === "other")?.pageId).toBe(second?.pageId);
     const none = (await (await owner.get(`${base}?id=missing`)).json()) as {
       workbenches: WorkbenchInfo[];
     };
@@ -1060,7 +1076,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     // scratch file, the Agent deleting one) used to reject the read and answer 500 although
     // the loaded instance was fine.
     await fs.writeFile(path.join(dir, "notes.md"), "gone in a moment");
-    const [listed] = await list();
+    const [listed] = await openDemo();
     expect(listed!.error).toBe(null);
     await fs.rm(path.join(dir, "notes.md"));
     const res = await owner.get(`${base}/demo/api/greet`);
@@ -1071,7 +1087,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     "commits each loaded revision once and rolls back to any of them exactly",
     { skip: liveEngine === null },
     async () => {
-      const [v1] = await list();
+      const [v1] = await openDemo();
       // The first load made the repository beside the Agent State, and put nothing inside it.
       const agent = agentDir(t.root, PROJECT, agentId);
       expect((await fs.stat(path.join(agent, "agent_state.git", "HEAD"))).isFile()).toBe(true);
@@ -1145,7 +1161,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     async () => {
       await fs.writeFile(path.join(dir, "git~1"), "kept on disk, not in history");
 
-      const [listed] = await list();
+      const [listed] = await openDemo();
 
       expect(listed!.error).toBe(null);
       expect(logged.some((line) => line.includes("git refuses the name: git~1"))).toBe(true);
@@ -1158,7 +1174,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     await fs.mkdir(repo, { recursive: true });
     await fs.writeFile(path.join(repo, "HEAD"), "garbage\n");
 
-    const [listed] = await list();
+    const [listed] = await openDemo();
     expect(listed!.error).toBe(null);
     expect(await (await owner.get(`${base}/demo/api/`)).json()).toMatchObject({
       greeting: "hello",
@@ -1176,7 +1192,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   });
 
   it("keeps the previous instance serving when an edit does not load, and names the problem", async () => {
-    const [loaded] = await list();
+    const [loaded] = await openDemo();
     await fs.writeFile(
       path.join(dir, "package.json"),
       packageJson([
@@ -1202,7 +1218,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   });
 
   it("refuses source that does not type-check, with the compiler's file, line and reason", async () => {
-    await list();
+    await openDemo();
     await fs.writeFile(
       path.join(dir, "index.ts"),
       indexSource("hello")
@@ -1229,7 +1245,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
       path.join(dir, "index.ts"),
       indexSource("hello").replace("return { body: { count: n } };", "return { body: null };"),
     );
-    const [loaded] = await list();
+    const [loaded] = await openDemo();
     expect(loaded!.error).toBeNull();
     const response = await owner.post(`${base}/demo/api/count`, {});
     expect(response.status).toBe(200);
@@ -1237,7 +1253,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   });
 
   it("refuses untyped handler parameters and keeps the previous instance serving", async () => {
-    await list();
+    await openDemo();
     // Untyped is refused too: `strict` leaves no implicit any to slip through.
     await fs.writeFile(
       path.join(dir, "index.ts"),
@@ -1247,7 +1263,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   });
 
   it("refuses a required host method removed since authoring and keeps serving", async () => {
-    await list();
+    await openDemo();
     // requires: it was written when the host had a method this platform lacks.
     await writtenAgainst(dir, (t) => {
       t.ifaces[HOST_KEY]!.methods["removedSince"] = { params: [], returns: { void: true } };
@@ -1258,7 +1274,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   });
 
   it("refuses an incompatible provided handler and keeps the previous instance serving", async () => {
-    await list();
+    await openDemo();
     // provides: the handler it was written against answers with something else.
     await writtenAgainst(dir, (t) => {
       t.ifaces[MAIN_KEY]!.methods["handle"]!.returns = { promise: { data: "string" } };
@@ -1269,7 +1285,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   });
 
   it("accepts a platform with a host method added since authoring", async () => {
-    await list();
+    await openDemo();
     // An addition on the platform's side breaks nothing.
     await writtenAgainst(dir, (t) => {
       delete t.ifaces[HOST_KEY]!.methods["log"];
@@ -1278,7 +1294,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   });
 
   it("refuses an unreadable type table and recovers after installing fresh types", async () => {
-    await list();
+    await openDemo();
     // A table that cannot be read is a problem, never a pass against the platform's own;
     // deleting the directory is how a workbench takes this harness's types afresh.
     await fs.writeFile(path.join(dir, ".harness", "ifaces.json"), "{");
@@ -1299,13 +1315,13 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
       renderer: { iframe: { src: "ui/stats.html" } },
     };
     await writeContributions({ "WebModule.sessionTabs": [TAB, stats] });
-    const [two] = await list();
+    const [two] = await openDemo();
     expect(two!.error).toBeNull();
     expect(two!.tabs.map((tab) => tab.key)).toEqual(["board", "stats"]);
   });
 
   it("refuses a tab pointing outside ui/ and keeps the previous instance serving", async () => {
-    await list();
+    await openDemo();
     await writeContributions({
       "WebModule.sessionTabs": [{ ...TAB, renderer: { iframe: { src: "index.ts" } } }],
     });
@@ -1313,7 +1329,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   });
 
   it("refuses a tab whose renderer is not an iframe, naming it, and keeps the previous instance serving", async () => {
-    await list();
+    await openDemo();
     await writeContributions({
       "WebModule.sessionTabs": [
         TAB,
@@ -1331,7 +1347,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   });
 
   it("refuses a closed contribution slot and keeps the previous instance serving", async () => {
-    await list();
+    await openDemo();
     await writeContributions({
       "WebModule.pages": [
         {
@@ -1348,7 +1364,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   });
 
   it("refuses a malformed tab and keeps the previous instance serving", async () => {
-    await list();
+    await openDemo();
     await writeContributions({ "WebModule.sessionTabs": [{ ...TAB, title: 7 }] });
     expect(await reloadError()).toContain("module tree rejected");
   });
@@ -1356,7 +1372,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   it("carries a tab's icon through as data, though the strip draws no icon", async () => {
     // The icon is the app's icon for installing (the manifest takes the first tab that
     // names one); it rides on the resolved tab as data, whatever the strip shows.
-    await list();
+    await openDemo();
     const icon = { kind: "svg", data: '<svg xmlns="http://www.w3.org/2000/svg"/>' };
     await writeContributions({ "WebModule.sessionTabs": [{ ...TAB, icon }] });
     const reloaded = await reload();
@@ -1367,7 +1383,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   it("carries a tab's declared shortName, blank or absent meaning the title", async () => {
     // The launcher label when the tab installs as its own app: declared it overrides the
     // title for short_name; blank or of another type it means nothing, never an empty label.
-    await list();
+    await openDemo();
     await writeContributions({
       "WebModule.sessionTabs": [
         { ...TAB, shortName: "Brd" },
@@ -1391,7 +1407,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     // load says that nothing shows them, with the entry to add, in the API and in the status
     // file alike (the Agent that wrote it may have only the file).
     await writeContributions({});
-    const [bare] = (await list()) as [WorkbenchInfo];
+    const [bare] = (await openDemo()) as [WorkbenchInfo];
     expect(bare).toMatchObject({ error: null, tabs: [] });
     expect(bare.hints).toHaveLength(1);
     expect(bare.hints[0]).toContain('"WebModule.sessionTabs"');
@@ -1515,10 +1531,10 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
         ?.workbenchCount;
     };
     expect(await count()).toBe(1);
-    await list();
+    await openDemo();
     expect((await owner.delete(`${base}/demo`)).status).toBe(204);
     expect(await count()).toBe(0);
-    expect(await list()).toEqual([]);
+    expect(await listOf(owner, base)).toEqual([]);
     await expect(fs.stat(dir)).rejects.toThrow();
     // Its data, cache and state went with it, so a workbench made again under this id starts empty.
     await expect(fs.stat(path.join(app, "data", "demo"))).rejects.toMatchObject({ code: "ENOENT" });
@@ -1650,12 +1666,10 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
       );
       const base = "/api/projects/owner_page_id-wb/agents/helper/workbenches";
       await writeDemo(dir);
-      const list = async () =>
-        ((await (await owner.get(base)).json()) as { workbenches: Array<{ pageId?: string }> })
-          .workbenches;
+      const openDemo = () => listOf(owner, `${base}?id=demo`);
 
       const expectedServerId = (await fs.readFile(serverIdPath(t.root), "utf8")).trim();
-      const [before] = await list();
+      const [before] = await openDemo();
       expect(before?.pageId).toMatch(/^page-\d{4}-\d{2}-\d{2}-[1-9A-HJ-NP-Za-km-z]{14}$/);
       expect(parsePageId(before!.pageId!)?.serverId).toBe(expectedServerId);
       const firstId = before!.pageId!;
@@ -1669,7 +1683,7 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
       expect(recreatedAgent.status).toBe(201);
       await writeDemo(dir);
 
-      const [after] = await list();
+      const [after] = await openDemo();
       expect(after?.pageId).toMatch(/^page-\d{4}-\d{2}-\d{2}-[1-9A-HJ-NP-Za-km-z]{14}$/);
       expect(parsePageId(after!.pageId!)?.serverId).toBe(expectedServerId);
       expect(after?.pageId).not.toBe(firstId);
@@ -1720,10 +1734,9 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
       // 1. Disabled workbench descriptor: list/one/describe must NOT reserve any Page ID.
       await writeDemo(dir);
       await fs.writeFile(path.join(dir, ".disabled"), "");
-      const listOf = async (client: ReturnType<typeof apiClient>) =>
-        ((await (await client.get(base)).json()) as { workbenches: WorkbenchInfo[] }).workbenches;
+      const installed = () => listOf(owner, base);
 
-      const [idle1] = await listOf(owner);
+      const [idle1] = await installed();
       expect(idle1?.loadedAt).toBeNull();
       expect(idle1?.pageId).toBeUndefined();
       expect((await wb(t).one("owner_lifetime-wb", "helper", "demo"))?.pageId).toBeUndefined();
@@ -1733,7 +1746,7 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
       // 2. Restart on the same durable web.db: listing/looking up the disabled workbench still writes 0 reservations.
       t = await restartTestApp(t);
       owner = apiClient(t.app, login.cookie);
-      const [idleAfterRestart] = await listOf(owner);
+      const [idleAfterRestart] = await installed();
       expect(idleAfterRestart?.loadedAt).toBeNull();
       expect(idleAfterRestart?.pageId).toBeUndefined();
       expect((await wb(t).one("owner_lifetime-wb", "helper", "demo"))?.pageId).toBeUndefined();
@@ -1748,7 +1761,7 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
       expect(parsePageId(firstId)?.serverId).toBe(expectedServerId);
       expect(countReservations(t)).toBe(1);
 
-      expect((await listOf(owner))[0]?.pageId).toBe(firstId);
+      expect((await installed())[0]?.pageId).toBe(firstId);
       expect((await wb(t).one("owner_lifetime-wb", "helper", "demo"))?.pageId).toBe(firstId);
       expect((await wb(t).describe("owner_lifetime-wb", "helper", "demo")).pageId).toBe(firstId);
       const reloaded = await owner.post(`${base}/demo/reload`);
@@ -1760,9 +1773,10 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
 
       // 4. External removal while live drops the binding so recreating mints a fresh ID.
       await fs.rm(dir, { recursive: true, force: true });
-      expect(await listOf(owner)).toEqual([]);
+      const openDemo = () => listOf(owner, `${base}?id=demo`);
+      expect(await openDemo()).toEqual([]);
       await writeDemo(dir);
-      const [afterExternal] = await listOf(owner);
+      const [afterExternal] = await openDemo();
       const secondId = afterExternal!.pageId!;
       expect(secondId).toEqual(expect.any(String));
       expect(secondId).not.toBe(firstId);
@@ -1770,7 +1784,7 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
       // 5. Explicit uninstall (DELETE) + recreate mints a fresh ID and keeps prior reservations intact.
       expect((await owner.delete(`${base}/demo`)).status).toBe(204);
       await writeDemo(dir);
-      const [afterDelete] = await listOf(owner);
+      const [afterDelete] = await openDemo();
       const thirdId = afterDelete!.pageId!;
       expect(thirdId).toEqual(expect.any(String));
       expect(thirdId).not.toBe(firstId);
@@ -1779,7 +1793,8 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
       // 6. Restarting with an enabled workbench mints a fresh ID on its new live load and retains all old reservations.
       t = await restartTestApp(t);
       owner = apiClient(t.app, login.cookie);
-      const [afterLiveRestart] = await listOf(owner);
+      expect((await installed())[0]?.pageId).toBeUndefined();
+      const [afterLiveRestart] = await openDemo();
       const fourthId = afterLiveRestart!.pageId!;
       expect(new Set([firstId, secondId, thirdId, fourthId]).size).toBe(4);
       expect(parsePageId(fourthId)?.serverId).toBe(expectedServerId);

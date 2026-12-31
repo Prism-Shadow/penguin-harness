@@ -1093,6 +1093,7 @@ describe("the App Center", { timeout: 30_000 }, () => {
     expect(before).toMatchObject({ id: "tool", error: null });
     expect(before!.appCenter).toBeUndefined();
     expect(before!.hints).toEqual([expect.stringContaining("package.json#penguin.appCenter")]);
+    expect((await owner.get(`${base}?id=tool`)).status).toBe(200);
     const status = JSON.parse(await fs.readFile(path.join(dir, ".build", "status.json"), "utf8"));
     expect(status.hints).toEqual(before!.hints);
     expect(await ids()).not.toContain(`${SWITCHER}/tool`);
