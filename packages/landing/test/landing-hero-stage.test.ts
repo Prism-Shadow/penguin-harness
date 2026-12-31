@@ -7,7 +7,7 @@
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SiteLocaleProvider } from "@prismshadow/penguin-ui/site";
+import { SiteLocaleProvider, SiteThemeProvider } from "@prismshadow/penguin-ui/site";
 import { expect, it, vi } from "vitest";
 import { HeroStage } from "../src/sections/hero-stage/hero-stage";
 
@@ -16,8 +16,12 @@ it.each([
   ["en", "Write a refund support bot that follows the latest refund rules", "Can I return"],
 ])("is already at work at first paint in %s", (locale, sentence, question) => {
   vi.stubGlobal("localStorage", { getItem: () => locale });
+  vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
   const html = renderToStaticMarkup(
-    createElement(SiteLocaleProvider, { onLocale: () => {}, children: createElement(HeroStage) }),
+    createElement(SiteLocaleProvider, {
+      onLocale: () => {},
+      children: createElement(SiteThemeProvider, null, createElement(HeroStage)),
+    }),
   );
   vi.unstubAllGlobals();
   expect(html).toContain(sentence);

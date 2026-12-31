@@ -138,7 +138,7 @@
   background: var(--pw-canvas);
   box-shadow:
     0 2px 6px rgb(4 16 44 / 0.12),
-    0 28px 60px -20px rgb(4 16 44 / 0.5);
+    0 24px 48px -20px rgb(4 16 44 / 0.42);
 }
 .stage-app svg {
   flex: none;
@@ -316,30 +316,46 @@
   color: var(--pw-blue);
 }
 .stage-loop ol {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding: 0.625rem 0.25rem 0.5rem;
+  padding: 0.25rem 0.75rem;
 }
 .stage-loop li {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  gap: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.875rem;
   color: var(--pw-muted);
-  font-size: var(--text-xs);
-  transition: color 200ms ease;
+  font-size: 0.8125rem;
+  white-space: nowrap;
 }
-.stage-loop li:not([data-state="ahead"]) {
+.stage-loop li + li {
+  border-top: 1px solid var(--pw-line);
+}
+.stage-loop li b {
+  min-width: 2rem;
   color: var(--pw-ink);
+  font-weight: 500;
+}
+.stage-loop li span {
+  overflow: hidden;
+  opacity: 0;
+  text-overflow: ellipsis;
+  transition: opacity 320ms ease 120ms;
+}
+.stage-loop li[data-state="done"] span {
+  opacity: 1;
+}
+.stage-loop li:last-child span {
+  color: var(--pw-green);
+  font-weight: 500;
 }
 .stage-loop li i {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1rem;
+  height: 1rem;
   border: 1.5px solid var(--pw-faint);
   border-radius: 999px;
-  background: var(--pw-surface);
   color: transparent;
   transition:
     background-color 200ms ease,
@@ -347,8 +363,8 @@
     color 200ms ease;
 }
 .stage-loop li i svg {
-  width: 0.75rem;
-  height: 0.75rem;
+  width: 0.625rem;
+  height: 0.625rem;
 }
 .stage-loop li[data-state="now"] i {
   border-color: var(--pw-blue);
@@ -358,56 +374,6 @@
   border-color: var(--pw-blue);
   background: var(--pw-blue);
   color: var(--pw-surface);
-}
-/* From one step to the next. */
-.stage-loop li + li::before {
-  position: absolute;
-  top: calc(0.625rem - 1px);
-  right: calc(50% + 0.875rem);
-  left: calc(-50% + 0.875rem);
-  height: 2px;
-  background: var(--pw-line);
-  content: "";
-  transition: background-color 200ms ease;
-}
-.stage-loop li:not([data-state="ahead"])::before {
-  background: var(--pw-blue);
-}
-.stage-lesson,
-.stage-better {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  overflow: hidden;
-  padding: 0.4375rem 0.75rem;
-  border-top: 1px solid var(--pw-line);
-  font-size: 0.8125rem;
-  white-space: nowrap;
-}
-.stage-loop > .stage-lesson {
-  display: none;
-}
-.stage-lesson > * {
-  grid-area: 1 / 1;
-}
-.stage-lesson > span {
-  color: var(--pw-muted);
-  transition: opacity 200ms ease;
-}
-.stage-lesson > span[data-on="false"] {
-  opacity: 0;
-}
-.stage-lesson > div {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.stage-lesson svg {
-  color: var(--pw-amber);
-}
-.stage-better {
-  color: var(--pw-green);
-  font-weight: 600;
 }
 
 /* The app beside the chat. */
@@ -474,7 +440,7 @@
   color: var(--pw-muted);
   font-size: var(--text-xs);
 }
-.bot-chips [data-sent="true"] {
+.bot-chips [data-target] {
   border-color: var(--pw-blue);
   color: var(--pw-blue-ink);
 }
@@ -497,7 +463,7 @@
 .bot-answers > * {
   grid-area: 1 / 1;
 }
-.bot-answer > p,
+.bot-answer,
 .bot-typing {
   width: fit-content;
   max-width: 92%;
@@ -505,7 +471,7 @@
   border-radius: 1rem 1rem 1rem 0.25rem;
   background: var(--pw-side);
 }
-.dark :is(.bot-answer > p, .bot-typing) {
+.dark :is(.bot-answer, .bot-typing) {
   background: var(--pw-fill);
 }
 .bot-typing {
@@ -545,86 +511,84 @@
     opacity: 1;
   }
 }
-.bot-note {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3125rem;
-  margin: 0.3125rem 0 0 0.25rem;
-  color: var(--pw-red);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  opacity: 0;
-  transition: opacity 200ms ease;
+/* The refund the bot fills in. */
+.bot-slip {
+  margin: 0.625rem 0.875rem 0;
+  padding: 0.625rem 0.75rem 0.75rem;
+  border: 1px solid var(--pw-line);
+  border-radius: 0.75rem;
+  font-size: 0.8125rem;
 }
-.bot-note[data-on="true"] {
+.bot-slip > p {
+  font-weight: 500;
+}
+.bot-slip dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0.375rem 0 0.625rem;
+}
+.bot-slip dt {
+  color: var(--pw-muted);
+}
+.bot-slip dd {
+  text-align: end;
+}
+.bot-fee svg {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-inline-end: 0.3125rem;
+  vertical-align: -0.0625rem;
+  opacity: 0;
+}
+.bot-fee:is([data-state="wrong"], [data-state="right"]) {
+  font-weight: 600;
+}
+.bot-fee:is([data-state="wrong"], [data-state="right"]) svg {
   opacity: 1;
 }
-.bot-note[data-ok="true"] {
+.bot-fee[data-state="wrong"] {
+  color: var(--pw-red);
+}
+.bot-fee[data-state="right"] {
   color: var(--pw-green);
 }
-.bot-note svg,
-.bot-mark svg {
+/* Both words of the button share its place. */
+.bot-submit {
+  display: grid;
+  place-items: center;
+  height: 2rem;
+  border-radius: 999px;
+  background: var(--pw-fill);
+  color: var(--pw-muted);
+  font-weight: 500;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
+}
+.bot-submit[data-ready="true"] {
+  background: var(--color-brand-600);
+  color: white;
+}
+.bot-submit[data-done="true"] {
+  background: var(--pw-green-wash);
+  color: var(--pw-green);
+}
+.bot-submit span {
+  display: flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  gap: 0.375rem;
+  transition: opacity 160ms ease;
+}
+.bot-submit svg {
   width: 0.75rem;
   height: 0.75rem;
 }
-.bot-exam {
-  margin-top: 0.625rem;
-  padding: 0.625rem 0.875rem 0;
-  border-top: 1px solid var(--pw-line);
-  font-size: 0.8125rem;
-}
-.bot-exam :is(p, li) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 2rem 2rem;
-  align-items: center;
-  justify-items: center;
-  height: 1.875rem;
-}
-.bot-exam p {
-  height: 1.375rem;
-  color: var(--pw-muted);
-  font-size: var(--text-xs);
-}
-.bot-exam strong {
-  justify-self: start;
-  color: var(--pw-ink);
-  font-weight: 500;
-}
-.bot-exam li {
-  border-bottom: 1px solid var(--pw-line);
-}
-/* A phone has room for two. */
-.bot-exam li:nth-child(3) {
-  display: none;
-}
-.bot-exam li > span:first-child {
-  justify-self: start;
-  overflow: hidden;
-  max-width: 100%;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bot-mark {
-  display: grid;
-  place-items: center;
-  width: 1.125rem;
-  height: 1.125rem;
-  border-radius: 999px;
-  background: var(--pw-red-wash);
-  color: var(--pw-red);
+.bot-submit[data-done="true"] span:first-child,
+.bot-submit[data-done="false"] span:last-child {
   opacity: 0;
-  transform: scale(0.6);
-  transition:
-    opacity 200ms ease var(--pw-delay),
-    transform 300ms cubic-bezier(0.2, 1.4, 0.4, 1) var(--pw-delay);
-}
-.bot-mark[data-on="true"] {
-  opacity: 1;
-  transform: none;
-}
-.bot-mark[data-ok="true"] {
-  background: var(--pw-green-wash);
-  color: var(--pw-green);
 }
 .bot-field {
   display: none;
@@ -649,21 +613,26 @@
   width: 0.875rem;
   height: 0.875rem;
 }
-/* The customer's pointer, on the question it sends. */
+/* The customer's pointer. */
 .bot-hand {
   position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.bot-hand[data-away="true"] {
+  transition: transform 650ms cubic-bezier(0.45, 0.05, 0.2, 1) 500ms;
+}
+.stage-app .bot-hand svg {
+  width: 1.375rem;
+  height: 1.375rem;
   fill: #1c1b1a;
   stroke: white;
   stroke-width: 1.5;
   filter: drop-shadow(0 1.5px 3px rgb(0 0 0 / 0.36));
-  pointer-events: none;
   transition: transform 180ms ease;
 }
-.stage-app .bot-hand {
-  width: 1.375rem;
-  height: 1.375rem;
-}
-.bot-hand[data-press="true"] {
+.bot-hand svg[data-press="true"] {
   transform: scale(0.86);
 }
 
@@ -700,9 +669,6 @@
   .stage-loop > p {
     display: flex;
   }
-  .stage-loop > .stage-lesson {
-    display: grid;
-  }
   .stage-chat > .pw-composer {
     display: block;
   }
@@ -712,12 +678,6 @@
   }
   .bot-field {
     display: flex;
-  }
-  .bot-exam li:nth-child(3) {
-    display: grid;
-  }
-  .bot-exam :is(p, li) {
-    grid-template-columns: minmax(0, 1fr) 2.5rem 2.5rem;
   }
 }
 @media (width >= 60rem) {
