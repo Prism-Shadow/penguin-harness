@@ -45,7 +45,7 @@ A call that waits is listed by the conversation's approvals resource, `GET <Base
 
 Leave **Allow keyless access** off unless the user asks for it. With it on, anything that can reach the server can run the Agent on the Project's models.
 
-To run the program yourself, you need the key in your environment. Ask the user to add it to your key vault as `PENGUIN_AGENT_KEY`: the gear icon on your card on the Agents page, then the key vault tab. Vault values reach your shell on the next task. Until then, the program is unverified.
+To run the program yourself, you need the key in your environment. Ask the user to add it to your key vault as `PENGUIN_AGENT_KEY`: the gear icon on your card on the Agents page, then the key vault tab. A new value reaches your shell in a new conversation, or in this one after its context is compacted. Until then, the program is unverified.
 
 ## 2. The connection values
 
