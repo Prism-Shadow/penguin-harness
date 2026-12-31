@@ -3,7 +3,7 @@
 - **Date:** 2026-12-18
 - **Type:** feature
 - **Scope:** `core`, `docs`
-- **PR:** [#2301](https://github.com/Prism-Shadow/penguin-harness/pull/2301)
+- **PR:** [#2301](https://github.com/Prism-Shadow/penguin-harness/pull/2301), [#2617](https://github.com/Prism-Shadow/penguin-harness/pull/2617)
 
 [中文版](2026-12-18-workspace-agents-md.zh.md)
 
