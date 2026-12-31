@@ -64,21 +64,6 @@ code {
 }
 
 /* ---------- Shell & Main Content ---------- */
-.adev-top-accent {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: var(--secondary-nav-width);
-  height: 3px;
-  background: linear-gradient(
-    90deg,
-    var(--electric-violet) 0%,
-    var(--bright-blue) 70%,
-    transparent 100%
-  );
-  z-index: 300;
-  pointer-events: none;
-}
 .adev-shell {
   display: flex;
   flex-direction: row;
@@ -110,6 +95,16 @@ code {
 }
 .docs-content-wide .docs-viewer {
   max-width: 1120px;
+}
+
+/* The way back to the Harness Map, above every page. */
+.docs-map-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+  font-size: 0.8125rem;
+  color: var(--quaternary-contrast);
 }
 
 /* ---------- Right Table of Contents (.docs-toc) ---------- */

@@ -48,7 +48,8 @@ import type {
   SessionSandboxPreset,
   UnavailableSandboxBackend,
 } from "./session.js";
-import type { SessionRuntimes, SessionServiceEvent } from "./ports.js";
+import { DEFAULT_APPROVAL_MODE } from "./session.js";
+import type { SessionRuntimes, SessionDefaultModel, SessionServiceEvent } from "./ports.js";
 import type { SessionRow } from "./repos/sessions.js";
 import {
   listCategory,
@@ -369,7 +370,7 @@ export class SessionService {
     if (args.client === "org") return "allow-all";
     if (config === undefined) throw new Error("The Agent was opened without its Project's config.");
     const pinned = config.default_chat?.approval_mode;
-    const byDefault = pinned ?? this.deps.sandboxDefaultApproval?.() ?? "allow-all";
+    const byDefault = pinned ?? this.deps.sandboxDefaultApproval?.() ?? DEFAULT_APPROVAL_MODE;
     return stricterApproval(byDefault, args.shownApprovalMode ?? byDefault);
   }
 

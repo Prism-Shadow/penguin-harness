@@ -1,8 +1,9 @@
 <p align="center">
-  <img src="packages/landing/public/penguin-logo.svg" alt="PenguinHarness 标志" width="88" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/penguinharness-logo-full-on-dark.svg" />
+    <img src="assets/logo/penguinharness-logo-full-on-light.svg" alt="PenguinHarness" height="110" />
+  </picture>
 </p>
-
-<h1 align="center">PenguinHarness</h1>
 
 <p align="center"><strong>Self-Evolving Harness OS for RSI</strong><br />Agent 应用的统一自进化底座，成本降低几十倍</p>
 

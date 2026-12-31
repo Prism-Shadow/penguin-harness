@@ -1,0 +1,114 @@
+/* The repositories, in a colour of their own: the one everybody works in as a bar, the others in one row. */
+.rp-card {
+  --g: var(--map-repositories);
+  z-index: 0;
+  gap: 6px;
+  border-color: color-mix(in srgb, var(--g) 48%, var(--cv-line));
+  background: color-mix(in srgb, var(--g) 15%, var(--cv-card));
+}
+a.rp-card:hover {
+  border-color: var(--g);
+}
+.rp-card .cv-tile {
+  background: color-mix(in srgb, var(--g) 22%, transparent);
+  color: color-mix(in srgb, var(--g) 72%, var(--map-ink));
+}
+/* After a hyphen, never within a word. */
+.rp-card .cv-name strong {
+  overflow-wrap: normal;
+}
+.rp-relation {
+  display: none;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+}
+.rp-card[data-repository="repositories/penguin-harness"] {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 14px;
+  grid-column: 1 / -1;
+  grid-row: 6;
+
+  .cv-name strong {
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.5rem;
+  }
+  .cv-tile {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--g);
+    color: var(--cv-card);
+  }
+  .cv-tile svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+/* Over the hub, clear of the line to the first tree. */
+.rp-label {
+  position: absolute;
+  align-self: start;
+  color: color-mix(in srgb, var(--map-repositories) 72%, var(--map-ink));
+  font-size: 0.8125rem;
+  font-weight: 600;
+  grid-column: 1;
+  grid-row: 6;
+  line-height: 1.125rem;
+  translate: 0 -24px;
+}
+.rp-row {
+  display: flex;
+  margin-top: calc(40px - var(--between));
+  gap: 10px;
+  grid-column: 1 / -1;
+  grid-row: 7;
+}
+.rp-row .rp-card {
+  flex: 1 1 0;
+  padding: 5px 9px;
+}
+/* Its name breaks into two lines. */
+.rp-row .cv-name {
+  gap: 8px;
+}
+.rp-row .cv-name strong {
+  font-size: 0.875rem;
+  line-height: 1.125rem;
+}
+/* Room for the line to its neighbour. */
+.rp-card[data-beside]:first-child {
+  margin-right: 86px;
+}
+.rp-card[data-beside]:last-child {
+  margin-left: 86px;
+}
+.rp-word {
+  padding-block: 0;
+}
+.rp-word[data-across] {
+  max-width: 72px;
+  padding: 0 2px;
+  line-height: 0.9375rem;
+  text-align: center;
+  white-space: normal;
+}
+
+@container (max-width: 859px) {
+  .rp-label {
+    position: static;
+    translate: none;
+  }
+  .bd .rp-row {
+    display: grid;
+    margin: 0;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  }
+  .rp-row .rp-card {
+    margin: 0 !important;
+  }
+  .rp-relation {
+    display: block;
+  }
+}

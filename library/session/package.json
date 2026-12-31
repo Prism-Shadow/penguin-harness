@@ -21,9 +21,6 @@
   "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
-    "./plugin": {
-      "import": "./dist/plugin.js"
-    },
     "./agent": {
       "types": "./dist/agent.d.ts",
       "import": "./dist/agent.js"
@@ -247,6 +244,7 @@
     "./web/chat/prompt-action-row": "./src/web/chat/prompt-action-row.tsx",
     "./web/chat/prompt-modes": "./src/web/chat/prompt-modes.ts",
     "./web/chat/provider-error": "./src/web/chat/provider-error.ts",
+    "./web/chat/publishable-apps": "./src/web/chat/publishable-apps.ts",
     "./web/chat/recall-draft": "./src/web/chat/recall-draft.ts",
     "./web/chat/reference-chip": "./src/web/chat/reference-chip.tsx",
     "./web/chat/refused-handoff-notice": "./src/web/chat/refused-handoff-notice.tsx",
@@ -323,7 +321,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup && node ../../scripts/lib/app-plugins.mjs ."
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",

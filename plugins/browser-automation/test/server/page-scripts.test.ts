@@ -4,7 +4,8 @@
  * - Every script parses as the driver wraps it, always; exec's rules that need no page run in
  *   Node: the outcome as JSON text, the explicit return or else the last expression, a last
  *   line that returns after a statement, a return inside a callback, a string or a comment.
- * - Given a Chromium (a Playwright download, or PENGUIN_TEST_CHROMIUM) they run for real, over
+ * - Given a Chromium (a Playwright download, or PENGUIN_TEST_CHROMIUM; without one they skip,
+ *   unless PENGUIN_MUST_RUN names browser-automation) they run for real, over
  *   its DevTools socket through the same link, driver and actions the routes use, a small fake
  *   shell forwarding `cdp` to the page: a scan keeps the visible page, folds the long list to a
  *   `[FAKE ELEMENT]` hint (keeping the items that match the instruction), drops what is hidden,
@@ -53,6 +54,7 @@ import { resolveTargetScript } from "../../src/server/target.js";
 import { ShellLink } from "../../src/server/shell-link.js";
 import type { BrowserShellPort } from "../../src/server/shell-link.js";
 import { TabRegistry } from "../../src/server/tabs.js";
+import { mustRun } from "../../../../scripts/must-run.mjs";
 
 /** Compiles `code` the way the driver wraps it, without running it. */
 function compiles(code: string): void {
@@ -527,7 +529,11 @@ body { margin: 0; font: 16px sans-serif; }
 </script>
 </body></html>`;
 
-describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
+const canRun = mustRun(
+  "browser-automation",
+  CHROMIUM === null ? "no Playwright Chromium, nor PENGUIN_TEST_CHROMIUM" : null,
+);
+describe.runIf(canRun)("page scripts in a real Chromium", () => {
   let browserProcess: ChildProcess | undefined;
   let profileDir = "";
   let server: http.Server | undefined;
