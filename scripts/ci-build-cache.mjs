@@ -63,7 +63,7 @@ const READS = [
   [/^packages\/(?:server|cli)$/, ["packages/*", "library/*", "plugins/*"]],
   // The app bundles, and the desktop's, which carries every plugin.
   [
-    /^packages\/(?:web|ui-gallery|docs|landing|desktop|browser-extension)$/,
+    /^packages\/(?:web|ui-gallery|kit-site|docs|landing|desktop|browser-extension)$/,
     ["packages/*", "library/*", "plugins/*"],
   ],
 ];
@@ -74,11 +74,12 @@ const READS_BESIDE = [
   [/^packages\/(?:server|cli)$/, ["examples/"]],
   // The landing site shows the RFCs, the changelog and more: every file counts.
   [/^packages\/landing$/, [""]],
-  [/^packages\/ui-gallery$/, ["assets/", "CHANGELOG"]],
+  // The kit's site carries the gallery's app, built from its sources.
+  [/^packages\/(?:ui-gallery|kit-site)$/, ["assets/", "CHANGELOG"]],
 ];
 
 /** Pages: what one reads outside every package is of no concern to a build that reads the page. */
-const SITE = /^packages\/(?:landing|ui-gallery)$/;
+const SITE = /^packages\/(?:landing|ui-gallery|kit-site)$/;
 
 /** Environment variables a build may read. */
 const ENVIRONMENT = /^(?:PENGUIN_|VITE_|BASE_PATH$|NODE_ENV$|NODE_OPTIONS$)/;

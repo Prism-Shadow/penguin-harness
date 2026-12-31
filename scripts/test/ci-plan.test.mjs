@@ -679,6 +679,16 @@ describe("affected CI", { concurrency: false }, () => {
     for (const leaf of leaves) assert.ok(!shared.has(leaf), `nobody waits for ${leaf}`);
   });
 
+  it("nobody waits for the kit's site, whose job builds no page of the gallery", () => {
+    addPackage("kit-site", ["kit", "ui-gallery"]);
+    const plan = changed("packages/core/src/index.js", { full: true });
+    const shared = built(plan.shared_build);
+    for (const page of names("kit-site", "ui-gallery")) assert.ok(!shared.has(page), page);
+    const [job] = plan.linux.include.filter((shard) => shard.packages.includes(name("kit-site")));
+    assert.ok(built(job.build).has(name("kit-site")));
+    assert.ok(!built(job.build).has(name("ui-gallery")));
+  });
+
   it("one job, or a checkout without the build cache, builds for itself", () => {
     const docs = changed("packages/docs/src/index.js", { share: true });
     assert.deepEqual(

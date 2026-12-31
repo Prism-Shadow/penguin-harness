@@ -1043,7 +1043,7 @@ export function planCI({
   // package imports (they import one another's sources). A typecheck reads declarations only, so
   // it builds none of them.
   const isBundle = (name) =>
-    ["web", "ui-gallery", "docs", "landing"].some((p) => name === `${prefix}${p}`);
+    ["web", "ui-gallery", "docs", "landing", "kit-site"].some((p) => name === `${prefix}${p}`);
   // The web's tests run from source too, so a shard testing it builds only what it imports; its
   // bundle is built by browser-smoke, which runs whenever the web is affected, and by the runtime
   // job, which packs it into the desktop app. No test shard builds it, even where the gallery
@@ -1063,7 +1063,11 @@ export function planCI({
   const build = (names) => {
     if (names.length === 0) return "";
     const builds = new Set(names.map((name) => (name === web ? `${name}^...` : `${name}...`)));
-    return [...builds, ...testBuildExclusions].join(",");
+    // The kit's site names the gallery, but bundles its app from the sources.
+    const gallery = `${prefix}ui-gallery`;
+    const unread =
+      names.includes(`${prefix}kit-site`) && !names.includes(gallery) ? [`!${gallery}`] : [];
+    return [...builds, ...testBuildExclusions, ...unread].join(",");
   };
   // A package built against the server's sources reads files only the server's build generates
   // (its src/ifaces.json, from gen:ifaces), and no package.json edge brings the server into its

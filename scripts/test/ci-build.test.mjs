@@ -266,6 +266,7 @@ describe("CI build order", () => {
       ["landing", "packages/landing"],
       ["docs", "packages/docs"],
       ["gallery", "packages/ui-gallery"],
+      ["kit-site", "packages/kit-site"],
       ["project", "library/project"],
       ["toolchain", "library/toolchain"],
       ["http", "library/http"],
@@ -282,6 +283,7 @@ describe("CI build order", () => {
       landing: [],
       docs: [],
       gallery: [],
+      "kit-site": ["gallery"],
       project: ["core"],
       http: ["core", "auth"],
       auth: ["http"],
@@ -308,7 +310,7 @@ describe("CI build order", () => {
       return [...dirs.keys()].filter((name) => after.get(name) !== before.get(name)).sort();
     };
     const all = [...dirs.keys()].sort();
-    const sites = ["docs", "gallery", "landing", "web"];
+    const sites = ["docs", "gallery", "kit-site", "landing", "web"];
     assert.deepEqual(
       rebuilt({ "packages/core/src/index.ts": "2" }),
       all.filter((name) => name !== "toolchain"),
@@ -335,8 +337,12 @@ describe("CI build order", () => {
     assert.ok(!rebuilt({ "changelog/unreleased/entry.md": "2" }).includes("web"));
     // Files outside every package count for the packages that read them.
     assert.deepEqual(rebuilt({ "rfcs/PRFC-0001-module.md": "2" }), ["landing"]);
-    assert.deepEqual(rebuilt({ "assets/readme/app.webp": "2" }), ["gallery", "landing"]);
-    assert.deepEqual(rebuilt({ "CHANGELOG.md": "2" }), ["gallery", "landing"]);
+    assert.deepEqual(rebuilt({ "assets/readme/app.webp": "2" }), [
+      "gallery",
+      "kit-site",
+      "landing",
+    ]);
+    assert.deepEqual(rebuilt({ "CHANGELOG.md": "2" }), ["gallery", "kit-site", "landing"]);
     assert.deepEqual(rebuilt({ "changelog/unreleased/entry.md": "2" }), ["landing"]);
     const examples = rebuilt({ "examples/agent.ts": "2" });
     assert.ok(examples.includes("server") && examples.includes("cli"));
