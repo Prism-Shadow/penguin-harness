@@ -1,0 +1,180 @@
+/*
+ * The look of the home page: one near-black (or white) ground, hairlines instead of boxes, one
+ * blue that is used as light, and the real app as the only large object. The first screen and the
+ * RSI Loop are dark in either theme (class "dark" on the stage); the rest follows the visitor.
+ *
+ * `.look` goes round the whole page and holds the values; everything below reads them.
+ */
+.look {
+  --look-ground: #fff;
+  /* A window, a panel, a node: the only thing that may lie on the ground. */
+  --look-panel: #f7f8fa;
+  --look-line: rgb(10 14 22 / 0.11);
+  /* An edge that has to be seen: round a panel, a connection at rest. */
+  --look-line-strong: rgb(10 14 22 / 0.2);
+  --look-ink: #0b0d11;
+  --look-soft: #565c66;
+  --look-faint: #6b717b;
+  /* Links and the word that matters. */
+  --look-accent: #1a73e8;
+  /* What moves: a light running on a line, a step that is reached. */
+  --look-light: #2f7bf0;
+  --look-fail: #d6402f;
+  --look-lift: 0 1px 2px rgb(10 14 22 / 0.06), 0 24px 48px -24px rgb(10 14 22 / 0.22);
+
+  --look-wide: 74rem;
+  --look-side: 1.25rem;
+  /* Above and below a section, and between its heading and its picture. */
+  --look-air: 5rem;
+  --look-gap: 2rem;
+
+  --look-out: cubic-bezier(0.2, 0, 0, 1);
+  background: var(--look-ground);
+  color: var(--look-ink);
+}
+.dark .look,
+.look .dark {
+  --look-ground: #06070a;
+  --look-panel: #101216;
+  --look-line: rgb(255 255 255 / 0.1);
+  --look-line-strong: rgb(255 255 255 / 0.2);
+  --look-ink: #f0f2f5;
+  --look-soft: #a9adb5;
+  --look-faint: #7f858f;
+  --look-accent: #8ab4f8;
+  --look-light: #5b9bff;
+  --look-fail: #ff7d6e;
+  --look-lift:
+    0 -1px 0 0 rgb(170 200 255 / 0.28), 0 2px 6px rgb(0 0 0 / 0.5),
+    0 30px 60px -20px rgb(0 0 0 / 0.85), 0 70px 140px -40px rgb(0 0 0 / 0.9);
+}
+@media (min-width: 768px) {
+  .look {
+    --look-side: 1.5rem;
+    --look-air: 8rem;
+    --look-gap: 3rem;
+  }
+}
+
+/* Glass, only where something shines behind it: on the dark stage. A pane takes the light of the
+   field and blurs it; a lens is a small control with a bright upper edge. Few at a time, never the
+   whole screen, and solid on a phone, without support and for who asks for less transparency. */
+.look {
+  --look-glass: #101216;
+  --look-lens: #14171d;
+  --look-frost: none;
+}
+@media (min-width: 768px) and (prefers-reduced-transparency: no-preference) {
+  @supports (backdrop-filter: blur(1px)) {
+    .look {
+      --look-glass: rgb(34 44 66 / 0.3);
+      --look-lens: rgb(150 180 230 / 0.09);
+      --look-frost: blur(28px) saturate(1.1) brightness(2.8);
+    }
+  }
+}
+
+/* In a layer, so that a utility on the element still wins. */
+@layer components {
+  /* A section: its words on the left edge of one column, its picture as wide as the column. */
+  .look-section {
+    position: relative;
+    padding: var(--look-air) var(--look-side);
+  }
+  .look-wrap {
+    max-width: min(100%, var(--look-wide));
+    margin: 0 auto;
+  }
+  /* Two sections of the same ground are parted by a line as wide as the column. */
+  .look-section + .look-section > .look-wrap {
+    position: relative;
+  }
+  .look-section + .look-section > .look-wrap::before {
+    position: absolute;
+    top: calc(var(--look-air) * -1);
+    right: 0;
+    left: 0;
+    height: 1px;
+    background: var(--look-line);
+    content: "";
+  }
+
+  /* One size of heading for every section: the point in ink, the rest of the sentence in grey. */
+  .look-title {
+    max-width: 52rem;
+    margin-bottom: var(--look-gap);
+    font-size: clamp(1.625rem, 2.9vw, 2.5rem);
+    font-weight: 600;
+    line-height: 1.24;
+    letter-spacing: -0.022em;
+    text-wrap: pretty;
+  }
+  .look-subtitle {
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.75rem;
+    letter-spacing: -0.01em;
+  }
+  .look-text {
+    color: var(--look-soft);
+    font-size: 1rem;
+    line-height: 1.625rem;
+  }
+  .look-note {
+    color: var(--look-faint);
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+  }
+
+  /* A window or a panel: one hairline, light on its upper edge in the dark, no coloured fill. */
+  .look-panel {
+    border-radius: 0.875rem;
+    background: var(--look-panel);
+    box-shadow:
+      0 0 0 1px var(--look-line),
+      var(--look-lift);
+  }
+  @media (max-width: 767px) {
+    .look-panel {
+      border-radius: 0.625rem;
+    }
+  }
+
+  .look-glass {
+    background: var(--look-glass);
+    backdrop-filter: var(--look-frost);
+  }
+  .look-lens {
+    background: var(--look-lens);
+    box-shadow:
+      inset 0 0 0 0.5px rgb(255 255 255 / 0.2),
+      inset 0 1px 0 rgb(255 255 255 / 0.22),
+      inset 0 -1px 0 rgb(0 0 0 / 0.35);
+    backdrop-filter: blur(12px) saturate(1.6);
+  }
+
+  /* How things enter (lib/enter.ts): a picture rises a little, a line is drawn from its left.
+     Once, by itself, when it comes into view; words never move. */
+  .look-enter[data-enter] {
+    transition:
+      opacity 600ms var(--look-out),
+      transform 800ms var(--look-out);
+  }
+  .look-enter[data-enter="waiting"] {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  .look-draw[data-enter] {
+    transform-origin: left;
+    transition: transform 700ms var(--look-out);
+  }
+  .look-draw[data-enter="waiting"] {
+    transform: scaleX(0);
+  }
+  @media print {
+    [data-enter="waiting"] {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

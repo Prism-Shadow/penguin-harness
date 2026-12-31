@@ -553,6 +553,9 @@
     opacity 200ms ease,
     transform 520ms cubic-bezier(0.3, 1.5, 0.5, 1);
 }
+.lesson span {
+  text-wrap: balance;
+}
 .lesson strong {
   font-size: calc(14 * var(--u));
   font-weight: 600;
@@ -650,6 +653,7 @@
   margin-top: 1.5rem;
 }
 .mode-chip {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
@@ -660,6 +664,7 @@
   font-weight: 600;
 }
 .mode-send {
+  flex: none;
   display: grid;
   place-items: center;
   width: 2rem;
@@ -671,7 +676,7 @@
 }
 @media (min-width: 640px) {
   .mode {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(min-content, 1fr);
   }
 }
 

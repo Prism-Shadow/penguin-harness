@@ -52,15 +52,8 @@ export const en: Strings = {
 
   hero: {
     // The headline changes only on the product owner's explicit words.
-    positioning: {
-      lead: "A ",
-      first: "more efficient",
-      joiner: ", ",
-      second: "safer",
-      secondTail: "",
-      tail: "self-hosted platform for AI\u00a0agents",
-    },
-    tagline: "Open RSI infrastructure. Your data stays in your hands, at a lower cost.",
+    positioning: "The open, self-hosted RSI\u00a0platform",
+    tagline: "Build AI agents from a sentence. Keep control of your data. Deploy at a lower cost.",
     downloadCta: "Download desktop",
     productHuntBadge: "PenguinHarness on Product Hunt",
     watcha: "Watcha",
@@ -124,26 +117,26 @@ export const en: Strings = {
   },
 
   rsiLoop: {
-    title: "RSI\u00a0Loop: your agent gets stronger the more you use it.",
-    lead: "RSI is recursive self-improvement: it scores its own work, improves, and upgrades only when it did better.",
+    title: "RSI\u00a0Loop: your agent gets stronger the more you use it",
+    lead: "Recursive self-improvement: agents score, fix and retest their work before every upgrade.",
     steps: {
-      try: { name: "First try", note: "As it works today" },
-      score: { name: "Score", note: "Standard set first" },
-      improve: { name: "Improve", note: "Where it lost points" },
+      try: { name: "First version", note: "A first working build" },
+      score: { name: "Score", note: "Against preset rules" },
+      improve: { name: "Improve", note: "Targets lost points" },
       retest: { name: "Retest", note: "On unseen cases" },
-      better: { name: "Better?", note: "Only then an upgrade" },
+      better: { name: "Upgrade", note: "Only on a better score" },
     },
     demo: {
       label: "Demo",
       picture:
-        "The refund bot's first answer is wrong: it passes two of four rules. It writes down one lesson, is tested on a customer it has never seen, passes all four, and becomes v2.",
+        "The refund bot's first version answers incorrectly and passes two of four scoring rules. The agent records a lesson and retests on a new customer's question. All four rules pass, and the bot is upgraded to v2.",
       rules: "Rules",
       checks: ["Answer first", "Check the show date", "Stay polite", "Use the latest rules"],
-      wrong: "Wrong: the rules changed",
-      right: "Right",
+      wrong: "Incorrect: rules updated",
+      right: "Correct",
       lesson: { name: "Lesson", text: "Refunds within a day of the show carry a fee" },
       candidate: "On retest",
-      same: "No better? It stays v1",
+      same: "Without a gain, v1 stays",
       bot: {
         name: "Refund support",
         field: "Ask a question",
@@ -156,20 +149,20 @@ export const en: Strings = {
     },
     explore: {
       name: "Exploration mode",
-      desc: "Learns how you work and researches the task on the web.",
-      habit: "Noted: you like the answer first",
-      research: "Found: the latest refund rules",
+      desc: "Learns your working habits and finds sources relevant to the current task.",
+      habit: "Saved: give the answer first",
+      research: "Found: latest refund rules",
     },
     evolve: {
       name: "Self-evolution mode",
-      desc: "Switch it on, and the loop runs in your conversation. Best for work with many rules that comes back.",
+      desc: "Runs the RSI\u00a0Loop inside a conversation. Suited to recurring tasks with clear rules.",
       ask: "Write a refund support bot",
     },
   },
 
   harnessOs: {
-    title: "Harness\u00a0OS: vibe\u00a0coding, what you see is what you get.",
-    lead: "The app opens, ready to play. Ask for a change, and it hot-reloads on the spot, better every time.",
+    title: "Harness\u00a0OS: vibe\u00a0coding, what you see is what you get",
+    lead: "Generated apps run at once and take further changes by hot reload.",
     demo: {
       label: "Demo",
       game: "Catch the Fish",
@@ -179,8 +172,8 @@ export const en: Strings = {
         night: "Turn it into night",
         day: "Back to daytime",
       },
-      building: { first: "Making the app…", next: "Changing it…" },
-      built: "Done. Have a go",
+      building: { first: "Generating the app…", next: "Updating the app…" },
+      built: "App generated",
       reloaded: (version) => `Hot-reloaded to v${version}`,
       send: "Send",
       empty: "The app appears here",
@@ -191,66 +184,184 @@ export const en: Strings = {
     },
   },
 
-  open: {
-    title: "Open\u00a0code. Your\u00a0data. Lower\u00a0cost.",
-    code: {
-      name: "Open source",
-      desc: "Apache\u00a02.0: read it, change it, use it commercially.",
-      link: "License",
-    },
+  results: {
+    title: (least, most) => `Results: 1/${most} to 1/${least} of the cost`,
+    lead: "Same tasks, usual models, official prices.",
+    product: "Product and model",
+    cost: "Cost",
+    accuracy: "Accuracy",
+    tokens: "Tokens",
     data: {
-      name: "Your data stays with you",
-      desc: "Agents, conversations and settings are stored on your own machine.",
-      link: "Where it is stored",
+      name: "Complex data analysis",
+      tasks: "15 tasks, one run each",
+      finding: "PenguinHarness has the highest accuracy of the three.",
     },
-    cost: {
-      name: "Lower cost",
-      desc: (ours, codex, claude) =>
-        `The same 15 data-analysis tasks cost ${ours}, against ${codex} for OpenAI Codex and ${claude} for Claude Code, each on its usual model.`,
-      link: "Full results",
+    code: {
+      name: "Coding",
+      tasks: "40 tasks, two runs each",
+      finding: "Accuracy ties OpenAI Codex and trails Claude Code.",
+    },
+    method:
+      "Cost and Tokens are suite totals, estimated at official prices. Accuracy covers every run.",
+    all: "Full results",
+  },
+
+  scenarios: {
+    title: "In industry: running in production",
+    lead: "Report quality checks and line inspection.",
+    items: [
+      {
+        title: "Screening-report QC",
+        alt: "A CT scanner room at a health screening center",
+        body: "A health-screening group's report-QC agent runs on a local Qwen3 14B, so data never leaves the facility.",
+        measures: [
+          { value: "30 reports", label: "checked every minute" },
+          { value: "30 minutes", label: "per review round by hand before" },
+        ],
+      },
+      {
+        title: "Production-line inspection",
+        alt: "An automated semiconductor production line",
+        body: "A manufacturer's inspection agent runs across several live lines, monitors equipment around the clock and tries automated recovery first.",
+        measures: [
+          { value: "65%", label: "less downtime" },
+          { value: "About 2×", label: "output" },
+        ],
+      },
+    ],
+  },
+
+  quickstart: {
+    title: "Installation",
+    lead: "A desktop app, or one command on a server.",
+    chooseInstall: "Choose how to install",
+    tabs: { desktop: "Desktop app", install: "Command line" },
+    desktop: {
+      title: "Desktop app",
+      desc: "The local service and the full interface are built in, with no runtime to set up. For macOS, Windows and Linux.",
+      cta: "Download desktop",
+      steps: [
+        "Download the installer for your system",
+        "Open the app and follow the model setup",
+        "Describe your first AI app and generate it",
+      ],
     },
   },
 
-  close: {
-    title: "Install it and start",
-    subtitle: "The desktop app is ready when it opens. On a server, one command installs it.",
-    customers: [
+  slider: { back: "Previous", on: "Next" },
+
+  voices: {
+    title: "What people say",
+    lead: "From their public posts, word for word.",
+    original: "Show original",
+    translated: "Translation: ",
+  },
+
+  faq: {
+    title: "Questions and answers",
+    lead: "Setup, models, data and cost.",
+    items: [
       {
-        name: "Screening-report QC",
-        alt: "A CT scanner room at a health screening center",
-        fact: "A health-screening group: 30 reports a minute, and data never leaves the facility.",
+        question: "What is PenguinHarness?",
+        answer:
+          "An open-source agent platform that runs on your own computer or server. Building, running, scoring and improving agent apps all happen in one system.",
+        page: { name: "Introduction", path: "introduction/" },
       },
       {
-        name: "Production-line inspection",
-        alt: "An automated semiconductor production line",
-        fact: "A manufacturer: inspection around the clock, and 65% less downtime.",
+        question: "Do I need to know how to code?",
+        answer:
+          "No. The desktop app has a full interface: describe what you need in a chat and the app is built, no terminal required. Developers also get a command line, an SDK and an API.",
+        page: { name: "Quickstart", path: "quickstart/" },
+      },
+      {
+        question: "What does the RSI Loop do, and what does it need?",
+        answer:
+          "It scores an agent on a set of test cases, changes its AGENTS.md or a Skill, and keeps the new version only if the score goes up. The model itself stays the same. It needs a working model and a set of test cases, which AI can write for you.",
+        page: { name: "Self-improvement", path: "self-improvement/" },
+      },
+      {
+        question: "Which models are supported?",
+        answer:
+          "More than 1,000 hosted and local models, with your own API keys. Local models connect through vLLM or any other server that speaks the OpenAI protocol.",
+        page: { name: "Models and providers", path: "models/" },
+      },
+      {
+        question: "Where is my data stored?",
+        answer:
+          "Conversations, settings and keys stay on the machine that runs PenguinHarness, in ~/.penguin/data by default. Conversations are sent to the model service you choose; with a local model, no outside model vendor receives them.",
+        page: { name: "Security model", path: "security/" },
+      },
+      {
+        question: "Which systems does it run on?",
+        answer:
+          "The desktop app runs on macOS 11 or later, Windows 10 or later (x64) and Linux (x64). Servers install with one command or Docker.",
+        page: { name: "Installation", path: "quickstart/" },
+      },
+      {
+        question: "What does it cost?",
+        answer:
+          "PenguinHarness is free and open source under Apache 2.0. Model vendors charge for their models; the Cost Center shows your usage and an estimate of what it costs.",
+        page: { name: "Cost Center", path: "usage/" },
+      },
+      {
+        question: "How is it different from Claude Code or Codex?",
+        answer:
+          "Claude Code and Codex are coding agents. PenguinHarness is a platform for building, running and improving many agent apps, on any model you choose. Agents you have set up in either one can be moved over.",
+        page: { name: "Migrating agents", path: "agents/" },
+      },
+      {
+        question: "Is it suited to a company server?",
+        answer:
+          "Yes. It supports multiple users, with access granted per Project. The service listens only on its own machine by default; put it behind an HTTPS reverse proxy before opening it to others.",
+        page: { name: "Deploying the Web App", path: "web-app/" },
+      },
+      {
+        question: "How do I add plugins?",
+        answer:
+          "Open Plugins, pick one and install it on an agent. Built-in plugins need no download and install offline.",
+        page: { name: "Skills and plugins", path: "skills/" },
       },
     ],
-    customersLabel: "Already in production",
-    download: "Download desktop",
-    docs: "Read the docs",
+  },
+
+  updates: {
+    title: "Latest updates",
+    lead: "Product releases and engineering posts.",
+    all: "All posts",
+  },
+
+  community: {
+    title: "Join the community",
+    lead: "Talk to the team and contribute.",
+    items: {
+      discord: { name: "Discord", desc: "The team and other developers" },
+      x: { name: "X (Twitter)", desc: "Product updates and releases" },
+      wechat: { name: "WeChat group", desc: "The Chinese-language group" },
+      github: { name: "GitHub", desc: "Source code, Issues and PRs" },
+    },
   },
 
   commandLine: {
-    title: "Install from the command line",
+    title: "Command-line install",
+    lead: "For developer machines, servers and private environments.",
     chooseLaunch: "Choose how to start",
     tabs: {
-      web: "Start Web UI",
-      cli: "Start CLI",
+      web: "Web interface",
+      cli: "Terminal",
     },
     install: {
-      title: "Install PenguinHarness with one command",
-      desc: "Made for developer machines, servers, and private environments. The bundle includes its runtime and does not depend on system Node.js.",
+      title: "Install with one command",
+      desc: "The package includes its runtime and does not depend on the system's Node.js.",
       osLabel: "Choose an operating system",
       onlineTitle: "Online install",
       offlineTitle: "Offline packages",
       offlineDesc:
-        "Download the package for the target system on a connected machine, then copy it to the offline machine to install.",
+        "Download the package on a connected machine, then copy it to the offline one and install.",
       offlineCommand: "Show offline install commands",
     },
     web: {
-      title: "Use the full interface in your browser",
-      desc: "This starts the local service and opens the Web UI, a good fit for servers and remote access.",
+      title: "Start the web interface",
+      desc: "Starts the local service and opens the web interface, for servers and remote access.",
       command: "penguin web   # opens http://127.0.0.1:7364",
       steps: [
         "Complete the command-line install",
@@ -259,8 +370,8 @@ export const en: Strings = {
       ],
     },
     cli: {
-      title: "Run an agent directly from the terminal",
-      desc: "Start an interactive conversation or connect a one-off task to scripts and automated workflows.",
+      title: "Run agents in the terminal",
+      desc: "Start an interactive conversation, or run single tasks from scripts and automated workflows.",
       command: `penguin chat
 
 # Or run one task
@@ -271,7 +382,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   footer: {
-    tagline: "Open RSI infrastructure.",
+    tagline: "The open, self-hosted RSI platform",
     product: "Product",
     resources: "Resources",
     community: "Community",

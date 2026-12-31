@@ -50,22 +50,10 @@ export const zh = {
   },
 
   hero: {
-    /**
-     * The headline, in reading order. All but `tail` never part, so the first break a line can
-     * take is before it; the two emphasized words are `first` and `second`, with one plane flying
-     * under both. A part a language does not need is empty.
-     */
     // The headline changes only on the product owner's explicit words.
-    positioning: {
-      lead: "",
-      first: "更高效",
-      joiner: "、",
-      second: "更安全",
-      secondTail: "的",
-      tail: "AI\u00a0智能体自部署平台",
-    },
+    positioning: "开放的 RSI\u00a0自部署平台",
     /** One short line under the positioning, in plain text. */
-    tagline: "开放的 RSI 基础设施，数据自主可控，成本更低",
+    tagline: "一句话研发 AI 智能体，数据自主可控，部署成本更低",
     downloadCta: "下载桌面版",
     productHuntBadge: "PenguinHarness Product Hunt 徽章",
     watcha: "观猹",
@@ -131,27 +119,27 @@ export const zh = {
    */
   rsiLoop: {
     /** The heading in two tones: the point, then the rest of the sentence. */
-    title: "RSI\u00a0Loop：让你的 Agent 越用越强。",
-    lead: "RSI 就是递归自我改进：给自己的工作打分、改进，考得更好才升级。",
+    title: "RSI\u00a0Loop：让你的 Agent 越用越强",
+    lead: "RSI（递归自我改进）：Agent 自动评分、定位失分原因、改进并复测，成绩提升后才升级版本。",
     steps: {
-      try: { name: "初版", note: "按现在的水平做" },
-      score: { name: "打分", note: "标准事先定好" },
-      improve: { name: "改进", note: "从丢分处改起" },
-      retest: { name: "重考", note: "换没见过的案例" },
-      better: { name: "更好了吗？", note: "更好，才升级" },
+      try: { name: "初版", note: "生成第一个版本" },
+      score: { name: "评分", note: "按预设标准打分" },
+      improve: { name: "改进", note: "针对失分项优化" },
+      retest: { name: "复测", note: "用新案例验证" },
+      better: { name: "升级", note: "成绩提升才发布新版本" },
     },
     /** The job beside the loop, as the app shows it. */
     demo: {
       label: "演示",
       picture:
-        "退票客服的初版答错了：四条评分标准只过两条。它记下一条经验，换一位没见过的顾客重考，四条全过，于是升级为 v2。",
+        "退票客服的初版回答错误，四项评分标准仅通过两项。Agent 记录一条经验，用新顾客的提问复测，四项全部通过，升级为 v2。",
       rules: "评分标准",
-      checks: ["先说结论", "先核对演出时间", "语气客气", "按最新规则答复"],
-      wrong: "答错了，规则已变",
-      right: "答对了",
-      lesson: { name: "记下经验", text: "开场前一天内退票，要收手续费" },
-      candidate: "重考中",
-      same: "没有更好，就保持 v1",
+      checks: ["先给出结论", "核对演出时间", "语气礼貌", "符合最新规则"],
+      wrong: "回答错误，规则已更新",
+      right: "回答正确",
+      lesson: { name: "经验记录", text: "开场前一天内退票，收取手续费" },
+      candidate: "复测中",
+      same: "成绩未提升则保留 v1",
       bot: {
         name: "退票客服",
         field: "输入你的问题",
@@ -161,21 +149,21 @@ export const zh = {
     },
     explore: {
       name: "探索模式",
-      desc: "记下你的习惯，为手头的任务上网查资料。",
-      habit: "记住：回答先说结论",
-      research: "查到：最新的退票规则",
+      desc: "总结使用习惯，主动检索与当前任务相关的资料。",
+      habit: "已记录：回答先给出结论",
+      research: "已检索：最新退票规则",
     },
     evolve: {
       name: "自进化模式",
-      desc: "打开它，对话里就跑这一圈。最适合规则多、会反复做的工作。",
+      desc: "在对话中运行 RSI\u00a0Loop，适合规则明确、反复执行的任务。",
       ask: "写一个退票客服机器人",
     },
   },
 
   /** Harness OS (sections/harness-os.tsx): an app made and changed by a sentence at a time. */
   harnessOs: {
-    title: "Harness\u00a0OS：Vibe\u00a0Coding，所见即所得。",
-    lead: "应用做好就能玩。想改哪里接着说，它当场热更新，越改越好。",
+    title: "Harness\u00a0OS：Vibe\u00a0Coding，所见即所得",
+    lead: "应用生成后立即可用，支持持续修改与热更新。",
     demo: {
       label: "演示",
       game: "抓小鱼",
@@ -185,11 +173,11 @@ export const zh = {
         night: "把天色换成夜里",
         day: "再换回白天",
       },
-      building: { first: "正在生成应用…", next: "正在修改…" },
-      built: "做好了，可以玩了",
+      building: { first: "正在生成应用…", next: "正在修改应用…" },
+      built: "应用已生成",
       reloaded: (version: number) => `已热更新到 v${version}`,
       send: "发送",
-      empty: "应用会出现在这里",
+      empty: "应用将在此处显示",
       score: "得分",
       hole: (n: number) => `冰洞 ${n}`,
       fish: "小鱼",
@@ -197,75 +185,188 @@ export const zh = {
     },
   },
 
-  /** The three facts behind "open" (sections/open.tsx), each with a link to where it can be checked. */
-  open: {
-    title: "代码开放，数据归你，成本更低",
-    code: {
-      name: "开源",
-      desc: "Apache\u00a02.0 许可证，可以阅读、修改和商用。",
-      link: "许可证",
-    },
+  /** What the same tasks cost (sections/results); the figures are lib/benchmark-data.ts. */
+  results: {
+    title: (least: number, most: number) => `效果对比：成本为同类产品的 1/${most} 至 1/${least}`,
+    lead: "相同任务，各用常用模型，按官方价格计费。",
+    product: "产品与模型",
+    cost: "成本",
+    accuracy: "准确率",
+    tokens: "Token 用量",
     data: {
-      name: "数据自主可控",
-      desc: "Agent、对话和设置都存在你自己的机器上。",
-      link: "数据存在哪里",
+      name: "复杂数据分析",
+      tasks: "15 项任务，单次运行",
+      finding: "PenguinHarness 准确率为三者最高。",
     },
-    cost: {
-      name: "成本更低",
-      /** The three costs are measured totals of one suite. */
-      desc: (ours: string, codex: string, claude: string) =>
-        `同样 15 道数据分析任务，花费 ${ours}；OpenAI Codex ${codex}，Claude Code ${claude}。各用自己常用的模型。`,
-      link: "完整测试结果",
+    code: {
+      name: "代码任务",
+      tasks: "40 项任务，各运行 2 次",
+      finding: "准确率与 OpenAI Codex 持平，低于 Claude Code。",
+    },
+    method: "成本与 Token 用量为全套任务合计，按官方价格估算；准确率取全部运行结果。",
+    all: "完整测试结果",
+  },
+
+  scenarios: {
+    title: "行业应用：已在企业生产环境中运行",
+    lead: "体检报告质控与产线设备巡检。",
+    items: [
+      {
+        title: "体检报告质控",
+        alt: "体检中心的 CT 检查室",
+        body: "一家体检机构的报告质控 Agent 运行在本地 Qwen3 14B 上，数据不出机房。",
+        measures: [
+          { value: "30 份", label: "每分钟完成的报告质控" },
+          { value: "30 分钟", label: "此前人工审核一轮" },
+        ],
+      },
+      {
+        title: "产线设备巡检",
+        alt: "自动化半导体生产线",
+        body: "一家制造商的巡检 Agent 同时运行于多条产线，全天候监测设备，出现异常时优先自动恢复。",
+        measures: [
+          { value: "65%", label: "停机时间下降" },
+          { value: "约 2 倍", label: "产出提升" },
+        ],
+      },
+    ],
+  },
+
+  quickstart: {
+    title: "安装方式",
+    lead: "桌面版开箱即用，服务器一行命令。",
+    chooseInstall: "选择安装方式",
+    tabs: { desktop: "桌面版", install: "命令行" },
+    desktop: {
+      title: "桌面版",
+      desc: "内置本地服务与完整界面，无需配置运行环境。支持 macOS、Windows 与 Linux。",
+      cta: "下载桌面版",
+      steps: ["下载对应系统的安装包", "打开应用，按引导配置模型", "描述需求，生成第一个 AI 应用"],
     },
   },
 
-  /** The close (sections/close.tsx): the customers in one row, then the one install call. */
-  close: {
-    title: "装好就能开始",
-    subtitle: "桌面版打开即用；服务器上，一行命令装好。",
-    customers: [
+  /** The arrows under a row of cards (components/slider). */
+  slider: { back: "上一项", on: "下一项" },
+
+  /** User voices (sections/voices); the posts themselves are in posts.ts. */
+  voices: {
+    title: "用户评价",
+    lead: "来自公开平台的真实反馈。",
+    original: "查看原文",
+    translated: "译文：",
+  },
+
+  /** Every answer is taken from the page of the docs it links to: change them together. */
+  faq: {
+    title: "常见问题",
+    lead: "部署、模型、数据与费用。",
+    items: [
       {
-        name: "体检报告质控",
-        alt: "体检中心的 CT 检查室",
-        fact: "一家体检机构：每分钟过 30 份报告，数据不出机房。",
+        question: "PenguinHarness 是什么？",
+        answer:
+          "PenguinHarness 是开源的 Agent 平台，可部署在自己的电脑或服务器上。Agent 应用的开发、运行、评分与优化在同一套系统中完成。",
+        page: { name: "产品介绍", path: "introduction/" },
       },
       {
-        name: "产线设备巡检",
-        alt: "自动化半导体生产线",
-        fact: "一家制造商：全天候巡检，停机时间下降 65%。",
+        question: "是否需要编程基础？",
+        answer:
+          "不需要。桌面版提供完整界面，以对话描述需求即可生成应用，全程无需终端；开发者另有命令行、SDK 与 API 可用。",
+        page: { name: "快速开始", path: "quickstart/" },
+      },
+      {
+        question: "RSI Loop 做什么，需要准备什么？",
+        answer:
+          "RSI Loop 以一组测试题为 Agent 评分，据此修改 AGENTS.md 或 Skill，仅在评分提升时保留新版本，模型保持不变。所需的是一个可用的模型和一组测试题，测试题可由 AI 生成。",
+        page: { name: "自我进化", path: "self-improvement/" },
+      },
+      {
+        question: "支持哪些模型？",
+        answer:
+          "支持 1,000 多个在线与本地模型，使用自己的 API Key 接入。本地模型可通过 vLLM 等兼容 OpenAI 协议的服务连接。",
+        page: { name: "模型与 Provider", path: "models/" },
+      },
+      {
+        question: "数据存放在哪里？",
+        answer:
+          "对话、配置与密钥存放在运行 PenguinHarness 的设备上，默认目录为 ~/.penguin/data。对话内容会发送至所选的模型服务；使用本地模型时，无需发送给外部模型厂商。",
+        page: { name: "安全模型", path: "security/" },
+      },
+      {
+        question: "支持哪些系统？",
+        answer:
+          "桌面版支持 macOS 11 及以上、Windows 10 及以上（x64）和 Linux（x64）。服务器可通过一行命令或 Docker 部署。",
+        page: { name: "安装说明", path: "quickstart/" },
+      },
+      {
+        question: "如何收费？",
+        answer:
+          "PenguinHarness 采用 Apache 2.0 协议开源，免费使用。模型费用由模型厂商收取，用量与估算费用可在成本中心查看。",
+        page: { name: "成本中心", path: "usage/" },
+      },
+      {
+        question: "与 Claude Code、Codex 有何不同？",
+        answer:
+          "Claude Code 与 Codex 是编程 Agent；PenguinHarness 是开发、运行并持续优化多个 Agent 应用的平台，模型可自由选择。在两者中配置好的 Agent 可以迁移过来。",
+        page: { name: "迁移 Agent", path: "agents/" },
+      },
+      {
+        question: "是否适合部署在企业服务器上？",
+        answer:
+          "适合。系统支持多用户登录，并按 Project 划分成员权限。服务默认仅监听本机，对外开放时应置于 HTTPS 反向代理之后。",
+        page: { name: "Web App 部署", path: "web-app/" },
+      },
+      {
+        question: "如何添加插件？",
+        answer: "在「插件市场」中选择插件并安装到 Agent。内置插件无需下载，断网时也能安装。",
+        page: { name: "技能与插件", path: "skills/" },
       },
     ],
-    customersLabel: "已在生产环境运行",
-    download: "下载桌面版",
-    docs: "阅读文档",
+  },
+
+  updates: {
+    title: "最新动态",
+    lead: "产品发布与实践文章。",
+    all: "全部文章",
+  },
+
+  community: {
+    title: "加入社区",
+    lead: "交流使用经验，参与项目开发。",
+    items: {
+      discord: { name: "Discord", desc: "与团队及其他开发者交流" },
+      x: { name: "X（Twitter）", desc: "产品更新与发布消息" },
+      wechat: { name: "微信群", desc: "中文交流群" },
+      github: { name: "GitHub", desc: "源码、Issue 与 PR" },
+    },
   },
 
   /** The command line's part of the download page (sections/command-line.tsx). */
   commandLine: {
-    title: "用命令行安装",
+    title: "命令行安装",
+    lead: "适用于开发机、服务器与私有化环境。",
     chooseLaunch: "选择启动方式",
     tabs: {
-      web: "启动 Web UI",
-      cli: "启动 CLI",
+      web: "Web 界面",
+      cli: "终端",
     },
     install: {
-      title: "一行命令安装 PenguinHarness",
-      desc: "适合开发机、服务器和私有化环境。安装包自带运行时，不依赖系统里的 Node.js。",
+      title: "一行命令安装",
+      desc: "安装包自带运行时，不依赖系统中的 Node.js。",
       osLabel: "选择操作系统",
       onlineTitle: "在线安装",
       offlineTitle: "离线安装包",
-      offlineDesc: "在有网机器下载目标系统的安装包，再拷贝到离线机器完成安装。",
+      offlineDesc: "在联网设备下载安装包，复制到离线设备后安装。",
       offlineCommand: "展开离线安装命令",
     },
     web: {
-      title: "在浏览器里使用完整界面",
-      desc: "命令会启动本地服务并自动打开 Web UI，适合服务器部署和远程访问。",
+      title: "启动 Web 界面",
+      desc: "启动本地服务并自动打开 Web 界面，适合服务器部署与远程访问。",
       command: "penguin web   # 打开 http://127.0.0.1:7364",
-      steps: ["先完成命令行安装", "运行 penguin web", "按终端提示登录并配置模型"],
+      steps: ["完成命令行安装", "运行 penguin web", "按终端提示登录并配置模型"],
     },
     cli: {
-      title: "直接从终端运行 Agent",
-      desc: "进入交互式对话，或把单次任务接入脚本和自动化工作流。",
+      title: "在终端运行 Agent",
+      desc: "进入交互式对话，或将单次任务接入脚本与自动化流程。",
       command: `penguin chat
 
 # 或执行单次任务
@@ -275,7 +376,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   },
 
   footer: {
-    tagline: "开放的 RSI 基础设施",
+    tagline: "开放的 RSI 自部署平台",
     product: "产品",
     resources: "资源",
     community: "社区",

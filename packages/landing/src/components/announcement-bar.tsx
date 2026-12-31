@@ -79,7 +79,7 @@ export function AnnouncementBar() {
       onMouseLeave={() => setHovered(false)}
       onFocusCapture={() => setFocused(true)}
       onBlurCapture={() => setFocused(false)}
-      className="bg-brand-50 dark:bg-brand-950/50"
+      className="announcement-bar bg-brand-50 dark:bg-brand-950/50"
     >
       <div className="mx-auto h-9 max-w-6xl px-4 sm:px-6">
         {/* Clip inside the horizontal padding. Otherwise the next slide peeks through

@@ -1,0 +1,77 @@
+/* The row of cards (slider.tsx). It is as wide as the window, with its cards starting on the
+   column's left edge: the margins reach out of the column and the padding comes back to it. */
+.look-section:has(.slider) {
+  /* The window's width counts its scrollbar. */
+  overflow-x: clip;
+}
+.slider {
+  --slider-card: min(86vw, 37.5rem);
+  --slider-gap: 1rem;
+  container-type: inline-size;
+}
+.slider-row {
+  /* From the window's edge to the column's. In cqw, since a percentage means something else in
+     scroll-padding than it does in a margin. */
+  --slider-edge: calc(50vw - 50cqw);
+  position: relative;
+  display: flex;
+  gap: var(--slider-gap);
+  margin-inline: calc(var(--slider-edge) * -1);
+  padding: 1px var(--slider-edge);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--slider-edge);
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.slider-row::-webkit-scrollbar {
+  display: none;
+}
+.slider-row:focus-visible {
+  outline: 2px solid var(--look-light);
+  outline-offset: 4px;
+}
+.slider-card {
+  flex: none;
+  width: var(--slider-card);
+  scroll-snap-align: start;
+}
+.slider-arrows {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+.slider-arrow {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--look-line-strong);
+  border-radius: 999px;
+  background: var(--look-ground);
+  color: var(--look-ink);
+  transition:
+    border-color 150ms,
+    color 150ms;
+}
+.slider-arrow[data-direction="-1"] svg {
+  transform: scaleX(-1);
+}
+.slider-arrow:hover {
+  border-color: var(--look-faint);
+}
+.slider-arrow[aria-disabled="true"] {
+  border-color: var(--look-line);
+  color: color-mix(in srgb, var(--look-faint) 50%, transparent);
+  cursor: default;
+}
+@media print {
+  .slider-row {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .slider-arrows {
+    display: none;
+  }
+}

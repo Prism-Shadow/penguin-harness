@@ -1,0 +1,63 @@
+/* The questions (faq.tsx): plain rows between hairlines, a plus that becomes a minus. */
+.faq {
+  border-bottom: 1px solid var(--look-line);
+}
+.faq details {
+  border-top: 1px solid var(--look-line);
+}
+.faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  min-height: 3.75rem;
+  padding: 0.75rem 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+  list-style: none;
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+.faq summary:hover {
+  color: var(--look-accent);
+}
+.faq-mark {
+  position: relative;
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--look-faint);
+}
+.faq-mark::before,
+.faq-mark::after {
+  position: absolute;
+  top: calc(50% - 0.75px);
+  left: 0;
+  width: 100%;
+  height: 1.5px;
+  background: currentcolor;
+  content: "";
+}
+.faq-mark::after {
+  transform: rotate(90deg);
+}
+.faq details[open] .faq-mark::after {
+  opacity: 0;
+}
+.faq details > p {
+  max-width: 46rem;
+  padding: 0 2.5rem 1.5rem 0;
+  color: var(--look-soft);
+  font-size: 1rem;
+  line-height: 1.75;
+  text-wrap: pretty;
+}
+.faq details a {
+  color: var(--look-accent);
+}
+.faq details a:hover {
+  text-decoration: underline;
+}

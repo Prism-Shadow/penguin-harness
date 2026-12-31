@@ -1,17 +1,23 @@
 /**
- * Home, seven sections: the headline over the live app; the RSI Loop with the two modes that lead
- * into it; the Harness OS and its apps made by a sentence; the models and messaging apps it is
- * adapted to; five cases; what "open" means; and the close, with one install call.
+ * Home, in the order the product owner laid out: the first screen, the RSI Loop, the Harness OS,
+ * deep adaptation, use cases, results, industry, user voices, installation, questions, updates,
+ * community. The first two share one dark stage, the rest follows the visitor's theme in the same
+ * look (look.css).
  */
-import { Hero } from "../sections/hero";
-import { RsiLoop } from "../sections/rsi-loop";
+import { LoopSection } from "../sections/stage/loop";
+import { Opening } from "../sections/stage/opening";
+import { Stage } from "../sections/stage/stage";
 import { HarnessOs } from "../sections/harness-os";
 import { Adapters } from "../sections/adapters/adapters";
 import { Cases } from "../sections/cases";
-import { Open } from "../sections/open";
-import { Close } from "../sections/close";
+import { Results } from "../sections/results/results";
+import { Scenarios } from "../sections/scenarios";
+import { Voices } from "../sections/voices/voices";
+import { Quickstart } from "../sections/install/quickstart";
+import { Faq } from "../sections/faq/faq";
+import { Updates } from "../sections/updates";
+import { Community } from "../sections/community";
 import { FlightLayer } from "../lib/flight";
-import { Numbers } from "../sections/numbers/numbers";
 import { SiteScrollTop } from "@prismshadow/penguin-ui/site";
 import { S } from "../lib/strings";
 import { useHashLanding } from "../lib/use-hash-landing";
@@ -19,17 +25,26 @@ import { useHashLanding } from "../lib/use-hash-landing";
 export function HomePage() {
   useHashLanding();
   return (
-    <>
+    <div className="look">
       <FlightLayer />
-      <Hero />
-      <Numbers />
-      <RsiLoop />
+      <Stage>
+        <Opening />
+        <LoopSection />
+      </Stage>
       <HarnessOs />
       <Adapters />
       <Cases />
-      <Open />
-      <Close />
-      <SiteScrollTop label={S.backToTop} targetId="home-top" />
-    </>
+      <Results />
+      <Scenarios />
+      <Voices />
+      <Quickstart />
+      <Faq />
+      <Updates />
+      <Community />
+      {/* On a phone it would lie on the page's own buttons and pictures. */}
+      <div className="max-md:hidden">
+        <SiteScrollTop label={S.backToTop} targetId="home-top" />
+      </div>
+    </div>
   );
 }
