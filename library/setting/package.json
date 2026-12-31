@@ -114,6 +114,10 @@
       "types": "./dist/remote-routes.d.ts",
       "import": "./dist/remote-routes.js"
     },
+    "./release-mirror": {
+      "types": "./dist/release-mirror.d.ts",
+      "import": "./dist/release-mirror.js"
+    },
     "./repos": {
       "types": "./dist/repos/index.d.ts",
       "import": "./dist/repos/index.js"
