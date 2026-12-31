@@ -1,62 +1,67 @@
 /**
- * What the canvas plays: one exchange after another. In an exchange a message comes in from a chat
- * app, the agent calls the model in use, the answer streams back and the reply lands in the same
- * chat app. Between two exchanges either the app changes or the model does, never both, so each
- * change reads on its own: the conversation goes on under another model, or the same model answers
- * in another app. The agent is in every exchange and never changes.
+ * What the figure tells, on the seconds of its film (packages/ui-gallery/scripts/films/scenes/
+ * adaptation.mjs): a question comes in from a chat app, the model in use answers it and the reply
+ * goes back to the same chat; the conversation then changes its model, and the next question is
+ * answered by the other one.
  */
-export const CHAT_APPS = ["feishu", "telegram", "wechat", "qq"] as const;
+export const CHAT_APPS = ["feishu", "wechat", "telegram", "qq"] as const;
 export type ChatApp = (typeof CHAT_APPS)[number];
 
-/**
- * The vendors the built-in catalog calls through their own API, then vLLM, which serves a model on
- * the reader's own machine. In the order the agent takes them up, so that two in a row stand
- * apart on the canvas.
- */
-export const MODEL_VENDORS = [
-  "anthropic",
-  "deepseek",
-  "vllm",
-  "openai",
-  "qwen",
-  "google",
-  "moonshot",
-  "minimax",
-  "zhipu",
-] as const;
-export type ModelVendor = (typeof MODEL_VENDORS)[number];
-
-export interface Exchange {
-  app: ChatApp;
-  model: ModelVendor;
-}
-
-/** The exchange at `index`, counted from 0 without end. */
-export function exchangeAt(index: number): Exchange {
-  return {
-    app: CHAT_APPS[Math.floor(index / 2) % CHAT_APPS.length]!,
-    model: MODEL_VENDORS[Math.ceil(index / 2) % MODEL_VENDORS.length]!,
-  };
-}
-
-/**
- * An exchange's beats, in order. `rest` leaves the reply unread in its chat app; in `change` the
- * agent takes up the next exchange's model, or goes on resting when that is the same one.
- */
-export const BEATS = ["ask", "call", "answer", "reply", "rest", "change"] as const;
-export type Beat = (typeof BEATS)[number];
+export type Beat = "ask" | "call" | "answer" | "reply" | "rest" | "change";
+export type Round = 0 | 1;
 
 export interface Moment {
-  index: number;
+  /** Seconds into the film. */
+  at: number;
+  round: Round;
   beat: Beat;
 }
 
-export function nextMoment({ index, beat }: Moment): Moment {
-  const next = BEATS[BEATS.indexOf(beat) + 1];
-  return next ? { index, beat: next } : { index: index + 1, beat: BEATS[0] };
+export const MOMENTS: readonly Moment[] = [
+  { at: 0.3, round: 0, beat: "ask" },
+  { at: 1.1, round: 0, beat: "call" },
+  { at: 1.9, round: 0, beat: "answer" },
+  { at: 3.3, round: 0, beat: "reply" },
+  { at: 3.9, round: 0, beat: "rest" },
+  { at: 8.1, round: 0, beat: "change" },
+  { at: 8.8, round: 1, beat: "ask" },
+  { at: 9.5, round: 1, beat: "call" },
+  { at: 10.1, round: 1, beat: "answer" },
+  { at: 11.7, round: 1, beat: "reply" },
+  { at: 12.3, round: 1, beat: "rest" },
+];
+/** The finished picture. */
+export const LAST = MOMENTS.length - 1;
+
+/** The moment the film is in, as a place in `MOMENTS`; -1 before the first. */
+export function momentAt(seconds: number): number {
+  return MOMENTS.findLastIndex(({ at }) => at <= seconds);
 }
 
-/** The model the agent is connected to at a moment. */
-export function modelInUse({ index, beat }: Moment): ModelVendor {
-  return exchangeAt(beat === "change" ? index + 1 : index).model;
+/** Whether a round's question, and its reply, are in the chat by then. */
+export function said(moment: number, round: Round): { question: boolean; reply: boolean } {
+  const reached = (beat: Beat) =>
+    MOMENTS.findIndex((m) => m.round === round && m.beat === beat) <= moment;
+  return { question: reached("ask"), reply: reached("rest") };
+}
+
+/** Which of the two models is in use: 0 until the change, 1 from there on. */
+export function modelInUse(moment: number): 0 | 1 {
+  return moment >= MOMENTS.findIndex(({ beat }) => beat === "change") ? 1 : 0;
+}
+
+/** Where the light runs at a moment, if it does: on which wire, and whether towards the model. */
+export function lightAt(moment: number): { wire: "chat" | "model"; forth: boolean } | null {
+  switch (MOMENTS[moment]?.beat) {
+    case "ask":
+      return { wire: "chat", forth: true };
+    case "call":
+      return { wire: "model", forth: true };
+    case "answer":
+      return { wire: "model", forth: false };
+    case "reply":
+      return { wire: "chat", forth: false };
+    default:
+      return null;
+  }
 }

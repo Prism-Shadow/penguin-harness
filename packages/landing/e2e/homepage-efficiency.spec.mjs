@@ -49,10 +49,14 @@ test("nothing floats over the page on a phone", async ({ page }) => {
   await page.goto("/");
   await page.locator("#community").scrollIntoViewIfNeeded();
   await expect(page.locator("#community")).toBeInViewport();
-  const floating = await page.evaluate(() =>
-    [...document.querySelectorAll("body *")].filter(
-      (el) => getComputedStyle(el).position === "fixed" && el.getClientRects().length > 0,
-    ).length,
+  const floating = await page.evaluate(
+    () =>
+      [...document.querySelectorAll("body *")].filter(
+        (el) =>
+          el.checkVisibility({ visibilityProperty: true }) &&
+          getComputedStyle(el).position === "fixed" &&
+          getComputedStyle(el).pointerEvents !== "none",
+      ).length,
   );
   expect(floating).toBe(0);
 });

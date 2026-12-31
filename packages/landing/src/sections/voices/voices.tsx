@@ -59,7 +59,7 @@ export function Voices({ voices = VOICES }: { voices?: readonly Voice[] }) {
   if (voices.length === 0) return null;
   return (
     <Section id="voices" title={T.title} lead={T.lead}>
-      <ListingBadges className="mb-8 sm:mx-0" />
+      <ListingBadges className="mb-8 max-w-[360px]" />
       <Slider label={T.title} style={{ "--slider-card": "min(86vw, 22rem)" } as CSSProperties}>
         {voices.map((voice) => (
           <VoiceCard key={voice.url} voice={voice} />

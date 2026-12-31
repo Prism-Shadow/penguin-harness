@@ -1,6 +1,10 @@
 /**
- * The home page's canvas of logos (src/sections/adapters): what it plays, where things stand, and
- * what it says to a reader who cannot see it.
+ * The home page's section on deep adaptation (src/sections/adapters).
+ * - Given the conversation's film, when it plays, then every question is answered, each reply
+ *   follows its question, and the model changes between the two and never inside one.
+ * - Given either language, when the figure is rendered, then it stands finished from the first
+ *   paint: both exchanges said, the second model shown, and every vendor there by name.
+ * - Given the chat apps, when the figure is rendered, then they are one tab stop, each by name.
  * - Given the self-evolution algorithms, when their scene plays to its end, then each has been
  *   plugged in once, every app has been served by two different ones and has gone up by one
  *   version each time, and nothing comes after.
@@ -20,89 +24,82 @@ import {
 import type { Progress } from "../src/sections/adapters/algorithms";
 import { AlgorithmsScene } from "../src/sections/adapters/algorithms-scene";
 import { AdaptersCanvas } from "../src/sections/adapters/canvas";
-import { layoutFor, pointsAlong, wireTo } from "../src/sections/adapters/layout";
-import type { Layout, Point } from "../src/sections/adapters/layout";
+import { MODELS_IN_USE, THINKING_LEVEL } from "../src/sections/adapters/models";
 import {
   CHAT_APPS,
-  MODEL_VENDORS,
-  exchangeAt,
+  LAST,
+  MOMENTS,
+  lightAt,
   modelInUse,
-  nextMoment,
+  momentAt,
+  said,
 } from "../src/sections/adapters/run";
-import type { Moment } from "../src/sections/adapters/run";
-import { pictureText } from "../src/sections/adapters/strings";
+import { adaptersStrings } from "../src/sections/adapters/strings";
 
-const WIDE_CANVAS = 1104;
-const PHONE_CANVAS = 328;
-const layouts: ReadonlyArray<[string, Layout]> = [
-  ["wide", layoutFor(WIDE_CANVAS)],
-  ["phone", layoutFor(PHONE_CANVAS)],
-];
+describe("the conversation, second by second", () => {
+  const film = Array.from({ length: 150 }, (_, i) => momentAt(i / 10));
 
-describe("what the canvas plays", () => {
-  it("changes either the chat app or the model between two exchanges, never both", () => {
-    for (let i = 0; i < 100; i++) {
-      const now = exchangeAt(i);
-      const next = exchangeAt(i + 1);
-      expect(Number(now.app !== next.app) + Number(now.model !== next.model)).toBe(1);
+  it("says nothing before it begins and everything by its end", () => {
+    expect(film[0]).toBe(-1);
+    expect(film.at(-1)).toBe(LAST);
+    expect(said(-1, 0)).toEqual({ question: false, reply: false });
+    expect(said(LAST, 1)).toEqual({ question: true, reply: true });
+  });
+
+  it("answers a question before the next one is asked, and never before it is asked", () => {
+    for (const moment of film) {
+      const [first, second] = [said(moment, 0), said(moment, 1)];
+      if (first.reply) expect(first.question).toBe(true);
+      if (second.question) expect(first.reply).toBe(true);
+      if (second.reply) expect(second.question).toBe(true);
     }
   });
 
-  it("comes round to every chat app and every model", () => {
-    const played = Array.from({ length: MODEL_VENDORS.length * 2 }, (_, i) => exchangeAt(i));
-    expect(new Set(played.map((e) => e.app)).size).toBe(CHAT_APPS.length);
-    expect(new Set(played.map((e) => e.model)).size).toBe(MODEL_VENDORS.length);
-  });
-
-  it("keeps one model from the question to the reply, and changes it only afterwards", () => {
-    let moment: Moment = { index: 0, beat: "ask" };
-    for (let i = 0; i < 60; i++) {
-      const next = nextMoment(moment);
-      if (modelInUse(next) !== modelInUse(moment)) {
-        expect(moment.beat).toBe("rest");
-        expect(next.index).toBe(moment.index);
-      }
-      moment = next;
-    }
-  });
-});
-
-describe("where things stand", () => {
-  const gap = (a: Point, b: Point) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
-
-  it.each(layouts)("%s: every logo is inside the canvas and clear of the others", (_, layout) => {
-    const points = [...Object.values(layout.apps), ...Object.values(layout.models)];
-    for (const [i, p] of points.entries()) {
-      expect(p.x - layout.tile / 2).toBeGreaterThanOrEqual(0);
-      expect(p.x + layout.tile / 2).toBeLessThanOrEqual(layout.width);
-      expect(p.y - layout.tile / 2).toBeGreaterThanOrEqual(0);
-      expect(p.y + layout.tile / 2).toBeLessThanOrEqual(layout.height);
-      for (const other of points.slice(i + 1)) expect(gap(p, other)).toBeGreaterThan(layout.tile);
+  it("answers each question on one model, and changes it once, between the two", () => {
+    const models = MOMENTS.map(({ round, beat }, i) => ({ round, beat, model: modelInUse(i) }));
+    for (const { round, beat, model } of models) {
+      if (beat !== "change") expect(model).toBe(round);
     }
   });
 
-  it.each(layouts)("%s: a message runs from the agent to its logo and behind no other", (_, l) => {
-    const logos = [...Object.values(l.apps), ...Object.values(l.models)];
-    for (const logo of logos) {
-      const path = pointsAlong(wireTo(l, logo), 60);
-      expect(path[0]).toEqual(l.agent);
-      expect(gap(path.at(-1)!, logo)).toBeLessThan(0.01);
-      for (const other of logos.filter((o) => o !== logo)) {
-        for (const p of path) expect(gap(p, other)).toBeGreaterThan(l.tile / 2);
-      }
+  it("sends a question towards the model and its answer the same way back", () => {
+    for (const round of [0, 1]) {
+      const lights = MOMENTS.flatMap((m, i) => (m.round === round ? [lightAt(i)] : []));
+      expect(lights.filter(Boolean)).toEqual([
+        { wire: "chat", forth: true },
+        { wire: "model", forth: true },
+        { wire: "model", forth: false },
+        { wire: "chat", forth: false },
+      ]);
     }
+  });
+
+  it("keeps a thinking level that both models have", () => {
+    for (const { levels } of MODELS_IN_USE) expect(levels).toContain(THINKING_LEVEL);
   });
 });
 
-describe("what it says", () => {
-  it.each(["zh", "en"] as const)("%s: one picture, described in words, no tab stops", (locale) => {
-    const html = renderToStaticMarkup(createElement(AdaptersCanvas, { locale }));
-    expect(html.match(/role="img"/g)).toHaveLength(1);
-    expect(html).toContain(`aria-label="${pictureText(locale)}"`);
-    expect(html).not.toMatch(/tabindex|<a |<button/);
-    for (const name of ["Telegram", "QQ", "Anthropic", "DeepSeek", "vLLM"]) {
-      expect(pictureText(locale)).toContain(name);
-    }
+describe.each(["zh", "en"] as const)("%s: the figure in the first paint", (locale) => {
+  const s = adaptersStrings(locale);
+  const html = renderToStaticMarkup(createElement(AdaptersCanvas, { locale, held: false }));
+
+  it("is finished", () => {
+    expect(html).not.toContain('data-said="false"');
+    const shown = html.match(/<div class="spec" data-shown="true"[^>]*><p[^>]*>([^<]+)/g);
+    expect(shown).toHaveLength(1);
+    expect(shown![0]).toContain(MODELS_IN_USE[1].name);
+  });
+
+  it("names every vendor and says what it shows", () => {
+    expect(html).toContain(`aria-label="${s.picture}"`);
+    for (const name of Object.values(s.models)) expect(html).toContain(`>${name}</span>`);
+  });
+
+  it("has one tab stop, the chat app shown, and the others by their names", () => {
+    expect(html.match(/role="tab"/g)).toHaveLength(CHAT_APPS.length);
+    expect(html.match(/tabindex="0"/gi)).toHaveLength(1);
+    for (const app of CHAT_APPS) expect(html).toContain(`aria-label="${s.apps[app]}"`);
+    expect(html).not.toMatch(/<a /);
   });
 });
 

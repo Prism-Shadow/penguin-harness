@@ -9,7 +9,7 @@ import { ExternalLink, ExternalLinkScope } from "../../components/external-link"
 import { ExternalLinkIcon } from "../../components/icons";
 import { MMSP_URL } from "../../lib/links";
 import { ModelMark } from "../adapters/logos";
-import type { ModelVendor } from "../adapters/run";
+import type { ModelVendor } from "../adapters/models";
 import { heroFactsStrings } from "./strings";
 
 /** In the order they are drawn: a vendor's `model` mark, or a gateway's `gateway` logo. */

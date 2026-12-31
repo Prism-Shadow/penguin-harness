@@ -3,35 +3,17 @@
    share of the interface's length, so a share is also a place on it. Fine lines and no surfaces;
    the one colour is the signal's. Only `transform` and `opacity` change. */
 .adapters-algorithms-heading {
-  margin: 2.5rem 0 1rem;
-  font-size: var(--text-xl);
-  font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: -0.01em;
+  margin: 3rem 0 1rem;
 }
 .algo {
-  --line: var(--color-gray-200);
-  --wire: var(--color-gray-300);
-  --dot: var(--color-gray-300);
-  --field: var(--color-gray-50);
-  --signal: var(--color-brand-600);
-  --glow: color-mix(in srgb, var(--color-brand-500) 55%, transparent);
-  --quiet: var(--color-gray-600);
+  --dot: var(--look-line-strong);
+  --field: var(--look-panel);
   /* The room between a band and the interface, where wires and pins are. */
   --reach: 1.25rem;
   position: relative;
   display: grid;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
-}
-.dark .algo {
-  --line: rgb(255 255 255 / 0.12);
-  --wire: rgb(255 255 255 / 0.24);
-  --dot: rgb(255 255 255 / 0.2);
-  --field: color-mix(in srgb, white 3%, var(--color-gray-950));
-  --signal: var(--color-brand-400);
-  --glow: color-mix(in srgb, var(--color-brand-400) 70%, transparent);
-  --quiet: var(--color-gray-400);
 }
 .algo ul {
   display: grid;
@@ -168,7 +150,7 @@
   align-items: center;
   gap: 0.125rem;
   color: var(--quiet);
-  font-size: var(--text-xs);
+  font-size: 0.8125rem;
   letter-spacing: -0.02em;
 }
 .algo-module small svg {

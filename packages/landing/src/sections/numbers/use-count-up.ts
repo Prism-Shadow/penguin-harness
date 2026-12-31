@@ -4,7 +4,7 @@
  * armed, under reduced motion, in print, and when the reader arrives from further down.
  */
 import { useCallback, useLayoutEffect, useRef } from "react";
-import { onScrollFrame } from "../../lib/flight/ticker";
+import { onScrollFrame } from "../../lib/scroll/ticker";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { COUNT_MS, readingAt } from "./count";
 import type { Figure } from "./count";

@@ -5,16 +5,17 @@
  *   scrolls sideways, and the two listings stand side by side.
  * - Given styles that arrive late, so that the first layout is a sliver, the page still comes out
  *   whole and nothing throws.
- * - Given a first screen, the figures stand right under the buttons and the product shows below.
+ * - Given a first screen, the figures stand under the buttons and the product begins below them.
  * - Given the RSI Loop on a large screen, its picture stays while the scroll takes the job round,
  *   forward and back; on a phone it plays by itself; under reduced motion it is finished and the
  *   page scrolls past it like any other.
- * - Given the Harness OS demo, it makes a game by itself; the visitor can take it over, play, and
- *   send the next sentence, which changes the running game and keeps its score.
+ * - Given the Harness OS demo, each sentence that is sent brings the next version of the game.
+ * - Given the racing game, it holds the arrow keys and Space only while somebody drives.
  * - Given a link from elsewhere to a section that has moved, it lands on the place that now says
  *   the same thing.
  * - Given the comparison of costs, its link leads to the same measured figures in full.
  * - Given a link to one way to install, that way is open when it lands.
+ * - Given the questions, the first answer stands open, and any other opens under its question.
  */
 import { expect, test } from "@playwright/test";
 
@@ -35,19 +36,20 @@ for (const [lang, width] of [
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     // The sections after the hero load with it a moment later; the last one stands for them all.
-    await expect(page.locator("#install")).toBeAttached();
+    await expect(page.locator("#community")).toBeAttached();
     for (const heading of await page.locator("main section h2:visible").all()) {
       await heading.scrollIntoViewIfNeeded();
       expect(await fits(page)).toBe(true);
     }
-    const [left, right] = await Promise.all(
-      ["www.producthunt.com", "watcha.cn"].map((host) =>
-        page.locator(`a[href="https://${host}/products/penguinharness"]`).boundingBox(),
-      ),
-    );
-    expect(left.x + left.width).toBeLessThanOrEqual(right.x);
-    expect(Math.abs(left.y - right.y)).toBeLessThan(1);
-    expect(right.x + right.width).toBeLessThanOrEqual(width);
+    const listings = (host) => page.locator(`a[href="https://${host}/products/penguinharness"]`);
+    for (const place of (await listings("watcha.cn").all()).keys()) {
+      const [left, right] = await Promise.all(
+        ["www.producthunt.com", "watcha.cn"].map((host) => listings(host).nth(place).boundingBox()),
+      );
+      expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+      expect(Math.abs(left.y - right.y)).toBeLessThan(1);
+      expect(right.x + right.width).toBeLessThanOrEqual(width);
+    }
   });
 }
 
@@ -74,10 +76,11 @@ for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
-    await expect(page.locator("#install")).toBeAttached();
+    await expect(page.locator("#community")).toBeAttached();
     await page.evaluate(() => document.getElementById("sliver").remove());
-    await expect(page.locator("main section h2:visible")).toHaveCount(9);
-    await expect(page.locator("#rsi-loop ol li")).toHaveCount(5);
+    for (const section of await page.locator("main section").all())
+      await expect(section.locator("h1, h2").filter({ visible: true })).toHaveCount(1);
+    await expect(page.locator("#rsi-loop ol > li")).toHaveCount(5);
     await expect(page.locator("#cases article")).toHaveCount(5);
     expect(await fits(page)).toBe(true);
     expect(errors).toEqual([]);
@@ -108,8 +111,9 @@ test("listing badges reserve their bounds through slow and failed artwork", asyn
   });
   try {
     await page.goto("/", { waitUntil: "domcontentloaded" });
-    const product = page.getByRole("link", { name: "PenguinHarness on Product Hunt" });
-    const other = page.getByRole("link", { name: "PenguinHarness Watcha badge" });
+    const first = page.getByRole("main").locator("section").first();
+    const product = first.getByRole("link", { name: "PenguinHarness on Product Hunt" });
+    const other = first.getByRole("link", { name: "PenguinHarness Watcha badge" });
     const row = product.locator("..");
     await expect(row).toContainText("Watcha");
     await row.scrollIntoViewIfNeeded();
@@ -135,140 +139,149 @@ test("listing badges reserve their bounds through slow and failed artwork", asyn
   }
 });
 
-for (const [width, height, most] of [
-  [1440, 900, 0.58],
-  [1024, 768, 0.64],
-  [390, 844, 0.7],
+for (const [width, height, most, gap] of [
+  [1440, 900, 0.6, 48],
+  [1024, 768, 0.64, 48],
+  // On a phone the listings have a row between the buttons and the figures.
+  [390, 844, 0.78, 90],
 ]) {
   test(`the product shows in the first screen (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await speak(page, "zh");
     await page.goto("/");
-    const app = await page.locator(".hero-stage .pw").boundingBox();
     const figures = await page.locator("dl").first().boundingBox();
     const install = await page.getByRole("link", { name: "命令行安装" }).boundingBox();
     expect(figures.y).toBeGreaterThan(install.y + install.height);
-    expect(figures.y - install.y - install.height).toBeLessThan(48);
-    expect(app.y / height).toBeLessThanOrEqual(most);
+    expect(figures.y - install.y - install.height).toBeLessThan(gap);
+    // Where it stands once it has come in.
+    const app = page.locator(".app-film").first();
+    await expect.poll(async () => (await app.boundingBox()).y / height).toBeLessThanOrEqual(most);
   });
 }
 
-/** How far the job in the RSI Loop has come, as the picture shows it. */
-const job = (page) =>
-  page.evaluate(() => {
-    const count = (selector) => document.querySelectorAll(`#rsi-loop ${selector}`).length;
-    return {
-      ticks: count('.score-mark[data-state="good"]'),
-      crosses: count('.score-mark[data-state="bad"]'),
-      upgraded: count('.case-version[data-new="true"]') === 1,
-    };
+for (const [width, film] of [
+  [1440, "1200 / 750"],
+  [390, "390 / 844"],
+]) {
+  test(`the app in the first screen is a film of its own layout (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/");
+    const app = page.locator(".app-film").first();
+    await expect(app).toHaveAttribute("data-playing", "true");
+    expect(await app.evaluate((window) => window.style.aspectRatio)).toBe(film);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(app.locator("video")).toHaveCount(0);
+    await expect(app.locator("img")).toBeVisible();
   });
-const NOTHING = { ticks: 0, crosses: 0, upgraded: false };
-const SCORED = { ticks: 2, crosses: 2, upgraded: false };
-const DONE = { ticks: 4, crosses: 0, upgraded: true };
+}
 
-test("the loop's picture stays while the scroll takes the job round, and back", async ({
+/** The racing game of the Harness OS section. */
+const race = (page) => page.getByRole("group", { name: "Night racer" });
+
+const loopStep = (page) => page.locator("#rsi-loop [data-state='now'] strong");
+
+test("the loop's picture stays while the scroll takes the run through its steps, and back", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  await speak(page, "en");
   await page.goto("/");
-  await expect(page.locator("#install")).toBeAttached();
-  const panel = page.locator("#rsi-loop .loop-panel");
+  await expect(page.locator("#community")).toBeAttached();
+  const picture = page.locator("#rsi-loop").getByRole("img");
   const through = async (share) => {
     await page.evaluate((share) => {
-      const track = document.querySelector(".loop-scroll").getBoundingClientRect();
+      const track = document.querySelector("#rsi-loop").getBoundingClientRect();
       const top = track.top + scrollY - 57 + share * (track.height - innerHeight + 57);
       scrollTo({ top, behavior: "instant" });
     }, share);
   };
   await through(0);
-  await expect.poll(() => job(page)).toEqual(NOTHING);
-  const { y } = await panel.boundingBox();
-  await through(0.4);
-  await expect.poll(() => job(page)).toEqual(SCORED);
-  expect((await panel.boundingBox()).y).toBeCloseTo(y, 0);
+  await expect(loopStep(page)).toHaveText("Exploration Mode");
+  const { y } = await picture.boundingBox();
+  await through(0.5);
+  await expect(loopStep(page)).toHaveText("Optimize");
   await through(1);
-  await expect.poll(() => job(page)).toEqual(DONE);
-  expect((await panel.boundingBox()).y).toBeCloseTo(y, 0);
-  await through(0.4);
-  await expect.poll(() => job(page)).toEqual(SCORED);
+  await expect(loopStep(page)).toHaveText("Upgrade");
+  expect((await picture.boundingBox()).y).toBeCloseTo(y, 0);
+  await through(0.5);
+  await expect(loopStep(page)).toHaveText("Optimize");
 });
 
-test("on a phone the loop plays by itself, with nothing standing on its marks", async ({
+test("on a phone every step of the loop has its own picture, and nothing is held", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await speak(page, "zh");
+  await speak(page, "en");
   await page.goto("/");
-  await expect(page.locator("#install")).toBeAttached();
-  await page.locator("#rsi-loop .cards").evaluate((cards) => {
-    scrollTo({ top: cards.getBoundingClientRect().top + scrollY - 80, behavior: "instant" });
+  await expect(page.locator("#community")).toBeAttached();
+  const step = page.locator("#rsi-loop li", {
+    has: page.getByRole("heading", { name: "Evaluate" }),
   });
-  await expect.poll(() => job(page)).toEqual(SCORED);
-  await expect(page.getByRole("button", { name: "回到顶部" })).toBeHidden();
-  await expect.poll(() => job(page), { timeout: 15_000 }).toEqual(DONE);
+  await step.evaluate((el) => {
+    scrollTo({ top: el.getBoundingClientRect().top + scrollY - 80, behavior: "instant" });
+  });
+  await expect(step.getByText("Points lost")).toHaveCount(3);
+  await expect(step.getByText("Points lost").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to top" })).toBeHidden();
+  const { y } = await step.boundingBox();
+  await page.evaluate(() => scrollBy({ top: 200, behavior: "instant" }));
+  expect((await step.boundingBox()).y).toBeCloseTo(y - 200, 0);
 });
 
-test("under reduced motion the loop is finished and the page scrolls past it", async ({ page }) => {
+test("under reduced motion the loop is one finished picture and the page scrolls past it", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await speak(page, "en");
   await page.goto("/");
-  await expect.poll(() => job(page)).toEqual(DONE);
-  const [track, stage] = await Promise.all(
-    [".loop-scroll", ".loop-stage"].map((part) => page.locator(part).boundingBox()),
-  );
-  expect(track.height).toBeCloseTo(stage.height, 0);
+  const loop = page.locator("#rsi-loop");
+  await expect(loop.getByText("Upgraded to v2")).toBeVisible();
+  expect((await loop.boundingBox()).height).toBeLessThan(900);
 });
 
 test("a page printed from the top has every picture finished", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await speak(page, "en");
   await page.goto("/");
-  await expect(page.locator("#install")).toBeAttached();
+  await expect(page.locator("#community")).toBeAttached();
   await page.emulateMedia({ media: "print" });
-  await expect.poll(() => job(page)).toEqual(DONE);
-  await expect(
-    page.getByRole("group", { name: /Catch the Fish/ }).locator(".os-window-bar"),
-  ).toBeVisible();
+  await expect(race(page).getByText("v4")).toBeVisible();
 });
 
-const version = (demo) => demo.locator(".os-version");
-const score = async (demo) => Number(await demo.locator(".os-window-bar strong").textContent());
+const send = (page) => page.locator("#harness-os").getByRole("button", { name: /^Send: / });
 
-test("the visitor plays the game a sentence made, and the next one changes it in place", async ({
-  page,
-}) => {
+test("the next sentence changes the game in place", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await speak(page, "en");
   await page.goto("/");
-  const demo = page.getByRole("group", { name: /Catch the Fish/ });
-  const fish = demo.getByRole("button", { name: /fish/ });
-  const before = await score(demo);
-  await fish.press("Enter");
-  await expect.poll(() => score(demo)).toBeGreaterThan(before);
-  const [played, running] = [await score(demo), await version(demo).textContent()];
-  await demo.getByRole("button", { name: "Send" }).click();
-  await expect(version(demo)).not.toHaveText(running);
-  expect(await score(demo)).toBe(played);
-  await fish.click();
-  await expect.poll(() => score(demo)).toBeGreaterThan(played);
+  await race(page).scrollIntoViewIfNeeded();
+  // The films are not in Git: a checkout without them shows the finished game and nothing to send.
+  test.skip((await page.locator("#harness-os video").count()) === 0, "built without the films");
+  for (const version of ["v2", "v3", "v4"]) {
+    await send(page).click();
+    await expect(race(page).getByText(version)).toBeVisible();
+  }
+  await expect(send(page)).toHaveCount(0);
 });
 
-test("the demo makes the game by itself and lets go at the visitor's first catch", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
+test("the wheel takes the keys, and Escape gives them back to the page", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await speak(page, "en");
   await page.goto("/");
-  const demo = page.getByRole("group", { name: /Catch the Fish/ });
-  await demo.scrollIntoViewIfNeeded();
-  await expect.poll(() => demo.locator(".os-window-bar").count()).toBe(1);
-  await expect.poll(() => score(demo)).toBeGreaterThan(0);
-  await expect(demo.locator(".ice-pointer")).toHaveCount(1);
-  await demo.locator(".ice-board button").first().click();
-  await expect(demo.locator(".ice-pointer")).toHaveCount(0);
+  const take = race(page).getByRole("button", { name: "Take the wheel" });
+  await take.scrollIntoViewIfNeeded();
+  await take.click();
+  await expect(race(page)).toBeFocused();
+  const from = await page.evaluate(() => scrollY);
+  for (const key of ["ArrowUp", "Space", "ArrowLeft"]) await page.keyboard.press(key);
+  expect(await page.evaluate(() => scrollY)).toBe(from);
+  await page.keyboard.press("Escape");
+  await expect(race(page)).toHaveAttribute("data-yours", "false");
+  await page.keyboard.press("Space");
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(from);
 });
 
 /** Anchors other pages, posts and docs have linked to, and what now stands there. */
@@ -340,3 +353,17 @@ for (const lang of ["zh", "en"]) {
     for (const cost of costs) await expect(article).toContainText(cost);
   });
 }
+
+test("the first question is answered, and any other opens and closes", async ({ page }) => {
+  await speak(page, "en");
+  await page.goto("/#faq");
+  const questions = page.locator("#faq details");
+  await expect(questions.first().locator("p")).toBeVisible();
+  const cost = questions.filter({ hasText: "What does it cost?" });
+  await expect(cost.locator("p")).toBeHidden();
+  await cost.locator("summary").click();
+  await expect(cost.locator("p")).toBeVisible();
+  await expect(cost.getByRole("link")).toHaveAttribute("href", /\/docs\/usage\/$/);
+  await cost.locator("summary").press("Enter");
+  await expect(cost.locator("p")).toBeHidden();
+});

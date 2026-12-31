@@ -118,70 +118,7 @@ export const en: Strings = {
 
   rsiLoop: {
     title: "RSI\u00a0Loop: your agent gets stronger the more you use it",
-    lead: "Recursive self-improvement: agents score, fix and retest their work before every upgrade.",
-    steps: {
-      try: { name: "First version", note: "A first working build" },
-      score: { name: "Score", note: "Against preset rules" },
-      improve: { name: "Improve", note: "Targets lost points" },
-      retest: { name: "Retest", note: "On unseen cases" },
-      better: { name: "Upgrade", note: "Only on a better score" },
-    },
-    demo: {
-      label: "Demo",
-      picture:
-        "The refund bot's first version answers incorrectly and passes two of four scoring rules. The agent records a lesson and retests on a new customer's question. All four rules pass, and the bot is upgraded to v2.",
-      rules: "Rules",
-      checks: ["Answer first", "Check the show date", "Stay polite", "Use the latest rules"],
-      wrong: "Incorrect: rules updated",
-      right: "Correct",
-      lesson: { name: "Lesson", text: "Refunds within a day of the show carry a fee" },
-      candidate: "On retest",
-      same: "Without a gain, v1 stays",
-      bot: {
-        name: "Refund support",
-        field: "Ask a question",
-        first: { ask: "Can I return tomorrow's ticket?", reply: "Yes, for a full refund." },
-        again: {
-          ask: "It's on tonight. Can I still return it?",
-          reply: "Yes, minus a small fee. Let me work it out.",
-        },
-      },
-    },
-    explore: {
-      name: "Exploration mode",
-      desc: "Learns your working habits and finds sources relevant to the current task.",
-      habit: "Saved: give the answer first",
-      research: "Found: latest refund rules",
-    },
-    evolve: {
-      name: "Self-evolution mode",
-      desc: "Runs the RSI\u00a0Loop inside a conversation. Suited to recurring tasks with clear rules.",
-      ask: "Write a refund support bot",
-    },
-  },
-
-  harnessOs: {
-    title: "Harness\u00a0OS: vibe\u00a0coding, what you see is what you get",
-    lead: "Generated apps run at once and take further changes by hot reload.",
-    demo: {
-      label: "Demo",
-      game: "Catch the Fish",
-      asks: {
-        make: "Make a little fish-catching game",
-        gold: "Add a golden fish worth 5 points",
-        night: "Turn it into night",
-        day: "Back to daytime",
-      },
-      building: { first: "Generating the app…", next: "Updating the app…" },
-      built: "App generated",
-      reloaded: (version) => `Hot-reloaded to v${version}`,
-      send: "Send",
-      empty: "The app appears here",
-      score: "Score",
-      hole: (n) => `Ice hole ${n}`,
-      fish: "a fish",
-      goldFish: "a golden fish",
-    },
+    lead: "Recursive self-improvement: evaluators read every Trace at once, an optimizer finds the cause, and only a higher score ships.",
   },
 
   results: {

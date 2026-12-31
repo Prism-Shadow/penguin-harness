@@ -34,7 +34,8 @@ export const past = (records, now) =>
 
 /**
  * One or two Han characters or one word at a time, as a model's stream delivers a text; a table
- * begins with its head and rule at once, since half a head is no table yet.
+ * begins with its head and rule at once, since half a head is no table yet, and a word in bold
+ * comes whole.
  */
 const TOKEN =
   /\*\*[^*]+\*\*|\|.*\|\n\|[ -|]+\|\n|[\u2e80-\u9fff\uff00-\uffef\u3000-\u303f]{1,2}\s*|[^\s\u2e80-\u9fff\uff00-\uffef\u3000-\u303f]+\s*|\s+/g;

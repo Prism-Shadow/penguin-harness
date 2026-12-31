@@ -6,7 +6,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
-import { onScrollFrame } from "../../lib/flight/ticker";
+import { onScrollFrame } from "../../lib/scroll/ticker";
 import { Director } from "./director";
 import "./stage.css";
 
