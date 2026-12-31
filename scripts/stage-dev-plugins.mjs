@@ -14,7 +14,8 @@
  * publish it — its package.json and the entries its `files` names — from its own build, which has
  * to have run (the plugin's `build`; dev-prebuild.mjs and the e2e runner build first). They bundle
  * what they run, so nothing is installed beside them; a plugin that declares runtime dependencies
- * is staged by scripts/build-plugins.mjs only.
+ * is staged by scripts/build-plugins.mjs only. An external built-in plugin
+ * (scripts/lib/external-plugins.mjs) is taken from where pnpm installed it for packages/server.
  *
  *   node scripts/stage-dev-plugins.mjs      # writes packages/server/plugins/
  */
@@ -27,6 +28,8 @@ import {
   libraryPluginPackages,
   stageAppPlugins,
 } from "./lib/app-plugins.mjs";
+import { externalPins } from "./lib/external-plugins.mjs";
+import { readPnpmLock } from "./lib/locked-prefix.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGINS = path.join(ROOT, "plugins");
@@ -38,6 +41,19 @@ const core = await import(
   pathToFileURL(path.join(ROOT, "packages", "core", "dist", "index.js")).href
 );
 
+/** Where the shipped plugins are: this repository's own, then the external ones as installed. */
+function pluginDirs() {
+  const own = fs
+    .readdirSync(PLUGINS)
+    .sort()
+    .map((entry) => path.join(PLUGINS, entry));
+  const installed = path.join(ROOT, "packages", "server", "node_modules");
+  const external = externalPins(ROOT, readPnpmLock(ROOT)).map(({ name }) =>
+    path.join(installed, ...name.split("/")),
+  );
+  return [...own, ...external];
+}
+
 /** The code plugins this checkout stages under plugins/: `{ name, version, dir, files }`. */
 const builtinIndexNames = new Set(
   JSON.parse(
@@ -47,8 +63,7 @@ const builtinIndexNames = new Set(
 
 function checkoutCodePlugins() {
   const out = [];
-  for (const entry of fs.readdirSync(PLUGINS).sort()) {
-    const dir = path.join(PLUGINS, entry);
+  for (const dir of pluginDirs()) {
     const manifestFile = path.join(dir, "package.json");
     if (!fs.existsSync(manifestFile)) continue;
     const pkg = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
