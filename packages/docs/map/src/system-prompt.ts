@@ -15,6 +15,8 @@ export interface PromptPart {
   id: string;
   title: Text;
   size: number;
+  /** What it lists, each with its own size, which is part of `size`. */
+  children?: { id: string; name: string; size: number }[];
   /** The capability it is for. Missing from what is for all of them. */
   capability?: string;
 }
@@ -29,9 +31,16 @@ const sizeOf = (text = "") =>
   [...text.replace(/\{\{(\w+)\}\}/g, (_, name: string) => EMPTY[name] ?? "").trim()].length;
 
 /** `skills` are those the default Agent has. */
-export function measureSystemPrompt(skills: readonly Pick<SkillSize, "always">[]): PromptPart[] {
+export function measureSystemPrompt(
+  skills: readonly Pick<SkillSize, "name" | "always">[],
+): PromptPart[] {
   const config = defaultSystemConfig();
-  const listed = skills.reduce((all, { always }) => all + always, 0);
+  const lines = skills.map(({ name, always }) => ({
+    id: `prompt/skills/${name}`,
+    name,
+    size: always,
+  }));
+  const listed = lines.reduce((all, { size }) => all + size, 0);
   const part = (id: string, zh: string, en: string, size: number, capability?: string) => ({
     id: `prompt/${id}`,
     title: { zh, en },
@@ -40,7 +49,16 @@ export function measureSystemPrompt(skills: readonly Pick<SkillSize, "always">[]
   });
   return [
     part("template", "基础提示词", "Base prompt", sizeOf(config.system_prompt)),
-    part("skills", "Skill 列表", "List of Skills", sizeOf(config.skills?.prompt) + listed, "skill"),
+    {
+      ...part(
+        "skills",
+        "Skill 列表",
+        "List of Skills",
+        sizeOf(config.skills?.prompt) + listed,
+        "skill",
+      ),
+      children: lines,
+    },
     part(
       "memory",
       "记忆",

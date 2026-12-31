@@ -80,9 +80,7 @@ describe("where the official plugins take effect", () => {
     expect(read().errors).toEqual([]);
     expect(groups()).toEqual({
       "default-agent": ["writer"],
-      "system-agent": ["till", "shop"],
-      "support-agent": ["helper"],
-      "every-project": ["keeper"],
+      "system-agent": ["till", "shop", "helper", "keeper"],
       "on-demand": ["wall"],
     });
   });
@@ -93,8 +91,7 @@ describe("where the official plugins take effect", () => {
     page("plugins/both", { title: "Both", app: { order: 1 } });
     expect(groups()).toMatchObject({
       "default-agent": ["both"],
-      "system-agent": ["both"],
-      "every-project": [],
+      "system-agent": ["both", "helper"],
     });
   });
 
@@ -154,8 +151,11 @@ describe("where the official plugins take effect", () => {
     expect(writer!.map(({ entries }) => entries)).toEqual([
       ["extensions/plugins/writer", "entrances/cli/write"],
     ]);
-    // It is not in these trees.
-    expect(till!.map(({ entries }) => entries)).toEqual([[]]);
+    // Not in these trees.
+    expect(till!.map(({ id, entries }) => [id, entries])).toEqual([
+      ["till", []],
+      ["helper", []],
+    ]);
   });
 
   it("says so when a public plugin comes with no installation", () => {
@@ -205,10 +205,9 @@ describe("the official plugins of this repository", () => {
 
     const { shipped, errors, omissions } = readShipped(ROOT, extractAll(ROOT));
     expect([...errors, ...omissions]).toEqual([]);
-    const { "system-agent": apps, ...plugins } = shipped;
-    const listed = Object.values(plugins).flatMap((items) => items.map(({ id }) => id));
+    const listed = Object.values(shipped).flatMap((items) => items.map(({ id }) => id));
     expect(listed).toEqual(expect.arrayContaining(built));
-    expect(new Set(listed).size).toBe(listed.length);
-    expect(apps.map(({ id }) => id)).toContain("task-manager");
+    // An app of the system Agent, and installed on the default Agent.
+    expect(listed.filter((id, at) => listed.indexOf(id) !== at)).toEqual(["task-manager"]);
   }, 60_000);
 });

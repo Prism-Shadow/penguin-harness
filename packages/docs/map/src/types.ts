@@ -263,15 +263,10 @@ export interface CheckedDownload extends Pick<Download, "id" | "title" | "origin
 
 /**
  * Where an official plugin takes effect after an installation: each stands in the first group that
- * fits, and the system Agent lists all its apps, a plugin of another group among them.
+ * fits. The system Agent's has all its apps, a plugin of another group among them, and what the
+ * product switches on for itself: the plugin of the support Agent and those every Project runs.
  */
-export const SHIPPED_GROUPS = [
-  "default-agent",
-  "system-agent",
-  "support-agent",
-  "every-project",
-  "on-demand",
-] as const;
+export const SHIPPED_GROUPS = ["default-agent", "system-agent", "on-demand"] as const;
 
 export interface ShippedPlugin {
   id: string;

@@ -152,7 +152,10 @@ export function buildLegends(from: LegendSources): {
         "prompt",
         "system_prompt",
         0,
-        from.prompt.map(({ id, title, size }) => ({ id, name: title.en, title, size })),
+        from.prompt.map(({ id, title, size, children = [] }) => ({
+          ...holding(id, title.en, size - sum(children), children),
+          title,
+        })),
       ),
       title: { zh: "默认系统提示词", en: "Default system prompt" },
     },
@@ -222,7 +225,10 @@ export function buildLegends(from: LegendSources): {
         skills: lit(
           "skills",
           footprint.skills.reduce((all, skill) => all + skill.used, 0) + sum(told),
-          [...readFor.map(({ entry }) => entry.id), ...told.map(({ id }) => id)],
+          [
+            ...readFor.map(({ entry }) => entry.id),
+            ...idsIn(told.map(({ title, ...part }) => ({ ...part, name: title.en }))),
+          ],
         ),
       },
     ];

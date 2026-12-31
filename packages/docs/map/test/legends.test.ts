@@ -123,7 +123,13 @@ const sources: LegendSources = {
   ]),
   prompt: [
     { id: "prompt/template", title: { zh: "基础", en: "Base" }, size: 60 },
-    { id: "prompt/files", title: { zh: "文件", en: "Files" }, size: 9, capability: "files" },
+    {
+      id: "prompt/files",
+      title: { zh: "文件", en: "Files" },
+      size: 9,
+      capability: "files",
+      children: [{ id: "prompt/files/a", name: "a", size: 5 }],
+    },
   ],
 };
 
@@ -189,7 +195,13 @@ describe("the four trees", () => {
         size: 69,
         children: [
           { id: "prompt/template", name: "Base", title: { zh: "基础", en: "Base" }, size: 60 },
-          { id: "prompt/files", name: "Files", title: { zh: "文件", en: "Files" }, size: 9 },
+          {
+            id: "prompt/files",
+            name: "Files",
+            title: { zh: "文件", en: "Files" },
+            size: 9,
+            children: [{ id: "prompt/files/a", name: "a", size: 5 }],
+          },
         ],
       },
       {
@@ -230,7 +242,7 @@ describe("what a component lights", () => {
     expect(reach.files).toMatchObject({
       files: { size: 20, entries: ["libraries/session"] },
       cli: { size: 7, entries: ["cli/agent/file"] },
-      skills: { size: 9, entries: ["prompt/files"] },
+      skills: { size: 9, entries: ["prompt/files", "prompt/files/a"] },
     });
   });
 });
