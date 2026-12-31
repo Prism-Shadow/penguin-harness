@@ -53,9 +53,13 @@ The TUI needs a terminal for input and output that understands control sequences
 
 ### Answering an approval
 
-Approvals arrive while a person may be typing, so both clients answer them by one rule. An answer is a line of its own: `y` or `n`, then Enter. Any other text is a message to the Agent and leaves the question open. A line begun before the call had been on the screen for half a second is a message too, whatever it says; otherwise the answer to one call, typed twice, would also answer the next. An empty line answers nothing.
+Approvals arrive while a person may be typing, so both clients answer them by one rule. An answer is a line of its own: `y` or Enter alone allows, `n` denies. Any other text is a message to the Agent and leaves the question open. A message begun before the question is sent by its Enter first, whatever it says.
 
-Questions are asked one at a time, and an answer belongs to the call on the screen. The question shows the whole call, with control characters spelled out. It never changes the message being written. If the call is decided elsewhere, or its run ends, the question closes without an answer from this client. Leaving gives no answer either.
+Nothing allows until the question has stood on the screen for 0.7 seconds, directly above the empty line. An earlier `y` or Enter was meant for what stood there before: the client says so and asks again. The time starts anew whenever the question is shown again, a message is sent, or another question takes the place of a withdrawn one. So Enter pressed twice allows one call, and the Enter that sends a message allows none. Denying needs no time. In the TUI, Enter alone allows only while the whole call is on the screen, and a window too low for the question takes no answer.
+
+Behind a pipe or a file nobody sees the question: an empty line and the end of the input deny the call.
+
+Questions are asked one at a time, and an answer belongs to the call on the screen. The question shows the whole call, with control characters spelled out. It never changes the message being written. If the call is decided elsewhere, or its run ends, the question closes without an answer from this client. A person who leaves gives no answer either.
 
 ### What a client shows
 
@@ -97,13 +101,14 @@ Messages and answers come from one keyboard. If this breaks, a key on its way to
 ## Drawbacks
 [drawbacks]: #drawbacks
 
-Two clients mean two renderers to test, with wide characters, resizing and pasting on three platforms. The TUI gives up the terminal's own scrollback and selection and has to bring its own. An answer takes two keys instead of one. Creating the Session late means that some errors appear only with the first message.
+Two clients mean two renderers to test, with wide characters, resizing and pasting on three platforms. The TUI gives up the terminal's own scrollback and selection and has to bring its own. Enter alone allows, so a person who presses it without reading allows the call; the 0.7 seconds stop only a key that was already on its way. Creating the Session late means that some errors appear only with the first message.
 
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
 
 - **Only one client.** Without readline, pipes, simple terminals and native scrollback lose their client. Without the TUI, typing and output keep sharing a cursor.
-- **An approval panel that takes the focus and answers to single keys.** It takes keys meant for the message, and needs rules for keys it ignores. A line that has to be entered needs only the half second, and it is the rule people know from readline.
+- **An approval panel that takes the focus and answers to single keys.** It takes keys meant for the message, and needs rules for keys it ignores. A line that has to be entered needs only the 0.7 seconds, and it is the rule people know from readline.
+- **Only `y` allows, never Enter alone.** It needs less care with keys on their way, but `[Y/n]` with Enter for yes is what people expect of a terminal, and a `y` typed twice needs the same waiting time.
 - **The external Agent API.** It stops a run when the client disconnects and has no steering ([PRFC-0018](./PRFC-0018-amsp.md#concurrency-and-interruption)).
 - **Matching history and stream in the client.** Fragments have no counterpart in the Trace, so the match would be a guess.
 
