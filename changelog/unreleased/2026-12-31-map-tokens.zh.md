@@ -3,6 +3,7 @@
 - **Date:** 2026-12-31
 - **Type:** feature
 - **Scope:** `docs`, `landing`, `cli`
+- **PR:** [#2620](https://github.com/Prism-Shadow/penguin-harness/pull/2620)
 
 [English](2026-12-31-map-tokens.md)
 
