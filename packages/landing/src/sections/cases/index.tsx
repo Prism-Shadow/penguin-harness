@@ -12,6 +12,7 @@ import { Card } from "../../components/card";
 import { Section } from "../../components/section";
 import { Slider } from "../../components/slider/slider";
 import { homeFilm } from "../../lib/home-films";
+import type { HomeFilm } from "../../lib/home-films";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { useMedia } from "../../lib/use-media";
 import { CaseFilm } from "./case-film";
@@ -38,7 +39,11 @@ export function Cases() {
   const layout = useMedia("(max-width: 767px)") ? "phone-card" : "card";
   const [states, setStates] = useState<Partial<Record<CaseId, CaseState>>>({});
   const [started, setStarted] = useState<CaseId | null>(null);
-  const turn = whoseTurn(CASES, states, started, !still);
+  const films = Object.fromEntries(
+    CASES.map((id) => [id, homeFilm(`${id}-${layout}-${locale}-${dark ? "dark" : "light"}`)]),
+  ) as Record<CaseId, HomeFilm>;
+  const filmed = CASES.filter((id) => films[id].sources.length > 0);
+  const turn = whoseTurn(filmed, states, started, !still);
 
   const change = useCallback((id: CaseId, state: CaseState) => {
     setStates((now) => ({ ...now, [id]: { ...now[id], ...state } }));
@@ -55,7 +60,7 @@ export function Cases() {
     <Section id="cases" title={copy.title} lead={copy.subtitle}>
       <Slider label={copy.title} className="cases">
         {CASES.map((id) => {
-          const film = homeFilm(`${id}-${layout}-${locale}-${dark ? "dark" : "light"}`);
+          const film = films[id];
           return (
             <Card key={id} className="case">
               <div className="case-words">
@@ -63,14 +68,16 @@ export function Cases() {
                   <h3>{copy[id].name}</h3>
                   <p>{copy[id].line}</p>
                 </div>
-                <SitePlaybackButton
-                  paused={turn !== id}
-                  onPausedChange={(paused) => (paused ? rest(id) : setStarted(id))}
-                  labels={{
-                    pause: `${copy.pause}${copy[id].name}`,
-                    play: `${copy.play}${copy[id].name}`,
-                  }}
-                />
+                {film.sources.length > 0 && (
+                  <SitePlaybackButton
+                    paused={turn !== id}
+                    onPausedChange={(paused) => (paused ? rest(id) : setStarted(id))}
+                    labels={{
+                      pause: `${copy.pause}${copy[id].name}`,
+                      play: `${copy.play}${copy[id].name}`,
+                    }}
+                  />
+                )}
               </div>
               <OneFilm
                 // Another language, theme or layout is another film.
@@ -80,7 +87,8 @@ export function Cases() {
                 size={SIZES[layout]}
                 alt={copy[id].shows}
                 playing={turn === id}
-                rested={still || states[id]?.rested === true}
+                // Without a film its last frame tells the case.
+                rested={still || film.sources.length === 0 || states[id]?.rested === true}
                 change={change}
                 rest={rest}
               />

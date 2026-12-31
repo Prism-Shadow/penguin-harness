@@ -7,6 +7,7 @@
  *   reduced motion, where nothing starts by itself; out of view it waits.
  * - Given either language, when the section is rendered, then every case is a card with its words,
  *   a picture that says what it shows, and a button that plays that case; no film is loaded yet.
+ *   Without the films it shows their last pictures and no button.
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -14,6 +15,17 @@ import { SiteLocaleProvider, SiteThemeProvider } from "@prismshadow/penguin-ui/s
 import { describe, expect, it, vi } from "vitest";
 import { Cases, CASES } from "../src/sections/cases/index";
 import { whoseTurn } from "../src/sections/cases/turn";
+
+/** The films there are: all of them, or none in a build that did not fetch them. */
+const fetched = vi.hoisted(() => ({ films: true }));
+vi.mock("../src/lib/home-films", () => ({
+  homeFilm: (name: string) => ({
+    name,
+    still: `/${name}.webp`,
+    end: `/${name}-end.webp`,
+    sources: fetched.films ? [{ src: `/${name}.mp4`, type: "video/mp4" }] : [],
+  }),
+}));
 
 const IDS = ["a", "b", "c"] as const;
 
@@ -35,26 +47,37 @@ describe("whose turn it is", () => {
 });
 
 describe.each(["zh", "en"] as const)("the section in %s", (locale) => {
-  vi.stubGlobal("localStorage", { getItem: () => locale });
-  vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
-  const html = renderToStaticMarkup(
-    createElement(SiteLocaleProvider, {
-      onLocale: () => {},
-      children: createElement(SiteThemeProvider, null, createElement(Cases)),
-    }),
-  );
-  vi.unstubAllGlobals();
+  const cards = (films: boolean) => {
+    fetched.films = films;
+    vi.stubGlobal("localStorage", { getItem: () => locale });
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
+    const html = renderToStaticMarkup(
+      createElement(SiteLocaleProvider, {
+        onLocale: () => {},
+        children: createElement(SiteThemeProvider, null, createElement(Cases)),
+      }),
+    );
+    vi.unstubAllGlobals();
+    expect(html).not.toContain("<video");
+    return html.split("<article").slice(1);
+  };
 
-  it("has a card for every case, with a picture in this language and no film yet", () => {
-    const cards = html.split("<article").slice(1);
-    expect(cards).toHaveLength(CASES.length);
-    cards.forEach((card, i) => {
+  it("has a card for every case, with its first picture and a button that plays it", () => {
+    const all = cards(true);
+    expect(all).toHaveLength(CASES.length);
+    all.forEach((card, i) => {
       const name = /<h3>([^<]+)<\/h3>/.exec(card)![1]!;
       const picture = /<img[^>]*>/.exec(card)![0];
       expect(card.slice(card.indexOf("<button"))).toContain(name);
-      expect(picture).toContain(`${CASES[i]}-card-${locale}-`);
+      expect(picture).toContain(`/${CASES[i]}-card-${locale}-light.webp`);
       expect(picture).toMatch(/alt="[^"]{20,}"/);
     });
-    expect(html).not.toContain("<video");
+  });
+
+  it("shows what came of each case, and no button, when the films are not there", () => {
+    cards(false).forEach((card, i) => {
+      expect(card).toContain(`/${CASES[i]}-card-${locale}-light-end.webp`);
+      expect(card).not.toContain("<button");
+    });
   });
 });
