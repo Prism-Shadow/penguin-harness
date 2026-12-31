@@ -8,7 +8,7 @@ import type { MouseEvent } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import { Board } from "../../components/map/board/board";
-import { Prompt } from "../../components/map/prompt";
+import { Prompts } from "../../components/map/prompt";
 import { NeonBackground } from "../../components/neon-bg";
 import { useDocumentMeta } from "../../lib/document-meta";
 import { placeOf, scenarioOf, siteHref } from "../../lib/map/address";
@@ -46,7 +46,7 @@ export function MapPage() {
         </div>
         <h1>{S.map.title}</h1>
         <p>{S.map.lead}</p>
-        <Prompt text={S.map.prompt.text(textUrl(locale))} />
+        <Prompts of={[{ ...S.map.prompt, text: S.map.prompt.text(textUrl(locale)) }]} />
       </header>
       <section
         id="board"

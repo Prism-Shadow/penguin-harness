@@ -776,18 +776,48 @@ test("hands an Agent the whole map as text", async ({ page, context }) => {
     ["zh", "多模态"],
   ]) {
     await open(page, "/map/", { locale });
-    await page.locator(".map-top .map-copy").click();
+    await page.locator(".map-top .map-copy").first().click();
     await expect(page.locator(".map-top .site-copy-done")).toBeVisible();
     const prompt = await page.evaluate(() => navigator.clipboard.readText());
     // What is copied can be read first.
-    await page.locator(".map-prompt-row").click();
-    await expect(page.locator(".map-prompt pre")).toBeVisible();
-    expect(await page.locator(".map-prompt pre").innerText()).toBe(prompt);
+    await page.locator(".map-prompt-row").first().click();
+    await expect(page.locator(".map-prompt pre").first()).toBeVisible();
+    expect(await page.locator(".map-prompt pre").first().innerText()).toBe(prompt);
     const [address] = /http\S+\.md/.exec(prompt);
     const answer = await page.request.get(address);
     expect(answer.ok(), address).toBe(true);
     expect(await answer.text()).toContain(`**${name}**`);
   }
+});
+
+test("the prompt unfolds in motion and at once where motion is reduced", async ({ page }) => {
+  const heights = async () => {
+    const row = page.locator(".map-prompt-row").first();
+    await row.click();
+    return page.evaluate(async () => {
+      const body = document.querySelector(".map-prompt-body");
+      const seen = [];
+      for (let at = 0; at < 40; at++) {
+        seen.push(Math.round(body.getBoundingClientRect().height));
+        await new Promise(requestAnimationFrame);
+      }
+      return seen;
+    });
+  };
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await open(page, "/map/", { locale: "en" });
+  const text = page.locator(".map-prompt pre").first();
+  await expect(text).toBeHidden();
+  const opening = await heights();
+  const full = opening.at(-1);
+  expect(opening.some((height) => height > 0 && height < full)).toBe(true);
+  await expect(text).toBeVisible();
+  const closing = await heights();
+  expect(closing.some((height) => height > 0 && height < full)).toBe(true);
+  await expect(text).toBeHidden();
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(new Set(await heights())).toEqual(new Set([full]));
 });
 
 test("copies where the browser has no Clipboard API", async ({ page }) => {
@@ -799,7 +829,7 @@ test("copies where the browser has no Clipboard API", async ({ page }) => {
     });
   });
   await open(page);
-  await page.locator(".map-top .map-copy").click();
+  await page.locator(".map-top .map-copy").first().click();
   await expect(page.locator(".map-top .map-copy")).toContainText("Copied");
   expect(await page.evaluate(() => window.copiedText)).toContain("/harness-map.md");
 });
