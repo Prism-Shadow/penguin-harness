@@ -25,6 +25,9 @@
   display: block;
   width: 100%;
   height: 100%;
+  /* Chromium leaves out what an opaque film covers of the canvas, and takes that part upside down:
+     a black box appears elsewhere. A canvas that is not quite opaque is drawn whole. */
+  opacity: 0.999;
 }
 
 /* The bar above lies on the stage and takes its dark, whatever the page's theme. */
@@ -335,7 +338,7 @@ html[data-on-stage] .announcement-bar a {
     margin-top: 1rem;
   }
   .opening-facts {
-    margin-bottom: 3.5rem;
+    margin-bottom: 1.75rem;
   }
 }
 

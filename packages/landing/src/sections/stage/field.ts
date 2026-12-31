@@ -13,6 +13,8 @@ import type { Pose } from "./pose";
 export const MAX_RUNS = 6;
 
 export interface FieldFrame {
+  /** How many of the points are drawn, 0 to 1; fewer ones are brighter, the ring looks the same. */
+  share: number;
   /** Seconds; the orbits turn with it. */
   time: number;
   pose: Pose;
@@ -36,7 +38,7 @@ const POINT = /* glsl */ `
 precision highp float;
 attribute vec4 a;            // angle, orbit 0..1, seed, size
 uniform vec2 uView;          // css px
-uniform float uDpr, uTime, uEnergy, uDisorder, uWave, uRadius, uSpread, uFocal, uOpen, uTurn, uSize, uAway;
+uniform float uDpr, uTime, uEnergy, uDisorder, uWave, uRadius, uSpread, uFocal, uOpen, uTurn, uSize, uAway, uGain;
 uniform vec2 uCentre;
 uniform mat3 uTilt;
 uniform vec3 uRun[${MAX_RUNS}];
@@ -109,7 +111,7 @@ void main() {
   float blur = smoothstep(1.12, 1.9, near) * 7.0;
   float size = uSize * (0.7 + 0.75 * a.w) * near * (1.0 + 0.7 * head + 0.35 * tail) + blur;
   light *= mix(1.0, 0.16, smoothstep(0.0, 6.0, blur));
-  light *= smoothstep(0.35, 0.8, near);
+  light *= smoothstep(0.35, 0.8, near) * uGain;
 
   vec3 steel = vec3(0.60, 0.69, 0.84), blue = vec3(0.16, 0.44, 1.0), white = vec3(0.86, 0.93, 1.0);
   float heat = clamp(tail * 1.1 + ripple + crescent * 0.42 * (1.0 - uOpen) + 0.12, 0.0, 1.0);
@@ -169,21 +171,25 @@ function program(gl: WebGLRenderingContext, vertex: string, fragment: string) {
   };
 }
 
-/** The points: evenly spaced on every orbit, and each orbit begun somewhere else. */
+/**
+ * The points: evenly spaced on every orbit, and each orbit begun somewhere else. They are stored
+ * in an order that jumps about, so that any first part of them is the whole ring, only thinner.
+ */
 export function points(orbits: number): Float32Array {
   const each = Math.round(orbits * 6.2);
-  const data = new Float32Array(orbits * each * 4);
+  const count = orbits * each;
+  const data = new Float32Array(count * 4);
   let seed = 7;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  let i = 0;
-  for (let orbit = 0; orbit < orbits; orbit++) {
-    const start = random() * Math.PI * 2;
-    for (let n = 0; n < each; n++) {
-      data[i++] = start + (n / each) * Math.PI * 2;
-      data[i++] = (orbit + 0.5) / orbits;
-      data[i++] = random();
-      data[i++] = random() ** 2;
-    }
+  const starts = Array.from({ length: orbits }, () => random() * Math.PI * 2);
+  // A prime larger than any count of points here shares no factor with it: every place once.
+  const stride = 100_003 % count;
+  for (let i = 0, at = 0; i < count; i++, at = (at + stride) % count) {
+    const orbit = Math.floor(at / each);
+    data[i * 4] = starts[orbit]! + ((at % each) / each) * Math.PI * 2;
+    data[i * 4 + 1] = (orbit + 0.5) / orbits;
+    data[i * 4 + 2] = random();
+    data[i * 4 + 3] = random() ** 2;
   }
   return data;
 }
@@ -224,7 +230,7 @@ export function createField(canvas: HTMLCanvasElement, small: boolean): Field | 
       canvas.height = Math.round(h * ratio);
       gl.viewport(0, 0, canvas.width, canvas.height);
     },
-    draw({ time, pose, energy, disorder, runs: lights, wave, quiet: words }) {
+    draw({ share, time, pose, energy, disorder, runs: lights, wave, quiet: words }) {
       gl.disable(gl.BLEND);
       ground.use();
       gl.bindBuffer(gl.ARRAY_BUFFER, screen);
@@ -254,6 +260,7 @@ export function createField(canvas: HTMLCanvasElement, small: boolean): Field | 
       set("uOpen", pose.open);
       set("uTurn", pose.turn);
       set("uSize", small ? 1.25 : 1.35);
+      set("uGain", share ** -0.6);
       set("uAway", small ? 48 : 110);
       gl.uniformMatrix3fv(point.at("uTilt"), false, pose.tilt);
       runs.fill(0);
@@ -266,7 +273,7 @@ export function createField(canvas: HTMLCanvasElement, small: boolean): Field | 
         .slice(0, MAX_QUIET)
         .forEach(({ x, y, w, h }, i) => quiet.set([x + w / 2, y + h / 2, w / 2, h / 2], i * 4));
       gl.uniform4fv(point.at("uQuiet"), quiet);
-      gl.drawArrays(gl.POINTS, 0, data.length / 4);
+      gl.drawArrays(gl.POINTS, 0, Math.round((data.length / 4) * share));
     },
     dispose() {
       gl.deleteBuffer(dots);

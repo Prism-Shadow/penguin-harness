@@ -62,7 +62,7 @@ export function AppFilm({
       ref={ref}
       className="app-film"
       data-glass
-      data-playing={playing}
+      data-playing={playing && !reduced}
       style={{ aspectRatio: `${film.size.width} / ${film.size.height}` }}
     >
       {/* The film's ground is black and it is laid on as light: its side bar and header are the
