@@ -43,18 +43,31 @@ pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.sp
 SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
 ```
 
-`journey-many-apps.spec.mjs`, `journey-rsi.spec.mjs` and `journey-one-sentence-app.spec.mjs` walk
-the home page's three examples from the first click to the result, and run in Nightly with the
-whole suite. The model is scripted, the Agent's work is not: the mock answers with a command that
-runs `journey-agent.mjs` in the conversation's shell, which writes the files and calls the server
-as a real Agent does.
+The `journey-*.spec.mjs` specs follow a person from the first click to the result, and run in Nightly
+with the whole suite. The model is scripted, the Agent's work is not: the mock answers with a command
+that runs `journey-agent.mjs` in the conversation's shell, which writes the files and calls the
+server as a real Agent does.
 
-`journey-chat-robot.spec.mjs` and `journey-web-operations.spec.mjs` walk two more, each up to the
-scheduled task that repeats it, so they wait for the next full minute and take one to two
-minutes. The first connects a Feishu bot to `journey-feishu.mjs`, which speaks the platform's wire
-format, and draws with `penguin tools`; the second pairs the Chrome extension of
-`packages/browser-extension` with the server and drives that Chromium with `penguin browser` on the
-site of `journey-shop.mjs`. The runner builds the extension and the CLI even with `SKIP_BUILD=1`.
+Five of them take a walk from `walks/`, each in English and Chinese. A walk is one function per step,
+which does on screen what the step tells a person to do, by the words on the buttons, and throws
+unless what the person should see is there; it knows no model and no account, so the same file also
+runs against a real one. `WALK_SHOTS=<directory>` photographs every step.
+
+- `journey-one-sentence-app.spec.mjs` takes `walks/plugin-app.mjs`: a sentence makes a finance app, and
+  a second one changes it.
+- `journey-rsi.spec.mjs` takes `walks/self-improving-agent.mjs`: an Agent is scored on a Benchmark the
+  person wrote, and its next version scores higher.
+- `journey-support-agent.spec.mjs` takes `walks/support-agent.mjs`: from
+  `packages/landing/public/practice/shop-guide.md` and one sentence, an Agent, its questions and its
+  rising scores.
+- `journey-chat-robot.spec.mjs` takes `walks/robots.mjs`. It connects a Feishu bot to `journey-feishu.mjs`,
+  which speaks the platform's wire format, and draws with `penguin tools`.
+- `journey-web-operations.spec.mjs` takes `walks/browser-operations.mjs`. It pairs the Chrome extension of
+  `packages/browser-extension` with the server and drives that Chromium with `penguin browser` on the
+  practice shop (`packages/landing/public/practice/shop`), served by `journey-shop.mjs`.
+
+The last two end with the scheduled task that repeats them, so a language takes two to three minutes.
+The runner builds the extension and the CLI for them even with `SKIP_BUILD=1`.
 
 `copy-style.spec.mjs` is run on demand, not in CI: copying selected text in the dark theme —
 ⌘C on the conversation, its menu's Copy row, the Files panel's Markdown preview — writes the

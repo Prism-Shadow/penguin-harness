@@ -155,10 +155,12 @@ export function WheelColumn({
     const scroller = scrollerRef.current;
     if (scroller === null) return;
     const top = row * rowHeight();
-    if (Math.abs(scroller.scrollTop - top) < 1) return;
+    // Written even where the column already stands: it may only just have begun to glide away, to a
+    // digit typed before this one ("1" on the way to "13"), and would carry on to there.
+    const there = Math.abs(scroller.scrollTop - top) < 1;
     const reduced =
       latest.current.reducedMotion || document.documentElement.dataset.motion === "reduced";
-    if (smooth && !reduced && typeof scroller.scrollTo === "function") {
+    if (smooth && !there && !reduced && typeof scroller.scrollTo === "function") {
       scroller.scrollTo({ top, behavior: "smooth" });
     } else {
       scroller.scrollTop = top;
