@@ -309,10 +309,6 @@ export function contributedAppIcon(tabs: readonly WorkbenchTab[]): WorkbenchTabI
   return tabs.find((t) => t.icon !== undefined)?.icon ?? null;
 }
 
-/** Pairs the manifests with the emitted default export, by name. */
-const loadDefs = (manifests: readonly Manifest[], entry: string, pageId: PageSource) =>
-  loadWorkbenchDefs(manifests, entry, pageId, { requireMain: true });
-
 @Component()
 export class WorkbenchService implements Workbenches {
   @Use() private readonly paths!: Paths;
@@ -1518,7 +1514,6 @@ export class WorkbenchService implements Workbenches {
       ];
       if (misfits.length > 0) throw new Error(misfits.join("\n"));
       pageId = this.reservePageId(k);
-      const root = await loadDefs(manifests, entry, pageId);
       const own = new WorkbenchSubscriptions({
         channels: this.channels,
         statusOf: (sessionId) => this.runner.statusOf(sessionId),
@@ -1529,17 +1524,6 @@ export class WorkbenchService implements Workbenches {
       let treeDisposed = false;
       const host = await this.host(projectId, agentId, folder, own, () => treeDisposed, pageId);
       if (token.retired) throw new WorkbenchNotFound("no such workbench");
-      const modules = await bootModules(root, {
-        ifaces: this.platformTable.table(),
-        resources: this.resources!,
-        published: {
-          ifaces: {
-            [HOST_MODULE]: { host: hostDecl(this.platformTable.table()) },
-            [WEB_MODULE]: { web: webSlotsDecl(this.platformTable.table()) },
-          },
-          values: { [HOST_MODULE]: { host }, [WEB_MODULE]: { web: {} } },
-        },
-      });
       // Whatever lets this tree go — a reload replacing it, a removal, the platform going away —
       // ends its handler's subscriptions with it: each one holds a Session's channel.
       const tree: ModuleTree = {
@@ -1553,10 +1537,6 @@ export class WorkbenchService implements Workbenches {
           }
         },
       };
-      const alias = Object.entries(root.manifest.provides).find(
-        ([, ref]) => ref === MAIN_IFACE,
-      )![0];
-      const main = tree.api<Loaded["main"]>(ROOT_MODULE, alias);
       booted = tree;
       if (token.retired) throw new WorkbenchNotFound("no such workbench");
       // In place before this tree serves, and before anything the old one served is let go.

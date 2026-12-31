@@ -10,7 +10,6 @@
  * twenty of them. The handler reads and writes only the names below, through no link: the Agent
  * writes the same folder, and a link it left there is refused, not followed.
  *
- *   GET    /info                 whether this server gives the workbench a data folder, and where the decks are
  *   GET    /decks                the decks, newest first
  *   POST   /decks                { id?, text } creates one; answers its id and revision
  *   GET    /decks/:id            { id, rev, text }
@@ -23,8 +22,6 @@
  *   POST   /ask                  { deck, text, slide?, selection? } runs one request of the Agent on the deck
  *   POST   /ask/session          { deck, model? } opens the deck's conversation on the chosen model, or returns its existing Session
  *   POST   /ask/reset            { deck } forgets the deck's Session; the next request opens a new one
- *   POST   /export?name=…        keeps a file the page built in the cache folder; answers the link that downloads it
- *   GET    /export/:token
  */
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -55,8 +52,6 @@ const MAX_DECK_BYTES = 40 * 1024 * 1024;
 const WATCH_MS = 700;
 const HEARTBEAT_MS = 15_000;
 const HISTORY_KEPT = 20;
-const EXPORT_TTL_MS = 10 * 60 * 1000;
-const EXPORT_KEPT = 4;
 
 const encoder = new TextEncoder();
 
@@ -151,8 +146,6 @@ export default {
     Workbench: {
       create({ use, effect }) {
         const host = use.host;
-        // A server from before the data folders: the page says it needs a newer PenguinHarness.
-        const supported = typeof host.dataPaths === "function";
         const dataDir = () => host.dataPaths().dataDir;
         const decksDir = (create = false) => folderAt(dataDir(), ["decks"], create);
         const historyDir = (id: string, create = false) =>
@@ -356,35 +349,6 @@ export default {
             return sessionId;
           });
 
-        // ---- downloads --------------------------------------------------------------------
-
-        /**
-         * Files the page built for a download (a .pptx, a .bento.html), kept in the cache folder
-         * for a few minutes under their token: the page builds them again whenever asked, so they
-         * are never exported. Their names and types stay here, in the order they came.
-         */
-        const exports = new Map<string, { name: string; type: string; at: number }>();
-        /** Files an earlier tree kept (before a reload or a restart) are no download any more. */
-        let swept: Promise<void> | null = null;
-        const exportsDir = async () => {
-          const dir = (await folderAt(host.dataPaths().cacheDir, ["exports"], true))!;
-          swept ??= readdir(dir).then(async (names) => {
-            for (const name of names)
-              if (!exports.has(name))
-                await rm(path.join(dir, name), { recursive: true, force: true });
-          });
-          await swept;
-          const now = Date.now();
-          const tokens = [...exports.keys()];
-          for (const [i, token] of tokens.entries()) {
-            if (now - exports.get(token)!.at <= EXPORT_TTL_MS && i >= tokens.length - EXPORT_KEPT)
-              continue;
-            exports.delete(token);
-            await rm(path.join(dir, token), { force: true });
-          }
-          return dir;
-        };
-
         return {
           api: {
             main: {
@@ -395,61 +359,6 @@ export default {
                   string,
                   unknown
                 >;
-
-                if (route === "/info" && method === "GET") {
-                  return json({
-                    supported,
-                    decksDir: supported ? path.join(dataDir(), "decks") : null,
-                  });
-                }
-
-                if (!supported) {
-                  return json(
-                    {
-                      error: "unsupported",
-                      message:
-                        "This server gives workbenches no data folder; update PenguinHarness.",
-                    },
-                    501,
-                  );
-                }
-
-                if (route.startsWith("/export")) {
-                  const dir = await exportsDir();
-                  if (route === "/export" && method === "POST") {
-                    if (!req.bytes || req.bytes.length === 0) return json({ error: "empty" }, 400);
-                    const name =
-                      String(req.query.name ?? "deck.bento.html")
-                        .split(/[\\/]/)
-                        .pop()!
-                        .replace(/[^\w.\- 一-鿿]/g, "_")
-                        .slice(0, 120) || "deck.bento.html";
-                    const token = crypto.randomUUID();
-                    await writeWhole(dir, token, req.bytes);
-                    exports.set(token, {
-                      name,
-                      type: name.endsWith(".pptx")
-                        ? "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-                        : "text/html; charset=utf-8",
-                      at: Date.now(),
-                    });
-                    await exportsDir();
-                    return json({ href: `export/${token}` });
-                  }
-                  const token = route.slice("/export/".length);
-                  const item = method === "GET" ? exports.get(token) : undefined;
-                  const bytes = item === undefined ? null : await readPlain(dir, token, Infinity);
-                  if (item === undefined || bytes === null)
-                    return json({ error: "not found or expired" }, 404);
-                  return {
-                    headers: {
-                      "content-type": item.type,
-                      "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(item.name)}`,
-                      "cache-control": "no-store",
-                    },
-                    bytes,
-                  };
-                }
 
                 if (route === "/decks" && method === "GET") {
                   const decks = [];

@@ -16,7 +16,6 @@ import {
   ICON_SIZE,
   Menu,
   MenuItem,
-  MenuSeparator,
   Modal,
   type PaletteAction,
   type RowActionItem,
@@ -119,10 +118,6 @@ export function useWorkbenchActions(
         title={title}
         disabled={busy}
         failed={failed}
-        onReload={running ? () => reload(workbench) : undefined}
-        onHistory={() => showHistory(workbench)}
-        onExport={() => void exportWorkbench(workbench)}
-        onRemove={() => setConfirm({ workbench, sourceTitle })}
       />
     );
   }
@@ -293,22 +288,12 @@ function WorkbenchRowMenu({
   title,
   disabled,
   failed,
-  onReload,
-  onHistory,
-  onExport,
-  onRemove,
 }: {
   /** The row's title, for the button's and the menu's accessible name. */
   title: string;
   disabled: boolean;
   /** Present while the workbench's files do not load. */
   failed?: LoadFailedActions | undefined;
-  /** Absent while the workbench does not run: there is nothing to reload. */
-  onReload?: (() => void) | undefined;
-  onHistory: () => void;
-  onExport: () => void;
-  /** Asks first: the tab's remove confirmation. */
-  onRemove: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const label = `${S.workbenches.more} ${title}`;
@@ -339,9 +324,6 @@ function WorkbenchRowMenu({
       }
     >
       <Menu label={label} density="sm" className="py-1">
-        {onReload !== undefined && (
-          <MenuItem glyph={ICONS.refresh} label={S.workbenches.reload} onSelect={pick(onReload)} />
-        )}
         {failed !== undefined && (
           <>
             <MenuItem
@@ -356,23 +338,6 @@ function WorkbenchRowMenu({
             />
           </>
         )}
-        <MenuItem
-          glyph={ICONS.history}
-          label={S.workbenches.historyAction}
-          onSelect={pick(onHistory)}
-        />
-        <MenuItem
-          glyph={ICONS.download}
-          label={S.workbenches.exportWorkbench}
-          onSelect={pick(onExport)}
-        />
-        <MenuSeparator />
-        <MenuItem
-          glyph={ICONS.trash}
-          label={S.workbenches.remove}
-          danger
-          onSelect={pick(onRemove)}
-        />
       </Menu>
     </Dropdown>
   );

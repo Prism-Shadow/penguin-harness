@@ -16,9 +16,6 @@
  * - Given a deck is deleted, its file, its history and its conversation go with it.
  * - Given a link the Agent left where the decks or a deck's history belong, the handler refuses
  *   it and writes nothing through it.
- * - Given a file the page built for a download, it is kept in the cache folder, not the data
- *   folder, and downloads as it was sent.
- * - Given a host without data folders, the handler says so instead of failing.
  */
 import { mkdirSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
@@ -120,8 +117,6 @@ async function fakeHost({ withFolders = true } = {}) {
 type Answer = {
   status: number;
   body: any;
-  headers?: Record<string, string>;
-  bytes?: Uint8Array;
   stream?: AsyncIterable<Uint8Array | string>;
 };
 
@@ -136,7 +131,6 @@ function mount(host: unknown) {
     route: string,
     body: unknown = null,
     query: Record<string, string> = {},
-    bytes?: Uint8Array,
   ): Promise<Answer> => {
     const res = await api.main.handle({
       method,
@@ -144,7 +138,6 @@ function mount(host: unknown) {
       query,
       headers: {},
       body,
-      ...(bytes ? { bytes } : {}),
     });
     return { ...res, status: res.status ?? 200, body: res.body };
   };
@@ -447,33 +440,5 @@ describe("a link the Agent left in the data folder", () => {
     await expect(call("DELETE", "/decks/q4")).rejects.toThrow(/not a folder/);
     expect(await readdir(outside)).toEqual([]);
     expect(await text("decks/q4.bento.json")).toBe(deckText("mine"));
-  });
-});
-
-describe("a download the page built", () => {
-  it("is kept in the cache folder, not with the decks, and downloads as it was sent", async () => {
-    const { host, dataDir, cacheDir } = await fakeHost();
-    const { call } = mount(host);
-    const bytes = new TextEncoder().encode("<!doctype html><title>Q4</title>");
-    const posted = await call("POST", "/export", null, { name: "Q4 review.bento.html" }, bytes);
-    expect(posted.status).toBe(200);
-    expect(await filesUnder(dataDir)).toEqual([]);
-    expect(await filesUnder(cacheDir)).toHaveLength(1);
-
-    const download = await call("GET", `/${posted.body.href}`);
-    expect(download.headers?.["content-disposition"]).toContain("Q4%20review.bento.html");
-    expect(new TextDecoder().decode(download.bytes)).toBe("<!doctype html><title>Q4</title>");
-    expect((await call("GET", "/export/not-a-token")).status).toBe(404);
-  });
-});
-
-describe("a server without data folders", () => {
-  it("answers that it is not supported instead of failing", async () => {
-    const { host } = await fakeHost({ withFolders: false });
-    const { call } = mount(host);
-    expect((await call("GET", "/info")).body).toEqual({ supported: false, decksDir: null });
-    const decks = await call("GET", "/decks");
-    expect(decks.status).toBe(501);
-    expect(decks.body.error).toBe("unsupported");
   });
 });

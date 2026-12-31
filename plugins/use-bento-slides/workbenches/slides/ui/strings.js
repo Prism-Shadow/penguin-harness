@@ -58,9 +58,6 @@ const en = {
   startGo: "Create with AI",
   sampleDeck: "Open the sample deck",
   blankDeck: "Blank deck",
-  unsupportedTitle: "This workbench needs a newer PenguinHarness",
-  unsupportedBody:
-    "Slides keeps each deck in a file the editor and the Agent both write, which this server does not offer yet. Update PenguinHarness, then reload.",
   untitled: "Untitled deck",
   slides: (n) => (n === 1 ? "1 slide" : `${n} slides`),
   opening: "Opening editor…",
@@ -142,9 +139,6 @@ const zh = {
   startGo: "让 AI 生成",
   sampleDeck: "打开示例文稿",
   blankDeck: "空白文稿",
-  unsupportedTitle: "这个工作台需要更新的 PenguinHarness",
-  unsupportedBody:
-    "幻灯片工作台把每份文稿存成一个编辑器与 Agent 都能写的文件，当前服务端还不提供这项能力。请更新 PenguinHarness 后重新载入。",
   untitled: "未命名文稿",
   slides: (n) => `${n} 页`,
   opening: "正在打开编辑器…",
