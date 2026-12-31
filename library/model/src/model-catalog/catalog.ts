@@ -3181,12 +3181,14 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: PENGUIN_GO_BASE_URL,
   },
   // -- OpenCode Go. Each current model uses the native API recommended by
-  // https://opencode.ai/inference/go/v1/models (2026-11-23). Select the latest
+  // https://opencode.ai/inference/go/v1/models (2026-12-31). Select the latest
   // generation per tier; a Flash model does not replace Code, Pro, Plus or Max.
   // Prices measure subscription allowance consumed, not the monthly fee. Cache writes use
-  // the input price when no write premium is published. GPT Luna (>272K), Haiku (>100K),
-  // Grok (>200K) and Qwen Plus (>256K) store the base tier. DeepSeek stores its peak rates
-  // and DEEPSEEK_OFF_PEAK schedule. Allowance multipliers are not price discounts.
+  // the input price when no write premium is published and the shortest TTL when tiered.
+  // Hy4 and Iceman use the lower input limit for compaction.
+  // GPT Luna (>272K), Haiku (>100K), Grok (>200K) and Qwen Plus (>256K) store the base tier.
+  // DeepSeek stores its peak rates and DEEPSEEK_OFF_PEAK schedule.
+  // Allowance multipliers are not price discounts.
   // Superseded rows remain retired for saved Projects and historical off-peak pricing;
   // removal follows ModelCatalogEntry.retired and the backward-compatibility changelog.
   {
@@ -3216,6 +3218,18 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "opencode-go",
     contextWindow: 1000000,
     pricing: usd(0.006, 0.3, 1.2),
+    offPeakDiscount: DEEPSEEK_OFF_PEAK,
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: OPENCODE_GO_BASE_URL,
+  },
+  {
+    modelId: "deepseek-v4.1-flash-fast",
+    displayName: "DeepSeek V4.1 Flash Fast",
+    provider: "opencode-go",
+    contextWindow: 1000000,
+    maxOutputTokens: 384000,
+    pricing: usd(0.012, 0.6, 2.4),
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: true,
     clientType: "openai-chat",
@@ -3278,6 +3292,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     retired: true,
     clientType: "google-genai",
     baseUrl: OPENCODE_GO_GOOGLE_BASE_URL,
+  },
+  {
+    modelId: "glm-5.4",
+    displayName: "GLM-5.4",
+    provider: "opencode-go",
+    contextWindow: 1000000,
+    maxOutputTokens: 131072,
+    pricing: usd(0.26, 1.4, 4.4),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: OPENCODE_GO_BASE_URL,
   },
   {
     modelId: "glm-5.3",
@@ -3364,6 +3389,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENCODE_GO_BASE_URL,
   },
   {
+    modelId: "hy4-flash",
+    displayName: "Hy4.1 Flash",
+    provider: "opencode-go",
+    contextWindow: 983040,
+    maxOutputTokens: 65536,
+    pricing: usd(0.003, 0.07, 0.281),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: OPENCODE_GO_BASE_URL,
+  },
+  {
     modelId: "hy4-flash-free",
     displayName: "Hy4 flash Free",
     provider: "opencode-go",
@@ -3377,7 +3413,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "hy4",
     displayName: "Hy4",
     provider: "opencode-go",
-    contextWindow: 983010,
+    contextWindow: 983040,
+    maxOutputTokens: 65536,
     pricing: usd(0.042, 0.834, 2.501),
     supportsVision: true,
     clientType: "openai-chat",
@@ -3405,6 +3442,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: usd(0.035, 0.14, 0.58),
     supportsVision: false,
     retired: true,
+    clientType: "openai-chat",
+    baseUrl: OPENCODE_GO_BASE_URL,
+  },
+  {
+    modelId: "kimi-k3.2-flash",
+    displayName: "Kimi K3.2 Flash",
+    provider: "opencode-go",
+    contextWindow: 1048576,
+    maxOutputTokens: 1048576,
+    pricing: usd(0.006, 0.3, 1.2),
+    supportsVision: true,
     clientType: "openai-chat",
     baseUrl: OPENCODE_GO_BASE_URL,
   },
@@ -3524,6 +3572,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENCODE_GO_BASE_URL,
   },
   {
+    modelId: "minimax-m4",
+    displayName: "MiniMax M4",
+    provider: "opencode-go",
+    contextWindow: 1000000,
+    maxOutputTokens: 262144,
+    pricing: usd(0.05, 0.8, 3.1),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: OPENCODE_GO_BASE_URL,
+  },
+  {
     modelId: "minimax-m3.1-flash",
     displayName: "MiniMax M3.1 Flash",
     provider: "opencode-go",
@@ -3580,7 +3639,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Qwen4 Max",
     provider: "opencode-go",
     contextWindow: 1000000,
-    pricing: usd(0.075, 1.5, 4.5),
+    pricing: usd(0.075, 1.875, 4.5),
     supportsVision: true,
     clientType: "ant-messages",
     baseUrl: OPENCODE_GO_MESSAGES_BASE_URL,
@@ -3651,6 +3710,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENCODE_GO_BASE_URL,
   },
   {
+    modelId: "step-5",
+    displayName: "Step 5",
+    provider: "opencode-go",
+    contextWindow: 1000000,
+    maxOutputTokens: 65536,
+    pricing: usd(0.1, 1, 2.7),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: OPENCODE_GO_BASE_URL,
+  },
+  {
     modelId: "step-5-preview",
     displayName: "Step 5 Preview",
     provider: "opencode-go",
@@ -3685,7 +3755,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "iceman-contributor-free",
     displayName: "Iceman Contributor Free",
     provider: "opencode-go",
-    contextWindow: 262144,
+    contextWindow: 917504,
+    maxOutputTokens: 131072,
     pricing: usd(0, 0, 0),
     supportsVision: false,
     clientType: "openai-chat",

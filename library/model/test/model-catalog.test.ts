@@ -11,6 +11,8 @@
  * the gateway's Chat Completions or Responses path, including when using a vendor's client.
  * Given a recording and a large Agent budget, the outgoing Penguin Go Argon request keeps
  * the audio and stays within the Gemini output limit. A smaller budget passes through unchanged.
+ * Given OpenCode Go's group key, its chat presets send tools and the Session header through Go.
+ * The separate Fast route costs double the regular Flash rate during and outside peak hours.
  * Given OpenCode Go's group key, Gemini 4 Argon streams a tool call through
  * Go's Interactions endpoint with the group key and conversation header, never Google's API.
  * Given a Nano Banana preset, asking for an image reaches its provider's image-capable
@@ -334,13 +336,21 @@ describe("model-catalog", () => {
   );
 
   it.each([
-    [
+    ...[
       "glm-5.3-flash",
+      "deepseek-v4.1-flash-fast",
+      "glm-5.4",
+      "hy4-flash",
+      "kimi-k3.2-flash",
+      "minimax-m4",
+      "step-5",
+    ].map((id) => [
+      id,
       "openai-chat",
       "/openai/v1/chat/completions",
       "authorization",
       "Bearer go-group",
-    ],
+    ]),
     ["gpt-6-luna", "openai-responses", "/openai/v1/responses", "authorization", "Bearer go-group"],
     ["claude-haiku-5-5", "ant-messages", "/anthropic/v1/messages", "x-api-key", "go-group"],
   ])(
@@ -1483,6 +1493,19 @@ describe("off-peak schedules", () => {
   const S = DEEPSEEK_OFF_PEAK;
   /** Beijing is UTC+8 with no DST, so a Beijing wall clock is the UTC one minus 8 hours. */
   const beijing = (iso: string): Date => new Date(`${iso}+08:00`);
+
+  it("OpenCode Go charges twice the regular Flash rate on the Fast route across the peak boundary", () => {
+    const regular = catalogEntryFor("opencode-go", "deepseek-v4.1-flash")!;
+    const fast = catalogEntryFor("opencode-go", "deepseek-v4.1-flash-fast")!;
+    for (const time of ["2026-08-31T08:59", "2026-08-31T09:00"]) {
+      const at = beijing(time);
+      const standardPrice = effectivePricing(regular, at)!;
+      const fastPrice = effectivePricing(fast, at)!;
+      for (const bucket of ["cache_read", "cache_write", "output"] as const) {
+        expect(fastPrice[bucket]).toBeCloseTo(2 * standardPrice[bucket], 6);
+      }
+    }
+  });
 
   it("a scheduled row stores its peak price: off-peak it bills half, and the cost center files it under its own schedule alone", () => {
     // 2026-08-31 is a Monday: 10:00 Beijing is peak on both vendors' clocks, 23:00 off-peak on both.
