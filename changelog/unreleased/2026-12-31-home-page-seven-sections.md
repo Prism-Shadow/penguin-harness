@@ -11,8 +11,8 @@ The home page went from thirteen sections to seven, each with one title, at most
 
 ## Sections
 
-- **First screen**: the headline, the two ways to install, three facts and a row of model logos, then the product's window at work: an app is made from one sentence, tested, improved and upgraded. The window links to the live app in the theme gallery.
-- **Numbers**: total downloads, plugins and apps, supported models and GitHub stars. They are counted when the site is built: downloads from GitHub Releases and npm together (updates included), plugins from the plugin index, stars from GitHub.
+- **First screen**: the headline, the two ways to install, four figures, three facts and a row of model logos, then the product's window at work: an app is made from one sentence, tested, improved and upgraded. The window links to the live app in the theme gallery.
+- **Figures**: total downloads, plugins and apps, supported models and GitHub stars. They are counted when the site is built: downloads from GitHub Releases and npm together (updates included), plugins from the plugin index, stars from GitHub.
 - **RSI Loop**: “your agent gets stronger the more you use it”. On a large screen the picture stays in place while scrolling takes the job once round: the agent tries, is scored, improves and is tested again on a new case, and it is upgraded only if it did better. On a phone it plays by itself. Exploration mode and Self-evolution mode stand below it.
 - **Harness OS**: on the app's desktop, a small game made by one sentence, which visitors can play and change in place with the next sentence.
 - **Models and chat apps**: a moving canvas of nine model sources and four chat apps around one agent.
