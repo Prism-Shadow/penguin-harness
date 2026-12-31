@@ -132,29 +132,55 @@ export const en: Strings = {
   },
 
   rsiLoop: {
-    title: "RSI Loop: it upgrades only when it does better",
-    subtitle:
-      "RSI is recursive self-improvement: the agent scores its own work, improves it and tests it again on new cases. If it did no better, it stays as it was.",
-    task: { label: "The work you give it", text: "Write a refund support bot" },
-    explore: {
-      name: "Exploration mode",
-      desc: "Learns how you work and researches the task on the web.",
-      notes: { habit: "Your habit: answer first", research: "Found: new refund rules" },
-    },
-    evolve: {
-      name: "Self-evolution mode",
-      desc: "Switch it on, and the loop runs in your conversation. Best for work with many rules that comes back.",
-    },
+    title: "RSI\u00a0Loop: better on the retest, or no upgrade.",
+    lead: "RSI is recursive self-improvement: the agent scores its own work, improves it, and tests it again on new cases.",
+    agent: "Agent",
     steps: {
       try: { name: "First try", note: "As it works today" },
       score: { name: "Score", note: "Standard set first" },
       improve: { name: "Improve", note: "Where it lost points" },
       retest: { name: "Retest", note: "On unseen cases" },
+      better: { name: "Better?", note: "Only then an upgrade" },
     },
-    gate: "Better?",
-    better: "Better: upgraded",
-    same: "No better: unchanged",
-    next: "The next task starts from this version",
+    demo: {
+      label: "Demo",
+      picture:
+        "In the conversation, the agent scores its first refund bot against four rules set beforehand, and two fail. It writes down the lesson, retests on new cases, passes all four, and is upgraded to Agent v2.",
+      task: "Write a refund support bot",
+      known: { habit: "Your habit: answer first", research: "Found: new refund rules" },
+      rules: "Scoring rules",
+      first: "First try",
+      again: "New cases",
+      checks: [
+        "Answers first",
+        "Checks the purchase date",
+        "Stays polite",
+        "Follows the new rules",
+      ],
+      lesson: "Lesson: check the purchase date, then apply the new rules",
+      better: "Better: upgraded to Agent v2",
+      same: "No better? It stays v1",
+      bot: {
+        name: "Refund support",
+        first: {
+          ask: "I bought a ticket yesterday. Can I return it?",
+          reply: "Yes. For fees, please see the ticket page.",
+        },
+        again: {
+          ask: "I bought mine last week. Can I still return it?",
+          reply:
+            "Yes. Under the new rules, a ticket bought last week has no fee. The refund goes back to your card.",
+        },
+      },
+    },
+    explore: {
+      name: "Exploration mode",
+      desc: "Learns how you work and researches the task on the web.",
+    },
+    evolve: {
+      name: "Self-evolution mode",
+      desc: "Switch it on, and the loop runs in your conversation. Best for work with many rules that comes back.",
+    },
   },
 
   harnessOs: {
