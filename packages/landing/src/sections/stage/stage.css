@@ -153,17 +153,10 @@ html[data-on-stage] .announcement-bar a {
   opacity: 0.86;
 }
 
-/* It comes in once, and is done 0.8 s after the first paint. The words and the buttons are there
-   from the first frame and only move up a little; a slow machine must not hold them back. */
+/* The words are there with the first paint. Only the sky and the window come in, in 0.8 s. */
 @media (prefers-reduced-motion: no-preference) {
   .stage-sky {
     animation: stage-appear 800ms ease-out both;
-  }
-  .opening [data-in] {
-    animation: stage-lift 480ms var(--look-out) backwards;
-  }
-  .opening [data-in="after"] {
-    animation: stage-appear 400ms 160ms ease-out both;
   }
   .opening .opening-window > .app-film {
     animation: stage-rise 760ms var(--look-out) backwards;
@@ -172,11 +165,6 @@ html[data-on-stage] .announcement-bar a {
 @keyframes stage-appear {
   from {
     opacity: 0;
-  }
-}
-@keyframes stage-lift {
-  from {
-    transform: translateY(12px);
   }
 }
 @keyframes stage-rise {

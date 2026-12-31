@@ -5,8 +5,7 @@
  */
 import { useState } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import { Section } from "../../components/section";
-import { FocusHeading } from "../../lib/scroll";
+import { HomeSection } from "../../components/section";
 import { RSI_TOOLKITS } from "./algorithms";
 import { AlgorithmsScene } from "./algorithms-scene";
 import { AdaptersCanvas } from "./canvas";
@@ -19,17 +18,14 @@ export function Adapters() {
   // One picture plays at a time: the conversation waits while the scene below has the eye.
   const [below, setBelow] = useState(false);
   return (
-    <Section id="adapters" title={s.title} lead={s.lead}>
+    <HomeSection id="adapters" title={s.title}>
       <div className="adapters">
         <AdaptersCanvas locale={locale} held={below} />
-        <FocusHeading
-          as="h3"
-          point={algorithms.title(RSI_TOOLKITS.length)}
-          rest={algorithms.lead}
-          className="look-subtitle adapters-algorithms-heading"
-        />
+        <h3 className="look-subtitle adapters-algorithms-heading">
+          {algorithms.title(RSI_TOOLKITS.length)}
+        </h3>
         <AlgorithmsScene locale={locale} onPlaying={setBelow} />
       </div>
-    </Section>
+    </HomeSection>
   );
 }

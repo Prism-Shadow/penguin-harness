@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useSiteLocale, useSiteTheme } from "@prismshadow/penguin-ui/site";
-import { Section } from "../../components/section";
+import { HomeSection } from "../../components/section";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { useMedia } from "../../lib/use-media";
 import { useVisibleActivity } from "../../lib/visible-activity";
@@ -138,7 +138,7 @@ export function HarnessOs() {
   });
 
   return (
-    <Section id="harness-os" title={T.title} lead={T.lead}>
+    <HomeSection id="harness-os" title={T.title}>
       <div
         ref={ref}
         className="os look-panel"
@@ -211,6 +211,6 @@ export function HarnessOs() {
           </button>
         )}
       </p>
-    </Section>
+    </HomeSection>
   );
 }

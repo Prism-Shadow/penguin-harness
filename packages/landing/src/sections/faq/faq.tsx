@@ -1,13 +1,13 @@
 /** Questions people ask before they install, as rows that open; the answers are in strings.ts. */
 import { S } from "../../lib/strings";
 import { DOCS_URL } from "../../lib/links";
-import { Section } from "../../components/section";
+import { HomeSection } from "../../components/section";
 import "./faq.css";
 
 export function Faq() {
   const T = S.faq;
   return (
-    <Section id="faq" title={T.title} lead={T.lead}>
+    <HomeSection id="faq" title={T.title}>
       <div className="faq">
         {T.items.map(({ question, answer, page }, index) => (
           <details key={question} open={index === 0}>
@@ -24,6 +24,6 @@ export function Faq() {
           </details>
         ))}
       </div>
-    </Section>
+    </HomeSection>
   );
 }

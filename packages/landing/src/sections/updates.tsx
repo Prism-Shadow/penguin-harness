@@ -4,7 +4,7 @@ import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import { S } from "../lib/strings";
 import { formatPostDate, latestPosts } from "../lib/blog";
 import { ArrowRightIcon } from "../components/icons";
-import { Section } from "../components/section";
+import { HomeSection } from "../components/section";
 
 const SHOWN = 4;
 
@@ -13,7 +13,7 @@ export function Updates() {
   const posts = latestPosts(locale, SHOWN);
   if (posts.length === 0) return null;
   return (
-    <Section id="updates" title={S.updates.title} lead={S.updates.lead}>
+    <HomeSection id="updates" title={S.updates.title}>
       <ul className="border-b border-(--look-line)">
         {posts.map((post) => (
           <li key={post.slug} className="border-t border-(--look-line)">
@@ -43,6 +43,6 @@ export function Updates() {
         {S.updates.all}
         <ArrowRightIcon className="h-3.5 w-3.5" />
       </Link>
-    </Section>
+    </HomeSection>
   );
 }

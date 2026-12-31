@@ -119,12 +119,10 @@ export const en: Strings = {
 
   rsiLoop: {
     title: "RSI\u00a0Loop: your agent gets stronger the more you use it",
-    lead: "Recursive self-improvement: evaluators read every Trace at once, an optimizer finds the cause, and only a higher score ships.",
   },
 
   results: {
     title: (least, most) => `Results: 1/${most} to 1/${least} of the cost`,
-    lead: "Same tasks, usual models, official prices.",
     product: "Product and model",
     cost: "Cost",
     accuracy: "Accuracy",
@@ -146,7 +144,6 @@ export const en: Strings = {
 
   scenarios: {
     title: "In industry: running in production",
-    lead: "Report quality checks and line inspection.",
     items: [
       {
         title: "Screening-report QC",
@@ -171,7 +168,6 @@ export const en: Strings = {
 
   quickstart: {
     title: "Installation",
-    lead: "A desktop app, or one command on a server.",
     chooseInstall: "Choose how to install",
     tabs: { desktop: "Desktop app", install: "Command line" },
     desktop: {
@@ -190,14 +186,12 @@ export const en: Strings = {
 
   voices: {
     title: "What people say",
-    lead: "From their public posts, word for word.",
     original: "Show original",
     translated: "Translation: ",
   },
 
   faq: {
     title: "Questions and answers",
-    lead: "Setup, models, data and cost.",
     items: [
       {
         question: "What is PenguinHarness?",
@@ -264,13 +258,11 @@ export const en: Strings = {
 
   updates: {
     title: "Latest updates",
-    lead: "Product releases and engineering posts.",
     all: "All posts",
   },
 
   community: {
     title: "Join the community",
-    lead: "Talk to the team and contribute.",
     items: {
       discord: { name: "Discord", desc: "The team and other developers" },
       x: { name: "X (Twitter)", desc: "Product updates and releases" },
@@ -281,7 +273,6 @@ export const en: Strings = {
 
   commandLine: {
     title: "Command-line install",
-    lead: "For developer machines, servers and private environments.",
     chooseLaunch: "Choose how to start",
     tabs: {
       web: "Web interface",

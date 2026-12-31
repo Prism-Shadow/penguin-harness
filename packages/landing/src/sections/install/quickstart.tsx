@@ -9,7 +9,7 @@ import { S } from "../../lib/strings";
 import { useDownloadSource } from "../../lib/use-download-source";
 import { RELEASE_VERSION } from "../../lib/version";
 import { DownloadIcon } from "../../components/icons";
-import { Section } from "../../components/section";
+import { HomeSection } from "../../components/section";
 import { CommandLineGuide } from "./command-line";
 import type { LaunchMode } from "./command-line";
 import { Choice, Steps } from "./parts";
@@ -60,11 +60,10 @@ export function Quickstart() {
     if (meant) setMethod(meant.method);
   }, [meant]);
   return (
-    <Section
+    <HomeSection
       id="quickstart"
       aliases={["install", ...Object.keys(MEANT).map((anchor) => anchor.slice(1))]}
       title={T.title}
-      lead={T.lead}
     >
       <Choice
         label={T.chooseInstall}
@@ -77,6 +76,6 @@ export function Quickstart() {
         className="mb-8"
       />
       {method === "desktop" ? <Desktop /> : <FromCommandLine start={meant?.launch} />}
-    </Section>
+    </HomeSection>
   );
 }
