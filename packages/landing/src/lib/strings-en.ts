@@ -121,30 +121,6 @@ export const en: Strings = {
     lead: "Recursive self-improvement: evaluators read every Trace at once, an optimizer finds the cause, and only a higher score ships.",
   },
 
-  harnessOs: {
-    title: "Harness\u00a0OS: vibe\u00a0coding, what you see is what you get",
-    lead: "Generated apps run at once and take further changes by hot reload.",
-    demo: {
-      label: "Demo",
-      game: "Catch the Fish",
-      asks: {
-        make: "Make a little fish-catching game",
-        gold: "Add a golden fish worth 5 points",
-        night: "Turn it into night",
-        day: "Back to daytime",
-      },
-      building: { first: "Generating the app…", next: "Updating the app…" },
-      built: "App generated",
-      reloaded: (version) => `Hot-reloaded to v${version}`,
-      send: "Send",
-      empty: "The app appears here",
-      score: "Score",
-      hole: (n) => `Ice hole ${n}`,
-      fish: "a fish",
-      goldFish: "a golden fish",
-    },
-  },
-
   results: {
     title: (least, most) => `Results: 1/${most} to 1/${least} of the cost`,
     lead: "Same tasks, usual models, official prices.",

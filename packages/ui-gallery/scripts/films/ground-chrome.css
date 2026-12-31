@@ -1,0 +1,9 @@
+/* The app's chrome on pure black: laid over a page with `mix-blend-mode: screen`, the sidebar and
+   the headers let the page's own glass show through; the conversation and the app stay solid. */
+:root[data-theme-base="modern"].dark .ui-shell,
+:root[data-theme-base="modern"].dark .ui-shell > [data-slot="nav"],
+:root[data-theme-base="modern"].dark .ui-shell > [data-slot="nav"] > *,
+:root[data-theme-base="modern"].dark header,
+:root[data-theme-base="modern"].dark [data-testid="dock-header"] {
+  background-color: #000 !important;
+}

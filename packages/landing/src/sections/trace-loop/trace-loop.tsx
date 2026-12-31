@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import { FocusHeading, useSectionProgress } from "../../lib/flight";
+import { FocusHeading, useSectionProgress } from "../../lib/scroll";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { S } from "../../lib/strings";
 import { useMedia } from "../../lib/use-media";

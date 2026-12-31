@@ -1,0 +1,216 @@
+/**
+ * Harness OS: Vibe Coding as it happens in the app. The film is the app itself; the game an agent
+ * made in it is real, lies over the app's dock and can be played. The film sends the first
+ * sentence, and goes on by itself until the visitor takes the wheel or sends the next one: then
+ * it waits for them. Under reduced motion nothing moves until it is started.
+ */
+import { useEffect, useRef, useState } from "react";
+import { useSiteLocale, useSiteTheme } from "@prismshadow/penguin-ui/site";
+import { Section } from "../../components/section";
+import { usePrefersReducedMotion } from "../../lib/reduced-motion";
+import { useMedia } from "../../lib/use-media";
+import { useVisibleActivity } from "../../lib/visible-activity";
+import { filmOf } from "./films";
+import { Race } from "./race";
+import { endOf, FRAME, PARTS, versionAt } from "./story";
+import type { Place } from "./story";
+import { useHarnessOsCopy } from "./strings";
+import "./harness-os.css";
+
+/** How long the game is looked at before the film sends the next sentence, ms. */
+const LOOK_MS = 5000;
+
+const at = ({ left, top, width, height }: Place) => ({
+  left: `${left * 100}%`,
+  top: `${top * 100}%`,
+  width: `${width * 100}%`,
+  height: `${height * 100}%`,
+});
+
+export function HarnessOs() {
+  const T = useHarnessOsCopy();
+  const { locale } = useSiteLocale();
+  const { dark } = useSiteTheme();
+  const phone = useMedia("(max-width: 767.98px)");
+  const reduced = usePrefersReducedMotion();
+  const layout = phone ? "phone" : "desktop";
+  const frame = FRAME[layout];
+  const film = filmOf(layout, locale, dark ? "dark" : "light");
+
+  const { ref, active } = useVisibleActivity<HTMLDivElement>();
+  const video = useRef<HTMLVideoElement>(null);
+  const [near, setNear] = useState(false);
+  /** Half of the game has been on the screen: from then on the film goes on. */
+  const stage = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(false);
+  /** The part that plays or has played, and whether it is done. */
+  const [part, setPart] = useState(0);
+  const [done, setDone] = useState(false);
+  const [version, setVersion] = useState(0);
+  /** The visitor has the demo. */
+  const [yours, setYours] = useState(false);
+  /** The film cannot play, or the page is on paper: its last picture beside the finished game. */
+  const [failed, setFailed] = useState(false);
+  const paper = useMedia("print");
+  const broken = failed || paper || film.sources.length === 0;
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) setNear(true);
+      },
+      { rootMargin: "900px 0px" },
+    );
+    observer.observe(ref.current!);
+    const half = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) setSeen(true);
+      },
+      { threshold: 0.5 },
+    );
+    half.observe(stage.current!);
+    return () => {
+      observer.disconnect();
+      half.disconnect();
+    };
+  }, [ref]);
+
+  // Another film (language, theme, width) goes on where this one was.
+  const source = film.sources[0]?.src;
+  const since = useRef(0);
+  useEffect(() => {
+    const element = video.current;
+    if (!element || !near) return;
+    element.load();
+    element.currentTime = done ? endOf(part, layout) : Math.min(since.current, endOf(part, layout));
+  }, [source, near]);
+
+  useEffect(() => {
+    if (broken) {
+      setPart(PARTS - 1);
+      setVersion(PARTS);
+      setDone(true);
+    }
+    const element = video.current;
+    if (!near || done || broken || !element) return;
+    const end = endOf(part, layout);
+    const arrive = () => {
+      element.pause();
+      since.current = end;
+      if (Math.abs(element.currentTime - end) > 0.02) element.currentTime = end;
+      setVersion(versionAt(end, layout));
+      setDone(true);
+    };
+    if (reduced) {
+      arrive();
+      return;
+    }
+    if (!active || !seen) {
+      element.pause();
+      return;
+    }
+    void element.play().catch((error: DOMException) => {
+      if (error.name !== "AbortError") setFailed(true);
+    });
+    let request = 0;
+    const watch = () => {
+      since.current = element.currentTime;
+      setVersion(versionAt(element.currentTime, layout));
+      if (element.currentTime >= end - 0.02) arrive();
+      else request = requestAnimationFrame(watch);
+    };
+    request = requestAnimationFrame(watch);
+    return () => cancelAnimationFrame(request);
+  }, [near, active, seen, done, part, layout, reduced, broken, source]);
+
+  const next = part + 1 < PARTS ? part + 1 : null;
+  const waiting = done && next !== null;
+  const send = () => {
+    if (!waiting) return;
+    setPart(next);
+    setDone(false);
+  };
+  const auto = waiting && active && !yours && !reduced;
+  useEffect(() => {
+    if (!auto) return;
+    const timer = window.setTimeout(send, LOOK_MS);
+    return () => window.clearTimeout(timer);
+  });
+
+  return (
+    <Section id="harness-os" title={T.title} lead={T.lead}>
+      <div
+        ref={ref}
+        className="os look-panel"
+        data-layout={layout}
+        style={{ aspectRatio: `${frame.width} / ${frame.height}` }}
+      >
+        <img
+          src={broken ? film.last : film.first}
+          alt={T.film}
+          width={frame.width}
+          height={frame.height}
+          loading="lazy"
+        />
+        {near && !broken && (
+          <video ref={video} muted playsInline preload="auto" aria-hidden="true">
+            {film.sources.map(({ src, type }, i) => (
+              <source
+                key={src}
+                src={src}
+                type={type}
+                onError={() => {
+                  if (i + 1 === film.sources.length) setFailed(true);
+                }}
+              />
+            ))}
+          </video>
+        )}
+        <div ref={stage} className="os-game" data-made={version > 0} style={at(frame.game)}>
+          <Race
+            version={version}
+            near={near || paper}
+            active={active}
+            still={reduced}
+            copy={T}
+            onTake={() => setYours(true)}
+          />
+        </div>
+        {waiting && (
+          <button
+            type="button"
+            className="os-send"
+            style={at(frame.composer)}
+            aria-label={T.send(T.asks[next]!)}
+            onClick={() => {
+              setYours(true);
+              send();
+            }}
+          />
+        )}
+        {waiting && <span className="os-send-mark" style={at(frame.send)} aria-hidden="true" />}
+        <p className="sr-only" aria-live={yours ? "polite" : "off"}>
+          {version > 1 && T.updated(version)}
+        </p>
+      </div>
+      <p className="os-note look-note">
+        {T.demo}
+        {done && next === null && !broken && (
+          <button
+            type="button"
+            onClick={() => {
+              since.current = 0;
+              if (video.current) video.current.currentTime = 0;
+              setVersion(0);
+              setPart(0);
+              setDone(false);
+              setYours(false);
+            }}
+          >
+            {T.replay}
+          </button>
+        )}
+      </p>
+    </Section>
+  );
+}

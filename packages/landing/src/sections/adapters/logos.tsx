@@ -14,7 +14,8 @@
 import { useId } from "react";
 import type { ComponentType } from "react";
 import { ProviderLogo } from "../../../../ui/src/components/icons/logos/provider-logo";
-import type { ChatApp, ModelVendor } from "./run";
+import type { ModelVendor } from "./models";
+import type { ChatApp } from "./run";
 
 function FeishuMark() {
   return (

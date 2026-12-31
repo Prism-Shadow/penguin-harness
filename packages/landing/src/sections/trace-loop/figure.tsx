@@ -9,7 +9,7 @@
 import { Fragment, useLayoutEffect } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import { onScrollFrame } from "../../lib/flight/ticker";
+import { onScrollFrame } from "../../lib/scroll/ticker";
 import { cameraTransform, project } from "../../lib/space";
 import type { Point } from "../../lib/space";
 import { Said, Versions } from "./parts";

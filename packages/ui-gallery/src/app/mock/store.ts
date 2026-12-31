@@ -8,7 +8,11 @@
  * One store per document (a frame is a document), created on first use for the frame's
  * language, and re-creatable for tests. Nothing here touches the DOM.
  */
-import type { ServerEvent, SessionInfo } from "@prismshadow/penguin-server/api";
+import type {
+  BuiltinBrowserStatus,
+  ServerEvent,
+  SessionInfo,
+} from "@prismshadow/penguin-server/api";
 import type { VoicePolishSettings } from "../../../../web/src/api/tool-types";
 import { ApiError } from "./errors";
 import { buildFixtures, DEFAULT_MODEL, effectiveOf } from "./fixtures";
@@ -393,6 +397,59 @@ export class DemoStore {
     return row;
   }
 
+  // ---- A film's stage (../film.ts) -------------------------------------------------------
+
+  /**
+   * Set while a film is shot: the script says what the Agent answers, so no reply is played, and
+   * `browser` is the desktop's built-in browser when the scene has one.
+   */
+  film: { browser: BuiltinBrowserStatus | null } | null = null;
+
+  /** Empties the conversation list, before a scene brings its own. */
+  clearSessions(): void {
+    for (const { sessionId } of [...this.f.sessions]) this.deleteSession(sessionId);
+  }
+
+  /** Adds a conversation with what it says already; nothing is announced. */
+  stageSession(
+    row: Partial<SessionInfo> & Pick<SessionInfo, "sessionId" | "agentId">,
+    history: AmspRecord[],
+  ): void {
+    const now = new Date().toISOString();
+    const status = row.status ?? "idle";
+    this.f.sessions.unshift({
+      projectId: IDS.project,
+      provider: DEFAULT_MODEL.provider,
+      modelId: DEFAULT_MODEL.modelId,
+      workspace: IDS.workspace,
+      approvalMode: "allow-all",
+      sandbox: { mode: "workspace-write", network: "open" },
+      createdAt: now,
+      lastActiveAt: now,
+      pendingApprovalCount: 0,
+      pendingFollowUpCount: 0,
+      hasTrace: true,
+      archived: false,
+      client: "web",
+      ...row,
+      status,
+    });
+    this.live.set(row.sessionId, {
+      transcript: { history: [...history], running: status !== "idle" },
+      channel: new Channel(),
+      timers: [],
+    });
+  }
+
+  stageRecord(sessionId: string, record: AmspRecord): void {
+    const live = this.live.get(sessionId);
+    if (live) this.emit(live, record);
+  }
+
+  stageStatus(sessionId: string, state: SessionInfo["status"]): void {
+    this.setStatus(sessionId, state);
+  }
+
   // ---- Running state ---------------------------------------------------------------------
 
   /**
@@ -573,6 +630,7 @@ export class DemoStore {
 
   /** The scripted reply of a running Task, then the Session settles (titled on its first turn). */
   private playReply(sessionId: string, live: Live, firstTurn: boolean): void {
+    if (this.film) return;
     const callId = `call_${Date.now().toString(36)}`;
     const steps = live.evolution
       ? evolutionReply(this.lang, Date.now(), DEFAULT_MODEL)

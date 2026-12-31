@@ -1,0 +1,17 @@
+/* The headings that come into focus (focus-heading.tsx). Only `opacity` changes. */
+/* A word not yet in focus is faint, never gone. */
+.focus-word {
+  transition: opacity 500ms ease;
+  transition-delay: calc(var(--word) * 45ms);
+}
+[data-focus="waiting"] .focus-word {
+  opacity: 0.18;
+}
+
+/* On paper everything is in focus. */
+@media print {
+  [data-focus="waiting"] .focus-word {
+    opacity: 1;
+    transition: none;
+  }
+}

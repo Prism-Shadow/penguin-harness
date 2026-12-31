@@ -515,7 +515,14 @@
 }
 .tl-stage:is([data-step="3"], [data-step="4"]) .tl-card[data-card="cause"],
 .tl-stage[data-step="4"] .tl-card[data-card="change"] {
-  opacity: 0.4;
+  box-shadow: inset 0 0 0 1px var(--look-line);
+}
+.tl-card > * {
+  transition: opacity 450ms;
+}
+.tl-stage:is([data-step="3"], [data-step="4"]) .tl-card[data-card="cause"] > *,
+.tl-stage[data-step="4"] .tl-card[data-card="change"] > * {
+  opacity: 0.45;
 }
 
 /* 5: the gate, and the way back. */
