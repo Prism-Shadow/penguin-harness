@@ -59,7 +59,8 @@ export function Cases() {
   return (
     <HomeSection id="cases" title={copy.title}>
       <Slider label={copy.title} className="cases">
-        {CASES.map((id) => {
+        {/* A case nobody has filmed yet has no card. */}
+        {CASES.filter((id) => films[id].still).map((id) => {
           const film = films[id];
           return (
             <Card key={id} className="case">
