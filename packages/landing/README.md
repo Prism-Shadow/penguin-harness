@@ -1,6 +1,6 @@
 # @prismshadow/penguin-landing
 
-The PenguinHarness product landing page (React + Vite + Tailwind CSS 4): bilingual (zh/en), light/dark themes, the Web App itself live in frames (the component gallery's demo app), benchmark charts, and a local-Markdown blog (product news / release notes).
+The PenguinHarness product landing page (React + Vite + Tailwind CSS 4): bilingual (zh/en), light/dark themes, the Web App itself live in frames (the component gallery's demo app), and a local-Markdown blog (product news / release notes).
 
 It deploys to GitHub Pages together with the [docs site](../docs) and the [component gallery](../ui-gallery) as one artifact: landing at the site root, docs under `/docs/`, the gallery under `/gallery/` (assembled by `scripts/build-site.mjs` at the repo root; the nav, footer and CTA link into `/docs/`, the nav and footer into `/gallery/`).
 

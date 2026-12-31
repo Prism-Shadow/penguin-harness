@@ -1,210 +1,274 @@
 /**
- * One Harness OS for every Harness, as the film's before and after. Before: four standalone
- * Harnesses side by side, each stopped by its own failure (the rate limit, the Token quota, the
- * CPU, a port another one holds). After: the Harness OS scheduler. It sets what a classic OS
- * schedules (CPU, memory) against what a Harness OS schedules (model Tokens, Agent Memory), then
- * runs coding and operations agents from one task queue by priority, two at a time, under one
- * daily Token cap, over one memory every app shares. In view the queue runs and the budget fills,
- * then the finished run rests before the next; reduced motion shows the finished run.
+ * Vibe Coding on the Harness OS, happening: a sentence makes a small game, the game opens and is
+ * played, the next sentence changes it in place. The game is real and can be played here, and the
+ * suggested sentence can be sent; the first touch hands the demo over for good. Off screen it
+ * waits. Under reduced motion it opens on the finished picture and moves only when played.
  */
+import { useEffect, useReducer, useState } from "react";
 import type { CSSProperties } from "react";
-import { SiteGlyph, type SiteGlyphName } from "@prismshadow/penguin-ui/site";
 import { S } from "../lib/strings";
+import { FINISHED_DEMO, HOLES, isGolden, NEW_DEMO, nextAsk, play } from "../lib/vibe-demo";
+import type { Demo } from "../lib/vibe-demo";
+import { usePrefersReducedMotion } from "../lib/reduced-motion";
+import { useVisibleActivity } from "../lib/visible-activity";
+import { AppMark, MadeAppMark } from "../components/app-mark";
+import { CheckIcon, SpinnerIcon } from "../components/icons";
 import { Section } from "../components/section";
-import { AppMark, appName, type AppKey } from "../components/application-diagrams";
-import { useStoryScene } from "../components/story-scene";
+import { SiteGlyph } from "@prismshadow/penguin-ui/site";
+import "./harness-os.css";
 
-/** What a Harness OS schedules beside model Tokens: a product term, the same in every language. */
-const AGENT_MEMORY = "Agent Memory";
+/** The apps already on the desktop, by their App Center ids. */
+const DOCK = ["models", "plugins", "terminal", "builtin-browser", "machines", "usage"];
 
-/** The daily model Token cap the budget bar fills towards. */
-const TOKEN_CAP = 2_000_000;
+/** The demo's own pace: a pause before the first sentence, the making, a catch, the next sentence. */
+const FIRST_ASK_MS = 700;
+const BUILD_MS = { first: 1600, next: 1200 };
+const REACH_MS = 620;
+const CATCH_MS = 420;
+/** Catches before the second sentence, and before the demo leaves the game to the visitor. */
+const CATCHES = { beforeChange: 4, all: 9 };
+/** How long a fish waits to be caught once the game is the visitor's. */
+const SWIM_MS = 1700;
 
-/**
- * The task queue in priority order, coding and operations agents mixed: each task's kind, its
- * priority, the Tokens it uses in a run, and its share's tint (the app's own hue). Their sum is
- * the film's figure for a finished run.
- */
-const QUEUE: ReadonlyArray<{
-  app: AppKey;
-  kind: "coding" | "operations";
-  priority: string;
-  tokens: number;
-  tint: string;
-}> = [
-  { app: "review", kind: "coding", priority: "P0", tokens: 480_000, tint: "slate" },
-  { app: "competitor", kind: "operations", priority: "P0", tokens: 360_000, tint: "violet" },
-  { app: "audit", kind: "coding", priority: "P1", tokens: 400_000, tint: "blue" },
-  { app: "monitor", kind: "operations", priority: "P1", tokens: 240_000, tint: "pink" },
-  { app: "weekly", kind: "operations", priority: "P2", tokens: 162_300, tint: "green" },
-];
-
-/** Task `i` starts on step `i` and finishes two steps later, so two run side by side. */
-const RUN_STEPS = 2;
-const LAST_STEP = QUEUE.length - 1 + RUN_STEPS;
-const TICK_MS = 650;
-const REST_TICKS = 8;
-
-const progress = (step: number, index: number) =>
-  Math.min(1, Math.max(0, (step - index) / RUN_STEPS));
-
-const count = (n: number) => n.toLocaleString("en-US");
-
-/** One standalone Harness, stopped by its failure: the window's title bar and the alert in it. */
-function FailingHarness({
-  index,
-  glyph,
-  title,
-  detail,
-  meter = false,
-}: {
-  index: number;
-  glyph: SiteGlyphName;
-  title: string;
-  detail?: string;
-  meter?: boolean;
-}) {
+function FishGlyph({ size }: { size: number }) {
   return (
-    <li className="why-window-card">
-      <span className="why-window-bar" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <span>{`harness-0${index + 1}`}</span>
-      </span>
-      <span className="why-alert">
-        <SiteGlyph name={glyph} width={16} height={16} aria-hidden="true" />
-        <span className="why-alert-text">
-          <strong>{title}</strong>
-          {detail && <small>{detail}</small>}
-          {meter && <span className="why-meter" aria-hidden="true" />}
-        </span>
-      </span>
-    </li>
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="white" aria-hidden="true">
+      <path d="M2.5 12c2.6-4 6-5.8 9.4-5.8 3 0 5.3 1.4 6.8 3.4L22 7.2v9.6l-3.3-2.4c-1.5 2-3.8 3.4-6.8 3.4C8.5 17.8 5.1 16 2.5 12Zm5.2-.2a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6Z" />
+    </svg>
+  );
+}
+
+/** One ice hole. The fish stands behind the hole's front rim and slides up from under it. */
+function Hole({ index, up, golden }: { index: number; up: boolean; golden: boolean }) {
+  const clip = `ice-hole-${index}`;
+  return (
+    <svg viewBox="0 0 120 88" className="ice-hole" aria-hidden="true">
+      <clipPath id={clip}>
+        <path d="M0 -20H120V62H104A44 15 0 0 1 16 62H0Z" />
+      </clipPath>
+      <ellipse className="ice-rim" cx="60" cy="63" rx="50" ry="19" />
+      <ellipse className="ice-water" cx="60" cy="62" rx="44" ry="15" />
+      <g clipPath={`url(#${clip})`}>
+        <g className="ice-fish" data-up={up} data-golden={golden}>
+          <path className="ice-fin" d="M44 46 28 57l17 6ZM76 46l16 11-17 6Z" />
+          <path
+            className="ice-body"
+            d="M60 10c12 0 19 13 19 30 0 16-8 32-19 32S41 56 41 40c0-17 7-30 19-30Z"
+          />
+          <path
+            className="ice-belly"
+            d="M60 40c7 0 11 7 11 16s-5 16-11 16-11-7-11-16 4-16 11-16Z"
+          />
+          <circle cx="52.5" cy="29" r="4.6" fill="white" />
+          <circle cx="67.5" cy="29" r="4.6" fill="white" />
+          <circle cx="53" cy="29.5" r="2.3" fill="#14233a" />
+          <circle cx="67" cy="29.5" r="2.3" fill="#14233a" />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+const centre = (hole: number): CSSProperties => ({
+  left: `${(((hole % 3) + 0.5) / 3) * 100}%`,
+  top: `${((Math.floor(hole / 3) + 0.5) / 2) * 100}%`,
+});
+
+/** The game itself. `pointer` is the hole the demo's own hand is at, null once it has let go. */
+function Game({
+  demo,
+  pointer,
+  onCatch,
+}: {
+  demo: Demo;
+  pointer: number | null;
+  onCatch: (hole: number) => void;
+}) {
+  const T = S.harnessOs.demo;
+  const golden = isGolden(demo);
+  return (
+    <div className="ice" data-night={demo.night}>
+      <div className="ice-board">
+        {Array.from({ length: HOLES }, (_, hole) => {
+          const up = demo.fish.hole === hole;
+          const name = up
+            ? `${T.hole(hole + 1)}, ${golden ? T.goldFish : T.fish}`
+            : T.hole(hole + 1);
+          return (
+            <button key={hole} type="button" aria-label={name} onClick={() => onCatch(hole)}>
+              <Hole index={hole} up={up} golden={up && golden} />
+            </button>
+          );
+        })}
+        {demo.caught && (
+          <span
+            key={demo.caught.count}
+            className="ice-points"
+            data-golden={demo.caught.points > 1}
+            style={centre(demo.caught.hole)}
+            aria-hidden="true"
+          >
+            +{demo.caught.points}
+          </span>
+        )}
+        {pointer !== null && (
+          <svg
+            viewBox="0 0 24 24"
+            className="ice-pointer"
+            style={centre(pointer)}
+            aria-hidden="true"
+          >
+            <path d="M5 3l14 8.2-6.2 1.300L9.6 18.500Z" />
+          </svg>
+        )}
+      </div>
+    </div>
   );
 }
 
 export function HarnessOs() {
-  const c = S.harnessOs;
-  const { ref, running, step } = useStoryScene<HTMLDivElement>(LAST_STEP, TICK_MS, REST_TICKS);
-  const used = Math.round(QUEUE.reduce((sum, task, i) => sum + task.tokens * progress(step, i), 0));
-  let offset = 0;
+  const T = S.harnessOs;
+  const D = T.demo;
+  const { ref, active } = useVisibleActivity<HTMLDivElement>();
+  const reduced = usePrefersReducedMotion();
+  const [demo, move] = useReducer(play, reduced ? FINISHED_DEMO : NEW_DEMO);
+  /** The visitor has the demo: they touched it, or it has played itself through. */
+  const [yours, setYours] = useState(reduced);
+  const [pointer, setPointer] = useState<number | null>(null);
+  const caught = demo.caught?.count ?? 0;
+  const made = demo.version > 0;
+  const auto = active && !yours && !reduced;
+
+  // A sentence takes a moment, whoever sent it.
+  useEffect(() => {
+    if (demo.building === null || !active) return;
+    const wait = made ? BUILD_MS.next : BUILD_MS.first;
+    const timer = window.setTimeout(() => move({ type: "built" }), wait);
+    return () => window.clearTimeout(timer);
+  }, [demo.building, active, made]);
+
+  // The demo's own hand: it sends the two sentences, and catches fish in between.
+  useEffect(() => {
+    if (!auto) return;
+    if (demo.asked.length === 0) {
+      const timer = window.setTimeout(() => move({ type: "ask" }), FIRST_ASK_MS);
+      return () => window.clearTimeout(timer);
+    }
+    if (!made) return;
+    if (caught >= CATCHES.all) {
+      setYours(true);
+      return;
+    }
+    if (demo.asked.length === 1 && caught >= CATCHES.beforeChange) move({ type: "ask" });
+    const { hole } = demo.fish;
+    const reach = window.setTimeout(() => setPointer(hole), CATCH_MS);
+    const grab = window.setTimeout(() => move({ type: "catch", hole }), CATCH_MS + REACH_MS);
+    return () => {
+      window.clearTimeout(reach);
+      window.clearTimeout(grab);
+    };
+  }, [auto, made, demo.asked.length, demo.fish, caught]);
+
+  // In the visitor's hands a fish does not wait for ever.
+  useEffect(() => {
+    if (!yours || !active || reduced || !made) return;
+    const timer = window.setTimeout(
+      () => move({ type: "swim", by: Math.floor(Math.random() * HOLES) }),
+      SWIM_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [yours, active, reduced, made, demo.fish]);
+
+  const first = Math.max(0, demo.asked.length - 2);
   return (
-    <Section id="harness-os" eyebrow={c.eyebrow} title={c.title} subtitle={c.subtitle}>
-      <div
-        ref={ref}
-        className="story-stage story-why"
-        data-story-diagram=""
-        data-active={running}
-        role="group"
-        aria-label={c.card}
-      >
-        <div className="why-before">
-          <p className="story-pane-label story-pane-label-danger">{c.before}</p>
-          <p className="why-before-note">{c.beforeNote}</p>
-          <ul className="why-pile">
-            <FailingHarness
-              index={0}
-              glyph="triangleAlert"
-              title="429 Too Many Requests"
-              detail={c.rateDetail}
-            />
-            <FailingHarness index={1} glyph="coin" title={c.quota} detail={c.quotaDetail} />
-            <FailingHarness index={2} glyph="chip" title="CPU 100%" meter />
-            <FailingHarness index={3} glyph="alertCircle" title={c.env} detail={c.envDetail} />
-          </ul>
+    <Section id="harness-os" title={T.title} subtitle={T.subtitle}>
+      <div ref={ref} className="os" role="group" aria-label={`${D.label}: ${D.game}`}>
+        <div className="os-chat">
+          <ol className="os-messages" aria-live={yours ? "polite" : "off"}>
+            {demo.asked.slice(first).map((ask, offset) => {
+              const index = first + offset;
+              const building = demo.building !== null && index === demo.asked.length - 1;
+              return (
+                <li key={index} className="anim-rise">
+                  <p className="os-ask">{D.asks[ask]}</p>
+                  <p className="os-answer">
+                    {building ? (
+                      <SpinnerIcon className="h-4 w-4 animate-spin text-gray-400" />
+                    ) : (
+                      <CheckIcon className="h-4 w-4 text-green-600 dark:text-green-400" />
+                    )}
+                    {building
+                      ? index === 0
+                        ? D.building.first
+                        : D.building.next
+                      : index === 0
+                        ? D.built
+                        : D.reloaded(index + 1)}
+                  </p>
+                </li>
+              );
+            })}
+          </ol>
+          <button
+            type="button"
+            className="os-composer"
+            disabled={demo.building !== null}
+            onClick={() => {
+              setYours(true);
+              setPointer(null);
+              move({ type: "ask" });
+            }}
+          >
+            <span className="min-w-0 flex-1">{D.asks[nextAsk(demo)]}</span>
+            <span className="os-send">
+              <SiteGlyph name="arrowUp" width={16} height={16} />
+              <span className="sr-only">{D.send}</span>
+            </span>
+          </button>
         </div>
-        <span className="story-arrow" aria-hidden="true">
-          <SiteGlyph name="arrowRightCentered" className="story-arrow-wide" />
-          <SiteGlyph name="arrowDown" className="story-arrow-narrow" />
-        </span>
-        <div className="why-after">
-          <p className="story-pane-label">PenguinHarness</p>
-          <div className="product-scene sched-card">
-            <div className="sched-head">
-              <SiteGlyph name="gauge" width={20} height={20} aria-hidden="true" />
-              <strong>{c.card}</strong>
-              <span>{c.cardNote}</span>
-            </div>
-            <dl className="sched-compare">
-              <div>
-                <dt>{c.classic}</dt>
-                <dd>
-                  <span className="story-chip">CPU</span>
-                  <span className="story-chip">{c.memory}</span>
-                </dd>
+
+        <div className="os-desktop">
+          <span className="os-demo">{D.label}</span>
+          <div className="os-stage">
+            {made ? (
+              <div className="os-window anim-rise">
+                <div className="os-window-bar">
+                  <MadeAppMark tile="sky" size={24}>
+                    <FishGlyph size={15} />
+                  </MadeAppMark>
+                  <span className="font-semibold">{D.game}</span>
+                  <span className="os-version tabular-nums">v{demo.version}</span>
+                  <span className="ml-auto text-gray-600 tabular-nums dark:text-gray-400">
+                    {D.score}{" "}
+                    <strong className="text-gray-900 dark:text-white">{demo.score}</strong>
+                  </span>
+                </div>
+                <Game
+                  demo={demo}
+                  pointer={auto ? pointer : null}
+                  onCatch={(hole) => {
+                    setYours(true);
+                    setPointer(null);
+                    move({ type: "catch", hole });
+                  }}
+                />
+                {demo.version > 1 && (
+                  <span key={demo.version} className="os-reload" aria-hidden="true" />
+                )}
               </div>
-              <div data-harness="">
-                <dt>{c.harness}</dt>
-                <dd>
-                  <span className="story-chip story-chip-solid">{c.tokens}</span>
-                  <span className="story-chip story-chip-solid">{AGENT_MEMORY}</span>
-                </dd>
-              </div>
-            </dl>
-            <div className="sched-queue">
-              <p className="sched-label">{c.queue}</p>
-              <ol>
-                {QUEUE.map((task, i) => {
-                  const p = progress(step, i);
-                  const state = p >= 1 ? "done" : step >= i ? "running" : "queued";
-                  return (
-                    <li key={task.app} data-state={state}>
-                      <AppMark app={task.app} size={28} />
-                      <span className="sched-task">
-                        {appName(task.app)}
-                        <span className="story-chip sched-kind">{c.kinds[task.kind]}</span>
-                      </span>
-                      <span className="sched-priority">{task.priority}</span>
-                      <span className="sched-state">{c[state]}</span>
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-            <div className="sched-meter">
-              <p className="sched-meter-head">
-                <span>{c.tokens}</span>
-                <span className="sched-figure">{`${count(used)} / ${count(TOKEN_CAP)}`}</span>
-              </p>
-              <div className="sched-bar">
-                {QUEUE.map((task, i) => {
-                  const left = offset / TOKEN_CAP;
-                  offset += task.tokens;
-                  return (
-                    <span
-                      key={task.app}
-                      className={`sched-share sched-tint-${task.tint}`}
-                      style={
-                        {
-                          "--share-left": left,
-                          "--share-width": task.tokens / TOKEN_CAP,
-                          "--share-fill": progress(step, i),
-                        } as CSSProperties
-                      }
-                    />
-                  );
-                })}
-                <span className="sched-cap" style={{ "--cap-at": 1 } as CSSProperties}>
-                  {c.dailyCap}
-                </span>
-              </div>
-            </div>
-            <p className="sched-memory">
-              <SiteGlyph name="brain" width={16} height={16} aria-hidden="true" />
-              <strong>{AGENT_MEMORY}</strong>
-              <span>{c.shared}</span>
-            </p>
-            <p className="sched-checks">
-              <span>
-                <SiteGlyph name="checkCircle" width={16} height={16} aria-hidden="true" />
-                {c.noFights}
-              </span>
-              <span>
-                <SiteGlyph name="checkCircle" width={16} height={16} aria-hidden="true" />
-                {c.withinBudget}
-              </span>
-            </p>
+            ) : (
+              <p className="os-empty">{D.empty}</p>
+            )}
+          </div>
+          <div className="os-dock" aria-hidden="true">
+            {DOCK.map((app) => (
+              <AppMark key={app} app={app} size={38} />
+            ))}
+            <span className="os-dock-new" data-made={made}>
+              <MadeAppMark tile="sky" size={38}>
+                <FishGlyph size={24} />
+              </MadeAppMark>
+            </span>
           </div>
         </div>
       </div>

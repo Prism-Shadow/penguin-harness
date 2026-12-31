@@ -5,6 +5,18 @@ export const REPO_API_URL = "https://api.github.com/repos/Prism-Shadow/penguin-h
 export const RELEASES_URL = `${REPO_URL}/releases`;
 export const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
 
+/** The community, in the footer. */
+export const DISCORD_URL = "https://discord.gg/eFHKqqcU3D";
+export const X_URL = "https://x.com/code_hiyouga";
+export const WECHAT_GROUP_URL =
+  "https://github.com/Prism-Shadow/penguin-harness-community/blob/main/assets/wechat/penguin.jpg";
+
+/** The post that shows both cost comparisons in full: the runs, the models and every figure. */
+export const COST_RESULTS_PATHS: Record<"zh" | "en", string> = {
+  zh: "/blog/introducing-penguinharness#复杂数据分析",
+  en: "/blog/introducing-penguinharness#complex-data-analysis",
+};
+
 /**
  * The host names this site is served from. A link in a post to one of them is a page of this
  * site, not a site the reader is leaving for (see lib/post-links.ts); the page adds the host it is

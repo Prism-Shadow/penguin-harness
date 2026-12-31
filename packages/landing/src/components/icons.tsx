@@ -210,6 +210,24 @@ export function ArrowUpRightIcon(props: IconProps) {
   );
 }
 
+/** The marks of the two modes, as their plugins draw them in the product. */
+export function ExploreIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m15.8 8.2-2.1 5.5-5.5 2.1 2.1-5.5z" />
+    </Icon>
+  );
+}
+
+export function EvolveIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 19h4v-5h5V9h5V4M14.5 7.5 18 4l3.5 3.5M13 19h7" />
+    </Icon>
+  );
+}
+
 export {
   ArrowRightIcon,
   CopyIcon,

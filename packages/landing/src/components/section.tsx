@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 export function Section({
   id,
+  aliases = [],
   eyebrow,
   title,
   subtitle,
@@ -10,10 +11,9 @@ export function Section({
   className = "",
 }: {
   id?: string;
-  /**
-   * A short line above the title: on the home page, the visitor's question the section answers,
-   * so the title can be the answer.
-   */
+  /** Older anchors that links elsewhere still name: they land here too. */
+  aliases?: readonly string[];
+  /** A short line above the title. */
   eyebrow?: string;
   title?: string;
   /** A list renders one line per entry (deliberate breaks, e.g. the 1×/100× pair); a string wraps naturally. */
@@ -24,6 +24,9 @@ export function Section({
   return (
     <section className={`px-4 py-16 sm:px-6 sm:py-24 ${className}`}>
       <div id={id} className={`mx-auto max-w-6xl ${id ? "section-anchor" : ""}`}>
+        {aliases.map((alias) => (
+          <div key={alias} id={alias} className="section-anchor" />
+        ))}
         {(title || subtitle) && (
           <div className="mx-auto mb-10 max-w-4xl text-center sm:mb-14">
             {eyebrow && (

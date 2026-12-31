@@ -51,6 +51,7 @@ export const en: Strings = {
   },
 
   hero: {
+    // The headline changes only on the product owner's explicit words.
     positioning: {
       lead: "",
       first: "More efficient",
@@ -59,32 +60,12 @@ export const en: Strings = {
       secondTail: "",
       tail: "AI\u00a0agents, powered by\u00a0RSI",
     },
-    tagline: "The unified self-evolving foundation for agent apps, dozens of times cheaper.",
+    tagline: "Open RSI infrastructure. Your data stays in your hands, at a lower cost.",
     downloadCta: "Download desktop",
     productHuntBadge: "PenguinHarness on Product Hunt",
     watcha: "Watcha",
     watchaBadge: "PenguinHarness Watcha badge",
     cliInstall: "Command-line install",
-    stats: [
-      { value: "Cross-platform", label: "Linux, Windows, macOS" },
-      { value: "100% open source", label: "Apache 2.0 licensed" },
-      {
-        value: "First self-improving harness",
-        label: "A native agent self-evolution engine",
-      },
-    ],
-    supportedModelsLabel: "Supported Models",
-    supportedModelsMore: "and more",
-    algorithmsLabel: "RSI Algorithms",
-    benchmarksLabel: "Benchmarks",
-    benchmarkKinds: {
-      dataAnalysis: "Data analysis",
-      softwareEngineering: "Software engineering",
-      businessAutomation: "Business automation",
-      scientificResearch: "Scientific research",
-      terminalTasks: "Terminal tasks",
-      agentSelfEvolution: "Agent self-evolution",
-    },
     externalLink: {
       title: "You're about to open an external link",
       body: "This link goes to a site outside PenguinHarness and opens in a new tab:",
@@ -135,8 +116,6 @@ export const en: Strings = {
     altOss: "Use the OSS mirror instead",
     checksums: "Checksums (SHA256SUMS.desktop)",
     allReleases: "Open GitHub Releases",
-    cliHint: "Just need the CLI, or the Web UI in a browser?",
-    cliHintLink: "See the quick start",
   },
 
   copy: {
@@ -152,80 +131,103 @@ export const en: Strings = {
     evolutionFrame: "A self-evolution round in a conversation (live demo)",
   },
 
-  selfImprove: {
-    workbench: {
-      title: "Self-Evolution Workbench",
-      agents: "Agent",
-      stages: ["Evaluate", "Improve", "Retest", "Next round"],
-      activeStages: ["Evaluating", "Improving", "Retesting", "Next round"],
-      tasks: [
-        { name: "Coverage Review", task: "Cross-check claims against policy terms" },
-        { name: "Service Ticket Resolution", task: "Verify and resolve pending tickets" },
-        { name: "Financial Control", task: "Reconcile accounts at close" },
-        { name: "Court Clerk Operations", task: "Verify case filings and organize records" },
-      ],
+  rsiLoop: {
+    title: "RSI Loop: it upgrades only when it does better",
+    subtitle:
+      "RSI is recursive self-improvement: the agent scores its own work, improves it and tests it again on new cases. If it did no better, it stays as it was.",
+    task: { label: "The work you give it", text: "Write a refund support bot" },
+    explore: {
+      name: "Exploration mode",
+      desc: "Learns how you work and researches the task on the web.",
+      notes: { habit: "Your habit: answer first", research: "Found: new refund rules" },
     },
-    toolkit:
-      "An RSI toolkit changes your agent’s harness (its prompts and Skills) while the model stays fixed, and measures every change on a Benchmark.",
-    evaluate: "Evaluate",
-    optimize: "Optimize",
-    title: "A built-in multi-agent self-evolution workbench",
-    subtitle:
-      "An Optimizer dispatches parallel Evaluators to score every case, then rewrites the target agent's prompts and Skills, keeping only what scores higher.",
-    nodeOptimizer: "Optimizer",
-    nodeEvaluator: "Evaluator × N",
-    nodeTarget: "Tested agent",
-    edgeSpawn: "dispatch in parallel",
-    edgeFeedback: "scores & Traces",
-    edgeBench: "run & score each case",
-    edgeImprove: "edit AGENTS.md, a Skill or config",
-    noteOld: "snapshot before editing",
-    noteNew: "kept only if the score is higher",
-    sampleTrends: "Evolution trends",
-    trends: [
-      { label: "Accuracy", hint: "out of 100" },
-      { label: "Cost", hint: "per run" },
-      { label: "Duration", hint: "per run" },
-    ],
-    diagramLabel:
-      "One round of self-evolution: the Optimizer runs agent-optimization and dispatches Evaluator subagents running agent-evaluation. They run the tested agent on each Benchmark case and score it. From the scores and Traces, the Optimizer edits version N into version N+1. Version N+1 is kept only if its score is higher. Version N is saved as a snapshot before it is edited.",
+    evolve: {
+      name: "Self-evolution mode",
+      desc: "Switch it on, and the loop runs in your conversation. Best for work with many rules that comes back.",
+    },
+    steps: {
+      try: { name: "First try", note: "As good as today" },
+      score: { name: "Score", note: "Standard set first" },
+      improve: { name: "Improve", note: "Where it lost points" },
+      retest: { name: "Retest", note: "On unseen cases" },
+    },
+    gate: "Better?",
+    better: "Better: upgraded",
+    same: "No better: unchanged",
+    next: "The next task starts from this version",
   },
 
-  rsi: {
-    eyebrow: "Agent not good enough yet?",
-    title: "Let your agents improve themselves",
-    subtitle: [
-      "Dozens of RSI algorithms come built in. Start one with a sentence, for under US$2.",
-      "In the spirit of LlamaFactory, every app plugs into one base and evolves with the rest.",
-    ],
-    iface: "One RSI interface",
-    pairs: "N apps × N algorithms",
-    toolkit: "RSI toolkit",
+  harnessOs: {
+    title: "Harness OS: vibe coding, what you see is what you get",
+    subtitle:
+      "Say what you want and the app opens, ready to play. Ask for a change and it hot-reloads on the spot, better every time.",
+    demo: {
+      label: "Demo",
+      game: "Catch the Fish",
+      asks: {
+        make: "Make a little fish-catching game",
+        gold: "Add a golden fish worth 5 points",
+        night: "Turn it into night",
+        day: "Back to daytime",
+      },
+      building: { first: "Making the app…", next: "Changing it…" },
+      built: "Done. Have a go",
+      reloaded: (version) => `Hot-reloaded to v${version}`,
+      send: "Send",
+      empty: "The app appears here",
+      score: "Score",
+      hole: (n) => `Ice hole ${n}`,
+      fish: "a fish",
+      goldFish: "a golden fish",
+    },
   },
 
-  quickstart: {
-    title: "Install the desktop app in one step",
-    subtitle:
-      "The desktop app ships its own local server and full interface, ready once installed. On a server, one command installs it for the Web UI or terminal.",
-    stepOne: "Step one",
-    chooseInstall: "Choose an installation method",
-    stepTwo: "Step two",
+  open: {
+    title: "Open, and yours",
+    code: {
+      name: "Open source",
+      desc: "Apache\u00a02.0: read it, change it, use it commercially.",
+      link: "License",
+    },
+    data: {
+      name: "Your data stays with you",
+      desc: "Agents, conversations and settings are stored on your own machine.",
+      link: "Where it is stored",
+    },
+    cost: {
+      name: "Lower cost",
+      desc: (ours, codex, claude) =>
+        `The same 15 data-analysis tasks cost ${ours}, against ${codex} for OpenAI Codex and ${claude} for Claude Code, each on its usual model.`,
+      link: "Full results",
+    },
+  },
+
+  close: {
+    title: "Install it and start",
+    subtitle: "The desktop app is ready when it opens. On a server, one command installs it.",
+    customers: [
+      {
+        name: "Screening-report QC",
+        alt: "A CT scanner room at a health screening center",
+        fact: "A health-screening group: 30 reports a minute, and data never leaves the facility.",
+      },
+      {
+        name: "Production-line inspection",
+        alt: "An automated semiconductor production line",
+        fact: "A manufacturer: inspection around the clock, and 65% less downtime.",
+      },
+    ],
+    customersLabel: "Already in production",
+    download: "Download desktop",
+    docs: "Read the docs",
+  },
+
+  commandLine: {
+    title: "Install from the command line",
     chooseLaunch: "Choose how to start",
     tabs: {
-      desktop: "Desktop app",
-      install: "CLI install",
       web: "Start Web UI",
       cli: "Start CLI",
-    },
-    desktop: {
-      title: "Desktop app: ready when it opens",
-      desc: "The local server and full Web UI are built in, with no runtime setup and no terminal process to keep alive.",
-      cta: "Choose your system and download",
-      steps: [
-        "Download the installer for your system",
-        "Open PenguinHarness and follow the model setup",
-        "Describe your first AI app in one sentence",
-      ],
     },
     install: {
       title: "Install PenguinHarness with one command",
@@ -259,220 +261,12 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       "Desktop, Web UI, and CLI share ~/.penguin/data; switching entry points never moves or copies your data.",
   },
 
-  cases: {
-    eyebrow: "Want an agent app of your own?",
-    os: "Describe an agent app in a sentence, with hot reload",
-    subtitle: [
-      "Say what you need and the app lands in your App Center. Ask for a change and it hot-reloads, no restart.",
-      "Share the ones you like on the app market.",
-    ],
-    workspace: {
-      title: "App Center",
-      project: "Harness OS",
-      builderLabel: "A2APP Builder",
-      generating: "Generating app…",
-      installing: "Installed in Harness OS",
-      newFolder: "New folder",
-      createWithAi: "Create with AI",
-      prompts: {
-        competitor:
-          "Build a competitor watch app: check rival sites daily and summarize what changed",
-        inventory: "Create an inventory app: scan items in and out and warn when stock runs low",
-        weekly:
-          "Build a weekly report app: read this week’s commits and tickets into a one-page report",
-        monitor: "Create a brand monitor app: follow brand keywords and alert on negative mentions",
-        quotes:
-          "Build a quote builder app: pick products and quantities and export the quote as a PDF",
-        audit: "Create a security audit app: scan dependencies on a schedule and list the fixes",
-        alerts: "Build an ops alerts app: group monitoring alerts and suggest likely causes",
-        tutor:
-          "Create a study coach app: turn missed questions into similar exercises with worked answers",
-        contracts:
-          "Build a contract ledger app: record each contract’s amount and end date and remind before renewal",
-      },
-      apps: {
-        docs: "Document Q&A",
-        investment: "Investment Analyst",
-        legal: "Legal Assistant",
-        slides: "AI Slides",
-        images: "Image Studio",
-        support: "Support",
-        expenses: "Expense log",
-        terminal: "Terminal",
-        browser: "Browser",
-        meetings: "Meeting Notes",
-        data: "Data Analyst",
-        board: "Project Board",
-        review: "Code Review",
-        mail: "Mail Assistant",
-        sales: "Sales Dashboard",
-        hiring: "Resume Screening",
-        translate: "Translator",
-        planner: "Planner",
-        competitor: "Competitor Watch",
-        inventory: "Inventory",
-        weekly: "Weekly Report",
-        monitor: "Brand Monitor",
-        quotes: "Quote Builder",
-        audit: "Security Audit",
-        alerts: "Ops Alerts",
-        tutor: "Study Coach",
-        models: "Models",
-        plugins: "Plugins",
-        machines: "Machines",
-        usage: "Cost Center",
-        contracts: "Contract Ledger",
-      },
-    },
-  },
-
-  harnessOs: {
-    eyebrow: "Too many agent apps to keep track of?",
-    title: "One Harness OS. Shared tokens, shared memory.",
-    subtitle: [
-      "A classic OS schedules CPU and memory. A Harness OS schedules model tokens and Agent Memory.",
-      "Coding and operations agents run in one framework, sharing context and each other's experience.",
-    ],
-    before: "Loose Harnesses",
-    beforeNote: "Each on its own, fighting over compute and wasting tokens",
-    rateDetail: "Rate limit reached",
-    quota: "Token quota exhausted",
-    quotaDetail: "Model tokens left this month: 0",
-    env: "Environment conflict",
-    envDetail: "Port 3000 in use, dependency clash",
-    card: "Harness OS scheduler",
-    cardNote: "One schedule for model tokens and Agent Memory",
-    classic: "Classic OS schedules",
-    harness: "Harness OS schedules",
-    memory: "Memory",
-    tokens: "Model tokens",
-    queue: "Task queue by priority",
-    kinds: { coding: "Coding agent", operations: "Operations agent" },
-    queued: "Queued",
-    running: "Running",
-    done: "Done",
-    dailyCap: "Daily cap",
-    shared: "Every app shares context and reuses the others' experience",
-    noFights: "No resource fights",
-    withinBudget: "Within budget",
-  },
-
-  pillars: {
-    title: "An extremely lightweight agent architecture",
-    subtitle: "An agent is a set of files. Self-evolution changes the files, never the model.",
-    root: "PenguinHarness",
-    diagramLabel:
-      "PenguinHarness branches into AMSP, the Penguin SDK and Agent State, each leading to one card below",
-    items: [
-      {
-        concept: "AMSP",
-        title: "Simplest is the best",
-        desc: "The engine streams AMSP records, the Trace stores them, the Web App renders them, the Agent API serves them. No second format.",
-        link: "AMSP records",
-      },
-      {
-        concept: "Penguin SDK",
-        title: "Harness for building agents",
-        desc: "Tasks run on @prismshadow/penguin-core, also on npm. With the penguin-sdk Skill an agent builds a standalone app, such as a RAG app.",
-        link: "SDK quick start",
-      },
-      {
-        concept: "Agent State",
-        title: "Harness for recursive self-improvement",
-        desc: "Its prompt, Skills and settings are files in its Agent State. Self-evolution edits them and snapshots each version first.",
-        link: "Configuration reference",
-      },
-    ],
-  },
-
-  compare: {
-    title: "Every agent component, integrated",
-    subtitle:
-      "An agent library gives you only the loop that calls the model and its tools. PenguinHarness integrates the rest.",
-    library: {
-      name: "Agent library",
-      mode: "You build each piece",
-      note: "You build the interface, run records, scoring and API.",
-    },
-    penguin: {
-      name: "PenguinHarness",
-      mode: "Already built",
-      note: "Web App, Traces, the Self-Evolution Workbench with built-in Benchmarks, self-evolution toolkits, Agent API, sandbox.",
-    },
-  },
-
-  scenarios: {
-    title: "Already in production at real companies",
-    subtitle: "Agents two companies built with PenguinHarness now run in production.",
-    items: [
-      {
-        title: "Screening-report QC",
-        alt: "A CT scanner room at a health screening center",
-        body: "A health-screening group's report-QC agent runs on a local Qwen3 14B, so data never leaves the facility. A review round that took 30 minutes by hand now clears 30 reports a minute.",
-      },
-      {
-        title: "Production-line inspection",
-        alt: "An automated semiconductor production line",
-        body: "A manufacturer's inspection agent runs across multiple live lines, watching equipment around the clock. It tries automated recovery first when something goes wrong. Downtime fell 65% and output roughly doubled.",
-      },
-    ],
-  },
-
-  benchmark: {
-    title: "Dozens of times cheaper",
-    subtitle:
-      "Accuracy on par with Claude Code and OpenAI Codex. Each product runs on the model it is usually paired with; we compare accuracy, Tokens used and cost.",
-    higherBetter: "higher is better",
-    lowerBetter: "lower is better",
-    dimScore: "Accuracy",
-    dimTokens: "Tokens",
-    dimCost: "Cost",
-    dataTitle: "Complex data analysis",
-    dataDesc:
-      "Best accuracy: 66.67% against 53.33% for both rivals, at 1/35 of OpenAI Codex's cost and 1/70 of Claude Code's.",
-    dataFootnote:
-      "15 complex data-analysis tasks, one run each. Tokens and cost are suite totals, estimated at official pricing.",
-    codeTitle: "Coding tasks",
-    codeDesc:
-      "Ties OpenAI Codex on accuracy (71.25%), trails Claude Code (86.25%), at 1/58 and 1/39 of their cost.",
-    codeFootnote:
-      "40 coding tasks, two runs each, with accuracy over all 80 outcomes. Tokens and cost are suite totals, estimated at official pricing.",
-    colFramework: "Framework",
-    colModel: "Model",
-    colAccuracy: "Accuracy (%)",
-    colTokens: "Tokens (M)",
-    colCost: "Cost ($)",
-  },
-
-  updates: {
-    title: "Latest updates",
-    all: "All posts",
-  },
-
-  community: {
-    title: "Join the community and explore the future of self-evolution",
-    subtitle: "Ask a question, or open an Issue or a PR.",
-    items: {
-      discord: { name: "Discord", desc: "Talk with the team and other developers." },
-      x: { name: "X (Twitter)", desc: "Product updates and releases." },
-      wechat: { name: "WeChat group", desc: "The Chinese-language group." },
-      github: { name: "GitHub", desc: "Source code, Issues and PRs." },
-    },
-  },
-
-  cta: {
-    title: "Run your first self-evolution round",
-    subtitle: "Every version is scored and snapshotted; a worse one rolls back in one step.",
-    download: "Download the desktop app",
-    quickstart: "Get started",
-    docs: "Read the docs",
-  },
-
   footer: {
-    tagline: "Out-of-the-Box RSI Framework.",
+    tagline: "Open RSI infrastructure.",
     product: "Product",
     resources: "Resources",
-    quickstart: "Quick start",
+    community: "Community",
+    wechat: "WeChat group",
     cases: "Cases",
     blog: "Blog",
     repo: "GitHub repository",

@@ -1,42 +1,28 @@
 /**
- * Home: one live walkthrough, then the three questions a visitor brings — many Agent apps on one
- * computer (the Harness OS), an Agent that isn't good enough (the RSI algorithms), an Agent app of
- * your own (one-sentence apps that hot-reload) — then how a round of self-evolution runs, what
- * PenguinHarness is made of, what is already built around the agent, the cost comparison,
- * customer scenarios, the latest posts, how to install, and the close.
+ * Home, seven sections: the headline over the live app; the RSI Loop with the two modes that lead
+ * into it; the Harness OS and its apps made by a sentence; the models and messaging apps it is
+ * adapted to; five cases; what "open" means; and the close, with one install call.
  */
 import { Hero } from "../sections/hero";
-import { SelfImprove } from "../sections/self-improve";
-import { Cases } from "../sections/cases";
+import { RsiLoop } from "../sections/rsi-loop";
 import { HarnessOs } from "../sections/harness-os";
-import { RsiInterface } from "../sections/rsi-interface";
-import { Pillars } from "../sections/pillars";
-import { Compare } from "../sections/compare";
-import { Benchmark } from "../sections/benchmark";
-import { Scenarios } from "../sections/scenarios";
-import { Updates } from "../sections/updates";
-import { Quickstart } from "../sections/quickstart";
-import { Cta } from "../sections/cta";
-import { Community } from "../sections/community";
+import { Open } from "../sections/open";
+import { Close } from "../sections/close";
 import { SiteScrollTop } from "@prismshadow/penguin-ui/site";
 import { S } from "../lib/strings";
+import { useHashLanding } from "../lib/use-hash-landing";
 
 export function HomePage() {
+  useHashLanding();
   return (
     <>
       <Hero />
+      <RsiLoop />
       <HarnessOs />
-      <RsiInterface />
-      <Cases />
-      <SelfImprove />
-      <Pillars />
-      <Compare />
-      <Benchmark />
-      <Scenarios />
-      <Updates />
-      <Quickstart />
-      <Cta />
-      <Community />
+      {/* sections/adapters: the canvas of models and messaging apps. */}
+      {/* sections/cases: the five cases. */}
+      <Open />
+      <Close />
       <SiteScrollTop label={S.backToTop} targetId="home-top" />
     </>
   );

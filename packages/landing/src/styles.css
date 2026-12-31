@@ -121,9 +121,6 @@
 .hero-motion-paused .hero-flight {
   animation-play-state: paused;
 }
-.content-motion-paused [class] {
-  animation-play-state: paused;
-}
 
 @keyframes hero-ink-flow {
   0%,
@@ -278,51 +275,6 @@
   }
 }
 
-/* ---------- Trend-line growth: draw from zero rightwards, hold, fade, loop ----------
-   Paths must set pathLength=1; the dot pops in once the line has fully grown. */
-.anim-line-draw {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: line-draw var(--draw-dur, 4.6s) cubic-bezier(0.3, 0, 0.35, 1) infinite;
-}
-.anim-line-dot {
-  opacity: 0;
-  animation: line-dot var(--draw-dur, 4.6s) linear infinite;
-}
-@keyframes line-draw {
-  0% {
-    stroke-dashoffset: 1;
-    opacity: 1;
-  }
-  55% {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-  84% {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-  94%,
-  100% {
-    stroke-dashoffset: 0;
-    opacity: 0;
-  }
-}
-@keyframes line-dot {
-  0%,
-  52% {
-    opacity: 0;
-  }
-  58%,
-  84% {
-    opacity: 1;
-  }
-  94%,
-  100% {
-    opacity: 0;
-  }
-}
-
 /* Hub detail pages: the panels rise in one after another when the page opens (never on
    scroll); site-page.css's reduced-motion rule stops it. */
 .hub-stagger > * {
@@ -336,41 +288,6 @@
 }
 .hub-stagger > :nth-child(n + 4) {
   animation-delay: 180ms;
-}
-
-/* Reduced motion (site-page.css stops every animation and transition): the states those leave
-   behind are restored here. */
-@media (prefers-reduced-motion: reduce) {
-  /* With animations disabled the trend lines' base state is hidden; restore them fully drawn. */
-  .anim-line-draw {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-  .anim-line-dot {
-    opacity: 1;
-  }
-  .anim-block {
-    opacity: 1 !important;
-    transform: none !important;
-  }
-}
-
-/* ---------- Building blocks (sections/compare.tsx): React remounts both builds on
-   one shared cycle; each block then lands once at its positive delay and holds. */
-.anim-block {
-  opacity: 0;
-  transform: translateY(5px) scale(0.92);
-  animation: block-land 220ms cubic-bezier(0.2, 0.75, 0.25, 1) var(--land-delay, 0s) both;
-}
-@keyframes block-land {
-  from {
-    opacity: 0;
-    transform: translateY(5px) scale(0.92);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 
 /* ---------- The AMSP page (pages/amsp.tsx) ----------

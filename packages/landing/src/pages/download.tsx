@@ -1,6 +1,8 @@
-/** Desktop downloads with platform-first choices and a visible source speed report. */
+/**
+ * Desktop downloads with platform-first choices and a visible source speed report, then the
+ * command-line install (`#cli`).
+ */
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
 import type { ComponentType, SVGProps } from "react";
 import { S } from "../lib/strings";
 import {
@@ -30,6 +32,8 @@ import type {
   Mirror,
 } from "../lib/download-source";
 import { Section } from "../components/section";
+import { CommandLine } from "../sections/command-line";
+import { useHashLanding } from "../lib/use-hash-landing";
 import {
   CheckIcon,
   DownloadIcon,
@@ -144,6 +148,7 @@ function SourceSpeedButton({
 }
 
 export function DownloadPage() {
+  useHashLanding();
   const [mirror, setMirror] = useState<Mirror | null>(null);
   const [source, setSource] = useState<DownloadSource | null>(null);
   const [report, setReport] = useState<DownloadProbeReport | null>(null);
@@ -191,130 +196,126 @@ export function DownloadPage() {
     "inline-flex items-center gap-1 text-brand-700 underline decoration-brand-300 underline-offset-2 transition-colors hover:text-brand-600 dark:text-brand-300 dark:decoration-brand-700";
 
   return (
-    <Section title={S.download.title} className="pt-14 sm:pt-20">
-      <div className="mx-auto grid max-w-5xl gap-4 sm:grid-cols-3">
-        {PLATFORMS.map((platform) => {
-          const PlatformIcon = PLATFORM_ICONS[platform];
-          const recommended = detected === platform;
-          return (
-            <article
-              key={platform}
-              className={`flex min-w-0 flex-col rounded-2xl border bg-white p-5 shadow-sm dark:bg-gray-900 ${
-                recommended ? "border-brand-500" : "border-gray-200 dark:border-gray-800"
-              }`}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <span
-                  className={`inline-flex h-12 w-12 items-center justify-center rounded-xl ${PLATFORM_ICON_CLASSES[platform]}`}
-                >
-                  <PlatformIcon className="h-7 w-7" />
-                </span>
-                <div className="flex flex-wrap justify-end gap-1.5">
-                  {recommended && (
-                    <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700 dark:bg-brand-950 dark:text-brand-300">
-                      {S.download.recommended}
-                    </span>
-                  )}
-                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 tabular-nums dark:bg-gray-800 dark:text-gray-300">
-                    {RELEASE_VERSION}
-                  </span>
-                </div>
-              </div>
-              <h3 className="mt-5 text-lg font-semibold tracking-tight">
-                {S.download.platforms[platform].name}
-              </h3>
-              <p className="mt-1 mb-5 min-h-10 text-xs leading-5 text-gray-500 dark:text-gray-400">
-                {S.download.platforms[platform].require}
-              </p>
-              <div className="mt-auto flex flex-col gap-2">
-                {DESKTOP_INSTALLERS[platform].map(({ file, variant }) => (
-                  <a
-                    key={file}
-                    href={awaitingAutomaticSource ? undefined : hrefFor(file)}
-                    aria-disabled={awaitingAutomaticSource || undefined}
-                    className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
-                      awaitingAutomaticSource
-                        ? "cursor-progress bg-gray-200 text-gray-500 dark:bg-gray-800 dark:text-gray-500"
-                        : "bg-gray-900 text-white hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-white"
-                    }`}
+    <>
+      <Section title={S.download.title} className="pt-14 sm:pt-20">
+        <div className="mx-auto grid max-w-5xl gap-4 sm:grid-cols-3">
+          {PLATFORMS.map((platform) => {
+            const PlatformIcon = PLATFORM_ICONS[platform];
+            const recommended = detected === platform;
+            return (
+              <article
+                key={platform}
+                className={`flex min-w-0 flex-col rounded-2xl border bg-white p-5 shadow-sm dark:bg-gray-900 ${
+                  recommended ? "border-brand-500" : "border-gray-200 dark:border-gray-800"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <span
+                    className={`inline-flex h-12 w-12 items-center justify-center rounded-xl ${PLATFORM_ICON_CLASSES[platform]}`}
                   >
-                    {awaitingAutomaticSource ? (
-                      <SpinnerIcon className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <DownloadIcon className="h-4 w-4" />
+                    <PlatformIcon className="h-7 w-7" />
+                  </span>
+                  <div className="flex flex-wrap justify-end gap-1.5">
+                    {recommended && (
+                      <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700 dark:bg-brand-950 dark:text-brand-300">
+                        {S.download.recommended}
+                      </span>
                     )}
-                    <span>{variant}</span>
-                    <span className="text-xs font-normal opacity-70">{installerSuffix(file)}</span>
-                  </a>
-                ))}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-
-      <section
-        className="mx-auto mt-7 max-w-4xl rounded-2xl border border-gray-200 bg-gray-50/80 p-2.5 dark:border-gray-800 dark:bg-gray-950/70"
-        title={S.download.speed.subtitle}
-      >
-        <div className="flex items-center justify-between gap-3 px-0.5">
-          <h3 className="text-sm font-semibold tracking-tight">{S.download.speed.title}</h3>
-          <span className="inline-flex min-w-0 items-center gap-x-2 text-xs text-gray-500 dark:text-gray-400">
-            {(probing || refining) && <SpinnerIcon className="h-3 w-3 shrink-0 animate-spin" />}
-            <span className="truncate">
-              {selected === "oss" ? S.download.speed.oss : S.download.speed.github}
-            </span>
-            <span className="shrink-0">
-              {override ? S.download.speed.manual : S.download.speed.automatic}
-            </span>
-          </span>
+                    <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 tabular-nums dark:bg-gray-800 dark:text-gray-300">
+                      {RELEASE_VERSION}
+                    </span>
+                  </div>
+                </div>
+                <h3 className="mt-5 text-lg font-semibold tracking-tight">
+                  {S.download.platforms[platform].name}
+                </h3>
+                <p className="mt-1 mb-5 min-h-10 text-xs leading-5 text-gray-500 dark:text-gray-400">
+                  {S.download.platforms[platform].require}
+                </p>
+                <div className="mt-auto flex flex-col gap-2">
+                  {DESKTOP_INSTALLERS[platform].map(({ file, variant }) => (
+                    <a
+                      key={file}
+                      href={awaitingAutomaticSource ? undefined : hrefFor(file)}
+                      aria-disabled={awaitingAutomaticSource || undefined}
+                      className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                        awaitingAutomaticSource
+                          ? "cursor-progress bg-gray-200 text-gray-500 dark:bg-gray-800 dark:text-gray-500"
+                          : "bg-gray-900 text-white hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-white"
+                      }`}
+                    >
+                      {awaitingAutomaticSource ? (
+                        <SpinnerIcon className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <DownloadIcon className="h-4 w-4" />
+                      )}
+                      <span>{variant}</span>
+                      <span className="text-xs font-normal opacity-70">
+                        {installerSuffix(file)}
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              </article>
+            );
+          })}
         </div>
 
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <SourceSpeedButton
-            title={S.download.speed.github}
-            measurement={report?.github ?? null}
-            testing={probing || refining}
-            selected={selected === "github"}
-            onSelect={() => setOverride("github")}
-          />
-          <SourceSpeedButton
-            title={S.download.speed.oss}
-            measurement={report?.oss ?? null}
-            testing={probing || refining}
-            selected={selected === "oss"}
-            onSelect={() => setOverride("oss")}
-          />
+        <section
+          className="mx-auto mt-7 max-w-4xl rounded-2xl border border-gray-200 bg-gray-50/80 p-2.5 dark:border-gray-800 dark:bg-gray-950/70"
+          title={S.download.speed.subtitle}
+        >
+          <div className="flex items-center justify-between gap-3 px-0.5">
+            <h3 className="text-sm font-semibold tracking-tight">{S.download.speed.title}</h3>
+            <span className="inline-flex min-w-0 items-center gap-x-2 text-xs text-gray-500 dark:text-gray-400">
+              {(probing || refining) && <SpinnerIcon className="h-3 w-3 shrink-0 animate-spin" />}
+              <span className="truncate">
+                {selected === "oss" ? S.download.speed.oss : S.download.speed.github}
+              </span>
+              <span className="shrink-0">
+                {override ? S.download.speed.manual : S.download.speed.automatic}
+              </span>
+            </span>
+          </div>
+
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <SourceSpeedButton
+              title={S.download.speed.github}
+              measurement={report?.github ?? null}
+              testing={probing || refining}
+              selected={selected === "github"}
+              onSelect={() => setOverride("github")}
+            />
+            <SourceSpeedButton
+              title={S.download.speed.oss}
+              measurement={report?.oss ?? null}
+              testing={probing || refining}
+              selected={selected === "oss"}
+              onSelect={() => setOverride("oss")}
+            />
+          </div>
+        </section>
+
+        <div className="mx-auto mt-4 max-w-5xl text-center text-sm text-gray-600 dark:text-gray-400">
+          <p className="sr-only" aria-live="polite">
+            {probing
+              ? S.download.statusProbing
+              : viaMirror
+                ? S.download.statusOss(availableMirror.tag)
+                : S.download.statusGithub}
+          </p>
+          <p className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
+            <a href={hrefFor(DESKTOP_SHA256SUMS)} className={textLink}>
+              {S.download.checksums}
+            </a>
+            <a href={RELEASES_URL} target="_blank" rel="noreferrer" className={textLink}>
+              {S.download.allReleases}
+              <ExternalLinkIcon className="h-3 w-3" />
+            </a>
+          </p>
         </div>
-      </section>
-
-      <div className="mx-auto mt-4 max-w-5xl text-center text-sm text-gray-600 dark:text-gray-400">
-        <p className="sr-only" aria-live="polite">
-          {probing
-            ? S.download.statusProbing
-            : viaMirror
-              ? S.download.statusOss(availableMirror.tag)
-              : S.download.statusGithub}
-        </p>
-        <p className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
-          <a href={hrefFor(DESKTOP_SHA256SUMS)} className={textLink}>
-            {S.download.checksums}
-          </a>
-          <a href={RELEASES_URL} target="_blank" rel="noreferrer" className={textLink}>
-            {S.download.allReleases}
-            <ExternalLinkIcon className="h-3 w-3" />
-          </a>
-        </p>
-      </div>
-
-      <div className="mx-auto mt-6 max-w-4xl text-center">
-        <p className="text-xs leading-5 text-gray-500 dark:text-gray-400">
-          {S.download.cliHint}{" "}
-          <Link to="/#quickstart-install" className={textLink}>
-            {S.download.cliHintLink}
-          </Link>
-        </p>
-      </div>
-    </Section>
+      </Section>
+      <CommandLine />
+    </>
   );
 }
