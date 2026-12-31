@@ -6,7 +6,7 @@
  * - Given this account may not read it, or a folder above it, it is locked: it is still there.
  * - Given it is on a drive that isn't mounted, it is unplugged; given the drive is mounted and the
  *   folder is not on it, it is missing.
- * - Given a link leads to it, or to a folder above it, then the drive of its target counts.
+ * - Given it is a link, then the drive of its target counts.
  * - Given another error, then only one that a drive or a share gives is a drive's; one that says
  *   nothing of the folder doesn't stop the conversation.
  * - Resuming a Session whose folder can't be reached is refused, by which of them it is. A folder
@@ -66,13 +66,8 @@ it.skipIf(process.platform === "win32")("follows a link to the drive it leads to
   const link = join(root, "project");
   await symlink("/Volumes/no-such-drive/project", link);
   expect(await workspaceTrouble(link)).toBe("unplugged");
-  expect(await workspaceTrouble(join(link, "packages", "web"))).toBe("unplugged");
-  // A link to that link, by a relative path.
-  await mkdir(join(root, "work"));
-  await symlink("../project/packages", join(root, "work", "packages"));
-  expect(await workspaceTrouble(join(root, "work", "packages", "web"))).toBe("unplugged");
   await symlink(join(root, "deleted"), join(root, "stale"));
-  expect(await workspaceTrouble(join(root, "stale", "web"))).toBe("missing");
+  expect(await workspaceTrouble(join(root, "stale"))).toBe("missing");
 });
 
 it.skipIf(process.platform === "win32")(

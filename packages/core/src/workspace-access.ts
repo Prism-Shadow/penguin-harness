@@ -23,76 +23,42 @@ export async function workspaceTrouble(dir: string): Promise<WorkspaceTrouble | 
     return null;
   } catch (error) {
     if (driveFailed(error)) return "unplugged";
-    switch ((error as NodeJS.ErrnoException).code) {
-      case "EACCES":
-      case "EPERM":
-        return "locked";
-      case "ENOENT":
-      case "ENOTDIR":
-        return (await driveIsAway(await throughLinks(at))) ? "unplugged" : "missing";
-      // Links that lead in a circle, and a name that no folder can have.
-      case "ELOOP":
-      case "ENAMETOOLONG":
-        return "missing";
-      // Windows' answer for a share that isn't found and a drive that isn't ready, among others.
-      case "UNKNOWN":
-        return (await driveIsAway(at)) ? "unplugged" : null;
-      // A failure of this process (EMFILE), or one nobody knows: it says nothing of the folder.
-      default:
-        return null;
-    }
+    const { code = "" } = error as NodeJS.ErrnoException;
+    if (code === "EACCES" || code === "EPERM") return "locked";
+    // Links that lead in a circle, and a name that no folder can have.
+    if (code === "ELOOP" || code === "ENAMETOOLONG") return "missing";
+    // UNKNOWN is Windows' answer for a share that isn't found, among others. Any other failure is
+    // this process's (EMFILE), and says nothing of the folder.
+    if (!NOT_THERE.has(code) && code !== "UNKNOWN") return null;
+    if (await driveIsAway(at)) return "unplugged";
+    return code === "UNKNOWN" ? null : "missing";
   }
 }
 
-/** What a drive or a share says that is gone or doesn't answer. */
-const DRIVE_FAILURES: ReadonlySet<string> = new Set([
-  "ENXIO",
-  "ENODEV",
-  "EIO",
-  "ETIMEDOUT",
-  "EHOSTDOWN",
-  "EHOSTUNREACH",
-  "ENETDOWN",
-  "ENETUNREACH",
-  "ENOTCONN",
-  "ECONNREFUSED",
-  "ECONNRESET",
-  "ECONNABORTED",
-]);
+const NOT_THERE: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR"]);
 
+/** What a drive or a share says that is gone or doesn't answer; Node has no name for ESTALE. */
 function driveFailed(error: unknown): boolean {
-  const { code, errno } = error as NodeJS.ErrnoException;
-  // Node has no name for a stale network folder.
-  return DRIVE_FAILURES.has(code ?? "") || errno === -os.constants.errno.ESTALE;
-}
-
-/**
- * Where a path that isn't there leads: a link to a drive that isn't connected names the drive only
- * in its target. The nearest link on the way up is followed, and what is found there again.
- */
-async function throughLinks(at: string, hops = 40): Promise<string> {
-  for (let near = at; hops > 0 && near !== path.dirname(near); near = path.dirname(near)) {
-    try {
-      const target = await fs.readlink(near);
-      const from = await fs.realpath(path.dirname(near));
-      return await throughLinks(path.resolve(from, target, path.relative(near, at)), hops - 1);
-    } catch {
-      // Not there, or no link: the folder above it may be one.
-    }
-  }
-  return at;
+  const { code = "", errno } = error as NodeJS.ErrnoException;
+  return (
+    /^(?:ENXIO|ENODEV|EIO|ETIMEDOUT|ENOTCONN|E(?:HOST|NET)(?:DOWN|UNREACH)|ECONN\w+)$/.test(code) ||
+    errno === -os.constants.errno.ESTALE
+  );
 }
 
 /** Where systems mount drives, one folder for each; the drive's letter on Windows. */
 const DRIVE = /^\/(?:Volumes|media\/[^/]+|run\/media\/[^/]+)\/[^/]+(?=\/|$)/;
 
-async function driveIsAway(at: string): Promise<boolean> {
+/** Whether a folder that isn't there is on a drive that isn't either, itself or as a link. */
+async function driveIsAway(dir: string): Promise<boolean> {
+  const target = await fs.readlink(dir).catch(() => "");
+  const at = path.resolve(path.dirname(dir), target || dir);
   const drive = process.platform === "win32" ? path.parse(at).root : DRIVE.exec(at)?.[0];
   if (drive === undefined || drive === at) return drive !== undefined;
   return fs.stat(drive).then(
     () => false,
     (error: NodeJS.ErrnoException) =>
-      driveFailed(error) || ["ENOENT", "ENOTDIR", "UNKNOWN"].includes(error.code ?? ""),
+      driveFailed(error) || NOT_THERE.has(error.code ?? "") || error.code === "UNKNOWN",
   );
 }
 
@@ -119,12 +85,7 @@ export class WorkspaceMissingError extends Error {
  */
 export async function assertWorkspace(dir: string): Promise<void> {
   const trouble = await workspaceTrouble(dir);
-  if (trouble === null || (trouble === "locked" && (await isDirectory(dir)))) return;
+  if (trouble === null) return;
+  if (trouble === "locked" && (await fs.stat(dir).catch(() => null)) !== null) return;
   throw new WorkspaceMissingError(dir, trouble);
 }
-
-const isDirectory = (dir: string): Promise<boolean> =>
-  fs.stat(dir).then(
-    (stat) => stat.isDirectory(),
-    () => false,
-  );

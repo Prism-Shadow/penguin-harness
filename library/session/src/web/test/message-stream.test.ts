@@ -494,8 +494,8 @@ describe("MessageStream error banner", () => {
     ]);
     const older = renderToStaticMarkup(show([refused, reply]));
     expect(pressNames(older)).not.toContain(changeKey);
-    expect(older).toContain(S.chat.failure.what.key("DeepSeek", model.modelId));
-    expect(older).not.toContain(S.chat.failure.todo.key);
+    expect(older).toContain(S.chat.failure.kinds.key.what("DeepSeek"));
+    expect(older).not.toContain(S.chat.failure.kinds.key.todo);
 
     await mount(show([refused]));
     await click(button(changeKey));
@@ -538,7 +538,7 @@ describe("MessageStream error banner", () => {
       });
     const html = renderToStaticMarkup(show([failed, compaction, change]));
     expect(html).toContain(S.chat.failure.switched(to.modelId));
-    expect(html).not.toContain(S.chat.failure.todo.model);
+    expect(html).not.toContain(S.chat.failure.kinds.model.todo);
     expect(html).not.toContain(S.chat.failure.fix.model);
     // While the conversation is made ready for the new model, and once the message went to it,
     // there is nothing to retry.

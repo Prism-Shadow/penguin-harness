@@ -5096,7 +5096,7 @@ export const zh = {
      */
     requestRetry: {
       /**
-       * The line while the ladder goes on: `what` happened (`failure.what`) and the attempt it is
+       * The line while the ladder goes on: `what` happened (failure-help.ts) and the attempt it is
        * at. The two differ only at their end, so nothing before it moves between them. `asks`:
        * the wait the provider asks for (`failure.asksToWait`), or nothing.
        */
@@ -5105,51 +5105,14 @@ export const zh = {
       trying: (what: string, n: number) => `[重试中]：${what}。第 ${n} 次尝试正在进行。`,
       /** The line once something has followed it: the record of a ladder that recovered. */
       retried: (what: string, n: number) => `[已重试]：${what}。已重新发送，这是第 ${n} 次尝试。`,
-      /**
-       * Why, in short, for a compaction that failed (compaction-degraded-hint.ts): the cause in
-       * words, and the HTTP status when the provider's message names one.
-       */
-      why: (cause: string, status: number | null) =>
-        status === null ? cause : `${cause}，HTTP ${status}`,
-      /**
-       * The cause in words, from `error_code` (the legacy status spellings failed/timeout/malformed
-       * say the same thing for pre-convergence Traces); null for a code it has no words for.
-       */
-      cause: (kind: string | undefined): string | null =>
-        kind === "timeout"
-          ? "连接超时或网络中断"
-          : kind === "malformed"
-            ? "响应不完整或无法解析"
-            : kind === "network"
-              ? "网络或服务暂时不可用"
-              : kind === "rate_limited"
-                ? "触发限流或额度已用尽"
-                : kind === "auth"
-                  ? "凭据被拒绝"
-                  : kind === "rejected"
-                    ? "模型服务拒绝了请求"
-                    : kind === "image_rejected"
-                      ? "模型服务拒绝了本轮输入中的图片，已换成文字说明"
-                      : kind === "output_truncated"
-                        ? "模型输出达到输出上限，被截断"
-                        : kind === "unsupported"
-                          ? "当前模型不支持该请求"
-                          : kind === "invalid_input"
-                            ? "输入无法组成请求"
-                            : kind === "failed"
-                              ? "模型服务返回错误"
-                              : kind === "denied"
-                                ? "服务商不为该账号或模型提供服务（余额、权限或模型不存在）"
-                                : null,
       /** Skips the remaining backoff wait. */
       retryNow: "立即重试",
       /** The ordinary session abort. */
       stop: "放弃重试",
     },
     /**
-     * What a failed model request means to the person: what happened (`what`, one sentence without
-     * its stop; `p` is the provider, `m` the model), what to do about it (`todo`), and the button
-     * that does it (`fix`). The kinds are failure-help.ts's.
+     * What a failed model request means to the person, by the kinds of failure-help.ts: what
+     * happened (one sentence without its stop; `p` is the provider, `m` the model) and what to do.
      */
     failure: {
       /** The line the run ended on: what happened, and what to do. */
@@ -5157,75 +5120,75 @@ export const zh = {
       /** The provider and the model where the records name neither. */
       provider: "模型服务",
       model: "这个模型",
-      what: {
-        key: (p: string, _m: string) => `${p} 不接受这个 API key`,
-        credit: (p: string, _m: string) => `${p} 的账户余额不足`,
-        quota: (p: string, _m: string) => `${p} 的账户额度已用完`,
-        model: (p: string, m: string) => `${p} 没有 ${m} 这个模型`,
-        permission: (_p: string, m: string) => `这个 API key 无权使用 ${m}`,
-        turnedAway: (p: string, _m: string) => `${p} 不接受从这里发出的请求`,
-        busy: (p: string, _m: string) => `发给 ${p} 的请求太多了`,
-        slow: (p: string, _m: string) => `${p} 迟迟没有回应`,
-        down: (p: string, _m: string) => `${p} 暂时出了问题`,
-        offline: (p: string, _m: string) => `连不上 ${p}`,
-        notRunning: (p: string, _m: string) => `到 ${p} 的连接被拒绝了`,
-        certificate: (p: string, _m: string) => `到 ${p} 的连接不可信`,
-        webPage: (p: string, _m: string) => `回应的是一个网页，不是 ${p}`,
-        proxy: (p: string, _m: string) => `通往 ${p} 的代理需要密码`,
-        tooLong: (_p: string, m: string) => `内容太长，${m} 一次读不完`,
-        fastMode: (_p: string, m: string) => `${m} 不支持快速模式`,
-        image: (_p: string, m: string) => `${m} 读不了你发的图片`,
-        cutOff: (_p: string, _m: string) => "回答太长，被截断了",
-        garbled: (p: string, _m: string) => `${p} 发来的回答不完整`,
-        refused: (p: string, _m: string) => `${p} 拒绝了这次请求`,
-        ours: (_p: string, _m: string) => "PenguinHarness 没能发出这次请求",
-        unknown: (_p: string, _m: string) => "这次请求失败了",
+      kinds: {
+        key: { what: (p: string) => `${p} 不接受这个 API key`, todo: "换一个可用的 key，再重试。" },
+        credit: {
+          what: (p: string) => `${p} 的账户余额不足`,
+          todo: "请为账户充值，或换一个模型。",
+        },
+        quota: {
+          what: (p: string) => `${p} 的账户额度已用完`,
+          todo: "请查看账户的套餐和付款，或换一个模型。",
+        },
+        model: { what: (p: string, m: string) => `${p} 没有 ${m}`, todo: "换一个模型就能继续。" },
+        permission: {
+          what: (_p: string, m: string) => `这个 API key 无权使用 ${m}`,
+          todo: "换一个模型，或换一个有权限的 key。",
+        },
+        turnedAway: {
+          what: (p: string) => `${p} 不接受从这里发出的请求`,
+          todo: "它表示不向这个国家或地区提供服务。请换一家的模型。",
+        },
+        busy: { what: (p: string) => `发给 ${p} 的请求太多了`, todo: "稍等片刻再重试。" },
+        slow: { what: (p: string) => `${p} 迟迟没有回应`, todo: "重试一次，还不行就换一个模型。" },
+        down: {
+          what: (p: string) => `${p} 暂时出了问题`,
+          todo: "通常很快会恢复。过几分钟再重试，或换一个模型。",
+        },
+        offline: { what: (p: string) => `连不上 ${p}`, todo: "请检查网络连接，再重试。" },
+        notRunning: {
+          what: (p: string) => `到 ${p} 的连接被拒绝了`,
+          todo: "确认模型的服务或你的代理正在运行，再重试。",
+        },
+        certificate: {
+          what: (p: string) => `到 ${p} 的连接不可信`,
+          todo: "对方的证书没有通过验证。检查这台电脑的日期，以及代理或安全软件，再重试。",
+        },
+        webPage: {
+          what: (p: string) => `回应的是一个网页，不是 ${p}`,
+          todo: "请检查网络和代理，再重试。",
+        },
+        proxy: {
+          what: (p: string) => `通往 ${p} 的代理需要密码`,
+          todo: "在代理地址里填上用户名和密码，再重试。",
+        },
+        tooLong: {
+          what: (_p: string, m: string) => `内容太长，${m} 一次读不完`,
+          todo: "换一个能读更长内容的模型，或新开对话并把消息改短。",
+        },
+        fastMode: {
+          what: (_p: string, m: string) => `${m} 不支持快速模式`,
+          todo: "在模型设置里关闭快速模式，再重试。",
+        },
+        image: {
+          what: (_p: string, m: string) => `${m} 读不了你发的图片`,
+          todo: "换一个能读图片的模型。",
+        },
+        cutOff: { what: () => "回答太长，被截断了", todo: "可以重试，或让它回答得短一些。" },
+        garbled: { what: (p: string) => `${p} 发来的回答不完整`, todo: "重试通常就好。" },
+        refused: { what: (p: string) => `${p} 拒绝了这次请求`, todo: "换一个模型也许可以。" },
+        ours: {
+          what: () => "PenguinHarness 没能发出这次请求",
+          todo: "这是 PenguinHarness 的问题，请报告给我们。",
+        },
+        unknown: { what: () => "这次请求失败了", todo: "重试一次，还不行就换一个模型。" },
       },
-      /** `what.model` where the records don't name the model. */
-      noSuchModel: (p: string) => `${p} 没有这个模型`,
-      /** `what.refused` with the code it was refused with. */
+      /** What happened, with the code the request was refused with. */
       withStatus: (what: string, status: number) => `${what}（HTTP ${status}）`,
-      todo: {
-        key: "换一个可用的 key，再重试。",
-        credit: "请为账户充值，或换一个模型。",
-        quota: "请查看账户的套餐和付款，或换一个模型。",
-        model: "换一个模型就能继续。",
-        permission: "换一个模型，或换一个有权限的 key。",
-        turnedAway: "它表示不向这个国家或地区提供服务。请换一家的模型。",
-        busy: "稍等片刻再重试。",
-        slow: "重试一次，还不行就换一个模型。",
-        down: "通常很快会恢复。过几分钟再重试，或换一个模型。",
-        offline: "请检查网络连接，再重试。",
-        notRunning: "确认模型的服务或你的代理正在运行，再重试。",
-        certificate: "对方的证书没有通过验证。检查这台电脑的日期，以及代理或安全软件，再重试。",
-        webPage: "请检查网络和代理，再重试。",
-        proxy: "在代理地址里填上用户名和密码，再重试。",
-        tooLong: "换一个能读更长内容的模型，或新开对话并把消息改短。",
-        fastMode: "在模型设置里关闭快速模式，再重试。",
-        image: "换一个能读图片的模型。",
-        cutOff: "可以重试，或让它回答得短一些。",
-        garbled: "重试通常就好。",
-        refused: "换一个模型也许可以。",
-        ours: "这是 PenguinHarness 的问题，请报告给我们。",
-        unknown: "重试一次，还不行就换一个模型。",
-      },
-      /** Instead of `todo` where a person typed the address themselves. */
-      ownTodo: {
-        webPage: "请检查模型设置里的地址，再重试。",
-        refused: "请检查模型设置里的地址，或换一个模型。",
-        garbled: "重试一次。如果还是这样，请检查模型设置里的地址。",
-        offline: "请检查网络连接和模型设置里的地址，再重试。",
-        notRunning: "确认模型的服务正在运行，地址也没有填错。",
-        certificate: "它的证书没有通过验证。请检查模型设置里的地址，以及这台电脑的日期。",
-      },
-      /** Instead of `todo` where the settings that would help belong to somebody else. */
-      lockedTodo: {
-        key: "只有 Project 所有者可以更换 key。换一个模型就能继续。",
-        account: "换一个模型就能继续，也可以告诉 Project 所有者。",
-        settings: "只有 Project 所有者可以修改模型设置。换一个模型就能继续。",
-        network: "请检查网络，或请管理员检查代理，再重试。",
-        proxy: "请管理员在代理地址里填上用户名和密码，再重试。",
-      },
+      /** Instead of `todo`: the address is one that a person typed; the settings are somebody else's. */
+      checkAddress: "请检查模型设置里的地址，再重试。",
+      askOwner: "只有 Project 所有者能处理。换一个模型就能继续。",
+      askAdmin: "请管理员检查代理，再重试。",
       /** Instead of `todo` where nobody can say for certain what happened: the provider's sentence. */
       itSays: (words: string) => `对方的原话：“${words}”`,
       /** Instead of `todo`, once another model has been chosen. */

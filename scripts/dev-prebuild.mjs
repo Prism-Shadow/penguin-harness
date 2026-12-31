@@ -264,10 +264,10 @@ if (
         const res = spawnSync(process.execPath, [ciBuild, DEV_PREBUILD_SELECTORS.join(",")], {
           cwd: ROOT,
           stdio: "inherit",
-          // The server's declarations take most of its build and nothing at runtime reads
-          // them; the other packages' configs ignore this. Core keeps its declarations even
-          // in a runtime build: the packages built after it here (hmr, the CLI, the library)
-          // bundle against them from its dist.
+          // The declarations of the server and the libraries take most of their build and
+          // nothing at runtime reads them; the other packages' configs ignore this. Core keeps
+          // its declarations even in a runtime build: the packages built after it here (hmr, the
+          // CLI, the library) bundle against them from its dist.
           env: { ...process.env, PENGUIN_BUILD_JS_ONLY: "1" },
         });
         // The preinstalled plugins' server modules (the agent browser's among them) load from the

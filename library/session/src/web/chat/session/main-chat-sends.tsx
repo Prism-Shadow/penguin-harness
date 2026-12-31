@@ -43,6 +43,14 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     scope.offlineOwner === null ? (selected?.sessionId ?? null) : null,
     stream.taskState !== "idle",
   );
+  /** Says why a message, or a Retry, did not go out. */
+  const tellRefusal = useCallback(
+    (err: unknown, more: { text?: string } = {}) => {
+      if (refusedForFolder(err) || !selected) return;
+      toastApiError(err, { provider: selected.provider, modelId: selected.modelId, ...more });
+    },
+    [refusedForFolder, selected],
+  );
   /** The composer's switches that are on (prompt-modes.ts): every Task but a goal names them. */
   const switchesOn = switches.on;
 
@@ -61,9 +69,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return true;
       } catch (e) {
         // Returning false -> the input area keeps the draft, letting the user fix it and resend (the error copy includes the session model's upstream id).
-        if (!refusedForFolder(e)) {
-          toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
-        }
+        tellRefusal(e);
         return false;
       }
     },
@@ -73,7 +79,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       discardSessionDraft,
       syncHealedSessionId,
       switchesOn,
-      refusedForFolder,
+      tellRefusal,
     ],
   );
 
@@ -257,18 +263,11 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       const res = await api.postRetry(selected.sessionId);
       await syncHealedSessionId(selected.sessionId, res.sessionId);
     } catch (e) {
-      if (!refusedForFolder(e)) {
-        toastApiError(e, {
-          provider: selected.provider,
-          modelId: selected.modelId,
-          ...(e instanceof ApiError && e.code === "nothing_to_retry"
-            ? { text: S.chat.retryNothing }
-            : {}),
-        });
-      }
+      const isNothing = e instanceof ApiError && e.code === "nothing_to_retry";
+      tellRefusal(e, isNothing ? { text: S.chat.retryNothing } : {});
       throw e;
     }
-  }, [selected, syncHealedSessionId, refusedForFolder]);
+  }, [selected, syncHealedSessionId, tellRefusal]);
 
   // Follow-up queue: post the full input with queueIfBusy — a busy session holds it
   // server-side and auto-sends it as an ordinary next task once this run finishes (the
@@ -290,9 +289,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         await syncHealedSessionId(selected.sessionId, res.sessionId);
         return true;
       } catch (e) {
-        if (!refusedForFolder(e)) {
-          toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
-        }
+        tellRefusal(e);
         return false;
       }
     },
@@ -302,7 +299,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       discardSessionDraft,
       syncHealedSessionId,
       switchesOn,
-      refusedForFolder,
+      tellRefusal,
     ],
   );
 
@@ -334,13 +331,11 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return "queued";
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) return "not_running";
-        if (!refusedForFolder(e)) {
-          toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
-        }
+        tellRefusal(e);
         return "failed";
       }
     },
-    [selected, discardSessionDraft, refusedForFolder],
+    [selected, discardSessionDraft, tellRefusal],
   );
   // The Interrupt link on a queued line: the server stops the run and sends that follow-up or
   // steering message first. A 409 (already started, already delivered) is a toast in its own
@@ -389,18 +384,16 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         await syncHealedSessionId(selected.sessionId, res.sessionId);
         return true;
       } catch (e) {
-        if (!refusedForFolder(e)) {
-          toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
-        }
+        tellRefusal(e);
         return false;
       }
     },
-    [selected, discardSessionDraft, syncHealedSessionId, switchesOn, refusedForFolder],
+    [selected, discardSessionDraft, syncHealedSessionId, switchesOn, tellRefusal],
   );
   return {
     ...scope,
     folder,
-    refusedForFolder,
+    tellRefusal,
     onSend,
     onSwitchModel,
     onHandoff,

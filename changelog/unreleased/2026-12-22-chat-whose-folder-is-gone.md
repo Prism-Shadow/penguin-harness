@@ -11,10 +11,6 @@ When the folder a chat works in no longer exists, a line over the message box na
 
 ## Details
 
-- The line is there when the chat opens, before anything is sent, and, when the folder goes while the chat is open, as soon as somebody comes back to the window or a message is refused. It goes by itself when the folder is back.
-- A folder that may not be read, or is on a drive that isn't connected, is not called gone: the line says which of the two it is. The chat goes on without the files of a folder that may not be read, as before.
-- In an organization's desk the line has no button: its folder is set in the organization's chart.
-- Files that waited in New chat without any words become a draft of their own when a chat hands its box over.
-- A chat keeps its folder for good, so the way on is a new chat. The old one stays readable.
-- `POST /api/sessions/:id/files/stat` answers `workspaceTrouble` (`missing`, `locked` or `unplugged`) when the folder itself can't be used. A message to a chat whose folder can't be reached is refused with the codes it had (`session_unrecoverable`, or `workspace_missing` for a chat that never ran); `details.workspaceTrouble` now says why. The Files routes answer 404 `workspace_locked` or `workspace_unplugged` beside `workspace_missing`.
-- The Files panel says the same, also for a folder it can't read, where it showed an internal error.
+- The line is there when the chat opens, before anything is sent, and goes by itself when the folder is back. An organization's desk has no button: its folder is set in the organization's chart.
+- A folder that may not be read, or is on a drive that isn't connected, is not called gone. The Files panel says the same, where it showed an internal error.
+- `POST /api/sessions/:id/files/stat` answers `workspaceTrouble` (`missing`, `locked` or `unplugged`), and so do the `details` of a message refused for the folder. The Files routes answer 404 `workspace_locked` or `workspace_unplugged` beside `workspace_missing`.

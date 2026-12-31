@@ -37,7 +37,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     applySessionRow,
     applyTurnThinkingLevel,
     onRetry,
-    refusedForFolder,
+    tellRefusal,
   } = scope;
 
   // The Sandbox card was saved: the open Session's view (switch, presets) is read again, so the
@@ -68,12 +68,10 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
       await syncHealedSessionId(selected.sessionId, res.sessionId);
       return true;
     } catch (e) {
-      if (!refusedForFolder(e)) {
-        toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
-      }
+      tellRefusal(e);
       return false;
     }
-  }, [selected, syncHealedSessionId, refusedForFolder]);
+  }, [selected, syncHealedSessionId, tellRefusal]);
 
   // The composer's /compact command: unchanged behavior (fire it, errors land as a toast).
   const onCompact = useCallback(async () => {
@@ -232,9 +230,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     } catch (e) {
       // The codes that take a model name are about the model the Session is on (its loader's
       // missing credential); a refusal of the target names it in its own message.
-      if (!refusedForFolder(e)) {
-        toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
-      }
+      tellRefusal(e);
     } finally {
       setModelSwitchPosting(false);
       setModelSwitchAsk(null);
@@ -247,7 +243,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     applySessionRow,
     syncHealedSessionId,
     resendOn,
-    refusedForFolder,
+    tellRefusal,
   ]);
 
   // The Session row (model badge, context window, window notice, header price) follows the

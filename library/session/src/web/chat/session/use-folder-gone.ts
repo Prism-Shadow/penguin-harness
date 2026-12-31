@@ -1,16 +1,13 @@
 /**
  * Whether the folder a conversation works in can still be used. A Session keeps its folder for
- * good, so a conversation whose folder was deleted, may not be read or is on a drive that isn't
- * connected cannot go on: the line over its message box says which (body/folder-gone-line.tsx)
- * before anything is sent, and for as long as it is true.
+ * good, so when that is gone the line over the message box says so (body/folder-gone-line.tsx),
+ * before anything is sent and for as long as it is true.
  *
- * It is asked for when the conversation opens, when a run starts or ends (a run may be what
- * deleted it) and when the window comes back to the front, which is where somebody who moved the
- * folder or put it back comes from; and every few seconds while it is gone.
- * One look at a time: a drive that doesn't answer may take minutes to say so.
- * An answer that never came (the server or its machine out of reach) says nothing about the folder.
+ * The server is asked when the conversation opens, when a run starts or ends (a run may be what
+ * deleted it), when the window comes back to the front, and every few seconds while the folder is
+ * gone. No answer (the server or its machine out of reach) says nothing about the folder.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { WorkspaceTrouble } from "@prismshadow/penguin-server/api";
 import { ApiError, api } from "@prismshadow/penguin-web/internal";
 
@@ -36,85 +33,50 @@ export function useFolderGone(
   /** Takes in a refusal: true when it was for the folder, which the line then says. */
   refusedForFolder: (err: unknown) => boolean;
 } {
-  const [answer, setAnswer] = useState<{ of: string | null; folder: FolderGone }>({
-    of: null,
-    folder: THERE,
-  });
-  const folder = answer.of === sessionId ? answer.folder : THERE;
-  const current = useRef(sessionId);
-  current.current = sessionId;
-
-  const settle = useCallback((of: string, next: (now: FolderGone) => FolderGone) => {
-    if (current.current !== of) return;
-    setAnswer((prev) => {
-      const now = prev.of === of ? prev.folder : THERE;
-      const then = next(now);
-      return prev.of === of && then.trouble === now.trouble && then.refusals === now.refusals
-        ? prev
-        : { of, folder: then };
-    });
-  }, []);
-
-  /** The look under way, and whether something happened since that it may have missed. */
-  const underWay = useRef<{ of: string; again: boolean } | null>(null);
-  const look = useCallback(
-    async (again = true) => {
-      const of = current.current;
-      if (of === null) return;
-      if (underWay.current?.of === of) {
-        underWay.current.again ||= again;
-        return;
-      }
-      const mine = { of, again: false };
-      underWay.current = mine;
-      try {
-        const { workspaceTrouble: trouble } = await api.statSessionFiles(of, []);
-        settle(of, (now) => (trouble === undefined ? THERE : { ...now, trouble }));
-      } catch {
-        // Not an answer: what was known stands.
-      }
-      if (underWay.current !== mine) return;
-      underWay.current = null;
-      if (mine.again) void look();
-    },
-    [settle],
-  );
-
-  useEffect(() => {
-    if (sessionId !== null) void look();
-  }, [sessionId, running, look]);
+  const [known, setKnown] = useState({ of: sessionId, ...THERE });
+  const folder = known.of === sessionId ? known : THERE;
+  const isGone = folder.trouble !== null;
 
   useEffect(() => {
     if (sessionId === null) return;
-    const onFront = () => {
-      if (document.visibilityState === "visible") void look();
+    let isOver = false;
+    let isLooking = false;
+    const look = async () => {
+      // One look at a time: a drive that doesn't answer may take minutes to say so.
+      if (isLooking || document.visibilityState !== "visible") return;
+      isLooking = true;
+      const answer = await api.statSessionFiles(sessionId, []).catch(() => null);
+      isLooking = false;
+      if (isOver || answer === null) return;
+      const trouble = answer.workspaceTrouble ?? null;
+      setKnown((was) => ({
+        of: sessionId,
+        trouble,
+        refusals: was.of === sessionId && trouble !== null ? was.refusals : 0,
+      }));
     };
-    window.addEventListener("focus", onFront);
-    return () => window.removeEventListener("focus", onFront);
-  }, [sessionId, look]);
-
-  const gone = folder.trouble !== null;
-  useEffect(() => {
-    if (!gone) return;
-    const id = setInterval(() => {
-      if (document.visibilityState === "visible") void look(false);
-    }, LOOK_AGAIN_MS);
-    return () => clearInterval(id);
-  }, [gone, look]);
+    void look();
+    window.addEventListener("focus", look);
+    const timer = isGone ? setInterval(look, LOOK_AGAIN_MS) : undefined;
+    return () => {
+      isOver = true;
+      window.removeEventListener("focus", look);
+      clearInterval(timer);
+    };
+  }, [sessionId, running, isGone]);
 
   const refusedForFolder = useCallback(
     (err: unknown) => {
-      const of = current.current;
       const trouble = err instanceof ApiError ? err.details?.workspaceTrouble : undefined;
-      if (of === null || trouble === undefined) return false;
-      settle(of, (now) => ({
+      if (trouble === undefined) return false;
+      setKnown((was) => ({
+        of: sessionId,
         trouble: trouble as WorkspaceTrouble,
-        refusals: now.refusals + 1,
+        refusals: was.of === sessionId ? was.refusals + 1 : 1,
       }));
       return true;
     },
-    [settle],
+    [sessionId],
   );
-
   return { folder, refusedForFolder };
 }

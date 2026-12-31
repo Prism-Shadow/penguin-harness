@@ -9,19 +9,19 @@ import {
   compactionSummaryAsked,
 } from "@prismshadow/penguin-web/internal";
 import type { CompactionItem } from "@prismshadow/penguin-web/internal";
-import { httpStatusOf } from "./provider-error";
+import { failureWhat } from "./failure-help";
 
 /**
- * The reason, one line per part. The cause comes from the dictionary the retry line uses, so the
- * row and the line above it name a refusal the same way; a switch that asked the model it left
- * for nothing says that instead.
+ * The reason, one line per part. The cause is said as the retry line says it, so the row and the
+ * line above it name a refusal the same way; a switch that asked the model it left for nothing
+ * says that instead.
  */
 export function compactionDegradedText(item: CompactionItem): string {
-  const t = S.chat.requestRetry;
-  let why: string | null = S.chat.compactionHandoverUnasked;
-  if (compactionSummaryAsked(item)) {
-    const cause = t.cause(item.errorCode);
-    why = cause === null ? null : t.why(cause, httpStatusOf(item.errorMessage));
+  let why: string | null = null;
+  if (!compactionSummaryAsked(item)) why = S.chat.compactionHandoverUnasked;
+  else if (item.errorCode !== undefined) {
+    const { errorCode, errorMessage: message, model } = item;
+    why = failureWhat({ errorCode, message, model });
   }
   return S.chat.compactionDegradedHint(why, item.errorMessage, compactionShortOfRoom(item));
 }

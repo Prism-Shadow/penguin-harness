@@ -4896,34 +4896,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
         `[Retrying]: ${what}. ${asks}Attempt ${n} starts in ${waitOf(seconds)}.`,
       trying: (what, n) => `[Retrying]: ${what}. Attempt ${n} is running.`,
       retried: (what, n) => `[Retried]: ${what}. It was sent again, as attempt ${n}.`,
-      why: (cause: string, status: number | null) =>
-        status === null ? cause : `${cause}, HTTP ${status}`,
-      cause: (kind: string | undefined): string | null =>
-        kind === "timeout"
-          ? "connection timed out"
-          : kind === "malformed"
-            ? "response incomplete or unparseable"
-            : kind === "network"
-              ? "network or service temporarily unavailable"
-              : kind === "rate_limited"
-                ? "rate limited, or the quota is used up"
-                : kind === "auth"
-                  ? "credentials rejected"
-                  : kind === "rejected"
-                    ? "the provider rejected the request"
-                    : kind === "image_rejected"
-                      ? "the provider rejected an image in this turn's input; it was replaced with a note"
-                      : kind === "output_truncated"
-                        ? "the model's output was cut off at the output limit"
-                        : kind === "unsupported"
-                          ? "the model does not support this request"
-                          : kind === "invalid_input"
-                            ? "the input could not be built into a request"
-                            : kind === "failed"
-                              ? "the provider returned an error"
-                              : kind === "denied"
-                                ? "the provider will not serve this account or model (balance, permission, or no such model)"
-                                : null,
       retryNow: "Retry now",
       stop: "Stop retrying",
     },
@@ -4932,76 +4904,100 @@ Example: Optimize the current app's interface so complete beginners with no tech
       line: (what: string, todo: string) => `[Failed]: ${what}. ${todo}`.trim(),
       provider: "the model provider",
       model: "this model",
-      what: {
-        key: (p) => `${p} doesn’t accept this API key`,
-        credit: (p) => `The account at ${p} is out of credit`,
-        quota: (p) => `The account at ${p} has used up its quota`,
-        model: (p, m) => `${p} has no model called ${m}`,
-        permission: (_p, m) => `This API key isn’t allowed to use ${m}`,
-        turnedAway: (p) => `${p} doesn’t accept requests from here`,
-        busy: (p) => `Too many requests to ${p} right now`,
-        slow: (p) => `${p} took too long to answer`,
-        down: (p) => `${p} is having a problem`,
-        offline: (p) => `Can’t connect to ${p}`,
-        notRunning: (p) => `The connection to ${p} was refused`,
-        certificate: (p) => `The connection to ${p} can’t be trusted`,
-        webPage: (p) => `A web page answered instead of ${p}`,
-        proxy: (p) => `The proxy on the way to ${p} asks for a password`,
-        tooLong: (_p, m) => `This is more than ${m} can read at once`,
-        fastMode: (_p, m) => `${m} has no fast mode`,
-        image: (_p, m) => `${m} couldn’t read an image you sent`,
-        cutOff: () => "The answer was too long and got cut off",
-        garbled: (p) => `The answer from ${p} arrived incomplete`,
-        refused: (p) => `${p} refused this request`,
-        ours: () => "PenguinHarness couldn’t send this request",
-        unknown: () => "The request failed",
+      kinds: {
+        key: {
+          what: (p: string) => `${p} doesn’t accept this API key`,
+          todo: "Enter a key that works, then retry.",
+        },
+        credit: {
+          what: (p: string) => `The account at ${p} is out of credit`,
+          todo: "Top up the account, or choose another model.",
+        },
+        quota: {
+          what: (p: string) => `The account at ${p} has used up its quota`,
+          todo: "Check its plan and payments there, or choose another model.",
+        },
+        model: {
+          what: (p: string, m: string) => `${p} doesn’t have ${m}`,
+          todo: "Choose another model to go on.",
+        },
+        permission: {
+          what: (_p: string, m: string) => `This API key isn’t allowed to use ${m}`,
+          todo: "Choose another model, or a key that is allowed to use it.",
+        },
+        turnedAway: {
+          what: (p: string) => `${p} doesn’t accept requests from here`,
+          todo: "It says that it doesn’t serve this country or region. Choose a model from another provider.",
+        },
+        busy: {
+          what: (p: string) => `Too many requests to ${p} right now`,
+          todo: "Wait a moment, then retry.",
+        },
+        slow: {
+          what: (p: string) => `${p} took too long to answer`,
+          todo: "Retry, and if that doesn’t help, choose another model.",
+        },
+        down: {
+          what: (p: string) => `${p} is having a problem`,
+          todo: "This usually passes. Retry in a few minutes, or choose another model.",
+        },
+        offline: {
+          what: (p: string) => `Can’t connect to ${p}`,
+          todo: "Check your internet connection, then retry.",
+        },
+        notRunning: {
+          what: (p: string) => `The connection to ${p} was refused`,
+          todo: "Make sure that the model’s server, or your proxy, is running, then retry.",
+        },
+        certificate: {
+          what: (p: string) => `The connection to ${p} can’t be trusted`,
+          todo: "Its certificate wasn’t accepted. Check this computer’s date, and any proxy or security software, then retry.",
+        },
+        webPage: {
+          what: (p: string) => `A web page answered instead of ${p}`,
+          todo: "Check your network and your proxy, then retry.",
+        },
+        proxy: {
+          what: (p: string) => `The proxy on the way to ${p} asks for a password`,
+          todo: "Put the user name and password into the proxy’s address, then retry.",
+        },
+        tooLong: {
+          what: (_p: string, m: string) => `This is more than ${m} can read at once`,
+          todo: "Choose a model that can read more, or start a new chat with a shorter message.",
+        },
+        fastMode: {
+          what: (_p: string, m: string) => `${m} has no fast mode`,
+          todo: "Turn fast mode off in the model’s settings, then retry.",
+        },
+        image: {
+          what: (_p: string, m: string) => `${m} couldn’t read an image you sent`,
+          todo: "Choose a model that can read images.",
+        },
+        cutOff: {
+          what: () => "The answer was too long and got cut off",
+          todo: "Retry, or ask for a shorter answer.",
+        },
+        garbled: {
+          what: (p: string) => `The answer from ${p} arrived incomplete`,
+          todo: "Retrying usually helps.",
+        },
+        refused: {
+          what: (p: string) => `${p} refused this request`,
+          todo: "Another model may accept it.",
+        },
+        ours: {
+          what: () => "PenguinHarness couldn’t send this request",
+          todo: "This is a fault in PenguinHarness. Please report it.",
+        },
+        unknown: {
+          what: () => "The request failed",
+          todo: "Retry, and if that doesn’t help, choose another model.",
+        },
       },
-      noSuchModel: (p) => `${p} doesn’t have this model`,
       withStatus: (what, status) => `${what} (HTTP ${status})`,
-      todo: {
-        key: "Enter a key that works, then retry.",
-        credit: "Top up the account, or choose another model.",
-        quota: "Check its plan and payments there, or choose another model.",
-        model: "Choose another model to go on.",
-        permission: "Choose another model, or a key that is allowed to use it.",
-        turnedAway:
-          "It says that it doesn’t serve this country or region. Choose a model from another provider.",
-        busy: "Wait a moment, then retry.",
-        slow: "Retry, and if that doesn’t help, choose another model.",
-        down: "This usually passes. Retry in a few minutes, or choose another model.",
-        offline: "Check your internet connection, then retry.",
-        notRunning: "Make sure that the model’s server, or your proxy, is running, then retry.",
-        certificate:
-          "Its certificate wasn’t accepted. Check this computer’s date, and any proxy or security software, then retry.",
-        webPage: "Check your network and your proxy, then retry.",
-        proxy: "Put the user name and password into the proxy’s address, then retry.",
-        tooLong: "Choose a model that can read more, or start a new chat with a shorter message.",
-        fastMode: "Turn fast mode off in the model’s settings, then retry.",
-        image: "Choose a model that can read images.",
-        cutOff: "Retry, or ask for a shorter answer.",
-        garbled: "Retrying usually helps.",
-        refused: "Another model may accept it.",
-        ours: "This is a fault in PenguinHarness. Please report it.",
-        unknown: "Retry, and if that doesn’t help, choose another model.",
-      },
-      ownTodo: {
-        webPage: "Check the address in the model’s settings, then retry.",
-        refused: "Check the address in the model’s settings, or choose another model.",
-        garbled: "Retry. If it happens again, check the address in the model’s settings.",
-        offline: "Check your connection and the address in the model’s settings, then retry.",
-        notRunning: "Make sure that the model’s server is running and its address is right.",
-        certificate:
-          "Its certificate wasn’t accepted. Check the address in the model’s settings, and this computer’s date.",
-      },
-      lockedTodo: {
-        key: "Only the project’s owner can change the key. Choose another model to go on.",
-        account: "Choose another model to go on, or tell the project’s owner.",
-        settings:
-          "Only the project’s owner can change the model’s settings. Choose another model to go on.",
-        network: "Check your network, or ask an admin to check the proxy, then retry.",
-        proxy:
-          "Ask an admin to put the user name and password into the proxy’s address, then retry.",
-      },
+      checkAddress: "Check the address in the model’s settings, then retry.",
+      askOwner: "Only the project’s owner can fix this. Choose another model to go on.",
+      askAdmin: "Ask an admin to check the proxy, then retry.",
       itSays: (words) => `It says: “${words}”`,
       switched: (m: string) => `${m} is chosen now. Retry to go on.`,
       fix: {
@@ -5415,21 +5411,18 @@ Example: Optimize the current app's interface so complete beginners with no tech
       why: string | null,
       errorMessage: string | undefined,
       room: boolean,
-    ): string => {
-      // The retry line's cause sits inside parentheses, lower-case; here it starts a line.
-      const cause = why === null ? null : `${why.charAt(0).toUpperCase()}${why.slice(1)}`;
-      return [
-        cause !== null && errorMessage !== undefined
-          ? `${cause}: ${errorMessage}`
-          : (cause ?? errorMessage),
+    ): string =>
+      [
+        why !== null && errorMessage !== undefined
+          ? `${why}: ${errorMessage}`
+          : (why ?? errorMessage),
         "No full summary could be written; the next context opens with a Trace hand-off note.",
         room
           ? "Most likely too little room was left for compaction: correct this model's context window, or lower the compaction threshold."
           : undefined,
       ]
         .filter((line) => line !== undefined)
-        .join("\n");
-    },
+        .join("\n"),
     compactionFailed: (status: string, errorMessage?: string): string => {
       if (status === "aborted") return "aborted, keeping current context";
       const detail = errorMessage !== undefined ? ` (${errorMessage})` : "";
