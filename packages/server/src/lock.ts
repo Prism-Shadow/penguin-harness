@@ -1,12 +1,13 @@
 /**
  * Root ownership via a lifetime OS file lock on `<root>/server.owner` (never renamed/unlinked)
  * and JSON discovery metadata on `<root>/server.lock`. Published as `@prismshadow/penguin-server/lock`;
- * `fs-native-extensions` is required lazily so CLI/desktop pre-checks never load native code.
+ * `fs-native-extensions` is required lazily only for OS lock operations.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { setImmediate } from "node:timers/promises";
 import {
   liveServerLock,
   readServerLock,
@@ -17,6 +18,8 @@ import {
 export * from "@prismshadow/penguin-library-cli/server-lock";
 
 const require = createRequire(import.meta.url);
+const ownerPath = (root: string) => path.join(root, "server.owner");
+const nativeLocks = () => require("fs-native-extensions") as typeof import("fs-native-extensions");
 
 export interface RootOwner {
   publish(lock: ServerLock): void;
@@ -32,14 +35,41 @@ function closeQuietly(fd: number): void {
   } catch {}
 }
 
+/**
+ * A launcher may have no reachable address even while the server owns the root. Probe
+ * the existing file read-only and release the shared lock before returning. Never
+ * create or clean up discovery metadata here. Only the server can claim ownership.
+ */
+export function isRootOwned(root: string): boolean {
+  let fd: number;
+  try {
+    fd = fs.openSync(ownerPath(root), "r");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+  try {
+    return !nativeLocks().tryLock(fd, { shared: true });
+  } finally {
+    closeQuietly(fd);
+  }
+}
+
 /** Acquires exclusive OS ownership on `<root>/server.owner` with a pre-0.3.0 legacy check. */
 export async function acquireRootOwner(root: string): Promise<AcquireRootResult> {
   fs.mkdirSync(root, { recursive: true });
-  const fd = fs.openSync(path.join(root, "server.owner"), "a+");
+  const fd = fs.openSync(ownerPath(root), "a+");
   let held = false;
   try {
-    const { tryLock } = require("fs-native-extensions") as typeof import("fs-native-extensions");
-    if (!tryLock(fd)) return { ok: false, existing: readServerLock(root) };
+    const { tryLock, unlock } = nativeLocks();
+    if (!tryLock(fd)) {
+      // A concurrent CLI probe holds a shared lock only until it closes its descriptor.
+      // Yield once for that reader. An actual owner excludes readers too, so never wait for it.
+      if (!tryLock(fd, { shared: true })) return { ok: false, existing: readServerLock(root) };
+      unlock(fd);
+      await setImmediate();
+      if (!tryLock(fd)) return { ok: false, existing: readServerLock(root) };
+    }
     const legacy = await liveServerLock(root);
     if (legacy !== null) return { ok: false, existing: legacy };
     fs.rmSync(serverLockPath(root), { force: true });

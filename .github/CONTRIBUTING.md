@@ -172,6 +172,13 @@ its failed jobs, their OS and first error lines; later failing runs comment on t
 next green run closes it. Jobs that never got a hosted runner are listed as runner capacity, not as
 failures.
 
+The Linux test jobs share one build. The `build` job makes it, each package filed under a hash of
+everything its build reads, and hands it to the others. On a PR it starts from what the last push
+to `main` left and builds only what changed; `main`, the nightly run and releases build everything
+they test. A build script that reads a file outside its package and its dependencies needs an
+entry in `READS` or `READS_BESIDE` of `scripts/ci-build-cache.mjs`, or a PR that changes only that
+file is tested with an old build.
+
 Core, server and web tests collect branch and line coverage during their Linux run; each
 shard uploads LCOV and JSON summaries. There is no arbitrary coverage threshold. Add
 behavioral regression tests for changed branches, including failures and forbidden side effects.

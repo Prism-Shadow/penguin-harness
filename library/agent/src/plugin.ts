@@ -2,20 +2,25 @@ import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 import type { Paths } from "@prismshadow/penguin-library-http/host-ports";
 import type { Log } from "@prismshadow/penguin-library-log";
+import type { AgentIndex } from "@prismshadow/penguin-library-project";
 import type { Clock } from "@prismshadow/penguin-library-sys";
 import { AgentConfigService } from "./agent-config-service.js";
 import { AgentConfig, Memory, Snapshots } from "./contract.js";
 import { MemoryService } from "./memory-service.js";
 import { SnapshotService } from "./snapshot-service.js";
 
-/** Agent config service bound to the host's `Paths` capability. */
+/** Agent config and the index of built-ins it may initialize on first access. */
 @Module()
 export class AgentConfigProvider {
   @Use() private readonly paths!: Paths;
+  @Use() private readonly agents!: AgentIndex;
   @Provide() agentConfig!: AgentConfig;
 
   setup() {
-    this.agentConfig = Object.assign(new AgentConfigService(), { paths: this.paths });
+    this.agentConfig = Object.assign(new AgentConfigService(), {
+      paths: this.paths,
+      agents: this.agents,
+    });
   }
 }
 
