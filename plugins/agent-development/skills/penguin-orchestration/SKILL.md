@@ -1,7 +1,7 @@
 ---
 name: penguin-orchestration
 description: "Look up or change anything in PenguinHarness with the penguin CLI: chats, agents, plugins, schedules, costs, apps, machines, WeChat and other chat apps. Read before the first penguin command."
-version: 2026.12.30.1
+version: 2026.12.31.1
 ---
 
 # Penguin Orchestration
@@ -39,7 +39,9 @@ For anything else read the one reference below before you try commands.
 | --- | --- |
 | start chats, steer, stop, run several, work towards a goal | `reference/chat.md` |
 | find, read, sum up, archive, delete or fork chats | `reference/session.md` |
-| create, set up, copy or move an Agent, or open it to programs | `reference/agent.md` |
+| create, set up, copy or move an Agent | `reference/agent.md` |
+| connect an outside service over MCP | `reference/mcp.md` |
+| see, correct or move what an Agent remembers | `reference/memory.md` |
 | find, install, update or remove a plugin or Skill | `reference/plugins.md` |
 | have something done later or regularly, pause or change it | `reference/trigger.md` |
 | know what was spent | `reference/cost.md` |
@@ -51,7 +53,7 @@ For anything else read the one reference below before you try commands.
 | see a file you made | `reference/file-browser.md` |
 | type a password or sign in in a shell | `reference/terminal.md` |
 
-Other Skills: `penguin-config` (models, keys, secrets), `storage` (disk space), `task-manager` (what runs, CPU, memory), `browser-automation` (websites), `multimodal-tools` (web search, images, speech, video), `a2ui` (forms and charts in a reply), `penguin-sdk` (connect a program), `penguin-plugin` (build an app or plugin).
+Other Skills: `penguin-config` (models, keys, an Agent's vault), `agent-initialization` (write or import a Skill), `storage` (disk space), `task-manager` (what runs, CPU, memory), `browser-automation` (websites), `multimodal-tools` (web search, images, speech, video), `a2ui` (forms and charts in a reply), `penguin-sdk` (let a program call an Agent), `penguin-plugin` (build an app or plugin).
 
 ## Defaults
 
