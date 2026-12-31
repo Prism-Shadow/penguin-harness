@@ -1,7 +1,7 @@
 /**
- * The figures under the hero's buttons: downloads, plugins, models and stars in one row, two by two
- * on a phone. Each links to where it can be checked, and is a count nobody estimated: how many people use
- * the app is not known, so the page does not say.
+ * The figures of the first screen, one row of them (two by two on a phone): downloads, plugins,
+ * models and stars. Each links to where it can be checked, and is a count nobody estimated: how
+ * many people use the app is not known, so the page does not say.
  */
 import type { ReactNode } from "react";
 import { Link } from "react-router";
@@ -30,14 +30,13 @@ function Reading({ figure }: { figure: Figure }) {
   );
 }
 
-function Entry({ figure, label, note }: { figure: Figure; label: ReactNode; note?: string }) {
+function Entry({ figure, children }: { figure: Figure; children: ReactNode }) {
   return (
-    <div className="flex flex-col items-center">
+    <div className="flex flex-col items-center px-4 sm:px-8">
       <dt className="mt-1.5 text-sm leading-5 whitespace-nowrap text-gray-600 dark:text-gray-400">
-        {label}
-        {note && <span className="ml-1.5 text-gray-500">{note}</span>}
+        {children}
       </dt>
-      <dd className="order-first text-3xl leading-none font-semibold tracking-tight tabular-nums sm:text-4xl">
+      <dd className="order-first text-2xl leading-7 font-semibold tracking-tight tabular-nums sm:text-3xl sm:leading-8">
         <Reading figure={figure} />
       </dd>
     </div>
@@ -53,36 +52,27 @@ export function Numbers({ className = "" }: { className?: string }) {
   const models: Figure = { to: 1000, atLeast: true };
   const starred: Figure = { to: stars };
   const ref = useCountUp<HTMLDListElement>([downloads, plugins, models, starred]);
-  const outside = (href: string, label: string, title?: string) => (
-    <a href={href} target="_blank" rel="noreferrer" className={LINK} title={title}>
+  const outside = (href: string, label: string, note?: string) => (
+    <a href={href} target="_blank" rel="noreferrer" title={note} className={LINK}>
       {label}
     </a>
   );
   return (
-    <div role="group" aria-label={s.region} className={className}>
-      <dl
-        ref={ref}
-        className="mx-auto grid max-w-3xl grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4 sm:gap-x-8"
-      >
-        <Entry
-          figure={downloads}
-          label={outside(RELEASES_URL, s.downloads, s.downloadsFrom)}
-          note={s.downloadsNote}
-        />
-        <Entry
-          figure={plugins}
-          label={
-            <Link to="/plugins" className={LINK}>
-              {s.plugins}
-            </Link>
-          }
-        />
-        <Entry
-          figure={models}
-          label={outside(`${MMSP_URL}${locale === "zh" ? "zh/" : ""}models/`, s.models)}
-        />
-        <Entry figure={starred} label={outside(REPO_URL, s.stars)} />
-      </dl>
-    </div>
+    <dl
+      ref={ref}
+      aria-label={s.region}
+      className={`mx-auto grid w-fit grid-cols-2 gap-y-4 divide-gray-200 sm:flex sm:divide-x dark:divide-gray-800 ${className}`}
+    >
+      <Entry figure={downloads}>{outside(RELEASES_URL, s.downloads, s.downloadsNote)}</Entry>
+      <Entry figure={plugins}>
+        <Link to="/plugins" className={LINK}>
+          {s.plugins}
+        </Link>
+      </Entry>
+      <Entry figure={models}>
+        {outside(`${MMSP_URL}${locale === "zh" ? "zh/" : ""}models/`, s.models)}
+      </Entry>
+      <Entry figure={starred}>{outside(REPO_URL, s.stars)}</Entry>
+    </dl>
   );
 }
