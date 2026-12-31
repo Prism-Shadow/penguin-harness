@@ -207,6 +207,9 @@
 .tl-lens .tl-records i {
   color: #a7b1c2;
 }
+.tl-lens .tl-records p[data-type="text"] span {
+  font-family: var(--font-sans);
+}
 .tl-result {
   position: relative;
   display: flex;
@@ -579,6 +582,22 @@
 .tlt-step {
   padding-top: 3rem;
 }
+/* Nothing floats over the pictures. */
+@media (max-width: 1179px) {
+  body:has(.tlt[data-active="true"]) .site-scroll-top {
+    visibility: hidden;
+  }
+}
+.tlt-demo {
+  color: var(--look-faint);
+  font-size: 0.75rem;
+}
+.tlt-mode {
+  padding-bottom: 0.25rem;
+  color: var(--look-accent);
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
 .tlt-step h3 {
   font-weight: 600;
   font-size: 1.25rem;
@@ -655,12 +674,17 @@
   width: 100%;
 }
 .tlt-tapes .tl-records {
-  --row: 22px;
-  font-size: 9.5px;
+  --row: 38px;
+  font-size: 12px;
+}
+.tlt-tapes .tl-records i {
+  overflow: hidden;
 }
 .tlt-tapes .tl-records p {
-  padding: 0 4px;
-  grid-template-columns: 1fr;
+  padding: 0 5px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  line-height: 16px;
 }
 .tlt-tapes .tl-talk {
   --row: 38px;
@@ -817,8 +841,8 @@
   background: var(--look-light);
 }
 
-/* Each picture plays once. */
-@media (prefers-reduced-motion: no-preference) {
+/* Each picture plays once; paper has them finished. */
+@media screen and (prefers-reduced-motion: no-preference) {
   .tlt-picture[data-seen="false"] :is(.tlt-scores b, .tlt-lost::before) {
     opacity: 0;
   }

@@ -80,10 +80,11 @@ export function cameraAt(way: number, width: number, height: number): Camera {
   const a = POSES[STEPS[from]!];
   const b = POSES[STEPS[Math.min(STEPS.length - 1, from + 1)]!];
   const t = way - from;
-  const fit = Math.min(1, width / 1440, height / 600);
+  // On a low stage the far ends of the tapes, which fade anyway, give way before the text does.
+  const fit = Math.min(1, width / 1440, height / 530);
   return {
     x: width / 2,
-    y: height / 2,
+    y: Math.min(height / 2, height - 295 * fit),
     z: 0,
     pitch: mix(a.pitch, b.pitch, t),
     yaw: mix(a.yaw, b.yaw, t),

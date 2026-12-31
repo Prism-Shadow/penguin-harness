@@ -1,6 +1,5 @@
 /** The words of the RSI Loop's figure and its steps, in both languages. */
 const zh = {
-  lead: "RSI 即递归自我改进：多个评估 Agent 同时读 Trace 打分，优化 Agent 找出失分原因，分数提高才升级。",
   figure:
     "背后是探索模式：一段长对话分成三个 Trace 文件，每次压缩后有一个后台 Agent 回看，记下习惯，核对资料。前面是自进化：五个评估 Agent 同时各读一份 Trace 并打分；评分标准不会传给优化 Agent；优化 Agent 在失分的 Trace 里找到同一个原因，只改一处；全部案例重跑后分数严格提高，版本从 v1 升级到 v2，否则回退。",
   explore: "探索模式",
@@ -20,6 +19,7 @@ const zh = {
   note: "便笺，随下一条消息送达",
   fact: "退票规则已更新：开场前一天内收取手续费",
   evaluator: (n: number) => `评估 Agent ${n}`,
+  evaluatorShort: (n: number) => `评估 ${n}`,
   full: "满分",
   lost: "失分",
   rubric: "评分标准",
@@ -38,7 +38,6 @@ const zh = {
 };
 
 const en: typeof zh = {
-  lead: "Recursive self-improvement: evaluators read every Trace at once, an optimizer finds the cause, and only a higher score ships.",
   figure:
     "At the back, Exploration Mode: a long conversation in three Trace files, and after each compaction one background agent looks back over it, notes habits and checks facts. In front, self-evolution: five evaluator agents read one Trace each at the same time and score it; the rubric never reaches the optimizer; the optimizer finds one cause in the Traces that lost points and makes one change; every case runs again, the score is strictly higher, and v1 becomes v2. Otherwise it rolls back.",
   explore: "Exploration Mode",
@@ -46,7 +45,7 @@ const en: typeof zh = {
   steps: {
     explore: {
       name: "Exploration Mode",
-      note: "After a compaction, an agent looks back, notes habits, checks facts",
+      note: "An agent looks back after every compaction",
     },
     evaluate: { name: "Evaluate", note: "One evaluator per case, each reading a whole Trace" },
     optimize: { name: "Optimize", note: "One cause from the lost points, one change" },
@@ -61,6 +60,7 @@ const en: typeof zh = {
   note: "Note, sent with the next message",
   fact: "Refund rules changed: a fee applies within a day of the show",
   evaluator: (n) => `Evaluator ${n}`,
+  evaluatorShort: (n) => `Evaluator ${n}`,
   full: "Full marks",
   lost: "Points lost",
   rubric: "Rubric",

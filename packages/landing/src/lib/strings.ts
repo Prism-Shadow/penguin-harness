@@ -113,51 +113,11 @@ export const zh = {
     copied: "已复制",
   },
 
-  /**
-   * RSI Loop (sections/rsi-loop/): the loop, one job that goes round it, and the two modes that
-   * lead into it. The names of the steps and the modes are the app's and the docs' too.
-   */
+  /** RSI Loop: its heading; the words in its figure are in sections/trace-loop/strings.ts. */
   rsiLoop: {
     /** The heading in two tones: the point, then the rest of the sentence. */
     title: "RSI\u00a0Loop：让你的 Agent 越用越强",
-    lead: "RSI（递归自我改进）：Agent 自动评分、定位失分原因、改进并复测，成绩提升后才升级版本。",
-    steps: {
-      try: { name: "初版", note: "生成第一个版本" },
-      score: { name: "评分", note: "按预设标准打分" },
-      improve: { name: "改进", note: "针对失分项优化" },
-      retest: { name: "复测", note: "用新案例验证" },
-      better: { name: "升级", note: "成绩提升才发布新版本" },
-    },
-    /** The job beside the loop, as the app shows it. */
-    demo: {
-      label: "演示",
-      picture:
-        "退票客服的初版回答错误，四项评分标准仅通过两项。Agent 记录一条经验，用新顾客的提问复测，四项全部通过，升级为 v2。",
-      rules: "评分标准",
-      checks: ["先给出结论", "核对演出时间", "语气礼貌", "符合最新规则"],
-      wrong: "回答错误，规则已更新",
-      right: "回答正确",
-      lesson: { name: "经验记录", text: "开场前一天内退票，收取手续费" },
-      candidate: "复测中",
-      same: "成绩未提升则保留 v1",
-      bot: {
-        name: "退票客服",
-        field: "输入你的问题",
-        first: { ask: "明天的演出能退吗？", reply: "可以，全额退款。" },
-        again: { ask: "今晚就演，还能退吗？", reply: "可以，要收一点手续费，我帮您算好。" },
-      },
-    },
-    explore: {
-      name: "探索模式",
-      desc: "总结使用习惯，主动检索与当前任务相关的资料。",
-      habit: "已记录：回答先给出结论",
-      research: "已检索：最新退票规则",
-    },
-    evolve: {
-      name: "自进化模式",
-      desc: "在对话中运行 RSI\u00a0Loop，适合规则明确、反复执行的任务。",
-      ask: "写一个退票客服机器人",
-    },
+    lead: "RSI 即递归自我改进：多个评估 Agent 同时读 Trace 打分，优化 Agent 找出失分原因，分数提高才升级。",
   },
 
   /** Harness OS (sections/harness-os.tsx): an app made and changed by a sentence at a time. */

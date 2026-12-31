@@ -4,6 +4,7 @@
  */
 import type { CSSProperties, ReactNode } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
+import { useVisibleActivity } from "../../lib/visible-activity";
 import { Said, Versions } from "./parts";
 import { casesFor, conversationFor } from "./records";
 import type { Case, TraceRecord } from "./records";
@@ -67,6 +68,7 @@ function Scene({ id, children }: { id: Step; children: ReactNode }) {
   return (
     <li className="tlt-step" data-step={id}>
       <div>
+        {id === "evaluate" && <p className="tlt-mode">{T.evolve}</p>}
         <h3>{T.steps[id].name}</h3>
         <p>{T.steps[id].note}</p>
       </div>
@@ -101,7 +103,7 @@ export function TallFigure() {
               <Lens
                 key={item.name}
                 index={i}
-                name={T.evaluator(i + 1)}
+                name={T.evaluatorShort(i + 1)}
                 rows={lines.length}
                 shown={2}
               >
@@ -126,10 +128,11 @@ export function TallFigure() {
       </ul>
     </>
   );
+  const { ref, active } = useVisibleActivity<HTMLOListElement>();
   const talk = conversationFor(locale);
   const all = talk.flat();
   return (
-    <ol className="tlt">
+    <ol ref={ref} className="tlt" data-active={active}>
       <Scene id="explore">
         <div className="tlt-floor" data-tall>
           <div className="tlt-tapes">
@@ -193,6 +196,7 @@ export function TallFigure() {
           </div>
           <Versions cases={cases} next={T.next} />
         </div>
+        <p className="tlt-demo">{T.demo}</p>
       </Scene>
     </ol>
   );

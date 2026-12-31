@@ -22,17 +22,16 @@ const NAV = 57;
 /** Where the light on the stage's ring stands in each step: once round, back to the beginning. */
 const RUN = [-2.6, -1.1, 0.35, 1.7, 3.1] as const;
 
-/** The stage's ring lies on the floor of the figure, round everything that stands there. */
-const roundTheFloor: Station["stance"] = ({ x, y, width, height }, view) => {
-  const wide = view.width >= 1000;
+/** The stage's ring lies round the figure's floor; on a narrow screen it stays with the first screen. */
+const roundTheFloor: Station["stance"] = ({ x, y, width, height }) => {
   return {
     x: x + width / 2,
-    y: wide ? y + height * 0.5 : view.height * 0.5,
-    radius: wide ? Math.min(width * 0.52, 860) : width * 0.62,
+    y: y + height * 0.33,
+    radius: Math.min(width * 0.5, 840),
     spread: 0.42,
     open: 1,
     turn: 0,
-    lean: 0.98,
+    lean: 1.28,
     roll: 0,
   };
 };
@@ -64,7 +63,7 @@ export function TraceLoop() {
   const director = useStage();
   const picture = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!director || !picture.current) return;
+    if (!director || !picture.current || !room) return;
     director.stations.set("loop", { window: picture.current, stance: roundTheFloor });
     director.redraw();
     return () => {
@@ -73,10 +72,10 @@ export function TraceLoop() {
     };
   }, [director, room]);
   useEffect(() => {
-    if (!director) return;
-    director.run = { angle: RUN[step]!, light: held ? 1 : 0, disorder: step === 2 ? 0.4 : 0 };
+    if (!director || !room) return;
+    director.run = { angle: RUN[step]!, light: 1, disorder: step === 2 ? 0.4 : 0 };
     if (held && step === STEPS.length - 1) director.signal("pass");
-  }, [director, step, held]);
+  }, [director, step, held, room]);
   const where = useCallback(() => (still ? STILL : way.current), [still]);
 
   return (
@@ -92,7 +91,7 @@ export function TraceLoop() {
       >
         <div className="tl-hold">
           <div className="tl-words" data-quiet>
-            <FocusHeading point={S.rsiLoop.title} rest={T.lead} className="look-title" />
+            <FocusHeading point={S.rsiLoop.title} rest={S.rsiLoop.lead} className="look-title" />
           </div>
           {room ? (
             <div ref={picture} className="tl-picture">
@@ -110,9 +109,7 @@ export function TraceLoop() {
               </ol>
             </div>
           ) : (
-            <div ref={picture}>
-              <TallFigure />
-            </div>
+            <TallFigure />
           )}
         </div>
       </div>

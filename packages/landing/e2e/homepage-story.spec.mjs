@@ -77,7 +77,7 @@ for (const width of [390, 1440]) {
     await expect(page.locator("#install")).toBeAttached();
     await page.evaluate(() => document.getElementById("sliver").remove());
     await expect(page.locator("main section h2:visible")).toHaveCount(9);
-    await expect(page.locator("#rsi-loop ol li")).toHaveCount(5);
+    await expect(page.locator("#rsi-loop ol > li")).toHaveCount(5);
     for (const tab of await page.locator("#cases").getByRole("tab").all()) {
       await tab.click();
       await expect(page.locator("#cases").getByRole("tabpanel")).toBeVisible();
@@ -156,73 +156,68 @@ for (const [width, height, most] of [
   });
 }
 
-/** How far the job in the RSI Loop has come, as the picture shows it. */
-const job = (page) =>
-  page.evaluate(() => {
-    const count = (selector) => document.querySelectorAll(`#rsi-loop ${selector}`).length;
-    return {
-      ticks: count('.score-mark[data-state="good"]'),
-      crosses: count('.score-mark[data-state="bad"]'),
-      upgraded: count('.case-version[data-new="true"]') === 1,
-    };
-  });
-const NOTHING = { ticks: 0, crosses: 0, upgraded: false };
-const SCORED = { ticks: 2, crosses: 2, upgraded: false };
-const DONE = { ticks: 4, crosses: 0, upgraded: true };
+const loopStep = (page) => page.locator("#rsi-loop [data-state='now'] strong");
 
-test("the loop's picture stays while the scroll takes the job round, and back", async ({
+test("the loop's picture stays while the scroll takes the run through its steps, and back", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  await speak(page, "en");
   await page.goto("/");
   await expect(page.locator("#install")).toBeAttached();
-  const panel = page.locator("#rsi-loop .loop-panel");
+  const picture = page.locator("#rsi-loop").getByRole("img");
   const through = async (share) => {
     await page.evaluate((share) => {
-      const track = document.querySelector(".loop-scroll").getBoundingClientRect();
+      const track = document.querySelector("#rsi-loop").getBoundingClientRect();
       const top = track.top + scrollY - 57 + share * (track.height - innerHeight + 57);
       scrollTo({ top, behavior: "instant" });
     }, share);
   };
   await through(0);
-  await expect.poll(() => job(page)).toEqual(NOTHING);
-  const { y } = await panel.boundingBox();
-  await through(0.4);
-  await expect.poll(() => job(page)).toEqual(SCORED);
-  expect((await panel.boundingBox()).y).toBeCloseTo(y, 0);
+  await expect(loopStep(page)).toHaveText("Exploration Mode");
+  const { y } = await picture.boundingBox();
+  await through(0.5);
+  await expect(loopStep(page)).toHaveText("Optimize");
   await through(1);
-  await expect.poll(() => job(page)).toEqual(DONE);
-  expect((await panel.boundingBox()).y).toBeCloseTo(y, 0);
-  await through(0.4);
-  await expect.poll(() => job(page)).toEqual(SCORED);
+  await expect(loopStep(page)).toHaveText("Upgrade");
+  expect((await picture.boundingBox()).y).toBeCloseTo(y, 0);
+  await through(0.5);
+  await expect(loopStep(page)).toHaveText("Optimize");
 });
 
-test("on a phone the loop plays by itself, with nothing standing on its marks", async ({
+test("on a phone every step of the loop has its own picture, and nothing is held", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await speak(page, "zh");
+  await speak(page, "en");
   await page.goto("/");
   await expect(page.locator("#install")).toBeAttached();
-  await page.locator("#rsi-loop .cards").evaluate((cards) => {
-    scrollTo({ top: cards.getBoundingClientRect().top + scrollY - 80, behavior: "instant" });
+  const step = page.locator("#rsi-loop li", {
+    has: page.getByRole("heading", { name: "Evaluate" }),
   });
-  await expect.poll(() => job(page)).toEqual(SCORED);
-  await expect(page.getByRole("button", { name: "回到顶部" })).toBeHidden();
-  await expect.poll(() => job(page), { timeout: 15_000 }).toEqual(DONE);
+  await step.evaluate((el) => {
+    scrollTo({ top: el.getBoundingClientRect().top + scrollY - 80, behavior: "instant" });
+  });
+  await expect(step.getByText("Points lost")).toHaveCount(3);
+  await expect(step.getByText("Points lost").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to top" })).toBeHidden();
+  const { y } = await step.boundingBox();
+  await page.evaluate(() => scrollBy({ top: 200, behavior: "instant" }));
+  expect((await step.boundingBox()).y).toBeCloseTo(y - 200, 0);
 });
 
-test("under reduced motion the loop is finished and the page scrolls past it", async ({ page }) => {
+test("under reduced motion the loop is one finished picture and the page scrolls past it", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await speak(page, "en");
   await page.goto("/");
-  await expect.poll(() => job(page)).toEqual(DONE);
-  const [track, stage] = await Promise.all(
-    [".loop-scroll", ".loop-stage"].map((part) => page.locator(part).boundingBox()),
-  );
-  expect(track.height).toBeCloseTo(stage.height, 0);
+  const loop = page.locator("#rsi-loop");
+  await expect(loop.getByText("Upgraded to v2")).toBeVisible();
+  expect((await loop.boundingBox()).height).toBeLessThan(900);
 });
 
 test("a page printed from the top has every picture finished", async ({ page }) => {
@@ -231,7 +226,6 @@ test("a page printed from the top has every picture finished", async ({ page }) 
   await page.goto("/");
   await expect(page.locator("#install")).toBeAttached();
   await page.emulateMedia({ media: "print" });
-  await expect.poll(() => job(page)).toEqual(DONE);
   await expect(
     page.getByRole("group", { name: /Catch the Fish/ }).locator(".os-window-bar"),
   ).toBeVisible();
