@@ -24,6 +24,11 @@ on:
         description: "The artifact name, unique within the calling run (every caller builds its own)."
         required: true
         type: string
+      reuse:
+        description: "Take the bindings an earlier run built from the same sources with the same toolchain. A release builds its own."
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,12 +44,33 @@ jobs:
       # The install provides the lockfile's node-pty and node-addon-api sources, and the tar
       # library the check reads archives with.
       - uses: ./.github/actions/setup
+      # All that goes into the bindings: node-pty's and node-addon-api's locked versions, the
+      # script with its pinned container, this file, the checks it runs, and the Node whose headers and
+      # node-gyp compile them.
+      - name: Name the bindings by what they are built from
+        id: inputs
+        if: inputs.reuse
+        run: |
+          {
+            node -p process.version
+            grep -A1 -E "^  '?(node-pty|node-addon-api)@" pnpm-lock.yaml
+            cat .github/workflows/linux-pty.yml scripts/build-linux-pty.sh scripts/check-native-glibc.mjs scripts/lib/elf.mjs
+          } | sha256sum | sed 's/ .*//; s/^/key=/' >> "$GITHUB_OUTPUT"
+      - name: Bindings built before
+        id: cache
+        if: inputs.reuse
+        uses: actions/cache@v4
+        with:
+          path: linux-pty
+          key: linux-pty-${{ steps.inputs.outputs.key }}
       - uses: docker/setup-qemu-action@v3
+        if: steps.cache.outputs.cache-hit != 'true'
         with:
           platforms: arm64
       # A tag from before this workflow has no build script: it ships node-pty as it was built,
       # and the placeholder keeps the artifact its callers download.
       - name: Build node-pty for linux-x64 and linux-arm64
+        if: steps.cache.outputs.cache-hit != 'true'
         run: |
           if [ ! -f scripts/build-linux-pty.sh ]; then
             echo "This ref predates scripts/build-linux-pty.sh; no portable bindings."
