@@ -16,14 +16,13 @@
  * - Given a declaration that does not hold up (not an object, `show` not a boolean, an icon
  *   outside ui/, of a format an icon may not be, missing or over 256 KB, a title over 60
  *   characters, a tab the manifest lacks), the workbench has no shortcut.
- * - Given a workbench whose last load failed, its shortcut reads failed, with the error its
- *   status file records when it records one.
+ * - A failed load exposes its error on the shortcut.
  * - Given a user outside the Project, the list is refused.
  * - Given a workbench a library plugin installed (its `.plugin.json` receipt), its shortcut names
  *   that plugin; one written by hand names none.
  *
  * Where a build stands, with a load held inside the workbench's own create():
- * - Given a load under way, the shortcut reads building, even over a failed status file, and
+ * - Given a load under way, the shortcut reads building, and
  *   ready once the load has ended; the Project's users hear `workbench_building` once for that
  *   load, and not again for a caller that shares it.
  *
@@ -64,7 +63,7 @@
  *   nothing else.
  *
  * The switch (PATCH …/workbenches/:id/app-center):
- * - Given a malformed declaration, the workbench still loads and its hints and status file name
+ * - Given a malformed declaration, the workbench still loads and its hints name
  *   the fix; switching it on rewrites only `penguin.appCenter.show`, reloads it with the
  *   declaration read back, records a version, and the shortcut appears.
  * - Given a body without a boolean `show`, an unknown workbench, or a package.json that is not a
@@ -89,7 +88,6 @@ import type {
   WorkbenchVersion,
 } from "../src/api/types.js";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
-import { readFolder } from "@prismshadow/penguin-library-workbench/store";
 import { apiClient, createTestApp, provisionUser, testGitEnginePlugins } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -199,9 +197,6 @@ async function writeWorkbench(
   }
   return dir;
 }
-
-/** What a failed load leaves in `.build/status.json`. */
-const FAILED_STATUS = JSON.stringify({ ok: false, error: "index.ts:1:1 TS1005 ';' expected." });
 
 const ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="#2563eb"/></svg>';
@@ -475,28 +470,20 @@ describe("the App Center", { timeout: 30_000 }, () => {
       LATER,
       "notes",
       packageJson({ tabs: [tab("notes", "Notes")], appCenter: { show: true } }),
-      { ".build/status.json": FAILED_STATUS },
+      { "index.ts": "const broken: number = true;" },
     );
     await writeWorkbench(
       t.root,
       LATER,
       "stalled",
       packageJson({ tabs: [tab("stalled", "Stalled")], appCenter: { show: true } }),
-      { ".build/status.json": JSON.stringify({ ok: false }) },
     );
-    // The last load of these very files failed: the status names their revision.
-    const held = await writeWorkbench(
+    await writeWorkbench(
       t.root,
       BUILDER,
       "held",
       packageJson({ tabs: [tab("main", "Held")], appCenter: { show: true } }),
       { "index.ts": HELD_HANDLER },
-    );
-    const { revision } = (await readFolder(held, "held"))!;
-    await fs.mkdir(path.join(held, ".build"));
-    await fs.writeFile(
-      path.join(held, ".build", "status.json"),
-      JSON.stringify({ ok: false, revision, error: "an earlier load failed" }),
     );
     for (const [id, icon, bytes] of ICONS) {
       const declared = packageJson({ appCenter: { show: true, icon } });
@@ -656,8 +643,7 @@ describe("the App Center", { timeout: 30_000 }, () => {
         title: "Notes",
         path: `/app/${PROJECT}/${LATER}/notes`,
         tab: "notes",
-        build: "failed",
-        error: "index.ts:1:1 TS1005 ';' expected.",
+        build: "ready",
         showInSidebar: true,
       },
       {
@@ -668,7 +654,7 @@ describe("the App Center", { timeout: 30_000 }, () => {
         title: "Stalled",
         path: `/app/${PROJECT}/${LATER}/stalled`,
         tab: "stalled",
-        build: "failed",
+        build: "ready",
         showInSidebar: true,
       },
     ]);
@@ -761,7 +747,15 @@ describe("the App Center", { timeout: 30_000 }, () => {
     expect(handmade).not.toHaveProperty("plugin");
   });
 
-  it("reads building while a load is under way, over a failed status, and ready once it ends; the start is announced once", async () => {
+  it("shows a load failure without compiling again on listing", async () => {
+    await owner.post(`/api/projects/${PROJECT}/agents/${LATER}/workbenches/notes/reload`);
+    expect(await shortcutOf(LATER, "notes")).toMatchObject({
+      build: "failed",
+      error: expect.stringContaining("TS2322"),
+    });
+  });
+
+  it("reads building while a load is under way, and ready once it ends; the start is announced once", async () => {
     const heard: ServerEvent[] = [];
     const unsubscribe = t.deps.channels.get(userChannelKey("owner")).subscribe((evt) => {
       if (evt.event === "server_event") heard.push(JSON.parse(evt.data) as ServerEvent);
@@ -1093,8 +1087,6 @@ describe("the App Center", { timeout: 30_000 }, () => {
     expect(before).toMatchObject({ id: "tool", error: null });
     expect(before!.appCenter).toBeUndefined();
     expect(before!.hints).toEqual([expect.stringContaining("package.json#penguin.appCenter")]);
-    const status = JSON.parse(await fs.readFile(path.join(dir, ".build", "status.json"), "utf8"));
-    expect(status.hints).toEqual(before!.hints);
     expect(await ids()).not.toContain(`${SWITCHER}/tool`);
 
     const res = await owner.patch(`${base}/tool/app-center`, { show: true });

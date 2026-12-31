@@ -211,10 +211,8 @@ it; delete \`.harness/\` to take it.
 
 ## Did it load
 
-Every save reloads the workbench. \`.build/status.json\` says what came of it: \`ok\`, the compiler's
-\`error\` when it did not load (the previous version keeps serving), the \`tabs\` now showing, and
-\`hints\` — things that loaded but are probably not what you meant, each with the edit that
-settles it. Read it after every edit before telling anyone the work is done.
+Every save reloads the workbench. If loading fails, the previous version keeps serving.
+Check the current load error in the App Center.
 `;
 
 /** Keeps `.harness/README.md` at this harness's text; best effort, it is documentation. */

@@ -167,7 +167,7 @@ export function pruneBuilds(dir: string, keep: string): void {
     return;
   }
   for (const name of entries) {
-    if (name === keep || name === "status.json") continue;
+    if (name === keep) continue;
     fs.rmSync(path.join(base, name), { recursive: true, force: true });
   }
 }

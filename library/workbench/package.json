@@ -137,10 +137,6 @@
       "types": "./dist/workbench.d.ts",
       "import": "./dist/workbench.js"
     },
-    "./load-status": {
-      "types": "./dist/load-status.d.ts",
-      "import": "./dist/load-status.js"
-    },
     "./site": {
       "types": "./dist/site.d.ts",
       "import": "./dist/site.js"

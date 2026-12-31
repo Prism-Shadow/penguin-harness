@@ -210,7 +210,7 @@ describe("TSX pages", { timeout: 30_000 }, () => {
       "index.ts",
       "api/",
       "state.json",
-      ".build/status.json",
+      ".build/index.js",
       "sdk/ui/manifest.json",
       "ui/../package.json",
     ]) {
@@ -237,10 +237,6 @@ describe("TSX pages", { timeout: 30_000 }, () => {
       const failed = await reload(owner, "board");
       expect(failed.revision).toBe(loaded.revision);
       expect(failed.error).toMatch(/^ui\/app\.tsx:7:18 TS2322 /);
-      const status = JSON.parse(
-        await fs.readFile(path.join(dir, ".build", "status.json"), "utf8"),
-      ) as { ok: boolean; error: string };
-      expect(status).toMatchObject({ ok: false, error: failed.error });
       const app = await owner.get(`${BASE}/board/ui/app.js`);
       expect(app.status).toBe(200);
       expect(await app.text()).toBe(before);

@@ -123,7 +123,6 @@ import {
   type UiBuild,
 } from "@prismshadow/penguin-library-toolchain/workbench-source";
 import { keepDeclarationFiles } from "@prismshadow/penguin-library-http/declaration-files";
-import { readLoadStatus, writeLoadStatus } from "./load-status.js";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
 import { normalizeLegacyHarnessTable } from "./workbench-compat.js";
 import { workbenchSite } from "./site.js";
@@ -234,8 +233,7 @@ async function readManifests(folder: WorkbenchFolder): Promise<Manifest[]> {
 /**
  * A workbench that loads and shows nothing is the quietest way to get this wrong: the pages are
  * written, the load is green, and no tab appears, because a page is only a file until the
- * manifest contributes a tab for it. The author is usually an Agent with nothing but these
- * files and the load status, so the status says it, with the entry to add.
+ * manifest contributes a tab for it. Include the missing entry in the load hints.
  */
 export function loadHints(
   uiRev: string | null,
@@ -609,10 +607,6 @@ export class WorkbenchService implements Workbenches {
    * a load's own reads of the folder), and reloading on those tore the tree down under the
    * request that had just written its state, or loaded the same folder twice over. The
    * revision is the content hash, so an edit always differs.
-   *
-   * A workbench this process has not loaded is compared with the revision its status file says
-   * last loaded: the App Center watches Agents whose workbenches it only reads, and its own
-   * reads would otherwise compile, on Windows, every workbench it lists.
    */
   private async reloadIfChanged(
     projectId: string,
@@ -625,7 +619,7 @@ export class WorkbenchService implements Workbenches {
     const k = key(projectId, agentId, folder.id);
     const current = this.loading.has(k)
       ? this.loadingRevision.get(k)
-      : (this.loaded.get(k)?.folder.revision ?? (await readLoadStatus(folder.dir))?.revision);
+      : this.loaded.get(k)?.folder.revision;
     if (current === folder.revision || this.disposed) return;
     await this.load(projectId, agentId, folder);
   }
@@ -880,7 +874,7 @@ export class WorkbenchService implements Workbenches {
         projectId,
         { agentId, agentName },
         base,
-        (workbenchId) => this.building(key(projectId, agentId, workbenchId)),
+        (workbenchId) => this.buildState(key(projectId, agentId, workbenchId)),
         hidden ? "hidden" : "appCenter",
         unavailable,
       );
@@ -934,7 +928,7 @@ export class WorkbenchService implements Workbenches {
       projectId,
       { agentId, agentName },
       base,
-      (workbenchId) => this.building(key(projectId, agentId, workbenchId)),
+      (workbenchId) => this.buildState(key(projectId, agentId, workbenchId)),
       "sidebar",
     );
   }
@@ -1066,8 +1060,10 @@ export class WorkbenchService implements Workbenches {
    * when a file is read), and then no load starts and no event follows to end it.
    * `workbench_building` marks the start of every load that does run.
    */
-  private building(k: string): boolean {
-    return this.loading.has(k);
+  private buildState(k: string): Pick<AppCenterShortcut, "build" | "error"> {
+    if (this.loading.has(k)) return { build: "building" };
+    const error = this.loaded.get(k)?.error;
+    return error ? { build: "failed", error } : { build: "ready" };
   }
 
   private ensureNotPending(pending: string[], workbenchId: string): void {
@@ -1587,13 +1583,6 @@ export class WorkbenchService implements Workbenches {
         uiBuild: previous?.uiBuild ?? null,
         appCenter,
       };
-      writeLoadStatus(folder.dir, {
-        revision: folder.revision,
-        checkedAt: loadedAt,
-        error: next.error,
-        tabs: next.tabs.map((tab) => tab.key),
-        hints: hintsOf(next),
-      });
       this.loaded.set(k, next);
       const errInfo = await this.info(projectId, agentId, folder.id, next);
       if (this.disposed) throw new Error("workbench service disposed");
@@ -1614,13 +1603,6 @@ export class WorkbenchService implements Workbenches {
     this.pageIds.set(k, pageId);
     this.loaded.set(k, next);
     previous?.tree?.dispose();
-    writeLoadStatus(folder.dir, {
-      revision: folder.revision,
-      checkedAt: loadedAt,
-      error: null,
-      tabs: next.tabs.map((tab) => tab.key),
-      hints: hintsOf(next),
-    });
     pruneBuilds(folder.dir, folder.revision);
     if (folder.refused.length > 0) {
       this.log.line(

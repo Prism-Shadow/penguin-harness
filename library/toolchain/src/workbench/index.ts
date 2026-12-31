@@ -34,8 +34,10 @@ export function watchWorkbenches(
   }
   let watcher: fs.FSWatcher;
   try {
-    watcher = fs.watch(dir, { recursive: true }, (_event, filename) => {
+    watcher = fs.watch(dir, { recursive: true }, (event, filename) => {
       const segments = typeof filename === "string" ? filename.split(/[\\/]/) : [];
+      // Windows reports reads of a Workbench directory as changes. Only a rename adds or removes it.
+      if (event === "change" && segments.length === 1) return;
       changed(segments);
     });
   } catch {
