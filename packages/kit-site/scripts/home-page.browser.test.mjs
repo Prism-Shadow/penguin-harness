@@ -187,6 +187,8 @@ test("an app the browser won't import any more comes with the page loaded anew",
   await page.locator("[data-app=returns]").getByRole("button", { name: "Load the page" }).click()
   await page.unroute("**/assets/chart*", refuse)
   await again
+  // The browser says "load" before the page has drawn itself.
+  await page.locator("[data-app=returns]").waitFor({ state: "attached" })
   await goTo(page, "[data-app=returns]")
   await page.locator("[data-app=returns]").getByText("Why did returns go up?").waitFor()
 })
