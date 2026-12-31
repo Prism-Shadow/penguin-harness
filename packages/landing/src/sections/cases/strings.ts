@@ -8,7 +8,7 @@
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 
 const zh = {
-  title: "说一句话，拿到成品",
+  title: "说一句话，拿到成品。",
   subtitle: "选一个案例，看它怎么做完。",
   tabs: "选择案例",
   demo: "演示",

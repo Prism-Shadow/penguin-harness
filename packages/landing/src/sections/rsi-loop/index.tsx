@@ -20,6 +20,7 @@ import {
   STOPS,
 } from "../../lib/loop-story";
 import { FocusHeading, useSectionProgress } from "../../lib/flight";
+import { useVisibleActivity } from "../../lib/visible-activity";
 import { useMedia } from "../../lib/use-media";
 import { EvolveIcon, ExploreIcon } from "../../components/icons";
 import { Cards } from "./cards";
@@ -58,6 +59,7 @@ export function RsiLoop() {
   const staged = useMedia(STAGE);
   const orbit = useRef<OrbitHandle>(null);
   const [scrolled, setBeats] = useState(0);
+  const { ref: panel, active: seen } = useVisibleActivity<HTMLDivElement>();
   const timed = useBeats(!staged);
   const beats = staged ? scrolled : timed.beats;
   const [stop, setStop] = useState(-1);
@@ -85,7 +87,7 @@ export function RsiLoop() {
               rest={T.lead}
               className="section-heading loop-title max-w-5xl"
             />
-            <div className="loop-panel pw-scope">
+            <div ref={panel} className="loop-panel pw-scope" data-seen={seen}>
               <Polar />
               <ol className="loop-steps">
                 {STEPS.map((id, i) => (

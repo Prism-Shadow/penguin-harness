@@ -125,16 +125,6 @@ export const zh = {
     copied: "已复制",
   },
 
-  /** A live frame's window bar and its stand-in (components/live-app-frame.tsx). */
-  live: {
-    /** The link to the same screen in the component gallery (Theme Packs), full size. */
-    open: "在主题包中打开",
-    loading: "正在载入实时演示…",
-    playDemo: "播放演示",
-    stopDemo: "停止演示",
-    evolutionFrame: "一轮自进化的对话（实时演示）",
-  },
-
   /**
    * RSI Loop (sections/rsi-loop/): the loop, one job that goes round it, and the two modes that
    * lead into it. The names of the steps and the modes are the app's and the docs' too.
@@ -159,7 +149,7 @@ export const zh = {
       checks: ["先说结论", "先核对演出时间", "语气客气", "按最新规则答复"],
       wrong: "答错了，规则已变",
       right: "答对了",
-      lesson: { name: "记下经验", text: "开场前一天退票，要收手续费" },
+      lesson: { name: "记下经验", text: "开场前一天内退票，要收手续费" },
       candidate: "重考中",
       same: "没有更好，就保持 v1",
       bot: {

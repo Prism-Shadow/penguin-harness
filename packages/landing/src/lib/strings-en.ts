@@ -123,14 +123,6 @@ export const en: Strings = {
     copied: "Copied",
   },
 
-  live: {
-    open: "Open in Theme Packs",
-    loading: "Loading the live demo…",
-    playDemo: "Play demo",
-    stopDemo: "Stop demo",
-    evolutionFrame: "A self-evolution round in a conversation (live demo)",
-  },
-
   rsiLoop: {
     title: "RSI\u00a0Loop: your agent gets stronger the more you use it.",
     lead: "RSI is recursive self-improvement: it scores its own work, improves, and upgrades only when it did better.",
@@ -149,7 +141,7 @@ export const en: Strings = {
       checks: ["Answer first", "Check the show date", "Stay polite", "Use the latest rules"],
       wrong: "Wrong: the rules changed",
       right: "Right",
-      lesson: { name: "Lesson", text: "The day before the show, a refund carries a fee" },
+      lesson: { name: "Lesson", text: "Refunds within a day of the show carry a fee" },
       candidate: "On retest",
       same: "No better? It stays v1",
       bot: {

@@ -44,7 +44,7 @@ export function Cases() {
   };
 
   return (
-    <Section id="cases" title={copy.title} subtitle={copy.subtitle}>
+    <Section id="cases" title={copy.title} lead={copy.subtitle}>
       <div className="cases pw-scope">
         <div
           ref={tabs}

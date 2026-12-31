@@ -76,7 +76,7 @@ export function HeroStage() {
           <SiteGlyph name="rotateCcw" />
           {T.replay}
         </button>
-        <a href={gallerySurfaceUrl("chat-new", locale, dark, false)}>
+        <a href={gallerySurfaceUrl("chat-new", locale, dark)}>
           {T.live}
           <SiteGlyph name="arrowUpRight" />
         </a>

@@ -6,6 +6,7 @@ import { detectPlatform } from "../lib/platform";
 import { CodeCard } from "../components/code-card";
 import { DownloadIcon } from "../components/icons";
 import { ListingBadges } from "../components/listing-badges";
+import { FlyingPenguin } from "../lib/flight";
 import { Section } from "../components/section";
 import medicalPhoto from "../assets/case-medical-qc.webp";
 import linePhoto from "../assets/case-line-inspection.webp";
@@ -47,6 +48,10 @@ export function Close() {
         </div>
       </section>
 
+      {/* The end of the way: the penguin has nowhere left to go but here. */}
+      <div className="mx-auto mt-16 -mb-8 w-28 sm:-mb-14">
+        <FlyingPenguin />
+      </div>
       <Section
         id="install"
         aliases={[

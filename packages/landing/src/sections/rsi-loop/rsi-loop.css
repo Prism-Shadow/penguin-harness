@@ -570,6 +570,20 @@
   font-size: var(--text-xs);
 }
 
+/* On a phone the chat gives up its text box, so that the rules it is scored by are seen with it,
+   and the way back to the top does not stand on their marks. */
+@media (max-width: 1023.98px) {
+  .case-field {
+    display: none;
+  }
+  .score {
+    margin-top: calc(14 * var(--u));
+  }
+  body:has(.loop-panel[data-seen="true"]) .site-scroll-top {
+    visibility: hidden;
+  }
+}
+
 /* ---------- What the two modes are ---------- */
 .loop-modes {
   display: grid;

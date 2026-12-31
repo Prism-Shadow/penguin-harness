@@ -26,7 +26,7 @@ const zh = {
     name: "RSI Loop",
     steps: [
       ["打分", "退票费答错了"],
-      ["改进", "开场前一天退票，要收手续费"],
+      ["改进", "开场前一天内退票，要收手续费"],
       ["重考", "考得更好，升级到 v2"],
     ],
   },
@@ -36,7 +36,7 @@ const zh = {
   shortcuts: ["明天的演出能退吗？", "怎么改期？"],
   ask: "明天的演出能退吗？",
   first: "可以，全额退款。",
-  second: "可以，开场前一天退票要收手续费。",
+  second: "可以，开场前一天内退票要收手续费。",
   slip: {
     title: "退票单",
     show: ["场次", "明天的演出"],
@@ -72,7 +72,7 @@ const en: HeroStageCopy = {
     name: "RSI Loop",
     steps: [
       ["Score", "It got the refund fee wrong"],
-      ["Improve", "Day-before refunds carry a fee"],
+      ["Improve", "Refunds within a day of the show carry a fee"],
       ["Retest", "It did better. Upgraded to v2"],
     ],
   },
@@ -82,7 +82,7 @@ const en: HeroStageCopy = {
   shortcuts: ["Can I return tomorrow's ticket?", "Change dates"],
   ask: "Can I return tomorrow's ticket?",
   first: "Yes, for a full refund.",
-  second: "Yes, with a day-before fee.",
+  second: "Yes, for a fee: it's within a day of the show.",
   slip: {
     title: "Refund request",
     show: ["Show", "Tomorrow"],
