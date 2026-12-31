@@ -3,6 +3,8 @@
  *
  * - Given either language and any width from a small phone up, every section fits: the page never
  *   scrolls sideways, and the two listings stand side by side.
+ * - Given styles that arrive late, so that the first layout is a sliver, the page still comes out
+ *   whole and nothing throws.
  * - Given the RSI Loop picture, a mark goes round only while the picture is in view, and never
  *   under reduced motion.
  * - Given the Harness OS demo, it makes a game by itself; the visitor can take it over, play, and
@@ -43,6 +45,42 @@ for (const [lang, width] of [
     expect(left.x + left.width).toBeLessThanOrEqual(right.x);
     expect(Math.abs(left.y - right.y)).toBeLessThan(1);
     expect(right.x + right.width).toBeLessThanOrEqual(width);
+  });
+}
+
+for (const width of [390, 1440]) {
+  test(`comes out whole when its styles arrive late (${width}px)`, async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    await page.route(/\.css(\?|$)/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      await route.continue();
+    });
+    // Until its styles settle a section can measure next to nothing. Hold it there: the browser's
+    // own order of loading decides too much of when that happens.
+    await page.addInitScript(() => {
+      const sliver = document.createElement("style");
+      sliver.id = "sliver";
+      sliver.textContent = "main section * { max-width: 40px !important; padding: 0 !important }";
+      new MutationObserver((_, observer) => {
+        if (!document.head) return;
+        observer.disconnect();
+        document.head.append(sliver);
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await expect(page.locator("#install")).toBeAttached();
+    await page.evaluate(() => document.getElementById("sliver").remove());
+    await expect(page.locator("main section h2:visible")).toHaveCount(6);
+    await expect(page.locator("#rsi-loop ol li")).toHaveCount(4);
+    for (const tab of await page.locator("#cases").getByRole("tab").all()) {
+      await tab.click();
+      await expect(page.locator("#cases").getByRole("tabpanel")).toBeVisible();
+    }
+    expect(await fits(page)).toBe(true);
+    expect(errors).toEqual([]);
   });
 }
 

@@ -5,7 +5,9 @@
  *   that order and ends where it began.
  * - Given a version that did better and one that did not, both take the same way up to the gate
  *   and part only behind it.
- * - Given any width the page can give it, every step, gate and label stands inside the picture.
+ * - Given any width at all, the nought of a page still loading included, the track is whole: the
+ *   picture is laid out while the page renders, where an error would take the page down.
+ * - Given any width the page settles at, every step, gate and label stands inside the picture.
  */
 import { describe, expect, it } from "vitest";
 import { narrowTrack, wideTrack } from "../src/lib/loop-track";
@@ -16,6 +18,19 @@ const TRACKS = [
 ] as const;
 
 describe.each(TRACKS)("the %s track", (_, trackAt, widths) => {
+  it("is whole at every width from nought up", () => {
+    const broken = Array.from({ length: 1201 }, (_, width) => width).filter((width) => {
+      const { lanes } = trackAt(width);
+      return [lanes.better, lanes.same].some(
+        ({ d, stops }) =>
+          stops.length !== 7 ||
+          /NaN|Infinity/.test(d) ||
+          stops.some((stop, i) => !Number.isFinite(stop) || (i > 0 && stop <= stops[i - 1]!)),
+      );
+    });
+    expect(broken).toEqual([]);
+  });
+
   it.each(widths)("passes every stop in order and comes home at %d px", (width) => {
     const { lanes } = trackAt(width);
     for (const { stops } of [lanes.better, lanes.same]) {

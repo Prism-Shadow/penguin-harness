@@ -3,11 +3,18 @@
  * through the four steps to the gate, and from there back to the first step by one of two lanes,
  * one for a version that did better and one for a version that did not. Wide, the steps run across
  * the top; narrow, down the left side. All positions are px in the box the picture is drawn in.
+ *
+ * Every width gets a whole track, never an error: a page still loading its styles can measure any
+ * width at all, and this runs while it renders. Below the least width a track fits in, it keeps
+ * that one and reaches past its box until the next measure.
  */
 export interface Point {
   x: number;
   y: number;
 }
+
+/** The least widths the four steps, their words and the round corners fit in. */
+const LEAST = { wide: 600, narrow: 240 };
 
 /** A corner is rounded by `r`, or less where its neighbours stand too close. */
 interface Corner extends Point {
@@ -45,7 +52,8 @@ const at = ({ x, y }: Point) => `${Math.round(x * 100) / 100} ${Math.round(y * 1
 
 /**
  * The way through right-angled `corners`, and the distance along it at each of `stops`. The stops
- * lie on the straight parts, in the order they are passed.
+ * lie on the straight parts, in the order they are passed; test/loop-track.test.ts holds them there
+ * at every width.
  */
 function lane(corners: readonly Corner[], stops: readonly Point[]): Lane {
   let d = `M${at(corners[0]!)}`;
@@ -81,13 +89,12 @@ function lane(corners: readonly Corner[], stops: readonly Point[]): Lane {
       from = start;
     }
   }
-  if (next < stops.length) throw new Error("a stop of the loop is off its lane");
   return { d, stops: [...distances.map((distance) => (distance / travelled) * 100), 100] };
 }
 
 /** The steps across the top, the gate on the right, the two lanes back along the bottom. */
 export function wideTrack(width: number): LoopTrack {
-  const [left, right] = [12, width - 34];
+  const [left, right] = [12, Math.max(width, LEAST.wide) - 34];
   const [top, same, bottom] = [30, 304, 372];
   const R = 60;
   const first = left + R + 28;
@@ -132,7 +139,7 @@ export function wideTrack(width: number): LoopTrack {
 
 /** The steps down the left, the gate under them, the two lanes across to the way back up. */
 export function narrowTrack(width: number): LoopTrack {
-  const [left, right] = [24, width - 8];
+  const [left, right] = [24, Math.max(width, LEAST.narrow) - 8];
   // The way back comes in over the first step, clear of the step's own words.
   const back = 8;
   const top = 58;
