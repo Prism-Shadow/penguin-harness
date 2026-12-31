@@ -1,10 +1,10 @@
 /**
  * The Vite plugin behind the Harness Map (`/map/`). It has the map read from the repository
- * (packages/docs/map/src/build.ts, in a process of its own) and serves it as modules, cut the way
- * the page loads it (packages/docs/map/src/chunks.ts):
+ * (packages/docs/map/src/build.ts, in a process of its own) and serves what the
+ * page needs of it (packages/docs/map/src/world.ts) as modules:
  *
- * - `virtual:harness-map` — the world level, plus `loadIndex()` and `loadRegion(id)`;
- * - `virtual:harness-map/index` and `virtual:harness-map/<region>` — each a chunk of its own;
+ * - `virtual:harness-map` — what the canvas is drawn from;
+ * - `virtual:harness-map/parts` — what the parts below it are drawn from, a chunk of its own;
  * - `/harness-map.md` and `/harness-map.zh.md` — all of it as one text, for an Agent to read.
  *
  * A build stops at a reference into the code that no longer holds. The dev server shows the rest
@@ -16,20 +16,25 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
-import { splitAtlas } from "../../docs/map/src/chunks";
-import type { AtlasChunks } from "../../docs/map/src/chunks";
 import { mapMarkdown } from "../../docs/map/src/markdown";
-import type { Atlas } from "../../docs/map/src/types";
+import type { Atlas, AtlasWorld, NodeSummary } from "../../docs/map/src/types";
+import { worldOf } from "../../docs/map/src/world";
 
 const MAIN = "virtual:harness-map";
+const PARTS = `${MAIN}/parts`;
 const DOCS = join(dirname(fileURLToPath(import.meta.url)), "../../docs");
 const CONTENT = join(DOCS, "map/content");
 
 const TEXTS = { "harness-map.md": "en", "harness-map.zh.md": "zh" } as const;
 
-interface HarnessMap extends AtlasChunks {
+interface HarnessMap {
   atlas: Atlas;
+  world: AtlasWorld;
 }
+
+/** The groups and their modules, the principles and the repositories. */
+const isOnCanvas = ({ id, kind }: NodeSummary) =>
+  id.startsWith("capabilities/") || kind === "principle" || kind === "repository";
 
 const json = (value: unknown) => JSON.stringify(value);
 
@@ -43,7 +48,7 @@ function readMap(strict: boolean): Promise<HarnessMap> {
     child.on("exit", (code) => {
       if (code !== 0) return reject(new Error(`[harness-map] the map could not be read (${code})`));
       const { atlas } = JSON.parse(readFileSync(join(DOCS, "map/dist/atlas.json"), "utf8"));
-      resolve({ ...splitAtlas(atlas), atlas });
+      resolve({ atlas, world: worldOf(atlas) });
     });
   });
 }
@@ -62,26 +67,15 @@ export function harnessMap(): Plugin {
       read().catch(() => undefined);
     },
     resolveId(id) {
-      return id === MAIN || id.startsWith(`${MAIN}/`) ? `\0${id}` : null;
+      return id === MAIN || id === PARTS ? `\0${id}` : null;
     },
     async load(id) {
       if (!id.startsWith(`\0${MAIN}`)) return null;
-      const { world, index, regions } = await read();
-      const name = id.slice(MAIN.length + 2);
-      if (name === "") {
-        const loaders = Object.keys(regions).map(
-          (region) => `${json(region)}: () => import(${json(`${MAIN}/${region}`)})`,
-        );
-        return [
-          `export const world = ${json(world)};`,
-          `const regions = {${loaders.join(",")}};`,
-          `export const loadIndex = () => import(${json(`${MAIN}/index`)}).then((m) => m.default);`,
-          `export const loadRegion = (id) => regions[id]().then((m) => m.default);`,
-        ].join("\n");
-      }
-      const chunk = name === "index" ? index : regions[name as keyof typeof regions];
-      if (chunk === undefined) throw new Error(`[harness-map] no ${name}`);
-      return `export default ${json(chunk)};`;
+      const { world } = await read();
+      const { checklist, downloads, measurement, ...canvas } = world;
+      return id === `\0${PARTS}`
+        ? `export default ${json({ checklist, downloads, measurement, scenarios: world.nodes.filter(({ kind }) => kind === "scenario") })};`
+        : `export default ${json({ ...canvas, nodes: world.nodes.filter(isOnCanvas) })};`;
     },
     async generateBundle() {
       const { atlas } = await read();

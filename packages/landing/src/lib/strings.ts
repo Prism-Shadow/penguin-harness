@@ -819,109 +819,105 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     /** Between items on one line. */
     comma: "，",
     description:
-      "PenguinHarness 的技术全览图：有哪些模块，每个模块在哪个仓库、哪些文件、哪些命令和 Skill 里。让你的 Agent 快速了解项目全貌。",
+      "PenguinHarness 的技术全览图：各模块及其对应的代码、数据、命令和 Skill，以及各仓库收录的内容。让你的 Agent 快速了解项目全貌。",
     lead: "PenguinHarness 的技术全览图，让你的 Agent 快速了解项目全貌",
     /** What an Agent is handed to read the whole map and explain how to look after it. */
     prompt: {
-      title: "让 Agent 讲清楚怎样维护这个项目",
+      title: "让 Agent 讲解如何维护这个项目",
       copy: "复制给 Agent",
       text: (url: string) =>
-        `请读完 ${url} 。这是 PenguinHarness 的世界地图：有哪些模块，每个模块在哪个仓库、哪些文件、哪些命令和 Skill 里，要守哪条原则。然后告诉我：\n1. 这些仓库各管什么，一处改动该落在哪个仓库、哪个文件夹。\n2. 改一个模块之前要读哪份 Skill，改完用哪个场景检验质量、成本和速度。\n3. 现在哪里最占 Agent 的上下文，先精简哪一处最划算。\n最后问我想改什么。要动手时，按文中「搭建开发环境」一节做。`,
+        `请读完 ${url} 。这是 PenguinHarness 的技术全览：有哪些模块，每个模块对应的项目代码、数据文件、CLI 命令和 Skill，应遵守的原则，以及各仓库收录的内容。然后告诉我：\n1. 各仓库的职责，以及一处改动应落在哪个仓库、哪个文件夹。\n2. 修改一个模块前应读哪份 Skill、遵守哪条原则，修改后用哪个场景检验质量、成本与速度。\n3. 目前哪些内容占用 Agent 上下文最多，应优先精简哪一处。\n最后询问我想修改什么。开始开发时，按文中「搭建开发环境」一节操作。`,
     },
-    world: {
-      title: "世界地图",
-      how: "指向一个模块，看它在四棵树的哪些位置；点一下就固定住",
-      hub: "Agent 引擎",
-      /** The trees, each with its one number. */
-      legends: {
-        repositories: { title: "仓库", unit: "行代码" },
-        files: { title: "文件", unit: "个文件" },
-        cli: { title: "CLI", unit: "字符输出" },
-        skills: { title: "Skill", unit: "字符" },
+    /** The buttons of a canvas. */
+    canvas: {
+      label: "PenguinHarness 架构画布",
+      in: "放大（+）",
+      out: "缩小（-）",
+      /** On the button that shows the percentage. */
+      actual: "缩放到 100%",
+      fit: "显示全图（0）",
+      fitShort: "全图",
+      full: "全屏（F）",
+      leave: "退出全屏（F）",
+    },
+    /** All on the canvas: the modules, the principles, the trees and the repositories. */
+    board: {
+      title: "PenguinHarness 架构",
+      how: "指向或点击模块，查看对应的代码、数据、命令与 Skill",
+      engine: {
+        title: "Agent 引擎",
+        /** What it does over and over. */
+        loop: ["推理", "调用工具", "检查结果"],
+        principle: "引擎只负责循环，其余能力以插件实现",
       },
-      /** The rules that hold for every component. */
-      rules: "所有模块共守的原则",
-      more: "了解更多",
-      inside: (name: string) => `${name} 里面`,
-      /** In place of a component's share of a tree: used by others too, or nothing at all. */
-      shared: "与别的模块共用",
-      none: "没有单独的",
-      zoom: { label: "缩放", in: "放大", out: "缩小" },
+      /** On the line between a layer and the engine. */
+      links: { talk: "任务", extensions: "扩展", manage: "读写", tools: "调用" },
+      rules: "原则",
+      /** The trees, each with its one number: what it is of stands before it. */
+      trees: {
+        files: { title: "项目代码", of: "", unit: "行" },
+        data: { title: "数据文件", of: "新装", unit: "" },
+        cli: { title: "CLI", of: "输出", unit: "字符" },
+        skills: { title: "Skill", of: "", unit: "字符" },
+      },
+      /** The last row of a level, for its smallest entries. */
+      rest: (count: number) => `其余 ${count} 项`,
+      inside: (name: string) => `展开 ${name}`,
+      /** Of an entry of a tree: the modules that have something in it. */
+      usedBy: (modules: string) => `相关模块：${modules}`,
+      and: "、",
+      unowned: "不属于单一模块",
+      /** In place of a module's share of a tree. */
+      shared: "与其他模块共用",
+      later: "使用后产生",
+      none: "无",
+      repositories: "代码仓库",
+      /** A relation of two repositories as text, where there is no room for an arrow. */
+      to: (label: string, name: string) => `${label} → ${name}`,
+      from: (label: string, name: string) => `${name} → ${label}`,
     },
-    /** Whether each component has its three documents. */
+    /** Whether each module has its three documents. */
     checklist: {
-      title: "文档检查",
-      component: "模块",
-      readers: { person: "给人看", developer: "给开发 Agent", agent: "给运行时 Agent" },
-      done: (reader: string, done: number, all: number) => `${reader} ${done}/${all}`,
+      title: "检查",
+      documents: "文档",
+      module: "模块",
+      readers: { person: "用户文档", developer: "Agent 开发文档", agent: "Agent 使用文档" },
       none: "缺",
+      downloads: "外部下载",
+      download: "下载内容",
+      mirror: "默认带国内镜像",
+      fallback: "失败自动切换",
+      proof: (download: string, check: string) => `${download}：${check}，查看代码`,
     },
     scenarios: {
       title: "场景",
-      goal: "每个场景的目标都一样：质量更好，成本更低，速度更快",
-      scenario: "场景",
-      path: "Agent 怎样走完",
-      metrics: {
-        quality: { title: "质量", aim: "做对次数" },
-        cost: { title: "成本", aim: "每次" },
-        speed: { title: "速度", aim: "每次" },
-      },
-      seconds: (n: number) => `${n} 秒`,
-      before: "之前",
-      missing: (what: string) => `还缺：${what}`,
-      unmeasured: "未测",
+      goal: "统一目标：质量更高，成本更低，速度更快",
+      needs: "准备",
+      see: "预期结果",
+      cleanUp: "清理",
+      and: "、",
+      /** The newest version against the one before it, after the difference. */
+      change: { better: "更好", worse: "更差", same: "与上一版相近" },
       copy: "复制给 Agent",
-      route: "在地图上看这条路线",
-      how: (model: string, date: string) =>
-        `${date} 用 ${model} 实测，成本和速度取中间值，按标价计。「之前」指改动前的 main。`,
+      metrics: {
+        quality: { title: "质量", means: "通过的步骤占全部步骤的比例，越高越好" },
+        cost: { title: "成本", means: "单次运行的费用，越低越好" },
+        speed: { title: "速度", means: "单次运行的耗时，越短越好" },
+      },
+      seconds: (n: string) => `${n} 秒`,
+      unmeasured: "未测",
+      /** The version that the next release will be. */
+      next: "下一版",
+      /** A sparkline read out: every version and its value. */
+      history: (metric: string, points: string) => `${metric}：${points}`,
+      open: (metric: string, value: string) => `${metric} ${value}，查看各版本数据`,
+      metric: "指标",
+      close: "关闭",
+      runs: { version: "版本", date: "日期", steps: "通过的步骤", cost: "成本", time: "耗时" },
+      how: (model: string) =>
+        `由脚本在真实浏览器中执行上述步骤，Agent 使用的模型为 ${model}。成本按标价计算。图中各版本的质量按全部运行计算，成本与耗时取中位数。`,
     },
     copied: "已复制",
-    status: { shipped: "已发布", experimental: "实验性", planned: "规划中" },
-    kind: {
-      region: "区域",
-      group: "分组",
-      scenario: "场景",
-      entrance: "入口",
-      capability: "功能",
-      part: "组成部分",
-      library: "库",
-      package: "包",
-      plugin: "插件",
-      command: "CLI 命令",
-      skill: "Skill",
-      folder: "文件夹",
-      file: "数据文件",
-      default: "默认值",
-      standard: "规范",
-      principle: "设计原则",
-      stage: "步骤",
-      doc: "文档",
-      repository: "仓库",
-    },
-    panel: {
-      principle: "要守的原则",
-      readers: { developer: "开发 Skill，改它之前读", agent: "使用 Skill，用它之前读" },
-      guide: (name: string, size: string) => `${name}，${size} 字符`,
-      folders: "代码",
-      lines: (n: string) => `${n} 行`,
-      data: "数据文件夹",
-      label: "详情",
-      close: "关闭",
-      can: "你可以用它做",
-      begin: "怎样开始",
-      developers: "给开发者看",
-      reference: "代码参考",
-      facts: "数字",
-      connected: "和谁相连",
-      code: "代码位置",
-      commands: "CLI 命令",
-      parts: "里面有什么",
-      links: "接着看",
-      within: "属于",
-      readMore: "继续读",
-      more: (n: number) => `还有 ${n} 项`,
-      less: "收起",
-    },
   },
 
   amsp: {

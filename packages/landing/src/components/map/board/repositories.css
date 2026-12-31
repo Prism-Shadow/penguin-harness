@@ -1,0 +1,137 @@
+/* The repositories: the one everybody works in as a bar under the trees, the others in one row. */
+.rp-card {
+  --g: var(--map-engine);
+  z-index: 0;
+  gap: 6px;
+}
+.rp-card .cv-tile {
+  background: color-mix(in srgb, var(--g) 8%, transparent);
+}
+.rp-relation {
+  display: none;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+}
+.rp-holds {
+  display: grid;
+  align-content: start;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  gap: 1px;
+  line-height: 1.0625rem;
+  /* Chinese goes on in the next line after a sign, not within a word. */
+  text-wrap: balance;
+  word-break: keep-all;
+}
+.rp-card[data-repository="repositories/penguin-harness"] {
+  height: 56px;
+  flex-direction: row;
+  align-items: center;
+  padding: 0 24px 0 16px;
+  gap: 40px;
+  border-color: var(--cv-edge);
+  border-radius: 14px;
+  grid-column: 1 / -1;
+  grid-row: 5;
+
+  .cv-name strong {
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.5rem;
+  }
+  .cv-tile {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: var(--g);
+    color: var(--cv-card);
+  }
+  .cv-tile svg {
+    width: 18px;
+    height: 18px;
+  }
+  .rp-holds {
+    flex: 1;
+    font-size: 0.875rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    line-height: 1.25rem;
+  }
+}
+/* Over the hub, clear of the line to the first tree. */
+.rp-label {
+  position: absolute;
+  align-self: start;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  grid-column: 1;
+  grid-row: 5;
+  line-height: 1.125rem;
+  translate: 0 -26px;
+}
+.rp-row {
+  display: flex;
+  margin-top: calc(46px - var(--between));
+  gap: 10px;
+  grid-column: 1 / -1;
+  grid-row: 6;
+}
+.rp-row .rp-card {
+  flex: 1 1 0;
+  justify-content: start;
+  padding: 10px 9px 11px;
+  align-items: stretch;
+}
+/* Its name breaks into two lines. */
+.rp-row .cv-name {
+  gap: 8px;
+}
+.rp-row .cv-name strong {
+  font-size: 0.875rem;
+  line-height: 1.125rem;
+}
+/* Room for the line to its neighbour. */
+.rp-card[data-beside]:first-child {
+  margin-right: 86px;
+}
+.rp-card[data-beside]:last-child {
+  margin-left: 86px;
+}
+.rp-word {
+  padding-block: 0;
+}
+.rp-word[data-across] {
+  max-width: 72px;
+  padding: 0 2px;
+  line-height: 0.9375rem;
+  text-align: center;
+  white-space: normal;
+}
+
+@container (max-width: 859px) {
+  .rp-card[data-repository="repositories/penguin-harness"] {
+    height: auto;
+    align-items: stretch;
+    flex-direction: column;
+    padding: 12px;
+    gap: 10px;
+
+    .rp-holds {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .rp-label {
+    position: static;
+    translate: none;
+  }
+  .bd .rp-row {
+    display: grid;
+    margin: 0;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  }
+  .rp-row .rp-card {
+    margin: 0 !important;
+  }
+  .rp-relation {
+    display: block;
+  }
+}

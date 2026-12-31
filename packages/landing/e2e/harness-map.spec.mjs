@@ -1,24 +1,56 @@
-/** The Harness Map as its readers meet it: the prompt, the world map with its trees, the documents and the scenarios. */
+/** The Harness Map as its readers meet it: the prompt, the canvas, the documents and the scenarios. */
 import { expect, test } from "@playwright/test";
 
-const world = (page) => page.locator("#world");
-const city = (page, name) => world(page).getByRole("button", { name, exact: true });
-const entry = (page, legend, name) =>
-  world(page)
-    .locator(`[data-legend=${legend}] .wm-row`)
-    .filter({ has: page.locator(".wm-name > span", { hasText: new RegExp(`^${name}$`) }) })
+// Playwright hides the scrollbars of a page that nobody sees.
+test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+
+const part = (page) => page.locator("#board");
+const card = (page, name) => part(page).getByRole("button", { name, exact: true });
+const entry = (page, tree, name) =>
+  part(page)
+    .locator(`[data-tree=${tree}] .bd-row`)
+    .filter({ has: page.locator(".bd-entry > span", { hasText: new RegExp(`^${name}$`) }) })
     .first();
-const lit = (page, what) => world(page).locator(`${what}[data-lit]`);
-const drawer = (page) => page.getByRole("complementary", { name: "Details" });
-const title = (page) => drawer(page).getByRole("heading", { level: 2 });
+const litCards = (page) => part(page).locator(".cv-card[data-lit] strong");
+const note = (page) => part(page).locator(".bd-note");
+const frame = (page) => part(page).locator(".cv-frame");
+const button = (page, name) => part(page).getByRole("button", { name });
 const scaleOf = (page) =>
-  page.locator(".wm-sheet").evaluate((sheet) => new DOMMatrix(getComputedStyle(sheet).transform).a);
+  part(page)
+    .locator(".cv-sheet")
+    .evaluate((sheet) => new DOMMatrix(getComputedStyle(sheet).transform).a);
+/** To the canvas at its own size. */
+async function enlarge(page) {
+  await button(page, "Zoom to 100%").click();
+  await expect.poll(() => scaleOf(page)).toBe(1);
+}
+/** Brings the canvas into the window; what is done on it then has no reason to scroll. */
+const toCanvas = (page) =>
+  part(page).evaluate((at) => at.scrollIntoView({ block: "start", behavior: "instant" }));
+/** A click where it is, without the scrolling that Playwright does before one. */
+async function press(page, target) {
+  const { x, y, width, height } = await target.boundingBox();
+  await page.mouse.click(x + width / 2, y + height / 2);
+}
+/** Whether all of the board lies in the frame, and nothing can be scrolled. */
+const isWhole = (page) =>
+  frame(page).evaluate((at) => {
+    const [outer, inner] = [at, at.querySelector(".bd")].map((one) => one.getBoundingClientRect());
+    return (
+      inner.left >= outer.left &&
+      inner.right <= outer.right &&
+      inner.top >= outer.top - 0.5 &&
+      inner.bottom <= outer.bottom + 0.5 &&
+      at.scrollWidth <= at.clientWidth &&
+      at.scrollHeight <= at.clientHeight
+    );
+  });
 
 async function open(page, path = "/map/", { locale = "en", width = 1440, height = 900 } = {}) {
   await page.setViewportSize({ width, height });
   await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), locale);
   await page.goto(path);
-  await expect(page.locator(".map[data-ready]")).toBeAttached();
+  await expect(page.locator("#scenarios")).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -32,16 +64,20 @@ const untidy = (page) =>
     while (walk.nextNode()) {
       const node = walk.currentNode;
       const parent = node.parentElement;
-      const other = ".sr-only, svg, aside, [aria-hidden=true]";
+      const other = ".sr-only, svg, [aria-hidden=true]";
       if (!node.data.trim() || parent.closest(other)) continue;
       if (!parent.checkVisibility({ visibilityProperty: true })) continue;
+      // Read out only.
+      if (getComputedStyle(parent).clipPath !== "none") continue;
+      // What the frame cuts off may lie where the page has something else.
+      const inFrame = parent.closest(".cv-frame") !== null;
       const range = document.createRange();
       range.selectNodeContents(node);
-      for (const rect of range.getClientRects()) lines.push({ node, rect });
+      for (const rect of range.getClientRects()) lines.push({ node, rect, inFrame });
       for (let at = parent; at !== root; at = at.parentElement)
-        // The window of the map is smaller than its sheet by design.
+        // A canvas may be moved out of its frame.
         if (
-          !at.matches(".wm-stage") &&
+          !at.matches(".cv, .cv-frame, .cv-space") &&
           getComputedStyle(at).overflowX !== "visible" &&
           at.scrollWidth > at.clientWidth + 1
         )
@@ -51,7 +87,7 @@ const untidy = (page) =>
     for (const [i, a] of lines.entries())
       for (const b of lines.slice(i + 1)) {
         if (b.rect.top > a.rect.bottom) break;
-        if (a.node === b.node) continue;
+        if (a.node === b.node || a.inFrame !== b.inFrame) continue;
         const w = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
         const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
         if (w > 1 && h > 5) faults.push(`over: ${a.node.data} / ${b.node.data}`);
@@ -60,202 +96,514 @@ const untidy = (page) =>
     return faults;
   });
 
-for (const width of [1920, 1440, 1024, 390])
+for (const width of [1920, 1440, 1024, 912, 800, 390])
   for (const locale of ["zh", "en"])
     test(`text is whole, clear of other text and large enough, ${width} ${locale}`, async ({
       page,
     }) => {
       await open(page, "/map/", { locale, width });
+      if (width >= 912) await part(page).getByRole("button", { name: /100%/ }).click();
+      await expect.poll(() => scaleOf(page)).toBe(1);
       expect(await untidy(page)).toEqual([]);
-      const scale = await scaleOf(page);
-      const smallest = await world(page).evaluate((part) =>
+      const smallest = await page.evaluate(() =>
         Math.min(
-          ...[...part.querySelectorAll(".wm *")]
+          ...[...document.querySelectorAll(".map-part *")]
             .filter((at) => [...at.childNodes].some((node) => node.nodeType === Node.TEXT_NODE))
             .map((at) => parseFloat(getComputedStyle(at).fontSize)),
         ),
       );
-      // A scaled 12 px can miss by a hair.
-      expect(smallest * scale).toBeGreaterThan(11);
+      expect(smallest).toBeGreaterThanOrEqual(12);
     });
 
-test("the parts stand in their order, each under its title", async ({ page }) => {
-  for (const [locale, titles] of [
-    ["en", ["World map", "Document check", "Scenarios"]],
-    ["zh", ["世界地图", "文档检查", "场景"]],
-  ]) {
-    await open(page, "/map/", { locale });
-    await expect(page.locator(".map-part > h2")).toHaveText(titles);
+test("the modules, the four trees and the repositories stand on one canvas", async ({ page }) => {
+  await open(page);
+  const canvas = part(page).locator(".cv-sheet");
+  await expect(canvas.locator("[data-card]")).toHaveCount(20);
+  await expect(canvas.locator(".bd-tree > h3")).toHaveText([
+    /^Project code.*lines/,
+    /^Data files.*MB/,
+    /^CLI.*characters/,
+    /^Skills.*characters/,
+  ]);
+  await expect(canvas.locator("[data-repository]")).toHaveCount(7);
+  // Every row can be seen: only the page scrolls.
+  for (const tree of await canvas.locator(".bd-tree").all())
+    expect(await tree.evaluate((at) => at.scrollHeight - at.clientHeight)).toBeLessThanOrEqual(0);
+});
+
+for (const [width, height] of [
+  [1920, 1080],
+  [1440, 900],
+  [1024, 768],
+])
+  test(`starts with the whole board in one screen, ${width} by ${height}`, async ({ page }) => {
+    await open(page, "/map/", { width, height });
+    expect(await isWhole(page)).toBe(true);
+    const box = await frame(page).boundingBox();
+    expect(box.height).toBeLessThan(height);
+    expect(box.width).toBeGreaterThan(width * 0.9);
+    // A smaller window, and still all of it.
+    await page.setViewportSize({ width: 960, height: 600 });
+    await expect.poll(() => isWhole(page)).toBe(true);
+  });
+
+test("a tree that unfolds moves nothing above it", async ({ page }) => {
+  await open(page);
+  await toCanvas(page);
+  const place = () => entry(page, "files", "library/").boundingBox();
+  const before = await place();
+  await press(page, button(page, "Inside library/"));
+  await expect(entry(page, "files", "session/")).toBeAttached();
+  expect(await place()).toEqual(before);
+  // What is now below the frame can be scrolled to.
+  await expect(frame(page)).toHaveAttribute("data-moves", "");
+  await button(page, "Show all").click();
+  await expect.poll(() => isWhole(page)).toBe(true);
+});
+
+test("no line of the canvas crosses a card", async ({ page }) => {
+  await open(page);
+  for (const name of ["Model", "App Center", "World", "Chat", "A2UI", "Multimodal", "Machines"]) {
+    await card(page, name).hover();
+    await expect(litCards(page)).toHaveText([name]);
+    const crossed = await part(page).evaluate((root) => {
+      const cards = [...root.querySelectorAll(".cv-card[data-card]")].map((at) => ({
+        name: at.querySelector("strong").textContent,
+        box: at.getBoundingClientRect(),
+      }));
+      return [...root.querySelectorAll(".cv-lines > path")].flatMap((path) => {
+        const toScreen = path.getScreenCTM();
+        const steps = Array.from({ length: 81 }, (_, at) => (at * path.getTotalLength()) / 80);
+        const points = steps.map((at) => path.getPointAtLength(at).matrixTransform(toScreen));
+        return cards
+          .filter(({ box }) =>
+            points.some(
+              ({ x, y }) =>
+                x > box.left + 2 && x < box.right - 2 && y > box.top + 2 && y < box.bottom - 2,
+            ),
+          )
+          .map((hit) => hit.name);
+      });
+    });
+    expect(crossed, name).toEqual([]);
   }
 });
 
-test("the map and its four trees are on one screen", async ({ page }) => {
-  await open(page);
-  await expect(world(page).locator(".wm-city")).toHaveCount(19);
-  const box = await world(page).locator(".wm-window").boundingBox();
-  expect(box.height).toBeLessThanOrEqual(900 - 80);
-  await expect(world(page).locator(".wm-legend h3")).toHaveText([
-    /^Repositories/,
-    /^Files/,
-    /^CLI/,
-    /^Skills/,
-  ]);
-});
-
-test("pointing at a component lights its entries and its share; leaving puts it out", async ({
+test("pointing at a module lights its entries and its share; leaving puts it out", async ({
   page,
 }) => {
   await open(page);
-  const total = await world(page).locator("[data-legend=cli] h3").textContent();
-  await city(page, "Session").hover();
-  await expect(lit(page, ".wm-city")).toHaveText(["Session"]);
+  const number = part(page).locator("[data-tree=cli] > h3");
+  const total = await number.textContent();
+  await card(page, "Session").hover();
+  await expect(litCards(page)).toHaveText(["Session"]);
   await expect(entry(page, "cli", "session")).toHaveAttribute("data-lit", "");
-  await expect(world(page).locator("[data-legend=cli] h3")).not.toHaveText(total);
-  await expect(world(page).locator(".wm-note h3")).toContainText("Session");
-  await expect(world(page).locator(".wm-lines path").first()).toBeAttached();
+  await expect(number).not.toHaveText(total);
+  await expect(note(page)).toContainText("Session");
+  await expect(part(page).locator(".bd-tree-lines path")).toBeAttached();
   await page.locator("h1").hover();
-  await expect(lit(page, ".wm-city")).toHaveCount(0);
-  await expect(world(page).locator("[data-legend=cli] h3")).toHaveText(total);
-  await expect(page).toHaveURL(/\/map\/$/);
+  await expect(litCards(page)).toHaveCount(0);
+  await expect(number).toHaveText(total);
+  await expect(note(page)).toContainText("Principles");
 });
 
-test("pointing at an entry lights the components it is for", async ({ page }) => {
+test("a click holds the light until it is let go", async ({ page }) => {
   await open(page);
-  await entry(page, "cli", "session").hover();
-  await expect(lit(page, ".wm-city").filter({ hasText: "Session" })).toHaveCount(1);
-});
-
-test("a click holds a component, and the address brings it back", async ({ page }) => {
-  await open(page);
-  await city(page, "Chat").click();
-  await expect(page).toHaveURL(/\/map\/\?mark=chat$/);
-  await page.locator("h1").hover();
-  await expect(lit(page, ".wm-city")).toHaveText(["Chat"]);
-  await page.reload();
-  await expect(lit(page, ".wm-city")).toHaveText(["Chat"]);
-  for (const release of [
-    () => city(page, "Chat").click(),
+  for (const letGo of [
+    () => card(page, "Chat").click(),
+    // On the ground beside the board.
+    () => frame(page).click({ position: { x: 60, y: 300 } }),
     () => page.keyboard.press("Escape"),
-    () => page.locator("h1").click(),
   ]) {
-    await open(page, "/map/?mark=chat");
-    await expect(city(page, "Chat")).toHaveAttribute("aria-pressed", "true");
-    await release();
-    await expect(page).toHaveURL(/\/map\/$/);
+    await card(page, "Chat").click();
+    await expect(card(page, "Chat")).toHaveAttribute("aria-pressed", "true");
+    // Held, it does not follow the pointer.
+    await card(page, "Session").hover();
+    await expect(litCards(page)).toHaveText(["Chat"]);
+    await letGo();
+    await expect(card(page, "Chat")).toHaveAttribute("aria-pressed", "false");
   }
+  await card(page, "Chat").click();
+  await card(page, "Session").click();
+  await expect(litCards(page)).toHaveText(["Session"]);
+});
+
+test("an entry names and lights the modules it is for, and can be held too", async ({ page }) => {
+  await open(page);
+  const session = entry(page, "cli", "session");
+  await session.locator(".bd-entry").hover();
+  await expect(litCards(page).filter({ hasText: "Session" })).toHaveCount(1);
+  await expect(part(page).getByText(/^session\s*Used by .*Session/)).toBeVisible();
+  await session.locator(".bd-entry").click();
+  await page.locator("h1").hover();
+  await expect(session).toHaveAttribute("data-lit", "");
+});
+
+test("the smallest entries of a level are in one row, which opens", async ({ page }) => {
+  await open(page);
+  for (const tree of await part(page).locator(".bd-tree").all())
+    expect(await tree.locator(".bd-row").count()).toBeLessThanOrEqual(18);
+  const rest = part(page).locator("[data-tree=cli] .bd-row[data-rest]");
+  const name = rest.locator(".bd-entry");
+  await expect(name).toHaveText(/^\d+ more/);
+  // A module that has something in it lights it, and nothing opens for that.
+  await card(page, "Project").hover();
+  await expect(rest).toHaveAttribute("data-lit", "");
+  await expect(entry(page, "cli", "project")).toHaveCount(0);
+  await name.click();
+  await expect(name).toHaveAttribute("aria-expanded", "true");
+  await expect(part(page).locator("[aria-pressed=true]")).toHaveCount(0);
+  await card(page, "Project").hover();
+  await expect(entry(page, "cli", "project")).toHaveAttribute("data-lit", "");
+  await expect(entry(page, "cli", "update")).not.toHaveAttribute("data-lit", "");
+});
+
+test("says how to use it while all is in sight and until a module has been chosen", async ({
+  page,
+}) => {
+  await open(page);
+  const hint = part(page).getByText(/^Point at a module/);
+  await expect(hint).toBeVisible();
+  await enlarge(page);
+  await expect(hint).toBeHidden();
+  await button(page, "Show all").click();
+  await expect(hint).toBeVisible();
+  await card(page, "Chat").hover();
+  await expect(hint).toBeHidden();
+  await card(page, "Chat").click();
+  await expect(hint).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(hint).toHaveCount(0);
+});
+
+test("nothing on the canvas writes an address or moves the page", async ({ page }) => {
+  await open(page);
+  await toCanvas(page);
+  const state = () => page.evaluate(() => [location.href, history.length, scrollY]);
+  const before = await state();
+  await press(page, card(page, "Chat"));
+  await press(page, entry(page, "cli", "session"));
+  await press(page, button(page, "Inside library/"));
+  await expect(entry(page, "cli", "session")).toHaveAttribute("data-lit", "");
+  await expect(entry(page, "files", "session/")).toBeAttached();
+  await press(page, button(page, "Zoom in"));
+  await press(page, button(page, "Zoom to 100%"));
+  await expect.poll(() => scaleOf(page)).toBe(1);
+  await press(page, button(page, "Show all"));
+  await expect.poll(() => isWhole(page)).toBe(true);
+  expect(await state()).toEqual(before);
+});
+
+test("an address of an earlier page opens the map, from its top", async ({ page }) => {
+  await open(page, "/map/capabilities/chat/");
+  await expect(litCards(page)).toHaveText(["Chat"]);
+  await expect(page.locator("h1")).toBeInViewport();
+  await open(page, "/map/nowhere/");
+  await expect(litCards(page)).toHaveCount(0);
 });
 
 test("an opened entry shows which of its own entries are meant", async ({ page }) => {
-  await open(page, "/map/?mark=file-browser");
-  await expect(entry(page, "files", "packages/")).toHaveAttribute("data-lit", "");
-  await world(page).getByRole("button", { name: "Inside packages/" }).click();
-  await expect(entry(page, "files", "web/")).toHaveAttribute("data-lit", "");
-  await expect(entry(page, "files", "cli/")).not.toHaveAttribute("data-lit", "");
+  await open(page);
+  await card(page, "Session").click();
+  await expect(entry(page, "files", "library/")).toHaveAttribute("data-lit", "");
+  await part(page).getByRole("button", { name: "Inside library/" }).click();
+  await expect(entry(page, "files", "session/")).toHaveAttribute("data-lit", "");
+  const inside = part(page)
+    .locator("[data-tree=files] li")
+    .filter({ has: page.locator("> .bd-row .bd-entry > span", { hasText: /^library\/$/ }) })
+    .locator("ul .bd-row");
+  const lit = await inside.and(page.locator("[data-lit]")).count();
+  expect(lit).toBeGreaterThan(0);
+  expect(lit).toBeLessThan(await inside.count());
 });
 
-test("works from the keyboard, up to the details and back", async ({ page }) => {
+test("works from the keyboard", async ({ page }) => {
   await open(page);
-  await city(page, "Session").focus();
-  await expect(lit(page, ".wm-city")).toHaveText(["Session"]);
+  await card(page, "Session").focus();
+  await expect(litCards(page)).toHaveText(["Session"]);
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/mark=session$/);
-  await expect(city(page, "Session")).toHaveAttribute("aria-pressed", "true");
-  await world(page).getByRole("link", { name: "Learn more" }).focus();
-  await page.keyboard.press("Enter");
-  await expect(drawer(page)).toBeFocused();
-  await expect(title(page)).toContainText("Session");
-  // The first step back leaves the component lit, the second lets go of it.
+  await expect(card(page, "Session")).toHaveAttribute("aria-pressed", "true");
+  await expect(card(page, "Session")).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(drawer(page)).toHaveCount(0);
-  await expect(page).toHaveURL(/mark=session$/);
-  await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/\/map\/$/);
+  await expect(card(page, "Session")).toHaveAttribute("aria-pressed", "false");
 });
 
-test("the map enlarges around the pointer, moves, and never gets lost", async ({ page }) => {
+test("the wheel zooms at the pointer, and the page stays", async ({ page }) => {
   await open(page);
-  const whole = await scaleOf(page);
-  const smaller = world(page).getByRole("button", { name: "Zoom out" });
-  await expect(smaller).toBeDisabled();
-  await world(page).getByRole("button", { name: "Zoom in" }).click();
-  expect(await scaleOf(page)).toBeGreaterThan(whole * 1.2);
+  await toCanvas(page);
+  const top = () => page.evaluate(() => scrollY);
+  const before = await top();
+  const small = await scaleOf(page);
+  const spot = async () => {
+    const { x, y, width, height } = await card(page, "Agent").boundingBox();
+    return { x: x + width / 2, y: y + height / 2 };
+  };
+  const at = await spot();
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.wheel(0, -100);
+  await expect.poll(async () => (await scaleOf(page)) / small).toBeCloseTo(1.125, 2);
+  for (let turn = 0; turn < 6; turn++) await page.mouse.wheel(0, -100);
+  await expect.poll(() => scaleOf(page)).toBeGreaterThan(small * 2.2);
+  const now = await spot();
+  expect(Math.hypot(now.x - at.x, now.y - at.y)).toBeLessThan(2);
 
-  const stage = await world(page).locator(".wm-stage").boundingBox();
-  const at = () => world(page).locator(".wm-hub").boundingBox();
-  const before = await at();
-  await page.mouse.move(stage.x + stage.width / 2, stage.y + 60);
-  await page.mouse.down();
-  await page.mouse.move(stage.x + stage.width / 2 + 90, stage.y + 90, { steps: 4 });
-  await page.mouse.up();
-  expect((await at()).x - before.x).toBeGreaterThan(60);
-  // The end of a drag chooses nothing.
-  await expect(page).toHaveURL(/\/map\/$/);
-  await smaller.click();
-  expect(await scaleOf(page)).toBeCloseTo(whole, 3);
-});
-
-test("the wheel scrolls the page, and with Ctrl it enlarges the map", async ({ page }) => {
-  await open(page);
-  await city(page, "Browser").hover();
-  const whole = await scaleOf(page);
-  const top = await page.evaluate(() => scrollY);
-  await page.mouse.wheel(0, 120);
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(top);
-  expect(await scaleOf(page)).toBeCloseTo(whole, 3);
+  // Two fingers on a touchpad.
+  const reached = await scaleOf(page);
   await page.keyboard.down("Control");
-  await page.mouse.wheel(0, -200);
+  await page.mouse.wheel(0, -10);
   await page.keyboard.up("Control");
-  await expect.poll(() => scaleOf(page)).toBeGreaterThan(whole);
+  await expect.poll(async () => (await scaleOf(page)) / reached).toBeCloseTo(1.105, 2);
+
+  // To both ends, and further.
+  for (const [by, end] of [
+    [-240, 2],
+    [240, small * 0.8],
+  ]) {
+    for (let turn = 0; turn < 14; turn++) await page.mouse.wheel(0, by);
+    await expect.poll(() => scaleOf(page)).toBeCloseTo(end, 3);
+  }
+  expect(await top()).toBe(before);
 });
 
-test("the checklist has every component, and every document it names is there", async ({
+test("the wheel scrolls the page outside the canvas, and on over it", async ({ page }) => {
+  await open(page);
+  const small = await scaleOf(page);
+  const top = () => page.evaluate(() => scrollY);
+  /** Without a pause, whatever the load of the machine. */
+  const roll = () => Promise.all(Array.from({ length: 30 }, () => page.mouse.wheel(0, 60)));
+  // The canvas comes under the pointer on the way.
+  await page.mouse.move(720, 400);
+  await roll();
+  await expect.poll(top).toBeGreaterThan(1300);
+  expect(await scaleOf(page)).toBe(small);
+
+  // The same with a canvas that could itself be scrolled.
+  await toCanvas(page);
+  await press(page, button(page, "Zoom to 100%"));
+  await expect.poll(() => scaleOf(page)).toBe(1);
+  const inside = () => frame(page).evaluate((at) => at.scrollTop);
+  const rests = await inside();
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await page.mouse.move(720, 400);
+  // The turns above are over.
+  await page.waitForTimeout(200);
+  await roll();
+  await expect.poll(top).toBeGreaterThan(1300);
+  expect(await inside()).toBe(rests);
+  expect(await scaleOf(page)).toBe(1);
+});
+
+test("larger than its frame the canvas has scrollbars, and a hand and keys move it", async ({
   page,
 }) => {
   await open(page);
-  const list = page.locator("#checklist");
-  await expect(list.locator("tbody tr")).toHaveCount(19);
-  await expect(list.locator("tbody td")).toHaveCount(19 * 3);
-  const gaps = await list.locator(".ck-none").count();
-  const pages = await list.locator("td a").evaluateAll((links) => links.map((link) => link.href));
-  expect(pages.length + gaps).toBe(19 * 3);
-  const own = pages.filter((href) => href.includes("/docs/"));
-  expect(own.length).toBeGreaterThan(0);
+  await toCanvas(page);
+  await enlarge(page);
+  // At its own size it is as wide as this frame, and higher.
+  const bars = () =>
+    frame(page).evaluate((at) => [
+      at.scrollHeight > at.clientHeight,
+      at.scrollWidth > at.clientWidth,
+    ]);
+  expect(await bars()).toEqual([true, false]);
+  await button(page, "Zoom in").click();
+  await expect.poll(() => scaleOf(page)).toBeCloseTo(1.25, 3);
+  expect(await bars()).toEqual([true, true]);
+  expect(await frame(page).evaluate((at) => at.offsetHeight - at.clientHeight)).toBe(10);
+
+  const left = () => frame(page).evaluate((at) => [at.scrollLeft, at.scrollTop]);
+  const [x, y] = await left();
+  // From a card, from a row of a tree and from the ground.
+  let by = 0;
+  for (const target of [
+    card(page, "Workspace"),
+    entry(page, "cli", "org"),
+    part(page).getByRole("heading", { name: "CLI" }),
+  ]) {
+    const box = await target.boundingBox();
+    const from = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(from[0] - 20, from[1] - 10, { steps: 5 });
+    await page.mouse.up();
+    by++;
+    expect(await left()).toEqual([x + 20 * by, y + 10 * by]);
+    await expect(part(page).locator("[aria-pressed=true]")).toHaveCount(0);
+  }
+  await page.locator("h1").hover({ force: true });
+  await toCanvas(page);
+  await expect(litCards(page)).toHaveCount(0);
+
+  await frame(page).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(async () => (await left())[1]).toBeGreaterThan(y + 30);
+  await page.keyboard.press("0");
+  await expect.poll(() => isWhole(page)).toBe(true);
 });
 
-test("a scenario says its way and shows it on the map", async ({ page, context }) => {
+test("a double click goes to 100% on the spot, and back", async ({ page }) => {
+  await open(page);
+  await toCanvas(page);
+  const heading = part(page).getByRole("heading", { name: "Skills" });
+  await heading.dblclick();
+  await expect.poll(() => scaleOf(page)).toBe(1);
+  await expect(heading).toBeInViewport();
+  await heading.dblclick();
+  await expect.poll(() => isWhole(page)).toBe(true);
+});
+
+for (const native of [true, false])
+  test(`fills the screen, ${native ? "the browser's own" : "over the page"}`, async ({ page }) => {
+    if (!native)
+      await page.addInitScript(() => {
+        Element.prototype.requestFullscreen = () => Promise.reject(new Error("refused"));
+      });
+    await open(page);
+    const canvas = part(page).locator(".cv");
+    await card(page, "Chat").click();
+    await page.keyboard.press("f");
+    await expect(canvas).toHaveAttribute("data-full", "");
+    await expect
+      .poll(async () => {
+        const { x, y, width, height } = await canvas.boundingBox();
+        const window = await page.evaluate(() => [innerWidth, innerHeight]);
+        return x === 0 && y === 0 && width === window[0] && height === window[1];
+      })
+      .toBe(true);
+    await expect.poll(() => isWhole(page)).toBe(true);
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(native);
+    // Esc lets the light go first.
+    await page.keyboard.press("Escape");
+    await expect(litCards(page)).toHaveCount(0);
+    await expect(canvas).toHaveAttribute("data-full", "");
+    await page.keyboard.press("Escape");
+    await expect(canvas).not.toHaveAttribute("data-full", "");
+    await expect.poll(() => isWhole(page)).toBe(true);
+    await button(page, "Full screen").click();
+    await button(page, "Leave full screen").click();
+    await expect(canvas).not.toHaveAttribute("data-full", "");
+  });
+
+test("every repository says what belongs in it", async ({ page }) => {
+  await open(page);
+  const cards = part(page).locator("[data-repository]");
+  for (const one of await cards.all()) {
+    await expect(one).toHaveAttribute("href", /^https:\/\/github\.com\/Prism-Shadow\//);
+    await expect(one.locator(".rp-holds > span").first()).not.toBeEmpty();
+  }
+  // On a phone the relation is in words on the card.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(part(page).locator(".rp-relation:visible")).toHaveCount(6);
+});
+
+for (const width of [1440, 1024])
+  for (const locale of ["zh", "en"])
+    test(`lines at rest are straight and end in the middle of cards, ${width} ${locale}`, async ({
+      page,
+    }) => {
+      await open(page, "/map/", { locale, width });
+      await part(page).getByRole("button", { name: /100%/ }).click();
+      await expect.poll(() => scaleOf(page)).toBe(1);
+      const slack = await part(page).evaluate((root) => {
+        const middles = (selector) =>
+          [...root.querySelectorAll(selector)].map((at) => {
+            const { left, right, top, bottom } = at.getBoundingClientRect();
+            return { x: (left + right) / 2, y: (top + bottom) / 2 };
+          });
+        const boxes = middles("[data-repository], .bd-tree, .bd-core, [data-layer]");
+        const words = middles(".cv-word");
+        const lines = [...root.querySelectorAll(".cv-lines > path")].map((path) => {
+          const at = (part) =>
+            path
+              .getPointAtLength(part * path.getTotalLength())
+              .matrixTransform(path.getScreenCTM());
+          const [from, half, to] = [at(0), at(0.5), at(1)];
+          const across = Math.abs(from.x - to.x) < Math.abs(from.y - to.y) ? "x" : "y";
+          return { from, half, to, across };
+        });
+        const off = (all) => Math.min(...all);
+        return {
+          lines: lines.map(({ from, half, to, across }) =>
+            Math.max(
+              Math.abs(from[across] - to[across]),
+              Math.abs(from[across] - half[across]),
+              off(boxes.map((box) => Math.abs(box[across] - from[across]))),
+            ),
+          ),
+          words: words.map((word) =>
+            off(lines.map(({ from, across }) => Math.abs(word[across] - from[across]))),
+          ),
+        };
+      });
+      expect(slack.lines).toHaveLength(13);
+      expect(slack.words).toHaveLength(10);
+      expect(Math.max(...slack.lines, ...slack.words)).toBeLessThan(0.6);
+    });
+
+test("the checks count their own ticks, and a tick leads to what it stands for", async ({
+  page,
+}) => {
+  await open(page);
+  const documents = page.getByRole("region", { name: "Documents" });
+  const downloads = page.getByRole("region", { name: "Downloads from outside" });
+  await expect(documents.locator("tbody tr")).toHaveCount(19);
+  for (const table of [documents, downloads]) {
+    const rows = await table.locator("tbody tr").count();
+    for (const [at, count] of (await table.locator("thead b").allTextContents()).entries())
+      expect(count).toBe(`${await table.locator(`td:nth-child(${at + 2}) a`).count()}/${rows}`);
+  }
+  await expect(
+    documents.getByRole("row", { name: /^Chat/ }).getByRole("link").first(),
+  ).toHaveAttribute("href", /\/docs\/chat\//);
+  await expect(downloads.getByRole("link").first()).toHaveAttribute("href", /#L\d+$/);
+});
+
+test("the chosen scenario shows its steps, copies them, and is in the address", async ({
+  page,
+  context,
+}) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await open(page);
-  const rows = page.locator("[data-scenario]");
-  await expect(rows).toHaveCount(5);
-  for (const row of await rows.all())
-    expect(await row.locator("td b, [data-unmeasured]").count()).toBeGreaterThan(0);
-  const row = rows.first();
-  await row.getByRole("button", { name: /^Copy for/ }).click();
-  await expect(row.locator(".site-copy-done")).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("PenguinHarness");
-  await row.getByRole("link").click();
-  await expect(page).toHaveURL(/mark=scenarios%2F/);
-  await expect(lit(page, ".wm-flight").first()).toBeAttached();
-  await expect(world(page).locator(".wm-window")).toBeInViewport();
+  const detail = page.locator("#scenarios article");
+  await expect(detail.getByRole("heading").first()).toHaveText("An Agent that improves itself");
+  await detail.getByRole("button", { name: /^Copy for/ }).click();
+  await expect(detail.locator(".site-copy-done")).toBeVisible();
+  const steps = await detail.locator("[data-step]").count();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`\n${steps}. `);
+
+  await page.locator("[data-scenario=robots]").click();
+  await expect(detail.getByRole("heading").first()).toHaveText("Multimodal robot");
+  await expect(page).toHaveURL(/\?scenario=robots$/);
+  await page.reload();
+  await expect(detail.getByRole("heading").first()).toHaveText("Multimodal robot");
 });
 
-test("details open on their address; one that has gone, on the nearest", async ({ page }) => {
-  await open(page, "/map/libraries/session/");
-  await expect(title(page)).toHaveText("session");
-  await page.goto("/map/capabilities/chat/no-such-place/");
-  await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
-  await expect(drawer(page).getByRole("heading", { name: "What you can do" })).toBeVisible();
-  await drawer(page).getByRole("button", { name: "Close" }).click();
-  await expect(drawer(page)).toHaveCount(0);
-  await expect(city(page, "Chat")).toHaveAttribute("aria-pressed", "true");
+test("on a phone a scenario opens in its place in the list", async ({ page }) => {
+  await open(page, "/map/", { width: 390 });
+  const row = page.locator("[data-scenario=robots]");
+  await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(row).toBeInViewport();
+  const [button, steps] = await Promise.all(
+    [row, page.locator("#scenarios .sc-steps")].map((at) => at.boundingBox()),
+  );
+  expect(steps.y).toBeGreaterThan(button.y);
 });
 
-test("a drawer that goes on below says so, until its end is in sight", async ({ page }) => {
-  await open(page, "/map/capabilities/session/", { height: 700 });
-  const below = drawer(page).locator(".map-below");
-  await expect(below).toBeVisible();
-  await drawer(page).evaluate((at) => at.scrollTo(0, at.scrollHeight));
-  await expect(below).toBeHidden();
+test("a scenario's number opens all that was measured, one number at a time", async ({ page }) => {
+  await open(page);
+  const cost = page.locator(".sc-metric[data-metric=cost]").first();
+  test.skip((await cost.count()) === 0, "nothing has been measured yet");
+  await cost.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("tab", { name: "Cost" })).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.getByRole("img", { name: "Cost" })).toBeVisible();
+  await expect(dialog.locator("tbody tr").first()).toContainText("$");
+  await dialog.getByRole("tab", { name: "Speed" }).click();
+  await expect(dialog.getByRole("img", { name: "Speed" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(cost).toBeFocused();
 });
 
 test("hands an Agent the whole map as text", async ({ page, context }) => {
@@ -289,11 +637,4 @@ test("copies where the browser has no Clipboard API", async ({ page }) => {
   await page.locator(".map-top .map-copy").click();
   await expect(page.locator(".map-top .map-copy")).toContainText("Copied");
   expect(await page.evaluate(() => window.copiedText)).toContain("/harness-map.md");
-});
-
-test("the text of a place stays when it cannot be formatted", async ({ page }) => {
-  await page.route(/map-markdown/, (route) => route.abort());
-  // Built, the site first loads the page afresh once, in case it was a new release.
-  await page.goto("/map/capabilities/chat/");
-  await expect(page.locator(".map-about p").first()).not.toBeEmpty();
 });

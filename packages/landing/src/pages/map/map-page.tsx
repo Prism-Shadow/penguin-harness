@@ -1,30 +1,22 @@
 /**
  * The Harness Map (/map and every place under it), a chunk of its own (see router.tsx): a prompt
- * that hands it to an Agent, the world map with the four trees that are its legend, the documents
- * of each component, and the scenarios. The address is the state (lib/map/address.ts): what is held on the map, or the place
- * whose details are open.
+ * that hands it to an Agent, the canvas with the modules, the trees and the repositories, the
+ * documents of each module, and the scenarios.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import type { MouseEvent } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import type { AtlasIndex } from "../../../../docs/map/src/types";
-import { Checklist } from "../../components/map/checklist/checklist";
+import { Board } from "../../components/map/board/board";
 import { CopyButton } from "../../components/map/copy-button";
-import { Drawer } from "../../components/map/drawer";
-import { DetailPanel } from "../../components/map/panel";
-import { Scenarios } from "../../components/map/scenarios/scenarios";
-import { WorldMap } from "../../components/map/world/world";
 import { NeonBackground } from "../../components/neon-bg";
 import { useDocumentMeta } from "../../lib/document-meta";
-import { readAddress, siteHref, writeAddress } from "../../lib/map/address";
-import { loadIndex, world } from "../../lib/map/data";
-import { threadOf } from "../../lib/map/thread";
+import { placeOf, scenarioOf, siteHref } from "../../lib/map/address";
+import { links } from "../../lib/map/links";
 import { S } from "../../lib/strings";
 import "../../components/map/map.css";
 
-// Kept for the visit: switching the language remounts the page.
-let index: AtlasIndex | null = null;
+const Parts = lazy(() => import("../../components/map/parts"));
 
 /** The map as one text (scripts/map-plugin.ts), on whichever host the page is read. */
 const textUrl = (locale: "zh" | "en") =>
@@ -32,64 +24,22 @@ const textUrl = (locale: "zh" | "en") =>
 
 export function MapPage() {
   const { locale } = useSiteLocale();
-  const { pathname, search } = useLocation();
-  const navigate = useNavigate();
-  const { id, mark } = useMemo(() => readAddress(pathname, search), [pathname, search]);
+  const { pathname } = useLocation();
+  const [search, setSearch] = useSearchParams();
+  const place = placeOf(pathname);
+  // An address may name what is lit at first; what is lit then never writes one.
+  const [chosen, choose] = useState(() => (links.lit(place) ? place : null));
+  const scenario = search.get("scenario") ?? scenarioOf(place);
+  const chooseScenario = (name: string) =>
+    setSearch({ scenario: name }, { replace: true, preventScrollReset: true });
+  useDocumentMeta(S.map.title, S.map.description);
 
-  const [atlas, setAtlas] = useState(index);
-  useEffect(() => {
-    if (atlas) return;
-    // A chunk that fails to load reloads the page (main.tsx): nothing to handle here.
-    loadIndex().then(
-      (loaded) => setAtlas((index = loaded)),
-      () => undefined,
-    );
-  }, [atlas]);
-  const nodes = useMemo(
-    () => new Map((atlas?.nodes ?? world.nodes).map((node) => [node.id, node])),
-    [atlas],
-  );
-
-  const node = id === null ? undefined : nodes.get(id);
-  useEffect(() => {
-    if (!atlas || id === null || node) return;
-    // A place that has gone: the nearest one its address still names.
-    let near = id;
-    while (near.includes("/") && !nodes.has(near)) near = near.slice(0, near.lastIndexOf("/"));
-    void navigate(writeAddress({ id: nodes.has(near) ? near : null }), { replace: true });
-  }, [atlas, id, node, nodes, navigate]);
-  const thread = useMemo(
-    () => (node ? threadOf(node.id, nodes, atlas?.edges ?? []) : new Set<string>()),
-    [atlas, node, nodes],
-  );
-
-  const hold = useCallback(
-    (held: string | null) => void navigate(writeAddress({ mark: held })),
-    [navigate],
-  );
-  /** Closing the details of a component leaves it lit; the next step back lets go of it. */
-  const back = useCallback(() => hold(id !== null && id in world.reach ? id : null), [hold, id]);
-  const chosen = id !== null || mark !== null;
-  useEffect(() => {
-    if (!chosen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) back();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [chosen, back]);
-
-  useDocumentMeta(
-    node ? `${node.title[locale]} | ${S.map.title}` : S.map.title,
-    node ? node.line[locale] : S.map.description,
-  );
-
-  const onClick = (event: MouseEvent) => {
-    if (chosen && !(event.target as Element).closest("a, button, summary, pre, aside")) hold(null);
+  const letGo = (event: MouseEvent) => {
+    if (chosen !== null && !(event.target as Element).closest("a, button")) choose(null);
   };
   const prompt = S.map.prompt.text(textUrl(locale));
   return (
-    <div className="map site-ui" data-ready={atlas ? "" : undefined} onClick={onClick}>
+    <div className="map site-ui">
       <header className="map-top">
         {/* The light the site's other pages stand in, here behind the head alone. */}
         <div className="map-ground">
@@ -105,33 +55,18 @@ export function MapPage() {
           <pre>{prompt}</pre>
         </div>
       </header>
-      <section id="world" className="map-part" aria-labelledby="map-world">
-        <h2 id="map-world">{S.map.world.title}</h2>
-        <p>{S.map.world.how}</p>
-        <WorldMap nodes={nodes} held={mark ?? id} onHold={hold} />
+      <section
+        id="board"
+        className="map-part map-board"
+        aria-label={S.map.board.title}
+        onClick={letGo}
+      >
+        <h2 className="sr-only">{S.map.board.title}</h2>
+        <Board chosen={chosen} onChoose={choose} />
       </section>
-      <section id="checklist" className="map-part" aria-labelledby="map-checklist">
-        <h2 id="map-checklist">{S.map.checklist.title}</h2>
-        <Checklist />
-      </section>
-      <section id="scenarios" className="map-part" aria-labelledby="map-scenarios">
-        <h2 id="map-scenarios">{S.map.scenarios.title}</h2>
-        <p>{S.map.scenarios.goal}</p>
-        <Scenarios />
-      </section>
-      {node && (
-        <Drawer>
-          <DetailPanel
-            key={node.id}
-            node={node}
-            nodes={nodes}
-            footprint={atlas?.footprints[node.id]}
-            thread={thread}
-            locale={locale}
-            onClose={back}
-          />
-        </Drawer>
-      )}
+      <Suspense fallback={<div className="map-rest" />}>
+        <Parts scenario={scenario} onScenario={chooseScenario} />
+      </Suspense>
     </div>
   );
 }

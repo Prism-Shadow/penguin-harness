@@ -1,81 +1,138 @@
 /**
- * Whether each component has its three documents: one for a person, one for a coding agent that
- * changes it, one for an Agent that uses it. The build finds them (packages/docs/map): what it
- * does not find is missing here too.
+ * What the build has checked in the code (packages/docs/map), as ticks that lead to the proof:
+ * the three documents of every module, and the mirror of everything fetched from outside. What
+ * the build does not find is missing here too.
  */
+import type { CSSProperties, ReactNode } from "react";
 import { CheckIcon, useSiteLocale } from "@prismshadow/penguin-ui/site";
-import type { CheckedDocument, NodeSummary, Reader } from "../../../../../docs/map/src/types";
+import type { Reader } from "../../../../../docs/map/src/types";
 import { siteHref } from "../../../lib/map/address";
-import { world } from "../../../lib/map/data";
+import { parts } from "../../../lib/map/parts-data";
+import { LAYERS } from "../../../lib/map/layers";
 import { S } from "../../../lib/strings";
+import { NodeIcon } from "../map-icon";
 import "./checklist.css";
 
 const READERS: readonly Reader[] = ["person", "developer", "agent"];
-const checked = world.nodes.filter(({ id }) => id in world.checklist);
-const done = (reader: Reader) => checked.filter(({ id }) => world.checklist[id]![reader]).length;
-/** Two tables side by side, or below each other as one list. */
-const half = Math.ceil(checked.length / 2);
+const documents = Object.values(parts.checklist);
 
-function Document({ page }: { page: CheckedDocument | null }) {
-  const { locale } = useSiteLocale();
-  if (!page) return <span className="ck-none">{S.map.checklist.none}</span>;
-  const href = page.href[locale];
+/** A tick that opens what it stands for; its name is read out and shown on hover. */
+function Tick({ href, name }: { href: string | null | undefined; name: string }) {
+  if (!href) return <span className="ck-none">{S.map.checklist.none}</span>;
   const away = !href.startsWith("/");
   return (
     <a
       href={away ? href : siteHref(href)}
+      aria-label={name}
+      title={name}
       {...(away ? { target: "_blank", rel: "noreferrer" } : {})}
     >
       <CheckIcon />
-      <span>{page.title[locale]}</span>
     </a>
   );
 }
 
-function Half({ components }: { components: readonly NodeSummary[] }) {
-  const { locale } = useSiteLocale();
-  const words = S.map.checklist;
+interface Column {
+  title: string;
+  done: number;
+}
+
+function Check(props: {
+  title: string;
+  subject: string;
+  columns: readonly Column[];
+  of: number;
+  children: ReactNode;
+}) {
   return (
-    <table>
-      <thead>
-        <tr>
-          <th scope="col">{words.component}</th>
-          {READERS.map((reader) => (
-            <th key={reader} scope="col">
-              {words.readers[reader]}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {components.map(({ id, title }) => (
-          <tr key={id}>
-            <th scope="row">{title[locale]}</th>
-            {READERS.map((reader) => (
-              <td key={reader} data-reader={words.readers[reader]}>
-                <Document page={world.checklist[id]![reader]} />
-              </td>
+    <section className="ck" aria-label={props.title}>
+      <h3>{props.title}</h3>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{props.subject}</th>
+            {props.columns.map(({ title, done }) => (
+              <th key={title} scope="col">
+                {title}
+                <b>
+                  {done}/{props.of}
+                </b>
+              </th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        {props.children}
+      </table>
+    </section>
   );
 }
 
 export function Checklist() {
+  const { locale } = useSiteLocale();
   const words = S.map.checklist;
+  const { downloads } = parts;
   return (
-    <>
-      <p>
-        {READERS.map((reader) =>
-          words.done(words.readers[reader], done(reader), checked.length),
-        ).join(S.map.comma)}
-      </p>
-      <div className="map-card ck">
-        <Half components={checked.slice(0, half)} />
-        <Half components={checked.slice(half)} />
-      </div>
-    </>
+    <div className="ck-both">
+      <Check
+        title={words.documents}
+        subject={words.module}
+        of={documents.length}
+        columns={READERS.map((reader) => ({
+          title: words.readers[reader],
+          done: documents.filter((row) => row[reader]).length,
+        }))}
+      >
+        {LAYERS.map(({ id: layer, modules }) => (
+          <tbody key={layer} style={{ "--g": `var(--map-${layer})` } as CSSProperties}>
+            {modules.map((node) => (
+              <tr key={node.id}>
+                <th scope="row">
+                  <span>
+                    <NodeIcon node={node} />
+                    {node.title[locale]}
+                  </span>
+                </th>
+                {READERS.map((reader) => {
+                  const page = parts.checklist[node.id]?.[reader];
+                  return (
+                    <td key={reader}>
+                      <Tick href={page?.href[locale]} name={page?.title[locale] ?? ""} />
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </Check>
+      <Check
+        title={words.downloads}
+        subject={words.download}
+        of={downloads.length}
+        columns={[
+          { title: words.mirror, done: downloads.filter(({ mirror }) => mirror).length },
+          { title: words.fallback, done: downloads.filter(({ fallback }) => fallback).length },
+        ]}
+      >
+        <tbody>
+          {downloads.map(({ id, title, origin, mirror, fallback }) => (
+            <tr key={id}>
+              <th scope="row">
+                <span>
+                  {title[locale]}
+                  <small>{origin[locale]}</small>
+                </span>
+              </th>
+              <td>
+                <Tick href={mirror} name={words.proof(title[locale], words.mirror)} />
+              </td>
+              <td>
+                <Tick href={fallback} name={words.proof(title[locale], words.fallback)} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Check>
+    </div>
   );
 }

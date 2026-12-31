@@ -1,30 +1,16 @@
 /** What the Harness Map's addresses say. */
 import { describe, expect, it } from "vitest";
-import { readAddress, writeAddress } from "../src/lib/map/address";
-
-const read = (href: string) => {
-  const { pathname, search } = new URL(href, "https://example.com");
-  return readAddress(pathname, search);
-};
+import { placeOf, scenarioOf } from "../src/lib/map/address";
 
 describe("an address", () => {
-  it("brings back what it was written from", () => {
-    for (const address of [
-      { id: null, mark: null },
-      { id: "libraries/session", mark: null },
-      { id: null, mark: "capabilities/session" },
-      { id: null, mark: "entrances/cli/session" },
-      { id: null, mark: "files:packages/core" },
-    ])
-      expect(read(writeAddress(address))).toEqual(address);
+  it("names a place of the map, or none", () => {
+    expect(placeOf("/map/")).toBe("");
+    expect(placeOf("/map/capabilities/chat/")).toBe("capabilities/chat");
+    expect(placeOf("/map/files%3Apackages/core")).toBe("files:packages/core");
   });
 
-  it("names a component by its short id", () => {
-    expect(writeAddress({ mark: "capabilities/chat" })).toBe("/map/?mark=chat");
-  });
-
-  it("shows the whole map for the addresses of earlier pages", () => {
-    for (const old of ["/map/?tree=cli&mark=chat", "/map/?view=code", "/map/?at=release:ci"])
-      expect(read(old)).toEqual({ id: null, mark: null });
+  it("shows a scenario for the address of its place on the map", () => {
+    expect(scenarioOf("scenarios/robots")).toBe("robots");
+    expect(scenarioOf("capabilities/chat")).toBeNull();
   });
 });

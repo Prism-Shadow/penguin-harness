@@ -103,8 +103,7 @@ function Layout() {
   const location = useLocation();
   const navigationType = useNavigationType();
   useRouteCanonical(location.pathname);
-  // On the Harness Map a chosen place has an address of its own; the page stays where it is, and
-  // brings into sight itself what an address opens.
+  // On the Harness Map a chosen scenario is in the address; the page stays where it is.
   const onMap = /^\/map(\/|$)/.test(location.pathname);
   useRouteScroll(onMap ? { ...location, key: `map${location.hash}` } : location);
   // After the route scroll: Back to a hub list puts it where the visitor left it.

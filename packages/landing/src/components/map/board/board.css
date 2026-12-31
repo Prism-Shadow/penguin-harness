@@ -1,0 +1,400 @@
+/**
+ * The board: every area on the same four columns, from the layers over the trees to the
+ * repositories, with a margin at both sides for the lines that pass. Its height decides how large
+ * all of it is at the start, so nothing takes a line that it does not need.
+ */
+.bd {
+  --gap: 8px;
+  --side: 36px;
+  --between: 38px;
+  position: relative;
+  display: grid;
+  width: 1368px;
+  padding: 26px var(--side) 6px;
+  gap: var(--between) 16px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* ---------- The layers around the engine ---------- */
+.bd > .cv-group {
+  grid-column: 1 / -1;
+}
+.bd-cards {
+  display: grid;
+  grid-auto-rows: 1fr;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--gap);
+}
+[data-layer="extensions"] {
+  grid-row: 1;
+}
+[data-layer="manage"] {
+  grid-row: 3;
+}
+/* As wide as a card of the rows above and below, its frame included, and level with the engine. */
+.bd > :is([data-layer="talk"], [data-layer="tools"]) {
+  --inset: 26px;
+  width: calc((100% - var(--inset) - 4 * var(--gap)) / 5 + var(--inset));
+  grid-row: 2;
+  align-self: center;
+}
+.bd > [data-layer="tools"] {
+  justify-self: end;
+}
+:is([data-layer="talk"], [data-layer="tools"]) .bd-cards {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* The engine, in ink rather than in a layer's colour, and what everything keeps to. */
+.bd-core {
+  --inset: 26px;
+  display: flex;
+  width: calc(100% - 2 * ((100% - var(--inset) - 4 * var(--gap)) / 5 + var(--inset) + 76px));
+  flex-direction: column;
+  border: 1px solid var(--cv-edge);
+  border-radius: 14px;
+  background: var(--cv-card);
+  box-shadow: var(--cv-lift);
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: center;
+  transition: border-color 180ms ease-out;
+}
+.bd-core .bd-engine {
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 22px 8px 18px;
+  border: 0;
+  border-radius: 13px 13px 0 0;
+  background: none;
+  box-shadow: none;
+}
+.bd-core:has(.bd-engine:is(:hover, [data-lit])) {
+  border-color: var(--map-engine);
+}
+.bd-core:has(.bd-engine[aria-pressed="true"]) {
+  box-shadow:
+    0 0 0 1px var(--map-engine),
+    var(--cv-lift);
+}
+.bd-engine .cv-name strong {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.625rem;
+}
+.bd-engine .cv-tile {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--g);
+  color: var(--cv-card);
+}
+.bd-engine .cv-tile svg {
+  width: 20px;
+  height: 20px;
+}
+/* Three steps, and the way back from the last to the first. */
+.bd-loop {
+  /* A thin line does not vanish on a small canvas. */
+  --thin: max(1px, 1px / var(--scale, 1));
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 14px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.bd-loop span {
+  padding: 4px 14px;
+  border: 1px solid var(--cv-line);
+  border-radius: 999px;
+}
+.bd-loop::before {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 34px;
+  bottom: -16px;
+  left: 26px;
+  border: var(--thin) solid var(--cv-wire);
+  border-top: 0;
+  border-radius: 0 0 10px 10px;
+  content: "";
+}
+.bd-loop::after {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 23px;
+  width: 7px;
+  height: 7px;
+  background: var(--cv-wire);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  content: "";
+}
+.bd-loop span + span {
+  position: relative;
+  margin-left: 28px;
+}
+.bd-loop span + span::before {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 1px);
+  width: 28px;
+  height: var(--thin);
+  background: var(--cv-wire);
+  content: "";
+}
+
+.bd-note {
+  display: flex;
+  height: 60px;
+  align-items: center;
+  padding: 0 22px 0 18px;
+  border-top: 1px solid var(--cv-line);
+  font-size: 0.8125rem;
+  gap: 20px;
+  line-height: 1.25rem;
+}
+.bd-note[data-lit] {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 2px;
+}
+.bd-note h3 {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  font-weight: 600;
+  gap: 8px;
+}
+.bd-note h3 > span {
+  color: var(--map-muted);
+  font-weight: 400;
+}
+.bd-note h3 svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--g);
+}
+.bd-note :is(p, ul) {
+  color: var(--map-muted);
+}
+.bd-note[data-lit] p {
+  color: var(--map-ink);
+}
+.bd-note ul {
+  display: grid;
+  flex: 1;
+  gap: 2px 20px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+}
+
+/* What is pointed at stands out, and the rest steps back. */
+.bd[data-lit] .cv-card[data-card]:not([data-lit], .bd-engine) {
+  opacity: 0.42;
+}
+.bd[data-lit] .cv-lines:not(.bd-tree-lines) > path:not([data-lit]) {
+  opacity: 0.35;
+}
+.bd[data-lit] .cv-word:not([data-lit]) {
+  color: color-mix(in srgb, var(--map-muted) 45%, var(--cv-ground));
+}
+.bd .cv-word[data-lit] {
+  color: color-mix(in srgb, var(--g) 72%, var(--map-ink));
+}
+.bd .cv-card[data-lit]:not(.bd-engine) {
+  border-color: var(--g);
+}
+.bd .cv-card[aria-pressed="true"]:not(.bd-engine) {
+  border-color: var(--g);
+  box-shadow:
+    0 0 0 1px var(--g),
+    var(--cv-lift);
+}
+/* From a module to its entries: a line that is there, not one that says what it does. */
+.bd-tree-lines > path {
+  stroke: var(--g);
+  stroke-width: 1.5;
+}
+
+/* ---------- The trees ---------- */
+.bd-tree {
+  min-width: 0;
+  border: 1px solid var(--cv-line);
+  border-radius: 14px;
+  background: var(--cv-card);
+  box-shadow: var(--cv-shadow);
+  grid-row: 4;
+}
+.bd-tree > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 8px 16px 7px 24px;
+  border-bottom: 1px solid var(--cv-line);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  gap: 0 8px;
+  line-height: 1.375rem;
+}
+.bd-tree > h3 > span {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+.bd-tree > h3 b {
+  font-weight: 500;
+}
+.bd-tree > h3 [data-share] b {
+  color: var(--map-ink);
+}
+.bd-list {
+  padding: 6px 10px 8px 24px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.bd-list ul {
+  padding-left: 14px;
+}
+.bd-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+.bd-tree[data-folds] .bd-entry {
+  margin-left: 18px;
+}
+.bd-tree[data-folds] .bd-fold + .bd-entry {
+  margin-left: 0;
+}
+.bd-fold {
+  display: grid;
+  width: 18px;
+  flex-shrink: 0;
+  place-items: center;
+  color: var(--map-muted);
+}
+.bd-fold:hover {
+  color: var(--map-ink);
+}
+.bd-fold svg {
+  width: 12px;
+  height: 12px;
+  transition: rotate 150ms ease-out;
+}
+.bd-fold[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+.bd-entry {
+  --bar: var(--map-bar-data, var(--map-data));
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 21px;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 1px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  gap: 10px;
+  isolation: isolate;
+  text-align: left;
+  transition: opacity 180ms ease-out;
+}
+.bd-entry > i {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  min-width: 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bar) var(--map-bar), transparent);
+  transition: background-color 180ms ease-out;
+}
+.bd-entry > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bd-entry > b {
+  color: color-mix(in srgb, var(--map-ink) 82%, var(--cv-card));
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.bd-entry:hover {
+  background: var(--map-hover);
+}
+.bd-row[data-lit] > .bd-entry {
+  --bar: var(--g-bar, var(--g));
+}
+.bd-row[data-lit] > .bd-entry > b {
+  color: var(--map-ink);
+}
+.bd[data-lit] .bd-row:not([data-lit]) > .bd-entry {
+  opacity: 0.45;
+}
+
+/* The smallest of a level open within it. */
+.bd-list ul[data-rest] {
+  padding-left: 0;
+}
+
+/* ---------- A phone ---------- */
+@container (max-width: 859px) {
+  .bd {
+    width: auto;
+    padding: 14px 12px;
+    gap: 20px 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bd > *,
+  .bd > .bd-core {
+    width: auto !important;
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+    align-self: stretch !important;
+    justify-self: stretch !important;
+  }
+  .bd > .bd-tree {
+    grid-column: auto !important;
+  }
+  .bd-core {
+    order: -1;
+  }
+  .bd-cards,
+  :is([data-layer="talk"], [data-layer="tools"]) .bd-cards {
+    grid-auto-rows: auto;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 136px), 1fr));
+  }
+}
+@container (max-width: 599px) {
+  .bd > .bd-tree {
+    grid-column: 1 / -1 !important;
+  }
+  .bd-core .bd-engine {
+    flex-direction: column;
+    padding: 14px 12px 8px;
+    gap: 12px;
+  }
+  .bd-note {
+    height: 132px;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 4px;
+  }
+  .bd-note ul {
+    flex: none;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bd-note h3 {
+    flex-wrap: wrap;
+  }
+}

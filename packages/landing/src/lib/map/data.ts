@@ -1,17 +1,14 @@
-/** The Harness Map's data as the page reads it: the world at once, the rest on demand. */
-import * as source from "virtual:harness-map";
-import type {
-  AtlasIndex,
-  AtlasWorld,
-  MapNode,
-  NodeSummary,
-  RegionId,
-} from "../../../../docs/map/src/types";
+/** What the Harness Map's canvas is drawn from. */
+import source from "virtual:harness-map";
+import { folded } from "./folded";
+import type { AtlasWorld, NodeSummary } from "../../../../docs/map/src/types";
 
-export const world = source.world as AtlasWorld;
-export const loadIndex = source.loadIndex as () => Promise<AtlasIndex>;
-/** Every place of one region in full, with what the detail panel shows. */
-export const loadRegion = source.loadRegion as (id: RegionId) => Promise<MapNode[]>;
+/** `nodes`: the groups and their modules, the principles and the repositories. */
+export const world = source as Omit<AtlasWorld, "checklist" | "downloads" | "measurement">;
 
-/** Every place by id. */
-export type NodeIndex = ReadonlyMap<string, NodeSummary>;
+export const trees = world.legends.map(folded);
+
+/** By id. */
+export const nodes: ReadonlyMap<string, NodeSummary> = new Map(
+  world.nodes.map((node) => [node.id, node]),
+);
