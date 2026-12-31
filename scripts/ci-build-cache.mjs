@@ -31,7 +31,7 @@ import { join } from "node:path";
 import { checkoutFacts } from "./build-git-stamp.mjs";
 
 /** Part of every key: raise it when what an entry holds, or how it is restored, changes. */
-const FORMAT = 2;
+const FORMAT = 3;
 
 /** Root files no build reads. */
 const NOT_READ_AT_ROOT = /^(?:CHANGELOG(?:\.zh)?|README(?:\.zh)?|AGENTS|CLAUDE)\.md$/;
@@ -216,6 +216,13 @@ export function buildSalt(env = process.env) {
 }
 
 const entryFile = (cache, dir, key) => join(cache, `${dir.replaceAll("/", "+")}-${key}.tar`);
+/** What git ignores and no build wrote: installed packages, and what tests and servers left. */
+const NOT_BUILT = /(?:^|\/)(?:node_modules|coverage|test-results|\.data)\//;
+/**
+ * The part of a path outside a build's `dist/`. A `node_modules` inside it is the build's own: the
+ * declarations a Workbench page is checked against, or the modules the desktop app packs.
+ */
+const beforeDist = (file) => file.replace(/(^|\/)dist\/.*$/s, "$1");
 const ignored = (cwd, dir) =>
   execFileSync("git", ["ls-files", "-o", "-i", "--exclude-standard", "-z", "--", dir], {
     cwd,
@@ -225,10 +232,7 @@ const ignored = (cwd, dir) =>
     .split("\0")
     .filter(
       // Local environment files must never enter an archive or be removed during restore.
-      (file) =>
-        file &&
-        !/(?:^|\/)(?:node_modules|coverage|test-results|\.data)\//.test(file) &&
-        !/(?:^|\/)\.env(?:[./]|$)/i.test(file),
+      (file) => file && !NOT_BUILT.test(beforeDist(file)) && !/(?:^|\/)\.env(?:[./]|$)/i.test(file),
     );
 
 /** Puts back what a build of `dir` wrote; false when the cache has no entry under `key`. */
