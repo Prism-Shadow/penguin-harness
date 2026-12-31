@@ -65,7 +65,7 @@ const STRINGS: Readonly<Record<SiteLocale, AdaptersStrings>> = {
   zh: {
     // A phone breaks the title at the mark, not inside a word.
     title: "深度适配各家模型\u200b和消息软件",
-    lead: "思考等级、缓存与计费逐一适配。",
+    lead: "思考等级、缓存与计费\u200b逐一适配。",
     chatLine: "Agent 住进你常用的聊天软件",
     modelLine: "模型随时换，对话不断线",
     picture:
@@ -120,7 +120,7 @@ const STRINGS: Readonly<Record<SiteLocale, AdaptersStrings>> = {
   },
   en: {
     title: "Deep support for models and chat apps",
-    lead: "Thinking, caching, and pricing fit each model.",
+    lead: "Thinking, caching, and cost fit each model.",
     chatLine: "Your agent lives in the chat apps you already use",
     modelLine: "Switch the model, keep the conversation",
     picture:

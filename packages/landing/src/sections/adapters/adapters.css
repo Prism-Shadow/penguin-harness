@@ -191,6 +191,16 @@
   gap: 0.75rem;
   padding: 0.875rem 0.75rem 0;
 }
+.chat-round:last-child {
+  padding-bottom: 0.75rem;
+}
+@media (min-width: 64rem) and (max-width: 74.99rem) {
+  /* A narrow column: small text keeps a list's items on one line. */
+  .chat-round {
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+  }
+}
 .chat-mine,
 .chat-reply {
   max-width: 92%;
