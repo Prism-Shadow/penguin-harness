@@ -43,7 +43,7 @@ import {
 import { WorkbenchNotFound } from "./errors.js";
 import type { WorkbenchHost, WorkbenchMain } from "./mechanism.js";
 import type { WorkbenchPlatformTable } from "./ports.js";
-import { readFolder, readState, writeState } from "./store.js";
+import { moveLegacyState, readFolder, readState, writeState } from "./store.js";
 import { normalizeLegacyWorkbenchManifest } from "./workbench-compat.js";
 
 const HOST_MODULE = "Host";
@@ -99,8 +99,10 @@ export interface WorkbenchOpenOptions {
    * For stateful swaps across different directories, reuse the same `stateDir`.
    */
   pageId?: PageSource;
-  /** Directory for the default host's state.json. Defaults to the Workbench itself. */
+  /** Persistent data directory; without one, the default document lives only for this page. */
   stateDir?: string;
+  /** Previous runtime directory for an existing Kit preview. */
+  legacyStateDir?: string;
   /** Resolve the declared main inside a separate build, keeping UI and identity at source. */
   entryRoot?: string;
   /**
@@ -341,8 +343,9 @@ export class DirectoryWorkbench implements Workbench {
     const pageId = opts.pageId ?? this.allocatePageId();
     const root = await loadWorkbenchDefs(manifests, entry, pageId);
     const table = this.platformTable.table();
-    const stateDir = opts.stateDir ?? resolved;
-    let stateValue: unknown = await readState(stateDir);
+    const stateDir = opts.stateDir;
+    if (stateDir && opts.legacyStateDir) await moveLegacyState(stateDir, opts.legacyStateDir);
+    let stateValue: unknown = stateDir ? await readState(stateDir) : null;
     let pageDisposed = false;
 
     const hostCtx: WorkbenchHostContext = {
@@ -355,7 +358,7 @@ export class DirectoryWorkbench implements Workbench {
         set: async (next: unknown) => {
           if (pageDisposed || this.disposed) throw new Error("workbench instance disposed");
           const normalized = next ?? null;
-          await writeState(stateDir, normalized);
+          if (stateDir) await writeState(stateDir, normalized);
           stateValue = normalized;
         },
       },

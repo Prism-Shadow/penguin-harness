@@ -41,7 +41,8 @@ export async function serveWorkbench(
   });
   const page = await workbench.open(dir, {
     entryRoot,
-    stateDir: paths.stateDir,
+    stateDir: paths.dataDir,
+    legacyStateDir: paths.stateDir,
     createHost: () => ({ dataPaths: () => paths }),
   });
   const entry = workbenchUiEntryPath(page);

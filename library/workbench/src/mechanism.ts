@@ -149,8 +149,10 @@ export abstract class WorkbenchHost {
    * path holds.
    */
   abstract socketPath(name: string, level?: WorkbenchDataLevel): string;
-  /** The workbench's own document (`state.json`, kept by the server across reloads and rollbacks). */
+  /** The Workbench document in `<dataDir>/state.json` survives code reload and rollback.
+   * @deprecated Removed in v0.3.0. Use dataPaths().dataDir for new documents. */
   abstract getState(): unknown;
+  /** @deprecated Removed in v0.3.0. Writes the same document as getState reads. */
   abstract setState(state: unknown): Promise<void>;
   abstract log(message: string): void;
 }

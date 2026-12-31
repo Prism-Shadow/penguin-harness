@@ -4,7 +4,7 @@
  *   <agentStateDir>/workbenches/<id>/package.json   `penguin.modules` manifests (a plugin package)
  *   <agentStateDir>/workbenches/<id>/index.ts       default export `{ modules: { <Name>: { create } } }`
  *   <agentStateDir>/workbenches/<id>/ui/            the pages its contributed tabs name
- *   <agentStateDir>/workbenches/<id>/state.json     the workbench's own document (WorkbenchHost.getState)
+ *   <dataDir>/state.json                            the workbench's own document (WorkbenchHost.getState)
  *   <agentStateDir>/workbenches/<id>/.harness/      the types it was written against (harness-types.ts)
  *   <agentStateDir>/workbenches/<id>/.build/        its emitted code, per revision (compile.ts)
  *   <agentStateDir>/workbenches/<id>/.disabled      present: this workbench is switched off
@@ -237,11 +237,39 @@ export async function listFolders(base: string): Promise<WorkbenchFolder[]> {
   return out;
 }
 
-export async function readState(dir: string): Promise<unknown> {
+/** Only the installed Host and Kit know a trusted legacy location. */
+export async function moveLegacyState(dir: string, legacyDir: string): Promise<void> {
+  const old = path.join(legacyDir, STATE_FILE);
+  const file = path.join(dir, STATE_FILE);
+  if (old === file) return;
+  const stat = await fs.lstat(old).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (!stat?.isFile()) return;
+  // Kit's runtime and data directories can be on different volumes.
+  const staged = tempPath(file);
   try {
-    return JSON.parse(await fs.readFile(path.join(dir, STATE_FILE), "utf8")) as unknown;
-  } catch {
-    return null;
+    await fs.copyFile(old, staged, fs.constants.COPYFILE_EXCL);
+    await fs.link(staged, file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    // A restored source tree can carry an older document. The data directory wins.
+    return;
+  } finally {
+    await fs.rm(staged, { force: true });
+  }
+  await fs.unlink(old);
+}
+
+export async function readState(dir: string): Promise<unknown> {
+  const file = path.join(dir, STATE_FILE);
+  try {
+    const stat = await fs.lstat(file);
+    if (!stat.isFile()) throw new Error("Expected a regular Workbench state file");
+    return JSON.parse(await fs.readFile(file, "utf8")) as unknown;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
   }
 }
 

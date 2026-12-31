@@ -143,6 +143,7 @@ import {
   listFolders,
   readFolder,
   readLoadedSource,
+  moveLegacyState,
   readState,
   isSourcePath,
   restoreSourceFromDir,
@@ -793,6 +794,12 @@ export class WorkbenchService implements Workbenches {
         if (t) clearTimeout(t);
         this.pending.delete(k);
         await this.queue.get(k)?.catch(() => undefined);
+        // A disabled plugin may never have opened since the upgrade.
+        if (options.keepData) {
+          const data = workbenchDataDir(root, projectId, agentId, folder.id);
+          ensureDir(agent, data, "keepData");
+          await moveLegacyState(data, folder.dir);
+        }
         // Move the live folder to a dot-prefixed sibling first so filesystem write permission is
         // verified atomically before touching Git history, and roll back the rename if Git fails.
         const staged = path.join(
@@ -1673,7 +1680,7 @@ export class WorkbenchService implements Workbenches {
     pageId: PageSource,
   ) {
     const service = this;
-    let state: unknown = await readState(folder.dir);
+
     // The plugin it came from names the app at the shared levels; a name no plugin could have
     // is no app's.
     const from = await installedPlugin(folder.dir).catch(() => null);
@@ -1684,6 +1691,11 @@ export class WorkbenchService implements Workbenches {
       workbenchId: folder.id,
       plugin: from !== null && PLUGIN_NAME_PATTERN.test(from) ? from : null,
     };
+    const agent = agentDir(place.root, projectId, agentId);
+    const dataDir = workbenchDataDir(place.root, projectId, agentId, folder.id);
+    ensureDir(agent, dataDir, "getState");
+    await moveLegacyState(dataDir, folder.dir);
+    let state = await readState(dataDir);
     // The system Agent runs no Sessions (PRFC-0033), so it is never offered; `createSession`
     // refuses it through the session service. Whether the Project's `system_agent` is instead
     // an Agent of the user's (core state/system-agent.ts) is read once per tree: a system Agent
@@ -1789,7 +1801,8 @@ export class WorkbenchService implements Workbenches {
       getState: () => state,
       async setState(next: unknown) {
         if (isDisposed()) throw new Error("workbench instance disposed");
-        await writeState(folder.dir, next ?? null);
+        ensureDir(agent, dataDir, "setState");
+        await writeState(dataDir, next ?? null);
         state = next ?? null;
       },
       log: (message: string) => service.log.info(`[workbench ${folder.id}] ${message}`),
@@ -1967,11 +1980,13 @@ export class WorkbenchService implements Workbenches {
       watcher = fs.watch(dir, { recursive: true }, (_event, filename) => {
         const segments = typeof filename === "string" ? filename.split(/[\\/]/) : [];
         const id = segments[0];
-        // The workbench's own document is not code, and neither is the staging file a write
-        // of it goes through: `state.json` used to be the only name skipped, so every
-        // `setState` recompiled the workbench and tore down the tree that had just written it.
+        // Only the legacy document at the root is private. ui/state.json is source.
         if (id === undefined || !isWorkbenchId(id)) return;
-        if (filename?.endsWith(STATE_FILE) || (filename !== null && isTempName(filename))) return;
+        if (
+          (segments.length === 2 && segments[1] === STATE_FILE) ||
+          (filename !== null && isTempName(filename))
+        )
+          return;
         // The server's own emit (`.build/`), and any other dot-directory, is not an edit.
         if (segments[1]?.startsWith(".")) return;
         this.schedule(projectId, agentId, id);
