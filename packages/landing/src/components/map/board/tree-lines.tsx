@@ -17,16 +17,24 @@ const BESIDE = 13;
 /** Where it branches off, this much before the branch. */
 const TURN = 20;
 
-/** From the module's card to `along`, the height at which the line runs above the trees. */
-function wayDown(module: string, sheet: HTMLElement, along: number): Point[] {
+interface Lanes {
+  /** Beside the layers, at both sides. */
+  left: number;
+  right: number;
+  /** The height at which the line runs above the trees. */
+  along: number;
+}
+
+/** From the module's card to the line above the trees. */
+function wayDown(module: string, sheet: HTMLElement, { left, right, along }: Lanes): Point[] {
   const box = (selector: string): Box => boxOf(sheet.querySelector<HTMLElement>(selector)!, sheet);
   const layer = layerOf(module);
-  const area = box('[data-layer="extensions"]');
   const core = box(".bd-core");
-  const [left, right] = [area.left - BESIDE, area.right + BESIDE];
+  /** Below the lowest layer the line is the one above the trees. */
+  const below = ({ bottom }: Box) => Math.min(bottom + BESIDE, along);
   if (module === ENGINE) {
     const start = core.left + 40;
-    const under = core.bottom + BESIDE;
+    const under = below(core);
     return [
       [start, core.bottom],
       [start, under],
@@ -41,7 +49,7 @@ function wayDown(module: string, sheet: HTMLElement, along: number): Point[] {
     // Below the cards, and out of the engine beside the group that stands there.
     const lane = (card.bottom + core.bottom) / 2;
     const beside = onRight ? core.right + BESIDE : core.left - BESIDE;
-    const under = core.bottom + BESIDE;
+    const under = below(core);
     return [
       [card.x, card.bottom],
       [card.x, lane],
@@ -61,7 +69,7 @@ function wayDown(module: string, sheet: HTMLElement, along: number): Point[] {
   }
   // Beside a line to the engine, which starts in the middle and has a word on it.
   const start = card.x + ((onRight ? 1 : -1) * (card.right - card.left)) / 4;
-  const under = box(`[data-layer="${layer}"]`).bottom + BESIDE;
+  const under = below(box(`[data-layer="${layer}"]`));
   return [
     [start, card.bottom],
     [start, under],
@@ -74,9 +82,12 @@ function draw(sheet: HTMLElement, module: string): string {
   const trees = [...sheet.querySelectorAll<HTMLElement>(".bd-tree")];
   const boxes = trees.map((tree) => boxOf(tree, sheet));
   if (new Set(boxes.map(({ top }) => Math.round(top))).size !== 1) return "";
-  const above = boxOf(sheet.querySelector<HTMLElement>(".sp")!, sheet).bottom;
+  const layers = sheet.querySelectorAll<HTMLElement>(":scope > :is(.cv-group, .bd-core)");
+  const above = Math.max(...[...layers].map((layer) => boxOf(layer, sheet).bottom));
   const along = Math.round((above + boxes[0]!.top) / 2) + 0.5;
-  const way = wayDown(module, sheet, along);
+  const [left, right] = [boxes[0]!.left - BESIDE, boxes.at(-1)!.right + BESIDE];
+  const down = wayDown(module, sheet, { left, right, along });
+  const way = down.slice(0, down.findIndex(([, y]) => y === along) + 1);
   const [from] = way.at(-1)!;
   /** Where the line turns down to a tree. */
   const sideOf = (at: number) => Math.round(boxes[at]!.left) + 12.5;

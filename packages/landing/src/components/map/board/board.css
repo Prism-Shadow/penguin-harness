@@ -13,7 +13,23 @@
   width: 1440px;
   padding: 24px var(--side) 6px;
   gap: var(--between) 16px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--trees), minmax(0, 1fr));
+}
+/* What a project does not have takes no room: neither a row nor the gap below it. */
+.bd:not(:has(> [data-layer="extensions"])) {
+  margin-top: calc(-1 * var(--between));
+}
+.bd:not(:has(> [data-layer="manage"])) > .sp {
+  margin-top: calc(-10px - var(--between));
+}
+.bd:not(:has(> .sp)) > .bd-tree {
+  margin-top: calc(-1 * var(--between));
+}
+.bd:not(:has(> .sp, > [data-layer="manage"])) > .bd-tree {
+  margin-top: calc(-2 * var(--between));
+}
+.bd:not(:has(> [data-layer="talk"], > [data-layer="tools"])) > .bd-core {
+  width: calc(100% - 120px);
 }
 
 /* ---------- The layers around the engine ---------- */
@@ -342,6 +358,10 @@
     padding: 14px 12px;
     gap: 20px 12px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bd,
+  .bd > :is(.sp, .bd-tree) {
+    margin-top: 0 !important;
   }
   .bd > *,
   .bd > .bd-core {

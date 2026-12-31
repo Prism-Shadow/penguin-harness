@@ -6,6 +6,6 @@ import { plugins } from "./plugins";
 
 export const links = linksOf(
   trees,
-  { ...world.reach, [ENGINE]: reachOf(trees, ENGINE) },
+  { [ENGINE]: reachOf(trees, ENGINE), ...world.reach },
   Object.fromEntries([...plugins].map(([key, { entries }]) => [key, entries])),
 );

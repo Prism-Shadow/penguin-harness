@@ -116,10 +116,10 @@
   text-align: left;
   transition: background-color 150ms ease-out;
 }
-.map .sc-metric {
+.map button.sc-metric {
   cursor: pointer;
 }
-.sc-metric:hover {
+button.sc-metric:hover {
   background: var(--map-tile);
 }
 .sc-metric > span {

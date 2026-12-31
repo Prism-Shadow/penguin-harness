@@ -22,7 +22,7 @@ a.rp-card:hover {
   color: var(--map-muted);
   font-size: 0.8125rem;
 }
-.rp-card[data-repository="repositories/penguin-harness"] {
+.rp-card[data-hub] {
   height: 40px;
   padding: 0 16px;
   border-radius: 14px;

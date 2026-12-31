@@ -1,9 +1,9 @@
 /** The layers of the architecture, in their order, and the modules in each. */
-import type { NodeSummary } from "../../../../docs/map/src/types";
 import { world } from "./data";
 import { plugins } from "./plugins";
+import type { CanvasNode } from "./source";
 
-/** The engine is no capability: it is drawn from the package that holds it. */
+/** The engine is in no layer. Here it is the package that holds it. */
 export const ENGINE = "engine/core";
 
 export type LayerId = "talk" | "extensions" | "builtin" | "manage" | "tools";
@@ -14,15 +14,18 @@ export interface Layer {
   id: LayerId;
   /** The group that names it. */
   group: string;
-  modules: readonly NodeSummary[];
+  modules: readonly CanvasNode[];
 }
 
+/** A project may have fewer. */
 export const LAYERS: readonly Layer[] = (
   ["talk", "extensions", "builtin", "manage", "tools"] as const
-).map((id) => {
-  const group = `capabilities/${id}`;
-  return { id, group, modules: world.nodes.filter(({ parent }) => parent === group) };
-});
+)
+  .map((id) => {
+    const group = `capabilities/${id}`;
+    return { id, group, modules: world.nodes.filter(({ parent }) => parent === group) };
+  })
+  .filter(({ modules }) => modules.length > 0);
 
 const layers = new Map(LAYERS.flatMap(({ id, modules }) => modules.map((node) => [node.id, id])));
 
