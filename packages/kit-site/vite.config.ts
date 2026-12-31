@@ -330,6 +330,33 @@ function agentApps(): Plugin {
   };
 }
 
+/**
+ * `"%files-of src/x.tsx%"` becomes the names of the built files that x needs and the file that says this doesn't:
+ * who loads x early asks for all of them at once. The names are told by x's own, which is in the file's hash already.
+ */
+function filesOf(): Plugin {
+  return {
+    name: "kit-site-files-of",
+    generateBundle(_, bundle) {
+      const needs = (file: string, all = new Set<string>()): Set<string> => {
+        const chunk = bundle[file];
+        if (all.has(file) || chunk?.type !== "chunk") return all;
+        all.add(file);
+        for (const next of chunk.imports) needs(next, all);
+        return all;
+      };
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== "chunk") continue;
+        chunk.code = chunk.code.replace(/%files-of ([^%]+)%/g, (_, source: string) => {
+          const asked = Object.values(bundle).find((other) => other.type === "chunk" && other.facadeModuleId?.endsWith(`/${source}`));
+          if (!asked) this.error(`no file of its own: ${source}`);
+          const here = needs(chunk.fileName);
+          return [...needs(asked.fileName)].filter((file) => !here.has(file)).map((file) => path.posix.basename(file)).join(" ");
+        });
+      }
+    },
+  };
+}
 /** `virtual:app-lines`: what the home page says of its apps, counted now. */
 function appLines(): Plugin {
   const id = "virtual:app-lines";
@@ -518,7 +545,7 @@ export default defineConfig({
     },
     demoLocale(),
     agentApps(),
-    appLines(),
+    appLines(), filesOf(),
     react({ include: /\.(mdx|tsx?)$/ }),
     tailwindcss({ optimize: false }),
     minifySurely(import.meta.url, /\/src\/app\.css$/),

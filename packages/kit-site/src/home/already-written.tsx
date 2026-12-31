@@ -7,7 +7,7 @@ import { useInSight } from "./app-place"
 import { Title } from "./words"
 
 /** In the order of the page. */
-const APPS: AppName[] = ["florist", "wall", "darkroom", "menu", "roast"]
+const APPS: AppName[] = ["alarm", "florist", "lease", "wall", "returns", "roast"]
 const ROWS = APPS.map((app) => ({ app, ...linesOf(app) }))
 /** The longest bar leaves room for its number. */
 const TOP = Math.max(...ROWS.map((row) => row.kit))
@@ -18,7 +18,7 @@ const copy = {
     text: "Every line an Agent writes takes tokens. What the kit has, it only has to import.",
     wrote: "Written by the Agent",
     kit: "Already there, in the kit",
-    apps: { florist: "Florist", wall: "Climbing gym", darkroom: "Darkroom", menu: "Kitchen", roast: "Coffee roastery" },
+    apps: { alarm: "Alarm at night", florist: "Florist", lease: "Lease", wall: "Climbing gym", returns: "Returns", roast: "Coffee roastery" },
     lines: (n: number) => `${n.toLocaleString("en")} lines`,
   },
   zh: {
@@ -26,7 +26,7 @@ const copy = {
     text: "Agent 每写一行都要花 token。组件库里有的，它导入就能用。",
     wrote: "Agent 写的",
     kit: "现成的，不用写",
-    apps: { florist: "花店", wall: "岩馆", darkroom: "暗房", menu: "饭馆", roast: "咖啡烘焙" },
+    apps: { alarm: "夜里报警", florist: "花店", lease: "租房合同", wall: "岩馆", returns: "退货", roast: "咖啡烘焙" },
     lines: (n: number) => `${n.toLocaleString("en")} 行`,
   },
 } satisfies Record<Lang, unknown>

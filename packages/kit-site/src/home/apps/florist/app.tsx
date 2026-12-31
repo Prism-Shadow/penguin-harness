@@ -36,7 +36,7 @@ const TEXT: Record<KitLocale, typeof en> = {
   en,
   zh: {
     name: "花束",
-    fresh: "重新来",
+    fresh: "从头来",
     who: "小满的生日花",
     when: "今天 16:30 来取",
     flowers: { peony: "芍药", ranunculus: "花毛茛", tulip: "郁金香", anemone: "银莲花", cornflower: "矢车菊", scabiosa: "蓝盆花", eucalyptus: "尤加利" },
@@ -71,7 +71,7 @@ function put(stems: Stem[], kind: Kind): Stem[] {
 const bunch = (kinds: Kind[]) => kinds.reduce<Stem[]>(put, [])
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
-export default function FloristApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 }) {
+export default function FloristApp({ playing = true, headingLevel }: { playing?: boolean; headingLevel?: 1 | 2 | 3 }) {
   const t = TEXT[useKitLocale()]
   const [stems, setStems] = React.useState(() => bunch(still() ? [...FIRST, ...THEN] : FIRST))
   const [paper, setPaper] = React.useState<Paper>("navy")
@@ -82,10 +82,10 @@ export default function FloristApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 
   // The bunch grows by itself and is tied, or until somebody touches it.
   const next = THEN[stems.length - FIRST.length]
   React.useEffect(() => {
-    if (mine) return
+    if (mine || !playing) return
     const timer = setTimeout(() => (next ? setStems((was) => put(was, next)) : setTied(true)), next ? 330 : 700)
     return () => clearTimeout(timer)
-  }, [mine, next, stems])
+  }, [mine, playing, next, stems])
 
   const count = (kind: Kind) => stems.filter((s) => s.kind === kind).length
   const set = React.useCallback(
@@ -109,8 +109,8 @@ export default function FloristApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 
   return (
     <div className="@container/app flex h-full flex-col" onPointerDown={() => setMine(true)} onKeyDown={() => setMine(true)}>
       <AppTitleRow title={t.name} headingLevel={headingLevel} buttons={[{ id: "fresh", label: t.fresh, onPress: () => (setStems([]), setTied(false)) }]} />
-      <div className="grid min-h-0 flex-1 grid-cols-1 @2xl/app:grid-cols-[minmax(0,1fr)_21rem] @2xl/app:grid-rows-[minmax(0,1fr)]">
-        <section className="relative flex flex-col overflow-hidden bg-[#ffcf3f] text-[#2a1d00] @max-2xl/app:h-104 dark:bg-[#eab52a]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_auto] @2xl/app:grid-cols-[minmax(0,1fr)_21rem] @2xl/app:grid-rows-[minmax(0,1fr)]">
+        <section className="relative flex flex-col overflow-hidden bg-[#ffcf3f] text-[#2a1d00] dark:bg-[#eab52a]">
           <div className="px-5 pt-4 @max-2xl/app:pe-36 @4xl/app:px-7 @4xl/app:pt-6">
             <p className="text-2xl font-medium @4xl/app:text-4xl">{t.who}</p>
             <p className="mt-1 @4xl/app:text-lg">{t.when}</p>
@@ -122,7 +122,7 @@ export default function FloristApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 
           <p className="absolute end-4 top-4 max-w-32 rotate-3 rounded-md bg-white px-3 py-2 font-serif leading-snug wrap-break-word @2xl/app:top-auto @2xl/app:bottom-4 @4xl/app:end-8 @4xl/app:bottom-8 @4xl/app:max-w-40 @4xl/app:px-4 @4xl/app:py-3 @4xl/app:text-lg">{words ?? t.words}</p>
         </section>
         <section className="flex min-h-0 flex-col">
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 @2xl/app:p-5">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 p-4 @2xl/app:p-5">
           <ul className="flex flex-col divide-y">
             {KINDS.map(({ kind, price }) => (
               <Row key={kind} kind={kind} name={t.flowers[kind]} price={`${t.money}${price}`} count={count(kind)} full={full} onSet={set} />
