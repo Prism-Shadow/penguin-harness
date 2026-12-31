@@ -11,10 +11,10 @@
  * Three checks run before any create(), and a failure of any keeps the previous instance
  * serving with the problem named: the source is type-checked under `strict` against the
  * types the harness wrote into the folder when the workbench was new (./harness-types.ts,
- * ./compile.ts); those are compared with this platform's, both ways, by the compiler
+ * Toolchain); those are compared with this platform's, both ways, by the compiler
  * (the library iface-check module); and the tree is checked like any other — wiring, slots,
  * contribution shapes. A `ui/` with TSX pages adds one more: the pages are type-checked
- * against the page runtime this server serves them with (./compile-ui.ts).
+ * against the page runtime this server serves them with (Toolchain).
  *
  * Loading is by content: the folder's revision (store.ts) names the directory the source
  * is emitted into, so an edited workbench is a new import URL rather than a hit in the ESM
@@ -79,9 +79,7 @@ import type {
   WorkbenchRequest,
   WorkbenchResponse,
   WorkbenchTab,
-  WorkbenchUiFile,
-  WorkbenchUiRuntime,
-  WorkbenchUiRuntimeFile,
+  WorkbenchSite,
   WorkbenchVersion,
 } from "./workbench.js";
 import {
@@ -118,17 +116,26 @@ import { WorkbenchSubscriptions } from "./subscribe.js";
 import {
   BUILD_DIR,
   compileWorkbench,
+  compileWorkbenchUi,
+  hasTsxPages,
   pruneBuilds,
-  readLoadStatus,
-  writeLoadStatus,
-} from "./compile.js";
-import { compileWorkbenchUi, hasTsxPages, type UiBuild } from "./compile-ui.js";
+  watchWorkbenches,
+  type UiBuild,
+} from "@prismshadow/penguin-library-toolchain/workbench-source";
+import { keepDeclarationFiles } from "@prismshadow/penguin-library-http/declaration-files";
+import { readLoadStatus, writeLoadStatus } from "./load-status.js";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
 import { normalizeLegacyHarnessTable } from "./workbench-compat.js";
-import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
+import { workbenchSite } from "./site.js";
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
-import { openUiRuntime, requireUiRuntime, type UiRuntime, type WebFiles } from "./ui-runtime.js";
+import {
+  installUiTypes,
+  openUiRuntime,
+  requireUiRuntime,
+  type UiRuntime,
+  type WebFiles,
+} from "./ui-runtime.js";
 import {
   type VersionAuthor,
   type AgentStateHistory,
@@ -636,12 +643,11 @@ export class WorkbenchService implements Workbenches {
     return loaded.main.handle(request);
   }
 
-  async uiFile(
+  async site(
     projectId: string,
     agentId: string,
     workbenchId: string,
-    rel: string,
-  ): Promise<WorkbenchUiFile | null> {
+  ): Promise<WorkbenchSite | null> {
     if (!isWorkbenchId(workbenchId)) return null;
     agentId = await this.canonicalAgentId(projectId, agentId);
     const pending = await this.migrate(projectId, agentId);
@@ -650,46 +656,16 @@ export class WorkbenchService implements Workbenches {
     const id = await this.canonicalId(base, workbenchId);
     if (id === null) return null;
     const dir = path.join(base, id);
+    if (!(await isFile(path.join(dir, "package.json")))) return null;
     await this.refuseIfOff(projectId, agentId, id, dir);
-    // No default document: which page a tab shows is what its contribution says.
-    if (!isSafeRelPath(rel)) return null;
-    // A file inside the folder, reached through no link: one planted in `ui/` (or `ui/` itself
-    // made a link) would otherwise serve whatever it points at.
-    const onDisk = await containedFile(dir, `${UI_DIR}/${rel}`);
-    if (onDisk !== null) {
-      // Only a page needs to know whether it is compiled; every other file is served as it is.
-      if (!/\.html?$/i.test(rel)) return { path: onDisk, compiled: null };
-      const build = await this.uiBuild(projectId, agentId, id);
-      return { path: onDisk, compiled: build === null ? null : this.runtimeLinks() };
-    }
-    // What a TSX page compiled to, from the instance that is serving.
-    if (!rel.endsWith(".js")) return null;
-    const build = await this.uiBuild(projectId, agentId, id);
-    if (build === null) return null;
-    const emitted = await containedFile(dir, `${BUILD_DIR}/${build}/${UI_DIR}/${rel}`);
-    return emitted === null ? null : { path: emitted, compiled: null };
-  }
-
-  async uiRuntimeFile(
-    projectId: string,
-    agentId: string,
-    workbenchId: string,
-    rel: string,
-  ): Promise<WorkbenchUiRuntimeFile | null> {
-    if (!(await this.exists(projectId, agentId, workbenchId))) return null;
-    return (await this.runtime()?.file(rel)) ?? null;
-  }
-
-  async exists(projectId: string, agentId: string, workbenchId: string): Promise<boolean> {
-    if (!isWorkbenchId(workbenchId)) return false;
-    agentId = await this.canonicalAgentId(projectId, agentId);
-    const pending = await this.migrate(projectId, agentId);
-    this.ensureNotPending(pending, workbenchId);
-    const dir = path.join(workbenchesDir(this.paths.root, projectId, agentId), workbenchId);
-    // A folder without package.json is not a workbench (./store.ts).
-    if (!(await isFile(path.join(dir, "package.json")))) return false;
-    await this.refuseIfOff(projectId, agentId, workbenchId, dir);
-    return true;
+    const web = this.webFiles();
+    return workbenchSite(dir, web, {
+      runtime: () => this.runtime(web),
+      build: async () => {
+        const revision = await this.uiBuild(projectId, agentId, id);
+        return revision === null ? null : `${BUILD_DIR}/${revision}`;
+      },
+    });
   }
 
   async iconSvg(
@@ -1156,21 +1132,13 @@ export class WorkbenchService implements Workbenches {
   }
 
   /** The page runtime, or null when this server has none or cannot read it. */
-  private runtime(): UiRuntime | null {
+  private runtime(web: WebFiles): UiRuntime | null {
     try {
-      return openUiRuntime(this.webFiles());
+      return openUiRuntime(web);
     } catch (err) {
       this.log.line(`[workbenches] ${messageOf(err)}`);
       return null;
     }
-  }
-
-  /** What a compiled page's import map names; null leaves the page as written. */
-  private runtimeLinks(): WorkbenchUiRuntime | null {
-    const manifest = this.runtime()?.manifest;
-    return manifest === undefined
-      ? null
-      : { imports: manifest.imports, stylesheet: manifest.stylesheet };
   }
 
   /**
@@ -1492,11 +1460,19 @@ export class WorkbenchService implements Workbenches {
         folder.dir,
         folder.revision,
         nodeTypesRoot(this.hmr.assetsDir()),
+        keepDeclarationFiles,
       );
       // Pages in TSX are the same load's second program, checked against the runtime this
       // server serves them with; a folder of plain pages never touches the runtime.
       if (hasTsxPages(folder.files)) {
-        pages = compileWorkbenchUi(ts, folder, requireUiRuntime(this.webFiles()));
+        const runtime = requireUiRuntime(this.webFiles());
+        pages = compileWorkbenchUi(
+          ts,
+          folder,
+          installUiTypes(folder.dir, runtime),
+          Object.keys(runtime.manifest.imports),
+          keepDeclarationFiles,
+        );
       }
       const written = readHarnessTable(folder.dir);
       if (typeof written === "string") throw new Error(written);
@@ -1958,72 +1934,30 @@ export class WorkbenchService implements Workbenches {
     const k = `${projectId}/${agentId}`;
     if (this.watchers.has(k) || this.disposed || this.held.has(k)) return;
     const declared = workbenchesDir(this.paths.root, projectId, agentId);
-    if (!fs.existsSync(declared)) {
-      this.awaitFirstWorkbench(projectId, agentId, declared);
-      return;
-    }
-    // Watch the REAL path: libuv compares each event's filename against the string it was
-    // given, and a Windows short name (`RUNNER~1\…`, which is what os.tmpdir() hands back
-    // on a CI runner) never matches the long name the events carry — the mismatch trips an
-    // assertion inside fs-event.c and aborts the whole process, which no `try` can catch.
-    let dir: string;
-    try {
-      dir = fs.realpathSync.native(declared);
-    } catch {
-      dir = declared;
-    }
-    let watcher: fs.FSWatcher;
-    try {
-      watcher = fs.watch(dir, { recursive: true }, (_event, filename) => {
-        const segments = typeof filename === "string" ? filename.split(/[\\/]/) : [];
+    const watcher = watchWorkbenches(
+      declared,
+      (segments) => {
         const id = segments[0];
         // Only the legacy document at the root is private. ui/state.json is source.
         if (id === undefined || !isWorkbenchId(id)) return;
         if (
           (segments.length === 2 && segments[1] === STATE_FILE) ||
-          (filename !== null && isTempName(filename))
+          isTempName(segments.at(-1) ?? "")
         )
           return;
         // The server's own emit (`.build/`), and any other dot-directory, is not an edit.
         if (segments[1]?.startsWith(".")) return;
         this.schedule(projectId, agentId, id);
-      });
-    } catch {
-      return;
-    }
-    watcher.on("error", () => {
-      watcher.close();
-      this.watchers.delete(k);
-    });
-    this.watchers.set(k, watcher);
-  }
-
-  /**
-   * An Agent with no `workbenches/` folder yet: poll that path until it appears. Native
-   * directory notifications can miss its creation (observed under macOS filesystem load),
-   * leaving no watcher on the new folder and no later event to recover from. Once it exists,
-   * the normal recursive watcher takes over. The Agent uses its file tools only — without
-   * this, nothing noticed until somebody listed the workbenches again, and the Agent sat
-   * waiting for a load that was never going to happen.
-   */
-  private awaitFirstWorkbench(projectId: string, agentId: string, declared: string): void {
-    const k = `${projectId}/${agentId}`;
-    const appeared = (current: fs.Stats) => {
-      if (!current.isDirectory()) return;
-      watcher.close();
-      this.watchers.delete(k);
-      // Watch before scanning: edits made during the first load must still be noticed.
-      void this.list(projectId, agentId).catch((err) =>
-        this.log.line(`[workbenches] ${k}: ${messageOf(err)}`),
-      );
-    };
-    const watcher = { close: () => fs.unwatchFile(declared, appeared) };
-    try {
-      fs.watchFile(declared, { persistent: false, interval: 500 }, appeared);
-    } catch {
-      return;
-    }
-    this.watchers.set(k, watcher);
+      },
+      () => {
+        this.watchers.delete(k);
+        void this.list(projectId, agentId).catch((err) =>
+          this.log.line(`[workbenches] ${k}: ${messageOf(err)}`),
+        );
+      },
+      () => this.watchers.delete(k),
+    );
+    if (watcher) this.watchers.set(k, watcher);
   }
 
   private schedule(projectId: string, agentId: string, workbenchId: string): void {

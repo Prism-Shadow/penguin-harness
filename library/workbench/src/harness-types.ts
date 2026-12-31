@@ -7,7 +7,7 @@
  * from THIS platform's interface table —
  *
  *   plugin.d.ts   what `@prismshadow/penguin-server/plugin` resolves to for this workbench
- *                 (./compile.ts): `WorkbenchHost`, `WorkbenchMain` and what they reach, plus
+ *                 (Toolchain): `WorkbenchHost`, `WorkbenchMain` and what they reach, plus
  *                 the shape of the default export
  *   ifaces.json   the slice of the table those declarations were rendered from — the
  *                 workbench's side of the interface comparison (the library iface-check module)

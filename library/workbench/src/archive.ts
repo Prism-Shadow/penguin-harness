@@ -25,7 +25,7 @@ import {
   unzipBounded,
 } from "@prismshadow/penguin-library-http/skill-import-limits";
 import { CONTROL_CHARACTER, specialEntries } from "@prismshadow/penguin-library-http/zip-entries";
-import { HARNESS_DIR } from "./compile.js";
+import { HARNESS_DIR } from "./harness-types.js";
 import { removeLeftovers } from "@prismshadow/penguin-library-agent-state";
 import { isGitName } from "@prismshadow/penguin-library-agent-state";
 import {

@@ -39,9 +39,7 @@ import type {
   WorkbenchTab,
   WorkbenchTabIcon,
   WorkbenchTabRenderer,
-  WorkbenchUiFile,
-  WorkbenchUiRuntime,
-  WorkbenchUiRuntimeFile,
+  WorkbenchSite,
   WorkbenchVersion,
   WorkbenchInput,
   WorkbenchAppCenter,
@@ -248,32 +246,12 @@ export abstract class Workbenches {
     workbenchId: string,
     request: WorkbenchRequest,
   ): Promise<WorkbenchResponse>;
-  /**
-   * A file of the workbench's `ui/`: the one on disk, else — for a `.js` a TSX page compiles
-   * to — what the serving instance emitted. Null when absent or unsafe.
-   */
-  abstract uiFile(
+  /** The read-only page files of an installed workbench. No API, source archive or private data. */
+  abstract site(
     projectId: string,
     agentId: string,
     workbenchId: string,
-    rel: string,
-  ): Promise<WorkbenchUiFile | null>;
-  /**
-   * A file of the page runtime this server serves compiled pages with (React and the shared
-   * components), under a workbench that exists; null otherwise.
-   */
-  abstract uiRuntimeFile(
-    projectId: string,
-    agentId: string,
-    workbenchId: string,
-    rel: string,
-  ): Promise<WorkbenchUiRuntimeFile | null>;
-  /**
-   * Whether the Agent has this workbench, read from its folder after any import has ended: false
-   * when it has none, a 409 `WorkbenchDisabled` when it does not run. Loads nothing, so a route
-   * that serves the same files under every workbench never compiles the Agent's others.
-   */
-  abstract exists(projectId: string, agentId: string, workbenchId: string): Promise<boolean>;
+  ): Promise<WorkbenchSite | null>;
   /**
    * The workbench's plugin icon (`.svg` markup or `.png` bytes base64-encoded), from its
    * `package.json#penguin.icon`; null when it ships none or the read refuses it. The PWA

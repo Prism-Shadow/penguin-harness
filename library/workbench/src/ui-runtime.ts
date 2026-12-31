@@ -18,7 +18,8 @@
 import fs from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
-import { HARNESS_DIR } from "./compile.js";
+import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
+import { HARNESS_DIR } from "./harness-types.js";
 import { etagOf } from "./page-sdk.js";
 import { isSafeRelPath } from "./store.js";
 
@@ -117,7 +118,7 @@ export function requireUiRuntime(source: WebFiles): UiRuntime {
 }
 
 /** Whether a path in the runtime is a page's to load: not the manifest, not the declarations. */
-function servable(manifest: UiRuntimeManifest, rel: string): boolean {
+export function servable(manifest: UiRuntimeManifest, rel: string): boolean {
   return (
     isSafeRelPath(rel) &&
     rel !== MANIFEST_FILE &&
@@ -153,7 +154,8 @@ function dirRuntime(root: string, manifest: UiRuntimeManifest): UiRuntime {
     manifest,
     async file(rel) {
       if (!servable(manifest, rel)) return null;
-      const abs = path.join(root, ...rel.split("/"));
+      const abs = await containedFile(root, rel);
+      if (abs === null) return null;
       let handle: FileHandle;
       try {
         handle = await fs.promises.open(abs, "r");

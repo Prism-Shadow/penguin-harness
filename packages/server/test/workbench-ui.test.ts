@@ -20,6 +20,8 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentStateDir } from "@prismshadow/penguin-core";
 import type { WorkbenchInfo } from "../src/api/types.js";
+import { workbenchSite } from "@prismshadow/penguin-library-workbench/site";
+import { requireUiRuntime } from "@prismshadow/penguin-library-workbench/ui-runtime";
 import { webDistWithUiRuntime } from "./fixtures/workbench-runtime.js";
 import { apiClient, createTestApp, makeTempRoot, pageAsWritten, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -144,6 +146,7 @@ describe("TSX pages", { timeout: 30_000 }, () => {
     dir = await writeWorkbench(t.root, "board", {
       "ui/index.html": HTML,
       "ui/more/page.html": HTML,
+      "ui/workbenches/board/example.json": "{}",
       "ui/app.tsx": PAGE,
     });
     loaded = await reload(owner, "board");
@@ -179,6 +182,41 @@ describe("TSX pages", { timeout: 30_000 }, () => {
     await fs.access(
       path.join(dir, ".harness", "ui", "node_modules", "@prismshadow", "penguin-ui", "index.d.ts"),
     );
+  });
+
+  it("enumerates the same page bytes HTTP serves without exposing the handler or declarations", async () => {
+    const source = { kind: "dir", dir: web } as const;
+    const site = workbenchSite(dir, source, {
+      build: async () => ".build/" + loaded.revision,
+      runtime: () => requireUiRuntime(source),
+    });
+    const names = await site.paths();
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "ui/index.html",
+        "ui/app.js",
+        "sdk/ui/penguin-ui.css",
+        "sdk/ui/react.js",
+      ]),
+    );
+    for (const name of names) {
+      const response = await owner.get(`${BASE}/board/${name}`);
+      expect(response.status, name).toBe(200);
+      expect(Buffer.from(await response.arrayBuffer())).toEqual(
+        Buffer.from((await site.read(name))!.body),
+      );
+    }
+    for (const name of [
+      "index.ts",
+      "api/",
+      "state.json",
+      ".build/status.json",
+      "sdk/ui/manifest.json",
+      "ui/../package.json",
+    ]) {
+      expect(names).not.toContain(name);
+      expect(await site.read(name)).toBeNull();
+    }
   });
 
   it("fails a page whose props no longer fit, and keeps serving the pages that were", async () => {

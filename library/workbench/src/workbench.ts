@@ -210,21 +210,10 @@ export interface WorkbenchUiRuntime {
   stylesheet: string;
 }
 
-/** A file of this server's page runtime, with a strong validator of its bytes. */
-export interface WorkbenchUiRuntimeFile {
-  body: Uint8Array;
-  etag: string;
-}
-
-/** A file of a workbench's pages, as `uiFile` finds it. */
-export interface WorkbenchUiFile {
-  /** Absolute path: a file under `ui/`, or the `.js` a TSX page compiled to under `.build/`. */
-  path: string;
-  /**
-   * Set on an HTML page of a workbench whose pages are compiled: the runtime its import map
-   * names. Null on every file served exactly as it is on disk.
-   */
-  compiled: WorkbenchUiRuntime | null;
+/** Paths relative to the Workbench, including its shared browser assets. */
+export interface WorkbenchSite {
+  read(name: string): Promise<{ body: Uint8Array; etag?: string } | null>;
+  paths(): Promise<string[]>;
 }
 
 /** A version of a workbench: a commit of the Agent State repository that changed its folder. */

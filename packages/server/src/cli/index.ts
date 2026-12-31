@@ -13,6 +13,7 @@
  * CLI commands mention re-export here as well, so the CLI names only this subpath.
  */
 import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { assertNoLegacyKitData } from "@prismshadow/penguin-core";
 import { pluginDataPaths } from "@prismshadow/penguin-library-http/data-dirs";
@@ -157,7 +158,7 @@ export async function prepareKitPreview(
 ): Promise<{
   dir: string;
   build: string;
-  compiler: Awaited<ReturnType<typeof loadTypeScript>>;
+  compiler: Awaited<ReturnType<typeof loadTypeScript>> | null;
   open(): Promise<string>;
 }> {
   const dir = await realpath(directory);
@@ -169,11 +170,16 @@ export async function prepareKitPreview(
   // HTTP close does not guarantee that the last handler has finished writing.
   process.once("exit", claim.owner.release);
   ensurePluginPlatformPorts();
-  const compiler = await loadTypeScript(await committedAssetsDir(home));
-  const build = path.join(paths.cacheDir, "build");
-  await rm(build, { recursive: true, force: true });
-  await mkdir(build);
-  await writeFile(path.join(build, "package.json"), JSON.stringify({ type: "module" }));
+  // Distribution packages already have an ESM entry; open it without loading TypeScript.
+  const compiler = existsSync(path.join(dir, "index.ts"))
+    ? await loadTypeScript(await committedAssetsDir(home))
+    : null;
+  const build = compiler ? path.join(paths.cacheDir, "build") : dir;
+  if (compiler) {
+    await rm(build, { recursive: true, force: true });
+    await mkdir(build);
+    await writeFile(path.join(build, "package.json"), JSON.stringify({ type: "module" }));
+  }
   return {
     dir,
     build,

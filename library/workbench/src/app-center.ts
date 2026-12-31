@@ -42,7 +42,7 @@ import type {
   WorkbenchAppCenter,
 } from "./workbench.js";
 import { iconRev } from "@prismshadow/penguin-library-http/icon-response";
-import { readLoadStatus } from "./compile.js";
+import { readLoadStatus } from "./load-status.js";
 import {
   HIDDEN_FROM_SIDEBAR,
   isSafeRelPath,

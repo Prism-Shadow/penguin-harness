@@ -616,6 +616,7 @@ export class KitRunCommand {
 
 async function runKit(directory: string): Promise<string> {
   const preview = await prepareKitPreview(directory, resolveRoot());
+  if (!preview.compiler) return preview.open();
   const { buildWorkbench } = await import("@prismshadow/penguin-library-toolchain/workbench");
   if (!buildWorkbench(preview.compiler, preview.dir, { outputRoot: preview.build })) {
     throw Error('Expected a Workbench with main set to "./dist/index.js"');
