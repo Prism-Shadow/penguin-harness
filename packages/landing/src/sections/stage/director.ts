@@ -209,10 +209,16 @@ export class Director {
     this.#energy = ease(this.#energy, Math.max(0.25, this.#excited, t * 0.45), seconds, 0.25);
 
     this.#lights = this.#lights.filter((light) => this.#time - light.born < light.life);
+    // On a phone only a short arc is in view, where a full light would be a white spot.
+    const strength = view.width < 768 ? 0.5 : 1;
     const runs = this.#lights.map(({ born, from, speed, light, tail, life }) => {
       const age = (this.#time - born) / life;
       const lit = smooth(clamp(age * 8)) * smooth(clamp((1 - age) * 3));
-      return { angle: from + (this.#time - born) * speed, light: light * lit * (1 - t), tail };
+      return {
+        angle: from + (this.#time - born) * speed,
+        light: light * strength * lit * (1 - t),
+        tail,
+      };
     });
     if (this.#still) runs.push({ angle: 0.62, light: 1 - t, tail: 0.6 });
     else if (runs.length === 0 || t > 0) {
@@ -244,7 +250,7 @@ export class Director {
           const { x, y, width, height } = words.getBoundingClientRect();
           return { x: x - host.x, y: y - host.y, w: width, h: height };
         })
-        // Those near the screen: the field knows no more than three at a time.
+        // Those near the screen: the field knows no more than four at a time.
         .filter(({ y, h }) => y + h > -100 && y < view.height + 100),
     });
   }

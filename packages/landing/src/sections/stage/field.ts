@@ -30,7 +30,7 @@ export interface FieldFrame {
   quiet: readonly { x: number; y: number; w: number; h: number }[];
 }
 
-const MAX_QUIET = 3;
+const MAX_QUIET = 4;
 const ORBITS = 96;
 const ORBITS_SMALL = 56;
 

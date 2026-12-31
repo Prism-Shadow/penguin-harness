@@ -247,7 +247,9 @@ html[data-on-stage] .announcement-bar a {
     display: block;
   }
 }
+/* Positioned, so that the window's shadow lies under the words and not on them. */
 .app-film-note {
+  position: relative;
   display: flex;
   justify-content: space-between;
   gap: 1rem;
@@ -255,6 +257,9 @@ html[data-on-stage] .announcement-bar a {
   color: var(--look-faint);
   font-size: 0.8125rem;
   line-height: 1.25rem;
+}
+.app-film-note a {
+  color: var(--look-soft);
 }
 .app-film-note a:hover {
   color: var(--color-gray-100);
