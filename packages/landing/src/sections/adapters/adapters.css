@@ -1,268 +1,61 @@
-/* The canvas of logos (canvas.tsx). Lengths on it are in `--u`, one unit of the layout's own width
-   (layout.ts), so the whole drawing scales with the canvas; names alone keep their type size.
-   Only `opacity` changes here, and only `transform` moves a message (canvas.tsx). */
-.adapters-canvas {
-  --adapters-line: var(--color-gray-300);
-  --adapters-name: var(--color-gray-600);
-  --adapters-accent: var(--color-brand-600);
-  --adapters-surface: white;
-  --adapters-tile-ring: rgb(24 25 27 / 0.1);
-  --adapters-tile-shadow: 0 1px 2px rgb(24 25 27 / 0.05);
-  --adapters-glow: color-mix(in srgb, var(--color-brand-500) 45%, transparent);
-  container-type: inline-size;
-  max-width: 69rem;
-  margin: 0 auto;
+/* The section's two figures. Their values stand here once: a near-white or near-black ground,
+   hairlines, and one blue that is only ever a light. */
+.adapters {
+  --panel: #f7f8fa;
+  --line: rgb(10 14 22 / 0.11);
+  --wire: rgb(10 14 22 / 0.24);
+  --quiet: #565c66;
+  --signal: #2f7bf0;
+  --glow: rgb(47 123 240 / 0.45);
+  --lift: 0 1px 2px rgb(10 14 22 / 0.06), 0 24px 48px -24px rgb(10 14 22 / 0.22);
 }
-.dark .adapters-canvas {
-  --adapters-line: var(--color-gray-600);
-  --adapters-name: var(--color-gray-400);
-  --adapters-accent: var(--color-brand-400);
-  --adapters-surface: var(--color-gray-950);
-  --adapters-tile-ring: rgb(255 255 255 / 0.1);
-  --adapters-tile-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
-  --adapters-glow: color-mix(in srgb, var(--color-brand-400) 65%, transparent);
-}
-/* The narrow layout is a drawing of its own for a phone; a tablet shows it no larger than this. */
-.adapters-canvas[data-axis="y"] {
-  max-width: 28rem;
-}
-.adapters-stage {
-  --u: calc(100cqw / var(--w));
-  position: relative;
-  height: calc(var(--u) * var(--h));
-}
-.adapters-wires {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.adapters-wires path {
-  stroke: var(--adapters-line);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-}
-.adapters-wires .adapters-lit {
-  stroke: var(--adapters-accent);
-  stroke-width: 1.5;
-}
-.adapters-lit,
-.adapters-unread,
-.adapters-tile::after,
-.adapters-slot > span {
-  opacity: 0;
-  transition: opacity 450ms ease;
-}
-.adapters-lit[data-on="true"],
-.adapters-unread[data-on="true"],
-.adapters-node[data-on="true"] .adapters-tile::after,
-.adapters-slot > [data-on="true"] {
-  opacity: 1;
+.dark .adapters {
+  --panel: #101216;
+  --line: rgb(255 255 255 / 0.1);
+  --wire: rgb(255 255 255 / 0.24);
+  --quiet: #a9adb5;
+  --signal: #5b9bff;
+  --glow: rgb(91 155 255 / 0.6);
+  --lift: 0 2px 6px rgb(0 0 0 / 0.5), 0 30px 60px -20px rgb(0 0 0 / 0.85);
 }
 
-/* A logo on its tile, centred on its point, its name hanging below. */
-.adapters-node,
-.adapters-slot,
-.adapters-held {
-  position: absolute;
-  top: calc(var(--u) * var(--y));
-  left: calc(var(--u) * var(--x));
-}
-.adapters-tile {
-  position: absolute;
+/* ---------- The conversation: chat, app, models ---------- */
+.adapt {
+  /* A vendor's row, and so the place of its contact on the rail. */
+  --row: 2.125rem;
+  --list: calc(var(--row) * 9);
   display: grid;
-  place-items: center;
-  width: calc(var(--u) * var(--tile));
-  height: calc(var(--u) * var(--tile));
-  transform: translate(-50%, -50%);
-  border-radius: 26%;
-  background: white;
-  box-shadow:
-    0 0 0 1px var(--adapters-tile-ring),
-    var(--adapters-tile-shadow);
-  color: #18191b;
+  grid-template-columns:
+    minmax(13.5rem, 16.5rem) minmax(1.5rem, 1fr) minmax(27rem, 33.75rem)
+    minmax(1.5rem, 1fr) minmax(15.25rem, 15.75rem);
+  align-items: stretch;
 }
-/* The ring of a logo that is part of the exchange. */
-.adapters-tile::after {
-  content: "";
-  position: absolute;
-  inset: -3px;
-  border: 2px solid var(--adapters-accent);
-  border-radius: 29%;
+.adapt[data-down="true"] {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 24rem;
+  margin-inline: auto;
 }
-.adapters-tile > svg {
-  width: 60%;
-  height: 60%;
-}
-.adapters-name {
-  position: absolute;
-  top: calc(var(--u) * var(--tile) / 2 + 5px);
-  transform: translateX(-50%);
-  color: var(--adapters-name);
-  font-size: var(--text-xs);
-  line-height: 1rem;
-  white-space: nowrap;
-}
-/* On the phone's canvas the wires leave the chat apps downwards, so their names stand above. */
-.adapters-canvas[data-axis="y"] [data-side="app"] .adapters-name {
-  top: auto;
-  bottom: calc(var(--u) * var(--tile) / 2 + 5px);
-}
-.adapters-unread {
-  position: absolute;
-  z-index: 1;
-  top: -4px;
-  right: -4px;
-  width: 14px;
-  height: 14px;
-  border: 2px solid white;
-  border-radius: 999px;
-  background: var(--color-red-500, #ef4444);
-}
-
-/* The agent, larger than any logo; its name in the page's ink. */
-.adapters-agent-tile {
-  position: absolute;
-  width: calc(var(--u) * var(--agent-tile));
-  height: calc(var(--u) * var(--agent-tile));
-  transform: translate(-50%, -50%);
-}
-/* The tile itself comes with the penguin: until it has landed there is none. */
-.adapters-agent-tile::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 24.1%;
-  background: white;
-  box-shadow:
-    0 0 0 1px var(--adapters-tile-ring),
-    var(--adapters-tile-shadow);
-}
-.adapters-agent:has([data-perched="false"]) .adapters-agent-tile::before,
-.adapters-agent:has([data-perched="false"]) .adapters-name {
-  opacity: 0;
-}
-.adapters-agent-tile::before,
-.adapters-agent .adapters-name {
-  transition: opacity 200ms ease;
-}
-/* On a dark page the penguin turns from light to the logo's navy as it lands, which only shows on
-   the tile: there the tile comes at once. */
-.dark .adapters-agent-tile::before {
-  transition: none;
-}
-/* The logo's drawing, where the logo has it on its tile. */
-.adapters-penguin {
-  position: absolute;
-  top: 19.08%;
-  left: 0.73%;
-  width: 98.53%;
-}
-.adapters-penguin svg {
-  display: block;
-}
-
-/* The opening: no wires until the penguin has landed, then each is drawn outwards. */
-.adapters-length {
-  transition: opacity 200ms ease;
-}
-.adapters-canvas[data-phase="waiting"] .adapters-length,
-.adapters-canvas:not([data-phase="open"]) .adapters-lit,
-.adapters-canvas[data-phase="waiting"] .adapters-slot,
-.adapters-canvas:not([data-phase="open"]) .adapters-tile::after {
-  opacity: 0;
-}
-.adapters-slot {
-  transition: opacity 300ms ease;
-}
-@media print {
-  .adapters-canvas .adapters-length,
-  .adapters-canvas .adapters-slot,
-  .adapters-agent .adapters-agent-tile::before,
-  .adapters-agent .adapters-name {
-    opacity: 1 !important;
-    transition: none !important;
-  }
-}
-.adapters-agent .adapters-name {
-  top: calc(var(--u) * var(--agent-tile) / 2 + 8px);
-  color: inherit;
-  font-size: var(--text-sm);
-  font-weight: 600;
+.adapt-note {
+  margin-top: 0.75rem;
+  color: var(--quiet);
+  font-size: 0.8125rem;
   line-height: 1.25rem;
 }
-/* Beside it on a phone, where wires leave it upwards and downwards. */
-.adapters-canvas[data-axis="y"] .adapters-agent .adapters-name {
-  top: 0;
-  left: calc(var(--u) * var(--agent-tile) / 2 + 12px);
-  transform: translateY(-50%);
-}
-/* The model in use, plugged into the agent on the side the models are. */
-.adapters-slot {
-  width: calc(var(--u) * var(--agent-tile) * 0.36);
-  height: calc(var(--u) * var(--agent-tile) * 0.36);
-  transform: translate(-50%, -50%);
-  border: 2px solid var(--adapters-accent);
-  border-radius: 999px;
-  background: white;
-  color: #18191b;
-}
-.adapters-slot > span {
-  position: absolute;
-  inset: 0;
+.adapters-tile {
   display: grid;
+  flex: none;
   place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 0.375rem;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(10 14 22 / 0.1);
+  color: #16181d;
 }
-.adapters-slot svg {
-  width: 58%;
-  height: 58%;
+.adapters-tile svg {
+  width: 1rem;
+  height: 1rem;
 }
-
-/* Messages: carried from the stage's corner (canvas.tsx), centred on their point. */
-.adapters-traveller {
-  position: absolute;
-  top: 0;
-  left: 0;
-  opacity: 0;
-}
-.adapters-bubble,
-.adapters-dot {
-  position: absolute;
-  transform: translate(-50%, -50%);
-}
-.adapters-bubble svg {
-  display: block;
-  width: 34px;
-  max-width: none;
-  height: 28px;
-}
-.adapters-bubble path {
-  fill: var(--adapters-accent);
-  stroke: var(--adapters-accent);
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-.adapters-bubble path + path {
-  fill: none;
-  stroke: var(--adapters-surface);
-}
-.adapters-bubble[data-kind="reply"] path {
-  fill: var(--adapters-surface);
-}
-.adapters-bubble[data-kind="reply"] path + path {
-  fill: none;
-  stroke: var(--adapters-accent);
-}
-/* A Token on its way: a point of light, the same as the signal in the scene below. */
-.adapters-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--adapters-accent);
-  box-shadow: 0 0 10px 3px var(--adapters-glow);
-}
-
-/* The colour of a shared one-ink logo: the vendor's own where it has a single one. */
 .adapters-ink-anthropic {
   color: #d97757;
 }
@@ -271,4 +64,461 @@
 }
 .adapters-ink-qwen {
   color: #615ced;
+}
+
+/* The chat. Each app's own colours, on the values below; the page's only for the tabs. */
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.chat-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+}
+.chat-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  padding: 0 0.375rem;
+  border-radius: 0.5rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chat-tabs button[aria-selected="true"] {
+  padding-right: 0.75rem;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.chat-tabs button:not([aria-selected="true"]):hover {
+  background: var(--panel);
+}
+.chat-app {
+  --chat: #fff;
+  --bar: #fff;
+  --ink: #1f2329;
+  --mine: #d1e3ff;
+  --mine-ink: var(--ink);
+  --other: #fff;
+  --edge: rgb(31 35 41 / 0.12);
+  --round: 0.5rem;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: var(--chat);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--lift);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  line-height: 1.375rem;
+}
+.chat-app[data-app="wechat"] {
+  --chat: #ededed;
+  --bar: #ededed;
+  --ink: #111;
+  --mine: #95ec69;
+  --edge: transparent;
+  --round: 0.25rem;
+}
+.chat-app[data-app="telegram"] {
+  --chat: #d5e4c8;
+  --ink: #0f1419;
+  --mine: #effdde;
+  --edge: transparent;
+  --round: 0.875rem;
+}
+.chat-app[data-app="qq"] {
+  --chat: #f2f2f2;
+  --bar: #f2f2f2;
+  --ink: #1a1a1a;
+  --mine: #0099ff;
+  --mine-ink: #fff;
+  --edge: transparent;
+}
+.dark .chat-app {
+  --chat: #1a1a1a;
+  --bar: #1a1a1a;
+  --ink: #ebebeb;
+  --mine: #1f3b6b;
+  --other: #232324;
+  --edge: rgb(255 255 255 / 0.12);
+}
+.dark .chat-app[data-app="wechat"] {
+  --chat: #111;
+  --bar: #191919;
+  --mine: #3eb575;
+  --mine-ink: #0a1f13;
+  --other: #2c2c2c;
+}
+.dark .chat-app[data-app="telegram"] {
+  --chat: #0e1621;
+  --bar: #17212b;
+  --mine: #2b5278;
+  --other: #182533;
+}
+.dark .chat-app[data-app="qq"] {
+  --chat: #111;
+  --bar: #1b1b1b;
+  --mine: #0066cc;
+  --other: #262626;
+}
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--bar);
+}
+.chat-head img {
+  border-radius: 999px;
+}
+.chat-app[data-app="wechat"] .chat-head img {
+  border-radius: 0.25rem;
+}
+.chat-head strong {
+  font-weight: 600;
+}
+.chat-head small {
+  padding: 0 0.375rem;
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+/* Neither says so beside a name. */
+.chat-app:is([data-app="wechat"], [data-app="qq"]) .chat-head small {
+  display: none;
+}
+.chat-round {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.875rem 0.75rem 0;
+}
+.chat-mine,
+.chat-reply {
+  max-width: 92%;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--round);
+  transition:
+    opacity 260ms ease,
+    transform 360ms cubic-bezier(0.2, 0, 0, 1);
+}
+.chat-mine {
+  justify-self: end;
+  background: var(--mine);
+  color: var(--mine-ink);
+}
+.chat-reply {
+  justify-self: start;
+  border: 1px solid var(--edge);
+  background: var(--other);
+}
+.chat-reply :is(ul, ol) {
+  margin: 0.25rem 0 0;
+  padding-left: 1.125rem;
+  list-style: disc;
+}
+.chat-reply ol {
+  list-style: decimal;
+}
+.chat-reply b {
+  font-weight: 600;
+}
+/* WeChat shows a bot's reply as plain text. */
+.chat-app[data-app="wechat"] .chat-reply b {
+  font-weight: inherit;
+}
+.chat [data-said="false"] {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: none;
+}
+
+/* The app. */
+.adapt-app {
+  position: relative;
+  align-self: start;
+}
+.film {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: var(--panel);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--lift);
+}
+.film :is(img, video) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.adapt-middle {
+  position: absolute;
+  top: 50%;
+  height: 1px;
+}
+
+/* The wires. */
+.wire {
+  position: relative;
+  align-self: start;
+  height: var(--list);
+}
+.wire-chat {
+  min-width: 0;
+}
+.wire i {
+  position: absolute;
+  min-width: 1px;
+  min-height: 1px;
+  background: var(--wire);
+}
+.wire i[data-lit] {
+  min-width: 2px;
+  min-height: 2px;
+  margin: -0.5px;
+  background: var(--signal);
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+.wire i[data-on="true"] {
+  opacity: 1;
+}
+.wire i[data-drawn="true"] {
+  animation: wire-draw 150ms linear backwards;
+}
+@keyframes wire-draw {
+  from {
+    transform: var(--from);
+  }
+}
+/* A contact ends in a small square, as the algorithms' pins below do. */
+.wire i[data-contact]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 50%;
+  width: 5px;
+  height: 5px;
+  margin-bottom: -2.5px;
+  background: inherit;
+}
+.wire-light {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.wire-light::before {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  border-radius: 999px;
+  background: var(--signal);
+  box-shadow: 0 0 12px 3px var(--glow);
+}
+
+/* The models. */
+.adapt-models {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.vendors {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vendors li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  height: var(--row);
+  padding-inline: 0.5rem;
+  font-size: var(--text-sm);
+}
+.vendors li + li {
+  border-top: 1px solid var(--line);
+}
+/* The model in use, lit from the wire's side. */
+.vendors li::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--signal);
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+.vendors li[data-on="true"]::after {
+  opacity: 0.1;
+}
+.dark .vendors li[data-on="true"]::after {
+  opacity: 0.18;
+}
+.vendor-name {
+  flex: 1;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.vendor-api {
+  color: var(--quiet);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.specs {
+  display: grid;
+  flex: 1;
+  margin-top: 1rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.625rem;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.spec {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  transition: opacity 320ms ease;
+}
+.spec[data-shown="false"] {
+  opacity: 0;
+}
+.spec-model {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+.spec-model small {
+  color: var(--quiet);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.spec dl {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.spec dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+.spec dl > div[data-wide] {
+  display: block;
+}
+.spec dt {
+  color: var(--quiet);
+}
+.spec dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.spec-levels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.25rem;
+}
+.spec-levels span {
+  padding: 0 0.25rem;
+  border-radius: 0.25rem;
+  box-shadow: inset 0 0 0 1px var(--line);
+  white-space: nowrap;
+}
+.spec-levels span[data-on="true"] {
+  background: var(--signal);
+  box-shadow: none;
+  color: #fff;
+  font-weight: 600;
+}
+.dark .spec-levels span[data-on="true"] {
+  color: #06070a;
+}
+.spec-prices {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  margin-top: 0.125rem;
+}
+.spec-prices span {
+  display: grid;
+}
+.spec-prices b {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.spec-prices small {
+  color: var(--quiet);
+  font-size: 0.8125rem;
+}
+
+/* ---------- On its end: a phone ---------- */
+.adapt[data-down="true"] .wire {
+  width: 100%;
+  height: 2rem;
+}
+/* The rail is as long as the row of logos below it. */
+.adapt[data-down="true"] .wire i[data-contact]::after {
+  right: auto;
+  bottom: 0;
+  left: 50%;
+  margin: 0 0 0 -2.5px;
+}
+/* One exchange at a time, in one place. */
+.adapt[data-down="true"] .chat-app {
+  display: grid;
+}
+.adapt[data-down="true"] .chat-round {
+  grid-area: 2 / 1;
+  align-content: start;
+  padding-bottom: 0.875rem;
+  transition: opacity 260ms ease;
+}
+.adapt[data-down="true"] .chat-round[data-round="0"]:has(+ .chat-round [data-said="true"]) {
+  opacity: 0;
+}
+.adapt[data-down="true"] .vendors {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+}
+.adapt[data-down="true"] .vendors li {
+  justify-content: center;
+  padding: 0;
+  border: 0;
+}
+.adapt[data-down="true"] .vendors li::after {
+  display: none;
+}
+.adapt[data-down="true"] .vendors li > span:not(.adapters-tile) {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.adapt[data-down="true"] .specs {
+  margin-top: 0.5rem;
+}
+
+@media print {
+  .adapt * {
+    transition: none !important;
+  }
 }
