@@ -21,6 +21,8 @@
  * - Given a user outside the Project, the list is refused.
  * - Given a workbench a library plugin installed (its `.plugin.json` receipt), its shortcut names
  *   that plugin; one written by hand names none.
+ * - Given that plugin is linked from its author's directory, the shortcut says so; for one
+ *   downloaded into the server it does not.
  *
  * Where a build stands, with a load held inside the workbench's own create():
  * - Given a load under way, the shortcut reads building, even over a failed status file, and
@@ -90,7 +92,7 @@ import type {
 } from "../src/api/types.js";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { readFolder } from "@prismshadow/penguin-library-workbench/store";
-import { apiClient, createTestApp, provisionUser } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, testGitEnginePlugins } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "owner-home";
@@ -405,12 +407,13 @@ describe("the App Center", { timeout: 30_000 }, () => {
   let preinstalled: Set<string>;
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ plugins: await testGitEnginePlugins() });
     owner = apiClient(t.app, (await provisionUser(t.app, "owner")).cookie);
     member = apiClient(t.app, (await provisionUser(t.app, "member")).cookie);
     stranger = apiClient(t.app, (await provisionUser(t.app, "stranger")).cookie);
     const project = await owner.post("/api/projects", { projectId: PROJECT, name: "home" });
     expect(project.status, await project.text()).toBe(201);
+    await t.deps.agentConfigService.requireExists(PROJECT, AGENT);
     // What the new Project's default Agent ships, read from its folder. Not through the App
     // Center: listing it starts a watcher on each Agent's workbenches, so the fixtures written
     // below on this Agent would load (and fail, having no index.ts) 300 ms after their last
@@ -759,6 +762,21 @@ describe("the App Center", { timeout: 30_000 }, () => {
     const handmade = await shortcutOf(RECEIPTS, "handmade");
     expect(handmade?.workbenchId).toBe("handmade");
     expect(handmade).not.toHaveProperty("plugin");
+  });
+
+  it("says when the plugin behind a workbench is its author's own directory, and not when it was downloaded", async () => {
+    const modules = path.join(t.root, "plugins", "node_modules");
+    const author = path.join(t.root, "authored");
+    await fs.mkdir(modules, { recursive: true });
+    await fs.mkdir(author, { recursive: true });
+    const entry = path.join(modules, "demo-plugin");
+
+    await fs.symlink(author, entry, "junction");
+    expect((await shortcutOf(RECEIPTS, "installed"))?.pluginLinked).toBe(true);
+
+    await fs.rm(entry);
+    await fs.mkdir(entry);
+    expect(await shortcutOf(RECEIPTS, "installed")).not.toHaveProperty("pluginLinked");
   });
 
   it("reads building while a load is under way, over a failed status, and ready once it ends; the start is announced once", async () => {

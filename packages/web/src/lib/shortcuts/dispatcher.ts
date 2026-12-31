@@ -19,19 +19,54 @@ import type { CommandId } from "./types";
 /** Returning false declines the command so an earlier-registered handler may take it; anything else handles it. */
 export type CommandHandler = () => boolean | void;
 
-const handlers = new Map<CommandId, CommandHandler[]>();
+interface Registration {
+  run: CommandHandler;
+  when: () => boolean;
+}
 
-/** Registers a handler; the last registered runs first. Returns the unregister function. */
-export function onCommand(id: CommandId, handler: CommandHandler): () => void {
+const handlers = new Map<CommandId, Registration[]>();
+const watchers = new Set<() => void>();
+
+/**
+ * Registers a handler; the last registered runs first. Returns the unregister function.
+ *
+ * `when` says whether the command would do something now, without doing it. While it does not, the
+ * handler is passed over, and a menu that lists the command shows it greyed (canRunCommand).
+ */
+export function onCommand(
+  id: CommandId,
+  handler: CommandHandler,
+  when: () => boolean = () => true,
+): () => void {
   const list = handlers.get(id) ?? [];
-  list.push(handler);
+  const registration = { run: handler, when };
+  list.push(registration);
   handlers.set(id, list);
+  for (const watcher of watchers) watcher();
   return () => {
-    const current = handlers.get(id);
-    if (current === undefined) return;
-    const index = current.lastIndexOf(handler);
-    if (index >= 0) current.splice(index, 1);
+    const index = list.indexOf(registration);
+    if (index < 0) return;
+    list.splice(index, 1);
+    for (const watcher of watchers) watcher();
   };
+}
+
+/**
+ * Calls `watcher` as handlers come and go, and as a layer that holds commands back opens or closes;
+ * returns its unsubscribe.
+ */
+export function watchCommands(watcher: () => void): () => void {
+  watchers.add(watcher);
+  const stopWatchingLayers = watchBlocker?.(watcher);
+  return () => {
+    watchers.delete(watcher);
+    stopWatchingLayers?.();
+  };
+}
+
+/** Whether some handler would take the command now. */
+export function canRunCommand(id: CommandId): boolean {
+  return handlers.get(id)?.some(({ when }) => when()) ?? false;
 }
 
 /** Whether any surface currently answers the command (a chord with no handler goes on to whatever it meant before). */
@@ -44,12 +79,14 @@ export function runCommand(id: CommandId): boolean {
   const list = handlers.get(id);
   if (list === undefined) return false;
   for (let i = list.length - 1; i >= 0; i--) {
-    if (list[i]!() !== false) return true;
+    const { run, when } = list[i]!;
+    if (when() && run() !== false) return true;
   }
   return false;
 }
 
 let blocker: (() => boolean) | null = null;
+let watchBlocker: ((changed: () => void) => () => void) | null = null;
 
 /**
  * Installs the predicate that suspends global commands: while a dialog or a menu is open (the
@@ -57,9 +94,45 @@ let blocker: (() => boolean) | null = null;
  * open the sidebar search under the overlay and pull focus out of the dialog. The store stays free
  * of React and the package cannot import the app, so the entry (main.tsx) installs the predicate
  * at module scope, before the mount.
+ *
+ * `watch` calls its listener whenever the predicate's answer may have changed, and returns how to
+ * stop: a dialog that closes may give the focus back to nothing, and then no other event says so.
  */
-export function setShortcutBlocker(fn: (() => boolean) | null): void {
+export function setShortcutBlocker(
+  fn: (() => boolean) | null,
+  watch: ((changed: () => void) => () => void) | null = null,
+): void {
   blocker = fn;
+  watchBlocker = watch;
+}
+
+/**
+ * Whether the element is one where ⌘B or Ctrl+B is Bold: rich text. Plain text (including the chat
+ * composer) has no Bold command.
+ */
+function takesBold(target: unknown): boolean {
+  if (typeof Element === "undefined" || !(target instanceof Element)) return false;
+  const editable = target
+    .closest("[contenteditable]")
+    ?.getAttribute("contenteditable")
+    ?.toLowerCase();
+  return editable === "" || editable === "true";
+}
+
+/** Whether an open dialog or menu keeps the command from running behind it. */
+export function heldBack(id: CommandId): boolean {
+  return blocker?.() === true && commandById(id).overDialogs !== true;
+}
+
+/**
+ * Runs a command the desktop app's menu bar was asked for, under the rules its key has: nothing
+ * runs behind an open dialog. `byKey`: the entry was reached by its key, which the page was offered
+ * first and left alone, so where the page leaves the key to rich text the entry does as well.
+ */
+export function runMenuCommand(id: CommandId, byKey: boolean): boolean {
+  if (heldBack(id)) return false;
+  if (byKey && id === "sidebar.toggle" && takesBold(document.activeElement)) return false;
+  return runCommand(id);
 }
 
 /**
@@ -77,19 +150,17 @@ export function handleShortcutKeydown(event: KeyboardEvent): void {
     id === "sidebar.toggle" &&
     (event.key === "b" || event.key === "B") &&
     !event.shiftKey &&
-    !event.altKey &&
-    typeof Element !== "undefined" &&
-    event.target instanceof Element
+    !event.altKey
   ) {
-    // Plain text (including the chat composer) has no Bold command. Rich text and a shell do.
-    const editable = event.target
-      .closest("[contenteditable]")
-      ?.getAttribute("contenteditable")
-      ?.toLowerCase();
-    if (editable === "" || editable === "true" || (event.ctrlKey && event.target.closest(".xterm")))
-      return;
+    // Rich text and a shell have a use of their own for the key.
+    const inShell =
+      event.ctrlKey &&
+      typeof Element !== "undefined" &&
+      event.target instanceof Element &&
+      event.target.closest(".xterm") !== null;
+    if (inShell || takesBold(event.target)) return;
   }
-  if (blocker?.() === true && commandById(id).overDialogs !== true) return;
+  if (heldBack(id)) return;
   if (event.repeat) {
     if (hasCommandHandler(id)) event.preventDefault();
     return;

@@ -5,8 +5,8 @@
  * server imports these; nothing here imports the server.
  */
 export { WorkspaceFiles } from "./contract.js";
+export { MAX_UPLOAD_BYTES } from "./workspace-file-policy.js";
 export {
-  MAX_UPLOAD_BYTES,
   SEARCH_MAX_HITS,
   SEARCH_MAX_ENTRIES,
   SEARCH_MAX_QUERY_LEN,
@@ -33,7 +33,12 @@ export { TEMP_WORKSPACE_GROUP, isTempWorkspace, matchesWorkspaceGroup } from "./
 export { assertWorkspaceAllowed } from "./workspace-guard.js";
 export { archiveWorkspaceGroup } from "./workspace-archive.js";
 export type { WorkspaceArchiveDeps } from "./workspace-archive.js";
-export { DRAFT_KINDS, DRAFT_VALUE_MAX_CHARS, DRAFTS_PATCH_MAX_ENTRIES } from "./drafts.js";
+export {
+  DRAFT_KINDS,
+  DRAFT_SESSION_ID,
+  DRAFT_VALUE_MAX_CHARS,
+  DRAFTS_PATCH_MAX_ENTRIES,
+} from "./drafts.js";
 export type { DraftKind, DraftShortcut } from "./drafts.js";
 export {
   DRAFTS_MAX_COUNT,
@@ -57,3 +62,4 @@ export {
   resolveDirectorySkills,
 } from "./directory-skills.js";
 export type { SkillSourceDir, DirectorySkill, DirectorySkillEntry } from "./directory-skills.js";
+export { default } from "./plugin.js";

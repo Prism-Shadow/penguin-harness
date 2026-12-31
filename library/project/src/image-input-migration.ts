@@ -22,6 +22,7 @@
  * ProjectServiceProvider, and test/image-input-migration.test.ts; see
  * changelog/0.2.23/2026-12-11-backward-compatibility.md.
  */
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 
 type RawTable = Record<string, unknown>;
@@ -72,7 +73,7 @@ export interface ImageInputMigrationDeps {
   table: RawTable | null;
   /** Writes the migrated config back. */
   write: (table: RawTable) => Promise<void>;
-  now: () => string;
+  clock?: Clock;
 }
 
 /**
@@ -80,15 +81,16 @@ export interface ImageInputMigrationDeps {
  * and unfinished, for the next start to try again; the error reaches the caller.
  */
 export async function migrateImageInputFlagsOnce(deps: ImageInputMigrationDeps): Promise<void> {
-  const { ledger, projectId, now } = deps;
+  const { ledger, projectId } = deps;
+  const clock = deps.clock ?? systemClock;
   const progress = ledger.get(IMAGE_INPUT_MIGRATION, projectId);
   if (progress !== null && progress.finishedAt !== null) return;
   if (deps.table !== null) {
     const next = structuredClone(deps.table);
     if (migrateImageInputFlags(next) > 0) {
-      ledger.begin(IMAGE_INPUT_MIGRATION, projectId, now());
+      ledger.begin(IMAGE_INPUT_MIGRATION, projectId, clock.now().toISOString());
       await deps.write(next);
     }
   }
-  ledger.finish(IMAGE_INPUT_MIGRATION, projectId, now());
+  ledger.finish(IMAGE_INPUT_MIGRATION, projectId, clock.now().toISOString());
 }

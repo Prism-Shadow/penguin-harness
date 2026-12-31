@@ -1,6 +1,6 @@
 ---
 name: penguin-harness-setup
-description: Use when a machine has no working PenguinHarness checkout yet, or a checkout does not install, build or start — taking a clone to an installed, built, running and tested tree on Linux, macOS or Windows, setting up a new git worktree, or finding which prerequisite is missing. Covers Node and pnpm, the compiler node-pty needs on Linux, the build, a throwaway run with a check that it answers, and the first tests.
+description: Use when a machine has no working PenguinHarness checkout yet, or a checkout does not install, build or start — taking a clone to an installed, built, running and tested tree on Linux, macOS or Windows, setting up a new git worktree, or finding which prerequisite is missing. Covers Node and pnpm, the compiler node-pty needs on Linux, the build, a throwaway run with a check that it answers, the first tests, and a first change seen in the running app.
 ---
 
 # From clone to a running, tested checkout
@@ -27,7 +27,14 @@ corepack enable
 ```
 
 `corepack enable` writes next to the `node` it belongs to. On `EACCES`/`EPERM`, or with a Node that
-has no Corepack, run `npm install -g pnpm` instead; pnpm switches to the pinned version by itself.
+has no Corepack, run `npm install -g pnpm` instead; pnpm switches to the pinned version by itself. If
+npm may not write there either (a Node installed for all users), keep pnpm in your home, and put it on
+`PATH` in every shell you use:
+
+```sh
+npm install -g --prefix "$HOME/.local" pnpm
+export PATH="$HOME/.local/bin:$PATH"
+```
 
 ## 2. Clone and install
 
@@ -83,9 +90,9 @@ password above. No model key is needed for any of this.
 Port 7368 in use? Another dev backend has it: add `PORT=<free port>` before `pnpm dev`, and the Web
 App follows.
 
-To stop it, run `kill %1` in the same shell and check that nothing answers on port 7365. From
-another shell, end the `concurrently` process of this checkout instead. Then delete `dev.log` and
-the directory after `Data root:` in it.
+Leave it running for step 6. To stop it, run `kill %1` in the same shell and check that nothing
+answers on port 7365. From another shell, end the `concurrently` process of this checkout instead.
+Then delete `dev.log` and the directory after `Data root:` in it.
 
 Everything else about running it (the other surfaces, their ports and data roots, sign-in links,
 what looks broken and is not) is in
@@ -101,6 +108,23 @@ pnpm --filter @prismshadow/penguin-web typecheck
 
 All three pass on an untouched checkout. That is enough to start working; the whole suite takes much
 longer and proves nothing more about the setup.
+
+## 6. Make one change and see it
+
+With step 4 still running, on a new branch (`git switch -c <topic>`), change
+`<title>PenguinHarness</title>` in `packages/web/index.html` to another title. Then:
+
+```sh
+curl --noproxy '*' -s http://localhost:7365/ | grep '<title>'
+pnpm --filter @prismshadow/penguin-ui exec vitest run test/boot-script.test.ts
+pnpm exec prettier --check packages/web/index.html
+git diff
+```
+
+The first line prints the new title, and a tab opened on that address shows it. The suite is one that
+reads this file, so it is the narrow check for it; for another change, the table in
+`penguin-harness-dev` names yours. Undo it with `git restore packages/web/index.html`: the title is
+only practice.
 
 ## When a step fails
 

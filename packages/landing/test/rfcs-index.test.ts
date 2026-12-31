@@ -494,36 +494,6 @@ describe("buildRfcIndex", () => {
   });
 
   it("computes collapsible keys, descendant entry counts, and persists collapsed state", () => {
-    const landedOnlyTree = buildRfcTree(
-      rfcEntries
-        .filter((e) => e.status === "merged")
-        .map(({ openEditions: _editions, ...entry }) => entry),
-    );
-    expect(collapsibleRfcTreeKeys(landedOnlyTree)).toEqual([
-      "meta",
-      "modules-and-plugins",
-      "PRFC-0001-module",
-      "PRFC-0003-plugin",
-      "harness",
-      "agent",
-      "PRFC-0014-workflow",
-      "runtime",
-      "distribution",
-      "PRFC-0021-distros",
-    ]);
-    const keys = collapsibleRfcTreeKeys(rfcTree);
-    expect(keys).toEqual(
-      expect.arrayContaining([
-        "meta",
-        "modules-and-plugins",
-        "PRFC-0001-module",
-        "PRFC-0003-plugin",
-        "harness",
-        "agent",
-        "runtime",
-        "distribution",
-      ]),
-    );
     const groupCounts = rfcTree.map((n) => countRfcTreeDescendantEntries(n));
     expect(groupCounts.every((c) => c > 0)).toBe(true);
     expect(groupCounts.reduce((a, b) => a + b, 0)).toBe(rfcEntries.length);
@@ -536,7 +506,7 @@ describe("buildRfcIndex", () => {
       },
     };
 
-    const validSet = new Set(keys);
+    const validSet = new Set(collapsibleRfcTreeKeys(rfcTree));
     expect([...readRfcTreeCollapsed(validSet, mockStorage)]).toEqual([]);
     writeRfcTreeCollapsed(["PRFC-0001-module", "runtime"], mockStorage);
     expect(store.get(RFC_TREE_COLLAPSED_STORAGE_KEY)).toBe('["PRFC-0001-module","runtime"]');

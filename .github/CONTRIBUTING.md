@@ -177,6 +177,13 @@ its failed jobs, their OS and first error lines; later failing runs comment on t
 next green run closes it. Jobs that never got a hosted runner are listed as runner capacity, not as
 failures.
 
+The Linux test jobs share one build. The `build` job makes it, each package filed under a hash of
+everything its build reads, and hands it to the others. On a PR it starts from what the last push
+to `main` left and builds only what changed; `main`, the nightly run and releases build everything
+they test. A build script that reads a file outside its package and its dependencies needs an
+entry in `READS` or `READS_BESIDE` of `scripts/ci-build-cache.mjs`, or a PR that changes only that
+file is tested with an old build.
+
 Core, server and web tests collect branch and line coverage during their Linux run; each
 shard uploads LCOV and JSON summaries. There is no arbitrary coverage threshold. Add
 behavioral regression tests for changed branches, including failures and forbidden side effects.
@@ -356,6 +363,8 @@ If any check fails, CI will report the error and suggest corrections.
 ## Pull requests
 
 - Branch from `main`; keep PRs focused on one topic.
+- No write access here? Fork the repository, push your branch to the fork and open the pull request
+  against `main` from there; with the GitHub CLI, `gh repo fork --remote` in your clone sets it up.
 - New to the repository? Comment on the issue before you fix it: say that you are taking it
   and how you plan to fix it. We do not accept automated pull requests without human
   supervision. A workflow labels a pull request `AI generated` and closes it when an account
