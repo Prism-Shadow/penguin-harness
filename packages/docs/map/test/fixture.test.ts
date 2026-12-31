@@ -23,9 +23,10 @@ describe("what the page is drawn from", () => {
     expect(extra).toEqual([]);
   });
 
-  it("has the checklist of a component", () => {
-    const row = world.checklist["capabilities/chat"]!;
-    expect(Object.keys(row)).toEqual(["person", "agent", "developer"]);
+  it("has the rule and the checklist of a component, not its footprint", () => {
+    const id = "capabilities/chat";
+    expect(Object.keys(world.footprints[id]!)).toEqual(["principle"]);
+    expect(Object.keys(world.checklist[id]!)).toEqual(["person", "agent", "developer"]);
   });
 
   it("lights only entries that the trees show", () => {

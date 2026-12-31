@@ -549,6 +549,8 @@ export interface AtlasWorld extends Pick<
 > {
   /** Every region and the nodes named on it. */
   nodes: NodeSummary[];
-  /** What one repository does for another. */
-  relations: RepositoryRelation[];
+  /** By a capability's id. */
+  footprints: Record<string, Pick<Footprint, "principle">>;
+  /** What belongs in each repository, by its id, and what one does for another. */
+  repositories?: { accepts: Record<string, Text[]>; relations: RepositoryRelation[] };
 }
