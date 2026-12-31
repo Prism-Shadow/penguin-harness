@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { FOLDER, isIn, plain } from "./input";
+import type { MapInput } from "./input";
 
 const CODE =
   /\.(?:[cm]?[jt]sx?|py|pyx|go|rs|java|kts?|scala|groovy|clj[cs]?|rb|php|cs|fs|vb|swift|mm?|c|h|cc|cpp|cxx|hh|hpp|hxx|dart|exs?|erl|hs|mli?|lua|r|jl|pl|pm|zig|nim|sol|sh|bash|zsh|fish|ps1|sql|proto|astro|vue|svelte|tf|cu|metal|glsl|wgsl)$/i;
@@ -55,24 +56,28 @@ export function trackedFiles(root: string): string[] {
 export function countLines(
   root: string,
   files: readonly string[],
-  leaveOut: readonly string[] = [],
+  { leaveOut = [], count = [] }: Pick<Partial<MapInput>, "leaveOut" | "count"> = {},
 ): Counted {
-  const named = leaveOut.map(plain);
+  const [without, wanted] = [leaveOut.map(plain), count.map(plain)];
+  const isNamed = (file: string, places: readonly string[]) =>
+    places.some((place) => isIn(file, place));
   const counted: Counted = { lines: new Map(), leftOut: new Map() };
-  const without = (reason: string, file: string) =>
+  const leave = (reason: string, file: string) =>
     counted.leftOut.set(reason, [...(counted.leftOut.get(reason) ?? []), file]);
   for (const file of files) {
+    const isWanted = isNamed(file, wanted);
     const reason =
-      (named.some((place) => isIn(file, place)) && "named in leaveOut") ||
-      (LOCK.test(file) && "lockfiles") ||
-      (!CODE.test(file) && "no code") ||
-      LEFT_OUT.find(([, pattern]) => pattern.test(file))?.[0];
+      (isNamed(file, without) && "named in leaveOut") ||
+      (!isWanted &&
+        ((LOCK.test(file) && "lockfiles") ||
+          (!CODE.test(file) && "no code") ||
+          LEFT_OUT.find(([, pattern]) => pattern.test(file))?.[0]));
     if (reason) {
-      without(reason, file);
+      leave(reason, file);
       continue;
     }
     const text = fs.readFileSync(path.join(root, file), "utf8");
-    if (GENERATED.test(text.slice(0, 600))) without("generated", file);
+    if (!isWanted && GENERATED.test(text.slice(0, 600))) leave("generated", file);
     else counted.lines.set(file, text.split("\n").filter((line) => line.trim() !== "").length);
   }
   return counted;

@@ -6,6 +6,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { ICONS } from "../../../ui/src/components/icons/icons";
 import { METRICS } from "../../src/lib/map/metrics";
+import { anchorsOf } from "./anchors";
+import { unknownFields } from "./fields";
 import { isIn, ownerOf, PLACES, plain, READERS } from "./input";
 import type { Language, MapInput, Owned, Place, Reader, Words } from "./input";
 import { typed } from "./measure";
@@ -26,9 +28,9 @@ const LONGEST = {
   sideLink: 7,
   link: 20,
   line: 60,
-  /** A word, and a whole name, of a module beside the core. */
-  sideWord: 11,
-  sideTitle: 22,
+  /** A word, and a whole name in two lines, of a module beside the core. */
+  sideWord: 13,
+  sideTitle: 26,
   plugins: 24,
   plugin: 28,
   group: 20,
@@ -42,7 +44,7 @@ const LONGEST = {
 } as const;
 
 /** What a row of modules has room for, and what a module takes of it, in the pixels of the board. */
-const ROW = { across: 1340, inside: 884, card: 69, column: 7.7 } as const;
+const ROW = { across: 1340, inside: 820, card: 69, column: 7.7 } as const;
 
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -58,22 +60,6 @@ const READER: Record<Reader, string> = {
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** The anchor that a heading makes, as GitHub does. */
-const anchorOf = (heading: string) =>
-  heading
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
-    .trim()
-    .replace(/\s/g, "-");
-
-function hasSection(text: string, section: string): boolean {
-  if (text.includes(`id="${section}"`) || text.includes(`name="${section}"`)) return true;
-  const wanted = section.toLowerCase();
-  return [...text.matchAll(/^#{1,6}\s+(.+?)\s*#*$/gm)].some(
-    ([, heading]) => anchorOf(heading!) === wanted || heading!.toLowerCase() === wanted,
-  );
-}
 
 export function check(root: string, input: MapInput, measured: Measured): Findings {
   const problems: string[] = [];
@@ -121,6 +107,8 @@ export function check(root: string, input: MapInput, measured: Measured): Findin
     if (!isObject(value)) problems.push(`${name}: it is missing. See the example in the guide.`);
   if (problems.length > 0) return { problems, gaps };
 
+  problems.push(...unknownFields(input));
+
   const isThere = (place: string) => measured.files.some((file) => isIn(file, plain(place)));
   const code = (where: string, value: unknown): string[] => {
     const places = list(where, value).map(String);
@@ -129,7 +117,7 @@ export function check(root: string, input: MapInput, measured: Measured): Findin
         problems.push(`${where}: ${place} is not among the files git tracks. Correct the path.`);
       else if (![...measured.lines.keys()].some((file) => isIn(file, plain(place))))
         problems.push(
-          `${where}: ${place} holds no code that is counted (see \`measure\` for what is left out).`,
+          `${where}: ${place} holds no code that is counted (see \`measure\` for what is left out, and \`count\` in the guide).`,
         );
     return places;
   };
@@ -166,7 +154,9 @@ export function check(root: string, input: MapInput, measured: Measured): Findin
   /** A document, or a line of code. */
   const document = (where: string, value: unknown) => {
     if (typeof value !== "string" || value === "")
-      return problems.push(`${where}: write a path, or null where there is none.`);
+      return problems.push(
+        `${where}: write a path, one for all languages, or null where there is none.`,
+      );
     if (/^https?:\/\//.test(value)) return;
     const [file = "", section] = value.split("#");
     const whole = path.join(root, file);
@@ -175,9 +165,14 @@ export function check(root: string, input: MapInput, measured: Measured): Findin
     if (section === undefined || !fs.statSync(whole).isFile()) return;
     const text = fs.readFileSync(whole, "utf8");
     const line = /^L(\d+)$/.exec(section)?.[1];
-    if (line ? Number(line) > text.split("\n").length : !hasSection(text, section))
+    if (line ? Number(line) > text.split("\n").length : !anchorsOf(text).has(section.toLowerCase()))
       problems.push(`${where}: ${file} has no ${line ? `line ${line}` : `section "${section}"`}.`);
   };
+
+  for (const name of ["leaveOut", "count"] as const)
+    for (const place of list(name, input[name]).map(String))
+      if (!isThere(place))
+        problems.push(`${name}: ${place} is not among the files git tracks. Correct the path.`);
 
   const { project, core } = input;
   words("project.name", project.name, LONGEST.name);
@@ -228,10 +223,11 @@ export function check(root: string, input: MapInput, measured: Measured): Findin
         for (const title of typeof module.title === "string"
           ? [module.title]
           : Object.values(module.title))
-          for (const word of title.split(/[\s-]+/))
+          // Chinese breaks between any two characters.
+          for (const word of title.split(/[\s\u2e80-\u{10ffff}-]+/u))
             if (columns(word) > LONGEST.sideWord)
               problems.push(
-                `${own}.title: "${word}" takes ${columns(word)} columns, and a line beside the core has ${LONGEST.sideWord}. Say it shorter, or put the module above or below the core.`,
+                `${own}.title: "${word}" takes ${columns(word)} columns, and a word beside the core has room for ${LONGEST.sideWord}. Say it shorter, or put the module above or below the core.`,
               );
       words(`${own}.line`, module.line, LONGEST.line);
       icon(`${own}.icon`, module.icon);

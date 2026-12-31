@@ -245,6 +245,14 @@ button.sc-metric:hover {
   flex-shrink: 0;
   color: var(--map-done);
 }
+.sc-steps code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--map-tile);
+  color: var(--map-ink);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
 .sc kbd {
   display: inline-block;
   margin: 0 2px;

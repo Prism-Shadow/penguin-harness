@@ -38,6 +38,13 @@ const MAP = {
           commands: ["check"],
           documents: { person: "README.md#usage", developer: null, agent: null },
         },
+        {
+          id: "settings",
+          title: both("项目与用户的配置", "Configuration permissions"),
+          line: both("读取配置文件", "Reads the settings"),
+          code: ["src/settings.ts"],
+          documents: { person: null, developer: null, agent: null },
+        },
       ],
     },
     {
@@ -94,6 +101,7 @@ const FILES = {
     'console.log(process.argv[2] === "check" ? "Checks a site" : "check  Checks a site");\n',
   "src/crawler/queue.ts": "one\ntwo\nthree\n",
   "src/report.ts": "one\n",
+  "src/settings.ts": "one\n",
   "harness-map/map.json": JSON.stringify(MAP),
 };
 
@@ -138,7 +146,7 @@ test("the page shows the project, and asks for nothing beside itself", async ({ 
 
   await expect(module(page, "CLI")).toBeVisible();
   await expect(board(page).locator("[data-tree]")).toHaveCount(3);
-  await expect(page.locator(".mk-foot")).toContainText("3 source files");
+  await expect(page.locator(".mk-foot")).toContainText("4 source files");
   expect(asked).toEqual([]);
 });
 
@@ -148,13 +156,39 @@ test("a module that is pointed at lights what is its own, and a click holds it",
   await open(page);
 
   await module(page, "Report").hover();
-  await expect(board(page).locator('[data-tree="files"] h3')).toContainText("1 / 5 lines");
+  await expect(board(page).locator('[data-tree="files"] h3')).toContainText("1 / 6 lines");
   await expect(board(page).locator('[data-tree="cli"] h3')).toContainText("none");
 
   await module(page, "CLI").click();
   await page.mouse.move(2, 2);
   await expect(module(page, "CLI")).toHaveAttribute("aria-pressed", "true");
-  await expect(board(page).locator('[data-tree="files"] h3')).toContainText("1 / 5 lines");
+  await expect(board(page).locator('[data-tree="files"] h3')).toContainText("1 / 6 lines");
+});
+
+test("a long name beside the core stays in its layer, with its words whole", async ({ page }) => {
+  await open(page);
+
+  const places = await board(page)
+    .locator('[data-layer="talk"]')
+    .evaluate((layer) => {
+      const name = [...layer.querySelectorAll("strong")].find((one) =>
+        one.textContent.startsWith("Configuration"),
+      );
+      const words = [...name.textContent.matchAll(/\w+/g)].map(({ index, 0: word }) => {
+        const range = document.createRange();
+        range.setStart(name.firstChild, index);
+        range.setEnd(name.firstChild, index + word.length);
+        return [...range.getClientRects()];
+      });
+      const card = name.closest(".cv-card").getBoundingClientRect();
+      return {
+        lines: words.map(({ length }) => length),
+        isIn:
+          card.right < layer.getBoundingClientRect().right &&
+          words.every(([word]) => word.right < card.right),
+      };
+    });
+  expect(places).toEqual({ lines: [1, 1], isIn: true });
 });
 
 test("a measured scenario opens its history, and one that was not measured says so", async ({

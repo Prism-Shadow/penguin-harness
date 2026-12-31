@@ -202,7 +202,7 @@ function dataBefore(root: string): Measured["data"] {
 export function measure(root: string, input: Partial<MapInput>): Measured {
   const problems: string[] = [];
   const files = trackedFiles(root);
-  const { lines, leftOut } = countLines(root, files, input.leaveOut);
+  const { lines, leftOut } = countLines(root, files, input);
   let data: Measured["data"] = null;
   if (input.data?.folder) {
     const folder = homeDir(input.data.folder, root);
@@ -289,6 +289,7 @@ export function reportOf({
     ...[...leftOut].map(
       ([why, names]) => `  ${why}: ${n(names.length)}, such as ${names.slice(0, 3).join(", ")}`,
     ),
+    ...(files > 0 ? ["  Name in `count` what people here wrote all the same."] : []),
     ...(data
       ? [`Data folder: ${n(sum(data.bytes.values()))} bytes, measured on ${data.date}`]
       : []),

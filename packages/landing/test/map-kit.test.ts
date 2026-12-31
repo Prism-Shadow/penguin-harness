@@ -114,6 +114,16 @@ describe("measuring a project", () => {
     });
   });
 
+  it("counts a file that people wrote though it looks generated, once it is named", () => {
+    const root = project({ "types/index.d.ts": "one\ntwo\n", "types/made.d.ts": "made\n" });
+    expect(measure(root, {}).lines.size).toBe(0);
+
+    const { lines, leftOut } = measure(root, { count: ["types/index.d.ts"] });
+
+    expect(Object.fromEntries(lines)).toEqual({ "types/index.d.ts": 2 });
+    expect(Object.fromEntries(leftOut)).toEqual({ generated: ["types/made.d.ts"] });
+  });
+
   it("leaves out what git ignores", () => {
     const root = project({ ".gitignore": "secret.ts\n", "secret.ts": "x\n", "a.ts": "x\n" });
 
@@ -209,6 +219,22 @@ describe("checking what was written of a project", () => {
       (map) => (map.layers[0]!.modules[0]!.icon = "gone"),
       /no icon "gone"/,
     ],
+    [
+      "a file to count that is not there",
+      (map) => (map.count = ["types/gone.d.ts"]),
+      /count: types\/gone\.d\.ts/,
+    ],
+    [
+      "a field that a map does not have",
+      (map) =>
+        Object.assign(map.core, { documents: { person: null, developer: null, agent: null } }),
+      /core\.documents: there is no such field/,
+    ],
+    [
+      "a misspelt field of a module",
+      (map) => Object.assign(map.layers[0]!.modules[0]!, { command: ["check"] }),
+      /modules\[0\]\.command: there is no such field/,
+    ],
     ["a language without its text", (map) => (map.languages = ["zh", "en"]), /project\.lead/],
   ])("names %s", (_, spoil, said) => {
     const map = input();
@@ -216,6 +242,47 @@ describe("checking what was written of a project", () => {
 
     expect(checked(project(FILES), map).problems.join("\n")).toMatch(said);
   });
+});
+
+describe("a section of a document", () => {
+  const GUIDE = [
+    "# Declaring _program_ variable",
+    "## `config.set()` and *others*",
+    "## A [link](https://example.com/a_b) to snake_case",
+    "## Options",
+    "## Options",
+    "Underlined",
+    "==========",
+    "```sh",
+    "# a comment",
+    "```",
+    '<a name="by-hand"></a>',
+    "## 命令行 用法",
+  ].join("\n");
+  const problemsWith = (section: string) => {
+    const map = input();
+    map.layers[0]!.modules[0]!.documents.person = `GUIDE.md#${section}`;
+    return checked(project({ ...FILES, "GUIDE.md": GUIDE }), map).problems;
+  };
+
+  it.each([
+    "declaring-program-variable",
+    "configset-and-others",
+    "a-link-to-snake_case",
+    "options-1",
+    "underlined",
+    "by-hand",
+    "命令行-用法",
+  ])("is found by the anchor GitHub gives it: %s", (section) => {
+    expect(problemsWith(section)).toEqual([]);
+  });
+
+  it.each(["declaring-_program_-variable", "options-2", "a-comment"])(
+    "is not found by an anchor that leads nowhere: %s",
+    (section) => {
+      expect(problemsWith(section).join()).toContain(section);
+    },
+  );
 });
 
 describe("the page", () => {

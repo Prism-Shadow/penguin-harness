@@ -89,6 +89,8 @@ export interface MapInput {
   layers: LayerInput[];
   /** Files that are no code of the project: demos, generated ones without a sign of it. */
   leaveOut?: string[];
+  /** Files that people here wrote, though by their names or places they are left out. */
+  count?: string[];
   data?: { folder: string; when: Words } | null;
   cli?: CliInput[];
   skills?: string[];

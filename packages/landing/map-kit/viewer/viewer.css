@@ -40,6 +40,21 @@
 .ck:only-child {
   grid-column: 1 / -1;
 }
+/* Beside the core there is room for a word such as "Configuration", and a longer name breaks. */
+.map .bd {
+  --wing: 196px;
+}
+.bd > :is([data-layer="talk"], [data-layer="tools"]) .bd-cards {
+  grid-auto-columns: minmax(0, 1fr);
+}
+/* What a step should show, whether or not somebody has seen it: no tick. */
+.sc-see svg {
+  display: none;
+}
+.sc-see::before {
+  color: var(--map-muted);
+  content: "\2192" / "";
+}
 .bd-core > .cv-group {
   display: grid;
   flex: 1;
