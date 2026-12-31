@@ -3,11 +3,9 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { Hono } from "hono";
 import { atomicWriteFile } from "@prismshadow/penguin-core/atomic-write";
-import { parseManifest, type } from "@prismshadow/penguin-core/kernel";
+import { type } from "@prismshadow/penguin-core/kernel";
 import { AddressError, fetchableAddress } from "./registry-fetch.js";
-import type { LoadedPlugin } from "./host.js";
 import { PACKAGE_NAME } from "./loader.js";
 import { digestOf, prefixDependencies, readPackageIdentity } from "./install.js";
 import { unpackReleasePin } from "./direct-install.js";
@@ -36,8 +34,11 @@ type ReleaseManifest = typeof release.infer;
 const RETRY_DELAYS_MS = [250, 750] as const;
 const TRANSIENT_HTTP_STATUSES = new Set([429, 502, 503, 504]);
 
-interface Application {
-  plugin: LoadedPlugin;
+export interface ReleaseApplication {
+  specifier: string;
+  dir: string;
+  getState(): unknown;
+  setState(value: unknown): Promise<void>;
   step(name: string | null, work: () => Promise<void>): Promise<void>;
   close(): void;
 }
@@ -97,12 +98,12 @@ async function openApplication(
   homePath: string,
   registry: string,
   total: number,
-): Promise<Application> {
+): Promise<ReleaseApplication> {
   const root = await fsp.realpath(dir);
   const entry = createRequire(path.join(root, "package.json")).resolve(name + "/runtime");
   if (!entry.startsWith(root + path.sep)) throw new Error("Application entry outside package");
   const app = await import(pathToFileURL(entry).href);
-  return app.createApplication({ homePath, registry, total }, () => new Hono(), parseManifest);
+  return { ...await app.createApplication({ homePath, registry, total }), specifier: name };
 }
 
 async function fetchBootstrapPackage(
@@ -133,7 +134,7 @@ export interface HomeRelease {
   webDist: string;
   update?: {
     coreOnly(): boolean;
-    onboardingPlugins: LoadedPlugin[];
+    application?: ReleaseApplication;
     start(activate: (change: ReassemblyChange) => Promise<boolean>): Promise<void>;
     close(): Promise<void>;
   };
@@ -198,7 +199,7 @@ export async function openRelease(
   const cleanup = () => fsp.rm(stage, { recursive: true, force: true });
   await cleanup();
   const source = (pkg: ReleasePackage) => path.join(stage, pkg.name);
-  let app: Application | undefined;
+  let app: ReleaseApplication | undefined;
   let coreOnly = !installed;
   try {
     if (!installed) {
@@ -292,7 +293,7 @@ export async function openRelease(
     webDist,
     update: {
       coreOnly: () => coreOnly,
-      onboardingPlugins: app ? [app.plugin] : [],
+      ...(app && { application: app }),
       async start(activate) {
         if (controller.signal.aborted) return;
         active ??= withInstallSignal(controller.signal, () => run(activate));

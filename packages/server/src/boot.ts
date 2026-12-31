@@ -33,6 +33,7 @@ import {
   type ServerHmrHost,
 } from "./hmr/platform.js";
 import type { ReassemblyChange } from "./hmr/capabilities.js";
+import { releaseWorkbench } from "./release-workbench.js";
 import { openRelease, type HomeRelease } from "@prismshadow/penguin-library-plugin/release";
 import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
@@ -262,6 +263,7 @@ class PenguinProduct {
   private async buildDeps(hmr: Hmr<PlatformApi>): Promise<void> {
     this.progress.step("build-platform");
     const dir = this.release?.dir;
+    const app = this.release?.update?.application;
     this.deps = await bootAppDeps(
       this.config,
       [],
@@ -272,7 +274,7 @@ class PenguinProduct {
       dir
         ? {
             coreOnly: this.release?.update?.coreOnly,
-            onboardingPlugins: this.release?.update?.onboardingPlugins,
+            onboardingPlugins: app ? [releaseWorkbench(app)] : [],
             // Cold boot and reassembly both select the manifest currently installed by Plugin.
             get required() {
               return readAppPluginNames(dir);

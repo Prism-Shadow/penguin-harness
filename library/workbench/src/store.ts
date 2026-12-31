@@ -20,9 +20,12 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
 import { HttpError } from "@prismshadow/penguin-library-http";
 import { blobOid, isGitName, treeId, type SourceFile } from "./repo.js";
-import { readPluginIcon } from "@prismshadow/penguin-core";
+import { readPluginIcon, workbenchesDir } from "@prismshadow/penguin-core/plugin";
+
+export { isSafeRelPath, workbenchesDir };
 
 export const STATE_FILE = "state.json";
 export const UI_DIR = "ui";
@@ -95,12 +98,7 @@ export interface WorkbenchFolder {
   iconSvg: { kind: "svg" | "png"; data: string } | null;
 }
 
-export { workbenchesDir } from "@prismshadow/penguin-core";
-
-export function isSafeRelPath(rel: string): boolean {
-  if (rel === "" || rel.startsWith("/") || rel.includes("\\")) return false;
-  return rel.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
-}
+// `isSafeRelPath` and `workbenchesDir` are re-exported at the top of this file.
 
 /** A name the folder's source can hold: not the server's (dot entries, staged writes), not installed packages. */
 function isSourceName(name: string): boolean {

@@ -1,5 +1,6 @@
 import {
   DataRootModule,
+  ScopeIdsRepo,
   ScopeSchema,
   ServerIdentity,
   ServerIdentityModule,
@@ -193,7 +194,9 @@ import {
   SessionIndex,
   SessionOrigins,
 } from "@prismshadow/penguin-library-session/session";
+import { WorkbenchModule } from "@prismshadow/penguin-library-workbench/page";
 import { Workbenches } from "@prismshadow/penguin-library-workbench/mechanism";
+import { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
 import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
 import {
@@ -290,6 +293,7 @@ export class RuntimeDocsBundleLocator implements DocsBundleLocator {
     SystemClock,
     ConfigPaths,
     RootDataLayout,
+    WorkbenchPlatformTableProvider,
   ],
   exports: [
     Config,
@@ -307,6 +311,7 @@ export class RuntimeDocsBundleLocator implements DocsBundleLocator {
     Clock,
     Paths,
     DataLayout,
+    WorkbenchPlatformTable,
   ],
 })
 export class RuntimeModule {}
@@ -610,12 +615,7 @@ export class RsiWorkbenchMigrationInitializer {
 
 /** Agent-owned Workbenches runtime and workbench HTTP routes over the Workbench plugin's AgentStateHistoryModule engines. */
 @Module({
-  children: [
-    RsiWorkbenchMigrationInitializer,
-    WorkbenchPlatformTableProvider,
-    WorkbenchService,
-    WorkbenchRoutes,
-  ],
+  children: [RsiWorkbenchMigrationInitializer, WorkbenchService, WorkbenchRoutes],
   exports: [Workbenches],
 })
 export class WorkbenchesModule {}
@@ -674,6 +674,8 @@ export class CoreInitialProjectProvisioner implements InitialProjectProvisioner 
     RuntimeModule,
     AppInitializersHostModule,
     ScopeSchema,
+    ScopeIdsRepo,
+    WorkbenchModule,
     AuthSchema,
     IdentityModule,
     CoreInitialProjectProvisioner,
