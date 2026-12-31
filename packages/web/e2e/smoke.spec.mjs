@@ -278,7 +278,7 @@ for (const mode of ["standard", "expanded", "compact"]) {
         await expect(clock).toHaveText(/^[2-4]s$/, { timeout: 1500 });
       }
       const reply = page
-        .locator(".ui-stream.md-body")
+        .locator(".md-body")
         .filter({ hasText: /answer-part-1 / })
         .first();
       await expect(reply).toContainText("answer-part-2 ");

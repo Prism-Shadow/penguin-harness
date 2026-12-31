@@ -17,6 +17,7 @@
     "pack:win": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules --platform win && node scripts/preflight.mjs --targets win32-x64 && pnpm run image && electron-builder --win"
   },
   "dependencies": {
+    "@penguinharness/agent-canvas": "0.1.0",
     "@penguinharness/agent-company": "workspace:*",
     "@penguinharness/agent-development": "workspace:*",
     "@penguinharness/agent-state-gix": "workspace:*",

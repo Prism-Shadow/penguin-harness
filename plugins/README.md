@@ -9,13 +9,13 @@ Plugins by category (`PLUGIN_CATEGORIES` in `packages/core/src/plugin/categories
 | Category | Plugins |
 | --- | --- |
 | Agent Self-Evolution | `rsi-workbench`, `default-rsi-toolkit`, `opro-rsi-toolkit`, `ape-rsi-toolkit`, `ace-rsi-toolkit`, `awm-rsi-toolkit`, `skilladam-rsi-toolkit`, `skillopt-rsi-toolkit`, `openskill-rsi-toolkit`, `trace-rsi-toolkit`, `rrsi-rsi-toolkit` |
-| Office Productivity | `a2ui`, `data-analysis`, `use-firecrawl`, `browser-automation`, `storage`, `backup`, `use-bento-slides`, `goal`, `plan`, `trace-lookup`, `agent-company`, `penguin-support`, `multimodal-tools` |
+| Office Productivity | `a2ui`, `agent-canvas`, `data-analysis`, `use-firecrawl`, `browser-automation`, `storage`, `backup`, `use-bento-slides`, `goal`, `plan`, `trace-lookup`, `agent-company`, `penguin-support`, `multimodal-tools` |
 | Software Development | `software-development` |
 | AI App Development | `agent-development`, `model-development`, `skill-porting` |
 
 The product ships the Default RSI Toolkit. Install the other algorithms listed above from the RSI Platform releases in the plugin market when an Agent needs them.
 
-The host pins the A2UI, External Plugin Porting and Firecrawl packages from [PenguinHarness Apps](https://github.com/Prism-Shadow/penguin-harness-apps). Their versioned releases carry the same Skill identifiers as the bundled library.
+The host pins the A2UI, External Plugin Porting and Firecrawl packages from [PenguinHarness Apps](https://github.com/Prism-Shadow/penguin-harness-apps). Their versioned releases carry the same Skill identifiers as the bundled library. It pins AgentCanvas, which has a [repository of its own](https://github.com/Prism-Shadow/agent-canvas), to one npm version.
 
 `multimodal-tools` is library content and a server module at once: its `multimodal-tools` Skill teaches an Agent `penguin tools …`, its `deep-research` Skill builds cited, multi-source research on the search and fetch tools, and its server module serves those commands, declares the Project's tool-model bindings and calls the bound models through the platform's `ProjectModelRequests`; installing it on an Agent brings the module along (PRFC-0031).
 

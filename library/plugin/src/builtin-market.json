@@ -1,14 +1,16 @@
 {
   "schema": 1,
-  "updated": "2026-12-10",
+  "updated": "2026-12-30",
   "hero": [
     "@penguinharness/use-bento-slides",
+    "@penguinharness/agent-canvas",
     "@penguinharness/a2ui",
     "@penguinharness/browser-automation",
     "@penguinharness/default-rsi-toolkit"
   ],
   "selected": [
     "@penguinharness/use-bento-slides",
+    "@penguinharness/agent-canvas",
     "@penguinharness/a2ui",
     "@penguinharness/browser-automation",
     "@penguinharness/default-rsi-toolkit",
@@ -275,6 +277,7 @@
       ]
     },
     "@penguinharness/ace-rsi-toolkit": {},
+    "@penguinharness/agent-canvas": {},
     "@penguinharness/agent-development": {},
     "@penguinharness/ape-rsi-toolkit": {},
     "@penguinharness/awm-rsi-toolkit": {},
