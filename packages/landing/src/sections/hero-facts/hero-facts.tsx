@@ -1,6 +1,6 @@
 /**
  * What the opening says besides the headline, in two lines: three facts about the product, and the
- * vendors and gateways whose models it runs. A vendor also in the adapters picture is drawn by the
+ * vendors and gateways whose models it runs (how many is a figure beside them, sections/numbers). A vendor also in the adapters picture is drawn by the
  * same mark.
  */
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
@@ -43,10 +43,7 @@ export function HeroFacts({ className = "" }: { className?: string }) {
       </ul>
       <ExternalLinkScope>
         <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5">
-          <p className="whitespace-nowrap">
-            <span className="font-medium text-gray-900 tabular-nums dark:text-gray-100">1000+</span>{" "}
-            {s.models}
-          </p>
+          <p className="whitespace-nowrap">{s.models}</p>
           <ul className="flex items-center gap-x-0.5 sm:gap-x-1">
             {PROVIDERS.map((provider) => (
               <li key={provider.name}>

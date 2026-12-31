@@ -19,7 +19,7 @@ const en: HeroFactsStrings = {
   platforms: { value: "Cross-platform", label: "Linux, Windows, macOS" },
   license: { value: "100% open source", label: "Apache 2.0" },
   first: { value: "First self-improving harness", label: "Native evolution engine" },
-  models: "supported models",
+  models: "Supported models",
   more: "and more",
 };
 
