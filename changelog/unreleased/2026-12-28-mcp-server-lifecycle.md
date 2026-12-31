@@ -3,7 +3,7 @@
 - **Date:** 2026-12-28
 - **Type:** fix
 - **Scope:** `packages/core`, `packages/docs`
-- **PR:** [#2570](https://github.com/Prism-Shadow/penguin-harness/pull/2570)
+- **PR:** [#2570](https://github.com/Prism-Shadow/penguin-harness/pull/2570), [#2572](https://github.com/Prism-Shadow/penguin-harness/pull/2572)
 
 [中文版](2026-12-28-mcp-server-lifecycle.zh.md)
 

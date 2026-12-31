@@ -3,7 +3,7 @@
 - **Date:** 2026-12-28
 - **Type:** fix
 - **Scope:** `library/agent`, `packages/server`
-- **PR:** [#2570](https://github.com/Prism-Shadow/penguin-harness/pull/2570)
+- **PR:** [#2570](https://github.com/Prism-Shadow/penguin-harness/pull/2570), [#2572](https://github.com/Prism-Shadow/penguin-harness/pull/2572)
 
 [English](2026-12-28-mcp-test-sandbox.md)
 
