@@ -22,11 +22,12 @@ it.each([
       title: "Trip",
       fields: [
         { id: "a", label: "City", kind: "text", placeholder: "Kyoto" },
+        { id: "d", label: "Nights", kind: "number", default: 3 },
         { id: "b", label: "Class", kind: "single", options: [{ label: "1st" }, { label: "2nd" }] },
         { id: "c", label: "Notes", kind: "textarea" },
       ],
     },
-    "**Trip**\n\n- City: Kyoto\n- Class: 1st / 2nd\n- Notes",
+    "**Trip**\n\n- City\n- Nights: 3\n- Class: 1st / 2nd\n- Notes",
   ],
   [
     {

@@ -84,7 +84,7 @@ const BLOCKS: Record<string, (spec: Fields) => string[]> = {
     ...heading(spec.title),
     ...list(spec.fields).map((field) => {
       const options = list(field.options).map((o) => o.label);
-      const asks = options.length > 0 ? options.join(" / ") : (field.default ?? field.placeholder);
+      const asks = options.length > 0 ? options.join(" / ") : field.default;
       return `- ${field.label}${asks === undefined ? "" : `: ${asks}`}`;
     }),
   ],
