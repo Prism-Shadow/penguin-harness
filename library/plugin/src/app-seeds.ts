@@ -30,9 +30,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { isValidId, placeFolder, readPluginTable, slotEntries } from "@prismshadow/penguin-core";
-import { isBuiltinStagedInPrefix } from "./install.js";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import {
+  isShippedCopy,
   PACKAGE_NAME,
   readProjectPluginList,
   resolvePluginPackage,
@@ -172,10 +172,7 @@ export async function copyAppSeeds(target: SeedTarget): Promise<void> {
     // A path names a checkout, never a package the build ships.
     if (!PACKAGE_NAME.test(pkg)) continue;
     const found = resolvePluginPackage(pkg, target.bases);
-    if (found === null) continue;
-    // Boot may already have staged the shipped package in the Home prefix.
-    if (!found.base.builtin && !(await isBuiltinStagedInPrefix(path.dirname(found.base.file), pkg)))
-      continue;
+    if (found === null || !(await isShippedCopy(pkg, found.base))) continue;
     for (const seed of seedsOf(pkg, found.dir, target.log)) {
       try {
         await copySeeds(pkg, found.dir, seed, target);

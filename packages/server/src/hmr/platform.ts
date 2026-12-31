@@ -426,6 +426,13 @@ export const DECLARED_RESOURCES: ParkedInterfaces = {
  */
 const DRAIN_GRACE_MS = 5000;
 
+/**
+ * The longest a call on the API socket waits for the App that follows, while the App is switched.
+ * The server calls its own socket from nothing a switch waits for, but a plugin's start could, and
+ * the two would wait for each other. Shorter than the pages' own limit for an answer.
+ */
+export const SWITCH_WAIT_MS = 10_000;
+
 type CreateCtx = Parameters<Impl<PlatformApi, PlatformCtx>["create"]>[0];
 type PlatformResources = CreateCtx["resources"];
 
@@ -1283,27 +1290,45 @@ export const platformImpl = {
         const userId = ref.ownerUserId;
         apiSockets.add(ws);
         ws.once("close", () => apiSockets.delete(ws));
+        // Between Apps no call can enter. Bound the wait in case a starting plugin calls us.
+        const waitForSwitch = async () => {
+          let timer: NodeJS.Timeout | undefined;
+          let late = false;
+          const limit = new Promise<void>((resolve) => {
+            timer = setTimeout(() => {
+              late = true;
+              resolve();
+            }, SWITCH_WAIT_MS).unref();
+          });
+          try {
+            while (swapping && !late) await Promise.race([op, limit]);
+          } finally {
+            clearTimeout(timer);
+          }
+        };
         // One entry per call into the App of the moment; a stream call's answer rides its
         // Request in (socket/stream-answer.ts), so its route answers it directly.
-        const entered = (request: Request): Promise<Response> => {
-          const http = inner.api
-            .business()
-            ?.api<{ fetchAs(userId: string, request: Request): Promise<Response> }>(
-              "HttpModule",
-              "http",
-            );
+        const entered = async (request: Request): Promise<Response> => {
+          const http =
+            swapping || closed
+              ? undefined
+              : inner.api
+                  .business()
+                  ?.api<{ fetchAs(userId: string, request: Request): Promise<Response> }>(
+                    "HttpModule",
+                    "http",
+                  );
           if (http === undefined) {
-            return Promise.resolve(
-              Response.json(
-                { error: { code: "unavailable", message: "The App is being replaced." } },
-                { status: 503 },
-              ),
+            return Response.json(
+              { error: { code: "unavailable", message: "The App is being replaced." } },
+              { status: 503 },
             );
           }
           return http.fetchAs(userId, request);
         };
         serveApiSocket(ws, {
           sessionIsLive: ref.sessionIsLive,
+          waitForApp: () => (swapping ? waitForSwitch() : undefined),
           fetch: entered,
           fetchStream: (request, answer) => entered(carryStreamAnswer(request, answer)),
           origin: `${url.protocol}//${url.host}`,

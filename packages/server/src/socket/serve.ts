@@ -76,6 +76,8 @@ export interface ApiSocketDeps {
    * renews it. Re-asked before every call and on every beat, as the SSE heartbeat re-asks it.
    */
   sessionIsLive: () => boolean;
+  /** A bounded wait during an App switch. No wait when the current App is ready. */
+  waitForApp?: () => Promise<void> | undefined;
   /** The platform's routes, entered as the socket's user (Http.fetchAs). */
   fetch: (request: Request) => Promise<Response>;
   /** The same routes, for a call that asks for an event stream: its answer rides the Request in (stream-answer.ts). */
@@ -245,6 +247,12 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
     if (answer !== null) answers.set(id, answer);
     let res: Response;
     try {
+      const waiting = deps.waitForApp?.();
+      if (waiting) {
+        await waiting;
+        // Cancellation or sign-out while queued must prevent even routes that ignore the signal.
+        if (controller.signal.aborted || !authorized()) return;
+      }
       res = await (answer === null ? deps.fetch(request) : deps.fetchStream(request, answer));
     } catch (err) {
       if (controller.signal.aborted) return;

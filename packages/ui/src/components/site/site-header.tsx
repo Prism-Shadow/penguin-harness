@@ -102,7 +102,7 @@ export function SiteHeader({
               {/* The name gives way on phones, and from where the link row appears (1024 px) up
                   to the width the widest bar needs to keep it: the English docs, every entry of
                   the row and the menu button, set in a wide system font (DejaVu Sans), and the
-                  name in its own face (Sora SemiBold, site.css). */}
+                  name in its own face (site.css). */}
               <span className="site-ui-brand-name hidden sm:max-lg:inline min-[1200px]:inline">
                 {name}
               </span>

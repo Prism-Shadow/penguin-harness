@@ -21,6 +21,22 @@
   --color-brand-950: #041e49;
 }
 
+/* The app's words for its colours, as the sites say them: a shared dialog and a shared chart are
+   drawn in the site's palette. The values are in site.css. */
+@theme inline {
+  --color-surface: var(--site-surface);
+  --color-surface-muted: var(--site-pill);
+  --color-overlay: var(--site-surface);
+  --color-fg-muted: var(--site-muted);
+  --color-fg-subtle: var(--site-muted);
+  --color-line: var(--site-line);
+  --color-line-emphasis: var(--site-muted);
+  --color-tone-info-fg: var(--site-accent);
+  --color-chart-grid: var(--ui-chart-grid);
+  --color-chart-axis: var(--ui-chart-axis);
+  --radius-control: var(--ui-radius-md);
+}
+
 @layer base {
   :root {
     color-scheme: light;

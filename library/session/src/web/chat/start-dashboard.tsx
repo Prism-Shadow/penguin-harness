@@ -26,6 +26,7 @@ import {
 import { EXAMPLE_TASKS, type ExampleTaskId } from "./example-tasks";
 import { PromptActionRow, type PromptAction } from "./prompt-action-row";
 import { SavedPrompts } from "./saved-prompts";
+import { publishableApps } from "./publishable-apps";
 import { useProjectApps, type ProjectApps } from "./use-project-apps";
 
 export interface StartDashboardProps {
@@ -275,10 +276,9 @@ function ExamplesSection({
 }) {
   const { locale } = useLocale();
   const appList = useProjectApps(projectId, machineId);
-  // An app a library plugin installed is published already: it is not offered for publishing.
   const unpublished: ProjectApps = {
     ...appList,
-    apps: appList.apps?.filter((app) => app.plugin === undefined) ?? null,
+    apps: appList.apps === null ? null : publishableApps(appList.apps),
   };
   const [openMenu, setOpenMenu] = useState<AppTaskId | null>(null);
 

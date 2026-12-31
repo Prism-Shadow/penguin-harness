@@ -51,7 +51,7 @@
  * whole table is cleared — better to miss some dedup than let it grow unbounded across
  * different error codes.
  */
-import { isHttpError } from "@prismshadow/penguin-library-http/errors";
+import { httpErrorOf } from "@prismshadow/penguin-library-http/errors";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Clock } from "@prismshadow/penguin-library-sys";
 import {
@@ -98,7 +98,7 @@ export class ErrorRecorder implements Errors {
   record(args: ErrorRecordArgs): void {
     try {
       // Any copy of HttpError (a plugin bundles its own), as handleError answers it.
-      const http = isHttpError(args.err) ? args.err : null;
+      const http = httpErrorOf(args.err) ?? null;
       const now = this.clock.now();
       const projectId = args.ctx?.projectId ?? null;
       const code = args.code ?? http?.code ?? "internal";

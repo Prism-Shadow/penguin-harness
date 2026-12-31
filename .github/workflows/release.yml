@@ -13,8 +13,8 @@
 #   penguin-{linux,darwin}-{x64,arm64}.tar.gz, penguin-universal.tar.gz, penguin-win32-x64.zip,
 #   their .sha256 files, SHA256SUMS, install.sh, install.ps1, probe-64k.bin, probe-1m.bin,
 #   release-download-manifest.tsv, the desktop installers plus updater metadata/blockmaps, and the
-#   Chrome extension as penguin-browser-extension-<version>.zip plus a version-less copy (GitHub
-#   only: neither the download manifest nor the OSS mirror lists it); one version per tag,
+#   Chrome extension as penguin-browser-extension-<version>.zip plus a version-less copy (the OSS
+#   mirror carries the version-less one; the download manifest lists neither); one version per tag,
 #   multiple versions coexist. Releases up to v0.1.5 shipped raw program
 #   archives under the same names plus *-offline wrappers; the installers keep accepting that
 #   legacy layout for pinned versions.
