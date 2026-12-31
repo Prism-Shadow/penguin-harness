@@ -10,15 +10,22 @@ import { siteHref } from "../../../lib/map/address";
 import { parts } from "../../../lib/map/parts-data";
 import { LAYERS } from "../../../lib/map/layers";
 import { S } from "../../../lib/strings";
-import { NodeIcon } from "../map-icon";
+import { MapIcon, NodeIcon } from "../map-icon";
 import "./checklist.css";
 
 const READERS: readonly Reader[] = ["person", "developer", "agent"];
 const documents = Object.values(parts.checklist);
 
-/** A tick that opens what it stands for; its name is read out and shown on hover. */
+/** A tick that opens what it stands for, or a cross; what it says is read out and shown on hover. */
 function Tick({ href, name }: { href: string | null | undefined; name: string }) {
-  if (!href) return <span className="ck-none">{S.map.checklist.none}</span>;
+  if (!href) {
+    const { none } = S.map.checklist;
+    return (
+      <span className="ck-none" role="img" aria-label={none} title={none}>
+        <MapIcon name="cross" />
+      </span>
+    );
+  }
   const away = !href.startsWith("/");
   return (
     <a

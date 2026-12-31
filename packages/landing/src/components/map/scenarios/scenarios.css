@@ -143,10 +143,10 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.125rem;
 }
-.sc-metric > em[data-change="better"] {
+:is(.sc-metric, .sh-newest) > em[data-change="better"] {
   color: var(--map-done);
 }
-.sc-metric > em[data-change="worse"] {
+:is(.sc-metric, .sh-newest) > em[data-change="worse"] {
   color: var(--map-lack);
 }
 .sc-metric > .sc-spark {
@@ -270,9 +270,27 @@
 .sh-how {
   color: var(--site-muted);
 }
+.sh-newest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-top: 16px;
+  color: var(--site-muted);
+  gap: 0 10px;
+}
+.sh-newest em {
+  font-style: normal;
+}
+.sh-newest b {
+  color: var(--site-ink);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.75rem;
+}
 .sh-chart {
   min-height: 240px;
-  margin: 20px 0 16px;
+  margin: 12px 0 16px;
 }
 .sh-runs {
   overflow-x: auto;

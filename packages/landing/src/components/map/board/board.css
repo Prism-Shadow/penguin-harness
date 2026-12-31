@@ -6,10 +6,11 @@
 .bd {
   --gap: 8px;
   --side: 36px;
-  --between: 38px;
+  --wing: 164px;
+  --between: 34px;
   position: relative;
   display: grid;
-  width: 1368px;
+  width: 1440px;
   padding: 26px var(--side) 6px;
   gap: var(--between) 16px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -19,10 +20,11 @@
 .bd > .cv-group {
   grid-column: 1 / -1;
 }
+/* One row of equal cards; only a name that needs more room gets it. */
 .bd-cards {
   display: grid;
-  grid-auto-rows: 1fr;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-columns: minmax(max-content, 1fr);
+  grid-auto-flow: column;
   gap: var(--gap);
 }
 [data-layer="extensions"] {
@@ -31,10 +33,9 @@
 [data-layer="manage"] {
   grid-row: 3;
 }
-/* As wide as a card of the rows above and below, its frame included, and level with the engine. */
+/* At both sides of the engine, level with it. */
 .bd > :is([data-layer="talk"], [data-layer="tools"]) {
-  --inset: 26px;
-  width: calc((100% - var(--inset) - 4 * var(--gap)) / 5 + var(--inset));
+  width: var(--wing);
   grid-row: 2;
   align-self: center;
 }
@@ -42,13 +43,12 @@
   justify-self: end;
 }
 :is([data-layer="talk"], [data-layer="tools"]) .bd-cards {
-  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: row;
 }
-/* The engine, in ink rather than in a layer's colour, and what everything keeps to. */
+/* The engine, in ink rather than in a layer's colour, what stands in it, and what all keep to. */
 .bd-core {
-  --inset: 26px;
   display: flex;
-  width: calc(100% - 2 * ((100% - var(--inset) - 4 * var(--gap)) / 5 + var(--inset) + 76px));
+  width: calc(100% - 2 * (var(--wing) + 60px));
   flex-direction: column;
   border: 1px solid var(--cv-edge);
   border-radius: 14px;
@@ -60,11 +60,10 @@
   transition: border-color 180ms ease-out;
 }
 .bd-core .bd-engine {
-  flex: 1;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 22px 8px 18px;
+  padding: 8px 22px 10px 18px;
   border: 0;
   border-radius: 13px 13px 0 0;
   background: none;
@@ -146,9 +145,20 @@
   content: "";
 }
 
+/* What every Agent comes with: its name stands on the line over it. */
+.bd-core > .cv-group {
+  padding: 15px 14px 10px;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: none;
+}
+.bd-core > .cv-group > h3 {
+  background: var(--cv-card);
+}
+
 .bd-note {
   display: flex;
-  height: 60px;
+  height: 52px;
   align-items: center;
   padding: 0 22px 0 18px;
   border-top: 1px solid var(--cv-line);
@@ -370,7 +380,7 @@
   }
   .bd-cards,
   :is([data-layer="talk"], [data-layer="tools"]) .bd-cards {
-    grid-auto-rows: auto;
+    grid-auto-flow: row;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 136px), 1fr));
   }
 }
@@ -378,10 +388,21 @@
   .bd > .bd-tree {
     grid-column: 1 / -1 !important;
   }
+  /* Two to a row, and "File Browser" still on one line. */
+  .bd-cards .cv-card {
+    padding-inline: 10px;
+  }
+  .bd-cards .cv-name {
+    gap: 8px;
+  }
   .bd-core .bd-engine {
     flex-direction: column;
-    padding: 14px 12px 8px;
+    padding: 14px 12px 18px;
     gap: 12px;
+  }
+  .bd-loop span {
+    padding-inline: 10px;
+    white-space: nowrap;
   }
   .bd-note {
     height: 132px;

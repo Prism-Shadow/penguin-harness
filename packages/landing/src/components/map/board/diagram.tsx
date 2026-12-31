@@ -1,6 +1,6 @@
 /**
- * The modules: the Agent engine in the middle, and around it the layers it works with, a group to a
- * layer and a card to a module.
+ * The modules: the Agent engine in the middle, in it what every Agent comes with, and around it the
+ * layers it works with, a group to a layer and a card to a module.
  */
 import type { CSSProperties, ReactNode } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
@@ -80,7 +80,7 @@ export function Diagram({
   );
   return (
     <>
-      {LAYERS.map(group)}
+      {LAYERS.filter(({ id }) => id !== "builtin").map(group)}
       <div className="bd-core">
         <CardButton
           {...card(ENGINE)}
@@ -91,6 +91,7 @@ export function Diagram({
         >
           <Loop />
         </CardButton>
+        {LAYERS.filter(({ id }) => id === "builtin").map(group)}
         <Note id={active} />
       </div>
     </>

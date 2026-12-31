@@ -12,13 +12,12 @@
   --map-muted: #5b6472;
   --map-lit-ink: var(--color-brand-700);
   --map-raised: #fff;
-  --map-done: #15803d;
-  --map-lack: #b45309;
   /* A layer has one colour everywhere; numbers are in the accent. */
   --map-talk: #7c4ddb;
   --map-extensions: #178a5f;
   --map-manage: #c2620c;
   --map-tools: #b8327f;
+  --map-builtin: #0c7489;
   --map-engine: #1f2937;
   --map-engine-bar: var(--map-engine);
   --map-data: var(--color-brand-600);
@@ -40,18 +39,26 @@
   --map-muted: #a6a6a6;
   --map-lit-ink: var(--color-brand-200);
   --map-raised: #1c1c1c;
-  --map-done: #4ade80;
-  --map-lack: #fbbf24;
   --map-talk: #9a7bea;
   --map-extensions: #2fa873;
   --map-manage: #cf7c30;
   --map-tools: #d65fa8;
+  --map-builtin: #35a3b8;
   --map-engine: #e6e6e6;
   --map-engine-bar: #757575;
   --map-data: var(--color-brand-300);
   --map-bar: 62%;
   /* Under light text the accent itself: its lighter step would turn grey here. */
   --map-bar-data: var(--color-brand-600);
+}
+/* Good and bad, on the page and in its dialog. */
+:is(.map, .sh) {
+  --map-done: #15803d;
+  --map-lack: #b45309;
+}
+:root.dark :is(.map, .sh) {
+  --map-done: #4ade80;
+  --map-lack: #fbbf24;
 }
 .map button {
   cursor: default;
@@ -152,11 +159,7 @@
 .map-part {
   scroll-margin-top: 5rem;
 }
-/* Nearly as wide as the window, where the text around it keeps to its column. */
 .map-board {
-  --width: calc(100vw - 3rem);
-  width: var(--width);
-  margin-inline: calc(50% - var(--width) / 2);
   scroll-margin-top: 69px;
 }
 .map-part + .map-part {
@@ -191,9 +194,6 @@
   }
   .map-top {
     padding: 1.75rem 0 3rem;
-  }
-  .map-board {
-    --width: 100%;
   }
   .map-part > h2 {
     margin-bottom: 1.25rem;

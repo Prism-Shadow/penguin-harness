@@ -78,13 +78,16 @@
   font-size: 0.8125rem;
   font-weight: 400;
 }
-.ck td a {
+.ck td :is(a, .ck-none) {
   display: inline-grid;
   width: 2rem;
   height: 1.625rem;
   border-radius: 6px;
   color: var(--map-done);
   place-items: center;
+}
+.ck td .ck-none {
+  color: var(--map-lack);
 }
 .ck td a:hover {
   background: color-mix(in srgb, var(--map-done) 14%, transparent);
@@ -93,10 +96,9 @@
   width: 1rem;
   height: 1rem;
 }
-.ck-none {
-  color: var(--map-lack);
-  font-size: 0.8125rem;
-  font-weight: 500;
+/* The cross drawn as heavy as the tick. */
+.ck-none svg {
+  stroke-width: 2;
 }
 @media (max-width: 1199px) {
   .ck-both {

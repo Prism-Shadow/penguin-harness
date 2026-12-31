@@ -9,7 +9,7 @@ import {
 } from "@prismshadow/penguin-ui/site";
 import type { Measure, NodeSummary } from "../../../../../docs/map/src/types";
 import { parts } from "../../../lib/map/parts-data";
-import { METRICS, valueOf, writerOf } from "../../../lib/map/metrics";
+import { changeOf, METRICS, valueOf, writerOf } from "../../../lib/map/metrics";
 import type { Metric } from "../../../lib/map/metrics";
 import { S } from "../../../lib/strings";
 import { versionName } from "./metric";
@@ -34,6 +34,26 @@ function Chart({ metric, measured }: { metric: Metric; measured: readonly Measur
         />
       )}
     </div>
+  );
+}
+
+/** The newest value and how far it is from the one before, with what the tile says by colour. */
+function Newest({ metric, measured }: { metric: Metric; measured: readonly Measure[] }) {
+  const words = S.map.scenarios;
+  const write = writerOf(metric, measured, words.seconds);
+  const change = changeOf(metric, measured, write, words.points);
+  const before = measured.at(-2);
+  return (
+    <p className="sh-newest">
+      {versionName(measured.at(-1)!.version)}
+      <b>{write(valueOf(metric, measured.at(-1)!))}</b>
+      {change && before && (
+        <em data-change={change.is}>
+          {words.change(change.is === "same" ? words.same : change.by, versionName(before.version))}
+          {change.is !== "same" && `${S.map.comma}${words.clear[change.is]}`}
+        </em>
+      )}
+    </p>
   );
 }
 
@@ -74,6 +94,7 @@ export default function History({
         />
         <p>{words.metrics[metric].means}</p>
       </div>
+      <Newest metric={metric} measured={measured} />
       <Chart metric={metric} measured={measured} />
       <div className="sh-runs">
         <table>

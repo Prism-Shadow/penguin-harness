@@ -1,5 +1,5 @@
 /**
- * The way from a lit module to its entries in the trees: out of its layer by the space between the
+ * The way from a lit module to its entries in the trees: out of its layer by the space beside the
  * cards, down the margin of the board, along above the trees, and down the left side of each. Only
  * where the trees stand in one row.
  */
@@ -22,9 +22,9 @@ function wayDown(module: string, sheet: HTMLElement, along: number): Point[] {
   const box = (selector: string): Box => boxOf(sheet.querySelector<HTMLElement>(selector)!, sheet);
   const layer = layerOf(module);
   const area = box('[data-layer="extensions"]');
+  const core = box(".bd-core");
   const [left, right] = [area.left - BESIDE, area.right + BESIDE];
   if (module === ENGINE) {
-    const core = box(".bd-core");
     const start = core.left + 40;
     const under = core.bottom + BESIDE;
     return [
@@ -40,6 +40,22 @@ function wayDown(module: string, sheet: HTMLElement, along: number): Point[] {
       [card.x, card.bottom],
       [card.x, along],
     ];
+  const onRight = card.x > core.x - 1;
+  const out = onRight ? right : left;
+  if (layer === "builtin") {
+    // Between the cards and the note, and out of the engine beside the group that stands there.
+    const lane = (card.bottom + box(".bd-note").top) / 2;
+    const beside = onRight ? core.right + BESIDE : core.left - BESIDE;
+    const under = core.bottom + BESIDE;
+    return [
+      [card.x, card.bottom],
+      [card.x, lane],
+      [beside, lane],
+      [beside, under],
+      [out, under],
+      [out, along],
+    ];
+  }
   if (layer !== "extensions") {
     const side = layer === "talk" ? left : right;
     return [
@@ -48,24 +64,12 @@ function wayDown(module: string, sheet: HTMLElement, along: number): Point[] {
       [side, along],
     ];
   }
-  const middle = box(".bd-core").x;
-  const out = card.x > middle - 1 ? right : left;
+  // Beside the line to the engine, which starts in the middle and has a word on it.
+  const start = card.x + ((onRight ? 1 : -1) * (card.right - card.left)) / 4;
   const under = area.bottom + BESIDE;
-  const gap = parseFloat(
-    getComputedStyle(sheet.querySelector('[data-layer="extensions"] .bd-cards')!).rowGap,
-  );
-  // Another row stands below this card: down beside it.
-  const above = card.bottom + gap * 3 < area.bottom;
-  const beside = card.x > middle + 1 ? card.left - gap / 2 : card.right + gap / 2;
   return [
-    [card.x, card.bottom],
-    ...(above
-      ? ([
-          [card.x, card.bottom + gap / 2],
-          [beside, card.bottom + gap / 2],
-          [beside, under],
-        ] as const)
-      : ([[card.x, under]] as const)),
+    [start, card.bottom],
+    [start, under],
     [out, under],
     [out, along],
   ];

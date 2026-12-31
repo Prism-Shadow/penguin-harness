@@ -17,13 +17,15 @@ export function writerOf(
 ): (value: number) => string {
   if (metric === "quality") return (value) => `${Math.round(value)}%`;
   if (metric === "speed") return (value) => seconds(Math.round(value).toLocaleString("en-US"));
-  const digits = Math.max(...measured.map(({ usd }) => usd)) < 0.1 ? 3 : 2;
+  const most = Math.max(...measured.map(({ usd }) => usd));
+  const digits = most < 0.01 ? 4 : most < 0.1 ? 3 : 2;
   return (value) => (value === 0 ? "$0" : `$${value.toFixed(digits)}`);
 }
 
 export interface Change {
-  is: "better" | "worse" | "same";
-  /** Signed and written like the values; empty for "same". */
+  /** "unclear": the amount lies inside the spread of the single runs. */
+  is: "better" | "worse" | "unclear" | "same";
+  /** Signed: quality in percentage points, the others as a part of the version before. */
   by: string;
 }
 
@@ -41,17 +43,23 @@ export function changeOf(
   metric: Metric,
   measured: readonly Measure[],
   write: (value: number) => string,
+  points: (n: string) => string,
 ): Change | null {
   if (measured.length < 2) return null;
   const [before, now] = measured.slice(-2) as [Measure, Measure];
+  const [was, is] = [valueOf(metric, before), valueOf(metric, now)];
+  // Points as the two values are written; there is no part of nothing.
+  const amount =
+    metric === "quality"
+      ? Math.round(is) - Math.round(was)
+      : was === 0
+        ? 0
+        : Math.round((is / was - 1) * 100);
+  if (amount === 0 || write(is) === write(was)) return { is: "same", by: "" };
+  const size = `${amount > 0 ? "+" : "\u2212"}${Math.abs(amount)}`;
+  const by = metric === "quality" ? points(size) : `${size}%`;
   const [then, newest] = [runsOf(metric, before), runsOf(metric, now)];
-  const up = Math.min(...newest) > Math.max(...then);
-  const down = Math.max(...newest) < Math.min(...then);
-  const by = valueOf(metric, now) - valueOf(metric, before);
-  if ((!up && !down) || write(valueOf(metric, now)) === write(valueOf(metric, before)))
-    return { is: "same", by: "" };
-  return {
-    is: up === (metric === "quality") ? "better" : "worse",
-    by: `${up ? "+" : "\u2212"}${write(Math.abs(by))}`,
-  };
+  const apart = Math.min(...newest) > Math.max(...then) || Math.max(...newest) < Math.min(...then);
+  if (!apart) return { is: "unclear", by };
+  return { is: amount > 0 === (metric === "quality") ? "better" : "worse", by };
 }
