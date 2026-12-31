@@ -25,7 +25,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { keepDeclarationFiles } from "@prismshadow/penguin-library-http/declaration-files";
-import { BUILD_DIR, describe, WorkbenchCompileError } from "./compile.js";
+import {
+  BUILD_DIR,
+  describe,
+  emitWhole,
+  readsSourceOnly,
+  WorkbenchCompileError,
+} from "./compile.js";
 import { UI_DIR, type WorkbenchFolder } from "./store.js";
 import { installUiTypes, type UiRuntime } from "./ui-runtime.js";
 
@@ -44,6 +50,7 @@ export function hasTsxPages(files: readonly string[]): boolean {
 
 /** Pages emitted aside: `commit` puts them in place once the load has succeeded; `discard` drops them. */
 export interface UiBuild {
+  sourceOnly: boolean;
   commit(): void;
   discard(): void;
 }
@@ -193,15 +200,17 @@ export function compileWorkbenchUi(
 
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
-  for (const source of program.getSourceFiles()) {
-    if (source.isDeclarationFile || !inside(uiDir, source.fileName)) continue;
-    const result = program.emit(source);
-    if (result.emitSkipped) {
-      fs.rmSync(staging, { recursive: true, force: true });
-      throw new WorkbenchCompileError(describe(ts, dir, result.diagnostics));
+  try {
+    for (const source of program.getSourceFiles()) {
+      if (source.isDeclarationFile || !inside(uiDir, source.fileName)) continue;
+      emitWhole(ts, program, source, dir);
     }
+  } catch (err) {
+    fs.rmSync(staging, { recursive: true, force: true });
+    throw err;
   }
   return {
+    sourceOnly: readsSourceOnly(ts, program, folder),
     commit() {
       // A reload of the serving revision replaces pages in use: they are moved aside, not
       // deleted, until the new ones are in, and moved back if they cannot be.

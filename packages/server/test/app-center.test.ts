@@ -75,10 +75,10 @@
  * Only the switch, the held load, the bad icons' hints, the bad colour icons' hints and the icon
  * row load workbenches, each on an Agent of its own, so listing the others never compiles them.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { agentStateDir } from "@prismshadow/penguin-core";
+import { agentDir, agentStateDir } from "@prismshadow/penguin-core";
 import type {
   AppCenterLayoutResponse,
   AppCenterResponse,
@@ -90,7 +90,7 @@ import type {
 } from "../src/api/types.js";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { readFolder } from "@prismshadow/penguin-library-workbench/store";
-import { apiClient, createTestApp, provisionUser } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, testGitEnginePlugins } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "owner-home";
@@ -405,12 +405,13 @@ describe("the App Center", { timeout: 30_000 }, () => {
   let preinstalled: Set<string>;
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ plugins: await testGitEnginePlugins() });
     owner = apiClient(t.app, (await provisionUser(t.app, "owner")).cookie);
     member = apiClient(t.app, (await provisionUser(t.app, "member")).cookie);
     stranger = apiClient(t.app, (await provisionUser(t.app, "stranger")).cookie);
     const project = await owner.post("/api/projects", { projectId: PROJECT, name: "home" });
     expect(project.status, await project.text()).toBe(201);
+    await t.deps.agentConfigService.requireExists(PROJECT, AGENT);
     // What the new Project's default Agent ships, read from its folder. Not through the App
     // Center: listing it starts a watcher on each Agent's workbenches, so the fixtures written
     // below on this Agent would load (and fail, having no index.ts) 300 ms after their last
@@ -718,6 +719,29 @@ describe("the App Center", { timeout: 30_000 }, () => {
     const written = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8"));
     expect(written.penguin.appCenter).toEqual({ show: false });
     expect(await ids()).not.toContain(`${DEFAULTED}/quiet`);
+  });
+
+  it("shows a workbench hidden and shown again at once, also on a slow disk", async () => {
+    await writeWorkbench(t.root, DEFAULTED, "flip", packageJson({}), {
+      "index.ts": HANDLER,
+      "ui/index.html": "<h1>flip</h1>",
+    });
+    const flip = `/api/projects/${PROJECT}/agents/${DEFAULTED}/workbenches/flip/app-center`;
+    const agent = agentDir(t.root, PROJECT, DEFAULTED);
+    const { realpath } = fs;
+    let looks = 0;
+    const spy = vi.spyOn(fs, "realpath").mockImplementation((async (asked: string) => {
+      // The first request's look at the disk comes back after all of the second's.
+      if (asked === agent && ++looks === 1) await new Promise((r) => setTimeout(r, 500));
+      return realpath(asked);
+    }) as typeof fs.realpath);
+    try {
+      const both = [owner.patch(flip, { show: false }), owner.patch(flip, { show: true })];
+      expect((await Promise.all(both)).map((res) => res.status)).toEqual([200, 200]);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await ids()).toContain(`${DEFAULTED}/flip`);
   });
 
   it("lists explicitly hidden workbenches separately, including disabled ones, without showing or enabling them", async () => {

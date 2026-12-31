@@ -7,7 +7,7 @@
  * - An admin creates a Project under a valid id (its display name defaulting to the id) and is
  *   refused an invalid one; a DB-taken, directory-only-taken or reserved id is a 409.
  * - A non-admin's Project id must carry their own prefix and a valid suffix.
- * - A Project creation that fails midway — writing its config, or its built-in Agents — rolls back
+ * - A Project creation that fails midway — indexing its built-in Agents — rolls back
  *   its row and directory, so the same id can be retried; an Agent creation that fails midway
  *   rolls back its directory the same way.
  * - An Agent id is validated the same way, initializes the Agent, collides within its Project
@@ -18,7 +18,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { agentsDir } from "@prismshadow/penguin-core";
 import type { AgentCreateResponse } from "@prismshadow/penguin-library-agent/types";
 import type { ProjectCreateResponse } from "@prismshadow/penguin-library-project/projects-routes";
 import { makeProjectHarness, type ApiClient, type ProjectHarness } from "./standalone-app.js";
@@ -82,53 +81,25 @@ describe("semantic ids", () => {
     await expect(fs.access(path.join(t.root, "projects", "ida-blog"))).resolves.toBeUndefined();
   });
 
-  it("rolls back a Project creation that fails midway, so the same id can be retried", async () => {
-    // Inject a config write failure (handleError logs the stack trace: silence it so it doesn't
-    // clutter output). The app is shared, so the real writer goes back whatever happens.
+  it("rolls back a failed built-in index write without claiming the id or retiring Scope", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const original = t.projectConfigService.writeInitialConfig;
-    t.projectConfigService.writeInitialConfig = async () => {
-      throw new Error("config write blew up");
-    };
+    t.db.exec(`CREATE TEMP TRIGGER refuse_agent BEFORE INSERT ON agents
+      WHEN NEW.project_id = 'flaky' BEGIN SELECT RAISE(ABORT, 'no agent'); END`);
+    const create = () => admin.post("/api/projects", { projectId: "flaky", name: "x" });
     try {
-      expect((await admin.post("/api/projects", { projectId: "flaky", name: "x" })).status).toBe(
-        500,
-      );
+      expect((await create()).status).toBe(500);
     } finally {
-      t.projectConfigService.writeInitialConfig = original;
+      t.db.exec("DROP TRIGGER refuse_agent");
     }
-    // No leftovers: neither the directory nor the DB row exist, so the id isn't held by an orphaned directory.
+    expect(t.projects.findById("flaky")).toBeNull();
     await expect(fs.access(path.join(t.root, "projects", "flaky"))).rejects.toThrow();
-    expect(
-      t.db.prepare("SELECT 1 AS x FROM projects WHERE project_id = ?").get("flaky"),
-    ).toBeUndefined();
-    expect((await admin.post("/api/projects", { projectId: "flaky", name: "x" })).status).toBe(201);
-  });
-
-  it("rolls back a Project creation whose built-in Agents cannot be written, so the same id can be retried", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const config = t.projectConfigService;
-    const original = config.seedPresetPromotions;
-    // The step right before the built-in Agents are written leaves a file where the folder that
-    // holds them (the Project's agents/) goes.
-    config.seedPresetPromotions = async (projectId: string) => {
-      await original.call(config, projectId);
-      await fs.writeFile(agentsDir(t.root, projectId), "");
-    };
-    try {
-      expect(
-        (await admin.post("/api/projects", { projectId: "flaky_agents", name: "x" })).status,
-      ).toBe(500);
-    } finally {
-      config.seedPresetPromotions = original;
-    }
-    await expect(fs.access(path.join(t.root, "projects", "flaky_agents"))).rejects.toThrow();
-    expect(
-      t.db.prepare("SELECT 1 AS x FROM projects WHERE project_id = ?").get("flaky_agents"),
-    ).toBeUndefined();
-    expect(
-      (await admin.post("/api/projects", { projectId: "flaky_agents", name: "x" })).status,
-    ).toBe(201);
+    expect(t.db.prepare("SELECT 1 FROM scope_dentries WHERE name = 'flaky'").get()).toBeUndefined();
+    expect(t.db.prepare("SELECT 1 FROM scope_trash WHERE name = 'flaky'").get()).toBeUndefined();
+    const attempts = await Promise.all([create(), create()]);
+    expect(attempts.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect((await admin.get("/api/projects/flaky/members")).status).toBe(200);
+    expect((await admin.delete("/api/projects/flaky")).status).toBe(204);
+    expect(t.db.prepare("SELECT 1 FROM scope_trash WHERE name = 'flaky'").all()).toHaveLength(1);
   });
 
   it("rolls back an Agent creation that fails midway, so the same id can be retried", async () => {

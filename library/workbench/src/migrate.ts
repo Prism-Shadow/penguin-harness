@@ -5,6 +5,7 @@
  * supported data version is 0.3 and upgrades from Workflow builds no longer need conversion.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import { realpathSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { GitEngine } from "@prismshadow/penguin-core/plugin";
@@ -111,8 +112,14 @@ export async function serializeAgentWorkbenches<T>(
   run: () => Promise<T>,
 ): Promise<T> {
   // Resolve the on-disk canonical path so case-variant Agent IDs on macOS/Windows share one
-  // barrier while distinct IDs on case-sensitive filesystems stay separate.
-  const key = await fs.realpath(agentDir).catch(() => path.resolve(agentDir));
+  // barrier while distinct IDs on case-sensitive filesystems stay separate. Read in one go, so
+  // that writes take their places in the order they were asked for, also on a slow disk.
+  let key = path.resolve(agentDir);
+  try {
+    key = realpathSync.native(agentDir);
+  } catch {
+    // No such folder yet: its path as given.
+  }
   const held = activeAgentLocks.getStore();
   if (held?.has(key)) return run();
   const next = (agentMutations.get(key) ?? Promise.resolve())

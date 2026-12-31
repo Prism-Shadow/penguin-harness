@@ -23,6 +23,7 @@ import type { ITheme, Terminal as XTerminal } from "@xterm/xterm";
 import { TerminalOpcode, encodeFrame, encodeResize } from "./terminal-frames";
 import { TerminalConnection } from "./terminal-connection";
 import { openTerminalStream } from "./terminal-stream";
+import { copyFromProgram } from "./terminal-clipboard";
 import { LinkClickTracker, openTerminalLink, positionFromPointer } from "./terminal-links";
 import { terminalUrlProvider } from "./terminal-url-provider";
 import {
@@ -56,11 +57,7 @@ export { fetchJson, probeJson, HttpStatusError } from "@prismshadow/penguin-web/
  * import the toolbar, the toolbar imports the dock…).
  */
 function loadXterm() {
-  return Promise.all([
-    import("@xterm/xterm"),
-    import("@xterm/addon-fit"),
-    import("@xterm/addon-clipboard"),
-  ]);
+  return Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit")]);
 }
 
 export interface TerminalInfo {
@@ -254,7 +251,7 @@ export function TerminalView({
     };
 
     async function startTerminal(container: HTMLDivElement): Promise<() => void> {
-      const [{ Terminal }, { FitAddon }, { ClipboardAddon }] = await loadXterm();
+      const [{ Terminal }, { FitAddon }] = await loadXterm();
       let disposed = false;
       let exited = false;
 
@@ -288,19 +285,7 @@ export function TerminalView({
       const fit = new FitAddon();
       term.loadAddon(fit);
       term.registerLinkProvider(terminalUrlProvider(term, links));
-      // OSC 52: a program's own copy reaches the system clipboard — what tmux's copy mode
-      // does on every copy, and what makes a selection inside tmux land where a person
-      // expects it. WRITE only. The addon's default provider also answers a program's
-      // request to READ the clipboard, and terminal output is not something to hand the
-      // clipboard's contents to.
-      term.loadAddon(
-        new ClipboardAddon({
-          readText: () => Promise.resolve(""),
-          writeText: async (_selection, text) => {
-            await writeClipboard(text);
-          },
-        }),
-      );
+      term.parser.registerOscHandler(52, (data) => copyFromProgram(data, writeClipboard));
       termRef.current = term;
       term.open(container);
       fit.fit();
