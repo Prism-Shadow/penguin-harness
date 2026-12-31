@@ -13,7 +13,7 @@
 
 - **One canvas** holds the modules, the official plugins, four trees and the repositories.
   - The Agent engine stands in the middle with its loop: the model reasons, calls tools, and they return results. In it stand the seven abilities that every Agent comes with: MCP, Skills, sandbox, memory, vault, Agent API and scheduled tasks. The other 19 modules stand around it in four layers, with a line to each layer that says how the two work together.
-  - Below them stand the official plugins that come with an installation, by where each takes effect: on the default Agent, as an app of the system Agent, on the support Agent, in every Project, or only on demand.
+  - Below them stand the official plugins that come with an installation, by where each takes effect: on the default Agent, as an app of the system Agent, on the support Agent, in every Project, or only on demand. Pointing at one lights its modules, code, commands and Skills, and a click holds them.
   - Four trees follow, with one number to an entry: the project's code in lines, the data folder of a new installation in disk space, the CLI commands by the characters their help prints, and the Skills by their characters. The smallest entries of a level are in one last row, which opens.
   - At the foot stand the seven repositories, `penguin-harness` as a bar and the others in a row under it, in a colour of their own, with what one does for another. A click opens the repository on GitHub.
   - Point at a module to light its way to the engine, its plugins, and its entries in the trees with its share of each number. Point at an entry to light the modules it is for. A click holds the light until a second one, a click on the ground or Esc.

@@ -843,7 +843,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     /** All on the canvas: the modules, the trees, the official plugins and the repositories. */
     board: {
       title: "PenguinHarness 架构",
-      how: "指向或点击模块，查看对应的代码、数据、命令与 Skill",
+      how: "指向或点击模块、插件，查看对应的代码、数据、命令与 Skill",
       engine: {
         title: "Agent 引擎",
         /** What it does over and over. */
@@ -878,6 +878,9 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       usedBy: (modules: string) => `相关模块：${modules}`,
       and: "、",
       unowned: "不属于单一模块",
+      /** Of a plugin. */
+      noModule: "没有对应的模块",
+      outside: "代码在其他仓库",
       /** In place of a module's share of a tree. */
       shared: "与其他模块共用",
       later: "使用后产生",

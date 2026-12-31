@@ -5,7 +5,10 @@ import { expect, test } from "@playwright/test";
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
 
 const part = (page) => page.locator("#board");
-const card = (page, name) => part(page).getByRole("button", { name, exact: true });
+const card = (page, name) =>
+  part(page).locator(".cv-group:not(.sp), .bd-core").getByRole("button", { name, exact: true });
+const plugins = (page) => part(page).getByRole("region", { name: /^Official plugins/ });
+const plugin = (page, name) => plugins(page).getByRole("button", { name, exact: true });
 const entry = (page, tree, name) =>
   part(page)
     .locator(`[data-tree=${tree}] .bd-row`)
@@ -244,7 +247,6 @@ test("the official plugins stand by where they take effect, and light with their
   page,
 }) => {
   await open(page);
-  const plugins = part(page).getByRole("region", { name: /^Official plugins/ });
   for (const [group, name] of [
     ["On the default Agent", "Browser Automation"],
     ["System Agent apps", "Cost Center"],
@@ -252,12 +254,54 @@ test("the official plugins stand by where they take effect, and light with their
     ["Every Project", "Backup"],
     ["On demand", "Linux Sandbox"],
   ]) {
-    const row = plugins.locator("dl > div").filter({ has: page.getByText(group, { exact: true }) });
+    const row = plugins(page)
+      .locator("dl > div")
+      .filter({ has: page.getByText(group, { exact: true }) });
     await expect(row.getByText(name, { exact: true })).toBeVisible();
   }
   await card(page, "Browser").hover();
-  await expect(plugins.getByText("Browser Automation")).toHaveAttribute("data-lit", "");
-  await expect(plugins.getByText("Cost Center")).not.toHaveAttribute("data-lit");
+  await expect(plugin(page, "Browser Automation")).toHaveAttribute("data-lit", "");
+  await expect(plugin(page, "Cost Center")).not.toHaveAttribute("data-lit");
+});
+
+test("a click on an official plugin holds what belongs to it lit, and leads nowhere", async ({
+  page,
+}) => {
+  await open(page);
+  const address = page.url();
+  const browser = plugin(page, "Browser Automation");
+  await browser.click();
+  await page.locator("h1").hover();
+  await expect(browser).toHaveAttribute("aria-pressed", "true");
+  await expect(litCards(page)).toHaveText(["Browser"]);
+  for (const [tree, name] of [
+    // Its folder is in this one, which is closed.
+    ["files", "plugins/"],
+    ["cli", "browser"],
+    ["skills", "browser-automation"],
+  ])
+    await expect(entry(page, tree, name)).toHaveAttribute("data-lit", "");
+  await expect(part(page).getByText(/^Browser Automation\s*Used by Browser/)).toBeVisible();
+  // One that is in two groups is lit in both.
+  await plugin(page, "Task Manager").first().click();
+  await expect(plugins(page).locator("[aria-pressed=true]")).toHaveText([
+    "Task Manager",
+    "Task Manager",
+  ]);
+  await plugin(page, "Task Manager").last().click();
+  await expect(plugins(page).locator("[aria-pressed=true]")).toHaveCount(0);
+  expect(page.url()).toBe(address);
+  expect(page.context().pages()).toHaveLength(1);
+});
+
+test("the default system prompt stands among the Skills, by its parts", async ({ page }) => {
+  await open(page);
+  const prompt = entry(page, "skills", "Default system prompt");
+  await expect(prompt.locator("b")).toHaveText(/^\d{2},\d{3}$/);
+  await prompt.locator(".bd-fold").click();
+  await expect(entry(page, "skills", "Base prompt")).toBeVisible();
+  await card(page, "Memory").hover();
+  await expect(prompt).toHaveAttribute("data-lit", "");
 });
 
 test("a click holds the light until it is let go", async ({ page }) => {
@@ -315,7 +359,7 @@ test("says how to use it while all is in sight and until a module has been chose
   page,
 }) => {
   await open(page);
-  const hint = part(page).getByText(/^Point at a module/);
+  const hint = part(page).getByText(/^Point at a module or a plugin/);
   await expect(hint).toBeVisible();
   await enlarge(page);
   await expect(hint).toBeHidden();

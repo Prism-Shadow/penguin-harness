@@ -24,7 +24,6 @@ const breakable = (name: string) =>
 export function Tree({
   legend,
   lit,
-  ends,
   active,
   chosen,
   share,
@@ -36,8 +35,6 @@ export function Tree({
   legend: Folded;
   /** The entries that stand out; null when nothing is chosen. */
   lit: ReadonlySet<string> | null;
-  /** Those a line leads to. */
-  ends: ReadonlySet<string> | null;
   /** What is lit, and whether it is held. */
   active: string | null;
   chosen: string | null;
@@ -59,8 +56,8 @@ export function Tree({
       ? words.later
       : words.shared;
   const rows = (entries: readonly Row[]) =>
-    entries.map(({ id, name: own, size, children, rest }) => {
-      const name = rest ? words.rest(children!.length) : own;
+    entries.map(({ id, name: own, title, size, children, rest }) => {
+      const name = rest ? words.rest(children!.length) : (title?.[locale] ?? own);
       const unfolded = open.has(id);
       return (
         <li key={id}>
@@ -69,7 +66,8 @@ export function Tree({
             data-entry={id}
             data-lit={lit?.has(id) ? "" : undefined}
             data-rest={rest ? "" : undefined}
-            data-end={ends?.has(id) ? "" : undefined}
+            // Where a line leads to: into an open one, its own entries rather than itself.
+            data-end={lit?.has(id) && !(children && unfolded) ? "" : undefined}
           >
             {children && (
               <button

@@ -47,6 +47,25 @@ describe("what lights up", () => {
     expect(links.lit("engine")?.share).toMatchObject({ cli: 40 });
   });
 
+  it("lights all of a plugin: what holds it in every tree, what is inside it, and its modules", () => {
+    const entry = (id: string, children: string[] = []) => ({
+      id,
+      name: id,
+      size: 1,
+      ...(children.length > 0 && { children: children.map((child) => entry(child)) }),
+    });
+    const trees: Legend[] = [
+      { id: "files", total: 1, entries: [entry("plugins", ["plugins/cost", "plugins/other"])] },
+      { id: "skills", total: 1, entries: [entry("plugins/cost", ["skills/cost"])] },
+      cli,
+    ];
+    const lit = linksOf(trees, reach, { "official/cost": ["plugins/cost", "cost"] }).lit(
+      "official/cost",
+    )!;
+    expect([...lit.entries].sort()).toEqual(["cost", "plugins", "plugins/cost", "skills/cost"]);
+    expect([...lit.modules]).toEqual(["capabilities/cost"]);
+  });
+
   it("lights nothing for something it does not know", () => {
     expect(links.lit("libraries/session")).toBeNull();
   });
