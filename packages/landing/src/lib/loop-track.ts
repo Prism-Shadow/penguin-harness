@@ -27,6 +27,8 @@ export interface LoopTrack {
   gate: Point;
   better: Point;
   same: Point;
+  /** Heads that show which way the track runs; `angle` in degrees, 0 pointing right. */
+  heads: readonly (Point & { angle: number })[];
   lanes: { better: Lane; same: Lane };
 }
 
@@ -86,12 +88,12 @@ function lane(corners: readonly Corner[], stops: readonly Point[]): Lane {
 /** The steps across the top, the gate on the right, the two lanes back along the bottom. */
 export function wideTrack(width: number): LoopTrack {
   const [left, right] = [12, width - 34];
-  const [top, same, bottom] = [30, 330, 402];
+  const [top, same, bottom] = [30, 304, 372];
   const R = 60;
   const first = left + R + 28;
   const last = right - R - 34;
   const steps = [0, 1, 2, 3].map((i) => ({ x: first + ((last - first) * i) / 3, y: top }));
-  const gate = { x: right, y: 192 };
+  const gate = { x: right, y: 180 };
   const merge = left + (right - left) * 0.36;
   const label = (merge + right) / 2;
   const betterLabel = { x: label, y: bottom };
@@ -104,6 +106,11 @@ export function wideTrack(width: number): LoopTrack {
     gate,
     better: betterLabel,
     same: sameLabel,
+    heads: [
+      ...[0, 1, 2].map((i) => ({ x: first + ((last - first) * (i + 0.55)) / 3, y: top, angle: 0 })),
+      { x: left + (merge - left) * 0.55, y: bottom, angle: 180 },
+      { x: left, y: (top + bottom) / 2, angle: -90 },
+    ],
     lanes: {
       better: lane(
         [...start, { x: right, y: bottom, r: R }, ...home],
@@ -126,7 +133,9 @@ export function wideTrack(width: number): LoopTrack {
 /** The steps down the left, the gate under them, the two lanes across to the way back up. */
 export function narrowTrack(width: number): LoopTrack {
   const [left, right] = [24, width - 8];
-  const top = 30;
+  // The way back comes in over the first step, clear of the step's own words.
+  const back = 8;
+  const top = 58;
   const row = 92;
   const R = 22;
   const steps = [0, 1, 2, 3].map((i) => ({ x: left, y: top + row * i }));
@@ -135,13 +144,17 @@ export function narrowTrack(width: number): LoopTrack {
   const same = better + 60;
   const betterLabel = { x: (left + right) / 2 + 4, y: better };
   const sameLabel = { x: betterLabel.x, y: same };
-  const home: Corner[] = [{ x: right, y: top, r: R }, steps[0]!];
+  const home: Corner[] = [{ x: right, y: back, r: R }, { x: left, y: back, r: R }, steps[0]!];
   return {
     height: same + 26,
     steps,
     gate,
     better: betterLabel,
     same: sameLabel,
+    heads: [
+      ...[0, 1, 2, 3].map((i) => ({ x: left, y: top + row * (i + 0.6), angle: 90 })),
+      { x: right, y: (back + better) / 2, angle: -90 },
+    ],
     lanes: {
       better: lane(
         [steps[0]!, { x: left, y: better, r: R }, { x: right, y: better, r: R }, ...home],

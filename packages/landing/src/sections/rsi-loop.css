@@ -28,6 +28,8 @@
 }
 .loop-task {
   width: fit-content;
+  position: relative;
+  z-index: 1;
   padding: 0.625rem 1rem;
   border-radius: 1rem 1rem 1rem 0.25rem;
   background: var(--color-brand-50);
@@ -37,10 +39,6 @@
 .dark .loop-task {
   background: var(--color-brand-950);
 }
-.loop-ramp {
-  display: none;
-}
-
 .loop-track {
   position: relative;
 }
@@ -56,6 +54,19 @@
 .loop-lane-same {
   stroke: var(--loop-line);
   stroke-dasharray: 5 5;
+}
+
+/* The way in is drawn only where the loop stands beside what goes into it. */
+.loop-head,
+.loop-ramp {
+  fill: none;
+  stroke: var(--loop-blue-line);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.loop-ramp {
+  display: none;
 }
 
 .loop-mark {
@@ -194,10 +205,10 @@
 }
 .loop-track[data-wide="true"] .loop-evolve {
   position: absolute;
-  top: 168px;
+  top: 158px;
   left: 56px;
   width: calc(100% - 15rem);
-  max-width: 27rem;
+  max-width: 28rem;
 }
 .loop-track[data-wide="true"] .loop-next {
   position: absolute;
@@ -228,6 +239,9 @@
 }
 
 @media (min-width: 1024px) {
+  .loop-ramp {
+    display: inline;
+  }
   .loop-picture {
     grid-template-columns: 15.5rem minmax(0, 1fr);
     gap: 3.5rem;
@@ -239,15 +253,5 @@
   }
   .loop-task {
     margin-top: -0.125rem;
-  }
-  .loop-ramp {
-    position: absolute;
-    top: 29px;
-    right: -3.75rem;
-    left: 0;
-    z-index: -1;
-    display: block;
-    height: 2px;
-    background: var(--loop-blue-line);
   }
 }

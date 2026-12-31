@@ -1,5 +1,5 @@
 /**
- * Given a long homepage, one live app stays mounted and offscreen diagrams do no animated work.
+ * Given a long homepage, one live app stays mounted and offscreen pictures do no animated work.
  * Given a scrolled page, Back to top returns to the heading, restores keyboard focus and hides.
  * Given reduced motion, returning to the top is immediate.
  */
@@ -20,10 +20,10 @@ for (const [width, lang, label] of [
       .scrollIntoViewIfNeeded();
     await expect(page.locator("iframe")).toHaveCount(1);
     await expect(page.locator(".neon-bg")).toHaveCount(1);
-    const evolution = page.locator("#self-evolution [data-story-diagram]");
-    await expect(evolution).toHaveAttribute("data-active", "false");
-    await evolution.scrollIntoViewIfNeeded();
-    await expect(evolution).toHaveAttribute("data-active", "true");
+    const loop = page.locator("#rsi-loop");
+    const mark = loop.locator(".loop-mark");
+    await loop.scrollIntoViewIfNeeded();
+    await expect(mark).toHaveCount(1);
     await expect(top).toBeVisible();
     await expect(page.locator("iframe")).toHaveCount(1);
     await top.focus();
@@ -31,7 +31,7 @@ for (const [width, lang, label] of [
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
     await expect(page.locator("#home-top")).toBeFocused();
     await expect(top).toHaveCount(0);
-    await expect(evolution).toHaveAttribute("data-active", "false");
+    await expect(mark).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );

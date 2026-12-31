@@ -47,8 +47,8 @@ function Checks({ passed }: { passed: readonly boolean[] }) {
         <SiteGlyph
           key={index}
           name={ok ? "check" : "cross"}
-          width={14}
-          height={14}
+          width={16}
+          height={16}
           className={ok ? "text-green-600 dark:text-green-400" : "text-gray-400 dark:text-gray-500"}
         />
       ))}
@@ -63,7 +63,7 @@ function Mode({ icon, name, desc }: { icon: ReactNode; name: string; desc: strin
         <span className="text-brand-600 dark:text-brand-300">{icon}</span>
         {name}
       </h3>
-      <p className="mt-1.5 text-[0.9375rem] leading-6 text-pretty text-gray-600 dark:text-gray-400">
+      <p className="mt-1.5 text-base leading-6 text-pretty text-gray-600 dark:text-gray-400">
         {desc}
       </p>
     </>
@@ -141,7 +141,6 @@ export function RsiLoop() {
               <Note icon="globe">{T.explore.notes.research}</Note>
             </ul>
           </div>
-          <span className="loop-ramp" aria-hidden="true" />
         </div>
 
         {!wide && <div>{evolve}</div>}
@@ -161,6 +160,21 @@ export function RsiLoop() {
             <path className="loop-ground" d={track.lanes.better.d} />
             <path className="loop-lane loop-lane-same" d={track.lanes.same.d} />
             <path className="loop-lane" d={track.lanes.better.d} />
+            {track.heads.map(({ x, y, angle }) => (
+              <path
+                key={`${x} ${y}`}
+                className="loop-head"
+                d="M-3.5 -5 3 0l-6.5 5"
+                transform={`translate(${x} ${y}) rotate(${angle})`}
+              />
+            ))}
+            {wide && (
+              // The way in: the work, and what Exploration mode adds to it on the way.
+              <path
+                className="loop-ramp"
+                d={`M-72 107h2a24 24 0 0 0 24-24V30M-160 30H${track.steps[0]!.x}`}
+              />
+            )}
           </svg>
           {running && tick > 0 && !resting && (
             <span
@@ -211,7 +225,7 @@ export function RsiLoop() {
             data-reached={reached === OUTCOME && outcome === "better"}
             style={place(track.better)}
           >
-            <span className="font-semibold tabular-nums">v1 → v2</span>
+            <span className="font-semibold tabular-nums">Agent v1 → v2</span>
             {T.better}
           </p>
           <p
@@ -219,7 +233,7 @@ export function RsiLoop() {
             data-reached={reached === OUTCOME && outcome === "same"}
             style={place(track.same)}
           >
-            <span className="font-semibold tabular-nums">v1</span>
+            <span className="font-semibold tabular-nums">Agent v1</span>
             {T.same}
           </p>
           <p className="loop-next">{T.next}</p>

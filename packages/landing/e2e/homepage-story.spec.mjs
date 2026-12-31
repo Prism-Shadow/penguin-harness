@@ -1,113 +1,47 @@
+/**
+ * The home page, as a visitor meets it.
+ *
+ * - Given either language and any width from a small phone up, every section fits: the page never
+ *   scrolls sideways, and the two listings stand side by side.
+ * - Given the RSI Loop picture, a mark goes round only while the picture is in view, and never
+ *   under reduced motion.
+ * - Given the Harness OS demo, it makes a game by itself; the visitor can take it over, play, and
+ *   send the next sentence, which changes the running game and keeps its score.
+ * - Given a link from elsewhere to a section that has moved, it lands on the place that now says
+ *   the same thing.
+ * - Given the cost claim, its link leads to the measured figures.
+ */
 import { expect, test } from "@playwright/test";
 
-for (const [lang, headline, subtitle, apps, steps] of [
-  [
-    "en",
-    "More efficient, safer AI agents, powered by RSI",
-    "The unified self-evolving foundation for agent apps, dozens of times cheaper.",
-    [
-      "Competitor Watch",
-      "Inventory",
-      "Weekly Report",
-      "Brand Monitor",
-      "Quote Builder",
-      "Security Audit",
-      "Ops Alerts",
-      "Study Coach",
-      "Contract Ledger",
-    ],
-    ["Evaluating", "Improving", "Retesting", "Next round"],
-  ],
-  [
-    "zh",
-    "RSI 赋能更高效、更安全的 AI 智能体",
-    "Agent 应用的统一自进化底座，成本降低几十倍",
-    [
-      "竞品监测",
-      "库存管理",
-      "周报生成",
-      "舆情监控",
-      "报价单",
-      "安全巡检",
-      "运维告警",
-      "错题本",
-      "合同台账",
-    ],
-    ["评估中", "改进中", "复测中", "下一轮"],
-  ],
+const speak = (page, lang) =>
+  page.addInitScript((value) => localStorage.setItem("penguin-site.lang", value), lang);
+const fits = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+for (const [lang, width] of [
+  ["zh", 360],
+  ["en", 360],
+  ["en", 1024],
+  ["zh", 1440],
 ]) {
-  for (const width of [320, 1280]) {
-    test(`the homepage keeps both listings and its app and evaluation diagrams readable in ${lang} at ${width}px`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 800 });
-      await page.emulateMedia({
-        reducedMotion: "reduce",
-        colorScheme: width === 320 ? "dark" : "light",
-      });
-      await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), lang);
-      await page.goto("/");
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText("PenguinHarness");
-      await expect(page.locator(".hero-positioning")).toHaveText(headline);
-      await expect(page.locator(".hero-automation")).toHaveText(subtitle);
-      // The tagline is plain text, with no link inside it.
-      await expect(page.locator(".hero-automation a")).toHaveCount(0);
-      const backdrop = page.locator(".neon-bg");
-      await expect(backdrop).toHaveCSS("pointer-events", "none");
-      await expect(backdrop.locator(".neon-blob").first()).toHaveCSS("animation-name", "none");
-      const hero = page.locator("main section").first();
-      const features = hero.locator("dl").first();
-      await expect(features.locator("dd")).toHaveCount(3);
-      await expect(features.locator("dd").last()).toHaveText(
-        lang === "en" ? "First self-improving harness" : "首个自进化 Harness",
-      );
-      const catalogue = hero.locator("dl").nth(1);
-      await expect(catalogue.locator("dt")).toHaveText([/^1000\+/, /^20\+/, /^20\+/]);
-      await expect(catalogue.locator('a[href="https://arxiv.org/abs/2309.03409"]')).toBeVisible();
-      await expect(page.locator("main video")).toHaveCount(0);
-      await expect(page.getByRole("button", { name: /Play demo|播放演示/ }).first()).toBeVisible();
-      const watcha = page.locator('a[href="https://watcha.cn/products/penguinharness"]');
-      const hunt = page.locator('a[href="https://www.producthunt.com/products/penguinharness"]');
-      await expect(watcha.locator("img")).toHaveAttribute(
-        "src",
-        "https://watcha.cn/api/v2/products/penguinharness/badge?style=1&dark=false",
-      );
-      const [left, right] = await Promise.all([hunt.boundingBox(), watcha.boundingBox()]);
-      expect(left.x + left.width).toBeLessThanOrEqual(right.x);
-      expect(Math.abs(left.y - right.y)).toBeLessThan(1);
-      expect(right.x + right.width).toBeLessThanOrEqual(width);
-      const appsDiagram = page.locator("#cases [data-story-diagram]");
-      const platform = page.locator("#self-evolution [data-story-diagram]");
-      await expect(page.locator("#cases h2")).toHaveText(
-        lang === "en"
-          ? "Describe an agent app in a sentence, with hot reload"
-          : "一句话生成 Agent 应用，支持热更新",
-      );
-      await expect(platform.locator(".scene-workflow-pane")).toBeVisible();
-      await expect(platform).not.toContainText("GDPEVO Essential");
-      await expect(page.locator("#self-evolution figure")).toHaveCount(3);
-      for (const app of apps) {
-        await expect(appsDiagram.getByText(app, { exact: true })).toBeVisible();
-      }
-      await expect(
-        appsDiagram.getByText(lang === "en" ? "Installed in Harness OS" : "已装入 Harness OS"),
-      ).toBeVisible();
-      const phases = platform.locator('[data-agent-loop] [aria-current="step"]');
-      await expect(phases).toHaveText(steps);
-      await expect(platform.locator(".evo-loop-arrow").first()).toHaveCSS(
-        "transition-duration",
-        "0s",
-      );
-      await expect(platform.locator("[data-agent-loop]")).toHaveCount(4);
-      await expect(platform.locator("animateMotion")).toHaveCount(0);
-      for (const diagram of [appsDiagram, platform]) {
-        await expect(diagram.locator("a,button,[role=button]")).toHaveCount(0);
-      }
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-        true,
-      );
-    });
-  }
+  test(`every section fits (${lang}, ${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await speak(page, lang);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("PenguinHarness");
+    for (const heading of await page.locator("main h2").all()) {
+      await heading.scrollIntoViewIfNeeded();
+      expect(await fits(page)).toBe(true);
+    }
+    const [left, right] = await Promise.all(
+      ["www.producthunt.com", "watcha.cn"].map((host) =>
+        page.locator(`a[href="https://${host}/products/penguinharness"]`).boundingBox(),
+      ),
+    );
+    expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+    expect(Math.abs(left.y - right.y)).toBeLessThan(1);
+    expect(right.x + right.width).toBeLessThanOrEqual(width);
+  });
 }
 
 test("listing badges share the hero entrance and reserve their bounds through slow and failed artwork", async ({
@@ -165,122 +99,114 @@ test("listing badges share the hero entrance and reserve their bounds through sl
   }
 });
 
-// In view one clock turns every loop, each a stage apart, and the round a loop closes bumps its
-// version and moves the curves. Switching to reduced motion leaves the finished run.
-test("agent loops turn out of step, and each closed round bumps a version and the curves", async ({
+test("the loop's mark goes round only while it is in view, and rests under reduced motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const mark = page.locator("#rsi-loop .loop-mark");
+  const reached = page.locator('#rsi-loop [data-reached="true"]');
+  await expect(page.locator("#rsi-loop")).toBeAttached();
+  await expect(mark).toHaveCount(0);
+  await page.locator("#rsi-loop").scrollIntoViewIfNeeded();
+  await expect(mark).toHaveCount(1);
+  await expect(reached).toHaveCount(1);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await expect(mark).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.locator("#rsi-loop").scrollIntoViewIfNeeded();
+  await expect(page.locator("#rsi-loop ol li")).toHaveCount(4);
+  await expect(mark).toHaveCount(0);
+  await expect(reached).toHaveCount(0);
+});
+
+const version = (demo) => demo.locator(".os-version");
+const score = async (demo) => Number(await demo.locator(".os-window-bar strong").textContent());
+
+test("the visitor plays the game a sentence made, and the next one changes it in place", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript(() => localStorage.setItem("penguin-site.lang", "en"));
+  await speak(page, "en");
   await page.goto("/");
-  const workbench = page.getByRole("group", { name: "Self-Evolution Workbench", exact: true });
-  await workbench.scrollIntoViewIfNeeded();
-  const phases = workbench.locator('[data-agent-loop] [aria-current="step"]');
-  const versions = workbench.locator("[data-agent-version]");
-  const accuracy = workbench.locator("figure").first().locator(".evo-chart-value");
-  await expect(phases).toHaveText(["Evaluating", "Improving", "Retesting", "Next round"]);
-  await expect(versions).toHaveText(["v7", "v7", "v7", "v7"]);
-  await expect(accuracy).toHaveText("79.0");
-  await page.clock.install();
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect(workbench).toHaveAttribute("data-active", "true");
-  await expect(versions).toHaveText(["v1", "v1", "v1", "v1"]);
-  await expect(accuracy).toHaveText("46.0");
-  await page.clock.runFor(550);
-  await expect(phases).toHaveText(["Improving", "Retesting", "Next round", "Evaluating"]);
-  await expect(versions).toHaveText(["v1", "v1", "v1", "v2"]);
-  await expect(accuracy).toHaveText("47.8");
-  await page.clock.runFor(1500);
-  await expect(phases).toHaveText(["Evaluating", "Improving", "Retesting", "Next round"]);
-  await expect(versions).toHaveText(["v2", "v2", "v2", "v2"]);
-  await expect(accuracy).toHaveText("53.0");
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.clock.runFor(5500);
-  await expect(versions).toHaveText(["v7", "v7", "v7", "v7"]);
+  const demo = page.getByRole("group", { name: /Catch the Fish/ });
+  const fish = demo.getByRole("button", { name: /fish/ });
+  const before = await score(demo);
+  await fish.press("Enter");
+  await expect.poll(() => score(demo)).toBeGreaterThan(before);
+  const [played, running] = [await score(demo), await version(demo).textContent()];
+  await demo.getByRole("button", { name: "Send" }).click();
+  await expect(version(demo)).not.toHaveText(running);
+  expect(await score(demo)).toBe(played);
+  await fish.click();
+  await expect.poll(() => score(demo)).toBeGreaterThan(played);
 });
 
-// A run opens with room for the generated apps: each sentence adds one, building, then installed.
-test("app center generates a run of apps and installs each", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript(() => localStorage.setItem("penguin-site.lang", "en"));
-  await page.goto("/");
-  const appCenter = page.getByRole("group", { name: "App Center", exact: true });
-  await appCenter.scrollIntoViewIfNeeded();
-  const count = appCenter.locator("[data-app-count]");
-  await expect(count).toHaveText("32");
-  await expect(appCenter.locator('[data-app-state="building"]')).toHaveCount(0);
-  await expect(appCenter.getByText("Installed in Harness OS")).toBeVisible();
+test("the demo makes the game by itself and lets go at the visitor's first catch", async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect(appCenter).toHaveAttribute("data-active", "true");
-  await expect(count).toHaveText("23");
-  await expect(appCenter.getByText("Generating app…")).toBeVisible();
-  await expect(appCenter.getByText("Competitor Watch", { exact: true })).toBeVisible();
-  await expect(appCenter.locator('[data-app-state="building"]')).not.toHaveCount(0);
-  await expect(appCenter.locator('[data-app-state="landed"]')).not.toHaveCount(0);
-  await expect.poll(async () => Number(await count.textContent())).toBeGreaterThan(24);
+  await speak(page, "en");
+  await page.goto("/");
+  const demo = page.getByRole("group", { name: /Catch the Fish/ });
+  await demo.scrollIntoViewIfNeeded();
+  await expect.poll(() => demo.locator(".os-window-bar").count()).toBe(1);
+  await expect.poll(() => score(demo)).toBeGreaterThan(0);
+  await expect(demo.locator(".ice-pointer")).toHaveCount(1);
+  await demo.locator(".ice-board button").first().click();
+  await expect(demo.locator(".ice-pointer")).toHaveCount(0);
 });
 
-// After the hero the page answers three questions in order, each a question over its answer: one
-// Harness OS schedules coding and operations agents together, every app reaches every RSI toolkit
-// through PenguinHarness, and the App Center generates apps; the self-evolution workbench follows.
-// Under reduced motion both diagrams rest on their finished state, in both languages, at a
-// phone's width and a desktop's, without the page scrolling sideways.
-for (const [lang, width, kinds] of [
-  [
-    "en",
-    1440,
-    ["Coding agent", "Operations agent", "Coding agent", "Operations agent", "Operations agent"],
-  ],
-  ["zh", 390, ["编码 Agent", "运营 Agent", "编码 Agent", "运营 Agent", "运营 Agent"]],
+/** Anchors other pages, posts and docs have linked to, and what now stands there. */
+for (const [anchor, landing] of [
+  ["self-evolution", "#rsi-loop"],
+  ["rsi", "#rsi-loop"],
+  ["harness-os", "#harness-os"],
+  ["cases", "#cases"],
+  ["benchmark", "#open"],
+  ["scenarios", "#scenarios"],
+  ["quickstart", "#install"],
+  ["quickstart-install", "#install"],
 ]) {
-  test(`the three questions follow the hero and their diagrams rest finished (${lang}, ${width}px)`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 900 });
+  test(`a link to #${anchor} still lands`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), lang);
-    await page.goto("/");
-    await expect(page.locator("#rsi")).toBeAttached();
-    const anchors = await page
-      .locator("main .section-anchor")
-      .evaluateAll((els) => els.map((el) => el.id));
-    const order = ["harness-os", "rsi", "cases", "self-evolution", "compare", "benchmark"];
-    expect(anchors.filter((id) => order.includes(id))).toEqual(order);
-    for (const id of ["harness-os", "rsi", "cases"]) {
-      await expect(page.locator(`#${id} > div > p`).first()).toHaveText(/[?？]$/);
-    }
-    const scheduler = page.locator("#harness-os [data-story-diagram]");
-    await expect(scheduler.locator(".sched-figure")).toHaveText("1,642,300 / 2,000,000");
-    await expect(scheduler.locator("[data-state]")).toHaveCount(5);
-    await expect(scheduler.locator('[data-state="done"]')).toHaveCount(5);
-    await expect(scheduler.locator(".sched-kind")).toHaveText(kinds);
-    await expect(scheduler.getByText("Agent Memory", { exact: true }).first()).toBeVisible();
-    const rsi = page.locator("#rsi [data-story-diagram]");
-    await expect(rsi.locator(".rsi-score")).toHaveText(["81", "77", "84", "79", "75", "82"]);
-    await expect(rsi.locator(".rsi-algos li")).toHaveCount(10);
-    await expect(rsi.locator(".rsi-card strong")).toHaveText("PenguinHarness");
-    await expect(page.locator("main animateMotion")).toHaveCount(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
+    await page.goto(`/#${anchor}`);
+    const place = page.locator(landing);
+    await expect
+      .poll(async () => {
+        const box = await place.boundingBox();
+        return box !== null && box.y >= 0 && box.y < 300;
+      })
+      .toBe(true);
   });
 }
 
-// The RSI fan's work dots exist only while it is in view: none offscreen, some in view, none
-// again once the page scrolls back to the top.
-test("the RSI fan carries work only while it is in view", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.addInitScript(() => localStorage.setItem("penguin-site.lang", "en"));
-  await page.goto("/");
-  const fan = page.locator("#rsi [data-story-diagram]");
-  await expect(fan).toHaveAttribute("data-fan", "true");
-  await expect(fan).toHaveAttribute("data-active", "false");
-  await expect(fan.locator("animateMotion")).toHaveCount(0);
-  await fan.scrollIntoViewIfNeeded();
-  await expect(fan).toHaveAttribute("data-active", "true");
-  await expect(fan.locator("animateMotion")).not.toHaveCount(0);
-  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-  await expect(fan).toHaveAttribute("data-active", "false");
-  await expect(fan.locator("animateMotion")).toHaveCount(0);
+test("a link to the community lands at the footer that holds its links", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#community");
+  await expect(page.getByRole("link", { name: "Discord" })).toBeInViewport();
 });
+
+test("the command-line install is one link from the hero", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await speak(page, "en");
+  await page.goto("/");
+  await page.getByRole("link", { name: "Command-line install" }).click();
+  await expect(page.locator("#cli")).toBeInViewport();
+  await expect(page.locator("#cli").getByText(/^curl .*install\.sh/)).toBeVisible();
+});
+
+for (const lang of ["zh", "en"]) {
+  test(`the cost claim links to the figures it states (${lang})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await speak(page, lang);
+    await page.goto("/");
+    const claim = page.locator("#open li").last();
+    const figures = (await claim.textContent()).match(/\$[\d.]+/g).map((cost) => cost.slice(1));
+    expect(figures.length).toBeGreaterThan(1);
+    await claim.getByRole("link").click();
+    const table = page.locator("article table, main table").first();
+    await expect(table).toBeInViewport();
+    for (const figure of figures) await expect(table).toContainText(figure.replace(/\.$/, ""));
+  });
+}

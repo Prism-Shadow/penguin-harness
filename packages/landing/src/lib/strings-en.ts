@@ -146,7 +146,7 @@ export const en: Strings = {
       desc: "Switch it on, and the loop runs in your conversation. Best for work with many rules that comes back.",
     },
     steps: {
-      try: { name: "First try", note: "As good as today" },
+      try: { name: "First try", note: "As it works today" },
       score: { name: "Score", note: "Standard set first" },
       improve: { name: "Improve", note: "Where it lost points" },
       retest: { name: "Retest", note: "On unseen cases" },
@@ -183,7 +183,7 @@ export const en: Strings = {
   },
 
   open: {
-    title: "Open, and yours",
+    title: "Open code. Your data. Lower cost.",
     code: {
       name: "Open source",
       desc: "Apache\u00a02.0: read it, change it, use it commercially.",

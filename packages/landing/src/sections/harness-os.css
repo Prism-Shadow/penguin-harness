@@ -31,7 +31,7 @@
   padding: 0.5rem 0.875rem;
   border-radius: 1rem 1rem 0.25rem 1rem;
   background: var(--color-brand-50);
-  font-size: 0.9375rem;
+  font-size: var(--text-sm);
   line-height: 1.5;
 }
 .dark .os-ask {
@@ -43,7 +43,7 @@
   gap: 0.5rem;
   margin-top: 0.75rem;
   color: var(--color-gray-600);
-  font-size: 0.9375rem;
+  font-size: var(--text-sm);
 }
 .dark .os-answer {
   color: var(--color-gray-400);
@@ -57,7 +57,7 @@
   padding: 0.5rem 0.625rem 0.5rem 1rem;
   border: 1px solid var(--color-gray-300);
   border-radius: 1rem;
-  font-size: 0.9375rem;
+  font-size: var(--text-sm);
   line-height: 1.4;
   text-align: start;
   transition: border-color 150ms ease;
@@ -111,7 +111,7 @@
   display: grid;
   flex: 1;
   width: 100%;
-  max-width: 34rem;
+  max-width: 37rem;
   min-height: 17rem;
 }
 .os-empty {
@@ -187,6 +187,11 @@
 .dark .os-dock {
   background: var(--color-gray-900);
 }
+@media (max-width: 479.98px) {
+  .os-dock > :nth-child(-n + 2) {
+    display: none;
+  }
+}
 .os-dock-new {
   opacity: 0;
   scale: 0.6;
@@ -230,7 +235,8 @@
 }
 .ice-hole {
   width: 100%;
-  max-width: 9.5rem;
+  max-width: 11rem;
+  overflow: visible;
 }
 .ice-rim {
   fill: var(--ice-rim);
@@ -241,7 +247,7 @@
   transition: fill 400ms ease;
 }
 .ice-fish {
-  translate: 0 74px;
+  translate: 0 84px;
   transition: translate 200ms cubic-bezier(0.3, 0, 0.3, 1);
 }
 .ice-fish[data-up="true"] {
@@ -256,6 +262,12 @@
 }
 .ice-belly {
   fill: #cfe4f8;
+}
+.ice-gill {
+  fill: none;
+  stroke: rgb(20 35 58 / 0.35);
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 .ice-fish[data-golden="true"] .ice-body {
   fill: #f3b431;

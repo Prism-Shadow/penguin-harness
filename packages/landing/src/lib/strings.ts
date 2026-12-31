@@ -167,7 +167,7 @@ export const zh = {
 
   /** Harness OS (sections/harness-os.tsx): an app made and changed by a sentence at a time. */
   harnessOs: {
-    title: "Harness OS：Vibe Coding，所见即所得",
+    title: "Harness\u00a0OS：Vibe\u00a0Coding，所见即所得",
     subtitle: "说一句话，应用当场打开，马上就能玩。想改哪里接着说，它立刻热更新，越改越好。",
     demo: {
       label: "演示",
@@ -192,7 +192,7 @@ export const zh = {
 
   /** The three facts behind "open" (sections/open.tsx), each with a link to where it can be checked. */
   open: {
-    title: "开放，而且归你",
+    title: "代码开放，数据归你，成本更低",
     code: {
       name: "开源",
       desc: "Apache\u00a02.0 许可证，可以阅读、修改和商用。",

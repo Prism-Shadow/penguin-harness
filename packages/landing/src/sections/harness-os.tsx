@@ -50,19 +50,14 @@ function Hole({ index, up, golden }: { index: number; up: boolean; golden: boole
       <ellipse className="ice-water" cx="60" cy="62" rx="44" ry="15" />
       <g clipPath={`url(#${clip})`}>
         <g className="ice-fish" data-up={up} data-golden={golden}>
-          <path className="ice-fin" d="M44 46 28 57l17 6ZM76 46l16 11-17 6Z" />
-          <path
-            className="ice-body"
-            d="M60 10c12 0 19 13 19 30 0 16-8 32-19 32S41 56 41 40c0-17 7-30 19-30Z"
-          />
-          <path
-            className="ice-belly"
-            d="M60 40c7 0 11 7 11 16s-5 16-11 16-11-7-11-16 4-16 11-16Z"
-          />
-          <circle cx="52.5" cy="29" r="4.6" fill="white" />
-          <circle cx="67.5" cy="29" r="4.6" fill="white" />
-          <circle cx="53" cy="29.5" r="2.3" fill="#14233a" />
-          <circle cx="67" cy="29.5" r="2.3" fill="#14233a" />
+          <g transform="translate(60 30) rotate(-64)">
+            <path className="ice-fin" d="M-30 0-52-15q6 15 0 30ZM-8-15Q0-31 14-27L12-14Z" />
+            <path className="ice-body" d="M-36 0C-22-20 14-23 35 0 14 23-22 20-36 0Z" />
+            <path className="ice-belly" d="M-31 5C-14 21 14 20 34 2 16 9-12 11-31 5Z" />
+            <path className="ice-gill" d="M9-11q-6 11 0 21" />
+            <circle cx="20" cy="-4" r="4.6" fill="white" />
+            <circle cx="21" cy="-4" r="2.5" fill="#14233a" />
+          </g>
         </g>
       </g>
     </svg>
