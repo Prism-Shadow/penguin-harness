@@ -11,7 +11,11 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { RESIZE_HANDLE_PX } from "@prismshadow/penguin-ui";
-import { PageIdentity } from "@prismshadow/penguin-web/internal";
+import {
+  PageIdentity,
+  dockPageId,
+  sessionWorkbenchKindOfPage,
+} from "@prismshadow/penguin-web/internal";
 import {
   borrowedDockPanel,
   dockTabs,
@@ -23,6 +27,7 @@ import { dockWidthFor, MIN_CONVERSATION_WIDTH, usePanelWidthValue } from "./use-
 import type { DockMount } from "./use-dock-mount";
 
 export interface PanelBodyProps {
+  sessionId?: string;
   id: string;
   loanKey?: string;
   position: DockPosition;
@@ -64,14 +69,21 @@ export function NativePanelSlot({ id }: { id: string }) {
     (slot: HTMLDivElement | null) => {
       if (!slot || !pool || !container) return;
       place(container, slot);
+      // Activity can clear the parking ref before it detaches the dock. The node is still live.
+      const parking = pool.parking.current;
       return () => {
-        if (container.parentNode === slot && pool.parking.current)
-          place(container, pool.parking.current);
+        if (container.parentNode === slot && parking?.isConnected) place(container, parking);
       };
     },
     [container, pool],
   );
   return <div ref={attach} className="flex h-full min-h-0 flex-col" />;
+}
+
+// Keep Files in its Session slot even when opened as a contextual page.
+export function usesPanelSlot(id: string) {
+  const page = dockPageId(id);
+  return !page || sessionWorkbenchKindOfPage(page) === "workspace";
 }
 
 export function useNativePanelSlots() {
@@ -130,7 +142,7 @@ export function DockPanelArea({
     if (!view) continue;
     for (const { panel } of view.tabs) {
       const id = borrowedDockPanel(panel) ?? panel;
-      if (id.startsWith(":")) continue;
+      if (!usesPanelSlot(id)) continue;
       placements.set(id, {
         id,
         ...(id !== panel ? { loanKey: panel } : {}),
@@ -174,7 +186,9 @@ export function DockPanelArea({
           {right}
           {[...placements.values()].map((props) => {
             const node = pool.nodes.get(props.id);
-            return node ? createPortal(<Body {...props} />, node, props.id) : null;
+            return node
+              ? createPortal(<Body {...props} sessionId={sessionId ?? undefined} />, node, props.id)
+              : null;
           })}
         </div>
       </AreaWidth.Provider>

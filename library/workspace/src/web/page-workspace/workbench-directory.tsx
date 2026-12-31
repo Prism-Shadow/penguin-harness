@@ -1,10 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
 import { AppGlyphIcon, EmptyState, ICON_SIZE, MenuItem, Spinner } from "@prismshadow/penguin-ui";
 import {
   pageSessionId,
   appGlyphOf,
   appIdOf,
-  getWorkbenches,
   locatedAppKey,
   appWindowPath,
   sessionAppPair,
@@ -14,14 +12,11 @@ import {
   launchApp,
   useRestoreApp,
   shortcutOfWorkbench,
-  runningWorkbenches,
-  WORKBENCH_UPDATED_EVENT,
-  failureNode,
+  workbenchTabsOf,
   useLocale,
   useProject,
-  useSafeMode,
-  type RunningShortcut,
 } from "@prismshadow/penguin-web/internal";
+import { useAgentWorkbenches } from "../use-agent-workbenches";
 
 export function WorkbenchDirectory({ path }: { path: string }) {
   const { currentProject } = useProject();
@@ -29,42 +24,11 @@ export function WorkbenchDirectory({ path }: { path: string }) {
   const agentId = params.get("workbenches")!;
   const machineId = params.get("machine");
   const projectId = currentProject?.projectId;
-  const [rows, setRows] = useState<RunningShortcut[] | null>(null);
-  const [failure, setFailure] = useState<ReactNode>(null);
-  const safe = useSafeMode();
+  const { rows: running, failure } = useAgentWorkbenches(projectId, agentId, machineId);
+  const rows = running?.filter((w) => workbenchTabsOf([w]).length) ?? null;
   const restore = useRestoreApp();
   const workspace = usePageWorkspace();
   const { locale } = useLocale();
-  useEffect(() => {
-    if (!projectId || safe) return;
-    let current = 0;
-    let live = true;
-    const load = async () => {
-      const request = ++current;
-      try {
-        const list = await getWorkbenches(projectId, agentId, machineId);
-        if (live && request === current) {
-          setFailure(null);
-          setRows(
-            runningWorkbenches(list)
-              .filter((w) => w.tabs.length)
-              .map((w) =>
-                shortcutOfWorkbench(projectId, { agentId, agentName: agentId }, w, machineId),
-              ),
-          );
-        }
-      } catch (err) {
-        if (live && request === current)
-          setFailure(failureNode(err, { what: "workbenches could not be read" }));
-      }
-    };
-    void load();
-    window.addEventListener(WORKBENCH_UPDATED_EVENT, load);
-    return () => {
-      live = false;
-      window.removeEventListener(WORKBENCH_UPDATED_EVENT, load);
-    };
-  }, [agentId, machineId, projectId, safe]);
   return (
     <section
       aria-label={S.pageWorkspace.workbenches}
@@ -72,12 +36,18 @@ export function WorkbenchDirectory({ path }: { path: string }) {
     >
       <h2 className="mb-3 text-sm font-semibold">{S.pageWorkspace.workbenches}</h2>
       {failure ??
-        (safe || rows?.length === 0 ? (
+        (rows?.length === 0 ? (
           <EmptyState title={S.pageWorkspace.empty} />
         ) : rows === null ? (
           <Spinner label={S.common.loading} />
         ) : (
-          rows.map((shortcut) => {
+          rows.map((w) => {
+            const shortcut = shortcutOfWorkbench(
+              projectId!,
+              { agentId, agentName: agentId },
+              w,
+              machineId,
+            );
             const key = locatedAppKey(shortcut.agentId, shortcut.workbenchId, shortcut.machineId);
             const title = localizedText(locale, shortcut.title, shortcut.titleZh);
             return (

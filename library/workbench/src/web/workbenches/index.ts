@@ -1,4 +1,5 @@
 export { WorkbenchFrame } from "./workbench-frame";
+export { WorkbenchPages, type WorkbenchPagesHandle } from "./workbench-pages";
 
 export { useAppPageTab } from "./use-app-page-tab";
 

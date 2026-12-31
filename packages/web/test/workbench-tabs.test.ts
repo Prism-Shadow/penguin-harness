@@ -30,6 +30,15 @@ const info = (over: Partial<WorkbenchInfo>): WorkbenchInfo => ({
 });
 
 describe("workbench pages", () => {
+  it("keeps a file renderer in the preview and a normal tab in the launcher", () => {
+    const reader = { ...tab("sheet", "sheet.html"), readExtensions: ["csv", "tsv"] };
+    const list = [info({ tabs: [reader, tab("board", "index.html")] })];
+    expect(workbenchTabsOf(list).map((t) => t.key)).toEqual(["board"]);
+    expect(workbenchTabsOf(list, null, "csv").map((t) => t.key)).toEqual(["sheet"]);
+    expect(workbenchTabsOf(list, "peer", "tsv")[0]?.machineId).toBe("peer");
+    expect(workbenchTabsOf(list, null, "png")).toEqual([]);
+  });
+
   it("shows one page per contribution, keeping the workbench's load error", () => {
     const tabs = workbenchTabsOf([
       info({

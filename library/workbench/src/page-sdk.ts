@@ -141,6 +141,13 @@ function askChatModel(op, current) {
   });
 }
 
+/** A file selected by Files is attached to this document, never to a shareable URL. */
+export function onFileContext(listener) {
+  const deliver = () => listener(document.penguinFile);
+  if (document.penguinFile) deliver();
+  else document.addEventListener("penguin:file", deliver, { once: true });
+}
+
 /** Interrupts the Session's running Task: true when one was running, false when it was idle. */
 export async function abortSession(sessionId) {
   const res = await transport.post(sessionPath(sessionId) + "/abort");

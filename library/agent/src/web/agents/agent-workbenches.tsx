@@ -198,7 +198,8 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
 
   const row = (workbench: WorkbenchInfo) => {
     const first = workbenchTabsOf([workbench])[0];
-    const title = first ? localizedText(locale, first.title, first.titleZh) : workbench.name;
+    const page = first ?? workbench.tabs[0];
+    const title = page ? localizedText(locale, page.title, page.titleZh) : workbench.name;
     /** A switched-off workbench loads nothing: there is no page to open and nothing to reload. */
     const running = options.allEnabled !== false && workbench.enabled !== false;
     const { enabled } = workbench;
