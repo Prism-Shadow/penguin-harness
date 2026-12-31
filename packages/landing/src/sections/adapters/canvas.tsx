@@ -63,7 +63,9 @@ export function AdaptersCanvas({ locale, held }: { locale: SiteLocale; held: boo
   return (
     <div ref={box}>
       <div className="adapt" data-down={down} role="group" aria-label={s.picture}>
-        <ChatWindow s={s} moment={moment} />
+        <h3 className="adapters-line">{s.chatLine}</h3>
+        {!down && <h3 className="adapters-line">{s.modelLine}</h3>}
+        <ChatWindow s={s} first={locale === "zh" ? "feishu" : "telegram"} moment={moment} />
         <ChatWire down={down} light={light?.wire === "chat" ? light.forth : null} moment={moment} />
         <div className="adapt-app">
           <ConversationFilm
@@ -87,6 +89,7 @@ export function AdaptersCanvas({ locale, held }: { locale: SiteLocale; held: boo
         />
         <div className="adapt-models">
           <VendorList s={s} inUse={inUse} />
+          {down && <h3 className="adapters-line">{s.modelLine}</h3>}
           <Specs s={s} inUse={inUse} />
         </div>
       </div>

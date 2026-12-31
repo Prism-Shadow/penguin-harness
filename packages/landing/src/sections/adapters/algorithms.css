@@ -3,11 +3,7 @@
    share of the interface's length, so a share is also a place on it. Fine lines and no surfaces;
    the one colour is the signal's. Only `transform` and `opacity` change. */
 .adapters-algorithms-heading {
-  margin: 2.5rem 0 1rem;
-  font-size: var(--text-xl);
-  font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: -0.01em;
+  margin: 3rem 0 1rem;
 }
 .algo {
   --dot: var(--color-gray-300);

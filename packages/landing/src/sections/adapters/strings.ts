@@ -20,6 +20,9 @@ export interface Reply {
 export interface AdaptersStrings {
   title: string;
   lead: string;
+  /** The two ends of the conversation, each in a line of its own. */
+  chatLine: string;
+  modelLine: string;
   /** What the figure shows, for a reader who cannot see it. */
   picture: string;
   /** The list of chat apps to see the conversation in. */
@@ -62,7 +65,9 @@ const STRINGS: Readonly<Record<SiteLocale, AdaptersStrings>> = {
   zh: {
     // A phone breaks the title at the mark, not inside a word.
     title: "深度适配各家模型\u200b和消息软件",
-    lead: "在飞书、微信等消息软件中使用 Agent，对话中可随时切换模型。思考等级、Prompt 缓存、上下文长度与计费按模型逐一适配。",
+    lead: "思考等级、Prompt 缓存、上下文长度与计费，按模型逐一适配。",
+    chatLine: "Agent 住进你常用的聊天软件",
+    modelLine: "模型随时换，对话不断线",
     picture:
       "示意图：消息从聊天软件进入 PenguinHarness 中的同一个对话，由正在使用的模型回答，再发回原聊天。对话中途从 DeepSeek 切换到 Claude，接口、思考等级、Prompt 缓存与价格随之改变。",
     chatIn: "消息软件",
@@ -115,7 +120,9 @@ const STRINGS: Readonly<Record<SiteLocale, AdaptersStrings>> = {
   },
   en: {
     title: "Deep integration with your models and chat apps",
-    lead: "Agents run in Feishu/Lark, WeChat, and other chat apps, and can change models mid-conversation. Thinking levels, prompt caching, context length, and pricing are adapted model by model.",
+    lead: "Thinking levels, prompt caching, context length, and pricing are adapted model by model.",
+    chatLine: "Your agent lives in the chat apps you already use",
+    modelLine: "Switch the model, keep the conversation",
     picture:
       "Diagram: a message from a chat app enters one conversation in PenguinHarness, the model in use answers it, and the reply goes back to the same chat. Mid-conversation the model changes from DeepSeek to Claude, and the API, thinking levels, prompt caching, and price change with it.",
     chatIn: "Chat apps",
@@ -180,8 +187,8 @@ export function adaptersStrings(locale: SiteLocale): AdaptersStrings {
 }
 
 export interface AlgorithmsStrings {
-  title: string;
-  lead: (count: number) => string;
+  title: (count: number) => string;
+  lead: string;
   interface: string;
   pairs: string;
   apps: Readonly<Record<EvolvingApp, string>>;
@@ -195,8 +202,8 @@ export interface AlgorithmsStrings {
 
 const ALGORITHMS: Readonly<Record<SiteLocale, AlgorithmsStrings>> = {
   zh: {
-    title: "自进化算法统一适配。",
-    lead: (count) => `${count} 种 RSI 算法接入同一接口，适用于任意 Agent 应用。`,
+    title: (count) => `${count} 种自进化算法，一个接口即插即用。`,
+    lead: "适用于任意 Agent 应用。",
     interface: "统一 RSI 接口",
     pairs: "N 个应用 × N 种算法",
     apps: {
@@ -211,8 +218,8 @@ const ALGORITHMS: Readonly<Record<SiteLocale, AlgorithmsStrings>> = {
     picture: "示意图：任意一种自进化算法都通过统一 RSI 接口接入任意一个应用，应用随之升级版本。",
   },
   en: {
-    title: "One interface for self-evolution algorithms.",
-    lead: (count) => `${count} RSI algorithms work with any agent app.`,
+    title: (count) => `${count} self-evolution algorithms plug into one interface.`,
+    lead: "They work with any agent app.",
     interface: "One RSI interface",
     pairs: "N apps × N algorithms",
     apps: {

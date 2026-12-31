@@ -19,6 +19,15 @@
   --lift: 0 2px 6px rgb(0 0 0 / 0.5), 0 30px 60px -20px rgb(0 0 0 / 0.85);
 }
 
+/* A part of the section in one line. */
+.adapters-line {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
 /* ---------- The conversation: chat, app, models ---------- */
 .adapt {
   /* A vendor's row, and so the place of its contact on the rail. */
@@ -29,6 +38,16 @@
     minmax(13.5rem, 16.5rem) minmax(1.5rem, 1fr) minmax(27rem, 33.75rem)
     minmax(1.5rem, 1fr) minmax(15.25rem, 15.75rem);
   align-items: stretch;
+}
+/* Over the figure's two ends, both on one line of the page. */
+.adapt[data-down="false"] > .adapters-line {
+  grid-row: 1;
+  grid-column: 1 / 4;
+  margin-bottom: 1rem;
+}
+.adapt[data-down="false"] > .adapters-line + .adapters-line {
+  grid-column: 3 / 6;
+  justify-self: end;
 }
 .adapt[data-down="true"] {
   grid-template-columns: minmax(0, 1fr);
@@ -513,8 +532,14 @@
   height: 1px;
   clip-path: inset(50%);
 }
+.adapt[data-down="true"] .adapters-line {
+  margin-block: 0 0.75rem;
+}
+.adapt[data-down="true"] .adapt-models .adapters-line {
+  margin-top: 1rem;
+}
 .adapt[data-down="true"] .specs {
-  margin-top: 0.5rem;
+  margin-top: 0;
 }
 
 @media print {

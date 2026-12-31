@@ -28,8 +28,17 @@ function ReplyText({ reply }: { reply: Reply }) {
   );
 }
 
-export function ChatWindow({ s, moment }: { s: AdaptersStrings; moment: number }) {
-  const [app, setApp] = useState<ChatApp>("feishu");
+export function ChatWindow({
+  s,
+  first,
+  moment,
+}: {
+  s: AdaptersStrings;
+  /** The app shown until the reader chooses another. */
+  first: ChatApp;
+  moment: number;
+}) {
+  const [app, setApp] = useState<ChatApp>(first);
   const id = useId();
   const tabs = useRef<HTMLDivElement>(null);
   const step = (event: KeyboardEvent) => {

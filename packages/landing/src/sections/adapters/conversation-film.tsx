@@ -10,7 +10,7 @@ import type { SiteLocale } from "@prismshadow/penguin-ui/site";
 /** The app's window in the film, in px of the app: beside the chat, and on a phone. */
 export const FILM_SIZE = {
   desktop: { width: 540, height: 560 },
-  phone: { width: 350, height: 440 },
+  phone: { width: 390, height: 500 },
 } as const;
 export type FilmLayout = keyof typeof FILM_SIZE;
 

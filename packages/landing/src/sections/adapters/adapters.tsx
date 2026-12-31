@@ -24,9 +24,9 @@ export function Adapters() {
         <AdaptersCanvas locale={locale} held={below} />
         <FocusHeading
           as="h3"
-          point={algorithms.title}
-          rest={algorithms.lead(RSI_TOOLKITS.length)}
-          className="adapters-algorithms-heading"
+          point={algorithms.title(RSI_TOOLKITS.length)}
+          rest={algorithms.lead}
+          className="adapters-line adapters-algorithms-heading"
         />
         <AlgorithmsScene locale={locale} onPlaying={setBelow} />
       </div>
