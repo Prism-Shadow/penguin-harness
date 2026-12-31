@@ -21,6 +21,9 @@ import { Tree } from "./tree";
 import { TreeLines } from "./tree-lines";
 import "./board.css";
 
+/** More modules than this are counted: they are lit, and their names would cover the board. */
+const NAMED = 5;
+
 const rows = new Map<string, Row>();
 const add = (entries: readonly Row[]): void => {
   for (const row of entries) {
@@ -67,6 +70,7 @@ export function Board({
   const words = S.map.board;
   const users = ({ modules }: Lit) => {
     const titles = [...modules].map((id) => nodes.get(id)?.title[locale] ?? words.engine.title);
+    if (titles.length > NAMED) return words.usedByMany(titles.length);
     return titles.length > 0 && words.usedBy(titles.join(words.and));
   };
   /** The entry or the plugin that is lit. */
