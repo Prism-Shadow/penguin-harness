@@ -1,20 +1,26 @@
 /**
- * The racing game in its frame. It drives itself until somebody takes the wheel; keys belong to it
- * only while they have it, and a finger that moves up or down still scrolls the page. Where the
- * game cannot run, its photograph stands.
+ * The racing game in its frame, which it fills. It drives itself until somebody takes the wheel;
+ * keys belong to it only while they have it, and a finger that moves up or down still scrolls the
+ * page. Where the game cannot run, its photograph stands. Its styles are in race.css, which the
+ * page brings; its words and its photograph come from outside.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
-import type { Hands } from "./game/drive";
+import type { Features, Hands } from "./game/drive";
 import type { Dials, Game } from "./game/play";
-import type { HarnessOsCopy } from "./strings";
-import { featuresOf } from "./story";
-import still1 from "./stills/v1.webp";
-import still2 from "./stills/v2.webp";
-import still3 from "./stills/v3.webp";
-import still4 from "./stills/v4.webp";
+import { useSettled } from "./game/settled";
 
-const STILLS = [still1, still2, still3, still4];
+/** The words on the game. */
+export interface RaceCopy {
+  /** What the game is called. */
+  game: string;
+  take: string;
+  /** How to drive, without and with the turbo. */
+  keys: string;
+  keysTurbo: string;
+  swipe: string;
+  turbo: string;
+}
 
 /** Nobody has touched the wheel for this long: the car drives itself again. */
 const IDLE_MS = 9000;
@@ -33,24 +39,30 @@ const KEYS: Record<string, "left" | "right" | "turbo"> = {
 
 export function Race({
   version,
-  soon,
+  features,
+  photo,
   near,
   active,
   still,
   copy,
+  keep,
   onTake,
 }: {
+  /** The number on the game; 0 before there is one. */
   version: number;
-  /** The visitor is on the way: time for its picture. */
-  soon: boolean;
-  /** Close enough to the screen to be loaded. */
+  features: Features;
+  /** A photograph of this version: stands until the game does, and where it cannot. */
+  photo?: string;
+  /** Close enough to the screen for its code to be fetched. */
   near: boolean;
   /** On the screen, and to be played. */
   active: boolean;
   /** Nothing moves until the visitor starts it. */
   still: boolean;
-  copy: HarnessOsCopy;
-  onTake: () => void;
+  copy: RaceCopy;
+  /** Under this name the race goes on where it was when the page is loaded anew. */
+  keep?: string;
+  onTake?: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -68,10 +80,15 @@ export function Race({
   const over = state === "over";
   /** Asked for once, the game stays: a canvas gives its context only once. */
   const [wanted, setWanted] = useState(false);
-  if (!wanted && near && (!still || started)) setWanted(true);
+  const settled = useSettled(box, () => game.current?.fluent === true);
+  if (!wanted && settled && (!still || started)) setWanted(true);
   /** Counts the games made, so that a new one learns at once what the page knows already. */
   const [loaded, setLoaded] = useState(0);
 
+  useEffect(() => {
+    // A failure shows when the game is wanted.
+    if (near) void import("./game/play").catch(() => {});
+  }, [near]);
   useEffect(() => {
     if (!wanted || over) return;
     let gone = false;
@@ -79,16 +96,20 @@ export function Race({
     void import("./game/play")
       .then(({ Game }) => {
         if (gone) return;
-        made = new Game(canvas.current!, {
-          onReady: () => setState("ready"),
-          onDials: ({ speed: kmh, charge: full, rank: place, burning: burns }: Dials) => {
-            if (speed.current) speed.current.textContent = String(kmh);
-            if (charge.current) charge.current.style.scale = `${full} 1`;
-            setRank(place);
-            setBurning(burns);
+        made = new Game(
+          canvas.current!,
+          {
+            onReady: () => setState("ready"),
+            onDials: ({ speed: kmh, charge: full, rank: place, burning: burns }: Dials) => {
+              if (speed.current) speed.current.textContent = String(kmh);
+              if (charge.current) charge.current.style.scale = `${full} 1`;
+              setRank(place);
+              setBurning(burns);
+            },
+            onGiveUp: () => setState("over"),
           },
-          onGiveUp: () => setState("over"),
-        });
+          keep,
+        );
         game.current = made;
         setLoaded((n) => n + 1);
       })
@@ -100,13 +121,13 @@ export function Race({
       made?.dispose();
       game.current = null;
     };
-  }, [wanted, over]);
+  }, [wanted, over, keep]);
 
   useEffect(() => {
-    if (game.current) game.current.features = featuresOf(version);
-  }, [version, loaded]);
+    if (game.current) game.current.features = features;
+  }, [features, loaded]);
 
-  const running = active && version > 0 && (!still || started);
+  const running = active && (settled || yours) && version > 0 && (!still || started);
   useEffect(() => {
     if (!game.current) return;
     if (running) game.current.play();
@@ -131,7 +152,7 @@ export function Race({
     if (!yours) {
       setYours(true);
       setStarted(true);
-      onTake();
+      onTake?.();
     }
     if (game.current) {
       game.current.hands = { steer: 0, aim: null, turbo: false, ...game.current.hands, ...change };
@@ -200,7 +221,7 @@ export function Race({
     } else if (touch.current?.id === event.pointerId) touch.current = null;
   };
 
-  const turbo = version >= 4;
+  const { rival, turbo } = features;
   return (
     <div
       ref={box}
@@ -222,19 +243,16 @@ export function Race({
         if (yours && event.pointerType === "mouse") steer({ aim: null, turbo: false });
       }}
     >
-      {soon && <img src={STILLS[Math.max(0, version - 1)]} alt="" decoding="sync" />}
+      {photo && <img src={photo} alt="" decoding="sync" />}
       {!over && <canvas ref={canvas} data-ready={state === "ready"} aria-hidden="true" />}
-      <span className="race-version tabular-nums">
-        {version >= 3 && state === "ready" && <b>{rank}/2</b>}
+      <span className="race-version">
+        {rival && state === "ready" && <b>{rank}/2</b>}
         <span key={version}>v{version}</span>
       </span>
       {state === "ready" && (
         <>
           <span className="race-speed" aria-hidden="true">
-            <span ref={speed} className="tabular-nums">
-              288
-            </span>{" "}
-            km/h
+            <span ref={speed}>288</span> km/h
           </span>
           {turbo && (
             <button

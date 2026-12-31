@@ -1,0 +1,201 @@
+/*
+ * The game (race.tsx). Its words are its own, light on the night, in either theme, and it asks
+ * nothing of the page's own styles.
+ */
+:where(.race, .race *) {
+  box-sizing: border-box;
+}
+:where(.race button) {
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.race {
+  container-type: size;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: #f2f6ff;
+  outline: none;
+  /* A finger that moves up or down scrolls the page; only sideways it steers. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
+}
+.race[data-yours="true"] {
+  cursor: ew-resize;
+}
+.race > img,
+.race > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.race > img {
+  object-fit: cover;
+  object-position: 50% 64%;
+}
+.race > canvas[data-ready="false"] {
+  opacity: 0;
+}
+.race[data-yours="true"]:focus-visible::after {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 2px rgb(110 165 255 / 0.9);
+  content: "";
+  pointer-events: none;
+}
+.race > span,
+.race > button {
+  position: absolute;
+}
+.race-version {
+  top: 0.75rem;
+  left: 0.875rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5rem;
+  pointer-events: none;
+}
+.race-version b {
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.race-version span {
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  background: rgb(6 10 20 / 0.62);
+  box-shadow: inset 0 0 0 1px rgb(150 185 255 / 0.32);
+  animation: race-version 1.6s ease-out;
+}
+@keyframes race-version {
+  from,
+  40% {
+    background: #2f7bf0;
+  }
+}
+.race-speed {
+  bottom: 0.75rem;
+  left: 0.875rem;
+  color: rgb(214 226 255 / 0.72);
+  font-size: 0.8125rem;
+  pointer-events: none;
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.7);
+}
+.race-speed span {
+  color: #fff;
+  font-size: clamp(1.75rem, 8cqw, 2.75rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.race-turbo {
+  right: 0.875rem;
+  bottom: 0.75rem;
+  min-width: 6rem;
+  padding: 0.5rem 0.75rem 0.625rem;
+  border-radius: 0.625rem;
+  background: rgb(6 10 20 / 0.62);
+  box-shadow: inset 0 0 0 1px rgb(150 185 255 / 0.32);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  text-align: start;
+  touch-action: none;
+}
+.race-turbo[data-burning="true"] {
+  background: rgb(30 88 190 / 0.72);
+}
+.race-turbo i {
+  display: block;
+  overflow: hidden;
+  height: 3px;
+  margin-top: 0.25rem;
+  border-radius: 3px;
+  background: rgb(150 185 255 / 0.25);
+}
+.race-turbo i span {
+  display: block;
+  height: 100%;
+  background: #8fbaff;
+  transform-origin: left;
+}
+/* The invitation: clear, and out of the way of the car. */
+.race-take {
+  top: 0.75rem;
+  right: 0.875rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  height: 2.5rem;
+  padding: 0 0.9375rem 0 0.75rem;
+  border-radius: 999px;
+  background: #f4f6f9;
+  color: #0a0c10;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.race-take:hover {
+  background: #fff;
+}
+.race button:focus-visible {
+  outline: 2px solid #8fbaff;
+  outline-offset: 2px;
+}
+.race-hint {
+  top: 0.75rem;
+  right: 0.875rem;
+  padding: 0 0.75rem;
+  border-radius: 999px;
+  background: rgb(6 10 20 / 0.62);
+  color: rgb(224 233 255 / 0.9);
+  font-size: 0.8125rem;
+  line-height: 2rem;
+  pointer-events: none;
+}
+.race-hint-swipe {
+  display: none;
+}
+@media (pointer: coarse) {
+  .race-hint-swipe {
+    display: inline;
+  }
+  .race-hint-keys {
+    display: none;
+  }
+  .race-take {
+    height: 2.75rem;
+  }
+}
+/* A change comes into the running game: its edge lights up once. */
+.race-reload {
+  inset: 0;
+  box-shadow:
+    inset 0 0 0 2px #6ea5ff,
+    inset 0 0 60px rgb(47 123 240 / 0.55);
+  opacity: 0;
+  pointer-events: none;
+  animation: race-reload 1000ms ease-out;
+}
+@keyframes race-reload {
+  from {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .race-reload,
+  .race-version span {
+    animation: none;
+  }
+}

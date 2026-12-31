@@ -57,7 +57,7 @@ export const FRAME = {
   phone: {
     width: 350,
     height: 706,
-    game: phone(0, 363.3, 350, 342.7),
+    game: phone(0, 364.3, 350, 341.7),
     composer: phone(12, 179, 326, 123),
     send: phone(288.5, 255.2, 35.8, 35.8),
   },

@@ -10,6 +10,7 @@
  *   forward and back; on a phone it plays by itself; under reduced motion it is finished and the
  *   page scrolls past it like any other.
  * - Given the Harness OS demo, each sentence that is sent brings the next version of the game.
+ * - Given the button beside the game, it copies a prompt whose address the site answers.
  * - Given the racing game, it holds the arrow keys and Space only while somebody drives.
  * - Given a link from elsewhere to a section that has moved, it lands on the place that now says
  *   the same thing.
@@ -321,6 +322,41 @@ test("the use cases go by one card at a time, by arrow and by key", async ({ pag
   await expect(cards.last()).toBeInViewport({ ratio: 0.99 });
   await expect(on).toHaveAttribute("aria-disabled", "true");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+});
+
+test("the game is handed over as a prompt whose address the site answers", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await speak(page, "en");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Recreate this app" }).click();
+  await expect(page.getByText("Copied. Paste it into a PenguinHarness chat.")).toBeVisible();
+  const prompt = await page.evaluate(() => navigator.clipboard.readText());
+  const [address] = prompt.match(/https?:\S+/);
+  const readme = await page.request.get(address);
+  // Text of any kind: how exactly it is named is the server's.
+  expect(readme.headers()["content-type"]).toMatch(/^text\/(markdown|plain)/);
+  expect(await readme.text()).toContain("## Build it");
+  const folder = await page.request.get(address.replace("README.md", ""));
+  expect(folder.headers()["content-type"]).toContain("text/html");
+  expect(await folder.text()).toContain("## Build it");
+});
+
+test("the prompt stands there to be copied by hand where the clipboard is refused", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error("refused"));
+    document.execCommand = () => false;
+  });
+  await speak(page, "en");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Recreate this app" }).click();
+  await expect(page.locator("#harness-os textarea")).toHaveValue(
+    /recreate\/night-racer\/README\.md/,
+  );
 });
 
 /** Anchors other pages, posts and docs have linked to, and what now stands there. */

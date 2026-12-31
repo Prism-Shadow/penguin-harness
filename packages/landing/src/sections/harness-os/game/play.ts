@@ -3,7 +3,7 @@
  * moment it is played, by itself for as long as `hands` is null.
  */
 import { newRace, rank, step } from "./drive";
-import type { Features, Hands } from "./drive";
+import type { Features, Hands, Race } from "./drive";
 import { Pace, QUALITIES, sizeOf } from "./pace";
 import { Renderer } from "./renderer";
 
@@ -24,6 +24,16 @@ interface Page {
   onGiveUp(): void;
 }
 
+/** The race a page left under `key`, so that a page that is loaded anew goes on with it. */
+function kept(key: string): Race {
+  const race = newRace();
+  try {
+    return { ...race, ...(JSON.parse(sessionStorage.getItem(key) ?? "{}") as Partial<Race>) };
+  } catch {
+    return race;
+  }
+}
+
 /** Frames after a start that say more about the start than about the machine. */
 const WARM_UP = 12;
 const DIALS_MS = 90;
@@ -31,7 +41,7 @@ const DIALS_MS = 90;
 export class Game {
   hands: Hands | null = null;
   features: Features = { rain: false, rival: false, turbo: false };
-  private race = newRace();
+  private race: Race;
   private renderer: Renderer;
   private pace = new Pace();
   private request = 0;
@@ -44,7 +54,11 @@ export class Game {
   constructor(
     private canvas: HTMLCanvasElement,
     private page: Page,
+    /** Where the race is kept while the page is loaded anew; not kept without it. */
+    private keep?: string,
   ) {
+    this.race = keep ? kept(keep) : newRace();
+    if (keep) window.addEventListener("pagehide", this.leave);
     this.renderer = new Renderer(canvas);
     this.size = new ResizeObserver(() => this.fit());
     this.size.observe(canvas);
@@ -54,6 +68,11 @@ export class Game {
   /** Where the car is across the road, m from its middle. */
   get lane() {
     return this.race.car.x;
+  }
+
+  /** Whether this machine draws it at its best without falling behind. */
+  get fluent() {
+    return this.shown && this.pace.level === 0;
   }
 
   play() {
@@ -71,6 +90,7 @@ export class Game {
 
   dispose() {
     this.pause();
+    window.removeEventListener("pagehide", this.leave);
     this.size.disconnect();
     this.canvas.removeEventListener("webglcontextlost", this.lost);
     this.renderer.dispose();
@@ -78,6 +98,14 @@ export class Game {
 
   /** The quality is another one from the next frame on. */
   private changed = false;
+
+  private leave = () => {
+    try {
+      sessionStorage.setItem(this.keep!, JSON.stringify(this.race));
+    } catch {
+      // No room or no permission: the next page starts a new race.
+    }
+  };
 
   private lost = () => {
     this.pause();
