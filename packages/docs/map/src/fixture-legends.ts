@@ -126,7 +126,10 @@ const ENTRIES: Record<LegendId, LegendEntry[]> = {
           title: { zh: "基础提示词", en: "Base prompt" },
         },
         {
-          ...entry("prompt/skills", "List of Skills", 9_000),
+          ...entry("prompt/skills", "List of Skills", 400, [
+            entry("prompt/skills/penguin-sdk", "penguin-sdk", 1_075),
+            entry("prompt/skills/browser-automation", "browser-automation", 818),
+          ]),
           title: { zh: "Skill 列表", en: "List of Skills" },
         },
       ]),
