@@ -33,7 +33,12 @@ export const cameraTransform = ({ x, y, z, pitch, yaw, scale, pivot }: Camera): 
   `translate3d(${px(x)},${px(y)},${px(z)}) rotateX(${pitch.toFixed(3)}deg) rotateY(${yaw.toFixed(3)}deg) scale3d(${scale},${scale},${scale}) translate3d(${px(-pivot.x)},${px(-pivot.y)},${px(-pivot.z)})`;
 
 /** Where a point of the scene is seen, in px of the box whose eye stands over `eye`. */
-export function project(camera: Camera, eye: { x: number; y: number }, point: Point) {
+export function project(
+  camera: Camera,
+  eye: { x: number; y: number },
+  point: Point,
+  lens: number = LENS,
+) {
   const [sy, cy] = [Math.sin(rad(camera.yaw)), Math.cos(rad(camera.yaw))];
   const [sp, cp] = [Math.sin(rad(camera.pitch)), Math.cos(rad(camera.pitch))];
   const x = (point.x - camera.pivot.x) * camera.scale;
@@ -45,7 +50,7 @@ export function project(camera: Camera, eye: { x: number; y: number }, point: Po
     y: y * cp - turned.z * sp + camera.y,
     z: y * sp + turned.z * cp + camera.z,
   };
-  const near = LENS / Math.max(1, LENS - at.z);
+  const near = lens / Math.max(1, lens - at.z);
   return { x: eye.x + (at.x - eye.x) * near, y: eye.y + (at.y - eye.y) * near, near };
 }
 

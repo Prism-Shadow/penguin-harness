@@ -4,7 +4,7 @@
  * adapted to; five cases; what "open" means; and the close, with one install call.
  */
 import { Hero } from "../sections/hero";
-import { LoopRing } from "../sections/open-space/loop-ring";
+import { TraceLoop } from "../sections/trace-loop/trace-loop";
 import { HarnessOs } from "../sections/harness-os";
 import { Adapters } from "../sections/adapters/adapters";
 import { Cases } from "../sections/cases";
@@ -19,7 +19,7 @@ export function HomePage() {
   return (
     <>
       <Hero />
-      <LoopRing />
+      <TraceLoop />
       <HarnessOs />
       <Adapters />
       <Cases />
