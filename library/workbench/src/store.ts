@@ -22,7 +22,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
 import { HttpError } from "@prismshadow/penguin-library-http";
-import { blobOid, isGitName, treeId, type SourceFile } from "./repo.js";
+import {
+  blobOid,
+  isGitName,
+  treeId,
+  type SourceFile,
+} from "@prismshadow/penguin-library-agent-state";
 import { readPluginIcon, workbenchesDir } from "@prismshadow/penguin-core/plugin";
 
 export { isSafeRelPath, workbenchesDir };

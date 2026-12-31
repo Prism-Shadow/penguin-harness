@@ -46,7 +46,7 @@ import type {
   WorkbenchInput,
   WorkbenchAppCenter,
 } from "./workbench.js";
-import type { VersionAuthor } from "./git-identity.js";
+import type { VersionAuthor } from "@prismshadow/penguin-library-agent-state";
 
 /**
  * The approval modes a workbench may open a Session with, the levels its folders are shared at

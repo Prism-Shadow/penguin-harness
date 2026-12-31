@@ -18,7 +18,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { isSafeIconSvg, workbenchesDir } from "@prismshadow/penguin-core";
 import { MAIN_ICON } from "@prismshadow/penguin-library-workbench/manifest";
-import { withMachineInStartUrl } from "../src/workbenches/routes.js";
+import { withMachineInStartUrl } from "@prismshadow/penguin-library-workbench/routes";
 import {
   apiClient,
   createTestApp,

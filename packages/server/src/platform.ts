@@ -42,7 +42,6 @@ import {
   ResourceGroups,
 } from "./hmr/capabilities.js";
 import { AppInitializersHostModule } from "./runtime/app-initializers.js";
-import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
@@ -194,22 +193,16 @@ import {
   SessionIndex,
   SessionOrigins,
 } from "@prismshadow/penguin-library-session/session";
+import { WorkbenchesModule } from "@prismshadow/penguin-library-workbench/full";
 import { WorkbenchModule } from "@prismshadow/penguin-library-workbench/page";
-import { Workbenches } from "@prismshadow/penguin-library-workbench/mechanism";
 import { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
-import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
-import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
-import {
-  AgentStateHistorySettings,
-  AgentStateHistorySettingsStatus,
-} from "./workbenches/settings.js";
-import { WorkbenchPlatformTableProvider, WorkbenchRoutes } from "./workbenches/routes.js";
+import { AgentStateHistorySettingsModule } from "@prismshadow/penguin-library-agent-state/settings";
+import { WorkbenchPlatformTableProvider } from "./plugin/platform-ports.js";
 import { ThemeRoutes } from "./http/routes/themes.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { TraceIndex, Traces } from "@prismshadow/penguin-library-trace/trace";
 import { AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import { FileReveal } from "./mechanisms/workspace.js";
-import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import {
   Auth,
   AuthSchema,
@@ -423,13 +416,6 @@ export class PluginConfigModule {}
 })
 export class PluginSourceSettingsModule {}
 
-/** Agent State Git engine preference settings group and live engine status reporter. */
-@Module({
-  children: [AgentStateHistorySettings, AgentStateHistorySettingsStatus],
-  exports: [],
-})
-export class AgentStateHistorySettingsModule {}
-
 /** Session trace indexing and trace history read services over the Trace plugin's store. */
 @Module({
   children: [TraceIndexServiceProvider, TraceServiceProvider],
@@ -588,37 +574,6 @@ export class DesktopBridgeModule {}
   exports: [HarnessHistoryIface],
 })
 export class PluginMarketModule {}
-
-/**
- * Runs the one-time RSI workbench migration once `DbModule` initializes schema and before
- * post-boot workbenches load.
- */
-@Component({
-  contributes: {
-    "AppInitializersModule.init": [{ id: "workbenches.rsi-migration" }],
-  },
-})
-export class RsiWorkbenchMigrationInitializer {
-  @Use() private readonly paths!: Paths;
-  @Use() private readonly dataMigrations!: ProjectDataMigrations;
-  @Bind("workbenches.rsi-migration") migrate!: AppInitializerFn;
-
-  setup(): void {
-    this.migrate = () =>
-      migrateToRsiWorkbench({
-        ledger: this.dataMigrations,
-        root: this.paths.root,
-        log: (line) => console.log(line),
-      });
-  }
-}
-
-/** Agent-owned Workbenches runtime and workbench HTTP routes over the Workbench plugin's AgentStateHistoryModule engines. */
-@Module({
-  children: [RsiWorkbenchMigrationInitializer, WorkbenchService, WorkbenchRoutes],
-  exports: [Workbenches],
-})
-export class WorkbenchesModule {}
 
 /**
  * What a plugin's model tools stand on: the bindings plugins declare, and requests to a Project

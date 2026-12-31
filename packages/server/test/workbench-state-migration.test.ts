@@ -62,7 +62,7 @@ import {
   migrateWorkbenchesIntoState,
   SETTLE_MS,
 } from "@prismshadow/penguin-library-workbench/migrate-state";
-import { AgentStateRepo, agentStateRepoDir } from "@prismshadow/penguin-library-workbench/repo";
+import { AgentStateRepo, agentStateRepoDir } from "../../../library/agent-state/src/repo.js";
 import { readFolder } from "@prismshadow/penguin-library-workbench/store";
 import { gitEngineForTests } from "./helpers/agent-state-git-engine.js";
 import {
@@ -155,12 +155,16 @@ const backedUp = (copy: string) =>
     `${path.sep}${JOURNAL}${path.sep}backup${path.sep}workbenches-history${path.sep}`,
   );
 const revisionOf = async (dir: string) => (await readFolder(dir, "demo"))!.revision;
+const historyStore = {
+  open: (agent: string) =>
+    new AgentStateRepo({
+      gitdir: agentStateRepoDir(agent),
+      engine: testEngine!,
+      log: () => {},
+    }),
+};
 const history = (agent: string, id = "demo") =>
-  new AgentStateRepo({
-    gitdir: agentStateRepoDir(agent),
-    engine: testEngine!,
-    log: () => {},
-  }).history(`workbenches/${id}`);
+  historyStore.open(agent).history(`workbenches/${id}`);
 const missing = (file: string) => expect(fs.stat(file)).rejects.toMatchObject({ code: "ENOENT" });
 /** The old place is a link that leads to the Agent's workbenches folder. */
 async function expectLinked(agent: string): Promise<void> {
@@ -181,7 +185,7 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
 
   it("puts an old-layout Agent's workbenches into agent_state and links the old place", async () => {
     const copies = await oldLayout(agent);
-    await migrateWorkbenches(agent, testEngine!);
+    await migrateWorkbenches(agent, historyStore);
     expect(await fs.readFile(moved(agent, "state.json"), "utf8")).toBe(STATE);
     expect(await fs.readFile(moved(agent, "index.ts"), "utf8")).toBe(EDIT);
     expect(await fs.readFile(moved(agent, ".harness", "ifaces.json"), "utf8")).toBe("{}");
@@ -195,7 +199,7 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
 
   it("lists the recorded versions newest first with their times, and not the unloaded edit", async () => {
     const copies = await oldLayout(agent);
-    await migrateWorkbenches(agent, testEngine!);
+    await migrateWorkbenches(agent, historyStore);
     const versions = await history(agent);
     expect(versions.map((v) => v.revision)).toEqual([
       await revisionOf(backedUp(copies[1]!)),
@@ -212,7 +216,7 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
   it("leaves an Agent already on the new layout alone, journal included", async () => {
     await fs.mkdir(moved(agent), { recursive: true });
     await fs.writeFile(moved(agent, "package.json"), "{}");
-    await migrateWorkbenches(agent, testEngine!);
+    await migrateWorkbenches(agent, historyStore);
     expect(await fs.readdir(agent)).toEqual(["agent_state"]);
     expect(await fs.readdir(path.join(agent, "agent_state"))).toEqual(["workbenches"]);
   });
@@ -221,15 +225,15 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
     const todo = oldPlace(agent, "todo");
     await fs.mkdir(path.join(todo, "ui"), { recursive: true });
     await fs.writeFile(path.join(todo, "ui", "index.html"), "<h1>todo</h1>");
-    await migrateWorkbenches(agent, testEngine!);
+    await migrateWorkbenches(agent, historyStore);
     expect(await fs.readdir(todo)).toEqual(["ui"]);
     await fs.writeFile(path.join(todo, "package.json"), JSON.stringify({ name: "Todo" }));
     await fs.writeFile(path.join(todo, "index.ts"), "export default {};\n");
-    await migrateWorkbenches(agent, testEngine!);
+    await migrateWorkbenches(agent, historyStore);
     expect((await fs.readdir(todo)).sort()).toEqual(["index.ts", "package.json", "ui"]);
     expect((await fs.lstat(oldPlace(agent))).isDirectory()).toBe(true);
     await age(todo);
-    await migrateWorkbenches(agent, testEngine!);
+    await migrateWorkbenches(agent, historyStore);
     expect((await fs.readdir(inState(agent, "todo"))).sort()).toEqual([
       "index.ts",
       "package.json",
@@ -244,7 +248,7 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
     await fs.mkdir(oldPlace(agent, "not an id"));
     await fs.writeFile(oldPlace(agent, "not an id", "notes.txt"), "kept");
     await age(oldPlace(agent));
-    await migrateWorkbenches(agent, testEngine!);
+    await migrateWorkbenches(agent, historyStore);
     const kept = path.join(agent, JOURNAL, "backup", "workbenches");
     expect(await fs.readFile(path.join(kept, ".DS_Store"), "utf8")).toBe("finder");
     expect(await fs.readFile(path.join(kept, "not an id", "notes.txt"), "utf8")).toBe("kept");
@@ -256,11 +260,11 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
     const notes = oldPlace(agent, "notes");
     await fs.mkdir(notes, { recursive: true });
     await fs.writeFile(path.join(notes, "draft.md"), "draft");
-    await migrateWorkbenches(agent, testEngine!);
+    await migrateWorkbenches(agent, historyStore);
     expect(await fs.readFile(path.join(notes, "draft.md"), "utf8")).toBe("draft");
     expect((await fs.lstat(oldPlace(agent))).isDirectory()).toBe(true);
     await age(oldPlace(agent));
-    await migrateWorkbenches(agent, testEngine!);
+    await migrateWorkbenches(agent, historyStore);
     const kept = path.join(agent, JOURNAL, "backup", "workbenches", "notes", "draft.md");
     expect(await fs.readFile(kept, "utf8")).toBe("draft");
     await expectLinked(agent);
@@ -274,7 +278,7 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
     const lines: string[] = [];
     for (let run = 0; run < 2; run++) {
       await migrateWorkbenchesIntoState(agent, {
-        engine: testEngine!,
+        historyStore,
         log: (line) => lines.push(line),
       });
     }
@@ -293,7 +297,7 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
     for (const text of ["first", "second"]) {
       await fs.writeFile(oldPlace(agent, ".DS_Store"), text);
       await age(oldPlace(agent));
-      await migrateWorkbenchesIntoState(agent, { engine: testEngine! });
+      await migrateWorkbenchesIntoState(agent, { historyStore });
     }
     expect(await fs.readFile(path.join(kept, ".DS_Store"), "utf8")).toBe("first");
     expect(await fs.readFile(path.join(kept, ".DS_Store.1"), "utf8")).toBe("second");
@@ -301,14 +305,14 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
 
   it("finishes a run stopped after committing and before moving, recording no version twice", async () => {
     const copies = await oldLayout(agent);
-    await migrateWorkbenches(agent, testEngine!);
+    await migrateWorkbenches(agent, historyStore);
     const recorded = await history(agent);
     // Back where a run stopped before its renames left them, with the versions committed.
     await fs.unlink(oldPlace(agent));
     await fs.rename(path.join(agent, "agent_state", "workbenches"), oldPlace(agent));
     await fs.mkdir(path.join(agent, "workbenches-history"));
     await fs.rename(path.dirname(backedUp(copies[0]!)), path.dirname(copies[0]!));
-    await migrateWorkbenches(agent, testEngine!);
+    await migrateWorkbenches(agent, historyStore);
     expect(await history(agent)).toEqual(recorded);
     expect(await fs.readFile(moved(agent, "state.json"), "utf8")).toBe(STATE);
     await expectLinked(agent);
@@ -316,7 +320,7 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
 
   it("lands what is written through the old place in Agent State, and keeps the link's target", async () => {
     await oldLayout(agent);
-    await migrateWorkbenches(agent, testEngine!);
+    await migrateWorkbenches(agent, historyStore);
     // As an Agent's file tools write from an installed Skill copy from before Agent State.
     await fs.mkdir(oldPlace(agent, "fresh", "ui"), { recursive: true });
     await fs.writeFile(oldPlace(agent, "fresh", "package.json"), JSON.stringify({ name: "F" }));
@@ -329,7 +333,7 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
     // An Agent State import can swap in a State without workbenches: the next access restores
     // the link's target.
     await fs.rm(path.join(agent, "agent_state", "workbenches"), { recursive: true });
-    await migrateWorkbenches(agent, testEngine!);
+    await migrateWorkbenches(agent, historyStore);
     await expectLinked(agent);
   });
 
@@ -342,7 +346,7 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
   ];
   it.each(removers)("never removes the workbenches through the link: %s", async (_, remove) => {
     await oldLayout(agent);
-    await migrateWorkbenches(agent, testEngine!);
+    await migrateWorkbenches(agent, historyStore);
     await expectLinked(agent);
     await remove(oldPlace(agent));
     await missing(oldPlace(agent));
@@ -352,7 +356,7 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
   it("imports no version of a recorded workbench whose folder is gone", async () => {
     const copies = await oldLayout(agent);
     await fs.rm(oldPlace(agent, "demo"), { recursive: true });
-    await migrateWorkbenches(agent, testEngine!);
+    await migrateWorkbenches(agent, historyStore);
     await missing(agentStateRepoDir(agent));
     expect(await fs.stat(copies[0]!)).toBeTruthy();
     await expectLinked(agent);
@@ -371,7 +375,7 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
     );
     await fs.writeFile(path.join(old, "state.json"), STATE);
     // Just written, but by the conversion, not an Agent: it moves on in the same run.
-    await migrateWorkbenches(agent, testEngine!);
+    await migrateWorkbenches(agent, historyStore);
     expect(await fs.readFile(moved(agent, "index.ts"), "utf8")).toContain("WorkbenchPackage");
     expect(await fs.readFile(moved(agent, "state.json"), "utf8")).toBe(STATE);
     await missing(path.join(agent, "workflows"));
@@ -381,8 +385,8 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
   it("gives two callers at once one finished migration, each version recorded once", async () => {
     await oldLayout(agent);
     await Promise.all([
-      migrateWorkbenches(agent, testEngine!),
-      migrateWorkbenches(agent, testEngine!),
+      migrateWorkbenches(agent, historyStore),
+      migrateWorkbenches(agent, historyStore),
     ]);
     expect(await fs.readFile(moved(agent, "state.json"), "utf8")).toBe(STATE);
     expect(await history(agent)).toHaveLength(2);
@@ -413,7 +417,7 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
       await fs.writeFile(index, rewrite(JSON.parse(await fs.readFile(index, "utf8")) as unknown[]));
       const lines: string[] = [];
       await migrateWorkbenchesIntoState(agent, {
-        engine: testEngine!,
+        historyStore,
         log: (line) => lines.push(line),
       });
       expect(await history(agent)).toHaveLength(listedAfter);
@@ -428,7 +432,7 @@ describe("moving workbenches into Agent State", { skip: testEngine === null }, (
     await fs.writeFile(path.join(agentStateRepoDir(agent), "HEAD"), "not a ref\n");
     const lines: string[] = [];
     await migrateWorkbenchesIntoState(agent, {
-      engine: testEngine!,
+      historyStore,
       log: (line) => lines.push(line),
     });
     expect(await fs.readFile(moved(agent, "state.json"), "utf8")).toBe(STATE);
