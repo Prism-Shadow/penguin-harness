@@ -31,7 +31,7 @@ function wayDown(module: string, sheet: HTMLElement, { left, right, along }: Lan
   const layer = layerOf(module);
   const core = box(".bd-core");
   /** Below the lowest layer the line is the one above the trees. */
-  const below = ({ bottom }: Box) => (along - bottom < 2 * BESIDE ? along : bottom + BESIDE);
+  const below = ({ bottom }: Box) => Math.min(bottom + BESIDE, along);
   if (module === ENGINE) {
     const start = core.left + 40;
     const under = below(core);

@@ -31,6 +31,17 @@
 .bd:not(:has(> [data-layer="talk"], > [data-layer="tools"])) > .bd-core {
   width: calc(100% - 120px);
 }
+.bd:has(> [data-layer="talk"]):not(:has(> [data-layer="tools"])) > .bd-core {
+  width: calc(100% - var(--wing) - 60px);
+  justify-self: end;
+}
+.bd:has(> [data-layer="tools"]):not(:has(> [data-layer="talk"])) > .bd-core {
+  width: calc(100% - var(--wing) - 60px);
+  justify-self: start;
+}
+.bd-core > .bd-engine:only-child {
+  flex: 1;
+}
 
 /* ---------- The layers around the engine ---------- */
 .bd > .cv-group {

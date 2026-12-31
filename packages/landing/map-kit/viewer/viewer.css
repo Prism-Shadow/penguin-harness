@@ -47,6 +47,19 @@
 }
 /* Two cards to a row on a phone, for names that nobody here has chosen. */
 @container (max-width: 599px) {
+  .bd-loop {
+    font-size: 0.75rem;
+
+    span {
+      padding-inline: 10px;
+    }
+    span + span {
+      margin-left: 20px;
+    }
+    span + span::before {
+      width: 20px;
+    }
+  }
   .bd .bd-cards .cv-name {
     gap: 6px;
 

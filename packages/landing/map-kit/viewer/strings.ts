@@ -11,7 +11,7 @@ import { page } from "./page-data";
 const zh = {
   canvas: (project: string) => `${project} 架构画布`,
   board: (project: string) => `${project} 架构`,
-  how: "指向或点击模块，查看对应的代码、数据、命令与 Skill",
+  how: "指向或点击模块，查看属于它的内容",
   /** In place of the Skills, where there are only files that are always read. */
   always: "Agent 必读文件",
   documents: "文档检查",
@@ -25,8 +25,8 @@ const zh = {
     dark: "深色",
     system: "跟随系统",
   },
-  measured: (files: string, date: string, commit: string) =>
-    `代码行数统计自 git 跟踪的 ${files} 个源文件，不含空行、测试、生成文件与锁文件；Token 数按 o200k_base 计算。${date} 测量${commit && `，提交 ${commit}`}。`,
+  measured: (files: string, tokens: boolean, date: string, commit: string) =>
+    `代码行数统计自 git 跟踪的 ${files} 个源文件，不含空行、测试、生成文件与锁文件${tokens ? "；Token 数按 o200k_base 计算" : ""}。${date} 测量${commit && `，提交 ${commit}`}。`,
   /** To the page that this one is made after. */
   madeWith: "由 Harness Map 工具生成",
 };
@@ -34,7 +34,7 @@ const zh = {
 const en: typeof zh = {
   canvas: (project) => `Architecture canvas of ${project}`,
   board: (project) => `${project} architecture`,
-  how: "Point at a module, or click it, to see its code, data, commands and Skills",
+  how: "Point at a module, or click it, to see what belongs to it",
   always: "Agent instructions",
   documents: "Documents",
   mirror: "Mirror by default",
@@ -47,8 +47,8 @@ const en: typeof zh = {
     dark: "Dark",
     system: "System",
   },
-  measured: (files, date, commit) =>
-    `Lines are counted in the ${files} source files that git tracks, without blank lines, tests, generated files and lockfiles; tokens by o200k_base. Measured on ${date}${commit && ` at commit ${commit}`}.`,
+  measured: (files, tokens, date, commit) =>
+    `Lines are counted in the ${files} source files that git tracks, without blank lines, tests, generated files and lockfiles${tokens ? "; tokens by o200k_base" : ""}. Measured on ${date}${commit && ` at commit ${commit}`}.`,
   madeWith: "Made with the Harness Map kit",
 };
 

@@ -65,6 +65,7 @@ function Page() {
   const [scenario, setScenario] = useState(named);
   const { title, lead, board, here } = S.map;
   const { commit, date, files } = page.measured;
+  const tokens = page.canvas.legends.some(({ encoding }) => encoding !== undefined);
   useEffect(() => {
     document.title = title;
   }, [title]);
@@ -92,7 +93,7 @@ function Page() {
         }}
       />
       <footer className="mk-foot">
-        {here.measured(files.toLocaleString("en-US"), date, commit?.slice(0, 7) ?? "")}{" "}
+        {here.measured(files.toLocaleString("en-US"), tokens, date, commit?.slice(0, 7) ?? "")}{" "}
         <a href={MAP} target="_blank" rel="noreferrer">
           {here.madeWith}
         </a>

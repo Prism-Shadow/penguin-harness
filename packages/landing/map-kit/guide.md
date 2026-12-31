@@ -55,7 +55,7 @@ Comments and trailing commas are allowed. With one language, a text is a string.
   "core": { "title": "Crawler", "loop": ["Take a page", "Read its links", "Queue them"], "code": ["src/crawler/"] },
   "layers": [
     {
-      "place": "left", "title": "Entrances", "link": "sites",  // the word on the line to the core
+      "place": "left", "title": "Entrances", "link": "sites",  // one word, on the line to the core
       "modules": [
         {
           "id": "command-line",                 // unique, lower case
@@ -75,7 +75,7 @@ Comments and trailing commas are allowed. With one language, a text is a string.
       ]
     }
   ],
-  "leaveOut": ["demo/"],
+  "leaveOut": ["demo/"],                     // tracked code that is not the project's own: demos, copies
   "data": { "folder": "~/.linkcheck", "when": "after one run" },
   "cli": [{ "name": "linkcheck", "run": ["node", "dist/cli.js"], "commands": ["check", "config", "config set"] }],
   "skills": ["skills/linkcheck/SKILL.md"],
@@ -113,7 +113,7 @@ Comments and trailing commas are allowed. With one language, a text is a string.
 - **`core`** may have `data`, `commands` and `skills` like a module.
 - **`documents`**: a path, with `#section` where only a part of the file is about the module, or an address. A page that only mentions the module does not count.
 - **`data`**: the folder the project keeps its data in. Use a fresh one, made by one typical use, never the user's own: the names of its files appear on the page. Names that are ids are written `<id>`. Otherwise `null`.
-- **`cli`**: only commands listed here are run, without a shell, with `--help` behind them. If another word prints the help, write `"help": ["-h"]`. Build the project first if its CLI needs it.
+- **`cli`**: only commands listed here are run, without a shell, with `--help` behind them. One that only repeats the help of the command above it counts 0. If another word prints the help, write `"help": ["-h"]`. Build the project first if its CLI needs it.
 - **`plugins`**: what the project ships as plugins, adapters or integrations. Otherwise `null`.
 - **`downloads`**: what is fetched from outside when it is installed or run. `mirror` and `fallback` name the line of code that has a mirror by default, and that switches to it when the origin fails.
 
