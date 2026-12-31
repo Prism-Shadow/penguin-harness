@@ -18,6 +18,23 @@ export interface InstalledWorkbench {
 interface Receipt extends InstalledWorkbench {
   files: string[];
 }
+/** Older Kit previews wrote drafts inside the disposable authoring types directory. */
+export async function assertNoLegacyKitData(dir: string): Promise<void> {
+  const legacy = path.join(dir, ".harness", "kit");
+  try {
+    const files = await fs.readdir(legacy);
+    if (!files.includes("state.json")) {
+      if (!files.includes("data")) return;
+      const drafts = await fs.readdir(path.join(legacy, "data"));
+      if (drafts.length === 0) return;
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  throw new Error(`Move previous Kit data outside the Workbench first: ${legacy}`);
+}
+
 const receiptFile = ".plugin.json";
 const safeSource = (rel: string): boolean =>
   rel !== "state.json" &&
@@ -137,6 +154,7 @@ export async function assertPluginWorkbenchesInstallable(
       }
       if (existing) {
         if (!existing.isDirectory()) throw new WorkbenchNameTakenError(workbench.name);
+        await assertNoLegacyKitData(dir);
         const current = await receipt(dir);
         // A folder holding only state can precede provisioning (restored data); source is never adopted silently.
         const contents = await fs.readdir(dir);

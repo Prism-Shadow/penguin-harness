@@ -17,6 +17,7 @@
   "exports": {
     "./package.json": "./package.json",
     "./docs-schema": "./src/docs-schema.ts",
+    "./workbench": "./src/gen-ifaces/workbenches.ts",
     "./gen-ifaces": "./src/gen-ifaces/index.ts",
     "./gen-docs": "./src/gen-docs/index.ts",
     "./penguin-kit": "./src/penguin-kit.ts"

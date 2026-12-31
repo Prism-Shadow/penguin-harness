@@ -32,7 +32,12 @@ import {
   SERVER_RESTART_EXIT_CODE,
   resolveRoot,
 } from "@prismshadow/penguin-core/runtime-env";
-import { autoStartEntry, STARTING_WAIT_MS } from "@prismshadow/penguin-server/cli";
+import {
+  autoStartEntry,
+  prepareKitPreview,
+  STARTING_TEXT,
+  STARTING_WAIT_MS,
+} from "@prismshadow/penguin-server/cli";
 import { isRootOwned, liveServerLock } from "@prismshadow/penguin-server/lock";
 import type { Command } from "commander";
 import type { CliMessages, WebProbeFailureKind } from "../messages/index.js";
@@ -467,4 +472,52 @@ export class WebCommand {
       },
     };
   }
+}
+
+@Component({
+  contributes: {
+    "CliCommandsModule.commands": [
+      {
+        id: "cli.kit",
+        key: "kit",
+        summary: { en: "Develop Workbenches", zh: "开发工作台" },
+      },
+      {
+        id: "cli.kit.run",
+        key: "kit.run",
+        summary: {
+          en: "Build and run a trusted Workbench directory with separate development data",
+          zh: "编译并运行可信工作台目录，开发稿与已安装应用分开保存",
+        },
+      },
+    ],
+  },
+})
+export class KitRunCommand {
+  @Bind("cli.kit") kit!: CliCommandCode<CliMessages>;
+  @Bind("cli.kit.run") run!: CliCommandCode<CliMessages>;
+  setup() {
+    this.kit = { register: () => {} };
+    this.run = {
+      register: (command, ctx) => {
+        node(command)
+          .argument("<directory>")
+          .option("--no-open", ctx.messages.serve.noOpen)
+          .action(async (directory: string, opts: { open: boolean }) => {
+            const url = await runKit(directory);
+            console.log(url);
+            if (opts.open) openBrowser(url);
+          });
+      },
+    };
+  }
+}
+
+async function runKit(directory: string): Promise<string> {
+  const preview = await prepareKitPreview(directory, resolveRoot());
+  const { buildWorkbench } = await import("@prismshadow/penguin-library-toolchain/workbench");
+  if (!buildWorkbench(preview.compiler, preview.dir, { outputRoot: preview.build })) {
+    throw Error('Expected a Workbench with main set to "./dist/index.js"');
+  }
+  return preview.open();
 }

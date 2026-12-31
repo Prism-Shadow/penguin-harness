@@ -96,10 +96,13 @@ export interface WorkbenchOpenOptions {
   /**
    * Reuse an existing `pageId` when swapping to a new immutable directory (e.g. a compiled
    * `.build/<rev>` or upgraded package folder). When omitted, `Workbench` allocates a fresh ID.
-   * For stateful swaps across different directories, bind `getState` / `setState` to a shared
-   * state store via `createHost` (otherwise the default `state.json` is scoped to `dir`).
+   * For stateful swaps across different directories, reuse the same `stateDir`.
    */
   pageId?: PageSource;
+  /** Directory for the default host's state.json. Defaults to the Workbench itself. */
+  stateDir?: string;
+  /** Resolve the declared main inside a separate build, keeping UI and identity at source. */
+  entryRoot?: string;
   /**
    * Override `WorkbenchHost` members published into the workbench tree.
    * Any omitted member falls back to `createMinimalWorkbenchHost(ctx)` (`pageId`, `state.json`, `log`,
@@ -332,13 +335,14 @@ export class DirectoryWorkbench implements Workbench {
     const folder = await readFolder(resolved, id);
     if (folder === null) throw new WorkbenchNotFound(`no workbench at ${resolved}`);
     const { main: mainField, manifests } = await readWorkbenchPackage(resolved);
-    const entry = await resolvePrecompiledEntry(resolved, mainField);
+    const entry = await resolvePrecompiledEntry(opts.entryRoot ?? resolved, mainField);
     if (this.disposed) throw new Error("workbench service disposed");
 
     const pageId = opts.pageId ?? this.allocatePageId();
     const root = await loadWorkbenchDefs(manifests, entry, pageId);
     const table = this.platformTable.table();
-    let stateValue: unknown = await readState(resolved);
+    const stateDir = opts.stateDir ?? resolved;
+    let stateValue: unknown = await readState(stateDir);
     let pageDisposed = false;
 
     const hostCtx: WorkbenchHostContext = {
@@ -351,7 +355,7 @@ export class DirectoryWorkbench implements Workbench {
         set: async (next: unknown) => {
           if (pageDisposed || this.disposed) throw new Error("workbench instance disposed");
           const normalized = next ?? null;
-          await writeState(resolved, normalized);
+          await writeState(stateDir, normalized);
           stateValue = normalized;
         },
       },
