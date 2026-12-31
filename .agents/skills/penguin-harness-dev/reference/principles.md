@@ -96,6 +96,7 @@ The one rule that decides most when you change a component, what must never happ
 | `app-center` | A version that will not load leaves the last one running | Showing the list of apps loads one of them | `packages/server/test/workbenches.test.ts`, `packages/server/test/app-center.test.ts` |
 | `cost` | Tokens are stored; money is worked out when you look | A missing price is shown as free | `library/observability/test/usage.test.ts`; difference from the provider's bill: not measured yet |
 | `resources` | Each item is checked again right before it is removed | A clean-up removes something still in use | `packages/server/test/storage/storage.test.ts` |
+| `backup` | No backup holds a key; a restore keeps what is already here | A damaged file is restored in part | `packages/server/test/backup/backup.test.ts`, `plugins/backup/test/driver.test.ts` |
 | `file-browser` | A save never overwrites what changed since you opened it | A path leads outside the Workspace | `packages/server/test/workspace-files.test.ts` |
 | `terminal` | A person's shell is closed to Agents and to other people | A reload ends a running shell | `packages/server/test/terminal-stream.test.ts`, `packages/web/e2e/terminal.spec.mjs` |
 | `mcp` | A server that fails is reported and never stops the chat | A vault value shows in an error or a Trace | `packages/core/test/mcp-tools.test.ts`, `packages/core/test/mcp-config.test.ts` |
