@@ -282,7 +282,6 @@ export function usePromptInjection({
         size="sm"
         rows={12}
         readOnly={!canEdit}
-        disabled={saving}
         value={prompt.draft}
         onChange={(e) => prompt.setDraft(e.target.value)}
       />
@@ -295,7 +294,7 @@ export function usePromptInjection({
             <li key={token} className="flex items-center gap-3 text-xs">
               <button
                 type="button"
-                disabled={!canEdit || saving}
+                disabled={!canEdit}
                 onClick={() => insertPromptToken(promptRef, prompt.draft, prompt.setDraft, token!)}
                 data-tooltip={S.memory.insertToken}
                 className="shrink-0 rounded border border-gray-200 bg-white px-1.5 py-0.5 font-mono font-semibold text-gray-800 transition-colors duration-150 hover:border-gray-400 hover:bg-gray-100 disabled:pointer-events-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-gray-500 dark:hover:bg-gray-700"

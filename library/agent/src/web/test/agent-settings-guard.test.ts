@@ -10,6 +10,7 @@
  * - A clean tab never asks — typing the stored text back included.
  * - A saved tab leaves without asking: Save writes at once, with no question first, and the
  *   stored answer becomes what the tab is compared with.
+ * - What is typed while a tab saves stays, unsaved, the old text typed back included.
  * - The Memory prompts ask too, and so do the Skills, Vault and Schedules prompts, untracked
  *   before.
  * - A name typed for a new API key asks; the key row's own Cancel drops it without asking.
@@ -125,6 +126,25 @@ describe("leaving a dirty Agent settings tab", () => {
     await click(button(en.agent.tabRuntime));
     expect(promptOpen()).toBe(false);
     expect(whereIs(router)).toBe(`${PAGE}?tab=runtime`);
+  });
+
+  it.each([
+    ["prompt", en.agent.systemPrompt, "You are a terse helper. Be kind."],
+    ["prompt", en.agent.systemPrompt, STORED_PROMPT],
+    ["memory", en.memory.promptLabel, "Use it wisely."],
+    ["vault", en.vault.injection.promptLabel, "Use it wisely."],
+  ])("the %s tab keeps what is typed into %s while it saves", async (tab, label, since) => {
+    const { server } = await openTab(tab);
+    await waitFor(() => document.querySelector("textarea") !== null);
+    await type(field(label), "You are a terse helper.");
+    server.hold();
+    await click(button(en.common.save));
+    await type(field(label), since);
+    await run(() => server.release());
+    await waitFor(() => !button(en.common.save).disabled);
+    expect(server.writes("/config")).toHaveLength(1);
+    expect(field(label).value).toBe(since);
+    expect(hasUnsaved()).toBe(true);
   });
 
   it.each([

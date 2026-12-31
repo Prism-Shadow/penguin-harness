@@ -7,6 +7,6 @@
 
 [中文版](2026-12-25-typed-while-saving.zh.md)
 
-In a settings form, text you typed after pressing Save was replaced as soon as the server answered. The fields now wait until the save is done, and if it fails, everything you typed is still there. This applies to an Agent's overview, prompt, runtime settings and memory prompts, to the prompts on its Skills, Vault and Schedules tabs, to a Project's name and new-chat defaults, and to the upload limits and the proxy address.
+In a settings form, text you typed after pressing Save was replaced as soon as the server answered. It now stays in the form, still to be saved. This applies to an Agent's settings and prompts, a Project's name and new-chat defaults, the upload limits and the proxy address.
 
 A ticket's progress note, a new member's id and the address of a browser page are no longer cleared if you typed on while they were being sent, and an edited section of a ticket stays open.

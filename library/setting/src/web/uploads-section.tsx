@@ -170,7 +170,7 @@ export function UploadsSection() {
           uploadLimits.attachmentLimitMaxMb,
         )}
         value={form.draft.max}
-        disabled={!hydrated || busy}
+        disabled={!hydrated}
         {...(limitError?.max === true ? { error: limitError.text } : {})}
         onChange={(e) => {
           form.patch({ max: e.target.value });
@@ -190,7 +190,7 @@ export function UploadsSection() {
           uploadLimits.attachmentLimitMaxMb,
         )}
         value={form.draft.total}
-        disabled={!hydrated || busy}
+        disabled={!hydrated}
         {...(limitError?.total === true
           ? // The message renders once, on the first field at fault; a second faulty field is
             // marked without repeating the sentence.

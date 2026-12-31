@@ -84,7 +84,6 @@ export function GeneralSection({
                   size="sm"
                   aria-label={S.project.displayName}
                   value={name}
-                  readOnly={nameBusy}
                   invalid={Boolean(nameError)}
                   maxLength={100}
                   onChange={(e) => {

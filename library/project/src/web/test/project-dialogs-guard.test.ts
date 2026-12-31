@@ -11,7 +11,7 @@
  * - While that Save is in flight the tab rail does not switch tabs either, and asks nothing; once
  *   the save has answered, it switches at once.
  * - The display name's Save waits for a name other than the stored one; typing the stored name
- *   back is no change. The field takes no typing while it saves, and keeps it when that fails.
+ *   back is no change.
  * - The create dialog waits for an id that keeps the rule, says a broken one under the field as
  *   it is typed, and asks before Cancel drops what was typed.
  */
@@ -163,20 +163,6 @@ describe("the Project settings dialog", () => {
     await click(button(en.project.settingsTabGeneral));
     expect(promptOpen()).toBe(false);
     expect(heading()).toContain(en.project.settingsTabGeneral);
-  });
-
-  it("takes no typing in the name while it saves, and keeps it when the save fails", async () => {
-    const { server } = await openSettings();
-    await type(nameField(), "Research lab");
-    server.hold();
-    await click(button(en.common.save));
-    // Not disabled: saved with Enter, it keeps the focus.
-    expect([nameField().readOnly, nameField().disabled]).toEqual([true, false]);
-    // This server knows no rename.
-    await run(server.release);
-    await waitFor(() => !nameField().readOnly);
-    expect(nameField().value).toBe("Research lab");
-    expect(hasUnsaved()).toBe(true);
   });
 
   it("offers Save for the name only once it differs from the stored one", async () => {

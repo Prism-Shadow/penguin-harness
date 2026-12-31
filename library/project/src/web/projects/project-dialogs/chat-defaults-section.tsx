@@ -238,7 +238,6 @@ export function ChatDefaultsSection({
               label={S.project.chatDefaultsAgent}
               size="sm"
               value={agentId}
-              disabled={busy}
               onChange={(e) => form.patch({ agentId: e.target.value })}
             >
               <option value="">{S.project.chatDefaultsNotSet}</option>
@@ -252,7 +251,6 @@ export function ChatDefaultsSection({
               label={S.chat.approvalMode}
               size="sm"
               value={approval}
-              disabled={busy}
               onChange={(e) => form.patch({ approval: e.target.value })}
               {...(unreadApproval !== undefined
                 ? { hint: S.project.chatDefaultsApprovalUnread(unreadApproval) }
@@ -275,7 +273,6 @@ export function ChatDefaultsSection({
                 label={S.chat.thinkingLevel}
                 size="sm"
                 value={shownThinking}
-                disabled={busy}
                 onChange={(e) => form.patch({ thinking: e.target.value })}
               >
                 {thinkingLevels.map((l) => (
@@ -315,7 +312,6 @@ export function ChatDefaultsSection({
               <WorkspaceSelect
                 projectId={projectId}
                 workspace={workspace}
-                disabled={busy}
                 onChange={(next) => form.patch({ workspace: next })}
                 {...(agentId ? { agentId } : {})}
                 variant="form"

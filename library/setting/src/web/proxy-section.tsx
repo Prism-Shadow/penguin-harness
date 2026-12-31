@@ -260,7 +260,7 @@ export function ProxySection() {
                 size="sm"
                 value={address.draft}
                 placeholder={S.settings.proxyAddressPlaceholder}
-                disabled={!hydrated || busy}
+                disabled={!hydrated}
                 {...(addressError !== null ? { error: addressError } : {})}
                 onChange={(e) => {
                   address.setDraft(e.target.value);

@@ -17,7 +17,7 @@ import { en } from "../src/lib/strings-en";
 import { UploadsSection } from "@prismshadow/penguin-library-setting/web/uploads-section";
 import { AuthProvider } from "../src/state/auth";
 import { adminSettingsServer } from "./helpers/admin-settings";
-import { button, click, field, mount, run, type, unmountAll, waitFor } from "./helpers/dom";
+import { button, click, field, mount, type, unmountAll, waitFor } from "./helpers/dom";
 
 const MAX = "Max attachment size (MB)";
 const TOTAL = "Max total per message (MB)";
@@ -72,11 +72,7 @@ describe("the Upload limits page", () => {
     const server = await openPage();
     server.refuseNext(400, "invalid_attachment_limit");
     await type(field(MAX), "5000");
-    server.hold();
     await click(button("Save"));
-    expect([field(MAX).disabled, field(TOTAL).disabled]).toEqual([true, true]);
-    await run(server.release);
-    expect(field(MAX).disabled).toBe(false);
     expect(field(MAX).value).toBe("5000");
     expect(field(MAX).getAttribute("aria-invalid")).toBe("true");
     expect(hasUnsaved()).toBe(true);

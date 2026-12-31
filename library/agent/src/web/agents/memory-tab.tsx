@@ -925,7 +925,6 @@ export function MemoryTab({
             size="sm"
             rows={12}
             value={prompts.draft.prompt}
-            disabled={savingPrompts}
             onFocus={() => setLastPromptField("main")}
             onChange={(e) => prompts.patch({ prompt: e.target.value })}
           />
@@ -936,7 +935,6 @@ export function MemoryTab({
             size="sm"
             rows={6}
             value={prompts.draft.workspace}
-            disabled={savingPrompts}
             onFocus={() => setLastPromptField("workspace")}
             onChange={(e) => prompts.patch({ workspace: e.target.value })}
           />
@@ -949,7 +947,6 @@ export function MemoryTab({
                 <li key={token} className="flex items-center gap-3 text-xs">
                   <button
                     type="button"
-                    disabled={savingPrompts}
                     onClick={() =>
                       lastPromptField === "main"
                         ? insertPromptToken(

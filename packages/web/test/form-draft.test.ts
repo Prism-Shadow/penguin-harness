@@ -8,7 +8,8 @@
  *   a value that differs only in what Save would normalise away (surrounding spaces).
  * - A cleared number is a different value from the stored one: dirty.
  * - Reset puts the stored value back; a successful save's adopt makes the answer the new
- *   baseline, clean.
+ *   baseline, clean. What was typed while the save ran stays, unsaved, and so does the old value
+ *   typed back.
  * - A reload of the stored value re-seeds a clean draft, and keeps a dirty one while moving
  *   its baseline.
  * - A dirty form is registered for every leave to find, and only while dirty.
@@ -106,6 +107,20 @@ describe("a form's draft", () => {
     expect(field("Limit").value).toBe("150");
     expect(baseline()).toBe("150");
     expect(state()).toBe("clean");
+  });
+
+  it.each(["sent, and more", "old"])("keeps %j, typed while a save ran", async (since) => {
+    let form!: ReturnType<typeof useFormDraft<string>>;
+    const Form = () => {
+      form = useFormDraft("old");
+      return null;
+    };
+    await mount(h(Form));
+    await run(() => form.setDraft("sent"));
+    const atSave = form;
+    await run(() => form.setDraft(since));
+    await run(() => atSave.adopt("Sent"));
+    expect([form.draft, form.baseline, form.dirty]).toEqual([since, "Sent", true]);
   });
 
   it("follows a reload while clean, and keeps the typed text while dirty", async () => {

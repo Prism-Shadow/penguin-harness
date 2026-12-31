@@ -33,7 +33,6 @@ import {
   click,
   hasButton,
   mount,
-  run,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -79,11 +78,7 @@ describe("a permission the Project's config file misspells", () => {
     expect(shows(notice)).toBe(true);
     expect(shows(en.chat.approvalModeNames["always-ask"]!)).toBe(true);
 
-    server.hold();
     await click(button(en.common.save));
-    // The answer replaces the form: nothing can be chosen until it is there.
-    expect([...document.querySelectorAll('[aria-haspopup="listbox"]:enabled')]).toEqual([]);
-    await run(server.release);
     await waitFor(() => server.defaultsPuts().length === 1);
     expect(server.defaultsPuts()[0]).toEqual({
       thinkingLevel: "medium",
