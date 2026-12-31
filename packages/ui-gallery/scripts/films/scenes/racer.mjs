@@ -63,7 +63,10 @@ const COPY = {
 
 /** While the agent works the same button stops it. */
 const sendButton = (page) =>
-  page.locator('[data-slot="composer"]').getByRole("button", { name: /^(发送|Send|停止|Stop)/ }).last();
+  page
+    .locator('[data-slot="composer"]')
+    .getByRole("button", { name: /^(发送|Send|停止|Stop)/ })
+    .last();
 const composer = (page) => page.locator('[data-slot="composer"] textarea').first();
 
 export default function racer({ lang, layout, phone = layout === "phone", now }) {
@@ -92,7 +95,9 @@ export default function racer({ lang, layout, phone = layout === "phone", now })
         await stage.click(composer);
       } else {
         // The window is the game's: the sidebar folded, the App Center open, the dock at its largest.
-        await stage.click((p) => p.getByRole("button", { name: /收起侧栏|Collapse sidebar/ }).first());
+        await stage.click((p) =>
+          p.getByRole("button", { name: /收起侧栏|Collapse sidebar/ }).first(),
+        );
         for (let i = 0; i < 4 && !(await launcherApps(page).isVisible()); i += 1) {
           await stage.click(launcher);
           await page.waitForTimeout(600);
