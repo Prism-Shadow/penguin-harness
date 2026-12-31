@@ -29,7 +29,7 @@ import {
   sameOriginSite,
 } from "@prismshadow/penguin-library-http/public-origin";
 import type { OriginRule } from "@prismshadow/penguin-library-http/public-origin";
-import type { UserRow } from "./repos/users.js";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { SESSION_COOKIE } from "./cookie-name.js";
 
@@ -129,10 +129,7 @@ export function authMiddleware(
       if (bearer !== null || explicitEmptyBearer) {
         throw new HttpError(401, "unauthorized", "Invalid API token.");
       }
-      if (
-        options.apiTokenOnly &&
-        authenticator.verifyRequest({ cookies, renew: false }) !== null
-      ) {
+      if (options.apiTokenOnly && authenticator.verifyRequest({ cookies, renew: false }) !== null) {
         throw new HttpError(
           403,
           "local_api_token_required",

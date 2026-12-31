@@ -22,6 +22,7 @@
       "@prismshadow/penguin-library-db/*": ["${configDir}/../../library/db/src/*"],
       "@prismshadow/penguin-library-http": ["${configDir}/../../library/http/src/index.ts"],
       "@prismshadow/penguin-library-http/*": ["${configDir}/../../library/http/src/*"],
+      "@prismshadow/penguin-library-log": ["${configDir}/../../library/log/src/index.ts"],
       "@prismshadow/penguin-library-machine": ["${configDir}/../../library/machine/src/index.ts"],
       "@prismshadow/penguin-library-machine/*": ["${configDir}/../../library/machine/src/*"],
       "@prismshadow/penguin-library-messaging": [
@@ -45,6 +46,9 @@
       "@prismshadow/penguin-library-platform": ["${configDir}/../../library/platform/src/index.ts"],
       "@prismshadow/penguin-library-platform/*": ["${configDir}/../../library/platform/src/*"],
       "@prismshadow/penguin-library-plugin/*": ["${configDir}/../../library/plugin/src/*"],
+      "@prismshadow/penguin-library-principal": [
+        "${configDir}/../../library/principal/src/index.ts"
+      ],
       "@prismshadow/penguin-library-project": ["${configDir}/../../library/project/src/index.ts"],
       "@prismshadow/penguin-library-project/*": ["${configDir}/../../library/project/src/*"],
       "@prismshadow/penguin-library-sandbox/*": ["${configDir}/../../library/sandbox/src/*"],
@@ -53,6 +57,7 @@
       "@prismshadow/penguin-library-session/*": ["${configDir}/../../library/session/src/*"],
       "@prismshadow/penguin-library-setting": ["${configDir}/../../library/setting/src/index.ts"],
       "@prismshadow/penguin-library-setting/*": ["${configDir}/../../library/setting/src/*"],
+      "@prismshadow/penguin-library-sys": ["${configDir}/../../library/sys/src/index.ts"],
       "@prismshadow/penguin-library-terminal/*": ["${configDir}/../../library/terminal/src/*"],
       "@prismshadow/penguin-library-trace": ["${configDir}/../../library/trace/src/index.ts"],
       "@prismshadow/penguin-library-trace/*": ["${configDir}/../../library/trace/src/*"],

@@ -61,6 +61,10 @@
       "types": "./dist/config-page.d.ts",
       "import": "./dist/config-page.js"
     },
+    "./release": {
+      "types": "./dist/release.d.ts",
+      "import": "./dist/release.js"
+    },
     "./direct-install": {
       "types": "./dist/direct-install.d.ts",
       "import": "./dist/direct-install.js"
@@ -68,10 +72,6 @@
     "./host": {
       "types": "./dist/host.d.ts",
       "import": "./dist/host.js"
-    },
-    "./host-shared": {
-      "types": "./dist/host-shared.d.ts",
-      "import": "./dist/host-shared.js"
     },
     "./iface-check": {
       "types": "./dist/iface-check.d.ts",
@@ -112,6 +112,10 @@
     "./mechanisms": {
       "types": "./dist/mechanisms.d.ts",
       "import": "./dist/mechanisms.js"
+    },
+    "./mirror-fetch": {
+      "types": "./dist/mirror-fetch.d.ts",
+      "import": "./dist/mirror-fetch.js"
     },
     "./mirror-settings": {
       "types": "./dist/mirror-settings.d.ts",
@@ -317,9 +321,9 @@
       "types": "./dist/system-app-relist.d.ts",
       "import": "./dist/system-app-relist.js"
     },
-    "./plugins-lock": {
-      "types": "./dist/plugins-lock.d.ts",
-      "import": "./dist/plugins-lock.js"
+    "./builtins": {
+      "types": "./dist/builtins.d.ts",
+      "import": "./dist/builtins.js"
     }
   },
   "scripts": {
@@ -332,10 +336,13 @@
     "@prismshadow/penguin-hmr": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-messaging": "workspace:*",
+    "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-workbench": "workspace:*",
     "commander": "^13.0.0",
     "fflate": "^0.8.3",
@@ -343,6 +350,7 @@
     "minimatch": "^11.0.12",
     "parse5": "^8.0.1",
     "safe-regex": "^2.1.1",
+    "semver": "^7.8.6",
     "smol-toml": "^1.9.1",
     "tar": "^8.1.6",
     "which": "^5.0.0"
@@ -351,6 +359,7 @@
     "@prismshadow/penguin-ui": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@types/semver": "^7.8.0",
     "@types/which": "^3.0.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

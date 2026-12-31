@@ -26,7 +26,8 @@ import {
   type Slot,
 } from "@prismshadow/penguin-core/kernel";
 import type { GitEngine, GitEngineSource } from "@prismshadow/penguin-core/plugin";
-import type { Log, Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Log } from "@prismshadow/penguin-library-log";
 
 import { DEFAULT_PREFERRED_ENGINE } from "./ports.js";
 
@@ -182,7 +183,7 @@ export class AgentStateHistoryModule {
         name: c.data.name as string,
         source: c.code as GitEngineSource,
       })),
-      { root: this.paths.root, log: (line) => this.log.line(line) },
+      { root: this.paths.root, log: (line) => this.log.info(line) },
     );
   }
 }

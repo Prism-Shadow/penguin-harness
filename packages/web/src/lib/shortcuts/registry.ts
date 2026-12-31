@@ -100,6 +100,15 @@ export const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = [
     defaults: { default: "Ctrl+Alt+Backquote" },
   },
   {
+    id: "settings.open",
+    scope: "global",
+    group: "general",
+    // Every macOS app's Settings chord. A Mac browser keeps ⌘, for its own settings, so there the
+    // command starts unbound; the desktop app and the other platforms' browsers take Mod+,.
+    defaults: { default: "Mod+Comma", mac: null },
+    desktopDefault: "Mod+Comma",
+  },
+  {
     id: "editor.save",
     scope: "editor",
     group: "editor",

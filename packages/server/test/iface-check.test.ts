@@ -63,7 +63,7 @@ describe("interface check", () => {
 
   it("names a required interface that no longer fits, and a provided one", () => {
     const own = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods["line"]!.params = [{ data: "number" }];
+      t.ifaces[LOG]!.methods["info"]!.params = [{ data: "number" }];
       t.ifaces[MAIN]!.methods["handle"]!.returns = { promise: { data: "string" } };
     });
     const { problems } = checkIfaces(ts, platform, own, ifaceQuestions([manifest]));
@@ -75,9 +75,12 @@ describe("interface check", () => {
 
   it("lets the platform grow: a member the package never knew breaks nothing", () => {
     const own = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods = { line: t.ifaces[LOG]!.methods["line"]! };
+      t.ifaces[LOG]!.methods = { info: t.ifaces[LOG]!.methods["info"]! };
     });
-    expect(checkIfaces(ts, platform, own, ifaceQuestions([manifest])).problems).toEqual([]);
+    expect(checkIfaces(ts, platform, own, ifaceQuestions([manifest]))).toEqual({
+      problems: [],
+      uncompared: [],
+    });
   });
 
   it("never answers from the platform's entry when the package's table lacks one", () => {
@@ -98,7 +101,7 @@ describe("interface check", () => {
     // interfaces carry a non-library opaque, so this is the common case, not a corner.
     const opaque = "penguin#TerminalSession";
     const withOpaque = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods["line"]!.params = [{ opaque }];
+      t.ifaces[LOG]!.methods["info"]!.params = [{ opaque }];
     });
     expect(checkIfaces(ts, withOpaque, withOpaque, ifaceQuestions([manifest]))).toEqual({
       problems: [],
@@ -106,7 +109,7 @@ describe("interface check", () => {
     });
     // …and a DIFFERENT opaque is still a mismatch: the name is the identity.
     const renamed = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods["line"]!.params = [{ opaque: "penguin#Other" }];
+      t.ifaces[LOG]!.methods["info"]!.params = [{ opaque: "penguin#Other" }];
     });
     const { problems } = checkIfaces(ts, withOpaque, renamed, ifaceQuestions([manifest]));
     expect(problems).toHaveLength(1);
@@ -115,13 +118,13 @@ describe("interface check", () => {
 
   it("carries a stream's return type, so a change to it is not invisible", () => {
     const streaming = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods["line"]!.returns = {
+      t.ifaces[LOG]!.methods["info"]!.returns = {
         stream: { data: "string" },
         returns: { data: "string" },
       };
     });
     const changed = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods["line"]!.returns = {
+      t.ifaces[LOG]!.methods["info"]!.returns = {
         stream: { data: "string" },
         returns: { data: "number" },
       };
@@ -146,7 +149,7 @@ describe("interface check", () => {
 
   it("does not refuse a package whose own table this renderer cannot read", () => {
     const odd = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods["line"]!.params = [{ data: "number.integer" }];
+      t.ifaces[LOG]!.methods["info"]!.params = [{ data: "number.integer" }];
     });
     const { problems, uncompared } = checkIfaces(ts, platform, odd, ifaceQuestions([manifest]));
     expect(problems).toEqual([]);
@@ -160,7 +163,7 @@ describe("interface check", () => {
     expect(text).not.toContain("never");
     // A construct with no TypeScript rendering is refused by name, not widened.
     const odd = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods["line"]!.params = [{ data: "number.integer" }];
+      t.ifaces[LOG]!.methods["info"]!.params = [{ data: "number.integer" }];
     });
     expect(() => renderDts(odd, [LOG])).toThrow(/number\.integer/);
   });

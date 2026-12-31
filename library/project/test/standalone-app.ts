@@ -23,7 +23,7 @@ import { SETTINGS_SCHEMA } from "@prismshadow/penguin-library-setting";
 import { PROJECTS_SCHEMA } from "../src/schema.js";
 import { createAgent } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import { UsersRepo, type UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import { UsersRepo, type UserRow } from "@prismshadow/penguin-library-principal";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
@@ -132,12 +132,14 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
   const errorRecorder = wire(ErrorRecorder, { errors: errorsRepo, clock });
 
   const projectConfigService = wire(ProjectConfigService, {
+    projects,
     paths: { root },
     promotions: undefined,
     providerAuthTokens: undefined,
   });
   const access = wire(ProjectAccess, { projects, members, projectConfig: projectConfigService });
   const projectService = wire(ProjectService, {
+    db,
     paths: { root },
     access,
     users,
@@ -172,7 +174,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     clock,
   });
 
-  const agentConfigService = wire(AgentConfigService, { paths: { root } });
+  const agentConfigService = wire(AgentConfigService, { paths: { root }, agents });
   const agentService = wire(AgentService, {
     paths: { root },
     agents,
@@ -182,6 +184,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     library: {
       list: () => [],
       get: () => null,
+      current: async () => [],
       defaultInstalled: () => [],
       resolve: () => [],
       seed: () => [],

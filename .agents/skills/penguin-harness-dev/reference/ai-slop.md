@@ -53,6 +53,14 @@ entry, a PR body.
   Stop, Restart." — the greyed controls already show which ones; write 「正在执行其他操作，请等它
   完成。」 / "Another action is running on this machine." The same goes for a list glued onto a
   notice: one sentence that says what to do beats an inventory (the full list belongs in a log).
+- Plain is not childish (owner, 2026-12-30). A label, a phrase or a tagline names the thing or what
+  it does, in the words a professional product uses; established terms stay (Token, Shell, sandbox,
+  roll back). No baby talk, no spoken-language stand-ins for a term, no cute comparison:
+  「推理、调用工具、检查结果，循环至任务完成」, not 「一圈一圈做，直到完成」; 「按计划自动执行任务」, not
+  「到点自动开工」; 「插件的安装与更新」, not 「给 AI 的应用商店」; "Reasons, calls tools and checks
+  results until the task is done", not "Goes round until the work is done". A comparison to a
+  well-known product that places the feature at once is fine: 「类似 VS Code 的本地编辑器」. Test: would
+  it stand unchanged in the documentation of Linear, GitHub or Stripe?
 - zh copy follows the docs typography rules (CJK–Latin spacing, full-width punctuation, zh
   "Agent"); prose hygiene for anything published is in `authoring.md`.
 - From the owner's checklist (2026-11-02), held by the de-slop guard in the package, the Web App

@@ -125,7 +125,7 @@ export class TarGzWriter {
 
   /** Stops writing: the reader sees a stream that ends in an error, never a complete file. */
   abort(err: Error): void {
-    this.gzip.destroy(err);
+    this.gzip.destroy();
     this.out.destroy(err);
   }
 }

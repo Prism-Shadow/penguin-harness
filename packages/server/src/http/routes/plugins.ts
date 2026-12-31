@@ -10,7 +10,7 @@ import type { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Json } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { Config, Hmr } from "../../hmr/capabilities.js";
+import type { Clock, Config, Hmr } from "../../hmr/capabilities.js";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
@@ -140,6 +140,7 @@ export class PluginRegistryRoutes {
   @Use() private readonly config!: Config;
   @Use() private readonly hmr!: Hmr;
   @Use() private readonly sources!: IndexSources;
+  @Use() private readonly clock!: Clock;
   @Bind("PluginRegistryRoutes.routes") routes!: Hono<AppEnv>;
   private cache: CachedRegistry | null = null;
   private cacheUrl: string | null = null;
@@ -154,6 +155,7 @@ export class PluginRegistryRoutes {
       bases: () => pluginBases(this.config.root, this.hmr.assetsDir()),
       prefix: () => pluginsPrefix(this.config.root),
       offline: () => offlineArchives(pluginBases(this.config.root, this.hmr.assetsDir())),
+      clock: this.clock,
       seed: parked ?? null,
       onCache: (cache, url) => {
         this.cache = cache;

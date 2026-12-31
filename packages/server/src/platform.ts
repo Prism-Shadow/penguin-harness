@@ -1,5 +1,6 @@
 import {
   DataRootModule,
+  ScopeIdsRepo,
   ScopeSchema,
   ServerIdentity,
   ServerIdentityModule,
@@ -43,8 +44,7 @@ import {
 import { AppInitializersHostModule } from "./runtime/app-initializers.js";
 import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
-import { LiveStreamRegistry } from "@prismshadow/penguin-library-auth/live-streams";
-import { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
+import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
 import {
   DefaultMessagingTuning,
@@ -85,8 +85,8 @@ import {
 } from "./services/update-check-service.js";
 import { UpdateJobService, UpdateJob } from "./services/update-job.js";
 import { HarnessHistoryServiceProvider } from "./services/harness-history.js";
+import { Admin, Users, UsersRepo } from "@prismshadow/penguin-library-principal";
 import { HarnessHistoryIface } from "@prismshadow/penguin-library-trace/harness-history";
-import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
@@ -108,7 +108,8 @@ import {
   InitialProjectProvisioner,
   PasswordFactorProvider,
 } from "./auth/service.js";
-import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
+import { AdminService } from "./services/admin-service.js";
+import { AuthorizerService } from "@prismshadow/penguin-library-auth/authorizer";
 import {
   ScheduleSessionCreator,
   ScheduleTaskRunner,
@@ -193,6 +194,7 @@ import {
   SessionIndex,
   SessionOrigins,
 } from "@prismshadow/penguin-library-session/session";
+import { WorkbenchModule } from "@prismshadow/penguin-library-workbench/page";
 import { Workbenches } from "@prismshadow/penguin-library-workbench/mechanism";
 import { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
 import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
@@ -209,17 +211,12 @@ import { AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import { FileReveal } from "./mechanisms/workspace.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import {
-  Admin,
   Auth,
   AuthSchema,
   AuthSessions,
   Authenticator,
   Authorizer,
-  AuthorizerService,
-  Users,
-  type UserRow,
 } from "@prismshadow/penguin-library-auth";
-import { writePendingInitialProject } from "./pending-initial-project.js";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule, type HttpErrorSink } from "./http/app.js";
 import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
@@ -611,7 +608,6 @@ export class RsiWorkbenchMigrationInitializer {
       migrateToRsiWorkbench({
         ledger: this.dataMigrations,
         root: this.paths.root,
-        now: () => new Date().toISOString(),
         log: (line) => console.log(line),
       });
   }
@@ -658,17 +654,12 @@ export class ThemesModule {}
 })
 export class PluginModulesModule {}
 
-/**
- * Core-only `InitialProjectProvisioner`: defers initial Project creation until `ProjectsModule`
- * mounts by atomically recording only the seeded admin identity (no password or hash, no Project
- * row or directory). Throws on write failure so `AuthService.seedAdmin()` rolls back the user row.
- */
 @Component()
 export class CoreInitialProjectProvisioner implements InitialProjectProvisioner {
-  @Use() private readonly config!: Config;
+  readonly deferred = true;
 
-  async provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void> {
-    await writePendingInitialProject(this.config.root, user, isAdmin);
+  async provisionInitialProject(): Promise<void> {
+    throw new Error("Project provisioning requires the full platform");
   }
 }
 
@@ -683,6 +674,8 @@ export class CoreInitialProjectProvisioner implements InitialProjectProvisioner 
     RuntimeModule,
     AppInitializersHostModule,
     ScopeSchema,
+    ScopeIdsRepo,
+    WorkbenchModule,
     AuthSchema,
     IdentityModule,
     CoreInitialProjectProvisioner,
@@ -788,14 +781,10 @@ export function platformDef(
   ]);
   for (const [cls, instance] of inherited) instances.set(cls, instance);
   for (const [cls, instance] of caps.replacements) instances.set(cls, instance);
-  // `CorePlatformModule` mounts `ScopeSchema` directly for DB-only minimal-core boots; drop a
-  // duplicate `ScopeSchema` contributed by `@prismshadow/penguin-library-scope` when `coreSpecifiers`
-  // loads the Scope plugin alongside it.
-  const extra = coreOnly ? plugins.filter((p) => p.manifest.name !== "ScopeSchema") : [...plugins];
   return moduleDefOf(coreOnly ? CorePlatformModule : PlatformModule, {
     manifests: table.modules as ManifestTable,
     instances,
-    extra,
+    extra: [...plugins],
     replace,
   });
 }
