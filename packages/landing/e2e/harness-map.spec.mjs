@@ -130,8 +130,8 @@ test("the modules, the four trees and the repositories stand on one canvas", asy
   await expect(canvas.locator(".bd-tree > h3")).toHaveText([
     /^Project code.*lines/,
     /^Data files.*MB/,
-    /^CLI.*characters/,
-    /^Skills.*characters/,
+    /^CLI.*tokens/,
+    /^Skills.*tokens/,
   ]);
   await expect(canvas.locator("[data-repository]")).toHaveCount(7);
   // Every row can be seen: only the page scrolls.

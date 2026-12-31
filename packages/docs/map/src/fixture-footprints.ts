@@ -30,6 +30,7 @@ const guide = (path: string, size: number): Guide => ({
   size: { zh: size, en: size },
   path,
 });
+/** In tokens; the documents above are in characters. */
 const skill = (plugin: string, name: string, always: number, used: number, further = 0) => ({
   id: `extensions/skills/${plugin}/${name}`,
   name,
@@ -71,7 +72,7 @@ const ROWS: Record<string, Row> = {
   },
   a2ui: {
     code: { "library/a2ui": 5_210, "plugins/a2ui": 640 },
-    skills: [skill("a2ui", "a2ui", 212, 9_870, 14_300)],
+    skills: [skill("a2ui", "a2ui", 47, 5_959, 3_405)],
     usage: {
       person: t("对话里直接点选", "Click in the chat"),
       agent: t("Skill：a2ui", "Skill: a2ui"),
@@ -99,7 +100,7 @@ const ROWS: Record<string, Row> = {
   multimodal: {
     code: { "plugins/multimodal-tools": 3_003 },
     commands: ["tools i2t", "tools t2i"],
-    skills: [skill("multimodal-tools", "multimodal-tools", 310, 4_727)],
+    skills: [skill("multimodal-tools", "multimodal-tools", 69, 1_169)],
     usage: {
       person: t("在对话里说", "Ask in a chat"),
       agent: t("penguin tools t2i", "penguin tools t2i"),
@@ -124,7 +125,7 @@ const ROWS: Record<string, Row> = {
   agent: {
     code: { "library/agent": 27_900, "packages/core/src/state": 8_800 },
     commands: ["agent create", "agent export", "agent import", "agent list"],
-    skills: [skill("agent-development", "agent-initialization", 398, 15_220, 6_900)],
+    skills: [skill("agent-development", "agent-initialization", 88, 3_508, 1_643)],
     data: ["projects/<project>/agents/<agent>/", "projects/<project>/agents/<agent>/agent_state/"],
     usage: {
       person: t("侧栏 → Agent", "Sidebar → Agents"),
@@ -150,7 +151,7 @@ const ROWS: Record<string, Row> = {
   session: {
     code: { "library/session": 33_200, "library/trace": 16_100 },
     commands: ["session fork", "session list", "session show", "trace show"],
-    skills: [skill("trace-lookup", "trace-lookup", 306, 3_209)],
+    skills: [skill("trace-lookup", "trace-lookup", 68, 867)],
     data: [
       "projects/<project>/agents/<agent>/traces/",
       "projects/<project>/agents/<agent>/scratchpad/",
@@ -167,7 +168,7 @@ const ROWS: Record<string, Row> = {
   model: {
     code: { "library/model": 28_700, "packages/core/src/llm": 12_300 },
     commands: ["config model add", "config model list", "config model remove"],
-    skills: [skill("agent-development", "unified-llm-api", 232, 27_660)],
+    skills: [skill("agent-development", "unified-llm-api", 52, 6_915)],
     data: ["model-cache.json"],
     usage: {
       person: t("侧栏 → 模型库", "Sidebar → Models"),
@@ -178,7 +179,7 @@ const ROWS: Record<string, Row> = {
   plugins: {
     code: { "library/plugin": 42_600, "packages/core/src/plugin": 5_400 },
     commands: ["agent plugin add", "agent plugin list", "plugin check", "plugin pack"],
-    skills: [skill("agent-development", "penguin-plugin", 644, 74_876, 58_100)],
+    skills: [skill("agent-development", "penguin-plugin", 143, 18_071, 13_833)],
     data: ["plugins/"],
     usage: {
       person: t("侧栏 → 插件市场", "Sidebar → Plugins"),
@@ -212,7 +213,7 @@ const ROWS: Record<string, Row> = {
   resources: {
     code: { "library/observability": 5_600, "plugins/task-manager": 1_120 },
     commands: ["ps"],
-    skills: [skill("task-manager", "task-manager", 338, 3_923)],
+    skills: [skill("task-manager", "task-manager", 75, 804)],
     usage: {
       person: t("侧栏 → 任务管理器", "Sidebar → Task manager"),
       agent: t("penguin ps", "penguin ps"),
@@ -281,7 +282,7 @@ const ROWS: Record<string, Row> = {
   },
   skill: {
     code: { "packages/skills": 700, "library/agent/src/web/skills": 600 },
-    skills: [skill("agent-development", "agent-initialization", 398, 15_220, 6_900)],
+    skills: [skill("agent-development", "agent-initialization", 88, 3_508, 1_643)],
     data: ["projects/<project>/agents/<agent>/agent_state/skills/"],
     usage: {
       person: t("输入「/」→ 选择技能", "Type / → pick a Skill"),
@@ -335,7 +336,7 @@ const ROWS: Record<string, Row> = {
   browser: {
     code: { "plugins/browser-automation": 24_800 },
     commands: ["browser click", "browser open", "browser read"],
-    skills: [skill("browser-automation", "browser-automation", 836, 16_767, 12_900)],
+    skills: [skill("browser-automation", "browser-automation", 186, 4_140, 3_071)],
     data: ["builtin-browser/"],
     usage: {
       person: t("右侧栏 → 浏览器", "Side panel → Browser"),

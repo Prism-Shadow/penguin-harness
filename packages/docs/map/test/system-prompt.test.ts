@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { assembleSystemPrompt } from "../../../core/src/state/agent-state";
 import { defaultSystemConfig } from "../../../core/src/state/default-config";
 import { measureSystemPrompt } from "../src/system-prompt";
+import { countTokens } from "../src/tokens";
 
 it("adds up to the prompt of a new Agent, but for the values of its environment", () => {
   const skills = [
@@ -22,9 +23,9 @@ it("adds up to the prompt of a new Agent, but for the values of its environment"
   );
   const always = skills.map(({ name, description }) => ({
     name,
-    always: `- \`${name}\` — ${description}\n`.length,
+    always: countTokens(`- \`${name}\` — ${description}\n`),
   }));
   const measured = measureSystemPrompt(always).reduce((all, { size }) => all + size, 0);
-  // What is left are the empty lines between the parts.
-  expect(Math.abs([...prompt].length - measured)).toBeLessThan(10);
+  // What is left are the empty lines between the parts, and a token that spans a joint.
+  expect(Math.abs(countTokens(prompt) - measured)).toBeLessThan(10);
 });

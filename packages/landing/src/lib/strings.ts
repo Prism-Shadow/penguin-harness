@@ -866,9 +866,11 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       trees: {
         files: { title: "项目代码", of: "", unit: "行" },
         data: { title: "数据文件", of: "新装", unit: "" },
-        cli: { title: "CLI", of: "输出", unit: "字符" },
-        skills: { title: "Skill", of: "", unit: "字符" },
+        cli: { title: "CLI", of: "输出", unit: "Token" },
+        skills: { title: "Skill", of: "", unit: "Token" },
       },
+      /** What counted the tokens: each model has a tokenizer of its own. */
+      countedWith: (encoding: string) => `按 ${encoding} 分词`,
       /** The last row of a level, for its smallest entries. */
       rest: (count: number) => `其余 ${count} 项`,
       inside: (name: string) => `展开 ${name}`,
