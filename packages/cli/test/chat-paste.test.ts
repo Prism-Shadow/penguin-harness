@@ -160,15 +160,16 @@ describe("chat: a paste while a Task runs", () => {
       toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
     });
     await waiting();
-    const question = tty.nextPrompt("Approve this tool call?");
+    // The output is no terminal here: nobody sees the question, so Enter alone is a no.
+    const question = tty.nextPrompt("Approve this tool call? [y/N]");
     tty.type(ENTER);
     await question();
     await vi.waitFor(() => expect(steerTexts(tty.session())).toEqual(["after the approval"]));
     expect(tty.printed()).not.toContain("reply held behind the paste");
 
-    tty.type(`y${ENTER}`);
+    tty.type(ENTER);
     await vi.waitFor(() => expect(tty.printed()).toContain("reply held behind the paste"));
-    expect(tty.printed()).toContain("[approved]");
+    expect(tty.printed()).toContain("[denied]");
     await settleAndExit(tty);
   });
 

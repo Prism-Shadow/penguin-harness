@@ -26,6 +26,8 @@ export interface ChatText {
     question(tool: string, ofSubagent: boolean): string;
     /** Under it: how to answer, or that the message being written comes first, or how to see all of the call. */
     answer: string;
+    /** The same while a part of the call is out of sight: Enter alone answers nothing then. */
+    answerCut: string;
     finishFirst: string;
     scroll: string;
     /** Instead of the question, where the window has no room for it. */
@@ -175,8 +177,9 @@ export const chatEn: ChatText = {
     hints:
       "Enter sends, Shift+Enter or \\ then Enter starts a new line. / lists the commands. Ctrl+O unfolds tool output.",
     question: (tool, ofSubagent) => `Allow ${tool}?${ofSubagent ? " (a subagent asks)" : ""}`,
-    answer: "y Enter: allow · n Enter: deny · any other text is a message",
-    finishFirst: "Finish your message with Enter first, then answer y or n",
+    answer: "Enter or y Enter: allow · n Enter: deny · any other text is a message",
+    answerCut: "y Enter: allow · n Enter: deny · any other text is a message",
+    finishFirst: "Finish your message with Enter first, then answer",
     scroll: "PgUp/PgDn: more",
     enlarge: "A tool asks for approval. Enlarge the window to read it. Ctrl+C denies.",
     unsent: (text) =>
@@ -306,8 +309,9 @@ export const chatZh: ChatText = {
     hints:
       "Enter 发送，Shift+Enter 或先输入 \\ 再按 Enter 换行。输入 / 列出命令。Ctrl+O 展开工具输出。",
     question: (tool, ofSubagent) => `允许 ${tool}？${ofSubagent ? "（子 Agent 请求）" : ""}`,
-    answer: "y Enter：允许 · n Enter：拒绝 · 其他内容会作为消息发送",
-    finishFirst: "请先按 Enter 发出正在输入的消息，再用 y 或 n 回答",
+    answer: "Enter 或 y Enter：允许 · n Enter：拒绝 · 其他内容会作为消息发送",
+    answerCut: "y Enter：允许 · n Enter：拒绝 · 其他内容会作为消息发送",
+    finishFirst: "请先按 Enter 发出正在输入的消息，再回答",
     scroll: "PgUp/PgDn：查看其余",
     enlarge: "有工具在请求批准。请放大窗口后查看。按 Ctrl+C 拒绝。",
     unsent: (text) => `消息没有发出。清空输入框后按 ↑ 可以取回：\n${text}`,

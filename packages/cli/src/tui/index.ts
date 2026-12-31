@@ -222,6 +222,7 @@ export async function runTui(
 
   editor.onSubmit = (line) => {
     const decision = question.decision(line);
+    if (decision === "early") return;
     if (decision !== undefined) return question.answer(decision);
     const text = line.trim();
     if (text === "") return;

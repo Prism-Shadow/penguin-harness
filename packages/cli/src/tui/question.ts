@@ -1,15 +1,12 @@
 /**
  * The open approval, between the conversation and the message box. It takes no focus and no key:
- * the answer is a line of the message box, by the rule plain `penguin chat` has: `y` or `n` and
- * Enter answers, anything else is a message, and so is a line begun before the call could be read.
+ * the answer is a line of the message box, by the rule plain `penguin chat` has: `y`, `n` or Enter
+ * alone answers, nothing allows before the question could be read, anything else is a message, and
+ * so is a line begun before the question. Enter alone needs the whole call on the screen.
  */
 import { truncateToWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import type { ApprovalDecision } from "@prismshadow/penguin-core";
-import {
-  APPROVAL_READING_MS,
-  parseApprovalAnswer,
-  type Messages,
-} from "@prismshadow/penguin-server/cli";
+import { approvalAnswer, type Messages } from "@prismshadow/penguin-server/cli";
 import type { ApprovalPrompt } from "../server-task.js";
 import { spellOut, spellOutLine } from "./text.js";
 import { bold, dim, yellow } from "./theme.js";
@@ -27,10 +24,12 @@ export class Question implements Component {
   private title = "";
   private call = "";
   private settle: ((decision: ApprovalDecision | undefined) => void) | null = null;
-  /** Since when the title, the start of the call and the way to answer are on the screen. */
+  /** Since when the question stands right above an empty message box, or above its answer. */
   private shownAt: number | null = null;
-  /** The line in the message box was begun with this question readable. */
+  /** The line in the message box was begun under this question. */
   private mayAnswer = false;
+  /** An answer came before the question could be read. */
+  private tooSoon = false;
   /** The first line of the call that shows. */
   private top = 0;
   /** PgUp and PgDn go to the call, not to the conversation, while a part of it is out of sight. */
@@ -56,6 +55,7 @@ export class Question implements Component {
       this.top = 0;
       this.shownAt = null;
       this.mayAnswer = false;
+      this.tooSoon = false;
       // Answered elsewhere, or the run is over: closed without a decision, never a denial.
       closed.addEventListener("abort", () => {
         if (this.settle === resolve) this.answer(undefined);
@@ -63,13 +63,9 @@ export class Question implements Component {
       this.changed();
     });
 
-  private get readable(): boolean {
-    return this.shownAt !== null && performance.now() - this.shownAt >= APPROVAL_READING_MS;
-  }
-
   /** Before each key: the first one of a line says whether the line may be an answer. */
   beforeKey(): void {
-    if (this.draft.getText() === "") this.mayAnswer = this.open && this.readable;
+    if (this.draft.getText() === "") this.mayAnswer = this.open && this.shownAt !== null;
   }
 
   /** Puts `text` into the message box as a message to send, never as an answer. */
@@ -78,12 +74,21 @@ export class Question implements Component {
     this.mayAnswer = false;
   }
 
-  /** What an entered line decides, or nothing: then it is a message. */
-  decision(line: string): ApprovalDecision | undefined {
-    const decision =
-      this.open && this.readable && this.mayAnswer ? parseApprovalAnswer(line) : undefined;
+  /** What an entered line decides, `early` for nothing yet, or undefined: then it is a message. */
+  decision(line: string): ApprovalDecision | "early" | undefined {
+    const { mayAnswer, shownAt } = this;
     this.mayAnswer = false;
-    return decision;
+    if (!this.open || !mayAnswer || shownAt === null) {
+      this.shownAt = null;
+      return undefined;
+    }
+    if (line.trim() === "" && this.scrolls) return undefined;
+    const answer = approvalAnswer(line, shownAt);
+    // The next Enter may come by reflex: the question stands there anew.
+    this.shownAt = performance.now();
+    this.tooSoon ||= answer === "early";
+    this.changed();
+    return answer;
   }
 
   answer(decision: ApprovalDecision | undefined): void {
@@ -105,22 +110,28 @@ export class Question implements Component {
 
   render(width: number): readonly string[] {
     if (!this.open) return [];
-    const { answer, enlarge, finishFirst, scroll } = this.t.tui;
+    const { answer, answerCut, enlarge, finishFirst, scroll } = this.t.tui;
     const room = this.room(width);
     const title = wrapTextWithAnsi(`${yellow("●")} ${bold(this.title)}`, width);
     const call = wrapTextWithAnsi(this.call, Math.max(1, width - 2)).map((line) => `  ${line}`);
-    const line = this.draft.getText() !== "" && !this.mayAnswer ? finishFirst : answer;
-    const hint = (text: string): string[] => wrapTextWithAnsi(text, width).map(dim);
+    const messageFirst = this.draft.getText() !== "" && !this.mayAnswer;
+    const hint = (keys: string): string[] => {
+      const text = messageFirst ? finishFirst : keys;
+      const lines = this.tooSoon ? [this.t.approveTooSoon(), text] : [text];
+      return lines.flatMap((line) => wrapTextWithAnsi(line, width)).map(dim);
+    };
     const left = (below: string[]): number =>
       Math.max(1, room - CONVERSATION - 1 - title.length - below.length);
-    let below = hint(line);
-    this.scrolls = call.length > left(below);
-    if (this.scrolls) below = hint(`${scroll} · ${line}`);
+    let below = hint(answer);
+    const cut = call.length > left(below);
+    if (cut) below = hint(`${scroll} · ${answerCut}`);
+    if (messageFirst || cut !== this.scrolls) this.shownAt = null;
+    this.scrolls = cut;
     if (title.length + 1 + below.length > room) {
       this.shownAt = null;
       return room > 0 ? [yellow(truncateToWidth(enlarge, width, "…"))] : [];
     }
-    this.shownAt ??= performance.now();
+    if (!messageFirst) this.shownAt ??= performance.now();
     const shown = Math.min(call.length, left(below));
     this.top = Math.max(0, Math.min(this.top, call.length - shown));
     const lines = [...title, ...call.slice(this.top, this.top + shown), ...below];

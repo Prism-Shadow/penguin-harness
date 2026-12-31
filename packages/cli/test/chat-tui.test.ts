@@ -4,16 +4,17 @@
  * - Given a new chat, when it is opened and left, then nothing is written on the server. The first
  *   message creates the Session. A line sent meanwhile stays in the message box.
  * - Given an answer streams, when a person types, then the draft stays whole.
- * - Given a question, when `y` and Enter are typed, then the call is allowed. A draft begun before,
- *   another text, and a line begun before the call could be read are messages and allow nothing.
+ * - Given a question, when Enter alone or `y` and Enter are typed, then the call is allowed, but not
+ *   before the question could be read. A draft begun before and another text are messages, and the
+ *   Enter after theirs allows nothing either.
  * - Given two questions in a row, when the answer is typed twice at once or a key every 70 ms, then
- *   the second waits.
- * - Given a window with no room for the question, then it says so and takes no `y`, also after a
+ *   the second waits; so it does when it takes the place of a withdrawn one.
+ * - Given a window with no room for the question, then it says so and takes no answer, also after a
  *   resize; the smallest that has the room shows the start of the call and how to answer.
  * - Given a question that is answered elsewhere, then it closes, and what was typed for it is
  *   neither a decision nor a message.
  * - Given a call with hidden characters or more lines than fit, then the question spells them out
- *   and scrolls.
+ *   and scrolls; Enter alone allows nothing while a part of the call is out of sight.
  * - Given Ctrl+C, then it denies an open question, else clears the draft, else stops the run, else
  *   leaves at the second press.
  * - Given a subagent that outlives its run, when it asks while the Session is idle, then it is asked
@@ -137,8 +138,8 @@ const call = (id: string, args: object, origin?: string[]) => ({
   ...toolCall({ name: "exec_command", arguments: JSON.stringify(args), toolCallId: id }),
   ...(origin ? { origin } : {}),
 });
-/** A question takes no answer in its first half second. */
-const read = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 550));
+/** A question allows nothing in its first 0.7 seconds. */
+const read = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 750));
 const steers = (s: FakeSessionState): unknown[] => s.steers.map((x) => x.text);
 
 /** A chat whose first message runs and goes on; `ask` opens a question, `decided` lists the answers. */
@@ -246,23 +247,29 @@ describe("messages", () => {
 });
 
 describe("questions", () => {
-  it("y and Enter allow; another text is a message and leaves the question open", async () => {
-    const { session, ask, decided } = await running();
-    ask(call("c1", { cmd: "make\u202e\u200b\u{e0041}" }));
-    await ui.shows(
-      "Allow exec_command?",
-      "cmd: make\\u202e\\u200b\\u{e0041}",
-      words.answer.slice(0, 30),
-    );
-    ui.type("yes, but quietly\r");
-    await vi.waitFor(() => expect(steers(session)).toEqual(["yes, but quietly"]));
-    await read();
-    ui.type("\r");
-    expect(decided).toEqual([]);
-    ui.type("y\r");
-    await vi.waitFor(() => expect(decided).toEqual(["c1 allow"]));
-    await ui.hides("Allow exec_command?");
-  });
+  it.each(["\r", "y\r"])(
+    "%j allows; another text is a message, and so soon after nothing allows",
+    async (answer) => {
+      const { session, ask, decided } = await running();
+      ask(call("c1", { cmd: "make\u202e\u200b\u{e0041}" }));
+      await ui.shows(
+        "Allow exec_command?",
+        "cmd: make\\u202e\\u200b\\u{e0041}",
+        words.answer.slice(0, 30),
+      );
+      ui.type(answer);
+      await ui.shows(t.approveTooSoon().slice(0, 40));
+      await read();
+      ui.type(`yes, but quietly\r${answer}`);
+      await vi.waitFor(() => expect(steers(session)).toEqual(["yes, but quietly"]));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(decided).toEqual([]);
+      await read();
+      ui.type(answer);
+      await vi.waitFor(() => expect(decided).toEqual(["c1 allow"]));
+      await ui.hides("Allow exec_command?");
+    },
+  );
 
   it("a line begun before the question is a message, also a y", async () => {
     const { session, ask, decided } = await running();
@@ -272,6 +279,10 @@ describe("questions", () => {
     await read();
     ui.type("\r");
     await vi.waitFor(() => expect(steers(session)).toEqual(["y"]));
+    ui.type("\r"); // by reflex
+    await ui.shows(words.answer.slice(0, 30));
+    ui.type("\r");
+    await ui.shows(t.approveTooSoon().slice(0, 40));
     expect(decided).toEqual([]);
     ui.type("n\r");
     await vi.waitFor(() => expect(decided).toEqual(["c1 deny"]));
@@ -293,31 +304,47 @@ describe("questions", () => {
     await vi.waitFor(() => expect(decided).toEqual(["c1 allow", "c2 deny"]));
   });
 
-  it("the answer typed twice, a key every 70 ms, does not either", async () => {
+  it.each(["y\ry\r", "\r\r"])("nor does %j, a key every 70 ms", async (keys) => {
     const { session, ask, decided } = await running();
     ask(call("c1", { cmd: "one" }));
     ask(call("c2", { cmd: "two" }));
     await ui.shows("cmd: one");
     await read();
-    for (const key of "y\ry\r") {
+    for (const key of keys) {
       ui.type(key);
       await new Promise((resolve) => setTimeout(resolve, 70));
     }
     await ui.shows("cmd: two");
-    await vi.waitFor(() => expect(steers(session)).toEqual(["y"]));
-    expect(decided).toEqual(["c1 allow"]);
+    await ui.shows(t.approveTooSoon().slice(0, 40));
+    expect([decided, steers(session)]).toEqual([["c1 allow"], []]);
+    await read();
+    ui.type("\r");
+    await vi.waitFor(() => expect(decided).toEqual(["c1 allow", "c2 allow"]));
   });
 
-  it("a window without room for the question says so and takes no y", async () => {
+  it("an Enter meant for a question that was withdrawn does not answer the next", async () => {
+    const { ask, emit, decided } = await running();
+    ask(call("c1", { cmd: "one" }));
+    ask(call("c2", { cmd: "two" }));
+    await ui.shows("cmd: one");
+    await read();
+    emit(approvalDecision("deny", "c1"));
+    await ui.shows("cmd: two");
+    ui.type("\r");
+    await ui.shows(t.approveTooSoon().slice(0, 40));
+    expect(decided).toEqual([]);
+  });
+
+  it("a window without room for the question says so and takes no answer", async () => {
     const { session, ask, decided } = await running(80, 7);
     ask(call("c1", { cmd: "make\nand more" }));
     // Three lines for the message box, one for the status: the title, the call and the hint.
     ui.resize(6);
     await ui.shows(words.enlarge.slice(0, 40));
     await read();
-    ui.type("y\r");
+    ui.type("\ry\r");
     ui.resize(8);
-    await ui.shows("Allow exec_command?", "cmd:", words.answer.slice(0, 20));
+    await ui.shows("Allow exec_command?", "cmd:", words.answerCut.slice(0, 20));
     await read();
     ui.type("y");
     ui.resize(6);
@@ -326,7 +353,7 @@ describe("questions", () => {
     await vi.waitFor(() => expect(steers(session)).toEqual(["y", "y"]));
     expect(decided).toEqual([]);
     ui.resize(8);
-    await ui.shows(words.answer.slice(0, 20));
+    await ui.shows(words.answerCut.slice(0, 20));
     await read();
     ui.type("y\r");
     await vi.waitFor(() => expect(decided).toEqual(["c1 allow"]));
@@ -347,13 +374,19 @@ describe("questions", () => {
   });
 
   it("a long call leaves room for the conversation and scrolls", async () => {
-    const { ask } = await running();
+    const { ask, decided } = await running();
     const rows = Array.from({ length: 60 }, (_, i) => `row ${i}.`);
     ask(call("c1", { cmd: rows.join("\n") }));
     await ui.shows("› fix the test", "row 0.", words.scroll);
     expect(ui.text()).not.toContain("row 59.");
     ui.type("\x1b[6~".repeat(12));
-    await ui.shows("row 59.");
+    await ui.shows("row 59.", words.answerCut.slice(0, 20));
+    await read();
+    ui.type("\r");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(decided).toEqual([]);
+    ui.type("y\r");
+    await vi.waitFor(() => expect(decided).toEqual(["c1 allow"]));
   });
 
   it("Ctrl+C denies, then clears the draft, then stops the run once, then leaves", async () => {

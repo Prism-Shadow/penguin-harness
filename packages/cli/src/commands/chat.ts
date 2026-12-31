@@ -41,7 +41,7 @@ import { buildInfo } from "@prismshadow/penguin-core";
 
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import {
-  APPROVAL_READING_MS,
+  approvalAnswer,
   parseApprovalAnswer,
   resolveApprovalMode,
   connectionLabel,
@@ -323,8 +323,8 @@ export function registerChatCommand(command: Command, t: Messages): void {
       };
       let pendingLine: ((line: string | null | typeof BUSY) => void) | null = null;
       let pendingApproval: ((decision: ApprovalDecision | undefined) => void) | null = null;
-      /** The call that waits has been on the screen long enough to be read. */
-      let approvalReadable = false;
+      /** When the open question was last put on the screen; null where nobody sees it. */
+      let askedAt: number | null = null;
       /**
        * A message that was not sent because its Session could not be created: offered again at
        * the next prompt — back in the input line on a terminal (a multi-line one waiting in the
@@ -438,12 +438,17 @@ export function registerChatCommand(command: Command, t: Messages): void {
           return;
         }
         if (state === "approving" && pendingApproval) {
+          const answer = approvalAnswer(line, askedAt);
+          if (answer === "early") {
+            out.write(`${t.approveTooSoon()}\n`);
+            askApproval();
+            return;
+          }
           state = "running";
-          const decision = parseApprovalAnswer(line);
-          if (decision !== undefined) {
+          if (answer !== undefined) {
             const resolve = pendingApproval;
             pendingApproval = null;
-            resolve(decision);
+            resolve(answer);
             return;
           }
           // No answer: a message to the run, below, which asks again.
@@ -469,7 +474,7 @@ export function registerChatCommand(command: Command, t: Messages): void {
             return;
           }
           if (text.length > 0) chat.steer(text);
-          if (pendingApproval && approvalReadable) askApproval();
+          if (pendingApproval) askApproval();
         }
       });
 
@@ -504,6 +509,8 @@ export function registerChatCommand(command: Command, t: Messages): void {
 
       rl.on("close", () => {
         closed = true;
+        // The end of a pipe is a no; a person who leaves has not answered.
+        if (!isTTY) closeApproval("deny");
         chat.leave();
         if (pendingLine) {
           const resolve = pendingLine;
@@ -557,7 +564,9 @@ export function registerChatCommand(command: Command, t: Messages): void {
       const askApproval = (): void => {
         if (closed) return;
         state = "approving";
-        rl.setPrompt(t.approvePrompt());
+        const seen = isTTY && out.isTTY === true;
+        askedAt = seen ? performance.now() : null;
+        rl.setPrompt(t.approvePrompt(seen));
         rl.prompt();
       };
 
@@ -574,28 +583,20 @@ export function registerChatCommand(command: Command, t: Messages): void {
       };
 
       // Interactive approval prompt: reuses the persistent readline; the tool call is
-      // already rendered above via streaming, so it is not re-rendered here. A line begun before the
-      // call could be read is a message, whatever it reads once entered: it stays in place and the
-      // question waits for its Enter (the line handler asks then).
+      // already rendered above via streaming, so it is not re-rendered here. A line begun
+      // before it opened is a message, whatever it reads once entered: it stays in place and
+      // the question waits for its Enter (the line handler asks then).
       const interactivePrompt: ApprovalPrompt = (_tc, closed) =>
         new Promise((resolve) => {
           pendingApproval = resolve;
-          approvalReadable = false;
-          state = "running";
           closed.addEventListener("abort", () => closeApproval());
-          const draft = (): boolean => rli.line.length > 0 || composer.hasPending();
-          if (draft()) {
-            out.write(`${dim(t.approvalAfterLine())}\n`);
-            showSteeringPrompt();
+          if (rli.line.length === 0 && !composer.hasPending()) {
+            askApproval();
+            return;
           }
-          const open = (): void => {
-            if (pendingApproval !== resolve) return;
-            approvalReadable = true;
-            if (!draft()) askApproval();
-          };
-          // The lines of a pipe are its answers, however early they came.
-          if (isTTY) setTimeout(open, APPROVAL_READING_MS);
-          else open();
+          state = "running";
+          out.write(`${dim(t.approvalAfterLine())}\n`);
+          showSteeringPrompt();
         });
 
       try {
