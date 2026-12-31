@@ -21,7 +21,6 @@ import type { SiteGlyphName } from "@prismshadow/penguin-ui/site";
 import { MadeAppMark } from "../../components/app-mark";
 import { usePlayback } from "../../components/product-window/playback";
 import {
-  after,
   Composer,
   ProductWindow,
   Reveal,
@@ -38,22 +37,19 @@ import "./hero-stage.css";
 
 /** The story, by what each step brings. */
 const STORY = [
-  { ms: 1500 }, // 1: the first version answers
-  { ms: 1600 }, // 2: scored: that answer is wrong, and so are some of the test questions
-  { ms: 1900 }, // 3: improved: the lesson
-  { ms: 1900 }, // 4: retested: the same questions, now right
-  { ms: 1700 }, // 5: upgraded: v2, asked the same question again
-  { ms: 900 }, // 6: it answers by the new rules
+  { ms: 1300 }, // 1: the first version answers, and fills in the refund
+  { ms: 1500 }, // 2: scored: the fee is wrong
+  { ms: 1600 }, // 3: improved: the rule it missed
+  { ms: 1500 }, // 4: retested and upgraded: v2 gets the same question
+  { ms: 1700 }, // 5: it answers by the rule
+  { ms: 700 }, // 6: the customer submits the refund
 ];
 const ANSWERED = 1;
 const SCORED = 2;
 const IMPROVED = 3;
-const RETESTED = 4;
-const UPGRADED = 5;
-const ANSWERED_AGAIN = 6;
-
-/** Which test questions the first version got right. */
-const FIRST_PASSED = [true, false, false];
+const UPGRADED = 4;
+const ANSWERED_AGAIN = 5;
+const PRESSED = 6;
 
 export function HeroStage() {
   const T = useHeroStageCopy();
@@ -92,7 +88,7 @@ export function HeroStage() {
 function Story({ active }: { active: boolean }) {
   const T = useHeroStageCopy();
   const step = usePlayback(STORY, { active });
-  const done = step > ANSWERED_AGAIN;
+  const done = step > PRESSED;
   return (
     <ProductWindow className="stage-app">
       <Navigation done={done} />
@@ -164,11 +160,9 @@ function Navigation({ done }: { done: boolean }) {
   );
 }
 
-/** The loop as the conversation shows it: how far it is, the lesson, the outcome. */
+/** The loop as the conversation tells it: three lines, each written when its work is done. */
 function Loop({ step }: { step: number }) {
   const T = useHeroStageCopy().loop;
-  // The first try is made; the others are reached as the story gets there.
-  const reached = [0, SCORED, IMPROVED, RETESTED];
   return (
     <div className="stage-loop">
       <p>
@@ -176,51 +170,59 @@ function Loop({ step }: { step: number }) {
         {T.name}
       </p>
       <ol>
-        {T.steps.map((name, i) => (
-          <li
-            key={name}
-            data-state={
-              step < reached[i]! ? "ahead" : step < (reached[i + 1] ?? UPGRADED) ? "now" : "done"
-            }
-          >
-            <i>
-              <SiteGlyph name="check" strokeWidth={3} />
-            </i>
-            {name}
-          </li>
-        ))}
+        {T.steps.map(([name, found], i) => {
+          const written = step >= [SCORED, IMPROVED, UPGRADED][i]!;
+          const now = step >= [0, SCORED, IMPROVED][i]!;
+          return (
+            <li key={name} data-state={written ? "done" : now ? "now" : "ahead"}>
+              <i>
+                <SiteGlyph name="check" strokeWidth={3} />
+              </i>
+              <b>{name}</b>
+              <span>{found}</span>
+            </li>
+          );
+        })}
       </ol>
-      <div className="stage-lesson">
-        <span data-on={step < IMPROVED}>{T.testing}</span>
-        <Reveal on={step >= IMPROVED} delay={300}>
-          <SiteGlyph name="lightbulb" />
-          {T.lesson}
-        </Reveal>
-      </div>
-      <Reveal on={step >= UPGRADED} className="stage-better">
-        <SiteGlyph name="arrowUp" strokeWidth={2.5} />
-        {T.better}
-      </Reveal>
     </div>
   );
 }
 
-/** The app beside the chat: the bot, a customer's question put to it, and how it does on others. */
+/** Where the customer's pointer goes: the question, then the button. */
+const targets = ["question", "submit"] as const;
+
+/** The app beside the chat, in use: a question, the bot's answer and the refund it fills in. */
 function Bot({ step }: { step: number }) {
   const T = useHeroStageCopy();
   const second = step >= UPGRADED;
+  const answered = second ? step >= ANSWERED_AGAIN : step >= ANSWERED;
+  const submitted = step > PRESSED;
   const box = useRef<HTMLElement>(null);
-  // The customer's hand is on the question it sends, wherever the language puts it.
-  const [hand, setHand] = useState({ x: 0, y: 0 });
+  // The pointer stands on the things themselves, wherever the language and the width put them.
+  const [places, setPlaces] = useState([
+    { x: 0, y: 0 },
+    { x: 0, y: 0 },
+  ]);
   useLayoutEffect(() => {
-    const chip = box.current?.querySelector<HTMLElement>(".bot-chips span");
-    if (chip) {
-      setHand({
-        x: chip.offsetLeft + chip.offsetWidth - 18,
-        y: chip.offsetTop + chip.offsetHeight - 10,
-      });
-    }
+    const pane = box.current;
+    if (!pane) return;
+    const measure = () => {
+      const from = pane.getBoundingClientRect();
+      setPlaces(
+        targets.map((name) => {
+          const at = pane.querySelector(`[data-target="${name}"]`)!.getBoundingClientRect();
+          return { x: at.right - from.left - 18, y: at.bottom - from.top - 11 };
+        }),
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(pane);
+    return () => observer.disconnect();
   }, []);
+  const away = step >= ANSWERED_AGAIN;
+  const hand = places[away ? 1 : 0]!;
+  const pressing = step === 0 || step === UPGRADED || step === PRESSED;
   return (
     <section className="stage-bot" ref={box}>
       <header>
@@ -237,98 +239,59 @@ function Bot({ step }: { step: number }) {
       </header>
       <div className="bot-chips">
         {T.shortcuts.map((text, i) => (
-          <span key={text} data-sent={i === 0}>
+          <span key={text} data-target={i === 0 ? "question" : undefined}>
             {text}
           </span>
         ))}
       </div>
       <p className="bot-ask">{T.ask}</p>
       <div className="bot-answers">
-        <Typing on={step === 0 || step === UPGRADED} />
-        <Answer
-          on={step >= ANSWERED && !second}
-          marked={step >= SCORED}
-          ok={false}
-          note={T.firstNote}
-        >
-          {T.first}
-        </Answer>
-        <Answer on={step >= ANSWERED_AGAIN} marked={step > ANSWERED_AGAIN} ok note={T.secondNote}>
-          {T.second}
-        </Answer>
-      </div>
-      <div className="bot-exam">
-        <p>
-          <strong>{T.exam}</strong>
-          <span>v1</span>
-          <span>v2</span>
+        <p className="bot-typing" data-on={!answered}>
+          <i />
+          <i />
+          <i />
         </p>
-        <ul>
-          {T.cases.map((question, i) => (
-            <li key={question}>
-              <span>{question}</span>
-              <Mark on={step >= SCORED} delay={150 + i * 180} ok={FIRST_PASSED[i]!} />
-              <Mark on={step >= RETESTED} delay={250 + i * 260} ok />
-            </li>
-          ))}
-        </ul>
+        <Reveal on={answered && !second}>
+          <p className="bot-answer">{T.first}</p>
+        </Reveal>
+        <Reveal on={answered && second}>
+          <p className="bot-answer">{T.second}</p>
+        </Reveal>
       </div>
+      <Reveal on={answered} delay={200} className="bot-slip">
+        <p>{T.slip.title}</p>
+        <dl>
+          <dt>{T.slip.show[0]}</dt>
+          <dd>{T.slip.show[1]}</dd>
+          <dt>{T.slip.fee}</dt>
+          <dd className="bot-fee" data-state={second ? "right" : step >= SCORED ? "wrong" : ""}>
+            <SiteGlyph name={second ? "check" : "cross"} strokeWidth={3} />
+            {second ? T.slip.withFee : T.slip.without}
+          </dd>
+        </dl>
+        <span className="bot-submit" data-target="submit" data-ready={second} data-done={submitted}>
+          <span>{T.slip.submit}</span>
+          <span>
+            <SiteGlyph name="check" strokeWidth={3} />
+            {T.slip.submitted}
+          </span>
+        </span>
+      </Reveal>
       <p className="bot-field">
         {T.field}
         <span>
           <SiteGlyph name="arrowUp" />
         </span>
       </p>
-      <svg
-        viewBox="0 0 24 24"
+      <span
         className="bot-hand"
-        style={{ left: hand.x, top: hand.y }}
-        data-press={step === 0 || step === UPGRADED}
+        data-away={away}
+        style={{ transform: `translate(${hand.x}px, ${hand.y}px)` }}
       >
-        <path d="M5.5 3.21V20.8c0 .45.54.67.85.35l4.86-4.86a.5.5 0 0 1 .35-.15h6.87a.5.5 0 0 0 .35-.85L6.35 2.86a.5.5 0 0 0-.85.35Z" />
-      </svg>
-    </section>
-  );
-}
-
-function Typing({ on }: { on: boolean }) {
-  return (
-    <p className="bot-typing" data-on={on}>
-      <i />
-      <i />
-      <i />
-    </p>
-  );
-}
-
-function Answer({
-  on,
-  marked,
-  ok,
-  note,
-  children,
-}: {
-  on: boolean;
-  marked: boolean;
-  ok: boolean;
-  note: string;
-  children: ReactNode;
-}) {
-  return (
-    <Reveal on={on} className="bot-answer">
-      <p>{children}</p>
-      <span className="bot-note" data-on={marked} data-ok={ok}>
-        <SiteGlyph name={ok ? "check" : "cross"} strokeWidth={3} />
-        {note}
+        <svg viewBox="0 0 24 24" data-press={pressing}>
+          <path d="M5.5 3.21V20.8c0 .45.54.67.85.35l4.86-4.86a.5.5 0 0 1 .35-.15h6.87a.5.5 0 0 0 .35-.85L6.35 2.86a.5.5 0 0 0-.85.35Z" />
+        </svg>
       </span>
-    </Reveal>
-  );
-}
-
-function Mark({ on, delay, ok }: { on: boolean; delay: number; ok: boolean }) {
-  return (
-    <span className="bot-mark" data-on={on} data-ok={ok} style={after(delay)}>
-      <SiteGlyph name={ok ? "check" : "cross"} strokeWidth={3} />
-    </span>
+    </section>
   );
 }

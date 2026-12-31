@@ -64,16 +64,13 @@ export function ApprovalPicture({ step }: { step: number }) {
   return (
     <div className="approval">
       <Reveal on={step >= 1} className="approval-frame">
-        <div className="case-window">
-          <div className="case-window-bar">
-            <i />
-            <i />
-            <i />
+        <ProductWindow>
+          <WindowBar>
             <span className="approval-address">
               <SiteGlyph name="globe" />
               {T.address}
             </span>
-          </div>
+          </WindowBar>
           <div className="approval-page" ref={page}>
             <div className="approval-head">
               <p>{T.page}</p>
@@ -140,7 +137,7 @@ export function ApprovalPicture({ step }: { step: number }) {
             </div>
             <AgentCursor ref={cursor} name={T.cursor} />
           </div>
-        </div>
+        </ProductWindow>
       </Reveal>
     </div>
   );
