@@ -3,7 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** fix
 - **Scope:** `model`, `docs`
-- **PR:** [#2593](https://github.com/Prism-Shadow/penguin-harness/pull/2593)
+- **PR:** [#2593](https://github.com/Prism-Shadow/penguin-harness/pull/2593), [#2353](https://github.com/Prism-Shadow/penguin-harness/pull/2353)
 
 [English](2026-12-25-promotion-last-day.md)
 

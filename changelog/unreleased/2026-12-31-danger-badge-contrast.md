@@ -3,7 +3,7 @@
 - **Date:** 2026-12-31
 - **Type:** fix
 - **Scope:** `ui`
-- **PR:** [#2612](https://github.com/Prism-Shadow/penguin-harness/pull/2612)
+- **PR:** [#2612](https://github.com/Prism-Shadow/penguin-harness/pull/2612), [#2353](https://github.com/Prism-Shadow/penguin-harness/pull/2353)
 
 [中文版](2026-12-31-danger-badge-contrast.zh.md)
 
