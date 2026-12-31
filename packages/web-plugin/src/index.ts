@@ -63,6 +63,8 @@ export type {
   Ordered,
   HookView,
   HookViewData,
+  PluginOffer,
+  PluginOfferData,
   ReplyBodyProps,
   ReplyRenderer,
   ServerModuleData,

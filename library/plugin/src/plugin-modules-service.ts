@@ -7,7 +7,12 @@
  * channel lookup over its own channel hub and the user channel key, and calls the factory.
  */
 import type { Users } from "@prismshadow/penguin-library-principal";
-import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
+import type {
+  AgentIndex,
+  Members,
+  ProjectConfigStore,
+  Projects,
+} from "@prismshadow/penguin-library-project";
 import type {
   PluginModulePreinstalls,
   PluginModuleRequests,
@@ -39,6 +44,7 @@ export interface PluginModulesServiceDeps {
   preinstalls: PluginModulePreinstalls;
   projects: Projects;
   members: Members;
+  agents: AgentIndex;
   users: Users;
   /** One user's live channel, by user id — the server composes this over its channel hub and the user channel key. */
   channels: PluginChannels;

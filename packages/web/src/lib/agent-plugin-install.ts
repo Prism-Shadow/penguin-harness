@@ -49,16 +49,18 @@ export interface AgentPluginInstall {
 }
 
 /**
- * Installs `names` on the Agent (see the header). Throws what the install request threw; a
+ * Installs `names` on the Agent (see the header); `replaces` is the Skill of the Agent they take
+ * the place of, removed by the server once they are in. Throws what the install request threw; a
  * machine listing that fails is the module's outcome (`failed`), not the install's.
  */
 export async function installWithModules(
   target: InstallTarget,
   names: string[],
+  replaces?: string,
 ): Promise<AgentPluginInstall> {
   const { projectId, agentId, machineId } = target;
   if (machineId === null) {
-    const lists = await api.installAgentPlugins(projectId, agentId, names, null);
+    const lists = await api.installAgentPlugins(projectId, agentId, names, null, { replaces });
     return {
       lists,
       modules: (lists.moduleActions ?? []).map((a) =>
@@ -71,6 +73,7 @@ export async function installWithModules(
   }
   const lists = await api.installAgentPlugins(projectId, agentId, names, machineId, {
     skipModules: true,
+    replaces,
   });
   const off = (lists.modules ?? []).filter((m) => names.includes(m.plugin) && m.state === "off");
   const modules: ModuleOutcome[] = [];

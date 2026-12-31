@@ -573,6 +573,7 @@ flow id 指向的流程不存在时返回 `404 platform_auth_flow_not_found`。`
 | POST | `/agents/:agentId/skills/archive` | 从 zip 安装 Skill：`{dataBase64, overwrite?}` → 返回 201 和 Skill 列表 |
 | GET | `/agents/:agentId/skills/:name/archive` | 将已安装的 Skill 导出为 zip |
 | DELETE | `/agents/:agentId/skills/:name` | 卸载一个 Skill |
+| GET | `/agents/:agentId/plugins` | Agent 上插件装入的内容：`{skills, hooks, mcpServers, workbenches, modules, newerPlugins}`；`newerPlugins` 是所属 Project 在该 Agent 创建之后才得到的预装插件 |
 | POST | `/agents/:agentId/plugins` | 按名称从插件库安装插件：`{names}` → 201 `{skills, hooks, mcpServers}` |
 | GET | `/agents/:agentId/hooks` | 已安装的钩子包 |
 | POST | `/agents/:agentId/hooks/archive` | 从 zip 安装钩子包：`{dataBase64, overwrite?}` |

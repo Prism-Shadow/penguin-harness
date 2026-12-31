@@ -22,6 +22,7 @@ import type {
   AgentHooksResponse,
   AgentMcpServersResponse,
   AgentSkillsResponse,
+  SkillDigestResponse,
   AgentsResponse,
   AppCenterLayoutResponse,
   AppCenterResponse,
@@ -2770,6 +2771,9 @@ router
       "content-disposition": `attachment; filename="${params.name}.zip"`,
     }),
   )
+  .get("/api/projects/:projectId/agents/:agentId/skills/:name/digest", (): SkillDigestResponse => ({
+    digest: "0000000000000000",
+  }))
   // The data a plugin's workbenches keep on the Agent: none in the demo, which has no workbenches.
   .get("/api/projects/:projectId/agents/:agentId/plugins/:name/data", (): PluginDataResponse => ({
     folders: [],

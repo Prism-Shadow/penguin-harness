@@ -8,8 +8,8 @@
  * `Chat` carries the page's slots: `sessionHandovers`, what another module keeps under a
  * conversation's id and moves when the conversation takes a new one (session-handover.ts); and
  * `linkActions`, rows another module adds to the stream's menu for a web link (link-actions.ts);
- * and `replyRenderers`, who draws the replies (reply-renderers.tsx). All take the plugin face's
- * types.
+ * `replyRenderers`, who draws the replies (reply-renderers.tsx); and `pluginOffers`, a plugin
+ * offered to an Agent that could use it (plugin-offer.tsx). All take the plugin face's types.
  */
 import { Interface, type Slot } from "@prismshadow/penguin-core/kernel";
 import type {
@@ -17,6 +17,8 @@ import type {
   Ordered,
   HookView,
   HookViewData,
+  PluginOffer,
+  PluginOfferData,
   ReplyRenderer,
   SessionHandover,
 } from "@prismshadow/penguin-web-plugin";
@@ -58,4 +60,6 @@ export interface ChatSlots {
   replyRenderers: Slot<Ordered, ReplyRenderer>;
   /** Draws what the stop hook named by `hook` tells the reader: the first contributor in `order` whose server module runs. */
   hookViews: Slot<HookViewData, HookView>;
+  /** Offers its plugin above the composer to an Agent without it, one notice at a time. */
+  pluginOffers: Slot<PluginOfferData, PluginOffer>;
 }

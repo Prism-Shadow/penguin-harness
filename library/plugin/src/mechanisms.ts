@@ -83,6 +83,11 @@ export abstract class PluginModules {
    */
   abstract preinstall(projectId: string): Promise<void>;
   /**
+   * The preinstalled plugins this Project got after the Agent was made, by name: the ones the
+   * Agent could not have been given at its creation. What the Web App may offer it.
+   */
+  abstract newerThanAgent(projectId: string, agentId: string): string[];
+  /**
    * A member's ask for a package that is not on this server yet (05 「插件库」 「安装模型」): a
    * request for the administrator, whose enable installs it on the server first. A standing
    * request is left as it is.

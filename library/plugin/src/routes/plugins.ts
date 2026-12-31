@@ -69,6 +69,7 @@ import {
   ICON_CONTENT_TYPES,
   uninstallMcpServer,
   VERSION,
+  removeSkill,
 } from "@prismshadow/penguin-core";
 import type { IconImage, NpmPackage } from "@prismshadow/penguin-core";
 import type {
@@ -122,6 +123,7 @@ import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/e
 import type { PluginLibrary } from "../library-module.js";
 import { pluginPartsOn, uninstallAgentPlugin } from "../plugin-uninstall.js";
 import { pluginDataOn } from "../plugin-data.js";
+import { saveSkill } from "../skill-archive.js";
 import type {
   PluginAgentConfig,
   PluginProcessConfig,
@@ -300,6 +302,9 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
       mcpServers: servers.map(toAgentMcpServerItem),
       workbenches,
       ...(await modulesOf(projectId, actorOf(c))),
+      ...(deps.modules !== undefined
+        ? { newerPlugins: deps.modules.newerThanAgent(projectId, agentId) }
+        : {}),
     } satisfies AgentPluginsInstallResponse);
   });
 
@@ -314,12 +319,19 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     const refs = optionalStringArray(body, "names") ?? [];
     if (refs.length === 0) throw badRequest("names must be a non-empty array.");
     const skipModules = body.skipModules === true;
+    const replaces = typeof body.replaces === "string" ? body.replaces : null;
+    if (replaces !== null && !isValidId(replaces))
+      throw badRequest("replaces is not a Skill name.");
     // Verify every name up front before writing anything: an unknown name, or an MCP server
     // name the Agent already has from someone else, rejects the whole request rather than
     // leaving a half-installed state.
     const plugins = resolveLibraryPlugins(deps.library, refs);
     const names = plugins.map((p) => p.name);
+    if (replaces !== null && plugins.some((p) => p.skills.some((s) => s.name === replaces))) {
+      throw badRequest("replaces names a Skill this installation brings.");
+    }
     const root = deps.config.root;
+    let replaced: { skill: string; savedAs: string } | null = null;
     // Before the install: hold the per-Agent workbench barrier through migration, existence
     // checks, and plugin writes so concurrent uploads cannot race newly installed workbenches.
     await serializeAgentWorkbenches(agentDir(root, projectId, agentId), async () => {
@@ -340,7 +352,14 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
       await refusingTakenNames(async () => {
         await assertPluginMcpServersInstallable(root, projectId, agentId, plugins);
         await assertPluginWorkbenchesInstallable(root, projectId, agentId, plugins);
+        // Saved before anything is written: with no copy of the old one there is no swap.
+        const savedAs =
+          replaces !== null ? await saveSkill(root, projectId, agentId, replaces) : null;
         for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);
+        if (replaces !== null && savedAs !== null) {
+          await removeSkill(root, projectId, agentId, replaces);
+          replaced = { skill: replaces, savedAs };
+        }
       });
     });
     // Core reads hook packages when a model context opens: a conversation that is running
@@ -370,6 +389,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
         mcpServers: servers.map(toAgentMcpServerItem),
         ...(await modulesOf(projectId, actor)),
         ...(deps.modules !== undefined ? { moduleActions } : {}),
+        ...(replaced !== null ? { replaced } : {}),
       } satisfies AgentPluginsInstallResponse,
       201,
     );

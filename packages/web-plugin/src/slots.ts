@@ -229,6 +229,34 @@ export type HookView = ComponentType<{
   fill?: (text: string) => void;
 }>;
 
+/** `ChatModule.pluginOffers`, data half: a plugin the chat offers to an Agent that lacks it. */
+export interface PluginOfferData extends Ordered {
+  /** The library plugin's name. */
+  plugin: string;
+  /** The Skill it gives an Agent: an Agent that has it has the plugin. */
+  skill: string;
+}
+
+/**
+ * `ChatModule.pluginOffers`, code half: the plugin's words. The chat does the rest for every
+ * plugin alike: it offers it to an Agent made before the plugin came to the Project, and to one
+ * that has the Skill it replaces; it places one notice above the text box while nothing else
+ * stands there, installs on a click through the ordinary plugin installation, and remembers
+ * "Not now" for the account.
+ */
+export interface PluginOffer {
+  /** The plugin's name for people, read at render time. */
+  title: () => string;
+  /** What changes for the reader, as one whole sentence. */
+  promise: () => string;
+  /** The Skill whose place it takes: the click removes it from the Agent, which keeps a zip of it. */
+  replaces?: {
+    skill: string;
+    /** The digest of every release of that Skill; a copy with another one was edited, and the notice says so. */
+    released: readonly string[];
+  };
+}
+
 // ------------------------------------------------------------------ SessionsModule
 
 /** `SessionsModule.userEvents`, code half: a feature's share of the user event stream. */

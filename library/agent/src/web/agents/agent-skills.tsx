@@ -37,6 +37,7 @@ import {
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
+  closePluginOffer,
   useLocale,
   useProject,
   useAgentLocation,
@@ -100,6 +101,8 @@ export function useSkillRows({
     setBusy(true);
     try {
       await api.removeAgentSkill(projectId, agentId, removing, machineId);
+      // Removed on purpose: the chat no longer offers its plugin to this Agent.
+      closePluginOffer({ projectId, agentId, machineId }, { skill: removing });
       toastSuccess(`${S.skills.uninstalledToast(removing, agentName)}${S.agent.takesEffectSuffix}`);
       await onChanged();
     } catch (e) {
