@@ -1,0 +1,218 @@
+/* The canvas of logos (canvas.tsx). Lengths on it are in `--u`, one unit of the layout's own width
+   (layout.ts), so the whole drawing scales with the canvas; names alone keep their type size.
+   Only `opacity` changes here, and only `transform` moves a message (canvas.tsx). */
+.adapters-canvas {
+  --adapters-line: var(--color-gray-300);
+  --adapters-name: var(--color-gray-600);
+  --adapters-accent: var(--color-brand-600);
+  --adapters-surface: white;
+  --adapters-tile-ring: rgb(24 25 27 / 0.08);
+  --adapters-tile-shadow: 0 1px 2px rgb(24 25 27 / 0.06), 0 6px 14px -6px rgb(24 25 27 / 0.16);
+  container-type: inline-size;
+  max-width: 69rem;
+  margin: 0 auto;
+}
+.dark .adapters-canvas {
+  --adapters-line: var(--color-gray-600);
+  --adapters-name: var(--color-gray-400);
+  --adapters-accent: var(--color-brand-400);
+  --adapters-surface: var(--color-gray-950);
+  --adapters-tile-ring: rgb(255 255 255 / 0.1);
+  --adapters-tile-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
+}
+/* The narrow layout is a drawing of its own for a phone; a tablet shows it no larger than this. */
+.adapters-canvas[data-axis="y"] {
+  max-width: 28rem;
+}
+.adapters-stage {
+  --u: calc(100cqw / var(--w));
+  position: relative;
+  height: calc(var(--u) * var(--h));
+}
+.adapters-wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.adapters-wires path {
+  stroke: var(--adapters-line);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.adapters-wires .adapters-lit {
+  stroke: var(--adapters-accent);
+  stroke-width: 2;
+}
+.adapters-lit,
+.adapters-unread,
+.adapters-tile::after,
+.adapters-slot > span {
+  opacity: 0;
+  transition: opacity 450ms ease;
+}
+.adapters-lit[data-on="true"],
+.adapters-unread[data-on="true"],
+.adapters-node[data-on="true"] .adapters-tile::after,
+.adapters-slot > [data-on="true"] {
+  opacity: 1;
+}
+
+/* A logo on its tile, centred on its point, its name hanging below. */
+.adapters-node,
+.adapters-slot,
+.adapters-held {
+  position: absolute;
+  top: calc(var(--u) * var(--y));
+  left: calc(var(--u) * var(--x));
+}
+.adapters-tile {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * var(--tile));
+  height: calc(var(--u) * var(--tile));
+  transform: translate(-50%, -50%);
+  border-radius: 26%;
+  background: white;
+  box-shadow:
+    0 0 0 1px var(--adapters-tile-ring),
+    var(--adapters-tile-shadow);
+  color: #18191b;
+}
+/* The ring of a logo that is part of the exchange. */
+.adapters-tile::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border: 2px solid var(--adapters-accent);
+  border-radius: 29%;
+}
+.adapters-tile > svg {
+  width: 60%;
+  height: 60%;
+}
+.adapters-name {
+  position: absolute;
+  top: calc(var(--u) * var(--tile) / 2 + 5px);
+  transform: translateX(-50%);
+  color: var(--adapters-name);
+  font-size: var(--text-xs);
+  line-height: 1rem;
+  white-space: nowrap;
+}
+/* On the phone's canvas the wires leave the chat apps downwards, so their names stand above. */
+.adapters-canvas[data-axis="y"] [data-side="app"] .adapters-name {
+  top: auto;
+  bottom: calc(var(--u) * var(--tile) / 2 + 5px);
+}
+.adapters-unread {
+  position: absolute;
+  z-index: 1;
+  top: -4px;
+  right: -4px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid white;
+  border-radius: 999px;
+  background: var(--color-red-500, #ef4444);
+}
+
+/* The agent, larger than any logo; its name in the page's ink. */
+.adapters-agent img {
+  position: absolute;
+  max-width: none;
+  width: calc(var(--u) * var(--agent-tile));
+  height: calc(var(--u) * var(--agent-tile));
+  transform: translate(-50%, -50%);
+  border-radius: 24.1%;
+  box-shadow:
+    0 0 0 1px var(--adapters-tile-ring),
+    var(--adapters-tile-shadow);
+}
+.adapters-agent .adapters-name {
+  top: calc(var(--u) * var(--agent-tile) / 2 + 8px);
+  color: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+/* Beside it on a phone, where wires leave it upwards and downwards. */
+.adapters-canvas[data-axis="y"] .adapters-agent .adapters-name {
+  top: 0;
+  left: calc(var(--u) * var(--agent-tile) / 2 + 12px);
+  transform: translateY(-50%);
+}
+/* The model in use, plugged into the agent on the side the models are. */
+.adapters-slot {
+  width: calc(var(--u) * var(--agent-tile) * 0.36);
+  height: calc(var(--u) * var(--agent-tile) * 0.36);
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--adapters-accent);
+  border-radius: 999px;
+  background: white;
+  color: #18191b;
+}
+.adapters-slot > span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.adapters-slot svg {
+  width: 58%;
+  height: 58%;
+}
+
+/* Messages: carried from the stage's corner (canvas.tsx), centred on their point. */
+.adapters-traveller {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+}
+.adapters-bubble,
+.adapters-dot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.adapters-bubble svg {
+  display: block;
+  width: 34px;
+  max-width: none;
+  height: 28px;
+}
+.adapters-bubble path {
+  fill: var(--adapters-accent);
+  stroke: var(--adapters-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.adapters-bubble path + path {
+  fill: none;
+  stroke: var(--adapters-surface);
+}
+.adapters-bubble[data-kind="reply"] path {
+  fill: var(--adapters-surface);
+}
+.adapters-bubble[data-kind="reply"] path + path {
+  fill: none;
+  stroke: var(--adapters-accent);
+}
+.adapters-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--adapters-accent);
+}
+
+/* The colour of a shared one-ink logo: the vendor's own where it has a single one. */
+.adapters-ink-anthropic {
+  color: #d97757;
+}
+.adapters-ink-deepseek {
+  color: #4d6bfe;
+}
+.adapters-ink-qwen {
+  color: #615ced;
+}
