@@ -646,7 +646,7 @@ describe("penguin plugin remove and list", () => {
     ];
     server.plugins.library = [
       { name: "notes", package: "@acme/notes", version: "1.0.0", source: "installed" },
-      { name: "a2ui", package: "@penguinharness/a2ui", version: "0.2.13", source: "builtin" },
+      { name: "goal", package: "@penguinharness/goal", version: "0.2.13", source: "builtin" },
     ];
     expect(await cli(["plugin", "remove", "@acme/broken"])).toBe(0);
     expect(server.requests.find((r) => r.method === "DELETE")).toMatchObject({
@@ -662,7 +662,7 @@ describe("penguin plugin remove and list", () => {
     expect(lines.find((l) => l.includes("@acme/notes"))).toContain(t.plugin.kindLibrary());
     // A built-in plugin is the build's, not installed on the server: it is not listed.
     expect(out()).not.toContain("@acme/broken");
-    expect(out()).not.toContain("@penguinharness/a2ui");
+    expect(out()).not.toContain("@penguinharness/goal");
   });
 
   it("lists a linked package of content once, as a link in the plugin library", async () => {

@@ -491,7 +491,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "family",
     key: "penguin.a2uiDraft.",
     scope: "install",
-    why: "A reply's A2UI form or multi-select answers in progress, keyed by Session id: a new root has no such Session.",
+    why: "The half-filled A2UI forms an older version left, removed at sign-in.",
   },
   {
     kind: "family",

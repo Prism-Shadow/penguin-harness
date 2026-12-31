@@ -42,8 +42,6 @@ import skilloptIcon from "@penguinharness/skillopt-rsi-toolkit/icon.svg?raw";
 import skilloptPkg from "@penguinharness/skillopt-rsi-toolkit/package.json";
 import traceIcon from "@penguinharness/trace-rsi-toolkit/icon.svg?raw";
 import tracePkg from "@penguinharness/trace-rsi-toolkit/package.json";
-import a2uiIcon from "@penguinharness/a2ui/icon.svg?raw";
-import a2uiPkg from "@penguinharness/a2ui/package.json";
 import browserIcon from "../../../../../plugins/browser-automation/icon.svg?raw";
 import browserPkg from "../../../../../plugins/browser-automation/package.json";
 import goalIcon from "../../../../../plugins/goal/icon.svg?raw";
@@ -234,22 +232,6 @@ const CARDS: Record<string, Card> = {
       promptZh:
         "列出 Prism-Shadow/penguin-harness-benchmark 里的 Benchmark 包，每个用一句话说明它测什么。我选定之前不要导入任何一个。",
       skills: ["benchmark-design"],
-    },
-  },
-  a2ui: {
-    title: "A2UI Interactive Answers",
-    titleZh: "A2UI 交互式回答",
-    descriptionZh:
-      "让模型输出更易读的富文本组件：选项、表单、分步操作、提示框、Mermaid 图、由数据绘制的基础统计图（折线、面积、柱状、饼图、散点、直方图或仪表），以及基于这些统计图构建的一眼可读的小组件（天气卡片、用仪表展示额度余量、预算或任务进度的指标面板、系统资源面板），外加实时时钟与倒计时，以围栏代码块的形式写在普通 Markdown 回复里，Web App 用自己的组件渲染，其他界面显示为纯文本；用户的选择以普通文字填入输入框。附带中英文的 STE 风格写作规则、两个把天气查询和系统快照直接生成组件块的脚本，以及一个检查脚本：发送前校验每个组件、给草稿打分并打印自审清单。",
-    shortDescription:
-      "Choices, forms, steps, callouts, diagrams and widgets in replies, with a checker.",
-    shortDescriptionZh: "在回复里使用选项、表单、步骤、提示框、图表和小组件，并自带检查脚本。",
-    quickStart: {
-      prompt:
-        "Ask me which of three weekend plans I prefer as a choice block, then show the one I pick as a short procedure in steps.",
-      promptZh:
-        "用选项组件问我三个周末计划中更喜欢哪一个，再把我选中的那个写成一份简短的分步操作。",
-      skills: ["a2ui"],
     },
   },
   "browser-automation": {
@@ -624,13 +606,6 @@ export function marketPlugins(): {
 } {
   return {
     office: [
-      libraryPlugin(a2uiPkg, a2uiIcon, [
-        skill(
-          "a2ui",
-          "Make a reply easier to read and act on with rich blocks inside ordinary Markdown: a choice, a form, a procedure in steps, a callout, a Mermaid diagram, widgets and charts drawn from data.",
-          "2026.11.04.1",
-        ),
-      ]),
       libraryPlugin(browserPkg, browserIcon, [
         skill(
           "browser-automation",

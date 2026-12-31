@@ -34,7 +34,6 @@
 import type { Command } from "commander";
 import { isEventMessage, isModelMessage, type AmspRecord } from "@prismshadow/penguin-core";
 import type { TaskCreateResponse } from "@prismshadow/penguin-server/api";
-import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import { StreamRenderer, dim } from "../render.js";
 import { parseDurationMs } from "../duration.js";
 import type { Messages } from "@prismshadow/penguin-server/cli";
@@ -133,14 +132,13 @@ export function registerInputCommand(session: Command, t: Messages): void {
             stream.close();
           }
         }
+        // --json keeps the stored text, which is what a program reading it expects.
         const replies = json ? "written" : "plain";
         const text = latestAssistantText(await getSessionMessages(client, sessionId, replies));
         if (json) {
           out.write(`${JSON.stringify({ sessionId, status, text: text ?? "" })}\n`);
         } else {
-          // Printed as the terminal shows replies: a2ui blocks as their text fallback. --json
-          // keeps the stored text, which is what a program reading it expects.
-          if (text !== null) out.write(`${toFallbackMarkdown(text)}\n`);
+          if (text !== null) out.write(`${text}\n`);
           else out.write(`${dim(t.input.noReplyYet())}\n`);
           if (status === "running") {
             out.write(`${dim(t.client.stillRunning(shortSessionId(sessionId)))}\n`);

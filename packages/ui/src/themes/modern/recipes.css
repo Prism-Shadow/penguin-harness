@@ -567,21 +567,6 @@
   stroke-width: 1.5;
 }
 
-/* Widgets: a glanceable reading as a soft tile — no hairline, the muted fill with white tiles
-   inside, and numerals at the regular weight with tight tracking, the way Frost sets a title
-   large. The box radius is the host's md rung, so its p-3 clears the corners. */
-:root[data-theme-base="modern"] .ui-widget {
-  border-color: transparent;
-  background-color: var(--ui-surface-muted);
-}
-:root[data-theme-base="modern"] .ui-widget [data-tile] {
-  background-color: var(--ui-surface);
-}
-:root[data-theme-base="modern"] .ui-widget [data-figure] {
-  font-weight: var(--ui-weight-body);
-  letter-spacing: -0.02em;
-}
-
 /* MiSans ships Regular (400) and Medium (500) only. A heavier request renders in Medium rather
    than as a synthesized bold, which smears Han strokes; Frost's own weights stop at 500. */
 :root[data-theme-base="modern"] {

@@ -77,7 +77,6 @@ The plugins in this table come with PenguinHarness. They are already on your com
 
 | Plugin | Package | On a new `default_agent` |
 | --- | --- | --- |
-| A2UI Interactive Answers | `@penguinharness/a2ui` | Yes |
 | Agent Company | `@penguinharness/agent-company` | Yes |
 | Agent Development | `@penguinharness/agent-development` | Yes |
 | Browser Automation | `@penguinharness/browser-automation` | Yes |

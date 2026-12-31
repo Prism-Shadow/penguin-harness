@@ -1,31 +1,15 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useRef } from "react";
 import type { SessionInfo, SessionPatchRequest } from "@prismshadow/penguin-server/api";
-import {
-  ApiError,
-  a2uiDrafts,
-  api,
-  approvalKey,
-  toastApiError,
-  useLocale,
-} from "@prismshadow/penguin-web/internal";
+import { ApiError, api, approvalKey, toastApiError } from "@prismshadow/penguin-web/internal";
 import type { ComposerReference, PermissionPick } from "@prismshadow/penguin-web/internal";
 
-import type { A2uiActions } from "../message-stream";
 import type { ComposerControl } from "../chat-input";
 
 import type { useMainChatSends } from "./main-chat-sends";
 
 /** Exact consecutive main ChatPage statements 136..147; called once, in original order. */
 export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) {
-  const {
-    replace,
-    modeSaving,
-    setModeSaving,
-    setFetchedSession,
-    selected,
-    stream,
-    selectedSessionId,
-  } = scope;
+  const { replace, modeSaving, setModeSaving, setFetchedSession, selected, stream } = scope;
 
   /**
    * The scheduled-tasks panel's exit: the composed prompt lands in this conversation's composer
@@ -38,26 +22,6 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
     // An empty pin list: a schedule prompt names no Skills, so the composer's own selection stands.
     composerRef.current?.fillPrompt(text, []);
   }, []);
-  /**
-   * A reply's choice or form block answers through the same exit: the picked text lands in the
-   * composer (replacing typed text only after the user confirms) and Send stays the user's move;
-   * its "Other…" fills nothing, which empties what an earlier pick put there. The open
-   * question's answers in progress are kept in this browser per Session (lib/a2ui-drafts.ts),
-   * so a reload finds them. The transcript decides which reply may use these (see
-   * MessageItems); memoized because the blocks read them through context, past the memoized
-   * Markdown.
-   */
-  const { locale } = useLocale();
-  const a2uiActions = useMemo<A2uiActions>(
-    () => ({
-      interactive: true,
-      fill: prefillComposer,
-      lang: locale,
-      drafts: a2uiDrafts,
-      draftScope: selectedSessionId ?? undefined,
-    }),
-    [prefillComposer, locale, selectedSessionId],
-  );
   /**
    * The Files panel's exit into the conversation — a `@path` reference, or a fenced block
    * around what was selected in a preview — and the message stream's, an excerpt of the
@@ -211,8 +175,6 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
     ...scope,
     composerRef,
     prefillComposer,
-    locale,
-    a2uiActions,
     addComposerReference,
     applySessionRow,
     applyTurnThinkingLevel,

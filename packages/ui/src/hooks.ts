@@ -66,9 +66,6 @@
  * |                    | side by side; host: `Segmented`                          |                                                       |
  * | `ui-action`        | the primary action that heads a navigation list (New     | on the row itself, a `<button>` or an `<a>`; while its page is the one open it is `[aria-current="page"]` |
  * |                    | chat); hosts: `NavRow`, `RailItem`                       |                                                       |
- * | `ui-widget`        | a glanceable reading set apart from the prose: a         | `data-widget="weather" \| "clock" \| "countdown" \| "metrics" \| "chart" \| "resources"`; direct children `data-slot="head" \| "body" \| "foot"`; inside, `data-figure` marks a big numeral, `data-tile` a tile, `data-art` an illustration's svg; `data-offscreen` while scrolled away |
- * |                    | weather, clock, countdown, metrics, chart or resources   |                                                       |
- * |                    | tile in a reply; host: `WidgetSurface`                   |                                                       |
  * | `ui-edge`          | the edge of a box a person presses, types into or wrote: | a text field that failed validation carries `aria-invalid="true"` on itself or on its direct child `<input>` / `<textarea>`; a switch is `role="switch"`; a drawn checkbox or radio (not the native one) is an `aria-hidden` `<span>`; a host drawn round carries `rounded-full`, a capsule `rounded-[var(--ui-radius-pill)]`; a `Button` names its variant, `data-variant="primary" \| "secondary" \| "danger"` |
  * |                    | a button with a fill or a line, a text field or a select |                                                       |
  * |                    | trigger, a checkbox's box, a radio's disc, a switch's    |                                                       |
@@ -251,17 +248,6 @@
  * shows the Octicons today; the set still ships). A host's transform (a chevron's turn, an
  * activity mark's motion) moves all three together.
  *
- * `ui-widget` (2026-10-04) is the surface of the A2UI widgets a reply may carry — a weather card, a
- * clock, a countdown, a dashboard of readings, a chart, a machine's resources (2026-10-19): one
- * rounded box with a head (the name, and when the data was read), a body and an optional foot (the
- * source). Inside it the host marks what a recipe may restyle: every big numeral (`data-figure`),
- * every tile (`data-tile`), every weather illustration's svg (`data-art`). Frost sets it as a soft
- * filled tile with white tiles inside and its numerals at the regular weight, the way it sets a
- * title large; Console as a hairline box with a ruled head, hairline tiles, numerals in the mono
- * face (a reading is data) and the illustration's lines square-capped on crisp edges; Primer keeps
- * the host's card. The illustration's loops run on `--ui-live-timing`, so they step in Console and
- * glide elsewhere.
- *
  * `ui-edge` (2026-11-04) is a box's own edge where a person puts their hand: a button with a fill
  * or a line (a ghost or a link button has no box and never takes it), the text fields and select
  * triggers on the shared control look (`controlBase`), a checkbox's box and a radio's disc in
@@ -354,7 +340,6 @@ export const HOOKS = [
   "ui-scrim",
   "ui-stream",
   "ui-glyph",
-  "ui-widget",
   "ui-edge",
   "ui-start",
   "ui-library",

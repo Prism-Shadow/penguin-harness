@@ -859,8 +859,7 @@
 
   /* The tint a tone surface keeps on a custom background, which wallpaper.css thins: the tone
      tokens under the same five names, keyed on the surface role rather than the hook, so a strip
-     that is not a notice can name its tone the same way and an a2ui callout's own `data-tone` is
-     left alone. `--_tone-bg` is private to the recipes (not a token). */
+     that is not a notice can name its tone the same way. `--_tone-bg` is private to the recipes (not a token). */
   [data-wallpaper-surface="tone"][data-tone="info"] {
     --_tone-bg: var(--ui-tone-info-bg);
   }

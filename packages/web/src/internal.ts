@@ -109,7 +109,6 @@ export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
 export { restoreSelection } from "./components/ui/text-selection";
 export * from "./components/ui/truncated";
-export { a2uiDrafts } from "./lib/a2ui-drafts";
 export * from "./lib/account-menu";
 export {
   compactionDegraded,

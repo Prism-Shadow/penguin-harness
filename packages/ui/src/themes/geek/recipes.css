@@ -467,33 +467,6 @@
   shape-rendering: crispEdges;
 }
 
-/* Widgets as text-first panels: a hairline box with a ruled head, no fill anywhere, numerals in
-   the mono face (a reading is data), the illustration with square caps on crisp edges, and its
-   loops stepping (the live timing token) rather than gliding. */
-:root[data-theme="geek"] .ui-widget {
-  border: var(--ui-border-w) solid var(--ui-line);
-  border-radius: 0;
-  background-color: transparent;
-}
-:root[data-theme="geek"] .ui-widget > [data-slot="head"] {
-  padding-bottom: calc(var(--ui-space-unit) * 2);
-  border-bottom: var(--ui-border-w) solid var(--ui-line);
-}
-:root[data-theme="geek"] .ui-widget [data-tile] {
-  border: var(--ui-border-w) solid var(--ui-line);
-  border-radius: 0;
-  background-color: transparent;
-}
-:root[data-theme="geek"] .ui-widget [data-figure] {
-  font-family: var(--ui-font-mono);
-  letter-spacing: var(--ui-tracking-mono);
-}
-:root[data-theme="geek"] .ui-widget [data-art] {
-  stroke-linecap: butt;
-  stroke-linejoin: miter;
-  shape-rendering: crispEdges;
-}
-
 /* An Agent's avatar is the pixel drawing, like the icons: the penguin on whole pixels from
    16 px up, on a square tile. */
 :root[data-theme="geek"] .ui-avatar > [data-variant="flat"] {

@@ -2,11 +2,9 @@
  * The component library: every topic is registered once and sits in one of the two groups; its
  * frame opens through the same preference params as the app frames, on one piece of a board when
  * asked (the Loading board frames its waiting samples once per theme); the charts board tables the
- * tokens as the frame's style reads them; the content board's answered A2UI copies read their
- * sample answers back in full; the demo file tree flattens as the file tree reads it.
+ * tokens as the frame's style reads them; the demo file tree flattens as the file tree reads it.
  */
 import { describe, expect, it } from "vitest";
-import { choiceFillText, formFillText, parseChoicePick, parseFormFill } from "@prismshadow/a2ui";
 import { SEEDED_KEYS } from "../src/app/frame";
 import {
   CHART_GEOMETRY_TOKENS,
@@ -85,28 +83,6 @@ describe("the charts board", () => {
     expect(tokens.palette.map((row) => row.name)).toEqual([...CHART_PALETTE_TOKENS]);
     expect(tokens.geometry.map((row) => row.name)).toEqual([...CHART_GEOMETRY_TOKENS]);
     expect(tokens.geometry.every((row) => row.value === "")).toBe(true);
-  });
-});
-
-describe("the content board", () => {
-  it("answers a choice and a form in both dictionaries with exactly what each would fill", () => {
-    // An answer the block cannot read back in full would show its answered copy half asked.
-    for (const [lang, S] of [
-      ["zh", zh],
-      ["en", en],
-    ] as const) {
-      const answered = S.library.content.a2uiReply.flatMap(({ spec, answer }) =>
-        answer === undefined ? [] : [{ spec, answer }],
-      );
-      expect(new Set(answered.map(({ spec }) => spec.type))).toEqual(new Set(["choice", "form"]));
-      for (const { spec, answer } of answered) {
-        if (spec.type === "form") {
-          expect(formFillText(spec, parseFormFill(spec, answer) ?? {}, lang)).toBe(answer);
-        } else if (spec.type === "choice") {
-          expect(choiceFillText(spec, parseChoicePick(spec, answer) ?? [], lang)).toBe(answer);
-        }
-      }
-    }
   });
 });
 

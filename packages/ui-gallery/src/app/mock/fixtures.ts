@@ -1065,12 +1065,6 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
         "---\nname: docs-sync\nversion: 2026.09.11.1\ndescription: Sync the docs corpus from upstream\n---\n\n# Docs sync\n",
     },
     // The market's detail shots open these: a Skill's head, and a workbench's manifest and page.
-    a2ui: {
-      "skills/a2ui/SKILL.md":
-        "---\nname: a2ui\nversion: 2026.11.04.1\ndescription: Make a reply easier to read and act on with rich blocks inside ordinary Markdown.\n---\n\n# A2UI interactive answers\n\nWrite a block as a fenced code block whose info string names it: `choice`, `form`, `steps`, `callout`, `chart`, `weather`, `clock`.\n\nRun `scripts/check.mjs` on the draft before sending it.\n",
-      "skills/a2ui/scripts/check.mjs":
-        "#!/usr/bin/env node\n// Validates every block of a draft reply and prints a self-review rubric.\n",
-    },
     "penguin-support": {
       "skills/penguin-support/SKILL.md":
         "---\nname: penguin-support\nversion: 2026.10.14.2\ndescription: Answer PenguinHarness product questions from the official documentation and source code.\n---\n\n# PenguinHarness support\n\nSearch the docs first, then the source; cite every answer.\n",

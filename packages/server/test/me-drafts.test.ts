@@ -6,7 +6,7 @@
  * by the auth domain library's own me-drafts.test.ts.
  *
  * - Given drafts of a Session and of a Project, when the Session is deleted, then every draft
- *   naming it goes (its composer and its form answers) and no other; when the Project is deleted,
+ *   naming it goes and no other; when the Project is deleted,
  *   then its new-conversation draft goes too.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -55,7 +55,6 @@ describe("/api/me/drafts", () => {
     await owner.patch("/api/me/drafts", {
       drafts: {
         [`session:${session.sessionId}`]: { text: "unsent" },
-        [`a2ui:${session.sessionId}:block-1`]: { v: 1, at: 1, state: {} },
         [`chat:${project.projectId}`]: { text: "new conversation" },
         "session:session-elsewhere": { text: "another Session's" },
       },
@@ -69,5 +68,17 @@ describe("/api/me/drafts", () => {
 
     expect((await owner.delete(`/api/projects/${project.projectId}`)).status).toBe(204);
     expect(Object.keys(await draftsOf(owner))).toEqual(["session:session-elsewhere"]);
+  });
+
+  it("keeps the drafts a page from before the update sends beside the answers of an A2UI form", async () => {
+    const owner = apiClient(t.app, (await provisionUser(t.app, "dog")).cookie);
+    const sent = await owner.patch("/api/me/drafts", {
+      drafts: {
+        "a2ui:session-1:block": { v: 1, at: 1, state: {} },
+        "session:session-1": { text: "hi" },
+      },
+    });
+    expect(sent.status).toBe(204);
+    expect(await draftsOf(owner)).toEqual({ "session:session-1": { text: "hi" } });
   });
 });

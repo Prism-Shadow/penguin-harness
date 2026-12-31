@@ -133,7 +133,8 @@ function readJournal(userId: string): { prefs: PendingPref[]; drafts: string[] }
     const known = new Set<string>([BACKGROUND_IMAGE, ...SYNCED_PREFS.map((p) => p.field)]);
     return {
       prefs: strings(prefs).filter((p): p is PendingPref => known.has(p)),
-      drafts: strings(drafts),
+      // A kind of draft this build does not have: the account would refuse it and all sent with it.
+      drafts: strings(drafts).filter((key) => cacheKeyOf(key, userId) !== null),
     };
   } catch {
     return { prefs: [], drafts: [] };
@@ -387,6 +388,10 @@ export async function startAccountSync(userId: string): Promise<boolean> {
   };
   signedOutEdits.clear();
   state = s;
+  // COMPAT(1.0.0): the half-filled A2UI forms an older version left here. Nothing reads them.
+  for (const key of cachedEntries().keys()) {
+    if (key.startsWith("penguin.a2uiDraft.")) rawSet(key, null);
+  }
   writeJournal(s);
 
   // A read that fails, or answers with something malformed, leaves the cache as it is: the app

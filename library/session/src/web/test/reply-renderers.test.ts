@@ -71,7 +71,6 @@ async function show(): Promise<HTMLElement> {
     origin: [],
     taskRunning: false,
     answering: { conversation: "s-1", fill },
-    a2uiActions: { interactive: true, fill, lang: "en" as const },
   };
   const stream = createElement(MessageStream, {
     items: ITEMS,

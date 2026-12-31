@@ -13,13 +13,14 @@
  *   initial theme.
  * - A cached draft key maps to the account's `<kind>:<id>` key and back for every kind, a user
  *   named "session" included; another user's key maps to nothing.
- * - Given a first sign-in, cached drafts the account lacks go up, except form answers (their keys
- *   carry no user), which are dropped; later, a cached draft the account lacks was sent or
+ * - Given a first sign-in, cached drafts the account lacks go up; later, a cached draft the account lacks was sent or
  *   deleted elsewhere and is dropped. Either way the account wins a conflict, a pending edit wins over the account, and a
  *   pending removal is not resurrected.
  * - Signed in: an edit is cached at once and reaches the account after the debounce; one whose
  *   send failed stays pending across a reload and wins over the account's older value at the next
  *   sign-in.
+ * - The half-filled A2UI forms an older version left in the browser go, and one that was still to
+ *   be sent does not cost the drafts beside it.
  * - At sign-in the server's imported theme packs are cached beside the preferences, so the
  *   account's choice of one reads as that pack; a read that fails leaves the last list cached.
  */
@@ -132,7 +133,6 @@ describe("the account's draft keys", () => {
       ["penguin.chatDrafts.ann.ann-default_project", "parked:ann-default_project"],
       ["penguin.channelDraft.ann.p.acme.general", "channel:p.acme.general"],
       ["penguin.orgCreateDraft.ann.p", "org:p"],
-      ["penguin.a2uiDraft.session-1:block-9", "a2ui:session-1:block-9"],
     ];
     for (const [cacheKey, accountKey] of pairs) {
       expect(accountKeyOf(cacheKey, "ann")).toBe(accountKey);
@@ -153,7 +153,6 @@ describe("reading the account's drafts into the cache", () => {
   const cached = new Map([
     ["penguin.chatDraft.ann.p", '{"text":"typed here"}'],
     ["penguin.chatDraft.session.ann.s-1", '{"text":"local reply"}'],
-    ["penguin.a2uiDraft.s-1:b", '{"v":1,"at":1,"state":{}}'],
     ["penguin.chatDraft.bob.p", '{"text":"bob\'s"}'],
   ]);
 
@@ -166,7 +165,6 @@ describe("reading the account's drafts into the cache", () => {
     expect(plan.upload).toEqual(["chat:p"]);
     expect(plan.cache).toEqual([
       ["penguin.chatDraft.session.ann.s-1", '{"text":"account reply"}'],
-      ["penguin.a2uiDraft.s-1:b", null],
       ["penguin.chatDraft.session.ann.s-2", '{"text":"from elsewhere"}'],
     ]);
   });
@@ -177,10 +175,7 @@ describe("reading the account's drafts into the cache", () => {
       cached,
       { userId: "ann", importing: false, pending: new Set(["session:s-1", "session:s-3"]) },
     );
-    expect(plan.cache).toEqual([
-      ["penguin.chatDraft.ann.p", null],
-      ["penguin.a2uiDraft.s-1:b", null],
-    ]);
+    expect(plan.cache).toEqual([["penguin.chatDraft.ann.p", null]]);
     expect(plan.upload.sort()).toEqual(["session:s-1", "session:s-3"]);
   });
 });
@@ -231,6 +226,28 @@ describe("carrying edits to the account", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(prefs.themeId).toBe("geek");
     expect(store.getItem(syncPendingKey("ann"))).toBeNull();
+  });
+
+  it("drops the half-filled A2UI forms of an older version, and not the draft waiting beside one", async () => {
+    const store = stubLocalStorage(
+      memoryStorage({
+        "penguin.a2uiDraft.s-1:b": '{"v":1,"at":1,"state":{}}',
+        "penguin.chatDraft.session.ann.s-1": '{"text":"unsent"}',
+        [syncPendingKey("ann")]: '{"prefs":[],"drafts":["a2ui:s-1:b","session:s-1"]}',
+      }),
+    );
+    let sent: unknown;
+    stubFetch((req) => {
+      if (req.path === "/api/me/prefs") return json({ prefs: {} });
+      if (req.method === "GET") return json({ drafts: { "a2ui:s-1:b": { v: 1 } } });
+      sent = req.body;
+      return json({});
+    });
+    await startAccountSync("ann");
+    await flushAccountSync();
+    expect(store.getItem("penguin.a2uiDraft.s-1:b")).toBeNull();
+    expect(sent).toEqual({ drafts: { "session:s-1": { text: "unsent" } } });
+    expect(store.getItem("penguin.chatDraft.session.ann.s-1")).toBe('{"text":"unsent"}');
   });
 });
 

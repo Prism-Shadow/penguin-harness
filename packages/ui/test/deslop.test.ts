@@ -180,10 +180,10 @@ describe("the cleanliness rules over every pack folder (R1, R2, R5–R11)", () =
   const HELD: Readonly<Record<string, Partial<Record<PackRule, number>>>> = {
     // Console: its tree's `└` and block marks on a step's mark slot, its label and notice set
     // on the small rung, its own row and field spacing, and its mono, tracked, crisp chart.
-    "geek/recipes.css": { R5: 3, R7: 15, R9: 7 },
+    "geek/recipes.css": { R5: 3, R7: 13, R9: 7 },
     // Frost, the base: its dialog, menu, shell, tree and field spacing and its tight display
     // tracking, the floating notice's shadows, the area fade under a line, the tab bar's ease.
-    "modern/recipes.css": { R7: 14, R8: 3, R9: 2, R11: 1 },
+    "modern/recipes.css": { R7: 13, R8: 3, R9: 2, R11: 1 },
   };
 
   /**

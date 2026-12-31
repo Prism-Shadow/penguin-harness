@@ -9,6 +9,7 @@
 import { Component, createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import type { ReplyBodyProps, ReplyRenderer } from "@prismshadow/penguin-web-plugin";
+import { a2uiAsText } from "@prismshadow/penguin-library-session/a2ui-text";
 import { withoutUndrawnTags } from "@prismshadow/penguin-library-session/plain-reply";
 import { AssistantText, Md } from "@prismshadow/penguin-ui";
 import {
@@ -62,7 +63,8 @@ const drawing = (): ReplyRenderer | null =>
 const loaded = (): boolean => atRunTime !== null;
 
 /** What a reply says, as Markdown without a tag. `whole` false: `text` is only its beginning. */
-export function plainReply(text: string, lang: string, whole = true): string {
+export function plainReply(source: string, lang: string, whole = true): string {
+  const text = a2uiAsText(source, whole);
   try {
     const renderer = drawing();
     if (renderer !== null) return renderer.plain(text, lang);
@@ -116,7 +118,7 @@ const noFill = (): void => {};
 
 /** An assistant reply, drawn by whoever contributes that. */
 export function ReplyText({
-  text,
+  text: source,
   streaming,
   replyKey,
   canAnswer,
@@ -132,6 +134,7 @@ export function ReplyText({
   const renderer = useSyncExternalStore(subscribe, drawing, drawing);
   const settled = useSyncExternalStore(subscribe, loaded, loaded);
   const Body = renderer?.Body;
+  const text = useMemo(() => a2uiAsText(source, !streaming), [source, streaming]);
   const own = useMemo(
     () => (Body === undefined ? withoutUndrawnTags(text, !streaming) : null),
     [Body, text, streaming],

@@ -13,113 +13,27 @@
  * A key joins the interface when a component that moves into the package needs one; the app's
  * mapping from its dictionaries must then cover it in every language it ships.
  *
- * Two groups are chrome rather than accessibility fallbacks. `a2ui` holds the words around the
- * components a model writes into its reply (a choice's fill button, a callout's tone name, a
- * widget's labels and units). Those blocks render from inside Markdown, where no caller stands
- * between the reply and the block to pass copy down as props, so their few words come from here
- * like the rest. `reader` holds the Markdown reader's controls (its outline and its find), which
+ * Three groups are chrome rather than accessibility fallbacks. `diagram` holds the words around a
+ * Mermaid diagram, which renders from inside Markdown, where no caller stands between to pass
+ * copy down as props. `reader` holds the Markdown reader's controls (its outline and its find), which
  * the file browser and the preview pane draw for their callers, who pass no copy for them.
  * `dates` holds the date and time pickers' own words (the placeholders, Today, the month steps,
- * the wheels' names) and the locale they write dates in, which an A2UI form's fields need as much
- * as a settings dialog's.
+ * the wheels' names) and the locale they write dates in, which no caller
+ * has to pass.
  */
 import { createContext, createElement, useContext } from "react";
 import type { ReactElement, ReactNode } from "react";
-import type { A2uiChartKind, A2uiWeatherCondition } from "@prismshadow/a2ui";
 
-/** The words around the A2UI blocks a reply may hold (components/content/a2ui). */
-export interface A2uiStrings {
-  /**
-   * The interface language these words are in. A widget formats its numbers, dates and weekdays
-   * in it, so a reply read anywhere (a trace, a subagent panel) matches the words around it.
-   */
-  lang: "zh" | "en";
-  /** The button that puts a multi-select choice's picks, or a form's answers, in the composer. */
-  fill: string;
-  /** A choice's own-answer control: it empties the composer for the reader's own answer. */
-  other: string;
-  /** The mark on the option the model recommends. */
-  recommended: string;
-  /** The tone names: a tone note's mark tooltip, read out before the note's text. */
-  note: string;
-  tip: string;
-  caution: string;
-  warning: string;
-  /** The quiet placeholder that stands in for a block while the reply is still streaming. */
+/** The words around a Mermaid diagram (components/content/mermaid). */
+export interface DiagramStrings {
+  /** Stands in for the diagram while the text is still arriving. */
   composing: string;
-  /** The one-line notice over a block that cannot be drawn, its source shown below. */
+  /** Its accessible name, and its placeholder while the renderer loads. */
+  name: string;
+  /** The one-line notice over a diagram that cannot be drawn, its source shown below. */
   cannotShow: (reason: string) => string;
-  /** A rendered diagram's accessible name, and its placeholder while the renderer loads. */
-  diagram: string;
-  /** The toggle that shows a rendered diagram's source under it. */
+  /** The toggle that shows its source under it. */
   showSource: string;
-  /** A form's number stepper: the buttons that add and subtract one step. */
-  stepUp: string;
-  stepDown: string;
-  /** A form field's error line when the model gave no hint and the rule has no symbols. */
-  invalid: string;
-  /** A form's dropdown: its empty first row, when the model wrote no placeholder. */
-  choose: string;
-  /** The weather conditions a weather widget names, by the catalog's condition key. */
-  conditions: Readonly<Record<A2uiWeatherCondition, string>>;
-  /** A snapshot widget's head: when its data was read ("As of 14:05"). */
-  asOf: (time: string) => string;
-  /** A weather widget's foot: where its data came from. */
-  source: (name: string) => string;
-  /** A weather widget's detail labels. */
-  feelsLike: string;
-  humidity: string;
-  wind: string;
-  precipitation: string;
-  high: string;
-  low: string;
-  /** The weather widget's two forecast sections: the next hours and the coming days. */
-  hourly: string;
-  daily: string;
-  /** The first forecast day when it is the reader's today. */
-  today: string;
-  /** The widgets' accessible names when the model gave no title. */
-  weather: string;
-  clock: string;
-  countdown: string;
-  metrics: string;
-  /** A clock zone the model named only as the reader's own. */
-  localTime: string;
-  /** What a countdown shows once its moment has passed, unless the model named it. */
-  countdownDone: string;
-  /** The units under a countdown's figures. */
-  unitDays: string;
-  unitHours: string;
-  unitMinutes: string;
-  unitSeconds: string;
-  /** A finished progress reading, before its detail. */
-  done: string;
-  /** Which way a reading moved, read out before its change. */
-  deltaUp: string;
-  deltaDown: string;
-  /**
-   * A chart's kind ("Bar chart"): its accessible name when the model gave no title, and the lead
-   * of the summary a screen reader hears instead of the picture.
-   */
-  chartKind: Readonly<Record<A2uiChartKind, string>>;
-  /** A chart summary's counts: the categories (slices, bins) and the series. */
-  categories: (n: number) => string;
-  seriesCount: (n: number) => string;
-  /** The system-resource board's accessible name when the model named no host. */
-  resources: string;
-  /** The board's readings and sections. */
-  cpu: string;
-  memory: string;
-  swap: string;
-  disk: string;
-  network: string;
-  load: string;
-  uptime: string;
-  /** The network chart's two series. */
-  received: string;
-  sent: string;
-  /** The network chart's caption: its readings carry no times, only their count and order. */
-  lastReadings: (n: number) => string;
 }
 
 /** The Markdown reader's controls (components/content/markdown-reader). */
@@ -243,8 +157,8 @@ export interface UiStrings {
   next: string;
   /** What a pager's "2/5" readout says aloud: the page, then how many there are (`Pager`). */
   pagePosition: (page: number, pageCount: number) => string;
-  /** The A2UI blocks' words. */
-  a2ui: A2uiStrings;
+  /** The words around a diagram. */
+  diagram: DiagramStrings;
   /** The Markdown reader's words. */
   reader: ReaderStrings;
   /** The problem report's words. */
@@ -273,82 +187,11 @@ export const DEFAULT_UI_STRINGS: UiStrings = {
   previous: "Previous page",
   next: "Next page",
   pagePosition: (page, pageCount) => `Page ${page} of ${pageCount}`,
-  a2ui: {
-    lang: "en",
-    fill: "Fill in",
-    other: "Other…",
-    recommended: "Recommended",
-    note: "Note",
-    tip: "Tip",
-    caution: "Caution",
-    warning: "Warning",
+  diagram: {
     composing: "Composing…",
-    cannotShow: (reason) => `This component can't be shown: ${reason}`,
-    diagram: "Diagram",
+    name: "Diagram",
+    cannotShow: (reason) => `This diagram can't be shown: ${reason}`,
     showSource: "Show source",
-    stepUp: "Increase",
-    stepDown: "Decrease",
-    invalid: "Not a valid value",
-    choose: "Choose…",
-    conditions: {
-      clear: "Clear",
-      "partly-cloudy": "Partly cloudy",
-      cloudy: "Overcast",
-      fog: "Fog",
-      drizzle: "Drizzle",
-      rain: "Rain",
-      "heavy-rain": "Heavy rain",
-      thunder: "Thunderstorm",
-      snow: "Snow",
-      sleet: "Sleet",
-      wind: "Windy",
-    },
-    asOf: (time) => `As of ${time}`,
-    source: (name) => `Source: ${name}`,
-    feelsLike: "Feels like",
-    humidity: "Humidity",
-    wind: "Wind",
-    precipitation: "Precipitation",
-    high: "High",
-    low: "Low",
-    hourly: "Next hours",
-    daily: "Coming days",
-    today: "Today",
-    weather: "Weather",
-    clock: "Clock",
-    countdown: "Countdown",
-    metrics: "Metrics",
-    localTime: "Local time",
-    countdownDone: "Time's up",
-    unitDays: "days",
-    unitHours: "hours",
-    unitMinutes: "min",
-    unitSeconds: "sec",
-    done: "Done",
-    deltaUp: "up",
-    deltaDown: "down",
-    chartKind: {
-      line: "Line chart",
-      area: "Area chart",
-      bar: "Bar chart",
-      pie: "Pie chart",
-      scatter: "Scatter plot",
-      histogram: "Histogram",
-      gauge: "Gauge",
-    },
-    categories: (n) => `${n} ${n === 1 ? "category" : "categories"}`,
-    seriesCount: (n) => `${n} series`,
-    resources: "System resources",
-    cpu: "CPU",
-    memory: "Memory",
-    swap: "Swap",
-    disk: "Disks",
-    network: "Network",
-    load: "Load",
-    uptime: "Uptime",
-    received: "Received",
-    sent: "Sent",
-    lastReadings: (n) => `Last ${n} readings`,
   },
   reader: {
     outline: "Outline",

@@ -79,7 +79,6 @@
 import { imageUrlMessage, scratchpadDir, userText } from "@prismshadow/penguin-core";
 import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import type {
   MessagingChannel,
   MessagingDeliveryError,
@@ -2041,12 +2040,8 @@ export class MessagingBridge {
    */
   private relay(entry: BridgeEntry, text: string): void {
     if (!entry.armed) return; // joined mid-run: this run's messages are not a reply
-    // A chat cannot draw the Web App's rich blocks (a choice, a form, steps, a callout, a widget), so
-    // each one leaves as the readable Markdown it stands for: a choice as numbered options the
-    // person answers by number or in their own words. Only the outbound copy changes; the
-    // stored message keeps the block. No language is passed, because the bridge has no locale
-    // for an external chat: the fallback's few labels follow the language of the reply itself.
-    const body = this.deps.plainReply(toFallbackMarkdown(text)).trim();
+    // Only the outbound copy changes; the stored message stays as it was written.
+    const body = this.deps.plainReply(text).trim();
     if (body === "") return;
     if (this.finalReplyOnly(entry)) {
       entry.heldReply = body;

@@ -38,7 +38,7 @@ const LABELS = {
   play: "Play",
   position: (index: number, count: number) => `${index} of ${count}`,
 };
-const TITLES = ["Goal Mode", "Browser Automation", "A2UI"];
+const TITLES = ["Goal Mode", "Browser Automation", "Slides"];
 const SLIDES: ShowcaseSlide[] = TITLES.map((title) => ({
   key: title,
   cover: createElement("span", null, `${title} cover`),
@@ -114,7 +114,7 @@ describe("the selected carousel", () => {
     await wait(1);
     expect(showing()).toBe("Browser Automation");
     await wait(STAY);
-    expect(showing()).toBe("A2UI");
+    expect(showing()).toBe("Slides");
   });
 
   it("holds while the pointer is over it, and gives the slide a full stay once it leaves", async () => {
@@ -157,12 +157,12 @@ describe("the selected carousel", () => {
     await carousel();
     expect(slideRegion().getAttribute("aria-live")).toBe("off");
     await act(async () => {
-      thumbnail("A2UI").click();
+      thumbnail("Slides").click();
     });
-    expect(showing()).toBe("A2UI");
-    expect(thumbnail("A2UI").getAttribute("aria-current")).toBe("true");
+    expect(showing()).toBe("Slides");
+    expect(thumbnail("Slides").getAttribute("aria-current")).toBe("true");
     await wait(STAY * 3);
-    expect(showing()).toBe("A2UI");
+    expect(showing()).toBe("Slides");
     expect(slideRegion().getAttribute("aria-live")).toBe("polite");
   });
 
@@ -186,7 +186,7 @@ describe("the selected carousel", () => {
     });
     expect(showing()).toBe("Browser Automation");
     await wait(STAY);
-    expect(showing()).toBe("A2UI");
+    expect(showing()).toBe("Slides");
     expect(button("Pause")).not.toBeNull();
   });
 });

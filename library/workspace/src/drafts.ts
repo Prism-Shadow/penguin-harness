@@ -13,8 +13,7 @@
  * Project's parked draft conversations (`parked:<projectId>`); `org` — a Project's
  * create-organization form (`org:<projectId>`); `channel` — a company-mode channel's composer
  * (`channel:<projectId>.<orgId>.<channelId>`); `session` — a Session's composer
- * (`session:<sessionId>`); `a2ui` — a reply's form answers in progress
- * (`a2ui:<sessionId>:<block>`).
+ * (`session:<sessionId>`).
  */
 /**
  * Route id for a draft chat (`/chat/new`): the Session hasn't been persisted yet — the user may
@@ -25,7 +24,7 @@
  */
 export const DRAFT_SESSION_ID = "new";
 
-export const DRAFT_KINDS = ["chat", "parked", "org", "channel", "session", "a2ui"] as const;
+export const DRAFT_KINDS = ["chat", "parked", "org", "channel", "session"] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 
 /** One draft's cap, in characters of its JSON text. */

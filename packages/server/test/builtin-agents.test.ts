@@ -54,7 +54,6 @@ describe("built-in Agent provisioning", () => {
 
     const preinstalled = loadPreinstalledPlugins();
     const agentBaseline = [
-      "a2ui",
       "skill-porting",
       "agent-company",
       "agent-development",

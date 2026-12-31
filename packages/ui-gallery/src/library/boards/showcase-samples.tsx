@@ -19,7 +19,6 @@ import ragZhDark from "../../../../../assets/readme/rag-app-zh-dark.webp";
 import ragZhLight from "../../../../../assets/readme/rag-app-zh-light.webp";
 import legalEn from "../../../../landing/src/assets/shots/legal-app-en.webp";
 import legalZh from "../../../../landing/src/assets/shots/legal-app-zh.webp";
-import a2uiIcon from "@penguinharness/a2ui/icon.svg?raw";
 import companyIcon from "../../../../../plugins/agent-company/icon.svg?raw";
 import browserIcon from "../../../../../plugins/browser-automation/icon.svg?raw";
 import dataIcon from "../../../../../plugins/data-analysis/icon.svg?raw";
@@ -44,7 +43,7 @@ export const PICTURE_ICON: ImageIconSource = { url: LOGO, tint: false };
 /** Shipped plugins and their icons, for a row of covers. */
 export const SAMPLE_PLUGINS: readonly { name: string; svg: string }[] = [
   { name: "browser-automation", svg: browserIcon },
-  { name: "a2ui", svg: a2uiIcon },
+  { name: "data-analysis", svg: dataIcon },
   { name: "humanizer", svg: humanizerIcon },
   { name: "use-firecrawl", svg: firecrawlIcon },
   { name: "use-bento-slides", svg: bentoIcon },
@@ -57,7 +56,6 @@ export const ICONS_BY_PLUGIN = {
   goal: goalIcon,
   support: supportIcon,
   bento: bentoIcon,
-  a2ui: a2uiIcon,
   data: dataIcon,
 } as const;
 
