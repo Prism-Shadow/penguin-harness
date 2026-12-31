@@ -62,11 +62,6 @@ async function buildViewer(): Promise<Viewer> {
       },
     }),
   );
-  if (process.env.KIT_DEBUG)
-    for (const [id, m] of Object.entries((output[0] as Rollup.OutputChunk).modules)
-      .sort((a, b) => b[1].renderedLength - a[1].renderedLength)
-      .slice(0, 45))
-      console.log(m.renderedLength, id);
   const [script, ...others] = output.filter(({ type }) => type === "chunk") as Rollup.OutputChunk[];
   const styles = output.filter(({ fileName }) => fileName.endsWith(".css")) as Rollup.OutputAsset[];
   if (!script || others.length > 0 || styles.length + 1 !== output.length)
