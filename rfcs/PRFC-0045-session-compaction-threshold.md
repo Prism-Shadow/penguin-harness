@@ -1,6 +1,6 @@
 # PRFC-0045 Session Compaction Threshold
 
-[中文版](PRFC-0045-model-compaction-threshold.zh.md)
+[中文版](PRFC-0045-session-compaction-threshold.zh.md)
 
 - Feature Name: `session-compaction-threshold`
 - Start Date: 2026-12-01
@@ -50,13 +50,13 @@ An empty threshold in the Agent's settings means automatic and reads "Automatic"
 
 ### The automatic threshold is never stored
 
-> No part of the harness writes an [automatic compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) into an Agent's config.
+> No part of the harness writes an [automatic compaction threshold](./PRFC-0045-session-compaction-threshold.md#guide-level-explanation) into an Agent's config.
 
 A stored default can't be told from an owner's choice, which is the problem this RFC removes.
 
 ### Compaction keeps its reserve below the window
 
-> A [compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation), automatic or manual, never exceeds the window minus its [compaction reserve](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation).
+> A [compaction threshold](./PRFC-0045-session-compaction-threshold.md#guide-level-explanation), automatic or manual, never exceeds the window minus its [compaction reserve](./PRFC-0045-session-compaction-threshold.md#guide-level-explanation).
 
 Closer to the window, a request can overflow before compaction fires, or leave no room for the summary.
 

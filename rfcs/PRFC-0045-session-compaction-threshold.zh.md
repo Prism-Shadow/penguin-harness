@@ -1,6 +1,6 @@
 # PRFC-0045 会话压缩阈值
 
-[English](PRFC-0045-model-compaction-threshold.md)
+[English](PRFC-0045-session-compaction-threshold.md)
 
 - Feature Name: `session-compaction-threshold`
 - Start Date: 2026-12-01
@@ -50,13 +50,13 @@ Agent 设置中的阈值留空即为自动，显示「自动」而不是一个�
 
 ### 自动阈值从不存储
 
-> harness 的任何部分都不会把[自动压缩阈值](./PRFC-0045-model-compaction-threshold.zh.md#guide-level-explanation)写入 Agent 的配置。
+> harness 的任何部分都不会把[自动压缩阈值](./PRFC-0045-session-compaction-threshold.zh.md#guide-level-explanation)写入 Agent 的配置。
 
 存下来的默认值与所有者的选择无从区分，而这正是本 RFC 要消除的问题。
 
 ### 压缩始终在窗口之下保留预留
 
-> 无论自动还是手动，[压缩阈值](./PRFC-0045-model-compaction-threshold.zh.md#guide-level-explanation)都不超过窗口减去[压缩预留](./PRFC-0045-model-compaction-threshold.zh.md#guide-level-explanation)。
+> 无论自动还是手动，[压缩阈值](./PRFC-0045-session-compaction-threshold.zh.md#guide-level-explanation)都不超过窗口减去[压缩预留](./PRFC-0045-session-compaction-threshold.zh.md#guide-level-explanation)。
 
 离窗口更近时，请求可能在压缩触发之前就溢出，或者没有空间写摘要。
 
