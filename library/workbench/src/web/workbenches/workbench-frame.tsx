@@ -109,7 +109,7 @@ export function WorkbenchFrame({
     detachKeys.current = forwardFrameKeys(frameRef.current);
     const frame = frameRef.current;
     const doc = frame?.contentDocument;
-    if (doc && doc.URL === frame?.src) onDocumentReady?.(doc);
+    if (doc && doc.URL.split("#", 1)[0] === frame?.src.split("#", 1)[0]) onDocumentReady?.(doc);
     setShownKey(frameKey);
   }, [applyTheme, frameKey, onDocumentReady]);
   useEffect(() => {

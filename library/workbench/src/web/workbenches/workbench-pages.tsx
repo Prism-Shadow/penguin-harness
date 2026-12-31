@@ -15,7 +15,6 @@ export function WorkbenchPages({
   onDocumentReady,
   children,
   ref,
-  ...frame
 }: {
   active?: string;
   projectId: string;

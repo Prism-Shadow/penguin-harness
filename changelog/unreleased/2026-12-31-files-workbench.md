@@ -3,6 +3,7 @@
 - **Date:** 2026-12-31
 - **Type:** feature
 - **Scope:** `library/workspace`, `library/workbench`
+- **PR:** [#2623](https://github.com/Prism-Shadow/penguin-harness/pull/2623)
 
 [简体中文](2026-12-31-files-workbench.zh.md)
 

@@ -578,15 +578,14 @@ export function WorkspaceBrowser({
   const closePagesUnder = (path: string) =>
     pages.current?.close((id) => id === path || id.startsWith(path + "/"));
   const editOnOpen = useRef<string | null>(null);
-  const handler = useMemo(() => preview && handlerFor(preview.name), [preview, handlerFor]);
+  const current = preview?.handler && handlerFor(preview.name);
+  const handler =
+    current && current.tabId === preview?.handler?.tabId && current.uiRev === preview.handler.uiRev
+      ? current
+      : undefined;
   /** Rendered view or native file, including the source view of HTML and Markdown. */
   const [richView, setRichView] = useState<"rendered" | "source">("rendered");
-  const filePage =
-    preview?.kind === "handler" &&
-    richView === "rendered" &&
-    handler &&
-    preview.handler?.tabId === handler.tabId &&
-    preview.handler.uiRev === handler.uiRev;
+  const filePage = preview?.kind === "handler" && richView === "rendered" && handler;
   /** Error from the lazy source fetch of an isolated HTML preview: scoped to the source
    *  view — the rendered iframe keeps working no matter what happens to this fetch. */
   const [sourceError, setSourceError] = useState<ReactNode>(null);
@@ -836,11 +835,15 @@ export function WorkspaceBrowser({
       const name = baseName(filePath);
       const kind = previewKindFor(name);
       const nonce = ++previewSeq;
+      const previous = previewRef.current;
+      const original =
+        (opts?.native || refresh) && previous?.path === filePath ? previous.handler : undefined;
       /** Publishes this call's result unless a newer previewPath call has started since:
        *  two rapid calls interleave across the await, and the late loser must not
        *  overwrite the winner's preview. */
       const present = (p: Preview) => {
-        if (nonce === previewSeq && scopeKeyRef.current === key) setPreview(p);
+        if (nonce === previewSeq && scopeKeyRef.current === key)
+          setPreview({ handler: original, ...p });
       };
       if (!refresh && !opts?.native) {
         setRichView("rendered");
@@ -2786,8 +2789,19 @@ export function WorkspaceBrowser({
       {...owner}
       active={filePage ? shown?.path : undefined}
       resolve={(path) => handlerFor(baseName(path))}
-      onDocumentReady={(path, doc) => {
-        const file = { path, name: baseName(path), fileUrl: files.fileUrl(path), readOnly: true };
+      onDocumentReady={async (path, doc) => {
+        // An Agent update may already be in flight when a slow document finishes loading.
+        const name = baseName(path);
+        const opened = handlerFor(name);
+        const live = handlerFor(name, await atSelection());
+        if (
+          !live ||
+          live.tabId !== opened?.tabId ||
+          live.uiRev !== opened.uiRev ||
+          !doc.defaultView
+        )
+          return;
+        const file = { path, name, fileUrl: files.fileUrl(path), readOnly: true };
         Object.assign(doc, { penguinFile: file });
         doc.dispatchEvent(new Event("penguin:file"));
       }}

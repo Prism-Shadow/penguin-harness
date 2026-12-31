@@ -141,7 +141,9 @@ function askChatModel(op, current) {
   });
 }
 
-/** A file selected by Files is attached to this document, never to a shareable URL. */
+/** With readExtensions, each loaded document receives { path, name, fileUrl, readOnly: true }.
+ * Fetch fileUrl to read the original. This context offers no save operation. Switching back
+ * to the same document does not deliver it again; a reload creates a new document. */
 export function onFileContext(listener) {
   const deliver = () => listener(document.penguinFile);
   if (document.penguinFile) deliver();

@@ -106,6 +106,8 @@ export interface WorkbenchTabIcon {
 }
 
 export interface WorkbenchTab {
+  /** Lowercase extensions without dots, e.g. ["csv"]. Files opens this page instead of a
+   * launcher shortcut. Use onFileContext from the page SDK to read the selected original. */
   readExtensions?: string[];
   id: string;
   /** Unique within the workbench; the tab's stable name (it appears in the full-page URL). */
