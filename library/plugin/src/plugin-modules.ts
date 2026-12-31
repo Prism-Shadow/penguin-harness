@@ -214,10 +214,10 @@ export class PluginModulesService implements PluginModules {
     return (await this.effective(projectId))[pkg] !== undefined;
   }
 
-  newerThanAgent(projectId: string, agentId: string): string[] {
+  async newerThanAgent(projectId: string, agentId: string): Promise<string[]> {
     const agent = this.agents.list(projectId).find((row) => row.agentId === agentId);
     if (agent === undefined) return [];
-    return this.hybrids()
+    return (await this.hybrids())
       .filter((plugin) => {
         const listedAt = this.preinstalls.listedAt(plugin.packageName, projectId);
         return listedAt !== null && agent.createdAt < listedAt;

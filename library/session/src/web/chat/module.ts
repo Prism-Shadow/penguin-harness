@@ -107,7 +107,7 @@ export class ChatModule {
       })),
     );
     setPluginOffers(
-      contributions.pluginOffers.map((c) => ({
+      byOrder(contributions.pluginOffers).map((c) => ({
         ...(c.data as unknown as PluginOfferData),
         words: c.code as PluginOffer,
         from: c.from,

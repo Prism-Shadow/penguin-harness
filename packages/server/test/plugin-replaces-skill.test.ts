@@ -20,7 +20,7 @@ import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const AGENT = "/api/projects/default_project/agents/default_agent";
-const NEW = { name: "@acme/figures", module: "Figures", skills: ["figures"] };
+const NEW = { name: "@penguinharness/figures", module: "Figures", skills: ["figures"] };
 const SERVER = { name: "figures-api", config: { url: "https://figures.example.com/mcp" } };
 const WITH_SERVER = {
   ...NEW,
@@ -122,6 +122,8 @@ describe("a plugin that takes the place of a Skill", () => {
       path.join(old, "SKILL.md"),
       "---\nname: drawings\nplugin_version: 0.2.0\nshort_description: Draw.\n---\n\nMy own words.\n",
     );
+    // Written by another build of the release.
+    await fs.writeFile(path.join(old, "check.mjs"), "export {};\n");
     expect(await digest()).toBe(released);
     await fs.appendFile(path.join(old, "references", "shapes.md"), "A square.\n");
     expect(await digest()).not.toBe(released);

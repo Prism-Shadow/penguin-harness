@@ -303,7 +303,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
       workbenches,
       ...(await modulesOf(projectId, actorOf(c))),
       ...(deps.modules !== undefined
-        ? { newerPlugins: deps.modules.newerThanAgent(projectId, agentId) }
+        ? { newerPlugins: await deps.modules.newerThanAgent(projectId, agentId) }
         : {}),
     } satisfies AgentPluginsInstallResponse);
   });

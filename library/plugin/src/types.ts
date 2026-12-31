@@ -1191,7 +1191,7 @@ export interface AgentPluginsInstallResponse {
   modules?: PluginModuleStatus[];
   /**
    * GET only: the preinstalled plugins this Project got after the Agent was made, by name, whether
-   * the Agent has since been given them or not. The Web App offers them (PRFC-0051). Absent from a
+   * the Agent has since been given them or not. The Web App offers them (PRFC-0060). Absent from a
    * server older than the field.
    */
   newerPlugins?: string[];

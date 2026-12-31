@@ -245,10 +245,10 @@ export interface PluginOfferData extends Ordered {
  * "Not now" for the account.
  */
 export interface PluginOffer {
-  /** The plugin's name for people, read at render time. */
-  title: () => string;
+  /** The plugin's name for people. `lang` is the interface language, `zh` or `en`. */
+  title: (lang: string) => string;
   /** What changes for the reader, as one whole sentence. */
-  promise: () => string;
+  promise: (lang: string) => string;
   /** The Skill whose place it takes: the click removes it from the Agent, which keeps a zip of it. */
   replaces?: {
     skill: string;

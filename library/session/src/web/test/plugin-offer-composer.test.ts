@@ -62,7 +62,7 @@ beforeEach(() =>
       order: 10,
       plugin: "charts",
       skill: "charts",
-      words: { title: () => "Charts", promise: () => PROMISE },
+      words: { title: () => "Charts", promise: (lang) => (lang === "en" ? PROMISE : "?") },
       from: "ChartsWebModule",
     },
   ]),

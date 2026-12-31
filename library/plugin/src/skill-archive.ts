@@ -6,7 +6,7 @@ import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { zipSync } from "fflate";
-import { isIconFileName, skillsDir, snapshotsDir } from "@prismshadow/penguin-core";
+import { skillsDir, snapshotsDir } from "@prismshadow/penguin-core";
 import {
   MAX_ARCHIVE_FILES,
   MAX_FILE_BYTES,
@@ -64,12 +64,13 @@ const withoutFrontmatter = (md: string) =>
     .trim();
 
 /**
- * One value for a Skill's own content, 16 hex digits: the text of SKILL.md below its frontmatter
- * and every other file but the icon. Two copies of one release have the same, an edited one not.
+ * One value for what a Skill says, 16 hex digits: its Markdown files, SKILL.md below its
+ * frontmatter. Two copies of one release have the same, one with edited words has not. A script
+ * beside them can be written by a build, and then differs from one build of a release to the next.
  */
 export function skillDigest(files: Record<string, Uint8Array>): string {
   const lines = Object.keys(files)
-    .filter((rel) => !isIconFileName(rel))
+    .filter((rel) => rel.endsWith(".md"))
     .sort()
     .map((rel) => {
       const data = files[rel]!;
@@ -106,7 +107,7 @@ async function installedFiles(root: string, projectId: string, agentId: string, 
 
 /**
  * Saves the Agent's copy of a Skill as the zip its export gives, which the import takes back:
- * `snapshots/skill-<name>-<time>-<random>.zip` in the Agent's directory. Answers that path below
+ * `snapshots/skill-<name>-<date>-<random>.zip` in the Agent's directory. Answers that path below
  * the Agent's directory; null when the Agent does not have the Skill.
  */
 export async function saveSkill(
@@ -118,8 +119,8 @@ export async function saveSkill(
 ): Promise<string | null> {
   const files = await installedFiles(root, projectId, agentId, name);
   if (files === null) return null;
-  const time = now.toISOString().replace(/[-:]|\.\d+/g, "");
-  const file = `skill-${name}-${time}-${randomBytes(3).toString("hex")}.zip`;
+  const day = now.toISOString().slice(0, 10);
+  const file = `skill-${name}-${day}-${randomBytes(3).toString("hex")}.zip`;
   const dir = snapshotsDir(root, projectId, agentId);
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, file), zipSync(files));

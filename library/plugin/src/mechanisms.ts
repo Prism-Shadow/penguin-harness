@@ -86,7 +86,7 @@ export abstract class PluginModules {
    * The preinstalled plugins this Project got after the Agent was made, by name: the ones the
    * Agent could not have been given at its creation. What the Web App may offer it.
    */
-  abstract newerThanAgent(projectId: string, agentId: string): string[];
+  abstract newerThanAgent(projectId: string, agentId: string): Promise<string[]>;
   /**
    * A member's ask for a package that is not on this server yet (05 「插件库」 「安装模型」): a
    * request for the administrator, whose enable installs it on the server first. A standing

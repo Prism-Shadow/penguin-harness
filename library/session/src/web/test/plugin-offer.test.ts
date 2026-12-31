@@ -123,11 +123,15 @@ async function page(agentId = "old", { machineId = null as string | null, begun 
     },
   ]);
   await mount(
-    h(PluginOfferNotice, {
-      target: { projectId: "p", agentId, machineId },
-      agentName: "Helper",
-      begun,
-    }),
+    h(
+      web.LocaleProvider,
+      null,
+      h(PluginOfferNotice, {
+        target: { projectId: "p", agentId, machineId },
+        agentName: "Helper",
+        begun,
+      }),
+    ),
   );
   await settle();
   return {

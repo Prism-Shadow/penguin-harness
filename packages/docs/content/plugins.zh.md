@@ -100,6 +100,7 @@ Agent 工作台的页面沿用同样的地址、消息与上下文，在它的�
 | Firecrawl 搜索 | `@penguinharness/use-firecrawl` | 否 |
 
 - `default_agent` 只在创建时装一次插件，之后升级 PenguinHarness 不会给它增删插件。多模态工具从 0.2.19 起才有，在那之前创建的 `default_agent` 没有它，请在**插件**页安装。不再预装的插件（例如 Firecrawl 搜索）会一直留在已有的 `default_agent` 上，直到你卸载它。
+- 插件可以在缺少它的 Agent 的输入框上方提议安装：早于 Project 得到该插件的 Agent，或装有它所取代的 Skill 的 Agent。「添加」或「替换」只改动这个 Agent，「暂不」则不再提示。被取代的 Skill 会先存为 Agent 目录 `snapshots/` 下的 zip，可在**技能**页导入恢复。
 - 你创建的 Agent 一开始不带插件。在**创建 Agent** 对话框的**插件**字段里挑选它需要的插件，或者之后再装。
 - 默认 Project 的客服 Agent「PenguinHarness Support」自带「PenguinHarness 问答助手」。
 - 服务端插件（例如 Agent 沙箱后端）运行在服务端而不是 Agent 上，这里不列出，见[服务端插件](/skills#服务端插件)。

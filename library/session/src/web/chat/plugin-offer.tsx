@@ -29,6 +29,7 @@ import {
   pluginOffers,
   toastApiError,
   toastInstall,
+  useLocale,
   useMachines,
   useModuleGates,
   useNoticeDismissed,
@@ -101,6 +102,7 @@ function Offer({
   const id = pluginOfferNoticeId(target, offer.plugin);
   const closed = useNoticeDismissed(id, []);
   const answer = useStore(answers, (all) => all[id]);
+  const { locale } = useLocale();
 
   useEffect(() => {
     // Settled in this tab: an Agent that has it and then has it no more had it removed.
@@ -129,7 +131,7 @@ function Offer({
 
   const { change, adding } = answer;
   const words = S.chat.pluginOffer;
-  const title = offer.words.title();
+  const title = offer.words.title(locale);
   const add = async () => {
     setAnswer(id, change, true);
     try {
@@ -169,7 +171,7 @@ function Offer({
         onClick: () => void add(),
       }}
     >
-      {offer.words.promise()}
+      {offer.words.promise(locale)}
       {change.replaces === null
         ? words.adds(title, begun)
         : words.replaces(title, change.replaces, begun, change.edited)}
