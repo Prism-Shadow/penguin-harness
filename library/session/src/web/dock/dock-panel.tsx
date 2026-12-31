@@ -33,7 +33,8 @@
  * the dimensions of a docked surface and preserves its tabs, bodies and fullscreen state.
  *
  * While the conversation's machine is out of reach, the chat page's cover (dock-cover.tsx)
- * stands over the tab bodies: every body stays mounted under it, and the header — the strip, the
+ * covers its tools. App Center and standalone pages handle their own connection state.
+ * Every body stays mounted, and the header — the strip, the
  * "+", the move, fullscreen and hide buttons — stays usable.
  */
 import {
@@ -73,6 +74,7 @@ import {
   ScopedPanelSession,
   SessionAppDockBody,
   confirmClose,
+  contextualDockPage,
   dockPageId,
   pageSessionId,
   sessionAppPair,
@@ -186,7 +188,6 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
       <ScopedPanelSession path={owner?.path}>
         {page && session ? (
           <CrashBoundary resetKey={id}>
-            {/* App frames live outside the dock and would otherwise float above its cover. */}
             <SessionAppDockBody
               page={page}
               sessionId={pageSessionId(session)}
@@ -243,7 +244,7 @@ export function DockPanel({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const dockHost = () => rootRef.current?.closest<HTMLElement>("[data-dock-host]") ?? null;
   const nativeSlots = useNativePanelSlots();
-  const cover = useDockCover();
+  const sessionCover = useDockCover();
   const horizontal = position === "bottom";
   const other: DockPosition = position === "right" ? "bottom" : "right";
   const [addOpen, setAddOpen] = useState(false);
@@ -260,6 +261,10 @@ export function DockPanel({
   // own strip's × is what ends one.
   const workspace = usePageWorkspace();
   const pageOf = (key: string) => workspace?.layout.pages.find((p) => p.id === dockPageId(key));
+  // A standalone page is drawn in a separate PageSlot above the dock. Only Session
+  // tools share the conversation's outage, even when both docks have tabs open.
+  const activePage = activeKey && pageOf(activeKey);
+  const cover = activePage && !contextualDockPage(activePage.path) ? null : sessionCover;
   const projectId = useProjectIfAny()?.currentProject?.projectId ?? null;
   const audioOf = useAppAudioOf(
     projectId,

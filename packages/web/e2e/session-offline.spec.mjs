@@ -15,6 +15,8 @@
  *   panel bodies — the same title, with the dock's own note — while its tab strip names the panel
  *   and its header stays usable; once the machine is back, the cover leaves and the same panel
  *   body is there again.
+ * - App Center and local apps remain usable beside an offline terminal and after moving into
+ *   the same dock. Switching back to the terminal shows its retry notice again.
  * - While the hub brings the machine back, the input box's retry row follows the hub's attempts
  *   even when the push that told of one was missed: a reader back on the page sees the attempt
  *   the hub is on, and a row whose attempt was due reads the list again by itself.
@@ -465,6 +467,49 @@ test("the dock wears the machine's cover over its panels while it is away, and d
     await expect(dockCover).toHaveText("");
     await expect(pane.locator(":scope > div[inert]")).toHaveCount(0);
     expect(await body.evaluate((node) => node.isConnected)).toBe(true);
+  } finally {
+    await hub.close();
+  }
+});
+
+test("App Center stays usable beside a disconnected terminal and when moved into its dock", async ({
+  context,
+  page,
+}) => {
+  const create = await prepare(page);
+  const text = "Browse local apps beside a remote terminal";
+  const sid = await create(text);
+  const hub = await fixture(context, [sid]);
+  const right = page.locator('[data-testid="dock"][data-position="right"][data-open="true"]');
+  const bottom = page.locator('[data-testid="dock"][data-position="bottom"][data-open="true"]');
+  const cover = (dock) =>
+    dock.locator('[data-slot="covered-pane"]').first().locator(':scope > [data-slot="cover"]');
+  const catalog = page.locator('[data-workspace-page="catalog"]');
+  const models = catalog.locator('li[data-app="system_agent/models"] > button').first();
+  try {
+    await page.goto("/chat/new");
+    await page.locator("[data-session-id='" + sid + "']").click();
+    await expect(transcript(page, text)).toBeVisible();
+    await page.getByTestId("dock-toggle-bottom").click();
+    await page.getByTestId("dock-pick-terminal").click();
+    await page.getByTestId("dock-toggle-right").click();
+    await page.getByTestId("dock-pick-app-center").click();
+    await expect(models).toBeVisible();
+    await hub.setConnected(false);
+    await expect(cover(bottom)).toContainText("Office");
+    await expect(cover(right)).toHaveText("");
+    await models.click();
+    const app = page.locator('[data-workspace-page="app:system_agent/models"]');
+    await expect(app.getByRole("heading").first()).toBeVisible();
+    await expect(cover(right)).toHaveText("");
+    await right.getByTestId("dock-move").click();
+    await expect(right).toHaveCount(0);
+    await expect(cover(bottom)).toHaveText("");
+    await bottom.locator('[data-tab-id="terminal"]').click();
+    await expect(cover(bottom)).toContainText("Office");
+    await bottom.locator('[data-tab-id=":catalog"]').click();
+    await expect(models).toBeVisible();
+    await expect(cover(bottom)).toHaveText("");
   } finally {
     await hub.close();
   }

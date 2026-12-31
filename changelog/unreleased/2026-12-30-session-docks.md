@@ -10,3 +10,5 @@
 Drag the right dock past half the window when the conversation has room. The bottom dock now spans the conversation and the right dock, so the terminal can use the full width below both.
 
 Use the move button to send the right dock to the bottom, or drag just one tab. An app moved beside an existing terminal stays visible when you switch between their tabs.
+
+When a conversation loses its remote connection, App Center and local apps stay usable. The retry notice stays on the affected Session tools.
