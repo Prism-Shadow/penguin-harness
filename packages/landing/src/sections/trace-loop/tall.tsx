@@ -9,7 +9,7 @@ import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { project } from "../../lib/space";
 import { useVisibleActivity } from "../../lib/visible-activity";
 import { Version } from "./parts";
-import { casesFor, conversationFor } from "./records";
+import { casesFor, conversationFor, shortly } from "./records";
 import type { Step } from "./scene";
 import { useSeen } from "./seen";
 import { traceLoopStrings } from "./strings";
@@ -33,7 +33,7 @@ function Scene({ id, children }: { id: Step; children: (seen: boolean) => ReactN
   );
 }
 
-const FLOOR = { length: 560, gap: 6, inset: 7, lens: 640, pitch: -31, lines: 10 };
+const FLOOR = { length: 560, gap: 6, inset: 6, lens: 640, pitch: -31, lines: 10 };
 const secondsOf = (i: number) => 2 + i * 0.14;
 
 /** Tapes on a floor of their own, up to where their readers stand. They run once, when seen. */
@@ -125,10 +125,7 @@ export function TallFigure() {
   const { ref, active } = useVisibleActivity<HTMLOListElement>();
   const cases = casesFor(locale);
   const talk = conversationFor(locale);
-  // A narrow tape has room for what was said or called, not for its type as well.
-  const narrow = cases.map(({ runs }) =>
-    [...runs[1], ...runs[1]].slice(0, -1).map(({ text, bright }) => ({ text, bright })),
-  );
+  const narrow = cases.map(({ runs }) => shortly([...runs[1], ...runs[1]].slice(0, -1)));
   return (
     <ol ref={ref} className="tlt" data-active={active}>
       <Scene id="explore">
@@ -157,7 +154,7 @@ export function TallFigure() {
                   style={{ "--i": i } as CSSProperties}
                 >
                   <span>{T.evaluatorShort(i + 1)}</span>
-                  <strong>{lost ? T.lost : T.full}</strong>
+                  <strong>{lost ? T.lostShort : T.fullShort}</strong>
                 </div>
               ))}
             </Floor>

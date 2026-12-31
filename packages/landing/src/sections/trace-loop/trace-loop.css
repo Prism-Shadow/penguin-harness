@@ -407,6 +407,7 @@
   color: var(--look-soft);
   font-size: 1rem;
   line-height: 1.5rem;
+  text-wrap: balance;
 }
 .tlt-picture {
   min-width: 0;
@@ -427,6 +428,9 @@
   padding: 0.75rem 1rem;
   font-size: 17px;
   line-height: 24px;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
 }
 .tlt .tl-card[data-card="cause"] {
   flex-direction: column;

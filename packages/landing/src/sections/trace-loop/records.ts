@@ -155,3 +155,37 @@ const CONVERSATION: Record<"zh" | "en", readonly TapeLine[]> = {
   ],
 };
 export const conversationFor = (locale: "zh" | "en") => CONVERSATION[locale];
+
+/** What a tape on a phone has room for, a word or two. */
+const SHORT: Record<string, string> = {
+  "AGENTS.md": "AGENTS",
+  "# Refunds": "Refunds",
+  "orders.mjs": "orders",
+  "shows.mjs": "shows",
+  "你好，我想退票": "想退票",
+  演出改期了: "改期了",
+  我买了两张票: "两张票",
+  临时有事: "有事",
+  "明天的票能退吗？": "明天的",
+  新日期去不了: "去不了",
+  今晚的退一张: "今晚的",
+  下个月的票想退: "下个月",
+  "今天的票能退吗？": "今天的",
+  请提供订单号: "订单号？",
+  "可以，全额退款": "全额退款",
+  "可以，免费退票": "免费退票",
+  "Hi, I need a refund": "A refund",
+  "The show has moved": "It moved",
+  "I have two tickets": "2 tickets",
+  "Something came up": "Hi",
+  "It's for tomorrow": "It's soon",
+  "I can't make it": "Can't go",
+  "Return one, tonight": "Tonight",
+  "It's next month": "Later",
+  "The show is today": "Today",
+  "Your order number?": "Order?",
+  "Yes, a full refund": "Refund",
+  "Yes, free of charge": "Free",
+};
+export const shortly = (lines: readonly TapeLine[]): TapeLine[] =>
+  lines.map(({ text, bright }) => ({ text: SHORT[text] ?? text, ...(bright && { bright }) }));

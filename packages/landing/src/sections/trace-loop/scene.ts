@@ -34,7 +34,7 @@ export const LENS_ROWS = 2;
 export const LENS_NAME = 40;
 export const LENS_HEIGHT = LENS_NAME + LENS_ROWS * LENS_ROW + 10;
 /** Where the lenses stand, over the end of their tapes, and where the lines out of them meet. */
-export const HEAD_Z = -10;
+export const HEAD_Z = -2;
 export const JOIN_Z = 62;
 
 /** The row in front, cards that face the reader: centre and width. */

@@ -203,7 +203,8 @@ test("the loop's picture stays while the scroll takes the run through its steps,
   await expect(loopStep(page)).toHaveText("Many agents review Traces");
   await through(1);
   await expect(loopStep(page)).toHaveText("Upgrade");
-  expect((await picture.boundingBox()).y).toBeCloseTo(y, 0);
+  // WebKit scrolls by whole pixels, so the held picture may be a part of one off.
+  expect(Math.abs((await picture.boundingBox()).y - y)).toBeLessThan(1);
   await through(0.5);
   await expect(loopStep(page)).toHaveText("Many agents review Traces");
 });
@@ -222,8 +223,8 @@ test("on a phone every step of the loop has its own picture, and nothing is held
   await step.evaluate((el) => {
     scrollTo({ top: el.getBoundingClientRect().top + scrollY - 80, behavior: "instant" });
   });
-  await expect(step.getByText("Points lost")).toHaveCount(3);
-  await expect(step.getByText("Points lost").first()).toBeVisible();
+  await expect(step.getByText("Lost", { exact: true })).toHaveCount(3);
+  await expect(step.getByText("Lost", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Back to top" })).toBeHidden();
   const { y } = await step.boundingBox();
   await page.evaluate(() => scrollBy({ top: 200, behavior: "instant" }));
@@ -238,7 +239,7 @@ test("under reduced motion the loop is one finished picture and the page scrolls
   await speak(page, "en");
   await page.goto("/");
   const loop = page.locator("#rsi-loop");
-  await expect(loop.getByText("No fee within a day of the show")).toBeVisible();
+  await expect(loop.getByText("no fee was charged")).toBeVisible();
   expect((await loop.boundingBox()).height).toBeLessThan(900);
 });
 
