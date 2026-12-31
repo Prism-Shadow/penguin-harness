@@ -43,7 +43,7 @@ A group's header shows the provider's logo, the group's name, its model count an
 
 - the group's balance, for TokenDance, Penguin Go and DeepSeek once the group has a key; select the amount for a menu that pins or refreshes it; see [Account balances](#account-balances);
 - the connection, for TokenDance, Penguin Go and ModelScope: **Not connected**, which you select to connect, or **Connected**, a menu with **Sync models** (Penguin Go only), **Reconnect** and **Disconnect**; see [Connect an account](#connect-an-account);
-- **Add model**, a plus icon, on **Custom**, **vLLM**, **OpenRouter**, **TokenDance**, **SiliconFlow**, **Atlas Cloud**, **Runcrate** and groups you created; see [Add a model](#add-a-model);
+- **Add model**, a plus icon, on **Custom**, **vLLM**, **OpenRouter**, **TokenDance**, **SiliconFlow**, **Atlas Cloud**, **Runcrate**, **TrustedRouter** and groups you created; see [Add a model](#add-a-model);
 - the speed test and **Settings** (a gear), which end every group, **Custom** included, so the two stand at the same right edge on every group; see [Measure speed](#measure-speed). The gear opens a menu: the group's sort, then **Group settings…**; see [Group settings](#group-settings).
 
 While the TokenDance group has no key, a banner above the groups offers to connect your TokenDance wallet, so the models there need no key set by hand. Its **Connect** runs the same flow as the group's. Select × to hide the banner in this browser.
@@ -112,14 +112,14 @@ All of the group's models, their API keys and the group's settings are removed. 
 
 ## Add a model
 
-**Add model** is on the headers of **Custom**, **vLLM**, **OpenRouter**, **TokenDance**, **SiliconFlow**, **Atlas Cloud**, **Runcrate** and the groups you created. The other built-in groups — the vendors and the other gateways — carry their built-in models only; see [Built-in models only](#built-in-models-only).
+**Add model** is on the headers of **Custom**, **vLLM**, **OpenRouter**, **TokenDance**, **SiliconFlow**, **Atlas Cloud**, **Runcrate**, **TrustedRouter** and the groups you created. The other built-in groups — the vendors and the other gateways — carry their built-in models only; see [Built-in models only](#built-in-models-only).
 
 1. On the group's header, select **Add model** (the plus icon).
 2. In **Model ID**, enter the model id exactly as the provider's API expects it, for example `qwen3-32b`. **Get model IDs** opens the provider's model list.
 3. Optional: in **Display name**, enter a display name. An empty display name shows the model id.
 4. Check **Group**: it starts on the group whose header you used.
 5. Optional: open **Details**, collapsed by default, for everything else. A new model follows its group's connection, so the connection fields there are overrides:
-   - **API key** and **Custom base URL**: a field the group sets reads "Leave blank to use the group's setting"; leave it empty to follow the group, or type a value of the model's own. The model needs a key, its own or the group key, whenever a base URL other than its client's default endpoint is set on it or its group: the environment's key goes only to that endpoint. On **OpenRouter**, **TokenDance**, **SiliconFlow**, **Atlas Cloud** and **Runcrate**, an empty base URL uses the gateway's endpoint on the group; on the other groups the base URL is required unless the group's settings give one.
+   - **API key** and **Custom base URL**: a field the group sets reads "Leave blank to use the group's setting"; leave it empty to follow the group, or type a value of the model's own. The model needs a key, its own or the group key, whenever a base URL other than its client's default endpoint is set on it or its group: the environment's key goes only to that endpoint. On **OpenRouter**, **TokenDance**, **SiliconFlow**, **Atlas Cloud**, **Runcrate** and **TrustedRouter**, an empty base URL uses the gateway's endpoint on the group; on the other groups the base URL is required unless the group's settings give one.
    - The protocol, picked from the suffix of the base URL field or found with **Detect**; see [Detect a custom model's protocol](#detect-a-custom-models-protocol).
    - **Context window**: the model's context window in Tokens. For a model that is not in the built-in catalog, an empty field saves as 1000000.
    - **Max output tokens**: the most output Tokens per request. Leave it empty to use the agent's setting; lower it for models with a small context.
@@ -132,18 +132,18 @@ All of the group's models, their API keys and the group's settings are removed. 
 
 Which protocol a new model uses depends on its group:
 
-- **vLLM** uses `openai-chat-vllm-adapter`, **OpenRouter** `openai-responses`, and **TokenDance**, **SiliconFlow**, **Atlas Cloud** and **Runcrate** `openai-chat`, the protocol a new Project stores in the group's settings. The model stores none and follows its group.
+- **vLLM** uses `openai-chat-vllm-adapter`, **OpenRouter** and **TrustedRouter** `openai-responses`, and **TokenDance**, **SiliconFlow**, **Atlas Cloud** and **Runcrate** `openai-chat`, the protocol a new Project stores in the group's settings. The model stores none and follows its group.
 - **Custom** and groups you created: the group's protocol when its settings set one; otherwise pick the protocol from the base URL field, or detect it. See [Detect a custom model's protocol](#detect-a-custom-models-protocol).
 
 ### Built-in models only
 
-Every built-in group except **Custom**, **vLLM**, **OpenRouter**, **TokenDance**, **SiliconFlow**, **Atlas Cloud** and **Runcrate** carries the models in PenguinHarness's built-in catalog and nothing else. Their keys are managed per group, and which models they hold is the catalog's to decide.
+Every built-in group except **Custom**, **vLLM**, **OpenRouter**, **TokenDance**, **SiliconFlow**, **Atlas Cloud**, **Runcrate** and **TrustedRouter** carries the models in PenguinHarness's built-in catalog and nothing else. Their keys are managed per group, and which models they hold is the catalog's to decide.
 
 - These groups have no **Add model**, and **Model settings** does not offer them as a group to move a model into.
 - The server refuses a new model in one of these groups unless it is one of the group's built-in models: saving it fails with "This group carries its built-in models only". `penguin config model add` refuses it the same way. A built-in model you deleted can be added back, which is what **Add new models** does.
 - Models already in these groups stay where they are, including ones you added to a gateway group before this rule. They keep working, and you can edit them, rename them within the group, or delete them.
 - A vendor group (DeepSeek, Google Gemini, OpenAI, Anthropic, Z.AI, Moonshot, MiniMax) supports only the vendor's own API. If one of its models has an id that cannot be routed that way, the model is marked and offers **Move to Custom**. Use **Custom** for OpenAI-compatible endpoints.
-- The gateway groups keep the protocol a new Project stores for them: OpenRouter uses `openai-responses`, and the other OpenAI-compatible gateways use OpenAI Chat Completions. Penguin Go models share the group's `mmsp` protocol; OpenCode Go's built-in models each store their own protocol.
+- The gateway groups keep the protocol a new Project stores for them: OpenRouter and TrustedRouter use `openai-responses`, and the other OpenAI-compatible gateways use OpenAI Chat Completions. Penguin Go models share the group's `mmsp` protocol; OpenCode Go's built-in models each store their own protocol.
 
 ### Edit or delete a model
 
@@ -537,6 +537,7 @@ The table below lists the built-in groups and, for the seven first-party groups,
 | siliconflow | — | OpenAI-compatible gateway, preset base URL `https://api.siliconflow.cn/v1` |
 | atlascloud | — | Atlas Cloud (OpenAI-compatible gateway), preset base URL `https://api.atlascloud.ai/v1`; model ids keep their vendor prefix (e.g. `deepseek-ai/deepseek-v4.1-flash`) |
 | runcrate | — | Runcrate (OpenAI-compatible gateway for open-weight models), preset base URL `https://api.runcrate.ai/v1`; model ids are the upstream repo names (e.g. `deepseek-ai/DeepSeek-V4.1-Flash`) |
+| trustedrouter | — | TrustedRouter (OpenAI-compatible gateway), preset base URL `https://api.trustedrouter.com/v1`, Responses client; model ids keep their vendor prefix (e.g. `anthropic/claude-opus-5.5`), and its [models page](https://trustedrouter.com/models?utm_source=penguin-harness) lists the ids you can add |
 | zhipu | `ZAI_API_KEY` | |
 | moonshot | `MOONSHOT_API_KEY` | |
 | minimax | `MINIMAX_API_KEY` | `MiniMax-M4`, `MiniMax-M3.1-Flash` and `MiniMax-M3`, each with a 1,000,000-token context window and vision, routed by its id to MiniMax's official Responses client (`minimax-official`); no preset base URL, so requests go to `https://api.minimax.io/v1` unless `MINIMAX_BASE_URL` names another; accepts a Token Plan Subscription Key or pay-as-you-go API key |
@@ -546,7 +547,7 @@ The table below lists the built-in groups and, for the seven first-party groups,
 | vllm | — | Self-hosted vLLM servers: protocol fixed to `openai-chat-vllm-adapter`, base URL `http://127.0.0.1:8000/v1` in a new Project, eight preset models priced at 0 (see [Connect a local or self-hosted endpoint](#connect-a-local-or-self-hosted-endpoint)) |
 | custom | — | Any OpenAI-protocol endpoint; ships one preset, Atria Dawn (Anthropic Messages API at `api.atria-asi.ai`, needs its own key, 256K window, priced at $0 until the vendor publishes prices) |
 
-The OpenAI-compatible gateway groups (openrouter / fireworks / siliconflow / atlascloud / runcrate / tokendance / qwen-pay-as-you-go / qwen-token-plan) go through MMSP's generic OpenAI-protocol clients, whose variable is `OPENAI_API_KEY`; a keyless row there is refused rather than sent your OpenAI key. The same holds for a custom or user-created row with a base URL on itself or its group, unless that is its protocol client's own default endpoint; with none anywhere, it reads its protocol client's pair (see [Set API keys](#set-api-keys)). A vLLM row with a base URL and no key is sent none instead, since a vLLM server checks no key unless it was started with one. ModelScope's credential is an api-inference token, and all three presets pin the generic Responses protocol; a keyless ModelScope row is refused the same way. Where TokenDance also serves a preset on a protocol that carries the thinking level, the row pins that client at the gateway's base URL instead: the vendor's own client (`zai-official`, `moonshot-official`, `minimax-official` or `deepseek-official`), or `openai-responses` or `ant-messages`. Rows the gateway serves only on Chat Completions, and models you add by hand, keep the group's generic Chat Completions client, which sends no thinking level.
+The OpenAI-compatible gateway groups (openrouter / fireworks / siliconflow / atlascloud / runcrate / trustedrouter / tokendance / qwen-pay-as-you-go / qwen-token-plan) go through MMSP's generic OpenAI-protocol clients, whose variable is `OPENAI_API_KEY`; a keyless row there is refused rather than sent your OpenAI key. The same holds for a custom or user-created row with a base URL on itself or its group, unless that is its protocol client's own default endpoint; with none anywhere, it reads its protocol client's pair (see [Set API keys](#set-api-keys)). A vLLM row with a base URL and no key is sent none instead, since a vLLM server checks no key unless it was started with one. ModelScope's credential is an api-inference token, and all three presets pin the generic Responses protocol; a keyless ModelScope row is refused the same way. Where TokenDance also serves a preset on a protocol that carries the thinking level, the row pins that client at the gateway's base URL instead: the vendor's own client (`zai-official`, `moonshot-official`, `minimax-official` or `deepseek-official`), or `openai-responses` or `ant-messages`. Rows the gateway serves only on Chat Completions, and models you add by hand, keep the group's generic Chat Completions client, which sends no thinking level.
 
 - The OpenRouter group uses the Responses client (`client_type = "openai-responses"`) for its chat presets and for any model you add to it, because OpenRouter serves the Responses API at that same base URL for every model it resells. The image presets `google/gemini-nano-banana-3` and `google/gemini-nano-banana-2.1` are the exception: they pin the Images client (`client_type = "openai-image"`) at the same base URL.
 - The other gateway presets use the Chat Completions client (`client_type = "openai-chat"`).
@@ -721,9 +722,11 @@ Core decides these headers by **endpoint host** (`packages/core/src/llm/app-attr
 | `openrouter.ai` | `X-OpenRouter-Title` | `PenguinHarness` |
 | `openrouter.ai` | `X-OpenRouter-Categories` | `cli-agent,personal-agent` |
 | `tokendance.space` | `X-App-URL` | `https://penguin.ooo/` |
+| `trustedrouter.com` | `HTTP-Referer` | `https://penguin.ooo/` |
+| `trustedrouter.com` | `X-Title` | `PenguinHarness` |
 | `opencode.ai` | `x-opencode-session` | The Session id; a request outside any Session (a connectivity test, a vision probe) sends a fresh id of its own |
 
-Every other endpoint, including every direct vendor and every gateway that reads no such header, receives no extra headers. The OpenRouter and TokenDance headers state the app's identity only. The OpenCode header names the conversation, because that gateway routes and caches each conversation by it and refuses a request that names none; no header carries anything about the user or the agent.
+Every other endpoint, including every direct vendor and every gateway that reads no such header, receives no extra headers. The OpenRouter, TokenDance and TrustedRouter headers state the app's identity only. The OpenCode header names the conversation, because that gateway routes and caches each conversation by it and refuses a request that names none; no header carries anything about the user or the agent.
 
 ## How it works
 

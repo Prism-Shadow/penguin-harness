@@ -11,7 +11,8 @@
  * its official mark from the
  * project's media kit, its two brand colours flattened to currentColor like
  * Qwen's gradient; Runcrate uses the `>_` prompt of its app icon, traced from the brand PNG
- * with the tile dropped; OpenCode Go uses the pixel "G" of its "go" wordmark, as OpenCode's
+ * with the tile dropped; TrustedRouter uses its favicon's mark, tile dropped and two colours
+ * flattened to currentColor; OpenCode Go uses the pixel "G" of its "go" wordmark, as OpenCode's
  * own model registry (models.dev) publishes it for the group; custom models use a generic
  * cube. All are pure paths, no external image assets.
  *
@@ -134,6 +135,24 @@ const GLYPHS: Record<string, Glyph> = {
       <>
         <path d="M1.45.25 5.2 4a.85.85 0 0 1 0 1.2L1.45 8.95a.85.85 0 0 1-1.2-1.2L3.4 4.6.25 1.45a.85.85 0 0 1 1.2-1.2Z" />
         <path d="M6.35 7.75h6.5a.5.5 0 0 1 .5.5v.6a.5.5 0 0 1-.5.5h-6.5a.5.5 0 0 1-.5-.5v-.6a.5.5 0 0 1 .5-.5Z" />
+      </>
+    ),
+  },
+  trustedrouter: {
+    // The mark of TrustedRouter's own favicon SVG with its dark tile dropped: three routes meeting
+    // at a node. The strokes override the wrapper's fill-only presentation, like TokenDance's
+    // ticks below.
+    path: (
+      <>
+        <path
+          d="M1.4 7.5H6.5L11 12M1.4 16.5H4L8.5 12M1.4 12H22.6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx="15.5" cy="12" r="1.9" />
       </>
     ),
   },
