@@ -159,11 +159,18 @@ export function useView(
       const { left, top } = on.getBoundingClientRect();
       return { x: event.clientX - left, y: event.clientY - top };
     };
-    /* A wheel zooms, unless it was scrolling the page as the canvas came under it. */
+    /*
+     * A wheel zooms, unless it scrolls the page: it did so as the canvas came under it, or it
+     * begins downwards with all in sight, where a smaller canvas would show nothing more.
+     */
     let turned = -Infinity;
     let passing = false;
     const onAnyWheel = (event: WheelEvent) => {
-      if (event.timeStamp - turned > PAUSE_MS) passing = !canvas.contains(event.target as Node);
+      if (event.timeStamp - turned > PAUSE_MS) {
+        const down = event.deltaY > Math.abs(event.deltaX) && !event.ctrlKey && !event.shiftKey;
+        const all = fitted.current && !canvas.hasAttribute("data-full");
+        passing = !canvas.contains(event.target as Node) || (down && all);
+      }
       turned = event.timeStamp;
     };
     const onWheel = (event: WheelEvent) => {

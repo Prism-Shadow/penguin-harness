@@ -477,7 +477,7 @@ test("the wheel scrolls the page outside the canvas, and on over it", async ({ p
   /** Without a pause, whatever the load of the machine. */
   const roll = () => Promise.all(Array.from({ length: 30 }, () => page.mouse.wheel(0, 60)));
   // The canvas comes under the pointer on the way.
-  await page.mouse.move(720, 400);
+  await page.mouse.move(720, 200);
   await roll();
   await expect.poll(top).toBeGreaterThan(1300);
   expect(await scaleOf(page)).toBe(small);
@@ -489,13 +489,30 @@ test("the wheel scrolls the page outside the canvas, and on over it", async ({ p
   const inside = () => frame(page).evaluate((at) => at.scrollTop);
   const rests = await inside();
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-  await page.mouse.move(720, 400);
+  await page.mouse.move(720, 200);
   // The turns above are over.
   await page.waitForTimeout(200);
   await roll();
   await expect.poll(top).toBeGreaterThan(1300);
   expect(await inside()).toBe(rests);
   expect(await scaleOf(page)).toBe(1);
+});
+
+test("with all in sight the wheel scrolls the page down, and zooms in upwards", async ({
+  page,
+}) => {
+  await open(page);
+  const small = await scaleOf(page);
+  const top = () => page.evaluate(() => scrollY);
+  await page.mouse.move(720, 600);
+  await page.mouse.wheel(0, 100);
+  await expect.poll(top).toBe(100);
+  expect(await scaleOf(page)).toBe(small);
+  // A turn of its own.
+  await page.waitForTimeout(300);
+  await page.mouse.wheel(0, -100);
+  await expect.poll(() => scaleOf(page)).toBeGreaterThan(small);
+  expect(await top()).toBe(100);
 });
 
 test("larger than its frame the canvas has scrollbars, and a hand and keys move it", async ({
@@ -576,6 +593,8 @@ for (const native of [true, false])
       .toBe(true);
     await expect.poll(() => isWhole(page)).toBe(true);
     await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(native);
+    // Off the card that has come under it.
+    await page.mouse.move(2, 2);
     // Esc lets the light go first.
     await page.keyboard.press("Escape");
     await expect(litCards(page)).toHaveCount(0);
