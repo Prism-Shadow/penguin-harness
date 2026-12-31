@@ -1,0 +1,34 @@
+/* The styles of the map alone: what the site's own entry (src/styles.css) has for its other pages
+   stays out. */
+@import "tailwindcss" source(none);
+@import "@prismshadow/penguin-ui/site-page.css";
+@import "@prismshadow/penguin-ui/site.css";
+
+@source "../../src/components/map";
+@source ".";
+@source "../../../ui/src/components/site/site-controls.tsx";
+@source "../../../ui/src/components/site/site-segmented.tsx";
+@source "../../../ui/src/components/overlays/modal";
+@source "../../../ui/src/components/actions/close-button";
+@source "../../../ui/src/components/charts/cartesian";
+@source "../../../ui/src/components/charts/chart-frame";
+@source "../../../ui/src/components/charts/legend";
+@source "../../../ui/src/components/charts/marks";
+@source "../../../ui/src/components/charts/sparkline";
+@source "../../../ui/src/components/icons/marks";
+
+.mk-foot {
+  margin-top: 4rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--map-line);
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.mk-foot a {
+  color: var(--map-lit-ink);
+  white-space: nowrap;
+}
+.mk-foot a:hover {
+  text-decoration: underline;
+}

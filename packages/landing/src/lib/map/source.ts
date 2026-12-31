@@ -37,7 +37,7 @@ export interface CanvasSource {
   open: string[];
 }
 
-export type Scenario = NodeSummary & { walk: Walk | OwnWalk };
+export type Scenario = Omit<NodeSummary, "walk"> & { walk: Walk | OwnWalk };
 
 export interface PartsSource extends Pick<AtlasWorld, "checklist" | "downloads" | "measurement"> {
   scenarios: Scenario[];
