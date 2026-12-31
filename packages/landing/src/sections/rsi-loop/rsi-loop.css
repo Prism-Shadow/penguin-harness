@@ -34,12 +34,6 @@
   letter-spacing: -0.02em;
   text-wrap: pretty;
 }
-.loop-lead {
-  color: var(--color-gray-500);
-}
-.dark .loop-lead {
-  color: var(--color-gray-400);
-}
 
 /* ---------- The ring ---------- */
 .loop-ring {
@@ -106,6 +100,13 @@
 .loop-penguin {
   width: 4.5rem;
   margin: -1.5rem -2.25rem;
+}
+/* The flying penguin is still on its way to the empty place it lands on. */
+.loop-penguin[data-perched="false"] + .loop-penguin {
+  opacity: 0;
+}
+.loop-penguin:empty {
+  aspect-ratio: 940 / 600;
 }
 .loop-penguin svg {
   display: block;

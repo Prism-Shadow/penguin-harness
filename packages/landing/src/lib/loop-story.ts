@@ -28,9 +28,9 @@ export const BEATS = [
 export const ALL_BEATS = BEATS.length;
 
 /** The scroll at which the penguin reaches each stop, and then the top again. */
-const REACH = [0.02, 0.2, 0.46, 0.62, 0.86, 0.98];
+const REACH = [0.09, 0.25, 0.49, 0.64, 0.87, 0.98];
 /** And at which it flies on, once everything that happens at the stop has happened. */
-const LEAVE = [0.1, 0.36, 0.53, 0.78, 0.91];
+const LEAVE = [0.15, 0.39, 0.56, 0.8, 0.92];
 
 /** The scroll at which each beat happens. A stop's beats begin as the penguin reaches it. */
 const AT = [
@@ -68,6 +68,23 @@ export function turnAt(progress: number): number {
   }
   return p < REACH.at(-1)! ? 0 : 1;
 }
+
+/**
+ * Where the page's scroll has the stage, as one number: from -1, its top at the bottom of the
+ * screen, to 0, in place under the navigation bar (`bar` px), to 1, all of its track gone by.
+ */
+export function staged(
+  { top, height }: { top: number; height: number },
+  screen: number,
+  bar: number,
+): number {
+  const view = Math.max(1, screen - bar);
+  if (top > bar) return -clamp((top - bar) / view);
+  return clamp((bar - top) / Math.max(1, height - view));
+}
+
+/** The ring opens as the stage comes to rest. */
+export const openAt = (scroll: number) => clamp((scroll + 0.1) / 0.18);
 
 /** The ring before it opens: the narrow, tilted orbit of the logo. */
 const ORBIT = { tilt: -0.42, flat: 0.34 };

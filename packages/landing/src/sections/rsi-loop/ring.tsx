@@ -6,15 +6,18 @@
 import { useImperativeHandle, useLayoutEffect, useRef } from "react";
 import type { Ref } from "react";
 import { S } from "../../lib/strings";
-import { flightPose, onRing, ringTransform, STOPS, turnAt } from "../../lib/loop-story";
-import { FlyingPenguin } from "../../lib/flight/penguin";
+import { flightPose, onRing, openAt, ringTransform, STOPS, turnAt } from "../../lib/loop-story";
+import { FlyingPenguin, useFlightAnchor } from "../../lib/flight";
 
 const STEPS = ["try", "score", "improve", "retest", "better"] as const;
 
 export interface RingHandle {
-  /** `enter`: how far the picture has come into place; `through`: how far the job has gone. */
-  pose(enter: number, through: number): void;
+  /** The stage's scroll (lib/loop-story.ts, `staged`). */
+  pose(scroll: number): void;
 }
+
+/** Where the flight from the hero ends: the penguin's place on the ring before it opens. */
+const PERCH = onRing(0, 0);
 
 /** One fifth of the ring, from a stop to the next, in units of the radius. */
 function arc(stop: number): string {
@@ -39,10 +42,11 @@ export function Ring({
   const dots = useRef<Array<HTMLSpanElement | null>>([]);
   const penguin = useRef<HTMLSpanElement>(null);
 
-  const pose = (enter: number, through: number) => {
+  const perch = useFlightAnchor<HTMLSpanElement>("loop", { from: "hero", bow: 0, land: 0.8 });
+
+  const pose = (scroll: number) => {
     const radius = (box.current?.clientWidth ?? 0) / 2;
-    // The orbit opens over the last stretch before the picture is in place.
-    const open = (enter - 0.45) / 0.5;
+    const open = openAt(scroll);
     const at = (turn: number) => {
       const { x, y } = onRing(turn, open);
       return `translate(${x * radius}px, ${y * radius}px)`;
@@ -52,7 +56,7 @@ export function Ring({
       if (dot) dot.style.transform = at(i / STOPS);
     });
     if (penguin.current) {
-      const turn = turnAt(through);
+      const turn = turnAt(scroll);
       const { face, bank } = flightPose(turn);
       penguin.current.style.transform = `${at(turn)} rotate(${bank}deg) scaleX(${face})`;
     }
@@ -60,7 +64,7 @@ export function Ring({
   useImperativeHandle(handle, () => ({ pose }));
   // Until the scroll says otherwise, and for good where nothing is staged: open, the lap flown.
   useLayoutEffect(() => {
-    const still = () => pose(1, staged ? 0 : 1);
+    const still = () => pose(staged ? -1 : 1);
     still();
     if (staged) return;
     window.addEventListener("resize", still);
@@ -97,6 +101,11 @@ export function Ring({
             <span>v2</span>
           </span>
         </span>
+        <span
+          ref={perch}
+          className="loop-penguin"
+          style={{ left: `${50 + PERCH.x * 50}%`, top: `${50 + PERCH.y * 50}%` }}
+        />
         <span ref={penguin} className="loop-penguin">
           <FlyingPenguin />
         </span>

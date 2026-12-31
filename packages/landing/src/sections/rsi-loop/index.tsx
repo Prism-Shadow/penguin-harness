@@ -8,12 +8,12 @@
  * is the browser's. Everywhere else, and under reduced motion, the finished picture stands still
  * in the page like any other: every word is in it from the start.
  */
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { S } from "../../lib/strings";
-import { ALL_BEATS, beatsAt, stopAt, STOPS } from "../../lib/loop-story";
+import { ALL_BEATS, beatsAt, staged as stagedAt, stopAt, STOPS } from "../../lib/loop-story";
+import { FocusHeading, useSectionProgress } from "../../lib/flight";
 import { useMedia } from "../../lib/use-media";
-import { useScrollThrough } from "../../lib/use-scroll-through";
 import { EvolveIcon, ExploreIcon } from "../../components/icons";
 import { Ring } from "./ring";
 import type { RingHandle } from "./ring";
@@ -23,6 +23,9 @@ import "./rsi-loop.css";
 /** Room for the whole picture under the navigation bar; the least height is the picture's own. */
 const STAGE =
   "(min-width: 1024px) and (min-height: 660px) and (prefers-reduced-motion: no-preference)";
+
+/** The navigation bar the stage stands under. */
+const NAV = 57;
 
 function Mode({ icon, name, desc }: { icon: ReactNode; name: string; desc: string }) {
   return (
@@ -45,12 +48,15 @@ export function RsiLoop() {
   const [beats, setBeats] = useState(0);
   const [stop, setStop] = useState(-1);
 
-  const onScroll = useCallback((enter: number, through: number) => {
-    ring.current?.pose(enter, through);
-    setBeats(beatsAt(through));
-    setStop(stopAt(through));
-  }, []);
-  const track = useScrollThrough<HTMLDivElement>(onScroll, staged);
+  const track = useSectionProgress<HTMLDivElement>(
+    (box, screen) => stagedAt(box, screen, NAV),
+    (scroll) => {
+      if (!staged) return;
+      ring.current?.pose(scroll);
+      setBeats(beatsAt(scroll));
+      setStop(stopAt(scroll));
+    },
+  );
 
   const shown = staged ? beats : ALL_BEATS;
   return (
@@ -61,9 +67,7 @@ export function RsiLoop() {
         <div ref={track} className="loop-scroll" data-staged={staged}>
           <div className="loop-stage">
             <div className="loop-side">
-              <h2 className="loop-title">
-                {T.title} <span className="loop-lead">{T.lead}</span>
-              </h2>
+              <FocusHeading point={T.title} rest={T.lead} className="loop-title" />
               <Ring
                 handle={ring}
                 staged={staged}

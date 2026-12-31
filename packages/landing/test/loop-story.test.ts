@@ -14,7 +14,9 @@ import {
   beatsAt,
   flightPose,
   onRing,
+  openAt,
   ringTransform,
+  staged,
   stopAt,
   STOPS,
   turnAt,
@@ -67,7 +69,32 @@ describe("the job", () => {
   });
 });
 
+describe("the stage", () => {
+  const track = (top: number) => staged({ top, height: 2250 }, 900, 57);
+
+  it("runs from the bottom of the screen to where it is let go", () => {
+    expect(track(900)).toBe(-1);
+    expect(track(57)).toBeCloseTo(0);
+    expect(track(900 - 2250)).toBe(1);
+  });
+
+  it("stands with the ring open before the job begins", () => {
+    const begins = SCROLL.find((p) => beatsAt(p) > 0)!;
+    expect(openAt(begins)).toBe(1);
+    expect(openAt(-1)).toBe(0);
+  });
+});
+
 describe("broken measures", () => {
+  it("holds for a stage without a height", () => {
+    for (const box of [
+      { top: 0, height: 0 },
+      { top: Number.NaN, height: Number.NaN },
+    ]) {
+      expect(Math.abs(staged(box, 0, 57))).toBeLessThanOrEqual(1);
+    }
+  });
+
   it.each([Number.NaN, -Infinity, Infinity, -3, 7])("gives sound numbers for %d", (value) => {
     const { x, y } = onRing(turnAt(value), value);
     const { face, bank } = flightPose(turnAt(value));
