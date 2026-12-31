@@ -3,7 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** feature
 - **Scope:** `core`、`amsp`、`plugin`、`session`、`web`
-- **PR:** [#2595](https://github.com/Prism-Shadow/penguin-harness/pull/2595)
+- **PR:** [#2595](https://github.com/Prism-Shadow/penguin-harness/pull/2595), [#2302](https://github.com/Prism-Shadow/penguin-harness/pull/2302)
 
 [English](2026-12-30-tool-result-hook.md)
 
