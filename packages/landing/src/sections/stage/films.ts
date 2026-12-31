@@ -42,9 +42,9 @@ export const OPENING_FILM: Record<SiteLocale, Film> = {
 /** The app's own phone layout, with the bot it built open under the conversation. */
 const PHONE_CUES: Film["cues"] = [
   { at: 0.3, signal: "write" },
-  { at: 2.9, signal: "fail" },
-  { at: 4, signal: "work" },
-  { at: 5.8, signal: "pass" },
+  { at: 2.4, signal: "fail" },
+  { at: 3.7, signal: "work" },
+  { at: 5.2, signal: "pass" },
 ];
 const phoneFilm = (locale: SiteLocale): Film => ({
   size: { width: 390, height: 844 },

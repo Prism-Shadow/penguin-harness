@@ -185,75 +185,110 @@ export const zh = {
     },
   },
 
-  /** The three facts behind "open" (sections/open.tsx), each with a link to where it can be checked. */
-  open: {
-    title: "代码开源，数据自主可控，成本更低",
-    code: {
-      name: "开源",
-      desc: "Apache\u00a02.0 许可证，允许阅读、修改与商业使用。",
-      link: "许可证",
-    },
+  /** What the same tasks cost (sections/results); the figures are lib/benchmark-data.ts. */
+  results: {
+    title: (least: number, most: number) => `效果对比：成本为同类产品的 1/${most} 至 1/${least}`,
+    lead: "相同任务，各产品使用各自常用的模型，按官方价格计费。",
+    product: "产品与模型",
+    cost: "成本",
+    accuracy: "准确率",
+    tokens: "Token 用量",
     data: {
-      name: "数据自主可控",
-      desc: "Agent、对话记录与设置均保存在自有设备上。",
-      link: "数据存储位置",
+      name: "复杂数据分析",
+      tasks: "15 项任务，单次运行",
+      finding: "PenguinHarness 准确率为三者最高。",
     },
-    cost: {
-      name: "成本更低",
-      /** The three costs are measured totals of one suite. */
-      desc: (ours: string, codex: string, claude: string) =>
-        `15 道数据分析任务合计花费 ${ours}，OpenAI Codex 为 ${codex}，Claude Code 为 ${claude}，均使用各自的常用模型。`,
-      link: "完整测试结果",
+    code: {
+      name: "代码任务",
+      tasks: "40 项任务，各运行 2 次",
+      finding: "准确率与 OpenAI Codex 持平，低于 Claude Code。",
+    },
+    method: "成本与 Token 用量为全套任务合计，按官方价格估算；准确率取全部运行结果。",
+    all: "完整测试结果",
+  },
+
+  scenarios: {
+    title: "行业应用：已在企业生产环境中运行",
+    lead: "两家企业使用 PenguinHarness 构建并部署了自己的 Agent。",
+    items: [
+      {
+        title: "体检报告质控",
+        alt: "体检中心的 CT 检查室",
+        body: "一家体检机构的报告质控 Agent 运行在本地 Qwen3 14B 上，数据不出机房。",
+        measures: [
+          { value: "30 份", label: "每分钟完成的报告质控" },
+          { value: "30 分钟", label: "此前人工审核一轮" },
+        ],
+      },
+      {
+        title: "产线设备巡检",
+        alt: "自动化半导体生产线",
+        body: "一家制造商的巡检 Agent 同时运行于多条产线，全天候监测设备，出现异常时优先自动恢复。",
+        measures: [
+          { value: "65%", label: "停机时间下降" },
+          { value: "约 2 倍", label: "产出提升" },
+        ],
+      },
+    ],
+  },
+
+  quickstart: {
+    title: "安装方式",
+    lead: "桌面版开箱即用，服务器支持一行命令安装。",
+    chooseInstall: "选择安装方式",
+    tabs: { desktop: "桌面版", install: "命令行" },
+    desktop: {
+      title: "桌面版",
+      desc: "内置本地服务与完整界面，无需配置运行环境。支持 macOS、Windows 与 Linux。",
+      cta: "下载桌面版",
+      steps: ["下载对应系统的安装包", "打开应用，按引导配置模型", "描述需求，生成第一个 AI 应用"],
     },
   },
 
-  /** The close (sections/close.tsx): the customers in one row, then the one install call. */
-  close: {
-    title: "开始使用 PenguinHarness",
-    subtitle: "桌面版开箱即用，服务器支持一行命令安装。",
-    customers: [
-      {
-        name: "体检报告质控",
-        alt: "体检中心的 CT 检查室",
-        fact: "一家体检机构：每分钟完成 30 份报告质控，数据不出机房。",
-      },
-      {
-        name: "产线设备巡检",
-        alt: "自动化半导体生产线",
-        fact: "一家制造商：全天候巡检，停机时间下降 65%。",
-      },
-    ],
-    customersLabel: "已在生产环境运行",
-    download: "下载桌面版",
-    docs: "阅读文档",
+  updates: {
+    title: "最新动态",
+    lead: "产品发布与实践文章。",
+    all: "全部文章",
+  },
+
+  community: {
+    title: "加入社区",
+    lead: "与团队和其他开发者交流，参与项目开发。",
+    items: {
+      discord: { name: "Discord", desc: "与团队及其他开发者交流" },
+      x: { name: "X（Twitter）", desc: "产品更新与发布消息" },
+      wechat: { name: "微信群", desc: "中文交流群" },
+      github: { name: "GitHub", desc: "源码、Issue 与 PR" },
+    },
   },
 
   /** The command line's part of the download page (sections/command-line.tsx). */
   commandLine: {
-    title: "用命令行安装",
+    title: "命令行安装",
+    lead: "适用于开发机、服务器与私有化环境。",
     chooseLaunch: "选择启动方式",
     tabs: {
-      web: "启动 Web UI",
-      cli: "启动 CLI",
+      web: "Web 界面",
+      cli: "终端",
     },
     install: {
-      title: "一行命令安装 PenguinHarness",
-      desc: "适合开发机、服务器和私有化环境。安装包自带运行时，不依赖系统里的 Node.js。",
+      title: "一行命令安装",
+      desc: "安装包自带运行时，不依赖系统中的 Node.js。",
       osLabel: "选择操作系统",
       onlineTitle: "在线安装",
       offlineTitle: "离线安装包",
-      offlineDesc: "在有网机器下载目标系统的安装包，再拷贝到离线机器完成安装。",
+      offlineDesc: "在联网设备下载安装包，复制到离线设备后安装。",
       offlineCommand: "展开离线安装命令",
     },
     web: {
-      title: "在浏览器里使用完整界面",
-      desc: "命令会启动本地服务并自动打开 Web UI，适合服务器部署和远程访问。",
+      title: "启动 Web 界面",
+      desc: "启动本地服务并自动打开 Web 界面，适合服务器部署与远程访问。",
       command: "penguin web   # 打开 http://127.0.0.1:7364",
-      steps: ["先完成命令行安装", "运行 penguin web", "按终端提示登录并配置模型"],
+      steps: ["完成命令行安装", "运行 penguin web", "按终端提示登录并配置模型"],
     },
     cli: {
-      title: "直接从终端运行 Agent",
-      desc: "进入交互式对话，或把单次任务接入脚本和自动化工作流。",
+      title: "在终端运行 Agent",
+      desc: "进入交互式对话，或将单次任务接入脚本与自动化流程。",
       command: `penguin chat
 
 # 或执行单次任务
@@ -263,7 +298,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   },
 
   footer: {
-    tagline: "开放的 RSI 基础设施",
+    tagline: "开放的 RSI 自部署平台",
     product: "产品",
     resources: "资源",
     community: "社区",

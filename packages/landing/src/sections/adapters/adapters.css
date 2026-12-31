@@ -6,8 +6,9 @@
   --adapters-name: var(--color-gray-600);
   --adapters-accent: var(--color-brand-600);
   --adapters-surface: white;
-  --adapters-tile-ring: rgb(24 25 27 / 0.08);
-  --adapters-tile-shadow: 0 1px 2px rgb(24 25 27 / 0.06), 0 6px 14px -6px rgb(24 25 27 / 0.16);
+  --adapters-tile-ring: rgb(24 25 27 / 0.1);
+  --adapters-tile-shadow: 0 1px 2px rgb(24 25 27 / 0.05);
+  --adapters-glow: color-mix(in srgb, var(--color-brand-500) 45%, transparent);
   container-type: inline-size;
   max-width: 69rem;
   margin: 0 auto;
@@ -18,7 +19,8 @@
   --adapters-accent: var(--color-brand-400);
   --adapters-surface: var(--color-gray-950);
   --adapters-tile-ring: rgb(255 255 255 / 0.1);
-  --adapters-tile-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
+  --adapters-tile-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  --adapters-glow: color-mix(in srgb, var(--color-brand-400) 65%, transparent);
 }
 /* The narrow layout is a drawing of its own for a phone; a tablet shows it no larger than this. */
 .adapters-canvas[data-axis="y"] {
@@ -37,12 +39,12 @@
 }
 .adapters-wires path {
   stroke: var(--adapters-line);
-  stroke-width: 1.5;
+  stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
 .adapters-wires .adapters-lit {
   stroke: var(--adapters-accent);
-  stroke-width: 2;
+  stroke-width: 1.5;
 }
 .adapters-lit,
 .adapters-unread,
@@ -251,11 +253,13 @@
   fill: none;
   stroke: var(--adapters-accent);
 }
+/* A Token on its way: a point of light, the same as the signal in the scene below. */
 .adapters-dot {
-  width: 9px;
-  height: 9px;
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
   background: var(--adapters-accent);
+  box-shadow: 0 0 10px 3px var(--adapters-glow);
 }
 
 /* The colour of a shared one-ink logo: the vendor's own where it has a single one. */

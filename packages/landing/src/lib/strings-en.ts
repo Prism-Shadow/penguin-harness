@@ -184,66 +184,108 @@ export const en: Strings = {
     },
   },
 
-  open: {
-    title: "Open\u00a0source. Data\u00a0you\u00a0control. Lower\u00a0cost.",
-    code: {
-      name: "Open source",
-      desc: "Apache\u00a02.0 licensed for reading, modification and commercial use.",
-      link: "License",
-    },
+  results: {
+    title: (least, most) => `Results: 1/${most} to 1/${least} of the cost`,
+    lead: "The same tasks, each product on its usual model, at official prices.",
+    product: "Product and model",
+    cost: "Cost",
+    accuracy: "Accuracy",
+    tokens: "Tokens",
     data: {
-      name: "Data you control",
-      desc: "Agents, conversations and settings are stored on your own machines.",
-      link: "Storage locations",
+      name: "Complex data analysis",
+      tasks: "15 tasks, one run each",
+      finding: "PenguinHarness has the highest accuracy of the three.",
     },
-    cost: {
-      name: "Lower cost",
-      desc: (ours, codex, claude) =>
-        `15 data-analysis tasks cost ${ours} in total, against ${codex} for OpenAI Codex and ${claude} for Claude Code, each on its usual model.`,
-      link: "Full results",
+    code: {
+      name: "Coding",
+      tasks: "40 tasks, two runs each",
+      finding: "Accuracy ties OpenAI Codex and trails Claude Code.",
+    },
+    method:
+      "Cost and Tokens are suite totals, estimated at official prices. Accuracy covers every run.",
+    all: "Full results",
+  },
+
+  scenarios: {
+    title: "In industry: running in production",
+    lead: "Two companies built and deployed their own agents with PenguinHarness.",
+    items: [
+      {
+        title: "Screening-report QC",
+        alt: "A CT scanner room at a health screening center",
+        body: "A health-screening group's report-QC agent runs on a local Qwen3 14B, so data never leaves the facility.",
+        measures: [
+          { value: "30 reports", label: "checked every minute" },
+          { value: "30 minutes", label: "per review round by hand before" },
+        ],
+      },
+      {
+        title: "Production-line inspection",
+        alt: "An automated semiconductor production line",
+        body: "A manufacturer's inspection agent runs across several live lines, monitors equipment around the clock and tries automated recovery first.",
+        measures: [
+          { value: "65%", label: "less downtime" },
+          { value: "About 2×", label: "output" },
+        ],
+      },
+    ],
+  },
+
+  quickstart: {
+    title: "Installation",
+    lead: "The desktop app works out of the box. Servers install with one command.",
+    chooseInstall: "Choose how to install",
+    tabs: { desktop: "Desktop app", install: "Command line" },
+    desktop: {
+      title: "Desktop app",
+      desc: "The local service and the full interface are built in, with no runtime to set up. For macOS, Windows and Linux.",
+      cta: "Download desktop",
+      steps: [
+        "Download the installer for your system",
+        "Open the app and follow the model setup",
+        "Describe your first AI app and generate it",
+      ],
     },
   },
 
-  close: {
-    title: "Get started with PenguinHarness",
-    subtitle: "The desktop app works out of the box. Servers install with one command.",
-    customers: [
-      {
-        name: "Screening-report QC",
-        alt: "A CT scanner room at a health screening center",
-        fact: "A health-screening group: 30 reports a minute, and data never leaves the facility.",
-      },
-      {
-        name: "Production-line inspection",
-        alt: "An automated semiconductor production line",
-        fact: "A manufacturer: inspection around the clock, and 65% less downtime.",
-      },
-    ],
-    customersLabel: "Already in production",
-    download: "Download desktop",
-    docs: "Read the docs",
+  updates: {
+    title: "Latest updates",
+    lead: "Product releases and engineering posts.",
+    all: "All posts",
+  },
+
+  community: {
+    title: "Join the community",
+    lead: "Talk with the team and other developers, and contribute to the project.",
+    items: {
+      discord: { name: "Discord", desc: "The team and other developers" },
+      x: { name: "X (Twitter)", desc: "Product updates and releases" },
+      wechat: { name: "WeChat group", desc: "The Chinese-language group" },
+      github: { name: "GitHub", desc: "Source code, Issues and PRs" },
+    },
   },
 
   commandLine: {
-    title: "Install from the command line",
+    title: "Command-line install",
+    lead: "For developer machines, servers and private environments.",
     chooseLaunch: "Choose how to start",
     tabs: {
-      web: "Start Web UI",
-      cli: "Start CLI",
+      web: "Web interface",
+      cli: "Terminal",
     },
     install: {
-      title: "Install PenguinHarness with one command",
-      desc: "Made for developer machines, servers, and private environments. The bundle includes its runtime and does not depend on system Node.js.",
+      title: "Install with one command",
+      desc: "The package includes its runtime and does not depend on the system's Node.js.",
       osLabel: "Choose an operating system",
       onlineTitle: "Online install",
       offlineTitle: "Offline packages",
       offlineDesc:
-        "Download the package for the target system on a connected machine, then copy it to the offline machine to install.",
+        "Download the package on a connected machine, then copy it to the offline one and install.",
       offlineCommand: "Show offline install commands",
     },
     web: {
-      title: "Use the full interface in your browser",
-      desc: "This starts the local service and opens the Web UI, a good fit for servers and remote access.",
+      title: "Start the web interface",
+      desc: "Starts the local service and opens the web interface, for servers and remote access.",
       command: "penguin web   # opens http://127.0.0.1:7364",
       steps: [
         "Complete the command-line install",
@@ -252,8 +294,8 @@ export const en: Strings = {
       ],
     },
     cli: {
-      title: "Run an agent directly from the terminal",
-      desc: "Start an interactive conversation or connect a one-off task to scripts and automated workflows.",
+      title: "Run agents in the terminal",
+      desc: "Start an interactive conversation, or run single tasks from scripts and automated workflows.",
       command: `penguin chat
 
 # Or run one task
@@ -264,7 +306,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   footer: {
-    tagline: "Open RSI infrastructure.",
+    tagline: "The open, self-hosted RSI platform",
     product: "Product",
     resources: "Resources",
     community: "Community",
