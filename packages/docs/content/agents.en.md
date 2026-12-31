@@ -218,8 +218,6 @@ Under **Available placeholders (click to insert)**, select a placeholder to inse
 
 The switches and prompts for the vault, Skills, memory and scheduled tasks sections are on their own tabs. See also [System prompt placeholders](/configuration#system-prompt-placeholders).
 
-PenguinHarness adds the repository's own instructions after this prompt. In each folder from the nearest Git root (a worktree counts) down to the Session's Workspace, or in the Workspace alone outside Git, it takes one file: the first of `AGENTS.override.md`, `AGENTS.md` and `CLAUDE.md` that has any text. All together may hold 32 KiB. They are read when a new model context opens; resuming an open context keeps the prompt recorded in its Trace.
-
 ## Runtime tab
 
 | Field | Meaning |
