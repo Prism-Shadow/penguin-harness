@@ -4,19 +4,11 @@
 @import "./site-content.css";
 @import "./site-prose.css";
 @import "./components/content/prose/markdown-table.css";
-@import "./fonts/aleo/aleo.css";
+@import "./components/icons/logos/penguin-logo.css";
+@import "./brand.css";
 /* The showcase family's sheet, in Tailwind's `components` layer so a page's utilities beat it; the
    map onto the sites' palette is below. */
 @import "./components/showcase/showcase.css" layer(components);
-
-/* The product name's ink wherever a page sets it as the logo: the logo kit's navy on light (the
-   deep stop of the icon's swoosh), the sites' ink on dark. */
-:root {
-  --site-brand-ink: #0b2963;
-}
-:root.dark {
-  --site-brand-ink: #f0f0f0;
-}
 
 /* Pin the public site's scale even inside a gallery previewing another theme or text size.
    Portaled menus carry this scope too, so their typography and colours match the trigger. */
@@ -93,35 +85,6 @@
     align-items: center;
     gap: 8px;
     cursor: default;
-  }
-  /* The product name beside the icon, set as the logo kit sets it: the brand face
-     (fonts/aleo/aleo.css) at 16px, 8px from a 28px icon, in the header and the footer. A larger
-     logo, such as the landing page's hero, sets its own font size and keeps the rest. The face's own metrics put the capitals in the middle of the line. It
-     holds only these letters, so the width is reserved for them: 7.395em is the sum of the
-     advances of "PenguinHarness" (7410 of 1000 units) less the one kerning pair among them (Pe,
-     15), and the tracking follows each of its 14 letters. The name takes that width before the
-     face arrives, so the links beside it never move. geometricPrecision keeps the advances
-     fractional where Chromium would round each to a whole pixel (Linux at 1x), which set the name
-     10px wider than its box. */
-  .site-ui-brand-name {
-    --site-brand-tracking: 0.02em;
-    width: calc(7.395em + 14 * var(--site-brand-tracking));
-    color: var(--site-brand-ink);
-    font-family: "Aleo Brand", ui-sans-serif, system-ui, sans-serif;
-    font-size: 16px;
-    font-weight: 400;
-    letter-spacing: var(--site-brand-tracking);
-    text-rendering: geometricPrecision;
-    white-space: nowrap;
-  }
-  /* The mark in its two files, where the page behind it is not plain white: without its tile on
-     light, with it on dark, where the penguin's dark body needs it. */
-  .site-ui-mark-dark,
-  :root.dark .site-ui-mark-light {
-    display: none;
-  }
-  :root.dark .site-ui-mark-dark {
-    display: block;
   }
   .site-ui-desktop-links {
     position: relative;

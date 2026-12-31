@@ -1,11 +1,10 @@
-import { Fragment, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 
 import {
   AppGlyphIcon,
   Dropdown,
-  Heading,
   ICON_SIZE,
   ICONS,
   MenuItem,
@@ -14,6 +13,7 @@ import {
   TextAction,
 } from "@prismshadow/penguin-ui";
 import {
+  PENGUIN_LOGO_ON_LIGHT_URL,
   PENGUIN_LOGO_URL,
   S,
   VersionStamp,
@@ -60,18 +60,19 @@ export function StartDashboard({
     <div className="ui-start anim-fade flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3 md:px-4">
       <div className="mx-auto my-auto w-full min-w-0 max-w-3xl shrink-0 py-4">
         <div data-slot="brand" className="mb-5 flex flex-col items-center gap-1 text-center">
-          <div className="flex max-w-full items-center justify-center gap-3">
+          {/* The name is the logo's, not the theme's display title: one face, size and ink in every
+              theme. Too wide for a phone at the largest text size, it moves under the mark whole. */}
+          <div className="flex max-w-full flex-wrap items-center justify-center gap-3">
             <div data-slot="brand-mark" className="size-12 shrink-0">
-              <PenguinLogo src={PENGUIN_LOGO_URL} className="h-full w-full rounded-[24%]" />
+              <PenguinLogo
+                src={PENGUIN_LOGO_URL}
+                srcOnLight={PENGUIN_LOGO_ON_LIGHT_URL}
+                className="h-full w-full rounded-[24%]"
+              />
             </div>
-            <Heading
-              level={1}
-              display
-              data-slot="title"
-              className="min-w-0 [overflow-wrap:anywhere]"
-            >
-              <AppName />
-            </Heading>
+            <h1 data-slot="title" className="site-ui-brand-name text-3xl">
+              {S.appName}
+            </h1>
           </div>
           <p className="text-sm text-fg-muted">{S.chat.start.tagline}</p>
         </div>
@@ -88,21 +89,6 @@ export function StartDashboard({
       <StartVersionLine />
     </div>
   );
-}
-
-/**
- * The product's name with a break opportunity between its words ("Penguin" / "Harness"): one
- * word to a reader, but a display title too wide for a phone column at the largest text size
- * breaks there instead of pushing the page sideways.
- */
-function AppName() {
-  const words = S.appName.split(/(?=[A-Z])/);
-  return words.map((word, i) => (
-    <Fragment key={i}>
-      {i > 0 && <wbr />}
-      {word}
-    </Fragment>
-  ));
 }
 
 /** The release footer: the running version and its build date, as the App info dialog shows them. */
