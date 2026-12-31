@@ -91,10 +91,12 @@ export default function hero({ lang, phone, now }) {
       round === "1" ? T.runFirst : T.runSecond,
       `node evals/run.mjs ${EVAL} --bot v${round}`,
     );
+  // On a phone the bot is up sooner, since there is no launcher to go through.
+  const later = (ms) => ms - (phone ? 1650 : 0);
   const question = inApp("refunds", ".ask button");
   return {
     route: `/chat/${SESSION}`,
-    length: 13_200,
+    length: later(13_200),
     scene: scene({
       copy: T,
       id: SESSION,
@@ -120,23 +122,23 @@ export default function hero({ lang, phone, now }) {
       const say = (ms, ...records) => stage.say(ms, SESSION, [[0, records]]);
       const tell = (ms, text, length) => stage.say(ms, SESSION, reply(text, length));
       stage.hand(640, 430);
-      say(350, output("write", "Wrote app/index.html"));
-      stage.send(500, "app", bot("v1"));
-      tell(600, T.built, 900);
-      say(1650, ...evaluate("1"));
+      say(phone ? 100 : 350, output("write", "Wrote app/index.html"));
+      stage.send(phone ? 150 : 500, "app", bot("v1"));
+      tell(phone ? 200 : 600, T.built, phone ? 750 : 900);
+      say(phone ? 1050 : 1650, ...evaluate("1"));
       if (phone) {
-        stage.point(2500, panel, { travel: 300 });
+        stage.point(1250, panel, { travel: 300 });
       } else {
         stage.point(1300, launcher);
         stage.point(2150, launcherApps, { travel: 420 });
         stage.point(3150, appTile("refunds"), { travel: 460 });
       }
-      stage.point(4350, question, { travel: 500 });
+      stage.point(later(4350), question, { travel: 500 });
 
-      say(5700, output("eval1", T.fail));
-      tell(5850, T.finding, 1000);
+      say(later(5700), output("eval1", T.fail));
+      tell(later(5850), T.finding, 1000);
       say(
-        7000,
+        later(7000),
         begin(),
         call("fix", "edit_file", {
           path: "app/rules.js",
@@ -145,14 +147,14 @@ export default function hero({ lang, phone, now }) {
         }),
         end(),
       );
-      say(7500, output("fix", "Edited app/rules.js"));
-      say(7600, ...evaluate("2"));
-      say(8500, output("eval2", T.pass));
-      stage.send(8550, "app", bot("v2"));
-      tell(8650, T.outcome, 1300);
-      stage.point(9200, question, { travel: 480 });
-      stage.point(11_050, inApp("refunds", ".order button"), { travel: 460 });
-      stage.send(10_100, "status", SESSION, "idle");
+      say(later(7500), output("fix", "Edited app/rules.js"));
+      say(later(7600), ...evaluate("2"));
+      say(later(8500), output("eval2", T.pass));
+      stage.send(later(8550), "app", bot("v2"));
+      tell(later(8650), T.outcome, 1300);
+      stage.point(later(9200), question, { travel: 480 });
+      stage.point(later(11_050), inApp("refunds", ".order button"), { travel: 460 });
+      stage.send(later(10_100), "status", SESSION, "idle");
     },
   };
 }

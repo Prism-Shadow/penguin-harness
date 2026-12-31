@@ -34,7 +34,7 @@ const COPY = {
     edits: ["加入雨天与路面倒影", "加入对手赛车", "加入氮气加速"],
     replies: [
       "应用已生成，可在应用中心打开并直接试玩。",
-      "已热更新到 v2：大雨和路面倒影已生效，比赛没有中断。",
+      "已热更新到 v2：大雨和路面倒影已生效，比赛接着跑。",
       "已热更新到 v3：对手赛车已进入赛道，左上角显示名次。",
       "已热更新到 v4：按空格键或点按按钮启动氮气加速。",
     ],
@@ -54,7 +54,7 @@ const COPY = {
     edits: ["Add rain and reflections", "Add a rival car", "Add the turbo"],
     replies: [
       "The app is ready. Open it from the App Center and play.",
-      "Hot-reloaded to v2: rain and reflections are in, and the race never stopped.",
+      "Hot-reloaded to v2: rain and reflections are in, and the race goes on.",
       "Hot-reloaded to v3: the rival is on the track, and your position shows at the top left.",
       "Hot-reloaded to v4: press Space or the button to fire the turbo.",
     ],

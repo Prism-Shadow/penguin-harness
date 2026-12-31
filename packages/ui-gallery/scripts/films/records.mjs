@@ -22,6 +22,22 @@ export const output = (id, text) =>
     tool_call_id: id,
     status: "completed",
   });
+/** A command's output line by line over `ms`, then whole: `[at, records]` pairs. */
+export function printed(id, lines, ms) {
+  const part = (event_type, text) =>
+    model({
+      type: "partial_tool_call_output",
+      role: "user",
+      event_type,
+      output: text,
+      tool_call_id: id,
+    });
+  return [
+    [0, [part("start", "")]],
+    ...lines.map((line, i) => [(ms * (i + 1)) / lines.length, [part("delta", `${line}\n`)]]),
+    [ms + 40, [part("stop", ""), output(id, `${lines.join("\n")}\n`)]],
+  ];
+}
 export const begin = () => event({ type: "request_begin" });
 export const end = () => event({ type: "request_end", status: "completed" });
 

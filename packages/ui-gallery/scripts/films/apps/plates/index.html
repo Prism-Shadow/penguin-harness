@@ -1,7 +1,7 @@
 <!doctype html>
-<!-- The page of a small plate reading model: a picture, the reading, and where it runs. `v1`
-     misreads one character, the retrained version has it right. No plate here can exist: 示 is
-     no region's character, and the other one says DEMO. -->
+<!-- The page of a small plate reading model: its labeled samples with what each version read, and
+     the service that answers. `v0` has read nothing yet, `v1` misreads one character, `v2` has it
+     right and runs. No plate here can exist: 示 is no region's character, the others say DEMO. -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -48,6 +48,71 @@
         stroke-width: 1.7;
         stroke-linecap: round;
       }
+      nav {
+        display: flex;
+        gap: 18px;
+        margin-bottom: 16px;
+        border-bottom: 1px solid var(--ui-line);
+      }
+      nav button {
+        margin-bottom: -1px;
+        padding: 6px 0 8px;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        border-radius: 0;
+        background: none;
+        color: var(--ui-fg-muted);
+        font: inherit;
+      }
+      nav button[aria-selected="true"] {
+        border-color: currentColor;
+        color: var(--ui-fg);
+        font-weight: 600;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+      }
+      th {
+        padding: 0 0 8px;
+        color: var(--ui-fg-muted);
+        font-size: 13px;
+        font-weight: 500;
+        text-align: left;
+      }
+      td {
+        height: 58px;
+        padding: 0;
+        border-top: 1px solid var(--ui-line);
+        font: 500 15px/1 var(--wb-mono);
+      }
+      td svg {
+        display: block;
+        width: 104px;
+      }
+      td span {
+        display: inline-block;
+        animation: char 200ms ease both;
+      }
+      td em {
+        padding: 2px 1px;
+        border-radius: 4px;
+        background: var(--wb-tone-danger-bg);
+        color: var(--wb-tone-danger-fg);
+        font-style: normal;
+      }
+      td i {
+        margin-left: 6px;
+        color: var(--wb-tone-success-fg);
+        font-style: normal;
+      }
+      td i.bad {
+        color: var(--wb-tone-danger-fg);
+      }
       figure {
         position: relative;
         margin: 0;
@@ -57,8 +122,8 @@
       figure > svg {
         display: block;
         width: 100%;
-        height: calc(100vh - 214px);
-        min-height: 190px;
+        height: calc(100vh - 262px);
+        min-height: 170px;
       }
       .scan {
         position: absolute;
@@ -116,16 +181,6 @@
         font: 600 22px/1 var(--wb-mono);
         animation: char 200ms ease both;
       }
-      .chars .bad {
-        border-color: var(--wb-tone-danger-line);
-        background: var(--wb-tone-danger-bg);
-        color: var(--wb-tone-danger-fg);
-      }
-      .chars .good {
-        border-color: var(--wb-tone-success-line);
-        background: var(--wb-tone-success-bg);
-        color: var(--wb-tone-success-fg);
-      }
       @keyframes char {
         from {
           opacity: 0;
@@ -155,11 +210,33 @@
         body {
           padding-block: 11px 8px;
         }
+        /* The panel's tab names the app already: its version and place go beside the views. */
         header {
-          margin-bottom: 9px;
+          position: absolute;
+          top: 13px;
+          right: 14px;
+        }
+        header b {
+          display: none;
+        }
+        nav {
+          margin-bottom: 8px;
+        }
+        nav button {
+          padding: 4px 0 6px;
+        }
+        th {
+          padding-bottom: 4px;
+        }
+        td {
+          height: 35px;
+          font-size: 14px;
+        }
+        td svg {
+          width: 84px;
         }
         figure > svg {
-          height: calc(100vh - 140px);
+          height: calc(100vh - 142px);
           min-height: 0;
         }
         .result {
@@ -188,7 +265,7 @@
   <body>
     <header>
       <b></b><span class="tag"></span>
-      <span class="cpu">
+      <span class="cpu" data-panel="service">
         <svg viewBox="0 0 24 24">
           <rect x="6" y="6" width="12" height="12" rx="2" />
           <path d="M10 10h4v4h-4zM9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" />
@@ -196,7 +273,17 @@
         <span></span>
       </span>
     </header>
-    <figure>
+    <nav role="tablist">
+      <button role="tab" data-view="samples"></button>
+      <button role="tab" data-view="service"></button>
+    </nav>
+    <table data-panel="samples">
+      <thead>
+        <tr></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <figure data-panel="service">
       <svg viewBox="0 0 480 270" preserveAspectRatio="xMidYMax slice">
         <path fill="#33363d" d="M0 0h480v270H0z" />
         <path fill="#41454e" d="M0 0h480v26H0zM0 0h42v206H0zM438 0h42v206h-42z" />
@@ -218,62 +305,99 @@
       </svg>
       <div class="scan"></div>
     </figure>
-    <div class="result">
+    <div class="result" data-panel="service">
       <div>
         <small></small>
         <div class="chars"></div>
       </div>
       <button class="wb-primary"></button>
     </div>
-    <p class="note"></p>
+    <p class="note" data-panel="service"></p>
     <script>
       const query = new URLSearchParams(location.search);
       const zh = query.get("lang") === "zh";
-      const second = query.get("version") !== "v1";
+      const version = Number(query.get("version")?.slice(1) ?? 0);
       const T = zh
         ? {
             title: "车牌识别",
             cpu: "CPU 推理",
+            views: ["样本评测", "识别服务"],
+            head: ["标注样本", "v1", "v2"],
             read: "识别结果",
             run: "开始识别",
-            good: "与标注一致。",
-            bad: "与标注不一致：最后第二位 B 误读为 8。",
-            plate: "示A6K8B2",
+            note: "识别服务已响应。",
+            plates: ["示A6K8B2", "示C9M1D3", "示D4H7E6", "示F2T5K7"],
           }
         : {
             title: "Plate reader",
             cpu: "Runs on CPU",
+            views: ["Samples", "Service"],
+            head: ["Labeled sample", "v1", "v2"],
             read: "Reading",
             run: "Read plate",
-            good: "Matches the label.",
-            bad: "Doesn't match the label: B was read as 8.",
-            plate: "DEMO8B2",
+            note: "The service answered.",
+            plates: ["DEMO8B2", "DEMO4K7", "DEMO1M9", "DEMO3T5"],
           };
       const $ = (selector) => document.querySelector(selector);
       const set = (selector, text) => ($(selector).textContent = text);
+      const drawn = (plate) =>
+        zh
+          ? `<rect x="170" y="150" width="140" height="44" rx="5" fill="#1d4ed8"/><rect x="173" y="153" width="134" height="38" rx="3" fill="none" stroke="#fff" stroke-width="1.5"/><text x="240" y="181" fill="#fff" font-size="24" font-weight="600" text-anchor="middle" textLength="122">${plate}</text>`
+          : `<rect x="170" y="146" width="140" height="52" rx="6" fill="#f8fafc" stroke="#94a3b8"/><text x="240" y="159" fill="#1d4ed8" font-size="9" font-weight="700" text-anchor="middle" letter-spacing="1.5">SAMPLE STATE</text><text x="240" y="187" fill="#1e3a8a" font-size="26" font-weight="700" text-anchor="middle" textLength="118">${plate}</text>`;
       set("header b", T.title);
-      set(".tag", query.get("version"));
+      set(".tag", `v${Math.max(1, version)}`);
       set(".cpu span", T.cpu);
       set("small", T.read);
-      set("button", T.run);
-      $(".plate").innerHTML = zh
-        ? `<rect x="170" y="150" width="140" height="44" rx="5" fill="#1d4ed8"/><rect x="173" y="153" width="134" height="38" rx="3" fill="none" stroke="#fff" stroke-width="1.5"/><text x="240" y="181" fill="#fff" font-size="24" font-weight="600" text-anchor="middle" textLength="122">${T.plate}</text>`
-        : `<rect x="170" y="146" width="140" height="52" rx="6" fill="#f8fafc" stroke="#94a3b8"/><text x="240" y="159" fill="#1d4ed8" font-size="9" font-weight="700" text-anchor="middle" letter-spacing="1.5">SAMPLE STATE</text><text x="240" y="187" fill="#1e3a8a" font-size="26" font-weight="700" text-anchor="middle" textLength="118">${T.plate}</text>`;
-      $("button").addEventListener("click", () => {
-        $("button").disabled = true;
+      set(".result button", T.run);
+      $(".plate").innerHTML = drawn(T.plates[0]);
+
+      const show = (view) => {
+        for (const tab of document.querySelectorAll("nav button"))
+          tab.setAttribute("aria-selected", tab.dataset.view === view);
+        for (const panel of document.querySelectorAll("[data-panel]"))
+          panel.hidden = panel.dataset.panel !== view;
+      };
+      document.querySelectorAll("nav button").forEach((tab, i) => {
+        tab.textContent = T.views[i];
+        tab.addEventListener("click", () => show(tab.dataset.view));
+      });
+      show("samples");
+
+      $("thead tr").innerHTML = T.head.map((title) => `<th>${title}</th>`).join("");
+      $("tbody").innerHTML = T.plates
+        .map(
+          (plate) =>
+            `<tr><td><svg viewBox="168 144 144 56">${drawn(plate)}</svg></td><td></td><td></td></tr>`,
+        )
+        .join("");
+      // What a version made of a sample: v1 takes the first one's B for an 8.
+      const reading = (plate, by, row) =>
+        by === 1 && row === 0
+          ? `<span>${plate.slice(0, 5)}<em>8</em>${plate.slice(6)}<i class="bad">✗</i></span>`
+          : `<span>${plate}<i>✓</i></span>`;
+      const cell = (row, by) => document.querySelectorAll("tbody tr")[row].children[by];
+      T.plates.forEach((plate, row) => {
+        if (version > 1) cell(row, 1).innerHTML = reading(plate, 1, row);
+        if (version > 0)
+          setTimeout(
+            () => (cell(row, version).innerHTML = reading(plate, version, row)),
+            250 + row * 220,
+          );
+      });
+
+      $(".result button").addEventListener("click", () => {
+        $(".result button").disabled = true;
         $(".scan").dataset.on = "";
         setTimeout(() => ($(".box").dataset.on = ""), 420);
-        [...T.plate].forEach((char, i) => {
+        [...T.plates[0]].forEach((char, i, all) => {
           setTimeout(
             () => {
-              const target = i === 5;
               const span = document.createElement("span");
-              span.textContent = target && !second ? "8" : char;
-              if (target) span.className = second ? "good" : "bad";
+              span.textContent = char;
               $(".chars").append(span);
-              if (i === T.plate.length - 1) set(".note", second ? T.good : T.bad);
+              if (i === all.length - 1) set(".note", T.note);
             },
-            800 + i * 70,
+            700 + i * 60,
           );
         });
       });

@@ -16,12 +16,13 @@ const zh = {
   },
   orders: {
     name: "企业代码自动化测试",
-    shows: "PenguinHarness 中，Agent 给出批量导出的代码改动，运行稳定性测试，并打开测试报告。",
+    shows:
+      "PenguinHarness 中，Agent 逐项运行批量导出、原有接口和稳定性测试，全部通过后打开测试报告。",
   },
   plates: {
     name: "自动模型优化与部署",
     shows:
-      "PenguinHarness 中，初版模型将车牌中的 B 误读为 8；加入误读样本重新训练后，v2 识别正确。",
+      "PenguinHarness 中，v1 将一个车牌样本中的 B 误读为 8，重新训练后 v2 在样本上全部识别正确；模型导出为 CPU 版本并部署后，识别服务返回结果。",
   },
   wiki: {
     name: "企业知识库自动构建",
@@ -48,12 +49,12 @@ const en: CasesCopy = {
   orders: {
     name: "Automated testing for enterprise code",
     shows:
-      "In PenguinHarness, the agent shows the code change for bulk export, runs the stability tests, and the test report opens.",
+      "In PenguinHarness, the agent runs the tests for bulk export, the existing API, and stability one by one. All pass, and the test report opens.",
   },
   plates: {
     name: "Automated model optimization and deployment",
     shows:
-      "In PenguinHarness, the first model reads the B on a plate as an 8. After retraining on the misread samples, v2 reads it correctly.",
+      "In PenguinHarness, v1 reads the B on one sample plate as an 8. After retraining, v2 reads every sample correctly. The model is exported for CPU and deployed, and the service answers.",
   },
   wiki: {
     name: "Automated enterprise knowledge bases",

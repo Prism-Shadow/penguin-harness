@@ -1,6 +1,6 @@
 <!doctype html>
-<!-- A stand-in for the approval administration of Feishu / Lark, with its words and its steps but
-     none of its marks: what the Agent's browser shows in the approval scene. -->
+<!-- What the Agent's browser shows in the approval scene: a form of our own for setting up an
+     approval, in nobody's design and with nobody's marks. -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -44,7 +44,7 @@
         padding: 7px 18px;
         border: 0;
         border-radius: 6px;
-        background: #3370ff;
+        background: #4f46e5;
         color: #fff;
         font: inherit;
         font-weight: 500;
@@ -80,7 +80,7 @@
         white-space: pre;
       }
       .input[data-focus] {
-        border-color: #3370ff;
+        border-color: #4f46e5;
         box-shadow: 0 0 0 2px rgb(51 112 255 / 0.18);
       }
       .hint {
@@ -99,7 +99,7 @@
       .add {
         border: 1px dashed #a9b0b8;
         background: none;
-        color: #3370ff;
+        color: #4f46e5;
       }
       .flow {
         display: flex;
@@ -195,7 +195,7 @@
     </main>
     <footer><button id="publish"></button></footer>
     <script>
-      const zh = location.hostname.endsWith("feishu.cn");
+      const zh = location.pathname.startsWith("/zh/");
       const T = zh
         ? {
             title: "新建审批",
