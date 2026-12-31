@@ -240,7 +240,7 @@ export const en: Strings = {
 
   quickstart: {
     title: "Installation",
-    lead: "The desktop app works out of the box. Servers install with one command.",
+    lead: "A desktop app, or one command on a server.",
     chooseInstall: "Choose how to install",
     tabs: { desktop: "Desktop app", install: "Command line" },
     desktop: {
@@ -339,7 +339,7 @@ export const en: Strings = {
 
   community: {
     title: "Join the community",
-    lead: "Talk with the team and other developers, and contribute to the project.",
+    lead: "Talk to the team and contribute.",
     items: {
       discord: { name: "Discord", desc: "The team and other developers" },
       x: { name: "X (Twitter)", desc: "Product updates and releases" },

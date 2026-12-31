@@ -246,7 +246,7 @@ export const zh = {
 
   quickstart: {
     title: "安装方式",
-    lead: "桌面版开箱即用，服务器支持一行命令安装。",
+    lead: "桌面版开箱即用，服务器一行命令。",
     chooseInstall: "选择安装方式",
     tabs: { desktop: "桌面版", install: "命令行" },
     desktop: {
@@ -343,7 +343,7 @@ export const zh = {
 
   community: {
     title: "加入社区",
-    lead: "与团队和其他开发者交流，参与项目开发。",
+    lead: "交流使用经验，参与项目开发。",
     items: {
       discord: { name: "Discord", desc: "与团队及其他开发者交流" },
       x: { name: "X（Twitter）", desc: "产品更新与发布消息" },
