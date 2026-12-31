@@ -39,7 +39,7 @@ export function HeroFacts({ className = "" }: { className?: string }) {
         {[s.platforms, s.license, s.first].map(({ value, label }) => (
           <li key={value} className="whitespace-nowrap">
             <span className="font-medium text-gray-900 dark:text-gray-100">{value}</span>
-            <span className="ml-1.5 hidden xl:inline">{label}</span>
+            <span className="sr-only">{label}</span>
           </li>
         ))}
       </ul>

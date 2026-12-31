@@ -4,13 +4,12 @@
  * adapted to; five cases; what "open" means; and the close, with one install call.
  */
 import { Hero } from "../sections/hero";
-import { RsiLoop } from "../sections/rsi-loop";
+import { LoopRing } from "../sections/open-space/loop-ring";
 import { HarnessOs } from "../sections/harness-os";
 import { Adapters } from "../sections/adapters/adapters";
 import { Cases } from "../sections/cases";
 import { Open } from "../sections/open";
 import { Close } from "../sections/close";
-import { FlightLayer } from "../lib/flight";
 import { SiteScrollTop } from "@prismshadow/penguin-ui/site";
 import { S } from "../lib/strings";
 import { useHashLanding } from "../lib/use-hash-landing";
@@ -19,9 +18,8 @@ export function HomePage() {
   useHashLanding();
   return (
     <>
-      <FlightLayer />
       <Hero />
-      <RsiLoop />
+      <LoopRing />
       <HarnessOs />
       <Adapters />
       <Cases />

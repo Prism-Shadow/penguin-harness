@@ -7,8 +7,8 @@ import { S } from "../lib/strings";
 import { RELEASE_VERSION } from "../lib/version";
 import { AirplaneIcon, DownloadIcon, TerminalIcon } from "../components/icons";
 import { HeroFacts } from "./hero-facts/hero-facts";
-import { HeroStage } from "./hero-stage/hero-stage";
 import { Numbers } from "./numbers/numbers";
+import { ApartWindow } from "./open-space/apart-window";
 import { useVisibleActivity } from "../lib/visible-activity";
 
 /**
@@ -36,8 +36,7 @@ export function Hero() {
   const { ref: motion, active } = useVisibleActivity<HTMLHeadingElement>();
   return (
     <section className="relative overflow-hidden">
-      <div className="hero-dots pointer-events-none absolute inset-0" aria-hidden="true" />
-      <div className="relative mx-auto max-w-6xl px-4 pt-8 pb-3 text-center sm:px-6 sm:pt-12">
+      <div className="relative z-10 mx-auto max-w-6xl px-4 pt-8 pb-3 text-center sm:px-6 sm:pt-9">
         <h1
           ref={motion}
           id="home-top"
@@ -87,10 +86,10 @@ export function Hero() {
             {S.hero.cliInstall}
           </Link>
         </div>
-        <Numbers className="anim-rise mt-6" />
-        <HeroFacts className="anim-rise mt-4" />
+        <Numbers className="anim-rise mt-5" />
+        <HeroFacts className="anim-rise mt-3.5" />
       </div>
-      <HeroStage />
+      <ApartWindow />
     </section>
   );
 }
