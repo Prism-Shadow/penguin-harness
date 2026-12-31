@@ -3,6 +3,7 @@
 - **Date:** 2026-12-31
 - **Type:** feature
 - **Scope:** `landing`, `ui`
+- **PR:** [#2615](https://github.com/Prism-Shadow/penguin-harness/pull/2615)
 
 [中文版](2026-12-31-home-page-seven-sections.zh.md)
 
