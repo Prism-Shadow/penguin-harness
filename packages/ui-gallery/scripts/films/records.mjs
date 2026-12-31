@@ -25,12 +25,16 @@ export const output = (id, text) =>
 export const begin = () => event({ type: "request_begin" });
 export const end = () => event({ type: "request_end", status: "completed" });
 
-/** A history's records, one second apart, the last one just now. */
+/**
+ * A history's records, one second apart, the last one just now. A call does not say when it began:
+ * the app then shows no duration, and a staged step has none to show.
+ */
 export const past = (records, now) =>
-  records.map((record, i) => ({
-    ...record,
-    timestamp: new Date(now - (records.length - i) * 1000).toISOString(),
-  }));
+  records.map((record, i) =>
+    record.payload.type === "tool_call"
+      ? record
+      : { ...record, timestamp: new Date(now - (records.length - i) * 1000).toISOString() },
+  );
 
 /**
  * One or two Han characters or one word at a time, as a model's stream delivers a text; a table

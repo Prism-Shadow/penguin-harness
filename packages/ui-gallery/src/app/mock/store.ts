@@ -443,7 +443,8 @@ export class DemoStore {
 
   stageRecord(sessionId: string, record: AmspRecord): void {
     const live = this.live.get(sessionId);
-    if (live) this.emit(live, record);
+    // A film's steps took no time worth telling: a call that does not say when it began shows none.
+    if (live) this.emit(live, record, payloadOf(record)?.type !== "tool_call");
   }
 
   stageStatus(sessionId: string, state: SessionInfo["status"]): void {
@@ -510,8 +511,8 @@ export class DemoStore {
   }
 
   /** Publishes a message on a Session's channel and records it as history, stamped now. */
-  private emit(live: Live, msg: AmspRecord): void {
-    const stamped: AmspRecord = { ...msg, timestamp: new Date().toISOString() };
+  private emit(live: Live, msg: AmspRecord, dated = true): void {
+    const stamped = dated ? { ...msg, timestamp: new Date().toISOString() } : msg;
     live.channel.message(stamped);
     const payload = payloadOf(stamped);
     if (payload === null || !payload.type.startsWith("partial_"))
