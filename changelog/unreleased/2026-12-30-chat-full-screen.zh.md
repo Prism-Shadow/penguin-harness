@@ -3,7 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** feature
 - **Scope:** `packages/cli`, `library/session`, `packages/docs`
-- **PR:** [#0](https://github.com/Prism-Shadow/penguin-harness/pull/0)
+- **PR:** [#2613](https://github.com/Prism-Shadow/penguin-harness/pull/2613)
 
 [English](2026-12-30-chat-full-screen.md)
 
