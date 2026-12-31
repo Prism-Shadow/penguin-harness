@@ -99,14 +99,12 @@ export function fastModeProtocol(
 ): FastModeProtocol | undefined {
   // A blank pin is none, which routes by the id.
   const routed = routedClientType(modelId, clientType?.trim() ? clientType : null);
-  // Bedrock has no fast tier, and these Claude generations reject the `speed` parameter (MMSP
-  // 0.5.2's NO_FAST_MODE); both tests run against what the client was constructed with, as the
-  // client's own do.
+  // Bedrock has no fast tier. These generations reject `speed` on Anthropic's official client.
   if (
     routed === "anthropic-official" &&
     (baseUrl?.startsWith("bedrock://") ||
-      ["4-6", "sonnet-5-5", "haiku-5-5", "fable-5-1"].some((generation) =>
-        modelId.includes(generation),
+      ["4-6", "sonnet-5-5", "haiku-5-5", "fable-5-1", "opus-5-6", "sonnet-5-6"].some((generation) =>
+        modelId.toLowerCase().includes(generation),
       ))
   ) {
     return undefined;

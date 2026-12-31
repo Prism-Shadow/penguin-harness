@@ -86,8 +86,8 @@
  * an unpinned gateway id would be placed by its own spelling — `deepseek-ai/DeepSeek-V4` would
  * reach DeepSeek's official client aimed at a gateway, and `openai/gpt-5.6-sol` would throw
  * outright (no known family begins with "openai/"). Gateway protocols are pinned:
- * - `openai-responses` for OpenRouter chat and hand-added models, with `openai-image`
- *   pinned on its dedicated image endpoint;
+ * - `openai-responses` by default for OpenRouter, with `moonshot-official` for Kimi K3.2 Flash
+ *   and `openai-image` for the dedicated image endpoint;
  * - `openai-chat` for the other OpenAI-compatible gateway rows (the generic Chat Completions
  *   client — the bare "openai" spelling is a deprecated upstream alias, see
  *   canonicalClientType);
@@ -1035,8 +1035,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // 2026-12-16 from the models API and the per-model endpoints API; each names the endpoint
   // whose price the models API quotes.
   //
-  // Chat presets inherit Responses from the group. Dedicated image presets pin their own
-  // client so MMSP sends the prompt to the Images endpoint at the same gateway base URL.
+  // Most chat presets inherit Responses from the group. Kimi K3.2 Flash uses Moonshot's
+  // Chat Completions client and dedicated image presets use the Images endpoint.
   //
   // Price buckets: cache_read stores the published input_cache_read
   // (falling back to the input price for the rows without one — the :free rows and the
@@ -1093,6 +1093,16 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    modelId: "anthropic/claude-opus-5.6",
+    displayName: "Claude Opus 5.6",
+    provider: "openrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.2, 5, 20),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
     // $4 input / $5 cache write / $0.20 cache read / $20 output.
     modelId: "anthropic/claude-opus-5.5",
     displayName: "Claude Opus 5.5",
@@ -1129,6 +1139,16 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "openrouter",
     contextWindow: 1000000,
     pricing: usd(0.5, 6.25, 25),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
+    modelId: "anthropic/claude-sonnet-5.6",
+    displayName: "Claude Sonnet 5.6",
+    provider: "openrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.1, 2.5, 10),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1295,6 +1315,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    modelId: "google/gemini-helium",
+    displayName: "Gemini Helium",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
+    pricing: usd(0.075, 1.5, 7.5),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
     // MMSP 0.5.12's registry (models API, read 2026-11-19): OpenRouter quotes Google AI
     // Studio's list rate with no discount, $3 input / $15 output / $0.15 cache hit. Implicit
     // caching only, so cache_write records input. Text and image input.
@@ -1422,6 +1453,19 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: usd(0.06, 0.3, 1.2),
     supportsVision: true,
     clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
+    // Both OpenRouter endpoints list the same completion limit (2026-12-30).
+    // Moonshot's client forwards the thinking level on Chat Completions.
+    modelId: "moonshotai/kimi-k3.2-flash",
+    displayName: "Kimi K3.2 Flash",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    maxOutputTokens: 943718,
+    pricing: usd(0.006, 0.3, 1.2),
+    supportsVision: true,
+    clientType: "moonshot-official",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
@@ -1785,6 +1829,19 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "openrouter",
     contextWindow: 256000,
     pricing: usd(0.04, 0.2, 1.15),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
+    // OpenRouter quotes Tencent's discounted prices (endpoints API, 2026-12-30).
+    modelId: "tencent/hy4.1-flash",
+    displayName: "Hy4.1 Flash",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    maxOutputTokens: 65536,
+    pricing: usd(0.003, 0.07, 0.281),
+    discount: 0.5,
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -2612,17 +2669,25 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
-    // TokenDance's 2026-11-25 listing: text and image input, list price with no promotion.
-    // Pinned to MMSP's Z.AI client on the gateway's Chat Completions path, as MMSP's registry
-    // pins it, so the thinking level reaches the model; the client forwards its images from
-    // MMSP 0.5.13.
+    // TokenDance's Chat Completions rates are 10% below its reference prices (2026-12-30).
     modelId: "glm-5.4",
     displayName: "GLM-5.4",
     provider: "tokendance",
     contextWindow: 1000000,
     pricing: cny(2, 8, 28),
+    discount: 0.1,
     supportsVision: true,
     clientType: "zai-official",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
+    modelId: "hy4.1-flash",
+    displayName: "Hy4.1 Flash",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.02, 0.5, 2),
+    supportsVision: true,
+    clientType: "openai-responses",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2699,6 +2764,16 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
+    modelId: "kimi-k3.2-flash",
+    displayName: "Kimi K3.2 Flash",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.04, 2, 8),
+    supportsVision: true,
+    clientType: "moonshot-official",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
     // inclusionAI's Ling-3.0-flash: text only, with the 256,000-token window the listing gives
     // (the model's native length; its description says it extends to 1M). 65% off a CNY 0.4
     // input / 1.2 output / 0.08 cache hit list, so the gateway bills 0.14 / 0.42 / 0.028. The
@@ -2769,10 +2844,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
-    // CNY 5 input / 20 output / 0.3 cache hit over a 1,000,000-token window, text and image
-    // input, undiscounted: the public catalog's Responses rate (read 2026-12-09). Pinned to
-    // MiniMax's own Responses client on the gateway, as the registry MMSP 0.5.13 is to ship pins
-    // it, so its tool calls are read the way MiniMax's endpoint streams them.
+    // TokenDance's Responses rate (2026-12-30). MiniMax's client handles the gateway's
+    // streamed tool calls.
     modelId: "minimax-m4",
     displayName: "MiniMax M4",
     provider: "tokendance",
@@ -3929,6 +4002,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: true,
   },
   {
+    modelId: "gemini-helium",
+    displayName: "Gemini Helium",
+    provider: "google",
+    contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
+    pricing: usd(0.075, 1.5, 7.5),
+    supportsVision: true,
+  },
+  {
     // MMSP 0.5.12's registry, from aistudio.google.com/docs/pricing and
     // aistudio.google.com/docs/models/gemini-4-neon (read 2026-11-19): $3 input / $15 output /
     // $0.15 cache hit, no promotion. Implicit caching only, so cache_write is the input price.
@@ -4035,8 +4117,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // carries (llmsdk_docs/claude5_5/docs/pricing.md). Sonnet 5's $2 input / $10 output is its
   // standard rate rather than an introductory one, so it prices below Sonnet 4.6 — that
   // inversion is Anthropic's list, not a transcription slip. The cache-hit multiplier is no
-  // longer one figure: 0.025x input on Fable 5.1, 0.05x on Opus 5.5 and Sonnet 5.5, 0.1x on
-  // every other row. Anthropic bills the full 1M window at a single rate on every row but
+  // longer one figure: 0.025x input on Fable 5.1, 0.05x on Opus and Sonnet 5.5 and 5.6,
+  // 0.1x on every other row. Anthropic bills the full 1M window at a single rate on every row but
   // Haiku 5.5, which the file header's tier list names; and the fast-mode premium on Opus 5.5
   // ($8 input / $40 output) and Opus 5 / Opus 4.8 ($10 / $50) is a separate tier these rows do
   // not record. Every row takes image input over a 1,000,000-token window. --
@@ -4072,6 +4154,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: true,
   },
   {
+    // As on OpenRouter, the five-minute write costs $5 on $4 input.
+    modelId: "claude-opus-5-6",
+    displayName: "Claude Opus 5.6",
+    provider: "anthropic",
+    contextWindow: 1000000,
+    pricing: usd(0.2, 5, 20),
+    supportsVision: true,
+  },
+  {
     // $4 input / $5 cache write / $0.20 cache hit / $20 output.
     modelId: "claude-opus-5-5",
     displayName: "Claude Opus 5.5",
@@ -4102,6 +4193,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "anthropic",
     contextWindow: 1000000,
     pricing: usd(0.5, 6.25, 25),
+    supportsVision: true,
+  },
+  {
+    // As on OpenRouter, the five-minute write costs $2.50 on $2 input.
+    modelId: "claude-sonnet-5-6",
+    displayName: "Claude Sonnet 5.6",
+    provider: "anthropic",
+    contextWindow: 1000000,
+    pricing: usd(0.1, 2.5, 10),
     supportsVision: true,
   },
   {
@@ -4365,6 +4465,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: false,
   },
   // -- Moonshot (Kimi) (official CNY pricing) --
+  {
+    // Moonshot requires separate access to this model.
+    modelId: "kimi-k3.2-flash",
+    displayName: "Kimi K3.2 Flash",
+    provider: "moonshot",
+    contextWindow: 1048576,
+    pricing: cny(0.04, 2, 8),
+    supportsVision: true,
+  },
   {
     // Moonshot's list (pricing page, read 2026-10-23 for MMSP 0.5.6's registry): CNY 13 input /
     // 68 output / 1.3 cache hit over a 1,048,576-token window, image input. The default
@@ -4779,7 +4888,7 @@ export function providerInfo(providerId: string): ModelProviderInfo | undefined 
  * undefined when the group pins none — an unknown id (a user-defined group) included.
  *
  * Six groups pin: vLLM, whose models are served by the user's own vLLM adapter,
- * OpenRouter, whose chat models speak the Responses API at its preset base
+ * OpenRouter, whose chat models default to the Responses API at its preset base
  * URL, and TokenDance, SiliconFlow, Atlas Cloud and Runcrate, whose models all speak Chat
  * Completions (TokenDance's presets pin their own client where the gateway serves one that
  * carries the thinking level).

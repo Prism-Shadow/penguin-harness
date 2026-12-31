@@ -4,6 +4,11 @@
  * default of new Projects keeps for its usage after a Project drops its row.
  * Given a new Project, GPT-6 Luna sends a Responses tool request through core's GenerativeModel
  * and the installed MMSP, through OpenAI, OpenRouter and OpenCode Go.
+ * Given a screenshot, the Kimi K3.2 Flash, Claude 5.6 and Gemini Helium presets send it to the
+ * selected vendor or OpenRouter with that provider's model id. A refusal sends no second request.
+ * The official Claude 5.6 presets withhold fast mode. OpenRouter keeps its Responses protocol.
+ * Given a Project with a gateway key, the selected chat preset sends the model id and key to
+ * the gateway's Chat Completions or Responses path, including when using a vendor's client.
  * Given a recording and a large Agent budget, the outgoing Penguin Go Argon request keeps
  * the audio and stays within the Gemini output limit. A smaller budget passes through unchanged.
  * Given OpenCode Go's group key, Gemini 4 Argon streams a tool call through
@@ -19,6 +24,7 @@ import {
   APP_URL,
   GenerativeModel,
   attributionHeaders,
+  imageUrlMessage,
   inlineData,
   userText,
   canonicalClientType,
@@ -73,6 +79,9 @@ const MIN_RATE_USD_PER_MTOK = 1e-4;
 const MAX_RATE_USD_PER_MTOK = 1000;
 /** The smallest context window a catalog row may carry, in tokens. */
 const MIN_CONTEXT_WINDOW = 32_768;
+/** One pixel for requests and generated image replies. */
+const PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN4sAAAAASUVORK5CYII=";
 
 /**
  * What a stored row is used with, the way a Session builds it: the row's own values, then its
@@ -229,6 +238,60 @@ describe("model-catalog", () => {
       // Drain: only the request the client sent matters here.
     }
   }
+
+  it.each([
+    ["moonshot", "kimi-k3.2-flash", "api.moonshot.cn/v1/chat/completions"],
+    ["anthropic", "claude-opus-5-6", "api.anthropic.com/v1/messages"],
+    ["anthropic", "claude-sonnet-5-6", "api.anthropic.com/v1/messages"],
+    ["google", "gemini-helium", "generativelanguage.googleapis.com/v1beta/interactions"],
+    ["openrouter", "anthropic/claude-opus-5.6", "openrouter.ai/api/v1/responses"],
+    ["openrouter", "anthropic/claude-sonnet-5.6", "openrouter.ai/api/v1/responses"],
+    ["openrouter", "google/gemini-helium", "openrouter.ai/api/v1/responses"],
+    ["tokendance", "kimi-k3.2-flash", "tokendance.space/gateway/v1/chat/completions"],
+    ["tokendance", "glm-5.4", "tokendance.space/gateway/v1/chat/completions"],
+    ["tokendance", "minimax-m4", "tokendance.space/gateway/v1/responses"],
+    ["tokendance", "hy4.1-flash", "tokendance.space/gateway/v1/responses"],
+    ["openrouter", "moonshotai/kimi-k3.2-flash", "openrouter.ai/api/v1/chat/completions"],
+    ["openrouter", "tencent/hy4.1-flash", "openrouter.ai/api/v1/responses"],
+  ])("sends a screenshot through %s with the %s preset", async (provider, modelId, endpoint) => {
+    const entry = presetModelEntries().find(
+      (row) => row.provider === provider && row.model_id === modelId,
+    )!;
+    expect(entry).toBeDefined();
+    expect(entry.vision).not.toBe(false);
+    const providers = presetProviderTable();
+    providers[provider] = { ...providers[provider], api_key: "group-key" };
+    const fake = stubFetch(() =>
+      Response.json({ error: { message: "Access required" } }, { status: 403 }),
+    );
+    try {
+      const model = new GenerativeModel({
+        ...storedConnection(entry, providers),
+        modelId: entry.model_id,
+        tools: [],
+      });
+      const stream = model.streamGenerate({
+        newMessages: [
+          userText("Describe this."),
+          imageUrlMessage(`data:image/png;base64,${PNG_BASE64}`),
+        ],
+      });
+      for await (const _ of stream) {
+        // Drain the refusal before checking which endpoint received the image.
+      }
+      expect(fake.calls).toHaveLength(1);
+      const request = fake.calls[0]!;
+      const url = new URL(request.url);
+      expect(url.origin + url.pathname).toBe(`https://${endpoint}`);
+      if (provider === "tokendance" || provider === "openrouter") {
+        expect(request.headers.get("authorization")).toBe("Bearer group-key");
+      }
+      expect(JSON.parse(request.body).model).toBe(modelId);
+      expect(request.body).toContain(PNG_BASE64);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it.each(["openai", "openrouter", "opencode-go"])(
     "a new Project's GPT-6 Luna row sends a Responses tool request through %s with the installed MMSP",
@@ -455,10 +518,7 @@ describe("model-catalog", () => {
     ],
     ["penguin-go", "gemini-nano-banana-2.1", /^https:\/\/go\.penguin\.ooo\/api\/v1\/stream$/],
   ])("the %s Nano Banana preset returns the requested image", async (provider, model, endpoint) => {
-    const png = Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN4sAAAAASUVORK5CYII=",
-      "base64",
-    );
+    const png = Buffer.from(PNG_BASE64, "base64");
     // The provider's answer only; what MMSP puts in the request body is MMSP's to test.
     const fake = stubFetch(() => {
       if (provider === "openrouter") {
@@ -1051,10 +1111,17 @@ describe("MMSP's clients as the catalog reads them", () => {
         continue;
       }
       if (
+        (m.provider === "tokendance" || m.provider === "openrouter") &&
+        m.clientType === "moonshot-official"
+      ) {
+        expect(env!.envKey, m.modelId).toBe("MOONSHOT_API_KEY");
+        expect(env!.envBaseUrlKey, m.modelId).toBe("MOONSHOT_BASE_URL");
+        expect(m.baseUrl, m.modelId).toBe(provider.gatewayBaseUrl);
+        continue;
+      }
+      if (
         m.provider === "tokendance" &&
-        ["minimax-official", "zai-official", "moonshot-official", "deepseek-official"].includes(
-          m.clientType ?? "",
-        )
+        ["minimax-official", "zai-official", "deepseek-official"].includes(m.clientType ?? "")
       ) {
         // A vendor's own client on the gateway, pinned so the thinking level reaches the model:
         // its pair is the vendor's, which MMSP reads for no base URL only, so the row names the
@@ -1304,6 +1371,7 @@ describe("fastModeProtocol (which models may be offered MMSP's fast_mode, and on
     // The generations that reject the speed parameter are refused by name, whatever routes them.
     expect(fastModeProtocol("claude-sonnet-4-6")).toBeUndefined();
     expect(fastModeProtocol("claude-sonnet-5-5")).toBeUndefined();
+    expect(fastModeProtocol("Claude-Opus-5-6", "anthropic-official")).toBeUndefined();
     expect(fastModeProtocol("claude-haiku-5-5")).toBeUndefined();
     expect(fastModeProtocol("claude-fable-5-1")).toBeUndefined();
     // Opus 5.5 is the 5.5 model that keeps the fast tier.
@@ -1372,6 +1440,8 @@ describe("fastModeProtocol (which models may be offered MMSP's fast_mode, and on
     for (const id of [
       "claude-sonnet-4-6",
       "claude-sonnet-5-5",
+      "claude-opus-5-6",
+      "claude-sonnet-5-6",
       "claude-haiku-5-5",
       "claude-fable-5-1",
     ]) {

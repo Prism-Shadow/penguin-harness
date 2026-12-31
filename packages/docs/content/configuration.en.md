@@ -103,7 +103,9 @@ A new Project writes no `base_url` for these seven first-party groups, so their 
 
 ### Model entries
 
-Gemini 4 Argon uses `model_id = "gemini-4-argon"` in the `google` and `penguin-go` groups, and `model_id = "google/gemini-4-argon"` in `openrouter`. The presets use Google's official Interactions client, MMSP HTTP and OpenRouter Responses respectively. Gemini 4 Neon uses `model_id = "gemini-4-neon"` in `google` and `model_id = "google/gemini-4-neon"` in `openrouter`, through Google's official Interactions client and OpenRouter Responses. Existing Projects can add these entries with **Add new models** on the models page.
+Gemini 4 Argon uses `model_id = "gemini-4-argon"` in the `google` and `penguin-go` groups, and `model_id = "google/gemini-4-argon"` in `openrouter`. The presets use Google's official Interactions client, MMSP HTTP and OpenRouter Responses respectively.
+
+For Gemini Helium and Gemini 4 Neon, the `google` group uses `gemini-helium` and `gemini-4-neon` through Google Interactions. The `openrouter` group uses `google/gemini-helium` and `google/gemini-4-neon` through OpenRouter Responses. Existing Projects can add these entries with **Add new models** on the models page.
 
 A row whose protocol differs from its group's stores its own `client_type`. OpenRouter's image preset, for example, pins the Images client while the group uses Responses:
 
@@ -141,6 +143,8 @@ Field notes:
 - `api_key`: when empty, the entry uses its group key, unless the entry's own `base_url` is on another origin than the group's (see [Group connections](#group-connections)). With neither, it uses the client's own environment variable only when no `base_url` resolves for it or the one that does is the client's default endpoint (see [Provider credential variables](#provider-credential-variables)); every other entry needs a key of its own or its group's.
 
 For Hy4, set `provider = "tokendance"` and `model_id = "hy4"`, or `provider = "openrouter"` and `model_id = "tencent/hy4"`. Both presets use `client_type = "openai-responses"`.
+
+For HY4.1 Flash, keep the same client and set `model_id` to `hy4.1-flash` on TokenDance or `tencent/hy4.1-flash` on OpenRouter. Choose `none` to disable thinking. The other levels all use `high`.
 
 ```toml
 default_model = { provider = "deepseek", model_id = "deepseek-flash" }
