@@ -20,6 +20,9 @@
  * The home page's films are fetched by a build from the community repository at a pinned commit
  * (`homeFilms`, scripts/home-films-plugin.ts); without them the page shows their stills.
  *
+ * The home page's racing game is also served as files for an Agent to build after, under
+ * `/recreate/night-racer/` (`recreate`, scripts/recreate-plugin.ts).
+ *
  * The home page frames the component gallery at `/gallery/`, which only the assembled site
  * serves. In dev, `/gallery/` is passed through to the gallery's own dev server, run under that
  * base beside this one (`BASE_PATH=/gallery/ pnpm dev:gallery`; see README).
@@ -32,6 +35,7 @@ import { figures } from "./scripts/figures-plugin";
 import { homeFilms } from "./scripts/home-films-plugin";
 import { hubData } from "./scripts/hub-plugin";
 import { harnessMap } from "./scripts/map-plugin";
+import { recreate } from "./scripts/recreate-plugin";
 import { rfcPrStatus } from "./scripts/rfc-plugin";
 
 export default defineConfig({
@@ -42,6 +46,7 @@ export default defineConfig({
     harnessMap(),
     figures(),
     homeFilms(),
+    recreate(),
     rfcPrStatus(),
     react(),
     tailwindcss(),
