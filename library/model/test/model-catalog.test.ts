@@ -888,8 +888,7 @@ describe("model-catalog", () => {
   });
 
   it("presetPromotions: a promoted row is seeded with its fraction, a Penguin Go row never is", () => {
-    // A day on which every promotion with a last day of its own still ran.
-    const promotions = presetPromotions(new Date("2026-12-25T12:00:00Z"));
+    const promotions = presetPromotions();
     const promoted = MODEL_CATALOG.filter(
       (m) => m.discount !== undefined && m.retired !== true && m.provider !== "penguin-go",
     );
@@ -905,31 +904,12 @@ describe("model-catalog", () => {
     expect(promotions.filter((p) => p.provider === "penguin-go")).toEqual([]);
   });
 
-  it("a promotion with a last day ends by itself: from the next day on the row bills its list price and is seeded without it", () => {
-    const flash = MODEL_CATALOG.find(
-      (m) => m.provider === "google" && m.modelId === "gemini-3.8-flash",
-    )!;
-    const seeded = (now: Date) =>
-      presetPromotions(now).some(
-        (p) => p.provider === flash.provider && p.modelId === flash.modelId,
-      );
-    const lastDay = new Date("2026-12-31T23:59:59Z");
-    expect(effectivePricing(flash, lastDay)).toMatchObject({ cache_write: 0.75, output: 3.75 });
-    expect(seeded(lastDay)).toBe(true);
-    const after = new Date("2027-01-01T00:00:00Z");
-    expect(effectivePricing(flash, after)).toEqual(flash.pricing);
-    expect(seeded(after)).toBe(false);
-    // The dates compare as text, so one written another way would never end, or never run.
-    for (const { discountThrough } of MODEL_CATALOG) {
-      if (discountThrough !== undefined) expect(discountThrough).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    }
-  });
-
-  it("Google bills Gemini 4 Argon at its list price: the introductory half price ended on 2026-11-30", () => {
-    const argon = MODEL_CATALOG.find(
-      (m) => m.provider === "google" && m.modelId === "gemini-4-argon",
-    )!;
-    expect(effectivePricing(argon)).toMatchObject({ cache_read: 0.2, cache_write: 4, output: 20 });
+  it("bills Gemini at its list price: the introductory offers ended on 2026-11-30 and 2026-12-31", () => {
+    const ended = MODEL_CATALOG.filter((m) =>
+      /^(google\/)?gemini-(4-argon|3\.[68]-flash)$/.test(m.modelId),
+    ).filter((m) => m.provider === "google" || m.provider === "openrouter");
+    expect(ended).toHaveLength(6);
+    for (const m of ended) expect(effectivePricing(m), m.modelId).toEqual(m.pricing);
   });
 
   it("a gateway row pins its protocol and an https endpoint, and every preset outside the first-party groups runs on an endpoint", () => {
@@ -958,7 +938,7 @@ describe("model-catalog", () => {
     for (const m of MODEL_CATALOG.filter(
       (row) => row.offPeakDiscount === undefined && row.pricing,
     )) {
-      const billed = effectivePricing(m, new Date("2026-12-25T12:00:00Z"))!;
+      const billed = effectivePricing(m)!;
       for (const k of ["cache_read", "cache_write", "output"] as const) {
         expect(billed[k], `${m.provider}/${m.modelId} ${k}`).toBeCloseTo(
           m.pricing![k] * (1 - (m.discount ?? 0)),
