@@ -120,31 +120,6 @@ export const zh = {
     lead: "RSI 即递归自我改进：多个评估 Agent 同时读 Trace 打分，优化 Agent 找出失分原因，分数提高才升级。",
   },
 
-  /** Harness OS (sections/harness-os.tsx): an app made and changed by a sentence at a time. */
-  harnessOs: {
-    title: "Harness\u00a0OS：Vibe\u00a0Coding，所见即所得",
-    lead: "应用生成后立即可用，支持持续修改与热更新。",
-    demo: {
-      label: "演示",
-      game: "抓小鱼",
-      asks: {
-        make: "做一个抓小鱼的小游戏",
-        gold: "加一条金色的鱼，抓到得 5 分",
-        night: "把天色换成夜里",
-        day: "再换回白天",
-      },
-      building: { first: "正在生成应用…", next: "正在修改应用…" },
-      built: "应用已生成",
-      reloaded: (version: number) => `已热更新到 v${version}`,
-      send: "发送",
-      empty: "应用将在此处显示",
-      score: "得分",
-      hole: (n: number) => `冰洞 ${n}`,
-      fish: "小鱼",
-      goldFish: "金色的鱼",
-    },
-  },
-
   /** What the same tasks cost (sections/results); the figures are lib/benchmark-data.ts. */
   results: {
     title: (least: number, most: number) => `效果对比：成本为同类产品的 1/${most} 至 1/${least}`,
