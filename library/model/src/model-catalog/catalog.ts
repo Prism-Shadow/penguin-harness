@@ -1709,6 +1709,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Prime Intellect lists a single text-only endpoint without a discount (2026-12-31).
+    modelId: "prime-intellect/intellect-4",
+    displayName: "INTELLECT-4",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.01, 0.1, 0.4),
+    supportsVision: false,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
     // OpenRouter's unified Free Models Router: each request is routed to a random free model
     // currently on OpenRouter, filtered by the features the request needs (tool calling,
     // structured outputs, ...). Routed targets vary, so the context window is a deliberately
@@ -2980,6 +2991,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
+    // TokenDance lists video too (2026-12-31). The Moonshot client sends text and images.
+    modelId: "kimi-k3.1-pro-highspeed",
+    displayName: "Kimi K3.1 Pro Highspeed",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(1.3, 26, 136),
+    supportsVision: true,
+    clientType: "moonshot-official",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
     // inclusionAI's Ling-3.0-flash: text only, with the 256,000-token window the listing gives
     // (the model's native length; its description says it extends to 1M). 65% off a CNY 0.4
     // input / 1.2 output / 0.08 cache hit list, so the gateway bills 0.14 / 0.42 / 0.028. The
@@ -3007,6 +3029,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: cny(0.4, 2, 6),
     discount: 0.75,
     supportsVision: false,
+    clientType: "ant-messages",
+    baseUrl: TOKENDANCE_MESSAGES_BASE_URL,
+  },
+  {
+    // Messages and Chat Completions have equal rates (2026-12-31). The client omits video.
+    modelId: "ling-3.2-flash",
+    displayName: "Ling-3.2-flash",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.4, 2, 6),
+    supportsVision: true,
     clientType: "ant-messages",
     baseUrl: TOKENDANCE_MESSAGES_BASE_URL,
   },
@@ -3083,7 +3116,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // do: each row still follows its own seller.
     //
     // Its supported_protocols are openai:chat-completions, openai:responses and
-    // anthropic:messages; the Qwen rows here pin the Responses client, which carries the thinking
+    // anthropic:messages. This row pins the Responses client, which carries the thinking
     // level and image parts. Natively multimodal per the catalog entry.
     //
     // Undiscounted, so its list price and its billed rate coincide — unlike the
@@ -3095,6 +3128,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: cny(0.1, 0.8, 2.7),
     supportsVision: true,
     clientType: "openai-responses",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
+    // TokenDance lists only Chat Completions (2026-12-31). The client omits audio and video.
+    modelId: "qwen3.8-omni-flash",
+    displayName: "Qwen 3.8 Omni Flash",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.1, 0.8, 2.7),
+    supportsVision: true,
+    clientType: "openai-chat",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
