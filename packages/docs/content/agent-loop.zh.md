@@ -27,7 +27,8 @@ session.run(newMessages, { approve, signal })
 │    │          │allow           (approvals sequential;         │
 │    │          ▼                 decision audited)             │
 │    │     Environment.executeTool ──► runs concurrently,       │
-│    │                                 output streams back      │
+│    │                                 output streams back;     │
+│    │                                 tool_result hooks        │
 │    └─ LLMOutcome:                                             │
 │         retryable ──► reconnect within the turn               │
 │          (≤5 fruitless, with [turn_retried]; tools not rerun) │
@@ -69,11 +70,12 @@ interface RunOptions {
   signal?: AbortSignal;       // interrupt (e.g. Ctrl-C)
   approve?: ApproveFn;        // per-tool approval; denies everything when omitted (conservative default)
   preToolUse?: PreToolUseFn;  // pre-tool-use hook consult, called before approve for each complete tool_call
+  toolResult?: ToolResultFn;  // tool-result hook consult, called with each result before the model reads it
   userPrompt?: UserPromptFn;  // user-prompt hook consult, called once with the Prompt before the first request
 }
 ```
 
-`preToolUse` 与 `userPrompt` 由 Session 根据 Agent 已安装的钩子包自行填入（见 [Pre-tool-use hook](#pre-tool-use-hook) 与 [User-prompt hook](#user-prompt-hook)）。
+`preToolUse`、`toolResult` 与 `userPrompt` 由 Session 根据 Agent 已安装的钩子包自行填入（见 [Pre-tool-use hook](#pre-tool-use-hook)、[Tool-result hook](#tool-result-hook) 与 [User-prompt hook](#user-prompt-hook)）。
 
 生成器的返回值说明本次运行如何结束：正常跑完为 `null`，否则是一个 `RunCutoff`：
 
@@ -125,15 +127,16 @@ Task 由若干连续的 Request（轮）组成。每一轮：
 
 ## 钩子
 
-**钩子**是 Session 在循环的固定点上执行的函数。目前有三个钩子点：
+**钩子**是 Session 在循环的固定点上执行的函数。目前有四个钩子点：
 
 | 钩子点 | 触发时机 | 小节 |
 | --- | --- | --- |
 | `stop` | 一个 Task 结束的那一刻：模型给出不含工具调用的最终答复，或被掐断（用户中断、LLM 失败、达到 `max_turns` 上限） | [Stop hook](#stop-hook) |
 | `pre_tool_use` | 每个工具调用审批之前 | [Pre-tool-use hook](#pre-tool-use-hook) |
+| `tool_result` | 工具返回之后、模型读取结果之前 | [Tool-result hook](#tool-result-hook) |
 | `user_prompt` | 用户每次提交 Prompt 时，在 Task 的首个请求之前 | [User-prompt hook](#user-prompt-hook) |
 
-Session 咨询的钩子，就是安装在 Agent 的 `agent_state/hooks/` 目录里的钩子包，无论是[插件](/skills#钩子包)携带的，还是有人（包括 Agent 自己）手写进去的。它们像 Skill 一样，连同 `hooks.enabled` 开关，在每个模型上下文开启时从磁盘读取：创建 Session 时、每次压缩之后，以及恢复时。新上下文的钩子整体替换旧的，因此对话中写入的钩子包从下一个上下文起生效。SDK 嵌入方也可以经 `SessionConfig.hooks.stop` / `.preToolUse` / `.userPrompt` 注册进程内函数。
+Session 咨询的钩子，就是安装在 Agent 的 `agent_state/hooks/` 目录里的钩子包，无论是[插件](/skills#钩子包)携带的，还是有人（包括 Agent 自己）手写进去的。它们像 Skill 一样，连同 `hooks.enabled` 开关，在每个模型上下文开启时从磁盘读取：创建 Session 时、每次压缩之后，以及恢复时。新上下文的钩子整体替换旧的，因此对话中写入的钩子包从下一个上下文起生效。SDK 嵌入方也可以经 `SessionConfig.hooks.stop` / `.preToolUse` / `.toolResult` / `.userPrompt` 注册进程内函数。
 
 已安装的钩子是纯 Node 脚本，像 Claude Code 运行 command hook 那样以子进程运行。这个子进程与命令完全一样，在 Session 的[沙盒](/settings#沙盒)下运行：同一份策略，同一个后端。沙盒无法封禁它时，该次钩子失败，reason 以 `hook failed: sandbox:` 开头，脚本绝不会脱离封禁运行。它只被告知去哪里看，其余一切都由它从 Trace 推导：Token 用量、轮数、Task 的结束方式，以及它自己的状态文件。退出码非零即为失败，stderr 的末尾成为 reason；超时的脚本会被终止，超时时长取清单里的 `timeout`，缺省 60 秒。
 
@@ -189,9 +192,49 @@ stdout  nothing = no opinion; otherwise
 
 没有内置插件使用这个钩子点，它留给自定义守卫：项目专属的沙箱规则、审计日志，或为已知安全的调用跳过审批弹窗的放行清单。
 
+### Tool-result hook
+
+`tool_result` 命令可以在模型读取之前，把冗长的工具结果改短，或补一句说明。一轮里的工具每返回一份结果，引擎就咨询一次，失败的结果也在内。Subagent 的 Session 不运行 hook，其中的工具结果保持原样。子进程契约不变：
+
+```text
+stdin   { "hook": "tool_result", "session_id", "trace_path",
+          "tool_name": "exec_command", "tool_call_id": "…", "arguments": "<raw argument JSON>",
+          "result": "<the result's text>", "status": "completed" | "aborted" | "fatal" }
+stdout  nothing = leave the result as it is; otherwise
+        { "result": "<the text the model reads instead>" }
+```
+
+- **多个钩子**按包名顺序执行，每个拿到的都是前一个留下的文本，模型读到最后的文本。
+- **只改文本。** 结果的 `status` 不变，错误仍是错误；图片也原样保留，但不会交给脚本。
+- **原文不丢。** Trace 和流里的 `tool_call_output` 始终是工具返回的原文，其后的一条 [`hook` 事件](/amsp-records#eventmsg)记下钩子改成的文本。恢复会话和压缩时直接读这份文本，不再运行钩子，因此发给模型的字节不变。Web App 的工具卡片显示改动后的文本，写明是哪个钩子改的，并可以查看原文。
+- **拿不准就用原文。** 空白回答不作改动。脚本崩溃、打印的不是 JSON 或超时，同样不作改动：记下 `reason`，继续执行下一个钩子。用户停止时不等钩子。
+- **大小。** 脚本拿到的就是模型会读到的文本，已经按工具的 `maxOutputLength` 截断；标明截断的那一行写着完整输出所在的文件。回答最多比脚本拿到的文本长 16,000 个字符。
+- **密钥。** 这份文本与模型会读到的一样安全：MCP 服务器报错里的 Vault 值已经换成 `${KEY}`。命令自己打印出来的值不会被替换，脚本、模型和 Trace 都会看到。钩子能让模型看不到它，但不能把它从 Trace 里去掉。
+
+不是由工具返回的结果不会交给钩子：被拒绝的调用，以及压缩过程中的调用。模型要等脚本跑完，所以脚本要轻快，并设置较小的 `timeout`。
+
+下面的钩子包精简测试输出，它的 `hooks.json` 是 `{ "tool_result": [{ "command": "trim-tests.mjs", "timeout": 5 }] }`：
+
+```js
+// trim-tests.mjs: counts the passing lines of a test run and keeps everything else.
+let input = "";
+for await (const chunk of process.stdin.setEncoding("utf8")) input += chunk;
+const { tool_name, arguments: args, result } = JSON.parse(input);
+
+if (tool_name === "exec_command" && /\btest\b/.test(JSON.parse(args).cmd ?? "")) {
+  const lines = result.split("\n");
+  const kept = lines.filter((line) => !/^\s*(ok \d|✓|✔|PASS )/.test(line));
+  const passed = lines.length - kept.length;
+  if (passed > 0) {
+    kept.push(`[${passed} passing lines left out by the trim-tests hook]`);
+    process.stdout.write(JSON.stringify({ result: kept.join("\n") }));
+  }
+}
+```
+
 ### User-prompt hook
 
-第三个钩子点 `user_prompt` 在**用户每次提交 Prompt 时**运行：`run` 的输入含用户本人的文本（`sender` 缺省或为 `"user"` 的 user 文本）即触发。别人写下的输入不触发：定时任务、公司模式触发这类 `server` 输入，子 Agent 收到的 `parent_agent` 输入，stop hook 的续跑输入，后台任务的完成回报，以及运行中插话。引擎在 Prompt 写入 Trace 之后、Task 的首个请求之前咨询一次，钩子包按包名顺序执行，同一个包的命令按清单顺序执行。
+第四个钩子点 `user_prompt` 在**用户每次提交 Prompt 时**运行：`run` 的输入含用户本人的文本（`sender` 缺省或为 `"user"` 的 user 文本）即触发。别人写下的输入不触发：定时任务、公司模式触发这类 `server` 输入，子 Agent 收到的 `parent_agent` 输入，stop hook 的续跑输入，后台任务的完成回报，以及运行中插话。引擎在 Prompt 写入 Trace 之后、Task 的首个请求之前咨询一次，钩子包按包名顺序执行，同一个包的命令按清单顺序执行。
 
 ```text
 stdin   { "hook": "user_prompt", "session_id", "trace_path", "scratchpad_dir", "prompt" }

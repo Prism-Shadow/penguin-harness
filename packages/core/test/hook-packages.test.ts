@@ -53,6 +53,7 @@ const MANIFEST: HookManifest = {
   version: "2026.09.02.1",
   stop: [],
   pre_tool_use: [],
+  tool_result: [],
   user_prompt: [{ command: "expand.mjs", timeout: 5 }],
 };
 const FILES = {
@@ -110,6 +111,7 @@ describe("a hook package written by hand", () => {
       version: "",
       stop: [],
       pre_tool_use: [],
+      tool_result: [],
       user_prompt: [{ command: "time.mjs", timeout: 10 }],
     });
   });

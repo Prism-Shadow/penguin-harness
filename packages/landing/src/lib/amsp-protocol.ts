@@ -227,7 +227,7 @@ export interface ApprovalDecisionPayload {
 
 export interface HookPayload {
   type: "hook";
-  hook: "stop" | "pre_tool_use" | "user_prompt";
+  hook: "stop" | "pre_tool_use" | "tool_result" | "user_prompt";
   name: string;
   decision?: "continue" | "stop" | "allow" | "deny";
   reason?: string;

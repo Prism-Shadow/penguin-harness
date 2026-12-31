@@ -1066,11 +1066,12 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         hook: {
           summary: "Hook 在某个挂载点给出的答复。",
           fields: {
-            hook: "挂载点：stop、pre_tool_use 或 user_prompt。",
+            hook: "挂载点：stop、pre_tool_use、tool_result 或 user_prompt。",
             name: "Hook 注册的名字。",
             decision: "stop 点上为 continue 或 stop，工具调用前为 allow 或 deny。",
             reason: "Hook 写给人看的一行说明。",
-            output: "Hook 自己的记录，只含标量。",
+            output:
+              "Hook 自己的记录，只含标量。tool_result 点上是 tool_call_id 和模型改读的文本 result。",
           },
         },
         compaction_begin: {

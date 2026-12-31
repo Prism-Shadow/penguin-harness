@@ -120,6 +120,7 @@ export function hookEvents(manifest: HookManifest): string[] {
   return [
     ...(manifest.user_prompt.length > 0 ? ["user_prompt"] : []),
     ...(manifest.pre_tool_use.length > 0 ? ["pre_tool_use"] : []),
+    ...(manifest.tool_result.length > 0 ? ["tool_result"] : []),
     ...(manifest.stop.length > 0 ? ["stop"] : []),
   ];
 }

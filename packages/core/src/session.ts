@@ -39,6 +39,7 @@ import type {
   SessionMetaMessage,
   SessionMetaPayload,
   StopReason,
+  ToolCallPayload,
 } from "@prismshadow/amsp/records";
 import type { ModelRef } from "./state/project-config.js";
 import { sameModelRef } from "./state/project-config.js";
@@ -47,8 +48,8 @@ import { audioToScratchpadPaths } from "./internal/audio-input.js";
 import { subagentReuseHint } from "./internal/subagent-reuse-hint.js";
 import { runStopHooks } from "./hooks/stop-hook.js";
 import type { HookSubagentSpawner, SessionHooks, StopHook } from "./hooks/stop-hook.js";
-import { runPreToolUseHooks } from "./hooks/tool-hook.js";
-import type { PreToolUseHook } from "./hooks/tool-hook.js";
+import { runPreToolUseHooks, runToolResultHooks } from "./hooks/tool-hook.js";
+import type { PreToolUseHook, ToolResultHook } from "./hooks/tool-hook.js";
 import { runUserPromptHooks } from "./hooks/prompt-hook.js";
 import type { UserPromptHook, UserPromptHookResult } from "./hooks/prompt-hook.js";
 import { pumpOpener } from "./internal/merge-queue.js";
@@ -458,6 +459,7 @@ export class Session {
    */
   private stopHooks: readonly StopHook[] = [];
   private preToolUseHooks: readonly PreToolUseHook[] = [];
+  private toolResultHooks: readonly ToolResultHook[] = [];
   private userPromptHooks: readonly UserPromptHook[] = [];
   private spawnSubagent: HookSubagentSpawner | undefined;
   private readonly commandPolicy?: CommandPolicySource;
@@ -617,6 +619,7 @@ export class Session {
   private adoptHooks(hooks: SessionHooks): void {
     this.stopHooks = hooks.stop ?? [];
     this.preToolUseHooks = hooks.preToolUse ?? [];
+    this.toolResultHooks = hooks.toolResult ?? [];
     this.userPromptHooks = hooks.userPrompt ?? [];
     this.spawnSubagent = hooks.spawnSubagent;
   }
@@ -728,21 +731,32 @@ export class Session {
     // this call opens a context with hooks of its own, and the calls after it are theirs.
     {
       const signal = opts?.signal;
+      const hookInput = (p: ToolCallPayload) => {
+        const tracePath = this.trace?.currentPath?.();
+        return {
+          sessionId: this.sessionId,
+          ...(tracePath !== undefined ? { tracePath } : {}),
+          toolName: p.name,
+          toolCallId: p.tool_call_id,
+          argumentsJson: p.arguments,
+          ...(signal ? { signal } : {}),
+        };
+      };
       opts = {
         ...opts,
+        toolResult: async (tc, { payload }) =>
+          this.toolResultHooks.length === 0
+            ? []
+            : runToolResultHooks(this.toolResultHooks, {
+                ...hookInput(tc.payload),
+                result: payload.output,
+                status: payload.status,
+              }),
         preToolUse: async (tc) => {
           const hooks = this.preToolUseHooks;
           if (hooks.length === 0) return null;
           const p = tc.payload;
-          const tracePath = this.trace?.currentPath?.();
-          const outcome = await runPreToolUseHooks(hooks, {
-            sessionId: this.sessionId,
-            ...(tracePath !== undefined ? { tracePath } : {}),
-            toolName: p.name,
-            toolCallId: p.tool_call_id,
-            argumentsJson: p.arguments,
-            ...(signal ? { signal } : {}),
-          });
+          const outcome = await runPreToolUseHooks(hooks, hookInput(p));
           if (
             outcome.decision === "allow" &&
             vetoForToolCall(p.name, p.arguments, this.commandPolicy?.()) !== null

@@ -1068,11 +1068,12 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         hook: {
           summary: "What a hook answered at a hook point.",
           fields: {
-            hook: "The hook point: stop, pre_tool_use or user_prompt.",
+            hook: "The hook point: stop, pre_tool_use, tool_result or user_prompt.",
             name: "The hook's registered name.",
             decision: "continue or stop at the stop point; allow or deny before a tool call.",
             reason: "One line from the hook, for people.",
-            output: "The hook's own record, scalars only.",
+            output:
+              "The hook's own record, scalars only. At the tool_result point, the tool_call_id and the result text the model read instead.",
           },
         },
         compaction_begin: {

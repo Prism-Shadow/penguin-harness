@@ -144,7 +144,7 @@ A zip file can be up to 14 MB, with at most 200 files, 5 MB per file and 20 MB i
 
 ## Hook packages
 
-A hook package runs scripts at the agent loop's [hook points](/agent-loop#hooks): every time you send a message, before a tool call, and when a Task ends. For example, the `goal` plugin's hook package drives [goal mode](/goal-mode).
+A hook package runs scripts at the agent loop's [hook points](/agent-loop#hooks): every time you send a message, before a tool call, before the model reads a tool's result, and when a Task ends. For example, the `goal` plugin's hook package drives [goal mode](/goal-mode).
 
 Hook packages usually come with a plugin from the library, but any directory under the agent's `agent_state/hooks/<name>/` that carries a `hooks.json` is one: installed from the library, imported from a zip, or written by hand, by you or by the agent itself. The directory name is the package name, and a hand-written manifest is read tolerantly; see [Hook package manifest](#hook-package-manifest).
 
@@ -366,7 +366,7 @@ Contributions, each entry with an `id` that starts with the plugin name (`goal.c
 | --- | --- | --- |
 | `PluginLibraryModule.cards` | the card, at most one | How the plugin appears on the Plugins page; its fields are below |
 | `PluginLibraryModule.skills` | `{ name, path }` | One Skill: `path` is its directory in the package, such as `skills/a2ui`, and `name` is that directory's name. A Skill directory that no entry names is not installed |
-| `PluginLibraryModule.hooks` | `{ version, path, stop, pre_tool_use, user_prompt }`, at most one | The hook package. `version` is its date version, `YYYY.MM.DD.N`, written into the installed `hooks.json`; `path` is the scripts' directory, such as `hooks`; each [hook point](/agent-loop#stop-hooks) lists its commands, `[{ command: "stop.mjs", timeout: 60 }]`, with paths relative to `path` that never leave it and timeouts in seconds. A `user_prompt` command may add `trigger`: `"prompt"` (the default) runs it on every prompt the user submits, `"host"` only when a host starts the package's flow by name |
+| `PluginLibraryModule.hooks` | `{ version, path, stop, pre_tool_use, tool_result, user_prompt }`, at most one | The hook package. `version` is its date version, `YYYY.MM.DD.N`, written into the installed `hooks.json`; `path` is the scripts' directory, such as `hooks`; each [hook point](/agent-loop#stop-hooks) lists its commands, `[{ command: "stop.mjs", timeout: 60 }]`, with paths relative to `path` that never leave it and timeouts in seconds. A `user_prompt` command may add `trigger`: `"prompt"` (the default) runs it on every prompt the user submits, `"host"` only when a host starts the package's flow by name |
 | `PluginLibraryModule.mcpServers` | `{ name, config, setup }` | One MCP server that installing the plugin adds to an agent; see [MCP servers in a plugin](#mcp-servers-in-a-plugin) |
 | `PluginLibraryModule.workbenches` | `{ name, path }` | One workbench app: `path` is its source directory, such as `workbenches/support`; see [Workbench plugins](#workbench-plugins) |
 
@@ -470,6 +470,7 @@ An installed hook package is the plugin's `hooks/` directory, installed as `agen
   "plugin_version": "0.3.0",
   "stop": [{ "command": "stop.mjs", "timeout": 60 }],
   "pre_tool_use": [],
+  "tool_result": [],
   "user_prompt": [{ "command": "start.mjs", "timeout": 60, "trigger": "host" }]
 }
 ```

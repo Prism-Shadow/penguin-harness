@@ -7,6 +7,7 @@
  *   summary is its text alone.
  * - Opened, the `session_meta` row lists the Session's fields, the provider among them.
  * - Opened, a record that completed carries no status badge; one that did not names its status.
+ * - A tool result a hook replaced is cut in the row's line, as the result itself is.
  * - A summary the row's context computed (a thinking-level change) replaces the record's own.
  * - A `session_update` row says what the record is and names the model it sets, under its own
  *   glyph — not the bare row an unknown record gets.
@@ -69,6 +70,18 @@ describe("a Trace event row", () => {
     expect(line(image!)).toContain("inline_data (user)");
     expect(line(thinking!)).toContain("thinkingHmm.");
     expect(line(call!)).toContain("tool_callexec_command");
+  });
+
+  it("cuts the text a hook put in a result's place, as the row of the result does", async () => {
+    const [hook] = await rows([
+      record("event_msg", {
+        type: "hook",
+        hook: "tool_result",
+        name: "trim-tests",
+        output: { result: "x".repeat(16_000) },
+      }),
+    ]);
+    expect(line(hook!).length).toBeLessThan(250);
   });
 
   it("opened, the session_meta row lists the Session's fields", async () => {

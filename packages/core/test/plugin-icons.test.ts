@@ -170,6 +170,7 @@ describe("installed icons", () => {
     version: "2026.11.09.1",
     stop: [{ command: "stop.mjs" }],
     pre_tool_use: [],
+    tool_result: [],
     user_prompt: [],
   });
 
