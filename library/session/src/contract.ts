@@ -908,15 +908,10 @@ export interface ArchivedSessionsResponse {
  * matches — on this server, or with `machineId` on that machine (the filter then names its Project).
  *
  * With `until` (ISO: when the list the ids were chosen from was read), a delete by ids leaves alone
- * the Sessions used, archived or unarchived since, or in use now, and names them in `kept`.
- *
- * `evenInUse` beside `until` is for Sessions named as ones that run: a delete stops them, and only
- * one archived or unarchived since is kept. `stopRunning` instead stops what runs in the Sessions
- * named, a Task or background work, and still keeps one used, archived or unarchived since.
+ * the Sessions used, archived or unarchived since. One that has been running from before is stopped.
  */
 export type ArchivedSessionsBatch = (
-  | { sessionIds: string[]; until?: string; evenInUse?: true; stopRunning?: true }
-  | { filter: ArchivedSessionsBatchFilter }
+  { sessionIds: string[]; until?: string } | { filter: ArchivedSessionsBatchFilter }
 ) & { machineId?: string };
 
 /** A batch's filter: the archive query, one group's Workspace, and the snapshot it was counted at. */
@@ -929,23 +924,21 @@ export interface ArchivedSessionsBatchFilter extends ArchivedSessionsQuery {
   until?: string;
   /** Sessions left out although the filter matches them — rows unticked after Select all (1–500). */
   exclude?: string[];
+  /** Deletes at most this many, for a caller that can't wait for a whole group; `more` tells of the rest. */
+  limit?: number;
 }
 
 /** POST /api/me/archived-sessions/unarchive and /delete. */
 export interface ArchivedSessionsBatchResponse {
   /**
-   * Sessions acted on. Unarchive counts only the ones that were archived. Delete counts every
-   * named one it did not keep; a filter's delete leaves a Session in use alone (it is not aborted) and does not
-   * count it.
+   * Sessions acted on. Unarchive counts only the ones that were archived. Delete counts the ones
+   * that are gone, not the ones it left alone: used since `until`, or by a filter in use now.
    */
   done: number;
   /** Ids that name nothing the user can open (the ids form only; a filter never reports any). */
   missing: string[];
-  /**
-   * A delete with `until` only, when there are any: the Sessions left alone because they were used,
-   * archived or unarchived since, or are in use. A filter names those its count saw.
-   */
-  kept?: string[];
+  /** The filter's `limit` was reached: the same request again goes on. */
+  more?: true;
   /**
    * A delete only, and only when it left files on disk: the entries of the deleted Sessions'
    * scratchpads and Traces the OS would not let the server remove (see SessionDeleteResponse).

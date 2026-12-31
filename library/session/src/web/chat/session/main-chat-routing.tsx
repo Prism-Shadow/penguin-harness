@@ -28,7 +28,7 @@ import {
   panelDock,
   subscribeDock,
 } from "../../dock";
-import { cameAfterDelete, isLeaving, leftSession } from "../../lib/leaving-session";
+import { leaving } from "../../lib/leaving-session";
 import type { useMainChatInputs } from "./main-chat-inputs";
 
 /** Exact consecutive main ChatPage statements 26..61; called once, in original order. */
@@ -173,10 +173,8 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
    * for that tick paints the skeleton over a conversation the reader is in the middle of.
    *
    * Held only for the route it was seen on, and only until it is known to be gone. A lookup that
-   * got no answer about it settles nothing, so the conversation stays through that too.
-   *
-   * Deleted from this window, it stays the frames until the page has left for the next one
-   * (leaving-session.ts), or they would show the deleted conversation's page.
+   * got no answer about it settles nothing, so the conversation stays through that too, and
+   * through its deletion from this window, until the page has left for another.
    */
   const probeKey = projectId && routeSessionId ? sessionProbeKey(projectId, routeSessionId) : null;
   const [offlineOwner, setOfflineOwner] = useState<{
@@ -189,53 +187,19 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   const [probeMissingKey, setProbeMissingKey] = useState<string | null>(null);
   /** The probe that failed got no answer about the Session at all, and why. */
   const [probeError, setProbeError] = useState<{ key: string; cause: unknown } | null>(null);
-  const missing = probeKey !== null && probeMissingKey === probeKey;
   const unanswered = probeKey !== null && probeError?.key === probeKey ? probeError : null;
+  useEffect(() => () => void (routeSessionId && leaving.delete(routeSessionId)), [routeSessionId]);
   const heldSession = useRef<SessionInfo | null>(null);
   heldSession.current = heldRouteSession(
     heldSession.current,
     listed,
     routeSessionId ?? null,
     deleted
-      ? !isLeaving(routeSessionId)
+      ? !leaving.has(routeSessionId!)
       : probeKey !== null && probeFailedKey === probeKey && unanswered === null,
     projectId,
   );
   const routed = draft ? null : heldSession.current;
-  // Decided once per navigation: a page in the background keeps the address it was left with. The
-  // mark stays until the page has left the screen: pressing its row again, which the list handed
-  // the keyboard to, is not yet a wish to write in it.
-  const { key: visit, state: visitState } = scope.location;
-  const arrival = useRef<{
-    visit: string;
-    sessionId: string | null;
-    sentHere: boolean;
-    left: boolean;
-  } | null>(null);
-  if (arrival.current?.visit !== visit) {
-    const before = arrival.current;
-    const stayed = before !== null && before.sessionId === routeSessionId && !before.left;
-    arrival.current = {
-      visit,
-      sessionId: routeSessionId,
-      sentHere: cameAfterDelete(visitState) || (stayed && before.sentHere),
-      left: false,
-    };
-  }
-  useEffect(() => {
-    if (arrival.current) arrival.current.left = false;
-    if (routeSessionId === null) return undefined;
-    return () => {
-      leftSession(routeSessionId);
-      if (arrival.current) arrival.current.left = true;
-    };
-  }, [routeSessionId]);
-  const lastOpen = useRef<string | null>(null);
-  if (routed !== null) lastOpen.current = routed.sessionId;
-  /** The routed conversation was on screen here, whether or not it still is. */
-  const wasOpen = routeSessionId !== null && lastOpen.current === routeSessionId;
-  /** The routed conversation is gone, and its page says so: what was typed in it stays with it. */
-  const goneSessionId = routed === null && !draft && (deleted || missing) ? routeSessionId : null;
   /**
    * An archived Session the route names is shown as a stub (archived-session-stub.tsx), never as
    * a conversation (routedView). None of the conversation's machinery — its stream and history,
@@ -348,12 +312,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     setProbeMissingKey,
     setProbeError,
     deleted,
-    missing,
     unanswered,
-    wasOpen,
-    goneSessionId,
-    /** A deletion sent the page to this conversation, not the person: its box waits for them. */
-    sentHere: arrival.current.sentHere,
     heldSession,
     routed,
     selected,

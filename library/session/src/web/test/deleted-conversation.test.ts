@@ -8,11 +8,11 @@
  *   this browser's alone: the account is told to drop its draft, and never gets the text again.
  * - What was typed starts a new chat, unsent, and leaves the deleted conversation's draft.
  * - With nothing typed, the page offers a new chat alone.
- * - Gone from the list and nobody said why: the page asks the server. Not there any more: the same
- *   page. Still there, or no answer: the conversation stays open.
+ * - Gone from the list and nobody said why: the page asks the server. Not there any more: the page
+ *   for a conversation that is not found, with the words. Still there, or no answer: the
+ *   conversation stays open.
  * - Deleted in this window: the next conversation opens with its own draft, and not a frame says
- *   that the conversation was deleted. That its box leaves the keyboard alone is not tested here:
- *   the box takes it only once its page is shown, which this page without the workspace is not.
+ *   that the conversation was deleted.
  * - Deleted from the list while another conversation is open: coming back to it, it says so.
  * - A deletion the server refuses leaves the conversation as it was.
  */
@@ -20,7 +20,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router";
 import { ChatPage } from "@prismshadow/penguin-library-session/web/chat/chat-page";
-import { isLeaving } from "@prismshadow/penguin-library-session/web/lib/leaving-session";
 import { useMainSidebarArchiveSession } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-archive-session";
 import { CompanyContext, S, ThemeProvider, useSessions } from "@prismshadow/penguin-web/internal";
 import type { CompanyContextValue } from "@prismshadow/penguin-web/internal";
@@ -224,7 +223,7 @@ describe("a conversation that goes while it is open", () => {
     await type(box()!, TYPED);
     world.lose("session-1", "deleted");
     await run(() => place.list.reload());
-    await waitForMotion(() => says(S.chat.sessionDeleted));
+    await waitForMotion(() => says(S.chat.sessionNotFound));
     expect(address()).toBe("/chat/session-1");
     expect(kept()).toBe(TYPED);
   });
@@ -263,8 +262,6 @@ describe("a conversation that goes while it is open", () => {
     await waitFor(() => box()?.value === "the other draft");
     await run(() => place.deleteOpen());
     expect(address()).toBe("/chat/session-2");
-    // Its page can still be there, in the background, and shows what it held while this is true.
-    expect(isLeaving("session-1")).toBe(false);
     await run(() => place.navigate("/chat/session-1"));
     await waitForMotion(() => says(S.chat.sessionDeleted));
   });

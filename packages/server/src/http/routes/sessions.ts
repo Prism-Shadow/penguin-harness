@@ -92,11 +92,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/workspace-guard";
 import { isGoalOutcome } from "@prismshadow/penguin-library-session/runtime/goal-events";
-import {
-  deleteSessionTree,
-  deletionUnderWay,
-  subagentsBelow,
-} from "@prismshadow/penguin-library-session/session-deletion";
+import { deleteSessionTree } from "@prismshadow/penguin-library-session/session-deletion";
 import type { SessionDeletionDeps } from "@prismshadow/penguin-library-session/session-deletion";
 import {
   archiveWorkspaceGroup,
@@ -2336,9 +2332,6 @@ export class SessionApiRoutes {
             } satisfies SessionServiceEvent),
           ),
         sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
-        inputWaiting: (sessionId) => manager.inputWaiting(sessionId),
-        subagentsBelow: (row) => subagentsBelow(deletion, row),
-        deletionUnderWay,
         notifyProjectUsers: (projectId, event) =>
           projectEvents.notifyProjectUsers(projectId, event),
         clock: this.clock,
@@ -2346,10 +2339,7 @@ export class SessionApiRoutes {
           (await machines.projectApis(projectId)).map(({ machineId, alias, api }) => ({
             machineId,
             alias,
-            request:
-              api === null
-                ? null
-                : (method, path, body, timeoutMs) => api.request(method, path, body, timeoutMs),
+            request: api === null ? null : (method, path, body) => api.request(method, path, body),
           })),
       }),
     });

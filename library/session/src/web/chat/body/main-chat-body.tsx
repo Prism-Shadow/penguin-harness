@@ -33,7 +33,6 @@ import {
 } from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
 import { GoneConversation } from "../gone-conversation";
-import { AFTER_DELETE, pathAfterDelete } from "../../lib/leaving-session";
 import type { MainChatView } from "./main-chat-view";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
@@ -159,7 +158,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       }}
                       onDeleted={(row) => {
                         removeSession(row.sessionId);
-                        navigate(pathAfterDelete(scope.sessions, row), { state: AFTER_DELETE });
+                        navigate("/chat", { state: { afterDelete: true } });
                       }}
                     />
                   ) : selected ? (
@@ -317,15 +316,16 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       disconnected={scope.disconnectedMachineIds}
                       labels={machineLabels}
                     />
-                  ) : routeOutcome === "deleted" ||
-                    (!sessionsLoading && routeOutcome === "notFound") ? (
+                  ) : scope.routeSessionId &&
+                    (routeOutcome === "deleted" ||
+                      (!sessionsLoading && routeOutcome === "notFound")) ? (
                     // Gone, or a dead link: said in place, with the one way on that fits the mode
                     // — a new conversation, or back to the organization in company mode.
                     <GoneConversation
+                      key={scope.routeSessionId}
+                      sessionId={scope.routeSessionId}
                       deleted={routeOutcome === "deleted"}
-                      typed={scope.typedText}
-                      keep={scope.keepTyped}
-                      onNewChat={company.workMode === "company" ? null : scope.newChatWithTyped}
+                      onNewChat={company.workMode === "company" ? null : scope.newChatWith}
                       onOverview={() => navigate("/org")}
                     />
                   ) : !sessionsLoading && scope.unanswered && scope.routeSessionId ? (

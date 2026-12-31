@@ -95,18 +95,18 @@ export function heldRouteSession(
  * - `wait`: the route names a Session no source has answered for yet (paged out, just created,
  *   a machine out of reach) — the skeleton, or the offline note, stays up.
  * - `redirect`: open the latest conversation, or the draft when there is none. Only a route that
- *   names no Session does that, or one that names a Session of another Project (a Project switch
- *   leaves the old route behind). A conversation that has gone never does: whoever was typing in
- *   it would go on typing in another one.
- * - `deleted`: the conversation is gone — deleted in another window or on another device, with
- *   its Agent, or here and come back to. The page says so in place and keeps what was typed.
+ *   names no Session does that, or one of another Project (a Project switch leaves the old route
+ *   behind). A conversation that has gone never does: whoever was typing in it would go on typing
+ *   in another one.
+ * - `deleted`: this window heard that the Session was deleted. The page says so in place and keeps
+ *   what was typed.
  * - `refused`: the machine holding the Session will not show it to this server (403
  *   `session_forbidden`). It exists, so the page says so in place instead of calling it gone or
  *   opening another conversation.
  * - `unanswered`: the lookup failed without saying anything about the Session (the server
  *   restarting, the network). The page says so in place and can ask again.
- * - `notFound`: the server said the Session does not exist, and it was not on screen before — a
- *   stale link, a desk whose Agent was deleted. The page says so in place.
+ * - `notFound`: the server said the Session does not exist — a stale link, a desk whose Agent
+ *   was deleted. The page says so in place, and keeps what was typed too.
  */
 export type RouteSessionOutcome =
   "show" | "wait" | "redirect" | "deleted" | "refused" | "unanswered" | "notFound";
@@ -121,8 +121,6 @@ export function routeSessionOutcome(state: {
   deleted: boolean;
   /** The direct lookup answered 404: no such Session, or none this user may see. */
   missing: boolean;
-  /** The conversation was on screen under this route before it went. */
-  wasOpen?: boolean;
   /** The direct lookup failed without an answer about the Session. */
   unanswered?: boolean;
   /** The machine holding the Session will not show it to this server: said in place. */
@@ -133,6 +131,6 @@ export function routeSessionOutcome(state: {
   if (state.deleted) return "deleted";
   if (state.pending) return "wait";
   if (state.refused === true) return "refused";
-  if (state.missing) return state.wasOpen === true ? "deleted" : "notFound";
+  if (state.missing) return "notFound";
   return state.unanswered === true ? "unanswered" : "redirect";
 }

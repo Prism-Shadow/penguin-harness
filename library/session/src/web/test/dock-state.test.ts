@@ -26,13 +26,11 @@
  * - A Session tool docked in a panel's place counts as that panel open in its own conversation
  *   (not in another) until it is detached, exactly as the panel's own tab does.
  * - Given Files, an app and the App Center docked in a conversation, a reload shows the same tabs
- *   by their names, the same one in front, each with the address its page was left at; a tool
- *   still stands for its panel. A tab closed before the reload stays closed, and a page nothing
- *   was kept of leaves the arrangement as it was before it came.
- * - Given two conversations with pages, each gets its own back, a machine-qualified window's
- *   too, and coming back a page says so to nobody but the conversation that holds it.
- * - Given more stored conversations than are kept, the least recently touched go, and none of them
- *   takes a window's docks along.
+ *   by their names, the same one in front, each with the address its page was left at. A tab
+ *   closed before the reload stays closed, and a page nothing was kept of leaves the arrangement
+ *   as it was before it came. No other conversation has them, and no other account.
+ * - Given two windows, each keeps what the other arranged, and an app opened in one leaves the
+ *   conversation it was in.
  * - Given a stored page that is not one of this app's (another address, kind or key), its tab is
  *   dropped, not the dock.
  * - Given a page tab in front, it is the page to open; behind another tab, or in a dock put
@@ -384,10 +382,10 @@ describe("persistence", () => {
       catalogDock: true,
     } as const;
     const key = (page: { id: string }) => ":" + page.id;
-    async function reload(owner: string, windowKey?: string) {
+    async function reload(owner: string) {
       vi.resetModules();
       dock = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
-      dock.setDockScope(owner, windowKey);
+      dock.setDockScope(owner);
     }
     function dockPages() {
       dock.openDockPage(key(files), "workspace");
@@ -410,42 +408,33 @@ describe("persistence", () => {
       expect(dock.isTabShown(key(board))).toBe(true);
       expect(dock.keptDockPage(key(board))).toEqual({ ...moved, projectId: "p" });
       expect(dock.keptDockPage(key(files))).toEqual({ ...files, projectId: "p" });
-      expect(dock.isPanelOpen("workspace")).toBe(true);
-    });
-
-    it("come back to their own conversation and to its window, and to no other", async () => {
-      const owner = dock.currentDockScope();
-      dockPages();
-      dock.setDockScope(owner, "a-window");
-      const there = { ...files, id: files.id + "/there" };
-      dock.openDockPage(key(there), "workspace");
-      dock.keepDockPage(there, "p");
-      await reload(owner);
-      expect(dock.dockTabs("right").map(dock.tabKey)).toEqual([files, board, catalog].map(key));
-      expect(dock.keptDockPage(key(there), "a-window")?.path).toBe(there.path);
-      expect(dock.keptDockPage(key(there), owner)).toBeNull();
-      dock.setDockScope(owner, "a-window");
-      expect(dock.dockTabs("right").map(dock.tabKey)).toEqual([key(there)]);
       dock.setDockScope("some-other-conversation");
       expect(dock.dockTabs("right")).toEqual([]);
       expect(dock.keptDockPage(key(files))).toBeNull();
     });
 
-    it("come back to a window too, however many conversations are stored", async () => {
+    it("come back to the account that opened them, and to no other", async () => {
       const owner = dock.currentDockScope();
-      dock.setDockScope(owner, "a-late-window");
-      dock.openDockPage(key(board), null);
-      dock.keepDockPage(board, "p");
-      for (let i = 0; i < 50; i += 1) {
-        dock.setDockScope(`one-of-many-${i}`);
-        dock.openPanel("memory");
-      }
-      await reload(owner, "a-late-window");
-      expect(dock.dockTabs("right").map(dock.tabKey)).toEqual([key(board)]);
-      dock.setDockScope("one-of-many-49");
-      expect(dock.isTabShown("memory")).toBe(true);
-      dock.setDockScope("one-of-many-0");
+      dock.setDockUser("ana");
+      dockPages();
+      dock.openNativePanel("trace", "right");
+      await reload(owner);
+      dock.setDockUser("ana");
+      expect(dock.keptDockPage(key(board))?.title).toBe("Board");
+      dock.setDockUser("bo");
+      expect(dock.dockTabs("right").map(dock.tabKey)).toEqual(["trace"]);
+      expect(localStorage.getItem("penguin.dock.layout")).not.toContain("Board");
+      localStorage.clear();
+    });
+
+    it("come back to a window of their conversation", async () => {
+      const owner = dock.currentDockScope();
+      dock.setDockScope(owner, "a-window");
+      dockPages();
+      await reload(owner);
       expect(dock.dockTabs("right")).toEqual([]);
+      dock.setDockScope(owner, "a-window");
+      expect(dock.dockTabs("right").map(dock.tabKey)).toEqual([files, board, catalog].map(key));
     });
 
     it("are dropped when what is stored is no page of this app", async () => {
@@ -454,9 +443,9 @@ describe("persistence", () => {
       dockPages();
       const stored = JSON.parse(localStorage.getItem("penguin.dock.layout")!);
       const { pages } = stored.scopes[owner];
-      pages[key(files)].page.path = "//elsewhere.example/session-tools/workspace";
-      pages[key(board)].page.kind = "session";
-      pages[key(catalog)].page.id = "another";
+      pages[key(files)].path = "//elsewhere.example/session-tools/workspace";
+      pages[key(board)].kind = "session";
+      pages[key(catalog)].id = "another";
       localStorage.setItem("penguin.dock.layout", JSON.stringify(stored));
       await reload(owner);
       expect(dock.dockTabs("right").map(dock.tabKey)).toEqual(["memory"]);
@@ -508,143 +497,32 @@ describe("persistence", () => {
     expect(reloaded.dockActiveKey("bottom")).toBe("memory");
   });
 
-  it("leaves what another window arranged meanwhile, writing only what it changed itself", async () => {
+  it("leaves what another window arranged meanwhile, and takes a page out of it", async () => {
     const [a, b] = [`two-windows-a-${scopeSeq}`, `two-windows-b-${scopeSeq}`];
     // Both windows are open before either arranges anything.
     vi.resetModules();
     const other = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    const board = { id: "app:board", kind: "window", title: "Board", path: "/apps?app=b" } as const;
     dock.setDockScope(a);
     dock.openPanel("workspace", "right");
-    dock.openPanel("memory", "right");
-    dock.setBottomRatio(0.5);
+    dock.attachDockPage(":app:board", null, true);
+    dock.keepDockPage(board, "p");
     other.setDockScope(b);
     other.openPanel("trace", "bottom");
-    // Opened there too, the conversation is as the first window left it, and changes from there.
+    // Opened there too, the conversation is as the first window left it.
     other.setDockScope(a);
-    expect(other.dockTabs("right").map(other.tabKey)).toEqual(["workspace", "memory"]);
+    expect(other.dockTabs("right").map(other.tabKey)).toEqual(["workspace", ":app:board"]);
     other.openPanel("messaging", "right");
+    // An app is in one conversation at a time.
     other.setDockScope(b);
+    other.detachDockPage(":app:board", b);
 
     vi.resetModules();
     const reloaded = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
     reloaded.setDockScope(a);
-    expect(reloaded.dockTabs("right").map(reloaded.tabKey)).toEqual([
-      "workspace",
-      "memory",
-      "messaging",
-    ]);
-    expect(reloaded.bottomRatio()).toBe(0.5);
+    expect(reloaded.dockTabs("right").map(reloaded.tabKey)).toEqual(["workspace", "messaging"]);
     reloaded.setDockScope(b);
     expect(reloaded.dockTabs("bottom").map(reloaded.tabKey)).toEqual(["trace"]);
-  });
-
-  type Dock = typeof dock;
-  type Page = Parameters<Dock["keepDockPage"]>[0];
-  const board: Page = { id: "app:a/board", kind: "window", title: "Board", path: "/apps?app=a" };
-  const center: Page = {
-    id: "catalog",
-    kind: "catalog",
-    title: "App Center",
-    path: "/apps",
-    catalogDock: true,
-  };
-  /** What DockScope does when a page pairs with a conversation. */
-  function pair(d: Dock, conversation: string, page: Page) {
-    d.setDockScope(conversation);
-    d.detachDockPage(":" + page.id, conversation);
-    d.attachDockPage(":" + page.id, null, true);
-    d.keepDockPage(page, "p");
-  }
-  const anotherWindow = (): Promise<Dock> => {
-    vi.resetModules();
-    return import("@prismshadow/penguin-library-session/web/dock/dock-state");
-  };
-  const stored = () => JSON.parse(localStorage.getItem("penguin.dock.layout")!);
-  const right = (d: Dock) => d.dockTabs("right").map(d.tabKey);
-
-  it.each([center, board])(
-    "takes a page out of the arrangement another window saved, and nothing else: $title",
-    async (page) => {
-      localStorage.clear();
-      const one = await anotherWindow();
-      pair(one, "conv-1", page);
-      const two = await anotherWindow();
-      one.openNativePanel("trace", "right");
-      one.openNativePanel("workspace", "right");
-      // A conversation the second window has never read, and a machine's window of it.
-      pair(one, "conv-3", page);
-      one.openNativePanel("memory", "right");
-      one.setDockScope("conv-3", "scoped-chat:conv-3");
-      one.openNativePanel("agents", "right");
-      one.attachDockPage(":" + page.id, null, true);
-      one.keepDockPage(page, "p");
-      one.setDockScope("conv-1");
-      one.attachDockPage(":" + page.id, null, true);
-      one.keepDockPage(page, "p");
-      expect(right(one)).toContain(":" + page.id);
-
-      pair(two, "conv-2", page);
-      const again = await anotherWindow();
-      again.setDockScope("conv-1");
-      expect(right(again)).toEqual(["trace", "workspace"]);
-      again.setDockScope("conv-2");
-      expect(right(again)).toEqual([":" + page.id]);
-      again.setDockScope("conv-3");
-      expect(right(again)).toEqual(["memory"]);
-      expect(stored().scopes["scoped-chat:conv-3"]).toMatchObject({
-        window: "conv-3",
-        right: { tabs: ["agents"] },
-      });
-    },
-  );
-
-  it("gives an account its pages back, and another account none of them", async () => {
-    localStorage.clear();
-    const pages = () => JSON.stringify(stored()).includes("Board");
-    const one = await anotherWindow();
-    one.setDockUser("ana");
-    pair(one, "conv-1", board);
-    one.openNativePanel("trace", "right");
-    const two = await anotherWindow();
-    // Signed out and in again, with or without a reload.
-    one.setDockUser("ana");
-    const reloaded = await anotherWindow();
-    reloaded.setDockUser("ana");
-    for (const d of [one, reloaded]) {
-      d.setDockScope("conv-1");
-      expect(right(d)).toEqual([":" + board.id, "trace"]);
-    }
-
-    one.setDockUser("bo");
-    expect(pages()).toBe(false);
-    expect(right(one)).toEqual(["trace"]);
-    // A window that still holds the first account's docks brings none of them back.
-    two.setDockScope("conv-1");
-    two.openNativePanel("memory", "right");
-    expect(pages()).toBe(false);
-    // What the second account opens is its own, also there.
-    pair(one, "conv-1", { ...board, title: "Bo's own" });
-    two.setDockUser("bo");
-    expect(two.keptDockPage(":" + board.id)?.title).toBe("Bo's own");
-    expect(right(two)).toEqual(["trace", ":" + board.id]);
-    localStorage.clear();
-  });
-
-  it("keeps nothing of a deleted conversation, on screen as it was deleted or not", () => {
-    const kept = `kept-${scopeSeq}`;
-    const saved = () =>
-      Object.keys(JSON.parse(localStorage.getItem("penguin.dock.layout")!).scopes);
-    for (const id of [kept, `gone-off-${scopeSeq}`, `gone-on-${scopeSeq}`]) {
-      dock.setDockScope(id, `scoped-chat:${id}`);
-      dock.openPanel("memory", "right");
-      dock.setDockScope(id);
-      dock.openPanel("workspace", "right");
-    }
-    dock.forgetDockScope(`gone-off-${scopeSeq}`);
-    dock.forgetDockScope(`gone-on-${scopeSeq}`);
-    dock.setDockScope(kept); // the page moves on from the one that was on screen
-    expect(saved().filter((key) => key.includes("gone-"))).toEqual([]);
-    expect(saved()).toEqual(expect.arrayContaining([kept, `scoped-chat:${kept}`]));
   });
 
   it("keeps a well-formed stored tab id, a plugin's namespaced one too, and drops the rest", async () => {

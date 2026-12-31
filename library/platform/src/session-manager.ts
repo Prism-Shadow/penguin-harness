@@ -602,16 +602,11 @@ function backgroundTaskCounts(session: RuntimeSession): SessionBackgroundTasks {
   return { processes, subagents };
 }
 
-/**
- * A loaded Session doing something: a Task, a compaction, queued input, or background work. A
- * subagent counts whether or not it has a handle: one a person woke from the panel may have none.
- */
+/** A loaded Session doing something: a Task, a compaction, queued input, or background work. */
 function entryInUse(entry: RuntimeEntry): boolean {
   if (entry.status !== "idle" || entry.queuedModel || entry.followUps.length > 0) return true;
-  return (
-    backgroundTaskCounts(entry.session).processes > 0 ||
-    entry.session.listBackgroundSubagents?.().some((child) => child.running) === true
-  );
+  const background = backgroundTaskCounts(entry.session);
+  return background.processes > 0 || background.subagents > 0;
 }
 
 function matchesModel(a: ModelRefDto, b: ModelRefDto): boolean {
@@ -771,11 +766,6 @@ export class SessionManager {
   /** The Session whose policy governs `sessionId`: its root for a subagent, else itself. */
   rootSessionOf(sessionId: string): string {
     return this.childRoots.get(sessionId) ?? sessionId;
-  }
-
-  /** The conversation a Session belongs to: itself, or a subagent's root while that is known. */
-  private chatOf(sessionId: string): string {
-    return this.rootSessionOf(sessionId);
   }
   /** Per-Session mutex (serializes get-or-load and status flips); auto-cleaned once the chain drains. */
   private readonly locks: Map<string, Promise<unknown>>;
@@ -1075,7 +1065,6 @@ export class SessionManager {
     messages: AmspRecord[],
   ): Promise<SubagentMessageOutcome> {
     const parent = this.deps.sessions.findById(sessionId);
-    // The conversation is used from here on, before the child runs and after.
     if (parent) this.touchUsed(parent);
     // Loaded under the lock every other load takes: two concurrent loads would leave two
     // runtimes, and the one dropped from the table would escape the Session's deletion.
@@ -1220,13 +1209,12 @@ export class SessionManager {
    * Whether anything may be touching a Session's files right now: a Task or a compaction under
    * way, input queued behind one, a background process or subagent still running, or the Session
    * being deleted. A subagent child runs inside its root's runtime, so it is in use while its
-   * root is. A Task starts through the Session's lock, and one waiting there or loading the
-   * Session counts already: the message is taken, whatever has yet to run. A Session with neither
-   * is not in use — so a caller that asks this and acts in the same synchronous step (a removal's
-   * check-then-rename, SessionActivity) cannot be overtaken by a Task.
+   * root is. A Session that is not loaded is not in use, and nothing loads it without a Task
+   * starting through the lock — so a caller that asks this and acts in the same synchronous
+   * step (a removal's check-then-rename, SessionActivity) cannot be overtaken by a Task.
    */
   sessionInUse(sessionId: string): boolean {
-    if (this.deletingSessions.has(sessionId) || this.locks.has(sessionId)) return true;
+    if (this.deletingSessions.has(sessionId)) return true;
     for (const released of this.releasing) {
       if (released.sessionId === sessionId) return true;
     }
@@ -1237,19 +1225,6 @@ export class SessionManager {
     if (this.deletingSessions.has(root)) return true;
     const rootEntry = this.entries.get(root);
     return rootEntry !== undefined && entryInUse(rootEntry);
-  }
-
-  /**
-   * Whether input waits for a Session: a message being taken (its lock is held), or something
-   * queued behind a run. A run itself stamps the row as it starts, so a caller that has the time a
-   * row was read at sees it there; input that waits is seen here alone.
-   */
-  inputWaiting(sessionId: string): boolean {
-    const entry = this.entries.get(sessionId);
-    return (
-      this.locks.has(sessionId) ||
-      (entry !== undefined && (entry.queuedModel !== undefined || entry.followUps.length > 0))
-    );
   }
 
   /**
@@ -1327,9 +1302,6 @@ export class SessionManager {
     session.onBackgroundMessage?.((msg) => this.forwardBackgroundMessage(sessionId, msg));
     session.onSubagentState?.(() => {
       const entry = this.entries.get(sessionId);
-      // A round that starts or ends while the Session's own run does not go on: that run would
-      // stamp the row when it ends.
-      if (entry?.status === "idle") this.touchUsed(entry);
       // A child round settling signals its state before its report is queued, in the same
       // synchronous step: the idle state republished here keeps the quiescence it last
       // carried, and the re-read waits for the step to finish.
@@ -1784,6 +1756,9 @@ export class SessionManager {
       driver?: string;
     },
   ): Promise<{ sessionId: string; queued: boolean; steered?: boolean }> {
+    // Used from here on, also while the Session is still loading or the input waits.
+    const row = this.deps.sessions.findById(sessionId);
+    if (row) this.touchUsed(row);
     return this.withLock(sessionId, async () => {
       this.assertOpen();
       this.assertAgentNotDeleting(sessionId);
@@ -3496,10 +3471,7 @@ export class SessionManager {
     // (a closed handle after shutdown) would otherwise reject drive() with no finally to
     // reach — leaving the entry pinned "running" and every later Task 409ing for the
     // process's lifetime.
-    this.touchRow(ctx, (repo, at) => {
-      repo.markDriven(ctx.sessionId, at);
-      this.touchChat(ctx.sessionId, at);
-    });
+    this.touchRow(ctx, (repo, at) => repo.markDriven(ctx.sessionId, at));
     // LLM request failures and tool execution failures aren't expressed via throw (core
     // converges them into the message stream), so the try/catch below can't catch them:
     // the watcher inspects messages one by one and fishes them out for persistence
@@ -3815,28 +3787,21 @@ export class SessionManager {
     return child;
   }
 
-  /**
-   * Stamps a Session as used now, and with a subagent the conversation it belongs to: what a
-   * person does in either is activity of that conversation.
-   */
+  /** Stamps a Session as used now, and with a subagent the conversation it belongs to. */
   private touchUsed({ projectId, agentId, sessionId, provider, modelId }: UsageContext): void {
     this.touchRow({ projectId, agentId, sessionId, provider, modelId }, (repo, at) => {
-      repo.touchLastActive(sessionId, at);
-      this.touchChat(sessionId, at);
+      for (const id of new Set([sessionId, this.rootSessionOf(sessionId)])) {
+        repo.touchLastActive(id, at);
+      }
     });
-  }
-
-  private touchChat(sessionId: string, at: string): void {
-    const chat = this.chatOf(sessionId);
-    if (chat !== sessionId) this.deps.sessions.touchLastActive(chat, at);
   }
 
   /**
    * Runs one `sessions` row write for a driven run's bookkeeping (has_trace /
    * last_active_at), swallowing failures the same way the per-message `recorder.record`
-   * call does: bookkeeping must never take down a run's lifecycle. The two call sites both
-   * sit outside a covering try — the run-start write precedes drive's try block, the
-   * run-end one lives in its finally — and the realistic failure (the DatabaseSync handle
+   * call does: bookkeeping must never take down a run's lifecycle. Its call sites sit outside a
+   * covering try — the run-start write precedes drive's try block, the run-end one lives in its
+   * finally — and the realistic failure (the DatabaseSync handle
    * closed by shutdown while a run outlived its drain window) throws ERR_INVALID_STATE.
    */
   private touchRow(ctx: UsageContext, write: (repo: SessionIndex, at: string) => void): void {

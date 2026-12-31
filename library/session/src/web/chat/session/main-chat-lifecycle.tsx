@@ -19,7 +19,6 @@ import {
 import { handOverSession } from "../session-handover";
 import { readSessionUsage } from "./session-usage-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation } from "react-router";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
 
 import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
@@ -44,8 +43,8 @@ import { advancePanelTaskScope, createPanelTaskScope } from "../panel-task-scope
 import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-config-refresh";
 import { exitedProcessIds, reportableProcessFailure } from "../process-list";
 import { changeCompactionLimit } from "./change-compaction-limit";
-import { PROCESS_POLL_MS, STAT_PATHS_PER_REQUEST } from "./main-chat-helpers";
 import { useListedVisit } from "./listed-visit";
+import { PROCESS_POLL_MS, STAT_PATHS_PER_REQUEST } from "./main-chat-helpers";
 import type { useMainChatTranscript } from "./main-chat-transcript";
 
 /** Exact consecutive main ChatPage statements 76..128; called once, in original order. */
@@ -87,12 +86,11 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     probeKey,
     probeFailedKey,
     setProbeFailedKey,
+    probeMissingKey,
     setProbeMissingKey,
     setProbeError,
     deleted,
-    missing,
     unanswered,
-    wasOpen,
     routed,
     selected,
     stream,
@@ -164,18 +162,14 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // live roster on every render), and this is the list's one writer — the dialog that opens a
   // session from a ticket only navigates. The sidebar names the row from the organization's
   // sessions route once that route has read the session.
-  useListedVisit(
-    routeSessionId,
-    projectId && selectedAgentId && selectedOrgId ? selectedSessionId : null,
-    () => {
-      if (!projectId || !selectedOrgId || !selectedSessionId || !selectedAgentId) return;
-      openTempSession(user?.userId ?? null, projectId, selectedOrgId, {
-        sessionId: selectedSessionId,
-        agentId: selectedAgentId,
-        title: selectedTitle,
-      });
-    },
-  );
+  useListedVisit(projectId && selectedAgentId && selectedOrgId ? selectedSessionId : null, () => {
+    if (!projectId || !selectedOrgId || !selectedSessionId || !selectedAgentId) return;
+    openTempSession(user?.userId ?? null, projectId, selectedOrgId, {
+      sessionId: selectedSessionId,
+      agentId: selectedAgentId,
+      title: selectedTitle,
+    });
+  });
 
   useEffect(() => {
     if (!draft && selectedSessionId && routeSessionId && routeSessionId !== selectedSessionId) {
@@ -469,8 +463,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     pending: routeSessionPending,
     routeSessionId,
     deleted,
-    missing,
-    wasOpen,
+    missing: probeKey !== null && probeMissingKey === probeKey,
     unanswered: unanswered !== null,
   });
   /** Asks again after a lookup that got no answer. */
@@ -484,10 +477,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // rail's entry follows — archived rows are hidden by choice and background Sessions were
   // opened by a program, so neither is auto-opened. If there is none, fall back to draft state
   // (instead of auto-creating one). A route that names a conversation is never answered with
-  // another one, gone or not: whoever was typing in it would go on typing over there.
-  // From the plain `/chat` only the path is replaced: a dialog the address names (Project settings,
-  // a new Project) may have been opened while the list was still on its way.
-  const { search, hash } = useLocation();
+  // another one, gone or not. From the plain `/chat` only the path is replaced: a dialog the
+  // address names (Project settings, a new Project) may have been opened while the list loaded.
+  const { search, hash, state } = scope.location;
   const rest = routeSessionId ? "" : search + hash;
   useEffect(() => {
     if (sessionsLoading || draft) return;
@@ -496,8 +488,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     // would put the user inside a conversation the scheduler drives, and company mode's own
     // groups are where it is reached.
     const last = latestConversation(withoutOrgSessions(sessions));
-    navigate(`/chat/${last ? last.sessionId : DRAFT_SESSION_ID}${rest}`, { replace: true });
-  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, rest, sessions, navigate]);
+    navigate(`/chat/${last ? last.sessionId : DRAFT_SESSION_ID}${rest}`, { replace: true, state });
+  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, rest, state, sessions, navigate]);
 
   // Sync task_state to the sidebar list badge.
   //

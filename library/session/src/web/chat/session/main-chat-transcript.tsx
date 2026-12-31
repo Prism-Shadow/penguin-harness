@@ -73,12 +73,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     onPendingModelChange: onDraftPendingModelChange,
     onSkillsChange: onDraftSkillsChange,
     discard: discardSessionDraft,
-    typed: typedText,
-    keep: keepTyped,
-    // A conversation that has gone keeps its draft: its page offers what was typed in it.
-  } = useSessionDraft(
-    scope.scopedHost?.isolatedDraft ? null : (selected?.sessionId ?? scope.goneSessionId),
-  );
+  } = useSessionDraft(scope.scopedHost?.isolatedDraft ? null : (selected?.sessionId ?? null));
 
   // The rendered transcript: backfilled older windows (frozen items, negative ids) ahead
   // of the live tail model's items. Keyed on the prefix's identity as well as the stream
@@ -201,8 +196,6 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     onDraftPendingModelChange,
     onDraftSkillsChange,
     discardSessionDraft,
-    typedText,
-    keepTyped,
     allItems,
     inputHistory,
     outline,

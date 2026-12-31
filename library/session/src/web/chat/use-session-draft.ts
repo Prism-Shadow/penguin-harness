@@ -21,15 +21,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { useAuth } from "@prismshadow/penguin-web/internal";
-import {
-  browserStorage,
-  clearDraft,
-  goneDraftKey,
-  loadDraft,
-  saveDraft,
-  sessionDraftKey,
-  type DraftCache,
-} from "./draft-cache";
+import { clearDraft, loadDraft, saveDraft, sessionDraftKey, type DraftCache } from "./draft-cache";
 
 const SAVE_DEBOUNCE_MS = 300;
 
@@ -44,19 +36,11 @@ export function useSessionDraft(sessionId: string | null): {
   onSkillsChange: (names: string[], steering?: string[]) => void;
   /** Discard the current session's draft after a successful send. */
   discard: () => void;
-  /** The text as typed so far, whatever this browser has stored of it. */
-  typed: () => string;
-  /** The conversation has gone: move its draft out of the account's into this browser's own. */
-  keep: () => void;
 } {
   // No user (shouldn't happen under RequireAuth) disables caching entirely: must not read/write account-agnostic keys (#68).
   const userId = useAuth().user?.userId ?? null;
   const key = userId && sessionId ? sessionDraftKey(userId, sessionId) : null;
-  const goneKey = userId && sessionId ? goneDraftKey(userId, sessionId) : null;
-  const initial = useMemo<DraftCache>(() => {
-    const draft = key ? loadDraft(key) : {};
-    return goneKey && !draft.text ? { ...draft, ...loadDraft(goneKey, browserStorage) } : draft;
-  }, [key, goneKey]);
+  const initial = useMemo<DraftCache>(() => (key ? loadDraft(key) : {}), [key]);
 
   const seededKey = useRef(key);
   const textRef = useRef(initial.text ?? "");
@@ -82,7 +66,6 @@ export function useSessionDraft(sessionId: string | null): {
     const skills = skillsRef.current;
     if (!text && !handoffAgentId && !pendingModel && skills.length === 0) {
       clearDraft(key);
-      if (goneKey) clearDraft(goneKey, browserStorage);
       return;
     }
     const data: DraftCache = { text };
@@ -91,7 +74,7 @@ export function useSessionDraft(sessionId: string | null): {
     if (skills.length > 0) data.skills = skills;
     if (steeringSkillsRef.current.length) data.steeringSkills = steeringSkillsRef.current;
     saveDraft(key, data);
-  }, [cancelPending, key, goneKey]);
+  }, [cancelPending, key]);
 
   // Switching session / unmounting: cleanup first flushes the old session's unsaved text
   // (persistNow's closure still holds the old key), then setup resets the refs to the new
@@ -166,23 +149,7 @@ export function useSessionDraft(sessionId: string | null): {
     handoffRef.current = null;
     switchModelRef.current = null;
     if (key) clearDraft(key);
-    if (goneKey) clearDraft(goneKey, browserStorage);
-  }, [cancelPending, key, goneKey]);
-
-  // The refs still hold the last session's draft until the effect above has seeded them, which
-  // comes after the effects of the page inside.
-  const typed = useCallback(
-    () => (seededKey.current === key ? textRef.current : (initial.text ?? "")),
-    [key, initial],
-  );
-  const keep = useCallback(() => {
-    if (!key || !goneKey) return;
-    const text = typed();
-    cancelPending();
-    // Also takes back an edit still on its way to the account.
-    clearDraft(key);
-    if (text) saveDraft(goneKey, { text }, browserStorage);
-  }, [key, goneKey, typed, cancelPending]);
+  }, [cancelPending, key]);
 
   return {
     initial,
@@ -191,7 +158,5 @@ export function useSessionDraft(sessionId: string | null): {
     onPendingModelChange,
     onSkillsChange,
     discard,
-    typed,
-    keep,
   };
 }

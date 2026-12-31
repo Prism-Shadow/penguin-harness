@@ -201,8 +201,8 @@ export interface StorageSessionsResponse {
   /** More matched than were listed. */
   truncated: boolean;
   /**
-   * The server's time when the list was read (ISO). The page's delete passes it as `until`, so a
-   * Session used since the reader saw it is kept.
+   * The server's time when the list was read (ISO), for the delete's `until`: a Session used
+   * since stays.
    */
   asOf: string;
 }

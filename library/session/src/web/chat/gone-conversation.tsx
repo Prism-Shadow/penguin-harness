@@ -6,27 +6,41 @@
  */
 import { useEffect, useState } from "react";
 import { Button, CopyButton, EmptyState, Textarea } from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, useAuth } from "@prismshadow/penguin-web/internal";
+import {
+  browserStorage,
+  clearDraft,
+  goneDraftKey,
+  loadDraft,
+  saveDraft,
+  sessionDraftKey,
+} from "./draft-cache";
 
 export function GoneConversation({
+  sessionId,
   deleted,
-  typed,
-  keep,
   onNewChat,
   onOverview,
 }: {
-  /** It was open here, or this window knows that it was deleted; otherwise a dead link. */
+  sessionId: string;
+  /** This window heard that it was deleted; otherwise the server has no such conversation. */
   deleted: boolean;
-  /** What was typed in it and not sent. */
-  typed: () => string;
-  /** Stores that text for a reload, in this browser only: the account has no such conversation. */
-  keep: () => void;
   /** Starts a new chat with the text waiting in it; null in company mode, which has none. */
   onNewChat: ((text: string) => void) | null;
   onOverview: () => void;
 }) {
-  const [text] = useState(() => (typed().trim() ? typed() : ""));
-  useEffect(keep, [keep]);
+  const userId = useAuth().user?.userId ?? "";
+  const goneKey = goneDraftKey(userId, sessionId);
+  const [text, setText] = useState("");
+  // The composer stores what it held as it goes, before this runs. The account keeps no draft of a
+  // conversation it does not have, so the text moves to where only this browser reads it.
+  useEffect(() => {
+    const key = sessionDraftKey(userId, sessionId);
+    const { text: typed } = loadDraft(key);
+    if (typed?.trim()) saveDraft(goneKey, { text: typed }, browserStorage);
+    clearDraft(key);
+    setText(loadDraft(goneKey, browserStorage).text ?? "");
+  }, [userId, sessionId, goneKey]);
   return (
     // Measured against the pane: the empty state wraps its action tightly and does not shrink it.
     <div className="@container">
@@ -43,7 +57,12 @@ export function GoneConversation({
             )}
             <div className="flex items-center gap-2">
               {onNewChat ? (
-                <Button onClick={() => onNewChat(text)}>
+                <Button
+                  onClick={() => {
+                    clearDraft(goneKey, browserStorage);
+                    onNewChat(text);
+                  }}
+                >
                   {text ? S.chat.newChatWithTyped : S.nav.newChat}
                 </Button>
               ) : (

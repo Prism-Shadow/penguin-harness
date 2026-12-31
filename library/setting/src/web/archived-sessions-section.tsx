@@ -52,7 +52,6 @@ import {
   S,
   projectDisplayName,
   useProject,
-  sessionBackgroundTasks,
   Truncated,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
@@ -61,8 +60,8 @@ import {
   createArchiveStore,
   groupKey,
   isChosen,
-  rowTime,
-  runningPicks,
+  rowTarget,
+  runningCount,
   selectedCount,
   shownGroups,
   shownRows,
@@ -86,21 +85,16 @@ interface PendingDelete {
   count: number;
   /** One conversation's title, when the delete names one row: the confirm then reads like the chat's own. */
   title?: string;
-  /** What the confirm says about the ones that still run something; empty when none does. */
-  stops: string;
+  /** How many of them still run something, which the delete stops. */
+  running: number;
 }
 
 export function ArchivedSessionsSection() {
   const { projects } = useProject();
   const [store] = useState<ArchiveStore>(() =>
     createArchiveStore(
-      (reason, err, mayGoOn) =>
-        toastApiError(err, {
-          text: mayGoOn
-            ? S.archivedSessions.deleteUnanswered(reason)
-            : S.archivedSessions.actionFailed(reason),
-        }),
-      (count) => toastInfo(S.archivedSessions.kept(count)),
+      (reason, err) => toastApiError(err, { text: S.archivedSessions.actionFailed(reason) }),
+      (count) => toastInfo(S.archivedSessions.stayed(count)),
     ),
   );
   const state = useStore(store);
@@ -135,23 +129,13 @@ export function ArchivedSessionsSection() {
     state.filters.source !== null ||
     state.filters.projectId !== null;
 
-  const askDelete = (target: ArchiveTarget, row?: SessionInfo) => {
-    const count = targetCount(state, target);
-    const running = target.kind === "selection" ? runningPicks(state).size : 0;
+  const askDelete = (target: ArchiveTarget, title?: string) =>
     setPendingDelete({
       target,
-      count,
-      ...(row !== undefined ? { title: row.title ?? S.chat.defaultSessionTitle } : {}),
-      stops:
-        target.kind === "ids" && target.evenInUse
-          ? S.archivedSessions.deleteStopsRun
-          : target.kind === "ids" && target.stopRunning && row
-            ? S.archivedSessions.deleteStopsBackground(sessionBackgroundTasks(row))
-            : running > 0
-              ? S.archivedSessions.deleteStopsSome(running, count)
-              : "",
+      count: targetCount(state, target),
+      running: runningCount(state, target),
+      ...(title !== undefined ? { title } : {}),
     });
-  };
 
   /** The delete the confirm asked about: reached only from its confirm button. */
   const deletePending = () => {
@@ -307,8 +291,11 @@ export function ArchivedSessionsSection() {
           {pendingDelete === null
             ? ""
             : pendingDelete.title !== undefined
-              ? S.chat.deleteSessionConfirm(pendingDelete.title) + pendingDelete.stops
-              : S.archivedSessions.deleteConfirm(pendingDelete.count) + pendingDelete.stops}
+              ? S.chat.deleteSessionConfirm(pendingDelete.title)
+              : S.archivedSessions.deleteConfirm(pendingDelete.count)}
+          {pendingDelete && pendingDelete.running > 0
+            ? S.archivedSessions.deleteStops(pendingDelete.running, pendingDelete.count)
+            : ""}
         </p>
       </ConfirmModal>
     </section>
@@ -341,7 +328,7 @@ function ArchiveGroup({
   onToggle: (sessionId: string) => void;
   onToggleAll: () => void;
   onUnarchive: (target: ArchiveTarget) => void;
-  onDelete: (target: ArchiveTarget, row: SessionInfo) => void;
+  onDelete: (target: ArchiveTarget, title?: string) => void;
 }) {
   const temp = group.workspace === "temp";
   const workspace = temp ? S.chat.tempWorkspaces : workspaceLabel(group.workspace);
@@ -349,27 +336,10 @@ function ArchiveGroup({
   const machine = group.machineAlias ?? null;
   const shown = shownRows(rows);
   /** One row's own action, on the server the group is on. */
-  const rowTarget = (sessionId: string) => ({
-    kind: "ids" as const,
-    ids: [sessionId],
-    ...(group.machineId !== undefined ? { machineId: group.machineId } : {}),
+  const targetOf = (s: SessionInfo): ArchiveTarget => ({
+    kind: "row",
+    ...rowTarget(rows!, s, group.machineId),
   });
-  /**
-   * A row's own delete, of the row as it stands here; one shown running, or with something
-   * running in the background, is stopped and deleted.
-   */
-  const rowDelete = (s: SessionInfo): ArchiveTarget => {
-    const until = rows === undefined ? undefined : rowTime(rows, s);
-    return {
-      ...rowTarget(s.sessionId),
-      ...(until !== undefined ? { until } : {}),
-      ...(s.status !== "idle"
-        ? { evenInUse: true }
-        : sessionBackgroundTasks(s) > 0
-          ? { stopRunning: true }
-          : {}),
-    };
-  };
   const page = rows?.page ?? 0;
   const pageCount = pageCountOf(group.count, page);
   return (
@@ -424,8 +394,8 @@ function ArchiveGroup({
               choosing={choosing}
               busy={busy}
               onToggle={() => onToggle(s.sessionId)}
-              onUnarchive={() => onUnarchive(rowTarget(s.sessionId))}
-              onDelete={() => onDelete(rowDelete(s), s)}
+              onUnarchive={() => onUnarchive(targetOf(s))}
+              onDelete={() => onDelete(targetOf(s), s.title ?? S.chat.defaultSessionTitle)}
             />
           ))}
         </ul>

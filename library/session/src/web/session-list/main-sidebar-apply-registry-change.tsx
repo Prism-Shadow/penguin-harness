@@ -1,4 +1,3 @@
-import { useRef } from "react";
 import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
 import {
   S,
@@ -7,10 +6,10 @@ import {
   machineForSession,
   toastApiError,
   workspaceGroupKey,
+  workspaceGroupQuery,
 } from "@prismshadow/penguin-web/internal";
 
 import {
-  countForQuestion,
   deleteWorkspaceGroup,
   isOutdatedMachine,
   type DeleteWorkspaceTarget,
@@ -24,9 +23,6 @@ import {
 } from "./workspace-registry";
 
 import type { useMainSidebarNewEntity } from "./main-sidebar-new-entity";
-
-/** How long a question may wait for its number before it opens with a placeholder for its words. */
-const COUNT_WAIT_MS = 1000;
 
 /** Consecutive live main statements 125..131, called once in original hook order. */
 export function useMainSidebarApplyRegistryChange(
@@ -110,37 +106,26 @@ export function useMainSidebarApplyRegistryChange(
     setRenamingWorkspace(null);
   };
 
-  /** The question last asked for: an answer to an earlier one, or to one closed, opens nothing. */
-  const asked = useRef<{ projectId: string | null } | null>(null);
-  const projectRef = useRef(currentProjectId);
-  projectRef.current = currentProjectId;
-
-  /** 删除工作区, from the group's menu: the question opens with what its server counts by then. */
-  const askDeleteWorkspace = async (group: Omit<DeleteWorkspaceTarget, "asOf">) => {
+  /**
+   * 删除工作区, from the group's menu: the question opens with the list's number, and can be
+   * confirmed once the group's server has given its own. A machine too old to count keeps the
+   * list's, and so does a group with none, which can go without its machine.
+   */
+  const askDeleteWorkspace = async (listed: DeleteWorkspaceTarget) => {
     if (currentProjectId === null) return;
-    const listed: DeleteWorkspaceTarget = { ...group, asOf: null };
-    const projectId = currentProjectId;
-    const mine = (asked.current = { projectId });
-    const show = (target: DeleteWorkspaceTarget | null) => {
-      if (asked.current === mine && projectRef.current === projectId) setDeletingWorkspace(target);
-    };
-    const slow = setTimeout(() => show({ ...listed, counting: true }), COUNT_WAIT_MS);
+    const asked: DeleteWorkspaceTarget = { ...listed, counting: true };
+    const answer = (next: DeleteWorkspaceTarget | null) =>
+      setDeletingWorkspace((now) => (now === asked ? next : now));
+    setDeletingWorkspace(asked);
     try {
-      show(
-        await countForQuestion(listed, (of, machineId) =>
-          api.countWorkspaceSessions(projectId, of, machineId),
-        ),
-      );
+      const group = workspaceGroupQuery(listed.key);
+      const counted = await api.countWorkspaceSessions(currentProjectId, group, listed.machineId);
+      answer({ ...listed, ...counted });
     } catch (error) {
-      show(null);
-      if (asked.current === mine) toastApiError(error);
-    } finally {
-      clearTimeout(slow);
+      if (listed.count === 0 || isOutdatedMachine(error, listed.machineId)) return answer(listed);
+      answer(null);
+      toastApiError(error);
     }
-  };
-  const closeDeleteWorkspace = () => {
-    asked.current = null;
-    setDeletingWorkspace(null);
   };
 
   /**
@@ -174,7 +159,7 @@ export function useMainSidebarApplyRegistryChange(
           applyRegistryChange(unregisterWorkspace(registeredWorkspaces, path, machineId)),
       });
       if (outcome.ok) {
-        closeDeleteWorkspace();
+        setDeletingWorkspace(null);
         const { archived, stayed } = outcome;
         if (archived + stayed > 0) toastSuccess(S.chat.deleteWorkspaceArchived(archived, stayed));
       } else if (isOutdatedMachine(outcome.error, target.machineId)) {
@@ -194,7 +179,6 @@ export function useMainSidebarApplyRegistryChange(
     openRenameWorkspace,
     confirmRenameWorkspace,
     askDeleteWorkspace,
-    closeDeleteWorkspace,
     confirmDeleteWorkspace,
   };
 }

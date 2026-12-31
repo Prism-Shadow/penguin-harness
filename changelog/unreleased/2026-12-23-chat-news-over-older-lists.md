@@ -7,11 +7,4 @@
 
 [中文版](2026-12-23-chat-news-over-older-lists.zh.md)
 
-A chat that was renamed, started, finished, archived or began to wait for an approval while the sidebar was reading the list could show what it was before. The sidebar now keeps the newer one.
-
-## Details
-
-- The list is asked for once and answers a moment later. What the app hears of a chat in between now stands against that answer: its title, its run state, its background work, its approvals, and changes you make in the window.
-- Before, the older row stayed until the next reload. A new chat's title could be missing until then.
-- A chat you archive while the list is loading stays out of it, and its folder's count is right.
-- Two settings of a chat changed right after each other both stay, whichever is saved last.
+A chat that was renamed, started, finished, archived or began to wait for an approval while the sidebar was reading the list could show what it was before, until the next reload. The sidebar now keeps the newer one. Two settings of a chat changed right after each other both stay, whichever is saved last.

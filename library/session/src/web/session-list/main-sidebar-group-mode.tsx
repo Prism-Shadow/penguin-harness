@@ -63,8 +63,7 @@ export function useMainSidebarGroupMode(scope: ReturnType<typeof useMainSidebarS
   } | null>(null);
   const [workspaceAliasText, setWorkspaceAliasText] = useState("");
   /**
-   * Workspace group pending its delete confirmation (null = none), with what the confirm says will
-   * be archived (delete-workspace.ts).
+   * Workspace group pending its delete confirmation (null = none).
    */
   const [deletingWorkspace, setDeletingWorkspace] = useState<DeleteWorkspaceTarget | null>(null);
   /** The confirmed delete is archiving the group's conversations on the server. */

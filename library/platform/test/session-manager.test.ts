@@ -258,7 +258,7 @@ describe("session-manager", () => {
     });
   });
 
-  it("drive stamps last_active_at twice per run — once at the start, once at the end — and leaves other rows alone", async () => {
+  it("stamps last_active_at when a message is taken, when its run starts and when it ends, and leaves other rows alone", async () => {
     sessions.insert({
       ...ROW,
       sessionId: "session-other",
@@ -284,20 +284,20 @@ describe("session-manager", () => {
     await manager.startTask("session-1", [userText("hello")]);
     await waitFor(() => manager.pendingApprovalCount("session-1") === 1);
     const midRun = lastActive("session-1");
-    expect(midRun).toBe(at(0));
+    expect(midRun).toBe(at(1));
     expect(midRun > ROW.createdAt).toBe(true);
 
     manager.decideApproval("session-1", "tc-1", "allow");
     await waitFor(() => manager.statusOf("session-1") === "idle");
     // Strictly greater: the run END must have its own stamp, or a long Task would report
     // the moment it began as its last activity for as long as it runs.
-    expect(lastActive("session-1")).toBe(at(1));
+    expect(lastActive("session-1")).toBe(at(2));
     expect(lastActive("session-1") > midRun).toBe(true);
 
     // A compaction is a driven run too, and stamps its own pair.
     await manager.startCompact("session-1");
     await waitFor(() => manager.statusOf("session-1") === "idle");
-    expect(lastActive("session-1")).toBe(at(3));
+    expect(lastActive("session-1")).toBe(at(4));
     // A session with no activity keeps its creation stamp.
     expect(lastActive("session-other")).toBe("2026-07-07T00:00:00.000Z");
   });

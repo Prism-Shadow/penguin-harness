@@ -730,18 +730,11 @@ export const zh = {
     running: "运行中",
     loadFailed: (reason: string): string => `无法读取已归档对话：${reason}`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
-    /** After the question about one conversation that is running. */
-    deleteStopsRun: "它正在运行，会先被停止。",
-    /** The same when its run is over, but `n` processes or subagents it left still run. */
-    deleteStopsBackground: (n: number): string => `它还有 ${n} 个后台任务在运行，会先被停止。`,
-    /** After the question about `count` chosen conversations, `n` of which still run something. */
-    deleteStopsSome: (n: number, count: number): string =>
+    /** After the question about `count` conversations, `n` of which still run something. */
+    deleteStops: (n: number, count: number): string =>
       count === 1 ? "它还有任务在运行，会先被停止。" : `其中 ${n} 个还有任务在运行，会先被停止。`,
-    /** A delete nobody answered: how far it came is not known, and it may still be under way. */
-    deleteUnanswered: (reason: string): string =>
-      `没有等到删除的结果，可能已经删掉一部分，也可能还在删除：${reason}`,
-    /** After a delete that left some: used since they were picked. */
-    kept: (n: number): string => `${n} 个对话在列出之后有了变化或正在使用，已保留`,
+    /** After a delete that left some alone. */
+    stayed: (n: number): string => `${n} 个对话在列出之后有了变化或正在使用，已保留`,
     /** The confirm before a batch or group delete (a single row uses the chat's own confirm). */
     deleteTitle: (n: number): string => (n === 1 ? "删除对话" : `删除 ${n} 个对话`),
     deleteConfirm: (n: number): string =>

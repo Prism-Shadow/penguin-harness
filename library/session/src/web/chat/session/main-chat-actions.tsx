@@ -49,7 +49,6 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     onStop,
     onRetry,
     composerRef,
-    discardSessionDraft,
     a2uiActions,
     onApprove,
     onSendToBackground,
@@ -64,17 +63,14 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     if (user && projectId) prepareNewChatDraft(user.userId, projectId);
     navigate(`/chat/${DRAFT_SESSION_ID}`);
   }, [user, projectId, navigate]);
-
-  // The same from a conversation that has gone: what was typed in it, if anything, waits unsent in
-  // the new chat's box, and the draft of the conversation that has gone goes with it.
-  const newChatWithTyped = useCallback(
+  // The same from a conversation that has gone: what was typed in it waits in the new chat's box.
+  const newChatWith = useCallback(
     (text: string) => {
-      if (!text) return newChat();
-      if (user && projectId) prepareNewChatWithText(user.userId, projectId, text);
-      discardSessionDraft();
-      navigate(`/chat/${DRAFT_SESSION_ID}`);
+      if (text && user && projectId) prepareNewChatWithText(user.userId, projectId, text);
+      if (text) navigate(`/chat/${DRAFT_SESSION_ID}`);
+      else newChat();
     },
-    [user, projectId, navigate, newChat, discardSessionDraft],
+    [user, projectId, navigate, newChat],
   );
 
   // "Edit" on a stopped run's marker: the message that opened the run goes back to the
@@ -214,7 +210,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   return {
     ...scope,
     newChat,
-    newChatWithTyped,
+    newChatWith,
     onFork,
     pricingOf,
     modelPricing,

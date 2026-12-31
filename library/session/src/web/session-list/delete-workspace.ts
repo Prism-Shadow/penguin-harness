@@ -8,14 +8,10 @@
  * registered Workspace on a machine that is not connected can still be removed. A failed request
  * changes nothing here, the entry included.
  *
- * The question before it says what the server counts at that moment (`countForQuestion`), and only
- * that is archived: a conversation that came in while the question was open stays, and the
- * Workspace with it.
+ * The question before it says what the server counts at that moment, and only that is archived: a
+ * conversation that came in while the question was open stays, and the Workspace with it.
  */
-import type {
-  SessionsArchiveCount,
-  SessionsArchiveResponse,
-} from "@prismshadow/penguin-server/api";
+import type { SessionsArchiveResponse } from "@prismshadow/penguin-server/api";
 import { ApiError, workspaceGroupQuery } from "@prismshadow/penguin-web/internal";
 
 export interface DeleteWorkspaceTarget {
@@ -25,29 +21,12 @@ export interface DeleteWorkspaceTarget {
   machineId: string | null;
   /** The group's displayed name, for the question. */
   label: string;
-  /** Active conversations the confirm dialog announced. */
+  /** Active conversations the question announces. */
   count: number;
-  /** When its server counted them; null for one that can't, where the number is the list's. */
-  asOf: string | null;
-  /** The number is the list's for now: the server is still counting. */
+  /** When the server counted them; absent for a machine too old to count, where the list did. */
+  asOf?: string;
+  /** The server has not answered yet, and the number is the list's. */
   counting?: true;
-}
-
-/**
- * What the question says: `listed` (what the list knows) with the number of its server. A machine
- * too old to count keeps the list's, and so does a group the list has no conversations of when
- * nobody answers: it can go without its machine. Any other failure is the caller's to say.
- */
-export async function countForQuestion(
-  listed: DeleteWorkspaceTarget,
-  count: (workspaceGroup: string, machineId: string | null) => Promise<SessionsArchiveCount>,
-): Promise<DeleteWorkspaceTarget> {
-  try {
-    return { ...listed, ...(await count(workspaceGroupQuery(listed.key), listed.machineId)) };
-  } catch (error) {
-    if (listed.count === 0 || isOutdatedMachine(error, listed.machineId)) return listed;
-    throw error;
-  }
 }
 
 export interface DeleteWorkspaceDeps {
@@ -57,10 +36,10 @@ export interface DeleteWorkspaceDeps {
     machineId: string | null,
     until?: string,
   ) => Promise<SessionsArchiveResponse>;
-  /** Leaves the open conversation for a new chat when it is one of this group's, `kept` aside. */
+  /** Leaves the open conversation for a new chat when it is one of this group's, but not of `kept`. */
   leaveIfOpenIn: (key: string, kept: readonly string[]) => void;
   /** The store's archiveGroup. */
-  archiveGroup: (key: string, kept: readonly string[]) => void;
+  archiveGroup: (key: string) => void;
   /** Drops the registry entry (no-op when the pair is not registered). */
   unregister: (path: string, machineId: string | null) => void;
 }
@@ -77,22 +56,20 @@ export async function deleteWorkspaceGroup(
   let kept: readonly string[] = [];
   if (target.count > 0) {
     try {
-      const answer = await deps.archive(
+      ({ done: archived, kept = [] } = await deps.archive(
         workspaceGroupQuery(target.key),
         target.machineId,
-        target.asOf ?? undefined,
-      );
-      archived = answer.done;
-      kept = answer.kept ?? [];
+        target.asOf,
+      ));
     } catch (error) {
       return { ok: false, error };
     }
     // Leave first, so the page never paints the stub of a row it is about to drop (the single
     // archive's rule).
     deps.leaveIfOpenIn(target.key, kept);
-    deps.archiveGroup(target.key, kept);
+    // With some left, the list follows the server's word on each.
+    if (kept.length === 0) deps.archiveGroup(target.key);
   }
-  // Its name stays with the conversations that do.
   if (kept.length === 0) deps.unregister(target.path, target.machineId);
   return { ok: true, archived, stayed: kept.length };
 }
