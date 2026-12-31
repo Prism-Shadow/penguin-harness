@@ -1,7 +1,7 @@
 import type { CodeRef, FactRef, MapNodeInput, Text } from "../src/types";
 import { footprints } from "./footprints";
 
-/** Capabilities: what a person can do with it, in four groups, in the order they are shown. */
+/** Capabilities: what a person can do with it, in five groups, in the order they are shown. */
 
 const t = (zh: string, en: string): Text => ({ zh, en });
 
@@ -27,7 +27,7 @@ const group = (id: string, title: Text, line: Text): MapNodeInput => ({
   weight: 1,
 });
 
-/** The HTTP group of a capability; A2UI is content of a message and has none. */
+/** The HTTP group of a capability. A2UI is content of a message; the sandbox is set with the plugins' options. */
 const ROUTES: Record<string, string> = {
   chat: "/api/sessions",
   session: "/api/projects/:projectId/agents/:agentId/sessions",
@@ -41,6 +41,11 @@ const ROUTES: Record<string, string> = {
   "file-browser": "/api/projects/:projectId/workspace-files",
   browser: "/api/builtin-browser",
   machines: "/api/projects/:projectId/machines",
+  mcp: "/api/projects/:projectId/agents/:agentId/mcp-servers",
+  skill: "/api/projects/:projectId/agents/:agentId/skills",
+  memory: "/api/projects/:projectId/agents/:agentId/memory",
+  vault: "/api/projects/:projectId/agents/:agentId/vault",
+  "agent-api": "/api/amsp/v1",
   trigger: "/api/projects/:projectId/schedules",
   cost: "/api/projects/:projectId/usage",
   resources: "/api/me/tasks",
@@ -355,13 +360,9 @@ const manage: MapNodeInput[] = [
         ),
       ],
       wires: [
-        "library:agent-api",
-        "command:config vault",
         "file:projects/<project>/agents/<agent>/shared_env",
         "skill:agent-development/agent-initialization",
-        "skill:agent-development/penguin-config",
         "skill:agent-development/penguin-orchestration",
-        "skill:agent-development/penguin-sdk",
         "extensions/skills/skill-porting/agent-porting",
         "plugin:rsi-workbench",
         "plugin:default-rsi-toolkit",
@@ -411,24 +412,6 @@ const manage: MapNodeInput[] = [
     },
   ),
   part(
-    "agent/memory",
-    t("记忆", "Memory"),
-    t(
-      "把值得记的事记下来，下次照做；你能查看和删除。",
-      "It notes what is worth remembering for next time. You can read and delete it.",
-    ),
-    {
-      code: [
-        disk("memoryDir", "记忆目录", "the memory folder"),
-        at(
-          "library/agent/src/memory-service.ts",
-          "查看、导入与导出",
-          "Reads, imports and exports it",
-        ),
-      ],
-    },
-  ),
-  part(
     "agent/snapshots",
     t("自我改进与退回", "Improving itself, and going back"),
     t(
@@ -473,37 +456,12 @@ const manage: MapNodeInput[] = [
     "agent/tools",
     t("它会用的工具", "The tools it uses"),
     t(
-      "会运行命令、读写文件，也能接上别的网站和软件。",
-      "It runs commands, edits files, and can connect to other sites and programs.",
+      "会运行命令、读写文件，也能把一部分交给子 Agent。",
+      "It runs commands, reads and edits files, and hands parts to subagents.",
     ),
     {
-      more: t(
-        "接别的服务，用的是一种叫 MCP 的通用方式：对方提供 MCP，就能接上。",
-        "Other services are connected in a common way called MCP: one that offers it can be connected.",
-      ),
-      code: [
-        at("packages/core/src/environment/tools", "内置工具", "The built-in tools"),
-        at("packages/core/src/environment/mcp", "连接 MCP 服务", "Connects MCP servers"),
-      ],
+      code: [at("packages/core/src/environment/tools", "内置工具", "The built-in tools")],
       links: [doc("tools", "工具参考", "Tools reference")],
-    },
-  ),
-  part(
-    "agent/vault",
-    t("密钥保险柜", "A safe for passwords and keys"),
-    t(
-      "登录别的服务要用的密钥放这里，告诉 AI 的只有名字。",
-      "Keep the keys it needs for other services here. The AI is told only their names.",
-    ),
-    {
-      code: [
-        disk(
-          "agentVaultPath",
-          "只有本人可读的密钥文件",
-          "the secrets file, readable by its owner only",
-        ),
-        at("packages/core/src/state/agent-vault.ts", "读写密钥", "Reads and writes the secrets"),
-      ],
     },
   ),
 
@@ -518,8 +476,8 @@ const manage: MapNodeInput[] = [
         "Before a chat begins, choose a folder. The AI reads and writes there, and the results stay there. Choose none and it uses a temporary one.\n\nThe folder is fixed once the chat has started. To use another, start a new chat.",
       ),
       caution: t(
-        "沙箱默认不开，AI 也能改别处的文件。打开后只能写这里，仍能读别处。",
-        "The sandbox is off by default, so the AI can change files elsewhere. With it on, it writes only here but reads anywhere.",
+        "沙箱关闭时，AI 也能修改这个文件夹以外的文件。",
+        "With the sandbox off, the AI can also change files outside this folder.",
       ),
       begin: [
         t(
@@ -527,8 +485,8 @@ const manage: MapNodeInput[] = [
           "Select New chat, then the folder button above the message box.",
         ),
         t(
-          "管理员可以在「设置」的「Agent 运行沙箱」里打开沙箱，对之后新建的对话生效。",
-          "An administrator can turn on the sandbox in Settings, under Agent Sandbox. It counts for chats started afterwards.",
+          "写下任务并发送。完成后在右侧栏的「文件浏览」里查看结果。",
+          "Write the task and send it. When it is done, open Files in the right sidebar to see the result.",
         ),
       ],
       code: [
@@ -574,49 +532,6 @@ const manage: MapNodeInput[] = [
           "packages/server/src/http/routes/preview.ts",
           "独立来源的预览",
           "Serves previews from an origin of their own",
-        ),
-      ],
-    },
-  ),
-  part(
-    "workspace/sandbox",
-    t("沙箱：给 AI 划定范围", "Sandbox: limits for the AI"),
-    t(
-      "默认关闭。打开后，别处的文件 AI 只能读，不能改。",
-      "Off by default. Once on, the AI can read files elsewhere but not change them.",
-    ),
-    {
-      more: t(
-        "它还能限制 AI 上网。在「设置」的「Agent 运行沙箱」页打开，要用管理员账号；自己一个人用时，管理员就是你。\n\n连读都不想让它读的地方，可以在那里列为屏蔽路径。电脑做不到的限制会直接报错，不会悄悄放行。",
-        "It can limit going online too. An admin turns it on under Agent Sandbox in Settings; if you use it on your own, the admin is you.\n\nPlaces the AI should not even read can be listed there as masked paths. A limit this computer cannot enforce is refused, never quietly dropped.",
-      ),
-      code: [
-        at(
-          "library/sandbox/src/service.ts",
-          "为每条命令挑选能执行的后端",
-          "Picks a backend for every command",
-        ),
-        at("plugins/sandbox-bwrap/src", "Linux 后端", "The Linux backend"),
-        at("plugins/sandbox-seatbelt/src", "macOS 后端", "The macOS backend"),
-        at("plugins/sandbox-wsl/src", "Windows 后端", "The Windows backend"),
-        at("plugins/sandbox-dsh/src", "通用后端", "The portable backend"),
-      ],
-      links: [doc("settings", "沙箱设置", "Sandbox settings")],
-    },
-  ),
-  part(
-    "workspace/folder-skills",
-    t("文件夹自带的做事说明", "Instructions that come with a folder"),
-    t(
-      "文件夹里若带着做事说明（Skill），新建助手时可以装上。",
-      "If a folder holds how-to notes for AI (Skills), a new assistant can take them.",
-    ),
-    {
-      code: [
-        at(
-          "library/workspace/src/directory-skills.ts",
-          "查找仓库里的 Skill",
-          "Finds the Skills in a repository",
         ),
       ],
     },
@@ -1071,6 +986,727 @@ const talk: MapNodeInput[] = [
   ),
 ];
 
+const builtin: MapNodeInput[] = [
+  group(
+    "builtin",
+    t("Agent 能力", "Agent abilities"),
+    t("每个 Agent 自带的能力。", "What every Agent comes with."),
+  ),
+
+  capability("mcp", "builtin", t("MCP", "MCP"), t("接入外部工具服务", "External tool servers"), {
+    more: t(
+      "MCP 是连接外部工具的通用协议。某项服务提供 MCP Server 时，填入它的地址或启动命令，AI 就能使用它的工具，例如查询工单、日历或数据库。\n\n每个 Agent 有自己的列表。插件也可以带来 MCP Server，安装后出现在同一个列表里。",
+      "MCP is a common protocol for outside tools. When a service offers an MCP server, enter its address or start command and the AI can use its tools: tickets, calendars, databases.\n\nEach Agent has its own list. A plugin can bring servers too; they appear in the same list.",
+    ),
+    caution: t(
+      "用命令启动的 Server 会在电脑上运行程序。需要 OAuth 登录的暂不支持。",
+      "A server started by a command runs a program on this computer. Servers with an OAuth sign-in do not work yet.",
+    ),
+    begin: [
+      t(
+        "打开侧边栏的「智能体」，在卡片上点「设置」，选「工具」。",
+        "Open Agents in the sidebar, select Settings on the card, then Tools.",
+      ),
+      t(
+        "点「添加 MCP Server」，填名称和地址，点「测试连接」，再点「保存」。",
+        "Select Add MCP Server, enter a name and the address, select Test connection, then Save.",
+      ),
+      t(
+        "新建对话，交给它一件要用到这项服务的事。",
+        "Start a new chat and give it a task that needs the service.",
+      ),
+    ],
+    code: [
+      at(
+        "packages/core/src/environment/mcp/provider.ts",
+        "连接、列出工具与调用",
+        "Connects, lists the tools and calls them",
+      ),
+      at("packages/core/src/environment/mcp/config.ts", "校验配置", "Checks the entries"),
+      at(
+        "library/agent/src/web/agents/mcp-servers-section.tsx",
+        "「工具」标签页里的列表",
+        "The list on the Tools tab",
+      ),
+      at(
+        "library/agent/src/routes/agent-config.ts",
+        "测试连接的 HTTP 接口",
+        "The HTTP route that tests a connection",
+      ),
+      disk("systemConfigPath", "tools.mcpServers", "tools.mcpServers"),
+    ],
+    links: [doc("tools", "MCP Server 参考", "MCP servers reference")],
+  }),
+  part(
+    "mcp/transports",
+    t("连接方式", "Transports"),
+    t(
+      "连接远程地址，或在本机用命令启动。",
+      "A remote address, or a command started on this computer.",
+    ),
+    {
+      code: [
+        at(
+          "packages/core/src/environment/mcp/config.ts",
+          "stdio、http 与 sse",
+          "stdio, http and sse",
+        ),
+      ],
+    },
+  ),
+  part(
+    "mcp/permission",
+    t("工具权限", "Permission"),
+    t(
+      "把工具标为只读或读写，审批时按此区分。",
+      "Marks tools as read-only or read and write, for approvals.",
+    ),
+    {
+      code: [
+        at(
+          "packages/core/src/environment/mcp/provider.ts",
+          "判断每个工具是否只读",
+          "Decides which tools are read-only",
+        ),
+      ],
+    },
+  ),
+  part(
+    "mcp/keys",
+    t("引用密钥", "Keys by reference"),
+    t(
+      "写成 ${名称}，连接时从 Vault 取值。",
+      "Written as ${NAME}; the value is taken from the Vault on connecting.",
+    ),
+    {
+      code: [
+        at(
+          "packages/core/src/environment/mcp/config.ts",
+          "填入引用的值",
+          "Fills in the referenced values",
+        ),
+      ],
+    },
+  ),
+  part(
+    "mcp/failure",
+    t("连接失败时", "When one fails"),
+    t("对话照常进行，并显示失败的原因。", "The chat goes on without it and shows the reason."),
+    {
+      code: [
+        at(
+          "library/session/src/web/chat/mcp-connect-banner.tsx",
+          "对话里的连接结果",
+          "The connection result in the chat",
+        ),
+      ],
+    },
+  ),
+
+  capability(
+    "skill",
+    "builtin",
+    t("Skill", "Skills"),
+    t("按需加载的操作指南", "Guides loaded on demand"),
+    {
+      more: t(
+        "Skill 是写给 AI 的操作指南，例如怎样做幻灯片、怎样分析数据。AI 平时只看到每份的名称和简介，任务需要时才读取全文。\n\nSkill 可以随插件安装，可以从别处导入，也可以让 AI 写一份。界面上叫「技能」。",
+        "A Skill is a guide written for the AI, such as how to make slides or analyse data. The AI sees only its name and description, and reads the rest when a task needs it.\n\nSkills come with plugins, can be imported, or can be written by the AI.",
+      ),
+      caution: t(
+        "AI 会按 Skill 的内容行事，只导入来源可信的。",
+        "The AI does what a Skill says. Import only from a source you trust.",
+      ),
+      begin: [
+        t(
+          "在输入框里输入「/」，选一个技能，写下任务并发送。",
+          "Type / in the message box, pick a Skill, write the task and send it.",
+        ),
+        t(
+          "需要更多时，打开「插件市场」，选一个带技能的插件，点「安装」。",
+          "For more, open Plugins, pick a plugin that carries Skills and select Install.",
+        ),
+        t(
+          "导入：在 Agent 设置的「插件」里选「技能」，点「导入技能」。",
+          "To import one: in the Agent's settings select Plugins, then Skills, then Import skill.",
+        ),
+      ],
+      wires: [
+        "package:skills",
+        "skill:agent-development/agent-initialization",
+        "extensions/skills/skill-porting/skill-porting",
+      ],
+      code: [
+        at(
+          "packages/core/src/state/agent-state.ts",
+          "安装、列出与删除",
+          "Installs, lists and removes",
+          "installSkill",
+        ),
+        at(
+          "library/plugin/src/routes/skills.ts",
+          "Agent 的 Skill 的 HTTP 接口",
+          "The HTTP routes for an Agent's Skills",
+        ),
+        at("library/agent/src/web/skills", "对话里的选择列表", "The pick list in a chat"),
+        disk("skillsDir", "每个 Skill 一个文件夹", "one folder per Skill"),
+      ],
+      links: [doc("skills", "Skill 与插件", "Skills and plugins")],
+    },
+  ),
+  part(
+    "skill/format",
+    t("组成", "What it is made of"),
+    t(
+      "一个文件夹：一份 SKILL.md，可附参考和脚本。",
+      "A folder with a SKILL.md, and any references and scripts it needs.",
+    ),
+    {
+      code: [
+        at("packages/core/src/plugin/skill-frontmatter.ts", "读取名称与简介", "Reads the metadata"),
+      ],
+    },
+  ),
+  part(
+    "skill/import",
+    t("导入与导出", "Import and export"),
+    t(
+      "让 AI 审查来源后安装，或直接上传 zip。",
+      "The AI reviews a source and installs it, or you upload a zip.",
+    ),
+    {
+      code: [
+        at(
+          "library/agent/src/web/agents/skill-import-source.ts",
+          "交给 AI 的导入说明",
+          "The request the AI gets",
+        ),
+        at("library/http/src/skill-import-limits.ts", "压缩包的上限", "The limits of a zip"),
+      ],
+    },
+  ),
+  part(
+    "skill/switch",
+    t("停止自动选用", "Turning the list off"),
+    t(
+      "关闭「启用技能」后，只使用你选中的。",
+      "With Enable skills off, only the ones you pick are used.",
+    ),
+    {
+      code: [
+        at(
+          "library/agent/src/web/agents/prompt-injection-controls.tsx",
+          "开关与提示词",
+          "The switch and its prompt",
+        ),
+      ],
+    },
+  ),
+  part(
+    "skill/folder",
+    t("文件夹自带的 Skill", "Skills in a folder"),
+    t(
+      "新建 Agent 时，可以装上文件夹里已有的 Skill。",
+      "A new Agent can take the Skills a folder already holds.",
+    ),
+    {
+      code: [
+        at(
+          "library/workspace/src/directory-skills.ts",
+          "查找仓库里的 Skill",
+          "Finds the Skills in a repository",
+        ),
+      ],
+    },
+  ),
+
+  capability(
+    "sandbox",
+    "builtin",
+    t("沙箱", "Sandbox"),
+    t("限制命令的访问范围", "Limits on commands"),
+    {
+      more: t(
+        "开启后，AI 只能修改工作目录和临时目录，其他位置只读。还可以限制联网，或隐藏指定的路径。命令、文件工具、钩子脚本和本机启动的 MCP Server 受同一份限制。\n\n由管理员开启；单人使用时，管理员就是你。",
+        "With it on, the AI changes files only in its working and temporary folders and reads the rest. It can also limit the network or hide paths. Commands, file tools, hook scripts and MCP servers started on this computer share one policy.\n\nAn admin turns it on; on your own, that is you.",
+      ),
+      caution: t(
+        "默认关闭。远程的 MCP Server 不受它限制。",
+        "Off by default. Remote MCP servers are not covered.",
+      ),
+      begin: [
+        t(
+          "打开「设置」，在「插件」一组选「Agent 运行沙箱」，打开「启用」。",
+          "Open Settings, select Agent Sandbox under Plugins and turn on Enable.",
+        ),
+        t(
+          "选好默认预设，点「保存」。之后新建的对话按它运行。",
+          "Choose the default preset and select Save. Chats started afterwards use it.",
+        ),
+        t(
+          "要为一段对话换预设，点输入框旁的「权限」按钮。",
+          "For another preset in one chat, use the Permissions button by the message box.",
+        ),
+      ],
+      code: [
+        at(
+          "library/sandbox/src/service.ts",
+          "为每条命令挑选能执行的后端",
+          "Picks a backend for every command",
+        ),
+        at(
+          "packages/core/src/plugin/sandbox.ts",
+          "策略与后端的类型",
+          "The types of a policy and a backend",
+        ),
+        at(
+          "packages/core/src/environment/tools/fs-worker.ts",
+          "沙箱内的文件工具",
+          "The file tools inside the sandbox",
+        ),
+      ],
+      links: [doc("settings", "沙箱设置", "Sandbox settings")],
+    },
+  ),
+  part(
+    "sandbox/backends",
+    t("隔离后端", "Backends"),
+    t(
+      "隔离由插件实现，各操作系统使用自己的后端。",
+      "Plugins do the confining, each operating system with its own.",
+    ),
+    {
+      more: t(
+        "当前后端做不到的限制会直接报错，不会放行。",
+        "What no backend here can enforce is refused, never let through.",
+      ),
+      code: [
+        at("plugins/sandbox-bwrap/src", "Linux 后端", "The Linux backend"),
+        at("plugins/sandbox-seatbelt/src", "macOS 后端", "The macOS backend"),
+        at("plugins/sandbox-wsl/src", "Windows 后端", "The Windows backend"),
+        at("plugins/sandbox-dsh/src", "通用后端", "The portable backend"),
+      ],
+    },
+  ),
+  part(
+    "sandbox/masked-paths",
+    t("屏蔽路径", "Masked paths"),
+    t("列出的路径既不能写，也不能读。", "The paths you list can be neither written nor read."),
+    {
+      code: [
+        at("library/sandbox/src/policy.ts", "从设置得出策略", "Turns the settings into a policy"),
+      ],
+    },
+  ),
+  part(
+    "sandbox/ceiling",
+    t("普通用户的上限", "The limit for others"),
+    t(
+      "管理员以外的人只能收紧，不能放宽。",
+      "Anyone but an admin can only tighten it, never loosen it.",
+    ),
+    {
+      code: [
+        at(
+          "library/session/src/sandbox-ceiling.ts",
+          "与服务器设置比较",
+          "Compares it with the server's settings",
+        ),
+      ],
+    },
+  ),
+
+  capability("memory", "builtin", t("记忆", "Memory"), t("跨会话保留的信息", "Kept across chats"), {
+    more: t(
+      "AI 会记下以后还用得到的信息，例如你的偏好和项目约定，新的对话里不必重复说明。你也可以让它记住指定的内容。\n\n记忆是普通的文本文件，可以查看、修改、删除，也可以导出。每个 Agent 各有一份，互不共享。",
+      "The AI notes what will matter later, such as your preferences and the conventions of a project, so a new chat does not need them explained again. You can also ask it to remember something.\n\nMemories are plain text files: read, change, delete or export them. Each Agent has its own and shares none.",
+    ),
+    caution: t(
+      "Project 的成员都能查看，不要记录密码。沙箱开启时不能写入新的记忆。",
+      "Every member of the Project can read them, so keep passwords out. With the sandbox on, no new ones are written.",
+    ),
+    begin: [
+      t(
+        "在对话里写「记住：」，接着写要保留的内容。",
+        'In a chat, write "Remember:" and what to keep.',
+      ),
+      t("新建一段对话，问它记得什么。", "Start a new chat and ask what it remembers."),
+      t(
+        "查看或删除：打开 Agent 设置，选「记忆」。",
+        "To read or delete them, open the Agent's settings and select Memory.",
+      ),
+    ],
+    code: [
+      at(
+        "packages/core/src/state/memory.ts",
+        "范围、索引与注入",
+        "Scopes, indexes and what enters a chat",
+      ),
+      at(
+        "library/agent/src/memory-service.ts",
+        "查看、删除、导入与导出",
+        "Reads, deletes, imports and exports",
+      ),
+      at("library/agent/src/web/agents/memory-tab.tsx", "「记忆」标签页", "The Memory tab"),
+      disk("memoryDir", "记忆目录", "the memory folder"),
+    ],
+    links: [doc("agents", "Agent 指南：记忆", "Guide to Agents: memory")],
+  }),
+  part(
+    "memory/scopes",
+    t("适用范围", "Scopes"),
+    t(
+      "用户记忆处处可用，工作区记忆只用于一个文件夹。",
+      "User memory counts everywhere, Workspace memory in one folder.",
+    ),
+    {
+      more: t(
+        "同一仓库的多个 Git worktree 共用一份工作区记忆。",
+        "Git worktrees of one repository share the memory of its main checkout.",
+      ),
+      code: [
+        at(
+          "packages/core/src/state/memory.ts",
+          "由文件夹路径得出名称",
+          "Names a scope after the folder's path",
+          "workspaceMemoryKey",
+        ),
+      ],
+    },
+  ),
+  part(
+    "memory/changes",
+    t("本次改动", "What changed"),
+    t("回答下方列出这次新增或修改的记忆。", "Below a reply: the memories it added or changed."),
+    {
+      code: [
+        at(
+          "library/session/src/web/chat/memory-changes-card.tsx",
+          "改动卡片",
+          "The card with the changes",
+        ),
+      ],
+    },
+  ),
+  part(
+    "memory/transfer",
+    t("导入", "Import"),
+    t(
+      "导入时默认保留已有的记忆，覆盖需要确认。",
+      "An import keeps what is there. Overwriting asks first.",
+    ),
+    {
+      code: [
+        at("library/agent/src/memory-archive.ts", "zip 的打包与检查", "Packs and checks the zip"),
+      ],
+    },
+  ),
+
+  capability("vault", "builtin", t("Vault", "Vault"), t("保管密钥", "Keeps secrets"), {
+    more: t(
+      "存放 Agent 访问其他服务所用的密钥，例如代码仓库的令牌。运行命令时它能使用这些密钥，提示词里只有名称。每个 Agent 各有一份，界面上叫「密钥保险柜」。\n\n模型的密钥不放在这里，在「模型库」中设置。",
+      "The keys an Agent needs for other services, such as a token for a code host. Its commands can use them; the prompt holds only their names. Each Agent has its own.\n\nThe keys of models do not belong here. Set those in Models.",
+    ),
+    caution: t(
+      "以明文存在本机。不要把密钥写进对话，那会发给模型服务商。",
+      "Stored as plain text on this computer. A key typed into a chat is sent to the model's provider.",
+    ),
+    begin: [
+      t(
+        "打开 Agent 设置，选「密钥保险柜」，点「手动创建」。",
+        "Open the Agent's settings, select Vault, then Create manually.",
+      ),
+      t("填写键名和值，点「添加」。", "Enter the key name and the value, then select Add."),
+      t(
+        "新建对话，让它完成要用到这个密钥的事。",
+        "Start a new chat and give it a task that needs the key.",
+      ),
+    ],
+    wires: ["command:config vault", "skill:agent-development/penguin-config"],
+    code: [
+      at("packages/core/src/state/agent-vault.ts", "读写密钥", "Reads and writes the secrets"),
+      at(
+        "library/project/src/vault-routes.ts",
+        "密钥的 HTTP 接口",
+        "The HTTP routes for the secrets",
+      ),
+      at("library/agent/src/web/agents/vault-tab.tsx", "「密钥保险柜」标签页", "The Vault tab"),
+      at("library/project/src/cli/config.ts", "CLI：增删与列出", "CLI: set, list and remove"),
+      disk(
+        "agentVaultPath",
+        "只有本人可读的密钥文件",
+        "the secrets file, readable by its owner only",
+      ),
+    ],
+    links: [doc("agents", "Agent 指南：密钥保险柜", "Guide to Agents: the Vault")],
+  }),
+  part(
+    "vault/who",
+    t("谁能修改", "Who can change it"),
+    t(
+      "只有 Project 所有者；成员看到的值是遮盖的。",
+      "The Project's owner. Members see the values masked.",
+    ),
+    {
+      code: [
+        at(
+          "library/agent/src/agent-config-service.ts",
+          "读取时遮盖，整表保存",
+          "Masks on reading, saves the whole table",
+        ),
+      ],
+    },
+  ),
+  part(
+    "vault/trace",
+    t("导出对话时", "In exported chats"),
+    t(
+      "随 Agent 导出的 Trace 里，密钥的值换成名称。",
+      "In a Trace exported with its Agent, the name replaces the value.",
+    ),
+    {
+      code: [at("library/agent/src/agent-export.ts", "替换密钥的值", "Replaces the values")],
+    },
+  ),
+
+  capability(
+    "agent-api",
+    "builtin",
+    t("Agent API", "Agent API"),
+    t("通过 HTTP 调用 Agent", "Agents over HTTP"),
+    {
+      more: t(
+        "让其他程序调用你的 Agent，例如网站、脚本或内部系统。程序发送一条消息，回答逐段返回，可以在同一段对话中继续。\n\n每个 Agent 单独开启。产生的对话在「设置」的「已归档对话」里查看。",
+        "Lets another program call your Agent: a website, a script, an internal system. It sends a message, the answer streams back, and it can go on in the same chat.\n\nEach Agent is opened on its own. Find these chats in Settings, under Archived chats.",
+      ),
+      caution: t(
+        "默认放行全部工具调用，开启前先选好审批模式。每次调用都有模型费用。",
+        "By default every tool call is approved, so choose the approval mode first. Each call costs model use.",
+      ),
+      begin: [
+        t(
+          "打开 Agent 设置，选「API」，打开「开启 API 访问」。",
+          "Open the Agent's settings, select API and turn on Enable API access.",
+        ),
+        t(
+          "点「新建密钥」，填名称并复制。密钥只显示一次。",
+          "Select New key, name it and copy the key. It is shown once.",
+        ),
+        t(
+          "在「试一试」里点「运行」，再把「示例」里的代码交给你的程序。",
+          "Under Try it select Run, then use the code under Examples in your program.",
+        ),
+      ],
+      wires: ["library:agent-api", "command:agent api", "skill:agent-development/penguin-sdk"],
+      code: [
+        at("packages/server/src/amsp/routes.ts", "对外的 HTTP 接口", "The public HTTP routes"),
+        at("packages/server/src/amsp/gate.ts", "判断是否放行", "Decides who may enter"),
+        at(
+          "library/agent-api/src/agent-api.ts",
+          "每个 Agent 的开关与密钥",
+          "The switch and keys of each Agent",
+        ),
+      ],
+      links: [doc("agent-api", "Agent API", "Agent API")],
+    },
+  ),
+  part(
+    "agent-api/keys",
+    t("密钥", "Keys"),
+    t(
+      "一个密钥只能调用一个 Agent，删除后立即失效。",
+      "A key opens one Agent. Delete it and it stops working at once.",
+    ),
+    {
+      code: [at("packages/server/src/amsp/keys.ts", "生成与校验", "Makes and checks them")],
+    },
+  ),
+  part(
+    "agent-api/approvals",
+    t("审批", "Approvals"),
+    t("由程序回答，或由你在界面里回答。", "Answered by the program, or by you in the app."),
+    {
+      code: [at("packages/server/src/amsp/approvals.ts", "等待回答的调用", "The calls that wait")],
+    },
+  ),
+  part(
+    "agent-api/client",
+    t("客户端", "Client"),
+    t(
+      "TypeScript 有现成的包，其他语言直接用 HTTP。",
+      "A package for TypeScript; any other language uses HTTP.",
+    ),
+    {
+      code: [
+        at("packages/amsp/src/client.ts", "发起运行并读取回答", "Runs it and reads the answer"),
+      ],
+    },
+  ),
+  part(
+    "agent-api/limits",
+    t("并发", "Concurrency"),
+    t(
+      "对话正忙或达到上限时直接拒绝，不排队。",
+      "A busy chat or a full Agent is refused, never queued.",
+    ),
+    {
+      code: [at("packages/server/src/amsp/admission.ts", "接受或拒绝", "Accepts or refuses")],
+      facts: [
+        {
+          label: t("默认同时运行", "Runs at once by default"),
+          from: "value:library/agent-api/src/agent-api.ts#DEFAULT_API_CONCURRENT_RUNS",
+        },
+      ],
+    },
+  ),
+  part(
+    "agent-api/server-switch",
+    t("总开关", "The server's switch"),
+    t(
+      "管理员可以关闭整台服务器的 Agent API。",
+      "An admin can turn the Agent API off for the whole server.",
+    ),
+    {
+      code: [
+        at(
+          "library/setting/src/web/agent-api-section.tsx",
+          "「设置」里的开关",
+          "The switch in Settings",
+        ),
+      ],
+    },
+  ),
+
+  capability(
+    "trigger",
+    "builtin",
+    t("定时任务", "Trigger"),
+    t("按计划自动执行任务", "Scheduled task runs"),
+    {
+      more: t(
+        "对它说「每天早上八点写一份行业简报」，它就会按时动手，结果写在对话里。只做一次的事也可以定时间。",
+        'Tell it "write an industry brief at eight every morning" and it starts on time, with the result in the chat. You can also set something for one date only.',
+      ),
+      caution: t(
+        "到点时电脑没开或程序没运行，这次就跳过，不会补做。每次运行都要花模型费用。",
+        "If the computer or PenguinHarness is off at that time, the run is skipped and not made up. Each run costs model use.",
+      ),
+      begin: [
+        t(
+          "打开一段已经开始的对话，点右上角的「右侧栏」，选「定时任务」。",
+          "In a chat you have already started, select Right sidebar at the top right, then Scheduled tasks.",
+        ),
+        t(
+          "点「用 AI 创建」，写明做什么、什么时候做，再点「在本对话中编辑」。",
+          "Select Create with AI, say what to do and when, then select Edit in this conversation.",
+        ),
+        t(
+          "看一遍输入框里的内容，按发送。AI 会建好，并告诉你定的时间。",
+          "Read what is now in the message box and send it. The AI sets it up and tells you the time.",
+        ),
+      ],
+      wires: ["skill:agent-development/penguin-orchestration"],
+      code: [
+        at(
+          "library/platform/src/scheduler.ts",
+          "检查并触发",
+          "Checks the clock and fires",
+          "Scheduler",
+        ),
+        at(
+          "packages/server/src/http/routes/schedules.ts",
+          "注册定时任务的 HTTP 接口",
+          "Registers the HTTP routes for schedules",
+        ),
+        at("library/session/src/web/schedules", "定时任务面板", "The Scheduled tasks panel"),
+        at(
+          "library/session/src/cli/schedule.ts",
+          "CLI：增删改查",
+          "CLI: list, add, update, remove",
+        ),
+        disk("scheduleDir", "每个任务一个文件", "one file per task"),
+      ],
+      facts: [
+        {
+          label: t("最短间隔", "Shortest interval"),
+          from: "value:library/session/src/schedule-file.ts#MIN_PERIOD_MS",
+          text: t("{minutes} 分钟", "{minutes} minutes"),
+        },
+      ],
+      links: [doc("schedules", "定时任务", "Scheduled tasks")],
+    },
+  ),
+  part(
+    "trigger/create",
+    t("怎么建", "How to make one"),
+    t(
+      "说一句话让 Agent 建，或者自己填时间和内容。",
+      "Ask the Agent in a sentence, or fill in the time and the task yourself.",
+    ),
+    {
+      code: [
+        at(
+          "library/session/src/web/schedules/schedule-ai-modal.tsx",
+          "用一句话创建",
+          "Create from a sentence",
+        ),
+        at(
+          "library/session/src/web/schedules/schedule-form-modal.tsx",
+          "手动创建",
+          "Create by hand",
+        ),
+      ],
+    },
+  ),
+  part(
+    "trigger/how-often",
+    t("一次或反复", "Once, or again and again"),
+    t(
+      "只做一次，或者每隔几小时、几天、几周做一次。",
+      "At one time only, or every few hours, days or weeks.",
+    ),
+    {
+      code: [
+        at("library/platform/src/scheduler.ts", "算出下一次的时间", "Works out the next time"),
+      ],
+    },
+  ),
+  part(
+    "trigger/target",
+    t("在哪段对话里做", "In which chat"),
+    t(
+      "接着同一段对话做，或者每次新开一段。",
+      "Go on in the same chat, or start a new one each time.",
+    ),
+    {
+      code: [
+        at("library/session/src/schedule-file.ts", "任务文件的格式", "The format of a task's file"),
+      ],
+    },
+  ),
+  part(
+    "trigger/busy",
+    t("对话正忙时", "When the chat is busy"),
+    t(
+      "那段对话正忙，就等它空下来再开始。",
+      "If the chat is busy, the task waits until it is free.",
+    ),
+    {
+      more: t(
+        "同一个任务最多排一次，不会越积越多。",
+        "A task waits in line once at most, so they never pile up.",
+      ),
+      code: [
+        at(
+          "library/platform/src/scheduler.ts",
+          "排队与错过的规则",
+          "The rules for waiting and for missed times",
+        ),
+      ],
+    },
+  ),
+];
+
 const tools: MapNodeInput[] = [
   group(
     "tools",
@@ -1375,13 +2011,10 @@ const extensions: MapNodeInput[] = [
         "command:agent plugin",
         "library:toolchain",
         "package:web-plugin",
-        "package:skills",
-        "file:projects/<project>/agents/<agent>/agent_state/skills",
         "file:projects/<project>/agents/<agent>/agent_state/hooks",
         "file:plugins",
         "file:.cache",
         "skill:agent-development/penguin-plugin",
-        "extensions/skills/skill-porting/skill-porting",
         "extensions/skills/skill-porting/plugin-porting",
         "plugin:penguin-testing-electron",
         "repository:penguin-harness-plugins",
@@ -1926,135 +2559,6 @@ const extensions: MapNodeInput[] = [
   ),
 
   capability(
-    "trigger",
-    "extensions",
-    t("定时任务", "Trigger"),
-    t("按计划自动执行任务", "Scheduled task runs"),
-    {
-      more: t(
-        "对它说「每天早上八点写一份行业简报」，它就会按时动手，结果写在对话里。只做一次的事也可以定时间。",
-        'Tell it "write an industry brief at eight every morning" and it starts on time, with the result in the chat. You can also set something for one date only.',
-      ),
-      caution: t(
-        "到点时电脑没开或程序没运行，这次就跳过，不会补做。每次运行都要花模型费用。",
-        "If the computer or PenguinHarness is off at that time, the run is skipped and not made up. Each run costs model use.",
-      ),
-      begin: [
-        t(
-          "打开一段已经开始的对话，点右上角的「右侧栏」，选「定时任务」。",
-          "In a chat you have already started, select Right sidebar at the top right, then Scheduled tasks.",
-        ),
-        t(
-          "点「用 AI 创建」，写明做什么、什么时候做，再点「在本对话中编辑」。",
-          "Select Create with AI, say what to do and when, then select Edit in this conversation.",
-        ),
-        t(
-          "看一遍输入框里的内容，按发送。AI 会建好，并告诉你定的时间。",
-          "Read what is now in the message box and send it. The AI sets it up and tells you the time.",
-        ),
-      ],
-      wires: ["skill:agent-development/penguin-orchestration"],
-      code: [
-        at(
-          "library/platform/src/scheduler.ts",
-          "检查并触发",
-          "Checks the clock and fires",
-          "Scheduler",
-        ),
-        at(
-          "packages/server/src/http/routes/schedules.ts",
-          "注册定时任务的 HTTP 接口",
-          "Registers the HTTP routes for schedules",
-        ),
-        at("library/session/src/web/schedules", "定时任务面板", "The Scheduled tasks panel"),
-        at(
-          "library/session/src/cli/schedule.ts",
-          "CLI：增删改查",
-          "CLI: list, add, update, remove",
-        ),
-        disk("scheduleDir", "每个任务一个文件", "one file per task"),
-      ],
-      facts: [
-        {
-          label: t("最短间隔", "Shortest interval"),
-          from: "value:library/session/src/schedule-file.ts#MIN_PERIOD_MS",
-          text: t("{minutes} 分钟", "{minutes} minutes"),
-        },
-      ],
-      links: [doc("schedules", "定时任务", "Scheduled tasks")],
-    },
-  ),
-  part(
-    "trigger/create",
-    t("怎么建", "How to make one"),
-    t(
-      "说一句话让 Agent 建，或者自己填时间和内容。",
-      "Ask the Agent in a sentence, or fill in the time and the task yourself.",
-    ),
-    {
-      code: [
-        at(
-          "library/session/src/web/schedules/schedule-ai-modal.tsx",
-          "用一句话创建",
-          "Create from a sentence",
-        ),
-        at(
-          "library/session/src/web/schedules/schedule-form-modal.tsx",
-          "手动创建",
-          "Create by hand",
-        ),
-      ],
-    },
-  ),
-  part(
-    "trigger/how-often",
-    t("一次或反复", "Once, or again and again"),
-    t(
-      "只做一次，或者每隔几小时、几天、几周做一次。",
-      "At one time only, or every few hours, days or weeks.",
-    ),
-    {
-      code: [
-        at("library/platform/src/scheduler.ts", "算出下一次的时间", "Works out the next time"),
-      ],
-    },
-  ),
-  part(
-    "trigger/target",
-    t("在哪段对话里做", "In which chat"),
-    t(
-      "接着同一段对话做，或者每次新开一段。",
-      "Go on in the same chat, or start a new one each time.",
-    ),
-    {
-      code: [
-        at("library/session/src/schedule-file.ts", "任务文件的格式", "The format of a task's file"),
-      ],
-    },
-  ),
-  part(
-    "trigger/busy",
-    t("对话正忙时", "When the chat is busy"),
-    t(
-      "那段对话正忙，就等它空下来再开始。",
-      "If the chat is busy, the task waits until it is free.",
-    ),
-    {
-      more: t(
-        "同一个任务最多排一次，不会越积越多。",
-        "A task waits in line once at most, so they never pile up.",
-      ),
-      code: [
-        at(
-          "library/platform/src/scheduler.ts",
-          "排队与错过的规则",
-          "The rules for waiting and for missed times",
-        ),
-      ],
-    },
-  ),
-
-  capability(
     "browser",
     "extensions",
     t("Browser", "Browser"),
@@ -2360,6 +2864,7 @@ export const nodes: MapNodeInput[] = [
   },
   ...manage,
   ...talk,
+  ...builtin,
   ...tools,
   ...extensions,
   ...ideas,
