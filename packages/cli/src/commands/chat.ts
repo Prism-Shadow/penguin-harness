@@ -50,6 +50,7 @@ import { buildInfo } from "@prismshadow/penguin-core";
 
 import type { SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
 import {
+  APPROVAL_READING_MS,
   parseApprovalAnswer,
   resolveApprovalMode,
   ApiError,
@@ -471,6 +472,8 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       let abortTurn: (() => void) | null = null;
       let pendingLine: ((line: string | null | typeof BUSY) => void) | null = null;
       let pendingApproval: ((decision: ApprovalDecision | undefined) => void) | null = null;
+      /** The call that waits has been on the screen long enough to be read. */
+      let approvalReadable = false;
       /** Settles when readline closes: `/exit` typed while a run is followed leaves it running. */
       let markClosed: () => void = () => {};
       const closing = new Promise<void>((resolve) => {
@@ -682,7 +685,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             return;
           }
           if (text.length > 0) steer(text);
-          if (pendingApproval) askApproval();
+          if (pendingApproval && approvalReadable) askApproval();
         }
       });
 
@@ -770,6 +773,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         });
 
       const askApproval = (): void => {
+        if (closed) return;
         state = "approving";
         rl.setPrompt(t.approvePrompt());
         rl.prompt();
@@ -788,20 +792,28 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       };
 
       // Interactive approval prompt: reuses the persistent readline; the tool call is
-      // already rendered above via streaming, so it is not re-rendered here. A line begun
-      // before it opened is a message, whatever it reads once entered: it stays in place and
-      // the question waits for its Enter (the line handler asks then).
+      // already rendered above via streaming, so it is not re-rendered here. A line begun before the
+      // call could be read is a message, whatever it reads once entered: it stays in place and the
+      // question waits for its Enter (the line handler asks then).
       const interactivePrompt: ApprovalPrompt = (_tc, closed) =>
         new Promise((resolve) => {
           pendingApproval = resolve;
-          closed.addEventListener("abort", () => closeApproval());
-          if (rli.line.length === 0 && !composer.hasPending()) {
-            askApproval();
-            return;
-          }
+          approvalReadable = false;
           state = "running";
-          out.write(`${dim(t.approvalAfterLine())}\n`);
-          showSteeringPrompt();
+          closed.addEventListener("abort", () => closeApproval());
+          const draft = (): boolean => rli.line.length > 0 || composer.hasPending();
+          if (draft()) {
+            out.write(`${dim(t.approvalAfterLine())}\n`);
+            showSteeringPrompt();
+          }
+          const open = (): void => {
+            if (pendingApproval !== resolve) return;
+            approvalReadable = true;
+            if (!draft()) askApproval();
+          };
+          // The lines of a pipe are its answers, however early they came.
+          if (isTTY) setTimeout(open, APPROVAL_READING_MS);
+          else open();
         });
 
       /**

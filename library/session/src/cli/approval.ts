@@ -7,7 +7,7 @@
  */
 import { createInterface } from "node:readline";
 import type { ReadStream } from "node:tty";
-import { setImmediate as nextTurn } from "node:timers/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import type { ApprovalDecision, ApproveFn } from "@prismshadow/penguin-core";
 import type { CliCommandMessages } from "@prismshadow/penguin-core/cli";
 import {
@@ -124,10 +124,15 @@ function defaultApprovalMessages(): ApprovalMessages {
 }
 
 /**
- * Throws away what was typed at a terminal nobody was reading: it answers no question asked
- * later. Raw mode, or a line without its Enter would stay behind in the terminal. Two turns of
- * the event loop, because only the second is sure to look at the input again. True for a Ctrl-C,
- * which raw mode hands over as a character: it denies.
+ * How long a call is on a terminal's screen before a key can begin its answer. Without it the
+ * answer to one call, typed twice, also answers the next.
+ */
+export const APPROVAL_READING_MS = 500;
+
+/**
+ * Throws away what was typed at a terminal before the call could be read: it answers no question
+ * asked later. Raw mode, or a line without its Enter would stay behind in the terminal. True for
+ * a Ctrl-C, which raw mode hands over as a character: it denies.
  */
 async function discardTypeAhead(input: ReadStream): Promise<boolean> {
   let interrupted = false;
@@ -136,8 +141,7 @@ async function discardTypeAhead(input: ReadStream): Promise<boolean> {
   };
   input.setRawMode(true);
   input.on("data", discard);
-  await nextTurn();
-  await nextTurn();
+  await delay(APPROVAL_READING_MS);
   input.off("data", discard);
   input.pause();
   input.setRawMode(false);
@@ -148,8 +152,8 @@ async function discardTypeAhead(input: ReadStream): Promise<boolean> {
  * One-off interactive approval Q&A (for non-persistent REPL scenarios like `run`). The pending
  * tool call has already been streamed above. Input-stream EOF/close is treated as a deny;
  * Ctrl-C while waiting is collapsed to a deny by the caller (run) via `denyActivePrompt`. The
- * readline instance is closed after reading. What a terminal had buffered is thrown away first;
- * a pipe keeps its lines, which are its answers.
+ * readline instance is closed after reading. What was typed at a terminal by then is thrown
+ * away first; a pipe keeps its lines, which are its answers.
  */
 export async function promptApproval(
   opts: PromptApprovalOptions = {},
