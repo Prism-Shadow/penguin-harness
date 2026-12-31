@@ -29,7 +29,6 @@ export const REGION_IDS = [
   "rules",
   "repositories",
 ] as const;
-export type RegionId = (typeof REGION_IDS)[number];
 
 /** The groups of the components, in the order of the page. */
 export const COMPONENT_GROUPS = [
@@ -144,7 +143,7 @@ interface NodeBase {
    */
   begin?: Text[];
   links?: MapLink[];
-  /** A scenario: the way an Agent takes through it, and how well it goes. */
+  /** A scenario: its steps on screen, and how well they go. */
   walk?: Walk;
   /**
    * In a tree: shared by every capability, or needed to make the product at all, so it gets no
@@ -235,6 +234,32 @@ export interface CheckedDocument {
  */
 export type Checklist = Record<string, Record<Reader, CheckedDocument | null>>;
 
+/** A line of the code that shows something: the file, and text it has to contain. */
+export interface DownloadProof {
+  file: string;
+  shows: string;
+}
+
+/** Something PenguinHarness fetches from outside, as the content writes it. */
+export interface Download {
+  id: string;
+  title: Text;
+  /** Where it comes from first. */
+  origin: Text;
+  /** The files that name its address. */
+  files: string[];
+  /** The mirror, on without a setting. `null`: there is none. */
+  mirror: DownloadProof | null;
+  /** Going there when the original address does not answer. `null`: it does not. */
+  fallback: DownloadProof | null;
+}
+
+/** The same with its proofs found: links to the lines of code. */
+export interface CheckedDownload extends Pick<Download, "id" | "title" | "origin"> {
+  mirror: string | null;
+  fallback: string | null;
+}
+
 /** What a capability consists of, counted in the code. */
 export interface Footprint {
   /** Lines of source as in `MapNode.size`: the sum of `code`. */
@@ -306,59 +331,58 @@ export interface MapEdge {
   kind: "uses" | "serves" | "ships";
 }
 
-/** A scenario: a way an Agent can take. */
+/** A scenario: a way through the product, walked on screen. */
 export interface Walk {
-  /** The way in one sentence, a clause a step: at most 110 characters in zh, 200 in en. */
-  path: Text;
-  /** The components it passes, in order: its route on the map. */
+  /** What has to be there before the first step. */
+  needs?: Text;
+  steps: WalkStep[];
+  /** How to remove what the walk made. */
+  cleanUp: Text;
+  /** The components it passes, in order. */
   route: string[];
-  /** What to hand to an Agent so that it walks the way and reports the three numbers. */
-  prompt: Text;
-  /** What does not work yet, a phrase. */
-  missing?: Text;
   /** The nightly spec that walks it. */
-  test?: string;
-  /** Filled by the build from `content/scenario-results.json`; absent: not measured. */
-  measured?: { now: Measure; before?: Measure };
+  test: string;
+  /** Filled by the build from `content/scenario-results.json`, oldest first; absent: not measured. */
+  measured?: Measure[];
 }
 
-/** Quality, cost and speed of a scenario, from runs with a real model. */
-export interface Measure {
-  /** Runs in which every check passed, out of `runs`. */
-  right: number;
-  runs: number;
-  /** US dollars a run, at the list price. */
-  usd: number;
-  /** Seconds until a run is done. */
-  seconds: number;
-}
-
-/** `content/scenario-results.json`. */
-export interface ScenarioResults {
-  /** The day of the runs, `YYYY-MM-DD`, and the model they used. */
-  date: string;
-  model: string;
-  /** The commits measured. */
-  now: string;
-  before: string;
-  /** By the last part of a scenario's id. */
-  scenarios: Record<string, { now: Measure; before?: Measure }>;
-}
-
-export interface JourneyStep {
-  /** The place on the map this step happens at. */
-  node: string;
+/** One step, as a person takes it. */
+export interface WalkStep {
+  /** Where, which button by the words on it, what to type. */
   do: Text;
+  /** What is on screen when it worked. */
   see: Text;
 }
 
-export interface Journey {
-  id: string;
-  title: Text;
-  line: Text;
-  steps: JourneyStep[];
-  /** The end-to-end spec that walks it, a repository path. */
-  test?: string;
+/** Quality, cost and speed of a scenario in one version, from runs with a real model. */
+export interface Measure {
+  version: string;
+  /** The day of the version, `YYYY-MM-DD`. */
+  date: string;
+  /** Steps that worked out of all steps, from 0 to 1, over all runs. */
+  quality: number;
+  /** The middle run: US dollars at the list price, and seconds from the first step to the last. */
+  usd: number;
+  seconds: number;
+  /** The steps a run had. */
+  of: number;
+  runs: WalkRun[];
+}
+
+export interface WalkRun {
+  /** How many steps worked. */
+  steps: number;
+  usd: number;
+  seconds: number;
+}
+
+/** `content/scenario-results.json`. A version is added with each release; the older ones stay. */
+export interface ScenarioResults {
+  model: string;
+  /** Oldest first. */
+  versions: { name: string; commit: string; date: string }[];
+  /** By the last part of a scenario's id, then by version. One that is missing was not measured. */
+  scenarios: Record<string, Record<string, { of: number; runs: WalkRun[] } | { skipped: string }>>;
 }
 
 /** One line of a tree. Entries stand in the order the content files write them. */
@@ -389,8 +413,8 @@ export interface Wire {
   entry: string;
 }
 
-/** The trees beside the world map, in this order. */
-export const LEGEND_IDS = ["repositories", "files", "cli", "skills"] as const;
+/** The trees below the diagram, in this order. */
+export const LEGEND_IDS = ["files", "data", "cli", "skills"] as const;
 export type LegendId = (typeof LEGEND_IDS)[number];
 
 /** What one tree says of an entry: its name and the tree's one number. */
@@ -404,16 +428,17 @@ export interface LegendEntry {
 }
 
 /**
- * A tree beside the world map. It shows one number and nothing else: lines of source of a
- * repository, tracked files of a folder, characters a command's `--help` prints, characters of a
- * `SKILL.md` without its head. An entry of size 0 is left out.
+ * A tree below the diagram. It shows one number and nothing else: lines of code of a folder, bytes a
+ * new installation takes in its data folder after one conversation, characters a command's `--help`
+ * prints, characters of a `SKILL.md` without its head. An entry of size 0 is left out, except from
+ * the data folder, where it is a folder that fills with use.
  */
 export interface Legend {
   id: LegendId;
   /** The sum of the entries. */
   total: number;
   entries: LegendEntry[];
-  /** `repositories` only: the day the other repositories were counted, `YYYY-MM-DD`. */
+  /** `data` only: the day it was measured, `YYYY-MM-DD`. */
   measured?: string;
 }
 
@@ -424,9 +449,17 @@ export interface Legend {
  */
 export type Reach = Record<LegendId, { size: number; entries: string[] }>;
 
+/** An arrow between two repositories: what the first one does for the second, in a word or two. */
+export interface RepositoryRelation {
+  from: string;
+  to: string;
+  label: Text;
+}
+
 /** How somebody starts working on the code, in this repository or one of the others. */
 export interface Repositories {
   guides: RepositoryGuide[];
+  relations: RepositoryRelation[];
   /** From an empty folder to a running copy, for any coding agent. */
   setupPrompt: Text;
 }
@@ -454,40 +487,39 @@ export interface Atlas {
   version: string;
   nodes: MapNode[];
   edges: MapEdge[];
-  journeys: Journey[];
   trees: Tree[];
   wires: Wire[];
   legends: Legend[];
   /** By a capability's id, as `footprints`. */
   reach: Record<string, Reach>;
+  /** A capability's id -> the other repositories that carry part of it. */
+  elsewhere: Record<string, string[]>;
   footprints: Record<string, Footprint>;
   checklist: Checklist;
+  downloads: CheckedDownload[];
   /** Of the scenarios' numbers. Missing until something is measured. */
-  measurement?: Pick<ScenarioResults, "date" | "model">;
+  measurement?: Pick<ScenarioResults, "model">;
   /** Lines of source no capability owns, and all lines: the footprints and `shared` add up to it. */
   lines: { shared: number; all: number };
   /** Missing until the content has it. */
   repositories?: Repositories;
 }
 
-/** A node without what only the detail panel shows. */
+/** A node without what only the Markdown text tells. */
 export type NodeSummary = Omit<
   MapNode,
   "note" | "more" | "caution" | "begin" | "facts" | "code" | "links"
 >;
 
-/** In the page's own chunk: the world map, the trees beside it, and the scenarios. */
+/** All the page needs: the diagram, the trees below it, the repositories and the scenarios. */
 export interface AtlasWorld extends Pick<
   Atlas,
-  "commit" | "date" | "version" | "legends" | "reach" | "checklist" | "measurement"
+  "commit" | "date" | "version" | "legends" | "reach" | "checklist" | "downloads" | "measurement"
 > {
   /** Every region and the nodes named on it. */
   nodes: NodeSummary[];
-  /** By a capability's id. The rest of a footprint is in the index. */
+  /** By a capability's id. */
   footprints: Record<string, Pick<Footprint, "principle">>;
-}
-
-/** Loaded after the first paint: every place by name, how they connect, and what each is made of. */
-export interface AtlasIndex extends Pick<Atlas, "edges" | "footprints"> {
-  nodes: NodeSummary[];
+  /** What belongs in each repository, by its id, and what one does for another. */
+  repositories?: { accepts: Record<string, Text[]>; relations: RepositoryRelation[] };
 }

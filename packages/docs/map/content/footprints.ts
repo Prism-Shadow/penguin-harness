@@ -122,7 +122,7 @@ export const footprints: Record<string, Footprint> = {
       ),
       `${UI}/chat`,
     ],
-    principle: t("一个对话同时只跑一个任务", "One chat runs one task at a time"),
+    principle: t("每个对话同一时间只执行一个任务", "One chat runs one task at a time"),
     guides: guides("chat"),
     documents: documents(
       ["chat", "goal-mode", "cli#penguin chat", "cli#penguin run"],
@@ -147,7 +147,7 @@ export const footprints: Record<string, Footprint> = {
       `${CLI}/a2ui-stream.ts`,
     ],
     principle: t(
-      "点选只填进输入框，由你按发送",
+      "点选只填入输入框，由用户发送",
       "A click fills the message box; the person presses Send",
     ),
     guides: guides("a2ui", "skill:a2ui/a2ui"),
@@ -194,7 +194,7 @@ export const footprints: Record<string, Footprint> = {
       ...under(UI, "feedback/away-cover", "machines"),
     ],
     principle: t(
-      "对话留在那台机器上，你离开也接着跑",
+      "对话在所属机器上运行，断开后继续",
       "A chat stays on its machine and runs on while you are away",
     ),
     guides: guides("machines"),
@@ -255,7 +255,7 @@ export const footprints: Record<string, Footprint> = {
       `${UI}/chat/channel-bubble`,
     ],
     principle: t(
-      "不是成员的人，看不出有这个 Project",
+      "对非成员不暴露 Project 的存在",
       "To anyone who is not a member, a Project does not exist",
     ),
     guides: guides("project"),
@@ -326,7 +326,7 @@ export const footprints: Record<string, Footprint> = {
       ),
     ],
     principle: t(
-      "更新只换没人改过的默认设置",
+      "更新只替换未经修改的默认配置",
       "An update replaces only the defaults nobody changed",
     ),
     guides: guides("agent"),
@@ -386,7 +386,7 @@ export const footprints: Record<string, Footprint> = {
       `${DESKTOP}/folder-access.ts`,
     ],
     principle: t(
-      "开了沙箱，拦不住的命令就不运行",
+      "沙箱开启时，无法隔离的命令不执行",
       "With the sandbox on, what it cannot confine does not run",
     ),
     guides: guides("workspace"),
@@ -485,7 +485,7 @@ export const footprints: Record<string, Footprint> = {
       ...under(`${CLI}/commands`, "log.ts", "ls.ts", "session.ts"),
       ...under(UI, "charts/token-donut", "icons/activity-icon", "shell/session-row"),
     ],
-    principle: t("对话记录只往后加，从不改写", "The record is only added to, never rewritten"),
+    principle: t("对话记录只追加，不改写", "The record is only added to, never rewritten"),
     guides: guides("session"),
     documents: documents(
       [
@@ -559,7 +559,7 @@ export const footprints: Record<string, Footprint> = {
       ...under(UI, "chat/model-select", "models"),
     ],
     principle: t(
-      "请求按设置文件发，不看内置模型表",
+      "请求以配置文件为准，不依赖内置目录",
       "Requests follow the settings file, not the built-in list",
     ),
     guides: guides("model", CONFIG),
@@ -593,7 +593,7 @@ export const footprints: Record<string, Footprint> = {
     // One plugin does both, in the same files: they are counted once, with `multimodal`.
     owns: [],
     principle: t(
-      "出处只写搜到的，搜不到就空着",
+      "来源只取自搜索结果，没有则留空",
       "Sources are what the search returned, or the list is empty",
     ),
     guides: guides("search", "plugins/multimodal-tools/skills/multimodal-tools/SKILL.md"),
@@ -612,7 +612,7 @@ export const footprints: Record<string, Footprint> = {
     },
     owns: ["plugins/multimodal-tools"],
     principle: t(
-      "做不成的请求，花钱之前就拒绝",
+      "无法完成的请求，在计费前拒绝",
       "What cannot work is refused before it costs money",
     ),
     guides: guides("multimodal", "plugins/multimodal-tools/skills/multimodal-tools/SKILL.md"),
@@ -690,7 +690,7 @@ export const footprints: Record<string, Footprint> = {
       "library/http/src/plugin-ports.ts",
     ],
     principle: t(
-      "要么完整装好，要么什么都不留下",
+      "安装要么完整成功，要么全部回滚",
       "An install finishes whole or leaves nothing behind",
     ),
     guides: guides("plugins"),
@@ -766,7 +766,7 @@ export const footprints: Record<string, Footprint> = {
       ...under(UI, "icons/app-tile-icon", "shell/app-row", "shell/app-window"),
     ],
     principle: t(
-      "新版本打不开时，原来的版本接着用",
+      "新版本加载失败时，继续运行旧版本",
       "A version that will not load leaves the last one running",
     ),
     guides: guides("app-center"),
@@ -797,7 +797,7 @@ export const footprints: Record<string, Footprint> = {
       `${WEB}/lib/usage-controls.ts`,
     ],
     principle: t(
-      "只存用量，查看时才算出花了多少钱",
+      "只存储用量，费用在查看时计算",
       "Tokens are stored; money is worked out when you look",
     ),
     guides: guides("cost"),
@@ -810,10 +810,7 @@ export const footprints: Record<string, Footprint> = {
       agent: t("Skill task-manager；penguin storage", "Skill task-manager; penguin storage"),
     },
     owns: under("plugins", "backup", "storage", "task-manager"),
-    principle: t(
-      "每一项删除之前，都再检查一遍",
-      "Each item is checked again right before it is removed",
-    ),
+    principle: t("每一项在删除前重新核验", "Each item is checked again right before it is removed"),
     guides: guides("resources", "plugins/task-manager/skills/task-manager/SKILL.md"),
     documents: documents(
       // The Task Manager has no page. `settings#Storage` is about one of the other two plugins only.
@@ -852,7 +849,7 @@ export const footprints: Record<string, Footprint> = {
       ...under(UI, "content/workspace-file-editor", "files"),
     ],
     principle: t(
-      "打开之后又被改过的文件，不会被覆盖",
+      "保存时不覆盖打开后的外部修改",
       "A save never overwrites what changed since you opened it",
     ),
     guides: guides("file-browser"),
@@ -879,7 +876,7 @@ export const footprints: Record<string, Footprint> = {
       ),
     ],
     principle: t(
-      "你的终端，Agent 和别人都进不来",
+      "用户的终端，Agent 与他人均不可访问",
       "A person's shell is closed to Agents and to other people",
     ),
     guides: guides("terminal"),
@@ -909,7 +906,7 @@ export const footprints: Record<string, Footprint> = {
       `${SERVER}/http/routes/schedules.ts`,
     ],
     principle: t(
-      "关机时错过的那次，开机后不补跑",
+      "停机期间错过的执行不补跑",
       "A run missed while the server was off is not made up",
     ),
     guides: guides("trigger"),
@@ -934,7 +931,7 @@ export const footprints: Record<string, Footprint> = {
       ...under(`${UI}/feedback`, "agent-cursor", "driving-shield"),
     ],
     principle: t(
-      "你一接手，Agent 立刻停下操作",
+      "用户接管后，Agent 立即停止操作",
       "The moment you take over, the Agent's input stops",
     ),
     guides: guides("browser", "plugins/browser-automation/skills/browser-automation/SKILL.md"),
@@ -948,7 +945,7 @@ export const footprints: Record<string, Footprint> = {
     },
     owns: ["library/messaging", `${SERVER}/runtime/messaging`],
     principle: t(
-      "一部分发不出时说明白，其余照发",
+      "部分内容发送失败时说明，其余照发",
       "A part that fails is reported; the rest still goes through",
     ),
     guides: guides("world"),
