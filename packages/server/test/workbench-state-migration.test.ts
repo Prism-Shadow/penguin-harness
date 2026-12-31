@@ -160,7 +160,6 @@ const historyStore = {
     new AgentStateRepo({
       gitdir: agentStateRepoDir(agent),
       engine: testEngine!,
-      now: () => new Date(),
       log: () => {},
     }),
 };

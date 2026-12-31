@@ -129,7 +129,7 @@ function scenarios(t: TestApi, { engine }: ScenarioEngine): void {
   const open = (caps?: { versions?: number; commits?: number }, at = gitdir) =>
     new AgentStateRepo({
       gitdir: at,
-      now: () => now,
+      clock: { now: () => now },
       log: (line) => logged.push(line),
       caps,
       engine: engine(),

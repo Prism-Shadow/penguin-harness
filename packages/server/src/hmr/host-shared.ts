@@ -1,10 +1,3 @@
-/**
- * Registers the platform's host-shared runtime module namespaces with the plugin loader bridge
- * (`@prismshadow/penguin-library-plugin/host-shared`) so slim library plugins loaded from
- * `<root>/plugins/node_modules/` share the active platform's runtime modules both in dev/packaged
- * installs and inside standalone pushed `platform.bundle.mjs` processes with no sibling
- * `node_modules/`.
- */
 import * as core from "@prismshadow/penguin-core";
 import * as coreAtomicWrite from "@prismshadow/penguin-core/atomic-write";
 import * as coreCli from "@prismshadow/penguin-core/cli";
@@ -37,7 +30,6 @@ import * as tar from "tar";
 import * as fflate from "fflate";
 import * as smolToml from "smol-toml";
 import * as xtermHeadless from "@xterm/headless";
-import { registerHostSharedModules } from "@prismshadow/penguin-library-plugin/host-shared";
 
 // Normalize CJS default export so `import xterm from "@xterm/headless"` works identically under
 // native Node ESM and esbuild-bundled `platform.bundle.mjs` (where `__toESM` strips `default`).
@@ -84,11 +76,3 @@ export const PLATFORM_HOST_SHARED_MODULES: Readonly<Record<string, Record<string
   "smol-toml": smolToml,
   "@xterm/headless": { ...xtermExports, default: xtermExports },
 };
-
-/**
- * Publishes this platform generation's runtime modules to the host-shared plugin bridge.
- * Idempotent within the same generation; restores this generation's table on HMR rollback.
- */
-export function registerPlatformHostSharedModules(): number {
-  return registerHostSharedModules(PLATFORM_HOST_SHARED_MODULES);
-}

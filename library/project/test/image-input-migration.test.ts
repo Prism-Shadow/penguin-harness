@@ -162,7 +162,7 @@ describe("the image-input migration", () => {
         projectId: P,
         table,
         write: () => Promise.reject(new Error("disk full")),
-        now: () => "2026-12-11T00:00:00.000Z",
+        clock: { now: () => new Date("2026-12-11T00:00:00.000Z") },
       }),
     ).rejects.toThrow("disk full");
     expect(ledger.get(IMAGE_INPUT_MIGRATION, P)).toEqual({

@@ -88,8 +88,7 @@ describe("agent export/import", () => {
   /** The default Agent's repository, holding one version of `demo` as a load records it. */
   async function recordedDemo(state: string) {
     const gitdir = agentStateRepoDir(path.dirname(state));
-    const repo = () =>
-      new AgentStateRepo({ gitdir, engine: testEngine!, now: () => new Date(), log: () => {} });
+    const repo = () => new AgentStateRepo({ gitdir, engine: testEngine!, log: () => {} });
     const files = { "package.json": '{"name":"demo"}', "index.ts": "export default {};" };
     await fs.mkdir(path.join(state, "workbenches", "demo"), { recursive: true });
     for (const [rel, text] of Object.entries(files)) {

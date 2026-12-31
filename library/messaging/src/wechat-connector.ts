@@ -136,7 +136,7 @@ import {
 import { Bind, Component, Interface, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Opaque } from "@prismshadow/penguin-core/kernel";
 import type { MessagingTuning } from "./bridge.js";
-import type { MessagingClock } from "./ports.js";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { MessagingConversations } from "./messaging.js";
 
 /** The WeChat binding's stored config document (`messaging_bindings.config_json`). */
@@ -438,7 +438,7 @@ export interface WeChatConnectorOpts {
   /** Test hook: how long the tail waits for more output before it is sent (default WECHAT_TAIL_FLUSH_MS). */
   tailFlushMs?: number;
   /** Clock for stored timestamps and the drain's age rule (default: the wall clock). */
-  now?: () => number;
+  clock?: Clock;
 }
 
 export class WeChatConnector implements MessagingChannelConnector {
@@ -464,7 +464,7 @@ export class WeChatConnector implements MessagingChannelConnector {
   private readonly store: WeChatConversationStore;
   private readonly retryDelayMs: (failures: number) => number;
   private readonly tailFlushMs: number;
-  private readonly now: () => number;
+  private readonly clock: Clock;
 
   constructor(
     private readonly transport: WeChatTransport,
@@ -473,7 +473,11 @@ export class WeChatConnector implements MessagingChannelConnector {
     this.retryDelayMs = opts.retryDelayMs ?? wechatRetryDelayMs;
     this.store = opts.store ?? createMemoryWeChatConversationStore();
     this.tailFlushMs = opts.tailFlushMs ?? WECHAT_TAIL_FLUSH_MS;
-    this.now = opts.now ?? (() => Date.now());
+    this.clock = opts.clock ?? systemClock;
+  }
+
+  private now(): number {
+    return this.clock.now().getTime();
   }
 
   async createClient(config: Record<string, unknown>): Promise<MessagingClient> {
@@ -1093,7 +1097,7 @@ export class WeChatConnector implements MessagingChannelConnector {
 export class WechatMessaging {
   @Use() private readonly wechat!: WeChatTransportHandle;
   @Use() private readonly tuning!: MessagingTuning;
-  @Use() private readonly clock!: MessagingClock;
+  @Use() private readonly clock!: Clock;
   @Use() private readonly conversations!: MessagingConversations;
   @Bind("messaging-wechat.connector") connector!: MessagingChannelConnector;
   setup() {
@@ -1106,7 +1110,7 @@ export class WechatMessaging {
         list: (botId) => conversations.list("wechat", botId),
         put: (botId, userId, state) => conversations.put("wechat", botId, userId, state),
       },
-      now: () => this.clock.now().getTime(),
+      clock: this.clock,
     });
   }
 }

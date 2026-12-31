@@ -12,6 +12,7 @@ export function checkCIGate(needs) {
     "plugin-versions": "plugins",
     "linux-pty": "packaging",
     "npm-packaging": "packaging",
+    build: "shared",
     typecheck: "typecheck",
     test: "tests",
     "test-macos": "macos_tests",

@@ -59,14 +59,19 @@ import { checkoutFacts, originUrl } from "./build-git-stamp.mjs";
 import { compilePushBundle, pushBundleOptions } from "./push-bundle.mjs";
 import { FAR_SIDE_SCRIPTS } from "./far-side-scripts.mjs";
 import { DOCS_BUNDLE_NAME, DOCS_BUNDLE_SOURCE, ensureDocsBundle } from "./docs-bundle.mjs";
-import { APP_PLUGINS_DIR, libraryPluginPackages, stageAppPlugins } from "./lib/app-plugins.mjs";
+import {
+  APP_PLUGINS_DIR,
+  buildAppPluginsDefine,
+  libraryPluginPackages,
+  stageAppPlugins,
+} from "./lib/app-plugins.mjs";
 import { buildBuiltinPlugins } from "./build-plugins.mjs";
 import { shippedCliPackages } from "./gen-cli-modules.mjs";
 import { archiveName, packArchive, packStagedArchive, prefixPackages } from "./asset-archives.mjs";
 import { nodeTypesPayload, typescriptPayload } from "./typescript-payload.mjs";
 import { deployRipgrepArchiveEntries } from "./ripgrep-payload.mjs";
 import { libraryPayload } from "./library-payload.mjs";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { buildPointers, committedBuildMatches } from "./deploy-same-build.mjs";
 
 const require = createRequire(import.meta.url);
@@ -265,26 +270,21 @@ async function targetRunsThisBuild(auth, build) {
   return committedBuildMatches(report, buildPointers(build));
 }
 
-/**
- * Compiles one entry to a self-contained ESM file, every npm dependency inlined (see
- * push-bundle.mjs, which holds the options).
- */
-async function compileEntry(entry, outfile) {
-  if (!fs.existsSync(entry)) throw new Error(`compile entry missing: ${entry}`);
+/** Writes the tables the bundles inline, once for both: each bundle reads the same. */
+function writeTables() {
   // The platform and the CLI each import their generated interface table; make sure both
   // are current.
-  const { execFileSync } = await import("node:child_process");
   // So are the tables the CLI's shipped modules boot against (a plugin's `cli-ifaces.json`,
   // which the CLI bundle inlines): each is written by its plugin's own build, rerun here so a
   // push never carries the one an earlier build left.
   const windows = process.platform === "win32";
-  for (const name of shippedCliPackages(path.join(ROOT, "packages", "cli"))) {
-    execFileSync(windows ? "pnpm.cmd" : "pnpm", ["--filter", name, "run", "build"], {
-      cwd: ROOT,
-      stdio: "inherit",
-      shell: windows,
-    });
-  }
+  const shipped = shippedCliPackages(path.join(ROOT, "packages", "cli"));
+  const filters = shipped.flatMap((name) => ["--filter", name]);
+  execFileSync(windows ? "pnpm.cmd" : "pnpm", [...filters, "run", "build"], {
+    cwd: ROOT,
+    stdio: "inherit",
+    shell: windows,
+  });
   for (const pkg of ["server", "cli"]) {
     // The same projects and sources the packages' own `gen:ifaces` lines scan, merged into one
     // compiler graph per table. The CLI's generated table also names the server's command
@@ -327,7 +327,17 @@ async function compileEntry(entry, outfile) {
       args.push("--components-out", path.join(ROOT, "packages/cli/src/cli-commands.gen.ts"));
     execFileSync(process.execPath, args, { stdio: "inherit" });
   }
-  await compilePushBundle(pushBundleOptions(entry, outfile));
+}
+
+/**
+ * Compiles one entry to a self-contained ESM file, every npm dependency inlined (see
+ * push-bundle.mjs, which holds the options).
+ */
+async function compileEntry(entry, outfile) {
+  if (!fs.existsSync(entry)) throw new Error(`compile entry missing: ${entry}`);
+  const options = pushBundleOptions(entry, outfile);
+  Object.assign(options.define, buildAppPluginsDefine(ROOT));
+  await compilePushBundle(options);
 }
 
 /** The built web dist as a { relPath: base64 } manifest. */
@@ -475,74 +485,23 @@ function ask(question) {
   });
 }
 
-const APP_PLUGINS_ARCHIVE_CACHE = path.join(ROOT, "node_modules", ".cache", "penguin-app-plugins");
-const APP_PLUGINS_ARCHIVE_CACHE_FORMAT = "v1";
-
-/** Hash the regular files under `dir` so unchanged library plugins reuse cached `.tgz` bytes. */
-async function hashStagedTree(dir, files) {
-  const hash = createHash("sha256");
-  for (const rel of files) {
-    const buf = await fsp.readFile(path.join(dir, ...rel.split("/")));
-    hash.update(rel).update("\0").update(String(buf.length)).update("\0").update(buf);
-  }
-  return hash.digest("hex").slice(0, 16);
-}
-
-/**
- * Pack ONE deterministic `.tgz` archive per library plugin (`archives/plugins.<scope>__<name>.tgz`,
- * plus `archives/plugins.app-manifest.tgz` for the container manifest) from prebuilt `plugins` with
- * per-package content-hash caching, so `POST /api/hmr/assets/probe` deduplicates unchanged libraries
- * individually rather than re-uploading a monolithic tarball.
- */
-export async function packAppPluginArchives(
-  plugins = libraryPluginPackages(ROOT),
-  cacheDir = APP_PLUGINS_ARCHIVE_CACHE,
-) {
+// The HMR probe can skip unchanged plugins when each has its own deterministic archive.
+export async function packAppPluginArchives(plugins = libraryPluginPackages(ROOT)) {
   const temp = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-app-plugins-"));
   try {
     const dir = path.join(temp, "plugins", APP_PLUGINS_DIR);
     await stageAppPlugins(dir, plugins);
-    await fsp.mkdir(cacheDir, { recursive: true });
     const archives = {};
     archives["archives/plugins.app-manifest.tgz"] = await packStagedArchive(temp, [
       `plugins/${APP_PLUGINS_DIR}/package.json`,
     ]);
     for (const plugin of plugins) {
-      const pkgDir = path.join(dir, ...plugin.name.split("/"));
-      const relFiles = [];
-      for (const entry of await fsp.readdir(pkgDir, { recursive: true, withFileTypes: true })) {
-        if (entry.isDirectory()) continue;
-        const file = path.join(entry.parentPath, entry.name);
-        const rel = path.relative(temp, file).split(path.sep);
-        if (rel.some((part) => part === "node_modules" || part.endsWith(".tmp"))) continue;
-        if (!entry.isFile()) throw new Error(`Expected a regular app plugin file: ${file}`);
-        relFiles.push(rel.join("/"));
-      }
-      relFiles.sort();
-      const key = `${APP_PLUGINS_ARCHIVE_CACHE_FORMAT}-${archiveName("plugins.", plugin.name)}.${await hashStagedTree(temp, relFiles)}`;
-      const cachedPath = path.join(cacheDir, key);
-      let bytes = null;
-      if (fs.existsSync(cachedPath)) {
-        try {
-          const candidate = await fsp.readFile(cachedPath);
-          zlib.gunzipSync(candidate);
-          bytes = candidate;
-        } catch {
-          await fsp.rm(cachedPath, { force: true }).catch(() => {});
-        }
-      }
-      if (bytes === null) {
-        bytes = await packStagedArchive(temp, relFiles);
-        const tmpCache = `${cachedPath}.${process.pid}.${randomUUID()}.tmp`;
-        try {
-          await fsp.writeFile(tmpCache, bytes);
-          await fsp.rename(tmpCache, cachedPath);
-        } catch (err) {
-          await fsp.rm(tmpCache, { force: true }).catch(() => {});
-          if (!fs.existsSync(cachedPath)) throw err;
-        }
-      }
-      archives[`archives/${archiveName("plugins.", plugin.name)}`] = bytes;
+      const prefix = `plugins/${APP_PLUGINS_DIR}/${plugin.name}`;
+      archives[`archives/${archiveName("plugins.", plugin.name)}`] = await packStagedArchive(temp, [
+        `${prefix}/package.json`,
+        `${prefix}/ifaces.json`,
+        `${prefix}/dist/index.js`,
+      ]);
     }
     return archives;
   } finally {
@@ -555,7 +514,8 @@ async function standaloneAppPluginArchives() {
   execFileSync(
     process.execPath,
     [path.join(ROOT, "scripts", "ci-build.mjs"), "@prismshadow/penguin-library-*..."],
-    { cwd: ROOT, stdio: "inherit" },
+    // An archive holds no declarations.
+    { cwd: ROOT, stdio: "inherit", env: { ...process.env, PENGUIN_BUILD_JS_ONLY: "1" } },
   );
   return packAppPluginArchives(libraryPluginPackages(ROOT));
 }
@@ -592,6 +552,7 @@ export async function buildImage(webDist = WEB_DIST, extraFiles = {}) {
   let platform, cli;
   try {
     log("compiling platform + cli…");
+    writeTables();
     await compileEntry(PLATFORM_ENTRY, PLATFORM_BUNDLE);
     await compileEntry(CLI_ENTRY, CLI_BUNDLE);
 

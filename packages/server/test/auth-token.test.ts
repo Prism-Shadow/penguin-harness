@@ -22,8 +22,8 @@ import { wire } from "@prismshadow/penguin-core/kernel";
 import { mintApiTokenOnceSeeded } from "../src/auth-token.js";
 import type { SeedWait } from "../src/auth-token.js";
 import { openDatabase, openExistingDatabase } from "@prismshadow/penguin-library-db";
+import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
-import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import { acquireServerLock, releaseServerLock } from "../src/lock.js";
 import { makeTempRoot } from "./helpers.js";
 

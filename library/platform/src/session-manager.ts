@@ -60,6 +60,7 @@ import type {
   ProjectConfigStore,
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
+import { unreadableConfig } from "@prismshadow/penguin-library-project/config-fault";
 import type {
   UsageContext,
   Errors,
@@ -84,6 +85,7 @@ import {
   normalizeSessionSource,
   parseInPlaceModelSwitch,
   parseUserSteeringText,
+  ProjectConfigSyntaxError,
   projectConfigFromTable,
   serverShutdownAbortReason,
   tracesDirFrom,
@@ -128,7 +130,10 @@ import {
   goalProgressOf,
 } from "@prismshadow/penguin-library-session/runtime/goal-events";
 import { InputEcho } from "@prismshadow/penguin-library-session/runtime/input-echo";
-import type { SessionActivity } from "@prismshadow/penguin-library-session/runtime/session-activity";
+import type {
+  SessionActivity,
+  WorkInProgress,
+} from "@prismshadow/penguin-library-session/runtime/session-activity";
 import {
   goalPluginNotInstalled,
   hasGoalHookPackage,
@@ -178,6 +183,7 @@ import {
 } from "@prismshadow/penguin-library-session/agent";
 import {
   SessionService,
+  invalidAgentConfigError,
   type ArchivedRow,
   type SessionListOrder,
   type SessionListPaging,
@@ -190,7 +196,9 @@ import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { SessionSource } from "@prismshadow/amsp";
 import type { ListingView } from "@prismshadow/penguin-library-trace/listing";
 import type { AuthState } from "./ports.js";
-import type { Channels, Clock, Config, Log } from "@prismshadow/penguin-library-http/host-ports";
+import type { Channels, Config } from "@prismshadow/penguin-library-http/host-ports";
+import type { Log } from "@prismshadow/penguin-library-log";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type {
   SessionCategory,
   SessionCategoryCounts,
@@ -461,15 +469,6 @@ export function createCoreSessionLoader(
   };
 }
 
-/** Actionable host error for a damaged Agent `system_config.yaml`, without internal paths. */
-function invalidAgentConfigError(projectId: string, agentId: string): HttpError {
-  return new HttpError(
-    409,
-    "invalid_agent_config",
-    `Agent config is invalid or corrupted for ${projectId}/${agentId}. Repair or reset system_config.yaml and try again.`,
-  );
-}
-
 /** Canonical model-config fingerprint shared by snapshot and raw-table edit detection. */
 function modelConfigFingerprint(cfg: ProjectConfig): string {
   return JSON.stringify([
@@ -537,7 +536,7 @@ export interface SessionManagerDeps {
    * stubbed clock moves this and `usage_records.ts` together — the pairing the legacy
    * backfill assumes when it reads MAX(ts) as a session's last activity.
    */
-  now?: () => Date;
+  clock?: Clock;
   /**
    * Called when a Task starts (or is queued) from a PERSON's input — a message typed in the
    * Web App, the CLI or a bound messaging bot, as opposed to one the harness injected
@@ -803,8 +802,8 @@ export class SessionManager {
    */
   private readonly idleQuiescent = new WeakMap<RuntimeEntry, boolean>();
   private readonly sweepTimer: NodeJS.Timeout;
-  /** Clock for persisted timestamps (see SessionManagerDeps.now); wall clock unless injected. */
-  private readonly now: () => Date;
+  /** Clock for persisted timestamps (see SessionManagerDeps.clock); wall clock unless injected. */
+  private readonly clock: Clock;
 
   constructor(private readonly deps: SessionManagerDeps) {
     const state: AgentStateStore = deps.state ?? new AgentStateStore();
@@ -823,9 +822,13 @@ export class SessionManager {
     this.agentGenerations = state.agentGenerations;
     this.liveTail = state.liveTail;
     this.log = deps.log ?? ((line) => console.error(line));
-    this.now = deps.now ?? (() => new Date());
+    this.clock = deps.clock ?? systemClock;
     this.sweepTimer = setInterval(() => this.sweepIdle(), ENTRY_SWEEP_INTERVAL_MS);
     this.sweepTimer.unref?.();
+  }
+
+  private now(): Date {
+    return this.clock.now();
   }
 
   // —— Query surface (used by Session listing / Agent active-count / SSE subscription replay) ——
@@ -2964,6 +2967,18 @@ export class SessionManager {
     clearInterval(this.sweepTimer);
   }
 
+  /** What a stop of this server would cut off right now (SessionActivity.workInProgress). */
+  workInProgress(): WorkInProgress {
+    const work: WorkInProgress = { chats: 0, messages: 0, commands: 0 };
+    for (const entry of this.entries.values()) {
+      const background = backgroundTaskCounts(entry.session);
+      if (entry.status !== "idle" || background.subagents > 0) work.chats += 1;
+      work.messages += entry.followUps.length + entry.pendingSteering.length;
+      work.commands += background.processes;
+    }
+    return work;
+  }
+
   /** The Sessions with a Task in flight right now — what a swap parks, so that a successor that cannot take the state over knows which ones to start again. */
   runningSessionIds(): string[] {
     return [...this.entries.values()].filter((e) => e.status === "running").map((e) => e.sessionId);
@@ -4499,6 +4514,8 @@ export abstract class Sessions {
    * the idle sweep. `shutdown` is the other ending, for a state nobody takes over.
    */
   abstract detach(): void;
+  /** What a stop of this server would cut off right now (SessionActivity.workInProgress). */
+  abstract workInProgress(): WorkInProgress;
   /** The Sessions with a Task in flight right now — what a swap parks, so that a successor that cannot take the state over knows which ones to start again. */
   abstract runningSessionIds(): string[];
   /**
@@ -4812,9 +4829,9 @@ export class SessionsModule {
   @Provide() env!: SessionEnv;
   @Provide() activity!: SessionActivity;
   @Bind("sessions.adopt-traces") adoptTraces!: AppInitializerFn;
-  setup() {
+  setup(ctx: ClassCtx) {
     const { config, settings, authState } = this;
-    const log = (line: string) => this.log.line(line);
+    const log = (line: string) => this.log.info(line);
     const channels = this.channels as ChannelHub;
     const sessionsRepo = this.sessionsRepo;
     const sources = this.sources;
@@ -4922,7 +4939,9 @@ export class SessionsModule {
       await ensureDataRootLayout(config.root);
       return this.agentOpener.openExisting(dir, {
         projectConfig: async () => {
-          const cfg = await loadProjectConfig(config.root, projectId);
+          const cfg = await loadProjectConfig(config.root, projectId).catch((err: unknown) => {
+            throw err instanceof ProjectConfigSyntaxError ? unreadableConfig(err) : err;
+          });
           manager.noticeModelConfigSnapshot(projectId, cfg);
           return cfg;
         },
@@ -4969,8 +4988,9 @@ export class SessionsModule {
       onHumanInput: (sessionId) => {
         if (orgCache.ownerOfSession(sessionId) !== null) orgCache.setTriggerHop(sessionId, 0);
       },
-      now: () => this.clock.now(),
+      clock: this.clock,
     });
+    ctx.effect(() => manager.detach());
     const sessionService = new SessionService({
       root: config.root,
       openAgent,
@@ -5014,6 +5034,7 @@ export class SessionsModule {
     this.activity = {
       sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
       agentInUse: (projectId, agentId) => manager.agentInUse(projectId, agentId),
+      workInProgress: () => manager.workInProgress(),
     };
     // Startup adoption sweep: fold Trace-only Sessions into the index, contributed to
     // `AppInitializersModule.ready` (the boot runs it once the whole tree is up). Fire-and-forget

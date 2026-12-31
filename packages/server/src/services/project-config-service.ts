@@ -6,7 +6,7 @@
  * re-exports the moved shapes for the server's own import paths.
  */
 import { Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import type { Paths } from "../hmr/capabilities.js";
+import type { Clock, Paths } from "../hmr/capabilities.js";
 import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type {
@@ -14,7 +14,7 @@ import type {
   ModelPromotions,
   ModelProviderAuthTokens,
 } from "@prismshadow/penguin-library-model";
-import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type { ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { ProjectConfigService } from "@prismshadow/penguin-library-project/project-config-service";
 
@@ -29,6 +29,8 @@ export * from "@prismshadow/penguin-library-project/project-config-service";
 })
 export class ProjectConfigServiceProvider {
   @Use() private readonly paths!: Paths;
+  @Use() private readonly projects!: Projects;
+  @Use() private readonly clock!: Clock;
   @Use() private readonly promotions?: ModelPromotions;
   @Use() private readonly offPeakSchedules?: ModelOffPeakSchedules;
   @Use() private readonly providerAuthTokens?: ModelProviderAuthTokens;
@@ -41,6 +43,8 @@ export class ProjectConfigServiceProvider {
   setup() {
     this.ProjectConfigService = Object.assign(new ProjectConfigService(), {
       paths: this.paths,
+      projects: this.projects,
+      clock: this.clock,
       promotions: this.promotions,
       offPeakSchedules: this.offPeakSchedules,
       providerAuthTokens: this.providerAuthTokens,

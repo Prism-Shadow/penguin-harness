@@ -107,7 +107,6 @@ export class RsiWorkbenchMigrationInitializer {
       migrateToRsiWorkbench({
         ledger: this.dataMigrations,
         root: this.paths.root,
-        now: () => new Date().toISOString(),
         log: (line) => console.log(line),
       });
   }

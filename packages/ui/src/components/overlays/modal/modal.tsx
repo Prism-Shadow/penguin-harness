@@ -47,6 +47,11 @@ export interface ModalProps {
   fullScreenOnPhone?: boolean;
   /** The header's close cross's accessible name; defaults to the interface's word for "close". */
   closeLabel?: string;
+  /**
+   * The styles the content was written for, on the whole of the dialog: it stands in `body`, outside
+   * the element that carries them on the page. A public site passes `site-ui`.
+   */
+  scopeClass?: string;
 }
 
 export function Modal({
@@ -61,6 +66,7 @@ export function Modal({
   bare,
   fullScreenOnPhone,
   closeLabel,
+  scopeClass = "",
 }: ModalProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -71,7 +77,7 @@ export function Modal({
     <div
       // ui-scrim: the dimmed layer between the page and the dialog; a theme may blur the page
       // through it. The overlay is the scrim itself, with the dialog inside it.
-      className="ui-scrim anim-fade fixed inset-0 z-modal flex items-end justify-center bg-[var(--ui-overlay-backdrop)] p-0 pt-[var(--window-band-height,0px)] sm:items-center sm:p-4 sm:pt-[calc(var(--window-band-height,0px)+1rem)]"
+      className={`ui-scrim anim-fade fixed inset-0 z-modal flex items-end justify-center bg-[var(--ui-overlay-backdrop)] p-0 pt-[var(--window-band-height,0px)] sm:items-center sm:p-4 sm:pt-[calc(var(--window-band-height,0px)+1rem)] ${scopeClass}`.trimEnd()}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
