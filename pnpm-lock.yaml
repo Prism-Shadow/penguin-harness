@@ -1572,6 +1572,9 @@ importers:
       '@napi-rs/triples':
         specifier: ^2.2.1
         version: 2.2.1
+      '@penguinharness/agent-canvas':
+        specifier: 0.1.0
+        version: 0.1.0
       '@penguinharness/agent-company':
         specifier: workspace:*
         version: link:../../plugins/agent-company
@@ -1775,6 +1778,9 @@ importers:
 
   packages/desktop:
     dependencies:
+      '@penguinharness/agent-canvas':
+        specifier: 0.1.0
+        version: 0.1.0
       '@penguinharness/agent-company':
         specifier: workspace:*
         version: link:../../plugins/agent-company
@@ -2013,6 +2019,9 @@ importers:
       '@penguinharness/ace-rsi-toolkit':
         specifier: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-ace-rsi-toolkit-0.2.19-rc.2.tgz
         version: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-ace-rsi-toolkit-0.2.19-rc.2.tgz
+      '@penguinharness/agent-canvas':
+        specifier: 0.1.0
+        version: 0.1.0
       '@penguinharness/agent-company':
         specifier: workspace:*
         version: link:../../plugins/agent-company
@@ -2166,6 +2175,9 @@ importers:
       '@larksuiteoapi/node-sdk':
         specifier: ^1.73.0
         version: 1.73.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
+      '@penguinharness/agent-canvas':
+        specifier: 0.1.0
+        version: 0.1.0
       '@penguinharness/agent-company':
         specifier: workspace:*
         version: link:../../plugins/agent-company
@@ -4373,6 +4385,10 @@ packages:
   '@penguinharness/ace-rsi-toolkit@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-ace-rsi-toolkit-0.2.19-rc.2.tgz':
     resolution: {integrity: sha512-+OKm8plcHWGB6wbnysJEPNt3MmuIIC4qzE+Vnc6IyOMvmSP3yyNOJ3prHTTEbkoA8/FG68GAmAzJiMkHdu4ywQ==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-ace-rsi-toolkit-0.2.19-rc.2.tgz}
     version: 0.2.19-rc.2
+
+  '@penguinharness/agent-canvas@0.1.0':
+    resolution: {integrity: sha512-CQ/OyLioaRemKx0L3i0IilwCc06XZsaaF8BEli83n7jpikqmueC2Z652ogpFzmFrqB5d5eXGEZGfB88d5dv7Aw==}
+    engines: {node: '>=24'}
 
   '@penguinharness/agent-company@file:plugins/agent-company':
     resolution: {directory: plugins/agent-company, type: directory}
@@ -9397,6 +9413,8 @@ snapshots:
   '@penguinharness/a2ui@https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/a2ui-0.2.19.tgz': {}
 
   '@penguinharness/ace-rsi-toolkit@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-ace-rsi-toolkit-0.2.19-rc.2.tgz': {}
+
+  '@penguinharness/agent-canvas@0.1.0': {}
 
   '@penguinharness/agent-company@file:plugins/agent-company': {}
 
