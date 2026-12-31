@@ -62,17 +62,24 @@
 }
 /* Two cards to a row on a phone, for names that nobody here has chosen. */
 @container (max-width: 599px) {
-  .bd-loop {
+  .bd .bd-loop {
+    max-width: 100%;
     font-size: 0.75rem;
+    line-height: 1rem;
 
     span {
-      padding-inline: 10px;
+      min-width: 0;
+      padding-inline: 9px;
+      border-radius: 13px;
+      text-align: center;
+      text-wrap: balance;
+      white-space: normal;
     }
     span + span {
-      margin-left: 20px;
+      margin-left: 14px;
     }
     span + span::before {
-      width: 20px;
+      width: 14px;
     }
   }
   .bd .bd-cards .cv-name {
