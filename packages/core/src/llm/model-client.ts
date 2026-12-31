@@ -10,6 +10,7 @@
  * names.
  */
 import { ApiKeyRequiredError, AutoLLMClient } from "@prismshadow/mmsp";
+import { withOutputLimitFallback } from "./output-limit-field.js";
 
 /** What AutoLLMClient is built with. */
 export type AutoLLMClientOptions = ConstructorParameters<typeof AutoLLMClient>[0];
@@ -42,11 +43,12 @@ function refusalMessage(err: ApiKeyRequiredError, model: string | undefined): st
  * Builds the AutoLLMClient for `options`. MMSP's ApiKeyRequiredError is rethrown as a
  * ModelCredentialError for `model` (absent: an endpoint listing, whose user types the key);
  * anything else the constructor throws, a provider SDK's own missing credential included,
- * passes through unchanged.
+ * passes through unchanged. An endpoint that refuses the output limit's field gets the older one
+ * (output-limit-field.ts).
  */
 export function newAutoLLMClient(options: AutoLLMClientOptions, model?: string): AutoLLMClient {
   try {
-    return new AutoLLMClient(options);
+    return withOutputLimitFallback(new AutoLLMClient(options), options.model);
   } catch (err) {
     if (err instanceof ApiKeyRequiredError) {
       throw new ModelCredentialError(refusalMessage(err, model));
