@@ -53,7 +53,7 @@ The TUI needs a terminal for input and output that understands control sequences
 
 ### Answering an approval
 
-Approvals arrive while a person may be typing, so both clients answer them by one rule. An answer is a line of its own: `y` or `n`, then Enter. Any other text is a message to the Agent and leaves the question open. A line begun before the question appeared is a message too, whatever it says. An empty line answers nothing.
+Approvals arrive while a person may be typing, so both clients answer them by one rule. An answer is a line of its own: `y` or `n`, then Enter. Any other text is a message to the Agent and leaves the question open. A line begun before the call had been on the screen for half a second is a message too, whatever it says; otherwise the answer to one call, typed twice, would also answer the next. An empty line answers nothing.
 
 Questions are asked one at a time, and an answer belongs to the call on the screen. The question shows the whole call, with control characters spelled out. It never changes the message being written. If the call is decided elsewhere, or its run ends, the question closes without an answer from this client. Leaving gives no answer either.
 
@@ -103,7 +103,7 @@ Two clients mean two renderers to test, with wide characters, resizing and pasti
 [rationale-and-alternatives]: #rationale-and-alternatives
 
 - **Only one client.** Without readline, pipes, simple terminals and native scrollback lose their client. Without the TUI, typing and output keep sharing a cursor.
-- **An approval panel that takes the focus and answers to single keys.** It needs waiting times against keys already on their way, and rules for keys it ignores. A line that has to be entered needs neither, and it is the rule people know from readline.
+- **An approval panel that takes the focus and answers to single keys.** It takes keys meant for the message, and needs rules for keys it ignores. A line that has to be entered needs only the half second, and it is the rule people know from readline.
 - **The external Agent API.** It stops a run when the client disconnects and has no steering ([PRFC-0018](./PRFC-0018-amsp.md#concurrency-and-interruption)).
 - **Matching history and stream in the client.** Fragments have no counterpart in the Trace, so the match would be a guess.
 
