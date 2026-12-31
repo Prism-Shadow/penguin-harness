@@ -1,37 +1,26 @@
 /**
- * The films of the real app on the home page, made by packages/ui-gallery/scripts/films. Like the
- * blog's pictures they live in the community repository, in `assets/videos/home/`; copies in
- * `.home-films/` (never committed) come before them, to look at a new film before it is there.
+ * The films of the real app on the home page, made by packages/ui-gallery/scripts/films. They are
+ * not in this repository: a build fetches the pinned ones from the community repository into
+ * `.home-films/` (scripts/home-films-plugin.ts), and a new take put there by hand is shown before
+ * it is published. The stills are committed beside each section, so a page without films is whole.
  *
  * A film's name is the script's: `<scene>-<layout>-<language>-<mode>`.
  */
-import { homeFilmUrl } from "./community-assets";
-
-const local = import.meta.glob<string>("../../.home-films/*.{webp,mp4}", {
+const files = import.meta.glob<string>("../../.home-films/*.mp4", {
   eager: true,
   query: "?url",
   import: "default",
 });
-const url = (file: string) => local[`../../.home-films/${file}`] ?? homeFilmUrl(file);
 
-export interface HomeFilm {
-  name: string;
-  /** The first frame. */
-  still: string;
-  /** The last one, which says what came of it. */
-  end: string;
-  /** Best first: AV1 where it plays, H.264 elsewhere. */
-  sources: readonly { src: string; type: string }[];
+export interface FilmSource {
+  src: string;
+  type: string;
 }
 
-export function homeFilm(name: string): HomeFilm {
-  return {
-    name,
-    still: url(`${name}.webp`),
-    end: url(`${name}-end.webp`),
-    sources: [
-      { src: url(`${name}.av1.mp4`), type: 'video/mp4; codecs="av01.0.08M.08"' },
-      { src: url(`${name}.h264.mp4`), type: "video/mp4" },
-    ],
-  };
+/** Best first: AV1 where it plays, H.264 elsewhere. Empty where the film was not to be had. */
+export function filmSources(name: string): readonly FilmSource[] {
+  return [
+    { src: files[`../../.home-films/${name}.av1.mp4`], type: 'video/mp4; codecs="av01.0.12M.08"' },
+    { src: files[`../../.home-films/${name}.h264.mp4`], type: "video/mp4" },
+  ].filter((source): source is FilmSource => source.src !== undefined);
 }

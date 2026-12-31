@@ -1,3 +1,0 @@
-# Films of the app for the home page: made by packages/ui-gallery/scripts/films, too heavy for Git.
-# Without them a section shows its stills.
-src/sections/**/film/*.mp4
