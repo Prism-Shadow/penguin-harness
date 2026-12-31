@@ -79,7 +79,7 @@ export function SiteFooter({
               <p className="site-footer-tagline mt-3 text-sm">{brand.tagline}</p>
             </div>
           )}
-          <div className="grid grid-cols-2 gap-10 text-sm sm:auto-cols-auto sm:grid-flow-col sm:grid-cols-none sm:gap-14">
+          <div className="grid grid-cols-2 gap-10 text-sm sm:auto-cols-auto sm:grid-flow-col sm:grid-cols-none sm:gap-12">
             {(columns ?? []).map((column) => (
               <div key={column.title}>
                 <p className="mb-3 font-medium">{column.title}</p>
