@@ -4,9 +4,9 @@
  * community. The first two share one dark stage, the rest follows the visitor's theme in the same
  * look (look.css).
  */
-import { LoopSection } from "../sections/stage/loop";
 import { Opening } from "../sections/stage/opening";
 import { Stage } from "../sections/stage/stage";
+import { TraceLoop } from "../sections/trace-loop/trace-loop";
 import { HarnessOs } from "../sections/harness-os";
 import { Adapters } from "../sections/adapters/adapters";
 import { Cases } from "../sections/cases";
@@ -29,7 +29,7 @@ export function HomePage() {
       <FlightLayer />
       <Stage>
         <Opening />
-        <LoopSection />
+        <TraceLoop />
       </Stage>
       <HarnessOs />
       <Adapters />
