@@ -279,6 +279,22 @@ const WORKBENCH_STATE_TMP_RE = /^state\.json\.penguin-tmp[A-Za-z0-9_-]+$/;
  * Symlinks anywhere under `agent_state/` (including these paths) are checked before this predicate
  * and remain forbidden / treated as tampering.
  */
+/**
+ * Returns true ONLY for transient host staging files written by `writeState`
+ * (`workbenches/<id>/state.json.penguin-tmp<random>`). Used to tolerate benign `ENOENT`
+ * when `writeState` atomically renames its staging file into `state.json` between `readdir`
+ * and `lstat`, while keeping sealed source files and fixed-name `state.json.tmp` fail-closed.
+ */
+function isExcludedWorkbenchStagingTempFile(relPath: string): boolean {
+  const parts = relPath.split("/");
+  return (
+    parts.length === 3 &&
+    parts[0] === "workbenches" &&
+    Boolean(parts[1]) &&
+    WORKBENCH_STATE_TMP_RE.test(parts[2]!)
+  );
+}
+
 function isExcludedWorkbenchRuntimePath(relPath: string): boolean {
   const parts = relPath.split("/");
   if (parts.length < 3 || parts[0] !== "workbenches" || !parts[1]) {
@@ -509,7 +525,20 @@ export async function computeFrozenSurfaceManifest(
     for (const name of names) {
       const absPath = path.join(absDir, name);
       const relPath = relPrefix === "" ? name : `${relPrefix}/${name}`;
-      const st = await fs.lstat(absPath);
+      let st: Awaited<ReturnType<typeof fs.lstat>>;
+      try {
+        st = await fs.lstat(absPath);
+      } catch (err) {
+        if (
+          (err as NodeJS.ErrnoException | undefined)?.code === "ENOENT" &&
+          isExcludedWorkbenchStagingTempFile(relPath)
+        ) {
+          // Host `writeState` atomically renamed its random-suffix staging file into `state.json`
+          // between `readdir` and `lstat`. Ignore only this transient host staging path.
+          continue;
+        }
+        throw err;
+      }
       if (st.isSymbolicLink()) {
         symlinks.push(relPath);
         continue;

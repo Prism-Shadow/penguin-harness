@@ -11,6 +11,7 @@
  * - End-to-end Agent.createSession fail-closed checks (unconfined refusal, tampering refusal,
  *   hook stripping, read-only/disabled memory prompt shaping, and worktree-memory-merge skip).
  */
+import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -1632,5 +1633,110 @@ describe("Durable freeze commitment and restart determination (PRFC-0033)", () =
         err instanceof EvolutionFreezeTamperedError &&
         err.drift.symlinks.includes("workbenches/ops-board/state.json"),
     );
+  });
+
+  it("tolerates interleaved host writeState renames during concurrent freeze verification without false tampering", async () => {
+    await createAgent({ root: tmpRoot });
+    const stateDir = agentStateDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const wbDir = path.join(stateDir, "workbenches", "ops-board");
+    await fs.mkdir(path.join(wbDir, ".build"), { recursive: true });
+    await fs.writeFile(
+      path.join(wbDir, "package.json"),
+      JSON.stringify({ name: "ops-board", version: "0.1.0" }, null, 2),
+      "utf8",
+    );
+    await fs.writeFile(path.join(wbDir, "index.ts"), "export default { modules: {} };\n", "utf8");
+    await fs.writeFile(path.join(wbDir, "state.json.tmp"), "source-template-v1\n", "utf8");
+    await fs.writeFile(
+      path.join(wbDir, "state.json"),
+      JSON.stringify({ ticketCount: 41 }, null, 2),
+      "utf8",
+    );
+
+    await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "freeze agent before concurrent writeState + verify interleaving",
+    });
+
+    const stateFile = path.join(wbDir, "state.json");
+    const writeStateOnce = async (ticketCount: number): Promise<void> => {
+      const staged = `${stateFile}.penguin-tmp${randomBytes(6).toString("hex")}`;
+      await fs.writeFile(staged, JSON.stringify({ ticketCount }, null, 2), "utf8");
+      await fs.rename(staged, stateFile);
+    };
+
+    // 1. Real concurrent stress: 400 serial atomic writeState saves interleaved with 40 verifications
+    const writer = (async () => {
+      for (let i = 1; i <= 400; i++) {
+        await writeStateOnce(41 + i);
+      }
+    })();
+    const verifier = (async () => {
+      for (let i = 0; i < 40; i++) {
+        const res = await verifyAgentEvolutionFreeze(coords());
+        expect(res.frozen).toBe(true);
+      }
+    })();
+    await Promise.all([writer, verifier]);
+
+    const finalState = JSON.parse(await fs.readFile(stateFile, "utf8")) as {
+      ticketCount: number;
+    };
+    expect(finalState.ticketCount).toBe(441);
+
+    // 2. Deterministic TOCTOU: readdir sees state.json.penguin-tmp<12hex>, then host atomically
+    //    renames it to state.json right before lstat -> ENOENT is tolerated cleanly.
+    const raceTmp = path.join(wbDir, "state.json.penguin-tmpaabbccddeeff");
+    await fs.writeFile(raceTmp, JSON.stringify({ ticketCount: 442 }, null, 2), "utf8");
+    const realLstat = fs.lstat.bind(fs);
+    let racedOnce = false;
+    const lstatSpy = vi.spyOn(fs, "lstat").mockImplementation(async (targetPath, options) => {
+      if (!racedOnce && String(targetPath) === raceTmp) {
+        racedOnce = true;
+        await fs.rename(raceTmp, stateFile);
+      }
+      return realLstat(targetPath, options as never);
+    });
+    try {
+      const res = await verifyAgentEvolutionFreeze(coords());
+      expect(res.frozen).toBe(true);
+      expect(racedOnce).toBe(true);
+    } finally {
+      lstatSpy.mockRestore();
+    }
+    expect(
+      (JSON.parse(await fs.readFile(stateFile, "utf8")) as { ticketCount: number }).ticketCount,
+    ).toBe(442);
+
+    // 3. Deterministic ENOENT on sealed source (index.ts) or fixed-name state.json.tmp STILL fails closed
+    for (const protectedRel of ["index.ts", "state.json.tmp"]) {
+      const protectedAbs = path.join(wbDir, protectedRel);
+      const enoentSpy = vi.spyOn(fs, "lstat").mockImplementation(async (targetPath, options) => {
+        if (String(targetPath) === protectedAbs) {
+          const err = Object.assign(new Error(`ENOENT: ${protectedAbs}`), { code: "ENOENT" });
+          throw err;
+        }
+        return realLstat(targetPath, options as never);
+      });
+      try {
+        await expect(verifyAgentEvolutionFreeze(coords())).rejects.toBeInstanceOf(
+          EvolutionFreezeTamperedError,
+        );
+      } finally {
+        enoentSpy.mockRestore();
+      }
+    }
+
+    // 4. Symlink disguised with host random temp prefix STILL fails closed (even when dangling)
+    const fakeTmpLink = path.join(wbDir, "state.json.penguin-tmpdeadbeef1234");
+    await fs.symlink(path.join(tmpRoot, "nonexistent-target.txt"), fakeTmpLink);
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof EvolutionFreezeTamperedError &&
+        err.drift.symlinks.includes("workbenches/ops-board/state.json.penguin-tmpdeadbeef1234"),
+    );
+    await fs.rm(fakeTmpLink, { force: true });
+    expect((await verifyAgentEvolutionFreeze(coords())).frozen).toBe(true);
   });
 });
