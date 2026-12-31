@@ -162,6 +162,7 @@ export {
 } from "./lib/amsp/stream-model";
 export type {
   ChatItem,
+  HookNoteItem,
   CompactionHandover,
   CompactionItem,
   LlmErrorItem,

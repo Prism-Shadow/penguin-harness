@@ -5304,6 +5304,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     compactionHandover: "Hand-off note",
     compactionHandoverTrace: (tracePath: string): string => `Trace file: ${tracePath}`,
     compactionHandoverUnasked: "the previous model was unavailable, so no summary was requested",
+    hookNote: "From the hook",
     modelChanged: (from: string, to: string): string => `Model switched · ${from} → ${to}`,
     modelChangedByTrace: (from: string, to: string): string =>
       `Model switched · ${from} → ${to} · handed over by Trace`,

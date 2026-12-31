@@ -3,7 +3,7 @@ import { mainPanelDefinition as mainPanelagents } from "./main-agents-panel";
 /**
  * The chat page: the conversation, its draft and Session views; what other modules move when a
  * conversation takes a new id (`sessionHandovers`, iface.ts) and the rows they add to a web
- * link's menu (`linkActions`); who draws the replies (`replyRenderers`); its drafts for the surfaces that start and list them; and the two
+ * link's menu (`linkActions`); who draws the replies (`replyRenderers`) and what a stop hook says (`hookViews`); its drafts for the surfaces that start and list them; and the two
  * dock panels that show the conversation itself: its subagents and its memory (panels/).
  */
 import type { ComponentType } from "react";
@@ -17,6 +17,8 @@ import {
 import type {
   LinkAction,
   Ordered,
+  HookView,
+  HookViewData,
   ReplyRenderer,
   SessionHandover,
 } from "@prismshadow/penguin-web-plugin";
@@ -25,6 +27,7 @@ import { ChatPage } from "./chat-page";
 import { chatDrafts } from "./chat-drafts";
 import type { Chat, ChatDrafts } from "./iface";
 import { setLinkActions } from "./link-actions";
+import { setHookViews } from "./hook-views";
 import { setReplyRenderers } from "./reply-renderers";
 import { setSessionHandovers } from "./session-handover";
 
@@ -89,6 +92,13 @@ export class ChatModule {
         renderer: c.code as ReplyRenderer,
         from: c.from,
         order: (c.data as unknown as Ordered).order,
+      })),
+    );
+    setHookViews(
+      byOrder(contributions.hookViews).map((c) => ({
+        ...(c.data as unknown as HookViewData),
+        view: c.code as HookView,
+        from: c.from,
       })),
     );
     this.page = ChatPage;

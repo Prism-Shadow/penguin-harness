@@ -354,6 +354,12 @@ export function hookEvent(payload: Omit<HookPayload, "type">): AmspRecord<HookPa
   return event({ type: "hook", ...payload });
 }
 
+/** What a stop hook tells the reader (`output.notice`, Markdown), or null when it left only a record. */
+export function hookNotice(payload: Pick<HookPayload, "hook" | "output">): string | null {
+  const notice = payload.hook === "stop" ? payload.output?.notice : undefined;
+  return typeof notice === "string" && notice.trim() !== "" ? notice.trim() : null;
+}
+
 /** subagent derivation pointer event: records only the direct child session's Session id (written to the parent Trace by context_engine). */
 export function subagentEvent(sessionId: string): AmspRecord<SubagentPayload> {
   return event({ type: "subagent", session_id: sessionId });

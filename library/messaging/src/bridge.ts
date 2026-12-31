@@ -76,9 +76,9 @@
  * rather than dropped quietly, and none of it is posted into the chat (see
  * messagingFilesNotSentRecords).
  */
-import { imageUrlMessage, scratchpadDir, userText } from "@prismshadow/penguin-core";
+import { hookNotice, imageUrlMessage, scratchpadDir, userText } from "@prismshadow/penguin-core";
 import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
-import type { AmspRecord } from "@prismshadow/penguin-core";
+import type { AmspRecord, HookPayload } from "@prismshadow/penguin-core";
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import type {
   MessagingChannel,
@@ -1166,6 +1166,8 @@ interface BridgeEntry {
    * remainder of that run, which is the price of holding the answer back.
    */
   heldReply: string | null;
+  /** What stop hooks told the reader in this run, sent behind `heldReply` at its end. */
+  heldNotices: string[];
   /**
    * Tail of this entry's outbound sends. Every relayed message AND every notice is appended
    * rather than started on its own, so outbound traffic completing in quick succession cannot
@@ -1394,6 +1396,7 @@ export class MessagingBridge {
       runTarget: null,
       replyText: [],
       heldReply: null,
+      heldNotices: [],
       sendChain: Promise.resolve(),
     };
     this.entries.set(row.sessionId, entry);
@@ -2014,6 +2017,10 @@ export class MessagingBridge {
     if (msg.type === "event_msg") {
       if (payload.type === "compaction_begin") entry.inCompaction = true;
       else if (payload.type === "compaction_end") entry.inCompaction = false;
+      else if (payload.type === "hook") {
+        const notice = hookNotice(msg.payload as HookPayload);
+        if (notice !== null && entry.armed) this.relayNotice(entry, notice);
+      }
       return;
     }
     if (msg.type !== "model_msg" || entry.inCompaction) return;
@@ -2054,6 +2061,15 @@ export class MessagingBridge {
     }
     entry.replyText.push(body);
     entry.sendChain = entry.sendChain.then(() => this.deliverReply(entry, body));
+  }
+
+  /**
+   * What a stop hook tells the reader, as a message of its own: also for a binding with
+   * `finalReplyOnly`, where it waits behind the reply that is still held.
+   */
+  private relayNotice(entry: BridgeEntry, notice: string): void {
+    if (this.finalReplyOnly(entry)) entry.heldNotices.push(notice);
+    else entry.sendChain = entry.sendChain.then(() => this.deliverReply(entry, notice));
   }
 
   /**
@@ -2110,11 +2126,13 @@ export class MessagingBridge {
       // twice and the next run starts from nothing.
       const relayed = entry.replyText;
       const held = entry.heldReply;
+      const notices = entry.heldNotices;
       const since = entry.runStartedAt;
       // Read on this edge with the rest, before the next run's `running` edge can replace it.
       const askedAt = entry.runTarget;
       entry.replyText = [];
       entry.heldReply = null;
+      entry.heldNotices = [];
       if (held !== null) {
         // All of `finalReplyOnly`, in one place: the run's last completed assistant text, and
         // only it, goes out at the end — through the same deliverReply as any relayed
@@ -2125,6 +2143,8 @@ export class MessagingBridge {
         relayed.push(held);
         entry.sendChain = entry.sendChain.then(() => this.deliverReply(entry, held, askedAt));
       }
+      for (const notice of notices)
+        entry.sendChain = entry.sendChain.then(() => this.deliverReply(entry, notice, askedAt));
       // The files follow the words that actually REACHED THE CHAT, not everything the run
       // said. With `finalReplyOnly` on, the messages this run held back were never delivered,
       // and a file named only in one of them would land in a chat with nothing there naming

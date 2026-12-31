@@ -679,7 +679,8 @@ export type HookDecision = "continue" | "stop" | "allow" | "deny";
  * registered name (`goal`, `continual-learning`, …); `decision` is absent when the hook only
  * left a record; `output` is the hook's own structured record, scalars only — the goal hook
  * writes `status` / `round` / `tokens_used` / `budget`, the continual-learning hook `session_id`
- * / `turns`. A `continue`'s injected input is not here: it is the user message that
+ * / `turns`. A stop hook's `notice` in it is Markdown for the reader: the hosts show it as a message
+ * of its own, which no model sees. A `continue`'s injected input is not here: it is the user message that
  * follows this event on the stream and in the Trace.
  */
 export interface HookPayload {

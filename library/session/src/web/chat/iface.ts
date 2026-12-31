@@ -15,6 +15,8 @@ import { Interface, type Slot } from "@prismshadow/penguin-core/kernel";
 import type {
   LinkAction,
   Ordered,
+  HookView,
+  HookViewData,
   ReplyRenderer,
   SessionHandover,
 } from "@prismshadow/penguin-web-plugin";
@@ -54,4 +56,6 @@ export interface ChatSlots {
   linkActions: Slot<Ordered, LinkAction>;
   /** Draws the replies: the first contributor in `order` whose server module runs. */
   replyRenderers: Slot<Ordered, ReplyRenderer>;
+  /** Draws what the stop hook named by `hook` tells the reader: the first contributor in `order` whose server module runs. */
+  hookViews: Slot<HookViewData, HookView>;
 }

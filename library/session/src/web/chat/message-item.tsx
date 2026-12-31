@@ -40,6 +40,7 @@ import {
   useLocale,
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ReconnectItem } from "@prismshadow/penguin-web/internal";
+import { HookNote } from "./hook-views";
 import { ReplyText } from "./reply-renderers";
 import { isAudioFileName } from "./audio-clips";
 
@@ -609,6 +610,14 @@ export function MessageItem({
         </div>
       );
     }
+    case "hook_note":
+      return (
+        <HookNote
+          item={item}
+          sessionId={ctx.origin.at(-1) ?? ctx.answering?.conversation ?? ""}
+          fill={ctx.answering?.fill}
+        />
+      );
     case "mcp_connect":
       return <McpConnectBanner item={item} />;
     case "task_stats":

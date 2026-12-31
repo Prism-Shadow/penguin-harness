@@ -70,6 +70,7 @@ import type {
   ToolListReadyPayload,
 } from "@prismshadow/penguin-core";
 import {
+  hookNotice,
   isEventMessage,
   isHarnessInput,
   isModelMessage,
@@ -1124,6 +1125,8 @@ export class StreamRenderer {
         if (p.name === "goal") return;
         this.finishLine();
         this.out.write(`${dim(this.t.hookEvent(p.name, p.decision, p.reason), this.c)}\n`);
+        const notice = hookNotice(p);
+        if (notice !== null) this.out.write(`${notice}\n`);
         this.lastLineKey = null;
       }
       return;

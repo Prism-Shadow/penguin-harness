@@ -66,6 +66,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   assistantText,
+  hookEvent,
   approvalDecision,
   compactionBegin,
   compactionEnd,
@@ -1056,6 +1057,33 @@ describe("messaging binding routes and bridge", () => {
       { kind: "send", target: "oc_final_on", text: "here is the answer" },
     ]);
   });
+
+  it.each([
+    [false, [...THINKING_ALOUD, "Better by 4 points"]],
+    [true, ["here is the answer", "Better by 4 points"]],
+  ])(
+    "sends what a stop hook tells the reader behind the reply (finalReplyOnly: %s)",
+    async (finalReplyOnly, expected) => {
+      const row2 = sessionRow(SID2, { projectId });
+      t.deps.sessionsRepo.insert(row2);
+      const session = fakeSession(SID2, {
+        async *run() {
+          for (const text of THINKING_ALOUD) yield assistantText(text);
+          yield hookEvent({ hook: "stop", name: "goal", output: { round: 1 } });
+          yield hookEvent({
+            hook: "stop",
+            name: "tune",
+            output: { notice: "Better by 4 points", score: 82 },
+          });
+        },
+      });
+      t.deps.manager.adopt(row2, session);
+      await bindEnabled(SID2, { ...PUT_BODY, appId: "cli_hook_notice", finalReplyOnly });
+      await messageBot("oc_hook_notice");
+      await waitFor(() => fake.allSends().length === expected.length);
+      expect(fake.allTexts().map((s) => s.text)).toEqual(expected);
+    },
+  );
 
   it("a run whose only message is its last one delivers identically either way", async () => {
     // The everyday single-answer run. The option is about what a run says ON THE WAY, so a

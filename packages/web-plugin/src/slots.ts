@@ -207,6 +207,28 @@ export interface ReplyRenderer {
   plain(text: string, lang: string): string;
 }
 
+/** `ChatModule.hookViews`, data half. */
+export interface HookViewData {
+  order: number;
+  /** The hook package this draws for: the `name` of its `hook` events. */
+  hook: string;
+}
+
+/**
+ * `ChatModule.hookViews`, code half: draws what a stop hook tells the reader, in a row of its own.
+ * An event is shown when its `output` has a `notice`, the same thing as Markdown: what the command
+ * line and messaging give, and the app too when nothing draws it or this throws.
+ */
+export type HookView = ComponentType<{
+  output: Readonly<Record<string, string | number | boolean>>;
+  /** The conversation the hook ran for. */
+  sessionId: string;
+  /** The interface language, `zh` or `en`. */
+  lang: string;
+  /** Puts text in the message box; absent where there is none (a subagent's conversation, a replay). */
+  fill?: (text: string) => void;
+}>;
+
 // ------------------------------------------------------------------ SessionsModule
 
 /** `SessionsModule.userEvents`, code half: a feature's share of the user event stream. */

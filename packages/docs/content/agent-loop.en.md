@@ -156,6 +156,7 @@ The rules:
 
 - Hooks run in registration order after every Task.
 - Every non-empty answer is recorded as one [`hook` event](/amsp-records#eventmsg) with the fields `hook`, `name` (the package name), `decision`, `reason` and `output`. The event is streamed and written to the Trace. The injected input is not in the event; it is the user message that follows it.
+- A string `notice` in the `output` is Markdown for the reader. The Web App shows it in a row of its own, the command line prints it, and messaging sends it as a separate message. The model never sees it. A plugin can draw the row in the Web App from the whole `output`, through the slot `ChatModule.hookViews`.
 - The first `continue` wins. Its input is stamped [`sender: "harness"`](/amsp-records#modelmsg-complete-payloads) and yielded onto the stream, and it drives the next Task inside the same `run` call. A plain run never yields its own input; hosts render the injected one from the stream, and the stamp — not the text — is what says the harness sent it. With no `continue`, the call returns.
 - After a cutoff, or once the signal is aborted, a `continue` is recorded but never run. A user's interruption outranks every hook.
 - A `subagent` answer makes the Session spawn a detached background child Session. It runs the same agent, or the `agent_id` from the answer, and its first user message is the prompt. The child inherits the run's approval callback. Its stream is dropped; its own Trace is the record. Its Session id is recorded on the event as `output.session_id`.
