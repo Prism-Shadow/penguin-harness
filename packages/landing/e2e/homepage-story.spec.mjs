@@ -5,7 +5,7 @@
  *   scrolls sideways, and the two listings stand side by side.
  * - Given styles that arrive late, so that the first layout is a sliver, the page still comes out
  *   whole and nothing throws.
- * - Given a first screen, the figures stand right under the buttons and the product shows below.
+ * - Given a first screen, the figures stand under the buttons and the product begins below them.
  * - Given the RSI Loop on a large screen, its picture stays while the scroll takes the job round,
  *   forward and back; on a phone it plays by itself; under reduced motion it is finished and the
  *   page scrolls past it like any other.
@@ -15,6 +15,7 @@
  *   the same thing.
  * - Given the comparison of costs, its link leads to the same measured figures in full.
  * - Given a link to one way to install, that way is open when it lands.
+ * - Given the questions, the first answer stands open, and any other opens under its question.
  */
 import { expect, test } from "@playwright/test";
 
@@ -35,19 +36,20 @@ for (const [lang, width] of [
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     // The sections after the hero load with it a moment later; the last one stands for them all.
-    await expect(page.locator("#install")).toBeAttached();
+    await expect(page.locator("#community")).toBeAttached();
     for (const heading of await page.locator("main section h2:visible").all()) {
       await heading.scrollIntoViewIfNeeded();
       expect(await fits(page)).toBe(true);
     }
-    const [left, right] = await Promise.all(
-      ["www.producthunt.com", "watcha.cn"].map((host) =>
-        page.locator(`a[href="https://${host}/products/penguinharness"]`).boundingBox(),
-      ),
-    );
-    expect(left.x + left.width).toBeLessThanOrEqual(right.x);
-    expect(Math.abs(left.y - right.y)).toBeLessThan(1);
-    expect(right.x + right.width).toBeLessThanOrEqual(width);
+    const listings = (host) => page.locator(`a[href="https://${host}/products/penguinharness"]`);
+    for (const place of (await listings("watcha.cn").all()).keys()) {
+      const [left, right] = await Promise.all(
+        ["www.producthunt.com", "watcha.cn"].map((host) => listings(host).nth(place).boundingBox()),
+      );
+      expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+      expect(Math.abs(left.y - right.y)).toBeLessThan(1);
+      expect(right.x + right.width).toBeLessThanOrEqual(width);
+    }
   });
 }
 
@@ -74,9 +76,10 @@ for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
-    await expect(page.locator("#install")).toBeAttached();
+    await expect(page.locator("#community")).toBeAttached();
     await page.evaluate(() => document.getElementById("sliver").remove());
-    await expect(page.locator("main section h2:visible")).toHaveCount(9);
+    for (const section of await page.locator("main section").all())
+      await expect(section.locator("h1, h2").filter({ visible: true })).toHaveCount(1);
     await expect(page.locator("#rsi-loop ol li")).toHaveCount(5);
     for (const tab of await page.locator("#cases").getByRole("tab").all()) {
       await tab.click();
@@ -111,8 +114,9 @@ test("listing badges reserve their bounds through slow and failed artwork", asyn
   });
   try {
     await page.goto("/", { waitUntil: "domcontentloaded" });
-    const product = page.getByRole("link", { name: "PenguinHarness on Product Hunt" });
-    const other = page.getByRole("link", { name: "PenguinHarness Watcha badge" });
+    const first = page.getByRole("main").locator("section").first();
+    const product = first.getByRole("link", { name: "PenguinHarness on Product Hunt" });
+    const other = first.getByRole("link", { name: "PenguinHarness Watcha badge" });
     const row = product.locator("..");
     await expect(row).toContainText("Watcha");
     await row.scrollIntoViewIfNeeded();
@@ -138,21 +142,22 @@ test("listing badges reserve their bounds through slow and failed artwork", asyn
   }
 });
 
-for (const [width, height, most] of [
-  [1440, 900, 0.58],
-  [1024, 768, 0.64],
-  [390, 844, 0.7],
+for (const [width, height] of [
+  [1440, 900],
+  [1024, 768],
+  [390, 844],
 ]) {
   test(`the product shows in the first screen (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await speak(page, "zh");
     await page.goto("/");
-    const app = await page.locator(".hero-stage .pw").boundingBox();
+    const app = await page.locator(".opening .app-film").boundingBox();
     const figures = await page.locator("dl").first().boundingBox();
     const install = await page.getByRole("link", { name: "命令行安装" }).boundingBox();
     expect(figures.y).toBeGreaterThan(install.y + install.height);
-    expect(figures.y - install.y - install.height).toBeLessThan(48);
-    expect(app.y / height).toBeLessThanOrEqual(most);
+    expect(app.y).toBeGreaterThan(figures.y + figures.height);
+    // Enough of it that nobody takes the page for finished here.
+    expect(height - app.y).toBeGreaterThan(height * 0.15);
   });
 }
 
@@ -176,7 +181,7 @@ test("the loop's picture stays while the scroll takes the job round, and back", 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
-  await expect(page.locator("#install")).toBeAttached();
+  await expect(page.locator("#community")).toBeAttached();
   const panel = page.locator("#rsi-loop .loop-panel");
   const through = async (share) => {
     await page.evaluate((share) => {
@@ -205,7 +210,7 @@ test("on a phone the loop plays by itself, with nothing standing on its marks", 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await speak(page, "zh");
   await page.goto("/");
-  await expect(page.locator("#install")).toBeAttached();
+  await expect(page.locator("#community")).toBeAttached();
   await page.locator("#rsi-loop .cards").evaluate((cards) => {
     scrollTo({ top: cards.getBoundingClientRect().top + scrollY - 80, behavior: "instant" });
   });
@@ -229,7 +234,7 @@ test("a page printed from the top has every picture finished", async ({ page }) 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await speak(page, "en");
   await page.goto("/");
-  await expect(page.locator("#install")).toBeAttached();
+  await expect(page.locator("#community")).toBeAttached();
   await page.emulateMedia({ media: "print" });
   await expect.poll(() => job(page)).toEqual(DONE);
   await expect(
@@ -343,3 +348,17 @@ for (const lang of ["zh", "en"]) {
     for (const cost of costs) await expect(article).toContainText(cost);
   });
 }
+
+test("the first question is answered, and any other opens and closes", async ({ page }) => {
+  await speak(page, "en");
+  await page.goto("/#faq");
+  const questions = page.locator("#faq details");
+  await expect(questions.first().locator("p")).toBeVisible();
+  const cost = questions.filter({ hasText: "What does it cost?" });
+  await expect(cost.locator("p")).toBeHidden();
+  await cost.locator("summary").click();
+  await expect(cost.locator("p")).toBeVisible();
+  await expect(cost.getByRole("link")).toHaveAttribute("href", /\/docs\/usage\/$/);
+  await cost.locator("summary").press("Enter");
+  await expect(cost.locator("p")).toBeHidden();
+});

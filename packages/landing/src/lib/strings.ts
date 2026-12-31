@@ -209,7 +209,7 @@ export const zh = {
 
   scenarios: {
     title: "行业应用：已在企业生产环境中运行",
-    lead: "体检报告质控与产线设备巡检。",
+    lead: "体检报告质控，产线设备巡检。",
     items: [
       {
         title: "体检报告质控",

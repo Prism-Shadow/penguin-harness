@@ -1,5 +1,6 @@
 /** The two listings the product stands on, as their sites draw them. */
 import { useState } from "react";
+import { useSiteTheme } from "@prismshadow/penguin-ui/site";
 import { S } from "../lib/strings";
 import { ExternalLink, ExternalLinkScope } from "./external-link";
 
@@ -47,12 +48,14 @@ function ListingBadge({
 
 export function ListingBadges({
   className = "mx-auto max-w-[360px]",
-  dark = false,
+  dark: onDark = false,
 }: {
   className?: string;
   /** Drawn for a dark ground, whatever the visitor's theme. */
   dark?: boolean;
 }) {
+  const theme = useSiteTheme();
+  const dark = onDark || theme.dark;
   return (
     <ExternalLinkScope>
       <div className={`flex items-center justify-center gap-2 ${className}`}>
