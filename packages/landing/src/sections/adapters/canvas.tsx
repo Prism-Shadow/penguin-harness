@@ -81,7 +81,14 @@ function Bubble({ kind }: { kind: "ask" | "reply" }) {
   );
 }
 
-export function AdaptersCanvas({ locale }: { locale: SiteLocale }) {
+export function AdaptersCanvas({
+  locale,
+  held = false,
+}: {
+  locale: SiteLocale;
+  /** Ends the exchange under way and begins no other. */
+  held?: boolean;
+}) {
   const s = adaptersStrings(locale);
   const { ref: box, width } = useWidth<HTMLDivElement>(
     typeof window === "undefined" ? 1104 : Math.min(1104, window.innerWidth - 32),
@@ -127,7 +134,7 @@ export function AdaptersCanvas({ locale }: { locale: SiteLocale }) {
   }, [running]);
 
   useEffect(() => {
-    if (!running) return;
+    if (!running || (held && beat === "rest")) return;
     const travel: Animation[] = [];
     const appWire = travelAlong(layout, layout.apps[app]);
     const modelWire = travelAlong(layout, layout.models[model]);
@@ -147,7 +154,7 @@ export function AdaptersCanvas({ locale }: { locale: SiteLocale }) {
       window.clearTimeout(timer);
       for (const animation of travel) animation.cancel();
     };
-  }, [running, layout, app, model, beat]);
+  }, [running, held, layout, app, model, beat]);
 
   const stillApp = pointsAlong(wireTo(layout, layout.apps[app]), 100);
   const stillModel = pointsAlong(wireTo(layout, layout.models[model]), 100);
