@@ -1,6 +1,6 @@
 /**
- * The RSI Loop: its words, its figure and its five steps. With room the figure is held while the
- * scroll, which stays the browser's own, goes through the steps.
+ * The RSI Loop: its words, its figure and its three steps. With room the figure is held while the
+ * scroll, which stays the browser's own, goes through them.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
@@ -11,7 +11,7 @@ import { useMedia } from "../../lib/use-media";
 import type { Station } from "../stage/director";
 import { useStage } from "../stage/stage";
 import { TraceFigure } from "./figure";
-import { placeAt, STEPS } from "./scene";
+import { BEATS, placeAt, STEP_OF, STEPS } from "./scene";
 import { traceLoopStrings } from "./strings";
 import { TallFigure } from "./tall";
 import "./trace-loop.css";
@@ -19,8 +19,8 @@ import "./trace-loop.css";
 const ROOM = "(min-width: 1180px) and (min-height: 660px)";
 /** The navigation bar the held figure stands under. */
 const NAV = 57;
-/** Where the light on the stage's ring stands in each step: once round, back to the beginning. */
-const RUN = [-2.6, -1.1, 0.35, 1.7, 3.1] as const;
+/** Where the light on the stage's ring stands in each beat: once round, back to the beginning. */
+const RUN = [-2.6, -0.9, 0.9, 3.1] as const;
 
 /** The stage's ring lies round the figure's floor; on a narrow screen it stays with the first screen. */
 const roundTheFloor: Station["stance"] = ({ x, y, width, height }) => {
@@ -36,7 +36,7 @@ const roundTheFloor: Station["stance"] = ({ x, y, width, height }) => {
   };
 };
 
-/** The step whose picture says most when nothing moves. */
+/** The beat whose picture says most when nothing moves. */
 const STILL = 2;
 
 export function TraceLoop() {
@@ -47,7 +47,8 @@ export function TraceLoop() {
   const held = room && !still;
   const [now, setNow] = useState(0);
   const way = useRef(0);
-  const step = still ? STILL : now;
+  const beat = still ? STILL : now;
+  const step = STEP_OF[beat]!;
   const track = useSectionProgress<HTMLDivElement>(
     ({ top, height }, screen) => {
       const stretch = height - (screen - NAV);
@@ -57,7 +58,7 @@ export function TraceLoop() {
       if (!held) return;
       const place = placeAt(progress);
       way.current = place.way;
-      setNow(place.step);
+      setNow(place.beat);
     },
   );
   const director = useStage();
@@ -73,9 +74,9 @@ export function TraceLoop() {
   }, [director, room]);
   useEffect(() => {
     if (!director || !room) return;
-    director.run = { angle: RUN[step]!, light: 1, disorder: step === 2 ? 0.4 : 0 };
-    if (held && step === STEPS.length - 1) director.signal("pass");
-  }, [director, step, held, room]);
+    director.run = { angle: RUN[beat]!, light: 1, disorder: beat === 2 ? 0.3 : 0 };
+    if (held && beat === BEATS.length - 1) director.signal("pass");
+  }, [director, beat, held, room]);
   const where = useCallback(() => (still ? STILL : way.current), [still]);
 
   return (
@@ -99,7 +100,7 @@ export function TraceLoop() {
           </div>
           {room ? (
             <div ref={picture} className="tl-picture">
-              <TraceFigure step={step} still={still} where={where} />
+              <TraceFigure beat={beat} still={still} where={where} />
               <ol className="tl-steps" data-quiet>
                 {STEPS.map((id, i) => (
                   <li

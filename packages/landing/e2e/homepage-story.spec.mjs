@@ -80,7 +80,7 @@ for (const width of [390, 1440]) {
     await page.evaluate(() => document.getElementById("sliver").remove());
     for (const section of await page.locator("main section").all())
       await expect(section.locator("h1, h2").filter({ visible: true })).toHaveCount(1);
-    await expect(page.locator("#rsi-loop ol > li")).toHaveCount(5);
+    await expect(page.locator("#rsi-loop ol > li")).toHaveCount(3);
     await expect(page.locator("#cases article")).toHaveCount(5);
     expect(await fits(page)).toBe(true);
     expect(errors).toEqual([]);
@@ -200,12 +200,12 @@ test("the loop's picture stays while the scroll takes the run through its steps,
   await expect(loopStep(page)).toHaveText("Exploration Mode");
   const { y } = await picture.boundingBox();
   await through(0.5);
-  await expect(loopStep(page)).toHaveText("Optimize");
+  await expect(loopStep(page)).toHaveText("Many agents review Traces");
   await through(1);
   await expect(loopStep(page)).toHaveText("Upgrade");
   expect((await picture.boundingBox()).y).toBeCloseTo(y, 0);
   await through(0.5);
-  await expect(loopStep(page)).toHaveText("Optimize");
+  await expect(loopStep(page)).toHaveText("Many agents review Traces");
 });
 
 test("on a phone every step of the loop has its own picture, and nothing is held", async ({
@@ -217,7 +217,7 @@ test("on a phone every step of the loop has its own picture, and nothing is held
   await page.goto("/");
   await expect(page.locator("#community")).toBeAttached();
   const step = page.locator("#rsi-loop li", {
-    has: page.getByRole("heading", { name: "Evaluate" }),
+    has: page.getByRole("heading", { name: "Many agents review Traces" }),
   });
   await step.evaluate((el) => {
     scrollTo({ top: el.getBoundingClientRect().top + scrollY - 80, behavior: "instant" });
@@ -238,7 +238,7 @@ test("under reduced motion the loop is one finished picture and the page scrolls
   await speak(page, "en");
   await page.goto("/");
   const loop = page.locator("#rsi-loop");
-  await expect(loop.getByText("Upgraded to v2")).toBeVisible();
+  await expect(loop.getByText("No fee within a day of the show")).toBeVisible();
   expect((await loop.boundingBox()).height).toBeLessThan(900);
 });
 
