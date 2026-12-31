@@ -16,6 +16,8 @@
  * - The administrator removes it from a Project: later boots leave it out there.
  * - Removed from every Project it stops; the next Project created lists it and it runs again.
  * - Installing it on an Agent after the listing changes nothing.
+ * - An Agent made before that boot reads the plugin as newer than itself (what the chat offers),
+ *   and nothing is written to it; an Agent made after it, a new Project's own included, does not.
  * - The administrator sees it enabled, built in, by nobody, as every Project's; stopping it keeps
  *   every Project, new ones and boots included, from listing it; enabling it lists it in every
  *   Project again and tells their users.
@@ -25,7 +27,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
+import path from "node:path";
 import {
+  agentStateDir,
   projectConfigPath,
   usePushedPluginLibrary,
   type PluginTables,
@@ -122,6 +126,24 @@ describe("a preinstalled built-in module, listed in Project config", () => {
 
   /** The App of the moment: the same object until a re-assembly replaces the tree. */
   const currentApp = () => t.boot.tree.api("IdentityModule", "Auth");
+
+  /** An Agent's plugin lists, as `client` reads them. */
+  const pluginsOf = async (projectId: string, agentId: string, client: Client = admin) => {
+    const res = await client.get(`/api/projects/${projectId}/agents/${agentId}/plugins`);
+    expect(res.status).toBe(200);
+    return (await res.json()) as AgentPluginsInstallResponse;
+  };
+
+  /** Every file under `dir` with its bytes. */
+  const filesUnder = async (dir: string): Promise<Record<string, string>> => {
+    const out: Record<string, string> = {};
+    for (const entry of await fs.readdir(dir, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const file = path.join(entry.parentPath, entry.name);
+      out[path.relative(dir, file)] = await fs.readFile(file, "base64");
+    }
+    return out;
+  };
 
   /** The server events a user's channel carries from now on. */
   function inbox(userId: string): ServerEvent[] {
@@ -235,6 +257,36 @@ describe("a preinstalled built-in module, listed in Project config", () => {
     expect(body.moduleActions).toEqual([]);
     expect(currentApp()).toBe(app);
     expect(await ledger()).toEqual(before);
+  });
+
+  it("an Agent made before the upgrade reads the plugin as newer than itself, and the upgrade writes nothing to it", async () => {
+    const agentDir = path.dirname(
+      agentStateDir(t.deps.config.root, "default_project", "default_agent"),
+    );
+    const before = await filesUnder(agentDir);
+    await shipHybrids(t, PRE, PLAIN);
+    await boot();
+
+    const lists = await pluginsOf("default_project", "default_agent");
+    expect(lists.newerPlugins).toEqual(["pre"]);
+    expect(lists.skills.map((s) => s.name)).not.toContain("pre-skill");
+    expect(await filesUnder(agentDir)).toEqual(before);
+  });
+
+  it("an Agent made after the upgrade, in an old Project or a new one, reads no plugin as newer", async () => {
+    await shipHybrids(t, PRE);
+    await boot();
+    expect(
+      (await admin.post("/api/projects/default_project/agents", { agentId: "helper" })).status,
+    ).toBe(201);
+    await createProject("later");
+    const newcomer = apiClient(t.app, (await provisionUser(t.app, "newcomer")).cookie);
+
+    expect((await pluginsOf("default_project", "helper")).newerPlugins).toEqual([]);
+    expect((await pluginsOf("later", "default_agent")).newerPlugins).toEqual([]);
+    expect(
+      (await pluginsOf("newcomer-default_project", "default_agent", newcomer)).newerPlugins,
+    ).toEqual([]);
   });
 
   it("the administrator sees it enabled as built in, can stop it everywhere, and enabling it lists it everywhere again", async () => {

@@ -19,6 +19,15 @@ export class PluginModulePreinstallsRepo implements PluginModulePreinstalls {
     return rows.map((r) => r.project_id);
   }
 
+  listedAt(pkg: string, projectId: string): string | null {
+    const row = this.db
+      .prepare(
+        "SELECT listed_at FROM plugin_module_preinstalls WHERE package = ? AND project_id = ?",
+      )
+      .get(pkg, projectId) as { listed_at: string } | undefined;
+    return row?.listed_at ?? null;
+  }
+
   record(pkg: string, projectIds: readonly string[], at: string): void {
     const insert = this.db.prepare(
       "INSERT OR IGNORE INTO plugin_module_preinstalls (package, project_id, listed_at) VALUES (?, ?, ?)",

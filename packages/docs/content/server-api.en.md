@@ -572,8 +572,10 @@ The paths below omit the `/api/projects/:projectId` prefix, except the global `/
 | POST | `/agents/:agentId/skills/template-placeholder` | Inserts the `{{SKILLS}}` placeholder into the prompt template |
 | POST | `/agents/:agentId/skills/archive` | Installs a Skill from a zip: `{dataBase64, overwrite?}` → 201 with the Skill list |
 | GET | `/agents/:agentId/skills/:name/archive` | Exports an installed Skill as a zip |
+| GET | `/agents/:agentId/skills/:name/digest` | `{digest}`: the same for two copies of one release of a Skill, another once its Markdown was edited; frontmatter, scripts and other files do not count |
 | DELETE | `/agents/:agentId/skills/:name` | Uninstalls a Skill |
-| POST | `/agents/:agentId/plugins` | Installs library plugins by name: `{names}` → 201 `{skills, hooks, mcpServers}` |
+| GET | `/agents/:agentId/plugins` | What the agent's plugins installed: `{skills, hooks, mcpServers, workbenches, modules, newerPlugins}`; `newerPlugins` names the preinstalled plugins its Project got after the agent was made |
+| POST | `/agents/:agentId/plugins` | Installs library plugins by name: `{names, replaces?}` → 201 `{skills, hooks, mcpServers, replaced?}`; `replaces` names a Skill they take the place of, which is saved as a zip under the agent's `snapshots/` and removed once they are installed |
 | GET | `/agents/:agentId/hooks` | Installed hook packages |
 | POST | `/agents/:agentId/hooks/archive` | Installs a hook package from a zip: `{dataBase64, overwrite?}` |
 | GET | `/agents/:agentId/hooks/:name/archive` | Exports an installed hook package as a zip |

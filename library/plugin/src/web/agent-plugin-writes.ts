@@ -33,6 +33,7 @@ import {
   type AgentPluginInstall,
   type ModuleOutcome,
   apiErrorText,
+  closePluginOffer,
   S,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
@@ -156,6 +157,8 @@ export async function uninstallFromAgent(
       if (nothingInstalled(e)) return null;
       throw e;
     });
+  // Removed on purpose: the chat no longer offers it to this Agent.
+  closePluginOffer(target, { plugin: name });
   // What it removed is known; the Agent is read again to confirm it.
   const key = installsKey(projectId, machineId, agentId);
   const before = agentInstalls.get(key).value;

@@ -40,7 +40,12 @@ import {
   type PluginTables,
 } from "@prismshadow/penguin-core";
 import type { Users } from "@prismshadow/penguin-library-principal";
-import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
+import type {
+  AgentIndex,
+  Members,
+  ProjectConfigStore,
+  Projects,
+} from "@prismshadow/penguin-library-project";
 import type {
   PluginModulePreinstalls,
   PluginModuleRequestRow,
@@ -118,6 +123,7 @@ export class PluginModulesService implements PluginModules {
   @Use() private readonly preinstalls!: PluginModulePreinstalls;
   @Use() private readonly projects!: Projects;
   @Use() private readonly members!: Members;
+  @Use() private readonly agents!: AgentIndex;
   @Use() private readonly users!: Users;
   @Use() private readonly channels!: PluginChannels;
   @Use() private readonly log!: Log;
@@ -208,6 +214,17 @@ export class PluginModulesService implements PluginModules {
     return (await this.effective(projectId))[pkg] !== undefined;
   }
 
+  async newerThanAgent(projectId: string, agentId: string): Promise<string[]> {
+    const agent = this.agents.list(projectId).find((row) => row.agentId === agentId);
+    if (agent === undefined) return [];
+    return (await this.hybrids())
+      .filter((plugin) => {
+        const listedAt = this.preinstalls.listedAt(plugin.packageName, projectId);
+        return listedAt !== null && agent.createdAt < listedAt;
+      })
+      .map((plugin) => plugin.name);
+  }
+
   async preinstall(projectId: string): Promise<void> {
     try {
       const modules = await preinstalledModules(this.bases());
@@ -231,9 +248,10 @@ export class PluginModulesService implements PluginModules {
       const listing = steps.filter((s) => s.step === "list" || s.step === "load").map((s) => s.pkg);
       // Handled, so the one-time listing at boot passes this Project over from now on (it is new,
       // not one that predates the module): listed, listed already, or stopped by the administrator.
+      // There since the Project was made, so that none of its first Agents reads as older.
+      const since = this.projects.findById(projectId)?.createdAt ?? this.now();
       const handled = () => {
-        for (const { package: pkg } of modules)
-          this.preinstalls.record(pkg, [projectId], this.now());
+        for (const { package: pkg } of modules) this.preinstalls.record(pkg, [projectId], since);
       };
       if (listing.length === 0) return handled();
       const next = (tables: PluginTables) => withOwnListing(tables, this.machineId, listing);

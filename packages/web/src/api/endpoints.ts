@@ -154,6 +154,7 @@ import type {
   PluginModuleRequestsResponse,
   PluginLibraryResponse,
   PluginUninstallResponse,
+  SkillDigestResponse,
   PluginDataResponse,
   PrefsResponse,
   ProjectCreateRequest,
@@ -2232,13 +2233,17 @@ export const installAgentPlugins = (
   agentId: string,
   names: string[],
   machineId: string | null,
-  { skipModules = false }: { skipModules?: boolean } = {},
+  { skipModules = false, replaces }: { skipModules?: boolean; replaces?: string } = {},
 ) =>
   apiFetch<AgentPluginsInstallResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/plugins`,
     {
       method: "POST",
-      body: (skipModules ? { names, skipModules } : { names }) satisfies PluginInstallRequest,
+      body: {
+        names,
+        ...(skipModules ? { skipModules } : {}),
+        ...(replaces !== undefined ? { replaces } : {}),
+      } satisfies PluginInstallRequest,
       server: machineId,
     },
   ).then((r) => installedOn(r, machineId));
@@ -2469,6 +2474,19 @@ export const removeAgentSkill = (
     `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}` +
       `/skills/${encodeURIComponent(name)}`,
     { method: "DELETE", server: machineId },
+  );
+
+/** One value for the content of the Agent's copy of a Skill; 404 from a server older than the route. */
+export const getAgentSkillDigest = (
+  projectId: string,
+  agentId: string,
+  name: string,
+  machineId: string | null,
+) =>
+  apiFetch<SkillDigestResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}` +
+      `/skills/${encodeURIComponent(name)}/digest`,
+    { server: machineId },
   );
 
 // An Agent's own avatar (agent_state/avatar.<ext>) ---------------------------------------------

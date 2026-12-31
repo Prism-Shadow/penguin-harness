@@ -28,7 +28,7 @@ import {
   isWindowsReservedName,
   WINDOWS_RESERVED_RULE,
 } from "@prismshadow/penguin-core";
-import type { AgentSkillsResponse } from "../types.js";
+import type { AgentSkillsResponse, SkillDigestResponse } from "../types.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 
 /** What this route group reaches — bound by its module (src/modules). */
@@ -47,13 +47,10 @@ import {
 } from "@prismshadow/penguin-library-http/validate";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { agentSkillIconRoute, toSkillItem } from "../plugin-library.js";
+import { collectSkillArchive, installedSkillDigest } from "../skill-archive.js";
 import {
   MAX_ARCHIVE_BYTES,
-  MAX_ARCHIVE_FILES,
-  MAX_FILE_BYTES,
-  MAX_TOTAL_BYTES,
   assertSafeEntryPath,
-  skillTooLarge,
   unzipBounded,
 } from "@prismshadow/penguin-library-http/skill-import-limits";
 import type { PluginAgentConfig, PluginProcessConfig } from "../ports.js";
@@ -121,43 +118,6 @@ function parseSkillArchive(archive: Buffer): ArchiveSkill {
       }),
     ),
   };
-}
-
-/**
- * Recursively collects an installed skill directory as zip entries under a single
- * top-level `<name>/` directory (subpaths preserved, "/" separators), so the export
- * round-trips through the POST archive route unchanged. Symlinks and other non-regular
- * entries are skipped (nothing outside the directory can leak). The import caps apply on
- * the way out too — a directory exceeding them couldn't be re-imported anyway.
- */
-async function collectSkillArchive(dir: string, name: string): Promise<Record<string, Uint8Array>> {
-  const out: Record<string, Uint8Array> = {};
-  let count = 0;
-  let total = 0;
-  const walk = async (abs: string, rel: string): Promise<void> => {
-    for (const entry of await fs.readdir(abs, { withFileTypes: true })) {
-      const absChild = path.join(abs, entry.name);
-      const relChild = `${rel}/${entry.name}`;
-      if (entry.isDirectory()) {
-        await walk(absChild, relChild);
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      count += 1;
-      const data = new Uint8Array(await fs.readFile(absChild));
-      total += data.byteLength;
-      if (
-        count > MAX_ARCHIVE_FILES ||
-        data.byteLength > MAX_FILE_BYTES ||
-        total > MAX_TOTAL_BYTES
-      ) {
-        throw skillTooLarge();
-      }
-      out[relChild] = data;
-    }
-  };
-  await walk(dir, name);
-  return out;
 }
 
 /**
@@ -282,6 +242,19 @@ export function agentSkillsRoutes(deps: SkillsRouteDeps): Hono<AppEnv> {
         "X-Content-Type-Options": "nosniff",
       },
     });
+  });
+
+  // Tells whether this copy of a Skill is still the text a release shipped (skill-archive.ts).
+  app.get("/:name/digest", async (c) => {
+    const projectId = requireValidId(c, "projectId");
+    const agentId = requireValidId(c, "agentId");
+    deps.access.requireProjectAccess(c.var.user.userId, projectId);
+    const name = requireValidId(c, "name");
+    const digest = await installedSkillDigest(deps.config.root, projectId, agentId, name);
+    if (digest === null) {
+      throw new HttpError(404, "not_found", `Skill is not installed: ${name}`);
+    }
+    return c.json({ digest } satisfies SkillDigestResponse);
   });
 
   // The icon in the skill's directory, read the way the listing reads it (so an icon.<ext> that

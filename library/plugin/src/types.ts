@@ -1166,6 +1166,18 @@ export interface PluginInstallRequest {
    * stands there. A server older than this ignores the field.
    */
   skipModules?: boolean;
+  /**
+   * A Skill of the Agent that this installation takes the place of. It is saved as a zip among the
+   * Agent's snapshots first, and removed once the installation has succeeded; a refused one leaves
+   * it as it was. Nothing happens to an Agent that does not have it. A server older than this
+   * ignores the field.
+   */
+  replaces?: string;
+}
+
+/** GET /api/projects/:p/agents/:a/skills/:name/digest: one value for the content of the Agent's copy (skill-archive.ts). */
+export interface SkillDigestResponse {
+  digest: string;
 }
 
 export interface AgentPluginsInstallResponse {
@@ -1177,6 +1189,14 @@ export interface AgentPluginsInstallResponse {
   mcpServers: AgentMcpServerItem[];
   /** Every library plugin that ships server modules, as it stands on this server for this Project (PRFC-0031); absent from a server older than that. */
   modules?: PluginModuleStatus[];
+  /**
+   * GET only: the preinstalled plugins this Project got after the Agent was made, by name, whether
+   * the Agent has since been given them or not. The Web App offers them (PRFC-0060). Absent from a
+   * server older than the field.
+   */
+  newerPlugins?: string[];
+  /** POST with `replaces` only: the Skill it removed, and where the Agent's directory keeps its zip. */
+  replaced?: { skill: string; savedAs: string };
   /** POST only: what this install did about each installed plugin's server module; a plugin it left alone is not listed. Absent from a server older than PRFC-0031. */
   moduleActions?: PluginModuleAction[];
 }
