@@ -136,10 +136,6 @@
     "./workbench": {
       "types": "./dist/workbench.d.ts",
       "import": "./dist/workbench.js"
-    },
-    "./fs": {
-      "types": "./dist/fs.d.ts",
-      "import": "./dist/fs.js"
     }
   },
   "scripts": {

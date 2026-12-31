@@ -51,7 +51,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { zipSync } from "fflate";
 import { Hono } from "hono";
-import { getMimeType } from "hono/utils/mime";
 import type { Context } from "hono";
 import { agentDir } from "@prismshadow/penguin-core";
 import { isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
@@ -69,6 +68,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
+import { isHtmlFile, withPageAudio } from "@prismshadow/penguin-library-http/page-audio";
 import {
   badRequest,
   readJson,
@@ -95,54 +95,13 @@ import {
 } from "./archive.js";
 import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
 import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
-import type { WorkbenchFs } from "./workbench.js";
-import { etagMatches, etagOf } from "./page-sdk.js";
+import { withUiRuntime } from "./page-html.js";
+import { serveFile } from "@prismshadow/penguin-library-http/static-files";
+import { isPageSdkName, pageSdkFile } from "./page-sdk.js";
 import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
 import { workbenchManifest } from "./manifest.js";
 import type { WorkbenchPage } from "./page.js";
 import { isWorkbenchId, readFolder, workbenchesDir } from "./store.js";
-
-const MIME: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".htm": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".mp3": "audio/mpeg",
-  ".ico": "image/x-icon",
-  ".txt": "text/plain; charset=utf-8",
-  ".map": "application/json; charset=utf-8",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-};
-
-/** Resolve a single URL without listing all files. */
-export async function fileResponse(
-  files: WorkbenchFs,
-  name: string,
-  validator?: string,
-): Promise<Response | null> {
-  const file = await files.read(name);
-  if (!file) return null;
-  const headers = new Headers({
-    "content-type":
-      MIME[path.extname(name).toLowerCase()] ?? getMimeType(name) ?? "application/octet-stream",
-    "cache-control": "no-cache",
-  });
-  if (name.startsWith("sdk/")) {
-    const etag = etagOf(file);
-    headers.set("etag", etag);
-    if (etagMatches(validator, etag)) return new Response(null, { status: 304, headers });
-  }
-  return new Response(file, { headers });
-}
 
 /** The largest request body a workbench's handler is handed. */
 const MAX_BODY_BYTES = 50 * 1024 * 1024;
@@ -713,16 +672,83 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     return c.body(null, 204);
   });
 
-  const serve = async (c: Context<AppEnv>, name: string) => {
-    const { projectId, agentId } = scope(c);
-    const files = await deps.workbenches.fs(projectId, agentId, c.req.param("id")!);
-    const response = files && (await fileResponse(files, name, c.req.header("if-none-match")));
-    if (!response) throw new HttpError(404, "not_found", "No such Workbench file.");
-    return response;
+  const safeDecode = (raw: string): string | null => {
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return null;
+    }
   };
-  app.get("/:id/ui/:path{.+}", (c) => serve(c, "ui/" + c.req.param("path")));
-  app.get("/:id/sdk/:path{.+}", (c) => serve(c, "sdk/" + c.req.param("path")));
-  app.get("/:id/workbench-ui.css", (c) => serve(c, "workbench-ui.css"));
+
+  app.get("/:id/ui/*", async (c) => {
+    const { projectId, agentId } = scope(c);
+    const id = c.req.param("id");
+    const rel = c.req.path.split(`/workbenches/${id}/ui/`)[1] ?? "";
+    const decoded = safeDecode(rel);
+    const file =
+      decoded === null ? null : await deps.workbenches.uiFile(projectId, agentId, id, decoded);
+    if (file === null)
+      throw new HttpError(404, "not_found", "No such file in the workbench's ui/.");
+    const headers = { "Cache-Control": "no-cache" };
+    if (!isHtmlFile(file.path)) return serveFile(c, file.path, { headers });
+    // Every page, and every frame inside one, carries the audio script first, ahead of the
+    // page's own scripts: what lets the app show its sound and mute it (page-audio.ts).
+    let html = await fs.readFile(file.path, "utf8");
+    // The page's own folder depth as the browser sees it: the path segments it was asked by.
+    const depth = rel.split("/").length - 1;
+    if (file.compiled !== null) html = withUiRuntime(html, depth, file.compiled);
+    return serveFile(c, { bytes: Buffer.from(withPageAudio(html)), name: file.path }, { headers });
+  });
+
+  // This server's page runtime, under a workbench that exists — what a compiled page's import
+  // map names relative to it — revalidated like the page SDK below.
+  app.get("/:id/sdk/ui/*", async (c) => {
+    const { projectId, agentId } = scope(c);
+    const id = c.req.param("id");
+    const rel = c.req.path.split(`/workbenches/${id}/sdk/ui/`)[1] ?? "";
+    const decoded = safeDecode(rel);
+    const file =
+      decoded === null
+        ? null
+        : await deps.workbenches.uiRuntimeFile(projectId, agentId, id, decoded);
+    if (file === null)
+      throw new HttpError(404, "not_found", "No such workbench, or no such file in its sdk/ui/.");
+    return serveFile(
+      c,
+      { bytes: Buffer.from(file.body), name: rel },
+      {
+        revalidate: true,
+        etag: file.etag,
+        headers: { "Cache-Control": "no-cache" },
+      },
+    );
+  });
+
+  // The install manifest is served by the auth-less gate mounted ahead of this one
+  // (`WorkbenchManifestModule.routes`, the `manifestRoutes` sub-app above) — the browser
+  // fetching a manifest for install carries no session for another host than the page's.
+
+  // The same files for every workbench, but only under one that exists: a page of another
+  // Project, or of a workbench since removed, gets the 404 its own files would, and one that
+  // is turned off the 409 its own files would. Asked of that one folder, not of the listing:
+  // the listing loads every workbench of the Agent that runs.
+  app.get("/:id/sdk/:file", async (c) => {
+    const { projectId, agentId } = scope(c);
+    const id = c.req.param("id");
+    const name = c.req.param("file");
+    if (!isPageSdkName(name) || !(await deps.workbenches.exists(projectId, agentId, id)))
+      throw new HttpError(404, "not_found", "No such workbench, or no such file in its sdk/.");
+    const { body, etag } = await pageSdkFile(name);
+    return serveFile(
+      c,
+      { bytes: Buffer.from(body), name },
+      {
+        revalidate: true,
+        etag,
+        headers: { "Cache-Control": "no-cache" },
+      },
+    );
+  });
 
   app.all("/:id/api/*", async (c) => {
     const { projectId, agentId } = scope(c);

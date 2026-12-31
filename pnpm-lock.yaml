@@ -313,6 +313,9 @@ importers:
 
   library/http:
     dependencies:
+      '@hono/node-server':
+        specifier: '>=2.1.6'
+        version: 2.1.11(hono@4.13.24)
       '@prismshadow/penguin-core':
         specifier: workspace:*
         version: file:packages/core(supports-color@10.2.2)(ws@8.23.1)
@@ -337,10 +340,16 @@ importers:
       hono:
         specifier: 4.13.24
         version: 4.13.24
+      mime-types:
+        specifier: ^2.1.35
+        version: 2.1.35
     devDependencies:
       '@prismshadow/penguin-library-toolchain':
         specifier: workspace:*
         version: link:../toolchain
+      '@types/mime-types':
+        specifier: ^2.1.4
+        version: 2.1.4
       '@types/ws':
         specifier: ^8.18.1
         version: 8.18.1
@@ -2329,6 +2338,9 @@ importers:
       micromark-extension-gfm-task-list-item:
         specifier: ^2.1.0
         version: 2.1.0
+      mime-types:
+        specifier: ^2.1.35
+        version: 2.1.35
       minimatch:
         specifier: ^11.0.12
         version: 11.0.12
@@ -5364,6 +5376,9 @@ packages:
 
   '@types/ms@2.1.0':
     resolution: {integrity: sha512-GsCCIZDE/p3i96vtEqx+7dBUGXrc7zeSK3wwPHIaRThS+9OhWIXRqzs4d6k1SVU8g91DrNRWxWUGhp5KXQb2VA==}
+
+  '@types/mime-types@2.1.4':
+    resolution: {integrity: sha512-lfU4b34HOri+kAY5UheuFMWPDOI+OPceBSHZKp69gEyTL/mmJ4cnU6Y/rlme3UL3GyOn6Y42hyIEw0/q8sWx5w==}
 
   '@types/node@24.13.3':
     resolution: {integrity: sha512-Dh8vAsV36ig5wa9OX4pXvMc9D3Veibfw2wix0CUwYODLD8nkj9UsLjASr49nPg+2eKzxhBV+v7L8pXvT4e639Q==}
@@ -10329,6 +10344,7 @@ snapshots:
 
   '@prismshadow/penguin-library-http@file:library/http(supports-color@10.2.2)':
     dependencies:
+      '@hono/node-server': 2.1.11(hono@4.13.24)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-hmr': file:packages/hmr(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)
@@ -10337,6 +10353,7 @@ snapshots:
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
       fflate: 0.8.3
       hono: 4.13.24
+      mime-types: 2.1.35
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - bufferutil
@@ -10347,6 +10364,7 @@ snapshots:
 
   '@prismshadow/penguin-library-http@file:library/http(supports-color@10.2.2)(ws@8.23.1)':
     dependencies:
+      '@hono/node-server': 2.1.11(hono@4.13.24)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-hmr': file:packages/hmr(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)(ws@8.23.1)
@@ -10355,6 +10373,7 @@ snapshots:
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
       fflate: 0.8.3
       hono: 4.13.24
+      mime-types: 2.1.35
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - bufferutil
@@ -10365,6 +10384,7 @@ snapshots:
 
   '@prismshadow/penguin-library-http@file:library/http(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)':
     dependencies:
+      '@hono/node-server': 2.1.11(hono@4.13.24)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-hmr': file:packages/hmr(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
@@ -10373,6 +10393,7 @@ snapshots:
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       fflate: 0.8.3
       hono: 4.13.24
+      mime-types: 2.1.35
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - bufferutil
@@ -12521,6 +12542,7 @@ snapshots:
       micromark-extension-gfm-strikethrough: 2.1.0
       micromark-extension-gfm-table: 2.1.1
       micromark-extension-gfm-task-list-item: 2.1.0
+      mime-types: 2.1.35
       minimatch: 11.0.12
       node-pty: 1.1.0
       parse5: 8.0.1
@@ -12587,6 +12609,7 @@ snapshots:
       micromark-extension-gfm-strikethrough: 2.1.0
       micromark-extension-gfm-table: 2.1.1
       micromark-extension-gfm-task-list-item: 2.1.0
+      mime-types: 2.1.35
       minimatch: 11.0.12
       node-pty: 1.1.0
       parse5: 8.0.1
@@ -12653,6 +12676,7 @@ snapshots:
       micromark-extension-gfm-strikethrough: 2.1.0
       micromark-extension-gfm-table: 2.1.1
       micromark-extension-gfm-task-list-item: 2.1.0
+      mime-types: 2.1.35
       minimatch: 11.0.12
       node-pty: 1.1.0
       parse5: 8.0.1
@@ -13487,6 +13511,8 @@ snapshots:
       '@types/unist': 3.0.3
 
   '@types/ms@2.1.0': {}
+
+  '@types/mime-types@2.1.4': {}
 
   '@types/node@24.13.3':
     dependencies:

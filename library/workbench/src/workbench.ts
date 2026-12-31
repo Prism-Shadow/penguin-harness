@@ -5,7 +5,6 @@
  * everything names. Declared apart from what implements them — the server's Workbenches
  * mechanism implements the reads and writes these name.
  */
-import type { DirFs } from "@prismshadow/penguin-library-sys/files";
 
 /**
  * Descriptor and runtime status of one workbench as the server holds it.
@@ -223,8 +222,22 @@ export interface WorkbenchUiRuntime {
   stylesheet: string;
 }
 
-/** Paths relative to the Workbench, including its shared browser assets. */
-export type WorkbenchFs = DirFs;
+/** A file of this server's page runtime, with a strong validator of its bytes. */
+export interface WorkbenchUiRuntimeFile {
+  body: Uint8Array;
+  etag: string;
+}
+
+/** A file of a workbench's pages, as `uiFile` finds it. */
+export interface WorkbenchUiFile {
+  /** Absolute path: a file under `ui/`, or the `.js` a TSX page compiled to under `.build/`. */
+  path: string;
+  /**
+   * Set on an HTML page of a workbench whose pages are compiled: the runtime its import map
+   * names. Null on every file served exactly as it is on disk.
+   */
+  compiled: WorkbenchUiRuntime | null;
+}
 
 /** A version of a workbench: a commit of the Agent State repository that changed its folder. */
 export interface WorkbenchVersion {

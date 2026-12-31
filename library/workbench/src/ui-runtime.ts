@@ -16,9 +16,9 @@
  * where they lie on each request, so a new Web App build is picked up without a restart.
  */
 import fs from "node:fs";
+import { containedFile } from "@prismshadow/penguin-library-sys/files";
 import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
-import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { HARNESS_DIR } from "./harness-types.js";
 import { etagOf } from "./page-sdk.js";
 import { isSafeRelPath } from "./store.js";
@@ -51,6 +51,8 @@ export interface UiRuntime {
 
 /** The validator of each file on disk, kept while its size and mtime hold: hashing a megabyte per request is waste. */
 const diskEtags = new Map<string, { size: number; mtimeMs: number; etag: string }>();
+/** Validators of pushed files; a push brings new buffers, and the old ones go with them. */
+const memEtags = new WeakMap<Buffer, string>();
 
 function parseManifest(text: string): UiRuntimeManifest {
   const raw = JSON.parse(text) as Partial<UiRuntimeManifest>;
@@ -116,7 +118,7 @@ export function requireUiRuntime(source: WebFiles): UiRuntime {
 }
 
 /** Whether a path in the runtime is a page's to load: not the manifest, not the declarations. */
-export function servable(manifest: UiRuntimeManifest, rel: string): boolean {
+function servable(manifest: UiRuntimeManifest, rel: string): boolean {
   return (
     isSafeRelPath(rel) &&
     rel !== MANIFEST_FILE &&
@@ -133,7 +135,9 @@ function memRuntime(files: Map<string, Buffer>, manifest: UiRuntimeManifest): Ui
     async file(rel) {
       const body = servable(manifest, rel) ? files.get(prefix + rel) : undefined;
       if (body === undefined) return null;
-      return { body, etag: etagOf(body) };
+      let etag = memEtags.get(body);
+      if (etag === undefined) memEtags.set(body, (etag = etagOf(body)));
+      return { body, etag };
     },
     types() {
       const out = new Map<string, Uint8Array>();
@@ -165,8 +169,7 @@ function dirRuntime(root: string, manifest: UiRuntimeManifest): UiRuntime {
         const { size, mtimeMs } = stat;
         const body = await handle.readFile();
         const known = diskEtags.get(abs);
-        if (known?.size === size && known.mtimeMs === mtimeMs)
-          return { body, etag: etagOf(body, known.etag) };
+        if (known?.size === size && known.mtimeMs === mtimeMs) return { body, etag: known.etag };
         const etag = etagOf(body);
         diskEtags.set(abs, { size, mtimeMs, etag });
         return { body, etag };

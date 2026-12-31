@@ -210,7 +210,7 @@ export async function fileContentResponse(
   // fully in an opaque origin, so agent-generated markup cannot reach this origin's cookies
   // or API. The request itself still authenticates (top-level GET sends the Lax cookie).
   const preview = c.req.query("preview") === "1";
-  if (!preview && streamsInline(rel)) {
+  if (!preview && (streamsInline(rel) || c.req.header("range") !== undefined)) {
     return await streamFile(workspaceFiles, workspace, rel, c.req.header("range"), "inline");
   }
   const { data, fileName, contentType, scriptable, version } = await workspaceFiles.read(
@@ -275,7 +275,10 @@ async function streamFile(
 ): Promise<Response> {
   const file = await files.openRead(workspace, rel);
   const headers: Record<string, string> = {
-    "Content-Type": file.contentType,
+    "Content-Type":
+      disposition === "inline" && !streamsInline(rel)
+        ? "text/plain; charset=utf-8"
+        : file.contentType,
     "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "no-store",

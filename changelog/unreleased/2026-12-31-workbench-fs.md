@@ -1,4 +1,4 @@
-# Read and list Workbench page files with `WorkbenchFs`
+# Use the shared HTTP file responder for Workbench pages
 
 - **Date:** 2026-12-31
 - **Type:** refactor
@@ -6,7 +6,7 @@
 
 [中文版](2026-12-31-workbench-fs.zh.md)
 
-Workbench serves pages, compiled JavaScript, the page SDK and shared styles through the read-only `WorkbenchFs`, backed by the `PhysicalFs` or `MemoryFs` helpers from `@prismshadow/penguin-library-sys/files`. A request reads one path. The file list does not include the handler, API, declarations or private data.
+Workbench keeps its page and SDK routes separate. HTTP serves the files and handles conditional requests. Sys provides filesystem helpers without a dependency on Workbench.
 
 Workbench watches its folders. Toolchain checks the handler and TSX pages before Workbench replaces a running app. Kit can open a built package without its TypeScript sources.
 

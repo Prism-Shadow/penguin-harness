@@ -75,7 +75,9 @@ import type {
   WorkbenchRequest,
   WorkbenchResponse,
   WorkbenchTab,
-  WorkbenchFs,
+  WorkbenchUiFile,
+  WorkbenchUiRuntime,
+  WorkbenchUiRuntimeFile,
   WorkbenchVersion,
 } from "./workbench.js";
 import {
@@ -120,8 +122,7 @@ import {
 import { watchWorkbenches } from "./watch.js";
 import { checkWorkbenchIfaces, installHarnessTypes, readHarnessTable } from "./harness-types.js";
 import { normalizeLegacyHarnessTable } from "./workbench-compat.js";
-import { MemoryFs, PhysicalFs } from "@prismshadow/penguin-library-sys/files";
-import { workbenchFs } from "./fs.js";
+import { containedFile } from "@prismshadow/penguin-library-sys/files";
 import { ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
 import {
@@ -635,7 +636,12 @@ export class WorkbenchService implements Workbenches {
     return loaded.main.handle(request);
   }
 
-  async fs(projectId: string, agentId: string, workbenchId: string): Promise<WorkbenchFs | null> {
+  async uiFile(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+    rel: string,
+  ): Promise<WorkbenchUiFile | null> {
     if (!isWorkbenchId(workbenchId)) return null;
     agentId = await this.canonicalAgentId(projectId, agentId);
     const pending = await this.migrate(projectId, agentId);
@@ -644,17 +650,46 @@ export class WorkbenchService implements Workbenches {
     const id = await this.canonicalId(base, workbenchId);
     if (id === null) return null;
     const dir = path.join(base, id);
-    if (!(await isFile(path.join(dir, "package.json")))) return null;
     await this.refuseIfOff(projectId, agentId, id, dir);
-    const web = this.webFiles();
-    const assets = web.kind === "mem" ? new MemoryFs(web.files) : new PhysicalFs(web.dir);
-    return workbenchFs(new PhysicalFs(dir), assets, {
-      runtime: () => this.runtime(web),
-      build: async () => {
-        const revision = await this.uiBuild(projectId, agentId, id);
-        return revision === null ? null : `${BUILD_DIR}/${revision}`;
-      },
-    });
+    // No default document: which page a tab shows is what its contribution says.
+    if (!isSafeRelPath(rel)) return null;
+    // A file inside the folder, reached through no link: one planted in `ui/` (or `ui/` itself
+    // made a link) would otherwise serve whatever it points at.
+    const onDisk = await containedFile(dir, `${UI_DIR}/${rel}`);
+    if (onDisk !== null) {
+      // Only a page needs to know whether it is compiled; every other file is served as it is.
+      if (!/\.html?$/i.test(rel)) return { path: onDisk, compiled: null };
+      const build = await this.uiBuild(projectId, agentId, id);
+      return { path: onDisk, compiled: build === null ? null : this.runtimeLinks() };
+    }
+    // What a TSX page compiled to, from the instance that is serving.
+    if (!rel.endsWith(".js")) return null;
+    const build = await this.uiBuild(projectId, agentId, id);
+    if (build === null) return null;
+    const emitted = await containedFile(dir, `${BUILD_DIR}/${build}/${UI_DIR}/${rel}`);
+    return emitted === null ? null : { path: emitted, compiled: null };
+  }
+
+  async uiRuntimeFile(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+    rel: string,
+  ): Promise<WorkbenchUiRuntimeFile | null> {
+    if (!(await this.exists(projectId, agentId, workbenchId))) return null;
+    return (await this.runtime()?.file(rel)) ?? null;
+  }
+
+  async exists(projectId: string, agentId: string, workbenchId: string): Promise<boolean> {
+    if (!isWorkbenchId(workbenchId)) return false;
+    agentId = await this.canonicalAgentId(projectId, agentId);
+    const pending = await this.migrate(projectId, agentId);
+    this.ensureNotPending(pending, workbenchId);
+    const dir = path.join(workbenchesDir(this.paths.root, projectId, agentId), workbenchId);
+    // A folder without package.json is not a workbench (./store.ts).
+    if (!(await isFile(path.join(dir, "package.json")))) return false;
+    await this.refuseIfOff(projectId, agentId, workbenchId, dir);
+    return true;
   }
 
   async iconSvg(
@@ -1131,13 +1166,21 @@ export class WorkbenchService implements Workbenches {
   }
 
   /** The page runtime, or null when this server has none or cannot read it. */
-  private runtime(web: WebFiles): UiRuntime | null {
+  private runtime(): UiRuntime | null {
     try {
-      return openUiRuntime(web);
+      return openUiRuntime(this.webFiles());
     } catch (err) {
       this.log.warn(messageOf(err));
       return null;
     }
+  }
+
+  /** What a compiled page's import map names; null leaves the page as written. */
+  private runtimeLinks(): WorkbenchUiRuntime | null {
+    const manifest = this.runtime()?.manifest;
+    return manifest === undefined
+      ? null
+      : { imports: manifest.imports, stylesheet: manifest.stylesheet };
   }
 
   /**

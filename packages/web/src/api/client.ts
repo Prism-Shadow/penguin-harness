@@ -357,7 +357,10 @@ async function callOverSocket(
 ): Promise<Answer | null> {
   let res: SocketCallResult;
   try {
-    res = await apiSocket.call(method, url, body !== undefined ? { body } : {});
+    res = await apiSocket.call(method, url, {
+      ...(body !== undefined ? { body } : {}),
+      headers: { "x-chunk": "1" },
+    });
   } catch (err) {
     // A read the server never answered (socket.ts ANSWER_TIMEOUT_MS, warned about there) is
     // asked again over HTTP: nothing was changed by asking, and a page waiting on it would

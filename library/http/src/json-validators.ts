@@ -58,6 +58,7 @@ export function jsonValidators(): MiddlewareHandler<AppEnv> {
       etag = jsonEtag(res.headers.get("content-type") ?? "", body);
       const headers = new Headers(res.headers);
       headers.set("etag", etag);
+      headers.set("content-length", String(body.byteLength));
       // The original's body is read: what goes on is a fresh answer over the same bytes.
       answer = new Response(body, { status: 200, headers });
       replaceAnswer(c, answer);

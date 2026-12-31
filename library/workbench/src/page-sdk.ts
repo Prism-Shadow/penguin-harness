@@ -21,8 +21,6 @@
  */
 import { createHash } from "node:crypto";
 
-export const PAGE_SDK_CONTENT_TYPE = "text/javascript; charset=utf-8";
-
 export interface PageSdkFile {
   body: Uint8Array<ArrayBuffer>;
   etag: string;
@@ -149,15 +147,8 @@ export async function abortSession(sessionId) {
 `;
 
 /** A strong validator of `bytes` (also the page runtime's, ./ui-runtime.ts). */
-const validators = new WeakMap<Uint8Array, string>();
-export function etagOf(bytes: Uint8Array, known?: string): string {
-  const etag =
-    known ??
-    validators.get(bytes) ??
-    `"${createHash("sha256").update(bytes).digest("base64url").slice(0, 27)}"`;
-  validators.set(bytes, etag);
-  return etag;
-}
+export const etagOf = (bytes: Uint8Array): string =>
+  `"${createHash("sha256").update(bytes).digest("base64url").slice(0, 27)}"`;
 
 const fileOf = (text: string): PageSdkFile => {
   const body = new TextEncoder().encode(text);
@@ -186,13 +177,4 @@ export function pageSdkFile(name: PageSdkName): Promise<PageSdkFile> {
     },
   );
   return amsp;
-}
-
-/** Whether an `If-None-Match` names `etag` (a weak match, as a conditional GET compares). */
-export function etagMatches(header: string | undefined, etag: string): boolean {
-  if (header === undefined) return false;
-  return header
-    .split(",")
-    .map((tag) => tag.trim().replace(/^W\//, ""))
-    .some((tag) => tag === "*" || tag === etag);
 }

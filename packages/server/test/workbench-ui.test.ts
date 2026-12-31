@@ -20,9 +20,6 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentStateDir } from "@prismshadow/penguin-core";
 import type { WorkbenchInfo } from "../src/api/types.js";
-import { MemoryFs, PhysicalFs, walkDir } from "@prismshadow/penguin-library-sys/files";
-import { workbenchFs } from "@prismshadow/penguin-library-workbench/fs";
-import { requireUiRuntime } from "@prismshadow/penguin-library-workbench/ui-runtime";
 import { webDistWithUiRuntime } from "./fixtures/workbench-runtime.js";
 import { apiClient, createTestApp, makeTempRoot, pageAsWritten, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -147,7 +144,6 @@ describe("TSX pages", { timeout: 30_000 }, () => {
     dir = await writeWorkbench(t.root, "board", {
       "ui/index.html": HTML,
       "ui/more/page.html": HTML,
-      "ui/workbenches/board/example.json": "{}",
       "ui/app.tsx": PAGE,
     });
     loaded = await reload(owner, "board");
@@ -183,56 +179,6 @@ describe("TSX pages", { timeout: 30_000 }, () => {
     await fs.access(
       path.join(dir, ".harness", "ui", "node_modules", "@prismshadow", "penguin-ui", "index.d.ts"),
     );
-  });
-
-  it("enumerates the same page bytes HTTP serves without exposing the handler or declarations", async () => {
-    const disk = new PhysicalFs(web);
-    const pushed = new Map<string, Buffer>();
-    for await (const name of walkDir(disk, "workbench-runtime")) {
-      pushed.set(name, await fs.readFile(path.join(web, name)));
-    }
-    const build = async () => ".build/" + loaded.revision;
-    const files = workbenchFs(new PhysicalFs(dir), new MemoryFs(pushed), {
-      build,
-      runtime: () => requireUiRuntime({ kind: "mem", files: pushed }),
-    });
-    expect((await files.readDir(".")).map((e) => e.name)).toEqual(["sdk", "ui"]);
-    expect(await files.readDir("sdk/ui/types")).toEqual([]);
-    const names: string[] = [];
-    for await (const name of walkDir(files)) names.push(name);
-    const installed = workbenchFs(new PhysicalFs(dir), disk, {
-      build,
-      runtime: () => requireUiRuntime({ kind: "dir", dir: web }),
-    });
-    const onDisk: string[] = [];
-    for await (const name of walkDir(installed)) onDisk.push(name);
-    expect(names).toEqual(onDisk);
-    expect(names).toEqual(
-      expect.arrayContaining([
-        "ui/index.html",
-        "ui/app.js",
-        "sdk/ui/penguin-ui.css",
-        "sdk/ui/react.js",
-      ]),
-    );
-    for (const name of names) {
-      const response = await owner.get(`${BASE}/board/${name}`);
-      expect(response.status, name).toBe(200);
-      expect(Buffer.from(await response.arrayBuffer())).toEqual(
-        Buffer.from((await files.read(name))!),
-      );
-    }
-    for (const name of [
-      "index.ts",
-      "api/",
-      "state.json",
-      ".build/index.js",
-      "sdk/ui/manifest.json",
-      "ui/../package.json",
-    ]) {
-      expect(names).not.toContain(name);
-      expect(await files.read(name)).toBeNull();
-    }
   });
 
   it("fails a page whose props no longer fit, and keeps serving the pages that were", async () => {
