@@ -453,7 +453,7 @@ A direct Server puts the definition of each of its tools into every request, so 
 - `mcp_search {query?, server?, limit?}` finds tools and returns their descriptions and argument schemas. With a `server` and no `query` it lists that Server's tools.
 - `mcp_call {server, tool, arguments}` runs one of them.
 
-The model knows an on-demand Server by its name and `description`, which stand in the description of `mcp_search`. Write there what the Server is good for: the model decides by it whether to search. Each line holds up to 250 characters and the whole list up to 4,096. When there are many Servers, they share that room evenly and the descriptions are shortened; a name is never cut.
+The model knows an on-demand Server by its name and `description`, which stand in the description of `mcp_search`. Write there what the Server is good for: the model decides by it whether to search. A line longer than 250 characters is shortened, and more so when there are many Servers.
 
 What differs from a direct Server:
 
@@ -464,9 +464,7 @@ What differs from a direct Server:
 
 The Server checks the arguments of a call and its own error goes to the model, as for a direct Server. A schema longer than 5,000 characters is shortened in search results; searching for the tool's name with `limit: 1` shows more of it.
 
-A tool whose name spans several lines is left out.
-
-An entry without `exposure` is direct, also in a later version, and nothing adds the field to it. When a plugin is reinstalled, its entries keep the agent's `exposure`, the stricter `permission`, a `description` the plugin has none for, and the disabled tools of both; everything else is the plugin's.
+An entry without `exposure` is direct. When a plugin is reinstalled, its entries keep the agent's `exposure`, the stricter `permission`, a `description` the plugin has none for, and the disabled tools of both; everything else is the plugin's.
 
 ### Vault references
 

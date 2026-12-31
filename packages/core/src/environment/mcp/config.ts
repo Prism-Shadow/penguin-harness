@@ -289,6 +289,11 @@ function readPermission(value: unknown): ToolPermission | undefined | null {
   return null;
 }
 
+/** `text` without line breaks and other control characters. */
+export function oneLine(text: string): string {
+  return text.replace(/[\s\p{Cc}]+/gu, " ").trim();
+}
+
 /** Whether the model reaches this server through `mcp_search` and `mcp_call`. */
 export function isOnDemand(server: Pick<ResolvedMCPServer, "exposure">): boolean {
   return server.exposure === "on-demand";
@@ -398,8 +403,8 @@ export function resolveMCPServer(entry: MCPServerConfig): ResolvedMCPServer {
   if (description !== undefined && typeof description !== "string") {
     throw new Error(`"description" must be a string`);
   }
-  // One line whatever was typed: it becomes a line of a list the model reads.
-  const line = description?.replace(/[\s\p{Cc}]+/gu, " ").trim();
+  // Whatever was typed becomes one line of a list the model reads.
+  const line = oneLine(description ?? "");
   if (
     disabledTools !== undefined &&
     !(Array.isArray(disabledTools) && disabledTools.every((name) => typeof name === "string"))

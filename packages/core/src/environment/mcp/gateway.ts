@@ -16,7 +16,7 @@ import type { Tool } from "@modelcontextprotocol/client";
 import type { McpCall, ToolDefinition, ToolPermission } from "../../interfaces/index.js";
 import { MCP_CALL_NAME, MCP_SEARCH_NAME, parseMcpCall } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "../tools/types.js";
-import { mcpSkipMessage, type SkippedMCPServer } from "./config.js";
+import { mcpSkipMessage, oneLine, type SkippedMCPServer } from "./config.js";
 import { describeError, redactResult, redactSchema } from "./redaction.js";
 import { clip, compactSchema, type CompactedSchema } from "./schema-compaction.js";
 import { rankTools, type SearchableTool } from "./search.js";
@@ -391,20 +391,14 @@ function schemaText(schema: Record<string, unknown>, limit: number): CompactedSc
   try {
     return compactSchema(schema, limit);
   } catch {
+    // Nested deeper than the stack is.
     return { text: '{"type":"object"}', shortened: true };
   }
 }
 
+/** What a server says stands on one line: a line of its own could pass for another server's tool. */
 function aboutOf({ description, title }: SearchableTool): string {
   return oneLine(description || title || "");
-}
-
-/**
- * What a server says, on one line: a line of its own could pass for the harness's words, or for
- * another server's tool.
- */
-function oneLine(text: string): string {
-  return text.replace(/[\s\p{Cc}]+/gu, " ").trim();
 }
 
 function textOf(value: unknown): string | undefined {

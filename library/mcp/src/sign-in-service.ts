@@ -12,6 +12,7 @@
  */
 import { randomBytes } from "node:crypto";
 import {
+  computeScopeUnion,
   exchangeAuthorization,
   extractWWWAuthenticateParams,
   startAuthorization,
@@ -143,21 +144,14 @@ export class McpSignInService implements McpSignIn {
   async list(projectId: string, agentId: string): Promise<McpServerSignIn[]> {
     // The file can be edited by hand, and a snapshot or a plugin replaces entries as well.
     await this.deps.credentials.prune(projectId, agentId);
-    const { entries, waiting } = await this.deps.entries(projectId, agentId);
-    const servers = entries.map(async (entry): Promise<McpServerSignIn[]> => {
-      const { name } = entry;
-      const row = this.deps.credentials.current({ projectId, agentId }, entry);
-      if (row === undefined) {
-        const asks = entry.declared || (await this.probe(entry))?.status === 401;
-        return asks ? [{ name, signedIn: false }] : [];
-      }
-      return [standing(row)];
+    const { entries } = await this.deps.entries(projectId, agentId);
+    const kept = this.deps.repo.listByAgent(projectId, agentId);
+    const others = entries.filter(({ name }) => !kept.some(({ server }) => server === name));
+    const asked = others.map(async (entry): Promise<McpServerSignIn[]> => {
+      const asks = entry.declared || (await this.probe(entry))?.status === 401;
+      return asks ? [{ name: entry.name, signedIn: false }] : [];
     });
-    // An entry that lacks a vault key can't be asked, but its sign-in can be ended.
-    const kept = this.deps.repo
-      .listByAgent(projectId, agentId)
-      .filter(({ server }) => waiting.includes(server));
-    return [...(await Promise.all(servers)).flat(), ...kept.map(standing)];
+    return [...kept.map(standing), ...(await Promise.all(asked)).flat()];
   }
 
   /** The server's answer to something small without a credential; null when it doesn't answer. */
@@ -229,13 +223,16 @@ export class McpSignInService implements McpSignIn {
       throw new McpSignInError("issuer_needed", new URL(metadata.issuer).href);
     }
 
-    const scopes = this.scopesToAsk(
-      entry,
-      challenge.scope !== undefined ? splitScopes(challenge.scope) : authorization.scopes,
-      metadata.scopes_supported,
-      this.deps.credentials.current({ projectId, agentId }, entry),
-    );
-    const scope = scopes.length > 0 ? scopes.join(" ") : undefined;
+    // The entry's own scopes when it has some, because a person wrote them; else what the server asks
+    // for. After a call that lacked one, that and all that is granted already, so that nothing is lost.
+    const before = this.deps.credentials.current({ projectId, agentId }, entry);
+    const named = entry.scopes.join(" ") || (challenge.scope ?? authorization.scopes.join(" "));
+    const lacked = before?.wantedScope ? [before.scope ?? "", before.wantedScope] : [];
+    let scope = computeScopeUnion(named, ...lacked);
+    // Without it many issue no refresh token.
+    if (scope !== undefined && metadata.scopes_supported?.includes("offline_access")) {
+      scope = computeScopeUnion(scope, "offline_access");
+    }
     const base = receivesRedirects(origin) ? origin : this.deps.localOrigin();
     const redirectUri = `${base}${CALLBACK_PATH}`;
     const client =
@@ -280,28 +277,8 @@ export class McpSignInService implements McpSignIn {
       serverHost: new URL(entry.url).host,
       chosenByServer:
         entry.issuer === undefined && authorizationUrl.host !== new URL(entry.url).host,
-      scopes,
+      scopes: splitScopes(scope),
     };
-  }
-
-  /**
-   * The entry's own list when it has one, because a person wrote it; else what the server asks for.
-   * After a call that lacked a scope, that one and all that is granted already, so that nothing is
-   * lost. `offline_access` where it is known: without it many issue no refresh token.
-   */
-  private scopesToAsk(
-    entry: McpEntry,
-    named: string[],
-    supported: string[] | undefined,
-    before: { scope: string | null; wantedScope: string | null } | undefined,
-  ): string[] {
-    const scopes = new Set(entry.scopes.length > 0 ? entry.scopes : named);
-    const wanted = splitScopes(before?.wantedScope);
-    if (wanted.length > 0) {
-      for (const scope of [...splitScopes(before!.scope), ...wanted]) scopes.add(scope);
-    }
-    if (scopes.size > 0 && supported?.includes("offline_access")) scopes.add("offline_access");
-    return [...scopes];
   }
 
   deposit(answer: McpAuthorizationAnswer): { projectId: string; agentId: string; server: string } {

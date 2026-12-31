@@ -2,18 +2,14 @@
 import type { CallToolResult } from "@modelcontextprotocol/client";
 import { redact, redactResult, type GivenValue } from "./redaction.js";
 
-export interface ProjectedResult {
-  text: string;
-  images: string[];
-  /** The tool itself reported a failure (`isError`). */
-  failed: boolean;
-}
-
-/** `result` as the model reads it, with the values the server was `given` shown as their references. */
+/**
+ * `result` as the model reads it, with the values the server was `given` shown as their references;
+ * `failed` when the tool itself reported a failure.
+ */
 export function projectToolResult(
   result: CallToolResult,
   given: readonly GivenValue[],
-): ProjectedResult {
+): { text: string; images: string[]; failed: boolean } {
   const { text, images } = renderCallToolResult(result);
   const failed = result.isError === true;
   if (failed && text === "" && images.length === 0) {

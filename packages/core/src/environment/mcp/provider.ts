@@ -6,35 +6,19 @@
  * flat tool namespace collision-free (builtin names never carry the prefix, and the server
  * name — validated to a safe alphabet — separates servers from each other).
  *
- * Lifecycle: each server has a client of its own (server.ts) that connects when first needed.
- * `Environment.listTools()` runs a connect phase for every configured server without a live
- * connection; they connect in parallel, each bounded by its `connectTimeoutMs`. A server that
- * fails to connect (or an invalid config entry) is reported as a stderr warning and skipped —
- * MCP problems never break Session creation, matching Environment's stance on unrecognized
- * builtin tool names. A server the Agent's vault cannot set up (a `${KEY}` it references is
- * missing), or that declares an OAuth sign-in the host does not offer, is never contacted: every phase reports
- * it as a failed result carrying its reason, without a transport ever being built.
+ * Direct servers connect in a phase that `listTools()` runs: in parallel, each within its own
+ * `connectTimeoutMs`. One that fails, or whose entry is invalid, is a warning and a failed result,
+ * never the end of the Session. One that cannot connect yet (a vault key is missing, the host
+ * offers no sign-in) is reported the same way and never contacted.
  *
- * The list the model is given holds for one model context: a server that goes away and comes
- * back, or announces other tools, changes nothing in it, since a changed list would cost the
- * provider's cache of the whole conversation. When a compaction opens the next context,
- * `reconfigure` keeps every connection to a server whose transport — vault values included — is
- * unchanged, closes the others, and the next phase connects what is not connected and takes the
- * tools each server offers by then.
+ * The list the model is given holds for one model context, whatever a server does meanwhile: a
+ * changed list would cost the provider's cache of the whole conversation. `reconfigure` opens the
+ * next context: it keeps the connection of every server whose transport — vault values included —
+ * is unchanged and closes the others; the next phase connects the rest.
  *
- * On-demand servers stand apart from all of this: no phase connects or reports them, and their
- * tools never join the list. While the configuration has one, the list starts with the two tools
- * of gateway.ts, which connect such a server when it is first searched or called.
+ * On-demand servers stand apart: no phase connects or reports them, and their tools never join the
+ * list. While there is one, the list starts with the two tools of gateway.ts that lead to them.
  *
- * What a server answers — a result, an error, the reason of a failed connect — carries the
- * values it was given as their `${KEY}` references (redaction.ts).
- *
- * Execution: a call goes to `client.callTool` with the Environment-merged abort signal; the
- * per-tool `timeoutMs` (server entry override or Environment default) aborts it, which cancels
- * the in-flight request. result.ts says how the content of a result maps. Permission for the
- * frontend's read-only mode comes from the entry, else from the spec's `readOnlyHint`
- * annotation (`true` → `"r"`, anything else → `"rw"`: hints are untrusted, so the default is
- * the restrictive direction).
  * Docs: /docs/tools § "MCP servers".
  */
 import type { McpServerConnectResult, ToolCallPayload } from "@prismshadow/amsp/records";
@@ -151,13 +135,9 @@ export class McpToolProvider {
     for (const gone of before.values()) void gone.close().catch(() => {});
     this.skipped = resolved.skipped.filter((server) => !isOnDemand(server));
     this.configWarnings = resolved.warnings;
-    const rank = new Map<string, number>();
-    entries.forEach((entry, index) => {
-      if (typeof entry?.name === "string" && !rank.has(entry.name)) rank.set(entry.name, index);
-    });
-    const all = [...this.servers.values(), ...resolved.skipped].sort(
-      (a, b) => rank.get(a.name)! - rank.get(b.name)!,
-    );
+    const known = new Map([...this.servers.values(), ...resolved.skipped].map((s) => [s.name, s]));
+    const names = [...new Set(entries.map((entry) => entry?.name))];
+    const all = names.flatMap((name) => known.get(name) ?? []);
     const onDemand = all.filter((s) => isOnDemand(s instanceof McpServerClient ? s.settings : s));
     this.order = all.filter((s) => !onDemand.includes(s)).map((s) => s.name);
     this.gateway = onDemand.length > 0 ? new McpGateway(onDemand, this.order) : null;

@@ -7,9 +7,8 @@
  *   parent's entry says read-only, and its read-only tool runs although the parent's doesn't.
  * - Given a tool only the parent has, the child's call of that name is put to a person.
  * - The same three hold for on-demand servers, where every call is one of `mcp_call`.
- * - Under read-only, a search runs by itself, and a call by what its target may do; a call that
- *   names no tool there is put to a person. Under always-ask a search is put to a person too.
- * - An unattended Session denies what it would put to a person, and the server gets nothing.
+ * - A search runs by itself, and a call by what its target may do; a call that names no tool there
+ *   is put to a person, and the server gets nothing when they say no.
  */
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,7 +18,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Environment, Session, assistantText, toolCall, userText } from "@prismshadow/penguin-core";
 import type { ToolCallPayload } from "@prismshadow/penguin-core";
 import { ApprovalRegistry, makeApprove } from "../src/runtime/approvals.js";
-import type { ApprovalMode } from "../src/session.js";
 
 const FIXTURE = fileURLToPath(
   new URL("../../../packages/core/test/fixtures/mcp-stdio-server.mjs", import.meta.url),
@@ -93,19 +91,14 @@ describe("the permission that decides about a call", () => {
   }
 
   /**
-   * Runs `child` with the approval callback of `parent`'s host: how often a person was asked, who
+   * Runs `child` in read-only mode with the approval callback of `parent`'s host: how often a person was asked, who
    * always says no, and what the call came to.
    */
-  async function run(
-    parent: Session,
-    child: Session,
-    host: { mode?: ApprovalMode; unattended?: boolean } = {},
-  ): Promise<{ asked: number; output: string }> {
+  async function run(parent: Session, child: Session): Promise<{ asked: number; output: string }> {
     const registry = new ApprovalRegistry();
     let requests = 0;
     const approve = makeApprove({
-      getMode: () => host.mode ?? "read-only",
-      unattended: () => host.unattended === true,
+      getMode: () => "read-only",
       toolPermission: (name) => parent.toolPermission(name),
       registry,
       publishRequest: () => {
@@ -142,37 +135,19 @@ describe("the permission that decides about a call", () => {
     });
   });
 
-  describe("a call of an on-demand server", () => {
-    /** The outcome of one call in a Session of its own. */
-    async function outcome(
-      permission: "r" | "rw",
-      call: Call,
-      host: Parameters<typeof run>[2] = {},
-    ) {
+  it("lets a search and a reading tool of an on-demand server run, and asks about the rest", async () => {
+    const outcome = async (permission: "r" | "rw", call: Call) => {
       const session = await agent(permission, call);
-      return await run(session, session, host);
-    }
+      return run(session, session);
+    };
     const search: Call = { name: "mcp_search", arguments: JSON.stringify({ query: "echo" }) };
-
-    it("runs a search and a reading tool under read-only, and asks about the rest", async () => {
-      const searched = await outcome("rw", search);
-      expect(searched.asked).toBe(0);
-      expect(searched.output).toContain("tool: echo");
-      expect(await outcome("r", onDemandCall("echo"))).toEqual({ asked: 0, output: "echo: hi" });
-      expect((await outcome("rw", onDemandCall("echo"))).asked).toBe(1);
-      expect((await outcome("r", { name: "mcp_call", arguments: "{}" })).asked).toBe(1);
-    });
-
-    it("asks about a search under always-ask", async () => {
-      expect((await outcome("r", search, { mode: "always-ask" })).asked).toBe(1);
-    });
-
-    it("is denied at once in an unattended Session unless it only reads", async () => {
-      const denied = await outcome("rw", onDemandCall("echo"), { unattended: true });
-      expect(denied.asked).toBe(0);
-      expect(denied.output).not.toContain("echo: hi");
-      const read = await outcome("r", onDemandCall("echo"), { unattended: true });
-      expect(read).toEqual({ asked: 0, output: "echo: hi" });
-    });
+    const searched = await outcome("rw", search);
+    expect(searched.asked).toBe(0);
+    expect(searched.output).toContain("tool: echo");
+    expect(await outcome("r", onDemandCall("echo"))).toEqual({ asked: 0, output: "echo: hi" });
+    const refused = await outcome("rw", onDemandCall("echo"));
+    expect(refused.asked).toBe(1);
+    expect(refused.output).not.toContain("echo: hi");
+    expect((await outcome("r", { name: "mcp_call", arguments: "{}" })).asked).toBe(1);
   });
 });

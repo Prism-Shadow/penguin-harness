@@ -453,7 +453,7 @@ tools:
 - `mcp_search {query?, server?, limit?}` 查找工具，返回说明和参数 schema。只给 `server`、不给 `query` 时，列出该 Server 的工具。
 - `mcp_call {server, tool, arguments}` 运行其中一个工具。
 
-模型通过名称和 `description` 认识按需 Server，它们写在 `mcp_search` 的工具说明里。请在这里写清 Server 擅长什么，模型据此决定是否搜索。每行最多 250 个字符，整个列表最多 4,096 个字符。Server 很多时平分这个空间，只缩短说明，名称始终完整。
+模型通过名称和 `description` 认识按需 Server，它们写在 `mcp_search` 的工具说明里。请在这里写清 Server 擅长什么，模型据此决定是否搜索。说明过长（一行超过 250 个字符）或 Server 很多时会被缩短。
 
 与直接提供的 Server 相比，有这些不同：
 
@@ -464,9 +464,7 @@ tools:
 
 调用的参数由 Server 检查，它返回的错误会交给模型，与直接提供的 Server 相同。超过 5,000 个字符的 schema 在搜索结果里会缩短；用工具名搜索并设 `limit: 1`，可以看到更多内容。
 
-名称跨多行的工具不会提供。
-
-没有写 `exposure` 的条目就是直接提供，以后的版本也一样，也不会有什么替它补上这个字段。重新安装插件时，它的条目会保留 Agent 上的 `exposure`、较严的 `permission`、插件没有提供时的 `description`，以及两边停用的全部工具；其余内容以插件为准。
+没有写 `exposure` 的条目就是直接提供。重新安装插件时，它的条目会保留 Agent 上的 `exposure`、较严的 `permission`、插件没有提供时的 `description`，以及两边停用的全部工具；其余内容以插件为准。
 
 ### Vault 引用
 

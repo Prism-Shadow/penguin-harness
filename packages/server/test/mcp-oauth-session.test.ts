@@ -230,7 +230,9 @@ it("an on-demand server serves the running Session from the next call after the 
     access_token: string;
     refresh_token: string;
   };
+  // A search only reads; a call may write.
   expect(after.asked.length).toBeGreaterThan(0);
+  expect(after.asked.join()).not.toContain("mcp_search");
   for (const secret of [row.access_token, row.refresh_token]) {
     expect(after.asked.some((card) => card.includes(secret))).toBe(false);
     expect(after.said.includes(secret)).toBe(false);
