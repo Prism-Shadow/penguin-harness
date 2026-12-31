@@ -54,6 +54,14 @@ const PORTING = "plugins/skill-porting/skills";
 
 export const skillPlaces: MapNodeInput[] = [
   skill(
+    ".agents/penguin-harness-setup",
+    t("搭建开发环境", "set up for development"),
+    t(
+      "从克隆仓库到能运行、能测试，再走通第一次改动。",
+      "From a clone to a copy that runs and passes its tests, then a first change.",
+    ),
+  ),
+  skill(
     ".agents/penguin-harness-dev",
     t("改代码的总规则", "rules for any change"),
     t(
