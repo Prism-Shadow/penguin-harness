@@ -4387,7 +4387,7 @@ packages:
     version: 0.2.19-rc.2
 
   '@penguinharness/agent-canvas@0.1.0':
-    resolution: {integrity: sha512-Z2X/8+qtwr4XWh+5VCXO97hQbHMeOT0vcXuGTs2/4/INuOCInd4c7IMCeue1lw2JKeg720eBS9lW9AopFXivPg==}
+    resolution: {integrity: sha512-CQ/OyLioaRemKx0L3i0IilwCc06XZsaaF8BEli83n7jpikqmueC2Z652ogpFzmFrqB5d5eXGEZGfB88d5dv7Aw==}
     engines: {node: '>=24'}
 
   '@penguinharness/agent-company@file:plugins/agent-company':
