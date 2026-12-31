@@ -886,7 +886,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       proof: (download: string, check: string) => `${download}: ${check}, see the code`,
     },
     scenarios: {
-      title: "The goal of every scenario",
+      title: "Every scenario aims for",
       goal: "better quality, lower cost, higher speed",
       needs: "Before you start",
       see: "Expected",
