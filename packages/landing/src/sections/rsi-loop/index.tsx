@@ -66,15 +66,13 @@ export function RsiLoop() {
         <div id="rsi" className="section-anchor" />
         <div ref={track} className="loop-scroll" data-staged={staged}>
           <div className="loop-stage">
-            <div className="loop-side">
-              <FocusHeading point={T.title} rest={T.lead} className="loop-title" />
-              <Ring
-                handle={ring}
-                staged={staged}
-                stop={staged ? stop : STOPS - 1}
-                version={shown === ALL_BEATS ? 2 : 1}
-              />
-            </div>
+            <FocusHeading point={T.title} rest={T.lead} className="section-heading" />
+            <Ring
+              handle={ring}
+              staged={staged}
+              stop={staged ? stop : STOPS - 1}
+              version={shown === ALL_BEATS ? 2 : 1}
+            />
             <JobWindow beats={shown} />
           </div>
         </div>

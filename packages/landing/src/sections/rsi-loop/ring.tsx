@@ -42,7 +42,7 @@ export function Ring({
   const dots = useRef<Array<HTMLSpanElement | null>>([]);
   const penguin = useRef<HTMLSpanElement>(null);
 
-  const perch = useFlightAnchor<HTMLSpanElement>("loop", { from: "hero", bow: 0, land: 0.8 });
+  const perch = useFlightAnchor<HTMLSpanElement>("loop", { from: "hero", bow: 120, land: 0.75 });
 
   const pose = (scroll: number) => {
     const radius = (box.current?.clientWidth ?? 0) / 2;

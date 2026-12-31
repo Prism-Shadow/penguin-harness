@@ -146,30 +146,27 @@ export const en: Strings = {
       label: "Demo",
       picture:
         "In the conversation, the agent scores its first refund bot against four rules set beforehand, and two fail. It writes down the lesson, retests on new cases, passes all four, and is upgraded to Agent v2.",
+      chat: "Refund support bot",
       task: "Write a refund support bot",
-      known: { habit: "Your habit: answer first", research: "Found: new refund rules" },
-      rules: "Scoring rules",
+      known: { habit: "Your habit: answer first", research: "Found: the latest refund rules" },
+      rules: "Rules",
       first: "First try",
       again: "New cases",
-      checks: [
-        "Answers first",
-        "Checks the purchase date",
-        "Stays polite",
-        "Follows the new rules",
-      ],
-      lesson: "Lesson: check the purchase date, then apply the new rules",
+      checks: ["Answer first", "Check the show date", "Stay polite", "Use the latest rules"],
+      lesson: "Lesson: check the show date, then use the latest rules",
       better: "Better: upgraded to Agent v2",
       same: "No better? It stays v1",
       bot: {
         name: "Refund support",
+        field: "Ask a question",
         first: {
-          ask: "I bought a ticket yesterday. Can I return it?",
-          reply: "Yes. For fees, please see the ticket page.",
+          ask: "Can I return tomorrow's ticket?",
+          reply: "Yes, for a full refund.",
         },
         again: {
-          ask: "I bought mine last week. Can I still return it?",
+          ask: "The show is tonight. Can I still return it?",
           reply:
-            "Yes. Under the new rules, a ticket bought last week has no fee. The refund goes back to your card.",
+            "Yes, minus a fee: it is less than a day away. I'll work it out before you submit.",
         },
       },
     },
@@ -184,9 +181,8 @@ export const en: Strings = {
   },
 
   harnessOs: {
-    title: "Harness\u00a0OS: vibe\u00a0coding, what you see is what you get",
-    subtitle:
-      "A new app opens at once, ready to use. Ask for a change while you use it, and it hot-reloads on the spot, better every time.",
+    title: "Harness\u00a0OS: vibe\u00a0coding, what you see is what you get.",
+    lead: "The app opens, ready to play. Ask for a change, and it hot-reloads on the spot, better every time.",
     demo: {
       label: "Demo",
       game: "Catch the Fish",

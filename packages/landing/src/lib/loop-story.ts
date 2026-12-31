@@ -86,8 +86,11 @@ export function staged(
 /** The ring opens as the stage comes to rest. */
 export const openAt = (scroll: number) => clamp((scroll + 0.1) / 0.18);
 
-/** The ring before it opens: the narrow, tilted orbit of the logo. */
-const ORBIT = { tilt: -0.42, flat: 0.34 };
+/**
+ * The ring before it opens: the flat, tilted orbit of the logo, just high enough that the penguin
+ * on it is clear of the name in the middle.
+ */
+const ORBIT = { tilt: -0.4, flat: 0.58 };
 
 export interface Pose {
   x: number;

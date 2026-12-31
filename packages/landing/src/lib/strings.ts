@@ -156,21 +156,23 @@ export const zh = {
       label: "演示",
       picture:
         "对话里，Agent 按事先定好的四条标准给初版客服打分，两条没过。它记下经验，换新案例重考，四条全过，于是升级为 Agent v2。",
+      chat: "退票客服机器人",
       task: "写一个退票客服机器人",
-      known: { habit: "你的习惯：先说结论", research: "查到：退票规则有更新" },
+      known: { habit: "你的习惯：先说结论", research: "查到：最新的退票规则" },
       rules: "评分标准",
       first: "初版",
       again: "新案例",
-      checks: ["先说结论", "先核对购票时间", "语气客气", "按新规则答复"],
-      lesson: "记下经验：先核对购票时间，再按新规则答复",
+      checks: ["先说结论", "先核对演出时间", "语气客气", "按新规则答复"],
+      lesson: "记下经验：先核对演出时间，再按新规则答复",
       better: "更好，升级为 Agent v2",
       same: "没有更好，就保持 v1",
       bot: {
         name: "退票客服",
-        first: { ask: "昨天买的票能退吗？", reply: "可以退。手续费以购票页面为准。" },
+        field: "输入你的问题",
+        first: { ask: "明天的演出能退吗？", reply: "可以，全额退款。" },
         again: {
-          ask: "上周买的票，今天能退吗？",
-          reply: "可以退。您上周购票，按新规则免手续费，票款原路退回。",
+          ask: "今晚就演，还能退吗？",
+          reply: "可以。离开场不到一天，要收一点手续费，我帮您算好再提交。",
         },
       },
     },
@@ -186,8 +188,8 @@ export const zh = {
 
   /** Harness OS (sections/harness-os.tsx): an app made and changed by a sentence at a time. */
   harnessOs: {
-    title: "Harness\u00a0OS：Vibe\u00a0Coding，所见即所得",
-    subtitle: "应用做好就在手边，马上能玩。用着想改哪里就接着说，它当场热更新，越改越好。",
+    title: "Harness\u00a0OS：Vibe\u00a0Coding，所见即所得。",
+    lead: "应用做好就能玩。想改哪里接着说，它当场热更新，越改越好。",
     demo: {
       label: "演示",
       game: "抓小鱼",

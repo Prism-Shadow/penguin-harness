@@ -9,6 +9,12 @@ import { SiteGlyph } from "@prismshadow/penguin-ui/site";
 import type { SiteGlyphName } from "@prismshadow/penguin-ui/site";
 import { S } from "../../lib/strings";
 import { BEATS } from "../../lib/loop-story";
+import {
+  ProductWindow,
+  UserMessage,
+  WindowBar,
+} from "../../components/product-window/product-window";
+import { MadeAppMark } from "../../components/app-mark";
 import { EvolveIcon, ExploreIcon } from "../../components/icons";
 
 /** How the first try did on the four rules; the retest passes them all. */
@@ -55,68 +61,76 @@ export function JobWindow({ beats }: { beats: number }) {
   const D = T.demo;
   const has = (at: number) => beats >= at;
   return (
-    <div className="job" role="img" aria-label={`${D.label}. ${D.picture}`}>
-      <div className="job-chat">
-        <p className="job-ask">{D.task}</p>
-        <div className="job-known">
-          <span>
-            <ExploreIcon className="h-4 w-4" />
-            {T.explore.name}
-          </span>
-          <ul>
-            <Known icon="user">{D.known.habit}</Known>
-            <Known icon="globe">{D.known.research}</Known>
-          </ul>
-        </div>
-        <div className="job-card">
-          <div className="job-row job-head">
-            <span>
-              <EvolveIcon className="h-4 w-4" />
-              {D.rules}
-            </span>
-            <span>{D.first}</span>
-            <span data-soft={!has(beat("retest"))}>{D.again}</span>
-          </div>
-          {D.checks.map((rule, i) => (
-            <div key={rule} className="job-row">
-              <span>{rule}</span>
-              <Mark ok={FIRST[i]!} on={has(beat("score", i))} />
-              <Mark ok on={has(beat("marks", i))} />
-            </div>
-          ))}
-          <Come on={has(beat("improve"))} className="job-lesson">
-            <SiteGlyph name="pencil" width={14} height={14} />
-            {D.lesson}
-          </Come>
-        </div>
-        <div className="job-verdict">
-          <Come on={has(beat("better"))} className="job-better">
-            <SiteGlyph name="check" width={14} height={14} strokeWidth={3} />
-            {D.better}
-          </Come>
-          <span>{D.same}</span>
-        </div>
-      </div>
-      <div className="job-app">
-        <p className="job-app-bar">
-          <SiteGlyph name="robot" width={16} height={16} />
-          {D.bot.name}
+    <div role="img" aria-label={`${D.label}. ${D.picture}`}>
+      <ProductWindow className="job">
+        <WindowBar>
+          {D.chat}
           <span className="job-demo">{D.label}</span>
-        </p>
-        {(["first", "again"] as const).map((round) => (
-          <Come
-            key={round}
-            on={has(beat(round === "first" ? "try" : "retest"))}
-            className="job-round"
-          >
-            <span className="job-tag">{D[round]}</span>
-            <p className="job-customer">{D.bot[round].ask}</p>
-            <p className="job-reply" data-better={round === "again"}>
-              {D.bot[round].reply}
-            </p>
-          </Come>
-        ))}
-      </div>
+        </WindowBar>
+        <div className="job-chat">
+          <UserMessage>{D.task}</UserMessage>
+          <div className="job-known">
+            <span>
+              <ExploreIcon className="h-4 w-4" />
+              {T.explore.name}
+            </span>
+            <ul>
+              <Known icon="user">{D.known.habit}</Known>
+              <Known icon="globe">{D.known.research}</Known>
+            </ul>
+          </div>
+          <div className="job-card">
+            <div className="job-row job-head">
+              <span>
+                <EvolveIcon className="h-4 w-4" />
+                {D.rules}
+              </span>
+              <span>{D.first}</span>
+              <span data-soft={!has(beat("retest"))}>{D.again}</span>
+            </div>
+            {D.checks.map((rule, i) => (
+              <div key={rule} className="job-row">
+                <span>{rule}</span>
+                <Mark ok={FIRST[i]!} on={has(beat("score", i))} />
+                <Mark ok on={has(beat("marks", i))} />
+              </div>
+            ))}
+            <Come on={has(beat("improve"))} className="job-lesson">
+              <SiteGlyph name="pencil" width={14} height={14} />
+              {D.lesson}
+            </Come>
+          </div>
+          <div className="job-verdict">
+            <Come on={has(beat("better"))} className="job-better">
+              <SiteGlyph name="check" width={14} height={14} strokeWidth={3} />
+              {D.better}
+            </Come>
+            <span>{D.same}</span>
+          </div>
+        </div>
+        <div className="job-app">
+          <p className="job-app-bar">
+            <MadeAppMark tile="teal" size={20}>
+              <SiteGlyph name="bubbleLines" width={12} height={12} />
+            </MadeAppMark>
+            {D.bot.name}
+          </p>
+          {(["first", "again"] as const).map((round) => (
+            <Come
+              key={round}
+              on={has(beat(round === "first" ? "try" : "retest"))}
+              className="job-round"
+            >
+              <span className="job-tag">{D[round]}</span>
+              <p className="job-customer">{D.bot[round].ask}</p>
+              <p className="job-reply" data-better={round === "again"}>
+                {D.bot[round].reply}
+              </p>
+            </Come>
+          ))}
+          <p className="job-field">{D.bot.field}</p>
+        </div>
+      </ProductWindow>
     </div>
   );
 }

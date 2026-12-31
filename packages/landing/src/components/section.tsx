@@ -1,5 +1,6 @@
 /** Shared section shell: anchor id + centered header (eyebrow / title / subtitle) + content. */
 import type { ReactNode } from "react";
+import { FocusHeading } from "../lib/flight";
 
 export function Section({
   id,
@@ -7,6 +8,7 @@ export function Section({
   eyebrow,
   title,
   subtitle,
+  lead,
   children,
   className = "",
 }: {
@@ -18,6 +20,8 @@ export function Section({
   title?: string;
   /** A list renders one line per entry (deliberate breaks, e.g. the 1×/100× pair); a string wraps naturally. */
   subtitle?: string | readonly string[];
+  /** Makes the heading left-aligned and two-toned: the title, then this in grey after it. */
+  lead?: string;
   children: ReactNode;
   className?: string;
 }) {
@@ -27,7 +31,14 @@ export function Section({
         {aliases.map((alias) => (
           <div key={alias} id={alias} className="section-anchor" />
         ))}
-        {(title || subtitle) && (
+        {title && lead && (
+          <FocusHeading
+            point={title}
+            rest={lead}
+            className="section-heading mb-8 max-w-4xl sm:mb-10"
+          />
+        )}
+        {!lead && (title || subtitle) && (
           <div className="mx-auto mb-10 max-w-4xl text-center sm:mb-14">
             {eyebrow && (
               <p className="mb-3 text-sm font-semibold text-balance break-keep text-brand-600 [overflow-wrap:break-word] sm:text-base dark:text-brand-300">

@@ -176,7 +176,7 @@ export function HarnessOs() {
 
   const first = Math.max(0, demo.asked.length - 2);
   return (
-    <Section id="harness-os" title={T.title} subtitle={T.subtitle}>
+    <Section id="harness-os" title={T.title} lead={T.lead}>
       <div ref={ref} className="os" role="group" aria-label={`${D.label}: ${D.game}`}>
         <div className="os-chat">
           <ol className="os-messages" aria-live={yours ? "polite" : "off"}>
