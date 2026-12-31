@@ -129,11 +129,14 @@ import { containedFile } from "@prismshadow/penguin-library-http/contained-file"
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
 import { openUiRuntime, requireUiRuntime, type UiRuntime, type WebFiles } from "./ui-runtime.js";
-import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
-import type { AgentStateEngines } from "./engines.js";
+import {
+  type VersionAuthor,
+  type AgentStateHistory,
+  type VersionStore,
+  agentStateRepoDir,
+} from "@prismshadow/penguin-library-agent-state";
 import { WorkbenchNotFound } from "./errors.js";
 import { hostDecl, loadWorkbenchDefs, readWorkbenchPackage, webSlotsDecl } from "./page.js";
-import type { VersionAuthor } from "./git-identity.js";
 import {
   HIDDEN_FROM_SIDEBAR,
   isSafeRelPath,
@@ -330,7 +333,7 @@ export class WorkbenchService implements Workbenches {
   @Use() private readonly runner!: WorkbenchTaskRunner;
   @Use() private readonly sessions!: WorkbenchSessionCreator;
   @Use() private readonly platformTable!: WorkbenchPlatformTable;
-  @Use() private readonly engines!: AgentStateEngines;
+  @Use() private readonly historyStore!: AgentStateHistory;
   @Use() private readonly scopeIds!: ScopeIds;
 
   private readonly loaded = new Map<string, Loaded>();
@@ -352,18 +355,8 @@ export class WorkbenchService implements Workbenches {
   private readonly queue = new Map<string, Promise<unknown>>();
   private resources: ClassCtx["resources"] | null = null;
   private disposed = false;
-  /**
-   * The Agent State repository; its writes stay in order across instances (./repo.ts). The
-   * deployment's contributed engine writes and reads versions; with none ready, this is the
-   * error, said as it is (./engines.ts).
-   */
-  private repo(projectId: string, agentId: string): AgentStateRepo {
-    return new AgentStateRepo({
-      gitdir: agentStateRepoDir(agentDir(this.paths.root, projectId, agentId)),
-      now: () => this.clock.now(),
-      log: (line) => this.log.line(`[workbenches] ${projectId}/${agentId}: ${line}`),
-      engine: this.engines.current(),
-    });
+  private repo(projectId: string, agentId: string): VersionStore {
+    return this.historyStore.open(agentDir(this.paths.root, projectId, agentId));
   }
 
   /** A read of the repository that fails is logged and answered as an error the caller can retry. */
@@ -407,9 +400,7 @@ export class WorkbenchService implements Workbenches {
   private async migrate(projectId: string, agentId: string): Promise<string[]> {
     const canonAgent = await this.canonicalAgentId(projectId, agentId);
     await this.held.get(`${projectId}/${canonAgent}`);
-    return migrateWorkbenches(agentDir(this.paths.root, projectId, canonAgent), () =>
-      this.engines.current(),
-    );
+    return migrateWorkbenches(agentDir(this.paths.root, projectId, canonAgent), this.historyStore);
   }
 
   setup(ctx: ClassCtx) {

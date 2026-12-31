@@ -20,7 +20,7 @@ import {
   AgentStateRepo,
   agentStateRepoDir,
   isGitName,
-} from "@prismshadow/penguin-library-workbench/repo";
+} from "../../../library/agent-state/src/repo.js";
 
 /** A gzipped tar holding exactly these entries under exactly these names, as a crafted package would. */
 function rawPackage(entries: Record<string, string>): Buffer {

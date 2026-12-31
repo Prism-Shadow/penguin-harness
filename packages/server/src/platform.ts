@@ -194,10 +194,7 @@ import {
 } from "@prismshadow/penguin-library-session/session";
 import { WorkbenchesModule } from "@prismshadow/penguin-library-workbench/full";
 import { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
-import {
-  AgentStateHistorySettings,
-  AgentStateHistorySettingsStatus,
-} from "./workbenches/settings.js";
+import { AgentStateHistorySettingsModule } from "@prismshadow/penguin-library-agent-state/settings";
 import { WorkbenchPlatformTableProvider, MachineManifestForwarder } from "./workbenches/host.js";
 import { ThemeRoutes } from "./http/routes/themes.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
@@ -421,13 +418,6 @@ export class PluginConfigModule {}
   exports: [],
 })
 export class PluginSourceSettingsModule {}
-
-/** Agent State Git engine preference settings group and live engine status reporter. */
-@Module({
-  children: [AgentStateHistorySettings, AgentStateHistorySettingsStatus],
-  exports: [],
-})
-export class AgentStateHistorySettingsModule {}
 
 /** Session trace indexing and trace history read services over the Trace plugin's store. */
 @Module({

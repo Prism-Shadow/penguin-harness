@@ -5,7 +5,7 @@ import type { Clock, Config, Paths } from "../hmr/capabilities.js";
 import { memoryRoutes } from "@prismshadow/penguin-library-agent/routes/memory";
 import { agentSkillsRoutes } from "@prismshadow/penguin-library-plugin/routes/skills";
 import { agentArchiveRoutes } from "@prismshadow/penguin-library-agent/routes/agent-archive";
-import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/engines";
+import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
 import { agentTracesRoutes } from "@prismshadow/penguin-library-trace/routes";
 import { agentApiRoutes } from "@prismshadow/penguin-library-agent/routes/agent-api";
 import { agentAvatarRoutes } from "@prismshadow/penguin-library-agent/routes/agent-avatar";
@@ -93,7 +93,7 @@ export class AgentRoutes {
   @Use() private readonly clock!: Clock;
   @Use() private readonly settings!: Settings;
   @Use() private readonly workbenches!: Workbenches;
-  @Use() private readonly engines!: AgentStateEngines;
+  @Use() private readonly historyStore!: AgentStateHistory;
   @Use() private readonly agents!: AgentLifecycle;
   @Use() private readonly traceIndex!: TraceIndex;
   @Use() private readonly traceStore!: TraceIndexStore;
@@ -148,7 +148,7 @@ export class AgentRoutes {
       traceStore: this.traceStore,
       sessions: this.sessions,
       now: () => clock.now(),
-      migrateWorkbenches: (dir) => migrateWorkbenches(dir, () => this.engines.current()),
+      migrateWorkbenches: (dir) => migrateWorkbenches(dir, this.historyStore),
       serializeAgentWorkbenches,
       ensureWorkbenchLinkTarget,
     });

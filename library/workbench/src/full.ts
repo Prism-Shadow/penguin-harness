@@ -13,7 +13,7 @@ import type { Paths } from "@prismshadow/penguin-library-http/host-ports";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { ProjectDataMigrations, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import type { WorkbenchAccess, WorkbenchProjects } from "./ports.js";
-import type { AgentStateEngines } from "./engines.js";
+import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
 import { Workbenches } from "./mechanism.js";
 import { WorkbenchService } from "./service.js";
 import { migrateToRsiWorkbench } from "./rsi-workbench-migration.js";
@@ -57,7 +57,7 @@ export abstract class WorkbenchManifestForwarder {
 export class WorkbenchRoutes {
   @Use() private readonly access!: WorkbenchAccess;
   @Use() private readonly workbenches!: Workbenches;
-  @Use() private readonly engines!: AgentStateEngines;
+  @Use() private readonly historyStore!: AgentStateHistory;
   @Use() private readonly paths!: Paths;
   @Use() private readonly agentConfig!: AgentConfig;
   @Use() private readonly prefs!: UiPrefsStore;
@@ -73,7 +73,7 @@ export class WorkbenchRoutes {
       workbenches: this.workbenches,
       root: this.paths.root,
       agentConfig: this.agentConfig,
-      engines: this.engines,
+      historyStore: this.historyStore,
     });
     this.appCenterRoutes = appCenterRoutes({
       access: this.access,
@@ -113,7 +113,7 @@ export class RsiWorkbenchMigrationInitializer {
   }
 }
 
-/** Agent-owned Workbenches runtime and workbench HTTP routes over the Workbench plugin's AgentStateHistoryModule engines. */
+/** Agent-owned Workbenches runtime and workbench HTTP routes. */
 @Module({
   children: [RsiWorkbenchMigrationInitializer, WorkbenchService, WorkbenchRoutes],
   exports: [Workbenches],

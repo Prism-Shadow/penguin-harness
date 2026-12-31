@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.workspace.json",
+  "compilerOptions": {
+    "paths": {
+      "@prismshadow/amsp/records": ["../../packages/amsp/src/records.ts"],
+      "@prismshadow/penguin-core/kernel": ["../../packages/core/src/kernel/index.ts"],
+      "@prismshadow/penguin-core/plugin": ["../../packages/core/src/plugin/index.ts"],
+      "@prismshadow/penguin-library-http/*": ["../../library/http/src/*"]
+    }
+  },
+  "files": ["src/index.ts"]
+}

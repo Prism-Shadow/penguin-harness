@@ -80,7 +80,7 @@ import type { WorkbenchAccess, WorkbenchProjects } from "./ports.js";
 import type { UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import { MAX_ARCHIVE_BYTES } from "@prismshadow/penguin-library-http/skill-import-limits";
 import type { Workbenches } from "./mechanism.js";
-import type { VersionAuthor } from "./git-identity.js";
+import type { VersionAuthor } from "@prismshadow/penguin-library-agent-state";
 import {
   parseAppCenterLayout,
   readAppCenterLayout,
@@ -94,7 +94,7 @@ import {
   writeWorkbenchSource,
 } from "./archive.js";
 import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
-import type { AgentStateEngines } from "./engines.js";
+import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
 import { withUiRuntime } from "./page-html.js";
 import { etagMatches, isPageSdkName, PAGE_SDK_CONTENT_TYPE, pageSdkFile } from "./page-sdk.js";
 import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
@@ -318,8 +318,8 @@ export interface WorkbenchRouteDeps {
   /** The archive routes write and read the folders themselves, under this data root. */
   root: string;
   agentConfig: Pick<AgentConfig, "requireExists">;
-  /** Which engine records Agent State versions, once an older layout has moved into it. */
-  engines: Pick<AgentStateEngines, "current">;
+  /** Agent State history for legacy versions. */
+  historyStore: AgentStateHistory;
 }
 
 /**
@@ -536,8 +536,9 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     projectId: string,
     agentId: string,
   ): Promise<{ base: string; pending: string[] }> => {
-    const pending = await migrateWorkbenches(agentDir(deps.root, projectId, agentId), () =>
-      deps.engines.current(),
+    const pending = await migrateWorkbenches(
+      agentDir(deps.root, projectId, agentId),
+      deps.historyStore,
     );
     return { base: workbenchesDir(deps.root, projectId, agentId), pending };
   };
