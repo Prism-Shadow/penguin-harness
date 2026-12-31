@@ -133,9 +133,9 @@ const CAPABILITY_GROUPS: [string, Text, Text, [string, Text, Text][]][] = [
     t("每个 Agent 自带的能力。", "What every Agent comes with."),
     [
       ["mcp", t("MCP", "MCP"), t("接入外部工具服务", "External tool servers")],
-      ["skill", t("Skill", "Skills"), t("按需加载的操作指南", "Guides loaded when needed")],
-      ["sandbox", t("沙箱", "Sandbox"), t("限制命令的访问范围", "Limits what commands reach")],
-      ["memory", t("记忆", "Memory"), t("跨会话保留的信息", "Kept from chat to chat")],
+      ["skill", t("Skill", "Skills"), t("按需加载的操作指南", "Guides loaded on demand")],
+      ["sandbox", t("沙箱", "Sandbox"), t("限制命令的访问范围", "Limits on commands")],
+      ["memory", t("记忆", "Memory"), t("跨会话保留的信息", "Kept across chats")],
       ["vault", t("Vault", "Vault"), t("保管密钥", "Keeps secrets")],
       ["agent-api", t("Agent API", "Agent API"), t("通过 HTTP 调用 Agent", "Agents over HTTP")],
       ["trigger", t("定时任务", "Trigger"), t("按计划自动执行", "Runs on a schedule")],
