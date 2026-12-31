@@ -26,7 +26,7 @@ export function Adapters() {
           as="h3"
           point={algorithms.title(RSI_TOOLKITS.length)}
           rest={algorithms.lead}
-          className="adapters-line adapters-algorithms-heading"
+          className="look-subtitle adapters-algorithms-heading"
         />
         <AlgorithmsScene locale={locale} onPlaying={setBelow} />
       </div>

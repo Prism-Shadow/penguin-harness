@@ -75,7 +75,7 @@ export function ChatWindow({
         id={`${id}-chat`}
         role="tabpanel"
         aria-labelledby={`${id}-${app}`}
-        className="chat-app"
+        className="look-panel chat-app"
         data-app={app}
       >
         <p className="chat-head">

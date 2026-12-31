@@ -67,12 +67,12 @@ export function ConversationFilm({
 
   const size = FILM_SIZE[layout];
   return (
-    <div className="film" style={{ aspectRatio: `${size.width} / ${size.height}` }}>
+    <div className="look-panel film" style={{ aspectRatio: `${size.width} / ${size.height}` }}>
       <img
         src={files[`${name}${state === "finished" ? "-end" : ""}.webp`]}
         alt={alt}
         {...size}
-        loading="lazy"
+        loading={state === "waiting" ? "eager" : "lazy"}
         decoding="async"
       />
       {state !== "finished" && films && (

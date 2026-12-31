@@ -38,7 +38,10 @@ function Spec({ s, model, shown }: { s: AdaptersStrings; model: ModelInUse; show
     <div className="spec" data-shown={shown} aria-hidden={!shown}>
       <p className="spec-model">
         {model.name}
-        <small>{VENDOR_API[model.vendor]} API</small>
+        <small>
+          {VENDOR_API[model.vendor]}
+          <span> API</span>
+        </small>
       </p>
       <dl>
         <div>

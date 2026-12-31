@@ -6,18 +6,14 @@
   margin: 3rem 0 1rem;
 }
 .algo {
-  --dot: var(--color-gray-300);
-  --field: var(--color-gray-50);
+  --dot: var(--look-line-strong);
+  --field: var(--look-panel);
   /* The room between a band and the interface, where wires and pins are. */
   --reach: 1.25rem;
   position: relative;
   display: grid;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
-}
-.dark .algo {
-  --dot: rgb(255 255 255 / 0.2);
-  --field: color-mix(in srgb, white 3%, var(--color-gray-950));
 }
 .algo ul {
   display: grid;
