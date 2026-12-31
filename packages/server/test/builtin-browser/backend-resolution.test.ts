@@ -29,7 +29,7 @@ import type {
 } from "../../src/api/types.js";
 import { hashPassword } from "@prismshadow/penguin-library-auth/password";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
-import type { Users } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import { adoptSession, fakeSession, uniqueSessionId } from "../fixtures/session.js";
 import {
   apiClient,

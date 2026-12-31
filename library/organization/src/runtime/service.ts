@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { systemClock } from "@prismshadow/penguin-library-sys";
 import os from "node:os";
 import path from "node:path";
 /**
@@ -203,7 +204,7 @@ export class OrganizationService {
   ) {}
 
   private now(): number {
-    return this.deps.now?.() ?? Date.now();
+    return (this.deps.clock ?? systemClock).now().getTime();
   }
 
   /** The organization a session belongs to, for the `PENGUIN_ORG_ID` control variable. */

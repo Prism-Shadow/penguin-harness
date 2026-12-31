@@ -148,6 +148,7 @@ describe("Add to conversation", () => {
     const control: ComposerControl = {
       fillPrompt,
       focus: () => {},
+      send: () => {},
       addReference: (reference) => {
         staged.push(reference);
       },
