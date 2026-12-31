@@ -4,7 +4,7 @@
   z-index: 0;
   gap: 6px;
   border-color: color-mix(in srgb, var(--g) 48%, var(--cv-line));
-  background: color-mix(in srgb, var(--g) 15%, var(--cv-card));
+  background: var(--map-repositories-fill);
 }
 a.rp-card:hover {
   border-color: var(--g);

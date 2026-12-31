@@ -18,7 +18,9 @@
   --map-manage: #c2620c;
   --map-tools: #b8327f;
   --map-builtin: #0c7489;
-  --map-repositories: #5d7a0c;
+  --map-repositories: #3730a3;
+  /* Behind the name of a repository. */
+  --map-repositories-fill: color-mix(in srgb, var(--map-repositories) 15%, var(--map-raised));
   --map-engine: #1f2937;
   --map-engine-bar: var(--map-engine);
   --map-data: var(--color-brand-600);
@@ -45,7 +47,8 @@
   --map-manage: #cf7c30;
   --map-tools: #d65fa8;
   --map-builtin: #35a3b8;
-  --map-repositories: #9cba3c;
+  --map-repositories: #a5b4fc;
+  --map-repositories-fill: color-mix(in srgb, #4338ca 30%, var(--map-raised));
   --map-engine: #e6e6e6;
   --map-engine-bar: #757575;
   --map-data: var(--color-brand-300);
@@ -98,81 +101,122 @@
   color: var(--map-muted);
   font-size: 1.125rem;
 }
-/* One row, with the canvas in sight below it; the prompt unfolds to be read. */
-.map-prompt {
-  display: grid;
-  align-items: center;
-  width: min(46rem, 100%);
+/* A row to a prompt, with the canvas in sight below them; each unfolds to be read. */
+.map-prompts {
+  width: min(48rem, 100%);
   margin-top: 1.5rem;
   border: 1px solid var(--map-line);
   border-radius: 16px;
   background: var(--map-raised);
   box-shadow: 0 8px 24px -16px rgb(17 24 39 / 0.25);
-  grid-template-columns: minmax(0, 1fr) auto;
   text-align: left;
 }
-.map-prompt-row {
+.map-prompt {
+  --fold: 280ms cubic-bezier(0.2, 0, 0, 1);
   display: grid;
   align-items: center;
-  align-content: center;
-  min-height: 4rem;
-  padding: 0.625rem 1rem 0.625rem 1.25rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.map-prompt + .map-prompt {
+  border-top: 1px solid var(--map-line);
+}
+.map-prompt-row {
+  display: flex;
+  min-width: 0;
+  height: 3.5rem;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0 1rem 0 1.25rem;
   border-radius: 15px;
-  column-gap: 0.75rem;
-  grid-template-columns: minmax(0, 1fr) 1rem;
   text-align: left;
 }
 .map .map-prompt-row {
   cursor: pointer;
 }
 .map-prompt-row strong {
-  grid-column: 1;
+  flex: none;
   font-size: 1rem;
   font-weight: 600;
-  line-height: 1.5rem;
 }
 .map-prompt-row > span {
   overflow: hidden;
+  flex: 1;
   color: var(--map-muted);
-  line-height: 1.25rem;
   text-overflow: ellipsis;
+  transition: opacity var(--fold);
   white-space: nowrap;
 }
 /* Open, the whole text stands below. */
 .map-prompt[data-open] .map-prompt-row > span {
-  display: none;
+  opacity: 0;
 }
 .map-prompt-row svg {
   width: 1rem;
   height: 1rem;
+  flex: none;
   fill: none;
-  grid-column: 2;
-  grid-row: 1 / 3;
   stroke: var(--map-muted);
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 1.5;
-  transition: transform 150ms ease-out;
+  transition: transform var(--fold);
 }
 .map-prompt-row:hover svg {
   stroke: var(--map-ink);
 }
 .map-prompt[data-open] .map-prompt-row svg {
-  grid-row: 1;
   transform: rotate(180deg);
 }
 .map-prompt > .map-copy {
-  margin-right: 0.75rem;
+  margin-right: 0.5rem;
+}
+/* The first prompt has the page's one filled button. */
+.map-prompt + .map-prompt > .map-copy {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--map-line-strong);
+  color: var(--map-ink);
+}
+.map-prompt + .map-prompt > .map-copy:hover {
+  background: var(--map-hover);
+}
+/* The box grows and shows as much of the text as it has room for. */
+.map-prompt-body {
+  display: grid;
+  overflow: clip;
+  grid-column: 1 / -1;
+  grid-template-rows: 0fr;
+  transition:
+    grid-template-rows var(--fold),
+    visibility var(--fold);
+  visibility: hidden;
+}
+.map-prompt[data-open] .map-prompt-body {
+  grid-template-rows: 1fr;
+  visibility: visible;
 }
 .map-prompt pre {
-  padding: 0.875rem 1.25rem 1rem;
-  border-top: 1px solid var(--map-line);
-  grid-column: 1 / -1;
+  min-height: 0;
+  padding: 0 1.25rem;
   font-family: inherit;
   font-size: 0.9375rem;
   line-height: 1.625rem;
+  opacity: 0;
   overflow-wrap: anywhere;
+  transition: opacity var(--fold);
   white-space: pre-wrap;
+}
+.map-prompt pre::after {
+  display: block;
+  height: 1rem;
+  content: "";
+}
+.map-prompt[data-open] pre {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-prompt {
+    --fold: 0s;
+  }
 }
 .map-copy {
   display: inline-flex;
@@ -238,6 +282,19 @@
 @media (max-width: 767px) {
   .map-prompt {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .map-prompt-row {
+    height: auto;
+    min-height: 3.25rem;
+    padding: 0.625rem 1rem;
+  }
+  /* The title takes the row, the button the one below it, the text the last. */
+  .map-prompt-row > span {
+    display: none;
+  }
+  .map-prompt-row strong {
+    flex: 1;
+    line-height: 1.375rem;
   }
   .map-prompt > .map-copy {
     margin: 0 0.75rem 0.75rem;
