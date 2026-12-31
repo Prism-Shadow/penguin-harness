@@ -44,5 +44,6 @@
   [data-perched="false"],
   [data-focus="waiting"] .focus-word {
     opacity: 1;
+    transition: none;
   }
 }
