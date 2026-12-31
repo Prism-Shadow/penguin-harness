@@ -200,6 +200,7 @@ import { matchSlash, removeSlashToken } from "./slash-token";
 import { GOAL_ICON, UNLIMITED_BUDGET, parseBudgetInput } from "./goal-use";
 import { useGoalPluginGate } from "./goal-plugin-gate";
 import type { GoalPluginGate } from "./goal-plugin-gate";
+import type { WorkspaceSkillsOffer } from "./use-agent-skills";
 import { toggled, type ComposerSwitches } from "./prompt-modes";
 import { mergeRecalledDraft, mergeRestoredSkills } from "./recall-draft";
 import type { RestoredMessage } from "./stopped-turn-content";
@@ -365,9 +366,11 @@ function SkillSelect({
   skills,
   selected,
   onToggle,
+  workspaceSkills,
   disabled,
   direction = "up",
 }: {
+  workspaceSkills: WorkspaceSkillsOffer | null;
   skills: SkillMetadataItem[];
   selected: string[];
   onToggle: (name: string) => void;
@@ -388,6 +391,18 @@ function SkillSelect({
       }}
       direction={direction}
       menuClass="w-[26rem]"
+      // Where the answer to the notice above the box is taken back, or given after all.
+      footer={
+        workspaceSkills !== null && (
+          <MenuToggleRow
+            glyph={BOOK_ICON}
+            label={S.chat.workspaceSkillsUse}
+            info={`${workspaceSkills.names.join(", ")}. ${S.chat.workspaceSkillsWhen}`}
+            checked={workspaceSkills.trusted === true}
+            onChange={(on) => void workspaceSkills.answer(on)}
+          />
+        )
+      }
     >
       <SkillPickList
         skills={skills}
@@ -719,6 +734,7 @@ export function ChatInput({
   initialSkills,
   initialSteeringSkills,
   initialGoal,
+  workspaceSkills = null,
   goalPlugin = null,
   switches,
   banner,
@@ -961,6 +977,8 @@ export function ChatInput({
    * across Agents).
    */
   skills: SkillMetadataItem[];
+  /** The Skills the open repository brings itself: a notice asks once, the Skills menu keeps the switch. */
+  workspaceSkills?: WorkspaceSkillsOffer | null;
   /**
    * Initially selected skill names (draft restore; the skill library page's quick-invoke writes
    * this into the draft cache): read once on mount; once the installed list is ready, names not
@@ -2532,6 +2550,34 @@ export function ChatInput({
         </Notice>
       )}
 
+      {/* The repository's own Skills stay out until somebody agrees; Send never waits for that. */}
+      {workspaceSkills !== null && workspaceSkills.trusted === null && (
+        <Notice
+          tone="info"
+          glyph={BOOK_ICON}
+          role="status"
+          className="anim-fade mb-1"
+          dismiss={{
+            label: S.chat.workspaceSkillsRefuse,
+            onClick: () => void workspaceSkills.answer(false),
+          }}
+          action={{
+            label: S.chat.workspaceSkillsAgree,
+            onClick: () => {
+              // A conversation that runs already learns of them later than the menu does.
+              void workspaceSkills.answer(true).then((kept) => {
+                if (kept && sessionId !== undefined) toastInfo(S.chat.workspaceSkillsWhen);
+              });
+            },
+          }}
+        >
+          {S.chat.workspaceSkillsFound(workspaceSkills.names.length)}{" "}
+          <span className="inline-block max-h-12 overflow-y-auto align-top font-mono">
+            {workspaceSkills.names.join(", ")}
+          </span>
+        </Notice>
+      )}
+
       {/* Goal mode on an Agent without the goal plugin: the goal could not start, so Send is held
           and the plugin is offered right here — installed on the Agent this composer sends to.
           `attention`, like the threshold notice above: it waits on the user. */}
@@ -2978,6 +3024,7 @@ export function ChatInput({
               skills={skills}
               selected={selectedSkills}
               onToggle={toggleSkill}
+              workspaceSkills={workspaceSkills}
               disabled={running || compacting || busy}
               direction={models && onChangeModel ? "down" : "up"}
             />

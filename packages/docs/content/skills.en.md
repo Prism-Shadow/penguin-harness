@@ -91,14 +91,14 @@ To update:
 
 ## Use a Skill in a chat
 
-An agent sees the name and description of every installed Skill and of every [Skill in the Workspace](#skills-in-the-workspace), and reads a Skill's full instructions when a task calls for it. To make sure it uses a particular Skill:
+An agent sees the name and description of every installed Skill, and of every [Skill in the Workspace](#skills-in-the-workspace) once you agreed to them, and reads a Skill's full instructions when a task calls for it. To make sure it uses a particular Skill:
 
 1. In the message box, select **Skills**, then select one or more Skills. You can also type `/` followed by the Skill's name to select it.
 2. Type your task and send the message.
 
 The selected Skills appear as chips above the text, and the sent message shows "Using skill: *name*". If you send the Skills without any text, the message becomes "use the *name* skill". When a message names a Skill but gives no task, the agent asks what you need before it starts.
 
-The **Skills** menu lists the Skills installed on the current agent and those in the Workspace, and it is unavailable while a Task is running.
+The **Skills** menu lists the Skills installed on the current agent and those in the Workspace you agreed to, and it is unavailable while a Task is running.
 
 **Quick start** on a plugin's card does the same in one step: it opens a new chat draft with the Skill selected and "use the *name* skill" filled in, without sending it.
 
@@ -106,12 +106,20 @@ The **Skills** menu lists the Skills installed on the current agent and those in
 
 A repository can bring its own Skills, with nothing to install: put them in `.agents/skills/<name>/` or `.claude/skills/<name>/`. A Session reads both folders in its Workspace and in each directory above it, up to the Git root. Outside Git, it reads the Workspace only.
 
+Skills are instructions to the agent, so those of a repository are used only after a person agreed to them. The first time you open such a Workspace in a chat, a notice above the message box names its Skills:
+
+- **Use them** adds them to the **Skills** menu and to `/` at once. The agent sees their descriptions from its next context: in a new conversation, or in a running one after a compaction.
+- **Not now** leaves them out.
+
+You are asked once, and messages go out without the Skills until you answer. The answer is stored for the Project, so it holds for all its members, subagents and scheduled tasks. It covers the whole Git repository with its linked worktrees, and Skills that are added to it later. To change it, use **Use the Workspace's own Skills** at the bottom of the **Skills** menu. In the terminal, agree with [`--trust-workspace`](/cli#penguin-run).
+
+An agent can't agree for itself: the server takes the answer from a person's sign-in, not from the local API token an agent's shell holds. An agent that runs commands without a sandbox acts as your OS user, and could write the answer to the Project's file. Only the [sandbox](/settings#sandbox) prevents that.
+
 - When a name occurs more than once, the copy nearest to the Workspace is used, `.agents` before `.claude`. An installed Skill of that name comes last.
 - The folder's name must match `^[A-Za-z0-9_-]+$`, and the frontmatter must have a `name`. A `SKILL.md` over 5 MB or with more than 4 KB of frontmatter is skipped, and so is a Skill folder or `SKILL.md` that is a symbolic link. `.agents/skills` and `.claude/skills` may be links themselves.
 - In the system prompt, the description is put on one line and cut after 1,024 characters.
 - With `disable-model-invocation: true` in its frontmatter, a Skill is not listed in the system prompt. You can still select it in a chat. This also works for an installed Skill.
 
-The Skills come with the repository: open a repository you don't trust only if its Skills may instruct the agent.
 
 ## Manage an agent's Skills
 
@@ -493,7 +501,7 @@ A package is not only what an installer writes, so a manifest is read tolerantly
 
 Skills load in two steps: the index first, the body on demand.
 
-- The system prompt's `{{SKILLS}}` placeholder expands to the **Skills prompt**, whose `{{SKILL_METADATA}}` placeholder lists the name and description of each Skill, installed or in the Workspace. Nothing is injected when **Enable skills** is off or the template has no `{{SKILLS}}` placeholder.
+- The system prompt's `{{SKILLS}}` placeholder expands to the **Skills prompt**, whose `{{SKILL_METADATA}}` placeholder lists the name and description of each Skill, installed or in a Workspace a person agreed to. Nothing is injected when **Enable skills** is off or the template has no `{{SKILLS}}` placeholder.
 - The prompt tells the model to read the matching `SKILL.md` in full before it follows the Skill. There is no dedicated Skill tool: reading the body is one `read_file` or shell call; see [Tools & Approval](/tools).
 - When you select Skills in a chat, the message starts with a `[use_skills]` block that lists their names. When one of them is in the Workspace or sets `disable-model-invocation: true`, a note with the path of each `SKILL.md` follows. The earlier `<use_skills>` form is still recognized when old Traces are displayed.
 

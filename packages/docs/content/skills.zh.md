@@ -91,14 +91,14 @@ Agent 上已有同名、但不是这个插件装的 MCP Server 时，安装会�
 
 ## 在对话中使用 Skill
 
-Agent 能看到每个已安装 Skill 和 [Workspace 中的 Skill](#workspace-中的-skill) 的名称和描述，任务需要时才读取 Skill 的完整指令。要确保 Agent 使用某个指定 Skill：
+Agent 能看到每个已安装 Skill 的名称和描述，你同意使用后也能看到 [Workspace 中的 Skill](#workspace-中的-skill)，任务需要时才读取 Skill 的完整指令。要确保 Agent 使用某个指定 Skill：
 
 1. 在消息输入框点击**技能**，然后选择一个或多个 Skill。也可以输入 `/` 加 Skill 名称来选择。
 2. 输入任务内容，发送消息。
 
 选中的 Skill 以标签形式显示在文本上方，发出的消息会显示「使用技能：*name*」。如果只发送 Skill 不带任何文字，消息会变成「使用 *name* 技能」。消息提到某个 Skill 却没有给出任务时，Agent 会先询问你需要什么，再开始执行。
 
-**技能**菜单列出当前 Agent 上已安装的 Skill 和 Workspace 中的 Skill，Task 运行期间不可用。
+**技能**菜单列出当前 Agent 上已安装的 Skill 和你已同意使用的 Workspace 中的 Skill，Task 运行期间不可用。
 
 插件卡片上的**快捷调用**一步就能做到同样的事：打开一个新对话草稿，选好 Skill 并填入「使用 *name* 技能」，但不会发送。
 
@@ -106,12 +106,20 @@ Agent 能看到每个已安装 Skill 和 [Workspace 中的 Skill](#workspace-中
 
 代码仓库可以自带 Skill，无需安装：放进 `.agents/skills/<name>/` 或 `.claude/skills/<name>/` 即可。Session 会读取 Workspace 以及它上面每一级目录中的这两个文件夹，直到 Git 根目录。不在 Git 仓库中时，只读取 Workspace 本身。
 
+Skill 是给 Agent 的指令，所以仓库自带的 Skill 要有人同意后才会使用。第一次在对话中打开这样的 Workspace 时，消息输入框上方会出现一条提示，列出这些 Skill 的名称：
+
+- **使用**：立即加入**技能**菜单和 `/`。Agent 从下一个上下文起看到它们的描述：新对话，或当前对话压缩之后。
+- **暂不使用**：不加入。
+
+只问一次，回答之前消息照常发送，只是不带这些 Skill。回答保存在 Project 中，对它的所有成员、子 Agent 和定时任务都有效；范围是整个 Git 仓库及其关联的 worktree，也包括以后加进仓库的 Skill。要更改，用**技能**菜单底部的**使用工作区自带的技能**开关。在终端里用 [`--trust-workspace`](/cli#penguin-run) 同意。
+
+Agent 不能替自己同意：服务器只接受人的登录，不接受 Agent 的 shell 所持有的本地 API token。不在沙盒中运行命令的 Agent 拥有你的操作系统账号权限，可以把回答直接写进 Project 的文件，只有[沙盒](/settings#沙盒)能阻止这一点。
+
 - 同名 Skill 有多个时，使用离 Workspace 最近的一个，同一级里 `.agents` 优先于 `.claude`。同名的已安装 Skill 排在最后。
 - 文件夹名必须匹配 `^[A-Za-z0-9_-]+$`，frontmatter 必须有 `name`。`SKILL.md` 超过 5 MB、frontmatter 超过 4 KB，或者 Skill 文件夹或 `SKILL.md` 是符号链接时，会跳过这个 Skill。`.agents/skills` 和 `.claude/skills` 本身可以是链接。
 - 在系统提示词里，描述会合并成一行，超过 1,024 个字符的部分会截去。
 - frontmatter 中写了 `disable-model-invocation: true` 的 Skill 不会列进系统提示词，你仍然可以在对话中选中它。已安装的 Skill 也支持这个字段。
 
-这些 Skill 随仓库而来：打开不信任的仓库之前，先确认你允许其中的 Skill 指挥 Agent。
 
 ## 管理 Agent 的 Skill
 
@@ -493,7 +501,7 @@ Skill 的目录名是权威名称，必须匹配 `^[A-Za-z0-9_-]+$`，并覆盖 
 
 Skill 分两步加载：先加载索引，正文按需读取。
 
-- 系统提示词里的 `{{SKILLS}}` 占位符展开为**技能提示词**，其中的 `{{SKILL_METADATA}}` 占位符列出每个 Skill 的名称和描述，包括已安装的和 Workspace 中的。**启用技能**关闭、或模板中没有 `{{SKILLS}}` 占位符时，什么都不注入。
+- 系统提示词里的 `{{SKILLS}}` 占位符展开为**技能提示词**，其中的 `{{SKILL_METADATA}}` 占位符列出每个 Skill 的名称和描述，包括已安装的，以及有人同意使用的 Workspace 中的。**启用技能**关闭、或模板中没有 `{{SKILLS}}` 占位符时，什么都不注入。
 - 提示词要求模型先完整读取对应的 `SKILL.md`，再遵循 Skill。这里没有专门的 Skill 工具：读正文就是一次 `read_file` 或 shell 调用；参见[工具与审批](/tools)。
 - 在对话中选中 Skill 后，消息会以 `[use_skills]` 块开头，列出这些 Skill 的名称。其中有 Workspace 中的 Skill，或者有写了 `disable-model-invocation: true` 的 Skill 时，后面会附上一条说明，给出每个 `SKILL.md` 的路径。显示旧 Trace 时，仍然识别早期的 `<use_skills>` 写法。
 

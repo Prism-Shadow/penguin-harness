@@ -453,6 +453,8 @@ router
     "/api/projects/:projectId/command-policy",
     ({ store }): CommandPolicyDto => store.f.commandPolicy,
   )
+  // No mocked Workspace brings Skills of its own, so there is nothing for the answer to change.
+  .put("/api/projects/:projectId/workspace-trust", () => undefined)
   .put("/api/projects/:projectId/command-policy", ({ store, body }): CommandPolicyDto => {
     const { enabled, rules } = record(body);
     store.f.commandPolicy = {

@@ -5238,6 +5238,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** A plugin picker's search matched nothing. */
     pluginsNoMatch: "No matching plugins",
     skillsEmptyHint: "No skills installed yet — add some from the skill library",
+    workspaceSkillsFound: (n: number): string =>
+      n === 1
+        ? "This Workspace brings 1 Skill for Agents:"
+        : `This Workspace brings ${n} Skills for Agents:`,
+    workspaceSkillsAgree: "Use them",
+    workspaceSkillsRefuse: "Not now",
+    workspaceSkillsUse: "Use the Workspace's own Skills",
+    workspaceSkillsWhen:
+      "The Skills menu and / change at once. What the Agent knows by itself changes with its next context: in a new conversation, or here after a compaction.",
     skillsAutoMessage: (names: string[]): string =>
       names.length === 1 ? `use the ${names[0]} skill` : `use the ${names.join(", ")} skills`,
     /** The handoff note's back-link, as one sentence: its accessible name. */

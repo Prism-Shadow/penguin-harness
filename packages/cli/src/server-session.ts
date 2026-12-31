@@ -5,6 +5,7 @@
  */
 import path from "node:path";
 import type {
+  AgentSkillsResponse,
   MessagesResponse,
   ModelsResponse,
   SessionCreateResponse,
@@ -14,6 +15,7 @@ import type {
   Messages,
 } from "@prismshadow/penguin-server/cli";
 import {
+  ApiError,
   getSessionInfo,
   listAgentSessions,
   resolveSessionRef,
@@ -81,6 +83,36 @@ export async function createServerSession(
     { ...body, client: "cli" },
   );
   return res.session;
+}
+
+/**
+ * The Skills a Workspace brings itself stay out until a person agrees. `--trust-workspace` is
+ * that agreement; without it, one line on stderr names what waits, until somebody answered.
+ */
+export async function offerWorkspaceSkills(
+  client: ServerClient,
+  at: { projectId: string; agentId: string; workspace: string },
+  trust: boolean,
+  t: Messages,
+): Promise<void> {
+  const project = `/api/projects/${enc(at.projectId)}`;
+  if (trust) {
+    const body = { workspace: at.workspace, trusted: true };
+    await client.request("PUT", `${project}/workspace-trust`, body).catch((err: unknown) => {
+      const refused = err instanceof ApiError && err.code === "human_required";
+      throw refused ? new Error(t.common.trustSignInRequired()) : err;
+    });
+    return;
+  }
+  const query = `workspace=${enc(at.workspace)}`;
+  // Only a hint: whatever stops the read is the command's own to report.
+  const own = await client
+    .request<AgentSkillsResponse>("GET", `${project}/agents/${enc(at.agentId)}/skills?${query}`)
+    .then((res) => res.workspaceSkills)
+    .catch(() => undefined);
+  if (own?.trusted === null) {
+    process.stderr.write(`${dim(t.common.workspaceSkills(own.names))}\n`);
+  }
 }
 
 /**

@@ -8,6 +8,8 @@
  * - who can reach an Agent from outside — its API switch, keyless access and approval mode, its
  *   keys, the API tab's Try it, and the admin's `agentApiEnabled` (http/routes/agent-api.ts,
  *   amsp/try-route.ts, http/routes/admin-settings.ts);
+ * - whether Agents may use what a repository brings for them, such as its Skills
+ *   (library/project/src/projects-routes.ts);
  * - the person's own browser — choosing the agent browser's backend, minting a pairing code
  *   (the browser-automation plugin's routes, plugins/browser-automation/src/server/routes.ts).
  *

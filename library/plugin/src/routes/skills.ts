@@ -1,6 +1,6 @@
 /**
  * An Agent's installed Skills:
- *   GET      /api/projects/:p/agents/:a/skills            # installed list (any member); ?workspace= adds the Skills found there
+ *   GET      /api/projects/:p/agents/:a/skills            # installed list (any member); ?workspace= adds that repository's own, and what was said about using them
  *   POST     /api/projects/:p/agents/:a/skills/template-placeholder  # insert/migrate the {{SKILLS}} placeholder (any member)
  *   POST     /api/projects/:p/agents/:a/skills/archive    # install one skill from an uploaded zip (any member)
  *   GET      /api/projects/:p/agents/:a/skills/:name/archive  # export one installed skill as a zip (any member)
@@ -21,6 +21,8 @@ import {
   agentDir,
   listAvailableSkills,
   listInstalledSkills,
+  listWorkspaceSkills,
+  loadProjectConfig,
   readInstalledIcon,
   removeSkill,
   replaceSkillDirectory,
@@ -29,6 +31,8 @@ import {
   PLUGIN_NAME_PATTERN,
   isWindowsReservedName,
   WINDOWS_RESERVED_RULE,
+  workspaceRoot,
+  type AvailableSkill,
 } from "@prismshadow/penguin-core";
 import type { AgentSkillsResponse } from "../types.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
@@ -182,14 +186,18 @@ export function agentSkillsRoutes(deps: SkillsRouteDeps): Hono<AppEnv> {
     workspace?: string,
   ): Promise<AgentSkillsResponse> => {
     const { root } = deps.config;
-    const skills =
-      workspace === undefined
-        ? await listInstalledSkills(root, projectId, agentId)
-        : await listAvailableSkills(agentDir(root, projectId, agentId), workspace);
+    const toItem = (skill: AvailableSkill) =>
+      toSkillItem(skill, agentSkillIconRoute(projectId, agentId, skill.name));
+    if (workspace === undefined) {
+      return { skills: (await listInstalledSkills(root, projectId, agentId)).map(toItem) };
+    }
+    const { workspace_trust: trust } = await loadProjectConfig(root, projectId);
+    const skills = await listAvailableSkills(agentDir(root, projectId, agentId), workspace, trust);
+    const names = (await listWorkspaceSkills(workspace)).map((skill) => skill.name);
+    const trusted = trust?.[await workspaceRoot(workspace)] ?? null;
     return {
-      skills: skills.map((skill) =>
-        toSkillItem(skill, agentSkillIconRoute(projectId, agentId, skill.name)),
-      ),
+      skills: skills.map(toItem),
+      ...(names.length > 0 ? { workspaceSkills: { names, trusted } } : {}),
     };
   };
 

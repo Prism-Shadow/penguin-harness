@@ -1,7 +1,10 @@
 /**
- * Project routes: GET|POST /api/projects, PATCH|DELETE /api/projects/:p.
+ * Project routes: GET|POST /api/projects, PATCH|DELETE /api/projects/:p,
+ * PUT /api/projects/:p/workspace-trust.
  */
+import path from "node:path";
 import { Hono } from "hono";
+import { requireHuman } from "@prismshadow/penguin-library-auth/require-human";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import {
   badRequest,
@@ -36,7 +39,7 @@ export type {
 export interface ProjectsRouteDeps {
   projectService: Pick<
     ProjectLifecycle,
-    "listProjects" | "createProject" | "renameProject" | "deleteProject"
+    "listProjects" | "createProject" | "renameProject" | "trustWorkspace" | "deleteProject"
   >;
   /** The machines this Project uses carry its name too (machines/service.ts). */
   machines: ProjectMachines;
@@ -71,6 +74,22 @@ export function projectsRoutes(deps: ProjectsRouteDeps): Hono<AppEnv> {
     // Not awaited: the person renaming is not the one who should wait for a set of ssh tunnels.
     void deps.machines.syncConfigEverywhere(projectId);
     return c.json({ project } satisfies ProjectUpdateResponse);
+  });
+
+  /**
+   * Whether Agents may use what a repository brings for them (any member, as for a Session's
+   * settings). Not the local API token: an Agent holds it, and may not agree for itself.
+   */
+  app.put("/:projectId/workspace-trust", async (c) => {
+    const projectId = requireValidId(c, "projectId");
+    requireHuman(c);
+    const body = await readJson(c);
+    const workspace = requireString(body, "workspace");
+    if (!path.isAbsolute(workspace)) throw badRequest("workspace must be an absolute path.");
+    if (typeof body.trusted !== "boolean") throw badRequest("trusted must be a boolean.");
+    const { userId } = c.var.user;
+    await deps.projectService.trustWorkspace(userId, projectId, workspace, body.trusted);
+    return c.body(null, 204);
   });
 
   app.delete("/:projectId", async (c) => {

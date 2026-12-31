@@ -51,6 +51,7 @@ penguin run -m <message> [options]
 | `--project-id <id>` | Project to use. | `PENGUIN_PROJECT_ID`, else `default_project` |
 | `--agent-id <id>` | Agent to use. | `PENGUIN_AGENT_ID`, else `default_agent` |
 | `--workspace <path>` | Workspace directory. A relative path resolves against the CLI's working directory. The directory must exist on the server's machine, which in the default local setup is this machine. | The working directory |
+| `--trust-workspace` | Lets agents use the [Skills the Workspace brings itself](/skills#skills-in-the-workspace), in this Session and later ones of the Project. It takes a person's sign-in ([`penguin auth login`](#penguin-auth)), so an agent can't pass it. Without it, `run` prints one line naming such Skills until somebody answered. | — |
 | `--model-id <id>` | Upstream id of the model to use. Requires `--provider`. | The Project's default model |
 | `--provider <group>` | Provider group of the model. Required with `--model-id`. | — |
 | `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). With `--session`, it PATCHes the Session's sticky mode. | `allow-all` |
@@ -93,6 +94,7 @@ When a new chat opens, it reads the Project's models and checks the model the Se
 | --- | --- | --- |
 | `--project-id <id>` / `--agent-id <id>` | Project and agent to use, as on `run`. | See [Global conventions](#global-conventions) |
 | `--workspace <path>` | Workspace directory, as on `run`. | The working directory |
+| `--trust-workspace` | Lets agents use the Workspace's own Skills, as on `run`. | — |
 | `--model-id <id>` / `--provider <group>` | Model pair, as on `run`. | The Project's default model |
 | `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). | `allow-all` |
 | `--thinking <level>` | Pins the Session's thinking level, as on `run`. | The Session's pinned level, else the agent config |

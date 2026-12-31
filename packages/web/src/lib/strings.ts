@@ -5492,6 +5492,13 @@ export const zh = {
     /** A plugin picker's search matched nothing. */
     pluginsNoMatch: "没有匹配的插件",
     skillsEmptyHint: "暂无已装技能，去技能库添加",
+    /** The repository's own Skills: the notice that asks once, and the menu's switch. */
+    workspaceSkillsFound: (n: number): string => `这个工作区自带 ${n} 个给 Agent 用的技能：`,
+    workspaceSkillsAgree: "使用",
+    workspaceSkillsRefuse: "暂不使用",
+    workspaceSkillsUse: "使用工作区自带的技能",
+    workspaceSkillsWhen:
+      "技能菜单和 / 立即更新。Agent 自己知道的技能要到下一个上下文才更新：新对话，或当前对话压缩之后。",
     /** Auto-generated invocation text when skills are selected and the body is empty (wrapped in [use_skills] before sending). */
     skillsAutoMessage: (names: string[]): string => `使用 ${names.join("、")} 技能`,
     /** The handoff note's back-link, as one sentence: its accessible name. */

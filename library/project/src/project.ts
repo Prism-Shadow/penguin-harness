@@ -155,6 +155,13 @@ export abstract class ProjectLifecycle {
   abstract takenProjectIds(): Promise<string[]>;
   abstract provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void>;
   abstract renameProject(userId: string, projectId: string, name: string): Promise<ProjectSummary>;
+  /** Keeps a member's answer on using what the Workspace at this path brings for Agents (`workspace_trust`). */
+  abstract trustWorkspace(
+    userId: string,
+    projectId: string,
+    workspace: string,
+    trusted: boolean,
+  ): Promise<void>;
   /** Resolves with the entries of the Project's folder the OS refused to remove. */
   abstract deleteProject(userId: string, projectId: string): Promise<SkippedPath[]>;
   abstract destroyProject(projectId: string): Promise<SkippedPath[]>;

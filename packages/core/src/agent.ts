@@ -825,7 +825,8 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       child || state.systemConfig.hooks?.enabled === false ? [] : await listInstalledHooksFrom(dir);
     let systemPrompt = opts.systemPrompt;
     if (systemPrompt === undefined) {
-      const skills = await listAvailableSkills(dir, spec.workspaceDir);
+      const trust = projectConfig.workspace_trust;
+      const skills = await listAvailableSkills(dir, spec.workspaceDir, trust);
       // Schedule task names for the {{SCHEDULES}} roster (names only; the files' contents are
       // the server-side scheduler's concern).
       const scheduleNames = await listScheduleNamesFrom(dir);
@@ -1439,7 +1440,14 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       // set, on. Tool permissions need no seam of their own: Session.toolPermission
       // answers from the Environment's toolset, which each rotation re-equips.
       commandPolicy: rt.commandPolicy,
-      selectedSkillsNote: (names) => selectedSkillsNote(this.dir, spec.workspaceDir, names),
+      selectedSkillsNote: async (names) => {
+        // A config that cannot be read agrees to nothing, and does not end the Task.
+        const trust = await this.loadFreshProjectConfig().then(
+          (config) => config.workspace_trust,
+          () => undefined,
+        );
+        return selectedSkillsNote(this.dir, spec.workspaceDir, names, trust);
+      },
       ...extras,
     });
   }

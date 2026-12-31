@@ -154,6 +154,11 @@ export interface Messages
     /** Data root directory option (priority: --root > PENGUIN_HOME > ~/.penguin/data). */
     root: string;
     workspace: string;
+    trustWorkspace: string;
+    /** On stderr, once per command: the Workspace's own Skills wait for a person's answer. */
+    workspaceSkills(names: string[]): string;
+    /** `--trust-workspace` refused 403 human_required: no stored sign-in stood in for the local API token. */
+    trustSignInRequired(): string;
     approve: string;
     /** run/chat's --thinking: the session's thinking level (selectable tiers only, mirrors the web picker). */
     thinking: string;
@@ -214,6 +219,12 @@ const en: Messages = {
       "Provider group of --model-id; required whenever --model-id is given (the group is never inferred)",
     root: "Data root directory (overrides PENGUIN_HOME and ~/.penguin/data)",
     workspace: "Workspace directory; must already exist (defaults to the current directory)",
+    trustWorkspace:
+      "Let Agents use the Skills this Workspace brings itself, now and in later sessions",
+    workspaceSkills: (names) =>
+      `[skills] not used, this Workspace brings its own: ${names.join(", ")}. If you trust it, add --trust-workspace once.`,
+    trustSignInRequired: () =>
+      "Sign in first: `penguin auth login` (or `penguin auth token` on the server's machine). Only a person can agree to a Workspace's Skills; the local API token cannot.",
     approve:
       "Approval mode: allow-all (auto-approve, default), deny-all (auto-reject), read-only (auto-approve read-only tools; exec_command still requires approval), always-ask (prompt per tool)",
     thinking: `Thinking level for this session: ${EN_LEVELS} (defaults to the Agent's configured level)`,
@@ -315,6 +326,11 @@ const zh: Messages = {
     provider: "--model-id 的 provider 分组；给出 --model-id 时必须一并给出（分组不作任何推断）",
     root: "数据根目录（优先于 PENGUIN_HOME 与 ~/.penguin/data）",
     workspace: "Workspace 目录，须为已存在目录（默认当前目录）",
+    trustWorkspace: "允许 Agent 使用这个 Workspace 自带的 Skill，之后的会话同样有效",
+    workspaceSkills: (names) =>
+      `[skills] 这个 Workspace 自带 Skill，未使用：${names.join("、")}。如果信任它，加一次 --trust-workspace 即可。`,
+    trustSignInRequired: () =>
+      "请先登录：`penguin auth login`（或在服务器本机运行 `penguin auth token`）。只有人能同意使用 Workspace 自带的 Skill，本机 API token 不行。",
     approve:
       "审批模式：allow-all（全部放行，缺省）、deny-all（全部拒绝）、read-only（自动放行只读工具；exec_command 仍需批准）、always-ask（逐个询问）",
     thinking: `本会话的思考等级：${ZH_LEVELS}（缺省用 Agent 配置的等级）`,

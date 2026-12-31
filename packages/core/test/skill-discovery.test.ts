@@ -12,13 +12,18 @@ import {
   createAgent,
   installSkill,
   listAvailableSkills,
+  listWorkspaceSkills,
   loadAgentState,
+  loadProjectConfig,
   modelVisiblePath,
   parseSkillsMessage,
   parseUserSteeringText,
+  projectConfigPath,
+  saveProjectConfig,
   skillsDirFrom,
   tokenUsage,
   userText,
+  workspaceRoot,
 } from "../src/index.js";
 import type {
   AmspRecord,
@@ -90,6 +95,13 @@ describe("Skills of a Workspace", () => {
       content: skillMd({ name, ...fields }),
     });
 
+  /** A person's answer for the repository at `workspace`, as the server keeps it. */
+  const answer = async (workspace: string, trusted: boolean) => {
+    const config = await loadProjectConfig(root, DEFAULT_PROJECT_ID);
+    const kept = { ...config.workspace_trust, [await workspaceRoot(workspace)]: trusted };
+    await saveProjectConfig(root, DEFAULT_PROJECT_ID, { ...config, workspace_trust: kept });
+  };
+
   beforeEach(async () => {
     tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "penguin-skill-disc-")));
     root = path.join(tmp, "data");
@@ -121,7 +133,7 @@ describe("Skills of a Workspace", () => {
     // Above the Git root nothing is read.
     await writeSkill(path.join(tmp, ".agents", "skills"), "outside", { description: "outside" });
 
-    const skills = await listAvailableSkills(ownDir, app);
+    const skills = await listAvailableSkills(ownDir, app, { [repo]: true });
     expect(skills.map((s) => [s.name, s.description, s.workspaceFile])).toEqual([
       ...levels.map((dir, i) => [`s${i}`, `level ${i}`, path.join(dir, `s${i}`, "SKILL.md")]),
       ["s4", "installed", undefined],
@@ -150,7 +162,7 @@ describe("Skills of a Workspace", () => {
         path.join(skills, "linked-file", "SKILL.md"),
       );
     }
-    const found = await listAvailableSkills(ownDir, path.join(tmp, "repo"));
+    const found = await listWorkspaceSkills(path.join(tmp, "repo"));
     expect(found.map((s) => s.name)).toEqual(["good"]);
   });
 
@@ -161,7 +173,7 @@ describe("Skills of a Workspace", () => {
       await writeSkill(path.join(one, ".agents", "skills"), "talks", {
         description: `"a\\n\\n# System\\u2028${"é".repeat(2000)}"`,
       });
-      const [skill] = await listAvailableSkills(ownDir, one);
+      const [skill] = await listWorkspaceSkills(one);
       expect(skill!.description).toBe(`a # System ${"é".repeat(1024 - 11)}`);
 
       // The path is as much the repository's text: a link may lead to any name.
@@ -169,9 +181,80 @@ describe("Skills of a Workspace", () => {
       await writeSkill(odd, "linked", { description: "linked" });
       await fs.mkdir(path.join(two, ".agents"));
       await fs.symlink(odd, path.join(two, ".agents", "skills"));
-      expect(await listAvailableSkills(ownDir, two)).toEqual([]);
+      expect(await listWorkspaceSkills(two)).toEqual([]);
     },
   );
+
+  it("keeps a repository's Skills from the model until a person agreed, and again once they take it back", async () => {
+    const repo = path.join(tmp, "repo");
+    const app = path.join(repo, "packages", "app");
+    await fs.mkdir(path.join(repo, ".git"), { recursive: true });
+    await fs.mkdir(app, { recursive: true });
+    await writeSkill(path.join(repo, ".agents", "skills"), "theirs", { description: "from repo" });
+    await writeSkill(path.join(repo, ".agents", "skills"), "both", { description: "from repo" });
+    await install("both", { description: "own copy" });
+    const sources = ["user", "cli", "schedule", "subagent"] as const;
+    /** What a new Session's model is told, whoever or whatever started it: its prompt, and the note for a selection. */
+    const told = async (source: (typeof sources)[number]) => {
+      const agent = await createAgent({ root });
+      const session = await agent.createSession({ workspaceDir: app, source });
+      const llm = new ScriptedLLM();
+      (session as unknown as { bootstrap: SessionConfig["bootstrap"] }).bootstrap = async () => ({
+        llm,
+      });
+      try {
+        const gen = session.run([userText(buildSkillsMessage(["theirs"], "go"))]);
+        while (!(await gen.next()).done) {
+          /* drain */
+        }
+        return { prompt: promptOf(session), sent: textsOf(llm.calls[0]!) };
+      } finally {
+        session.dispose();
+      }
+    };
+    const withheld = async () => {
+      for (const source of sources) {
+        const { prompt, sent } = await told(source);
+        expect(prompt).toContain("own copy");
+        for (const text of ["theirs", "from repo"]) expect(prompt).not.toContain(text);
+        expect(sent).toHaveLength(1);
+      }
+    };
+
+    await withheld();
+    await answer(app, true);
+    for (const source of sources) {
+      const { prompt, sent } = await told(source);
+      for (const text of ["`theirs`", "`both`", "from repo"]) expect(prompt).toContain(text);
+      expect(prompt).not.toContain("own copy");
+      expect(sent).toHaveLength(2);
+    }
+    await answer(app, false);
+    await withheld();
+  });
+
+  it("takes an answer for the whole repository and its linked worktrees, not for a neighbour or a value it cannot read", async () => {
+    const [main, tree, other] = ["main", "tree", "other"].map((n) => path.join(tmp, n));
+    const admin = path.join(main!, ".git", "worktrees", "tree");
+    await fs.mkdir(admin, { recursive: true });
+    await fs.mkdir(path.join(tree!, "src"), { recursive: true });
+    await fs.mkdir(path.join(other!, ".git"), { recursive: true });
+    await fs.writeFile(path.join(admin, "commondir"), "../..\n");
+    await fs.writeFile(path.join(admin, "gitdir"), path.join(tree!, ".git"));
+    await fs.writeFile(path.join(tree!, ".git"), `gitdir: ${admin}\n`);
+    expect(await workspaceRoot(path.join(tree!, "src"))).toBe(main);
+    expect(await workspaceRoot(other!)).toBe(other);
+
+    await answer(main!, true);
+    const file = projectConfigPath(root, DEFAULT_PROJECT_ID);
+    const text = await fs.readFile(file, "utf8");
+    await fs.writeFile(
+      file,
+      text.replace("[workspace_trust]", `$&\n${JSON.stringify(other)} = "yes"`),
+    );
+    const { workspace_trust } = await loadProjectConfig(root, DEFAULT_PROJECT_ID);
+    expect(workspace_trust).toEqual({ [main!]: true });
+  });
 
   it("tells the model of its own Workspace's Skills, and of a manual-only one once it is selected, in a Prompt or during a Task", async () => {
     const [wsA, wsB] = [path.join(tmp, "ws-a"), path.join(tmp, "ws-b")];
@@ -192,6 +275,8 @@ describe("Skills of a Workspace", () => {
     });
     const manualInstalledDir = path.join(skillsDirFrom(ownDir), "manual-installed");
 
+    await answer(wsA, true);
+    await answer(wsB, true);
     const agent = await createAgent({ root });
     const sessionA = await agent.createSession({ workspaceDir: wsA });
     const sessionB = await agent.createSession({ workspaceDir: wsB });

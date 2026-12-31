@@ -131,7 +131,8 @@ let projectModels: ModelsResponse = MODELS;
  * user's role in it (owner by default). `plugins` is the plugin library and the hook packages the
  * Agent starts with; without it the plugin routes are not there. `account` is the signed-in
  * user's preferences as GET /api/me/prefs answers them (none by default). `skills` names what the
- * Agent offers in any Workspace (nothing by default). `extra` answers what
+ * Agent offers in any Workspace (nothing by default); `workspaceSkills` what a chosen Workspace
+ * brings itself, offered once a person agreed. `extra` answers what
  * this world does not (another surface's routes, on any server), or passes with undefined.
  */
 export function draftWorld(
@@ -144,6 +145,7 @@ export function draftWorld(
     plugins?: { library: PluginItem[]; hooks: string[] };
     account?: UiPrefs;
     skills?: string[];
+    workspaceSkills?: { names: string[]; trusted: boolean | null };
     extra?: (request: FetchRequest) => Response | Promise<Response> | undefined;
   } = {},
 ): DraftWorld {
@@ -247,8 +249,17 @@ export function draftWorld(
       });
     }
     if (path === `${project}/agents/${AGENT_ID}/skills`) {
-      const skills = options.skills ?? [];
-      return json({ skills: skills.map((name) => ({ name, description: "", version: "" })) });
+      const own = request.query.get("workspace") === null ? undefined : options.workspaceSkills;
+      const skills = [...(options.skills ?? []), ...(own?.trusted === true ? own.names : [])];
+      return json({
+        skills: skills.map((name) => ({ name, description: "", version: "" })),
+        ...(own ? { workspaceSkills: own } : {}),
+      });
+    }
+    if (path === `${project}/workspace-trust` && method === "PUT") {
+      const { trusted } = request.body as { trusted: boolean };
+      options.workspaceSkills = { ...options.workspaceSkills!, trusted };
+      return new Response(null, { status: 204 });
     }
     if (options.plugins !== undefined && path === "/api/plugins") {
       return json({ groups: [{ id: "other", title: "Other", plugins: options.plugins.library }] });

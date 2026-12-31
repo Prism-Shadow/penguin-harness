@@ -97,6 +97,7 @@ A new Project writes no `base_url` for these seven first-party groups, so their 
 | `[tools]` | table | — | The models bound to the tools plugins offer, one `key = { provider = "…", model_id = "…" }` line per binding; the keys are the plugins'. Set in Project settings; removing a model unbinds it |
 | `[default_chat]` | table | — | Prefilled defaults for new chats; see [New chat defaults](#new-chat-defaults) |
 | `[command_policy]` | table | Off, with the factory set | Ask and deny rules for shell commands, applied ahead of the approval mode once switched on; see [Command policy](#command-policy) |
+| `[workspace_trust]` | table | — | Whether agents may use the [Skills a repository brings](/skills#skills-in-the-workspace), one `"<repository root>" = true` or `false` line per answer. A repository without a line, or with another value, is asked about, and its Skills are not used |
 | `[plugins]` | table | — | The server plugins the Project asks for; see [Plugins](#plugins) |
 | `[providers.<id>]` | table | — | A group's connection, which its models follow; see [Group connections](#group-connections) |
 | `[[models]]` | array of tables | — | The available model entries |
