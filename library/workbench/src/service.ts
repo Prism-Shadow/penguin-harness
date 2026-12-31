@@ -142,6 +142,7 @@ import { containedFile } from "@prismshadow/penguin-library-http/contained-file"
 import { ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
 import { openUiRuntime, requireUiRuntime, type UiRuntime, type WebFiles } from "./ui-runtime.js";
+import { isLinkedPlugin } from "./linked-plugin.js";
 import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
 import type { AgentStateEngines } from "./engines.js";
 import { WorkbenchNotFound } from "./errors.js";
@@ -995,7 +996,12 @@ export class WorkbenchService implements Workbenches {
       );
       for (const shortcut of shortcuts) {
         const plugin = installedBy.get(shortcut.workbenchId);
-        out.push(plugin === undefined ? shortcut : { ...shortcut, plugin });
+        if (plugin === undefined) {
+          out.push(shortcut);
+          continue;
+        }
+        const linked = await isLinkedPlugin(this.paths.root, plugin);
+        out.push({ ...shortcut, plugin, ...(linked ? { pluginLinked: true as const } : {}) });
       }
     }
     return out;

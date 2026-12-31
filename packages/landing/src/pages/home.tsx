@@ -1,15 +1,17 @@
 /**
- * Home, seven sections: the headline over the live app; the RSI Loop with the two modes that lead
- * into it; the Harness OS and its apps made by a sentence; the models and messaging apps it is
- * adapted to; five cases; what "open" means; and the close, with one install call.
+ * Home, in the ten sections the product owner laid out: the first screen, the RSI Loop, the
+ * Harness OS, deep adaptation, use cases, results, industry, installation, updates, community.
  */
 import { Hero } from "../sections/hero";
 import { RsiLoop } from "../sections/rsi-loop";
 import { HarnessOs } from "../sections/harness-os";
 import { Adapters } from "../sections/adapters/adapters";
 import { Cases } from "../sections/cases";
-import { Open } from "../sections/open";
-import { Close } from "../sections/close";
+import { Results } from "../sections/results/results";
+import { Scenarios } from "../sections/scenarios";
+import { Quickstart } from "../sections/install/quickstart";
+import { Updates } from "../sections/updates";
+import { Community } from "../sections/community";
 import { FlightLayer } from "../lib/flight";
 import { SiteScrollTop } from "@prismshadow/penguin-ui/site";
 import { S } from "../lib/strings";
@@ -25,8 +27,11 @@ export function HomePage() {
       <HarnessOs />
       <Adapters />
       <Cases />
-      <Open />
-      <Close />
+      <Results />
+      <Scenarios />
+      <Quickstart />
+      <Updates />
+      <Community />
       <SiteScrollTop label={S.backToTop} targetId="home-top" />
     </>
   );

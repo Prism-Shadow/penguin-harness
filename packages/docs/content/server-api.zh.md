@@ -386,12 +386,12 @@ Web App 本身就是聚合读取方：它从 Project 聚合流消费远端机器
 
 ## 版本与自更新
 
-查看当前运行的构建，检查 GitHub 上是否有更新的 release，并执行自更新。
+查看当前运行的构建，检查是否有更新的 release，并执行自更新。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/version` | 当前构建的标识，以及这个数据根目录收到的 harness 推送 |
-| GET | `/api/version/update-check` | 将 GitHub 上的最新 release 与当前运行版本对比 |
+| GET | `/api/version/update-check` | 将最新 release 与当前运行版本对比 |
 | GET | `/api/version/update` | 仅管理员。自更新任务的状态 |
 | POST | `/api/version/update` | 仅管理员。启动自更新任务 |
 | POST | `/api/version/restart` | 仅管理员。通过托管进程重启该进程 |
@@ -408,11 +408,13 @@ Web App 本身就是聚合读取方：它从 Project 聚合流消费远端机器
 
 ### GET /api/version/update-check
 
-将 GitHub 上的最新 release 与当前运行版本对比：`{currentVersion, latestVersion, updateAvailable, releaseUrl, publishedAt, checkedAt, disabled?, error?}`。手动**检查更新**发送的 `?force=1` 可绕过 TTL 缓存，结果仍按常规缓存。
+将最新 release 与当前运行版本对比：`{currentVersion, latestVersion, updateAvailable, releaseUrl, publishedAt, checkedAt, disabled?, error?}`。手动**检查更新**发送的 `?force=1` 可绕过 TTL 缓存，结果仍按常规缓存。
+
+先查询 GitHub；GitHub 查询失败，或 0.8 秒内没有答复时，再查询发布镜像，采用先得到的有效结果。镜像不记录发布日期，结果来自镜像时 `publishedAt` 为 null。
 
 这次查询失败时平稳降级：
 
-- 查询失败仍返回 200，只是 `error` 会带值（`network`、`rate_limited` 或 `bad_response`），且 `latestVersion` 为 null。
+- 两者都失败时仍返回 200，只是 `error` 会给出 GitHub 查询失败的原因（`network`、`rate_limited` 或 `bad_response`），且 `latestVersion` 为 null。
 - 结果缓存在内存中：成功后缓存 1 小时，失败后缓存 10 分钟。
 - `PENGUIN_UPDATE_CHECK=off` 可彻底关闭查询：响应带 `disabled: true`，且不发起任何网络请求。
 
@@ -1423,6 +1425,7 @@ Agent 用 `penguin browser` 驱动的浏览器，路由位于 `/api/builtin-brow
 | GET / DELETE | `/history?q=&limit=` | 内置：搜索或清空历史记录 |
 | POST | `/clear-data` | 内置：`{storages}`，取 `cookies`、`cache` 和 `storage` 中的若干项 |
 | POST | `/extension/pairings` | 为当前登录的用户生成一次性配对码：`{code, expiresAt, origin}` |
+| GET | `/extension/download` | 扩展 zip 在发布镜像上的地址：`{mirror}`；镜像无法访问或最新 release 没有该 zip 时为 null |
 | GET | `/extension` | 调用者已配对的 Chrome：`{paired, connected?, enabled}` |
 | DELETE | `/extension/:id` | 撤销其中一个；`204`。它的连接以 `4003` 关闭 |
 | POST | `/extension/pair` | 扩展用配对码换取 token：`{code, name, version}` → `{extensionId, token, installId, user, serverVersion}` |

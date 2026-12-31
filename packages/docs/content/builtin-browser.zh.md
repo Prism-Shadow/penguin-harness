@@ -147,7 +147,7 @@ Agent 可以在你自己的 Chrome 里工作，而不是在内置浏览器里：
 
 无法访问 Chrome 应用商店时，改用随每个版本发布的 zip 文件：
 
-1. 下载 [penguin-browser-extension.zip](https://github.com/Prism-Shadow/penguin-harness/releases/latest/download/penguin-browser-extension.zip) 并解压。
+1. 下载 [penguin-browser-extension.zip](https://github.com/Prism-Shadow/penguin-harness/releases/latest/download/penguin-browser-extension.zip) 并解压。无法访问 GitHub 时，使用 Web App 配对步骤里的 zip 链接：镜像上有该文件时，链接会改为指向发布镜像。
 2. 在 Chrome 中打开 `chrome://extensions`，打开右上角的**开发者模式**。
 3. 选择**加载已解压的扩展程序**，选中解压出的文件夹。
 4. 同上，把扩展固定到工具栏。

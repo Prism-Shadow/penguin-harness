@@ -40,6 +40,7 @@
  *   DELETE /history                    forget it (built-in)
  *   POST   /clear-data                 clear the browser's cookies, cache or site storage (built-in)
  *   POST   /extension/pairings         a one-time pairing code for the signed-in user
+ *   GET    /extension/download         the extension's zip on the release mirror, or null
  *   GET    /extension                  the caller's paired Chromes, the connected one, the switch
  *   DELETE /extension/:id              revoke one (its socket is closed 4003)
  *
@@ -63,6 +64,7 @@ import type { Context } from "hono";
 import type {
   BrowserBackend,
   BrowserBackendResponse,
+  BrowserExtensionDownloadResponse,
   BrowserExtensionPairingResponse,
   BrowserExtensionPairResponse,
   BrowserExtensionsResponse,
@@ -90,6 +92,7 @@ import {
   publicOriginOf,
   requireHuman,
 } from "@prismshadow/penguin-server/plugin";
+import { mirroredExtensionZip } from "./extension-download.js";
 import { isPenguinExtensionOrigin } from "./extension-origin.js";
 import type { ExtensionPairing } from "./extension-pairing.js";
 import { BrowserUnavailableError } from "./service.js";
@@ -385,6 +388,10 @@ export function builtinBrowserRoutes(
       origin: publicOriginOf(c, deps.trustProxy ?? false),
     } satisfies BrowserExtensionPairingResponse);
   });
+
+  app.get("/extension/download", async (c) =>
+    c.json({ mirror: await mirroredExtensionZip() } satisfies BrowserExtensionDownloadResponse),
+  );
 
   app.get("/extension", (c) =>
     c.json(hub().extensions.list(c.var.user.userId) satisfies BrowserExtensionsResponse),

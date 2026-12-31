@@ -7,10 +7,4 @@
 
 [English](2026-12-22-landing-headline.md)
 
-首页标语改为「更高效、更安全的 AI 智能体自部署平台」，英文为 “A more efficient, safer self-hosted platform for AI agents”。强调部分下方只有一架飞机，画出一条连续的航迹；此前两个词各有一架。
-
-## 细节
-
-- 两个强调词同时变色。
-- 只在句子的各部分之间换行，强调部分不会被拆开。
-- 离开屏幕时动画照旧暂停，减少动态效果时保持静止。
+首页标语改为「开放的 RSI 自部署平台」，英文为 “The open, self-hosted RSI platform”。其下一句话说明含义：「一句话研发 AI 智能体，数据自主可控，部署成本更低」。
