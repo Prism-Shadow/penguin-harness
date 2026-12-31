@@ -386,12 +386,12 @@ These refusals are decided before any ssh command runs, and each has its own cod
 
 ## Version and Self-Update
 
-Report the running build, check GitHub for a newer release, and run the self-update.
+Report the running build, check for a newer release, and run the self-update.
 
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/api/version` | The running build's identity and this root's pushed harness |
-| GET | `/api/version/update-check` | Compares the newest GitHub release with the running version |
+| GET | `/api/version/update-check` | Compares the newest release with the running version |
 | GET | `/api/version/update` | Admin only. The self-update job's status |
 | POST | `/api/version/update` | Admin only. Starts the self-update job |
 | POST | `/api/version/restart` | Admin only. Restarts the process through its supervisor |
@@ -408,11 +408,13 @@ Returns the identity of the running build plus this root's pushed harness: `{ver
 
 ### GET /api/version/update-check
 
-Compares the newest GitHub release with the running version: `{currentVersion, latestVersion, updateAvailable, releaseUrl, publishedAt, checkedAt, disabled?, error?}`. `?force=1`, which the manual **Check for updates** action sends, bypasses the TTL cache, and the result is cached as usual.
+Compares the newest release with the running version: `{currentVersion, latestVersion, updateAvailable, releaseUrl, publishedAt, checkedAt, disabled?, error?}`. `?force=1`, which the manual **Check for updates** action sends, bypasses the TTL cache, and the result is cached as usual.
+
+GitHub is asked first. If it fails, or has not answered within 0.8 s, the release mirror is asked too, and the first valid answer is used. The mirror does not record publish dates, so `publishedAt` is null in its answer.
 
 The lookup fails softly:
 
-- A failed lookup still returns 200, with `error` set (`network`, `rate_limited` or `bad_response`) and `latestVersion: null`.
+- When both fail, the response is still 200, with `error` set to why GitHub failed (`network`, `rate_limited` or `bad_response`) and `latestVersion: null`.
 - Results are cached in memory: for 1 h after a success and 10 min after a failure.
 - `PENGUIN_UPDATE_CHECK=off` disables the lookup entirely: the response carries `disabled: true`, and no network call is made.
 
@@ -1422,6 +1424,7 @@ The browser agents drive with `penguin browser`, under `/api/builtin-browser`. I
 | GET / DELETE | `/history?q=&limit=` | Built-in: searches or clears the history |
 | POST | `/clear-data` | Built-in: `{storages}`, any of `cookies`, `cache` and `storage` |
 | POST | `/extension/pairings` | A one-time pairing code for the signed-in user: `{code, expiresAt, origin}` |
+| GET | `/extension/download` | The extension's zip on the release mirror: `{mirror}`, null while the mirror is unreachable or its newest release carries no zip |
 | GET | `/extension` | The caller's paired Chromes: `{paired, connected?, enabled}` |
 | DELETE | `/extension/:id` | Revokes one; `204`. Its connection is closed with `4003` |
 | POST | `/extension/pair` | The extension trades a code for its token: `{code, name, version}` → `{extensionId, token, installId, user, serverVersion}` |
