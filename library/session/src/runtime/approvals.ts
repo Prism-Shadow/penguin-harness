@@ -82,11 +82,6 @@ export class ApprovalRegistry implements Approvals {
     return this.asked.get(toolCallId) ?? 0;
   }
 
-  /** The open question about this very call, if somebody has asked it already. */
-  find(toolCall: AmspRecord<ToolCallPayload>): PendingApproval | undefined {
-    return this.open.get(callOf(toolCall))?.question;
-  }
-
   /**
    * Asks a person, or waits with whoever asked about this call already: a subagent's question is
    * put again when the parent's call that held it returns. When `signal` aborts, nobody needs the
@@ -170,7 +165,9 @@ export function makeApprove(args: {
   unattended?: () => boolean;
 }): ApproveFn {
   const { getMode, toolPermission, registry, workspace, unattended } = args;
-  const manual = async (
+  /** The calls a person is being asked about, from the first look until the decision. */
+  const underWay = new Map<string, Promise<ApprovalDecision>>();
+  const askPerson = async (
     toolCall: AmspRecord<ToolCallPayload>,
     context?: ApprovalContext,
     signal?: AbortSignal,
@@ -181,8 +178,7 @@ export function makeApprove(args: {
       const { name, arguments: argsJson } = toolCall.payload;
       return root === undefined ? undefined : outsideWorkspace(name, argsJson, root);
     };
-    // What an open question said stands, whoever put it.
-    let outside = registry.find(toolCall) === undefined ? await look() : undefined;
+    let outside = await look();
     for (;;) {
       if (signal?.aborted) return "deny";
       const { question, answer } = registry.ask(
@@ -194,7 +190,6 @@ export function makeApprove(args: {
       if (decision !== "allow") return decision;
       const told = question.outside;
       const now = await look();
-      if (signal?.aborted) return "deny";
       const isTold =
         now === undefined ||
         (now.path === told?.path && (told.unchecked === true || now.unchecked !== true));
@@ -202,9 +197,24 @@ export function makeApprove(args: {
       outside = { ...now, moved: true };
     }
   };
+  /** Puts the call to a person, or waits with whoever put this very call and has no answer yet. */
+  const manual = async (
+    toolCall: AmspRecord<ToolCallPayload>,
+    context?: ApprovalContext,
+    signal?: AbortSignal,
+  ): Promise<ApprovalDecision> => {
+    const call = callOf(toolCall);
+    let asking = underWay.get(call);
+    if (asking === undefined) {
+      asking = askPerson(toolCall, context, signal).finally(() => underWay.delete(call));
+      underWay.set(call, asking);
+    }
+    const decision = await asking;
+    return signal?.aborted ? "deny" : decision;
+  };
   return async (toolCall, context, signal) => {
-    // Asked already and still open: the answer is the person's, whatever the mode is by now.
-    if (registry.find(toolCall) !== undefined) return manual(toolCall, context, signal);
+    // Being asked already: the answer is the person's, whatever the mode is by now.
+    if (underWay.has(callOf(toolCall))) return manual(toolCall, context, signal);
     const mode = getMode();
     // The Project's security policy wants a person: the mode's automatic yes does not apply.
     if (context?.reason !== undefined) {

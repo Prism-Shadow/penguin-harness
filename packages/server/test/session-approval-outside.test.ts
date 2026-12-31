@@ -8,8 +8,8 @@
  * - Given a call whose paths stay inside, then the request says nothing about them.
  * - Given a path that comes to lead outside while the question stands, when the call is allowed,
  *   then it does not run and is asked again, saying so; allowed once more, it runs. So does a call
- *   whose question was put twice while it stood (a subagent's that moves to the background): each
- *   of the two takes the second look, and the person is asked once.
+ *   whose question was put twice while it stood (a subagent's that moves to the background), and
+ *   the person is asked once.
  * - Given a program that lists the waiting calls, then it is told the same, and nothing about a
  *   call whose paths stay inside.
  * - Given a disk that takes its time, when the run is stopped during the look before the question

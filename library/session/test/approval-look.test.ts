@@ -3,8 +3,8 @@
  * with the looks themselves held here: they wait for the disk, and other things happen meanwhile.
  *
  * - Given a look that is under way, then no question is open; it comes with what the look found.
- * - Given a call put twice before its question is there, then the person is asked once, and an
- *   allowed call is measured against what that question said, whichever look it came from.
+ * - Given a call put again while the person is being asked about it, during a look too, then both
+ *   wait for the one answer: nothing is looked at, or asked, a second time for it.
  * - Given the run that asked stopped during the first look, then nothing is asked; during the
  *   second, then the call is not allowed.
  * - Given an allowed call whose path can no longer be checked, then it is asked again, once.
@@ -66,14 +66,14 @@ describe("the looks around a question", () => {
     expect(asked).toHaveLength(1);
   });
 
-  it("asks once about a call put twice, and goes by what that question said", async () => {
-    const decisions = Promise.all([approve(childCall), approve(childCall)]);
+  it("asks once about a call put again, whenever that is, and answers all of them", async () => {
+    const decisions = [approve(childCall), approve(childCall)];
     await found(to("/first"));
-    await found(to("/second"));
-    expect(asked.map((question) => question.outside)).toEqual([to("/first")]);
+    decisions.push(approve(childCall));
     allow();
-    // Where the second put looked before, nobody was told.
-    await found(to("/second"));
+    await turn();
+    // During the look after the answer no question is open.
+    decisions.push(approve(childCall));
     await found(to("/second"));
     expect(asked.map((question) => question.outside)).toEqual([
       to("/first"),
@@ -81,8 +81,9 @@ describe("the looks around a question", () => {
     ]);
     allow();
     await found(to("/second"));
-    await found(to("/second"));
-    expect(await decisions).toEqual(["allow", "allow"]);
+    expect(await Promise.all(decisions)).toEqual(["allow", "allow", "allow", "allow"]);
+    expect(asked).toHaveLength(2);
+    expect(looks).toHaveLength(0);
   });
 
   it("ends with the run that asked: nothing is asked, or allowed, after it", async () => {

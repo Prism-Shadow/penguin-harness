@@ -379,7 +379,6 @@ export interface RuntimeSession {
 export interface Approvals {
   readonly size: number;
   list(): PendingApproval[];
-  find(toolCall: AmspRecord<ToolCallPayload>): PendingApproval | undefined;
   /** Puts the call to a person; `signal` takes the question back. */
   ask(
     toolCall: AmspRecord<ToolCallPayload>,
