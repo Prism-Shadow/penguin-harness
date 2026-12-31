@@ -398,8 +398,8 @@ export const BENCHMARK_ART: AppArt = {
  * Any app without its own — a third party's, one an Agent wrote: an app's window, the plainest
  * picture of "an app with a screen". A blue frame, three white dots on its title bar, and on the
  * white pane a pale sidebar, a yellow card and a line of text. A wide light pane in a blue frame,
- * so it reads apart from the App Center's four tiles, the terminal's dark screen and A2UI's white
- * card, even small and grey.
+ * so it reads apart from the App Center's four tiles and the terminal's dark screen, even
+ * small and grey.
  */
 export const DEFAULT_APP_ART: AppArt = {
   tile: "white",

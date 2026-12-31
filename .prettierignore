@@ -23,10 +23,6 @@ packages/ui/src/fonts/misans/
 packages/ui/src/themes/doodle/fonts/
 packages/ui/src/themes/doodle/fonts.css
 
-# the a2ui skill's checker, an esbuild bundle written by scripts/build-a2ui-check.mjs whose header
-# hashes its sources (a formatter pass would change the file the hash test compares)
-plugins/a2ui/skills/a2ui/scripts/check.mjs
-
 # the Slides workbench's sample deck, kept in the one-element-per-line layout the workbench writes
 # its deck files in (vendor/ beside it is third-party and byte-for-byte, and no formatter reads it)
 plugins/use-bento-slides/workbenches/slides/ui/sample.bento.json

@@ -83,8 +83,7 @@ function fillWidth(value: number, min: number, max: number): string {
 }
 
 /**
- * A unit that hugs its figure ("70%", "21°C"); any other takes a space ("0.7 dB"). The spacing
- * every A2UI value and chart reading uses, so a form's slider reads as its fill text does.
+ * A unit that hugs its figure ("70%", "21°C"); any other takes a space ("0.7 dB").
  */
 const TIGHT_UNIT = /^[%°′″]/;
 

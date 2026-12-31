@@ -705,7 +705,7 @@ export interface PluginItem {
   shortDescriptionZh?: string;
   /** The plugin's npm version (its package.json, following the release) — what the card shows. Installed copies are compared part by part instead: each skill's `version`, and {@link hookVersion}. */
   version: string;
-  /** The npm package the plugin is, e.g. `@penguinharness/a2ui` — what Delete and a server module's row name it by. */
+  /** The npm package the plugin is, e.g. `@penguinharness/goal` — what Delete and a server module's row name it by. */
   package: string;
   /** Where the plugin comes from: `builtin` — a package this build ships; `installed` — one an admin installed on the server (by name, link or zip). */
   source: "builtin" | "installed";

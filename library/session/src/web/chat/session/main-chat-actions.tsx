@@ -50,7 +50,6 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     onRetry,
     composerRef,
     prefillComposer,
-    a2uiActions,
     onApprove,
     onSendToBackground,
   } = scope;
@@ -192,7 +191,6 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     workspace: selected?.workspace ?? null,
     statFiles,
     onFork,
-    a2uiActions,
     ...(selected !== null
       ? { answering: { conversation: selected.sessionId, fill: prefillComposer } }
       : {}),

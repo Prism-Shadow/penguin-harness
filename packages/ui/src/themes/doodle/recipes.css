@@ -488,27 +488,6 @@
   border: 1.5px solid var(--ui-fg);
 }
 
-/* Widgets: warm custard-cream panels with dashed headers, crisp white inner tiles and chunky
-   extrabold figures. */
-:root[data-theme="doodle"] .ui-widget {
-  background-color: var(--_field-bg);
-  border-top: 2px solid var(--ui-line);
-  border-bottom: 2px solid var(--ui-line);
-  border-radius: var(--ui-radius-lg);
-}
-:root[data-theme="doodle"] .ui-widget > [data-slot="head"] {
-  border-bottom: 1.5px dashed var(--ui-line);
-}
-:root[data-theme="doodle"] .ui-widget [data-tile] {
-  background-color: var(--ui-surface);
-  border-top: 1.5px solid var(--ui-line);
-  border-bottom: 2px solid var(--ui-line);
-  border-radius: var(--ui-radius-md);
-}
-:root[data-theme="doodle"] .ui-widget [data-figure] {
-  font-weight: 800;
-}
-
 :root[data-theme="doodle"] .ui-start [data-slot="count"] [data-slot="figure"] {
   text-decoration: underline var(--_container) 0.22em;
   text-underline-offset: -0.03em;

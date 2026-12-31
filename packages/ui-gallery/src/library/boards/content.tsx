@@ -6,24 +6,14 @@
  * as the app's hosts place them (wide, with the outline as a rail, and narrow, with the outline
  * behind its button; the find opens from the button or with Mod+F inside the reader, in the title
  * row's place), a code block, a bare code surface with its gutter and a long wrapped one in a
- * scroll box, the diff viewer unified, side by side and read from a patch, and a reply carrying
- * A2UI blocks, and the composer with a Markdown draft in it (editable, so the highlight can be
+ * scroll box, the diff viewer unified, side by side and read from a patch, a Mermaid diagram and one that
+ * cannot be drawn, and the composer with a Markdown draft in it (editable, so the highlight can be
  * typed against) above the bubble the same draft makes once sent — all from the package.
  * Code is highlighted by the highlighter the frame provides, as in the app.
  *
- * The A2UI reply carries every block the catalog has, in each of its layouts: the four widgets
- * (weather, clock, countdown, metrics), a choice as cards, as chips and as a multi-select, a form
- * whose fields take a segmented control, toggle chips, a stepper and an input, a timeline of
- * steps, two callouts, a diagram, and a block that cannot be drawn. It is live: the clock ticks
- * and the countdown counts down, a pick or a submit shows the text the app would put in the
- * composer as a toast, in the gallery's language, and the invalid block shows the fallback every
- * surface does. The widgets' data is a fixed snapshot, as a model's would be. Below it the two
- * choices and the form a reader answered come once more as an older reply shows them: read-only,
- * their answers read back from the message the reader sent.
  */
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
-  A2uiActionsProvider,
   CodeBlock,
   CodeSurface,
   ComposerCard,
@@ -38,13 +28,11 @@ import {
   ReaderFindBar,
   ReaderTools,
   Text,
-  toastInfo,
   useMarkdownReader,
 } from "@prismshadow/penguin-ui";
-import type { A2uiActions, HeadingLevel, TextVariant } from "@prismshadow/penguin-ui";
+import type { HeadingLevel, TextVariant } from "@prismshadow/penguin-ui";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
-import type { GalleryStrings } from "../../strings";
 
 const LEVELS: readonly HeadingLevel[] = [1, 2, 3, 4, 5, 6];
 const TEXT_VARIANTS: readonly TextVariant[] = [
@@ -159,66 +147,13 @@ function ReaderHost({ text, className }: { text: string; className: string }) {
   );
 }
 
-/** A fill shows up as a toast; the empty fill of "Other…" (a cleared composer) shows nothing. */
-const showFill = (text: string): void => {
-  if (text !== "") toastInfo(text);
-};
+/** Mermaid's own words for a line it cannot read: the same in both languages. */
+const REFUSED_DIAGRAM = "flowchart LR\n  A[run (dry] --> B";
 
-/** The board's A2UI actions, one stable object per language. */
-const A2UI_ACTIONS: Readonly<Record<"zh" | "en", A2uiActions>> = {
-  zh: { interactive: true, fill: showFill, lang: "zh" },
-  en: { interactive: true, fill: showFill, lang: "en" },
-};
-
-/** A block the grammar refuses (no such type), the same in both languages. */
-const INVALID_BLOCK = '{ "type": "slider", "min": 0, "max": 10 }';
-
-const fence = (language: string, body: string) => `\`\`\`${language}\n${body}\n\`\`\``;
-
-/** The sample reply as the model would write it: each block introduced by a sentence. */
-function a2uiReply(t: GalleryStrings["library"]["content"]): string {
-  return [
-    ...t.a2uiReply.flatMap(({ lead, spec }) => [
-      lead,
-      fence("a2ui", JSON.stringify(spec, null, 2)),
-    ]),
-    t.a2uiDiagramLead,
-    fence("mermaid", t.a2uiDiagram),
-    t.a2uiInvalidLead,
-    fence("a2ui", INVALID_BLOCK),
-  ].join("\n\n");
-}
-
-/** An answered block as an older reply shows it: its Markdown, and read-only actions with its answer. */
-interface AnsweredReply {
-  text: string;
-  actions: A2uiActions;
-}
-
-/** Every block of the sample reply that carries a reader's answer, once more, answered. */
-function answeredReplies(
-  t: GalleryStrings["library"]["content"],
-  lang: A2uiActions["lang"],
-): AnsweredReply[] {
-  return t.a2uiReply.flatMap(({ lead, spec, answer }) =>
-    answer === undefined
-      ? []
-      : [
-          {
-            text: [lead, fence("a2ui", JSON.stringify(spec, null, 2))].join("\n\n"),
-            actions: { interactive: false, fill: showFill, lang, answeredWith: answer },
-          },
-        ],
-  );
-}
+const mermaid = (source: string) => `\`\`\`mermaid\n${source}\n\`\`\``;
 
 export function ContentBoard() {
-  const { S, state } = useGallery();
-  const t = S.library.content;
-  // One string per language, so the memoised Markdown parses it once.
-  const reply = useMemo(() => a2uiReply(t), [t]);
-  // One actions object per answered block and language, so its blocks keep their value.
-  const answered = useMemo(() => answeredReplies(t, state.lang), [t, state.lang]);
+  const t = useGallery().S.library.content;
   return (
     <div className="gf-board">
       <BoardGroup title={t.headings} aside={t.headingsHint}>
@@ -308,17 +243,11 @@ export function ContentBoard() {
       <BoardGroup title={t.composer} aside={t.composerHint}>
         <ComposerMarkdown draft={t.composerDraft} sentLabel={t.composerSent} />
       </BoardGroup>
-      <BoardGroup title={t.a2ui} aside={t.a2uiHint}>
+      <BoardGroup title={t.mermaid}>
         <div className="lib-stack lib-stack-wide">
-          <A2uiActionsProvider value={A2UI_ACTIONS[state.lang]}>
-            <Prose text={reply} className="text-base leading-relaxed text-fg" />
-          </A2uiActionsProvider>
-          <span className="lib-caption">{t.a2uiAnswered}</span>
-          {answered.map(({ text, actions }) => (
-            <A2uiActionsProvider key={text} value={actions}>
-              <Prose text={text} className="text-base leading-relaxed text-fg" />
-            </A2uiActionsProvider>
-          ))}
+          <Prose text={mermaid(t.mermaidSample)} />
+          <span className="lib-caption">{t.mermaidRefusedLead}</span>
+          <Prose text={mermaid(REFUSED_DIAGRAM)} />
         </div>
       </BoardGroup>
     </div>

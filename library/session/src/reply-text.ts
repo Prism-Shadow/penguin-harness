@@ -12,6 +12,7 @@ import {
   type Slot,
 } from "@prismshadow/penguin-core/plugin";
 import type { AmspRecord } from "@prismshadow/penguin-core";
+import { a2uiAsText } from "./a2ui-text.js";
 import { plainTextStream, withoutUndrawnTags, type PlainTextStream } from "./plain-reply.js";
 
 export type { PlainTextStream };
@@ -59,7 +60,12 @@ export class ReplyTextService {
   constructor(private readonly contributed: ReplyPlainText | undefined) {}
 
   stream(): PlainTextStream {
-    return this.contributed?.stream() ?? hostStream();
+    const reply = this.contributed?.stream() ?? hostStream();
+    const old = plainTextStream(a2uiAsText);
+    return {
+      push: (delta) => reply.push(old.push(delta)),
+      end: () => reply.push(old.end()) + reply.end(),
+    };
   }
 
   plain(text: string): string {

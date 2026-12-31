@@ -3,10 +3,9 @@
  * Builds what the package publishes, and the Workbench runtime the Web App carries:
  *
  *   dist/index.js, dist/highlighter.js, dist/chunks/   ES modules for a bundler: React and every npm
- *                                                     dependency stay imports, A2UI is bundled, and no
+ *                                                     dependency stay imports, and no
  *                                                     module imports CSS
- *   dist/index.d.ts, dist/highlighter.d.ts             one declaration file per entry, the a2ui
- *                                                     types inlined
+ *   dist/index.d.ts, dist/highlighter.d.ts             one declaration file per entry
  *   dist/styles.css, dist/assets/                      the precompiled stylesheet, KaTeX's woff2
  *                                                     faces and the licences of what is bundled
  *   dist/fonts.css, dist/fonts/                        the optional interface typefaces, with
@@ -62,7 +61,6 @@ const { version } = JSON.parse(readFileSync(join(PKG, "package.json"), "utf8"));
 
 const ENTRIES = {
   index: "src/index.ts",
-  a2ui: "src/a2ui.ts",
   "chat-markdown": "src/markdown/index.ts",
   highlighter: "src/components/content/code-block/highlighter-core.ts",
 };
@@ -87,17 +85,13 @@ const REACT_SPECIFIERS = Object.keys(RUNTIME_IMPORTS).filter(
 const RUNTIME_TYPE_PACKAGES = ["@types/react", "@types/react-dom", "csstype"];
 
 const isBare = (spec) => !spec.startsWith(".") && !isAbsolute(spec) && !spec.startsWith("\0");
-/**
- * The published JS bundles the A2UI grammar. The chat dialect’s micromark dependencies stay imports.
- */
-const isBundled = (spec) => spec === "@prismshadow/a2ui" || spec.startsWith("@prismshadow/a2ui/");
 
 /** Keeps every npm dependency an import of the published modules. */
 const externalDependencies = {
   name: "external-dependencies",
   setup(build) {
     build.onResolve({ filter: /^[^./]/ }, (args) =>
-      isBare(args.path) && !isBundled(args.path) && !args.path.endsWith(".css")
+      isBare(args.path) && !args.path.endsWith(".css")
         ? { path: args.path, external: true }
         : undefined,
     );
@@ -178,12 +172,12 @@ async function buildModules() {
   });
 }
 
-/** One declaration file per entry: rolled up so a2ui's types are inlined, never imported. */
+/** One declaration file per entry: rolled up. */
 async function buildDeclarations() {
   for (const [name, input] of Object.entries(ENTRIES)) {
     const bundle = await rollup({
       input: join(PKG, input),
-      external: (id) => isBare(id) && !isBundled(id) && !id.endsWith(".css"),
+      external: (id) => isBare(id) && !id.endsWith(".css"),
       plugins: [
         {
           // A side-effect import of a stylesheet has no types.

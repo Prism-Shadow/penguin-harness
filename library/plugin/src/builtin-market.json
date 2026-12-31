@@ -3,13 +3,11 @@
   "updated": "2026-12-10",
   "hero": [
     "@penguinharness/use-bento-slides",
-    "@penguinharness/a2ui",
     "@penguinharness/browser-automation",
     "@penguinharness/default-rsi-toolkit"
   ],
   "selected": [
     "@penguinharness/use-bento-slides",
-    "@penguinharness/a2ui",
     "@penguinharness/browser-automation",
     "@penguinharness/default-rsi-toolkit",
     "@penguinharness/penguin-support",
@@ -20,10 +18,6 @@
     "source": "placeholder",
     "generatedAt": "2026-11-17",
     "items": {
-      "@penguinharness/a2ui": {
-        "installs": 9099,
-        "weekly": 722
-      },
       "@penguinharness/ace-rsi-toolkit": {
         "installs": 1807,
         "weekly": 141
@@ -147,35 +141,6 @@
     }
   },
   "plugins": {
-    "@penguinharness/a2ui": {
-      "screenshots": [
-        {
-          "src": "a2ui/shot-1.webp",
-          "thumb": "a2ui/shot-1-640.webp",
-          "caption": "A live weather card drawn inside the reply, with hourly and daily forecasts.",
-          "captionZh": "回复里直接画出天气卡片，附逐小时与未来几天的预报。"
-        },
-        {
-          "src": "a2ui/shot-2.webp",
-          "thumb": "a2ui/shot-2-640.webp",
-          "caption": "A chart of last week's CI build times, drawn from the data the agent read.",
-          "captionZh": "依据 Agent 读到的数据，画出上周 CI 构建耗时的图表。"
-        },
-        {
-          "src": "a2ui/shot-3.webp",
-          "thumb": "a2ui/shot-3-640.webp",
-          "caption": "A form the agent asks you to fill in, built from the basic controls.",
-          "captionZh": "Agent 请你填写的表单，由各类基础控件组成。"
-        },
-        {
-          "src": "a2ui/shot-4.webp",
-          "thumb": "a2ui/shot-4-640.webp",
-          "caption": "A rollout plan as a flow diagram, numbered steps and callouts.",
-          "captionZh": "上线方案以流程图、编号步骤与提示块呈现。"
-        }
-      ],
-      "coverShot": "a2ui/shot-1.webp"
-    },
     "@penguinharness/agent-company": {
       "screenshots": [
         {

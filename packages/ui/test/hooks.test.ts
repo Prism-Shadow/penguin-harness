@@ -16,8 +16,7 @@
  * fourteenth, `ui-scrim` (the dimmed backdrop behind a dialog; 2026-09-30),
  * the fifteenth, `ui-stream` (an assistant reply as it arrives: Frost's soft veil, Console's
  * block cursor; the same day), the sixteenth, `ui-glyph` (an icon drawn in every theme's
- * style, of which the theme's CSS shows its own), the seventeenth, `ui-widget` (a reply's
- * glanceable reading — weather, a clock, a countdown, metrics; 2026-10-04), the eighteenth,
+ * style, of which the theme's CSS shows its own), the eighteenth,
  * `ui-edge` (the edge of what a person presses, types into or wrote, which Doodle draws with a
  * pen; 2026-11-04), the nineteenth to twenty-third, the section hooks `ui-start`,
  * `ui-library`, `ui-ledger`, `ui-empty` and `ui-run` (a section a pack may dress as a whole: the
@@ -49,7 +48,7 @@
  *   (`thinking` / `tool` / `event`), its state (`running` / `done` / `error`) and its slots
  *   (`label`, `detail`, `progress`), `.ui-notice` its tone (the five) and its slots (`lead`, `icon`,
  *   `title`, `body`, `actions`), `.ui-stream` its state (`streaming` / `done`) and its one slot
- *   (`caret`), `.ui-widget` its kind (the six widgets) and its slots (`head`, `body`, `foot`),
+ *   (`caret`),
  *   a chart's parts are the seven the recipes style and a legend's swatch, and a glyph's the one
  *   (`duo`), wherever a `data-part` is written, and a drawing's sets are the ones a recipe shows
  *   (a glyph's `line`, `octicons` and `pixel`, the spinner's `arc` and `scribble`, an empty
@@ -186,9 +185,8 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   // span with a 1-based `data-series`), so the chart recipes carry HTML spellings beside the
   // SVG ones. The basic charts drawn from data (2026-10-19): the line chart's bare frame, the pie
   // and the scatter plot draw their own svg, and the horizontal bar chart is HTML rows of tracks
-  // and bars, like the timeline's lanes. A weather widget's next hours, once a line chart of
-  // their own (2026-10-04), are the line chart's bare frame. The usage bar (2026-11-19) is one
-  // HTML track of stacked bars, like a horizontal bar chart's row.
+  // and bars, like the timeline's lanes. The usage bar (2026-11-19) is one HTML
+  // track of stacked bars, like a horizontal bar chart's row.
   "ui-chart": [
     "ChartFrame",
     "TokenDonut",
@@ -219,9 +217,6 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   "ui-stream": ["StreamText"],
   // An icon in every theme's style: the two icon renderers, a registry glyph's and a mark's.
   "ui-glyph": ["GlyphIcon", "GlyphMark"],
-  // A reply's widgets (2026-10-04): the one surface the weather, clock, countdown and metrics
-  // blocks render on, and the chart and resources blocks (2026-10-19).
-  "ui-widget": ["WidgetSurface"],
   // The edge of what a person presses, types into or wrote (2026-11-04): a button with a fill or
   // a line, the text fields and select triggers on the shared control look, a checkbox's box and
   // a radio's disc, native and drawn, a switch's track, the start page's Agent and Workspace
@@ -281,8 +276,6 @@ const NOTICE_TONES = new Set(["info", "success", "warning", "danger", "neutral"]
 const NOTICE_SLOTS = new Set(["lead", "icon", "title", "body", "actions"]);
 const STREAM_STATES = new Set(["streaming", "done"]);
 const STREAM_SLOTS = new Set(["caret"]);
-const WIDGET_KINDS = new Set(["weather", "clock", "countdown", "metrics", "chart", "resources"]);
-const WIDGET_SLOTS = new Set(["head", "body", "foot"]);
 const RUN_STATES = new Set(["running"]);
 const EMPTY_FORMS = new Set(["page", "slot"]);
 const WAITING_STATES = new Set(["pending", "shown"]);
@@ -481,19 +474,6 @@ describe("style hooks", () => {
           for (const { slot } of childSlots(element)) {
             if (!FRAME_SLOTS.has(slot)) {
               problems.push(`${at} .ui-frame slot "${slot}" is not head, body, foot or pane`);
-            }
-          }
-        }
-        if (names.has("ui-widget")) {
-          const widget = element.attributes.get("data-widget");
-          if (typeof widget === "string" && !WIDGET_KINDS.has(widget)) {
-            problems.push(
-              `${at} .ui-widget data-widget="${widget}" is not weather|clock|countdown|metrics|chart|resources`,
-            );
-          }
-          for (const { slot } of childSlots(element)) {
-            if (!WIDGET_SLOTS.has(slot)) {
-              problems.push(`${at} .ui-widget slot "${slot}" is not head, body or foot`);
             }
           }
         }

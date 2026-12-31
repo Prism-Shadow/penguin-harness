@@ -15,6 +15,7 @@
   "files": [
     "dist",
     "ifaces.json",
+    "src/a2ui-text.ts",
     "src/plain-reply.ts",
     "LICENSE"
   ],
@@ -53,6 +54,11 @@
     "./ports": {
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
+    },
+    "./a2ui-text": {
+      "types": "./dist/a2ui-text.d.ts",
+      "browser": "./src/a2ui-text.ts",
+      "import": "./dist/a2ui-text.js"
     },
     "./plain-reply": {
       "types": "./dist/plain-reply.d.ts",
@@ -205,8 +211,7 @@
     },
     "./web": "./src/web/index.ts",
     "./web/chat": "./src/web/chat/index.ts",
-    "./web/chat/a2ui-answered": "./src/web/chat/a2ui-answered.ts",
-    "./web/chat/a2ui-reply": "./src/web/chat/a2ui-reply.ts",
+    "./web/chat/answerable-reply": "./src/web/chat/answerable-reply.ts",
     "./web/chat/agent-handoff": "./src/web/chat/agent-handoff.ts",
     "./web/chat/agent-topology": "./src/web/chat/agent-topology.ts",
     "./web/chat/approval-mode": "./src/web/chat/approval-mode.ts",

@@ -4,7 +4,7 @@
  * and stacked, a line with a gap, a stacked area, a bare line that traces in, a scatter of two
  * series, a pie and a donut, and gauges at rest, past the attention mark and past the danger mark.
  *
- * Every chart is given the width its box measures, the way an A2UI block gives it; each input is
+ * Every chart is given the width its box measures, the way a page gives it; each input is
  * built once (module level, or memoized on the dictionary), since a chart keeps effects keyed on
  * its data.
  */

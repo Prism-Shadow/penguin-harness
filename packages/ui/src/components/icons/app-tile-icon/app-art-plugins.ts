@@ -285,19 +285,6 @@ const TRACE_LOOKUP_ART: AppArt = {
   ],
 };
 
-/** A2UI — interfaces an Agent draws for you: a white card holding a switch turned on and a button. */
-const A2UI_ART: AppArt = {
-  tile: "sky",
-  hue: "sky",
-  layers: [
-    { d: rect(5, 8, 38, 32, 7), fill: porcelain("sky") },
-    { d: rect(10, 14, 18, 9, 4.5), fill: lit("green") },
-    { d: circle(23.5, 18.5, 3.4), fill: W },
-    { d: rect(10, 28, 28, 6.5, 3.25), fill: deep("blue") },
-    { d: spark(36, 16.5, 4.6), fill: t("yellow", 500) },
-  ],
-};
-
 /** Continual learning — an Agent that keeps getting better: a green sprout, two leaves unfolding. */
 const CONTINUAL_LEARNING_ART: AppArt = {
   tile: "white",
@@ -386,7 +373,6 @@ export const PLUGIN_ART: ReadonlyMap<string, AppArt> = new Map<string, AppArt>([
   ["trace-lookup", TRACE_LOOKUP_ART],
   ["use-bento-slides", SLIDES_ART],
   // The built-in plugins other repositories publish.
-  ["a2ui", A2UI_ART],
   ["continual-learning", CONTINUAL_LEARNING_ART],
   ["rsi-workbench", BENCHMARK_ART],
   ["skill-porting", SKILL_PORTING_ART],

@@ -53,6 +53,9 @@
       "@prismshadow/penguin-library-project/web/*": ["../../library/project/src/web/*"],
       "@prismshadow/penguin-library-sandbox/web": ["../../library/sandbox/src/web/index.ts"],
       "@prismshadow/penguin-library-sandbox/web/*": ["../../library/sandbox/src/web/*"],
+      "@prismshadow/penguin-library-session/a2ui-text": [
+        "../../library/session/dist/a2ui-text.d.ts"
+      ],
       "@prismshadow/penguin-library-session/plain-reply": [
         "../../library/session/dist/plain-reply.d.ts"
       ],

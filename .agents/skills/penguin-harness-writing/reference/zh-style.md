@@ -17,7 +17,7 @@ Apply the guidance between the markers directly. Keep the patterns used by
 - 我们的立场写成我们的（「我们认为」「我们的判断是」「PenguinHarness 选择了」），别人的说法点名归属。不确定就直说不确定。
 - 按有阅读障碍或注意力缺陷（ADHD）、读起来吃力又容易走神的读者来写：要点先说，句子短，一句只讲一件事，用常见的词。不插题外话，不写「顺便说一下」，不预先辩解，不先铺一层免责声明，不注水。
 
-技术名词保持标准英文大小写，不翻译：Agent、Agent Harness、Harness、Agent Runtime、Environment、Workspace、Token、Session、Project、Skill、Plugin、Trace、Workbench、A2UI、A2APP、CLI、Web App、API、vibe coding、sandbox 写作沙箱亦可。界面上的按钮与页面名用「」引出并照抄 TERMS 里的中文标签（如「工作台」「智能体」）。中英文与数字之间留一个半角空格；标点用全角，括号内全为英文或数字时用半角括号。
+技术名词保持标准英文大小写，不翻译：Agent、Agent Harness、Harness、Agent Runtime、Environment、Workspace、Token、Session、Project、Skill、Plugin、Trace、Workbench、CLI、Web App、API、vibe coding、sandbox 写作沙箱亦可。界面上的按钮与页面名用「」引出并照抄 TERMS 里的中文标签（如「工作台」「智能体」）。中英文与数字之间留一个半角空格；标点用全角，括号内全为英文或数字时用半角括号。
 
 译名：Harness 保持英文，写作 Harness 或 Agent Harness（首字母大写），不译作「夹具」「线束」「挽具」。测试里的 fixture 按用途译：合成的测试运行写「合成测试」，fixture 里的数字或配置写「测试数据」「测试配置」，同样不用「夹具」。wire shape（请求实际发出时的样子）写「传输格式」，不写「线形态」。
 

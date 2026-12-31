@@ -62,9 +62,6 @@ const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
   "library/organization/src/web/company/tickets-page.tsx": [
     "a toolbar filter (blocked only) beside the search box: a name only",
   ],
-  "packages/ui/src/components/content/a2ui/form-fields.tsx": [
-    "a form an Agent asks the user to fill: the hint is the Agent's own words to the user",
-  ],
   "packages/ui-gallery/src/library/boards/pickers.tsx": [
     "the Switch board: a bare switch with a name",
     "the Switch board: a bare switch with a name, off",
@@ -84,9 +81,6 @@ const HINTED_CHECKBOXES: Readonly<Record<string, readonly string[]>> = {
   ],
   "packages/ui/src/components/forms/choice-group/choice-group.tsx": [
     "an option of a question the user answers: the option's own words",
-  ],
-  "packages/ui/src/components/content/a2ui/form-fields.tsx": [
-    "a form an Agent asks the user to fill: the hint is the Agent's own words to the user",
   ],
   "packages/ui-gallery/src/library/boards/inputs.tsx": [
     "the Checkbox board: the slot a dialog's consequence line uses",

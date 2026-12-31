@@ -110,7 +110,7 @@ const order = (rows: readonly PluginRow[], sort: PluginSort, used: Record<string
   names(
     sortRows(rows, sort, {
       title: (row) => row.name,
-      selected: ["@penguinharness/goal", "@penguinharness/a2ui"],
+      selected: ["@penguinharness/goal", "@penguinharness/atlas"],
       usedBy: (row) => used[row.name] ?? 0,
     }),
   );
@@ -147,7 +147,7 @@ describe("a row's art and selection", () => {
 describe("the sorts", () => {
   const rows = [
     libraryRow("humanizer", { skillVersions: ["2026.10.04.1"] }),
-    libraryRow("a2ui", { skillVersions: ["2026.09.01.1", "2026.11.04.1"] }),
+    libraryRow("atlas", { skillVersions: ["2026.09.01.1", "2026.11.04.1"] }),
     libraryRow("goal", { hookVersion: "2026.10.26.1" }),
     libraryRow("studio", { workbenches: [{ name: "studio", version: "2026.11.04.2" }] }),
     // An npm version is not a date: nothing says when this changed.
@@ -159,7 +159,7 @@ describe("the sorts", () => {
   it("selected first: the curation's order, then the rest by title", () => {
     expect(order(rows, "featured")).toEqual([
       "goal",
-      "a2ui",
+      "atlas",
       "bare",
       "humanizer",
       "sandbox",
@@ -171,7 +171,7 @@ describe("the sorts", () => {
     expect(order(rows, "recent")).toEqual([
       "sandbox",
       "studio",
-      "a2ui",
+      "atlas",
       "goal",
       "humanizer",
       "bare",
@@ -183,22 +183,29 @@ describe("the sorts", () => {
       "humanizer",
       "studio",
       "goal",
-      "a2ui",
+      "atlas",
       "bare",
       "sandbox",
     ]);
-    expect(order(rows, "name")).toEqual(["a2ui", "bare", "goal", "humanizer", "sandbox", "studio"]);
+    expect(order(rows, "name")).toEqual([
+      "atlas",
+      "bare",
+      "goal",
+      "humanizer",
+      "sandbox",
+      "studio",
+    ]);
   });
 });
 
 describe("a tab under a search", () => {
   const goal = libraryRow("goal", { description: "Loop a session on an objective" });
-  const a2ui = libraryRow("a2ui", { description: "Rich blocks in replies" });
+  const atlas = libraryRow("atlas", { description: "Rich blocks in replies" });
   const sandbox = moduleRow("@acme/sandbox", { description: "A sandbox backend" });
-  const listed = [goal, a2ui, sandbox];
+  const listed = [goal, atlas, sandbox];
   const sections: PluginGroup[] = [
     { id: "hooks", title: "Hooks", rows: [goal] },
-    { id: "skills", title: "Skills", rows: [a2ui] },
+    { id: "skills", title: "Skills", rows: [atlas] },
     { id: "modules", title: "Server modules", rows: [sandbox] },
   ];
 
@@ -220,12 +227,12 @@ describe("a tab under a search", () => {
 });
 
 describe("popularity", () => {
-  const rows = ["a2ui", "browser", "goal", "humanizer"].map((name) => libraryRow(name));
+  const rows = ["atlas", "browser", "goal", "humanizer"].map((name) => libraryRow(name));
   const popularity: MarketPopularity = {
     source: "live",
     generatedAt: "2026-11-17",
     items: {
-      "@penguinharness/a2ui": { installs: 900, weekly: 40 },
+      "@penguinharness/atlas": { installs: 900, weekly: 40 },
       "@penguinharness/browser": { installs: 1200, weekly: 0 },
       "@penguinharness/goal": { installs: 300, weekly: 75 },
       "@penguinharness/gone": { installs: 5000, weekly: 500 },
@@ -249,13 +256,13 @@ describe("popularity", () => {
           popularity: figures,
         }),
       );
-    expect(order(popularity)).toEqual(["browser", "a2ui", "goal", "humanizer"]);
+    expect(order(popularity)).toEqual(["browser", "atlas", "goal", "humanizer"]);
 
     const without = market({ popularity: { ...popularity, items: {} } });
     expect(popularityOf(without)).toBeNull();
     expect(popularityOf(market({}))).toBeNull();
     expect(availableSorts(null)).not.toContain("popular");
-    expect(order(null)).toEqual(["humanizer", "a2ui", "browser", "goal"]);
+    expect(order(null)).toEqual(["humanizer", "atlas", "browser", "goal"]);
   });
 });
 

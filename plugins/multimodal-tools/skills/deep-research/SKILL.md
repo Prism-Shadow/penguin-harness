@@ -1,7 +1,7 @@
 ---
 name: deep-research
 description: "Research a question in depth on the web and deliver a cited report: plan sub-questions, search broadly then deeply with penguin tools search, read primary sources with penguin tools fetch, hand independent sub-questions to subagents, look for contradicting evidence, and save a Markdown report with numbered sources in the Workspace. Use for 'research …', 'deep dive', 'find out everything about …', 'compare … with sources', 'write a report on …', 'state of the art in …', and market, competitor, technical or literature reviews. Not for a fact one or two searches settle (multimodal-tools), a site that needs a real browser or the user's sign-in (browser-automation), or a research organization's experiments (company-research)."
-version: 2026.11.28.1
+version: 2026.12.30.1
 ---
 
 # Deep research
@@ -122,7 +122,7 @@ The report meets these rules:
 
 ## 5. Answer in the chat
 
-Reply in the person's language, in a few lines: the answer, the key numbers with their citations, the main caveat, and the report's path, workspace-relative in backticks. Do not paste the report. When a comparison is numeric and the `a2ui` Skill is installed, one chart or table block can show it in the chat. The report itself stays plain Markdown.
+Reply in the person's language, in a few lines: the answer, the key numbers with their citations, the main caveat, and the report's path, workspace-relative in backticks. Do not paste the report. When a comparison is numeric, one table, or one chart if a Skill of yours draws charts in a reply, can show it in the chat. The report itself stays plain Markdown.
 
 ## Working as a subagent
 

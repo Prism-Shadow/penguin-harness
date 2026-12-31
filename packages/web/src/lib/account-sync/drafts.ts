@@ -4,9 +4,8 @@
  *
  * Every draft the Web App keeps is here: the composer's new-conversation draft and each Session's
  * composer (draft-cache.ts), the parked draft conversations (draft-sessions.ts), a company-mode
- * channel's composer (channel-draft.ts), the create-organization form (org-draft.ts) and a
- * reply's form answers in progress (a2ui-drafts.ts). The cache keys carry the user (except the
- * form answers', which carry the Session); the account's keys do not — the server knows whose
+ * channel's composer (channel-draft.ts) and the create-organization form (org-draft.ts). The cache
+ * keys carry the user; the account's keys do not — the server knows whose
  * they are — and name instead what the draft belongs to (`<kind>:<id>`), which is what lets the
  * server drop a draft with its Session or Project.
  *
@@ -32,7 +31,6 @@ const FAMILIES: readonly DraftFamily[] = [
   { kind: "parked", prefix: (u) => `penguin.chatDrafts.${u}.` },
   { kind: "channel", prefix: (u) => `penguin.channelDraft.${u}.` },
   { kind: "org", prefix: (u) => `penguin.orgCreateDraft.${u}.` },
-  { kind: "a2ui", prefix: () => "penguin.a2uiDraft." },
 ];
 
 /** The account's key for a cached draft of `userId`, or null when the key is not one of theirs. */
@@ -79,9 +77,7 @@ export interface DraftsPlan {
  *   goes up again.
  * - Otherwise the account wins: its drafts are cached, and a cached draft it does not hold was
  *   sent or deleted elsewhere, so it goes — unless `importing` (this browser has never handed
- *   this account its drafts), in which case it goes up instead, once. Form answers are left out
- *   of that: their cache keys carry no user, so on a browser two accounts share the one signing
- *   in first would be handed the other's answers. They go like any draft the account lacks.
+ *   this account its drafts), in which case it goes up instead, once.
  */
 export function planDrafts(
   account: Readonly<Record<string, unknown>>,
@@ -99,7 +95,7 @@ export function planDrafts(
     } else if (Object.hasOwn(account, key)) {
       const wanted = JSON.stringify(account[key]);
       if (wanted !== text) plan.cache.push([cacheKey, wanted]);
-    } else if (options.importing && !key.startsWith("a2ui:")) {
+    } else if (options.importing) {
       plan.upload.push(key);
     } else {
       plan.cache.push([cacheKey, null]);

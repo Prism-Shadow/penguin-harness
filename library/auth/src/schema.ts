@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS auth_sessions (
 CREATE TABLE IF NOT EXISTS user_drafts (
   user_id    TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
   draft_key  TEXT NOT NULL,                   -- <kind>:<id> (api/types.ts DRAFT_KINDS)
-  session_id TEXT,                            -- the Session the key names (session / a2ui kinds); NULL otherwise
+  session_id TEXT,                            -- the Session the key names (session kind); NULL otherwise
   project_id TEXT,                            -- the Project the key names (chat / parked / org / channel kinds); NULL otherwise
   value_json TEXT NOT NULL,                   -- the draft as the Web App wrote it
   updated_at TEXT NOT NULL,                   -- last write (ISO); the oldest go first when the user's bound is exceeded

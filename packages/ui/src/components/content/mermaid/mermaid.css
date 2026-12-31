@@ -1,0 +1,6 @@
+/* The reading box's paragraph rules are unlayered and beat a utility: the notice over a diagram
+   that cannot be drawn keeps its own. */
+.md-body .mermaid-block p {
+  margin: 0;
+  line-height: inherit;
+}

@@ -17,21 +17,9 @@ import type {
   ToneName,
 } from "@prismshadow/penguin-ui";
 import type { TextSize } from "@prismshadow/penguin-ui/boot";
-import type { A2uiSpec } from "@prismshadow/a2ui";
 import type { SurfaceGroupId, SurfaceId } from "./app/surfaces";
 import type { ChartToken } from "./library/chart-tokens";
 import type { TopicGroupId, TopicId } from "./library/topics";
-
-/** A block of the A2UI sample reply: the sentence that introduces it, and the block itself. */
-export interface A2uiSample {
-  lead: string;
-  spec: A2uiSpec;
-  /**
-   * The message a reader sent to answer a choice or a form, as its fill button wrote it: the
-   * board shows the block once more, answered, reading its answers back from this text.
-   */
-  answer?: string;
-}
 
 /** What a surface page says: its title, one line on what the frame shows, and how the app reaches it. */
 export interface SurfaceCopy {
@@ -463,7 +451,6 @@ export const zh = {
       "ui-activity": "思考行或工具行：运行中、运行完毕或出错",
       "ui-notice": "提示条与弹出通知：按语气（信息、成功、警告、错误、中性）着色",
       "ui-chart": "统计图：网格、坐标轴、折线、面积、柱与数据点",
-      "ui-widget": "回复里一眼看懂的读数块：天气、时钟、倒计时与指标",
       "ui-edge":
         "人按下、输入或写下的框的边：有底色或描边的按钮、输入框与选择框、复选框、单选框、开关、首页的选择器与本人的消息气泡",
       "ui-start": "首页（新建对话）整体：品牌、三个计数、输入区与示例文件夹",
@@ -609,7 +596,7 @@ export const zh = {
       content: {
         title: "内容",
         description:
-          "标题与文字角色、行内代码、Markdown 正文、代码块与代码面、差异视图，以及 A2UI 组件。",
+          "标题与文字角色、行内代码、Markdown 正文、代码块与代码面、差异视图，以及 Mermaid 图。",
       },
       layout: {
         title: "布局",
@@ -1330,8 +1317,7 @@ export const zh = {
         "一次 Task 的模型分段与工具调用：思考、回复、工具调用、等待审批与执行，各占一道。",
       basic: {
         part: "基础统计图",
-        partHint:
-          "由数据画出的基础图表，坐标轴带单位，宽度与文案由调用方传入。A2UI 的图表块直接画其中一种，系统资源、天气等组合组件也建立在它们之上。",
+        partHint: "由数据画出的基础图表，坐标轴带单位，宽度与文案由调用方传入。",
         bar: "柱状图 · 分组",
         barHint: "每个类别一组柱，每个系列一根，各取一个色槽；悬停某一列，气泡列出各系列的数值。",
         stacked: "柱状图 · 堆叠",
@@ -1700,328 +1686,10 @@ export const zh = {
         "原样：C:\\temp\\*.txt、2*3*4、snake_case、约 ~5 分钟",
       ].join("\n"),
       composerSent: "发送后的气泡：原文照录",
-      a2ui: "A2UI 组件",
-      a2uiHint:
-        "模型写进回复的组件：天气、时钟、倒计时、指标和系统资源小组件，从数据画出的统计图，以及选择、表单、步骤、提示框和 Mermaid 图。小组件是模型给出的快照，只有时钟和倒计时会走动；在这里点选或提交，要填入输入框的文字会以提示消息显示。",
-      a2uiReply: [
-        {
-          lead: "北京现在的天气：",
-          spec: {
-            type: "weather",
-            place: "北京",
-            condition: "partly-cloudy",
-            temp: 18,
-            unit: "C",
-            summary: "傍晚转阴，夜里可能有小雨",
-            high: 22,
-            low: 12,
-            feelsLike: 17,
-            humidity: 62,
-            windSpeed: 12,
-            windDirection: "东北",
-            hourly: [
-              { time: "14:00", temp: 18, condition: "partly-cloudy", precip: 10 },
-              { time: "15:00", temp: 19, condition: "partly-cloudy", precip: 10 },
-              { time: "16:00", temp: 19, condition: "cloudy", precip: 20 },
-              { time: "17:00", temp: 18, condition: "cloudy", precip: 30 },
-              { time: "18:00", temp: 16, condition: "cloudy", precip: 40, night: true },
-              { time: "19:00", temp: 15, condition: "drizzle", precip: 60, night: true },
-            ],
-            daily: [
-              { date: "2026-10-04", high: 22, low: 12, condition: "partly-cloudy", precip: 20 },
-              { date: "2026-10-05", high: 19, low: 11, condition: "rain", precip: 80 },
-              { date: "2026-10-06", high: 17, low: 9, condition: "cloudy", precip: 30 },
-              { date: "2026-10-07", high: 20, low: 10, condition: "clear", precip: 0 },
-              { date: "2026-10-08", high: 23, low: 11, condition: "wind", precip: 10 },
-            ],
-            asOf: "2026-10-04T14:05+08:00",
-            source: "Open-Meteo",
-          },
-        },
-        {
-          lead: "团队三地现在的时间：",
-          spec: {
-            type: "clock",
-            title: "团队时区",
-            zones: [
-              { zone: "local" },
-              { zone: "America/New_York", label: "纽约" },
-              { zone: "Europe/London", label: "伦敦" },
-            ],
-            style: "both",
-          },
-        },
-        {
-          lead: "离新年还有：",
-          spec: {
-            type: "countdown",
-            to: "2026-12-31T23:59:59+08:00",
-            label: "新年倒计时",
-            doneLabel: "新年快乐",
-          },
-        },
-        {
-          lead: "刚读到的 0.3 版本发布进展：",
-          spec: {
-            type: "metrics",
-            title: "0.3 版本发布",
-            items: [
-              {
-                label: "API 额度",
-                kind: "remaining",
-                value: 1240,
-                max: 5000,
-                warn: 1000,
-                danger: 250,
-                detail: "3 天后重置",
-              },
-              {
-                label: "预算",
-                kind: "remaining",
-                value: 180,
-                max: 1000,
-                prefix: "¥",
-                warn: 200,
-                danger: 50,
-                delta: -60,
-                deltaLabel: "今天",
-              },
-              {
-                label: "测试轮次",
-                kind: "progress",
-                value: 7,
-                max: 12,
-                unit: "轮",
-                history: [2, 3, 5, 7],
-              },
-              {
-                label: "p95 延迟",
-                value: 182,
-                unit: "ms",
-                warn: 250,
-                danger: 400,
-                delta: -14,
-                deltaLabel: "较昨天",
-              },
-            ],
-            asOf: "2026-10-04T14:05+08:00",
-          },
-        },
-        {
-          lead: "这周接口的延迟：",
-          spec: {
-            type: "chart",
-            kind: "bar",
-            title: "接口延迟",
-            categories: ["周一", "周二", "周三", "周四", "周五"],
-            series: [
-              { label: "p50", values: [120, 135, 118, 142, 128] },
-              { label: "p95", values: [310, 360, 295, 420, 330] },
-            ],
-            yLabel: "延迟",
-            yUnit: "ms",
-          },
-        },
-        {
-          lead: "构建机现在的资源占用：",
-          spec: {
-            type: "resources",
-            host: "build-01",
-            cpu: { percent: 37, cores: 8, history: [22, 31, 28, 45, 52, 41, 37] },
-            memory: { used: 13.9, total: 16, history: [72, 75, 79, 82, 85, 86, 87] },
-            swap: { used: 0.4, total: 2 },
-            disks: [
-              { path: "/", used: 61, total: 100 },
-              { path: "/data", used: 431, total: 500 },
-            ],
-            network: {
-              unit: "KB/s",
-              rx: [120, 98, 140, 180, 160, 130, 150],
-              tx: [40, 35, 50, 62, 48, 44, 52],
-            },
-            load: { one: 1.2, five: 1, fifteen: 0.8, cores: 8 },
-            uptimeSec: 1071360,
-            asOf: "2026-10-04T14:05+08:00",
-          },
-        },
-        {
-          lead: "先定下数据库。",
-          spec: {
-            type: "choice",
-            question: "服务用哪种数据库？",
-            options: [
-              { label: "PostgreSQL", description: "关系型，团队已经在运维", recommended: true },
-              { label: "SQLite", description: "单个文件，放在服务旁边" },
-              { label: "MongoDB", description: "文档型，表结构随时可改" },
-            ],
-            allowOther: true,
-          },
-          answer: "SQLite",
-        },
-        {
-          lead: "改动已经通过全部检查。",
-          spec: {
-            type: "choice",
-            question: "现在合并吗？",
-            options: [
-              { label: "现在合并", recommended: true },
-              { label: "等评审后再合并" },
-              { label: "先不合并" },
-            ],
-          },
-        },
-        {
-          lead: "发布前要跑的检查可以多选：",
-          spec: {
-            type: "choice",
-            question: "发布前跑哪些检查？",
-            multiple: true,
-            options: [
-              { label: "类型检查", description: "几秒钟，挡住大部分低级错误", recommended: true },
-              { label: "单元测试", description: "大约两分钟" },
-              { label: "端到端测试", description: "大约十五分钟，需要浏览器" },
-            ],
-          },
-          answer: "类型检查、单元测试",
-        },
-        {
-          lead: "部署信息一次填完：",
-          spec: {
-            type: "form",
-            title: "部署信息",
-            fields: [
-              {
-                id: "service",
-                label: "服务名",
-                kind: "text",
-                placeholder: "billing-api",
-                pattern: "^[a-z][a-z0-9-]*$",
-                hint: "小写字母、数字和连字符",
-                required: true,
-              },
-              {
-                id: "region",
-                label: "区域",
-                kind: "single",
-                options: [{ label: "华东" }, { label: "华北" }, { label: "华南" }],
-                required: true,
-              },
-              {
-                id: "addons",
-                label: "附加功能",
-                kind: "multiple",
-                options: [{ label: "CDN" }, { label: "WAF" }, { label: "备份" }],
-              },
-              {
-                id: "replicas",
-                label: "副本数",
-                kind: "number",
-                min: 1,
-                max: 10,
-                step: 1,
-                unit: "个",
-                default: 2,
-              },
-              {
-                id: "scale",
-                label: "扩容阈值",
-                kind: "slider",
-                min: 50,
-                max: 90,
-                step: 5,
-                unit: "%",
-                default: 70,
-              },
-              {
-                id: "notes",
-                label: "备注",
-                kind: "textarea",
-                placeholder: "其他要求",
-                hint: "每行一条",
-              },
-            ],
-            submitLabel: "填入回答",
-          },
-          answer: [
-            "服务名：billing-api",
-            "区域：华北",
-            "附加功能：CDN、备份",
-            "副本数：3 个",
-            "扩容阈值：80%",
-            "备注：",
-            "  旧版本保留一天",
-            "  p95 超过 400 ms 时通知我",
-          ].join("\n"),
-        },
-        {
-          lead: "再定发布时间：",
-          spec: {
-            type: "form",
-            title: "发布窗口",
-            fields: [
-              {
-                id: "channel",
-                label: "发布渠道",
-                kind: "select",
-                options: [
-                  { label: "稳定版" },
-                  { label: "测试版" },
-                  { label: "每日构建" },
-                  { label: "金丝雀" },
-                  { label: "内部版" },
-                  { label: "热修复" },
-                ],
-              },
-              { id: "day", label: "发布日期", kind: "date", required: true },
-              { id: "start", label: "开始时间", kind: "time", default: "09:30" },
-              { id: "freeze", label: "代码冻结", kind: "datetime" },
-              {
-                id: "notify",
-                label: "通知值班工程师",
-                kind: "switch",
-                hint: "发布开始时发一条消息",
-                default: true,
-              },
-            ],
-          },
-        },
-        {
-          lead: "按三步轮换密钥：",
-          spec: {
-            type: "steps",
-            title: "轮换 API 密钥",
-            steps: [
-              { text: "打开「设置 › 密钥」。" },
-              { text: "新建一个密钥并复制。", note: "新密钥立即生效。" },
-              {
-                text: "删除旧密钥。",
-                warning: "删除后无法恢复。",
-                caution: "仍在使用旧密钥的任务会失败，重启后恢复。",
-                code: "curl -X DELETE https://api.example.com/keys/old",
-                lang: "bash",
-              },
-            ],
-          },
-        },
-        {
-          lead: "最后一点：",
-          spec: { type: "callout", tone: "tip", text: "推送前先运行 `pnpm test`。" },
-        },
-        {
-          lead: "开始之前：",
-          spec: {
-            type: "callout",
-            tone: "warning",
-            title: "止损点",
-            text: "两天内拿不到第一组数据就换方案，不要硬撑。这一步决定后面的投入值不值得，宁可早停也不要拖到最后才放弃。",
-          },
-        },
-      ] as A2uiSample[],
-      a2uiDiagramLead: "请求先查缓存：",
-      a2uiDiagram:
+      mermaid: "Mermaid 图",
+      mermaidSample:
         "flowchart LR\n  A[请求] --> B{命中缓存}\n  B -->|是| C[直接返回]\n  B -->|否| D[回源读取]\n  D --> C",
-      a2uiInvalidLead: "无法显示的块给出原因和源码：",
-      a2uiAnswered: "已作答：只读，作答取自读者发出的消息",
+      mermaidRefusedLead: "画不出来的图给出原因和源码：",
     },
     layout: {
       page: "页面与页头",

@@ -92,7 +92,7 @@ export interface PluginCard {
 export interface SkillContribution {
   /** The Skill's name: the basename of `path`, letters, digits, `_` and `-`. */
   name: string;
-  /** The Skill's directory inside the package, e.g. `skills/a2ui`. */
+  /** The Skill's directory inside the package, e.g. `skills/data-analysis`. */
   path: string;
 }
 

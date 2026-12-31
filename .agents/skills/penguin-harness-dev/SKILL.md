@@ -7,7 +7,7 @@ description: Use when developing PenguinHarness itself — changing any package 
 
 PenguinHarness is a TypeScript monorepo. `packages/` holds the Agent SDK (`core`), the HTTP server
 (`server`), the Web App (`web`), the CLI (`cli`), the Electron shell (`desktop`), the landing and
-docs sites, the shared UI (`ui`, `ui-gallery`), the message protocol (`amsp`), the A2UI grammar,
+docs sites, the shared UI (`ui`, `ui-gallery`), the message protocol (`amsp`),
 the theme packs, the web and browser plugin faces, and the supporting packages (`skills`, `hmr`);
 `library/` holds the domain packages the server imports (auth, db, http, model,
 project, session, trace, workspace, …), one way: a library package never imports the server. The

@@ -171,7 +171,7 @@ export * from "./components/content/clamped-text/clamped-text";
 export * from "./components/content/linked-text/linked-text";
 export * from "./components/content/diff-viewer/diff-viewer";
 
-export * from "./a2ui";
+export * from "./components/content/mermaid/mermaid-block";
 
 // W4-A — navigation, notices and readings: the tab bar, the grouped list's header, folder, more
 // row and pager (with the page number a reader can type over), the create pair, the notice with
@@ -238,7 +238,7 @@ export * from "./components/charts/token-donut/token-donut";
 export * from "./components/charts/sparkline/sparkline";
 export * from "./components/charts/ring/ring";
 export * from "./components/charts/legend/legend";
-// The basic charts drawn from data (an A2UI chart block draws one; the composites build on them):
+// The basic charts drawn from data:
 // the value axis and stacks, the axis captions, the bar, horizontal bar and line charts, the pie,
 // the scatter plot and the gauge.
 export * from "./components/charts/cartesian/cartesian-data";

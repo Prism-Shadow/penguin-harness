@@ -1,7 +1,7 @@
 ---
 name: penguin-sdk
 description: Use to build a standalone external program with an agent in it, or connect an external program to a Penguin agent. For an app inside PenguinHarness with its own Agent and workbench tab, use agent-initialization and penguin-plugin directly; no SDK/API question applies. A program reaches an agent in one of two ways, and the skill asks the user which before building — embedded with the Penguin Harness SDK (`@prismshadow/penguin-core`, no server), or over the Penguin server's Agent API (AMSP, with the `@prismshadow/amsp` client or curl). This is writing application code, not configuring an Agent State inside PenguinHarness. Covers self-contained projects, the createSession/run streaming loop with thinking and image messages, wiring the user's existing tools in as CLI commands, a complete RAG recipe that ingests documents into a knowledge base and answers with citations behind a web UI, and the Agent API client. Workbenches — the tabs and pages beside the chat that an Agent keeps for itself inside PenguinHarness — are the penguin-plugin skill's.
-version: 2026.11.20.1
+version: 2026.12.30.1
 ---
 
 # Penguin Harness SDK and Agent API
@@ -37,33 +37,14 @@ Do not ask when the way is already chosen:
 
 Naming this skill does not choose a way. Workbenches (the penguin-plugin skill) take neither way and need no question; neither does connecting a Feishu, Telegram, QQ or WeChat bot to a conversation, which is the Web App's Remote control.
 
-Ask with one sentence and this choice block, in the user's language, as the end of your reply. Mark one option `"recommended": true` only when the request leans that way: an Agent the user already has in PenguinHarness leans to the API, an app to ship to others leans to the SDK.
+Ask with one sentence and these two options, in the user's language, as the end of your reply. A Skill of yours that puts choices into a reply may show them; otherwise number them. Recommend one only when the request leans that way: an Agent the user already has in PenguinHarness leans to the API, an app to ship to others leans to the SDK.
 
-````markdown
-Your program can reach the agent in two ways: embedded with the SDK, or through the Penguin server's Agent API.
+> Your program can reach the agent in two ways: embedded with the SDK, or through the Penguin server's Agent API. How should it reach the agent?
+>
+> 1. **SDK: embed the agent.** Runs inside the program on its own model key. No Penguin server; nothing appears in the Web App.
+> 2. **API: call a Penguin Agent.** Calls an Agent on your Penguin server. You turn on its API access and create a key; its conversations appear in the Web App.
 
-```a2ui
-{
-  "type": "choice",
-  "id": "agent-access",
-  "question": "How should the program reach the agent?",
-  "options": [
-    {
-      "label": "SDK: embed the agent",
-      "value": "Use the SDK: embed the agent in the program",
-      "description": "Runs inside the program on its own model key. No Penguin server; nothing appears in the Web App."
-    },
-    {
-      "label": "API: call a Penguin Agent",
-      "value": "Use the Agent API: call a Penguin Agent over AMSP",
-      "description": "Calls an Agent on your Penguin server. You turn on its API access and create a key; its conversations appear in the Web App."
-    }
-  ]
-}
-```
-````
-
-The Web App shows the block as two buttons; the CLI and the messaging channels show it as a numbered list. The answer arrives as the user's next message, in plain text: read it like any other message and build on the way it names.
+The answer arrives as the user's next message, in plain text: read it like any other message and build on the way it names.
 
 ## Before you start
 

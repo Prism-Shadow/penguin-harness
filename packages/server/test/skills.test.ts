@@ -405,9 +405,7 @@ describe("skills api", () => {
     expect(body.skills.map((s) => s.name)).toEqual(preinstalledSkillNames());
     // The externally shipped defaults keep their Skill names. Optional Apps are absent, and so
     // is Firecrawl, which ships with the build but is not preinstalled.
-    expect(body.skills.map((s) => s.name)).toEqual(
-      expect.arrayContaining(["a2ui", "plugin-porting"]),
-    );
+    expect(body.skills.map((s) => s.name)).toContain("plugin-porting");
     expect(body.skills.map((s) => s.name)).not.toContain("firecrawl");
     expect(body.skills.map((s) => s.name)).not.toContain("remote-claude-code");
     expect(body.skills.map((s) => s.name)).not.toContain("humanizer");

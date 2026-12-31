@@ -111,9 +111,9 @@ export interface LibraryWorkbench {
 
 /** A plugin in the library: its npm fields, its card, and the content it ships. */
 export interface LibraryPlugin {
-  /** Plugin name: its package name without the scope (`a2ui` for `@penguinharness/a2ui`). */
+  /** Plugin name: its package name without the scope (`goal` for `@penguinharness/goal`). */
   name: string;
-  /** The npm package the plugin is, e.g. `@penguinharness/a2ui`. */
+  /** The npm package the plugin is, e.g. `@penguinharness/goal`. */
   packageName: string;
   /** `installed` for a package the operator installed on the server (see useInstalledPluginPrefix); absent for one this build ships. */
   source?: "installed";

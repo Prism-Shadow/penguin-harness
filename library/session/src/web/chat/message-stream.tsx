@@ -17,7 +17,6 @@ import {
   type RefObject,
 } from "react";
 
-import { A2uiActionsProvider } from "@prismshadow/penguin-ui/a2ui";
 import {
   EmptyState,
   GlyphIcon,
@@ -48,8 +47,7 @@ import type { ElidedBodies, HistoryTransfer, PendingApproval } from "./use-sessi
 import { MessageItem } from "./message-item";
 import type { RequestFailure } from "./request-failure-report";
 import { parseUserMessageBody } from "./user-message-body";
-import { interactiveReplyIndex } from "./a2ui-reply";
-import { readOnlyActions } from "./a2ui-answered";
+import { answerableReplyIndex } from "./answerable-reply";
 import { replyKeys } from "./reply-keys";
 
 import { SessionWorkGroup, isWorkItem } from "./work-group";
@@ -61,15 +59,6 @@ import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { openLinkByContributor } from "./link-actions";
 import { stoppedTurnMessage, type StoppedMessage } from "./stopped-turn";
-
-/**
- * What a reply's rich blocks (```a2ui choices and forms) read from context: whether they take
- * input, where a pick goes, and the language of its text.
- */
-export type A2uiActions = ComponentProps<typeof A2uiActionsProvider>["value"];
-
-/** No reply yet: the read-only actions a first render starts from. */
-const NO_ACTIONS: ReadonlyMap<number, A2uiActions> = new Map();
 
 /** Context passed down to nested rendering (pending approvals + approval submit callback + current origin chain). */
 export interface StreamRenderContext {
@@ -153,21 +142,8 @@ export interface StreamRenderContext {
   /** Creates a new root Session through the selected completed assistant turn. */
   onFork?: (target: ForkTarget) => Promise<void>;
   /**
-   * The actions of the reply whose blocks take input: `interactive` set, `fill` putting the
-   * picked text in this conversation's composer (an empty fill, a choice's "Other…", empties
-   * it), `lang` the interface language, and `drafts` + `draftScope` keeping a form's or a
-   * multi-select's answers in progress across a reload. Honored for the main conversation only,
-   * and there for the latest reply with nothing said after it (see a2ui-reply.ts); every other
-   * reply gets the same language with input off, no drafts, and the text of the message that
-   * answered it, which its blocks read their answers back from (a2ui-answered.ts). Must keep its
-   * identity while its inputs do: the blocks read it through context, past the memoized
-   * Markdown, so a fresh object per render would re-render every block on every stream frame.
-   */
-  a2uiActions?: A2uiActions;
-  /**
    * The open conversation, for replies a reader can answer: `fill` puts text in its message box,
-   * and keeps its identity. Honored as `a2uiActions` is: on the main conversation's last reply
-   * while nothing was said after it.
+   * and keeps its identity. For the reply answerable-reply.ts names only.
    */
   answering?: { conversation: string; fill: (text: string) => void };
   /**
@@ -221,24 +197,12 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   }
   flushRun();
 
-  // A reply's choice or form takes input only as the main conversation's open question
-  // (a2ui-reply.ts; the subagent panel spreads this ctx under its own origin). Every other
-  // reply gets the same language with input off and the message that answered it
-  // (a2ui-answered.ts). The model mutates the items in place, so this is derived on every
-  // render; each reply keeps last render's actions object while its answer and language do,
-  // so its blocks do not re-render on every stream frame.
-  const live = ctx.a2uiActions;
-  const liveReply =
-    live !== undefined ? items[interactiveReplyIndex(items, ctx.origin)] : undefined;
-  const keptActions = useRef(NO_ACTIONS);
-  const still =
-    live === undefined ? undefined : readOnlyActions(keptActions.current, items, live.lang);
-  if (still !== undefined) keptActions.current = still;
-
+  const answerable =
+    ctx.answering !== undefined ? items[answerableReplyIndex(items, ctx.origin)] : undefined;
   const names = replyKeys(items, ctx.origin.at(-1) ?? ctx.answering?.conversation ?? "");
   const replyOf = (item: ChatItem) => ({
     key: names.get(item.id) ?? "",
-    canAnswer: item === liveReply,
+    canAnswer: item === answerable,
   });
 
   // The stream's last item, the one place the line a run ended on may offer Retry. The ended
@@ -258,17 +222,6 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         ctx={ctx}
         isLast={i === segs.length - 1}
       />
-    ) : seg.item.kind === "assistant_text" && live !== undefined && still !== undefined ? (
-      // Every reply gets a provider and only its value moves between the two: when the user
-      // answers, the question's reply changes a context value rather than its place in the
-      // tree, so it is not remounted (no Markdown re-parse, no diagram re-render), and only
-      // the blocks of a reply whose value changed re-render.
-      <A2uiActionsProvider
-        key={seg.item.id}
-        value={seg.item === liveReply ? live : still.get(seg.item.id)!}
-      >
-        <MessageItem item={seg.item} ctx={ctx} reply={replyOf(seg.item)} />
-      </A2uiActionsProvider>
     ) : (
       <MessageItem
         key={seg.item.id}

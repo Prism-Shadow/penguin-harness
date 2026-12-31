@@ -41,16 +41,12 @@ export function draftOwnerOf(key: string): DraftOwner | null {
   const kind = key.slice(0, colon);
   const id = key.slice(colon + 1);
   if (!(DRAFT_KINDS as readonly string[]).includes(kind) || !DRAFT_ID.test(id)) return null;
-  // The first segment of a compound id: channel ids run Project.org.channel, form answers
-  // Session:block.
-  const head = (separator: string): string => id.split(separator)[0]!;
   const owners: Record<DraftKind, () => DraftOwner> = {
     chat: () => ({ sessionId: null, projectId: id }),
     parked: () => ({ sessionId: null, projectId: id }),
     org: () => ({ sessionId: null, projectId: id }),
-    channel: () => ({ sessionId: null, projectId: head(".") }),
+    channel: () => ({ sessionId: null, projectId: id.split(".")[0]! }),
     session: () => ({ sessionId: id, projectId: null }),
-    a2ui: () => ({ sessionId: head(":"), projectId: null }),
   };
   return owners[kind as DraftKind]();
 }
@@ -70,7 +66,10 @@ export function parseDraftsPatch(body: Record<string, unknown>): DraftWrite[] {
   if (entries.length > DRAFTS_PATCH_MAX_ENTRIES) {
     throw badRequest(`drafts may carry at most ${DRAFTS_PATCH_MAX_ENTRIES} entries per request.`);
   }
-  return entries.map(([key, value]) => {
+  // COMPAT(1.0.0): a page left open over the update may still send the answers of its A2UI forms.
+  // Skipped, so that the drafts beside them are kept.
+  const kept = entries.filter(([key]) => !key.startsWith("a2ui:"));
+  return kept.map(([key, value]) => {
     const owner = draftOwnerOf(key);
     if (owner === null) {
       throw badRequest(

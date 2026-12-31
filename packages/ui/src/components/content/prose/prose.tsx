@@ -14,8 +14,8 @@
  * `streaming` disables highlighting while deltas are still arriving — re-tokenizing a growing
  * block every frame is O(n²) work — and the settle re-render (new string instance,
  * streaming=false) highlights each block exactly once. Inline code keeps the default rendering
- * (`.md-body code` in prose.css). An `a2ui` or `mermaid` fence is drawn as a component instead,
- * on the same settle (see MdPre).
+ * (`.md-body code` in prose.css). A `mermaid` fence is drawn as a diagram instead, on the
+ * same settle (see MdPre).
  *
  * KaTeX is held back the same way, for the same reason: `streaming` swaps the rehype stage for the
  * table pass alone, so a formula shows its own TeX source until the message settles and is typeset
@@ -46,9 +46,8 @@ import { createContext, isValidElement, memo, useContext } from "react";
 import type { ComponentPropsWithoutRef, ReactElement, ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import type { Components, ExtraProps, Options } from "react-markdown";
-import { A2uiBlock } from "../a2ui/a2ui-block";
-import { MermaidBlock } from "../a2ui/mermaid-block";
 import { CodeBlock } from "../code-block/code-block";
+import { MermaidBlock } from "../mermaid/mermaid-block";
 import { MdListItem, MdParagraph } from "./block-trailer";
 import { REHYPE_PLUGINS, REMARK_PLUGINS, STREAMING_REHYPE_PLUGINS } from "./markdown-plugins";
 import { useProseLinkResolver } from "./prose-links";
@@ -75,11 +74,9 @@ function codeText(children: unknown): string {
  * button for the few hundred milliseconds before it settles into a formula. A plain <pre> is the
  * source either way, so the settle changes the typesetting and nothing else.
  *
- * Two languages are components rather than code: an `a2ui` fence is a block from the A2UI
- * catalog (a choice, a form, steps, a callout, a widget) and a `mermaid` fence a diagram. Both take
- * `streaming` the way the highlighter does — a quiet placeholder while deltas arrive, drawn once
- * on the settle — and both fall back to their source in a CodeBlock when they cannot be drawn.
- * They are module-level components, so routing to them adds no element type per render.
+ * A `mermaid` fence is a diagram rather than code. It takes `streaming` the way the highlighter
+ * does — a quiet placeholder while deltas arrive, drawn once on the settle — and falls back to its
+ * source in a CodeBlock when it cannot be drawn.
  *
  * A block still fading in (stream-arrivals.ts) carries its own arrival and its code's runs on the
  * `<code>`; they go to CodeBlock, which fades the block and the runs.
@@ -95,7 +92,6 @@ function MdPre({ children, streaming }: { children?: ReactNode; streaming: boole
     const language = /language-([\w+-]+)/.exec(props.className ?? "")?.[1] ?? "";
     if (language === "math") return <pre>{children}</pre>;
     const code = codeText(props.children).replace(/\n$/, "");
-    if (language === "a2ui") return <A2uiBlock source={code} streaming={streaming} />;
     if (language === "mermaid") return <MermaidBlock source={code} streaming={streaming} />;
     const arrive = props["data-arrive"] === undefined ? undefined : Number(props["data-arrive"]);
     return (

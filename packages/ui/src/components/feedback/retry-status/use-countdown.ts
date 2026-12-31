@@ -1,7 +1,7 @@
 /**
  * A live countdown: the whole seconds left until `targetMs`, re-rendered once a second while the
  * moment is still ahead, on the package's one clock (`useNow`: a single timer aligned to the
- * second boundary for every clock and countdown on the page, paused while the document is
+ * second boundary for every countdown on the page, paused while the document is
  * hidden). Null without a target, 0 once it is reached — and from then on nothing ticks.
  *
  * The seconds are measured against the time the render happens at, not the clock's floored
@@ -9,7 +9,7 @@
  */
 import { useState } from "react";
 import { countdownSeconds } from "./countdown";
-import { useNow } from "../../content/a2ui/use-now";
+import { useNow } from "./use-now";
 
 export function useCountdown(targetMs: number | null | undefined): number | null {
   const ahead = targetMs !== null && targetMs !== undefined && targetMs > Date.now();
