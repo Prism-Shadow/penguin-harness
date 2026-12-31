@@ -137,13 +137,14 @@
   font-size: var(--text-sm);
 }
 /* The line from each step to the next, filled once the step is done. */
-.loop-steps li:not(:last-child) :is(strong::before, strong::after) {
+.loop-steps li:not(:last-child) strong::before,
+.loop-steps li:not(:last-child) strong::after {
   content: "";
   position: absolute;
-  top: calc(50% + 1.125rem);
+  top: 1.875rem;
   left: calc(-1.625rem - 1px);
   width: 2px;
-  height: var(--gap, 1rem);
+  height: var(--rail, 0.875rem);
   border-radius: 1px;
   background: var(--pw-line);
 }
@@ -669,6 +670,8 @@
   }
   .loop-steps {
     align-self: stretch;
+    --rail: calc((100cqh - 24rem) / 4 + 1.25rem);
+    container-type: size;
     align-content: space-evenly;
     margin: 0.75rem 0 0.75rem 0.75rem;
   }
@@ -736,10 +739,10 @@
   }
   .case[data-round] {
     position: absolute;
-    inset: calc(78 * var(--u)) auto auto calc(60 * var(--u));
+    inset: calc(68 * var(--u)) auto auto calc(60 * var(--u));
   }
   .case-card {
-    height: calc(346 * var(--u));
+    height: calc(366 * var(--u));
   }
   .case[data-back="true"] .case-card {
     transform: translate(calc(-26 * var(--u)), calc(-44 * var(--u))) rotate(-5deg) scale(0.93);
@@ -758,8 +761,9 @@
     margin: 0;
   }
   .demo-mark {
-    top: calc(14 * var(--u));
-    right: calc(14 * var(--u));
+    top: calc(10 * var(--u));
+    right: auto;
+    left: calc(4 * var(--u));
   }
 }
 

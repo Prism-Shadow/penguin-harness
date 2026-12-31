@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { S } from "../lib/strings";
 import { RELEASE_VERSION } from "../lib/version";
 import { AirplaneIcon, DownloadIcon, TerminalIcon } from "../components/icons";
+import { HeroFacts } from "./hero-facts/hero-facts";
 import { HeroStage } from "./hero-stage/hero-stage";
 import { useVisibleActivity } from "../lib/visible-activity";
 
@@ -85,6 +86,7 @@ export function Hero() {
             {S.hero.cliInstall}
           </Link>
         </div>
+        <HeroFacts className="anim-rise mt-5" />
       </div>
       <HeroStage />
     </section>
