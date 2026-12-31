@@ -12,7 +12,6 @@ const entry = (page, tree, name) =>
     .filter({ has: page.locator(".bd-entry > span", { hasText: new RegExp(`^${name}$`) }) })
     .first();
 const litCards = (page) => part(page).locator(".cv-card[data-lit] strong");
-const note = (page) => part(page).locator(".bd-note");
 const frame = (page) => part(page).locator(".cv-frame");
 const button = (page, name) => part(page).getByRole("button", { name });
 const scaleOf = (page) =>
@@ -182,7 +181,7 @@ test("no line of the canvas crosses a card or a text", async ({ page }) => {
         text.selectNodeContents(at);
         return (at.matches(".cv-card") ? at : text).getBoundingClientRect();
       };
-      const texts = ".bd-loop, .bd-note :is(h3, p), .cv-group > h3, .bd-tree > h3";
+      const texts = ".bd-loop, .cv-group > h3, .bd-tree > h3, .sp :is(p, dt, dd > *)";
       const cards = [...root.querySelectorAll(`.cv-card[data-card]:not(.bd-engine), ${texts}`)].map(
         (at) => ({ name: at.textContent, box: boxOf(at) }),
       );
@@ -235,12 +234,30 @@ test("pointing at a module lights its entries and its share; leaving puts it out
   await expect(litCards(page)).toHaveText(["Session"]);
   await expect(entry(page, "cli", "session")).toHaveAttribute("data-lit", "");
   await expect(number).not.toHaveText(total);
-  await expect(note(page)).toContainText("Session");
   await expect(part(page).locator(".bd-tree-lines path")).toBeAttached();
   await page.locator("h1").hover();
   await expect(litCards(page)).toHaveCount(0);
   await expect(number).toHaveText(total);
-  await expect(note(page)).toContainText("Principles");
+});
+
+test("the official plugins stand by where they take effect, and light with their module", async ({
+  page,
+}) => {
+  await open(page);
+  const plugins = part(page).getByRole("region", { name: /^Official plugins/ });
+  for (const [group, name] of [
+    ["On the default Agent", "Browser Automation"],
+    ["System Agent apps", "Cost Center"],
+    ["Support Agent", "PenguinHarness Q&A Assistant"],
+    ["Every Project", "Backup"],
+    ["On demand", "Linux Sandbox"],
+  ]) {
+    const row = plugins.locator("dl > div").filter({ has: page.getByText(group, { exact: true }) });
+    await expect(row.getByText(name, { exact: true })).toBeVisible();
+  }
+  await card(page, "Browser").hover();
+  await expect(plugins.getByText("Browser Automation")).toHaveAttribute("data-lit", "");
+  await expect(plugins.getByText("Cost Center")).not.toHaveAttribute("data-lit");
 });
 
 test("a click holds the light until it is let go", async ({ page }) => {
@@ -519,14 +536,14 @@ for (const native of [true, false])
     await expect(canvas).not.toHaveAttribute("data-full", "");
   });
 
-test("every repository says what belongs in it", async ({ page }) => {
+test("every repository opens on GitHub and says on a phone what it is to another", async ({
+  page,
+}) => {
   await open(page);
   const cards = part(page).locator("[data-repository]");
   for (const one of await cards.all()) {
     await expect(one).toHaveAttribute("href", /^https:\/\/github\.com\/Prism-Shadow\//);
-    await expect(one.locator(".rp-holds > span").first()).not.toBeEmpty();
   }
-  // On a phone the relation is in words on the card.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(part(page).locator(".rp-relation:visible")).toHaveCount(6);
 });

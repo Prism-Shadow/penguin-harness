@@ -11,11 +11,12 @@
 
 ## Details
 
-- **One canvas** holds the modules, four trees and the repositories.
-  - The Agent engine stands in the middle with its loop: the model reasons, calls tools, and they return results. In it stand the seven abilities that every Agent comes with: MCP, Skills, sandbox, memory, vault, Agent API and scheduled tasks. The other 18 modules stand around it in four layers, with a line to each layer that says how the two work together.
-  - Below them stand four trees with one number to an entry: the project's code in lines, the data folder of a new installation in disk space, the CLI commands by the characters their help prints, and the Skills by their characters. The smallest entries of a level are in one last row, which opens.
-  - At the foot stand the seven repositories, `penguin-harness` as a bar and the others in a row under it, with what belongs in each and what one does for another. A click opens the repository on GitHub.
-  - Point at a module to light its way to the engine, its entries in the trees with its share of each number, and the principle it follows. Point at an entry to light the modules it is for. A click holds the light until a second one, a click on the ground or Esc.
+- **One canvas** holds the modules, the official plugins, four trees and the repositories.
+  - The Agent engine stands in the middle with its loop: the model reasons, calls tools, and they return results. In it stand the seven abilities that every Agent comes with: MCP, Skills, sandbox, memory, vault, Agent API and scheduled tasks. The other 19 modules stand around it in four layers, with a line to each layer that says how the two work together.
+  - Below them stand the official plugins that come with an installation, by where each takes effect: on the default Agent, as an app of the system Agent, on the support Agent, in every Project, or only on demand.
+  - Four trees follow, with one number to an entry: the project's code in lines, the data folder of a new installation in disk space, the CLI commands by the characters their help prints, and the Skills by their characters. The smallest entries of a level are in one last row, which opens.
+  - At the foot stand the seven repositories, `penguin-harness` as a bar and the others in a row under it, in a colour of their own, with what one does for another. A click opens the repository on GitHub.
+  - Point at a module to light its way to the engine, its plugins, and its entries in the trees with its share of each number. Point at an entry to light the modules it is for. A click holds the light until a second one, a click on the ground or Esc.
   - The canvas is as wide as the rest of the page and as high as the window, and opens with the whole board in sight. The wheel zooms at the pointer, a pressed mouse drags, and scrollbars show when there is more than fits. Buttons and the keys `+`, `-`, `0` and `F` zoom, show all and fill the screen; a double click goes to 100% on the spot and back. On a touchscreen two fingers move and zoom.
   - Nothing on the canvas changes the address or moves the page. On a phone the areas stand below each other.
 - **Document check** lists for each module its document for people, for coding agents that change it and for Agents that use it, with a link to each, and marks with a cross where one is missing.

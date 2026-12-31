@@ -1,6 +1,8 @@
 /* The official plugins: a line of names to a group, its heading in front of them. */
 .bd > .sp {
   --g: var(--map-extensions);
+  /* No arrow comes from above. */
+  margin-top: -10px;
   padding: 13px 14px 9px;
   grid-row: 4;
 }
@@ -24,31 +26,33 @@
 }
 /* The first and the last group have a row to themselves, what is between them shares one. */
 .sp dl {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   font-size: 0.8125rem;
-  gap: 4px 12px;
-  grid-template-columns: repeat(3, max-content minmax(0, auto));
+  gap: 4px 28px;
   line-height: 1.125rem;
 }
 .sp dl > div {
-  display: contents;
+  display: flex;
+  gap: 10px;
+}
+.sp :is([data-group="default-agent"], [data-group="on-demand"]) {
+  flex-basis: 100%;
 }
 .sp dt {
+  flex: none;
   padding-block: 1px;
   font-weight: 600;
+  white-space: nowrap;
+}
+/* What starts a row. */
+.sp :is([data-group="default-agent"], [data-group="system-agent"], [data-group="on-demand"]) dt {
+  width: 148px;
 }
 .sp dd {
   display: flex;
   flex-wrap: wrap;
-  align-items: start;
   gap: 4px;
-}
-.sp [data-group="default-agent"] dd,
-.sp [data-group="on-demand"] dd {
-  grid-column: 2 / -1;
-}
-.sp [data-group="on-demand"] dt {
-  grid-column: 1;
 }
 .sp dd > * {
   padding: 1px 8px;
@@ -74,9 +78,12 @@
 
 /* A phone: the heading over its names. */
 @container (max-width: 859px) {
+  .bd > .sp {
+    margin-top: 0;
+  }
   .sp dl {
+    flex-direction: column;
     gap: 12px;
-    grid-template-columns: minmax(0, 1fr);
   }
   .sp dl > div {
     display: block;
@@ -86,7 +93,7 @@
   }
   .sp-others {
     position: static;
-    padding: 0 0 8px;
+    padding: 10px 0 0;
     background: none;
   }
 }

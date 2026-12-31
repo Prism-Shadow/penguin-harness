@@ -10,6 +10,10 @@ import type { Lit } from "../../../lib/map/lit";
 import { S } from "../../../lib/strings";
 import "./shipped.css";
 
+/** By its folder in the tree of the code. */
+const isLit = (id: string, lit: Lit | null) =>
+  ["extensions/plugins", "libraries"].some((folder) => lit?.entries.has(`${folder}/${id}`));
+
 export function Shipped({ lit }: { lit: Lit | null }) {
   const { locale } = useSiteLocale();
   const words = S.map.board.shipped;
@@ -18,7 +22,6 @@ export function Shipped({ lit }: { lit: Lit | null }) {
       <h3 id="bd-shipped">
         {words.title} <span>{words.from}</span>
       </h3>
-      <p className="sp-others">{words.others}</p>
       <dl>
         {SHIPPED_GROUPS.map((group) => (
           <div key={group} data-group={group}>
@@ -27,8 +30,7 @@ export function Shipped({ lit }: { lit: Lit | null }) {
               {world.shipped[group].map(({ id, title, href }) => {
                 const shown = {
                   "data-plugin": id,
-                  // By its folder in the tree of the code.
-                  "data-lit": lit?.entries.has(`extensions/plugins/${id}`) ? "" : undefined,
+                  "data-lit": isLit(id, lit) ? "" : undefined,
                   children: title[locale],
                 };
                 return href ? (
@@ -47,6 +49,7 @@ export function Shipped({ lit }: { lit: Lit | null }) {
           </div>
         ))}
       </dl>
+      <p className="sp-others">{words.others}</p>
     </section>
   );
 }

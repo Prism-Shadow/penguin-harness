@@ -32,9 +32,9 @@ interface HarnessMap {
   world: AtlasWorld;
 }
 
-/** The groups and their modules, the principles and the repositories. */
+/** The groups and their modules, and the repositories. */
 const isOnCanvas = ({ id, kind }: NodeSummary) =>
-  id.startsWith("capabilities/") || kind === "principle" || kind === "repository";
+  id.startsWith("capabilities/") || kind === "repository";
 
 const json = (value: unknown) => JSON.stringify(value);
 

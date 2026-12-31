@@ -3,7 +3,7 @@ import source from "virtual:harness-map";
 import { folded } from "./folded";
 import type { AtlasWorld, NodeSummary } from "../../../../docs/map/src/types";
 
-/** `nodes`: the groups and their modules, the principles and the repositories. */
+/** `nodes`: the groups and their modules, and the repositories. */
 export const world = source as Omit<AtlasWorld, "checklist" | "downloads" | "measurement">;
 
 export const trees = world.legends.map(folded);

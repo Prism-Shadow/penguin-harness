@@ -44,7 +44,7 @@ function linkedWith(to: NodeSummary, unused: Set<RepositoryRelation>): Link[] {
 
 /** The row: what works with the hub, and at its ends what works with those, away from the middle. */
 function rowOf(hub: NodeSummary): Link[] {
-  const unused = new Set(world.repositories?.relations);
+  const unused = new Set(world.relations);
   const all = linkedWith(hub, unused).map((link) => [link, ...linkedWith(link.node, unused)]);
   const [first = [], last = [], ...middle] = all.sort((a, b) => b.length - a.length);
   return [...first.reverse(), ...middle.flat(), ...last];

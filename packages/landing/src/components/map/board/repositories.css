@@ -3,14 +3,14 @@
   --g: var(--map-repositories);
   z-index: 0;
   gap: 6px;
-  border-color: color-mix(in srgb, var(--g) 34%, var(--cv-line));
-  background: color-mix(in srgb, var(--g) 9%, var(--cv-card));
+  border-color: color-mix(in srgb, var(--g) 48%, var(--cv-line));
+  background: color-mix(in srgb, var(--g) 15%, var(--cv-card));
 }
 a.rp-card:hover {
   border-color: var(--g);
 }
 .rp-card .cv-tile {
-  background: color-mix(in srgb, var(--g) 18%, transparent);
+  background: color-mix(in srgb, var(--g) 22%, transparent);
 }
 /* After a hyphen, never within a word. */
 .rp-card .cv-name strong {
@@ -22,7 +22,7 @@ a.rp-card:hover {
   font-size: 0.8125rem;
 }
 .rp-card[data-repository="repositories/penguin-harness"] {
-  height: 42px;
+  height: 40px;
   padding: 0 16px;
   border-radius: 14px;
   grid-column: 1 / -1;
@@ -59,7 +59,7 @@ a.rp-card:hover {
 }
 .rp-row {
   display: flex;
-  margin-top: calc(42px - var(--between));
+  margin-top: calc(40px - var(--between));
   gap: 10px;
   grid-column: 1 / -1;
   grid-row: 7;

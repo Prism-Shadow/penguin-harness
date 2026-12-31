@@ -30,11 +30,7 @@ export function worldNodes(nodes: readonly MapNode[]): MapNode[] {
 
 export function worldOf(atlas: Atlas): AtlasWorld {
   const { commit, date, version, legends, reach, checklist, downloads, measurement } = atlas;
-  const { nodes, footprints, repositories, shipped } = atlas;
-  const principles = Object.entries(footprints).map(([id, { principle }]) => [
-    id,
-    principle ? { principle } : {},
-  ]);
+  const { nodes, repositories, shipped } = atlas;
   return {
     commit,
     date,
@@ -45,13 +41,7 @@ export function worldOf(atlas: Atlas): AtlasWorld {
     downloads,
     shipped,
     ...(measurement && { measurement }),
-    footprints: Object.fromEntries(principles),
     nodes: worldNodes(nodes).map(summary),
-    ...(repositories && {
-      repositories: {
-        accepts: Object.fromEntries(repositories.guides.map(({ id, accepts }) => [id, accepts])),
-        relations: repositories.relations,
-      },
-    }),
+    relations: repositories?.relations ?? [],
   };
 }
