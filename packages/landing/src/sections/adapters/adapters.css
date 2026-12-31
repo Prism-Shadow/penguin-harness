@@ -144,6 +144,11 @@
 .adapters-agent .adapters-name {
   transition: opacity 200ms ease;
 }
+/* On a dark page the penguin turns from light to the logo's navy as it lands, which only shows on
+   the tile: there the tile comes at once. */
+.dark .adapters-agent-tile::before {
+  transition: none;
+}
 /* The logo's drawing, where the logo has it on its tile. */
 .adapters-penguin {
   position: absolute;
@@ -174,6 +179,7 @@
   .adapters-agent .adapters-agent-tile::before,
   .adapters-agent .adapters-name {
     opacity: 1 !important;
+    transition: none !important;
   }
 }
 .adapters-agent .adapters-name {

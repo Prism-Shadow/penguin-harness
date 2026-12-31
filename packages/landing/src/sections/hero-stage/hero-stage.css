@@ -1,0 +1,743 @@
+/* The hero's stage (hero-stage.tsx): the scene, the window on it and what happens in the window.
+   The window's own colours and shapes come from components/product-window. */
+.hero-stage {
+  position: relative;
+  height: 700px;
+  padding-top: 40px;
+  text-align: start;
+}
+.hero-stage-window {
+  position: relative;
+  width: calc(100% - 1.5rem);
+  max-width: 1080px;
+  margin: 0 auto;
+}
+/* The story runs while this much of the window is on screen. */
+.hero-stage-view {
+  position: absolute;
+  top: 7rem;
+  height: 12rem;
+  width: 1px;
+}
+.hero-stage-penguin {
+  position: absolute;
+  z-index: 1;
+  top: -39px;
+  right: 1.25rem;
+  width: 4.5rem;
+}
+.hero-stage-foot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+  color: var(--color-gray-600);
+  font-size: var(--text-sm);
+}
+.dark .hero-stage-foot {
+  color: var(--color-gray-400);
+}
+.hero-stage-foot :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.75rem;
+  transition: color 150ms ease;
+}
+.hero-stage-foot :is(a, button):hover {
+  color: var(--color-gray-900);
+}
+.dark .hero-stage-foot :is(a, button):hover {
+  color: var(--color-gray-100);
+}
+.hero-stage-foot svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* ---------- The scene ---------- */
+.scene {
+  --scene-far: #dfe9f8;
+  --scene-far-shade: #cddcf3;
+  --scene-near: #b3c9ee;
+  --scene-near-shade: #98b5e4;
+  --scene-sea: #0b2963;
+  --scene-mirror: #143777;
+  --scene-glint: #2a4d92;
+  --scene-ice: #ffffff;
+  --scene-ice-side: #a9c1ea;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: hidden;
+}
+.dark .scene {
+  --scene-far: #1c2432;
+  --scene-far-shade: #18202d;
+  --scene-near: #25344f;
+  --scene-near-shade: #1e2b43;
+  --scene-sea: #0a1a38;
+  --scene-mirror: #0f2347;
+  --scene-glint: #1f3764;
+  --scene-ice: var(--color-gray-950);
+  --scene-ice-side: #324c7c;
+}
+/* The seam lies behind the window; a hair of overlap keeps it closed at odd widths. */
+.scene svg {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+.scene svg + svg {
+  margin-left: -1px;
+}
+.scene-far {
+  fill: var(--scene-far);
+}
+.scene-far-shade {
+  fill: var(--scene-far-shade);
+}
+.scene-near {
+  fill: var(--scene-near);
+}
+.scene-near-shade {
+  fill: var(--scene-near-shade);
+}
+.scene-sea {
+  fill: var(--scene-sea);
+}
+.scene-mirror {
+  fill: var(--scene-mirror);
+}
+.scene-glint {
+  fill: none;
+  stroke: var(--scene-glint);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.scene-floe {
+  fill: #e9f0fb;
+}
+.dark .scene-floe {
+  fill: #a9bfe6;
+}
+.scene-floe-side {
+  fill: var(--scene-ice-side);
+}
+.scene-ice {
+  fill: var(--scene-ice);
+}
+
+/* ---------- The window ---------- */
+.stage-app {
+  display: grid;
+  grid-template-rows: 268px minmax(0, 1fr);
+  height: 596px;
+  background: var(--pw-canvas);
+  box-shadow:
+    0 2px 6px rgb(4 16 44 / 0.12),
+    0 28px 60px -20px rgb(4 16 44 / 0.5);
+}
+.stage-app svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+/* The navigation column: on screen from a laptop's width up. */
+.stage-nav {
+  display: none;
+  flex-direction: column;
+  padding: 0.875rem 0.5rem 0.75rem;
+  border-right: 1px solid var(--pw-line);
+  background: var(--pw-side);
+}
+.stage-nav .pw-dots {
+  padding: 0 0.5rem;
+}
+.stage-nav :is(p, li) {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.3125rem 0.5rem;
+  border-radius: 0.625rem;
+  color: var(--pw-muted);
+  white-space: nowrap;
+}
+.stage-nav .stage-project {
+  margin: 0.625rem 0 0.375rem;
+  color: var(--pw-ink);
+  font-weight: 500;
+}
+.stage-project svg:last-child {
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-left: auto;
+}
+.stage-nav [data-glyph="pencil"] {
+  color: #0f8a7e;
+}
+.stage-nav [data-glyph="robot"] {
+  color: #7d63c9;
+}
+.stage-nav [data-glyph="dashboard"] {
+  color: #64758b;
+}
+.dark .stage-nav [data-glyph="pencil"] {
+  color: #4fc3b5;
+}
+.dark .stage-nav [data-glyph="robot"] {
+  color: #a896e6;
+}
+.dark .stage-nav [data-glyph="dashboard"] {
+  color: #9db0c8;
+}
+.stage-nav .stage-group {
+  margin-top: 0.875rem;
+  font-size: var(--text-xs);
+}
+.stage-folder svg {
+  color: var(--pw-blue);
+}
+.stage-chats {
+  padding-left: 0;
+}
+.stage-nav .stage-chats li {
+  padding-left: 1.375rem;
+}
+.stage-chats span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stage-nav li[data-current="true"] {
+  background: var(--pw-fill);
+  color: var(--pw-ink);
+}
+.stage-chats i {
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  margin-left: auto;
+  border-radius: 999px;
+  background: var(--pw-amber);
+  transition: background-color 200ms ease;
+}
+.stage-chats i[data-done="true"] {
+  background: var(--pw-green);
+}
+.stage-nav .stage-user {
+  margin-top: auto;
+  color: var(--pw-ink);
+}
+.stage-user span {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--pw-ink);
+  color: var(--pw-side);
+}
+.stage-user svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* The conversation. */
+.stage-chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+:is(.stage-chat, .stage-bot) > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.625rem;
+  height: 2.75rem;
+  padding: 0 0.875rem;
+  border-bottom: 1px solid var(--pw-line);
+  color: var(--pw-muted);
+  white-space: nowrap;
+}
+.stage-app header strong {
+  overflow: hidden;
+  color: var(--pw-ink);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.stage-state {
+  margin-right: auto;
+  color: var(--pw-amber);
+  font-size: var(--text-xs);
+}
+.stage-state[data-done="true"] {
+  color: var(--pw-green);
+}
+.stage-app header [data-glyph="panelBottom"] {
+  color: var(--pw-ink);
+}
+.stage-talk {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+  padding: 0.875rem 0.875rem 0;
+}
+.stage-built {
+  display: none;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.stage-chat > .pw-composer {
+  display: none;
+  margin: 0.75rem 1.25rem 1rem;
+}
+
+/* The loop, as a card in the conversation. */
+.stage-loop {
+  border: 1px solid var(--pw-line);
+  border-radius: 0.75rem;
+  background: var(--pw-surface);
+}
+.stage-loop > p {
+  display: none;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem 0;
+  font-weight: 500;
+}
+.stage-loop > p svg {
+  color: var(--pw-blue);
+}
+.stage-loop ol {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0.625rem 0.25rem 0.5rem;
+}
+.stage-loop li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  color: var(--pw-muted);
+  font-size: var(--text-xs);
+  transition: color 200ms ease;
+}
+.stage-loop li:not([data-state="ahead"]) {
+  color: var(--pw-ink);
+}
+.stage-loop li i {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1.5px solid var(--pw-faint);
+  border-radius: 999px;
+  background: var(--pw-surface);
+  color: transparent;
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    color 200ms ease;
+}
+.stage-loop li i svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.stage-loop li[data-state="now"] i {
+  border-color: var(--pw-blue);
+  background: var(--pw-blue-wash);
+}
+.stage-loop li[data-state="done"] i {
+  border-color: var(--pw-blue);
+  background: var(--pw-blue);
+  color: var(--pw-surface);
+}
+/* From one step to the next. */
+.stage-loop li + li::before {
+  position: absolute;
+  top: calc(0.625rem - 1px);
+  right: calc(50% + 0.875rem);
+  left: calc(-50% + 0.875rem);
+  height: 2px;
+  background: var(--pw-line);
+  content: "";
+  transition: background-color 200ms ease;
+}
+.stage-loop li:not([data-state="ahead"])::before {
+  background: var(--pw-blue);
+}
+.stage-lesson,
+.stage-better {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow: hidden;
+  padding: 0.4375rem 0.75rem;
+  border-top: 1px solid var(--pw-line);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.stage-loop > .stage-lesson {
+  display: none;
+}
+.stage-lesson > * {
+  grid-area: 1 / 1;
+}
+.stage-lesson > span {
+  color: var(--pw-muted);
+  transition: opacity 200ms ease;
+}
+.stage-lesson > span[data-on="false"] {
+  opacity: 0;
+}
+.stage-lesson > div {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.stage-lesson svg {
+  color: var(--pw-amber);
+}
+.stage-better {
+  color: var(--pw-green);
+  font-weight: 600;
+}
+
+/* The app beside the chat. */
+.stage-bot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-top: 1px solid var(--pw-line);
+  background: var(--pw-surface);
+}
+.stage-bot > header {
+  gap: 0.5rem;
+}
+.stage-bot > header > svg {
+  margin-left: auto;
+}
+.bot-version {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--text-xs);
+}
+.bot-version b {
+  padding: 0.0625rem 0.4375rem;
+  border-radius: 999px;
+  background: var(--pw-fill);
+  color: var(--pw-ink);
+  font-weight: 600;
+}
+.bot-version svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.bot-version svg,
+.bot-version b:last-child {
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity 240ms ease,
+    transform 360ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.bot-version b:last-child {
+  background: var(--color-brand-600);
+  color: white;
+}
+.bot-version[data-second="true"] :is(svg, b:last-child) {
+  opacity: 1;
+  transform: none;
+}
+.bot-chips {
+  display: flex;
+  flex: none;
+  gap: 0.375rem;
+  overflow: hidden;
+  padding: 0.75rem 0.875rem 0;
+}
+.bot-chips span {
+  flex: none;
+  padding: 0.1875rem 0.6875rem;
+  border: 1px solid var(--pw-line);
+  border-radius: 999px;
+  color: var(--pw-muted);
+  font-size: var(--text-xs);
+}
+.bot-chips [data-sent="true"] {
+  border-color: var(--pw-blue);
+  color: var(--pw-blue-ink);
+}
+.bot-ask {
+  flex: none;
+  align-self: flex-end;
+  margin: 0.625rem 0.875rem 0;
+  padding: 0.4375rem 0.875rem;
+  border-radius: 1rem 1rem 0.25rem;
+  background: var(--color-brand-600);
+  color: white;
+}
+/* Both answers and the dots share one cell, as tall as the longer answer. */
+.bot-answers {
+  display: grid;
+  flex: none;
+  align-items: start;
+  padding: 0.5rem 0.875rem 0;
+}
+.bot-answers > * {
+  grid-area: 1 / 1;
+}
+.bot-answer > p,
+.bot-typing {
+  width: fit-content;
+  max-width: 92%;
+  padding: 0.4375rem 0.875rem;
+  border-radius: 1rem 1rem 1rem 0.25rem;
+  background: var(--pw-side);
+}
+.dark :is(.bot-answer > p, .bot-typing) {
+  background: var(--pw-fill);
+}
+.bot-typing {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 2.125rem;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.bot-typing[data-on="true"] {
+  opacity: 1;
+}
+.bot-typing i {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--pw-muted);
+  animation: bot-typing 1.1s ease-in-out infinite;
+}
+.bot-typing i:nth-child(2) {
+  animation-delay: 140ms;
+}
+.bot-typing i:nth-child(3) {
+  animation-delay: 280ms;
+}
+.bot-typing[data-on="false"] i {
+  animation: none;
+}
+@keyframes bot-typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+.bot-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  margin: 0.3125rem 0 0 0.25rem;
+  color: var(--pw-red);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.bot-note[data-on="true"] {
+  opacity: 1;
+}
+.bot-note[data-ok="true"] {
+  color: var(--pw-green);
+}
+.bot-note svg,
+.bot-mark svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.bot-exam {
+  margin-top: 0.625rem;
+  padding: 0.625rem 0.875rem 0;
+  border-top: 1px solid var(--pw-line);
+  font-size: 0.8125rem;
+}
+.bot-exam :is(p, li) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2rem 2rem;
+  align-items: center;
+  justify-items: center;
+  height: 1.875rem;
+}
+.bot-exam p {
+  height: 1.375rem;
+  color: var(--pw-muted);
+  font-size: var(--text-xs);
+}
+.bot-exam strong {
+  justify-self: start;
+  color: var(--pw-ink);
+  font-weight: 500;
+}
+.bot-exam li {
+  border-bottom: 1px solid var(--pw-line);
+}
+/* A phone has room for two. */
+.bot-exam li:nth-child(3) {
+  display: none;
+}
+.bot-exam li > span:first-child {
+  justify-self: start;
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bot-mark {
+  display: grid;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 999px;
+  background: var(--pw-red-wash);
+  color: var(--pw-red);
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity 200ms ease var(--pw-delay),
+    transform 300ms cubic-bezier(0.2, 1.4, 0.4, 1) var(--pw-delay);
+}
+.bot-mark[data-on="true"] {
+  opacity: 1;
+  transform: none;
+}
+.bot-mark[data-ok="true"] {
+  background: var(--pw-green-wash);
+  color: var(--pw-green);
+}
+.bot-field {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  margin: auto 0.875rem 1rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+  border: 1px solid var(--pw-line);
+  border-radius: 999px;
+  color: var(--pw-muted);
+}
+.bot-field span {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--color-brand-600);
+  color: white;
+}
+.bot-field svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+/* The customer's pointer, on the question it sends. */
+.bot-hand {
+  position: absolute;
+  fill: #1c1b1a;
+  stroke: white;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 1.5px 3px rgb(0 0 0 / 0.36));
+  pointer-events: none;
+  transition: transform 180ms ease;
+}
+.stage-app .bot-hand {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+.bot-hand[data-press="true"] {
+  transform: scale(0.86);
+}
+
+@media (width >= 48rem) {
+  .hero-stage {
+    height: 680px;
+  }
+  .hero-stage-window {
+    width: calc(100% - 6rem);
+  }
+  .hero-stage-penguin {
+    top: -51px;
+    right: 1.5rem;
+    width: 5.5rem;
+  }
+  .stage-app {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 21rem;
+    height: 540px;
+  }
+  .stage-talk {
+    gap: 0.875rem;
+    padding: 1.125rem 1.25rem 0;
+  }
+  .stage-built {
+    display: block;
+  }
+  .stage-app header [data-glyph="panelBottom"] {
+    color: inherit;
+  }
+  .stage-app header [data-glyph="panelRight"] {
+    color: var(--pw-ink);
+  }
+  .stage-loop > p {
+    display: flex;
+  }
+  .stage-loop > .stage-lesson {
+    display: grid;
+  }
+  .stage-chat > .pw-composer {
+    display: block;
+  }
+  .stage-bot {
+    border-top: 0;
+    border-left: 1px solid var(--pw-line);
+  }
+  .bot-field {
+    display: flex;
+  }
+  .bot-exam li:nth-child(3) {
+    display: grid;
+  }
+  .bot-exam :is(p, li) {
+    grid-template-columns: minmax(0, 1fr) 2.5rem 2.5rem;
+  }
+}
+@media (width >= 60rem) {
+  .stage-app {
+    grid-template-columns: 12.5rem minmax(0, 1fr) 21rem;
+  }
+  .stage-nav {
+    display: flex;
+  }
+}
+@media (width >= 80rem) {
+  .stage-app {
+    grid-template-columns: 14rem minmax(0, 1fr) 24rem;
+  }
+}
+/* Beside the window there is room for the penguin, clear of everything written. */
+@media (width >= 84rem) {
+  .hero-stage-penguin {
+    top: 4.5rem;
+    right: -8rem;
+    width: 6.5rem;
+  }
+}

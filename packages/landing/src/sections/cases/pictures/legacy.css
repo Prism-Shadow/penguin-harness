@@ -8,7 +8,7 @@
   inset: 1.5rem auto 1.5rem 1.5rem;
   width: 64%;
 }
-.legacy-code .case-window {
+.legacy-code .pw {
   height: 100%;
 }
 .legacy-code pre {
@@ -22,36 +22,36 @@
   display: flex;
   padding: 0 1rem 0 0.75rem;
   white-space: pre;
-  transition: background-color 240ms ease var(--case-delay);
+  transition: background-color 240ms ease var(--pw-delay);
 }
 .legacy-code b {
   flex: none;
   width: 1.25rem;
   font-weight: 400;
   opacity: 0;
-  transition: opacity 240ms ease var(--case-delay);
+  transition: opacity 240ms ease var(--pw-delay);
 }
 .legacy-code code[data-on="true"] b {
   opacity: 1;
 }
 .legacy-code code[data-kind="old"][data-on="true"] {
-  background: var(--case-red-wash);
+  background: var(--pw-red-wash);
 }
 .legacy-code code[data-kind="old"] b {
-  color: var(--case-red);
+  color: var(--pw-red);
 }
 .legacy-code code[data-kind="new"] span {
   opacity: 0;
-  transition: opacity 240ms ease var(--case-delay);
+  transition: opacity 240ms ease var(--pw-delay);
 }
 .legacy-code code[data-kind="new"][data-on="true"] {
-  background: var(--case-green-wash);
+  background: var(--pw-green-wash);
 }
 .legacy-code code[data-kind="new"][data-on="true"] span {
   opacity: 1;
 }
 .legacy-code code[data-kind="new"] b {
-  color: var(--case-green);
+  color: var(--pw-green);
 }
 
 .legacy-report {
@@ -60,10 +60,10 @@
   bottom: 3rem;
   width: 19rem;
   padding: 1rem 1.125rem 1.125rem;
-  border: 1px solid var(--case-line);
+  border: 1px solid var(--pw-line);
   border-radius: 0.75rem;
-  background: var(--case-surface);
-  box-shadow: var(--case-shadow);
+  background: var(--pw-surface);
+  box-shadow: var(--pw-shadow);
 }
 .legacy-report-title {
   display: flex;
@@ -75,7 +75,7 @@
 .legacy-report-title svg {
   width: 1.125rem;
   height: 1.125rem;
-  color: var(--case-blue);
+  color: var(--pw-blue);
 }
 .legacy-report ul {
   display: grid;
@@ -97,8 +97,8 @@
   width: 0.625rem;
   height: 0.625rem;
   border-radius: 2px;
-  background: var(--case-line);
-  transition: background-color 200ms ease var(--case-delay);
+  background: var(--pw-line);
+  transition: background-color 200ms ease var(--pw-delay);
 }
 .legacy-runs i[data-on="true"] {
   background: #22a35a;
@@ -112,8 +112,8 @@
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   border-radius: 0.5rem;
-  background: var(--case-green-wash);
-  color: var(--case-green);
+  background: var(--pw-green-wash);
+  color: var(--pw-green);
   font-weight: 600;
 }
 .legacy-verdict svg {

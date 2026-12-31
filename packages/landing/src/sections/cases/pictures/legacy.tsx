@@ -4,7 +4,12 @@
  */
 import { SiteGlyph } from "@prismshadow/penguin-ui/site";
 import { useCasesCopy } from "../strings";
-import { after, Reveal, Window } from "./parts";
+import {
+  after,
+  ProductWindow,
+  Reveal,
+  WindowBar,
+} from "../../../components/product-window/product-window";
 import "./legacy.css";
 
 /** The runs drawn on each line of the report. */
@@ -19,7 +24,8 @@ export function LegacyPicture({ step }: { step: number }) {
   return (
     <div className="legacy">
       <Reveal on={step >= 1} className="legacy-code">
-        <Window title="export.js">
+        <ProductWindow>
+          <WindowBar>export.js</WindowBar>
           <pre>
             <Code>{"function load(id) {"}</Code>
             <Code>{"  return db.find(id);"}</Code>
@@ -51,7 +57,7 @@ export function LegacyPicture({ step }: { step: number }) {
               {"  exportAll([id])[0];"}
             </Code>
           </pre>
-        </Window>
+        </ProductWindow>
       </Reveal>
       <Reveal on={step >= 3} className="legacy-report">
         <p className="legacy-report-title">

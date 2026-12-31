@@ -10,13 +10,14 @@
 import { useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { SiteGlyph } from "@prismshadow/penguin-ui/site";
+import { usePlayback } from "../../components/product-window/playback";
+import { UserMessage } from "../../components/product-window/product-window";
 import { Section } from "../../components/section";
 import { useVisibleActivity } from "../../lib/visible-activity";
 import { CASES } from "./cases";
 import type { CaseEntry } from "./cases";
 import { beatState, tabForKey } from "./play";
 import { useCasesCopy } from "./strings";
-import { useCasePlay } from "./use-case-play";
 import "./cases.css";
 
 export function Cases() {
@@ -44,7 +45,7 @@ export function Cases() {
 
   return (
     <Section id="cases" title={copy.title} subtitle={copy.subtitle}>
-      <div className="cases">
+      <div className="cases pw-scope">
         <div
           ref={tabs}
           role="tablist"
@@ -107,15 +108,15 @@ function CaseView({
 }) {
   const copy = useCasesCopy();
   const words = copy[entry.id];
-  const step = useCasePlay(entry.steps, chosen, active);
+  const step = usePlayback(entry.steps, { active, still: !chosen });
   const { Picture } = entry;
   return (
     <>
       <div className="cases-words">
-        <p className="cases-say">
+        <UserMessage>
           <span className="sr-only">{copy.youSay}</span>
           {words.say}
-        </p>
+        </UserMessage>
         <ol className="cases-beats">
           {words.beats.map((beat, i) => (
             <li key={beat} data-state={beatState(entry.steps, step, i)}>

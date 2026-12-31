@@ -13,9 +13,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SiteLocaleProvider } from "@prismshadow/penguin-ui/site";
 import { describe, expect, it, vi } from "vitest";
+import { finishedStep, stepMs } from "../src/components/product-window/playback";
 import { CASES } from "../src/sections/cases/cases";
 import { Cases } from "../src/sections/cases/index";
-import { beatState, finishedStep, stepMs, tabForKey } from "../src/sections/cases/play";
+import { beatState, tabForKey } from "../src/sections/cases/play";
 
 const STEPS = [
   { beat: 0, ms: 100 },

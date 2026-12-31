@@ -4,7 +4,11 @@
  */
 import { SiteGlyph } from "@prismshadow/penguin-ui/site";
 import { useCasesCopy } from "../strings";
-import { Reveal, Window } from "./parts";
+import {
+  ProductWindow,
+  Reveal,
+  WindowBar,
+} from "../../../components/product-window/product-window";
 import "./wiki.css";
 
 /** The fact on the page the answer is taken from. */
@@ -34,7 +38,8 @@ export function WikiPicture({ step }: { step: number }) {
         </Reveal>
       </div>
       <Reveal on={step >= 2} delay={250} className="wiki-site">
-        <Window title={T.site}>
+        <ProductWindow>
+          <WindowBar>{T.site}</WindowBar>
           <div className="wiki-body">
             <ul>
               {T.pages.map((page, i) => (
@@ -63,7 +68,7 @@ export function WikiPicture({ step }: { step: number }) {
               </Reveal>
             </div>
           </div>
-        </Window>
+        </ProductWindow>
       </Reveal>
       <div className="wiki-chat">
         <Reveal on={step >= 4} className="wiki-ask">
