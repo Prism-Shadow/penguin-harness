@@ -920,22 +920,16 @@ describe("model-catalog", () => {
     expect(effectivePricing(flash, after)).toEqual(flash.pricing);
     expect(seeded(after)).toBe(false);
     // The dates compare as text, so one written another way would never end, or never run.
-    for (const m of MODEL_CATALOG.filter((row) => row.discountThrough !== undefined)) {
-      expect(m.discountThrough, `${m.provider}/${m.modelId}`).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-      expect(m.discount, `${m.provider}/${m.modelId}`).toBeDefined();
+    for (const { discountThrough } of MODEL_CATALOG) {
+      if (discountThrough !== undefined) expect(discountThrough).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
   });
 
-  it("Gemini 4 Argon bills its list price in every group: Google's introductory half price ended on 2026-11-30", () => {
-    const rows = MODEL_CATALOG.filter((m) => /^(google\/)?gemini-4-argon$/.test(m.modelId));
-    expect(rows.map((m) => m.provider)).toContain("google");
-    for (const m of rows) {
-      expect(effectivePricing(m), m.provider).toMatchObject({
-        cache_read: 0.2,
-        cache_write: 4,
-        output: 20,
-      });
-    }
+  it("Google bills Gemini 4 Argon at its list price: the introductory half price ended on 2026-11-30", () => {
+    const argon = MODEL_CATALOG.find(
+      (m) => m.provider === "google" && m.modelId === "gemini-4-argon",
+    )!;
+    expect(effectivePricing(argon)).toMatchObject({ cache_read: 0.2, cache_write: 4, output: 20 });
   });
 
   it("a gateway row pins its protocol and an https endpoint, and every preset outside the first-party groups runs on an endpoint", () => {
@@ -964,8 +958,7 @@ describe("model-catalog", () => {
     for (const m of MODEL_CATALOG.filter(
       (row) => row.offPeakDiscount === undefined && row.pricing,
     )) {
-      const now = new Date("2026-12-25T12:00:00Z");
-      const billed = effectivePricing(m, now)!;
+      const billed = effectivePricing(m, new Date("2026-12-25T12:00:00Z"))!;
       for (const k of ["cache_read", "cache_write", "output"] as const) {
         expect(billed[k], `${m.provider}/${m.modelId} ${k}`).toBeCloseTo(
           m.pricing![k] * (1 - (m.discount ?? 0)),

@@ -168,10 +168,10 @@ function catalogModelEntry(
 }
 
 /**
- * The catalog's flat promotions running at `now`, as a new Project is seeded with them: every row
- * whose `discount` is a fraction in (0, 1) and not over (discountAt). A retired row is skipped like
- * it is in presetModelEntries: a new Project never carries it, so there is nothing for its
- * promotion to apply to.
+ * The catalog's flat promotions, as a new Project is seeded with them at `now`: every row whose
+ * running `discount` is a fraction in (0, 1). A retired row is skipped like it is in
+ * presetModelEntries: a new Project never carries it, so there is nothing for its promotion to
+ * apply to.
  */
 export function presetPromotions(
   now: Date = new Date(),

@@ -288,9 +288,8 @@ export interface ModelCatalogEntry {
    */
   discount?: number;
   /**
-   * The last day of `discount`, YYYY-MM-DD, where the seller names one: from the next day on
-   * (UTC) the row bills its list price and a new Project is seeded without the fraction
-   * (discountAt). A Project that already stored the fraction keeps it.
+   * The last day of `discount` (UTC), YYYY-MM-DD, where the seller names one (discountAt). A
+   * Project that already stored the fraction keeps it.
    */
   discountThrough?: string;
   /**
@@ -3959,12 +3958,10 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: true,
   },
   {
-    // Google's changelog of 2026-12-01 (aistudio.google.com/docs/changelog, read 2026-12-25):
-    // the introductory half price ended on 2026-11-30, and the standard rates are $4 input, $20
-    // output and $0.20 cached input. The pricing page no longer lists the id: Google deprecated it
-    // and since 2026-12-15 routes it to gemini-4-carbon at Carbon's rates, the same three, for
-    // projects that used it before; new projects can't call it (aistudio.google.com/docs/deprecations,
-    // read 2026-12-25). Only implicit caching is supported; cache_write is the input price.
+    // Standard rates; the introductory half price ended on 2026-11-30 (Google's changelog of
+    // 2026-12-01). Deprecated: since 2026-12-15 Google routes the id to gemini-4-carbon at the same
+    // rates, and new Google projects can't call it (aistudio.google.com/docs/deprecations, read
+    // 2026-12-25). Only implicit caching is supported; cache_write is the ordinary input price.
     modelId: "gemini-4-argon",
     displayName: "Gemini 4 Argon",
     provider: "google",
@@ -3978,8 +3975,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // halves all three rates through 2026-12-31. Like that row this one declares the
     // promotion in `discount`, so the list price stays on file — here and in a Project, which
     // is seeded with the fraction beside it — while the cost center bills the 0.075/0.75/3.75
-    // Google actually charges today. `discountThrough` ends it (re-read 2026-12-25: $0.75 / $3.75 /
-    // $0.075 through December 31, 2026, twice that from January 1, 2027).
+    // Google actually charges today. `discountThrough` ends it.
     modelId: "gemini-3.8-flash",
     displayName: "Gemini 3.8 Flash",
     provider: "google",
@@ -3992,7 +3988,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   },
   {
     // Same list price and same launch discount as the 3.8 row: Google halves all three rates
-    // through 2026-12-31 (Google's pricing page, read 2026-09-09 and 2026-12-25).
+    // through 2026-12-31 (Google's pricing page, read 2026-09-09).
     modelId: "gemini-3.6-flash",
     displayName: "Gemini 3.6 Flash",
     provider: "google",

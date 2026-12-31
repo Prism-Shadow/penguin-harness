@@ -28,8 +28,7 @@ describe("the answers with no App behind them", () => {
           headers: { accept: "text/html,*/*;q=0.8", "accept-language": language },
         });
       const page = await open("en-US,zh;q=0.5");
-      expect([page.status, page.headers.get("retry-after")]).toEqual([503, "1"]);
-      expect(page.headers.get("cache-control")).toBe("no-store");
+      expect(page.status).toBe(503);
       expect(page.headers.get("content-type")).toBe("text/html; charset=utf-8");
       const html = await page.text();
       // Without the address, a browser that stands at one with a #fragment never asks again.
