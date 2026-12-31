@@ -19,7 +19,7 @@ import {
   loadAgentVault,
   resolveMCPServer,
 } from "@prismshadow/penguin-core";
-import type { MCPServerConfig } from "@prismshadow/penguin-core";
+import type { MCPServerConfig, SpawnConfiner } from "@prismshadow/penguin-core";
 import type {
   AgentConfigResponse,
   AgentConfigUpdateRequest,
@@ -45,6 +45,11 @@ export interface AgentConfigRouteDeps {
   access: Access;
   /** The data root, for the Agent's vault the mcp-test probe fills an entry's references from. */
   config: Pick<Config, "root">;
+  /**
+   * What a new Session of the Agent is confined by; the mcp-test probe starts a local server
+   * under the same. Null = nothing confines it.
+   */
+  confineSpawn: (projectId: string, agentId: string) => SpawnConfiner | null;
 }
 
 /** Ceiling on a single mcp-test probe's connect budget (an entry may configure minutes). */
@@ -168,6 +173,7 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
     const workspaceDir = await mkdtemp(join(tmpdir(), "penguin-mcp-test-"));
     const provider = new McpToolProvider([entry], {
       workspaceDir,
+      confineSpawn: () => deps.confineSpawn(projectId, agentId),
       // Only a saved entry is given the vault (see above); any other reaches here without a
       // reference, so an empty vault changes nothing for it.
       vault: asSaved ? await loadAgentVault(deps.config.root, projectId, agentId) : {},

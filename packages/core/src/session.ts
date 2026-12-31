@@ -70,6 +70,7 @@ import type {
 } from "./interfaces/index.js";
 import { vetoForToolCall, withCommandPolicy } from "./internal/command-policy.js";
 import type { CommandPolicySource } from "./internal/command-policy.js";
+import { raceAbort } from "./internal/race-abort.js";
 import { generateTitleWithLLM } from "./internal/session-title.js";
 import type { SessionTitleResult } from "./internal/session-title.js";
 import { readTraceTolerant } from "./trace/resume.js";
@@ -126,7 +127,7 @@ export interface SessionConfig {
    * and opening a later one are one procedure in the composition layer. Kept out of
    * Session construction so creating a Session is instant and the connect wait streams as
    * visible events instead. An aborted attempt is cancelled via `cancelBootstrap` — the
-   * next run calls this again and reconnects from scratch.
+   * next run calls this again and connects the servers still missing.
    */
   bootstrap: (opts: OpenContextOptions) => Promise<{ llm: LLMInterface }>;
   /** Cancels an in-flight bootstrap on user abort (the composition layer wires Environment.cancelMcpConnect). */
@@ -287,33 +288,6 @@ export interface ModelSwitchOptions {
   signal?: AbortSignal;
   /** Approves the compaction's tool-round calls (see `compactionApprove`); absent denies them all. */
   approve?: ApproveFn;
-}
-
-/**
- * Awaits `work` unless `signal` aborts first — the abort side never cancels `work`
- * (deliberate: see the bootstrap single-flight). Settles immediately when the signal is
- * already aborted.
- */
-function raceAbort<T>(
-  work: Promise<T>,
-  signal: AbortSignal | undefined,
-): Promise<{ value: T } | "aborted"> {
-  if (!signal) return work.then((value) => ({ value }));
-  if (signal.aborted) return Promise.resolve("aborted");
-  return new Promise((resolve, reject) => {
-    const onAbort = (): void => resolve("aborted");
-    signal.addEventListener("abort", onAbort, { once: true });
-    work.then(
-      (value) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve({ value });
-      },
-      (err: unknown) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(err instanceof Error ? err : new Error(String(err)));
-      },
-    );
-  });
 }
 
 /**
@@ -700,7 +674,7 @@ export class Session {
     // with its reason and is matched once more (see internal/command-policy.ts). With no
     // callback at all the engine denies everything anyway, so there is nothing to guard.
     if (opts?.approve) {
-      opts = { ...opts, approve: withCommandPolicy(opts.approve, this.commandPolicy) };
+      opts = { ...opts, approve: this.guardedApprove(opts.approve) };
     }
     // Pre-tool-use hooks ride the engine's consult seam (RunOptions.preToolUse): the
     // engine records their events in stream order and applies the first decision before
@@ -965,7 +939,7 @@ export class Session {
     const ready = yield* this.ensureReady(opts?.signal);
     if (!ready) {
       // Aborted mid-bootstrap: the attempt is cancelled (cancelBootstrap) and the next
-      // run reconnects from scratch. The aborted turn still leaves a Trace — the input,
+      // run connects the servers still missing. The aborted turn still leaves a Trace — the input,
       // the aborted connect pair and the abort event — so the analysis page shows the
       // interruption and a reload (or restart) does not lose the message. The engine
       // doesn't exist, so the Session writes them itself; inputs already persisted by a
@@ -1046,8 +1020,8 @@ export class Session {
    * file chronological, since the input message was created before the connect began).
    *
    * Returns false when `signal` aborts mid-bootstrap: the attempt is CANCELLED
-   * (`cancelBootstrap` → the provider aborts pending connects and resets — the next run
-   * reconnects from scratch), a connect the abort cut short is closed with a
+   * (`cancelBootstrap` → the provider stops waiting for its servers — the next run connects
+   * those still missing), a connect the abort cut short is closed with a
    * `status: "aborted"` end, and a standard abort event follows. The records are stashed
    * (abortedBootstrapRecords) for the caller, which writes the turn to the Trace itself —
    * input first, then the records — since no engine exists to do it; the input is also
@@ -1376,7 +1350,20 @@ export class Session {
    * approval the Session forwards follows one rule.
    */
   private compactionApprove(approve: ApproveFn | undefined): ApproveFn | undefined {
-    return approve ? withCommandPolicy(approve, this.commandPolicy) : undefined;
+    return approve ? this.guardedApprove(approve) : undefined;
+  }
+
+  /**
+   * The host's approval as every call of this Session reaches it: under the command policy, and
+   * with the called tool's permission level. A child's call arrives with the child's level and
+   * keeps it, since this Session may have another tool under the same name.
+   */
+  private guardedApprove(approve: ApproveFn): ApproveFn {
+    const guarded = withCommandPolicy(approve, this.commandPolicy);
+    return (toolCall, context) => {
+      const permission = this.environment.toolPermission(toolCall.payload.name) ?? "rw";
+      return guarded(toolCall, { permission, ...context });
+    };
   }
 
   /**
@@ -1667,7 +1654,7 @@ export class Session {
    * `ask` hit through: wrapped, that hit reaches the host's callback with its policy reason.
    */
   setSubagentApprovalFallback(approve: ApproveFn): void {
-    this.environment.setSubagentApprovalFallback?.(withCommandPolicy(approve, this.commandPolicy));
+    this.environment.setSubagentApprovalFallback?.(this.guardedApprove(approve));
   }
 
   /** Attaches the single listener for subagent run-state changes; the host re-reads `listBackgroundSubagents` on each ping (see EnvironmentInterface.setSubagentStateListener). */

@@ -1,0 +1,68 @@
+/** Turns an MCP tool result into what the model reads: text and images. */
+import type { CallToolResult } from "@modelcontextprotocol/client";
+import { redact, redactResult, type GivenValue } from "./redaction.js";
+
+/**
+ * `result` as the model reads it, with the values the server was `given` shown as their references;
+ * `failed` when the tool itself reported a failure.
+ */
+export function projectToolResult(
+  result: CallToolResult,
+  given: readonly GivenValue[],
+): { text: string; images: string[]; failed: boolean } {
+  const { text, images } = renderCallToolResult(result);
+  const failed = result.isError === true;
+  if (failed && text === "" && images.length === 0) {
+    return { text: "[tool reported an error with no message]", images, failed };
+  }
+  return { text: (failed ? redact : redactResult)(text, given), images, failed };
+}
+
+/**
+ * Flattens a CallToolResult into Environment's output shape: joined text plus data-URL
+ * images. Defensive against loosely-shaped blocks — an unknown block type becomes a
+ * placeholder line instead of an exception.
+ */
+export function renderCallToolResult(result: CallToolResult): { text: string; images: string[] } {
+  const parts: string[] = [];
+  const images: string[] = [];
+  for (const block of result.content ?? []) {
+    const b = block as Record<string, unknown>;
+    switch (b["type"]) {
+      case "text":
+        if (typeof b["text"] === "string") parts.push(b["text"]);
+        break;
+      case "image":
+        images.push(`data:${String(b["mimeType"])};base64,${String(b["data"])}`);
+        break;
+      case "audio":
+        parts.push(`[audio content: ${String(b["mimeType"])}]`);
+        break;
+      case "resource_link":
+        parts.push(
+          `[resource: ${String(b["uri"])}]` +
+            (typeof b["description"] === "string" ? ` ${b["description"]}` : ""),
+        );
+        break;
+      case "resource": {
+        const resource = b["resource"] as Record<string, unknown> | undefined;
+        if (resource && typeof resource["text"] === "string") {
+          parts.push(resource["text"]);
+        } else {
+          parts.push(`[resource: ${String(resource?.["uri"] ?? "unknown")} (binary)]`);
+        }
+        break;
+      }
+      default:
+        parts.push(`[unsupported content type: ${String(b["type"])}]`);
+    }
+  }
+  let text = parts.join("\n");
+  // Servers with an outputSchema may return structured output only; serialize it rather
+  // than handing the model an empty result (when text blocks exist they already carry the
+  // serialized form per spec guidance, so this stays duplication-free).
+  if (text === "" && result.structuredContent !== undefined) {
+    text = JSON.stringify(result.structuredContent, null, 2);
+  }
+  return { text, images };
+}

@@ -25,5 +25,7 @@ export type {
   ResolveMCPServersResult,
   SkippedMCPServer,
 } from "./config.js";
-export { MCP_TOOL_PREFIX, McpToolProvider, mcpToolName, renderCallToolResult } from "./provider.js";
+export { McpToolProvider } from "./provider.js";
 export type { McpToolProviderOptions } from "./provider.js";
+export { renderCallToolResult } from "./result.js";
+export { MCP_TOOL_PREFIX, mcpToolName } from "./tool.js";
