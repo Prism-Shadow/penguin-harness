@@ -153,21 +153,30 @@ html[data-on-stage] .announcement-bar a {
   opacity: 0.86;
 }
 
-/* It comes in once, in reading order, within a second. Words only appear, the window also rises. */
+/* It comes in once, and is done 0.8 s after the first paint. The words and the buttons are there
+   from the first frame and only move up a little; a slow machine must not hold them back. */
 @media (prefers-reduced-motion: no-preference) {
   .stage-sky {
-    animation: stage-appear 1400ms 200ms ease-out both;
+    animation: stage-appear 800ms ease-out both;
   }
   .opening [data-in] {
-    animation: stage-appear 500ms calc(var(--in) * 90ms) ease-out both;
+    animation: stage-lift 480ms var(--look-out) backwards;
+  }
+  .opening [data-in="after"] {
+    animation: stage-appear 400ms 160ms ease-out both;
   }
   .opening .opening-window > .app-film {
-    animation: stage-rise 900ms 420ms var(--look-out) backwards;
+    animation: stage-rise 760ms var(--look-out) backwards;
   }
 }
 @keyframes stage-appear {
   from {
     opacity: 0;
+  }
+}
+@keyframes stage-lift {
+  from {
+    transform: translateY(12px);
   }
 }
 @keyframes stage-rise {

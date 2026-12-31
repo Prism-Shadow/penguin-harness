@@ -9,7 +9,7 @@ export interface Figure {
   atLeast?: boolean;
 }
 
-export const COUNT_MS = 2000;
+export const COUNT_MS = 700;
 
 /** The figure as it reads `progress` of the way through the count, from 0 to 1. */
 export function readingAt({ to, atLeast }: Figure, progress: number): string {

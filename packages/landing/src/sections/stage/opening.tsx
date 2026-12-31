@@ -3,7 +3,6 @@
  * the vendors in one row, and the app itself at work, inside the ring its work lights up.
  */
 import { useEffect, useRef } from "react";
-import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import { S } from "../../lib/strings";
@@ -18,9 +17,6 @@ import { AppFilm } from "./app-film";
 import { OPENING_FILM, OPENING_FILM_PHONE } from "./films";
 import { useStage } from "./stage";
 import { useOpeningWords } from "./strings";
-
-/** The place of a part in the order it comes in. */
-const IN = [0, 1, 2, 3, 4, 5].map((place) => ({ "--in": place }) as CSSProperties);
 
 export function Opening() {
   const { locale } = useSiteLocale();
@@ -65,11 +61,11 @@ export function Opening() {
     <section className="opening">
       <div className="opening-words">
         <div data-quiet className="mx-auto w-fit max-w-full">
-          <p className="opening-name" data-in style={IN[0]}>
+          <p className="opening-name" data-in>
             <img src={`${import.meta.env.BASE_URL}penguin-logo.svg`} alt="" />
             <span className="site-ui-brand-name">PenguinHarness</span>
           </p>
-          <h1 id="home-top" lang={locale} tabIndex={-1} data-in style={IN[1]}>
+          <h1 id="home-top" lang={locale} tabIndex={-1} data-in>
             {S.hero.positioning.split(/(self-hosted)/).map((part) =>
               part === "self-hosted" ? (
                 <span key={part} className="whitespace-nowrap">
@@ -82,12 +78,12 @@ export function Opening() {
           </h1>
         </div>
         <div data-quiet className="mx-auto w-fit max-w-full">
-          <p className="opening-line" data-in style={IN[2]}>
+          <p className="opening-line" data-in>
             {S.hero.tagline}
           </p>
           <div
             data-in
-            style={IN[3]}
+
             className="mt-5 flex flex-wrap items-center justify-center gap-3 md:mt-6"
           >
             <Link to="/download" className="stage-button" data-main>
@@ -101,13 +97,13 @@ export function Opening() {
             </Link>
             <ListingBadges dark className="opening-badges" />
           </div>
-          <div data-in style={IN[4]}>
+          <div data-in="after">
             <Numbers className="mt-6" />
           </div>
         </div>
       </div>
       <div className="opening-window">
-        <div data-in style={IN[5]}>
+        <div data-in="after">
           <HeroFacts className="opening-facts" />
         </div>
         <AppFilm ref={app} key={film.still} film={film} once={phone} alt={copy.picture} />
