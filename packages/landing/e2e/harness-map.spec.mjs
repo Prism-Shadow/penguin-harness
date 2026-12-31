@@ -249,9 +249,8 @@ test("the official plugins stand by where they take effect, and light with their
   await open(page);
   for (const [group, name] of [
     ["On the default Agent", "Browser Automation"],
-    ["System Agent apps", "Cost Center"],
-    ["Support Agent", "PenguinHarness Q&A Assistant"],
-    ["Every Project", "Backup"],
+    ["System Agent", "Cost Center"],
+    ["System Agent", "Backup"],
     ["On demand", "Linux Sandbox"],
   ]) {
     const row = plugins(page)
@@ -303,6 +302,12 @@ test("the default system prompt stands among the Skills, by its parts", async ({
   await prompt.locator(".bd-fold").click();
   for (const part of ["Base prompt", "List of Skills", "Memory", "Schedules", "Vault"])
     await expect(entry(page, "skills", part)).toBeVisible();
+  // Which Skill takes how much: the longest first.
+  await entry(page, "skills", "List of Skills").locator(".bd-fold").click();
+  const lines = part(page).locator('[data-entry^="prompt/skills/"] b');
+  const sizes = (await lines.allTextContents()).map((size) => Number(size.replace(",", "")));
+  expect(sizes.length).toBeGreaterThan(5);
+  expect(sizes.slice(0, 10)).toEqual(sizes.slice(0, 10).toSorted((a, b) => b - a));
   await card(page, "Memory").hover();
   await expect(prompt).toHaveAttribute("data-lit", "");
 });

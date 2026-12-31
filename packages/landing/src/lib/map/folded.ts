@@ -14,14 +14,18 @@ export interface Folded extends Legend {
 /** Smaller than this part of its tree, an entry is one of the rest. */
 const TINY = 0.01;
 
+/** A level of nothing else, longer than this, shows the first of them. */
+const MANY = 10;
+
 /** `id` of what holds the entries. */
 function level(entries: readonly LegendEntry[], id: string, isTiny: (size: number) => boolean) {
   const rows = entries.map((entry): Row =>
     entry.children ? { ...entry, children: level(entry.children, entry.id, isTiny) } : entry,
   );
   // The parts of the system prompt, which have titles, are few and all of interest.
-  const tiny = rows.filter(({ size, title }) => !title && isTiny(size));
-  if (tiny.length < 2 || tiny.length === rows.length) return rows;
+  const small = rows.filter(({ size, title }) => !title && isTiny(size));
+  const tiny = small.length === rows.length ? small.slice(MANY) : small;
+  if (tiny.length < 2) return rows;
   const size = tiny.reduce((sum, row) => sum + row.size, 0);
   return [
     ...rows.filter((row) => !tiny.includes(row)),
