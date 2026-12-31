@@ -193,7 +193,7 @@ export const en: Strings = {
 
   results: {
     title: (least, most) => `Results: 1/${most} to 1/${least} of the cost`,
-    lead: "The same tasks, each product on its usual model, at official prices.",
+    lead: "Same tasks, usual models, official prices.",
     product: "Product and model",
     cost: "Cost",
     accuracy: "Accuracy",
@@ -215,7 +215,7 @@ export const en: Strings = {
 
   scenarios: {
     title: "In industry: running in production",
-    lead: "Two companies built and deployed their own agents with PenguinHarness.",
+    lead: "Report quality checks and line inspection.",
     items: [
       {
         title: "Screening-report QC",
@@ -253,6 +253,82 @@ export const en: Strings = {
         "Describe your first AI app and generate it",
       ],
     },
+  },
+
+  slider: { back: "Previous", on: "Next" },
+
+  voices: {
+    title: "What people say",
+    lead: "From their public posts, word for word.",
+    original: "Show original",
+    translated: "Translation: ",
+  },
+
+  faq: {
+    title: "Questions and answers",
+    lead: "Setup, models, data and cost.",
+    items: [
+      {
+        question: "What is PenguinHarness?",
+        answer:
+          "An open-source agent platform that runs on your own computer or server. Building, running, scoring and improving agent apps all happen in one system.",
+        page: { name: "Introduction", path: "introduction/" },
+      },
+      {
+        question: "Do I need to know how to code?",
+        answer:
+          "No. The desktop app has a full interface: describe what you need in a chat and the app is built, no terminal required. Developers also get a command line, an SDK and an API.",
+        page: { name: "Quickstart", path: "quickstart/" },
+      },
+      {
+        question: "What does the RSI Loop do, and what does it need?",
+        answer:
+          "It scores an agent on a set of test cases, changes its AGENTS.md or a Skill, and keeps the new version only if the score goes up. The model itself stays the same. It needs a working model and a set of test cases, which AI can write for you.",
+        page: { name: "Self-improvement", path: "self-improvement/" },
+      },
+      {
+        question: "Which models are supported?",
+        answer:
+          "More than 1,000 hosted and local models, with your own API keys. Local models connect through vLLM or any other server that speaks the OpenAI protocol.",
+        page: { name: "Models and providers", path: "models/" },
+      },
+      {
+        question: "Where is my data stored?",
+        answer:
+          "Conversations, settings and keys stay on the machine that runs PenguinHarness, in ~/.penguin/data by default. Conversations are sent to the model service you choose; with a local model, no outside model vendor receives them.",
+        page: { name: "Security model", path: "security/" },
+      },
+      {
+        question: "Which systems does it run on?",
+        answer:
+          "The desktop app runs on macOS 11 or later, Windows 10 or later (x64) and Linux (x64). Servers install with one command or Docker.",
+        page: { name: "Installation", path: "quickstart/" },
+      },
+      {
+        question: "What does it cost?",
+        answer:
+          "PenguinHarness is free and open source under Apache 2.0. Model vendors charge for their models; the Cost Center shows your usage and an estimate of what it costs.",
+        page: { name: "Cost Center", path: "usage/" },
+      },
+      {
+        question: "How is it different from Claude Code or Codex?",
+        answer:
+          "Claude Code and Codex are coding agents. PenguinHarness is a platform for building, running and improving many agent apps, on any model you choose. Agents you have set up in either one can be moved over.",
+        page: { name: "Migrating agents", path: "agents/" },
+      },
+      {
+        question: "Is it suited to a company server?",
+        answer:
+          "Yes. It supports multiple users, with access granted per Project. The service listens only on its own machine by default; put it behind an HTTPS reverse proxy before opening it to others.",
+        page: { name: "Deploying the Web App", path: "web-app/" },
+      },
+      {
+        question: "How do I add plugins?",
+        answer:
+          "Open Plugins, pick one and install it on an agent. Built-in plugins need no download and install offline.",
+        page: { name: "Skills and plugins", path: "skills/" },
+      },
+    ],
   },
 
   updates: {

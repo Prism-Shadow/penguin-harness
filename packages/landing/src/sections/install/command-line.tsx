@@ -33,9 +33,7 @@ function InstallCommand({ release }: { release: DownloadSourceState }) {
   return (
     <div className="min-w-0">
       <h3 className="text-lg font-semibold tracking-tight">{T.title}</h3>
-      <p className="mt-2 text-sm leading-6 text-pretty text-gray-600 dark:text-gray-400">
-        {T.desc}
-      </p>
+      <p className="mt-2 text-sm leading-6 text-pretty text-(--look-soft)">{T.desc}</p>
       <Choice
         label={T.osLabel}
         options={SYSTEMS.map((id) => ({ id, name: S.install[id] }))}
@@ -49,25 +47,23 @@ function InstallCommand({ release }: { release: DownloadSourceState }) {
         className="mt-4"
       />
       <h4 className="mt-6 text-sm font-semibold">{T.offlineTitle}</h4>
-      <p className="mt-1 text-sm leading-6 text-gray-600 dark:text-gray-400">{T.offlineDesc}</p>
-      <ul className="mt-3 border-t border-gray-200 dark:border-gray-800">
+      <p className="mt-1 text-sm leading-6 text-(--look-soft)">{T.offlineDesc}</p>
+      <ul className="mt-3 border-t border-(--look-line)">
         {CLI_INSTALLERS[system].map(({ file, variant }) => (
-          <li key={file} className="border-b border-gray-200 dark:border-gray-800">
+          <li key={file} className="border-b border-(--look-line)">
             <a
               href={releaseFileUrl(release.source ?? "github", release.mirror, file)}
-              className="flex min-h-11 min-w-0 items-center gap-3 text-sm transition-colors hover:text-brand-700 dark:hover:text-brand-300"
+              className="flex min-h-11 min-w-0 items-center gap-3 text-sm transition-colors hover:text-(--look-accent)"
             >
               <DownloadIcon className="h-4 w-4 shrink-0" />
               <span className="shrink-0 font-medium">{variant}</span>
-              <span className="ml-auto truncate font-mono text-xs text-gray-500 dark:text-gray-400">
-                {file}
-              </span>
+              <span className="ml-auto truncate font-mono text-xs text-(--look-faint)">{file}</span>
             </a>
           </li>
         ))}
       </ul>
       <details className="mt-3 text-sm">
-        <summary className="cursor-default py-1 font-medium text-brand-700 dark:text-brand-300">
+        <summary className="cursor-default py-1 font-medium text-(--look-accent)">
           {T.offlineCommand}
         </summary>
         <CodeCard code={OFFLINE_INSTALL_CMDS[system]} label={shell} className="mt-3" />
@@ -82,9 +78,7 @@ function Launch({ start }: { start: LaunchMode }) {
   return (
     <div className="min-w-0">
       <h3 className="text-lg font-semibold tracking-tight">{T[mode].title}</h3>
-      <p className="mt-2 text-sm leading-6 text-pretty text-gray-600 dark:text-gray-400">
-        {T[mode].desc}
-      </p>
+      <p className="mt-2 text-sm leading-6 text-pretty text-(--look-soft)">{T[mode].desc}</p>
       <Choice
         label={T.chooseLaunch}
         options={(["web", "cli"] as const).map((id) => ({ id, name: T.tabs[id] }))}
@@ -94,7 +88,7 @@ function Launch({ start }: { start: LaunchMode }) {
       />
       <CodeCard code={T[mode].command} label="penguin" className="mt-4" />
       {mode === "web" && <Steps steps={T.web.steps} className="mt-6" />}
-      <p className="mt-4 text-sm leading-6 text-gray-600 dark:text-gray-400">{T.localNote}</p>
+      <p className="mt-4 text-sm leading-6 text-(--look-soft)">{T.localNote}</p>
     </div>
   );
 }

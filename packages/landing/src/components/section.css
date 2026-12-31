@@ -1,0 +1,5 @@
+/* The heading of a section of the home page takes two lines: the point, then the rest in grey. */
+.look-title-lines > span:not(.focus-word) {
+  display: block;
+  color: var(--look-faint);
+}
