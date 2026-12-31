@@ -63,6 +63,7 @@ import type {
   ProjectConfigStore,
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
+import { unreadableConfig } from "@prismshadow/penguin-library-project/config-fault";
 import type {
   UsageContext,
   Errors,
@@ -87,6 +88,7 @@ import {
   normalizeSessionSource,
   parseInPlaceModelSwitch,
   parseUserSteeringText,
+  ProjectConfigSyntaxError,
   projectConfigFromTable,
   serverShutdownAbortReason,
   tracesDirFrom,
@@ -5162,7 +5164,9 @@ export class SessionsModule {
       await ensureDataRootLayout(config.root);
       return this.agentOpener.openExisting(dir, {
         projectConfig: async () => {
-          const cfg = await loadProjectConfig(config.root, projectId);
+          const cfg = await loadProjectConfig(config.root, projectId).catch((err: unknown) => {
+            throw err instanceof ProjectConfigSyntaxError ? unreadableConfig(err) : err;
+          });
           manager.noticeModelConfigSnapshot(projectId, cfg);
           return cfg;
         },
