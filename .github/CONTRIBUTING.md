@@ -14,6 +14,11 @@ send it instead.
 - Node >= 24
 - pnpm 11 (`corepack enable` or `npm install -g pnpm`)
 
+The whole way from a clone to a running, tested checkout, with what each system needs and what a
+failing step means, is in
+[`.agents/skills/penguin-harness-setup/`](../.agents/skills/penguin-harness-setup/SKILL.md). A coding
+agent can follow it for you.
+
 ## Setup and daily commands
 
 ```bash
@@ -358,6 +363,8 @@ If any check fails, CI will report the error and suggest corrections.
 ## Pull requests
 
 - Branch from `main`; keep PRs focused on one topic.
+- No write access here? Fork the repository, push your branch to the fork and open the pull request
+  against `main` from there; with the GitHub CLI, `gh repo fork --remote` in your clone sets it up.
 - New to the repository? Comment on the issue before you fix it: say that you are taking it
   and how you plan to fix it. We do not accept automated pull requests without human
   supervision. A workflow labels a pull request `AI generated` and closes it when an account
