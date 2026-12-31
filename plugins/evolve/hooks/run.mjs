@@ -238,14 +238,22 @@ const COLLECT = {
     writeJson(at.open, { checks });
   },
   sealed: (run, at, work, job) => sealChecks(work, at.sealed(numberOf(job.step))),
+  /** All that can be used is taken; what cannot stands in the state as `unused`. */
   apart(run, at, work, job) {
     const n = numberOf(job.step);
     const figures = readText(path.join(work, "figures.md"))?.trim();
-    if (figures) return writeText(at.figures(n), `${figures}\n`);
-    if (fs.existsSync(path.join(work, "none.md"))) return;
-    const inputs = readInputs(path.join(work, "inputs.json"));
-    if (inputs.length === 0) return "nothing was handed in";
-    writeJson(at.inputs(n), { inputs });
+    const read = readInputs(path.join(work, "inputs.json"));
+    const inputs = read?.inputs.length ?? 0;
+    if (inputs > 0) writeJson(at.inputs(n), { inputs: read.inputs });
+    if (figures) writeText(at.figures(n), `${figures}\n`);
+    const unused = [
+      ...(read && inputs === 0 ? ["inputs.json has no input"] : []),
+      ...(read?.unusable ? [`${read.unusable} entries of inputs.json have no input`] : []),
+      ...(inputs > 0 && figures ? ["figures.md is not used where there are inputs"] : []),
+    ].join("; ");
+    if (unused) job.unused = unused;
+    if (inputs > 0 || figures || fs.existsSync(path.join(work, "none.md"))) return;
+    return unused || "nothing was handed in";
   },
   check(run, at, work) {
     const list = parseLoose(readText(path.join(work, "mistakes.json")) ?? "");

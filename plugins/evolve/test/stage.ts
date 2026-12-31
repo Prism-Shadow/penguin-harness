@@ -102,7 +102,7 @@ export class Stage {
   /** Whether the model fails every request. */
   down = false;
   /** Runs when a subagent has done its job, before it is reported. */
-  after: (step: string) => void = () => {};
+  after: (step: string, job: Job) => void = () => {};
   /** Runs before a subagent does its job. */
   before: (step: string, job: Job) => void = () => {};
 
@@ -355,7 +355,7 @@ export class Stage {
     this.before(free.step, free);
     const failed = this.down;
     if (!failed) this.perform(free);
-    this.after(free.step);
+    this.after(free.step, free);
     this.working.delete(free.id);
     this.over(free.id, failed ? "failed" : "completed");
     return true;

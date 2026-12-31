@@ -136,9 +136,13 @@ function exam(run, job) {
       ? OK
       : again("mistakes.json is missing or no JSON list");
   if (kind === "apart") {
-    if (["figures.md", "none.md"].some((name) => readText(file(name))?.trim())) return OK;
-    const inputs = readInputs(file("inputs.json")).length;
-    return inputs >= FEW_INPUTS ? OK : again(`no figures.md, and ${inputs} inputs in inputs.json`);
+    const read = readInputs(file("inputs.json"));
+    if (!read && ["figures.md", "none.md"].some((name) => readText(file(name))?.trim())) return OK;
+    const { inputs, unusable } = read ?? { inputs: [], unusable: 0 };
+    if (inputs.length >= FEW_INPUTS && unusable === 0) return OK;
+    return again(
+      `${inputs.length} inputs in inputs.json, ${unusable} entries without one${read ? "" : ", and no figures.md"}`,
+    );
   }
   if (kind === "sibling" && !readText(file("task.md"))?.trim()) return again("task.md is empty");
   const { error } = readChecks(file("checks.json"));

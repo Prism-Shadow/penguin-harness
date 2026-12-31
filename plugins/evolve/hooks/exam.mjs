@@ -172,11 +172,20 @@ export function wrongOn(run, inputs, dir) {
     .sort((a, b) => b.sure - a.sure || a.turn - b.turn);
 }
 
-/** Inputs an author wrote for a program: what it is started with, and the figures that are right. */
-export const readInputs = (file) =>
-  (list(file) ?? [])
-    .map((v) => (isObject(v) ? { ...caseOf(v), right: text(v.right) } : caseOf({ stdin: v })))
+/**
+ * Inputs an author wrote for a program: what it is started with, and the figures that are right.
+ * `unusable`: how many entries give a program nothing. Null when there is no file.
+ */
+export function readInputs(file) {
+  if (!fs.existsSync(file)) return null;
+  const rows = list(file) ?? [];
+  const inputs = rows
+    .map((v) => (isObject(v) ? { ...caseOf(v), right: figuresOf(v.right) } : caseOf({ stdin: v })))
     .filter((c) => c.stdin.trim() || c.files);
+  return { inputs, unusable: rows.length - inputs.length };
+}
+/** 87.5 or [12.5, 87.5] instead of words: taken for none, it would mean that the person has to be asked. */
+const figuresOf = (v) => [v ?? ""].flat().join(", ").trim();
 
 /** An exam of which a reader threw out more than this share is no measure: he against its author. */
 const VOID_SHARE = 1 / 8;

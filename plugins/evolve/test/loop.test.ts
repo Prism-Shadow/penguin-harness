@@ -567,6 +567,37 @@ describe("the run", () => {
     expect(stage.version()).toBe(5);
   });
 
+  it("takes the inputs also of an author who leaves his figures beside them", () => {
+    on(PROGRAM, GAIN);
+    let seen = "";
+    stage.before = (step, { dir }) => {
+      if (step === "apart-4") fs.writeFileSync(path.join(dir, "work/figures.md"), "| 4 | 8 |");
+      if (step === "work") seen = stage.exam(dir, "compare");
+    };
+    stage.evolve();
+    expect(seen).toContain("120 inputs seen");
+    const job = stage.run().jobs.find((j: { step: string }) => j.step === "apart-4");
+    expect(job.unused).toContain("figures.md");
+  });
+
+  it("takes right figures that are numbers and no text, and records what it cannot use", () => {
+    on(PROGRAM, GAIN);
+    let seen = "";
+    stage.after = (step, { dir }) => {
+      if (step !== "apart-1") return;
+      const file = path.join(dir, "work/inputs.json");
+      fs.writeFileSync(file, JSON.stringify([{ stdin: "11", right: 22 }, { right: "7" }]));
+      expect(stage.exam(dir)).toContain("1 inputs in inputs.json, 1 entries without one");
+    };
+    stage.before = (step, { dir }) => {
+      if (step === "work") seen = stage.exam(dir, "compare");
+    };
+    stage.evolve();
+    expect(seen).toMatch(/Input:\n {4}11\nRight, by whoever wrote it: 22\n/);
+    const job = stage.run().jobs.find((j: { step: string }) => j.step === "apart-1");
+    expect(job.unused).toBe("1 entries of inputs.json have no input");
+  });
+
   it("ends honestly when one is lost twice", () => {
     on(PROGRAM, { ...GAIN, empty: { "sealed-2": 2 } }).evolve();
     expect(stage.run().status).toBe("failed");
