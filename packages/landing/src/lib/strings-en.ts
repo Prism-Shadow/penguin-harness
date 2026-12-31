@@ -158,7 +158,7 @@ export const en: Strings = {
   },
 
   harnessOs: {
-    title: "Harness OS: vibe coding, what you see is what you get",
+    title: "Harness\u00a0OS: vibe\u00a0coding, what you see is what you get",
     subtitle:
       "A new app opens at once, ready to use. Ask for a change while you use it, and it hot-reloads on the spot, better every time.",
     demo: {
@@ -183,7 +183,7 @@ export const en: Strings = {
   },
 
   open: {
-    title: "Open code. Your data. Lower cost.",
+    title: "Open\u00a0code. Your\u00a0data. Lower\u00a0cost.",
     code: {
       name: "Open source",
       desc: "Apache\u00a02.0: read it, change it, use it commercially.",
