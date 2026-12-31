@@ -187,6 +187,8 @@ test("an app the browser won't import any more comes with the page loaded anew",
   await page.locator("[data-app=returns]").getByRole("button", { name: "Load the page" }).click()
   await page.unroute("**/assets/chart*", refuse)
   await again
+  // The browser says "load" before the page has drawn itself.
+  await page.locator("[data-app=returns]").waitFor({ state: "attached" })
   await goTo(page, "[data-app=returns]")
   await page.locator("[data-app=returns]").getByText("Why did returns go up?").waitFor()
 })
@@ -313,6 +315,18 @@ test("whoever looks at the lease's letter again by keyboard goes on in the box u
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Add a line to the letter")
 })
 
+/** A finger is moved point by point: on Linux the browser's own made-up finger goes down and never moves, on any page. */
+async function scrollAt(cdp, how, x, y, far) {
+  if (how === "mouse") return cdp.send("Input.synthesizeScrollGesture", { x, y, yDistance: far, gestureSourceType: how, speed: 1200 })
+  const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints })
+  await touch("touchStart", { x, y })
+  for (let part = 1; part <= 25; part++) {
+    await touch("touchMove", { x, y: y + (far * part) / 25 })
+    await new Promise((done) => setTimeout(done, 12))
+  }
+  await touch("touchEnd")
+}
+
 const TALKS = ["[data-first] > :last-child", "[data-app=lease] > :last-child", "[data-app=returns] > :last-child"]
 const TALK = "[data-slot=message-scroller-viewport]"
 
@@ -333,7 +347,7 @@ for (const [how, viewport] of [["mouse", { width: 1440, height: 900 }], ["touch"
         const box = await talk.boundingBox()
         const before = await top()
         if (way > 0 && before < 100) continue
-        await cdp.send("Input.synthesizeScrollGesture", { x: box.x + box.width / 2, y: Math.min(viewport.height - 60, box.y + box.height / 2), yDistance: way * 250, gestureSourceType: how, speed: 1200 })
+        await scrollAt(cdp, how, box.x + box.width / 2, Math.min(viewport.height - 60, box.y + box.height / 2), way * 250)
         await page.waitForTimeout(200)
         const moved = (await top()) - before
         assert.ok(moved * -way > 150, `${app}, ${way < 0 ? "down" : "up"}: the page moved ${moved} px`)
