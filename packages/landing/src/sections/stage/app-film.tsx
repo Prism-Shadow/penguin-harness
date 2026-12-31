@@ -65,8 +65,8 @@ export function AppFilm({
       data-playing={playing}
       style={{ aspectRatio: `${film.size.width} / ${film.size.height}` }}
     >
-      {/* The film is dark and is laid on as light: over the glass its side bar and header are
-          panes, over the black content it is as it was filmed. */}
+      {/* The film's ground is black and it is laid on as light: its side bar and header are the
+          glass under them, its content lies on a calm pane of the app's own colour. */}
       <i className="app-film-glass look-glass" aria-hidden="true" />
       <i className="app-film-calm" aria-hidden="true" />
       <img

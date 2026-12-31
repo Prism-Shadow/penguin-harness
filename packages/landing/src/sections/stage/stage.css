@@ -126,6 +126,14 @@ html[data-on-stage] .announcement-bar a {
 .opening-facts li > span + span {
   color: var(--look-faint);
 }
+.opening .opening-facts {
+  font-size: 0.8125rem;
+}
+@media (min-width: 640px) {
+  .opening .opening-facts {
+    font-size: 0.875rem;
+  }
+}
 .opening-facts svg {
   opacity: 0.86;
 }
@@ -213,10 +221,10 @@ html[data-on-stage] .announcement-bar a {
   border-radius: inherit;
 }
 .app-film-calm {
-  /* Right of the app's side bar and under its header. */
-  inset: calc(var(--frame) + 6.2%) var(--frame) var(--frame) calc(20% + var(--frame) * 0.6);
+  /* The app's own ground, right of its side bar (240 of 1200) and under its header (46 of 750). */
+  inset: calc(6.13% + var(--frame) * 0.877) var(--frame) var(--frame) calc(20% + var(--frame) * 0.6);
   border-radius: 0 0 0.8125rem;
-  background: #000;
+  background: #1b1c1e;
 }
 @media (min-width: 768px) {
   .app-film-glass,

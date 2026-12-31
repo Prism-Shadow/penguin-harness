@@ -34,7 +34,7 @@ export function HeroFacts({ className = "" }: { className?: string }) {
   return (
     <div
       data-quiet
-      className={`flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[0.8125rem] leading-5 sm:text-sm text-gray-500 dark:text-gray-400 ${className}`}
+      className={`flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm leading-5 text-gray-500 dark:text-gray-400 ${className}`}
     >
       <ul className="flex flex-wrap items-baseline justify-center gap-x-4 gap-y-1 sm:gap-x-5">
         {[s.platforms, s.license, s.first].map(({ value, label }) => (
