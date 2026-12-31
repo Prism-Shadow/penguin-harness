@@ -3,7 +3,7 @@
 - **Date:** 2026-12-24
 - **Type:** fix
 - **Scope:** `library/workbench`
-- **PR:** [#2515](https://github.com/Prism-Shadow/penguin-harness/pull/2515), [#2452](https://github.com/Prism-Shadow/penguin-harness/pull/2452)
+- **PR:** [#2515](https://github.com/Prism-Shadow/penguin-harness/pull/2515), [#2452](https://github.com/Prism-Shadow/penguin-harness/pull/2452), [#2519](https://github.com/Prism-Shadow/penguin-harness/pull/2519)
 
 [English](2026-12-24-workbench-history-unread-files.md)
 

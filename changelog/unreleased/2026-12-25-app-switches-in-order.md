@@ -3,7 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** fix
 - **Scope:** `workbench`
-- **PR:** [#2515](https://github.com/Prism-Shadow/penguin-harness/pull/2515), [#2501](https://github.com/Prism-Shadow/penguin-harness/pull/2501)
+- **PR:** [#2515](https://github.com/Prism-Shadow/penguin-harness/pull/2515), [#2501](https://github.com/Prism-Shadow/penguin-harness/pull/2501), [#2519](https://github.com/Prism-Shadow/penguin-harness/pull/2519)
 
 [中文版](2026-12-25-app-switches-in-order.zh.md)
 
