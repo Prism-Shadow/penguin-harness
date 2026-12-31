@@ -29,6 +29,14 @@ pnpm --filter @prismshadow/penguin-landing dev        # frames and the Gallery l
 
 Without the gallery running, a frame keeps its placeholder. A frame is lazy (it loads about a screen ahead of the reader) and a guest (`embed=1`): it takes no focus and passes the wheel to the page until it is clicked. On phones it shows the gallery's phone window, and without a fine pointer it is a picture only; its window bar links to the same surface in the gallery.
 
+### Figures
+
+The home page's downloads, plugins and stars are counted in every build (`scripts/figures/`): the app's packages on GitHub Releases plus the CLI on npm, the plugins the Plugins page lists, and the repository's stars, which the page refreshes in the browser. A source that does not answer keeps its value in `scripts/figures/committed.json`; the dev server and a build with `PENGUIN_FIGURES_OFFLINE=1` read only that file.
+
+```bash
+node packages/landing/scripts/figures/refresh.mjs    # renew the committed values (GitHub and npm)
+```
+
 ### Plugins, Benchmarks and Leaderboards
 
 At build time, `scripts/hub/` reads the local `plugins/` and the `packages/`, `experiments/` and `leaderboards/` directories in [penguin-harness-benchmark](https://github.com/Prism-Shadow/penguin-harness-benchmark). The Benchmark page links to the package’s optional `data_url`. For GitHub data repositories, the Data panel shows the root README and directory listing from the default branch. The task view shows instructions and files for a matching task directory. For an offline preview, keep the data checkouts beside the local index.

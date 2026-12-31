@@ -13,6 +13,10 @@
  * market document and plugin index (`hubData`, scripts/hub-plugin.ts); PENGUIN_BENCHMARK_REPO,
  * PENGUIN_MARKET_DOC and PENGUIN_PLUGIN_INDEX_DOC name local copies instead.
  *
+ * The home page's figures (downloads, plugins, stars) are counted in a build from GitHub Releases,
+ * npm and that plugin list (`figures`, scripts/figures-plugin.ts); the dev server and a build with
+ * PENGUIN_FIGURES_OFFLINE=1 use the committed ones.
+ *
  * The home page frames the component gallery at `/gallery/`, which only the assembled site
  * serves. In dev, `/gallery/` is passed through to the gallery's own dev server, run under that
  * base beside this one (`BASE_PATH=/gallery/ pnpm dev:gallery`; see README).
@@ -21,12 +25,13 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 import { blogFrontmatter } from "./scripts/frontmatter-plugin";
+import { figures } from "./scripts/figures-plugin";
 import { hubData } from "./scripts/hub-plugin";
 import { rfcPrStatus } from "./scripts/rfc-plugin";
 
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
-  plugins: [blogFrontmatter(), hubData(), rfcPrStatus(), react(), tailwindcss()],
+  plugins: [blogFrontmatter(), hubData(), figures(), rfcPrStatus(), react(), tailwindcss()],
   // Fixed PenguinHarness dev ports (stand alone — only the main server default is
   // shared, as DEFAULT_SERVER_PORT in core; vite configs cannot import core TS): this
   // server's, and the gallery's, whose frames the home page shows.
