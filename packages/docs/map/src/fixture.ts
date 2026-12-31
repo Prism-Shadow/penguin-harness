@@ -380,7 +380,7 @@ const nodes: MapNode[] = [
   ),
 
   node("capabilities", "region", t("能力", "Capabilities"), t("它能做的事。", "What it can do."), {
-    stat: count(25, "能力", "capabilities"),
+    stat: count(26, "能力", "capabilities"),
   }),
   ...CAPABILITY_GROUPS.flatMap(([group, title, line, items]) => [
     node(`capabilities/${group}`, "group", title, line),
