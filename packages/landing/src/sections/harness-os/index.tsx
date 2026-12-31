@@ -12,7 +12,6 @@ import { useMedia } from "../../lib/use-media";
 import { useVisibleActivity } from "../../lib/visible-activity";
 import { filmOf } from "./films";
 import { Race } from "./race";
-import { Recreate } from "./recreate/recreate";
 import { endOf, FRAME, PARTS, versionAt } from "./story";
 import type { Place } from "./story";
 import { useHarnessOsCopy } from "./strings";
@@ -213,7 +212,6 @@ export function HarnessOs() {
             </button>
           )}
         </p>
-        <Recreate copy={T.recreate} />
       </div>
     </HomeSection>
   );

@@ -41,6 +41,15 @@ export function AppFilm({
   const video = useRef<HTMLVideoElement>(null);
   // Both are laid on as light, so only one of them may be there.
   const [playing, setPlaying] = useState(false);
+  // A phone that saves power lets no film play by itself: the finished picture says it all.
+  const [refused, setRefused] = useState(false);
+  const moves = film.sources.length > 0 && !reduced && !refused;
+  useEffect(() => {
+    if (!moves) return;
+    video.current?.play().catch((error: DOMException) => {
+      if (error.name === "NotAllowedError") setRefused(true);
+    });
+  }, [moves]);
   useEffect(() => {
     const cues = film.cues ?? [];
     if (!stage || reduced || cues.length === 0) return;
@@ -71,12 +80,12 @@ export function AppFilm({
       <i className="app-film-glass look-glass" aria-hidden="true" />
       <i className="app-film-calm" aria-hidden="true" />
       <img
-        src={reduced ? (film.end ?? film.still) : film.still}
+        src={reduced || refused ? (film.end ?? film.still) : film.still}
         alt={alt}
         {...film.size}
         decoding="async"
       />
-      {film.sources.length > 0 && !reduced && (
+      {moves && (
         <video
           ref={video}
           muted

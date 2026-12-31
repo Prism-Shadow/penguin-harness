@@ -20,6 +20,7 @@ export function Stage({ children }: { children: ReactNode }) {
   const sky = useRef<HTMLDivElement>(null);
   const still = usePrefersReducedMotion();
   const [director, setDirector] = useState<Director | null>(null);
+  const [takes, setTakes] = useState(0);
 
   useEffect(() => {
     // A canvas gives one context for its whole life: every director gets a fresh one.
@@ -27,6 +28,9 @@ export function Stage({ children }: { children: ReactNode }) {
     host.replaceChildren(surface);
     const made = new Director(host, surface, still);
     setDirector(made);
+    // A phone short of memory takes the context back. Asked for again, but not for ever.
+    const lost = () => setTakes((n) => Math.min(n + 1, 3));
+    surface.addEventListener("webglcontextlost", lost);
     const size = new ResizeObserver(() => made.resize());
     size.observe(host);
     let seen = false;
@@ -39,6 +43,7 @@ export function Stage({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", play);
     const scrolled = still ? onScrollFrame(() => made.redraw()) : undefined;
     return () => {
+      surface.removeEventListener("webglcontextlost", lost);
       scrolled?.();
       document.removeEventListener("visibilitychange", play);
       watch.disconnect();
@@ -46,7 +51,7 @@ export function Stage({ children }: { children: ReactNode }) {
       made.dispose();
       setDirector(null);
     };
-  }, [still]);
+  }, [still, takes]);
 
   // The navigation bar is dark for as long as it lies over the stage.
   useEffect(() => {
