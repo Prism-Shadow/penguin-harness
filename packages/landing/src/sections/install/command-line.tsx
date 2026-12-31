@@ -16,7 +16,7 @@ import { releaseFileUrl } from "../../lib/use-download-source";
 import type { DownloadSourceState } from "../../lib/use-download-source";
 import { CodeCard } from "../../components/code-card";
 import { DownloadIcon } from "../../components/icons";
-import { Section } from "../../components/section";
+import { HomeSection } from "../../components/section";
 import { Choice, Steps } from "./parts";
 
 export type LaunchMode = "web" | "cli";
@@ -110,8 +110,8 @@ export function CommandLineGuide({
 
 export function CommandLine({ release }: { release: DownloadSourceState }) {
   return (
-    <Section id="cli" title={S.commandLine.title} lead={S.commandLine.lead}>
+    <HomeSection id="cli" title={S.commandLine.title}>
       <CommandLineGuide release={release} />
-    </Section>
+    </HomeSection>
   );
 }

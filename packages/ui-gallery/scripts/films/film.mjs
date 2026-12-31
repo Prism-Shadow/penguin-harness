@@ -55,7 +55,8 @@ const LAYOUTS = {
 
 if (values.size) {
   const [width, height] = values.size.split("x").map(Number);
-  for (const layout of Object.values(LAYOUTS)) Object.assign(layout, { width, height, clip: undefined });
+  for (const layout of Object.values(LAYOUTS))
+    Object.assign(layout, { width, height, clip: undefined });
 }
 
 const run = (command, args) =>

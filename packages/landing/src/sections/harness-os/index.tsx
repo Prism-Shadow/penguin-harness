@@ -6,12 +6,13 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useSiteLocale, useSiteTheme } from "@prismshadow/penguin-ui/site";
-import { Section } from "../../components/section";
+import { HomeSection } from "../../components/section";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { useMedia } from "../../lib/use-media";
 import { useVisibleActivity } from "../../lib/visible-activity";
 import { filmOf } from "./films";
 import { Race } from "./race";
+import { Recreate } from "./recreate/recreate";
 import { endOf, FRAME, PARTS, versionAt } from "./story";
 import type { Place } from "./story";
 import { useHarnessOsCopy } from "./strings";
@@ -138,7 +139,7 @@ export function HarnessOs() {
   });
 
   return (
-    <Section id="harness-os" title={T.title} lead={T.lead}>
+    <HomeSection id="harness-os" title={T.title}>
       <div
         ref={ref}
         className="os look-panel"
@@ -193,24 +194,27 @@ export function HarnessOs() {
           {version > 1 && T.updated(version)}
         </p>
       </div>
-      <p className="os-note look-note">
-        {T.demo}
-        {done && next === null && !broken && (
-          <button
-            type="button"
-            onClick={() => {
-              since.current = 0;
-              if (video.current) video.current.currentTime = 0;
-              setVersion(0);
-              setPart(0);
-              setDone(false);
-              setYours(false);
-            }}
-          >
-            {T.replay}
-          </button>
-        )}
-      </p>
-    </Section>
+      <div className="os-foot">
+        <p className="os-note look-note">
+          {T.demo}
+          {done && next === null && !broken && (
+            <button
+              type="button"
+              onClick={() => {
+                since.current = 0;
+                if (video.current) video.current.currentTime = 0;
+                setVersion(0);
+                setPart(0);
+                setDone(false);
+                setYours(false);
+              }}
+            >
+              {T.replay}
+            </button>
+          )}
+        </p>
+        <Recreate copy={T.recreate} />
+      </div>
+    </HomeSection>
   );
 }

@@ -4,7 +4,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import { FocusHeading, useSectionProgress } from "../../lib/scroll";
+import { Phrases } from "../../components/phrases";
+import { useSectionProgress } from "../../lib/scroll/progress";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { S } from "../../lib/strings";
 import { useMedia } from "../../lib/use-media";
@@ -92,11 +93,9 @@ export function TraceLoop() {
       >
         <div className="tl-hold">
           <div className="tl-words" data-quiet>
-            <FocusHeading
-              point={S.rsiLoop.title}
-              rest={S.rsiLoop.lead}
-              className="look-title look-title-lines"
-            />
+            <h2 className="look-title">
+              <Phrases>{S.rsiLoop.title}</Phrases>
+            </h2>
           </div>
           {room ? (
             <div ref={picture} className="tl-picture">

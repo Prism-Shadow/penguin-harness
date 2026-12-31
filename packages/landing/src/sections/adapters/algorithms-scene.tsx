@@ -189,11 +189,7 @@ export function AlgorithmsScene({
                   <SiteGlyph name={glyph} width={16} height={16} />
                 </MadeAppMark>
                 <strong>{s.apps[app]}</strong>
-                <span className="algo-version">
-                  <span key={version} data-up={waiting && version > 1}>
-                    v{version}
-                  </span>
-                </span>
+                <span className="algo-version">v{version}</span>
               </li>
             );
           })}
@@ -209,25 +205,25 @@ export function AlgorithmsScene({
         </div>
         <ExternalLinkScope>
           <ul className="algo-modules">
-            {RSI_TOOLKITS.map(({ name, arxiv }, i) => (
+            {RSI_TOOLKITS.map(({ name, paper }, i) => (
               <li key={name} data-on={round?.algorithm === i}>
                 <span className="algo-pin" aria-hidden="true">
                   <i />
                 </span>
-                {arxiv === null ? (
+                {paper === null ? (
                   <span className="algo-module">
                     <strong>{name}</strong>
                     <small>{s.builtIn}</small>
                   </span>
                 ) : (
                   <ExternalLink
-                    href={`https://arxiv.org/abs/${arxiv}`}
+                    href={`https://arxiv.org/abs/${paper.arxiv}`}
                     className="algo-module"
-                    aria-label={s.paper(name, arxiv)}
+                    aria-label={s.paper(name, paper.venue)}
                   >
                     <strong>{name}</strong>
                     <small>
-                      <span className="font-mono">{arxiv}</span>
+                      {paper.venue}
                       <SiteGlyph name="arrowUpRight" width={11} height={11} />
                     </small>
                   </ExternalLink>

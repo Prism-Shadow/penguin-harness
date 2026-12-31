@@ -99,7 +99,7 @@
     margin: 0 auto;
   }
 
-  /* One size of heading for every section: the point in ink, the rest of the sentence in grey. */
+  /* One size of heading for every section. CJK breaks at its punctuation, not inside a word. */
   .look-title {
     max-width: 52rem;
     margin-bottom: var(--look-gap);
@@ -107,7 +107,9 @@
     font-weight: 600;
     line-height: 1.24;
     letter-spacing: -0.022em;
-    text-wrap: pretty;
+    overflow-wrap: break-word;
+    text-wrap: balance;
+    word-break: keep-all;
   }
   .look-subtitle {
     font-size: 1.25rem;
@@ -153,28 +155,23 @@
     backdrop-filter: blur(12px) saturate(1.6);
   }
 
-  /* How things enter (lib/enter.ts): a picture rises a little, a line is drawn from its left.
-     Once, by itself, when it comes into view; words never move. */
-  .look-enter[data-enter] {
-    transition:
-      opacity 600ms var(--look-out),
-      transform 800ms var(--look-out);
-  }
-  .look-enter[data-enter="waiting"] {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  .look-draw[data-enter] {
-    transform-origin: left;
-    transition: transform 700ms var(--look-out);
-  }
-  .look-draw[data-enter="waiting"] {
-    transform: scaleX(0);
-  }
-  @media print {
-    [data-enter="waiting"] {
-      opacity: 1;
-      transform: none;
+  @media (max-width: 767px) {
+    /* A small link takes a finger's tap: its area reaches past its words. */
+    :where(.look a:not(.stage-button)) {
+      position: relative;
     }
+    :where(.look a:not(.stage-button))::after {
+      position: absolute;
+      inset: min(0px, (100% - 44px) / 2) 0;
+      content: "";
+    }
+  }
+}
+
+/* A phone's bar covers what goes by under it: seen through it, a film's buttons look like its own. */
+@media (max-width: 767px) {
+  html:has(.look) .site-ui-header.ui-glass {
+    background: var(--site-canvas);
+    backdrop-filter: none;
   }
 }

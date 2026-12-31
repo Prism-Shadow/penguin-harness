@@ -20,20 +20,7 @@
   font-style: normal;
 }
 .tl .look-title {
-  max-width: none;
   margin: 0;
-  font-size: clamp(1.5rem, 2.05vw, 1.875rem);
-  line-height: 1.3;
-  letter-spacing: -0.02em;
-}
-.tl .look-title > :not(.focus-word) {
-  display: block;
-  margin-top: 0.25rem;
-  color: var(--look-soft);
-  font-weight: 400;
-  font-size: 1.0625rem;
-  line-height: 1.5;
-  letter-spacing: 0;
 }
 .tl-words,
 .tl-steps {

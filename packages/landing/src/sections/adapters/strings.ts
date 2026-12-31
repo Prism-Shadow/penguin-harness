@@ -19,7 +19,6 @@ export interface Reply {
 
 export interface AdaptersStrings {
   title: string;
-  lead: string;
   /** The two ends of the conversation, each in a line of its own. */
   chatLine: string;
   modelLine: string;
@@ -65,7 +64,6 @@ const STRINGS: Readonly<Record<SiteLocale, AdaptersStrings>> = {
   zh: {
     // A phone breaks the title at the mark, not inside a word.
     title: "深度适配各家模型\u200b和消息软件",
-    lead: "思考等级、缓存与计费\u200b逐一适配。",
     chatLine: "Agent 住进你常用的聊天软件",
     modelLine: "模型随时换，对话不断线",
     picture:
@@ -120,7 +118,6 @@ const STRINGS: Readonly<Record<SiteLocale, AdaptersStrings>> = {
   },
   en: {
     title: "Deep support for models and chat apps",
-    lead: "Thinking, caching, and cost fit each model.",
     chatLine: "Your agent lives in the chat apps you already use",
     modelLine: "Switch the model, keep the conversation",
     picture:
@@ -188,22 +185,20 @@ export function adaptersStrings(locale: SiteLocale): AdaptersStrings {
 
 export interface AlgorithmsStrings {
   title: (count: number) => string;
-  lead: string;
   interface: string;
   pairs: string;
   apps: Readonly<Record<EvolvingApp, string>>;
   /** Under the algorithm that has no paper: the harness's own. */
   builtIn: string;
   /** A paper's link, read aloud. */
-  paper: (name: string, arxiv: string) => string;
+  paper: (name: string, venue: string) => string;
   /** What the picture shows, for assistive technology; its names are read from it. */
   picture: string;
 }
 
 const ALGORITHMS: Readonly<Record<SiteLocale, AlgorithmsStrings>> = {
   zh: {
-    title: (count) => `${count} 种自进化算法，一个接口即插即用。`,
-    lead: "适用于任意 Agent 应用。",
+    title: (count) => `${count} 种自进化算法，一个接口即插即用`,
     interface: "统一 RSI 接口",
     pairs: "N 个应用 × N 种算法",
     apps: {
@@ -214,12 +209,11 @@ const ALGORITHMS: Readonly<Record<SiteLocale, AlgorithmsStrings>> = {
       code: "代码审查",
     },
     builtIn: "内置",
-    paper: (name, arxiv) => `${name} 论文，arXiv ${arxiv}`,
+    paper: (name, venue) => `${name} 论文，${venue}`,
     picture: "示意图：任意一种自进化算法都通过统一 RSI 接口接入任意一个应用，应用随之升级版本。",
   },
   en: {
-    title: (count) => `${count} self-evolution algorithms plug into one interface.`,
-    lead: "They work with any agent app.",
+    title: (count) => `${count} self-evolution algorithms plug into one interface`,
     interface: "One RSI interface",
     pairs: "N apps × N algorithms",
     apps: {
@@ -230,7 +224,7 @@ const ALGORITHMS: Readonly<Record<SiteLocale, AlgorithmsStrings>> = {
       code: "Code review",
     },
     builtIn: "Built in",
-    paper: (name, arxiv) => `${name} paper, arXiv ${arxiv}`,
+    paper: (name, venue) => `${name} paper, ${venue}`,
     picture:
       "Diagram: any self-evolution algorithm plugs into the one RSI interface and serves any app, whose version goes up.",
   },
