@@ -13,18 +13,18 @@ import { useMedia } from "../../lib/use-media";
 import { gallerySurfaceUrl } from "../../lib/live-frame";
 import { ListingBadges } from "../../components/listing-badges";
 import { HeroFacts } from "../hero-facts/hero-facts";
-import { useHeroStageCopy } from "../hero-stage/strings";
 import { Numbers } from "../numbers/numbers";
 import { AppFilm } from "./app-film";
 import { OPENING_FILM, OPENING_FILM_PHONE } from "./films";
 import { useStage } from "./stage";
+import { useOpeningWords } from "./strings";
 
 /** The place of a part in the order it comes in. */
 const IN = [0, 1, 2, 3, 4, 5].map((place) => ({ "--in": place }) as CSSProperties);
 
 export function Opening() {
   const { locale } = useSiteLocale();
-  const copy = useHeroStageCopy();
+  const copy = useOpeningWords();
   const stage = useStage();
   const phone = useMedia("(max-width: 767px)");
   const film = (phone ? OPENING_FILM_PHONE : OPENING_FILM)[locale];

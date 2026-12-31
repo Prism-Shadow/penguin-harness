@@ -142,22 +142,39 @@ test("listing badges reserve their bounds through slow and failed artwork", asyn
   }
 });
 
-for (const [width, height] of [
-  [1440, 900],
-  [1024, 768],
-  [390, 844],
+for (const [width, height, most, gap] of [
+  [1440, 900, 0.6, 48],
+  [1024, 768, 0.64, 48],
+  // On a phone the listings have a row between the buttons and the figures.
+  [390, 844, 0.78, 90],
 ]) {
   test(`the product shows in the first screen (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await speak(page, "zh");
     await page.goto("/");
-    const app = await page.locator(".opening .app-film").boundingBox();
     const figures = await page.locator("dl").first().boundingBox();
     const install = await page.getByRole("link", { name: "命令行安装" }).boundingBox();
     expect(figures.y).toBeGreaterThan(install.y + install.height);
-    expect(app.y).toBeGreaterThan(figures.y + figures.height);
-    // Enough of it that nobody takes the page for finished here.
-    expect(height - app.y).toBeGreaterThan(height * 0.15);
+    expect(figures.y - install.y - install.height).toBeLessThan(gap);
+    // Where it stands once it has come in.
+    const app = page.locator(".app-film").first();
+    await expect.poll(async () => (await app.boundingBox()).y / height).toBeLessThanOrEqual(most);
+  });
+}
+
+for (const [width, film] of [
+  [1440, "1200 / 750"],
+  [390, "390 / 844"],
+]) {
+  test(`the app in the first screen is a film of its own layout (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/");
+    const app = page.locator(".app-film").first();
+    await expect(app).toHaveAttribute("data-playing", "true");
+    expect(await app.evaluate((window) => window.style.aspectRatio)).toBe(film);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(app.locator("video")).toHaveCount(0);
+    await expect(app.locator("img")).toBeVisible();
   });
 }
 

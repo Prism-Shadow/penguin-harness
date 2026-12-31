@@ -74,6 +74,12 @@
   }
 }
 
+/* A stage whose frames come late (director.ts). */
+[data-thrift] {
+  --look-glass: #1a2030;
+  --look-frost: none;
+}
+
 /* In a layer, so that a utility on the element still wins. */
 @layer components {
   /* A section: its words on the left edge of one column, its picture as wide as the column. */

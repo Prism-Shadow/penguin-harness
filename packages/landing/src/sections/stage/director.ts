@@ -33,6 +33,17 @@ export interface LoopRun {
   disorder: number;
 }
 
+/**
+ * What a slow device gives up, in this order: sharpness, points, every second frame and with it
+ * the blur of the glass (`data-thrift`).
+ */
+const LEVELS: readonly { dpr: number; share: number; half: boolean }[] = [
+  { dpr: 2, share: 1, half: false },
+  { dpr: 1.5, share: 0.7, half: false },
+  { dpr: 1, share: 0.45, half: false },
+  { dpr: 1, share: 0.25, half: true },
+];
+
 const TAU = Math.PI * 2;
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp = (t: number) => Math.min(1, Math.max(0, t));
@@ -63,7 +74,8 @@ export class Director {
   #small: boolean;
   #width = 1;
   #height = 1;
-  #dpr = 1;
+  #level = 0;
+  #skipped = false;
   #frame = 0;
   #last = 0;
   #time = 12;
@@ -74,6 +86,8 @@ export class Director {
   #broken = 0;
   #wave = 1;
   #angle: number | null = null;
+  /** How long it has run, and how much of the last second came late. */
+  #ran = 0;
   #slow = 0;
 
   constructor(host: HTMLElement, canvas: HTMLCanvasElement, still: boolean) {
@@ -81,14 +95,13 @@ export class Director {
     this.#still = still;
     this.#small = window.innerWidth < 768;
     this.#field = createField(canvas, this.#small);
-    this.#dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.resize();
   }
 
   resize() {
     this.#width = this.#host.clientWidth;
     this.#height = this.#host.clientHeight;
-    this.#field?.resize(this.#width, this.#height, this.#dpr);
+    this.#resize();
     this.redraw();
   }
 
@@ -105,7 +118,8 @@ export class Director {
       const seconds = Math.min(0.05, (now - this.#last) / 1000);
       this.#pace(now - this.#last);
       this.#last = now;
-      this.#draw(seconds);
+      this.#skipped = LEVELS[this.#level]!.half && !this.#skipped;
+      this.#draw(seconds, this.#skipped);
     };
     this.#frame = requestAnimationFrame(next);
   }
@@ -143,16 +157,26 @@ export class Director {
     }
   }
 
-  /** A device that cannot keep up gets fewer pixels, twice at most. */
+  /** Where frames come late the field gives way, step by step, before the film has to. */
   #pace(ms: number) {
-    this.#slow = ease(this.#slow, ms > 24 && ms < 200 ? 1 : 0, ms / 1000, 0.8);
-    if (this.#slow < 0.8 || this.#dpr <= 1) return;
+    this.#ran += ms;
+    // Everything is late while the page is still loading; that says nothing about the device.
+    if (this.#ran < 2500 || this.#level === LEVELS.length - 1) return;
+    this.#slow = ease(this.#slow, ms > 22 && ms < 250 ? 1 : 0, ms / 1000, 0.8);
+    if (this.#slow < 0.45) return;
     this.#slow = 0;
-    this.#dpr = this.#dpr > 1.5 ? 1.5 : 1;
-    this.#field?.resize(this.#width, this.#height, this.#dpr);
+    this.#level += 1;
+    if (this.#level === LEVELS.length - 1)
+      this.#host.closest(".stage")?.toggleAttribute("data-thrift", true);
+    this.#resize();
   }
 
-  #draw(seconds: number) {
+  #resize() {
+    const ratio = Math.min(window.devicePixelRatio || 1, LEVELS[this.#level]!.dpr);
+    this.#field?.resize(this.#width, this.#height, ratio);
+  }
+
+  #draw(seconds: number, skip = false) {
     const field = this.#field;
     const hero = this.stations.get("hero");
     if (!field || !hero) return;
@@ -202,7 +226,9 @@ export class Director {
       runs.unshift({ angle: this.#angle, light: run.light * t, tail: 0.62 });
     } else this.#angle = null;
 
+    if (skip) return;
     field.draw({
+      share: LEVELS[this.#level]!.share,
       time: this.#time,
       pose,
       energy: this.#energy,
