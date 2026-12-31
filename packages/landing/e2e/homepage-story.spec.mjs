@@ -78,10 +78,7 @@ for (const width of [390, 1440]) {
     await page.evaluate(() => document.getElementById("sliver").remove());
     await expect(page.locator("main section h2:visible")).toHaveCount(9);
     await expect(page.locator("#rsi-loop ol li")).toHaveCount(5);
-    for (const tab of await page.locator("#cases").getByRole("tab").all()) {
-      await tab.click();
-      await expect(page.locator("#cases").getByRole("tabpanel")).toBeVisible();
-    }
+    await expect(page.locator("#cases article")).toHaveCount(5);
     expect(await fits(page)).toBe(true);
     expect(errors).toEqual([]);
   });

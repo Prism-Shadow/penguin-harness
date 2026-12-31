@@ -2,9 +2,9 @@
  * The home page's first scene: a refund support bot is asked for, runs beside the conversation,
  * fails the evaluation on one refund rule, and comes back as its second version.
  */
-import { assistant, begin, call, end, output, reply, user } from "../records.mjs";
+import { begin, call, end, output, reply, user } from "../records.mjs";
 import { app } from "../stage.mjs";
-import { appTile, exec, inApp, launcher, launcherApps, openApp, scene, step } from "./common.mjs";
+import { appTile, exec, inApp, launcher, launcherApps, openApp, panel, scene, step } from "./common.mjs";
 
 const SESSION = "film-refunds";
 const EVAL = "evals/refund-rules.yaml";
@@ -74,8 +74,6 @@ Fixing the rule and adding a regression case.`,
 
 export default function hero({ lang, phone, now }) {
   const T = COPY[lang];
-  // On a phone the app is open under the conversation from the start: no room to go looking for it.
-  const early = phone ? 3300 : 0;
   const bot = (rev) => app("refunds", "Refund support", "退票客服", rev, `&lang=${lang}`);
   const evaluate = (round) =>
     exec(
@@ -86,38 +84,44 @@ export default function hero({ lang, phone, now }) {
   const question = inApp("refunds", ".ask button");
   return {
     route: `/chat/${SESSION}`,
-    length: 13_200 - early,
+    length: 13_200,
     scene: scene({
       copy: T,
       id: SESSION,
       folder: "support",
+      launcher: phone ? false : undefined,
       now,
       history: [
         user(T.ask),
         ...step("rules", "read_file", { path: "policy/refunds.md", description: T.read }),
         output("rules", "# Refund policy"),
         ...step("write", "write_file", { path: "app/index.html", content: "<!doctype html>" }),
-        ...(phone
-          ? [output("write", "Wrote app/index.html"), assistant(T.built), ...evaluate("1")]
-          : []),
       ],
       apps: phone ? [bot("v1")] : [],
     }),
-    before: phone ? (stage) => openApp(stage, "refunds") : undefined,
+    // On a phone the app waits in the panel, which one tap brings up under the conversation.
+    before: phone
+      ? async (stage) => {
+          await openApp(stage, "refunds");
+          await stage.click(panel);
+        }
+      : undefined,
     play(stage) {
-      const say = (ms, ...records) => stage.say(ms - early, SESSION, [[0, records]]);
-      const tell = (ms, text, length) => stage.say(ms - early, SESSION, reply(text, length));
+      const say = (ms, ...records) => stage.say(ms, SESSION, [[0, records]]);
+      const tell = (ms, text, length) => stage.say(ms, SESSION, reply(text, length));
       stage.hand(640, 430);
-      if (!phone) {
-        say(350, output("write", "Wrote app/index.html"));
-        stage.send(500, "app", bot("v1"));
-        tell(600, T.built, 900);
-        say(1650, ...evaluate("1"));
+      say(350, output("write", "Wrote app/index.html"));
+      stage.send(500, "app", bot("v1"));
+      tell(600, T.built, 900);
+      say(1650, ...evaluate("1"));
+      if (phone) {
+        stage.point(2500, panel, { travel: 300 });
+      } else {
         stage.point(1300, launcher);
         stage.point(2150, launcherApps, { travel: 420 });
         stage.point(3150, appTile("refunds"), { travel: 460 });
       }
-      stage.point(4350 - early, question, { travel: 500 });
+      stage.point(4350, question, { travel: 500 });
 
       say(5700, output("eval1", T.fail));
       tell(5850, T.finding, 1000);
@@ -134,11 +138,11 @@ export default function hero({ lang, phone, now }) {
       say(7500, output("fix", "Edited app/rules.js"));
       say(7600, ...evaluate("2"));
       say(8500, output("eval2", T.pass));
-      stage.send(8550 - early, "app", bot("v2"));
+      stage.send(8550, "app", bot("v2"));
       tell(8650, T.outcome, 1300);
-      stage.point(9200 - early, question, { travel: 480 });
-      stage.point(11_050 - early, inApp("refunds", ".order button"), { travel: 460 });
-      stage.send(10_100 - early, "status", SESSION, "idle");
+      stage.point(9200, question, { travel: 480 });
+      stage.point(11_050, inApp("refunds", ".order button"), { travel: 460 });
+      stage.send(10_100, "status", SESSION, "idle");
     },
   };
 }

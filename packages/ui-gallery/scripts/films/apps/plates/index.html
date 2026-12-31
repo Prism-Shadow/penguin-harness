@@ -57,6 +57,8 @@
       figure > svg {
         display: block;
         width: 100%;
+        height: calc(100vh - 214px);
+        min-height: 190px;
       }
       .scan {
         position: absolute;
@@ -148,22 +150,37 @@
           font-size: 19px;
         }
       }
-      /* Low and narrow, as under the conversation on a phone: the picture gives way. */
+      /* Low, as under the conversation on a phone: the picture keeps the room. */
       @media (max-height: 420px) {
+        body {
+          padding-block: 11px 8px;
+        }
         header {
-          margin-bottom: 10px;
+          margin-bottom: 9px;
         }
         figure > svg {
-          height: calc(100vh - 176px);
+          height: calc(100vh - 140px);
+          min-height: 0;
         }
         .result {
+          align-items: center;
           margin-top: 10px;
         }
         .result small {
-          margin-bottom: 4px;
+          display: none;
+        }
+        .chars {
+          gap: 3px;
+        }
+        .chars span {
+          width: 27px;
+          font-size: 18px;
         }
         .note {
           margin-top: 6px;
+        }
+        button {
+          padding-inline: 12px;
         }
       }
     </style>

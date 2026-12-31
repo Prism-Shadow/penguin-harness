@@ -33,3 +33,6 @@ export const blogAssetUrl = (name: string): string => `${COMMUNITY_ASSETS}/blog-
  * `assets/plugins/`, which names them by paths relative to that folder (scripts/hub/market.mjs).
  */
 export const pluginAssetUrl = (path: string): string => `${COMMUNITY_ASSETS}/plugins/${path}`;
+
+/** The films of the app on the home page (home-films.ts), some hundred KB each. */
+export const homeFilmUrl = (name: string): string => `${COMMUNITY_ASSETS}/videos/home/${name}`;

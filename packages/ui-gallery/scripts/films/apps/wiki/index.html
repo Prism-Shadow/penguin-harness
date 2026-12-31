@@ -122,19 +122,44 @@
         color: inherit;
         box-decoration-break: clone;
       }
-      @media (max-width: 430px) {
+      /* Low, as under the conversation on a phone: the pages in a row, the text below. */
+      @media (max-height: 420px) {
         body {
-          grid-template-columns: 104px 1fr;
+          grid-template: auto auto 1fr / 1fr;
         }
-        nav button {
-          padding-inline: 8px;
-          font-size: 13.5px;
-        }
-        main {
-          padding: 14px 16px;
+        header {
+          padding-block: 9px;
         }
         .search {
           max-width: 150px;
+          padding-block: 4px;
+        }
+        nav {
+          grid-auto-flow: column;
+          justify-content: start;
+          padding: 6px 10px;
+          overflow: hidden;
+          border-right: 0;
+          border-bottom: 1px solid var(--ui-line);
+        }
+        nav button {
+          padding: 4px 9px;
+          font-size: 13.5px;
+          white-space: nowrap;
+        }
+        main {
+          padding: 12px 18px;
+          overflow: hidden;
+          scroll-behavior: smooth;
+        }
+        h1 {
+          font-size: 18px;
+        }
+        .from {
+          margin-bottom: 4px;
+        }
+        h2 {
+          margin-top: 10px;
         }
       }
     </style>
@@ -229,6 +254,9 @@
             )
             .join("") +
           "</article>";
+        // Where the answer came from is what the reader is taken to.
+        const found = document.querySelector("mark");
+        if (found) document.querySelector("main").scrollTop = found.offsetTop;
       }
       T.pages.forEach(([title], i) => {
         const button = document.createElement("button");

@@ -37,7 +37,7 @@ export const past = (records, now) =>
  * begins with its head and rule at once, since half a head is no table yet.
  */
 const TOKEN =
-  /\|.*\|\n\|[ -|]+\|\n|[\u2e80-\u9fff\uff00-\uffef\u3000-\u303f]{1,2}\s*|[^\s\u2e80-\u9fff\uff00-\uffef\u3000-\u303f]+\s*|\s+/g;
+  /\*\*[^*]+\*\*|\|.*\|\n\|[ -|]+\|\n|[\u2e80-\u9fff\uff00-\uffef\u3000-\u303f]{1,2}\s*|[^\s\u2e80-\u9fff\uff00-\uffef\u3000-\u303f]+\s*|\s+/g;
 
 /** A reply streamed evenly over `ms`: `[at, records]` pairs from the moment it opens. */
 export function reply(text, ms) {

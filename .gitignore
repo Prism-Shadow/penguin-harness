@@ -44,6 +44,8 @@ packages/web/playwright-report/
 # blog images staged locally by the landing capture/render scripts, then uploaded to
 # the community repo's assets/blog-assets/ — never committed here (see lib/community-assets.ts)
 packages/landing/.blog-assets/
+# and the home page's films, for assets/videos/home/ there (see lib/home-films.ts)
+packages/landing/.home-films/
 
 # local design-doc symlink and agent instructions
 /design

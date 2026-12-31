@@ -48,14 +48,14 @@ const { default: scene } = await import(`./scenes/${name}.mjs`);
  */
 const LAYOUTS = {
   desktop: { width: 1200, height: 750 },
-  phone: { width: 390, height: 844 },
-  card: { width: 1024, height: 560, clip: { x: 236, y: 0, width: 788, height: 560 } },
-  "phone-card": { width: 390, height: 760, clip: { x: 0, y: 48, width: 390, height: 712 } },
+  phone: { width: 390, height: 897, clip: { x: 0, y: 53, width: 390, height: 844 } },
+  card: { width: 1024, height: 560, clip: { x: 240, y: 0, width: 784, height: 560 } },
+  "phone-card": { width: 360, height: 752, clip: { x: 0, y: 53, width: 360, height: 699 } },
 };
 
 if (values.size) {
   const [width, height] = values.size.split("x").map(Number);
-  for (const layout of Object.values(LAYOUTS)) Object.assign(layout, { width, height });
+  for (const layout of Object.values(LAYOUTS)) Object.assign(layout, { width, height, clip: undefined });
 }
 
 const run = (command, args) =>
