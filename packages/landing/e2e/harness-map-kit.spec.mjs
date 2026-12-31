@@ -189,3 +189,22 @@ test("nothing is wider than a phone", async ({ page }) => {
   const wider = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   expect(wider).toBe(false);
 });
+
+test("the page hands an Agent the guide, and the guide's script is beside it", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  for (const locale of ["zh", "en"]) {
+    await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), locale);
+    await page.goto("/map/");
+    await page.locator(".map-prompt .map-copy").nth(1).click();
+    await expect(page.locator(".map-top .site-copy-done")).toBeVisible();
+    const prompt = await page.evaluate(() => navigator.clipboard.readText());
+    const [guide] = /http\S+\.md/.exec(prompt);
+    const answer = await page.request.get(guide);
+    expect(answer.ok(), guide).toBe(true);
+    const [script] = /[\w-]+\.mjs/.exec(await answer.text());
+    expect((await page.request.head(new URL(script, guide).href)).ok(), script).toBe(true);
+  }
+});

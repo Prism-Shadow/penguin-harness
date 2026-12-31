@@ -22,6 +22,10 @@ const Parts = lazy(() => import("../../components/map/parts"));
 const textUrl = (locale: "zh" | "en") =>
   new URL(siteHref(locale === "zh" ? "/harness-map.zh.md" : "/harness-map.md"), location.href).href;
 
+/** What an Agent follows to make a map like this of another project (map-kit/). */
+const guideUrl = (locale: "zh" | "en") =>
+  new URL(siteHref(`/map-kit/guide.${locale === "zh" ? "zh.md" : "md"}`), location.href).href;
+
 export function MapPage() {
   const { locale } = useSiteLocale();
   const { pathname } = useLocation();
@@ -46,7 +50,12 @@ export function MapPage() {
         </div>
         <h1>{S.map.title}</h1>
         <p>{S.map.lead}</p>
-        <Prompts of={[{ ...S.map.prompt, text: S.map.prompt.text(textUrl(locale)) }]} />
+        <Prompts
+          of={[
+            { ...S.map.prompt, text: S.map.prompt.text(textUrl(locale)) },
+            { ...S.map.replicate, text: S.map.replicate.text(guideUrl(locale)) },
+          ]}
+        />
       </header>
       <section
         id="board"
