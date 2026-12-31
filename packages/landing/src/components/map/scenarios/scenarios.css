@@ -1,7 +1,7 @@
 /* The scenarios: a list, and beside it the one that is chosen. */
 .sc {
   display: grid;
-  min-height: 60rem;
+  min-height: 45rem;
   border: 1px solid var(--map-line);
   border-radius: 16px;
   background: var(--sc-list);
@@ -173,10 +173,17 @@
   font-size: 0.9375rem;
   line-height: 1.5rem;
 }
+/* What is done, and beside it what comes of it. */
 .sc-steps > li {
   position: relative;
-  max-width: 46rem;
-  padding: 0 0 26px 44px;
+  display: grid;
+  align-items: start;
+  padding: 0 0 22px 44px;
+  column-gap: 32px;
+  grid-template-columns: minmax(0, 1fr) 16rem;
+}
+.sc-steps > .sc-stop {
+  display: block;
 }
 .sc-steps > li:last-child {
   padding-bottom: 0;
@@ -226,7 +233,7 @@
 }
 .sc-see {
   display: flex;
-  margin-top: 6px;
+  margin-top: 1px;
   color: var(--map-muted);
   font-size: 0.875rem;
   gap: 8px;
@@ -325,6 +332,13 @@
 
 /* ---------- Narrower ---------- */
 @media (max-width: 1099px) {
+  .sc-steps > li {
+    display: block;
+    padding-bottom: 26px;
+  }
+  .sc-see {
+    margin-top: 6px;
+  }
   .sc {
     grid-template-columns: 15rem minmax(0, 1fr);
   }

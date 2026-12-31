@@ -1,14 +1,14 @@
 /**
  * The Harness Map (/map and every place under it), a chunk of its own (see router.tsx): a prompt
  * that hands it to an Agent, the canvas with the modules, the trees and the repositories, the
- * documents of each module, and the scenarios.
+ * scenarios, and the documents of each module.
  */
 import { lazy, Suspense, useState } from "react";
 import type { MouseEvent } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import { Board } from "../../components/map/board/board";
-import { CopyButton } from "../../components/map/copy-button";
+import { Prompt } from "../../components/map/prompt";
 import { NeonBackground } from "../../components/neon-bg";
 import { useDocumentMeta } from "../../lib/document-meta";
 import { placeOf, scenarioOf, siteHref } from "../../lib/map/address";
@@ -37,7 +37,6 @@ export function MapPage() {
   const letGo = (event: MouseEvent) => {
     if (chosen !== null && !(event.target as Element).closest("a, button")) choose(null);
   };
-  const prompt = S.map.prompt.text(textUrl(locale));
   return (
     <div className="map site-ui">
       <header className="map-top">
@@ -47,13 +46,7 @@ export function MapPage() {
         </div>
         <h1>{S.map.title}</h1>
         <p>{S.map.lead}</p>
-        <div className="map-prompt">
-          <div>
-            <h2>{S.map.prompt.title}</h2>
-            <CopyButton className="map-copy" label={S.map.prompt.copy} text={prompt} />
-          </div>
-          <pre>{prompt}</pre>
-        </div>
+        <Prompt text={S.map.prompt.text(textUrl(locale))} />
       </header>
       <section
         id="board"

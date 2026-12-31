@@ -891,7 +891,9 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     },
     /** Whether each module has its three documents. */
     checklist: {
-      title: "检查",
+      title: "文档与镜像检查",
+      /** Beside the title, of all the ticks below. */
+      covered: (done: number, of: number) => `已覆盖 ${done}/${of}`,
       documents: "文档",
       module: "模块",
       readers: { person: "用户文档", developer: "Agent 开发文档", agent: "Agent 使用文档" },
@@ -903,8 +905,9 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       proof: (download: string, check: string) => `${download}：${check}，查看代码`,
     },
     scenarios: {
-      title: "场景",
-      goal: "统一目标：质量更高，成本更低，速度更快",
+      title: "场景目标",
+      /** Beside the title. */
+      goal: "质量更高，成本更低，速度更快",
       needs: "准备",
       see: "预期结果",
       cleanUp: "清理",
