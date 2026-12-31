@@ -1,4 +1,10 @@
 /* The heading of a section of the home page takes two lines: the point, then the rest in grey. */
+.look-title-lines {
+  /* CJK breaks at its punctuation, and where there is none into halves, not after one character. */
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  word-break: keep-all;
+}
 .look-title-lines > span:not(.focus-word) {
   display: block;
   color: var(--look-faint);

@@ -1,10 +1,12 @@
 /**
  * Home, in the order the product owner laid out: the first screen, the RSI Loop, the Harness OS,
  * deep adaptation, use cases, results, industry, user voices, installation, questions, updates,
- * community. All of it in one look (look.css).
+ * community. The first two share one dark stage, the rest follows the visitor's theme in the same
+ * look (look.css).
  */
-import { Hero } from "../sections/hero";
-import { RsiLoop } from "../sections/rsi-loop";
+import { LoopSection } from "../sections/stage/loop";
+import { Opening } from "../sections/stage/opening";
+import { Stage } from "../sections/stage/stage";
 import { HarnessOs } from "../sections/harness-os";
 import { Adapters } from "../sections/adapters/adapters";
 import { Cases } from "../sections/cases";
@@ -25,8 +27,10 @@ export function HomePage() {
   return (
     <div className="look">
       <FlightLayer />
-      <Hero />
-      <RsiLoop />
+      <Stage>
+        <Opening />
+        <LoopSection />
+      </Stage>
       <HarnessOs />
       <Adapters />
       <Cases />
@@ -37,7 +41,10 @@ export function HomePage() {
       <Faq />
       <Updates />
       <Community />
-      <SiteScrollTop label={S.backToTop} targetId="home-top" />
+      {/* On a phone it would lie on the page's own buttons and pictures. */}
+      <div className="max-md:hidden">
+        <SiteScrollTop label={S.backToTop} targetId="home-top" />
+      </div>
     </div>
   );
 }

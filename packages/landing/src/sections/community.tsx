@@ -34,7 +34,7 @@ export function Community() {
           </li>
         ))}
       </ul>
-      <ListingBadges className="mt-10 sm:mx-0" />
+      <ListingBadges className="mx-auto mt-10 max-w-[360px] sm:mx-0" />
     </Section>
   );
 }

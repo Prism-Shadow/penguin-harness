@@ -51,15 +51,8 @@ export const en: Strings = {
   },
 
   hero: {
-    // The product owner's headline (2026-12-31): only his explicit words change it.
-    positioning: {
-      lead: "The open, self-hosted ",
-      first: "RSI",
-      joiner: "",
-      second: "",
-      secondTail: "",
-      tail: "platform",
-    },
+    // The headline changes only on the product owner's explicit words.
+    positioning: "The open, self-hosted RSI\u00a0platform",
     tagline: "Build AI agents from a sentence. Keep control of your data. Deploy at a lower cost.",
     downloadCta: "Download desktop",
     productHuntBadge: "PenguinHarness on Product Hunt",
@@ -240,7 +233,7 @@ export const en: Strings = {
 
   quickstart: {
     title: "Installation",
-    lead: "The desktop app works out of the box. Servers install with one command.",
+    lead: "A desktop app, or one command on a server.",
     chooseInstall: "Choose how to install",
     tabs: { desktop: "Desktop app", install: "Command line" },
     desktop: {
@@ -339,7 +332,7 @@ export const en: Strings = {
 
   community: {
     title: "Join the community",
-    lead: "Talk with the team and other developers, and contribute to the project.",
+    lead: "Talk to the team and contribute.",
     items: {
       discord: { name: "Discord", desc: "The team and other developers" },
       x: { name: "X (Twitter)", desc: "Product updates and releases" },

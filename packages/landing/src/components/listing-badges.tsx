@@ -45,19 +45,26 @@ function ListingBadge({
   );
 }
 
-export function ListingBadges({ className = "" }: { className?: string }) {
+export function ListingBadges({
+  className = "mx-auto max-w-[360px]",
+  dark = false,
+}: {
+  className?: string;
+  /** Drawn for a dark ground, whatever the visitor's theme. */
+  dark?: boolean;
+}) {
   return (
     <ExternalLinkScope>
-      <div className={`mx-auto flex max-w-[360px] items-center justify-center gap-2 ${className}`}>
+      <div className={`flex items-center justify-center gap-2 ${className}`}>
         <ListingBadge
           href="https://www.producthunt.com/products/penguinharness"
-          src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1202577&theme=light&t=1784804711946"
+          src={`https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1202577&theme=${dark ? "dark" : "light"}&t=1784804711946`}
           name="Product Hunt"
           label={S.hero.productHuntBadge}
         />
         <ListingBadge
           href="https://watcha.cn/products/penguinharness"
-          src="https://watcha.cn/api/v2/products/penguinharness/badge?style=1&dark=false"
+          src={`https://watcha.cn/api/v2/products/penguinharness/badge?style=1&dark=${dark}`}
           name={S.hero.watcha}
           label={S.hero.watchaBadge}
         />

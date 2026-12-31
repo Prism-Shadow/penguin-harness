@@ -50,20 +50,8 @@ export const zh = {
   },
 
   hero: {
-    /**
-     * The headline, in reading order. All but `tail` never part, so the first break a line can
-     * take is before it; the two emphasized words are `first` and `second`, with one plane flying
-     * under both. A part a language does not need is empty.
-     */
-    // The product owner's words (2026-12-31), 「开放的 RSI 自部署平台」: only his explicit words change them.
-    positioning: {
-      lead: "开放的\u00a0",
-      first: "RSI",
-      joiner: "",
-      second: "",
-      secondTail: "",
-      tail: "自部署平台",
-    },
+    // The headline changes only on the product owner's explicit words.
+    positioning: "开放的 RSI\u00a0自部署平台",
     /** One short line under the positioning, in plain text. */
     tagline: "一句话研发 AI 智能体，数据自主可控，部署成本更低",
     downloadCta: "下载桌面版",
@@ -246,7 +234,7 @@ export const zh = {
 
   quickstart: {
     title: "安装方式",
-    lead: "桌面版开箱即用，服务器支持一行命令安装。",
+    lead: "桌面版开箱即用，服务器一行命令。",
     chooseInstall: "选择安装方式",
     tabs: { desktop: "桌面版", install: "命令行" },
     desktop: {
@@ -343,7 +331,7 @@ export const zh = {
 
   community: {
     title: "加入社区",
-    lead: "与团队和其他开发者交流，参与项目开发。",
+    lead: "交流使用经验，参与项目开发。",
     items: {
       discord: { name: "Discord", desc: "与团队及其他开发者交流" },
       x: { name: "X（Twitter）", desc: "产品更新与发布消息" },
