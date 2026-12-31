@@ -43,8 +43,13 @@ const DIALOGS = "library/project/src/web/projects/project-dialogs";
 const SETTING = "library/setting/src";
 const WORKSPACE = "library/workspace/src";
 
+const AGENT = "library/agent/src";
+const AGENTS_PAGE = "library/agent/src/web/agents";
+
 const CONFIG = "plugins/agent-development/skills/penguin-config/SKILL.md";
 const PLUGIN = "plugins/agent-development/skills/penguin-plugin/SKILL.md";
+const INITIALIZATION = "plugins/agent-development/skills/agent-initialization/SKILL.md";
+const SDK = "plugins/agent-development/skills/penguin-sdk";
 const LAYOUT = ".agents/skills/penguin-harness-frontend/reference/product-layout.md";
 const company = (role: string) => `plugins/agent-company/skills/company-${role}/SKILL.md`;
 
@@ -106,7 +111,6 @@ export const footprints: Record<string, Footprint> = {
         "permission-level.ts",
         "reply-link.ts",
         "selection-menu.ts",
-        "skill-use.ts",
         "tool-alias.ts",
         "upload-limits.ts",
       ),
@@ -280,47 +284,29 @@ export const footprints: Record<string, Footprint> = {
     },
     owns: [
       "library/agent",
-      "library/agent-api",
       "plugins/agent-development",
-      ...under(PROJECT, "repos/agents.ts", "vault-routes.ts"),
-      `${SETTING}/web/agent-api-section.tsx`,
+      `${PROJECT}/repos/agents.ts`,
       `${SESSION}/system-agent.ts`,
       ...under(
-        CHAT,
-        "main-memory-panel.tsx",
-        "memory-changes-card.tsx",
-        "memory-nav.ts",
-        "memory-view.tsx",
-        "use-memory-listing.ts",
-      ),
-      ...under(
         CORE,
-        "environment/mcp",
         "state/agent-state.ts",
-        "state/agent-vault.ts",
         "state/builtin-agents.ts",
         "state/default-config.ts",
         "state/kernel-history.ts",
         "state/kernel-update.ts",
-        "state/memory.ts",
-        "state/worktree-memory-merge.ts",
       ),
       ...under(
         SERVER,
-        "amsp",
         "services/agent-config-service.ts",
         "services/agent-routes.ts",
         "services/agent-service.ts",
-        "services/agent-skills.ts",
         "services/agent-tasks.ts",
-        "services/memory-service.ts",
         "services/snapshot-service.ts",
       ),
       ...under(
         `${WEB}/lib`,
         "agent-avatar.ts",
         "agent-deletion-progress.ts",
-        "amsp/memory-changes.ts",
         "builtin-agents.ts",
         "default-agent.ts",
       ),
@@ -335,24 +321,18 @@ export const footprints: Record<string, Footprint> = {
         "agents",
         "tools",
         "configuration#Agent config",
-        "configuration#Memory",
-        "configuration#Vault",
-        "agent-api",
         "self-improvement",
         "self-evolution-workbench",
         "cli#penguin agent",
-        "cli#vault",
       ],
       [
-        "plugins/agent-development/skills/agent-initialization/SKILL.md",
-        `${CONFIG}#Vault (per-agent secrets)`,
-        "plugins/agent-development/skills/penguin-sdk/SKILL.md#The API path",
+        INITIALIZATION,
         "skill:skill-porting/agent-porting",
         "skill:rsi-workbench/benchmark-design",
         "skill:rsi-workbench/agent-evaluation",
         "skill:default-rsi-toolkit/agent-optimization",
       ],
-      ["rfcs/PRFC-0018-amsp.md", "rfcs/PRFC-0019-rsi-toolkits.md"],
+      ["rfcs/PRFC-0019-rsi-toolkits.md"],
     ),
   },
 
@@ -365,8 +345,6 @@ export const footprints: Record<string, Footprint> = {
       ...under(
         WORKSPACE,
         "dir-places.ts",
-        "directory-skills-routes.ts",
-        "directory-skills.ts",
         "dirs-routes.ts",
         "index.ts",
         "ports.ts",
@@ -376,36 +354,16 @@ export const footprints: Record<string, Footprint> = {
         "workspace-group.ts",
         "workspace-guard.ts",
       ),
-      "library/sandbox",
-      ...under("plugins", "sandbox-bwrap", "sandbox-dsh", "sandbox-seatbelt", "sandbox-wsl"),
-      ...under(CORE, "environment/tools/fs-worker.ts", "plugin/sandbox.ts"),
-      ...under(SERVER, "http/routes/preview.ts", "mechanisms/workspace.ts", "sandbox"),
+      ...under(SERVER, "http/routes/preview.ts", "mechanisms/workspace.ts"),
       "library/platform/src/preview-token.ts",
-      `${SESSION}/sandbox-ceiling.ts`,
-      ...under(`${SETTING}/web`, "lib/sandbox-backend-prompt.ts", "sandbox-backend-prompt.tsx"),
       `${DESKTOP}/folder-access.ts`,
     ],
     principle: t(
-      "沙箱开启时，无法隔离的命令不执行",
-      "With the sandbox on, what it cannot confine does not run",
+      "指定的文件夹必须已存在，不自动创建",
+      "A folder someone names must exist; none is made for it",
     ),
     guides: guides("workspace"),
-    documents: documents(
-      [
-        "concepts#Workspace",
-        "settings#Sandbox",
-        "quickstart-cli#Sandbox on Ubuntu",
-        "configuration#Workspace preview origin",
-      ],
-      [],
-      [
-        "rfcs/PRFC-0009-sandbox.md",
-        "plugins/sandbox-bwrap/README.md",
-        "plugins/sandbox-dsh/README.md",
-        "plugins/sandbox-seatbelt/README.md",
-        "plugins/sandbox-wsl/README.md",
-      ],
-    ),
+    documents: documents(["concepts#Workspace", "configuration#Workspace preview origin"], [], []),
   },
 
   session: {
@@ -632,7 +590,7 @@ export const footprints: Record<string, Footprint> = {
     owns: [
       "library/plugin",
       "library/toolchain",
-      ...under("packages", "skills", "web-plugin"),
+      "packages/web-plugin",
       "plugins/penguin-testing-electron",
       ...under(CORE, "penguin-kit", "plugin", "state/plugin-tables.ts"),
       ...under(
@@ -700,7 +658,6 @@ export const footprints: Record<string, Footprint> = {
         `${PLUGIN}#Design a plugin`,
         `${PLUGIN}#Test a plugin`,
         `${PLUGIN}#Sharing a plugin`,
-        "skill:skill-porting/skill-porting",
         "skill:skill-porting/plugin-porting",
       ],
       [
@@ -884,51 +841,197 @@ export const footprints: Record<string, Footprint> = {
   },
 
   mcp: {
-    usage: { person: t("待写", "To be written"), agent: t("待写", "To be written") },
-    owns: [],
-    principle: t("待写", "To be written"),
-    guides: guides("agent"),
-    documents: documents(["agents"], [], []),
+    usage: {
+      person: t(
+        "智能体 → 设置 → 工具 → 添加 MCP Server",
+        "Agents → Settings → Tools → Add MCP Server",
+      ),
+      agent: t("改 system_config.yaml 的 mcpServers", "mcpServers in system_config.yaml"),
+    },
+    owns: [
+      `${CORE}/environment/mcp`,
+      ...under(
+        AGENTS_PAGE,
+        "mcp-server-dialog.tsx",
+        "mcp-servers-form.ts",
+        "mcp-servers-section.tsx",
+      ),
+      `${CHAT}/mcp-connect-banner.tsx`,
+      "library/plugin/src/web/plugin-mcp.tsx",
+    ],
+    principle: t(
+      "连接失败只作提示，不中断对话",
+      "A server that fails is reported and never stops the chat",
+    ),
+    guides: guides("mcp"),
+    documents: documents(
+      [
+        "agents#Add an MCP server",
+        "agents#Test MCP servers",
+        "tools#MCP Servers",
+        "skills#MCP servers in a plugin",
+      ],
+      [],
+      [],
+    ),
   },
 
   skill: {
-    usage: { person: t("待写", "To be written"), agent: t("待写", "To be written") },
-    owns: [],
-    principle: t("待写", "To be written"),
-    guides: guides("agent"),
-    documents: documents(["agents"], [], []),
+    usage: {
+      person: t("在输入框输入「/」→ 选择技能", "Type / in the message box → pick a Skill"),
+      agent: t("自动：按简介选用，读取 SKILL.md", "By itself: reads the SKILL.md that fits"),
+    },
+    owns: [
+      "packages/skills",
+      ...under(`${CORE}/plugin`, "legacy-skill-frontmatter.ts", "skill-frontmatter.ts"),
+      ...under(AGENT, "agent-skills.ts", "web/skills"),
+      ...under(AGENTS_PAGE, "agent-skills.tsx", "skill-import-source.ts"),
+      "library/plugin/src/routes/skills.ts",
+      ...under(WORKSPACE, "directory-skills-routes.ts", "directory-skills.ts"),
+      ...under(CHAT, "skill-use.ts", "skills-banner.tsx", "use-agent-skills.ts"),
+      `${SERVER}/services/agent-skills.ts`,
+      `${WEB}/lib/skill-use.ts`,
+    ],
+    principle: t(
+      "提示词中每个 Skill 占一行，正文按需读取",
+      "The prompt holds one line per Skill; its text is read on use",
+    ),
+    guides: guides("skill", `${INITIALIZATION}#Skills`),
+    documents: documents(
+      [
+        "skills#Use a Skill in a chat",
+        "skills#Manage an agent's Skills",
+        "skills#Write a Skill",
+        "skills#Skill file format",
+        "skills#Progressive loading",
+      ],
+      ["skill:skill-porting/skill-porting"],
+      [],
+    ),
   },
 
   sandbox: {
-    usage: { person: t("待写", "To be written"), agent: t("待写", "To be written") },
-    owns: [],
-    principle: t("待写", "To be written"),
-    guides: guides("agent"),
-    documents: documents(["agents"], [], []),
+    usage: {
+      person: t("设置 → Agent 运行沙箱 → 启用", "Settings → Agent Sandbox → Enable"),
+      agent: null,
+    },
+    owns: [
+      "library/sandbox",
+      ...under("plugins", "sandbox-bwrap", "sandbox-dsh", "sandbox-seatbelt", "sandbox-wsl"),
+      ...under(CORE, "environment/tools/fs-worker.ts", "plugin/sandbox.ts"),
+      `${SERVER}/sandbox`,
+      `${SESSION}/sandbox-ceiling.ts`,
+      ...under(`${SETTING}/web`, "lib/sandbox-backend-prompt.ts", "sandbox-backend-prompt.tsx"),
+    ],
+    principle: t(
+      "沙箱开启时，无法隔离的命令不执行",
+      "With the sandbox on, what it cannot confine does not run",
+    ),
+    guides: guides("sandbox", `${USE}/workspace.md#When a command or a write is refused`),
+    documents: documents(
+      ["settings#Sandbox", "quickstart-cli#Sandbox on Ubuntu"],
+      [],
+      [
+        "rfcs/PRFC-0009-sandbox.md",
+        "plugins/sandbox-bwrap/README.md",
+        "plugins/sandbox-dsh/README.md",
+        "plugins/sandbox-seatbelt/README.md",
+        "plugins/sandbox-wsl/README.md",
+      ],
+    ),
   },
 
   memory: {
-    usage: { person: t("待写", "To be written"), agent: t("待写", "To be written") },
-    owns: [],
-    principle: t("待写", "To be written"),
-    guides: guides("agent"),
-    documents: documents(["agents"], [], []),
+    usage: {
+      person: t("在对话里写「记住：…」", 'Write "Remember: …" in a chat'),
+      agent: t("自动：读写 agent_state/memory", "By itself: files in agent_state/memory"),
+    },
+    owns: [
+      ...under(CORE, "state/memory.ts", "state/worktree-memory-merge.ts"),
+      ...under(
+        AGENT,
+        "memory-archive.ts",
+        "memory-service.ts",
+        "memory-transfer-document.ts",
+        "routes/memory.ts",
+      ),
+      ...under(AGENTS_PAGE, "memory-chat-prompts.ts", "memory-tab.tsx", "memory-transfer.ts"),
+      ...under(
+        CHAT,
+        "main-memory-panel.tsx",
+        "memory-changes-card.tsx",
+        "memory-nav.ts",
+        "memory-view.tsx",
+        "use-memory-listing.ts",
+      ),
+      `${SERVER}/services/memory-service.ts`,
+      `${WEB}/lib/amsp/memory-changes.ts`,
+    ],
+    principle: t(
+      "只有索引进入上下文，内容按需读取",
+      "Only the index enters a chat; a memory is read when needed",
+    ),
+    guides: guides("memory"),
+    documents: documents(["agents#Memory tab", "configuration#Memory"], [], []),
   },
 
   vault: {
-    usage: { person: t("待写", "To be written"), agent: t("待写", "To be written") },
-    owns: [],
-    principle: t("待写", "To be written"),
-    guides: guides("agent"),
-    documents: documents(["agents"], [], []),
+    usage: {
+      person: t(
+        "智能体 → 设置 → 密钥保险柜 → 手动创建",
+        "Agents → Settings → Vault → Create manually",
+      ),
+      agent: t("penguin config vault set", "penguin config vault set"),
+    },
+    owns: [
+      `${CORE}/state/agent-vault.ts`,
+      `${PROJECT}/vault-routes.ts`,
+      ...under(AGENTS_PAGE, "vault-add-dialog.tsx", "vault-tab.tsx"),
+    ],
+    principle: t(
+      "提示词只含密钥的名称，不含值",
+      "A prompt names the keys and never carries a value",
+    ),
+    guides: guides("vault", `${CONFIG}#Vault (per-agent secrets)`),
+    documents: documents(
+      ["agents#Vault tab", "configuration#Vault", "tools#Vault references", "cli#vault"],
+      [],
+      [],
+    ),
   },
 
   "agent-api": {
-    usage: { person: t("待写", "To be written"), agent: t("待写", "To be written") },
-    owns: [],
-    principle: t("待写", "To be written"),
-    guides: guides("agent"),
-    documents: documents(["agents"], [], []),
+    usage: {
+      person: t(
+        "智能体 → 设置 → API → 开启 API 访问",
+        "Agents → Settings → API → Enable API access",
+      ),
+      agent: t("penguin agent api status（只能查看）", "penguin agent api status (read only)"),
+    },
+    owns: [
+      "library/agent-api",
+      `${SERVER}/amsp`,
+      ...under(AGENT, "routes/agent-api-thinking.ts", "routes/agent-api.ts"),
+      ...under(
+        AGENTS_PAGE,
+        "api-session-settings.tsx",
+        "api-tab.tsx",
+        "api-try-log.ts",
+        "api-try-panel.tsx",
+        "api-try-transport.ts",
+      ),
+      `${SETTING}/web/agent-api-section.tsx`,
+    ],
+    principle: t(
+      "对外开放与密钥，只能由登录的用户设置",
+      "Only a signed-in person opens an Agent or makes a key",
+    ),
+    guides: guides("agent-api", `${SDK}/reference/agent-api.md`),
+    documents: documents(
+      ["agent-api", "settings#Agent API", "cli#penguin agent api"],
+      [`${SDK}/SKILL.md#The API path`],
+      ["rfcs/PRFC-0018-amsp.md"],
+    ),
   },
 
   trigger: {
