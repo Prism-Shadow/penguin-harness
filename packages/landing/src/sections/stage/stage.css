@@ -31,7 +31,9 @@
 }
 
 /* The page is still on its way: its ground is the stage's already. */
-html[data-arriving] {
+html[data-arriving],
+html[data-arriving] body,
+html[data-arriving] main {
   background: #06070a;
 }
 
@@ -361,6 +363,12 @@ html[data-on-stage] .announcement-bar a {
   /* The light of the ring stands between the words and the app. */
   .opening-window {
     margin-top: 1rem;
+  }
+  /* Held sideways, a phone is wide and low: the app keeps the size it has upright. */
+  .opening .app-film,
+  .opening .app-film-note {
+    max-width: 26rem;
+    margin-inline: auto;
   }
   .opening-facts {
     margin-bottom: 1.75rem;

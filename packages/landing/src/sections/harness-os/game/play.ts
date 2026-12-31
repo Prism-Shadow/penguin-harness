@@ -56,6 +56,11 @@ export class Game {
     return this.race.car.x;
   }
 
+  /** Whether this machine draws it at its best without falling behind. */
+  get fluent() {
+    return this.shown && this.pace.level === 0;
+  }
+
   play() {
     if (this.request) return;
     this.last = 0;

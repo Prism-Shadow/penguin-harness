@@ -8,6 +8,7 @@ import type { KeyboardEvent, PointerEvent } from "react";
 import type { Hands } from "./game/drive";
 import type { Dials, Game } from "./game/play";
 import type { HarnessOsCopy } from "./strings";
+import { useSettled } from "./settled";
 import { featuresOf } from "./story";
 import still1 from "./stills/v1.webp";
 import still2 from "./stills/v2.webp";
@@ -43,7 +44,7 @@ export function Race({
   version: number;
   /** The visitor is on the way: time for its picture. */
   soon: boolean;
-  /** Close enough to the screen to be loaded. */
+  /** Close enough to the screen for its code to be fetched. */
   near: boolean;
   /** On the screen, and to be played. */
   active: boolean;
@@ -68,10 +69,15 @@ export function Race({
   const over = state === "over";
   /** Asked for once, the game stays: a canvas gives its context only once. */
   const [wanted, setWanted] = useState(false);
-  if (!wanted && near && (!still || started)) setWanted(true);
+  const settled = useSettled(box, () => game.current?.fluent === true);
+  if (!wanted && settled && (!still || started)) setWanted(true);
   /** Counts the games made, so that a new one learns at once what the page knows already. */
   const [loaded, setLoaded] = useState(0);
 
+  useEffect(() => {
+    // A failure shows when the game is wanted.
+    if (near) void import("./game/play").catch(() => {});
+  }, [near]);
   useEffect(() => {
     if (!wanted || over) return;
     let gone = false;
@@ -106,7 +112,7 @@ export function Race({
     if (game.current) game.current.features = featuresOf(version);
   }, [version, loaded]);
 
-  const running = active && version > 0 && (!still || started);
+  const running = active && (settled || yours) && version > 0 && (!still || started);
   useEffect(() => {
     if (!game.current) return;
     if (running) game.current.play();
