@@ -1,7 +1,7 @@
 ---
 name: penguin-config
 description: Manage model API keys, default models and per-agent vault secrets with the penguin CLI.
-version: 2026.12.28.1
+version: 2026.12.31.1
 ---
 
 # Penguin Config (CLI)
@@ -72,6 +72,11 @@ penguin config vault list [--project-id <id>] [--agent-id <id>] [--root <dir>]  
 penguin config vault remove --key <NAME> [--project-id <id>] [--agent-id <id>] [--root <dir>]
 ```
 
+- **Always name all three options.** The commands take nothing from the chat they run in and do not notice a wrong id: `--project-id "$PENGUIN_PROJECT_ID"`, the Agent's id, and the data root, two levels above your App Data Dir.
+- Best is to let the user type the value: tell them the key's name and Agents > the Agent > Settings > Vault > Create manually (智能体 > 设置 > 密钥保险柜 > 手动创建). A value in a message or a command goes to the model's provider and stays in the chat's record.
+- Never open `.vault.toml`, print a value, or copy one into a file or `AGENTS.md`. A command reads it from its environment: `test -n "$NAME" && echo set`.
+- An MCP server gets a value only where its entry names it as `${NAME}`.
+- A change reaches new chats at once and a running one after its context is compacted. A subagent of another Agent has that Agent's vault, not yours.
 - Key names follow shell variable rules (letter or underscore first, then letters, digits and underscores); values are limited to 8192 characters.
 
 ## Language

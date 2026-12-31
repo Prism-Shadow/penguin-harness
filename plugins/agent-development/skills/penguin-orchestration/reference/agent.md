@@ -31,13 +31,7 @@ It must be in the server's library (`plugins.md`). It works in the Agent's new c
 
 - Name, description, thinking level: edit `agent_state/system_config.yaml`, only the keys you need.
 - A changed file counts for new chats at once, and for a running chat after its context is compacted. Test in a new chat.
-- Secrets: the `penguin-config` Skill. The vault commands know neither this chat's Project and Agent nor its data root, and do not notice a wrong id, so always name all three:
-
-```bash
-penguin config vault list --project-id "$PENGUIN_PROJECT_ID" --agent-id <id> --root <data root>
-```
-
-`<data root>` is two levels above the App Data Dir. Never put a value into a message, a file or `AGENTS.md`. Best is to name the key and let the user fill it in: Agents > the Agent > Settings > Vault (智能体 > 设置 > 密钥保险柜).
+- Secrets: the vault, in the `penguin-config` Skill. Outside tools: `mcp.md`. What it remembers: `memory.md`.
 
 ## Move
 
@@ -58,7 +52,7 @@ Leave parts out with `--no-skills`, `--no-hooks`, `--no-memory`, `--no-workbench
 | Wanted | In the app |
 | --- | --- |
 | Delete an Agent and all its chats | Agents > the bin on its card |
-| Let programs call it, create or revoke keys | Agents > the Agent > Settings > API; `penguin agent api status` shows the state |
+| Let programs call it, create or revoke keys | Agents > the Agent > Settings > API. `penguin agent api status --agent-id <id>` shows the state; the `penguin-sdk` Skill has the rest |
 | Update an old Agent to the current defaults | its Settings > Overview > Update kernel |
 
 Company mode hires its own Agents: use the `company-*` Skills.
