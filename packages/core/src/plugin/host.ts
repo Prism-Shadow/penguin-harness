@@ -14,6 +14,7 @@ export {
   workspacePluginRoot,
 } from "./library-host.js";
 export {
+  currentLibraryPlugins,
   libraryPlugin,
   libraryPluginPackage,
   libraryPluginReadme,

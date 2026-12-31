@@ -48,6 +48,7 @@ import type {
   SessionSandboxPreset,
   UnavailableSandboxBackend,
 } from "./session.js";
+import { DEFAULT_APPROVAL_MODE } from "./session.js";
 import type { SessionRuntimes, SessionDefaultModel, SessionServiceEvent } from "./ports.js";
 import type { SessionRow } from "./repos/sessions.js";
 import {
@@ -67,12 +68,14 @@ import { aboveSandboxCeiling } from "./sandbox-ceiling.js";
 import { refuseSystemAgentSessions } from "./system-agent.js";
 import { isAgentNotFoundError, type SessionCreator } from "./agent.js";
 
-/** Actionable host error for a damaged Agent `system_config.yaml`, without internal paths. */
-function invalidAgentConfigError(projectId: string, agentId: string): HttpError {
+/** Actionable host error for a damaged Agent `agent_state/system_config.yaml`, without internal paths. */
+export function invalidAgentConfigError(projectId: string, agentId: string): HttpError {
   return new HttpError(
     409,
     "invalid_agent_config",
-    `Agent config is invalid or corrupted for ${projectId}/${agentId}. Repair or reset system_config.yaml and try again.`,
+    `Agent config is invalid or corrupted for ${projectId}/${agentId}. Repair agent_state/system_config.yaml and try again.`,
+    undefined,
+    { projectId, agentId },
   );
 }
 
@@ -339,7 +342,7 @@ export class SessionService {
   private startApproval(requested: ApprovalMode | undefined, client?: string): ApprovalMode {
     if (requested !== undefined) return requested;
     if (client === "org") return "allow-all";
-    return this.deps.sandboxDefaultApproval?.() ?? "allow-all";
+    return this.deps.sandboxDefaultApproval?.() ?? DEFAULT_APPROVAL_MODE;
   }
 
   /** A Session's policy: its snapshot, or — for a row from before snapshots — the settings. */

@@ -30,6 +30,7 @@ export function shortcutOfWorkbench(
     ...(workbench.colorIcon !== undefined ? { colorIcon: workbench.colorIcon } : {}),
     path: workbenchAppPath(projectId, agent.agentId, workbench.id, declared?.tab, machineId),
     ...(tab !== undefined ? { tab } : {}),
+    ...(workbench.pageId !== undefined ? { pageId: workbench.pageId } : {}),
     build: workbench.error !== null ? "failed" : "ready",
     ...(workbench.error !== null ? { error: workbench.error } : {}),
     ...(machineId !== null ? { machineId } : {}),

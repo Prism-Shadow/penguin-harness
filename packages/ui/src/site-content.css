@@ -154,11 +154,6 @@
   .site-footer {
     border-top: 1px solid var(--site-gray-200);
   }
-  .site-footer-name {
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: -0.025em;
-  }
   .site-footer-tagline,
   .site-footer-links {
     color: var(--site-gray-500);

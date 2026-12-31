@@ -1,6 +1,6 @@
 /** Project membership and agent index tables contributed to `DbModule.schemas`. */
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
-import { CreateTable, type DbSchema } from "@prismshadow/penguin-library-db";
+import { AddColumn, CreateTable, type DbSchema } from "@prismshadow/penguin-library-db";
 
 export const PROJECTS_SCHEMA: DbSchema = [
   new CreateTable(`
@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS projects (
   owner_user_id TEXT NOT NULL REFERENCES users(user_id),
   created_at    TEXT NOT NULL
 );`),
+  new AddColumn("ALTER TABLE projects ADD COLUMN initial_name TEXT;"),
   new CreateTable(`
 CREATE TABLE IF NOT EXISTS project_members (
   project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,

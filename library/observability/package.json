@@ -31,6 +31,10 @@
       "types": "./dist/observability.d.ts",
       "import": "./dist/observability.js"
     },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
     "./error-recorder": {
       "types": "./dist/error-recorder.d.ts",
       "import": "./dist/error-recorder.js"
@@ -77,7 +81,8 @@
     "./web/usage/usage-charts": "./src/web/usage/usage-charts.tsx",
     "./web/usage/tool-requests": "./src/web/usage/tool-requests.tsx",
     "./web/usage/usage-page": "./src/web/usage/usage-page.tsx",
-    "./web/usage/trend-chart": "./src/web/usage/trend-chart.tsx"
+    "./web/usage/trend-chart": "./src/web/usage/trend-chart.tsx",
+    "./web/usage/agent-label": "./src/web/usage/agent-label.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -93,6 +98,7 @@
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "hono": "4.13.24"
   },

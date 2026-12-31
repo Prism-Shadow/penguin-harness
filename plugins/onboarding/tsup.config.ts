@@ -1,18 +1,9 @@
-/**
- * Precompiles `workbenches/onboarding/index.ts` into a zero-dependency ESM artifact
- * (`workbenches/onboarding/dist/index.js`) referenced by `workbenches/onboarding/package.json#main`,
- * so `Workbench.open()` boots it directly from read-only installs with zero TypeScript compiler.
- */
-export default {
-  entry: { index: "workbenches/onboarding/index.ts" },
-  outDir: "workbenches/onboarding/dist",
+export default [{
+  entry: ["src/index.ts", "src/runtime.ts"],
+  outDir: "dist",
   format: ["esm"],
-  outExtension: () => ({ js: ".js" }),
   target: "node24",
   platform: "node",
-  tsconfig: "tsconfig.json",
-  dts: false,
+  splitting: false,
   clean: true,
-  sourcemap: false,
-  noExternal: [/.*/],
-};
+}, {entry:["workbenches/onboarding/index.ts"],outDir:"workbenches/onboarding/dist",format:["esm"],target:"node24",platform:"node",clean:true}];

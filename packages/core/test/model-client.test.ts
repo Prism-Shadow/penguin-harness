@@ -8,6 +8,8 @@
  *   its client fails before any request with a ModelCredentialError that says "API key" (what
  *   hosts classify a missing credential by) and names the model, the URL and the client's
  *   variables, whatever the environment holds.
+ * - Given no key anywhere and no base URL, the refusal names the model and the variable, and no
+ *   address: there is none to name.
  * - Given no key and the client's own default endpoint, or no base URL, the client is built and
  *   reads its variable: a listing of the default endpoint goes out with the environment's key.
  * - Given no key and another base URL, an endpoint listing is refused before any request, with
@@ -15,11 +17,15 @@
  * - Given the mmsp client with a base URL and no key, the open MMSP server is listed keyless,
  *   even with MMSP_API_KEY set.
  * - Given any other construction failure, it passes through unchanged.
+ * - Given an OpenAI-compatible endpoint that refuses `max_completion_tokens`, the same request goes
+ *   out once more with `max_tokens`, and later ones with it at once; after any other refusal
+ *   nothing is sent again, and a refusal of the limit's value is shown as it came.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GenerativeModel } from "../src/llm/generative-model.js";
 import { listEndpointModels } from "../src/llm/list-models.js";
 import { ModelCredentialError } from "../src/llm/model-client.js";
+import { userText } from "../src/index.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -74,6 +80,18 @@ describe("building a model's client: MMSP decides what a missing key means", () 
     }
   });
 
+  it("a keyless model on its default endpoint with no key in the environment says only what to set", () => {
+    vi.stubEnv("DEEPSEEK_API_KEY", undefined);
+    vi.stubEnv("DEEPSEEK_BASE_URL", undefined);
+    const err = buildError({ modelId: "deepseek-flash" });
+    expect(err).toBeInstanceOf(ModelCredentialError);
+    const message = (err as Error).message;
+    expect(message).toMatch(/deepseek-flash has no API key/);
+    expect(message).toContain("DEEPSEEK_API_KEY");
+    // There is no address to name, and none for the user to clear.
+    expect(message).not.toMatch(/null|undefined|base URL/i);
+  });
+
   it("any other construction failure passes through unchanged", () => {
     const err = buildError({ modelId: "m", clientType: "not-a-client" });
     expect(err).toBeInstanceOf(Error);
@@ -124,5 +142,80 @@ describe("listEndpointModels on the wire: the key and base URL go to MMSP as giv
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(String(url)).toBe("http://127.0.0.1:25752/v1/models");
     expect(new Headers(init?.headers).has("authorization")).toBe(false);
+  });
+});
+
+describe("an endpoint that refuses max_completion_tokens", () => {
+  type Body = Record<string, unknown>;
+
+  /** An endpoint that answers `refusal(body)` with a 400, and any other request with "Hello". */
+  function stubEndpoint(refusal: (body: Body) => string | undefined) {
+    const bodies: Body[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(init.body as string) as Body;
+      bodies.push(body);
+      const message = refusal(body);
+      if (message !== undefined) return Response.json({ error: { message } }, { status: 400 });
+      const chunk = {
+        choices: [{ index: 0, delta: { content: "Hello" }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 },
+      };
+      return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
+        headers: { "content-type": "text/event-stream" },
+      });
+    });
+    return bodies;
+  }
+
+  /** One turn of a new client; what is remembered of an endpoint goes by its model's id. */
+  async function turn(modelId: string) {
+    const model = new GenerativeModel({
+      modelId,
+      baseUrl: "https://gw.example/v1",
+      apiKey: "sk-test",
+      clientType: "openai-chat",
+      maxTokens: 500,
+      tools: [],
+    });
+    const stream = model.streamGenerate({ newMessages: [userText("Hi")] });
+    let step = await stream.next();
+    while (!step.done) step = await stream.next();
+    return step.value;
+  }
+
+  const limits = (bodies: Body[]) =>
+    bodies.map(({ max_tokens, max_completion_tokens }) => ({ max_tokens, max_completion_tokens }));
+
+  it("gets the same request once more with max_tokens, and later ones with it at once", async () => {
+    const bodies = stubEndpoint((body) =>
+      "max_completion_tokens" in body
+        ? "max_tokens and max_completion_tokens cannot be set at the same time"
+        : undefined,
+    );
+    expect((await turn("gateway")).status).toBe("completed");
+    expect(limits(bodies)).toEqual([{ max_completion_tokens: 500 }, { max_tokens: 500 }]);
+    const [{ max_completion_tokens: _, ...first }, { max_tokens: __, ...second }] = bodies as [
+      Body,
+      Body,
+    ];
+    expect(second).toEqual(first);
+
+    expect((await turn("gateway")).status).toBe("completed");
+    expect(limits(bodies.slice(2))).toEqual([{ max_tokens: 500 }]);
+  });
+
+  it("sends nothing again after another refusal", async () => {
+    const bodies = stubEndpoint(() => "context length exceeded");
+    expect(JSON.stringify(await turn("too-long"))).toContain("context length exceeded");
+    expect(limits(bodies)).toEqual([{ max_completion_tokens: 500 }]);
+  });
+
+  it("shows the first refusal when it was about the value, not the field", async () => {
+    stubEndpoint((body) =>
+      "max_completion_tokens" in body
+        ? "max_completion_tokens is too large: 500"
+        : "Unsupported parameter: use 'max_completion_tokens' instead",
+    );
+    expect(JSON.stringify(await turn("small"))).toContain("is too large: 500");
   });
 });

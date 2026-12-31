@@ -508,6 +508,12 @@ export interface BrowserExtensionPairingResponse {
   origin: string | null;
 }
 
+/** GET /api/builtin-browser/extension/download: the extension's zip on the release mirror. */
+export interface BrowserExtensionDownloadResponse {
+  /** Null while the mirror is unreachable or its newest release carries no zip. */
+  mirror: string | null;
+}
+
 /** POST /api/builtin-browser/extension/pair (no cookie: the extension's own request). */
 export interface BrowserExtensionPairRequest {
   code: string;

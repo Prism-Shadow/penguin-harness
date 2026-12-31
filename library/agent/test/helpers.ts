@@ -14,9 +14,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import type { SessionVia } from "@prismshadow/penguin-library-auth";
 import type { SessionOrigins } from "@prismshadow/penguin-library-session";
+import { sinkLog } from "@prismshadow/penguin-library-log";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { createAgent as coreCreateAgent } from "@prismshadow/penguin-core";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
@@ -250,7 +251,7 @@ export class AgentWorld {
     this.agentConfig = wire(AgentConfigService, { paths: { root } });
     this.snapshots = wire(SnapshotService, {
       paths: { root },
-      log: { line: opts.log ?? (() => {}) },
+      log: sinkLog(opts.log ?? (() => {})),
       clock: { now: opts.now ?? (() => new Date()) },
     });
     this.memoryService = wire(MemoryService, {
@@ -403,7 +404,7 @@ export class AgentWorld {
       snapshots: this.snapshots,
       traces: this.traces,
       workbenches,
-      now: opts.now ?? (() => new Date()),
+      clock: { now: opts.now ?? (() => new Date()) },
       migrateWorkbenches: async () => {},
       ensureWorkbenchLinkTarget: async () => {},
     };
@@ -422,7 +423,7 @@ export class AgentWorld {
         Settings,
         "getAgentApiEnabled"
       >,
-      now: () => new Date(),
+      clock: { now: () => new Date() },
       mint: mintAgentApiKey,
       approvalModes: ["always-ask", "read-only", "allow-all", "deny-all"],
     };
@@ -494,6 +495,9 @@ class MemoryAgentIndex {
 /** A plugin library with nothing in it: creation paths that pick nothing need nothing. */
 class EmptyPluginLibrary {
   list(): LibraryPlugin[] {
+    return [];
+  }
+  async current(): Promise<LibraryPlugin[]> {
     return [];
   }
   get(_name: string): LibraryPlugin | undefined {

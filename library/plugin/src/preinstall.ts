@@ -47,18 +47,32 @@ export async function isPreinstalled(
   bases: readonly PluginBase[],
   existingProject = false,
 ): Promise<boolean> {
-  if (!(await isBuiltin(pkg, bases))) return false;
-  const found = resolvePluginPackage(pkg, bases);
-  if (found === null) return false;
+  return (await preinstalledTable(pkg, bases, existingProject)) !== null;
+}
+
+export async function preinstalledTable(
+  pkg: string,
+  bases: readonly PluginBase[],
+  existingProject = false,
+) {
+  // An operator installation shadows the build. Our own prefix copy may be from a
+  // previous build, though: provisioning follows the declaration shipped now.
+  if (!(await isBuiltin(pkg, bases))) return null;
+  const found = resolvePluginPackage(
+    pkg,
+    bases.filter((base) => base.builtin),
+  );
+  if (found === null) return null;
   try {
     const table = readPluginTable(found.dir);
     const card = table && libraryContributions(table, []).card;
-    return (
-      card?.preinstall === true && (!existingProject || card.preinstallExistingProjects !== false)
-    );
+    return card?.preinstall === true &&
+      (!existingProject || card.preinstallExistingProjects !== false)
+      ? table
+      : null;
   } catch {
     // A table that will not read declares nothing; the loader says why when it loads it.
-    return false;
+    return null;
   }
 }
 

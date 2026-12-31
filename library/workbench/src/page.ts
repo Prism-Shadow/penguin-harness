@@ -33,7 +33,8 @@ import {
 } from "@prismshadow/penguin-core/kernel";
 import type { PageSource } from "@prismshadow/amsp/records";
 import { containedFile, isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
-import type { Clock, Log } from "@prismshadow/penguin-library-http/host-ports";
+import type { Log } from "@prismshadow/penguin-library-log";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import {
   formatLocalCalendarDate,
   formatServerPageId,
@@ -302,7 +303,7 @@ export class DirectoryWorkbench implements Workbench {
         try {
           page.dispose();
         } catch (err) {
-          this.log.line(`[workbench] page dispose error during shutdown: ${messageOf(err)}`);
+          this.log.warn(`[workbench] page dispose error during shutdown: ${messageOf(err)}`);
         }
       }
       this.live.clear();
@@ -354,7 +355,7 @@ export class DirectoryWorkbench implements Workbench {
           stateValue = normalized;
         },
       },
-      log: (message: string) => this.log.line(`[workbench ${id}] ${message}`),
+      log: (message: string) => this.log.info(`[workbench ${id}] ${message}`),
     };
 
     let tree: ModuleTree;
