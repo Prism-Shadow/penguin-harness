@@ -2028,26 +2028,42 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
-  // -- Fireworks AI (gateway, standard serverless USD pricing: cached input / uncached
-  // input / output from each model's page; API ids use the accounts/fireworks/models/<slug>
-  // form, where Fireworks spells a version's dot as `p`: deepseek-v4p1-flash, glm-5p3). The
-  // DeepSeek V4.1 Flash, DeepSeek V4 Pro 0813, GLM-5.3, GLM-5.3 Flash and Qwen 3.8 Max rows
-  // were added 2026-09-16 from their fireworks.ai/models pages. Fireworks publishes no context
-  // length for qwen3p8-max, so that row records the vendor's 1M window, as the other
-  // qwen3.8-max rows do. --
+  // -- Fireworks AI. Standard serverless rates and capabilities from each model page
+  // linked at https://fireworks.ai/models?deployment=serverless, checked 2026-12-31.
+  // On-demand models below retain their last serverless price. Kimi K3.2 Flash's
+  // description specifies one million tokens. Qwen 3.8 Max uses the vendor's 1M window. --
   {
-    // Fireworks' listing of the model DeepSeek serves directly as `deepseek-flash`: 1,048,576
-    // context, image input, and the single serverless price its page lists, so no schedule.
-    modelId: "accounts/fireworks/models/deepseek-v4p1-flash",
-    displayName: "DeepSeek V4.1 Flash",
+    modelId: "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+    displayName: "DeepSeek V4.1 Flash 1214",
     provider: "fireworks",
     contextWindow: 1048576,
-    pricing: usd(0.007, 0.22, 0.66),
+    pricing: usd(0.003, 0.15, 0.6),
     supportsVision: true,
     clientType: "openai-chat",
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
+    modelId: "accounts/fireworks/models/deepseek-v4p1-flash",
+    displayName: "DeepSeek V4.1 Flash",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.006, 0.3, 1.2),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/deepseek-v4p1-flash-1017",
+    displayName: "DeepSeek V4.1 Flash 1017",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.006, 0.3, 1.2),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    // On-demand only.
     modelId: "accounts/fireworks/models/deepseek-v4-flash-0731",
     displayName: "DeepSeek V4 Flash 0731",
     provider: "fireworks",
@@ -2058,6 +2074,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
+    // On-demand only.
     modelId: "accounts/fireworks/models/deepseek-v4-flash",
     displayName: "DeepSeek V4 Flash",
     provider: "fireworks",
@@ -2068,6 +2085,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
+    // On-demand only.
     modelId: "accounts/fireworks/models/deepseek-v4-pro-0813",
     displayName: "DeepSeek V4 Pro 0813",
     provider: "fireworks",
@@ -2078,12 +2096,33 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
+    // On-demand only.
     modelId: "accounts/fireworks/models/deepseek-v4-pro",
     displayName: "DeepSeek V4 Pro",
     provider: "fireworks",
     contextWindow: 1000000,
     pricing: usd(0.15, 1.74, 3.48),
     supportsVision: false,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/ember-1",
+    displayName: "Ember-1",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.3, 3, 15),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/glm-5p4",
+    displayName: "GLM-5.4",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.26, 1.4, 4.4),
+    supportsVision: true,
     clientType: "openai-chat",
     baseUrl: FIREWORKS_BASE_URL,
   },
@@ -2110,6 +2149,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
+    // On-demand only.
     modelId: "accounts/fireworks/models/glm-5p2",
     displayName: "GLM-5.2",
     provider: "fireworks",
@@ -2120,8 +2160,47 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
-    // Thinking Machines Lab's Inkling (released 2026-07-14): multimodal (image + audio
-    // input); specs and serverless pricing from its Fireworks model page (2026-08-06).
+    modelId: "accounts/fireworks/models/hy4p1-flash",
+    displayName: "HY4.1 Flash",
+    provider: "fireworks",
+    contextWindow: 524288,
+    pricing: usd(0.003, 0.07, 0.281),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/hy4-flash",
+    displayName: "HY4 Flash",
+    provider: "fireworks",
+    contextWindow: 524288,
+    pricing: usd(0.003, 0.07, 0.281),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/inkling-2-small",
+    displayName: "Inkling 2 Small",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.03, 0.3, 1),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/inkling-2-mini",
+    displayName: "Inkling 2 Mini",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.015, 0.15, 0.5),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    // On-demand only.
     modelId: "accounts/fireworks/models/inkling",
     displayName: "Inkling",
     provider: "fireworks",
@@ -2132,16 +2211,37 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
+    modelId: "accounts/fireworks/models/kimi-k3p2-flash",
+    displayName: "Kimi K3.2 Flash",
+    provider: "fireworks",
+    contextWindow: 1000000,
+    pricing: usd(0.006, 0.3, 1.2),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/kimi-k3p1-pro",
+    displayName: "Kimi K3.1 Pro",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.2, 2, 10),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
     modelId: "accounts/fireworks/models/kimi-k3",
     displayName: "Kimi K3",
     provider: "fireworks",
-    contextWindow: 1000000,
+    contextWindow: 1048576,
     pricing: usd(0.3, 3, 15),
     supportsVision: true,
     clientType: "openai-chat",
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
+    // On-demand only.
     modelId: "accounts/fireworks/models/kimi-k2p7-code",
     displayName: "Kimi K2.7 Code",
     provider: "fireworks",
@@ -2152,11 +2252,81 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: FIREWORKS_BASE_URL,
   },
   {
+    modelId: "accounts/fireworks/models/minimax-m4",
+    displayName: "MiniMax M4",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.05, 0.8, 3.1),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/minimax-m3p1-flash",
+    displayName: "MiniMax M3.1 Flash",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.015, 0.15, 0.6),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
     modelId: "accounts/fireworks/models/minimax-m3",
     displayName: "MiniMax M3",
     provider: "fireworks",
-    contextWindow: 524288,
+    contextWindow: 512000,
     pricing: usd(0.06, 0.3, 1.2),
+    supportsVision: false,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/muse-spark-open",
+    displayName: "Muse Spark Open",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.15, 1.25, 4.25),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/nemotron-3p5-super-vl",
+    displayName: "NVIDIA Nemotron 3.5 Super VL",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.04, 0.2, 0.5),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+    displayName: "Nemotron Lightning 3.5 30B A3B",
+    provider: "fireworks",
+    contextWindow: 262144,
+    pricing: usd(0.01, 0.05, 0.2),
+    supportsVision: false,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/nemotron-3-ultra-nvfp4",
+    displayName: "NVIDIA Nemotron 3 Ultra NVFP4",
+    provider: "fireworks",
+    contextWindow: 262144,
+    pricing: usd(0.12, 0.6, 2.4),
+    supportsVision: false,
+    clientType: "openai-chat",
+    baseUrl: FIREWORKS_BASE_URL,
+  },
+  {
+    modelId: "accounts/fireworks/models/qwen4-max",
+    displayName: "Qwen4 Max",
+    provider: "fireworks",
+    contextWindow: 1048576,
+    pricing: usd(0.075, 1.5, 4.5),
     supportsVision: true,
     clientType: "openai-chat",
     baseUrl: FIREWORKS_BASE_URL,

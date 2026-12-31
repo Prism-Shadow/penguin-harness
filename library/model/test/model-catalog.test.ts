@@ -9,6 +9,7 @@
  * The official Claude 5.6 presets withhold fast mode. OpenRouter keeps its Responses protocol.
  * Given a Project with a gateway key, the selected chat preset sends the model id and key to
  * the gateway's Chat Completions or Responses path, including when using a vendor's client.
+ * A Project can switch between Fireworks DeepSeek snapshots without sharing their prices.
  * Given a recording and a large Agent budget, the outgoing Penguin Go Argon request keeps
  * the audio and stays within the Gemini output limit. A smaller budget passes through unchanged.
  * Given OpenCode Go's group key, its chat presets send tools and the Session header through Go.
@@ -991,6 +992,32 @@ describe("model-catalog", () => {
       const ref = `${entry.provider}/${entry.model_id}`;
       const firstParty = vendorClientType(entry.provider) !== undefined;
       expect(storedConnection(entry).baseUrl !== undefined, ref).toBe(!firstParty);
+    }
+  });
+
+  it("a new Project keeps Fireworks DeepSeek snapshot prices separate on the same gateway", () => {
+    const rows = presetModelEntries().filter((row) => row.provider === "fireworks");
+    const providers = presetProviderTable();
+    providers.fireworks!.api_key = "fireworks-key";
+    for (const [version, input, cached, output] of [
+      ["1017", 0.3, 0.006, 1.2],
+      ["1214", 0.15, 0.003, 0.6],
+    ] as const) {
+      const id = `accounts/fireworks/models/deepseek-v4p1-flash-${version}`;
+      const entry = rows.find((row) => row.model_id === id)!;
+      expect(entry, id).toBeDefined();
+      expect(storedConnection(entry, providers)).toMatchObject({
+        clientType: "openai-chat",
+        baseUrl: "https://api.fireworks.ai/inference/v1",
+        apiKey: "fireworks-key",
+      });
+      expect(entry.vision).not.toBe(false);
+      expect(entry.pricing).toEqual({
+        unit: "usd_per_mtok",
+        cache_write: input,
+        cache_read: cached,
+        output,
+      });
     }
   });
 
