@@ -5,6 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { it } from "node:test";
+import { libraryPluginPackages, stageAppPlugins } from "../lib/app-plugins.mjs";
+import { packAppPluginArchives } from "../deploy.mjs";
 import { composeManifest, packHarnessRelease } from "../pack-harness-release.mjs";
 
 const sri = (seed) => `sha512-${createHash("sha512").update(seed).digest("base64")}`;
@@ -159,4 +161,108 @@ it("composes matched concrete targets and rejects target/runtime/host mismatches
   const disguised = [...PACKAGES, { role: "plugin", name: darwinRt, version: "24.14.1" }];
   assert.throws(() => composeManifest({ ...RELEASE, packages: disguised }, extraIdx), /runtime/);
   assert.throws(() => composeManifest(withRt(`${RT}win32-x64`, "win32-x64"), INDEX), /not found/);
+});
+
+function writeLib(work, slug, modules, files = ["dist", "ifaces.json"]) {
+  const name = `@prismshadow/penguin-library-${slug}`;
+  const version = "0.2.23";
+  const dir = path.join(work, "library", slug);
+  fs.mkdirSync(path.join(dir, "dist"), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "package.json"),
+    JSON.stringify({
+      name,
+      version,
+      files,
+      dependencies: { "@prismshadow/penguin-core": "workspace:*" },
+    }),
+  );
+  fs.writeFileSync(path.join(dir, "dist", "index.js"), "export default { modules: [] };\n");
+  fs.writeFileSync(path.join(dir, "dist", "app-plugin.js"), "export default { modules: [] };\n");
+  const table = { plugin: { modules, replaces: [] } };
+  fs.writeFileSync(path.join(dir, "ifaces.json"), JSON.stringify(table));
+  return { dir, name, version, entry: "dist/app-plugin.js" };
+}
+
+it("discriminates library module plugins via generated ifaces.json and preserves destDir on missing outputs", async () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-app-plugins-disc-"));
+  try {
+    fs.mkdirSync(path.join(work, "packages", "server"), { recursive: true });
+    fs.writeFileSync(
+      path.join(work, "packages", "server", "package.json"),
+      JSON.stringify({
+        name: "@prismshadow/penguin-server",
+        dependencies: {
+          "@prismshadow/penguin-library-mod": "workspace:*",
+          "@prismshadow/penguin-library-content": "workspace:*",
+          "@prismshadow/penguin-library-plain": "workspace:*",
+        },
+      }),
+    );
+    const mod = writeLib(work, "mod", ["DemoModule"], ["dist", "./ifaces.json"]);
+    writeLib(work, "content", []);
+    writeLib(work, "plain", ["StaleModule"], ["dist"]);
+    const found = libraryPluginPackages(work);
+    assert.deepEqual(found, [mod]);
+
+    const dest = path.join(work, "staged");
+    fs.mkdirSync(dest, { recursive: true });
+    fs.writeFileSync(path.join(dest, "keep.txt"), "intact");
+    const table = path.join(work, "library", "mod", "ifaces.json");
+    const original = fs.readFileSync(table);
+    fs.rmSync(table);
+    assert.throws(() => libraryPluginPackages(work), /missing generated ifaces\.json/);
+    fs.writeFileSync(table, original);
+
+    fs.rmSync(path.join(mod.dir, mod.entry));
+    await assert.rejects(() => stageAppPlugins(dest, found), /missing built artifact/);
+    assert.equal(fs.readFileSync(path.join(dest, "keep.txt"), "utf8"), "intact");
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+it("stages only slim single-file app-plugin entries and packs one content-addressed archive per library plugin", async () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-app-plugins-pack-"));
+  try {
+    const p1 = writeLib(work, "alpha", ["Alpha"]);
+    const p2 = writeLib(work, "beta", ["Beta"]);
+    fs.writeFileSync(path.join(p1.dir, p1.entry), "export default { modules: ['slim-alpha'] };\n");
+    fs.writeFileSync(path.join(p1.dir, "dist", "orphan.js"), "export const orphan = 2;");
+    const staged = path.join(work, "staged");
+    await stageAppPlugins(staged, [p1, p2]);
+    const alphaDir = path.join(staged, "@prismshadow", "penguin-library-alpha");
+    assert.deepEqual(fs.readdirSync(path.join(alphaDir, "dist")).sort(), ["index.js"]);
+    assert.equal(
+      fs.readFileSync(path.join(alphaDir, "dist", "index.js"), "utf8"),
+      "export default { modules: ['slim-alpha'] };\n",
+    );
+    const stagedPkg = JSON.parse(fs.readFileSync(path.join(alphaDir, "package.json"), "utf8"));
+    assert.equal("dependencies" in stagedPkg, false);
+    assert.deepEqual(stagedPkg.exports, {
+      ".": "./dist/index.js",
+      "./package.json": "./package.json",
+      "./ifaces.json": "./ifaces.json",
+    });
+
+    const first = await packAppPluginArchives([p1, p2]);
+    assert.deepEqual(Object.keys(first).sort(), [
+      "archives/plugins.app-manifest.tgz",
+      "archives/plugins.prismshadow__penguin-library-alpha.tgz",
+      "archives/plugins.prismshadow__penguin-library-beta.tgz",
+    ]);
+
+    // Mutating beta must change ONLY beta's archive blob (alpha and manifest stay byte-identical).
+    fs.writeFileSync(
+      path.join(p2.dir, "dist", "app-plugin.js"),
+      "export default { modules: ['slim-beta-v2'] };\n",
+    );
+    const second = await packAppPluginArchives([p1, p2]);
+    assert.deepEqual(
+      Object.keys(first).filter((key) => !first[key].equals(second[key])),
+      ["archives/plugins.prismshadow__penguin-library-beta.tgz"],
+    );
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
 });

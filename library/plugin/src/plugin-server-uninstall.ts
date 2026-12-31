@@ -33,6 +33,7 @@ import type {
 import type { ReassemblyChange } from "./ports.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
+  isBuiltinStagedInPrefix,
   linkedPackages,
   PluginInstallError,
   pluginsPrefix,
@@ -102,9 +103,10 @@ export class PluginServerUninstall {
     }
   }
 
-  /** Whether the package is in this server's prefix, installed or linked. */
+  /** Whether the package is in this server's prefix, installed or linked by an operator. */
   private async onServer(pkg: string): Promise<boolean> {
     const prefix = pluginsPrefix(this.deps.root);
+    if (await isBuiltinStagedInPrefix(prefix, pkg)) return false;
     if ((await readInstalledVersion(prefix, pkg)) !== null) return true;
     return (await linkedPackages(prefix)).has(pkg);
   }

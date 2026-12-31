@@ -19,6 +19,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SETTINGS_SCHEMA } from "@prismshadow/penguin-library-setting";
+import { AUTH_SCHEMA } from "../src/schema.js";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
@@ -132,6 +134,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   };
   const db = openDatabase(
     options.durableDatabase === true ? path.join(root, "web.db") : ":memory:",
+    [AUTH_SCHEMA, SETTINGS_SCHEMA],
   );
 
   const users = wire(UsersRepo, { db });

@@ -13,6 +13,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
 import type { AmspRecord, SessionTitleResult } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "../src/schema.js";
 import { SessionsRepo } from "../src/repos/sessions.js";
 import type { SessionRow } from "../src/repos/sessions.js";
 import { ChannelHub } from "../src/runtime/channel.js";
@@ -101,7 +102,7 @@ describe("title-generator", () => {
       .map((e) => JSON.parse(e.data) as { type: string });
 
   beforeEach(() => {
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [SESSION_SCHEMA]);
     sessions = wire(SessionsRepo, { db: db });
     sessions.insert(ROW);
     channels = new ChannelHub();

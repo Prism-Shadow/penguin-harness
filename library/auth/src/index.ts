@@ -9,3 +9,6 @@ export type { AuthContext } from "./authenticator.js";
 export { Authorizer } from "./authorizer.js";
 export { UserDraftsStore, BackgroundImageStore } from "./account-data.js";
 export type { DraftWrite } from "./account-data.js";
+export { AUTH_SCHEMA, AuthSchema } from "./schema.js";
+export type { AuthSessionRow, SessionViaValue } from "./repos/auth-sessions.js";
+export { default } from "./plugin.js";

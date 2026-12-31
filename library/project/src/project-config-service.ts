@@ -34,6 +34,7 @@ import type {
   CommandPolicyRuleDto,
   ModelTestRequestSource,
   ProjectConfigStore,
+  Projects,
   RawTable,
   UtilityCompletion,
 } from "./project.js";
@@ -72,7 +73,7 @@ import type {
   ModelProviderAuthTokens,
   ModelPromotions,
 } from "@prismshadow/penguin-library-model";
-import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model";
+import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model/off-peak-schedule";
 import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -92,6 +93,7 @@ import {
   GenerativeModel,
   canonicalClientType,
   listEndpointModels as coreListEndpointModels,
+  DEFAULT_PROJECT_ID,
   defaultProjectConfig,
   effectiveConnection,
   groupKeyReaches,
@@ -592,6 +594,10 @@ function sameValue(a: unknown, b: unknown): boolean {
   );
 }
 
+// The CLI's initially empty model table is imported once. Never infer that an empty
+// table should be filled at subsequent starts: the owner can remove every model.
+const CLI_PRESETS = "2026-12-30-cli-project-presets";
+
 /**
  * What the catalog adds to an existing file — "Add new models", and the preset backfill of a
  * Project with no models: the non-retired presets the file lacks, and a catalog table for a
@@ -908,6 +914,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     ((context: ModelRequestContext) => Promise<string | undefined>) | undefined;
 
   @Use() private readonly paths!: ProjectPaths;
+  @Use() private readonly projects?: Projects;
   /** Optional for narrow service tests; the production Projects module always provides it. */
   @Use() private readonly promotions?: ModelPromotions;
   /** Optional for narrow service tests; the production Projects module always provides it. */
@@ -982,7 +989,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     }
   }
 
-  /** Reads the raw TOML object; returns an empty object if the file doesn't exist (does not write to disk). */
+  /** The file, or the initial values of a newly committed Project without a file. */
   async readRaw(projectId: string): Promise<RawTable> {
     return (await this.readTable(projectId)) ?? {};
   }
@@ -1027,6 +1034,15 @@ export class ProjectConfigService implements ProjectConfigStore {
             },
           ]),
     ];
+    // The CLI Project can have committed before its first file was written.
+    // listProjectDirs, by design, only finds Projects that already have a file.
+    if (this.dataMigrations?.get(CLI_PRESETS, DEFAULT_PROJECT_ID)?.finishedAt === null) {
+      try {
+        await this.ensurePresetModels(DEFAULT_PROJECT_ID);
+      } catch (err) {
+        console.error("[project] CLI models not backfilled, the next start tries again:", err);
+      }
+    }
     for (const { id } of await listProjectDirs(this.root)) {
       try {
         await this.readTable(id);
@@ -1054,12 +1070,14 @@ export class ProjectConfigService implements ProjectConfigStore {
     }
   }
 
-  /**
-   * mtime-gated read of the parsed table; null when the file doesn't exist (readRaw
-   * flattens that to `{}`, loadConfig to the preset default config — the two
-   * pre-existing missing-file behaviors). Serving the shared cached object is safe
-   * because no consumer mutates it (see the class header).
-   */
+  private missingTable(projectId: string): RawTable | null {
+    this.cache.delete(projectId);
+    // For a new Project the committed name and presets are usable before the first file.
+    const name = this.projects?.findById(projectId)?.initialName;
+    return name === undefined ? null : this.initialConfig(name);
+  }
+
+  /** mtime-gated read. Callers never mutate the shared cached table (see the class header). */
   private async readTable(projectId: string): Promise<RawTable | null> {
     const file = this.filePath(projectId);
     let stamp: string;
@@ -1070,8 +1088,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       stamp = `${st.mtimeNs}:${st.ctimeNs}:${st.size}:${st.ino}`;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-      this.cache.delete(projectId); // Config deleted (or the whole Project): drop the stale entry.
-      return null;
+      return this.missingTable(projectId);
     }
     const cached = this.cache.get(projectId);
     if (cached && cached.stamp === stamp) return cached.table;
@@ -1080,8 +1097,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       raw = await fs.readFile(file, "utf8");
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-      this.cache.delete(projectId); // Vanished between stat and read: same as never existing.
-      return null;
+      return this.missingTable(projectId);
     }
     const table = parseProjectConfigToml(raw);
     // The one-time migrations, both run on every call (`||` would skip the second whenever the
@@ -1106,9 +1122,8 @@ export class ProjectConfigService implements ProjectConfigStore {
   }
 
   /**
-   * Typed view of the same cached table — byte-for-byte the semantics of core's
-   * `loadProjectConfig` (missing file → core's default config, which carries no models; legacy
-   * format → the same error, via core's shared narrowing) without its per-call readFile + parse.
+   * Typed view of the same cached table, narrowed by core. Without a file or a committed
+   * initial config, the fallback is core's default config, which carries no models.
    * Serves the scheduler's model-ref validation (see schedule-store).
    */
   async loadConfig(projectId: string): Promise<ProjectConfig> {
@@ -1148,41 +1163,39 @@ export class ProjectConfigService implements ProjectConfigStore {
    * first-party vendor group, which names no base URL, MMSP's client reads the vendor's
    * environment variable).
    */
-  async writeInitialConfig(projectId: string, name: string): Promise<void> {
+  private initialConfig(name: string): RawTable {
     const preset = presetProjectConfig();
-    await this.writeRaw(projectId, {
+    return {
       name,
       // The factory command-policy rules are seeded exactly like the model presets:
       // copied in at creation, owned by the project from then on — with the policy off.
       ...(preset.command_policy !== undefined ? { command_policy: preset.command_policy } : {}),
       ...(preset.providers !== undefined ? { providers: preset.providers } : {}),
       models: preset.models,
-    });
+    };
+  }
+
+  async writeInitialConfig(projectId: string, name: string): Promise<void> {
+    await this.writeRaw(projectId, this.initialConfig(name));
   }
 
   /**
-   * Backfills preset models (for onboarding an existing Project, e.g. the
-   * `default_project` shared with the CLI when the first user is onboarded — its
-   * directory already existed and never went through `writeInitialConfig`, so it
-   * previously had no models and no default model).
-   *
-   * **Only backfills when there are no models at all**: a Project that already has
-   * models configured (via the CLI or edited by the user) is left as-is, and its
-   * other fields (name, etc.) are preserved too — existing config is never
-   * overwritten. The built-in groups' tables come with the rows, as at init, except that a
-   * table the file already holds is kept as it is and the rows are stored against it
-   * (presetAdditions). Returns whether it wrote the presets, which is when their promotions
-   * are to be seeded too (seedPresetPromotions).
+   * A CLI Project without models gets the presets, keeping its own provider tables and
+   * unrelated settings. Never replace models supplied by its owner.
    */
-  async ensurePresetModels(projectId: string): Promise<boolean> {
+  async ensurePresetModels(projectId: string): Promise<void> {
     const raw = await this.readRaw(projectId);
-    if (asArray(raw.models).length > 0) return false;
-    const { providers, added } = presetAdditions(raw);
-    // A table with no rows can name no valid default (nor vision model): the stale pointers go,
-    // and the Project starts with no default model, as a new one does.
-    const { default_model: _default, vision_model: _vision, ...rest } = raw;
-    await this.writeRaw(projectId, { ...rest, providers, models: added });
-    return true;
+    if (asArray(raw.models).length === 0) {
+      const { providers, added } = presetAdditions(raw);
+      // Stale pointers into an empty table cannot name a valid model.
+      const { default_model: _default, vision_model: _vision, ...rest } = raw;
+      await this.writeRaw(projectId, { ...rest, providers, models: added });
+    }
+    this.dataMigrations?.finish(
+      CLI_PRESETS,
+      projectId,
+      (this.clock ?? systemClock).now().toISOString(),
+    );
   }
 
   /**
@@ -1191,8 +1204,16 @@ export class ProjectConfigService implements ProjectConfigStore {
    * presets bill. The rows reference the Project's `projects` row (foreign keys are enforced),
    * so this runs once that row exists.
    */
-  async seedPresetPromotions(projectId: string): Promise<void> {
+  seedPresetPromotions(projectId: string): void {
     this.promotions?.replaceAll(projectId, presetPromotions());
+    // The CLI's backfill and its prices must be decided by the same Project commit.
+    if (projectId === DEFAULT_PROJECT_ID) {
+      this.dataMigrations?.begin(
+        CLI_PRESETS,
+        projectId,
+        (this.clock ?? systemClock).now().toISOString(),
+      );
+    }
   }
 
   /** Project display name (the toml's name; returns undefined if unset, the frontend falls back to displaying the id). */
