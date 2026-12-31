@@ -251,8 +251,23 @@ export function Curves({ compare = false }: { compare?: boolean }) {
         />
         {Math.abs(x(seen) - x(r22)) > 62 && (
           <text x={x(r22)} y={17} textAnchor="middle">
-            R22
+            {compare ? txt("R22 拐点", "R22 inflection") : "R22"}
           </text>
+        )}
+        {!compare && m === "passes" && shown.includes(0) && (
+          <g aria-hidden="true">
+            {[5, 32].map((idx) => (
+              <circle
+                key={idx}
+                cx={x(idx)}
+                cy={y(value(m, idx, 0))}
+                r="4"
+                fill="var(--paper)"
+                stroke={colors[0]}
+                strokeWidth="1.6"
+              />
+            ))}
+          </g>
         )}
         {shown.map((k) => (
           <g key={k} stroke={colors[k]} fill={colors[k]}>

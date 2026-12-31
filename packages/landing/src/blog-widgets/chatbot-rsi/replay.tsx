@@ -117,9 +117,20 @@ export function useReplay(id: string, start: number) {
 }
 
 // The x axis counts recorded snapshots. R02 was skipped, so use the index, not the label.
-function RetainedPath({ index, select }: { index: number; select: (i: number) => void }) {
+function RetainedPath({
+  index,
+  hovering,
+  select,
+  onHover,
+}: {
+  index: number;
+  hovering: boolean;
+  select: (i: number) => void;
+  onHover: (i: number | null) => void;
+}) {
   const end = rounds[last]!.passes[0]!;
-  const pass = rounds[index]!.passes[0]!;
+  const row = rounds[index]!;
+  const pass = row.passes[0]!;
   const gain = pass - previous(index).passes[0]!;
   const path = (to: number) =>
     "M0 " +
@@ -143,7 +154,11 @@ function RetainedPath({ index, select }: { index: number; select: (i: number) =>
               : txt("本轮 ", "Round ") + delta(gain)}
         </span>
       </div>
-      <div className="rs-steps">
+      <div
+        className="rs-steps"
+        onPointerLeave={() => onHover(null)}
+        onPointerCancel={() => onHover(null)}
+      >
         <svg aria-hidden="true" viewBox={`0 0 ${last} ${end}`} preserveAspectRatio="none">
           {[0, end / 2, end].map((y) => (
             <path
@@ -180,21 +195,49 @@ function RetainedPath({ index, select }: { index: number; select: (i: number) =>
             {n}
           </span>
         ))}
+        {rounds.map((r, i) =>
+          r.decision === "regression" || r.decision === "invalid" ? (
+            <em
+              key={r.id + "-mark"}
+              className="rs-step-skip"
+              aria-hidden="true"
+              style={{ left: (100 * i) / last + "%", bottom: (100 * r.passes[0]!) / end + "%" }}
+            />
+          ) : null,
+        )}
         <i style={{ left: (100 * index) / last + "%", bottom: (100 * pass) / end + "%" }} />
-        {rounds.map((row, i) => {
-          const label = row.id + " · " + row.passes[0] + " / 240";
+        {hovering && (
+          <strong
+            className="rs-step-pill"
+            aria-hidden="true"
+            style={{ left: Math.max(6, Math.min(94, (100 * index) / last)) + "%" }}
+          >
+            {row.id}
+          </strong>
+        )}
+        {rounds.map((r, i) => {
+          const label = r.id + " · " + r.passes[0] + " / 240";
           return (
             <button
-              key={row.id}
+              key={r.id}
               type="button"
               tabIndex={-1}
               title={label}
               aria-label={label}
               aria-pressed={i === index}
               style={{ left: (100 * i) / last + "%", width: 100 / last + "%" }}
-              onClick={() => select(i)}
+              onPointerEnter={(e) => {
+                if (e.buttons === 1) {
+                  onHover(null);
+                  select(i);
+                } else if (e.pointerType === "mouse") onHover(i);
+              }}
+              onClick={() => {
+                onHover(null);
+                select(i);
+              }}
             >
-              {[0, 8, r22, last].includes(i) && <span>{row.id}</span>}
+              {[0, 8, r22, last].includes(i) && <span>{r.id}</span>}
             </button>
           );
         })}
@@ -207,25 +250,28 @@ function Method() {
   return (
     <div className="rs-method">
       <div className="rs-phase">
-        <b>{txt("准备", "Prepare")}</b>
+        <b>{txt("人定目标", "Human sets goal")}</b>
         <span>
           {txt(
-            "固定评分规则，公开 240 道开发题，隔离验证集与测试集。",
-            "Fix the grader, publish 240 development items and isolate both held-out splits.",
+            "固定评分规则，公开 240 道开发题，封存验证集与测试集，给出一份研究目标——此后不再手写规则。",
+            "Fix the grader, publish 240 dev items, seal held-out splits, and give one research brief—no hand-written rules after launch.",
           )}
         </span>
       </div>
       <div className="rs-cycle">
         <div className="rs-top">
-          <b>{txt("开发循环", "Development loop")}</b>
-          <span>{txt("34 轮任务 · 32 次保留", "34 tasks · 32 kept")}</span>
+          <b>{txt("Agent 自动研究循环", "Autonomous research loop")}</b>
+          <span>{txt("6 个角色 · 34 轮任务 · 32 次保留", "6 roles · 34 tasks · 32 kept")}</span>
         </div>
         <div className="rs-flow">
           {[
-            [txt("选择错题", "Assign"), txt("读取上次反馈", "Read feedback")],
-            [txt("修改代码", "Edit"), txt("并行开发与自检", "Edit and self-check")],
-            [txt("逐个合入", "Retest"), txt("整机复测旧题", "Check the whole bot")],
-            [txt("保留或撤回", "Decide"), txt("记录失分原因", "Log failures")],
+            [txt("读错题提假设", "Hypothesize"), txt("结合历史失败笔记", "Read failures & notes")],
+            [txt("写代码与自检", "Code & check"), txt("最多 4 路并行验证", "Edit & self-check")],
+            [txt("整机零回归", "Zero-regression"), txt("逐个合入复测旧题", "Retest all 240 + 45")],
+            [
+              txt("沉淀研究记忆", "Record memory"),
+              txt("保留源码与失败归因", "Keep code & lessons"),
+            ],
           ].map(([action, note], i) => (
             <div key={action} className="rs-stage">
               <b>
@@ -238,36 +284,36 @@ function Method() {
         <div className="rs-return">
           <span>
             {txt(
-              "保留的源码和失败记录一起进入下一批任务",
-              "Carry code and feedback into the next batch",
+              "被撤回的改动不丢弃教训：失败原因写进笔记，喂给下一轮",
+              "Reverted code still leaves failure notes for the next round",
             )}
           </span>
         </div>
       </div>
       <div className="rs-phase">
-        <b>{txt("停止", "Stop")}</b>
+        <b>{txt("自动收口", "Freeze")}</b>
         <span>
           {txt(
-            "仅剩 4 次请求，无法为新任务预留 8 次。等所有任务结束，冻结候选清单。",
-            "Four requests remain, too few to reserve eight. Wait for idle agents and freeze the shortlist.",
+            "结算到 260/264 次请求时，剩余额度不足以再开任务，自动冻结候选清单。",
+            "At 260 of 264 requests, four remain—too few for a new task—so the shortlist freezes.",
           )}
         </span>
       </div>
       <div className="rs-phase">
-        <b>{txt("独立评测", "Evaluate")}</b>
+        <b>{txt("独立盲测", "Blind test")}</b>
         <span>
           {txt(
-            "96 道验证题选版 → 锁定 R35 → 在 96 道测试题上盲测一次。",
-            "Select on 96 validation items → lock R35 → test once on 96 items.",
+            "96 道验证题选出 R35 并锁定 → 96 道测试题只盲测一次，绝不回传开发循环。",
+            "Select and lock R35 on 96 validation items → test once on 96 held-out items.",
           )}
         </span>
       </div>
       <div className="rs-phase">
-        <b>{txt("事后回放", "Replay")}</b>
+        <b>{txt("诊断与报告", "Diagnose & report")}</b>
         <span>
           {txt(
-            "回放全部 35 个记录点。验证和测试结果仅供分析，不再反馈给编码 Agent。",
-            "Replay 35 checkpoints for analysis. Validation and test results stay outside the coding loop.",
+            "事后回放 35 个版本，定位 R22 剪刀差拐点、分析 14 类拟合状态并输出双语报告。",
+            "Replay all 35 checkpoints, locate the R22 gap inflection, and generate bilingual reports.",
           )}
         </span>
       </div>
@@ -276,22 +322,17 @@ function Method() {
 }
 
 export function Workflow() {
-  const {
-    ref,
-    index,
-    select,
-    row: r,
-    prev,
-    marks,
-    playback,
-    info,
-    running,
-  } = useReplay("workflow", 5);
+  const { ref, index, select, marks, playback, info, running } = useReplay("workflow", 5);
   const [mode, setMode] = useState(1);
+  const [hover, setHover] = useState<number | null>(null);
+  useEffect(() => setHover(null), [running, index, mode]);
   const offline = mode === 2;
+  const seen = running ? index : (hover ?? index);
+  const r = rounds[seen]!;
+  const prev = previous(seen);
 
   const keptBase = rounds
-    .slice(0, Math.max(index, 1))
+    .slice(0, Math.max(seen, 1))
     .reverse()
     .find((s) => s.decision === "accepted" || s.decision === "baseline")!;
   const stages = offline
@@ -328,7 +369,7 @@ export function Workflow() {
           txt("候选版复测", "Candidate"),
           r.candidate === null ? "—" : r.candidate + " / 240",
           r.candidate === null
-            ? index === 0
+            ? seen === 0
               ? txt("尚未开发", "Not started")
               : txt("无有效提交", "No commit")
             : r.decision === "regression"
@@ -366,7 +407,7 @@ export function Workflow() {
         <Method />
       ) : (
         <>
-          <div key={r.id} className={running ? "rs-flow is-playing" : "rs-flow"}>
+          <div key={running ? r.id : "flow"} className={running ? "rs-flow is-playing" : "rs-flow"}>
             {stages.map(([title, value, detail], i) => (
               <div key={title} className="rs-stage">
                 <span>
@@ -384,9 +425,9 @@ export function Workflow() {
           ) : (
             <>
               <div className="rs-feedback">
-                <b>{index === last ? txt("冻结版本", "Freeze") : txt("↩ 下一步", "↩ Next")}</b>
+                <b>{seen === last ? txt("冻结版本", "Freeze") : txt("↩ 下一步", "↩ Next")}</b>
                 <span>
-                  {index === last
+                  {seen === last
                     ? txt(
                         "冻结候选清单 → 验证集选版 → 锁定后盲测一次",
                         "Freeze shortlist → select on validation → lock and test once",
@@ -407,13 +448,20 @@ export function Workflow() {
                           )}
                 </span>
               </div>
-              <RetainedPath index={index} select={select} />
+              <RetainedPath
+                index={seen}
+                hovering={!running && hover !== null}
+                select={select}
+                onHover={(i) => {
+                  if (!running) setHover(i);
+                }}
+              />
               <div className="rs-top rs-transport">
                 {marks}
                 <span className="rs-tip">{txt("联动图 4、图 5", "Syncs with Figs. 4 and 5")}</span>
               </div>
               {playback}
-              {info()}
+              {info(seen)}
             </>
           )}
         </>

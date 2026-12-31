@@ -58,8 +58,8 @@ Choose a compatible host. Verify isolation before launching.
 If the budget runs out, report the actual rounds and stop reason.`,
       ),
       check: txt(
-        "真实运行会产生模型调用费用。复现已发表的分数可直接使用附录 A.1。",
-        "Live runs incur model charges. Use Appendix A.1 to verify published scores offline.",
+        "复现提示词默认给 256 次预算（本文公开实测上限 264 次，结算 260 次后停止）。真实运行会产生模型调用费用，核对已发表分数可直接运行上方的离线命令。",
+        "The prompt defaults to 256 requests (the published run capped at 264 and stopped at 260). Live runs incur model charges; use the offline command above to verify published scores.",
       ),
     },
     {

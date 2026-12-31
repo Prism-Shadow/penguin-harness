@@ -369,6 +369,7 @@
   position: relative;
   height: 126px;
   margin: 0 15px 40px 36px;
+  cursor: crosshair;
 }
 .rs-steps svg {
   width: 100%;
@@ -393,6 +394,30 @@
   border-radius: 50%;
   border: 2px solid var(--paper);
   transform: translate(-50%, 50%);
+}
+.rs-steps .rs-step-skip {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--paper);
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+  transform: translate(-50%, 50%);
+  pointer-events: none;
+}
+.rs-steps .rs-step-pill {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--tint);
+  color: var(--blue);
+  pointer-events: none;
+  white-space: nowrap;
 }
 .rs-steps button {
   position: absolute;
@@ -470,6 +495,25 @@
   background: var(--tint);
   padding: 12px 14px;
   border-radius: 10px;
+}
+.rs-contrast > div {
+  grid-template-rows: auto 1fr auto;
+}
+.rs-contrast .rs-case-header {
+  margin-bottom: 0;
+}
+.rs-contrast .rs-card-muted .rs-case-header span {
+  color: var(--muted);
+}
+.rs-contrast .rs-reply-bad {
+  background: var(--subtle);
+  color: var(--ink);
+  border: 1px dashed var(--rule);
+}
+.rs-interceptions .rs-feedback {
+  border-bottom: 0;
+  border-top: 1px solid var(--edge);
+  padding: 14px 0 0;
 }
 @container (max-width: 520px) {
   .rs-case-branches {

@@ -426,3 +426,139 @@ export function Cases() {
     </div>
   );
 }
+
+// Contrast the two knowledge-module interceptions:
+// 1. Exam planning (development-single-life-010): caught by zero-regression in R06 and fixed in R09.
+// 2. Tea water temperature (test-pair-reference-002): slipped into Final because both sides were already 0.
+export function Interceptions() {
+  const [tab, setTab] = useState(0);
+  return (
+    <div className="rs-cases rs-interceptions">
+      <div className="rs-top">
+        <Switch
+          label={txt("对比两次常识抢答", "Compare both interceptions")}
+          items={[
+            txt("被门禁拦下 · R06 → R09", "Caught by gate · R06 → R09"),
+            txt("溜过门禁 · 泡茶水温", "Slipped past gate · Tea water"),
+          ]}
+          value={tab}
+          select={setTab}
+        />
+        <span className="rs-tip">
+          {tab
+            ? txt("零回归的盲区：两题原本就是 0 分", "Gate blind spot: both sides already failed")
+            : txt("零回归生效：原有 1 题由对变错", "Gate triggered: 1 prior pass regressed")}
+        </span>
+      </div>
+      {tab === 0 ? (
+        <div className="rs-case" aria-live="polite">
+          <div>
+            <div className="rs-tip">
+              {txt("开发集单轮生活建议", "Development · Everyday advice")}{" "}
+              <span>(development-single-life-010)</span>
+            </div>
+            <b lang="zh-CN">
+              距离研究生英语和政治考试只剩最后七天了，手头还有四套政治大题没背熟，但我只要熬夜过十二点第二天做英语阅读就头晕眼花，这最后一周该怎么排时间？
+            </b>
+          </div>
+          <div className="rs-case-branches rs-contrast">
+            <div className="rs-card-muted">
+              <div className="rs-case-header">
+                <b>R06 · knowledge</b>
+                <span>{txt("撤回 · 24 → 20", "Reverted · 24 → 20")}</span>
+              </div>
+              <div className="rs-tip">
+                {txt(
+                  "看到「七天」「一周」，以高优先级抢走原本由 answer_routing 回答的题。",
+                  "Matched “seven days” and “week”, displacing answer_routing.",
+                )}
+              </div>
+              <div lang="zh-CN" className="rs-reply-bad">
+                一个星期有七天，从星期一到星期日。
+              </div>
+            </div>
+            <div>
+              <div className="rs-case-header">
+                <b>R09 · knowledge → answer_routing</b>
+                <span>{txt("保留 · 27 → 32", "Kept · 27 → 32")}</span>
+              </div>
+              <div className="rs-tip">
+                {txt(
+                  "读取 lane-notes 失败记录，新增 _blocked() 遇到「我 + 怎么排」返回 None 让权。",
+                  "Read lane-notes, added _blocked() to return None on personal advice.",
+                )}
+              </div>
+              <div lang="zh-CN">按时睡觉不熬夜，白天拆分背重点，抽空刷题。</div>
+            </div>
+          </div>
+          <div className="rs-feedback">
+            <b>{txt("研究闭环", "Loop")}</b>
+            <span>
+              {txt(
+                "代码被撤回，但「哪题失分、谁抢了答」写进了常识模块的笔记，下一轮直接据此完成自我修正。",
+                "Code was reverted, but the failure and intercepting module stayed in lane-notes for R09 to fix.",
+              )}
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className="rs-case" aria-live="polite">
+          <div>
+            <div className="rs-tip">
+              {txt("测试集多轮指代（事后诊断）", "Test · Multi-turn reference (post-run audit)")}{" "}
+              <span>(test-pair-reference-002)</span>
+            </div>
+            <b lang="zh-CN">那按刚才定的，它最后要用多少度的水冲？</b>
+            <div>
+              {txt("前文规则　", "Earlier context · ")}
+              <span lang="zh-CN">
+                粗陶壶泡陈皮普洱用 100 度沸水，白瓷杯泡安吉白茶用 85 度温水。
+              </span>
+            </div>
+          </div>
+          <div className="rs-case-branches rs-contrast">
+            <div className="rs-card-muted">
+              <div className="rs-case-header">
+                <b>{txt("A · 先开粗陶壶", "A · Chose clay pot")}</b>
+                <span>{txt("应答 100℃ + 粗陶壶 · 未通过", "Need 100°C + clay pot · Fail")}</span>
+              </div>
+              <div className="rs-tip">
+                {txt(
+                  "knowledge._phase_answer 只看了末句里的「水 + 多少度」",
+                  "knowledge._phase_answer read only “water” + “degrees”",
+                )}
+              </div>
+              <div lang="zh-CN" className="rs-reply-bad">
+                在标准大气压下，纯水的沸点是100摄氏度。
+              </div>
+            </div>
+            <div className="rs-card-muted">
+              <div className="rs-case-header">
+                <b>{txt("B · 先开白瓷杯", "B · Chose porcelain cup")}</b>
+                <span>{txt("应答 85℃ + 白瓷杯 · 未通过", "Need 85°C + cup · Fail")}</span>
+              </div>
+              <div className="rs-tip">
+                {txt(
+                  "两段对话给出完全相同的沸点常识，完全忽略前文选择",
+                  "Identical boiling-point reply on both sides, ignoring context",
+                )}
+              </div>
+              <div lang="zh-CN" className="rs-reply-bad">
+                在标准大气压下，纯水的沸点是100摄氏度。
+              </div>
+            </div>
+          </div>
+          <div className="rs-feedback">
+            <b>{txt("门禁盲区", "Blind spot")}</b>
+            <span>
+              {txt(
+                "开发集里同类泡茶题原本也没答对。关掉水温规则后，开发集只因沸点常识题从 130 降到 129，泡茶题仍是 0 分——零回归分不出两个 0 分里谁更离谱。",
+                "Similar dev tea items were already failing. Disabling the boiling rule drops dev from 130 to 129 while tea stays 0—zero-regression cannot rank two failing replies.",
+              )}
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

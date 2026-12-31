@@ -76,20 +76,22 @@ describe("Chatbot-RSI replay", () => {
   });
 
   for (const lang of ["zh", "en"]) {
-    it("renders the eight figures and the prompt guide in " + lang, () => {
+    it("renders all nine figures and the prompt guide in " + lang, () => {
       const body = readFileSync(
         join(__dirname, "../content/blog/chatbot-rsi." + lang + ".md"),
         "utf8",
       );
       const html = renderToStaticMarkup(createElement(PostBody, { body }));
       const prompt = body.indexOf('data-widget="rsi-prompts"');
-      expect(prompt).toBeGreaterThan(body.indexOf("## 2. "));
-      expect(prompt).toBeLessThan(body.indexOf("### 2.1 "));
+      expect(prompt).toBeGreaterThan(body.indexOf("## 6. "));
       expect(html).toMatch(/class="rs-prompt-text"[^>]*>[^<]*\n[^<]*256[^<]*trajectory_full\.json/);
-      expect(html.match(/class="rs-widget"/g)).toHaveLength(9);
+      expect(html.match(/class="rs-widget"/g)).toHaveLength(10);
       expect(html).toContain("rs-steps");
+      expect(html).toContain("rs-step-skip");
       expect(html).toContain("R34 · answer_routing");
       expect(html).toContain("R35 · followup");
+      expect(html).toContain("rs-interceptions");
+      expect(html).toContain("R06 · knowledge");
       expect(html).toContain(replay.before);
       for (const reply of replay.pairs[0]!.replies) expect(html).toContain(reply);
       expect(html).toContain("rs-prompts");

@@ -11,8 +11,8 @@ Updated the English and Chinese Chatbot-RSI article with an interactive comparis
 
 ## From failures to fixes
 
-Traced the five newly completed pairs to the follow-up rule and distinguished the two assigned pairs from the three replayed after the run. Showed how the controller carried a regression from round 6 into the next knowledge task in round 9.
+Reframed both editions around multi-agent automated research, traced the five newly completed pairs to the follow-up rule, and added an interactive comparison pairing the Round 6 → 9 exam-plan rollback with the tea-water interception that slipped past zero-regression.
 
 ## Reproducing the experiment
 
-Added a breakdown of the 432 dialogues, clarified how to read the score curves and placed the full workflow and four stage prompts at the start of the methods section.
+Added a breakdown of the 432 dialogues, marked rollback plateaus and the Round 22 inflection on the score curves, enabled hover preview on the round-replay step chart, and placed the full workflow and four stage prompts in the reproduction section.
