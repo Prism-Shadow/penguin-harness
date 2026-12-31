@@ -151,7 +151,7 @@ penguin agent plugin add night-racer --agent-id <current Agent id>
    - it rains, the road mirrors, and v4 and the place show top left;
    - after "Take the wheel" the arrow keys move the car across the road, Space fires the turbo, and Escape brings the button back;
    - the console shows no errors.
-3. If you cannot use a browser, say plainly that nobody has seen it drive yet.
+3. If you cannot use a browser, stop after step 1: do not look for other ways to test it, and say plainly that nobody has seen it drive yet.
 
 ## When you are done
 
