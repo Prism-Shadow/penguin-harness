@@ -10,9 +10,12 @@
  * - Given runs that end early, the folders are moved as soon as they have ended.
  * - Given one folder that cannot be moved, its refusal is reported, the others are removed, and
  *   every Agent is released from the deleting state.
+ * - The Project's users hear that each conversation of a removed Agent is deleted, and nothing
+ *   about those of one that stays.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { AgentDeletionInfo } from "../src/types.js";
 import { removeAgents } from "../src/agent-deletion.js";
 
@@ -50,18 +53,31 @@ function world(opts: { runEndsAfterMs?: number; busy?: string[] } = {}) {
     },
   };
   const rows = { deleteByAgent: () => {} };
+  const sessions = new Map(["a1", "a2"].map((id) => [id, [`${id}-chat`, `${id}-older`]]));
+  const heard: string[] = [];
   const deps = {
     manager,
     agentService,
     workbenches: { releaseAgent: async () => {} },
     drafts: rows,
-    sessionsRepo: rows,
+    sessionsRepo: {
+      listByAgent: (_projectId: string, agentId: string) =>
+        (sessions.get(agentId) ?? []).map((sessionId) => ({ sessionId })) as ReturnType<
+          SessionIndex["listByAgent"]
+        >,
+      deleteByAgent: (_projectId: string, agentId: string) => void sessions.delete(agentId),
+    },
+    projectEvents: {
+      notifyProjectUsers: (_projectId: string, event: { type: string; sessionId?: string }) => {
+        if (event.type === "session_deleted") heard.push(event.sessionId!);
+      },
+    },
     traceIndex: { removeAgent: () => {} },
     schedulesRepo: rows,
     errorsRepo: rows,
     agentApi: rows,
   };
-  return { deps, moved, deleting };
+  return { deps, moved, deleting, heard };
 }
 
 describe("removing several Agents at once", () => {
@@ -114,5 +130,14 @@ describe("removing several Agents at once", () => {
       code: "agent_folder_busy",
     });
     expect(deleting.size).toBe(0);
+  });
+
+  it("says of each conversation of a removed Agent that it is deleted", async () => {
+    const { deps, heard } = world({ runEndsAfterMs: 0, busy: ["a2"] });
+    const done = removeAgents(deps, PROJECT, ["a1", "a2"]);
+    await vi.advanceTimersByTimeAsync(0);
+    await done;
+
+    expect(heard).toEqual(["a1-chat", "a1-older"]);
   });
 });

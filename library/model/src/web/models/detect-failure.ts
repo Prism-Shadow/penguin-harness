@@ -5,7 +5,7 @@
  * failure and offers 「[报告问题]」. The probed URLs stay out of the report: they are the
  * person's base URL.
  */
-import { toastError } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import { toldFailure, S, toastApiError, toastFailure } from "@prismshadow/penguin-web/internal";
 /** Why the detection came to nothing: a check, no protocol answered, or a failed request. */
 export type DetectMiss = "check" | "none" | { error: unknown };
@@ -13,7 +13,7 @@ export type DetectMiss = "check" | "none" | { error: unknown };
 export function toastDetectFailed(miss: DetectMiss): void {
   const text = S.models.detectFailedBody;
   const what = "protocol detection found no protocol the endpoint serves";
-  if (miss === "check") toastError(text);
+  if (miss === "check") toast.error(text);
   else if (miss === "none") toastFailure(toldFailure(text, { what, detail: null }));
   else toastApiError(miss.error, { text, what: "protocol detection failed" });
 }

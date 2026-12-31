@@ -165,6 +165,7 @@ import {
   type Opaque,
 } from "@prismshadow/penguin-core/kernel";
 import type { Sandbox, SandboxService } from "@prismshadow/penguin-library-sandbox/service";
+import { enforceable } from "@prismshadow/penguin-library-sandbox/dimensions";
 import { agentWritableRoots } from "@prismshadow/penguin-library-http/data-dirs";
 import {
   SANDBOX_GROUP,
@@ -1206,12 +1207,13 @@ export class SessionManager {
    * Whether anything may be touching a Session's files right now: a Task or a compaction under
    * way, input queued behind one, a background process or subagent still running, or the Session
    * being deleted. A subagent child runs inside its root's runtime, so it is in use while its
-   * root is. A Session that is not loaded is not in use, and nothing loads it without a Task
-   * starting through the lock — so a caller that asks this and acts in the same synchronous
-   * step (a removal's check-then-rename, SessionActivity) cannot be overtaken by a Task.
+   * root is. A Task starts through the Session's lock, and one waiting there or loading the
+   * Session counts already: the message is taken, whatever has yet to run. A Session with neither
+   * is not in use — so a caller that asks this and acts in the same synchronous step (a removal's
+   * check-then-rename, SessionActivity) cannot be overtaken by a Task.
    */
   sessionInUse(sessionId: string): boolean {
-    if (this.deletingSessions.has(sessionId)) return true;
+    if (this.deletingSessions.has(sessionId) || this.locks.has(sessionId)) return true;
     for (const released of this.releasing) {
       if (released.sessionId === sessionId) return true;
     }
@@ -5022,6 +5024,7 @@ export class SessionsModule {
           pluginConfig.get(SANDBOX_GROUP),
           resolveTable,
         ).approvalMode,
+      sandboxEnforceable: (policy) => enforceable(policy, sandbox.backends()),
     });
     this.manager = manager;
     this.sessionService = sessionService;

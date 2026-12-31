@@ -1,31 +1,12 @@
 /**
- * The list on the Plugins group's module requests page (module-requests-page.tsx), the
- * administrator's: every ask to run a library plugin's server module on the server on screen, and
- * what was decided — one row each, newest waiting first. Members leave a request when they install a plugin whose module this server does
- * not run and the build does not ship; a built-in module, or one the administrator installed,
- * is recorded here as enabled the moment it is.
+ * The list on the module requests page, the administrator's: every ask to run a library plugin's
+ * server module on the server on screen, and what was decided, one row each. Members leave a request
+ * when they install a plugin whose module this server does not run; a built-in module, or one the
+ * administrator installed, is recorded here as enabled the moment it is.
  *
- * A row is one line: the plugin's tile and name — the plugin library's, else the plugin index's
- * (a package of server modules alone, which the library does not list: a sandbox backend, the
- * backup plugin), else its package's name; the list waits for both reads, so a name is drawn
- * once and never changes — then how it stands — waiting, or enabled and
- * how (built in, by the administrator, approved), or declined — and after it the Project the ask
- * came from, who asked and when, then the actions:
- *
- * - waiting: Enable (lists it for that Project on this server and loads it) and Decline;
- * - enabled: Stop, which asks first — it takes the module off this server's own table of every
- *   Project and keeps installs from bringing it back, while what the Agents carry stays;
- * - declined: Enable.
- *
- * A module behind a system app reads "System app, built in" and has no action: it always runs,
- * and the server refuses to stop it. A preinstalled module's row belongs to every Project, so it
- * names none. A waiting row whose Project is gone can only be declined. The server answers each
- * decision with the whole list, which every reader of it takes at once (lib/plugin-modules.ts);
- * a stop that leaves the module running — a Project's shared table still lists it — says which
- * Projects. The list follows the page's machine picker: requests are kept by each server. A
- * server whose list cannot be read (a machine out of reach, or too old to keep requests) says so
- * in one line instead of an empty list. The page's heading names the list, so it draws no title
- * of its own.
+ * Stop asks first: it takes the module off this server's own table and keeps installs from bringing
+ * it back, while what the Agents carry stays. A module behind a system app always runs. A stop that
+ * leaves the module running, since a Project's shared table still lists it, says which Projects.
  */
 import { useEffect, useState } from "react";
 import type {
@@ -35,28 +16,41 @@ import type {
   PluginModuleRequestsResponse,
 } from "@prismshadow/penguin-library-plugin/types";
 import {
+  Alert,
+  AlertDescription,
   Button,
-  ConfirmModal,
-  ICONS,
-  ListRow,
-  NoticeStrip,
-  SettingsList,
-  StatusMark,
-  toastAttention,
-  toastSuccess,
-  type ToneName,
-} from "@prismshadow/penguin-ui";
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  InsetGroup,
+  InsetGroupContent,
+  ItemTitle,
+  Spinner,
+  Status,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  type RunStatus,
+  toast,
+} from "@prismshadow/penguin-kit";
+import { InboxIcon, TriangleAlertIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
-import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import {
   formatRelativeLong,
   acceptPluginModuleRequests,
   usePluginModuleRequests,
   localizedText,
+  PluginIcon,
   S,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
+import { ConfirmDialog, RowMedia, SettingsRowSkeleton } from "./settings-kit";
 
 /** Waiting rows first, newest first; then decided ones, the latest decision first. */
 function ordered(requests: readonly PluginModuleRequest[]): PluginModuleRequest[] {
@@ -67,35 +61,20 @@ function ordered(requests: readonly PluginModuleRequest[]): PluginModuleRequest[
   });
 }
 
-/** How a row stands, as a status mark: its glyph, tone, word and what it means on hover. */
-function stateOf(row: PluginModuleRequest): {
-  glyph: string;
-  tone?: ToneName;
-  label: string;
-  hint: string;
-} {
+/** How a row stands: the kit's status, our word, and what it means on hover. */
+function stateOf(row: PluginModuleRequest): { status: RunStatus; label: string; hint: string } {
   const words = S.settings.moduleRequests;
   if (row.systemApp === true) {
-    return {
-      glyph: ICONS.checkCircle,
-      tone: "success",
-      label: words.systemApp,
-      hint: words.systemAppHint,
-    };
+    return { status: "success", label: words.systemApp, hint: words.systemAppHint };
   }
   if (row.decision === null) {
-    return { glyph: ICONS.hand, tone: "attention", label: words.waiting, hint: words.waitingHint };
+    return { status: "pending", label: words.waiting, hint: words.waitingHint };
   }
   if (row.decision === "declined") {
-    return { glyph: ICONS.stopCircle, label: words.declined, hint: words.declinedHint };
+    return { status: "stopped", label: words.declined, hint: words.declinedHint };
   }
   const via = row.via ?? "admin";
-  return {
-    glyph: ICONS.checkCircle,
-    tone: "success",
-    label: words.via[via],
-    hint: words.viaHint[via],
-  };
+  return { status: "success", label: words.via[via], hint: words.viaHint[via] };
 }
 
 export function PluginModuleRequests({
@@ -104,21 +83,16 @@ export function PluginModuleRequests({
 }: {
   machine: string | null;
   /** The picked machine's name, for the line that says its list could not be read. */
-  machineName?: string;
+  machineName?: string | undefined;
 }) {
-  // The language on screen, as the dictionary switch tells it: the Settings dialog also renders
-  // outside the app's providers (a test, the gallery).
   const locale = webLocale();
   const ledger = usePluginModuleRequests(machine, true);
   /**
-   * The library of the server on screen, by plugin name: each row's tile and display name. Null
-   * until read (empty when it could not be): the rows wait for it, so a name never changes.
+   * What the server's plugin library lists, by plugin name, and its plugin index, by package (a
+   * package of server modules alone is only there). Null until read, empty when that failed: the
+   * rows wait for both, so a name is drawn once.
    */
   const [library, setLibrary] = useState<ReadonlyMap<string, PluginItem> | null>(null);
-  /**
-   * The plugin index of the server on screen, by package: the tile and display name of a module
-   * the library does not list (a package of server modules alone). Null until read, as above.
-   */
   const [index, setIndex] = useState<ReadonlyMap<string, PluginIndexEntry> | null>(null);
   /** The package a decision is running for. */
   const [busy, setBusy] = useState<string | null>(null);
@@ -126,52 +100,36 @@ export function PluginModuleRequests({
   const [stopping, setStopping] = useState<PluginModuleRequest | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    let gone = false;
     setLibrary(null);
-    void api.getPluginLibrary(machine).then(
-      (res) => {
-        if (cancelled) return;
-        setLibrary(new Map(res.groups.flatMap((g) => g.plugins).map((p) => [p.name, p])));
-      },
-      // Without the library a row names its plugin by its name and draws the puzzle tile.
-      () => {
-        if (!cancelled) setLibrary(new Map());
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [machine]);
-
-  useEffect(() => {
-    let cancelled = false;
     setIndex(null);
-    void api.getPluginIndex(machine).then(
-      (res) => {
-        if (cancelled) return;
-        setIndex(new Map(res.plugins.map((entry) => [entry.name, entry])));
-      },
-      // Without the index such a row names its plugin by its name and draws the puzzle tile.
-      () => {
-        if (!cancelled) setIndex(new Map());
-      },
-    );
+    void api
+      .getPluginLibrary(machine)
+      .then((res) => new Map(res.groups.flatMap((g) => g.plugins).map((p) => [p.name, p])))
+      .catch(() => new Map<string, PluginItem>())
+      .then((read) => !gone && setLibrary(read));
+    void api
+      .getPluginIndex(machine)
+      .then((res) => new Map(res.plugins.map((entry) => [entry.name, entry])))
+      .catch(() => new Map<string, PluginIndexEntry>())
+      .then((read) => !gone && setIndex(read));
     return () => {
-      cancelled = true;
+      gone = true;
     };
   }, [machine]);
 
-  // A server that cannot answer (a machine out of reach, or too old to keep requests) says so
-  // rather than showing an empty list.
+  // A machine out of reach, or too old to keep requests.
   if (ledger.value === null && ledger.error !== null) {
     return (
-      <NoticeStrip tone="attention" as="p" className="rounded-md px-3 py-2 text-xs">
-        {S.settings.moduleRequests.unreadable(machineName ?? null, ledger.error)}
-      </NoticeStrip>
+      <Alert variant="warning">
+        <TriangleAlertIcon />
+        <AlertDescription>
+          {S.settings.moduleRequests.unreadable(machineName ?? null, ledger.error)}
+        </AlertDescription>
+      </Alert>
     );
   }
 
-  /** What names a row's plugin: the library's plugin, else the index's entry for its package. */
   const displayOf = (row: PluginModuleRequest): PluginItem | PluginIndexEntry | undefined =>
     library?.get(row.plugin) ?? index?.get(row.package);
   const titleOf = (row: PluginModuleRequest) => {
@@ -198,10 +156,10 @@ export function PluginModuleRequests({
     const title = titleOf(row);
     const still = res.stillListedBy ?? [];
     if (still.length > 0) {
-      toastAttention(words.stillListed(title, still.map((p) => p.projectName).join(words.sep)));
-    } else if (decision === "enable") toastSuccess(words.enabledToast(title));
-    else if (row.decision === "enabled") toastSuccess(words.stoppedToast(title));
-    else toastSuccess(words.declinedToast(title));
+      toast.warning(words.stillListed(title, still.map((p) => p.projectName).join(words.sep)));
+    } else if (decision === "enable") toast.success(words.enabledToast(title));
+    else if (row.decision === "enabled") toast.success(words.stoppedToast(title));
+    else toast.success(words.declinedToast(title));
   };
 
   const actionsOf = (row: PluginModuleRequest) => {
@@ -210,32 +168,29 @@ export function PluginModuleRequests({
       <Button
         key={label}
         size="sm"
-        variant="secondary"
-        loading={busy === row.package}
+        variant="outline"
         disabled={busy !== null}
         aria-label={`${label} ${title}`}
         onClick={run}
       >
+        {busy === row.package && <Spinner />}
         {label}
       </Button>
     );
     if (row.systemApp === true) return null;
     if (row.decision === "enabled") return button(words.stop, () => setStopping(row));
-    // A package asked for before it was on this server (a member's 「安装到 Agent」): it is
-    // installed on the server from the Plugins page first; until then Enable waits, saying so.
+    // A package asked for before it was on this server is installed there first.
     const enable =
       row.projectId === null ? null : row.onServer === false ? (
-        <Button
-          key="enable"
-          size="sm"
-          variant="secondary"
-          disabled
-          title={S.plugins.installModel.requestNotOnServer}
-          data-tooltip-extra
-          aria-label={`${words.enable} ${title}`}
-        >
-          {words.enable}
-        </Button>
+        // A disabled button takes no pointer: the tooltip saying why hangs on its wrapper.
+        <Tooltip key="enable">
+          <TooltipTrigger render={<span tabIndex={0} className="inline-flex rounded-md" />}>
+            <Button size="sm" variant="outline" disabled aria-label={`${words.enable} ${title}`}>
+              {words.enable}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{S.plugins.installModel.requestNotOnServer}</TooltipContent>
+        </Tooltip>
       ) : (
         button(words.enable, () => void decide(row, "enable"))
       );
@@ -258,52 +213,62 @@ export function PluginModuleRequests({
     ].join(" · ");
 
   const rows = ordered(ledger.value?.requests ?? []);
+  const loading = ledger.value === null || library === null || index === null;
   return (
     <>
-      <SettingsList
-        label={words.title}
-        loading={ledger.value === null || library === null || index === null}
-        skeletonRows={1}
-        empty={words.empty}
-      >
-        {rows.map((row) => {
-          const plugin = displayOf(row);
-          const state = stateOf(row);
-          return (
-            <ListRow
-              key={row.package}
-              as="li"
-              leading={
-                <SkillTile
-                  icon={plugin?.icon}
-                  colorIcon={plugin?.colorIcon}
-                  name={row.plugin}
-                  fallback={ICONS.puzzle}
-                  size={28}
-                  glyph={16}
-                />
-              }
-              title={titleOf(row)}
-              titleTrail={
-                <span className="text-xs text-fg-muted">
-                  <StatusMark
-                    glyph={state.glyph}
-                    {...(state.tone !== undefined ? { tone: state.tone } : {})}
-                    label={state.label}
-                    hint={state.hint}
-                  />
-                </span>
-              }
-              meta={metaOf(row)}
-              trailing={actionsOf(row)}
-            />
-          );
-        })}
-      </SettingsList>
-      <ConfirmModal
+      {!loading && rows.length === 0 ? (
+        <Empty variant="outline">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <InboxIcon />
+            </EmptyMedia>
+            <EmptyDescription>{words.empty}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <InsetGroup>
+          <InsetGroupContent role="list" aria-label={words.title} aria-busy={loading || undefined}>
+            {loading ? (
+              <SettingsRowSkeleton />
+            ) : (
+              rows.map((row) => {
+                const state = stateOf(row);
+                const actions = actionsOf(row);
+                return (
+                  <Item key={row.package} role="listitem" size="sm">
+                    <RowMedia
+                      media={
+                        <PluginIcon
+                          plugin={{ ...displayOf(row), package: row.package }}
+                          size="fill"
+                        />
+                      }
+                    />
+                    <ItemContent className="min-w-0">
+                      <ItemTitle className="flex-wrap font-normal">
+                        {titleOf(row)}
+                        <Tooltip>
+                          <TooltipTrigger render={<span className="inline-flex min-w-0" />}>
+                            <Status status={state.status} className="text-xs">
+                              {state.label}
+                            </Status>
+                          </TooltipTrigger>
+                          <TooltipContent>{state.hint}</TooltipContent>
+                        </Tooltip>
+                      </ItemTitle>
+                      <ItemDescription>{metaOf(row)}</ItemDescription>
+                    </ItemContent>
+                    {actions !== null && <ItemActions>{actions}</ItemActions>}
+                  </Item>
+                );
+              })
+            )}
+          </InsetGroupContent>
+        </InsetGroup>
+      )}
+      <ConfirmDialog
         open={stopping !== null}
         title={stopping === null ? "" : words.stopTitle(titleOf(stopping))}
-        tone="danger"
         confirmLabel={words.stop}
         cancelLabel={S.common.cancel}
         busy={busy !== null}
@@ -314,10 +279,8 @@ export function PluginModuleRequests({
           if (stopping !== null) void decide(stopping, "decline");
         }}
       >
-        <p className="text-sm text-fg-muted">
-          {stopping === null ? "" : words.stopBody(titleOf(stopping))}
-        </p>
-      </ConfirmModal>
+        {stopping === null ? "" : words.stopBody(titleOf(stopping))}
+      </ConfirmDialog>
     </>
   );
 }

@@ -1,12 +1,14 @@
-/** Feishu's credential section: App ID (console link at its corner), App Secret, API domain. */
-import { Input, PasswordInput } from "@prismshadow/penguin-ui";
+/** Feishu's credential section: the platform, App ID and App Secret. */
+import { useState } from "react";
+import { Field, FieldLabel, Segmented, SegmentedItem } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { ChannelFieldsProps } from "../channel-form";
-import { CornerLinkedField, ExternalLink, StoredSecretRow, errorText } from "../fields-kit";
-import type { FeishuFormFields } from "./form";
+import { CredentialField, SecretField, errorText } from "../fields-kit";
+import { FEISHU_DEFAULT_DOMAIN, LARK_DOMAIN, type FeishuFormFields } from "./form";
 
-/** Where the credential is issued: the developer console's app list. */
-const CREDENTIAL_SOURCE = "https://open.feishu.cn/app";
+/** The platforms to choose from, by the domain each stands for. */
+const DOMAIN = { feishu: FEISHU_DEFAULT_DOMAIN, lark: LARK_DOMAIN } as const;
+type Platform = keyof typeof DOMAIN | "own";
 
 export function FeishuFields({
   fields,
@@ -15,62 +17,72 @@ export function FeishuFields({
   errors,
   readOnly,
   fieldId,
+  submit,
 }: ChannelFieldsProps<FeishuFormFields>) {
+  /** An own address was asked for, which one of the two may still stand in the box as. */
+  const [own, setOwn] = useState(false);
+  const known = (["feishu", "lark"] as const).find((name) => DOMAIN[name] === fields.baseDomain);
+  const platform: Platform = own || known === undefined ? "own" : known;
+  const choose = (next: Platform) => {
+    if (next === platform) return;
+    setOwn(next === "own");
+    patch({
+      baseDomain: next === "own" ? fields.ownDomain : DOMAIN[next],
+      ...(platform === "own" ? { ownDomain: fields.baseDomain } : {}),
+    });
+  };
   return (
     <>
-      <CornerLinkedField
-        label={S.feishu.appId}
-        required
-        link={<ExternalLink href={CREDENTIAL_SOURCE} label={S.messaging.console} />}
-      >
-        <Input
-          size="sm"
-          id={fieldId("app-id")}
+      <Field>
+        <FieldLabel id={fieldId("platform")}>{S.feishu.platform}</FieldLabel>
+        <Segmented
+          aria-labelledby={fieldId("platform")}
+          value={platform}
           disabled={readOnly}
-          aria-label={S.feishu.appId}
-          error={errorText(errors.appId)}
-          value={fields.appId}
-          onChange={(e) => patch({ appId: e.target.value })}
-          className="font-mono"
-          placeholder="cli_xxxxxxxxxxxxxxxx"
-          autoComplete="off"
-        />
-      </CornerLinkedField>
-      <PasswordInput
-        size="sm"
-        id={fieldId("app-secret")}
-        disabled={readOnly}
-        label={S.feishu.appSecret}
-        {...(facts.secretConfigured
-          ? { placeholder: S.feishu.appSecretKeepHint }
-          : { required: true })}
-        error={errorText(errors.appSecret)}
-        value={fields.appSecret}
-        onChange={(e) => patch({ appSecret: e.target.value, clearSecret: false })}
-        autoComplete="off"
-      />
-      {facts.secretMasked !== null && fields.appSecret === "" && (
-        <StoredSecretRow
-          masked={facts.secretMasked}
-          clearLabel={S.feishu.clearSecret}
-          checked={fields.clearSecret}
-          enabled={facts.enabled}
+          onValueChange={(next) => choose(next as Platform)}
+        >
+          {(["feishu", "lark", "own"] as const).map((name) => (
+            <SegmentedItem key={name} value={name}>
+              {S.feishu.platformName[name]}
+            </SegmentedItem>
+          ))}
+        </Segmented>
+      </Field>
+      {platform === "own" && (
+        <CredentialField
+          id={fieldId("base-domain")}
+          label={S.feishu.baseDomain}
+          error={errorText(errors.baseDomain, S.feishu.baseDomainRequired)}
+          value={fields.baseDomain}
+          placeholder="https://"
           readOnly={readOnly}
-          onChange={(checked) => patch({ clearSecret: checked })}
+          onChange={(baseDomain) => patch({ baseDomain })}
         />
       )}
-      <Input
-        size="sm"
-        disabled={readOnly}
-        label={S.feishu.baseDomain}
-        hint={S.feishu.baseDomainHint}
-        error={errorText(errors.baseDomain)}
-        value={fields.baseDomain}
-        onChange={(e) => patch({ baseDomain: e.target.value })}
-        className="font-mono"
-        placeholder="https://open.feishu.cn"
-        autoComplete="off"
+      <CredentialField
+        id={fieldId("app-id")}
+        label={S.feishu.appId}
+        error={errorText(errors.appId, S.feishu.appIdRequired)}
+        value={fields.appId}
+        placeholder="cli_xxxxxxxxxxxxxxxx"
+        readOnly={readOnly}
+        onChange={(appId) => patch({ appId })}
       />
+      <SecretField
+        id={fieldId("app-secret")}
+        clearId={fieldId("clear-secret")}
+        label={S.feishu.appSecret}
+        keepHint={S.feishu.appSecretKeepHint}
+        clearLabel={S.feishu.clearSecret}
+        error={errorText(errors.appSecret, S.feishu.appSecretRequired)}
+        value={fields.appSecret}
+        clearing={fields.clearSecret}
+        facts={facts}
+        readOnly={readOnly}
+        onChange={(appSecret) => patch({ appSecret, clearSecret: false })}
+        onClearing={(clearSecret) => patch({ clearSecret })}
+      />
+      {submit}
     </>
   );
 }

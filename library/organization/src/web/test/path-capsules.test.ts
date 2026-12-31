@@ -22,13 +22,16 @@ import {
   splitPaths,
   type PathPiece,
 } from "@prismshadow/penguin-library-organization/web/company/path-capsules";
+// Cover the conversation grammar and the default Kit grammar used in ticket bodies.
 import { Md } from "@prismshadow/penguin-ui";
+import { Markdown } from "@prismshadow/penguin-kit";
 
 import {
-  PathCapsulesProvider,
+  PathCapsulesProvider as KitCapsulesProvider,
   PathMarkdown,
   PathText,
 } from "@prismshadow/penguin-library-organization/web/company/path-capsule";
+import { PathCapsulesProvider } from "@prismshadow/penguin-library-organization/web/company/older-path-capsule";
 import { S } from "@prismshadow/penguin-web/internal";
 
 const scope = { projectId: "default_project" };
@@ -264,7 +267,10 @@ describe("ticket Markdown with capsules", () => {
     const html = render(`结果在 ${LAB}/workspace/experiments/dep-eval/。`);
     expect(capsuleCount(html)).toBe(1);
     expect(html).toContain(">dep-eval</span></button>");
-    expect(html).toContain(`data-tooltip="${LAB.replace(/</g, "&lt;").replace(/>/g, "&gt;")}`);
+    // The full path is the capsule's name (its hint says the same on hover).
+    expect(html).toContain(
+      `aria-label="${attr(S.company.pathCapsule.copy(`${LAB}/workspace/experiments/dep-eval/`))}"`,
+    );
     expect(html).toContain("。");
     expect(html).not.toContain(
       "organizations/co_research_paper_lab/workspace/experiments/dep-eval/。",
@@ -275,8 +281,9 @@ describe("ticket Markdown with capsules", () => {
     const html = render(`Open \`${LAB}/workspace/a.md\` or run \`ls ${LAB}/workspace\``);
     expect(capsuleCount(html)).toBe(1);
     expect(html).toContain(">a.md</span></button>");
+    // A command stays code; the kit's inline code wraps it at its spaces, one chip per word.
     expect(html).toContain(
-      "<code>ls &lt;app_data_dir&gt;/organizations/co_research_paper_lab/workspace</code>",
+      '<code data-wrap="true"><span data-code-word="">ls</span> <span data-code-word="">&lt;app_data_dir&gt;/organizations/co_research_paper_lab/workspace</span></code>',
     );
   });
 
@@ -296,7 +303,7 @@ describe("ticket Markdown with capsules", () => {
     const html = render(`Details: [Weekly submissions](${path})`);
     expect(capsuleCount(html)).toBe(1);
     expect(html).toContain(">Weekly submissions</span></button>");
-    expect(html).toContain(`data-tooltip="${attr(S.company.pathCapsule.hint(path))}"`);
+    expect(html).toContain(`aria-label="${attr(S.company.pathCapsule.copy(path))}"`);
     expect(html).not.toContain("](");
   });
 
@@ -368,6 +375,17 @@ describe("an organization's conversation", () => {
     expect(capsuleCount(html)).toBe(2);
     expect(html).toContain(">Report</span></button>");
     expect(html).toContain(">data</span></button>");
+  });
+
+  it("draws them in the kit's Markdown too", () => {
+    const html = renderToStaticMarkup(
+      createElement(KitCapsulesProvider, {
+        projectId: "default_project",
+        children: createElement(Markdown, { children: reply }),
+      }),
+    );
+    expect(capsuleCount(html)).toBe(2);
+    expect(html).toContain(`href="${linked}"`);
   });
 
   it("keeps a Markdown link a link, so a link into the Workspace still opens in the Files panel", () => {

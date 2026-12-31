@@ -3,16 +3,16 @@
  * actually overflows, how far it must travel to bring its tail into view, how long
  * that travel should take, and which of the reveal and the `title` tooltip is the
  * one disclosing the tail (#570). Kept out of truncated.tsx so the logic is
- * unit-testable (vitest runs node-only, no DOM) — the component feeds in the live
- * scrollWidth/clientWidth and writes the results into CSS custom properties.
+ * unit-testable (vitest runs node-only, no DOM) — the component feeds in the live widths, as
+ * fractions: `scrollWidth` and `clientWidth` are whole pixels and miss a text a hair too long.
  */
 
 /**
- * Subpixel rounding can report scrollWidth 1px over clientWidth on text that
- * actually fits (even monospace text can be off by 1px); treat that as "fits" so
- * neither a spurious `title` tooltip nor a 1px scroll ever appears.
+ * Layout counts in 64ths of a pixel, so widths closer than two of them are the same. Nothing
+ * larger is forgiven: a browser draws the ellipsis for any fraction, and a name 1px too long has
+ * lost its last characters like any other.
  */
-export const OVERFLOW_TOLERANCE_PX = 1;
+export const OVERFLOW_TOLERANCE_PX = 1 / 32;
 
 /** Reading speed of the scroll: hidden pixels revealed per second (a comfortable skim pace for one sidebar row). */
 export const REVEAL_SPEED_PX_PER_S = 60;
@@ -27,8 +27,8 @@ export const REVEAL_MAX_MS = 4000;
  * Pixels the text must translate to reveal its clipped tail; 0 = the text fits
  * (within the subpixel tolerance) and there is nothing to reveal or tooltip.
  */
-export function revealDistancePx(scrollWidth: number, clientWidth: number): number {
-  const overflow = scrollWidth - clientWidth;
+export function revealDistancePx(textWidth: number, roomWidth: number): number {
+  const overflow = textWidth - roomWidth;
   return overflow > OVERFLOW_TOLERANCE_PX ? overflow : 0;
 }
 

@@ -85,7 +85,7 @@ export interface WslInternals {
 async function unavailable(settings: WslSettings): Promise<string | null> {
   const state = readState();
   if (state === null) {
-    return "the sandbox distro is not initialized: open Settings → Plugins → Windows Sandbox and use Initialize there";
+    return "the sandbox distro is not initialized: open Settings › Agent access › Advanced › Windows Sandbox and use Initialize there";
   }
   if (state.distro !== settings.distro) {
     return `the distro setting names ${settings.distro}, but ${state.distro} is the one initialized: initialize again`;
@@ -305,7 +305,7 @@ export class SandboxWslStatus {
         const init = {
           id: "initialize",
           title: initialized() ? "Initialize again" : "Initialize sandbox distro",
-          titleZh: initialized() ? "重新初始化" : "初始化沙盒发行版",
+          titleZh: initialized() ? "重新初始化" : "初始化沙箱发行版",
           description: initialized()
             ? "Re-applies the configuration and installs the packages setting's list into the existing distro, then checks it."
             : "Downloads the base Linux, imports it as its own WSL distro, installs bubblewrap and the packages, switches interop off, then checks it. No administrator needed.",
@@ -322,7 +322,7 @@ export class SandboxWslStatus {
             description:
               "Runs real commands through the sandbox: interop, Workspace writes, read-only mode, the Windows drives, the network, a masked path and temp.",
             descriptionZh:
-              "通过沙盒执行真实命令：interop、工作区写入、只读模式、Windows 磁盘、网络、屏蔽路径与临时目录。",
+              "通过沙箱执行真实命令：interop、工作区写入、只读模式、Windows 磁盘、网络、屏蔽路径与临时文件夹。",
           },
           init,
           {
@@ -332,7 +332,7 @@ export class SandboxWslStatus {
             description:
               "Unregisters the sandbox distro and deletes everything inside it (not your Workspaces). The backend stays off until you initialize again.",
             descriptionZh:
-              "注销沙盒发行版并删除其中所有内容（不含你的工作区）。重新初始化前后端保持停用。",
+              "注销沙箱发行版并删除其中所有内容（不含你的工作区）。重新初始化前后端保持停用。",
           },
         ];
       },
@@ -410,7 +410,7 @@ export class SandboxWslStatus {
             description:
               "What the sandbox distro is built from. Ubuntu is the ordinary Linux most tools, wheels and prebuilt binaries expect. Alpine downloads about a tenth as much, but it is musl: some native npm modules, pip wheels and downloaded binaries do not run on it.",
             descriptionZh:
-              "沙盒发行版基于哪个 Linux。Ubuntu 是绝大多数工具、wheel 与预编译二进制所预期的常规 Linux；Alpine 的下载量只有前者的十分之一左右，但它用 musl：部分原生 npm 模块、pip wheel 与预编译二进制无法运行。",
+              "沙箱发行版基于哪个 Linux。Ubuntu 是绝大多数工具、wheel 与预编译二进制所预期的常规 Linux；Alpine 的下载量只有前者的十分之一左右，但它用 musl：部分原生 npm 模块、pip wheel 与预编译二进制无法运行。",
             options: [
               {
                 value: "ubuntu",
@@ -432,7 +432,7 @@ export class SandboxWslStatus {
             description:
               "Packages Initialize installs besides bubblewrap, one per line (for example nodejs, npm, python3). They are apt packages on Ubuntu and apk packages on Alpine. Windows toolchains cannot run inside the sandbox.",
             descriptionZh:
-              "初始化时除 bubblewrap 外安装的软件包，每行一个（例如 nodejs、npm、python3）。Ubuntu 上是 apt 包，Alpine 上是 apk 包。Windows 工具链无法在沙盒内运行。",
+              "初始化时除 bubblewrap 外安装的软件包，每行一个（例如 nodejs、npm、python3）。Ubuntu 上是 apt 包，Alpine 上是 apk 包。Windows 工具链无法在沙箱内运行。",
             default: ["git", "curl", "nodejs", "ripgrep"],
             pattern: "^[a-z0-9][a-z0-9._+-]*$",
             patternErrorMessage: "must be package names",
@@ -448,6 +448,7 @@ export class SandboxWslStatus {
             placeholder: "https://mirrors.tuna.tsinghua.edu.cn/ubuntu",
             pattern: "^https?://\\S+$",
             patternErrorMessage: "must be an http(s) URL",
+            patternErrorCode: "invalid_http_url",
           },
           distro: {
             type: "string",

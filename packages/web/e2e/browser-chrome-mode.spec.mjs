@@ -133,7 +133,7 @@ test("reloading a Session's Browser shortcut waits for desktop availability", as
     const dock = page.getByTestId("dock").filter({
       has: page.locator('[data-tab-id^=":app:session-tool/builtin-browser/"]'),
     });
-    await expect(dock.getByRole("status")).toBeVisible();
+    await expect(dock.getByRole("status", { name: /^(Loading|加载中)…$/ })).toBeVisible();
   } finally {
     status.resolve();
   }
@@ -205,7 +205,7 @@ test("a member pairs their own Chrome from the Browser panel, and drives its tab
     await expect(surface.getByRole("button", { name: "在 Chrome 中显示" })).toBeVisible();
 
     // Its × closes it in Chrome.
-    await tab.getByRole("button", { name: /^关闭标签页/ }).click();
+    await surface.locator('[aria-label="关闭标签页"]').click();
     await expect(tab).toHaveCount(0);
     await expect.poll(() => chrome.ops.includes("close-tab")).toBe(true);
   } finally {

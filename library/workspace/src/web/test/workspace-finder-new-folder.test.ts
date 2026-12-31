@@ -26,9 +26,14 @@
  *   disabled, with the reason under it.
  * - From the keyboard, the list's menu key opens that menu with New folder first and focused,
  *   and Ctrl+Shift+N (⇧⌘N on a Mac) opens the name row outright.
+ * - In the filter and in the name, the caret keys are the field's own and leave the list's selection
+ *   alone; from the filter ↓ steers the list, and Ctrl+↓ and Ctrl+↑ (⌘ on a Mac) open a folder
+ *   and go to the one around it.
+ * - Given the page around the finder is left and comes back, the finder is in the folder it was
+ *   in, with the name half typed.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createElement as h } from "react";
+import { Activity, createElement as h } from "react";
 import type { DirEntryInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import {
   AuthProvider,
@@ -47,6 +52,7 @@ import {
   menuItem,
   mount,
   run,
+  settle,
   type,
   unmountAll,
   waitFor,
@@ -211,7 +217,7 @@ function world(): World {
 async function openFinder(opts: { machineId?: string | null; workspace?: string } = {}) {
   const onChoose = vi.fn();
   vi.stubGlobal("EventSource", SilentEventSource);
-  await mount(
+  const at = (mode: "visible" | "hidden") =>
     h(
       AuthProvider,
       null,
@@ -227,25 +233,35 @@ async function openFinder(opts: { machineId?: string | null; workspace?: string 
             h(
               SessionsProvider,
               null,
-              h(WorkspaceFinder, {
-                open: true,
-                onClose: () => {},
-                onChoose,
-                projectId: PROJECT,
-                workspace: opts.workspace ?? "",
-                machineId: opts.machineId ?? null,
-                title: "Choose a folder",
-                clearLabel: "No folder",
+              h(Activity, {
+                mode,
+                children: h(WorkspaceFinder, {
+                  open: true,
+                  onClose: () => {},
+                  onChoose,
+                  projectId: PROJECT,
+                  workspace: opts.workspace ?? "",
+                  machineId: opts.machineId ?? null,
+                  title: "Choose a folder",
+                  clearLabel: "No folder",
+                }),
               }),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  const { rerender } = await mount(at("visible"));
   // The address bar names a folder once the first listing (or its refusal) has landed.
   await waitFor(() => document.querySelector('[aria-current="page"]') !== null);
-  return { onChoose };
+  /** The page around the finder is left, and comes back. */
+  const leaveAndReturn = async () => {
+    await rerender(at("hidden"));
+    await settle();
+    await rerender(at("visible"));
+    await settle();
+  };
+  return { onChoose, leaveAndReturn };
 }
 
 /** The names the list shows, in order. */
@@ -297,7 +313,7 @@ const rightClickList = () =>
     ),
   );
 
-const newFolderItem = () => menuItem(S.files.newFolder) as HTMLButtonElement;
+const newFolderItem = () => menuItem(S.files.newFolder);
 
 /** New folder the way the pointer reaches it: the empty space's menu, then its row. */
 async function startNewFolder() {
@@ -458,7 +474,7 @@ describe("new folder in the Workspace finder", () => {
 
     expect(hasNameField()).toBe(false);
     await rightClickList();
-    expect(newFolderItem().disabled).toBe(true);
+    expect(newFolderItem().getAttribute("aria-disabled")).toBe("true");
     await run(release);
     await waitFor(() => rows().includes("me"));
     expect(server.creates()).toEqual([]);
@@ -470,8 +486,21 @@ describe("new folder in the Workspace finder", () => {
     await waitFor(() => document.body.textContent?.includes(S.chat.finder.deniedTitle) === true);
 
     await rightClickList();
-    expect(newFolderItem().disabled).toBe(true);
+    expect(newFolderItem().getAttribute("aria-disabled")).toBe("true");
     expect(newFolderItem().textContent).toContain(S.chat.finder.deniedTitle);
+  });
+
+  it("stays in its folder, with the name half typed, when its page is left and comes back", async () => {
+    world();
+    const { leaveAndReturn } = await openFinder({ workspace: "/home/me/projects" });
+    await click(button(S.chat.finder.up));
+    await waitFor(() => rows().includes("me"));
+    await startNewFolder();
+    await type(nameField(), "drafts");
+
+    await leaveAndReturn();
+    expect(rows()).toEqual(["me"]);
+    expect(nameField().value).toBe("drafts");
   });
 
   it("from the keyboard, the list's menu key offers New folder first, and Ctrl+Shift+N opens the row outright", async () => {
@@ -491,5 +520,40 @@ describe("new folder in the Workspace finder", () => {
     await press(nameField(), "Enter");
     await waitFor(() => selectedRow() === "drafts");
     expect(server.creates()).toHaveLength(1);
+  });
+
+  it("leaves the caret keys to the text fields", async () => {
+    world();
+    await openFinder();
+    const filter = field(S.chat.finder.filter);
+    await press(filter, "ArrowDown");
+    const selected = selectedRow();
+    expect(selected).not.toBeNull();
+    await startNewFolder();
+
+    /** Whether the browser may do with the key what it does in a text field. */
+    const isFieldsOwn = async (target: Element, key: string) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      await run(() => target.dispatchEvent(event));
+      return !event.defaultPrevented;
+    };
+    for (const target of [filter, nameField()])
+      for (const key of ["ArrowLeft", "ArrowRight", "Home", "End"])
+        expect(await isFieldsOwn(target, key), key).toBe(true);
+    expect(selectedRow()).toBe(selected);
+  });
+
+  it("opens a folder and goes back up from the filter, where the focus starts", async () => {
+    world();
+    await openFinder({ workspace: "/home/me/projects" });
+    const here = () => document.querySelector('[aria-current="page"]')?.textContent;
+    const filter = field(S.chat.finder.filter);
+    expect(document.activeElement).toBe(filter);
+    expect(here()).toBe("me");
+
+    await press(filter, "ArrowDown", { ctrlKey: true });
+    await waitFor(() => here() === "projects");
+    await press(field(S.chat.finder.filter), "ArrowUp", { ctrlKey: true });
+    await waitFor(() => here() === "me");
   });
 });

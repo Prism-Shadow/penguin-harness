@@ -6,12 +6,10 @@
  * must not read each other's unsent words. The storage helpers are the chat drafts' own; a
  * channel draft is their `text` field and nothing else.
  *
- * The write strategy is the session composer's (use-session-draft.ts): typing is debounced, an
- * edit still waiting for its timer is flushed when the channel changes or the view unmounts,
- * an emptied box deletes the key rather than leaving a shell per channel, and a successful
- * send cancels the pending write first — otherwise it would put the sent text back.
+ * Every key is written at once, as in the session composer (use-session-draft.ts), and an emptied
+ * box deletes the key rather than leaving a shell per channel.
  */
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 import { useAuth } from "@prismshadow/penguin-web/internal";
 import {
   clearDraft,
@@ -19,8 +17,6 @@ import {
   saveDraft,
   type DraftStorage,
 } from "@prismshadow/penguin-library-session/web";
-
-const SAVE_DEBOUNCE_MS = 300;
 
 export const channelDraftKey = (
   userId: string,
@@ -56,47 +52,16 @@ export function useChannelDraft(
   const key = userId === null ? null : channelDraftKey(userId, projectId, orgId, channelId);
   const initial = useMemo(() => (key === null ? "" : loadChannelDraft(key)), [key]);
 
-  const textRef = useRef(initial);
-  const timer = useRef<number | null>(null);
-
-  const cancelPending = useCallback(() => {
-    if (timer.current !== null) {
-      window.clearTimeout(timer.current);
-      timer.current = null;
-    }
-  }, []);
-
-  const persistNow = useCallback(() => {
-    cancelPending();
-    if (key !== null) storeChannelDraft(key, textRef.current);
-  }, [cancelPending, key]);
-
-  // Another channel, or leaving: the cleanup flushes the old channel's pending edit (its
-  // closure still holds the old key), then setup starts from the new channel's draft.
-  useEffect(() => {
-    textRef.current = initial;
-    return () => {
-      if (timer.current !== null) persistNow();
-    };
-  }, [initial, persistNow]);
-
   const onTextChange = useCallback(
     (text: string) => {
-      textRef.current = text;
-      cancelPending();
-      timer.current = window.setTimeout(() => {
-        timer.current = null;
-        persistNow();
-      }, SAVE_DEBOUNCE_MS);
+      if (key !== null) storeChannelDraft(key, text);
     },
-    [cancelPending, persistNow],
+    [key],
   );
 
   const discard = useCallback(() => {
-    cancelPending();
-    textRef.current = "";
     if (key !== null) clearDraft(key);
-  }, [cancelPending, key]);
+  }, [key]);
 
   return { key, initial, onTextChange, discard };
 }

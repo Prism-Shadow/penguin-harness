@@ -3,7 +3,7 @@
  * - By default, Shift+Enter and IME confirmation leave the draft alone. Enter sends it once.
  * - With Mod+Enter selected, a new chat keeps both newline keys native and creates no Session
  *   until the exact send chord arrives, then submits the whole multiline message.
- * - Changing the send key in General takes effect on an open channel draft and follows the account.
+ * - Changing the send key on Settings › Chat takes effect on an open channel draft and follows the account.
  * - A slash command takes the send chord without sending the draft.
  * - A Mac channel uses the same account choice. Enter picks a mention first, then only
  *   Command+Enter sends the message.
@@ -12,7 +12,8 @@ import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChannelComposer } from "@prismshadow/penguin-library-organization/web/company/channel-composer";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
-import { GeneralSection } from "@prismshadow/penguin-library-setting/web/general-section";
+import { ChatPage } from "../../../library/setting/src/web/pages/chat/page";
+import { BackgroundProvider } from "../src/state/background";
 import { ThemeProvider } from "../src/state/theme";
 import { flushAccountSync } from "../src/lib/account-sync/sync";
 import { setPlatformForTests } from "../src/lib/shortcuts/platform";
@@ -34,7 +35,21 @@ afterEach(async () => {
   sessionStorage.clear();
 });
 
-const composer = () => document.querySelector("textarea")!;
+const CHAT_PAGE = {
+  sub: [],
+  machine: null,
+  model: { viewer: { isAdmin: false, sessionVia: "password" }, contributed: [], categories: [] },
+} as unknown as Parameters<typeof ChatPage>[0];
+
+// The last one: the Chat page has a conversation on top, with a box of its own.
+const composer = () => [...document.querySelectorAll("textarea")].at(-1)!;
+const row = () => document.querySelector<HTMLElement>('[data-settings-anchor="send-shortcut"]')!;
+const chosen = () => row().querySelector('[role="radio"][aria-checked="true"]')?.textContent;
+async function choose(label: string) {
+  const choices = [...row().querySelectorAll<HTMLElement>('[role="radio"]')];
+  await click(choices.find((choice) => choice.textContent === label)!);
+  await waitFor(() => chosen() === label);
+}
 
 /** An uncancelled key leaves the browser free to insert a newline or accept an IME candidate. */
 async function press(init: KeyboardEventInit = {}) {
@@ -99,14 +114,21 @@ describe("message send shortcut", () => {
         h(
           CompanyProvider,
           null,
-          h(GeneralSection),
-          h(ChannelComposer, { candidates: [], names: new Map(), initialText: "Draft", onSend }),
+          h(BackgroundProvider, null, h(ChatPage, CHAT_PAGE)),
+          h(ChannelComposer, {
+            channel: "general",
+            candidates: [],
+            names: new Map(),
+            initialText: "Draft",
+            onSend,
+          }),
         ),
       ),
     );
-    await waitFor(() => hasButton("Ctrl+Enter"));
-    expect(button("Enter").getAttribute("aria-pressed")).toBe("true");
-    await click(button("Ctrl+Enter"));
+    await waitFor(() => row() !== null);
+    expect(chosen()).toBe("Enter");
+    await choose("Ctrl+Enter");
+    expect(chosen()).toBe("Ctrl+Enter");
     expect(await press()).toBe(false);
     expect(onSend).not.toHaveBeenCalled();
     expect(composer().value).toBe("Draft");
@@ -118,7 +140,7 @@ describe("message send shortcut", () => {
       expect.objectContaining({ sendShortcut: "mod-enter" }),
     );
 
-    await click(button("Enter"));
+    await choose("Enter");
     expect(await press()).toBe(true);
     expect(onSend).toHaveBeenCalledExactlyOnceWith("Draft");
   });
@@ -138,6 +160,7 @@ describe("message send shortcut", () => {
     const onSend = vi.fn(async (_message: string) => true);
     await mountInWorld(
       h(ChannelComposer, {
+        channel: "general",
         candidates: [{ principal: "user:alice", id: "alice", kind: "member", label: "alice" }],
         names: new Map(),
         onSend,

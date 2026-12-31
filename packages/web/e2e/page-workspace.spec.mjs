@@ -381,7 +381,7 @@ test("a fresh sidebar gains its first conversation only after sending", async ({
     .last()
     .click();
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  const settings = page.getByRole("navigation", { name: "Settings categories" });
   await expect(settings).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(settings).toHaveCount(0);

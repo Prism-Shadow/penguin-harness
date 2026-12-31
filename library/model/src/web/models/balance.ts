@@ -1,16 +1,7 @@
 /**
- * Group balances: the readings the models page shows in a group's header, and the one balance
- * pinned beside the user name in the sidebar.
- *
- * - **Readings** live in one module-level store keyed by Project and group, so both places
- *   show the same value — a refresh clicked on the page updates the pinned copy too — and one
- *   request in flight per key serves every reader asking at once. The server caches for 60 s
- *   as well; a click asks it to skip that (`force`).
- * - **The pin** is stored per ACCOUNT, in `ui_prefs.pinnedBalance`, following the precedent of
- *   `todoDismissed` (lib/todo-dismissals.ts): a user who pins a balance expects it wherever they
- *   sign in, and on a shared machine another user must not inherit it. `PUT /me/prefs` merges
- *   at the top level, so the field is always written whole; `null` is "nothing pinned". Until
- *   the prefs arrive the pin reads as absent, so nothing appears and then vanishes.
+ * Providers' balances: one store for the Models page and the sidebar's pinned one, one request in
+ * flight for each. The pin belongs to the account, not the browser: on a shared machine nobody else
+ * must see it.
  */
 import { useEffect } from "react";
 import { createStore } from "zustand/vanilla";
@@ -23,6 +14,7 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import * as api from "@prismshadow/penguin-web/internal";
 import { apiErrorText, formatMoney, USD_TO_CNY, Currency } from "@prismshadow/penguin-web/internal";
+
 // —— Formatting (pure) ——
 
 const CURRENCY_SYMBOL: Readonly<Record<string, string>> = { CNY: "¥", USD: "$" };
@@ -44,10 +36,8 @@ export function formatBalance(reading: ModelBalanceReading): string {
 const USD_PER_UNIT: Readonly<Record<string, number>> = { USD: 1, CNY: 1 / USD_TO_CNY };
 
 /**
- * A reading in the display currency, as money is shown everywhere else in the app (formatMoney):
- * every amount the account holds is converted at the fixed rate and summed, so "¥110.00 ·
- * $5.00" reads "¥145" in yuan and "$20.71" in dollars. A currency the rate does not cover
- * leaves the reading in the vendor's own figures rather than guessing.
+ * All amounts in the display currency, summed; one without a rate leaves them as the vendor has
+ * them.
  */
 export function displayBalance(reading: ModelBalanceReading, currency: Currency): string {
   let usd = 0;
@@ -90,11 +80,7 @@ function setReading(key: string, next: (prev: BalanceState | undefined) => Balan
   readingsStore.setState({ readings: { ...readings, [key]: next(readings[key]) } });
 }
 
-/**
- * Reads one group's balance into the store. A request already in flight for the same key is
- * joined rather than repeated — unless this one is a refresh click, which the in-flight one may
- * predate.
- */
+/** Joins a request in flight, unless this is a refresh, which that one may predate. */
 export function requestBalance(projectId: string, provider: string, force = false): Promise<void> {
   const key = readingKey(projectId, provider);
   const pending = inflight.get(key);
@@ -120,6 +106,11 @@ export function requestBalance(projectId: string, provider: string, force = fals
     });
   inflight.set(key, call);
   return call;
+}
+
+/** One group's balance as last read, for a press that asked for it. */
+export function readBalance(projectId: string, provider: string): BalanceState | undefined {
+  return readingsStore.getState().readings[readingKey(projectId, provider)];
 }
 
 /** Reactive read of one group's balance; undefined until something asked for it. */
@@ -170,10 +161,7 @@ function hydratePin(): void {
     });
 }
 
-/**
- * The pinned balance, or null while nothing is pinned or the prefs are still unread. Every
- * caller reads the prefs once per page load at most.
- */
+/** Null while none is pinned or the prefs are unread. */
 export function usePinnedBalance(): PinnedBalance | null {
   useEffect(() => hydratePin(), []);
   return useStore(pinStore, (s) => s.pin ?? null);

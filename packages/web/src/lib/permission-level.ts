@@ -156,7 +156,7 @@ export function draftSandboxAfter(
 export const BUILTIN_PRESETS: readonly SessionSandboxPreset[] = [
   {
     id: "full-access",
-    name: "Full Access",
+    name: "Full access",
     nameZh: "完全访问",
     enabled: true,
     mode: "danger-full-access",
@@ -165,7 +165,7 @@ export const BUILTIN_PRESETS: readonly SessionSandboxPreset[] = [
   },
   {
     id: "always-ask",
-    name: "Always Ask",
+    name: "Always ask",
     nameZh: "每次询问",
     enabled: true,
     mode: "danger-full-access",
@@ -174,7 +174,7 @@ export const BUILTIN_PRESETS: readonly SessionSandboxPreset[] = [
   },
   {
     id: "workspace-write",
-    name: "Workspace Write",
+    name: "Workspace write",
     nameZh: "仅工作区可写",
     enabled: true,
     mode: "workspace-write",
@@ -183,7 +183,7 @@ export const BUILTIN_PRESETS: readonly SessionSandboxPreset[] = [
   },
   {
     id: "read-only",
-    name: "Read Only",
+    name: "Read only",
     nameZh: "只读",
     enabled: true,
     mode: "read-only",
@@ -192,7 +192,7 @@ export const BUILTIN_PRESETS: readonly SessionSandboxPreset[] = [
   },
   {
     id: "workspace-write-ask",
-    name: "Workspace Write with Ask",
+    name: "Write with ask",
     nameZh: "仅工作区可写并询问",
     enabled: false,
     mode: "workspace-write",
@@ -201,7 +201,7 @@ export const BUILTIN_PRESETS: readonly SessionSandboxPreset[] = [
   },
   {
     id: "denied-all",
-    name: "Denied All",
+    name: "Denied all",
     nameZh: "全部拒绝",
     enabled: false,
     mode: "danger-full-access",

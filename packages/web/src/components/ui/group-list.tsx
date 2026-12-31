@@ -4,13 +4,36 @@
  * icon, and the group pager in the sidebar's words. The rows themselves — the group header, the
  * lazy folder, the "more" row and the pager — are the shared UI package's.
  */
+import type { KubaiIconComponent, KubaiIconProps } from "kubai-icons-react";
 import { GlyphIcon, ICONS, ICON_SIZE, Pager } from "@prismshadow/penguin-ui";
+import { KUBAI_STROKE, kubaiSize } from "../../lib/kubai-size";
 import { S } from "../../lib/strings";
 import type { SessionSortMode } from "../../lib/session-order";
 
 /** The grouped lists' line icon: GlyphIcon at the nav-row rung, which is what these rows are. */
 export function Icon({ d, size = ICON_SIZE.navRow }: { d: string; size?: number }) {
   return <GlyphIcon d={d} size={size} />;
+}
+
+/** A Kubai line icon, sized to sit beside Lucide at `box` (kubai-size.ts). */
+export function LineIcon({
+  icon: Kubai,
+  box = 16,
+  style,
+  ...props
+}: { icon: KubaiIconComponent; box?: number } & KubaiIconProps) {
+  const { size, style: sized } = kubaiSize(box);
+  return (
+    <Kubai
+      aria-hidden
+      size={size}
+      strokeWidth={KUBAI_STROKE}
+      style={{ ...sized, ...style }}
+      {...props}
+      // Still: Kubai's hover tween runs far outside the kit's motion tokens.
+      trigger="none"
+    />
+  );
 }
 
 /** Grouping mode of a Session list (persisted; Workspace is the default). */

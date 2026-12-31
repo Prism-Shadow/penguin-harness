@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /**
- * The plugin market's install guide for a machine's Agents (library/plugin/src/web/plugins-page.tsx
+ * The plugin market's "Install on Agent" on a machine's Agents (library/plugin/src/web/plugins-page.tsx
  * and plugin-card.tsx): a connected machine's own Agents are install targets of their own, and
  * everything done to one happens on that machine (lib/agent-location.ts).
  *
  * - Given this server's `helper` and a connected machine with a `helper` of its own, the install
  *   guide's location lists both — this server's first, the machine's named `[SSH: gpu-box]`.
  * - Installing on the machine's Agent installs from that machine's library onto that Agent, and
- *   the detail then lists it with Remove from Agent; this server's `helper` gets nothing.
+ *   the detail then lists it with Uninstall; this server's `helper` gets nothing.
  * - A plugin the machine's library does not have is refused there, and the guide says so.
  * - Uninstalling from the machine's Agent in the detail is one request for the whole plugin, to
  *   that machine, and no request for any of its parts.
@@ -33,6 +33,8 @@ import {
 import type { FakeMachine } from "./helpers/agent-app";
 import { button, click, unmountAll, waitFor } from "./helpers/dom";
 
+/** A held button: disabled, or kept focusable with its reason (`aria-disabled`, the kit's way). */
+const isHeld = (b: HTMLButtonElement) => b.disabled || b.getAttribute("aria-disabled") === "true";
 const CHARTS = {
   name: "charts",
   description: "Draw charts",
@@ -63,22 +65,31 @@ async function openInstalls(machines: FakeMachine[]) {
   );
   const server = agentServer(undefined, { machines, library: [CHARTS] });
   await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins?plugin=charts" });
-  await waitFor(() => document.querySelector('[role="dialog"]') !== null);
-  await click(buttonIn(topDialog(), `${en.skills.install} charts`));
+  await waitFor(() =>
+    [...document.querySelectorAll("button")].some(
+      (b) => b.getAttribute("aria-label") === `${en.skills.install} charts`,
+    ),
+  );
+  await click(button(`${en.skills.install} charts`));
   await click(topDialog().querySelector<HTMLElement>("[data-guide-change]")!);
   return server;
 }
+
+const REMOVE = en.plugins.uninstallRun.fromAgent;
 
 /** The machine's `helper`, as the guide and the detail name it. */
 const MACHINE_HELPER = `${AGENT_ID} ${en.chat.machineTag("gpu-box")}`;
 
 /** The guide's location choices, by the Agent each names (the new Agent's left out). */
 const rows = () =>
-  [...topDialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')]
-    .map((input) => input.getAttribute("aria-label") ?? "")
+  [...topDialog().querySelectorAll<HTMLElement>('[role="radio"]')]
+    .map((radio) => radio.getAttribute("aria-label") ?? "")
     .filter((name) => name !== en.plugins.blankAgent);
 const box = (name: string) =>
-  topDialog().querySelector<HTMLInputElement>(`input[type="radio"][aria-label="${name}"]`)!;
+  topDialog().querySelector<HTMLElement>(`[role="radio"][aria-label="${name}"]`)!;
+/** Whether a kit radio (a `role="radio"` element) is held. */
+const radioHeld = (radio: Element) =>
+  radio.hasAttribute("data-disabled") || radio.getAttribute("aria-disabled") === "true";
 /** Chooses the named Agent, then installs and waits for the guide to finish. */
 async function installOn(name: string) {
   await click(box(name));
@@ -102,7 +113,7 @@ describe("installing a library plugin on a machine's Agent", () => {
     localStorage.clear();
   });
 
-  it("lists the machine's Agents after this server's, each named with its machine", async () => {
+  it("lists the machine's Agents after this server's, under a heading naming the machine", async () => {
     await openInstalls([GPU]);
     await waitFor(() => rows().length === 2);
     expect(rows()).toEqual(["Helper", MACHINE_HELPER]);
@@ -122,9 +133,9 @@ describe("installing a library plugin on a machine's Agent", () => {
       ["gpu1", { names: ["charts"], skipModules: true }],
     ]);
     expect(server.skillsOn(null, AGENT_ID)).toEqual([]);
-    // The detail under the guide offers removal from the machine's Agent.
+    // The detail under the guide lists the machine's Agent with its Remove from Agent.
     await click(buttonIn(topDialog(), en.plugins.installModel.finish));
-    await waitFor(() => offers(`${en.plugins.uninstallRun.fromAgent} · ${MACHINE_HELPER}`));
+    await waitFor(() => offers(`${REMOVE} · ${MACHINE_HELPER}`));
   });
 
   it("uninstalls from the machine's Agent with one request for the whole plugin, and none per part", async () => {
@@ -132,10 +143,10 @@ describe("installing a library plugin on a machine's Agent", () => {
     await waitFor(() => rows().length === 2);
     await installOn(MACHINE_HELPER);
     await click(buttonIn(topDialog(), en.plugins.installModel.finish));
-    await waitFor(() => offers(`${en.plugins.uninstallRun.fromAgent} · ${MACHINE_HELPER}`));
-    await click(button(`${en.plugins.uninstallRun.fromAgent} · ${MACHINE_HELPER}`));
-    await click(buttonIn(topDialog(), en.plugins.uninstallRun.fromAgent));
-    await waitFor(() => !offers(`${en.plugins.uninstallRun.fromAgent} · ${MACHINE_HELPER}`));
+    await waitFor(() => offers(`${REMOVE} · ${MACHINE_HELPER}`));
+    await click(button(`${REMOVE} · ${MACHINE_HELPER}`));
+    await click(buttonIn(topDialog(), REMOVE));
+    await waitFor(() => !offers(`${REMOVE} · ${MACHINE_HELPER}`));
     const deletes = server.fetch.requests.filter((r) => r.method === "DELETE");
     expect(deletes.map((r) => [r.machine, r.path])).toEqual([
       ["gpu1", `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/plugins/charts`],
@@ -169,11 +180,11 @@ describe("installing a library plugin on a machine's Agent", () => {
     const server = await openInstalls([{ ...GPU, reconnecting: true }]);
     await waitFor(() => rows().length === 2);
     expect(rows()).toEqual(["Helper", MACHINE_HELPER]);
-    expect(box(MACHINE_HELPER).disabled).toBe(true);
+    expect(radioHeld(box(MACHINE_HELPER))).toBe(true);
     expect(box(MACHINE_HELPER).closest("label")!.textContent).toContain(
       en.machines.composer.reconnecting,
     );
-    expect(box("Helper").disabled).toBe(false);
+    expect(radioHeld(box("Helper"))).toBe(false);
     expect(server.fetch.requests.filter((r) => r.machine === "gpu1")).toEqual([]);
   });
 

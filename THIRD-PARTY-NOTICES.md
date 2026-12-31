@@ -4,17 +4,18 @@ PenguinHarness itself is licensed under Apache-2.0 (see [LICENSE](LICENSE)). Som
 release artifacts** additionally bundle third-party programs and files, which keep their own
 licenses. This file records those, and how to obtain their source.
 
-The MiSans font files committed to this repository under `packages/ui/src/fonts/misans/` are not
-covered by its Apache-2.0 license; like every other work listed here, they keep their own. The
-programs below are downloaded by the release workflow (`.github/workflows/release.yml`) and placed
-alongside the application inside the release archives. The fonts are part of the built web assets:
-the build takes the MiSans files from this repository and copies every other font out of an npm
-dependency. The web assets ship wherever the Web App does, and that includes npm:
-`@prismshadow/penguin-cli` depends on `@prismshadow/penguin-server`, whose package carries them as
-`web-dist/`. Installing from npm therefore bundles the fonts, but none of those programs. The UI
-package, `@prismshadow/penguin-ui`, carries the same font files on npm too: KaTeX's in
-`dist/assets/` beside its stylesheet, the others in `dist/fonts/` for its optional `fonts.css`,
-each with its licence text in a `LICENSES/` directory beside it.
+The font files committed to this repository, MiSans under `packages/ui/src/fonts/misans/` and LXGW
+WenKai GB Screen under `packages/ui/src/themes/doodle/fonts/`, are not covered by its Apache-2.0
+license; like every other work listed here, they keep their own. The programs below are downloaded
+by the release workflow (`.github/workflows/release.yml`) and placed alongside the application
+inside the release archives. The fonts are part of the built web assets: the build takes the MiSans
+and LXGW WenKai files from this repository and copies every other font out of an npm dependency. The
+web assets ship wherever the Web App does, and that includes npm: `@prismshadow/penguin-cli` depends
+on `@prismshadow/penguin-server`, whose package carries them as `web-dist/`. Installing from npm
+therefore bundles the fonts, but none of those programs. The UI package, `@prismshadow/penguin-ui`,
+carries the same font files on npm too: KaTeX's in `dist/assets/` beside its stylesheet, the others
+in `dist/fonts/` for its optional `fonts.css`, each with its licence text in a `LICENSES/` directory
+beside it.
 
 What earns an entry is a third-party work redistributed **as its own file**, or third-party code
 **adapted into this repository's own source**, whose license asks for its notice to go with every
@@ -200,6 +201,38 @@ build copies the files unmodified out of the `@fontsource-variable/noto-sans-sc`
 Source: <https://fontsource.org/fonts/noto-sans-sc> — the `@fontsource-variable/noto-sans-sc`
 version resolved in `pnpm-lock.yaml`.
 
+## Shantell Sans fonts — `shantell-sans-*.woff2` in the web assets
+
+Present wherever the Web App ships: every release archive, the desktop application, the assets the
+server serves, and the npm server package's `web-dist/`.
+
+Shantell Sans Variable, latin and latin-ext. The web build copies the files unmodified out of the
+`@fontsource-variable/shantell-sans` npm package.
+
+**License: SIL Open Font License 1.1.** The full text ships in every build as
+`fonts-licenses/shantell-sans.txt`, mirrored from the package's `LICENSE` into
+`packages/ui/src/fonts/LICENSES/shantell-sans.txt`.
+
+Source: <https://fontsource.org/fonts/shantell-sans> — the `@fontsource-variable/shantell-sans`
+version resolved in `pnpm-lock.yaml`.
+
+## LXGW WenKai GB Screen fonts — `<number>-*.woff2` in the web assets
+
+Present wherever the Web App ships: every release archive, the desktop application, the assets the
+server serves, and the npm server package's `web-dist/`. The files are also committed to this
+repository, under `packages/ui/src/themes/doodle/fonts/`.
+
+LXGW WenKai GB Screen, the 48 `unicode-range` slices that hold the GB2312 characters.
+`packages/ui/scripts/vendor-wenkai.mjs` copies them unmodified out of the `lxgw-wenkai-screen-web`
+npm package at the version `packages/ui/src/fonts/vendored-fonts.json` pins.
+
+**License: SIL Open Font License 1.1**, with the author's additional permission for subsets made for
+web font delivery to keep the reserved font names. The full text, with the copyright notices of LXGW
+and of The Klee Project Authors, ships in every build as `fonts-licenses/lxgw-wenkai-gb-screen.txt`;
+its copy here is `packages/ui/src/fonts/LICENSES/lxgw-wenkai-gb-screen.txt`.
+
+Source: <https://github.com/lxgw/LxgwWenKai-Screen>
+
 ## MiSans fonts — `misans-*.woff2` in the web assets
 
 Present wherever the Web App ships: every release archive, the desktop application, the assets the
@@ -352,6 +385,91 @@ Address: Xiaomi Campus, No. 33 Xi erqi Middle Road, Haidian District, Beijing,10
 Email: mengfanqi@xiaomi.com
 
 </details>
+
+## Kubai Icons — drawings in the web assets
+
+Present wherever the Web App ships: every release archive, the desktop application, the assets the
+server serves, and the npm server package's `web-dist/`.
+
+Screens drawn with the component kit use Kubai Icons (`kubai-icons-react` and `kubai-icons`), compiled
+into the application's JavaScript. Some of its line icons may contain material of Lucide (ISC) and
+Feather (MIT). Its style engine and its Agent Skill have other licences and are not used here.
+
+**License: MIT**, reproduced in full:
+
+```text
+MIT License
+
+Copyright (c) 2026 Kubai087 and the Kubai Icons contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Source: <https://github.com/kubai087/kubai-icons> — the version resolved in `pnpm-lock.yaml`
+
+## shadcn/ui — the component kit
+
+Adapted into this repository's source, so present wherever the Web App ships.
+
+The components in `packages/kit/src/components/` and the style sheets
+`packages/kit/src/styles/style-penguin.css` and `base.css` started as ports of shadcn/ui at commit
+`c666d3c` and have changed since.
+
+**License: MIT**, reproduced in full:
+
+```text
+MIT License
+
+Copyright (c) 2023 shadcn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Source: <https://github.com/shadcn-ui/ui>
+
+## Simple Icons — marks of model providers in the web assets
+
+Compiled into the Web App's JavaScript, so present wherever it ships.
+
+The marks beside a model or a provider come from `simple-icons`; OpenAI's is copied from its version
+15.22.0.
+
+**License: CC0 1.0 Universal.** That covers the collection. The marks remain trademarks of their
+owners.
+
+Source: <https://github.com/simple-icons/simple-icons> — the version resolved in `pnpm-lock.yaml`
 
 ## GenericAgent — the built-in browser's page scripts
 

@@ -6,8 +6,8 @@
  *   start page (what can open here: in a conversation's right dock, the "+" menu's Session
  *   tools), and each dock's own "+" menu adds more tabs;
  * - Ctrl+` focuses the terminal and accepts the first command while attaching; the shell
- *   keeps running once its tab closes, and native and asynchronous pastes on reopen retain
- *   their place in its line editor;
+ *   keeps running once its tab closes, and native and asynchronous pastes on reopen reach its
+ *   program whole, bracketed and in the order they were made;
  * - an arrow typed before the first screen restore uses the foreground application's cursor mode;
  * - the terminal panel holds the conversation's shells as tabs of its own: its "+" starts
  *   another and shows it, a shell tab's × asks and kills the shell, and killing the last one
@@ -123,8 +123,19 @@ const shellTabs = (page) => page.locator('[data-testid="terminal-tab"]');
 
 /** A shell tab's × asks first (an easy mis-click); confirm through the dialog. */
 async function killTabConfirmed(page, tabLocator) {
-  await tabLocator.getByTestId("terminal-tab-close").click();
-  await page.getByRole("dialog").getByRole("button", { name: "关闭此终端" }).click();
+  // The kit's DockTab: the × is the tab's sibling inside its [data-slot="dock-tab"] wrapper.
+  await tabLocator.locator("xpath=..").locator('[data-slot="dock-tab-close"]').click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "关闭此终端" }).click();
+}
+
+/** The key the browser itself pastes with; the terminal leaves it alone (terminal-clipboard.ts). */
+const PASTE = process.platform === "darwin" ? "Meta+V" : "Control+Shift+V";
+
+/** Pastes from the terminal's own menu, which gives the keyboard back to it. */
+async function pasteFromMenu(page) {
+  await terminalBody(page).locator(".xterm-screen").click({ button: "right" });
+  await page.getByRole("menuitem", { name: /^粘贴/ }).click();
+  await expect(terminalBody(page).locator(".xterm-helper-textarea")).toBeFocused();
 }
 
 async function runInTerminal(page, command) {
@@ -200,14 +211,14 @@ test("Ctrl+` opens the terminal group in the right dock; closing its tab keeps i
   await expect.poll(() => screenText(page)).toContain("BYTE_2");
   await runInTerminal(page, "echo DOCK_KEEPS_RUNNING");
   await expect.poll(() => screenText(page), { timeout: 15000 }).toContain("DOCK_KEEPS_RUNNING");
-  // Enter reports the Bash Readline buffer. The pasted text is only an editing fixture.
-  await runInTerminal(page, "env PS1=PASTE_''FIXTURE bash --noprofile --norc -i");
-  await expect.poll(() => screenText(page)).toContain("PASTE_FIXTURE");
+  // A program that asks for bracketed paste and prints what it was sent, at each full stop: a
+  // paste's brackets as < and >, its line breaks as /. The shell's own line editor won't do: the
+  // bash of macOS (3.2) knows no bracketed paste.
   await runInTerminal(
     page,
-    `record_line() { printf "SAVED%s%q\\n" "=" "$READLINE_LINE"; READLINE_LINE=""; READLINE_POINT=0; }; bind 'set enable-bracketed-paste on'; bind -x '"\\C-m":record_line'; printf "EDIT_%s\\n" READY`,
+    `node -e "process.stdin.setRawMode(true);process.stdout.write('\\x1b[?2004h'+'PASTE_'+'READY\\n');let got='';process.stdin.on('data',b=>{got+=b;if(got.endsWith('.')){console.log('SENT='+got.slice(0,-1).replaceAll('\\x1b[200~','<').replaceAll('\\x1b[201~','>').replaceAll('\\r','/'));got=''}})"`,
   );
-  await expect.poll(() => screenText(page)).toContain("EDIT_READY");
+  await expect.poll(() => screenText(page)).toContain("PASTE_READY");
 
   // Close the terminal's tab: the dock stays, on its start page, and the shell keeps running.
   await toolTab(dockAt(page, "right"), "terminal").getByTestId("dock-tab-close").click();
@@ -226,7 +237,7 @@ test("Ctrl+` opens the terminal group in the right dock; closing its tab keeps i
   await expect(terminalBody(page).locator(".xterm-helper-textarea")).toBeFocused();
   await page.evaluate(() => navigator.clipboard.writeText("alpha\nbeta"));
   await page.keyboard.type("L");
-  await page.keyboard.press("Control+Shift+V");
+  await page.keyboard.press(PASTE);
   await page.evaluate(async () => {
     await navigator.clipboard.writeText("clip");
     const read = navigator.clipboard.readText.bind(navigator.clipboard);
@@ -237,23 +248,20 @@ test("Ctrl+` opens the terminal group in the right dock; closing its tab keeps i
       return gate.promise.then(() => text);
     };
   });
-  await terminalBody(page).locator(".xterm-screen").click({ button: "right" });
+  await pasteFromMenu(page);
   await page.keyboard.type("R");
   reattach();
   await expect.poll(() => screenText(page), { timeout: 20000 }).toContain("DOCK_KEEPS_RUNNING");
   await page.evaluate(() => window.releaseClipboard());
-  await expect.poll(() => screenText(page)).toContain("betaclipR");
-  expect(await screenText(page)).not.toContain("SAVED=");
-  await page.keyboard.press("Enter");
-  await expect.poll(() => screenText(page)).toContain("SAVED=$'Lalpha\\nbetaclipR'");
+  await page.keyboard.type(".");
+  await expect.poll(() => screenText(page)).toContain("SENT=L<alpha/beta><clip>R");
   await page.evaluate(() => {
     navigator.clipboard.readText = () =>
       Promise.reject(new DOMException("Denied", "NotAllowedError"));
   });
-  await terminalBody(page).locator(".xterm-screen").click({ button: "right" });
-  await page.keyboard.type("after");
-  await page.keyboard.press("Enter");
-  await expect.poll(() => screenText(page)).toContain("SAVED=after");
+  await pasteFromMenu(page);
+  await page.keyboard.type("after.");
+  await expect.poll(() => screenText(page)).toContain("SENT=after");
 
   // A shell tab's × (always visible) asks first — killing ends the shell for real — and
   // confirming kills it and leaves the empty group available.
@@ -508,7 +516,7 @@ test("tabs of every kind share a dock: switch, close a panel tab, terminals numb
   // Tab click switches; the terminal's view survives being covered (still attached below).
   await toolTab(right, "workspace").click();
   await expect(toolTab(right, "workspace")).toHaveAttribute("data-active", "true");
-  await expect(right.getByRole("button", { name: "刷新" })).toBeVisible();
+  await expect(right.getByPlaceholder("搜索", { exact: true })).toBeVisible();
   await terminalTab.click();
   await expect.poll(() => screenText(page), { timeout: 20000 }).toContain("MIXED_DOCK");
 
@@ -838,7 +846,7 @@ test("the terminal panel's + starts another shell and shows it; ending the last 
   await expect(shellTabs(page).nth(1)).toHaveAttribute("data-active", "true");
   await waitForShell(page, "SECOND_SHELL");
   // The first one is still there: back to it, its screen comes back.
-  await shellTabs(page).first().locator('[role="tab"]').click();
+  await shellTabs(page).first().click();
   await expect.poll(() => screenText(page), { timeout: 20000 }).toContain("FIRST_SHELL");
 
   // `exit` in one leaves the other; ending the last leaves the group open.

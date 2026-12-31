@@ -1,16 +1,8 @@
 /**
- * A market row's one action, by the plugin's state (06 「插件库页」, 2026-12-08) — the app store's
- * rule: what is not installed offers Install, what is installed offers Open.
- *
- * - **pending**: this server has not said yet what its Agents (or, for a module, its tables) hold.
- *   The row shows a placeholder rather than Install, which the first answer might overturn.
- * - **busy**: the server or Agent is installing this plugin; the action says its step and reopens the
- *   guide to watch it.
- * - **open**: at least one Agent carries the plugin. The card checks that a launch target is
- *   still reachable before showing Open, otherwise it shows the installed check.
- * - **installed**: a running server module with nothing to open, shown as a quiet check.
- * - **install**: everything else; it opens the install guide. `held` is why it cannot — a member
- *   facing a plugin of server modules alone that only an admin can put on the server.
+ * A row's one action, by the plugin's state. `pending`: the server has not said yet, and Install
+ * might be overturned. `busy`: shows the step, and opens the guide to watch. `open`: an Agent
+ * carries it whole. `installed`: nothing to open. `install`: anything else; `held` says why it
+ * can't be.
  */
 export type MarketAction =
   | { kind: "pending" }
@@ -22,7 +14,7 @@ export type MarketAction =
 export interface MarketActionInputs {
   /** The row's state is not known yet. */
   pending: boolean;
-  /** The server or Agent is installing this plugin. */
+  /** The plugin is being installed, on the server or on an Agent. */
   busy: boolean;
   /** The plugin has Skills, hooks, MCP servers or workbenches for Agents. */
   agentContent: boolean;

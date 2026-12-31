@@ -40,6 +40,8 @@ export interface ApiFetchOptions {
   query?: Record<string, string | number | undefined>;
   /** The machine that answers: omitted routes by the path, `null` forces this server. */
   server?: string | null;
+  /** How long the answer may take, for a call whose work takes long; the Web App's own limit otherwise. */
+  answerTimeoutMs?: number;
 }
 
 /** An API failure as the Web App's client throws it: the HTTP status and the server's code. */
@@ -108,8 +110,10 @@ export interface WebHost {
   apiErrorText(err: unknown, ctx?: { modelId?: string }): string;
   failureOf(err: unknown, ctx?: FailureContext): Failure;
   failureNode(err: unknown, ctx?: FailureContext): ReactNode;
+  /** A failure already made, as text on the page: its words, and the report it offers after them. */
+  failureWords(failure: Failure): ReactNode;
   toastApiError(err: unknown, ctx?: FailureContext): void;
-  /** Opens the Settings dialog, on `section` when the viewer may open it. */
+  /** Opens Settings, on `section` when the viewer may open it. */
   requestSettings(request?: { section?: string }): void;
   /** Navigates the Web App's router to `to`. */
   navigate(to: string): void;
@@ -146,6 +150,8 @@ export interface WebHost {
   retryDownload(id: string): Promise<void>;
   /** The download panel's Show in folder for that download (the desktop app's only). */
   revealDownload(id: string): void;
+  /** The conversations of a Project pinned in the sidebar, as this browser has them. */
+  pinnedSessions(projectId: string): ReadonlySet<string>;
   toneInk: Readonly<Record<Tone, string>>;
   toneSurface: Readonly<Record<Tone, string>>;
   toneDot: Readonly<Record<Tone, string>>;
@@ -215,6 +221,10 @@ export function failureNode(err: unknown, ctx?: FailureContext): ReactNode {
   return need("failureNode")(err, ctx);
 }
 
+export function failureWords(failure: Failure): ReactNode {
+  return need("failureWords")(failure);
+}
+
 export function toastApiError(err: unknown, ctx?: FailureContext): void {
   need("toastApiError")(err, ctx);
 }
@@ -281,4 +291,8 @@ export function retryDownload(id: string): Promise<void> {
 
 export function revealDownload(id: string): void {
   need("revealDownload")(id);
+}
+
+export function pinnedSessions(projectId: string): ReadonlySet<string> {
+  return need("pinnedSessions")(projectId);
 }

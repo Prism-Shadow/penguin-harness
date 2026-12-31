@@ -5,7 +5,12 @@
  *
  * Docs: packages/docs/content/server-api.{zh,en}.md (site path /docs/server-api).
  */
-import type { BackgroundSettingsDto, PinnedBalance } from "@prismshadow/penguin-library-auth/types";
+import type {
+  BackgroundSettingsDto,
+  OwnFontsDto,
+  OwnThemeDto,
+  PinnedBalance,
+} from "@prismshadow/penguin-library-auth/types";
 import type { StreamControlEvent } from "@prismshadow/penguin-library-http/types";
 import type { UserInfo } from "@prismshadow/penguin-library-principal/types";
 import type {
@@ -121,6 +126,14 @@ export interface UiPrefs {
   fontLatin?: string | null;
   /** The CJK face paired over the theme's own ("theme" = keep the theme's). */
   fontCjk?: string | null;
+  /** The code's font: the theme's, or "own". */
+  fontMono?: string | null;
+  /** The user's own fonts, which show where the choice of that kind is "own". */
+  ownFonts?: OwnFontsDto | null;
+  /** The user's own themes, each a base theme and the values that differ from it. */
+  ownThemes?: OwnThemeDto[] | null;
+  /** The id of the own theme that shows; none when absent. */
+  ownTheme?: string | null;
   /** Interface language: zh / en / system. */
   lang?: string | null;
   /** Display currency for prices. */
@@ -196,6 +209,13 @@ type HostServerEvent =
    * signed-in tab re-reads `GET /api/themes`. No payload; on the user channel of everyone online.
    */
   | { type: "themes_changed" }
+  /**
+   * What an Agent has installed changed through this server: a plugin, a Skill, a hook package or
+   * an MCP server was installed, imported, updated or uninstalled. A tab that shows the Agent's
+   * lists reads `GET …/agents/:agentId/plugins` again. On the user channel of everyone who can
+   * see the Project. A file edited by hand raises no event.
+   */
+  | { type: "agent_installs_changed"; projectId: string; agentId: string }
   /**
    * The App re-assembled itself (a plugin was installed, removed, enabled or disabled), so what
    * `GET /api/contributions` answers may have changed — the plugin server modules it lists in

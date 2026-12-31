@@ -65,6 +65,35 @@ export function sessionBackgroundTasks(session: Pick<SessionInfo, "backgroundTas
   return tasks === undefined ? 0 : tasks.processes + tasks.subagents;
 }
 
+/** Work going on in a Session, and how much of it where that is counted. */
+export type SessionWork =
+  | { kind: "approvals"; count: number }
+  | { kind: "running" }
+  | { kind: "compacting" }
+  | { kind: "background"; count: number };
+
+/** What goes on in a Session now, the most pressing first; null when nothing does. */
+export function sessionWork(
+  s: Pick<SessionInfo, "status" | "pendingApprovalCount" | "backgroundTasks">,
+): SessionWork | null {
+  if (s.pendingApprovalCount > 0) return { kind: "approvals", count: s.pendingApprovalCount };
+  if (s.status === "running" || s.status === "compacting") return { kind: s.status };
+  const background = sessionBackgroundTasks(s);
+  return background > 0 ? { kind: "background", count: background } : null;
+}
+
+/** What goes on, in words: the mark's tooltip and accessible name. */
+export function sessionWorkLabel(work: SessionWork): string {
+  switch (work.kind) {
+    case "approvals":
+      return S.chat.pendingApprovals(work.count);
+    case "background":
+      return S.chat.backgroundTasks(work.count);
+    default:
+      return sessionActivityLabel(work.kind);
+  }
+}
+
 /** The subset of a row this function needs (a whole SessionInfo satisfies it). */
 export type SessionActivityRow = Pick<
   SessionInfo,

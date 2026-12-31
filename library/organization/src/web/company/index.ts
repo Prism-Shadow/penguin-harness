@@ -8,7 +8,7 @@ export { parseOrgKey } from "@prismshadow/penguin-web/internal";
 
 export { switchDeskModel } from "./desk-model";
 
-export { PathCapsulesProvider } from "./path-capsule";
+export { PathCapsulesProvider } from "./older-path-capsule";
 
 export { deskRows } from "./org-sessions";
 

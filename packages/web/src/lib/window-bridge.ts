@@ -21,6 +21,8 @@ export interface WindowBridge {
   minimize(): void;
   toggleMaximize(): void;
   close(): void;
+  /** The app's light/dark choice, which the window's own appearance takes. */
+  setAppearance?(mode: "light" | "dark" | "system"): void;
 }
 
 /** The bridge, when the page runs in the desktop shell's main window; null anywhere else. */

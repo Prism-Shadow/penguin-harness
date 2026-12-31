@@ -17,9 +17,11 @@ import type {
   MachineSocketFact,
   MachinesResponse,
 } from "@prismshadow/penguin-library-machine/contract";
-import type { RetryPhase } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { Tone } from "@prismshadow/penguin-web/internal";
+
+/** Where a machine's retry row stands: one mark and one sentence each (retry-row.tsx). */
+export type RetryPhase = "trying" | "waiting" | "gaveUp" | "cancelled" | "blocked";
 
 export type MachineReading =
   /** Waiting its turn behind another machine's job. */
@@ -93,6 +95,9 @@ export type MachineReading =
   | { kind: "notInstalled" }
   /** Never probed. */
   | { kind: "unknown" };
+
+/** Every state a machine's badge can say: a reading's kind, or `serving` for this server's own entry. */
+export type MachineState = MachineReading["kind"] | "serving";
 
 /**
  * Every step a job may name. A job carries its own steps (`MachineJob.steps`); this is what a
@@ -302,6 +307,27 @@ export function canUse(machine: MachineInfo, job: MachineJob | null): boolean {
   return machine.reconnect === undefined && machine.connection !== null;
 }
 
+/**
+ * What brings a machine that can't be used now to where it can, in one press: `enable` where
+ * nothing is installed, `start` where its server is off or nothing keeps a connection to it. Null
+ * while it is usable, while a job or the retry row under its name has the matter in hand, and
+ * where nothing can start it from here.
+ */
+export function wayToUse(
+  machine: MachineInfo,
+  job: MachineJob | null,
+  reading: MachineReading | null,
+  noImage: boolean,
+): "enable" | "start" | null {
+  if (reading === null || canUse(machine, job)) return null;
+  if ((job !== null && (job.queued || job.running)) || machine.reconnect !== undefined) return null;
+  if (machine.installed === null) return noImage ? null : "enable";
+  // Only its program can be put there: its server doesn't run on that system.
+  if (reading.kind === "installedOnly") return null;
+  const kept = machine.keepConnected === true || machine.connection !== null;
+  return reading.kind === "stopped" || !kept ? "start" : null;
+}
+
 /** The tone each socket state's mark carries — see `socketReading`, which is where it is read. */
 const SOCKET_TONE: Record<MachineSocketFact["state"], Tone> = {
   // A completed handshake is a live connection held right now: blue, never green — the same
@@ -368,8 +394,9 @@ export function canSyncConfig(machine: MachineInfo, imageVersion: string | null)
 
 /**
  * Why Use waits, said in the card's middle while no job moves there; null when it does not
- * wait, or when something else in the middle already says what is happening — the job's stepper,
- * or the retry status while the server brings the machine back or stopped trying (retryReading).
+ * wait, or when something else on the card already says it — the state's own word, the job's
+ * stepper, or the retry status while the server brings the machine back or stopped trying
+ * (retryReading).
  */
 export function useWaitsBecause(
   machine: MachineInfo,
@@ -385,18 +412,18 @@ export function useWaitsBecause(
     case "reconnectFailed":
     case "reconnectStopped":
     case "signInRefused":
-      return null;
+    // The word beside the name already says it.
     case "failed":
-      return why.failed;
     case "notInstalled":
-      return why.notInstalled;
+    case "stopped":
+    case "notConnected":
+    case "unreachable":
+      return null;
     case "installedOnly":
       return why.windows;
-    case "stopped":
-      return why.stopped;
     default:
-      // Not connected — out of reach, never checked or on another build included: nothing says
-      // its server is stopped, only that nothing holds a connection to it.
+      // Never checked, or on another build: nothing says its server is stopped, only that nothing
+      // holds a connection to it.
       return why.notConnected;
   }
 }
@@ -404,7 +431,7 @@ export function useWaitsBecause(
 /**
  * The retry row a machine shows while the server brings it back, or after it stopped trying —
  * the card's middle, the dialog's Reconnecting section and a conversation on that machine, as the
- * shared `RetryStatus` draws it.
+ * retry row draws it (retry-row.tsx).
  */
 export interface RetryReading {
   phase: RetryPhase;

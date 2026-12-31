@@ -16,7 +16,7 @@ import { ApiError, apiFetch } from "../api/client";
 import { subscribeUserEvents } from "../lib/amsp/user-events";
 import { revealDownload, retryDownload, startDownload, useDownload } from "../lib/downloads";
 import { apiErrorText } from "../lib/api-error";
-import { failureNode, failureOf } from "../lib/failure";
+import { failureNode, failureOf, failureWords } from "../lib/failure";
 import {
   formatBytes,
   formatDateTime,
@@ -28,7 +28,12 @@ import { useTheme } from "../state/theme";
 import { requestSettingsPage } from "../lib/settings-request";
 import { toastApiError } from "../lib/toast-api-error";
 import { toneDot, toneInk, toneSurface } from "../lib/tone";
-import { currentDockScope, isTabShown, openPanel } from "@prismshadow/penguin-library-session/web";
+import {
+  currentDockScope,
+  isTabShown,
+  loadPinnedSessions,
+  openPanel,
+} from "@prismshadow/penguin-library-session/web";
 import { isOpenPageDrag } from "../lib/page-layout";
 import { navigateApp } from "./page-transitions";
 
@@ -44,6 +49,7 @@ provideWebHost({
   apiErrorText,
   failureOf,
   failureNode,
+  failureWords,
   toastApiError,
   requestSettings: requestSettingsPage,
   navigate: navigateApp,
@@ -63,6 +69,7 @@ provideWebHost({
   useDownload,
   retryDownload,
   revealDownload,
+  pinnedSessions: (projectId) => loadPinnedSessions(projectId),
   toneInk,
   toneSurface,
   toneDot,

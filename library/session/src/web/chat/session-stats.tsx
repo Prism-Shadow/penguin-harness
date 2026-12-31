@@ -12,11 +12,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { CostParts } from "@prismshadow/penguin-server/api";
 import {
-  CostPartsRows,
-  ElapsedSplitRows,
   S,
-  StatHint,
-  TokenPartsRows,
   cacheHitRate,
   formatPercent,
   humanizeDuration,
@@ -25,6 +21,7 @@ import {
   sessionElapsedBreakdown,
 } from "@prismshadow/penguin-web/internal";
 import type { Currency, TaskStatsTracker, UsageParts } from "@prismshadow/penguin-web/internal";
+import { CostPartsRows, ElapsedSplitRows, StatHint, TokenPartsRows } from "./stat-hint";
 
 interface ElapsedSource {
   stats: TaskStatsTracker;

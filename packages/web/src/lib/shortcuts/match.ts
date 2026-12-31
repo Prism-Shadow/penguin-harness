@@ -6,7 +6,15 @@ import type { SendShortcut } from "../send-shortcut-pref";
 import { chordEquals, chordOf } from "./chord";
 import { usCharacter } from "./format";
 import { SHORTCUT_COMMANDS } from "./registry";
-import type { Chord, CommandId, KeyLike, Keymap, Platform, ShortcutScope } from "./types";
+import type {
+  Chord,
+  CommandId,
+  KeyLike,
+  Keymap,
+  Platform,
+  ShortcutCommand,
+  ShortcutScope,
+} from "./types";
 
 /**
  * The command the event runs among the commands whose scope is in `scopes`: a focus scope
@@ -22,14 +30,22 @@ export function matchShortcut(
 ): CommandId | null {
   const chord = chordOf(e, platform);
   if (chord === null) return null;
-  let global: CommandId | null = null;
-  for (const cmd of SHORTCUT_COMMANDS) {
-    if (!scopes.includes(cmd.scope)) continue;
-    if (!chordEquals(keymap.get(cmd.id) ?? null, chord)) continue;
-    if (cmd.scope !== "global") return cmd.id;
-    if (global === null || (isOverride?.(cmd.id) && !isOverride(global))) global = cmd.id;
-  }
-  return global;
+  const bound = SHORTCUT_COMMANDS.filter(
+    (cmd) => scopes.includes(cmd.scope) && chordEquals(keymap.get(cmd.id) ?? null, chord),
+  );
+  return firesFirst(bound, isOverride)?.id ?? null;
+}
+
+/** The one of several commands with the same keys, in registry order, that they run. */
+export function firesFirst(
+  bound: readonly ShortcutCommand[],
+  isOverride?: (id: CommandId) => boolean,
+): ShortcutCommand | undefined {
+  return (
+    bound.find((cmd) => cmd.scope !== "global") ??
+    bound.find((cmd) => isOverride?.(cmd.id)) ??
+    bound[0]
+  );
 }
 
 /** One command's own test, for a surface that owns the action (the editors' save). */

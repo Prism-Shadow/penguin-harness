@@ -26,6 +26,7 @@ import {
   previewArguments,
   shortenPath,
   showsBackgroundAction,
+  toolRowDetails,
 } from "@prismshadow/penguin-library-session/web/chat/tool-call-card";
 
 const headerSubtitle = (...args: Parameters<typeof toolHeaderDetails>) =>
@@ -314,5 +315,20 @@ describe("showsBackgroundAction", () => {
         PAST,
       ),
     ).toBe(false);
+  });
+});
+
+describe("toolRowDetails", () => {
+  const shown = (...args: Parameters<typeof toolRowDetails>) => toolRowDetails(...args).shown;
+
+  it("shows a command's description alone, and the command when there is none", () => {
+    const described = shown("exec_command", '{"cmd":"pnpm test","description":"Run the tests"}');
+    expect(described.description).toBe("Run the tests");
+    expect(described.target).toBeUndefined();
+    expect(shown("exec_command", '{"cmd":"pnpm  test"}').target).toEqual({
+      key: "cmd",
+      text: "pnpm test",
+      code: true,
+    });
   });
 });

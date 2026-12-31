@@ -13,6 +13,7 @@ import { badgesOf, composeModes, composeNotes, modesOf, sectionsOf } from "./mod
 import { gatedBadges, gatedModes, gatedSections } from "./gated";
 import { Sidebar as SidebarColumn } from "./sidebar";
 import { CollapsedRail } from "./rail";
+import { withRouteColumn, withRouteRail } from "../../kit-beside/shell";
 
 @Module()
 export class SidebarModule {
@@ -30,8 +31,8 @@ export class SidebarModule {
       drafts: this.drafts,
     };
     this.sidebar = {
-      Column: sidebarDeps.provide(deps, SidebarColumn),
-      Rail: sidebarDeps.provide(deps, CollapsedRail),
+      Column: withRouteColumn(sidebarDeps.provide(deps, SidebarColumn)),
+      Rail: withRouteRail(sidebarDeps.provide(deps, CollapsedRail)),
       useColumnState: () => useColumnStateOf(deps),
     };
   }

@@ -2,12 +2,14 @@
  * The ssh host form: the name a machine goes by and what ssh needs to reach it — the fields the
  * add dialog's manual tab writes a new host with, and the dialog that configures a host this app
  * wrote. Validated here the way the server validates it — one word per value, a port in range —
- * so a bad value is said under its field as it is typed rather than in a toast after a round
- * trip. Only an invalid value is said in the danger ink; what a field wants is its muted hint, and
- * an empty required field is marked by its asterisk alone.
+ * so a bad value is said under its field rather than in a toast after a round trip. The kit's
+ * Forms pattern: what a field wants is its muted hint, the optional fields say so, and nothing is
+ * checked until the verb is pressed; then each wrong field says what to type, under it, and is
+ * rechecked as it changes.
  *
- * The verb (Add, Save) is live once a field changed and nothing in the form is wrong; Enter does
- * not press it, the form having more than one field. Closing a dialog with edits asks first, and
+ * Add is always pressable; Save waits for a change (an unchanged host has nothing to write) but
+ * never for the form to be right. Enter does not press either, the form having more than one
+ * field. Closing a dialog with edits asks first, and
  * nothing closes it while its write is in flight.
  *
  * How the machine signs in is a choice of its own: a key (the default, the private key file
@@ -27,18 +29,52 @@ import type {
   SshHostResponse,
 } from "@prismshadow/penguin-library-machine/contract";
 import {
+  Alert,
+  AlertDescription,
   Button,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
   FieldLabel,
+  FieldTitle,
   Input,
-  Modal,
-  NoticeStrip,
   PasswordInput,
   Segmented,
-  toastSuccess,
+  SegmentedItem,
+  Spinner,
+  toast,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui";
-import { api, ApiError, S, apiErrorText, failureNode } from "@prismshadow/penguin-web/internal";
+} from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
+import {
+  api,
+  ApiError,
+  S,
+  apiErrorText,
+  failureNode,
+  focusFirstInvalid,
+} from "@prismshadow/penguin-web/internal";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
+
+/** A hint whose `command` spans are set in the code face, as UI text sets a command. */
+function codeSpans(text: string): ReactNode {
+  return text.split("`").map((part, i) =>
+    i % 2 === 1 ? (
+      <code key={i} className="font-mono whitespace-nowrap">
+        {part}
+      </code>
+    ) : (
+      part
+    ),
+  );
+}
 
 export type HostField = "alias" | "hostName" | "user" | "port" | "identityFile" | "password";
 /** How the machine signs in: a key, or a password the server stores for it. */
@@ -100,9 +136,9 @@ const MAX_PASSWORD = 1024;
 export function validateHostForm(form: HostForm, passwordSaved = false): HostErrors {
   const m = S.machines.host;
   const errors: HostErrors = {};
-  if (form.alias.trim() === "") errors.alias = S.common.requiredField;
+  if (form.alias.trim() === "") errors.alias = m.nameRequired;
   else if (!isToken(form.alias.trim()) || /[*?!]/.test(form.alias)) errors.alias = m.oneWord;
-  if (form.hostName.trim() === "") errors.hostName = S.common.requiredField;
+  if (form.hostName.trim() === "") errors.hostName = m.hostNameRequired;
   else if (!isToken(form.hostName.trim())) errors.hostName = m.oneWord;
   if (form.user.trim() !== "" && !isToken(form.user.trim())) errors.user = m.oneWord;
   if (form.port.trim() !== "") {
@@ -114,7 +150,7 @@ export function validateHostForm(form: HostForm, passwordSaved = false): HostErr
       errors.identityFile = m.oneWord;
     }
   } else if (form.password === "") {
-    if (!passwordSaved) errors.password = S.common.requiredField;
+    if (!passwordSaved) errors.password = m.passwordRequired;
   } else if (/[\0\r\n]/.test(form.password) || form.password.length > MAX_PASSWORD) {
     errors.password = m.passwordOneLine;
   }
@@ -126,15 +162,11 @@ export const hasErrors = (errors: HostErrors) =>
   Object.values(errors).some((error) => error !== undefined);
 
 /**
- * What the fields say as the form is typed: each malformed value under its field. An empty
- * required field is left to its asterisk, so a blank form does not open in the danger ink.
+ * What the fields say: nothing until the verb was pressed (`submitted`), so a blank form does not
+ * open in the danger ink; after that, every error found, each under its field.
  */
-export function shownErrors(found: HostErrors): HostErrors {
-  const shown: HostErrors = {};
-  for (const [field, error] of Object.entries(found) as Array<[HostField, ReactNode]>) {
-    if (error !== undefined && error !== S.common.requiredField) shown[field] = error;
-  }
-  return shown;
+export function shownErrors(found: HostErrors, submitted: boolean): HostErrors {
+  return submitted ? { ...found } : {};
 }
 
 /**
@@ -172,11 +204,13 @@ export function hostErrorText(err: unknown): string {
 }
 
 /**
- * The form's fields: the name, the host and the user name, the port beside the user, then how it
- * signs in — the key file, or the password. `fixedName` shows the name but does not take it (a
- * host being configured keeps its name); `locked` takes none of the block's fields (a block
- * written by hand), while the sign-in stays open. `passwordSaved`: a password is stored for the
- * host. `data-field` names each field for whatever reads the markup.
+ * The form's fields (kit `Field`s): the name, the host and the user name, the port beside the
+ * user, then how it signs in — the key file, or the password. `fixedName` shows the name but does
+ * not take it (a host being configured keeps its name); `locked` takes none of the block's fields
+ * (a block written by hand), while the sign-in stays open. `passwordSaved`: a password is stored
+ * for the host. `data-field` names each field for whatever reads the markup. Required fields are
+ * `required` to assistive technology and unmarked; the optional ones say so, as the kit's Forms
+ * pattern has it.
  */
 export function HostFields({
   form,
@@ -198,87 +232,116 @@ export function HostFields({
   autoFocus?: HostField | null;
 }) {
   const m = S.machines.host;
-  const field = (name: HostField) => ({
+  const input = (name: HostField) => ({
+    id: `ssh-host-${name}`,
     "data-field": name,
     value: form[name],
-    error: errors[name],
+    "aria-invalid": errors[name] !== undefined || undefined,
     onChange: (event: { target: { value: string } }) => onChange(name, event.target.value),
     autoFocus: autoFocus === name,
     autoComplete: "off",
     spellCheck: false,
     className: "font-mono",
   });
+  /** A field left empty when ssh has a default for it: the label says (optional). */
+  const optional: ReadonlySet<HostField> = new Set(["user", "port", "identityFile"]);
+  /** A field: its label, the control, its hint in the muted ink, and what is wrong with it. */
+  const field = (
+    name: HostField,
+    label: string,
+    control: ReactNode,
+    hint?: ReactNode,
+    className?: string,
+  ) => (
+    <Field data-invalid={errors[name] !== undefined || undefined} className={className}>
+      <FieldLabel htmlFor={`ssh-host-${name}`} optional={optional.has(name)}>
+        {label}
+      </FieldLabel>
+      {control}
+      {hint !== undefined && <FieldDescription>{hint}</FieldDescription>}
+      <FieldError>{errors[name]}</FieldError>
+    </Field>
+  );
   return (
-    <div className="space-y-3">
-      <Input
-        size="sm"
-        label={m.name}
-        required
-        hint={fixedName ? undefined : m.nameHint}
-        placeholder={m.namePlaceholder}
-        disabled={fixedName || locked}
-        {...field("alias")}
-      />
-      <Input
-        size="sm"
-        label={m.hostName}
-        required
-        hint={m.hostNameHint}
-        placeholder={m.hostNamePlaceholder}
-        disabled={locked}
-        {...field("hostName")}
-      />
-      {/* The user name and the port share a line from sm up; a phone gives each its own. */}
-      <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
+    <FieldGroup className="gap-4">
+      {field(
+        "alias",
+        m.name,
         <Input
-          size="sm"
-          label={m.user}
-          placeholder={m.userPlaceholder}
-          disabled={locked}
-          {...field("user")}
-        />
-        <Input
-          size="sm"
-          label={m.port}
-          placeholder={m.portPlaceholder}
-          inputMode="numeric"
-          disabled={locked}
-          {...field("port")}
-        />
-      </div>
-      <div data-option="sign-in" role="group" aria-label={m.signIn}>
-        <FieldLabel>{m.signIn}</FieldLabel>
-        <Segmented
-          cols={2}
-          options={[
-            { value: "key" as const, label: m.signInKey },
-            { value: "password" as const, label: m.signInPassword },
-          ]}
-          value={form.signIn}
-          onChange={onSignIn}
-        />
-      </div>
-      {form.signIn === "key" ? (
-        <Input
-          size="sm"
-          label={m.identityFile}
-          hint={passwordSaved ? m.passwordDropped : m.identityFileHint}
-          placeholder={m.identityFilePlaceholder}
-          disabled={locked}
-          {...field("identityFile")}
-        />
-      ) : (
-        <PasswordInput
-          size="sm"
-          label={m.password}
-          required={!passwordSaved}
-          placeholder={passwordSaved ? m.passwordSavedPlaceholder : m.passwordPlaceholder}
-          {...field("password")}
-          // Never the browser's saved password for this site: this one is another machine's.
-          autoComplete="new-password"
-        />
+          required
+          placeholder={m.namePlaceholder}
+          disabled={fixedName || locked}
+          {...input("alias")}
+        />,
+        fixedName ? undefined : codeSpans(m.nameHint),
       )}
-    </div>
+      {field(
+        "hostName",
+        m.hostName,
+        <Input
+          required
+          placeholder={m.hostNamePlaceholder}
+          disabled={locked}
+          {...input("hostName")}
+        />,
+        m.hostNameHint,
+      )}
+      {/* The user name and the port share a line from sm up; a phone gives each its own. */}
+      <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
+        {field(
+          "user",
+          m.user,
+          <Input placeholder={m.userPlaceholder} disabled={locked} {...input("user")} />,
+        )}
+        {field(
+          "port",
+          m.port,
+          <Input
+            placeholder={m.portPlaceholder}
+            inputMode="numeric"
+            disabled={locked}
+            {...input("port")}
+          />,
+        )}
+      </div>
+      <Field data-option="sign-in" role="group" aria-label={m.signIn}>
+        <FieldTitle>{m.signIn}</FieldTitle>
+        <Segmented
+          aria-label={m.signIn}
+          value={form.signIn}
+          onValueChange={(value) => onSignIn(value as SignIn)}
+          className="w-full"
+        >
+          <SegmentedItem value="key">{m.signInKey}</SegmentedItem>
+          <SegmentedItem value="password">{m.signInPassword}</SegmentedItem>
+        </Segmented>
+      </Field>
+      {form.signIn === "key"
+        ? field(
+            "identityFile",
+            m.identityFile,
+            <Input
+              placeholder={m.identityFilePlaceholder}
+              disabled={locked}
+              {...input("identityFile")}
+            />,
+            passwordSaved ? m.passwordDropped : m.identityFileHint,
+          )
+        : field(
+            "password",
+            m.password,
+            <PasswordInput
+              required={!passwordSaved}
+              // Stored: empty keeps it, which the placeholder says. Not stored: what goes in the
+              // field is the hint under it, which stays while typing.
+              {...(passwordSaved ? { placeholder: m.passwordSavedPlaceholder } : {})}
+              {...input("password")}
+              // Never the browser's saved password for this site: this one is another machine's.
+              autoComplete="new-password"
+            />,
+            passwordSaved ? undefined : m.passwordHint,
+          )}
+    </FieldGroup>
   );
 }
 
@@ -287,6 +350,8 @@ export function HostFields({
  * a `key` of the host's name, so it starts from that host's block each time it opens.
  */
 export function SshHostDialog({
+  open = true,
+  onOpenChangeComplete,
   host,
   projectId,
   onClose,
@@ -297,7 +362,7 @@ export function SshHostDialog({
   onClose: () => void;
   /** The machines list as the server answered it after the write. */
   onSaved: (state: MachinesResponse) => void;
-}) {
+} & DialogPresenceProps) {
   const m = S.machines.host;
   const locked = !host.editable;
   const saved = host.passwordSaved === true;
@@ -313,9 +378,10 @@ export function SshHostDialog({
   const [busy, setBusy] = useState(false);
   const requestClose = useGuardedClose(onClose, draft.scope, { locked: busy });
   const found = validateHostForm(form, saved);
+  const [submitted, setSubmitted] = useState(false);
   // A block written by hand takes no edit of its own lines, but how it signs in may change.
-  const canSave = draft.dirty && !hasErrors(found) && !busy;
-  const errors = shownErrors(found);
+  const canSave = draft.dirty && !busy;
+  const errors = shownErrors(found, submitted);
   if (refused !== undefined) errors[refused.field] = refused.text;
 
   const change = (field: HostField, value: string) => {
@@ -329,6 +395,11 @@ export function SshHostDialog({
 
   const submit = async () => {
     if (!canSave) return;
+    setSubmitted(true);
+    if (hasErrors(found)) {
+      focusFirstInvalid();
+      return;
+    }
     setBusy(true);
     try {
       // A block written by hand goes back as it stands, so the server rewrites none of it.
@@ -336,7 +407,7 @@ export function SshHostDialog({
         ? { ...hostRequest({ ...hostForm(host), signIn: "key" }), ...passwordChange(form, saved) }
         : hostRequest(form, saved);
       const state = await api.updateSshHost(projectId, alias, rest);
-      toastSuccess(m.saved(alias));
+      toast.success(m.saved(alias));
       onSaved(state);
       onClose();
     } catch (err) {
@@ -353,38 +424,46 @@ export function SshHostDialog({
   };
 
   return (
-    <Modal
-      open
-      title={m.editTitle}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" disabled={busy} onClick={requestClose}>
+    <Dialog
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{m.editTitle}</DialogTitle>
+        </DialogHeader>
+        {/* The form has more than one field: Enter does not press Save. */}
+        <div className="space-y-4">
+          {locked && (
+            <Alert variant="warning">
+              <TriangleAlertIcon />
+              <AlertDescription>{m.foreign}</AlertDescription>
+            </Alert>
+          )}
+          <HostFields
+            form={form}
+            errors={errors}
+            onChange={change}
+            onSignIn={signIn}
+            passwordSaved={saved}
+            fixedName
+            locked={locked}
+            autoFocus={locked ? null : "hostName"}
+          />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" disabled={busy} onClick={requestClose}>
             {S.common.cancel}
           </Button>
-          <Button size="sm" variant="primary" disabled={!canSave} onClick={() => void submit()}>
+          <Button disabled={!canSave} onClick={() => void submit()}>
+            {busy && <Spinner />}
             {busy ? S.common.saving : S.common.save}
           </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        {locked && (
-          <NoticeStrip tone="attention" className="rounded-md border px-3 py-2 text-xs">
-            {m.foreign}
-          </NoticeStrip>
-        )}
-        <HostFields
-          form={form}
-          errors={errors}
-          onChange={change}
-          onSignIn={signIn}
-          passwordSaved={saved}
-          fixedName
-          locked={locked}
-          autoFocus={locked ? null : "hostName"}
-        />
-      </div>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

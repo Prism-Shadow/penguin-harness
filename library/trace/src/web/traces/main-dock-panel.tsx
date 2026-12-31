@@ -1,26 +1,32 @@
-import { EmptyState } from "@prismshadow/penguin-ui";
-import { S, NAV_ICONS, useChatSession } from "@prismshadow/penguin-web/internal";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
+import { NAV_ICONS, S, useChatSession } from "@prismshadow/penguin-web/internal";
 import { panelLabel, DockPanelBodyProps, PanelId } from "@prismshadow/penguin-web/internal-hub";
 import { TracePanel } from "./trace-panel";
 function draftPlaceholder(id: PanelId) {
   return (
-    <EmptyState
-      title={panelLabel(id)}
-      // The schedules tab says what the first message unlocks; the other tabs share one line.
-      description={id === "schedules" ? S.schedule.panelDraftEmpty : S.dock.draftEmpty}
-    />
+    <Empty className="style-penguin h-full">
+      <EmptyHeader>
+        <EmptyTitle>{panelLabel(id)}</EmptyTitle>
+        {/* The schedules tab says what the first message unlocks; the other tabs share one line. */}
+        <EmptyDescription>
+          {id === "schedules" ? S.schedule.panelDraftEmpty : S.dock.draftEmpty}
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
   );
 }
 function TracePanelBody({ active }: DockPanelBodyProps) {
   const { selected, settledTurnSignal } = useChatSession();
   if (!selected) return draftPlaceholder("trace");
   return (
-    <TracePanel
-      key={selected.sessionId}
-      session={selected}
-      active={active}
-      reloadSignal={settledTurnSignal}
-    />
+    <div className="style-penguin flex h-full min-h-0 flex-1 flex-col [--dock-gutter:--spacing(3)] [--pane-header-height:--spacing(12)]">
+      <TracePanel
+        key={selected.sessionId}
+        session={selected}
+        active={active}
+        reloadSignal={settledTurnSignal}
+      />
+    </div>
   );
 }
 export const mainPanelDefinition = {

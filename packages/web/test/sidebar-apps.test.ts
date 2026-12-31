@@ -315,27 +315,21 @@ it("leaves installed workbenches out of Apps until this window opens them", asyn
   expect(server.writes().filter((request) => request.path.endsWith("/sidebar"))).toEqual([]);
 });
 
-it("marks an app's row with its App Center tile and drawing: the default app icon for an app with none", async () => {
+it("marks an app's row and its App Center tile: the default app icon for an app with none", async () => {
   await open([workbench("board")], { at: "/apps" });
-  await until(
-    () => document.querySelector(`li[data-app="${key("board")}"] [data-app-tile]`) !== null,
-  );
-  const tile = document.querySelector<HTMLElement>(
-    `li[data-app="${key("board")}"] [data-app-tile]`,
-  )!;
+  const tileIcon = () =>
+    document.querySelector<HTMLElement>(`li[data-app="${key("board")}"] .pk-app-icon`);
+  await until(() => tileIcon() !== null);
+  const tile = tileIcon()!;
   await launch(key("board"));
   await until(() => row(key("board")) !== null);
   const mark = row(key("board"))!.querySelector<HTMLElement>("[data-app-favicon]")!;
-  // The drawing's main shape, its first layer.
-  const body = (el: Element) => el.querySelector("[data-app-art] path")?.getAttribute("d");
 
-  expect(mark.dataset.appId).toBe(tile.dataset.appId);
-  expect(mark.dataset.appHue).toBe(tile.dataset.appHue);
-  expect(mark.style.background).toBe(tile.style.background);
-  // A third party's app with no icon of its own wears the default app icon, never a letter: the
-  // tile draws its artwork, the row's small disc the same artwork's round-mark form.
-  expect(body(tile)).toBe(DEFAULT_APP_ART.layers[0]!.d);
-  expect(body(mark)).toBe(appArtLayers(DEFAULT_APP_ART, true)[0]!.d);
+  // A third party's app with no icon of its own wears the default app icon, never a letter.
+  expect(tile.querySelector("img")?.getAttribute("src")).toMatch(/default\.svg/);
+  expect(mark.querySelector("[data-app-art] path")?.getAttribute("d")).toBe(
+    appArtLayers(DEFAULT_APP_ART, true)[0]!.d,
+  );
   expect(mark.textContent).toBe("");
 });
 
@@ -575,11 +569,14 @@ it("switches subpages in a multi-page workbench", async () => {
   await launch(key("board"));
   await until(() => frameOf("Clear") !== null);
   const bar = windowOf("Clear")!;
-  expect(buttonIn(bar, "Clear").getAttribute("aria-pressed")).toBe("true");
+  // The pages are the window's tabs.
+  const tab = (name: string) =>
+    [...bar.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === name)!;
+  expect(tab("Clear").getAttribute("aria-selected")).toBe("true");
 
-  await click(buttonIn(bar, "Solid"));
+  await click(tab("Solid"));
   expect(windowOf("Clear")!.querySelector("iframe")!.getAttribute("title")).toBe("Solid");
-  expect(buttonIn(bar, "Solid").getAttribute("aria-pressed")).toBe("true");
+  expect(tab("Solid").getAttribute("aria-selected")).toBe("true");
 });
 
 it("lists each opened native app once in Apps and restores its last address", async () => {

@@ -138,6 +138,8 @@ import type {
   OrgTicketCreateRequest,
   OrgTicketDetail,
   OrgTicketMoveRequest,
+  OrgTicketMoveUndoRequest,
+  OrgTicketMoveUndone,
   OrgTicketProgressRequest,
   OrgTicketsResponse,
   OrgTicketStartRequest,
@@ -227,6 +229,8 @@ import type {
   ThemePackDto,
   ThemePackImportResponse,
   ThemePacksResponse,
+  UserFontResponse,
+  UserFontsResponse,
   TraceAnalysisResponse,
   TraceEventsResponse,
   TraceImportRequest,
@@ -1276,11 +1280,18 @@ export const listArchivedSessions = (
     },
   });
 
+/**
+ * How long a batch over Sessions may take to answer. It goes through them one by one, and a whole
+ * group holds any number, so the usual limit would report a failure while the server goes on.
+ */
+const SESSIONS_BATCH_ANSWER_MS = 30 * 60_000;
+
 /** Unarchives the named Sessions, or every archived one a filter matches: they return to the sidebar for good. */
 export const unarchiveSessions = (target: ArchivedSessionsBatch) =>
   apiFetch<ArchivedSessionsBatchResponse>("/api/me/archived-sessions/unarchive", {
     method: "POST",
     body: target,
+    answerTimeoutMs: SESSIONS_BATCH_ANSWER_MS,
   });
 
 /** Deletes the named Sessions, or every archived one a filter matches, with their subagent children. */
@@ -1288,6 +1299,7 @@ export const deleteSessions = (target: ArchivedSessionsBatch) =>
   apiFetch<ArchivedSessionsBatchResponse>("/api/me/archived-sessions/delete", {
     method: "POST",
     body: target,
+    answerTimeoutMs: SESSIONS_BATCH_ANSWER_MS,
   });
 
 // Messaging bindings ----------------------------------------------------------
@@ -2310,8 +2322,11 @@ export const getAgentPluginData = (
  * Plugin index (available to any logged-in user): the merged index of every configured registry;
  * with `machineId`, THAT machine's (its own sources), its icons re-rooted onto it.
  */
-export const getPluginIndex = (machineId: string | null = null) =>
-  apiFetch<PluginIndexResponse>("/api/plugins/registry", { server: machineId }).then((r) => ({
+/** `retry`: ask the sources that failed again now, not when their rest is over. */
+export const getPluginIndex = (machineId: string | null = null, retry = false) =>
+  apiFetch<PluginIndexResponse>(`/api/plugins/registry${retry ? "?retry=1" : ""}`, {
+    server: machineId,
+  }).then((r) => ({
     ...r,
     plugins: iconsOn(r.plugins, machineId),
   }));
@@ -2355,6 +2370,20 @@ export const themePackFileUrl = (id: string, file: string, v: string): string =>
     .split("/")
     .map(encodeURIComponent)
     .join("/")}?v=${encodeURIComponent(v)}`;
+
+/** The font files this account keeps, the oldest first. The server's own, never a machine's. */
+export const listUserFonts = () => apiFetch<UserFontsResponse>("/api/me/fonts", { server: null });
+
+/**
+ * Keeps a font file in the account. 400: not a font; 403 `font_restricted`: its maker does not
+ * allow the file to be passed on; 413: too large, or no room left. The same file again is the
+ * font already kept.
+ */
+export const uploadUserFont = (file: Blob, name: string) =>
+  apiUpload<UserFontResponse>(`/api/me/fonts?name=${encodeURIComponent(name)}`, file, null);
+
+export const deleteUserFont = (id: string) =>
+  apiFetch<void>(`/api/me/fonts/${encodeURIComponent(id)}`, { method: "DELETE", server: null });
 
 /** An index entry's README.md, read from the package on this server (or on `machineId`); `readme` is null when the package is not there or has none. */
 export const getPluginReadme = (name: string, machineId: string | null = null) =>
@@ -2981,6 +3010,13 @@ export const moveOrgTicket = (
   ticketId: string,
   body: OrgTicketMoveRequest,
 ) => ticketAction<OrgTicketDetail>(projectId, orgId, ticketId, "move", body);
+
+export const undoOrgTicketMove = (
+  projectId: string,
+  orgId: string,
+  ticketId: string,
+  body: OrgTicketMoveUndoRequest,
+) => ticketAction<OrgTicketMoveUndone>(projectId, orgId, ticketId, "undo-move", body);
 
 export const blockOrgTicket = (
   projectId: string,

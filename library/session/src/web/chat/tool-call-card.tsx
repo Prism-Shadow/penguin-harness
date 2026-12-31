@@ -148,6 +148,71 @@ export function toolHeaderDetails(name: string, argsJson: string, settled = true
   };
 }
 
+/** The arguments that say what a call acts on, the most telling first, and whether it is code. */
+const TARGET_KEYS: readonly (readonly [key: string, code: boolean])[] = [
+  ["file_path", true],
+  ["path", true],
+  ["source", true],
+  ["cmd", true],
+  ["command", true],
+  ["url", true],
+  ["query", false],
+  ["q", false],
+  ["pattern", true],
+];
+
+/** The arguments that name a file. */
+const PATH_KEYS = new Set(["file_path", "path", "source"]);
+
+/** What a row's target is: its text whole (the row cuts it), the argument it came from, and its face. */
+export interface ToolRowTarget {
+  key: string;
+  text: string;
+  code: boolean;
+}
+
+/**
+ * What a call's line says after its name. `shown` is what is drawn: the description where it stands
+ * for a command, a file tool's path beside it, else the target.
+ */
+export function toolRowDetails(name: string, argsJson: string, settled = true) {
+  const { description } = toolHeaderDetails(name, argsJson, settled);
+  const read = (key: string): string | null => {
+    const field = extractStringField(argsJson, key);
+    if (field === null || !(field.complete || settled)) return null;
+    // A path keeps its own spaces (a file name may hold two in a row); anything else is one line.
+    const text = PATH_KEYS.has(key) ? field.value.trim() : field.value.replace(/\s+/g, " ").trim();
+    return text === "" ? null : text;
+  };
+  let target: ToolRowTarget | undefined;
+  for (const [key, code] of TARGET_KEYS) {
+    const text = read(key);
+    if (text !== null) {
+      target = { key, text, code };
+      break;
+    }
+  }
+  if (target === undefined) {
+    // An unknown tool: its first string argument, as words.
+    for (const match of argsJson.matchAll(/"([^"\\]+)"\s*:\s*"/g)) {
+      const key = match[1]!;
+      if (key === "description" && description !== undefined) continue;
+      const text = read(key);
+      if (text !== null && text !== description) target = { key, text, code: false };
+      break;
+    }
+  }
+  const path = target !== undefined && PATH_KEYS.has(target.key);
+  return {
+    description,
+    target,
+    shown: {
+      description,
+      target: description === undefined || path ? target : undefined,
+    },
+  };
+}
+
 /**
  * Whether this call was launched with `run_in_background: true` — the argument `exec_command`
  * and `run_subagent` share, and the one that leaves work running after the tool has returned.

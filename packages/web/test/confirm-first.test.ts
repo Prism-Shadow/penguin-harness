@@ -5,6 +5,8 @@
  * the package's fake server.
  *
  * - On an Agent's API tab: turning the API off, opening it to keyless callers, and deleting a key.
+ * - In Settings: giving one's own Chrome to one's Agents, and turning Chrome connections on for
+ *   every user.
  * - In the server's Settings: turning the Agent API, Chrome connections and company mode off for
  *   every user.
  *
@@ -18,6 +20,7 @@ import type { AgentApiKeyInfo } from "@prismshadow/penguin-server/api";
 import "../src/web-app/plugin-host";
 import { ApiTab } from "@prismshadow/penguin-library-agent/web/agents/api-tab";
 import { AgentApiSection } from "@prismshadow/penguin-library-setting/web/agent-api-section";
+import { BrowserAccessSection } from "../../../plugins/browser-automation/src/web/browser-access-section";
 import { ChromeExtensionSection } from "../../../plugins/browser-automation/src/web/chrome-extension-section";
 import { CompanySection } from "@prismshadow/penguin-library-setting/web/company-section";
 import { AuthProvider } from "../src/state/auth";
@@ -32,9 +35,9 @@ import {
   mountAgentApp,
   topDialog,
 } from "./helpers/agent-app";
-import { adminSettingsServer } from "./helpers/admin-settings";
-import { button, click, mount, switchNamed, unmountAll, waitFor } from "./helpers/dom";
-import type { FetchRequest } from "./helpers/fetch";
+import { STORED_SETTINGS, adminSettingsServer, readSettings } from "./helpers/admin-settings";
+import { button, click, menuItem, mount, switchNamed, unmountAll, waitFor } from "./helpers/dom";
+import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";
 
 const KEY: AgentApiKeyInfo = {
   keyId: "kq3VtX9cRb2LmN0a",
@@ -62,7 +65,7 @@ async function apiTab(): Promise<Writes> {
   await mountAgentApp(h(ApiTab, { projectId: PROJECT_ID, agentId: AGENT_ID, isOwner: true }), {
     at: `/agents/${AGENT_ID}?tab=api`,
   });
-  await waitFor(() => document.querySelector('button[role="switch"]') !== null);
+  await waitFor(() => document.querySelector('[role="switch"]') !== null);
   return () => server.writes();
 }
 
@@ -82,6 +85,10 @@ const settingsSection = (section: () => ReturnType<typeof h>, label: string) => 
 
 const AGENT_PATH = `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}`;
 
+const BACKEND = "/api/builtin-browser/backend";
+/** The user's own Chrome, the second of the two browsers to choose from. */
+const ownChrome = () => document.querySelectorAll<HTMLElement>('[role="radio"]')[1];
+
 const ACTIONS: Action[] = [
   {
     name: "turning an Agent's API off",
@@ -100,13 +107,20 @@ const ACTIONS: Action[] = [
   {
     name: "deleting one of an Agent's API keys",
     open: apiTab,
-    press: () => click(button(`${en.agent.apiDeleteKey} ${KEY.name}`)),
+    press: async () => {
+      // Delete is in the key's row menu.
+      await click(button(en.agent.actionsFor(KEY.name)));
+      await click(menuItem(en.agent.apiDeleteKey));
+    },
     confirm: en.common.delete,
     write: { method: "DELETE", path: `${AGENT_PATH}/api/keys/${KEY.keyId}` },
   },
   {
     name: "turning the Agent API off for every user",
-    open: settingsSection(() => h(AgentApiSection), en.settings.agentApiToggle),
+    open: settingsSection(
+      () => h(AgentApiSection, { read: readSettings }),
+      en.settings.agentApiToggle,
+    ),
     press: () => click(switchNamed(en.settings.agentApiToggle)),
     confirm: en.settings.agentApiOff,
     write: { method: "PUT", path: "/api/admin/settings", body: { agentApiEnabled: false } },
@@ -121,6 +135,37 @@ const ACTIONS: Action[] = [
       path: "/api/admin/settings",
       body: { browserExtensionsEnabled: false },
     },
+  },
+  {
+    name: "turning Chrome connections on for every user",
+    open: async () => {
+      const server = adminSettingsServer({
+        ...STORED_SETTINGS,
+        browserExtensionsEnabled: false,
+      });
+      await mount(h(AuthProvider, null, h(ChromeExtensionSection)));
+      await waitFor(() => !switchNamed(browserEn.browserSettings.allow).disabled);
+      return () => server.fetch.requests.filter((r) => r.method !== "GET");
+    },
+    press: () => click(switchNamed(browserEn.browserSettings.allow)),
+    confirm: browserEn.browserSettings.on,
+    write: { method: "PUT", path: "/api/admin/settings", body: { browserExtensionsEnabled: true } },
+  },
+  {
+    name: "giving one's own Chrome to one's Agents",
+    open: async () => {
+      const server = stubFetch((request) =>
+        request.path === BACKEND
+          ? json({ backend: "builtin", choices: ["builtin", "chrome"] })
+          : apiError(404, "not_found"),
+      );
+      await mount(h(BrowserAccessSection));
+      await waitFor(() => ownChrome() !== undefined);
+      return () => server.requests.filter((r) => r.method !== "GET");
+    },
+    press: () => click(ownChrome()!),
+    confirm: browserEn.browserSettings.ownYes,
+    write: { method: "PUT", path: BACKEND, body: { backend: "chrome" } },
   },
   {
     name: "turning company mode off for every user",
@@ -140,7 +185,8 @@ describe("a consequential action asks first", () => {
     const writes = await action.open();
     const before = writes().length;
     await action.press();
-    await waitFor(() => document.querySelector('[role="dialog"]') !== null);
+    // A confirmation drawn by the kit is an alert dialog.
+    await waitFor(() => document.querySelector('[role="dialog"], [role="alertdialog"]') !== null);
     expect(writes()).toHaveLength(before);
 
     await click(buttonIn(topDialog(), action.confirm));

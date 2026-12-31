@@ -92,10 +92,14 @@ interface KeyRuleScope {
  * rather than asked for: install-scope.test.ts scans `packages/web/src` for key literals and
  * fails on any this table does not cover.
  *
- * Two `penguin.*` strings in the source are NOT here on purpose:
+ * These `penguin.*` strings in the source are NOT here on purpose:
  *   - `penguin.chatRouteApplied.<field>` (features/chat/body/draft-view.tsx) is `sessionStorage`,
  *     not `localStorage`: it is scoped to one tab's history and dies with the tab, so it
  *     cannot outlive a data root.
+ *   - `penguin.settingsVisit` (library/setting/src/web/settings-visit.ts) is `sessionStorage` too:
+ *     where one tab's visit to Settings came from and how far its pages were scrolled. It says no
+ *     more than that tab's own history, which no sweep reaches either: under another data root the
+ *     address it leads back to is a chat that is gone, and that page says so.
  *   - `penguin.ooo` (the shared UI package's site comments, among others) is the product's
  *     domain inside an example URL in a doc comment. It is not a storage key.
  */
@@ -118,6 +122,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.background.settings",
     scope: "browser",
     why: "Wallpaper transparency, display mode and alignment for this browser.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.sidebarClarity",
+    scope: "browser",
+    why: "How much of the desktop shows through the sidebar on this Mac (the key lives in @prismshadow/penguin-kit/boot); pure appearance, not kept in the account.",
   },
   {
     kind: "exact",
@@ -166,6 +176,36 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.fontCjk",
     scope: "browser",
     why: "CJK font face chosen over the theme's own; pure appearance.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.fontMono",
+    scope: "browser",
+    why: "Whether code is written in the reader's own font; pure appearance.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.ownFonts",
+    scope: "browser",
+    why: "The reader's own fonts by name or file id; pure appearance, the files are the account's.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.ownThemes",
+    scope: "browser",
+    why: "The reader's own themes, a name and a few values each; pure appearance.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.ownTheme",
+    scope: "browser",
+    why: "Which of the reader's own themes shows; pure appearance.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.ownThemePaint",
+    scope: "browser",
+    why: "The values the shown own theme sets, for the first frame; pure appearance.",
   },
   {
     kind: "exact",
@@ -237,7 +277,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.workbench.exitBall",
     scope: "browser",
-    why: "Where the full-page workbench's exit ball rests and whether it is tucked away; this browser's layout, naming nothing on the server.",
+    why: "Where the full-page workbench's exit ball rests; this browser's layout, naming nothing on the server.",
   },
   {
     kind: "exact",
@@ -247,9 +287,15 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
-    key: "penguin.files.treeWidth",
+    key: "penguin.files.treeWidth.v2",
     scope: "browser",
     why: "How wide that tree pane was dragged, in px; the same layout preference, one axis over.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.files.treeWidth",
+    scope: "browser",
+    why: "The same width as earlier versions stored it, still read while the key above is not set.",
   },
   {
     kind: "exact",
@@ -309,7 +355,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.pluginsLayout",
     scope: "browser",
-    why: "The plugin market's view, list or cards — a preference of the account, mirrored from ui_prefs (lib/account-sync); it names nothing on the server, and the server copy is the truth.",
+    why: "The plugin market's view, list or cards — no longer read: the market has one view. It names nothing on the server.",
   },
   {
     kind: "exact",
@@ -543,12 +589,6 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
-    key: "penguin.tokenDanceBannerDismissed",
-    scope: "browser",
-    why: "That the models page's TokenDance banner was dismissed in this browser; it names nothing on the server, and a wipe is not a request to show it again.",
-  },
-  {
-    kind: "exact",
     key: "penguin.hostNoticeDismissed",
     scope: "browser",
     why: "The desktop shell's notices closed in this browser, keyed by host command and the notice's words; they describe the machine, not a data root, and a wipe is not a request to show them again.",
@@ -591,9 +631,9 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "family",
-    key: "penguin.modelsExpandedGroups.",
+    key: "penguin.modelsProvider.",
     scope: "install",
-    why: "Expanded provider groups of a Project's model table; includes user-defined group names that live in that Project's config.",
+    why: "The provider last open on a Project's Models page; may be a user-defined group's name, which lives in that Project's config.",
   },
   {
     kind: "family",
@@ -606,6 +646,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.dock.layout",
     scope: "install",
     why: "Dock tab arrangements keyed by conversation, holding Session ids and terminal ids.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.files.view",
+    scope: "install",
+    why: "The file open in each Files tab and its scroll place, keyed by file scope (a user, a Session or an Agent's folder).",
   },
   {
     kind: "exact",

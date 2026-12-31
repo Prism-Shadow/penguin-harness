@@ -9,6 +9,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { act, createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "@prismshadow/penguin-web/test/plugin-host";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -39,8 +40,9 @@ describe("a start page site with no icon to be had", () => {
 
     const glyph = tile(name(failing!)).querySelector("[data-site-glyph]");
     expect(glyph).not.toBeNull();
-    const strokes = [...glyph!.querySelectorAll("path")].map((path) => path.getAttribute("d"));
-    expect(strokes).toContain(failing!.glyph);
+    const drawing = document.createElement("div");
+    drawing.innerHTML = renderToStaticMarkup(h(failing!.glyph));
+    expect(glyph!.innerHTML).toBe(drawing.firstElementChild!.innerHTML);
     expect(tile(name(failing!)).querySelector("img")).toBeNull();
     for (const site of others) {
       expect(tile(name(site)).querySelector("img")).not.toBeNull();

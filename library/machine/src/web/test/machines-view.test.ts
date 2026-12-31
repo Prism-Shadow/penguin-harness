@@ -379,13 +379,12 @@ describe("Use", () => {
     }
   });
 
-  it("says why for a stopped server, a machine with nothing installed, and a failed job", () => {
-    const why = S.machines.card.why;
+  it("says nothing where the state's own word does: a stopped server, nothing installed, a failed job", () => {
     expect(
       waits({ ...carrying("nas"), status: { state: "stopped", checkedAt: INSTALLED.at } }),
-    ).toBe(why.stopped);
-    expect(waits({ ...fresh("spare"), member: true })).toBe(why.notInstalled);
-    expect(waits(carrying("nas"), failed)).toBe(why.failed);
+    ).toBeNull();
+    expect(waits({ ...fresh("spare"), member: true })).toBeNull();
+    expect(waits(carrying("nas"), failed)).toBeNull();
   });
 });
 

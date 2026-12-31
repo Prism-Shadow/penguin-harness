@@ -1,6 +1,7 @@
 /**
  * Current-user routes: GET /api/me, PUT /api/me/password, PUT /api/me/profile,
- * GET|PUT /api/me/prefs, GET|PATCH /api/me/drafts, GET|PUT /api/me/background-image.
+ * GET|PUT /api/me/prefs, GET|PATCH /api/me/drafts, GET|PUT /api/me/background-image,
+ * GET|POST /api/me/fonts, GET|DELETE /api/me/fonts/:id.
  * ui_prefs is free-form JSON (theme / lastProjectId / credentialGuideSeen, etc.): GET reads
  * it whole, PUT shallow-merges (PATCH semantics) — several independent writers each write
  * their own fields without clobbering each other. Free-form does not mean unbounded: a key
@@ -26,7 +27,14 @@
 import type { Auth } from "./auth.js";
 import { toUserInfo } from "@prismshadow/penguin-library-principal";
 import type { Users } from "@prismshadow/penguin-library-principal";
-import type { BackgroundImageStore, DraftWrite, UserDraftsStore } from "./account-data.js";
+import type {
+  BackgroundImageStore,
+  DraftWrite,
+  UserDraftsStore,
+  UserFontsStore,
+} from "./account-data.js";
+import { FONT_MAX_BYTES, FONTS_MAX_BYTES, fontName } from "./font-facts.js";
+import { readFontFile } from "./font-file.js";
 import { Hono } from "hono";
 import { setCookie } from "hono/cookie";
 import { createHash } from "node:crypto";
@@ -38,7 +46,7 @@ import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import type { StoredKeybindings } from "@prismshadow/penguin-library-setting/types";
-import type { BackgroundSettingsDto } from "./account-settings.js";
+import type { BackgroundSettingsDto, OwnFontsDto, OwnThemeDto } from "./account-settings.js";
 import { validateAccountSettings } from "./account-settings.js";
 import {
   BACKGROUND_IMAGE_MAX_CHARS,
@@ -50,9 +58,12 @@ import {
   type MeResponse,
   type PasswordChangeRequest,
   type PinnedBalance,
+  type StoredFont,
   type UpdateProfileRequest,
   type UpdateProfileResponse,
   type UploadLimits,
+  type UserFontResponse,
+  type UserFontsResponse,
 } from "./types.js";
 
 export { BACKGROUND_IMAGE_MAX_CHARS };
@@ -68,6 +79,8 @@ export type {
   UpdateProfileRequest,
   UpdateProfileResponse,
   UploadLimits,
+  UserFontResponse,
+  UserFontsResponse,
 };
 
 /** One draft-screen shortcut: a prompt the user wrote, filed under a name they chose. */
@@ -162,6 +175,14 @@ export interface UiPrefs {
   fontLatin?: string | null;
   /** The CJK face paired over the theme's own ("theme" = keep the theme's). */
   fontCjk?: string | null;
+  /** The code's font: the theme's, or "own". */
+  fontMono?: string | null;
+  /** The user's own fonts, which show where the choice of that kind is "own". */
+  ownFonts?: OwnFontsDto | null;
+  /** The user's own themes, each a base theme and the values that differ from it. */
+  ownThemes?: OwnThemeDto[] | null;
+  /** The id of the own theme that shows; none when absent. */
+  ownTheme?: string | null;
   /** Interface language: zh / en / system. */
   lang?: string | null;
   /** Display currency for prices. */
@@ -250,6 +271,7 @@ export interface MeRouteDeps {
   prefsRepo: UiPrefsStore;
   draftsRepo: UserDraftsStore;
   backgroundImages: BackgroundImageStore;
+  fonts: UserFontsStore;
   serverSettingsRepo: Settings;
   /** The `users` table itself, for the one route that writes a column no service owns (PUT /api/me/profile). */
   usersRepo: Users;
@@ -283,6 +305,14 @@ const AVATAR_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
  */
 const BACKGROUND_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
 
+/** Whether the bytes begin as a file of the type the data URL names does. */
+function beginsAs(type: string, base64: string): boolean {
+  const head = Buffer.from(base64.slice(0, 16), "base64");
+  if (type === "png") return head.subarray(0, 8).toString("latin1") === "\x89PNG\r\n\x1a\n";
+  if (type === "jpeg") return head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+  return head.toString("latin1", 0, 4) === "RIFF" && head.toString("latin1", 8, 12) === "WEBP";
+}
+
 /** The stored form of a background image, or a 400 naming what is wrong with it. */
 function parseBackgroundImage(raw: unknown): string | null {
   if (raw === null) return null;
@@ -291,7 +321,8 @@ function parseBackgroundImage(raw: unknown): string | null {
   if (raw.length > BACKGROUND_IMAGE_MAX_CHARS) {
     throw badRequest(`image must be at most ${BACKGROUND_IMAGE_MAX_CHARS} characters.`);
   }
-  if (!BACKGROUND_DATA_URL.test(raw)) {
+  const type = BACKGROUND_DATA_URL.exec(raw)?.[1];
+  if (type === undefined || !beginsAs(type, raw.slice(raw.indexOf(",") + 1))) {
     throw badRequest(
       "image must be a base64 data URL of type image/png, image/jpeg or image/webp.",
     );
@@ -528,6 +559,71 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
     const prefs = { ...readPrefs(deps.prefsRepo, userId), backgroundImageId: imageId };
     deps.prefsRepo.set(userId, JSON.stringify(prefs));
     return c.json({ imageId } satisfies BackgroundImagePutResponse);
+  });
+
+  app.get("/fonts", (c) =>
+    c.json({ fonts: deps.fonts.list(c.var.user.userId) } satisfies UserFontsResponse),
+  );
+
+  /**
+   * Keeps a font file: a person's own bytes, so what they are is read from them (font-file.ts),
+   * never taken from a name or a type the request gives.
+   */
+  app.post("/fonts", async (c) => {
+    const tooLarge = (message: string) => new HttpError(413, "payload_too_large", message);
+    const limit = `A font file may be at most ${FONT_MAX_BYTES / 1024 / 1024} MiB.`;
+    if (Number(c.req.header("content-length") ?? 0) > FONT_MAX_BYTES) throw tooLarge(limit);
+    const bytes = Buffer.from(await c.req.arrayBuffer());
+    if (bytes.length > FONT_MAX_BYTES) throw tooLarge(limit);
+    const facts = await readFontFile(bytes);
+    if (facts === null) throw badRequest("The file is not a TTF, OTF or WOFF2 font.");
+    if (facts.restricted) {
+      throw new HttpError(
+        403,
+        "font_restricted",
+        "The font's maker does not allow the file to be passed on, so the server does not keep it.",
+      );
+    }
+    const userId = c.var.user.userId;
+    const id = createHash("sha256").update(bytes).digest("base64url").slice(0, 22);
+    const kept = deps.fonts.list(userId);
+    const same = kept.find((font) => font.id === id);
+    if (same !== undefined) return c.json({ font: same } satisfies UserFontResponse);
+    if (kept.reduce((sum, font) => sum + font.size, bytes.length) > FONTS_MAX_BYTES) {
+      throw tooLarge(`An account's fonts may be at most ${FONTS_MAX_BYTES / 1024 / 1024} MiB.`);
+    }
+    const fileName = (c.req.query("name") ?? "").replace(/\.(ttf|otf|woff2)$/i, "");
+    const font: StoredFont = {
+      id,
+      // No character a style sheet's string would need escaped: the name stands in one.
+      name: fontName((facts.family || fileName).replace(/["\\<>]/g, "")) || "Font",
+      format: facts.format,
+      weight: facts.weight,
+      italic: facts.italic,
+      variable: facts.variable,
+      size: bytes.length,
+    };
+    deps.fonts.add(userId, font, bytes);
+    return c.json({ font } satisfies UserFontResponse, 201);
+  });
+
+  /** One file, to the account that keeps it. Its id is its content's, so a browser asks once. */
+  app.get("/fonts/:id", (c) => {
+    const file = deps.fonts.file(c.var.user.userId, c.req.param("id"));
+    if (file === null) throw new HttpError(404, "not_found", "The account keeps no such font.");
+    return new Response(new Uint8Array(file.bytes), {
+      headers: {
+        "Content-Type": `font/${file.format}`,
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Cache-Control": "private, max-age=31536000, immutable",
+      },
+    });
+  });
+
+  app.delete("/fonts/:id", (c) => {
+    deps.fonts.remove(c.var.user.userId, c.req.param("id"));
+    return c.body(null, 204);
   });
 
   /** Every draft the account keeps. A row whose JSON no longer parses is left out, not served broken. */

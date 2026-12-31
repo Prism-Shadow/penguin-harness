@@ -1,7 +1,7 @@
 /**
  * The recorder's state machine (src/lib/shortcuts/recorder.ts): a modifier previews, Escape
  * cancels, Backspace clears, a bare letter is refused with a notice, a bare F key and any
- * modifier chord commit.
+ * modifier chord commit, save those that every app keeps for Copy and the like.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -10,7 +10,8 @@ import {
   recorderStart,
   recorderStep,
 } from "@prismshadow/penguin-library-setting/web/lib/shortcuts/recorder";
-import type { KeyLike } from "../src/lib/shortcuts/types";
+import { keptFor } from "../src/lib/shortcuts/reserved";
+import type { Chord, KeyLike } from "../src/lib/shortcuts/types";
 
 function key(overrides: Partial<KeyLike> & { code: string }): KeyLike {
   return { key: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...overrides };
@@ -46,6 +47,16 @@ describe("recorderStep", () => {
     ).toMatchObject({ preview: null });
     expect(recorderRelease(held.state)).toEqual(recorderStart());
     expect(recorderRelease(RECORDER_IDLE)).toBe(RECORDER_IDLE);
+  });
+
+  it("refuses the keys kept for copying and the like, says for what, and goes on", () => {
+    const kept = (chord: Chord) => keptFor(chord, "mac");
+    const copy = recorderStep(recorderStart(), key({ code: "KeyC", metaKey: true }), "mac", kept);
+    expect(copy).toEqual({
+      state: { phase: "recording", preview: null, notice: { kept: "copy" } },
+    });
+    const other = key({ code: "KeyC", metaKey: true, altKey: true });
+    expect(recorderStep(copy.state, other, "mac", kept).commit).toMatchObject({ code: "KeyC" });
   });
 
   it("cancels on Escape and commits an unbind on Backspace or Delete", () => {

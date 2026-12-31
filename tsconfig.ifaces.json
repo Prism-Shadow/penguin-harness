@@ -26,6 +26,7 @@
       "@prismshadow/penguin-server/cli-shim": ["./packages/server/src/services/cli-shim.ts"]
     }
   },
+  "include": ["library"],
   "exclude": [
     "node_modules",
     "**/node_modules",

@@ -26,6 +26,9 @@ export function apiErrorText(err: unknown, ctx?: { modelId?: string }): string {
       : S.errors.byCode.invalid_agent_config;
   }
   if (err.code === "no_default_model") return S.errors.noDefaultModel;
+  if (err.code === "invalid_http_url" && err.details?.value !== undefined) {
+    return S.errors.invalidHttpUrl(err.details.value);
+  }
   // Code → localized text; the map is a plain object, indexed by the runtime code string. A
   // plugin web half brings the codes its own routes answer with (its string table's apiErrors).
   const byCode = S.errors.byCode as Record<string, string | undefined>;

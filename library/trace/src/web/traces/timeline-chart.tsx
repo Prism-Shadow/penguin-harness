@@ -17,20 +17,21 @@
  *   it's linked by timestamp to the event list below (onHighlight); clicking a
  *   segment jumps to and briefly highlights the corresponding message row (onJump);
  * - Hovering a legend item highlights matching segments (fading out the rest);
- * - Time-axis zoom/pan: drag the slider below the legend (drag the body to
- *   pan, drag either handle to zoom, double-click to reset), similar to
- *   Premiere's timeline navigator. Scroll-wheel zoom is deliberately
- *   unsupported — to avoid accidentally changing zoom while scrolling the page.
+ * - Time-axis zoom: the kit's lanes, widened by `--timeline-width` to the zoom's multiple of the
+ *   room they have, scroll sideways under their labels (the pan: a trackpad, Shift+wheel, the
+ *   scrollbar, or the arrow keys on the focused lanes). Drag across the time ticks to frame
+ *   a range in either direction. A button group in the chart's head row zooms
+ *   out, in, and back to the whole round (its middle button, which reads the zoom). Scroll-wheel
+ *   zoom is deliberately unsupported — to avoid changing zoom while scrolling the page.
  */
 import {
   Fragment,
-  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
+  type ReactElement,
   type ReactNode,
 } from "react";
 
@@ -40,16 +41,32 @@ import type {
   TraceToolSpan,
 } from "@prismshadow/penguin-server/api";
 import {
-  Pill,
-  Dot,
-  Legend,
+  Badge,
+  Button,
+  ButtonGroup,
+  ChartKey,
+  StatusDot,
   TimelineBar,
   TimelineLane,
-  TimelineViewport,
-  namedHint,
-} from "@prismshadow/penguin-ui";
-import type { ChartPaint, LegendItem } from "@prismshadow/penguin-ui";
-import { S, humanizeDuration } from "@prismshadow/penguin-web/internal";
+  TimelineLaneLabel,
+  TimelineLaneTrack,
+  TimelineLanes,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import { MinusIcon, PlusIcon } from "lucide-react";
+import { S, humanizeDuration, toolDisplayName } from "@prismshadow/penguin-web/internal";
+import { decisionWord, runFailed, runWord } from "./trace-words";
+import {
+  LABEL_COVER,
+  Ticks,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  clamp,
+  measureLabelWidth,
+  type TimelineRangeZoomResult,
+} from "./timeline-ticks";
 import { packToolLanes, toolSpanBounds, type PackedLane } from "./lane-packing";
 
 /**
@@ -71,34 +88,45 @@ export interface TraceHighlight {
 }
 
 /**
- * The theme's palette slot each of the five bar kinds paints with (0-based; see the UI
- * package's chart style): thinking violet, model reply sky, tool-call generation amber, approval
- * wait rose, tool execution emerald. Identities, not judgements, so every theme keeps them and
- * picks its own shade of each.
+ * The fill each bar kind paints with: a hue each from the kit's palette for kinds. An approval
+ * wait is the one kind that waits on the person, so it alone takes a status colour (warning), and
+ * the others take the four hues that stay apart from it in every theme (DESIGN.md Color): orange,
+ * olive and green do not. The model's text and the tools' work wear the colours the chat's context
+ * panel gives them (context-parts.ts). Non-tool auxiliary phases (MCP connect) are their own legend
+ * category, not tool execution — deliberately muted, since background bookkeeping should not
+ * outshine the work. Whatever failed wears the failure's colour in place of its own kind's, and is
+ * a kind of its own in the legend.
  */
-const KIND_SLOT = { thinking: 0, text: 2, toolgen: 1, approvalWait: 3, exec: 4 } as const;
-type BarKind = keyof typeof KIND_SLOT | "other";
+const KIND_FILL = {
+  thinking: "bg-kind-4",
+  text: "bg-kind-6",
+  toolgen: "bg-kind-3",
+  approvalWait: "bg-warning",
+  exec: "bg-kind-1",
+  other: "bg-muted-foreground/45",
+  failed: "bg-destructive",
+} as const;
+type BarKind = keyof typeof KIND_FILL;
 
+/** One zoom step. */
+const ZOOM_STEP = 1.5;
 /**
- * Non-tool auxiliary phases (MCP connect) are their own legend category, not tool execution —
- * deliberately muted, since background bookkeeping should not outshine the work: the neutral
- * gray rather than a palette slot.
+ * The lanes' edge fades at full strength: the start one in spacing units (the kit's TimelineLanes
+ * `--scroll-fade-s-size`), the end one the kit's scroll-fade default, 12% of the box up to 10 units.
  */
-const OTHER_CLASS = "bg-gray-400 dark:bg-gray-500";
+const FADE_START_UNITS = 6;
+const FADE_END_UNITS = 10;
+const FADE_END_SHARE = 0.12;
 
-/** A bar kind's paint: its palette slot, or the neutral for the auxiliary phases. */
-const kindPaint = (kind: BarKind): ChartPaint =>
-  kind === "other"
-    ? { ink: "text-gray-400 dark:text-gray-500", swatch: OTHER_CLASS }
-    : { series: KIND_SLOT[kind] };
-
-/** Zoom range (time-axis multiplier). */
-const ZOOM_MIN = 0.25;
-const ZOOM_MAX = 24;
-/** Slider window's max width corresponds to zoom=1 (window = the whole content); zoom<1 (a compressed overview) is triggered via the −/+ buttons or by dragging the slider. */
-const MIN_WIN = 1 / ZOOM_MAX;
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** The spacing unit in px where `el` is drawn (the theme may set it in rem). */
+function measureSpacing(el: HTMLElement): number {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:absolute;visibility:hidden;width:var(--spacing)";
+  el.appendChild(probe);
+  const px = probe.getBoundingClientRect().width;
+  probe.remove();
+  return px > 0 ? px : 4;
+}
 
 /** Model-lane segment kind: thinking / text (model reply) / tool_call (tool-call generation). */
 function segmentKind(kind: TraceModelSegment["kind"]): BarKind {
@@ -111,13 +139,6 @@ function segmentLabel(kind: TraceModelSegment["kind"]): string {
   if (kind === "thinking") return S.traces.kindThinking;
   if (kind === "text") return S.traces.kindModelReply;
   return S.traces.kindToolGen;
-}
-
-/** Legend key a segment belongs to (used for hover-linked fade-out). */
-function segmentLegendKey(kind: TraceModelSegment["kind"]): string {
-  if (kind === "thinking") return "thinking";
-  if (kind === "text") return "text";
-  return "toolgen";
 }
 
 /** Normalize an invalid/missing timestamp to null (treated as unclosed), so a single NaN doesn't propagate. */
@@ -211,7 +232,7 @@ function buildGroups(
       callMs,
       approvalMs: msOf(t.approvalTs),
       outputMs: msOf(t.outputTs),
-      failed: t.status !== undefined && t.status !== "completed",
+      failed: runFailed(t.status, t.decision),
       ...(t.status !== undefined ? { status: t.status } : {}),
       ...(t.decision !== undefined ? { decision: t.decision } : {}),
     });
@@ -259,42 +280,55 @@ function buildGroups(
 }
 
 /**
- * Time-tick row: the first tick left-aligns, the last right-aligns, the rest
- * center — otherwise `-translate-x-1/2` would overflow the first and last
- * labels by half a character width, and the horizontal scroll container
- * would clip the last label (`591ms` truncated to `591`).
- * This way the default width (zoom=1) already fits the rightmost coordinate, with no extra padding needed.
+ * The mark on a bar that is still open: an approval still pending, a tool still running. An open
+ * bar always runs to its lane's right edge (its end is the chart's "now"), so the mark sits there —
+ * the kit's status dot (pulsing while running), while the bar itself holds still. `dim` is the bar's fade, so a highlight
+ * elsewhere fades the mark with its bar.
  */
-function Ticks({ total }: { total: number }) {
-  const fracs = [0, 0.25, 0.5, 0.75, 1];
+function LiveEnd({ status, dim }: { status: "pending" | "running"; dim: string }) {
   return (
-    <TimelineLane axis>
-      {fracs.map((f, i) => (
-        <span
-          key={i}
-          className={`absolute top-0 font-mono text-xs text-fg-subtle ${
-            i === 0 ? "" : i === fracs.length - 1 ? "-translate-x-full" : "-translate-x-1/2"
-          }`}
-          style={{ left: `${f * 100}%` }}
-        >
-          {humanizeDuration(f * total)}
-        </span>
-      ))}
-    </TimelineLane>
+    <span className={`pointer-events-none absolute inset-y-0 right-0.5 flex items-center ${dim}`}>
+      <StatusDot status={status} />
+    </span>
   );
 }
 
-/**
- * The mark on a bar that is still open: an approval still pending, a tool still running. An open
- * bar always runs to its lane's right edge (its end is the chart's "now"), so the mark sits there —
- * a pulsing state dot, the live signal a theme can re-time, while the bar itself holds still.
- * `dim` is the bar's fade, so a highlight elsewhere fades the mark with its bar.
- */
-function LiveEnd({ tone, dim }: { tone: "attention" | "success"; dim: string }) {
+/** One bar with its hint, as its tooltip and its accessible name; `place` runs from 0 to 1. */
+function Bar({
+  hint,
+  kind,
+  place,
+  className = "",
+  onEnter,
+  onLeave,
+  onJump,
+}: {
+  hint: string;
+  kind: BarKind;
+  place: { start: number; end: number; style?: CSSProperties };
+  className?: string;
+  onEnter: () => void;
+  onLeave: () => void;
+  onJump: () => void;
+}): ReactElement {
   return (
-    <span className={`pointer-events-none absolute inset-y-0 right-0.5 flex items-center ${dim}`}>
-      <Dot tone={tone} pulse />
-    </span>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <TimelineBar
+            start={place.start}
+            end={place.end}
+            style={place.style}
+            aria-label={hint}
+            onMouseEnter={onEnter}
+            onMouseLeave={onLeave}
+            onClick={onJump}
+            className={`cursor-pointer ${KIND_FILL[kind]} ${className}`}
+          />
+        }
+      />
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -308,15 +342,21 @@ export function TimelineChart({
   otherSpans = NO_OTHER_SPANS,
   highlight,
   onHighlight,
+  toolAliases = true,
   onJump,
   hideTaskLabel = false,
+  heading,
 }: {
+  /** The chart's title, drawn at the start of its head row; the zoom controls end that row. */
+  heading?: ReactNode;
   segments: TraceModelSegment[];
   toolSpans: TraceToolSpan[];
   /** Non-tool auxiliary phases (MCP connect): rendered in their own lanes under the "other" legend. */
   otherSpans?: TraceOtherSpan[];
   highlight?: TraceHighlight | null;
   onHighlight?: (h: TraceHighlight | null) => void;
+  /** Name the built-in tools in words, as the steps under the chart do. */
+  toolAliases?: boolean;
   /** Click a bar: jump to and briefly highlight the message at that moment. */
   onJump?: (ts: string) => void;
   /** Hide the "Round N" label when embedded in the "grouped by Task" view (the group header already shows it). */
@@ -363,397 +403,396 @@ export function TimelineChart({
   }, [groups]);
   // Hovering the legend highlights matching segments; null = none.
   const [legendKey, setLegendKey] = useState<string | null>(null);
-  // Time-axis zoom multiplier + visible window (derived from scroll).
+  // Time-axis zoom multiplier, and the room the lanes' tracks have at zoom 1 (px).
   const [zoom, setZoom] = useState(1);
-  const [view, setView] = useState({ left: 0, width: 1 });
+  const [room, setRoom] = useState(0);
+  // The lanes' edge fades at full strength (px): they scale with the spacing unit and the box.
+  const [fades, setFades] = useState({ start: 0, end: 0 });
+  // How far the lanes are panned (px): the ticks are laid over what is in view.
+  const [pan, setPan] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const trackRef = useRef<HTMLDivElement>(null);
-  const viewRef = useRef(view);
-  viewRef.current = view;
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
   // Target scrollLeft to apply after reflow once zoom changes the content width (keeps the anchor point).
   const pendingScroll = useRef<((el: HTMLDivElement) => number) | null>(null);
-  // Cleanup for an in-progress drag (removes the window listener as a fallback on unmount/interruption).
-  const dragCleanup = useRef<(() => void) | null>(null);
-
-  const updateView = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const sw = el.scrollWidth || 1;
-    const left = el.scrollLeft / sw;
-    const width = Math.min(1, el.clientWidth / sw);
-    // Same window, same state object: a layout effect that measures must not re-render for nothing.
-    setView((v) => (v.left === left && v.width === width ? v : { left, width }));
-  }, []);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!el) return;
-    if (pendingScroll.current) {
-      const max = el.scrollWidth - el.clientWidth;
-      el.scrollLeft = clamp(pendingScroll.current(el), 0, Math.max(0, max));
-      pendingScroll.current = null;
-    }
-    updateView();
-  }, [zoom, groups, updateView]);
+    if (!el || !pendingScroll.current) return;
+    const max = el.scrollWidth - el.clientWidth;
+    el.scrollLeft = clamp(pendingScroll.current(el), 0, Math.max(0, max));
+    setPan(el.scrollLeft);
+    pendingScroll.current = null;
+  }, [zoom, room]);
 
-  // Recompute the slider window after the container size changes (window resize / sidebar collapse), so the thumb's position/width don't get distorted.
+  // The room follows the lanes' width (a resized dock, a collapsed sidebar).
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => updateView());
+    if (!el) return;
+    const measure = () => {
+      setRoom(Math.max(0, el.clientWidth - measureLabelWidth(el)));
+      const unit = measureSpacing(el);
+      setFades({
+        start: FADE_START_UNITS * unit,
+        end: Math.min(FADE_END_SHARE * el.clientWidth, FADE_END_UNITS * unit),
+      });
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [updateView]);
+  }, [groups.length]);
 
-  // Fallback cleanup of an in-progress drag listener on unmount (pointercancel / mid-drag unmount don't fire pointerup).
-  useLayoutEffect(() => () => dragCleanup.current?.(), []);
-
-  if (groups.length === 0) return <p className="text-xs text-gray-400">{S.common.none}</p>;
+  if (groups.length === 0) return <p className="text-xs text-muted-foreground">{S.common.none}</p>;
 
   const hlTs = highlight?.ts;
   const hlKey = highlight?.key;
-  const enter = (key: string, ts: string | undefined) => onHighlight?.(ts ? { ts, key } : null);
-  const leave = () => onHighlight?.(null);
-
   // The one bar that lights up: use the highlight's own key if it has one;
   // otherwise, with only ts (from the event list), take the first bar at that instant.
   // If the target isn't in this chart (the highlight belongs to another Task), treat it as no highlight — otherwise this chart would fade out entirely.
   const target = hlKey ?? (hlTs !== undefined ? firstBarKeyByTs.get(hlTs) : undefined);
   const activeBarKey = target !== undefined && barKeys.has(target) ? target : undefined;
   const hlOn = activeBarKey !== undefined;
-  const isActive = (key: string): boolean => activeBarKey === key;
 
   /** Highlight/legend filtering is always expressed as "fade out the rest", never an outline. */
-  const dimClass = (active: boolean, legendMatch: boolean) =>
-    (legendKey !== null && !legendMatch) || (hlOn && !active) ? "opacity-15" : "";
+  const dimOf = (key: string, kind: BarKind) =>
+    (legendKey !== null && legendKey !== kind) || (hlOn && activeBarKey !== key)
+      ? "opacity-15"
+      : "";
 
   // Position strictly by exact timestamp (no minimum width, no right-edge
   // pull-back): segments sit flush against each other with no overlap, and
   // highlighting lands only on the current segment without bleeding into
   // neighbors (per the user's requirement). left/width are clamped to [0,100] to prevent overflow.
-  const placeExact = (startMs: number, endMs: number, t0: number, total: number): CSSProperties => {
-    const left = clamp(((startMs - t0) / total) * 100, 0, 100);
-    const width = clamp(((endMs - startMs) / total) * 100, 0, 100 - left);
-    // A zero-duration segment landing exactly on the right edge: min-w-[2px]
-    // would push it out of the track, and the track's overflow-hidden would
-    // clip it entirely (invisible, unhoverable). Pull that 2px back into the
-    // track with a -2px margin, while the start point stays exactly aligned.
-    if (left >= 100) return { left: "100%", width: "0%", marginLeft: "-2px" };
-    return { left: `${left}%`, width: `${width}%` };
+  const placeExact = (
+    startMs: number,
+    endMs: number,
+    t0: number,
+    total: number,
+  ): { start: number; end: number; style?: CSSProperties } => {
+    const start = clamp((startMs - t0) / total, 0, 1);
+    const end = clamp((endMs - t0) / total, start, 1);
+    // A zero-duration segment landing exactly on the right edge: the bar's 2px minimum width
+    // would push it out of the track, where it could be clipped (invisible, unhoverable). Pull
+    // that 2px back into the track, while the start point stays exactly aligned.
+    if (start >= 1) return { start: 1, end: 1, style: { marginInlineStart: "-2px" } };
+    return { start, end };
   };
 
-  const legendItem = (key: BarKind, label: string): LegendItem => ({
-    key,
-    label,
-    paint: kindPaint(key),
-    shape: "chip",
-  });
-  const legendItems = [
-    legendItem("thinking", S.traces.kindThinking),
-    legendItem("text", S.traces.kindModelReply),
-    legendItem("toolgen", S.traces.kindToolGen),
-    legendItem("approvalWait", S.traces.legendApprovalWait),
-    legendItem("exec", S.traces.legendToolExec),
-    legendItem("other", S.traces.legendOther),
-  ];
+  /** A bar from `from` to `to`: hovering it lights it and the row at `ts`, a click goes there. */
+  const bar = (
+    g: TaskGroup,
+    b: { key: string; ts: string; kind: BarKind; hint: string; from: number; to: number },
+    className = dimOf(b.key, b.kind),
+  ) => (
+    <Bar
+      key={b.key}
+      hint={b.hint}
+      kind={b.kind}
+      place={placeExact(b.from, b.to, g.t0, g.total)}
+      className={className}
+      onEnter={() => onHighlight?.({ ts: b.ts, key: b.key })}
+      onLeave={() => onHighlight?.(null)}
+      onJump={() => onJump?.(b.ts)}
+    />
+  );
 
-  // —— Slider (Premiere-style): drag the body to pan, drag either handle to zoom, double-click to reset ——
-  const applyWindow = (left: number, width: number) => {
-    const w = clamp(width, MIN_WIN, 1);
-    const next = clamp(1 / w, ZOOM_MIN, ZOOM_MAX);
-    const l = clamp(left, 0, 1 - w);
-    pendingScroll.current = (el) => l * el.scrollWidth;
-    setZoom(next);
-  };
-
-  const beginPan = (e: ReactPointerEvent) => {
-    e.preventDefault();
-    const track = trackRef.current;
-    const el = scrollRef.current;
-    if (!track || !el) return;
-    const trackW = track.getBoundingClientRect().width || 1;
-    const startX = e.clientX;
-    const startScroll = el.scrollLeft;
-    const max = Math.max(0, el.scrollWidth - el.clientWidth);
-    const move = (ev: PointerEvent) => {
-      const dxFrac = (ev.clientX - startX) / trackW;
-      el.scrollLeft = clamp(startScroll + dxFrac * el.scrollWidth, 0, max);
-      updateView();
-    };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-      dragCleanup.current = null;
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-    dragCleanup.current = up;
-  };
-
-  const beginResize = (side: "left" | "right") => (e: ReactPointerEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const track = trackRef.current;
-    if (!track) return;
-    const rect = track.getBoundingClientRect();
-    const move = (ev: PointerEvent) => {
-      const frac = clamp((ev.clientX - rect.left) / (rect.width || 1), 0, 1);
-      const cur = viewRef.current;
-      if (side === "right") {
-        applyWindow(cur.left, frac - cur.left);
-      } else {
-        const right = cur.left + cur.width;
-        applyWindow(frac, right - frac);
+  // The legend names the kinds this chart draws, and no other: a swatch with no bar to match
+  // reads as a bar the reader cannot find.
+  const drawn = new Set<BarKind>();
+  for (const g of groups) {
+    for (const s of g.segs) drawn.add(segmentKind(s.kind));
+    for (const row of g.toolRows) {
+      for (const s of row.spans) {
+        const pending = s.approvalMs === null && s.outputMs === null;
+        if (pending || (s.approvalMs !== null && s.approvalMs > s.callMs))
+          drawn.add("approvalWait");
+        if (!pending) drawn.add(s.failed ? "failed" : "exec");
       }
-    };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-      dragCleanup.current = null;
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-    dragCleanup.current = up;
-  };
+    }
+    for (const o of g.others) drawn.add(o.failed ? "failed" : "other");
+  }
+  const legendItems = (
+    [
+      { key: "thinking", label: S.traces.kindThinking, color: "var(--kind-4)" },
+      { key: "text", label: S.traces.kindModelReply, color: "var(--kind-6)" },
+      { key: "toolgen", label: S.traces.kindToolGen, color: "var(--kind-3)" },
+      { key: "approvalWait", label: S.traces.legendApprovalWait, color: "var(--warning)" },
+      { key: "exec", label: S.traces.legendToolExec, color: "var(--kind-1)" },
+      {
+        key: "other",
+        label: S.traces.legendOther,
+        color: "color-mix(in oklab, var(--muted-foreground) 45%, transparent)",
+      },
+      { key: "failed", label: S.chat.workStepsFailed, color: "var(--destructive)" },
+    ] satisfies { key: BarKind; label: string; color: string }[]
+  ).filter((item) => drawn.has(item.key));
+
+  // What is in view, as fractions of the round, less the fades a panned track shows at either
+  // edge: the fade grows with the scroll up to its full size, and the ticks start past it.
+  const span = room > 0 ? room * zoom : 0;
+  const fadeStart = Math.min(fades.start, Math.max(0, pan));
+  const fadeEnd = Math.min(fades.end, Math.max(0, span - room - pan));
+  const view =
+    span > 0
+      ? {
+          start: clamp((pan + fadeStart) / span, 0, 1),
+          end: clamp((pan + room - fadeEnd) / span, 0, 1),
+          room: Math.max(0, room - fadeStart - fadeEnd),
+        }
+      : { start: 0, end: 1, room };
 
   const resetZoom = () => {
     pendingScroll.current = () => 0;
     setZoom(1);
   };
 
-  /** −/+ buttons: zoom anchored at the viewport center (covers the full range from <1 overview to >1 zoomed-in). */
+  /** −/+: zoom anchored at the middle of what is in view. */
   const zoomStep = (factor: number) => {
     const el = scrollRef.current;
     const next = clamp(zoomRef.current * factor, ZOOM_MIN, ZOOM_MAX);
     if (next === zoomRef.current) return;
     if (el) {
-      const px = el.clientWidth / 2;
-      const contentFrac = (el.scrollLeft + px) / (el.scrollWidth || 1);
-      pendingScroll.current = (node) => contentFrac * node.scrollWidth - px;
+      const px = room / 2;
+      const contentFrac = (el.scrollLeft + px) / (room * zoomRef.current || 1);
+      pendingScroll.current = () => contentFrac * room * next - px;
     }
     setZoom(next);
   };
 
+  /** Apply a drag-selected range on the time-axis lane. */
+  const applyRangeZoom = (range: TimelineRangeZoomResult) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    // At the zoom limit, dragging a new range still pans without another layout pass.
+    if (range.zoom === zoomRef.current) {
+      el.scrollLeft = range.scrollLeft;
+      return;
+    }
+    pendingScroll.current = () => range.scrollLeft;
+    setZoom(range.zoom);
+  };
+
+  // The tracks' least width: the zoom's multiple of the room (unset at 1, where they fill it).
+  const lanesStyle = {
+    ...(zoom > 1 && room > 0 ? { "--timeline-width": `${Math.round(room * zoom)}px` } : {}),
+  } as CSSProperties;
+
   return (
-    // ui-chart: a theme may redraw the parts — the lane tracks (grid) and the bars.
-    <div className="ui-chart space-y-3">
-      {/* Timeline (horizontal scroll container; native scrollbar hidden in favor of the slider below). overflow-y-hidden avoids a spurious vertical scrollbar. */}
-      <TimelineViewport ref={scrollRef} onScroll={updateView}>
-        <div className="space-y-4" style={{ width: `${zoom * 100}%` }}>
-          {groups.map((g) => {
-            return (
-              <div key={g.taskIndex} className="space-y-1">
-                {!hideTaskLabel && (
-                  <div className="flex items-center gap-2 pl-[5.5rem]">
-                    <Pill>{S.traces.task(g.taskIndex + 1)}</Pill>
-                    <span className="font-mono text-xs text-gray-400">
-                      {humanizeDuration(g.total)}
+    <div className="space-y-3">
+      {/* The chart's head: its title where the caller gives one, and the zoom at the row's end. */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">{heading}</div>
+        <ButtonGroup aria-label={S.traces.zoom} className="shrink-0">
+          <ZoomButton
+            label={S.traces.zoomOut}
+            disabled={zoom <= ZOOM_MIN}
+            onClick={() => zoomStep(1 / ZOOM_STEP)}
+          >
+            <MinusIcon />
+          </ZoomButton>
+          <ZoomButton label={S.traces.zoomReset} disabled={zoom <= ZOOM_MIN} onClick={resetZoom}>
+            <span className="tabular-nums">{zoom.toFixed(1)}×</span>
+          </ZoomButton>
+          <ZoomButton
+            label={S.traces.zoomIn}
+            disabled={zoom >= ZOOM_MAX}
+            onClick={() => zoomStep(ZOOM_STEP)}
+          >
+            <PlusIcon />
+          </ZoomButton>
+        </ButtonGroup>
+      </div>
+      {/* The lanes scroll sideways under their labels once zoomed past the room they have. */}
+      <TimelineLanes
+        ref={scrollRef}
+        tabIndex={0}
+        aria-label={S.traces.timeline}
+        className="overflow-y-hidden"
+        style={lanesStyle}
+        onScroll={(event) => setPan(event.currentTarget.scrollLeft)}
+      >
+        {groups.map((g) => {
+          return (
+            <Fragment key={g.taskIndex}>
+              {!hideTaskLabel && (
+                <div className="flex items-center gap-2 ps-24">
+                  <Badge variant="secondary">{S.traces.task(g.taskIndex + 1)}</Badge>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {humanizeDuration(g.total)}
+                  </span>
+                </div>
+              )}
+
+              {/* Model lane: serial segments (thinking / model reply / tool-call generation) */}
+              <TimelineLane>
+                <TimelineLaneLabel className={LABEL_COVER}>
+                  <span className="min-w-0 truncate">{S.traces.laneLLM}</span>
+                </TimelineLaneLabel>
+                <TimelineLaneTrack>
+                  {g.segs.map((s, i) =>
+                    bar(g, {
+                      key: `s-${g.taskIndex}-${i}`,
+                      ts: s.ts,
+                      kind: segmentKind(s.kind),
+                      hint: `${segmentLabel(s.kind)}${s.name ? ` ${s.name}` : ""} · ${humanizeDuration(s.endMs - s.startMs)}`,
+                      from: s.startMs,
+                      to: s.endMs,
+                    }),
+                  )}
+                </TimelineLaneTrack>
+              </TimelineLane>
+
+              {/* Tool rows: one per (name, lane) — non-overlapping same-name calls share the row, each rendered as approval wait → execution */}
+              {g.toolRows.map((row, rowIdx) => (
+                <TimelineLane key={`${rowIdx}-${row.name}`}>
+                  {/* A tool's lanes are named once, on the first: calls that ran at the same
+                        time take further lanes under it, and a column of one repeated name said
+                        nothing about which was which. */}
+                  <TimelineLaneLabel className={LABEL_COVER} title={row.name}>
+                    <span
+                      className={
+                        g.toolRows[rowIdx - 1]?.name === row.name ? "sr-only" : "min-w-0 truncate"
+                      }
+                    >
+                      {toolDisplayName(row.name, toolAliases)}
                     </span>
-                  </div>
-                )}
-
-                {/* Model lane: serial segments (thinking / model reply / tool-call generation) */}
-                <TimelineLane label={S.traces.laneLLM}>
-                  {g.segs.map((s, i) => {
-                    const lk = segmentLegendKey(s.kind);
-                    const legendMatch = legendKey === null || legendKey === lk;
-                    const barKey = `s-${g.taskIndex}-${i}`;
-                    const active = isActive(barKey);
-                    return (
-                      <TimelineBar
-                        key={i}
-                        onMouseEnter={() => enter(barKey, s.ts)}
-                        onMouseLeave={leave}
-                        onClick={() => onJump?.(s.ts)}
-                        {...namedHint(
-                          `${segmentLabel(s.kind)}${s.name ? ` ${s.name}` : ""} · ${humanizeDuration(s.endMs - s.startMs)}`,
-                        )}
-                        className={`cursor-pointer ${dimClass(active, legendMatch)}`}
-                        paint={kindPaint(segmentKind(s.kind))}
-                        place={placeExact(s.startMs, s.endMs, g.t0, g.total)}
-                      />
-                    );
-                  })}
-                </TimelineLane>
-
-                {/* Tool rows: one per (name, lane) — non-overlapping same-name calls share the row, each rendered as approval wait → execution */}
-                {g.toolRows.map((row, rowIdx) => (
-                  <TimelineLane key={`${rowIdx}-${row.name}`} label={row.name}>
+                  </TimelineLaneLabel>
+                  <TimelineLaneTrack>
                     {row.spans.map((s) => {
-                      const execStart = s.approvalMs ?? s.callMs;
                       const open = s.outputMs === null;
                       const endMs = s.outputMs ?? g.t0 + g.total;
-                      const approvalTs = s.approvalTsRaw ?? s.callTs;
-                      const execTs = s.outputTsRaw ?? s.callTs;
+                      const waits = `${s.name} · ${S.traces.legendApprovalWait}`;
+                      // Approval still pending, with its live mark.
+                      if (s.approvalMs === null && open) {
+                        const key = `p-${s.toolCallId}`;
+                        return (
+                          <Fragment key={s.toolCallId}>
+                            {bar(g, {
+                              key,
+                              ts: s.callTs,
+                              kind: "approvalWait",
+                              hint: `${waits} · ${S.traces.inProgress}`,
+                              from: s.callMs,
+                              to: endMs,
+                            })}
+                            <LiveEnd status="pending" dim={dimOf(key, "approvalWait")} />
+                          </Fragment>
+                        );
+                      }
+                      const from = s.approvalMs ?? s.callMs;
+                      const key = `e-${s.toolCallId}`;
+                      const kind = s.failed ? "failed" : "exec";
+                      const word = runWord(s.status, s.decision);
+                      const dim = dimOf(key, kind);
                       return (
                         <Fragment key={s.toolCallId}>
-                          {/* Approval-wait segment (positioned exactly, flush against the execution segment) */}
-                          {s.approvalMs !== null && s.approvalMs > s.callMs && (
-                            <TimelineBar
-                              onMouseEnter={() => enter(`w-${s.toolCallId}`, approvalTs)}
-                              onMouseLeave={leave}
-                              onClick={() => onJump?.(approvalTs)}
-                              {...namedHint(
-                                `${s.name} · ${S.traces.legendApprovalWait}${s.decision ? ` (${s.decision})` : ""} · ${humanizeDuration(s.approvalMs - s.callMs)}`,
-                              )}
-                              className={`cursor-pointer ${dimClass(
-                                isActive(`w-${s.toolCallId}`),
-                                legendKey === null || legendKey === "approvalWait",
-                              )}`}
-                              paint={kindPaint("approvalWait")}
-                              place={placeExact(s.callMs, s.approvalMs, g.t0, g.total)}
-                            />
+                          {/* The wait for approval stands flush against the run. */}
+                          {from > s.callMs &&
+                            bar(g, {
+                              key: `w-${s.toolCallId}`,
+                              ts: s.approvalTsRaw ?? s.callTs,
+                              kind: "approvalWait",
+                              hint: `${waits}${s.decision ? ` · ${decisionWord(s.decision)}` : ""} · ${humanizeDuration(from - s.callMs)}`,
+                              from: s.callMs,
+                              to: from,
+                            })}
+                          {bar(
+                            g,
+                            {
+                              key,
+                              ts: s.outputTsRaw ?? s.callTs,
+                              kind,
+                              hint: `${s.name} · ${S.traces.legendToolExec} · ${
+                                open ? S.traces.inProgress : humanizeDuration(endMs - from)
+                              }${word === "" ? "" : ` · ${word}`}`,
+                              from,
+                              to: endMs,
+                            },
+                            // One opacity for the fade and for "running": the fade comes first.
+                            open && !dim ? "opacity-70" : dim,
                           )}
-                          {/* Approval still pending (with its live mark) / execution segment */}
-                          {s.approvalMs === null && open
-                            ? (() => {
-                                const dim = dimClass(
-                                  isActive(`p-${s.toolCallId}`),
-                                  legendKey === null || legendKey === "approvalWait",
-                                );
-                                return (
-                                  <>
-                                    <TimelineBar
-                                      onMouseEnter={() => enter(`p-${s.toolCallId}`, s.callTs)}
-                                      onMouseLeave={leave}
-                                      onClick={() => onJump?.(s.callTs)}
-                                      {...namedHint(
-                                        `${s.name} · ${S.traces.legendApprovalWait} · ${S.traces.inProgress}`,
-                                      )}
-                                      className={`cursor-pointer ${dim}`}
-                                      paint={kindPaint("approvalWait")}
-                                      place={placeExact(s.callMs, endMs, g.t0, g.total)}
-                                    />
-                                    <LiveEnd tone="attention" dim={dim} />
-                                  </>
-                                );
-                              })()
-                            : (() => {
-                                // Fade-out and the "running" translucency share the same opacity property: fade-out takes priority to avoid the two overriding each other.
-                                const dim = dimClass(
-                                  isActive(`e-${s.toolCallId}`),
-                                  legendKey === null || legendKey === "exec",
-                                );
-                                const running = open && !dim;
-                                return (
-                                  <>
-                                    <TimelineBar
-                                      onMouseEnter={() => enter(`e-${s.toolCallId}`, execTs)}
-                                      onMouseLeave={leave}
-                                      onClick={() => onJump?.(execTs)}
-                                      {...namedHint(
-                                        `${s.name} · ${S.traces.legendToolExec} · ${
-                                          open
-                                            ? S.traces.inProgress
-                                            : humanizeDuration(endMs - execStart)
-                                        }${s.failed ? ` · ${s.status}` : ""}`,
-                                      )}
-                                      className={`cursor-pointer ${
-                                        s.failed ? "ring-1 ring-tone-danger-line" : ""
-                                      } ${running ? "opacity-70" : dim}`}
-                                      paint={kindPaint("exec")}
-                                      place={placeExact(execStart, endMs, g.t0, g.total)}
-                                    />
-                                    {open && <LiveEnd tone="success" dim={dim} />}
-                                  </>
-                                );
-                              })()}
+                          {open && <LiveEnd status="running" dim={dim} />}
                         </Fragment>
                       );
                     })}
-                  </TimelineLane>
-                ))}
+                  </TimelineLaneTrack>
+                </TimelineLane>
+              ))}
 
-                {/* Non-tool auxiliary phases (MCP connect): one lane each, own legend category */}
-                {g.others.map((o) => {
-                  const dim = dimClass(
-                    isActive(`o-${o.key}`),
-                    legendKey === null || legendKey === "other",
-                  );
-                  return (
-                    <TimelineLane key={o.key} label={o.name}>
-                      <TimelineBar
-                        onMouseEnter={() => enter(`o-${o.key}`, o.ts)}
-                        onMouseLeave={leave}
-                        onClick={() => onJump?.(o.ts)}
-                        {...namedHint(
-                          `${o.name} · ${S.traces.legendOther} · ${humanizeDuration(o.endMs - o.startMs)}`,
-                        )}
-                        className={`cursor-pointer ${o.failed ? "ring-1 ring-tone-danger-line" : ""} ${dim}`}
-                        paint={kindPaint("other")}
-                        place={placeExact(o.startMs, o.endMs, g.t0, g.total)}
-                      />
-                    </TimelineLane>
-                  );
-                })}
+              {/* Non-tool auxiliary phases (MCP connect): one lane each, own legend category */}
+              {g.others.map((o) => (
+                <TimelineLane key={o.key}>
+                  <TimelineLaneLabel className={LABEL_COVER} title={o.name}>
+                    <span className="min-w-0 truncate">{o.name}</span>
+                  </TimelineLaneLabel>
+                  <TimelineLaneTrack>
+                    {bar(g, {
+                      key: `o-${o.key}`,
+                      ts: o.ts,
+                      kind: o.failed ? "failed" : "other",
+                      hint: `${o.name} · ${S.traces.legendOther} · ${humanizeDuration(o.endMs - o.startMs)}${o.failed ? ` · ${S.chat.workStepsFailed}` : ""}`,
+                      from: o.startMs,
+                      to: o.endMs,
+                    })}
+                  </TimelineLaneTrack>
+                </TimelineLane>
+              ))}
 
-                {/* Time-axis ticks */}
-                <Ticks total={g.total} />
-              </div>
-            );
-          })}
-        </div>
-      </TimelineViewport>
+              {/* Time-axis ticks */}
+              <Ticks
+                total={g.total}
+                view={view}
+                scrollRef={scrollRef}
+                zoomRef={zoomRef}
+                onRangeZoom={applyRangeZoom}
+              />
+            </Fragment>
+          );
+        })}
+      </TimelineLanes>
 
-      {/* Legend: hovering highlights matching segments — same convention as the bars, non-matching items fade out, no background color */}
-      <div className="border-t border-line-muted pt-2.5">
-        <Legend items={legendItems} active={legendKey} onHover={setLegendKey} />
-      </div>
-
-      {/* Premiere-style zoom/pan slider: drag the body to pan, drag either handle to zoom, double-click to reset; −/+ covers the full range from <1 to >1 */}
-      <div className="flex items-center gap-2">
-        <span className="shrink-0 text-xs text-gray-400">{S.traces.zoom}</span>
-        <button
-          type="button"
-          aria-label={S.traces.zoomOut}
-          data-tooltip={S.traces.zoomOut}
-          onClick={() => zoomStep(1 / 1.4)}
-          className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-gray-200 text-gray-500 transition-colors duration-150 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
-        >
-          <span className="text-xs leading-none">−</span>
-        </button>
-        <div
-          ref={trackRef}
-          onDoubleClick={resetZoom}
-          data-tooltip={S.traces.zoomReset}
-          className="relative h-3 min-w-0 flex-1 rounded bg-gray-100 dark:bg-gray-800"
-        >
-          <div
-            role="scrollbar"
-            aria-label={S.traces.zoom}
-            onPointerDown={beginPan}
-            className="absolute inset-y-0 flex cursor-grab items-center justify-between rounded bg-gray-400/70 active:cursor-grabbing dark:bg-gray-500/70"
-            style={{ left: `${view.left * 100}%`, width: `${Math.max(view.width * 100, 3)}%` }}
-          >
-            <span
-              onPointerDown={beginResize("left")}
-              className="h-full w-1.5 shrink-0 cursor-ew-resize rounded-l bg-gray-500/80 dark:bg-gray-400/80"
-            />
-            <span
-              onPointerDown={beginResize("right")}
-              className="h-full w-1.5 shrink-0 cursor-ew-resize rounded-r bg-gray-500/80 dark:bg-gray-400/80"
-            />
-          </div>
-        </div>
-        <button
-          type="button"
-          aria-label={S.traces.zoomIn}
-          data-tooltip={S.traces.zoomIn}
-          onClick={() => zoomStep(1.4)}
-          className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-gray-200 text-gray-500 transition-colors duration-150 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
-        >
-          <span className="text-xs leading-none">＋</span>
-        </button>
-        <span className="w-9 shrink-0 text-right font-mono text-xs tabular-nums text-gray-400">
-          {zoom.toFixed(2)}×
-        </span>
-      </div>
+      {/* Pointing at a kind, or tabbing to it, fades the other kinds' bars, as a bar's hover does. */}
+      <ChartKey
+        items={legendItems}
+        activeKey={legendKey}
+        onItemEnter={setLegendKey}
+        onItemLeave={() => setLegendKey(null)}
+        className="justify-start text-muted-foreground"
+      />
     </div>
+  );
+}
+
+/** A zoom control in the group: named by its tooltip. */
+function ZoomButton({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactElement;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="outline"
+            size={children.type === "span" ? "xs" : "icon-xs"}
+            aria-label={label}
+            disabled={disabled}
+            onClick={onClick}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }

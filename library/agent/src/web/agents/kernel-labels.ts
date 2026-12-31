@@ -1,12 +1,4 @@
-/**
- * Display names for the settings tabs a kernel update reports in `advanced` / `kept`: a known
- * tab key renders as that tab's own label, and an unknown key (a tab a newer server manages
- * and this build does not know) falls back to the raw key — never hidden, never crashing. The
- * skills section (its switch and prompt) is edited on the Plugins tab's Skills sub-page, under its
- * prompt's title.
- *
- * Built per call rather than at module scope: `S` is swapped on a language change.
- */
+/** The names of the parts a kernel update reports; one this build doesn't know shows its key. */
 import { S } from "@prismshadow/penguin-web/internal";
 
 export function kernelTabLabel(tab: string): string {

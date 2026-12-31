@@ -82,6 +82,7 @@ import type {
 import type {
   AppCenterShortcut,
   AppCenterUnavailable,
+  KnownWorkbench,
   WorkbenchTabIcon,
   WorkbenchInfo,
   WorkbenchInput,
@@ -418,6 +419,11 @@ export class WorkbenchService implements Workbenches {
   private readonly loading = new Map<string, Promise<Loaded>>();
   /** The revision the newest queued load will load, while one is queued (see reloadIfChanged). */
   private readonly loadingRevision = new Map<string, string>();
+  /**
+   * The newest App Center switch being written per workbench: the next one waits for its write, the
+   * list goes by its `show` and waits for nothing.
+   */
+  private readonly switching = new Map<string, { show: boolean; written: Promise<void> }>();
   /** Local invalidation handle shared by a key's active load chain (retired on observed removal). */
   private readonly loadToken = new Map<string, { retired: boolean }>();
   /** Workbenches whose folder is being deleted: the watcher schedules no reload for them. */
@@ -473,7 +479,8 @@ export class WorkbenchService implements Workbenches {
   private async canonicalAgentId(projectId: string, agentId: string): Promise<string> {
     const dir = agentDir(this.paths.root, projectId, agentId);
     try {
-      const base = path.basename(await fs.promises.realpath(dir));
+      // In one go: a slow disk must not let a later request past an earlier one.
+      const base = path.basename(fs.realpathSync.native(dir));
       return base.toLowerCase() === agentId.toLowerCase() ? base : agentId;
     } catch {
       return agentId;
@@ -522,6 +529,14 @@ export class WorkbenchService implements Workbenches {
     }
     this.pruneMissing(projectId, agentId, folders);
     return out;
+  }
+
+  known(projectId: string, agentId: string): KnownWorkbench[] {
+    const prefix = key(projectId, agentId, "");
+    return [...this.pageIds].flatMap(([k, pageId]) => {
+      const live = k.startsWith(prefix) ? this.loaded.get(k) : undefined;
+      return live ? [{ id: live.folder.id, name: live.folder.pkg.name, pageId }] : [];
+    });
   }
 
   async one(
@@ -985,6 +1000,7 @@ export class WorkbenchService implements Workbenches {
         hidden ? "hidden" : "appCenter",
         unavailable,
         (workbenchId) => this.pageIds.get(key(projectId, agentId, workbenchId)),
+        (workbenchId) => this.switching.get(key(projectId, agentId, workbenchId))?.show,
       );
       // The plugin that installed each, from its receipt; receipts that will not read name none,
       // and the tiles still list.
@@ -1069,7 +1085,10 @@ export class WorkbenchService implements Workbenches {
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
     agentId = await this.canonicalAgentId(projectId, agentId);
-    return serializeAgentWorkbenches(agentDir(this.paths.root, projectId, agentId), async () => {
+    const k = key(projectId, agentId, workbenchId);
+    const agent = agentDir(this.paths.root, projectId, agentId);
+    // Before the wait for the Agent's other writes: the list goes by `show` from here on.
+    const written = serializeAgentWorkbenches(agent, async () => {
       const folder = await this.folder(projectId, agentId, workbenchId);
       try {
         await writeAppCenterShow(folder.dir, show);
@@ -1081,10 +1100,17 @@ export class WorkbenchService implements Workbenches {
           `The workbench's ${err.message}, so it cannot be changed from here.`,
         );
       }
-      // The watcher sees the same edit; a load of the revision just written is shared, not repeated.
-      // One that does not run is written all the same and answered from its folder.
-      return this.reloadIfEnabled(projectId, agentId, folder.id, by);
     });
+    const write = { show, written };
+    this.switching.set(k, write);
+    try {
+      await written;
+    } finally {
+      if (this.switching.get(k) === write) this.switching.delete(k);
+    }
+    // The watcher sees the same edit; a load of the revision just written is shared, not repeated.
+    // One that does not run is written all the same and answered from its folder.
+    return this.reloadIfEnabled(projectId, agentId, workbenchId, by);
   }
 
   async releaseAgent(projectId: string, agentId: string): Promise<void> {
@@ -1320,6 +1346,7 @@ export class WorkbenchService implements Workbenches {
       enabled: true,
       ...(l.appCenter.appCenter !== undefined ? { appCenter: l.appCenter.appCenter } : {}),
       ...(icon !== undefined ? { icon: appCenterIconRef(projectId, agentId, id, icon) } : {}),
+      ...(l.appCenter.lucide !== undefined ? { lucide: l.appCenter.lucide } : {}),
       ...(colorIcon !== undefined
         ? { colorIcon: appCenterColorIconRef(projectId, agentId, id, colorIcon) }
         : {}),
@@ -1351,6 +1378,7 @@ export class WorkbenchService implements Workbenches {
       ...(icon !== undefined
         ? { icon: appCenterIconRef(projectId, agentId, folder.id, icon) }
         : {}),
+      ...(declared.lucide !== undefined ? { lucide: declared.lucide } : {}),
       ...(colorIcon !== undefined
         ? { colorIcon: appCenterColorIconRef(projectId, agentId, folder.id, colorIcon) }
         : {}),

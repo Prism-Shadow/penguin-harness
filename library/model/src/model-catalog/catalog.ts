@@ -302,6 +302,12 @@ export interface ModelCatalogEntry {
    * wherever a price is read.
    */
   offPeakDiscount?: OffPeakDiscount;
+  /**
+   * What the seller bills where that isn't Tokens: characters, bytes of text or seconds of audio going in, which
+   * MMSP counts as input Tokens, or pictures coming out, a thousand output Tokens each. `pricing`
+   * stays per million of those Tokens; a page that prints the price says it in this unit.
+   */
+  billedBy?: "character" | "byte" | "second" | "image";
   /** Whether image input (vision modality) is supported. */
   supportsVision: boolean;
   /** MMSP client type: required when an id cannot be auto-routed or a shared protocol must be pinned. */
@@ -3069,6 +3075,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: PENGUIN_GO_PROVIDER_ID,
     // Go receives the billable character count in the MMSP prompt bucket.
     pricing: cny(0, 300, 0),
+    billedBy: "character",
     supportsVision: false,
     tool: true,
     clientType: "mmsp",
@@ -3080,6 +3087,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: PENGUIN_GO_PROVIDER_ID,
     // Go receives the billed audio seconds as MMSP's audio prompt tokens.
     pricing: cny(0, 0, 0, { audio: { cacheRead: 216.666667, cacheWrite: 216.666667 } }),
+    billedBy: "second",
     supportsVision: false,
     tool: true,
     clientType: "mmsp",
@@ -4625,6 +4633,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "deepseek-tts",
     displayName: "DeepSeek TTS",
     pricing: cny(300, 300, 0),
+    billedBy: "character",
     supportsVision: false,
     tool: true,
   },
@@ -4634,6 +4643,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "deepseek-asr",
     displayName: "DeepSeek ASR",
     pricing: cny(0, 0, 0, { audio: { cacheRead: 216.666667, cacheWrite: 216.666667 } }),
+    billedBy: "second",
     supportsVision: false,
     tool: true,
   },
@@ -4676,6 +4686,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "bytedance-seed/seedream-5-0-flash",
     displayName: "Seedream 5.0 Flash",
     pricing: usd(0, 0, 0, { image: { output: 18 } }),
+    billedBy: "image",
     supportsVision: true,
     tool: true,
     clientType: "openai-image",
@@ -4687,6 +4698,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "fish-audio/drama-3",
     displayName: "Fish Audio Drama 3",
     pricing: usd(10, 10, 0),
+    billedBy: "byte",
     supportsVision: false,
     tool: true,
     clientType: "openai-speech",
@@ -4698,6 +4710,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "fish-audio/transcribe-1",
     displayName: "Fish Audio Transcribe 1",
     pricing: usd(0, 0, 0, { audio: { cacheRead: 100, cacheWrite: 100 } }),
+    billedBy: "second",
     supportsVision: false,
     tool: true,
     clientType: "openai-transcription",
@@ -4731,6 +4744,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "deepseek-tts",
     displayName: "DeepSeek TTS",
     pricing: cny(150, 150, 0),
+    billedBy: "character",
     supportsVision: false,
     tool: true,
     clientType: "deepseek-speech",
@@ -4743,6 +4757,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "deepseek-asr",
     displayName: "DeepSeek ASR",
     pricing: cny(0, 0, 0, { audio: { cacheRead: 110, cacheWrite: 110 } }),
+    billedBy: "second",
     supportsVision: false,
     tool: true,
     clientType: "deepseek-transcription",
@@ -4754,6 +4769,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "seedream-5.0-lite",
     displayName: "Seedream 5.0 Lite",
     pricing: cny(0, 0, 0, { image: { output: 220 } }),
+    billedBy: "image",
     supportsVision: false,
     tool: true,
     clientType: "openai-image",

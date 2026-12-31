@@ -51,6 +51,56 @@ const MOCK = process.env.MOCK_URL;
 const U = "layoutuser";
 const P = "password123";
 
+/** The pairs of visible leaf text elements whose rectangles intersect, by their words (2px tolerance; ancestor-descendant pairs excluded). */
+const textOverlaps = (page) =>
+  page.evaluate(() => {
+    const isVisible = (el) => {
+      const s = getComputedStyle(el);
+      return s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05;
+    };
+    // What shows of it: text scrolled under a header, or in a row still unfolding, is cut off.
+    const shown = (el) => {
+      let { left, top, right, bottom } = el.getBoundingClientRect();
+      for (let up = el.parentElement; up; up = up.parentElement) {
+        const { overflowX, overflowY } = getComputedStyle(up);
+        const box = up.getBoundingClientRect();
+        if (overflowX !== "visible")
+          [left, right] = [Math.max(left, box.left), Math.min(right, box.right)];
+        if (overflowY !== "visible")
+          [top, bottom] = [Math.max(top, box.top), Math.min(bottom, box.bottom)];
+      }
+      return { left, top, right, bottom };
+    };
+    const leaves = [];
+    for (const el of document.querySelectorAll("body *")) {
+      if (!isVisible(el)) continue;
+      const hasText = [...el.childNodes].some(
+        (n) => n.nodeType === 3 && n.textContent && n.textContent.trim(),
+      );
+      if (!hasText) continue;
+      const r = shown(el);
+      if (r.right - r.left < 2 || r.bottom - r.top < 2) continue;
+      leaves.push({ el, r });
+    }
+    const TOL = 2;
+    const words = ({ el, r }) => {
+      const slot = el.closest("[data-slot]")?.dataset.slot ?? el.tagName;
+      return `${slot} "${el.textContent.trim().slice(0, 30)}" at ${Math.round(r.left)},${Math.round(r.top)}`;
+    };
+    const pairs = [];
+    for (let i = 0; i < leaves.length; i += 1) {
+      for (let j = i + 1; j < leaves.length; j += 1) {
+        const a = leaves[i];
+        const b = leaves[j];
+        if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+        const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+        const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+        if (w > TOL && h > TOL) pairs.push(`${words(a)} / ${words(b)}`);
+      }
+    }
+    return pairs;
+  });
+
 const docWidths = (page) =>
   page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
@@ -341,146 +391,66 @@ test("layout: start page version line sits under the slogan at every width", asy
   }
 });
 
-test("models: group header actions collapse to icons instead of disappearing", async ({ page }) => {
+test("models: a provider keeps its name, its state and its actions at every width", async ({
+  page,
+}) => {
   await provisionAndLogin(page.request, "modelwidthuser", P);
   await setAccountPrefs(page.request, { lang: "zh" });
   await page.setViewportSize({ width: 900, height: 900 });
   await page.goto(`${BASE}/models`);
 
-  // The 900px viewport still renders the desktop sidebar, leaving only ~560px for a group
-  // header. That is the issue #294 case: viewport breakpoints alone report plenty of room.
-  const tokenDance = page.getByRole("button", { name: /TokenDance\s*\d+ 个模型/ });
-  await tokenDance.waitFor();
+  // At 900 px the desktop sidebar still stands, and the list of providers beside it leaves the open
+  // one what is over: the case of issue #294. A narrow page must never hide an action. TokenDance,
+  // not yet connected, says so in words in the list, and has the ways to connect it right under its
+  // name; everything else is in the menu at the end.
+  const waiting = page.getByRole("region", { name: "还没有连接", exact: true });
+  const entry = waiting.locator('[data-group="tokendance"] button');
+  const provider = page.locator('section[data-provider="tokendance"]');
+  const more = provider.getByRole("button", { name: "更多操作 TokenDance", exact: true });
+  const parts = {
+    name: provider.getByRole("heading").getByText("TokenDance", { exact: true }),
+    more,
+    "sign in": provider.getByRole("button", { name: "登录", exact: true }),
+    key: provider.getByLabel("API 密钥", { exact: true }),
+    connect: provider.getByRole("button", { name: "连接", exact: true }),
+  };
+  await entry.click();
 
-  // Every group-level action, addressed by its accessible name (aria-label = "action vendor",
-  // stable across widths). Narrow rows must never hide an action: it keeps its icon (with a
-  // tooltip) and sheds only the visible text label. TokenDance, not yet connected, offers
-  // its status as the connect button (words at every width: a grey dot alone would not read as
-  // a button) and Add model, then the speed test and the group settings — icons at every
-  // width, the settings last.
-  const actions = [
-    { name: "未连接 · 连接 TokenDance", words: "未连接" },
-    { name: "添加模型 TokenDance", label: null },
-    { name: "测速 TokenDance", label: null },
-    { name: "设置 TokenDance", label: null },
-  ];
-  // The header row: the collapse button sits in its left cluster, beside the group's star.
-  const header = tokenDance.locator("xpath=../..");
-  // The header's last action is the settings gear, on this group as on every other. A menu's
-  // trigger stands inside the box that anchors its panel, so the last item may hold the button.
-  const lastAction = await header.evaluate((header) => {
-    const last = header.querySelector("div.ml-auto > :last-child");
-    const button = last?.matches("button") ? last : last?.querySelector("button");
-    return button?.getAttribute("aria-label");
-  });
-  expect(lastAction, "settings stands last in the header").toBe("设置 TokenDance");
-
-  // The expected label regime is derived from the row's measured width against the @3xl
-  // container threshold (48rem) that admits the labels, because how wide the row is at a
-  // given viewport depends on the environment's root font size (the sidebar, page padding,
-  // viewport breakpoints and the thresholds are all rem-based). A row hugging the threshold
-  // (±16px) skips the label assertions; the coverage checks after the sweep guarantee both
-  // regimes were exercised anyway.
-  const seen = { iconOnly: false, fullyLabeled: false };
-  for (const width of [390, 900, 1180, 1280, 1440, 1920]) {
+  for (const width of [320, 390, 900, 1180, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
-    const { rowWidth, rem } = await header.evaluate((header) => {
-      // Container queries resolve against the content box, so strip the row's padding.
-      const s = getComputedStyle(header);
-      return {
-        rowWidth: header.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight),
-        rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
-      };
-    });
-    const regime = (remThreshold) =>
-      Math.abs(rowWidth - remThreshold * rem) <= 16 ? null : rowWidth >= remThreshold * rem;
-    const labels = regime(48);
-    if (labels === false) seen.iconOnly = true;
-    if (labels === true) seen.fullyLabeled = true;
-
-    for (const { name, label, words } of actions) {
-      const action = page.getByRole("button", { name, exact: true });
-      await expect(action, `${name} reachable @${width}`).toBeVisible();
-      await expect(action, `${name} has a tooltip @${width}`).toHaveAttribute("data-tooltip", /.+/);
-      if (words !== undefined) {
-        await expect(
-          action.getByText(words, { exact: true }),
-          `${name} words @${width}`,
-        ).toBeVisible();
-        continue;
+    const fits = async (what, shown) => {
+      const right = await page.getByRole("main").evaluate((el) => el.getBoundingClientRect().right);
+      for (const [name, part] of Object.entries(shown)) {
+        await expect(part, `${name} @${width}`).toBeVisible();
+        const box = await part.boundingBox();
+        expect(box.x, `${name} @${width} is on the page`).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, `${name} @${width} is on the page`).toBeLessThanOrEqual(right);
+        // As long as the words in it: nothing cut off its end.
+        const cut = await part.evaluate((el) => el.scrollWidth - el.clientWidth);
+        if (name !== "key") expect(cut, `${name} @${width} is whole`).toBeLessThanOrEqual(1);
       }
-      // The glyph's outer <svg>: a theme draws its own icon sets inside it.
-      const icon = action.locator("svg").first();
-      if (label === null) {
-        await expect(icon, `${name} icon shown @${width}`).toBeVisible();
-        continue;
-      }
-      if (labels === null) continue;
-      // A labelled action keeps its glyph and adds its words where the row has room.
-      const text = action.locator("span", { hasText: label });
-      await expect(icon, `${label} icon shown @${width}`).toBeVisible();
-      if (labels) {
-        await expect(text, `${label} label shown @${width}`).toBeVisible();
-      } else {
-        await expect(text, `${label} label hidden @${width}`).toBeHidden();
-      }
-    }
-    const metrics = await header.evaluate((header) => {
-      const visible = (el) => {
-        for (let node = el; node; node = node.parentElement) {
-          const s = getComputedStyle(node);
-          if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) <= 0.05) {
-            return false;
-          }
-          if (node === header) break;
-        }
-        return true;
-      };
-      const textRects = [...header.querySelectorAll("*")]
-        .filter(
-          (el) =>
-            visible(el) &&
-            [...el.childNodes].some(
-              (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
-            ),
-        )
-        .map((el) => el.getBoundingClientRect())
-        .filter((rect) => rect.width > 1 && rect.height > 1);
-      let overlaps = 0;
-      for (let i = 0; i < textRects.length; i += 1) {
-        for (let j = i + 1; j < textRects.length; j += 1) {
-          const a = textRects[i];
-          const b = textRects[j];
-          if (
-            Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
-            Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2
-          ) {
-            overlaps += 1;
-          }
-        }
-      }
-      const providerLabel = header.querySelector("button span");
-      return {
-        clientWidth: header.clientWidth,
-        scrollWidth: header.scrollWidth,
-        providerWidth: providerLabel?.getBoundingClientRect().width ?? 0,
-        overlaps,
-      };
-    });
-
-    expect(metrics.scrollWidth, `header @${width} has no overflow`).toBeLessThanOrEqual(
-      metrics.clientWidth,
+      expect(await textOverlaps(page), `${what} @${width}: no overlapping text`).toEqual([]);
+      const d = await docWidths(page);
+      expect(d.scrollWidth, `${what} @${width}: no sideways scroll`).toBeLessThanOrEqual(
+        d.clientWidth,
+      );
+    };
+    await fits("the provider", parts);
+    const [name, menu] = [await parts.name.boundingBox(), await more.boundingBox()];
+    expect(menu.x, `the menu @${width} is after the name`).toBeGreaterThanOrEqual(
+      name.x + name.width,
     );
-    expect(metrics.providerWidth, `provider label @${width} remains visible`).toBeGreaterThan(0);
-    expect(metrics.overlaps, `header @${width} has no overlapping text`).toBe(0);
-    const d = await docWidths(page);
-    expect(d.scrollWidth, `models page @${width} has no overflow`).toBeLessThanOrEqual(
-      d.clientWidth,
-    );
+    await more.click();
+    await expect(page.getByRole("menuitem", { name: "添加模型" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    // Where there is room for one of the two only, the list is one press back.
+    const back = page.locator('[data-slot="list-detail-back"]');
+    const alone = await back.isVisible();
+    if (alone) await back.click();
+    await fits("the list", { "the state in words": waiting.getByRole("heading"), entry });
+    if (alone) await entry.click();
   }
-
-  expect(seen.iconOnly, "the sweep exercised the icon-only regime").toBe(true);
-  expect(seen.fullyLabeled, "the sweep exercised the fully-labeled regime").toBe(true);
 });
 
 test("layout: collapsed rail — order, bilingual tooltips, last conversation", async ({ page }) => {
@@ -583,7 +553,7 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   await setAccountPrefs(page.request, { lang: "zh" });
   await page.reload();
   await expect(entries).toHaveCount(4);
-  const ZH = ["最近一次对话", "新建对话", "智能体", "应用中心"];
+  const ZH = ["最近一次对话", "新建对话", "Agent", "应用中心"];
   expect(await names(), "rail order (zh)").toEqual(ZH);
   expect(await attrs("title"), "rail carries no native tooltips (zh)").toEqual(ZH.map(() => null));
   await rail.getByRole("link", { name: "应用中心" }).hover();
