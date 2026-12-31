@@ -53,12 +53,12 @@ export const en: Strings = {
   hero: {
     // The headline changes only on the product owner's explicit words.
     positioning: {
-      lead: "",
-      first: "More efficient",
+      lead: "A ",
+      first: "more efficient",
       joiner: ", ",
       second: "safer",
       secondTail: "",
-      tail: "AI\u00a0agents, powered by\u00a0RSI",
+      tail: "self-hosted platform for AI\u00a0agents",
     },
     tagline: "Open RSI infrastructure. Your data stays in your hands, at a lower cost.",
     downloadCta: "Download desktop",
@@ -132,9 +132,8 @@ export const en: Strings = {
   },
 
   rsiLoop: {
-    title: "RSI\u00a0Loop: better on the retest, or no upgrade.",
-    lead: "RSI is recursive self-improvement: the agent scores its own work, improves it, and tests it again on new cases.",
-    agent: "Agent",
+    title: "RSI\u00a0Loop: your agent gets stronger the more you use it.",
+    lead: "RSI is recursive self-improvement: it scores its own work, improves, and upgrades only when it did better.",
     steps: {
       try: { name: "First try", note: "As it works today" },
       score: { name: "Score", note: "Standard set first" },
@@ -145,38 +144,34 @@ export const en: Strings = {
     demo: {
       label: "Demo",
       picture:
-        "In the conversation, the agent scores its first refund bot against four rules set beforehand, and two fail. It writes down the lesson, retests on new cases, passes all four, and is upgraded to Agent v2.",
-      chat: "Refund support bot",
-      task: "Write a refund support bot",
-      known: { habit: "Your habit: answer first", research: "Found: the latest refund rules" },
+        "The refund bot's first answer is wrong: it passes two of four rules. It writes down one lesson, is tested on a customer it has never seen, passes all four, and becomes v2.",
       rules: "Rules",
-      first: "First try",
-      again: "New cases",
       checks: ["Answer first", "Check the show date", "Stay polite", "Use the latest rules"],
-      lesson: "Lesson: check the show date, then use the latest rules",
-      better: "Better: upgraded to Agent v2",
+      wrong: "Wrong: the rules changed",
+      right: "Right",
+      lesson: { name: "Lesson", text: "The day before the show, a refund carries a fee" },
+      candidate: "On retest",
       same: "No better? It stays v1",
       bot: {
         name: "Refund support",
         field: "Ask a question",
-        first: {
-          ask: "Can I return tomorrow's ticket?",
-          reply: "Yes, for a full refund.",
-        },
+        first: { ask: "Can I return tomorrow's ticket?", reply: "Yes, for a full refund." },
         again: {
-          ask: "The show is tonight. Can I still return it?",
-          reply:
-            "Yes, minus a fee: it is less than a day away. I'll work it out before you submit.",
+          ask: "It's on tonight. Can I still return it?",
+          reply: "Yes, minus a small fee. Let me work it out.",
         },
       },
     },
     explore: {
       name: "Exploration mode",
       desc: "Learns how you work and researches the task on the web.",
+      habit: "Noted: you like the answer first",
+      research: "Found: the latest refund rules",
     },
     evolve: {
       name: "Self-evolution mode",
       desc: "Switch it on, and the loop runs in your conversation. Best for work with many rules that comes back.",
+      ask: "Write a refund support bot",
     },
   },
 

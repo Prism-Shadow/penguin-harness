@@ -1,4 +1,4 @@
-# The home page headline says what RSI is for
+# The home page headline says what the product is
 
 - **Date:** 2026-12-22
 - **Type:** feature
@@ -7,10 +7,10 @@
 
 [中文版](2026-12-22-landing-headline.zh.md)
 
-The headline on the home page now reads “More efficient, safer AI agents, powered by RSI”, in Chinese 「RSI 赋能更高效、更安全的 AI 智能体」. One plane draws a single trail under the emphasized phrase, where each of the two words used to have its own.
+The headline on the home page now reads “A more efficient, safer self-hosted platform for AI agents”, in Chinese 「更高效、更安全的 AI 智能体自部署平台」. One plane draws a single trail under the emphasized phrase, where each of the two words used to have its own.
 
 ## Details
 
 - The two emphasized words change color together.
-- A line breaks only between the parts of the sentence, so neither the phrase nor 「智能体」 is ever split.
+- A line breaks only between the parts of the sentence, so the emphasized phrase is never split.
 - The animation still pauses off screen and stays still under reduced motion.

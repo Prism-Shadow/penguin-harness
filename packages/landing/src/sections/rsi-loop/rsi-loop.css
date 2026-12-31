@@ -1,461 +1,765 @@
-/* The RSI Loop (index.tsx): the ring and its stops (ring.tsx) beside the job's window
-   (job-window.tsx). At rest everything is in its finished state; only a staged section, whose
-   picture stays while the page scrolls through it, starts from the beginning. */
-.loop-scroll {
-  --loop-line: var(--color-gray-200);
-  --loop-blue: var(--color-brand-600);
-  --loop-surface: white;
+/* The RSI Loop (index.tsx): one panel with the steps on the left and, on the polar ice, the cards
+   (cards.tsx) with the penguin's orbit round them (orbit.tsx). At rest everything is in its
+   finished state; only a staged section, whose picture stays while the page scrolls through it,
+   starts from the beginning. */
+.loop-title {
+  margin-bottom: 1.5rem;
 }
-.dark .loop-scroll {
-  --loop-line: var(--color-gray-700);
-  --loop-blue: var(--color-brand-400);
-  --loop-surface: var(--color-gray-950);
+.loop-panel {
+  --sky: #bcd5fb;
+  --halo: #c9defc;
+  --sun: #fff3d6;
+  --far: #dbe8fd;
+  --far-shade: #cbddfb;
+  --near: #94b8f3;
+  --near-shade: #7ca7ee;
+  --sea: #2a63c9;
+  --glint: #5a8be0;
+  --ice: #eef4ff;
+  --ice-low: #dfeafd;
+  --crack: #c0d5f8;
+  --step-soft: #2f4a7d;
+  --way: #a9c7f7;
+  --flown: #1a6cf0;
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  background: var(--sky);
 }
-.loop-stage {
-  display: grid;
-  gap: 2rem;
+.dark .loop-panel {
+  --sky: #0c1830;
+  --halo: #10203f;
+  --sun: #1b3158;
+  --far: #15253f;
+  --far-shade: #11203a;
+  --near: #1d3561;
+  --near-shade: #182d54;
+  --sea: #071127;
+  --glint: #1c3969;
+  --ice: #16243d;
+  --ice-low: #111d33;
+  --crack: #223657;
+  --step-soft: #a9bcdc;
+  --way: #29446f;
+  --flown: #5c9bff;
 }
 
-/* ---------- The ring ---------- */
-.loop-ring {
-  position: relative;
-  display: grid;
-  grid-template-columns: 8.5rem minmax(0, 1fr);
-  gap: 2rem;
-  align-items: center;
-  margin-top: 2.5rem;
-  padding-left: 1.25rem;
-}
-.loop-circle {
-  position: relative;
-  aspect-ratio: 1;
-}
-.loop-svg {
+/* ---------- The scene ---------- */
+.polar {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  overflow: visible;
 }
-.loop-line {
+.polar-halo {
+  fill: var(--halo);
+}
+.polar-sun {
+  fill: var(--sun);
+}
+.polar-far {
+  fill: var(--far);
+}
+.polar-far-shade {
+  fill: var(--far-shade);
+}
+.polar-near {
+  fill: var(--near);
+}
+.polar-near-shade {
+  fill: var(--near-shade);
+}
+.polar-sea {
+  fill: var(--sea);
+}
+.polar-ice {
+  fill: var(--ice);
+}
+.polar-ice-low {
+  fill: var(--ice-low);
+}
+.polar-glint,
+.polar-crack {
   fill: none;
-  stroke: var(--loop-line);
-  stroke-width: 3;
+  stroke: var(--glint);
+  stroke-width: 4;
   stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
 }
-.loop-done {
-  stroke: var(--loop-blue);
-  opacity: 0;
-  transition: opacity 300ms ease;
+.polar-crack {
+  stroke: var(--crack);
+  stroke-width: 3;
 }
-.loop-done[data-on="true"] {
-  opacity: 1;
-}
-.loop-dot,
-.loop-penguin {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-}
-.loop-dot {
-  width: 0.875rem;
-  height: 0.875rem;
-  margin: -0.4375rem;
-  border-radius: 50%;
-  background: var(--loop-line);
-  outline: 4px solid var(--loop-surface);
-}
-.loop-dot::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: var(--loop-blue);
-  opacity: 0;
-  transition: opacity 200ms ease;
-}
-.loop-dot[data-on="true"]::after {
-  opacity: 1;
-}
-.loop-penguin {
-  width: 4.5rem;
-  margin: -1.5rem -2.25rem;
-}
-/* The flying penguin is still on its way to the empty place it lands on. */
-.loop-penguin[data-perched="false"] + .loop-penguin {
-  opacity: 0;
-}
-.loop-penguin:empty {
-  aspect-ratio: 940 / 600;
-}
-.loop-penguin svg {
-  display: block;
-  width: 100%;
-}
-.loop-version {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-}
-.loop-versions {
-  display: grid;
-  font-size: 2rem;
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-.loop-versions > span {
-  grid-area: 1 / 1;
-  transition:
-    opacity 260ms ease,
-    transform 260ms ease;
-}
-.loop-versions > span:last-child {
-  color: var(--loop-blue);
-}
-.loop-version[data-new="false"] .loop-versions > span:last-child {
-  opacity: 0;
-  transform: translateY(0.75rem);
-}
-.loop-version[data-new="true"] .loop-versions > span:first-child {
-  opacity: 0;
-  transform: translateY(-0.75rem);
-}
+
+/* ---------- The steps ---------- */
 .loop-steps {
+  position: relative;
+  z-index: 1;
   display: grid;
-  gap: 0.625rem;
+  margin: 0 0.75rem 0.75rem;
+  padding: 0.5rem;
+  border-radius: 1.125rem;
+  background: var(--pw-surface);
+  box-shadow: var(--pw-shadow);
+  color: var(--pw-ink);
 }
-.loop-step {
-  display: flex;
-  flex-direction: column;
-  font-size: 1rem;
-  line-height: 1.35;
-}
-.loop-step > span {
-  color: var(--color-gray-600);
-  font-size: var(--text-sm);
-}
-.dark .loop-step > span {
-  color: var(--color-gray-400);
-}
-
-/* With room, the names stand round the ring, each at its stop and clear of the penguin there.
-   Everything is measured from the ring's radius and the penguin's reach from its line. */
-@media (min-width: 480px) {
-  .loop-ring {
-    --r: 6rem;
-    --reach: 2.75rem;
-    display: block;
-    width: 27rem;
-    max-width: 100%;
-    height: calc(2 * var(--r) + 9.5rem);
-    margin: 2rem auto 0;
-    padding: 0;
-  }
-  .loop-circle {
-    position: absolute;
-    top: 5.25rem;
-    left: calc(50% - var(--r));
-    width: calc(2 * var(--r));
-  }
-  .loop-steps {
-    display: contents;
-  }
-  .loop-step {
-    position: absolute;
-    width: 7rem;
-    text-wrap: balance;
-  }
-  .loop-step[data-stop="0"] {
-    top: 0;
-    left: 50%;
-    width: 16rem;
-    align-items: center;
-    text-align: center;
-    translate: -50% 0;
-  }
-  .loop-step[data-stop="1"],
-  .loop-step[data-stop="4"] {
-    top: calc(4rem + 0.69 * var(--r));
-    width: 5.5rem;
-  }
-  .loop-step[data-stop="1"] {
-    left: calc(50% + 0.95 * var(--r) + var(--reach));
-  }
-  .loop-step[data-stop="4"] {
-    right: calc(50% + 0.95 * var(--r) + var(--reach));
-  }
-  .loop-step[data-stop="2"],
-  .loop-step[data-stop="3"] {
-    top: calc(6rem + 1.81 * var(--r));
-  }
-  .loop-step[data-stop="2"] {
-    left: calc(50% + 0.59 * var(--r) + var(--reach));
-  }
-  .loop-step[data-stop="3"] {
-    right: calc(50% + 0.59 * var(--r) + var(--reach));
-  }
-  .loop-step[data-stop="3"],
-  .loop-step[data-stop="4"] {
-    align-items: flex-end;
-    text-align: right;
-  }
-}
-
-/* ---------- The job's window ---------- */
-.job {
-  display: grid;
-}
-.job > .pw-bar {
-  grid-column: 1 / -1;
-}
-.job-chat {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding: 1.25rem;
-}
-.job-known {
-  display: grid;
-  gap: 0.375rem;
-  color: var(--pw-muted);
-}
-.job-known > span,
-.job-known li,
-.job-row > span:first-child,
-.job-lesson,
-.job-better {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.job-known > span {
-  font-weight: 600;
-}
-.job-known ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem 1.25rem;
-}
-.job svg {
-  flex: none;
-}
-.job-card {
-  border: 1px solid var(--pw-line);
-  border-radius: 0.75rem;
-}
-.job-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 4.25rem 4.5rem;
-  align-items: center;
-  min-height: 2.5rem;
-  padding: 0 0.875rem;
-}
-.job-row + .job-row {
-  border-top: 1px solid var(--pw-line);
-}
-.job-row > :not(:first-child) {
-  justify-self: center;
-}
-.job-head {
-  color: var(--pw-muted);
-  font-weight: 600;
-}
-.job-head > span {
-  transition: opacity 300ms ease;
-}
-.job-head > [data-soft="true"] {
-  opacity: 0.45;
-}
-.job-mark {
+.loop-steps li {
   position: relative;
   display: grid;
-  place-items: center;
-  width: 1.375rem;
-  height: 1.375rem;
-  border-radius: 50%;
-  color: var(--pw-red);
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
 }
-.job-mark[data-ok="true"] {
-  color: var(--pw-green);
-}
-/* A mark not given yet is an open ring. */
-.job-mark::before {
+.loop-steps li::before {
   content: "";
   position: absolute;
-  inset: 0.25rem;
-  border: 1.5px solid var(--color-gray-300);
-  border-radius: 50%;
-  transition: opacity 160ms ease;
-}
-.dark .job-mark::before {
-  border-color: var(--color-gray-600);
-}
-.job-mark[data-on="true"]::before {
+  inset: 0;
+  border-radius: 0.75rem;
+  background: var(--pw-blue-wash);
   opacity: 0;
+  transition: opacity 220ms ease;
 }
-.job-mark > svg {
+.loop-steps li[data-state="now"]::before {
+  opacity: 1;
+}
+.loop-steps :is(strong, span, i) {
+  position: relative;
+}
+.loop-steps strong {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.loop-steps span {
+  grid-column: 2;
+  color: var(--pw-muted);
+  font-size: var(--text-sm);
+}
+/* The line from each step to the next, filled once the step is done. */
+.loop-steps li:not(:last-child) :is(strong::before, strong::after) {
+  content: "";
+  position: absolute;
+  top: calc(50% + 1.125rem);
+  left: calc(-1.625rem - 1px);
+  width: 2px;
+  height: var(--gap, 1rem);
+  border-radius: 1px;
+  background: var(--pw-line);
+}
+.loop-steps li:not(:last-child) strong::after {
+  background: var(--flown);
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+.loop-steps li[data-state="done"]:not(:last-child) strong::after {
+  opacity: 1;
+}
+/* The step's number, and its tick once it is done. */
+.loop-steps i {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--pw-fill);
+  color: var(--pw-muted);
+  font-size: var(--text-sm);
+  font-style: normal;
+}
+.loop-steps i::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--flown);
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+.loop-steps i > * {
+  position: relative;
+  grid-area: 1 / 1;
+  font-weight: 600;
   transition:
     opacity 180ms ease,
-    transform 280ms cubic-bezier(0.3, 1.5, 0.5, 1);
+    transform 360ms cubic-bezier(0.3, 1.6, 0.5, 1);
 }
-.job-mark[data-on="false"] > svg {
+.loop-steps li:not([data-state="ahead"]) i {
+  color: white;
+}
+.dark .loop-steps li:not([data-state="ahead"]) i {
+  color: #071127;
+}
+.loop-steps li:not([data-state="ahead"]) i::before {
+  opacity: 1;
+}
+.loop-steps li:not([data-state="done"]) i svg {
   opacity: 0;
   transform: scale(0.4);
 }
-.job-come {
-  transition:
-    opacity 260ms ease,
-    transform 360ms cubic-bezier(0.2, 0.8, 0.3, 1);
-}
-.job-come[data-on="false"] {
+.loop-steps [data-state="done"] i b {
   opacity: 0;
-  transform: translateY(0.5rem);
 }
-.job-lesson {
-  align-items: flex-start;
-  padding: 0.625rem 0.875rem;
-  border-top: 1px solid var(--pw-line);
+
+/* ---------- The cards ---------- */
+/* Lengths in the world are in units of the picture: 820 wide, 600 high. */
+.loop-world {
+  --u: min(1px, calc((100vw - 2rem) / 380));
+  position: relative;
+  padding: calc(40 * var(--u)) 0 calc(28 * var(--u));
 }
-.job-lesson svg {
-  margin-top: 0.1875rem;
-  color: var(--loop-blue);
+.orbit {
+  display: none;
 }
-.job-verdict {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.375rem 1rem;
-  color: var(--pw-muted);
+.cards {
+  position: relative;
+  z-index: 2;
+  width: calc(332 * var(--u));
+  margin: 0 auto;
+  color: var(--pw-ink);
+  font-size: calc(16 * var(--u));
+  line-height: 1.45;
 }
-.job-better {
-  color: var(--pw-green);
-  font-weight: 600;
+.case-card,
+.score {
+  border-radius: calc(20 * var(--u));
+  background: var(--pw-surface);
+  box-shadow:
+    0 0 0 1px rgb(11 41 99 / 0.06),
+    0 2px 6px rgb(11 41 99 / 0.08),
+    0 calc(24 * var(--u)) calc(48 * var(--u)) calc(-16 * var(--u)) rgb(11 41 99 / 0.34);
 }
-.job-app {
+.dark :is(.case-card, .score) {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.09),
+    0 calc(24 * var(--u)) calc(48 * var(--u)) calc(-16 * var(--u)) rgb(0 0 0 / 0.7);
+}
+.case-card {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
-  padding: 1.25rem;
-  border-top: 1px solid var(--pw-line);
-  background: var(--pw-side);
+  padding: calc(18 * var(--u)) calc(20 * var(--u));
 }
-.job-app-bar {
+.case-bar {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: calc(10 * var(--u));
+  padding-bottom: calc(14 * var(--u));
+  border-bottom: 1px solid var(--pw-line);
+}
+.case-bar strong {
   font-weight: 600;
 }
-.job-demo {
+.case-version {
+  display: grid;
+  justify-items: end;
   margin-left: auto;
   color: var(--pw-muted);
+  font-size: calc(15 * var(--u));
+  font-weight: 600;
 }
-.job-field {
-  margin-top: auto;
-  padding: 0.5rem 0.875rem;
-  border: 1px solid var(--pw-line);
-  border-radius: 999px;
-  background: var(--pw-surface);
-  color: var(--pw-muted);
-}
-.job-round {
+.case-version[data-scored] {
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  gap: calc(8 * var(--u));
 }
-.job-tag {
-  color: var(--pw-muted);
-  font-size: var(--text-xs);
+.case-version i {
+  color: var(--pw-red);
+  font-style: normal;
+  transition: opacity 220ms ease;
 }
-.job-customer,
-.job-reply {
-  width: fit-content;
-  max-width: 92%;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.875rem;
+.case-version[data-scored="false"] i {
+  opacity: 0;
 }
-.job-customer {
-  align-self: flex-end;
+.case-version b {
+  grid-area: 1 / 1;
+  font-weight: 600;
+  transition:
+    opacity 220ms ease,
+    transform 420ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.case-version[data-new] b:last-child {
+  padding: calc(3 * var(--u)) calc(14 * var(--u));
+  border-radius: 999px;
+  background: var(--flown);
+  color: white;
+  font-size: calc(18 * var(--u));
+}
+.dark .case-version[data-new] b:last-child {
+  color: #071127;
+}
+.case-version[data-new="true"] b:first-child {
+  opacity: 0;
+}
+.case-version[data-new="false"] b:last-child {
+  opacity: 0;
+  transform: scale(0.5);
+}
+.case-ask {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(10 * var(--u));
+  margin-top: calc(18 * var(--u));
+}
+.case-face {
+  flex: none;
+  width: calc(38 * var(--u));
+  height: calc(38 * var(--u));
+  border-radius: 50%;
+}
+.case-ask p,
+.case-answer p {
+  padding: calc(11 * var(--u)) calc(18 * var(--u));
+  font-size: calc(20 * var(--u));
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.case-ask p {
+  border-radius: calc(20 * var(--u)) calc(20 * var(--u)) calc(20 * var(--u)) calc(5 * var(--u));
   background: var(--pw-fill);
 }
-.job-reply {
+.case-answer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(8 * var(--u));
+  margin-top: calc(14 * var(--u));
+  padding-left: calc(48 * var(--u));
+  transition:
+    opacity 260ms ease,
+    transform 420ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.case-answer[data-on="false"] {
+  opacity: 0;
+  transform: translateY(calc(14 * var(--u))) scale(0.97);
+}
+.case-answer p {
+  border-radius: calc(20 * var(--u)) calc(20 * var(--u)) calc(5 * var(--u)) calc(20 * var(--u));
+  background: var(--color-brand-600);
+  color: white;
+}
+.dark .case-answer p {
+  background: #1b5fd0;
+}
+.case-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  padding: calc(3 * var(--u)) calc(12 * var(--u));
+  border-radius: 999px;
+  background: var(--pw-red-wash);
+  color: var(--pw-red);
+  font-size: calc(17 * var(--u));
+  font-weight: 600;
+  transition:
+    opacity 180ms ease,
+    transform 380ms cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+.case-verdict[data-ok="true"] {
+  background: var(--pw-green-wash);
+  color: var(--pw-green);
+}
+.case-verdict[data-on="false"] {
+  opacity: 0;
+  transform: scale(1.35);
+}
+
+/* The app's own text box. */
+.case-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: calc(18 * var(--u));
+  padding: calc(6 * var(--u)) calc(6 * var(--u)) calc(6 * var(--u)) calc(16 * var(--u));
   border: 1px solid var(--pw-line);
-  background: var(--pw-surface);
+  border-radius: 999px;
+  color: var(--pw-muted);
 }
-.job-reply[data-better="true"] {
-  border-color: var(--pw-green);
+.case-field svg {
+  box-sizing: content-box;
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+  padding: calc(7 * var(--u));
+  border-radius: 50%;
+  background: var(--pw-fill);
 }
-@media (min-width: 640px) {
-  .job {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  }
-  .job-app {
-    border-top: 0;
-    border-left: 1px solid var(--pw-line);
-  }
+
+/* The two customers. */
+.face-back {
+  fill: #ffd9cf;
+}
+.face-shirt {
+  fill: #e4573d;
+}
+.face-skin {
+  fill: #f7c6a3;
+}
+.face-hair {
+  fill: #3b2a24;
+}
+.face-line {
+  fill: none;
+  stroke: #3b2a24;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+[data-who="again"] .face-back {
+  fill: #ffe7a8;
+}
+[data-who="again"] .face-shirt {
+  fill: #0f8a7e;
+}
+[data-who="again"] .face-skin {
+  fill: #e0a07a;
+}
+[data-who="again"] .face-hair {
+  fill: #23201f;
+}
+
+/* The first answer steps back when the new customer comes. */
+.case[data-round="first"] {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.case-card {
+  transition:
+    transform 640ms cubic-bezier(0.2, 0.9, 0.25, 1),
+    opacity 320ms ease;
+}
+.case[data-back="true"] .case-card {
+  transform: translate(calc(-10 * var(--u)), calc(-26 * var(--u))) rotate(-3.5deg) scale(0.94);
+}
+.case[data-round="again"] {
+  position: relative;
+}
+.case[data-in="false"] .case-card {
+  opacity: 0;
+  transform: translate(calc(60 * var(--u)), calc(70 * var(--u))) rotate(4deg);
+}
+
+.score {
+  position: relative;
+  margin-top: calc(18 * var(--u));
+  padding: calc(16 * var(--u)) calc(20 * var(--u));
+}
+.score-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+.score-sum {
+  color: var(--pw-muted);
+  font-size: calc(20 * var(--u));
+  font-variant-numeric: tabular-nums;
+  transition: opacity 200ms ease;
+}
+.score-sum b {
+  font-size: calc(36 * var(--u));
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.score-sum[data-on="false"] {
+  opacity: 0;
+}
+.score-sum[data-state="bad"] b {
+  color: var(--pw-red);
+}
+.score-sum[data-state="good"] b {
+  color: var(--pw-green);
+}
+.score li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: calc(44 * var(--u));
+  border-top: 1px solid var(--pw-line);
+  font-size: calc(17 * var(--u));
+}
+.score ul {
+  margin-top: calc(8 * var(--u));
+}
+.score-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(24 * var(--u));
+  height: calc(24 * var(--u));
+}
+.score-mark::before {
+  content: "";
+  position: absolute;
+  inset: calc(3 * var(--u));
+  border: 1.5px solid var(--pw-faint);
+  border-radius: 50%;
+  transition: opacity 160ms ease;
+}
+.score-mark:not([data-state="open"])::before {
+  opacity: 0;
+}
+.score-mark svg {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: calc(5 * var(--u));
+  border-radius: 50%;
+  background: var(--pw-red);
+  color: var(--pw-surface);
+  opacity: 0;
+  transform: scale(0.3) rotate(-60deg);
+  transition:
+    opacity 160ms ease,
+    transform 420ms cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+.score-mark svg:last-child {
+  background: var(--pw-green);
+}
+.score-mark[data-state="bad"] svg:first-child,
+.score-mark[data-state="good"] svg:last-child {
+  opacity: 1;
+  transform: none;
+}
+.score-foot {
+  padding-top: calc(10 * var(--u));
+  border-top: 1px solid var(--pw-line);
+  color: var(--pw-muted);
+  font-size: calc(15 * var(--u));
+}
+
+/* A note stuck on the rules: the one warm thing in the picture. */
+.lesson {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: calc(268 * var(--u));
+  margin: calc(-14 * var(--u)) 0 0 auto;
+  padding: calc(12 * var(--u)) calc(16 * var(--u)) calc(14 * var(--u));
+  border-radius: calc(4 * var(--u)) calc(4 * var(--u)) calc(14 * var(--u)) calc(4 * var(--u));
+  background: #ffe08a;
+  box-shadow:
+    0 1px 2px rgb(60 40 0 / 0.16),
+    0 calc(14 * var(--u)) calc(24 * var(--u)) calc(-12 * var(--u)) rgb(60 40 0 / 0.45);
+  color: #3f2f05;
+  font-size: calc(18 * var(--u));
+  line-height: 1.35;
+  text-wrap: pretty;
+  transform: rotate(-3deg);
+  transition:
+    opacity 200ms ease,
+    transform 520ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.lesson strong {
+  font-size: calc(14 * var(--u));
+  font-weight: 600;
+  opacity: 0.8;
+}
+.lesson[data-on="false"] {
+  opacity: 0;
+  transform: translateY(calc(-30 * var(--u))) rotate(7deg) scale(1.12);
+}
+.demo-mark {
+  position: absolute;
+  top: calc(-30 * var(--u));
+  right: 0;
+  color: var(--step-soft);
+  font-size: var(--text-xs);
 }
 
 /* ---------- What the two modes are ---------- */
 .loop-modes {
   display: grid;
-  gap: 1.5rem 3rem;
-  margin-top: 2.5rem;
+  gap: 1rem;
+  margin-top: 1rem;
 }
-@media (min-width: 768px) {
-  .loop-modes {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.mode {
+  display: grid;
+  gap: 1.25rem;
+  align-items: center;
+  padding: 1.5rem;
+  border: 1px solid var(--color-gray-200);
+  border-radius: 1.5rem;
+  background: white;
+}
+.dark .mode {
+  border-color: var(--color-gray-800);
+  background: var(--color-gray-900);
+}
+.mode h3 {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.mode h3 + p {
+  margin-top: 0.375rem;
+  color: var(--color-gray-600);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.dark .mode h3 + p {
+  color: var(--color-gray-400);
+}
+.mode-shot {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pw-line);
+  border-radius: 1rem;
+  background: var(--pw-surface);
+  box-shadow: var(--pw-shadow);
+  color: var(--pw-ink);
+  font-size: var(--text-sm);
+}
+.mode-line {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.375rem 0;
+}
+.mode-line svg {
+  flex: none;
+  color: var(--pw-muted);
+}
+.mode-line:first-child {
+  color: var(--pw-blue-ink);
+  font-weight: 600;
+}
+.mode-line:first-child svg {
+  color: inherit;
+}
+.mode-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+.mode-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  background: var(--pw-blue-wash);
+  color: var(--pw-blue-ink);
+  font-weight: 600;
+}
+.mode-send {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-left: auto;
+  border-radius: 0.75rem;
+  background: var(--pw-ink);
+  color: var(--pw-surface);
+}
+@media (min-width: 640px) {
+  .mode {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
 
-/* The window on the left and the ring on the right, under one heading: the flight comes down
-   the right, clear of the words. */
 @media (min-width: 1024px) {
-  .loop-stage {
-    grid-template-columns: minmax(0, 1fr) 26rem;
-    grid-template-rows: auto auto;
-    gap: 2rem 2.5rem;
-    align-content: center;
+  .loop-modes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .loop-panel {
+    display: grid;
+    grid-template-columns: 15.5rem minmax(0, 1fr);
     align-items: center;
   }
-  .loop-stage > .section-heading {
-    grid-column: 1 / -1;
-    max-width: 56rem;
+  .loop-steps {
+    align-self: stretch;
+    align-content: space-evenly;
+    margin: 0.75rem 0 0.75rem 0.75rem;
   }
-  .loop-ring {
-    grid-area: 2 / 2;
+  .loop-steps li {
+    padding: 0.875rem 0.75rem;
+  }
+  .loop-world {
+    --u: min(calc((min(100vw, 75rem) - 20.5rem) / 850), calc((100vh - 57px - 12.5rem) / 600));
+    justify-self: center;
+    width: calc(820 * var(--u));
+    height: calc(600 * var(--u));
+    padding: 0;
+  }
+  .orbit {
+    position: absolute;
+    z-index: 1;
+    display: block;
+    top: calc(58 * var(--u));
+    left: calc(10 * var(--u));
+    width: calc(800 * var(--u));
+    height: calc(800 * var(--u));
+    pointer-events: none;
+  }
+  .orbit[data-side="front"] {
+    z-index: 4;
+  }
+  .orbit-birds {
+    z-index: auto;
+  }
+  .orbit-half {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .orbit-way {
+    fill: var(--way);
+  }
+  .orbit-flown {
+    fill: var(--flown);
+  }
+  .orbit-penguin {
+    position: absolute;
+    z-index: 5;
+    width: calc(104 * var(--u));
+    aspect-ratio: 940 / 600;
+    margin: calc(-52 * var(--u)) calc(-52 * var(--u));
+  }
+  .orbit-penguin svg {
+    display: block;
+    width: 100%;
+  }
+  /* The flying penguin is still on its way to the empty place it lands on. */
+  .orbit-penguin[data-perched="false"] + .orbit-penguin {
+    opacity: 0;
+  }
+
+  .cards {
+    position: absolute;
+    inset: 0;
+    width: auto;
+  }
+  .case {
+    width: calc(404 * var(--u));
+  }
+  .case[data-round] {
+    position: absolute;
+    inset: calc(78 * var(--u)) auto auto calc(60 * var(--u));
+  }
+  .case-card {
+    height: calc(346 * var(--u));
+  }
+  .case[data-back="true"] .case-card {
+    transform: translate(calc(-26 * var(--u)), calc(-44 * var(--u))) rotate(-5deg) scale(0.93);
+  }
+  .score {
+    position: absolute;
+    top: calc(66 * var(--u));
+    left: calc(488 * var(--u));
+    width: calc(270 * var(--u));
     margin: 0;
   }
-}
-/* A tall window gives the picture more room. */
-@media (min-width: 1200px) and (min-height: 820px) {
-  .loop-stage {
-    grid-template-columns: minmax(0, 1fr) 30rem;
-    gap: 3rem 3.5rem;
+  .lesson {
+    position: absolute;
+    top: calc(352 * var(--u));
+    left: calc(446 * var(--u));
+    margin: 0;
   }
-  .loop-ring {
-    --r: 7.25rem;
-    --reach: 3rem;
-    width: 30rem;
-  }
-  .loop-penguin {
-    width: 5rem;
-    margin: -1.625rem -2.5rem;
-  }
-  .job {
-    font-size: var(--text-base);
-  }
-  .job-chat,
-  .job-app {
-    padding: 1.5rem;
-  }
-  .job-row {
-    min-height: 3rem;
+  .demo-mark {
+    top: calc(14 * var(--u));
+    right: calc(14 * var(--u));
   }
 }
 
@@ -467,7 +771,14 @@
 .loop-scroll[data-staged="true"] .loop-stage {
   position: sticky;
   top: 57px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   height: calc(100vh - 57px);
+}
+/* The picture leaves its own room below it. */
+.loop-scroll[data-staged="true"] + .loop-modes {
+  margin-top: 0;
 }
 @media print {
   .loop-scroll[data-staged="true"] {
@@ -476,23 +787,5 @@
   .loop-scroll[data-staged="true"] .loop-stage {
     position: static;
     height: auto;
-  }
-}
-/* The picture leaves its own room below it. */
-.loop-scroll[data-staged="true"] + .loop-modes {
-  margin-top: 0;
-}
-
-/* On paper the job is done, wherever the scroll left it. */
-@media print {
-  .loop-done,
-  .loop-dot::after,
-  .job-come[data-on],
-  .job-mark[data-on] > svg {
-    opacity: 1;
-    transform: none;
-  }
-  .job-mark::before {
-    opacity: 0;
   }
 }

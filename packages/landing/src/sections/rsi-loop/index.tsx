@@ -1,8 +1,7 @@
 /**
- * The RSI Loop, told by one job. On the left the penguin's ring from the logo opens into the loop
- * and the penguin flies round it, from stop to stop; on the right the app shows what happens to
- * the job there: rules checked off and crossed, the lesson written down, the retest on new cases,
- * the new version.
+ * The RSI Loop, told by one job: a support bot's first answer is wrong, it is scored, a lesson is
+ * written down, a new customer gets the right answer, and only then the bot becomes v2. The cards
+ * stand on the ice, and the penguin flies its orbit round them.
  *
  * On a screen with room the picture stays while the scroll takes the job round. The scroll itself
  * is the browser's. Everywhere else, and under reduced motion, the finished picture stands still
@@ -10,33 +9,38 @@
  */
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { SiteGlyph } from "@prismshadow/penguin-ui/site";
 import { S } from "../../lib/strings";
 import { ALL_BEATS, beatsAt, staged as stagedAt, stopAt, STOPS } from "../../lib/loop-story";
 import { FocusHeading, useSectionProgress } from "../../lib/flight";
 import { useMedia } from "../../lib/use-media";
 import { EvolveIcon, ExploreIcon } from "../../components/icons";
-import { Ring } from "./ring";
-import type { RingHandle } from "./ring";
-import { JobWindow } from "./job-window";
+import { Cards } from "./cards";
+import { Orbit } from "./orbit";
+import type { OrbitHandle } from "./orbit";
+import { Polar } from "./polar";
 import "./rsi-loop.css";
 
-/** Room for the whole picture under the navigation bar; the least height is the picture's own. */
+/** Room for the whole picture under the navigation bar, at a size that reads well. */
 const STAGE =
-  "(min-width: 1024px) and (min-height: 660px) and (prefers-reduced-motion: no-preference)";
+  "(min-width: 1024px) and (min-height: 700px) and (prefers-reduced-motion: no-preference)";
 
 /** The navigation bar the stage stands under. */
 const NAV = 57;
 
-function Mode({ icon, name, desc }: { icon: ReactNode; name: string; desc: string }) {
+const STEPS = ["try", "score", "improve", "retest", "better"] as const;
+
+/** A mode of the app: what it does, and what of it one sees there. */
+function Mode({ name, desc, children }: { name: string; desc: string; children: ReactNode }) {
   return (
-    <div>
-      <h3 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-        <span className="text-brand-600 dark:text-brand-300">{icon}</span>
-        {name}
-      </h3>
-      <p className="mt-1.5 text-base leading-6 text-pretty text-gray-600 dark:text-gray-400">
-        {desc}
-      </p>
+    <div className="mode">
+      <div>
+        <h3>{name}</h3>
+        <p>{desc}</p>
+      </div>
+      <div className="mode-shot pw-scope" aria-hidden="true">
+        {children}
+      </div>
     </div>
   );
 }
@@ -44,7 +48,7 @@ function Mode({ icon, name, desc }: { icon: ReactNode; name: string; desc: strin
 export function RsiLoop() {
   const T = S.rsiLoop;
   const staged = useMedia(STAGE);
-  const ring = useRef<RingHandle>(null);
+  const orbit = useRef<OrbitHandle>(null);
   const [beats, setBeats] = useState(0);
   const [stop, setStop] = useState(-1);
 
@@ -52,13 +56,13 @@ export function RsiLoop() {
     (box, screen) => stagedAt(box, screen, NAV),
     (scroll) => {
       if (!staged) return;
-      ring.current?.pose(scroll);
+      orbit.current?.pose(scroll);
       setBeats(beatsAt(scroll));
       setStop(stopAt(scroll));
     },
   );
 
-  const shown = staged ? beats : ALL_BEATS;
+  const at = !staged || beats === ALL_BEATS ? STOPS : stop;
   return (
     <section className="px-4 pt-16 pb-16 sm:px-6 sm:pt-20 sm:pb-24">
       <div id="rsi-loop" className="section-anchor mx-auto max-w-6xl">
@@ -66,27 +70,61 @@ export function RsiLoop() {
         <div id="rsi" className="section-anchor" />
         <div ref={track} className="loop-scroll" data-staged={staged}>
           <div className="loop-stage">
-            <FocusHeading point={T.title} rest={T.lead} className="section-heading" />
-            <Ring
-              handle={ring}
-              staged={staged}
-              stop={staged ? stop : STOPS - 1}
-              version={shown === ALL_BEATS ? 2 : 1}
+            <FocusHeading
+              point={T.title}
+              rest={T.lead}
+              className="section-heading loop-title max-w-5xl"
             />
-            <JobWindow beats={shown} />
+            <div className="loop-panel pw-scope">
+              <Polar />
+              <ol className="loop-steps">
+                {STEPS.map((id, i) => (
+                  <li key={id} data-state={i < at ? "done" : i === at ? "now" : "ahead"}>
+                    <i aria-hidden="true">
+                      <b>{i + 1}</b>
+                      <SiteGlyph name="check" width={14} height={14} strokeWidth={3} />
+                    </i>
+                    <strong>{T.steps[id].name}</strong>
+                    <span>{T.steps[id].note}</span>
+                  </li>
+                ))}
+              </ol>
+              <div className="loop-world">
+                <Orbit handle={orbit} staged={staged}>
+                  <Cards beats={staged ? beats : ALL_BEATS} />
+                </Orbit>
+              </div>
+            </div>
           </div>
         </div>
         <div className="loop-modes">
-          <Mode
-            icon={<ExploreIcon className="h-5 w-5" />}
-            name={T.explore.name}
-            desc={T.explore.desc}
-          />
-          <Mode
-            icon={<EvolveIcon className="h-5 w-5" />}
-            name={T.evolve.name}
-            desc={T.evolve.desc}
-          />
+          <Mode name={T.explore.name} desc={T.explore.desc}>
+            <p className="mode-line">
+              <ExploreIcon className="h-4 w-4" />
+              {T.explore.name}
+            </p>
+            <p className="mode-line">
+              <SiteGlyph name="user" width={16} height={16} />
+              {T.explore.habit}
+            </p>
+            <p className="mode-line">
+              <SiteGlyph name="globe" width={16} height={16} />
+              {T.explore.research}
+            </p>
+          </Mode>
+          <Mode name={T.evolve.name} desc={T.evolve.desc}>
+            <p className="mode-ask">{T.evolve.ask}</p>
+            <p className="mode-bar">
+              <SiteGlyph name="plus" width={16} height={16} />
+              <span className="mode-chip">
+                <EvolveIcon className="h-4 w-4" />
+                {T.evolve.name}
+              </span>
+              <span className="mode-send">
+                <SiteGlyph name="arrowUp" width={16} height={16} />
+              </span>
+            </p>
+          </Mode>
         </div>
       </div>
     </section>

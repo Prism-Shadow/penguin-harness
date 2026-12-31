@@ -6,7 +6,7 @@ import { Link } from "react-router";
 import { S } from "../lib/strings";
 import { RELEASE_VERSION } from "../lib/version";
 import { AirplaneIcon, DownloadIcon, TerminalIcon } from "../components/icons";
-import { LiveAppFrame } from "../components/live-app-frame";
+import { HeroStage } from "./hero-stage/hero-stage";
 import { useVisibleActivity } from "../lib/visible-activity";
 
 /**
@@ -35,21 +35,16 @@ export function Hero() {
   return (
     <section className="relative overflow-hidden">
       <div className="hero-dots pointer-events-none absolute inset-0" aria-hidden="true" />
-      <div className="relative mx-auto max-w-6xl px-4 pt-8 pb-12 text-center sm:px-6 sm:pt-14 sm:pb-14">
+      <div className="relative mx-auto max-w-6xl px-4 pt-8 pb-3 text-center sm:px-6 sm:pt-12">
         <h1
           ref={motion}
           id="home-top"
           tabIndex={-1}
           className={`hero-positioning anim-rise mx-auto font-semibold tracking-[-0.035em] text-balance break-keep [overflow-wrap:break-word] ${active ? "" : "hero-motion-paused"}`}
         >
-          {headline.lead && (
-            <>
-              <span className="hero-positioning-clause">{headline.lead}</span>
-              <wbr />
-            </>
-          )}
           <span className="hero-positioning-clause">
             <span className="whitespace-nowrap">
+              {headline.lead}
               <HeroPhrase
                 first={headline.first}
                 joiner={headline.joiner}
@@ -90,14 +85,8 @@ export function Hero() {
             {S.hero.cliInstall}
           </Link>
         </div>
-
-        <LiveAppFrame
-          surface="chat-new"
-          autoplay="evolution"
-          title={S.live.evolutionFrame}
-          className="anim-rise mx-auto mt-8 max-w-6xl text-left sm:mt-12"
-        />
       </div>
+      <HeroStage />
     </section>
   );
 }

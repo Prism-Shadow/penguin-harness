@@ -7,7 +7,7 @@
 
 [English](2026-12-22-landing-share-card.md)
 
-首页的浏览器标签和分享标题改为「PenguinHarness - More efficient, safer AI agents, powered by RSI」，中英文相同。分享图片上的「From Vibe-Coding to Vibe-Finetuning」也换成了这句话。
+首页的浏览器标签和分享标题改为「PenguinHarness - A more efficient, safer self-hosted platform for AI agents」，中英文相同。分享图片上的「From Vibe-Coding to Vibe-Finetuning」也换成了这句话。
 
 ## 细节
 

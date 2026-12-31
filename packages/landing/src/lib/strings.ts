@@ -51,18 +51,18 @@ export const zh = {
 
   hero: {
     /**
-     * The headline, in reading order. `first`, `joiner`, `second` and `secondTail` never part, so
-     * a line can only break after `lead` or before `tail`; the two emphasized words are `first`
-     * and `second`, with one plane flying under both. A part a language does not need is empty.
+     * The headline, in reading order. All but `tail` never part, so the first break a line can
+     * take is before it; the two emphasized words are `first` and `second`, with one plane flying
+     * under both. A part a language does not need is empty.
      */
     // The headline changes only on the product owner's explicit words.
     positioning: {
-      lead: "RSI\u00a0赋能",
+      lead: "",
       first: "更高效",
       joiner: "、",
       second: "更安全",
       secondTail: "的",
-      tail: "AI\u00a0智能体",
+      tail: "AI\u00a0智能体自部署平台",
     },
     /** One short line under the positioning, in plain text. */
     tagline: "开放的 RSI 基础设施，数据自主可控，成本更低",
@@ -141,9 +141,8 @@ export const zh = {
    */
   rsiLoop: {
     /** The heading in two tones: the point, then the rest of the sentence. */
-    title: "RSI\u00a0Loop：考得更好，才升级。",
-    lead: "RSI 就是递归自我改进：Agent 给自己的工作打分、改进，再用新案例重考。",
-    agent: "Agent",
+    title: "RSI\u00a0Loop：让你的 Agent 越用越强。",
+    lead: "RSI 就是递归自我改进：给自己的工作打分、改进，考得更好才升级。",
     steps: {
       try: { name: "初版", note: "按现在的水平做" },
       score: { name: "打分", note: "标准事先定好" },
@@ -155,34 +154,31 @@ export const zh = {
     demo: {
       label: "演示",
       picture:
-        "对话里，Agent 按事先定好的四条标准给初版客服打分，两条没过。它记下经验，换新案例重考，四条全过，于是升级为 Agent v2。",
-      chat: "退票客服机器人",
-      task: "写一个退票客服机器人",
-      known: { habit: "你的习惯：先说结论", research: "查到：最新的退票规则" },
+        "退票客服的初版答错了：四条评分标准只过两条。它记下一条经验，换一位没见过的顾客重考，四条全过，于是升级为 v2。",
       rules: "评分标准",
-      first: "初版",
-      again: "新案例",
-      checks: ["先说结论", "先核对演出时间", "语气客气", "按新规则答复"],
-      lesson: "记下经验：先核对演出时间，再按新规则答复",
-      better: "更好，升级为 Agent v2",
+      checks: ["先说结论", "先核对演出时间", "语气客气", "按最新规则答复"],
+      wrong: "答错了，规则已变",
+      right: "答对了",
+      lesson: { name: "记下经验", text: "开场前一天退票，要收手续费" },
+      candidate: "重考中",
       same: "没有更好，就保持 v1",
       bot: {
         name: "退票客服",
         field: "输入你的问题",
         first: { ask: "明天的演出能退吗？", reply: "可以，全额退款。" },
-        again: {
-          ask: "今晚就演，还能退吗？",
-          reply: "可以。离开场不到一天，要收一点手续费，我帮您算好再提交。",
-        },
+        again: { ask: "今晚就演，还能退吗？", reply: "可以，要收一点手续费，我帮您算好。" },
       },
     },
     explore: {
       name: "探索模式",
       desc: "记下你的习惯，为手头的任务上网查资料。",
+      habit: "记住：回答先说结论",
+      research: "查到：最新的退票规则",
     },
     evolve: {
       name: "自进化模式",
       desc: "打开它，对话里就跑这一圈。最适合规则多、会反复做的工作。",
+      ask: "写一个退票客服机器人",
     },
   },
 

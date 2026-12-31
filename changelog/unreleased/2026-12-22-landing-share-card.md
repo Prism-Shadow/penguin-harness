@@ -7,7 +7,7 @@
 
 [中文版](2026-12-22-landing-share-card.zh.md)
 
-The browser tab and the share title of the home page now read “PenguinHarness - More efficient, safer AI agents, powered by RSI”, in both languages. The share image shows the same line in place of “From Vibe-Coding to Vibe-Finetuning”.
+The browser tab and the share title of the home page now read “PenguinHarness - A more efficient, safer self-hosted platform for AI agents”, in both languages. The share image shows the same line in place of “From Vibe-Coding to Vibe-Finetuning”.
 
 ## Details
 

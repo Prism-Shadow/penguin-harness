@@ -108,7 +108,8 @@ function Layout() {
 
   return (
     <div className="relative flex min-h-full flex-col">
-      {!location.pathname.startsWith("/rfcs") && <NeonBackground />}
+      {/* The home page draws scenes of its own; a colour drifting behind them blurs both. */}
+      {location.pathname !== "/" && !location.pathname.startsWith("/rfcs") && <NeonBackground />}
       <AnnouncementBar />
       <SiteNav
         siteRoot={import.meta.env.BASE_URL}

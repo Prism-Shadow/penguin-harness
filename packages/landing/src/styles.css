@@ -40,7 +40,7 @@
 
 /* Keep the hero hierarchy consistent across languages and let narrow screens wrap naturally. */
 .hero-positioning {
-  font-size: clamp(1.5rem, 4vw, 2.6rem);
+  font-size: clamp(1.5rem, 3.4vw, 2.6rem);
   line-height: 1.5;
 }
 .hero-positioning-clause {
@@ -1743,9 +1743,21 @@ html.dark .fig-svg.fig-amsp .amsp-engine-name {
   letter-spacing: -0.02em;
   text-wrap: pretty;
 }
+.section-heading > span:not(.focus-word) {
+  display: block;
+  margin-top: 0.375rem;
+  font-size: 1.125rem;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
 @media (min-width: 640px) {
   .section-heading {
     font-size: 2.25rem;
     line-height: 1.22;
+  }
+  .section-heading > span:not(.focus-word) {
+    margin-top: 0.5rem;
+    font-size: 1.5rem;
   }
 }

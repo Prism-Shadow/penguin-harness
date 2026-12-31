@@ -5,17 +5,17 @@
  *   flies on; scrolled back, both go back the same way.
  * - Given the penguin at a stop, what happens at that stop happens there: no mark before the score,
  *   no lesson before the improvement, no upgrade before the question.
- * - Given any scroll and any ring, broken measures included, every position is a number.
+ * - Given any scroll broken measures included, every position is a number.
  */
 import { describe, expect, it } from "vitest";
 import {
   ALL_BEATS,
   BEATS,
   beatsAt,
-  flightPose,
-  onRing,
+  band,
+  legsAt,
   openAt,
-  ringTransform,
+  poseAt,
   staged,
   stopAt,
   STOPS,
@@ -25,7 +25,7 @@ import {
 const SCROLL = Array.from({ length: 501 }, (_, i) => i / 500);
 
 describe("the way round", () => {
-  it("only goes forward, from the top of the ring back to it", () => {
+  it("only goes forward, from the start back to it", () => {
     const turns = SCROLL.map(turnAt);
     expect(turns[0]).toBe(0);
     expect(turns.at(-1)).toBe(1);
@@ -78,7 +78,7 @@ describe("the stage", () => {
     expect(track(900 - 2250)).toBe(1);
   });
 
-  it("stands with the ring open before the job begins", () => {
+  it("stands with the orbit open before the job begins", () => {
     const begins = SCROLL.find((p) => beatsAt(p) > 0)!;
     expect(openAt(begins)).toBe(1);
     expect(openAt(-1)).toBe(0);
@@ -96,20 +96,43 @@ describe("broken measures", () => {
   });
 
   it.each([Number.NaN, -Infinity, Infinity, -3, 7])("gives sound numbers for %d", (value) => {
-    const { x, y } = onRing(turnAt(value), value);
-    const { face, bank } = flightPose(turnAt(value));
-    for (const n of [beatsAt(value), stopAt(value), x, y, face, bank]) {
+    const { x, y, face, bank, scale } = poseAt(turnAt(value));
+    const legs = legsAt(turnAt(value));
+    for (const n of [beatsAt(value), stopAt(value), openAt(value), x, y, face, bank, scale]) {
       expect(Number.isFinite(n)).toBe(true);
     }
-    expect(ringTransform(value)).not.toMatch(/NaN|Infinity/);
+    expect(legs.every((leg) => leg >= 0 && leg <= 1)).toBe(true);
   });
 });
 
-describe("the ring", () => {
-  it("opens into a circle", () => {
-    for (const turn of [0, 0.2, 0.45, 0.7]) {
-      const { x, y } = onRing(turn, 1);
-      expect(Math.hypot(x, y)).toBeCloseTo(1, 6);
-    }
+describe("the orbit", () => {
+  const poses = SCROLL.map((p) => poseAt(turnAt(p)));
+
+  it("ends where it began", () => {
+    expect(poses.at(-1)!.x).toBeCloseTo(poses[0]!.x, 6);
+    expect(poses.at(-1)!.y).toBeCloseTo(poses[0]!.y, 6);
+  });
+
+  it("lets the penguin change sides only at the far left and right, past the cards", () => {
+    poses.slice(1).forEach((pose, i) => {
+      if (pose.front !== poses[i]!.front) expect(Math.abs(pose.x)).toBeGreaterThan(0.98);
+    });
+  });
+
+  it("has the penguin look where it flies, once it has turned round", () => {
+    const flying = poses.filter((_, i) => {
+      const turn = turnAt(SCROLL[i]!) * STOPS;
+      return turn > 0.3 && turn < STOPS - 1;
+    });
+    flying.slice(1).forEach((pose, i) => {
+      const moved = pose.x - flying[i]!.x;
+      if (Math.abs(moved) > 1e-4 && Math.abs(pose.face) > 0.5) {
+        expect(Math.sign(pose.face)).toBe(Math.sign(moved));
+      }
+    });
+  });
+
+  it("is drawn as closed shapes of real numbers", () => {
+    expect(band(20, 98)).toMatch(/^M[-\d. L]+Z$/);
   });
 });

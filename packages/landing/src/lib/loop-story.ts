@@ -1,13 +1,13 @@
 /**
- * The RSI Loop's stage (sections/rsi-loop/) as numbers alone: where the penguin is on its ring for
- * every point of the scroll, and how far the job beside it has come. A ring of five stops, a
- * first try, a score, an improvement, a retest and the question whether it did better, and then
- * home, where the next job starts.
+ * The RSI Loop's stage (sections/rsi-loop/) as numbers alone: how far the job has come for every
+ * point of the scroll, and where the penguin is on its orbit round it. Five stops, a first try, a
+ * score, an improvement, a retest and the question whether it did better, and then home, where the
+ * next job starts.
  *
  * All of it runs while the page renders or scrolls, so any number in gives a sound one out.
  */
 
-/** Stops on the ring, clockwise from the top. */
+/** Stops on the way round. */
 export const STOPS = 5;
 
 /** What the job has reached, in the order it happens; each holds from its own point on. */
@@ -27,7 +27,7 @@ export const BEATS = [
 ] as const;
 export const ALL_BEATS = BEATS.length;
 
-/** The scroll at which the penguin reaches each stop, and then the top again. */
+/** The scroll at which the penguin reaches each stop, and then the start again. */
 const REACH = [0.09, 0.25, 0.49, 0.64, 0.87, 0.98];
 /** And at which it flies on, once everything that happens at the stop has happened. */
 const LEAVE = [0.15, 0.39, 0.56, 0.8, 0.92];
@@ -57,7 +57,7 @@ export function stopAt(progress: number): number {
   return Math.min(REACH.filter((at) => at <= p).length, STOPS) - 1;
 }
 
-/** The penguin's way round, in turns from the top: 0 at the start, 1 back home. */
+/** The penguin's way round, in turns: 0 at the start, 1 back home. */
 export function turnAt(progress: number): number {
   const p = clamp(progress);
   for (let i = 0; i < LEAVE.length; i++) {
@@ -83,52 +83,87 @@ export function staged(
   return clamp((bar - top) / Math.max(1, height - view));
 }
 
-/** The ring opens as the stage comes to rest. */
-export const openAt = (scroll: number) => clamp((scroll + 0.1) / 0.18);
+/** The orbit opens as the stage comes to rest. */
+export const openAt = (scroll: number) => clamp((scroll + 0.12) / 0.2);
 
 /**
- * The ring before it opens: the flat, tilted orbit of the logo, just high enough that the penguin
- * on it is clear of the name in the middle.
+ * The orbit lies flat on the ice round the cards, so it is seen from the side: an ellipse, wide 2
+ * and high 2 * FLAT, in units of its half width. Its angles are the screen's, 0 right, 90 in front,
+ * 180 left. The penguin lands on the right, where the way down from the hero is clear of text,
+ * flies in front of the cards to the left and behind them back to the right. The stops lie where
+ * it is clear of what happens there.
  */
-const ORBIT = { tilt: -0.4, flat: 0.58 };
+export const FLAT = 0.24;
+export const STOP_ANGLES = [20, 92, 158, 238, 350, 380] as const;
 
-export interface Pose {
+const clampSide = (value: number) => Math.max(-1, Math.min(1, value));
+const rad = (degrees: number) => (degrees * Math.PI) / 180;
+
+/** The angle at a turn, in degrees. */
+export function angleAt(turn: number): number {
+  const at = clamp(turn) * STOPS;
+  const i = Math.min(Math.floor(at), STOPS - 1);
+  const from = STOP_ANGLES[i]!;
+  return from + (STOP_ANGLES[i + 1]! - from) * (at - i);
+}
+
+export interface Point {
   x: number;
   y: number;
 }
 
-/**
- * A point of the ring, `turn` from its top, in units of its radius. `open` goes from 0, the logo's
- * orbit, to 1, the round loop.
- */
-export function onRing(turn: number, open: number): Pose {
-  const o = ease(clamp(open));
-  const angle = turn * 2 * Math.PI;
-  const x = Math.sin(angle);
-  const y = -Math.cos(angle) * (ORBIT.flat + (1 - ORBIT.flat) * o);
-  const tilt = ORBIT.tilt * (1 - o);
+export const onOrbit = (degrees: number): Point => ({
+  x: Math.cos(rad(degrees)),
+  y: Math.sin(rad(degrees)) * FLAT,
+});
+
+/** Where the penguin waits, and lands. */
+export const PERCH = onOrbit(STOP_ANGLES[0]);
+
+export interface Pose extends Point {
+  /** 1 looks right, -1 left; in between it turns round, narrow as a bird in a bend. */
+  face: number;
+  /** Its lean, in degrees. */
+  bank: number;
+  /** Nearer is larger. */
+  scale: number;
+  /** Whether it flies in front of the cards. */
+  front: boolean;
+}
+
+export function poseAt(turn: number): Pose {
+  const angle = angleAt(turn);
+  const depth = Math.sin(rad(angle));
+  const [first, last] = [clamp(clamp(turn) * STOPS), clamp(turn) * STOPS - (STOPS - 1)];
+  // It lands, and comes home, flying right as the logo does, and turns round as it sets off.
+  const side =
+    last > 0 ? 1 : first < 1 ? 1 - 2 * ease(clamp(first / 0.3)) : clampSide(-depth * 3.2);
   return {
-    x: x * Math.cos(tilt) - y * Math.sin(tilt),
-    y: x * Math.sin(tilt) + y * Math.cos(tilt),
+    ...onOrbit(angle),
+    face: Math.abs(side) < 0.1 ? 0.1 : side,
+    bank: Math.cos(rad(angle)) * -10 * clampSide(depth * 3.2),
+    scale: 1 + 0.18 * depth,
+    front: depth >= 0,
   };
 }
 
-/** The ring itself at the same moment, as a CSS transform of a circle. */
-export function ringTransform(open: number): string {
-  const o = ease(clamp(open));
-  return `rotate(${ORBIT.tilt * (1 - o)}rad) scaleY(${ORBIT.flat + (1 - ORBIT.flat) * o})`;
-}
+/** How much of the way from each stop to the next is flown, 0 to 1 each. */
+export const legsAt = (turn: number): number[] =>
+  Array.from({ length: STOPS }, (_, leg) => clamp(clamp(turn) * STOPS - leg));
 
 /**
- * How the penguin holds itself there: it looks where it flies, so along the bottom it faces left,
- * and it turns round by narrowing, like a bird in a bend.
+ * The orbit's band from one angle to another, as a closed path in the same units: thick in
+ * front, thin behind. Both angles lie on the same side of it.
  */
-export function flightPose(turn: number): { face: number; bank: number } {
-  const angle = turn * 2 * Math.PI;
-  const along = Math.cos(angle);
-  const face = Math.max(-1, Math.min(1, along * 3.4));
-  return {
-    face: Math.abs(face) < 0.08 ? 0.08 : face,
-    bank: Math.sin(angle) * 24 * Math.sign(face),
-  };
+export function band(from: number, to: number): string {
+  const inner = (degrees: number): Point => ({
+    x: Math.cos(rad(degrees)) * 0.984,
+    y: Math.sin(rad(degrees)) * (FLAT - 0.025) - 0.009,
+  });
+  const at = ({ x, y }: Point) => `${x.toFixed(4)} ${y.toFixed(4)}`;
+  const steps = Math.max(1, Math.ceil(Math.abs(from - to) / 6));
+  const angles = Array.from({ length: steps + 1 }, (_, i) => from + ((to - from) * i) / steps);
+  const there = angles.map((angle) => at(onOrbit(angle)));
+  const back = [...angles].reverse().map((angle) => at(inner(angle)));
+  return `M${[...there, ...back].join("L")}Z`;
 }
