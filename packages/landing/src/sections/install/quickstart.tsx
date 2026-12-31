@@ -29,9 +29,7 @@ function Desktop() {
     <div className="grid gap-x-12 gap-y-8 lg:grid-cols-2">
       <div>
         <h3 className="text-lg font-semibold tracking-tight">{T.title}</h3>
-        <p className="mt-2 text-sm leading-6 text-pretty text-gray-600 dark:text-gray-400">
-          {T.desc}
-        </p>
+        <p className="mt-2 text-sm leading-6 text-pretty text-(--look-soft)">{T.desc}</p>
         <Link
           to="/download"
           className="mt-6 inline-flex h-11 items-center gap-2 rounded-lg bg-gray-900 px-5 text-sm font-semibold text-white transition-colors hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-white"

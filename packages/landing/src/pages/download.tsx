@@ -258,7 +258,9 @@ export function DownloadPage() {
           </p>
         </div>
       </Section>
-      <CommandLine release={release} />
+      <div className="look bg-transparent!">
+        <CommandLine release={release} />
+      </div>
     </>
   );
 }

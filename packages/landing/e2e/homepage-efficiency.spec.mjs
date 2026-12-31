@@ -1,13 +1,14 @@
 /**
  * Given a long homepage, its pictures are drawn in the page: no second app is loaded behind them.
  * Given a scrolled page, Back to top returns to the heading, restores keyboard focus and hides.
+ * Given a phone, nothing floats over the page.
  * Given reduced motion, returning to the top is immediate.
  */
 import { test, expect } from "@playwright/test";
 
 for (const [width, lang, label] of [
   [1440, "en", "Back to top"],
-  [390, "zh", "回到顶部"],
+  [820, "zh", "回到顶部"],
 ]) {
   test(`draws its own pictures and offers a return to the heading (${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -15,7 +16,7 @@ for (const [width, lang, label] of [
     await page.goto("/");
     const top = page.getByRole("button", { name: label, exact: true });
     await expect(top).toHaveCount(0);
-    await expect(page.locator("#install")).toBeAttached();
+    await expect(page.locator("#community")).toBeAttached();
     await page.locator("#harness-os").scrollIntoViewIfNeeded();
     await expect(top).toBeVisible();
     await expect(page.locator("iframe")).toHaveCount(0);
@@ -41,4 +42,21 @@ test("returns instantly under reduced motion", async ({ page }) => {
   await top.click();
   expect(await page.evaluate(() => scrollY)).toBe(0);
   await expect(page.locator("#home-top")).toBeFocused();
+});
+
+test("nothing floats over the page on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.locator("#community").scrollIntoViewIfNeeded();
+  await expect(page.locator("#community")).toBeInViewport();
+  const floating = await page.evaluate(
+    () =>
+      [...document.querySelectorAll("body *")].filter(
+        (el) =>
+          el.checkVisibility({ visibilityProperty: true }) &&
+          getComputedStyle(el).position === "fixed" &&
+          getComputedStyle(el).pointerEvents !== "none",
+      ).length,
+  );
+  expect(floating).toBe(0);
 });

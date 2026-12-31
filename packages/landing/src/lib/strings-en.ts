@@ -118,46 +118,7 @@ export const en: Strings = {
 
   rsiLoop: {
     title: "RSI\u00a0Loop: your agent gets stronger the more you use it",
-    lead: "Recursive self-improvement: agents score, fix and retest their work before every upgrade.",
-    steps: {
-      try: { name: "First version", note: "A first working build" },
-      score: { name: "Score", note: "Against preset rules" },
-      improve: { name: "Improve", note: "Targets lost points" },
-      retest: { name: "Retest", note: "On unseen cases" },
-      better: { name: "Upgrade", note: "Only on a better score" },
-    },
-    demo: {
-      label: "Demo",
-      picture:
-        "The refund bot's first version answers incorrectly and passes two of four scoring rules. The agent records a lesson and retests on a new customer's question. All four rules pass, and the bot is upgraded to v2.",
-      rules: "Rules",
-      checks: ["Answer first", "Check the show date", "Stay polite", "Use the latest rules"],
-      wrong: "Incorrect: rules updated",
-      right: "Correct",
-      lesson: { name: "Lesson", text: "Refunds within a day of the show carry a fee" },
-      candidate: "On retest",
-      same: "Without a gain, v1 stays",
-      bot: {
-        name: "Refund support",
-        field: "Ask a question",
-        first: { ask: "Can I return tomorrow's ticket?", reply: "Yes, for a full refund." },
-        again: {
-          ask: "It's on tonight. Can I still return it?",
-          reply: "Yes, minus a small fee. Let me work it out.",
-        },
-      },
-    },
-    explore: {
-      name: "Exploration mode",
-      desc: "Learns your working habits and finds sources relevant to the current task.",
-      habit: "Saved: give the answer first",
-      research: "Found: latest refund rules",
-    },
-    evolve: {
-      name: "Self-evolution mode",
-      desc: "Runs the RSI\u00a0Loop inside a conversation. Suited to recurring tasks with clear rules.",
-      ask: "Write a refund support bot",
-    },
+    lead: "Recursive self-improvement: evaluators read every Trace at once, an optimizer finds the cause, and only a higher score ships.",
   },
 
   harnessOs: {
@@ -186,7 +147,7 @@ export const en: Strings = {
 
   results: {
     title: (least, most) => `Results: 1/${most} to 1/${least} of the cost`,
-    lead: "The same tasks, each product on its usual model, at official prices.",
+    lead: "Same tasks, usual models, official prices.",
     product: "Product and model",
     cost: "Cost",
     accuracy: "Accuracy",
@@ -208,7 +169,7 @@ export const en: Strings = {
 
   scenarios: {
     title: "In industry: running in production",
-    lead: "Two companies built and deployed their own agents with PenguinHarness.",
+    lead: "Report quality checks and line inspection.",
     items: [
       {
         title: "Screening-report QC",
@@ -233,7 +194,7 @@ export const en: Strings = {
 
   quickstart: {
     title: "Installation",
-    lead: "The desktop app works out of the box. Servers install with one command.",
+    lead: "A desktop app, or one command on a server.",
     chooseInstall: "Choose how to install",
     tabs: { desktop: "Desktop app", install: "Command line" },
     desktop: {
@@ -248,6 +209,82 @@ export const en: Strings = {
     },
   },
 
+  slider: { back: "Previous", on: "Next" },
+
+  voices: {
+    title: "What people say",
+    lead: "From their public posts, word for word.",
+    original: "Show original",
+    translated: "Translation: ",
+  },
+
+  faq: {
+    title: "Questions and answers",
+    lead: "Setup, models, data and cost.",
+    items: [
+      {
+        question: "What is PenguinHarness?",
+        answer:
+          "An open-source agent platform that runs on your own computer or server. Building, running, scoring and improving agent apps all happen in one system.",
+        page: { name: "Introduction", path: "introduction/" },
+      },
+      {
+        question: "Do I need to know how to code?",
+        answer:
+          "No. The desktop app has a full interface: describe what you need in a chat and the app is built, no terminal required. Developers also get a command line, an SDK and an API.",
+        page: { name: "Quickstart", path: "quickstart/" },
+      },
+      {
+        question: "What does the RSI Loop do, and what does it need?",
+        answer:
+          "It scores an agent on a set of test cases, changes its AGENTS.md or a Skill, and keeps the new version only if the score goes up. The model itself stays the same. It needs a working model and a set of test cases, which AI can write for you.",
+        page: { name: "Self-improvement", path: "self-improvement/" },
+      },
+      {
+        question: "Which models are supported?",
+        answer:
+          "More than 1,000 hosted and local models, with your own API keys. Local models connect through vLLM or any other server that speaks the OpenAI protocol.",
+        page: { name: "Models and providers", path: "models/" },
+      },
+      {
+        question: "Where is my data stored?",
+        answer:
+          "Conversations, settings and keys stay on the machine that runs PenguinHarness, in ~/.penguin/data by default. Conversations are sent to the model service you choose; with a local model, no outside model vendor receives them.",
+        page: { name: "Security model", path: "security/" },
+      },
+      {
+        question: "Which systems does it run on?",
+        answer:
+          "The desktop app runs on macOS 11 or later, Windows 10 or later (x64) and Linux (x64). Servers install with one command or Docker.",
+        page: { name: "Installation", path: "quickstart/" },
+      },
+      {
+        question: "What does it cost?",
+        answer:
+          "PenguinHarness is free and open source under Apache 2.0. Model vendors charge for their models; the Cost Center shows your usage and an estimate of what it costs.",
+        page: { name: "Cost Center", path: "usage/" },
+      },
+      {
+        question: "How is it different from Claude Code or Codex?",
+        answer:
+          "Claude Code and Codex are coding agents. PenguinHarness is a platform for building, running and improving many agent apps, on any model you choose. Agents you have set up in either one can be moved over.",
+        page: { name: "Migrating agents", path: "agents/" },
+      },
+      {
+        question: "Is it suited to a company server?",
+        answer:
+          "Yes. It supports multiple users, with access granted per Project. The service listens only on its own machine by default; put it behind an HTTPS reverse proxy before opening it to others.",
+        page: { name: "Deploying the Web App", path: "web-app/" },
+      },
+      {
+        question: "How do I add plugins?",
+        answer:
+          "Open Plugins, pick one and install it on an agent. Built-in plugins need no download and install offline.",
+        page: { name: "Skills and plugins", path: "skills/" },
+      },
+    ],
+  },
+
   updates: {
     title: "Latest updates",
     lead: "Product releases and engineering posts.",
@@ -256,7 +293,7 @@ export const en: Strings = {
 
   community: {
     title: "Join the community",
-    lead: "Talk with the team and other developers, and contribute to the project.",
+    lead: "Talk to the team and contribute.",
     items: {
       discord: { name: "Discord", desc: "The team and other developers" },
       x: { name: "X (Twitter)", desc: "Product updates and releases" },
