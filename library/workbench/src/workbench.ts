@@ -38,6 +38,7 @@ export interface WorkbenchInfo {
   uiRev: string | null;
   /** The tabs of the instance that is SERVING — the previous one's while `error` is set. */
   tabs: WorkbenchTab[];
+  filePreviews?: { tab: string; extensions: string[] }[];
   /**
    * When the serving instance (or the failed attempt, with none serving) was loaded; null while
    * the workbench does not run.
@@ -106,6 +107,7 @@ export interface WorkbenchTabIcon {
 }
 
 export interface WorkbenchTab {
+  isolated?: true;
   id: string;
   /** Unique within the workbench; the tab's stable name (it appears in the full-page URL). */
   key: string;

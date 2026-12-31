@@ -175,6 +175,11 @@ import {
   failureNode,
   useProjectIfAny,
   startDownload,
+  type FilesScope,
+  type DragSignal,
+  type ComposerReference,
+  type EditorState,
+  type Listings,
 } from "@prismshadow/penguin-web/internal";
 import {
   MachineCover,
@@ -182,14 +187,7 @@ import {
   useDockCovered,
   useMachineReach,
 } from "@prismshadow/penguin-library-session/web";
-import type {
-  FilesScope,
-  DragSignal,
-  ComposerReference,
-  EditorState,
-  Listings,
-} from "@prismshadow/penguin-web/internal";
-
+import { useFilePreview } from "@prismshadow/penguin-library-workbench/web";
 import { WorkspaceTreeView } from "./workspace-tree-view";
 
 /**
@@ -230,7 +228,9 @@ function withStorageShim(html: string): string {
 interface Preview {
   path: string;
   name: string;
-  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported";
+  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported" | "handler";
+  /** Only the page chosen on this click may render the file. */
+  handler?: string;
   /** Content for kind=text/md/html (may be truncated). */
   content?: string;
   truncated?: boolean;
@@ -426,6 +426,7 @@ const iconActionClass = filesActionClass;
 const iconToggleClass = filesToggleClass;
 
 export function WorkspaceBrowser({
+  fileAgent,
   scope,
   openRequest,
   active,
@@ -434,6 +435,7 @@ export function WorkspaceBrowser({
   protectedPaths,
   workspacePath = null,
 }: {
+  fileAgent?: { projectId: string; agentId: string };
   /**
    * The Workspace on screen: a Session's (the chat page), or a directory named by its path (the
    * new-chat draft's chosen folder). Changing it starts the panel over, as a Session switch does.
@@ -498,6 +500,13 @@ export function WorkspaceBrowser({
   // Keyed by the scope's identity, not the object: the parent builds a fresh one every render.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const files = useMemo(() => filesApi(scope), [scopeKey]);
+  const owner = scope.kind === "session" ? fileAgent : undefined;
+  const {
+    select: selectPreview,
+    matches,
+    closeUnder: closePagesUnder,
+    render: renderPreview,
+  } = useFilePreview(owner, files.machineId, scopeKey, (path) => files.fileUrl(path));
   const filesRef = useRef(files);
   filesRef.current = files;
   const scopeKeyRef = useRef(scopeKey);
@@ -547,8 +556,11 @@ export function WorkspaceBrowser({
   const [toggled, setToggled] = useState<TreeToggle | null>(null);
   // -------------------------------------------------------------------- preview / editor
   const [preview, setPreview] = useState<Preview | null>(null);
-  /** HTML / Markdown preview: rendered view (HTML via sandboxed iframe, Markdown via md-body) / source toggle. */
+  const editOnOpen = useRef<string | null>(null);
+  const handler = preview?.handler && matches(preview.path, preview.handler);
+  /** Rendered view or native file, including the source view of HTML and Markdown. */
   const [richView, setRichView] = useState<"rendered" | "source">("rendered");
+  const filePage = preview?.kind === "handler" && richView === "rendered" && handler;
   /** Error from the lazy source fetch of an isolated HTML preview: scoped to the source
    *  view — the rendered iframe keeps working no matter what happens to this fetch. */
   const [sourceError, setSourceError] = useState<ReactNode>(null);
@@ -792,21 +804,41 @@ export function WorkspaceBrowser({
    * the machine is back (`backFromAway`).
    */
   const previewPath = useCallback(
-    async (filePath: string, opts?: { refresh?: boolean }) => {
+    async (filePath: string, opts?: { refresh?: boolean; native?: boolean }) => {
       const refresh = opts?.refresh === true;
       const key = scopeKey;
       const name = baseName(filePath);
       const kind = previewKindFor(name);
       const nonce = ++previewSeq;
+      const previous = previewRef.current;
+      const original =
+        (opts?.native || refresh) && previous?.path === filePath ? previous.handler : undefined;
       /** Publishes this call's result unless a newer previewPath call has started since:
        *  two rapid calls interleave across the await, and the late loser must not
        *  overwrite the winner's preview. */
       const present = (p: Preview) => {
-        if (nonce === previewSeq && scopeKeyRef.current === key) setPreview(p);
+        if (nonce === previewSeq && scopeKeyRef.current === key)
+          setPreview({ handler: original, ...p });
       };
-      if (!refresh) {
+      if (!refresh && !opts?.native) {
         setRichView("rendered");
         setSourceError(null);
+        // Only a new selection can hand a file to a page. The page reads it once itself;
+        // a pending edit still gets the original contents and version.
+        if (
+          name.includes(".") &&
+          !unsavedDrafts.has(draftKey(key, filePath)) &&
+          editOnOpen.current !== filePath
+        ) {
+          const open = await selectPreview(filePath);
+          if (nonce !== previewSeq || scopeKeyRef.current !== key) return;
+          if (open) {
+            if (reachRef.current.reading === null) {
+              present({ path: filePath, name, kind: "handler", nonce, handler: open() });
+            }
+            return;
+          }
+        }
       }
       // Served from the machine by URL, with nothing read here first: out of reach, there is
       // nothing to draw yet.
@@ -889,8 +921,17 @@ export function WorkspaceBrowser({
         if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
       }
     },
-    [scopeKey, files],
+    [scopeKey, files, selectPreview],
   );
+
+  // Original, or losing the selected page, ends its preview. Installing another handler
+  // or re-enabling this one does not hand over the file again.
+  useEffect(() => {
+    if (preview?.kind === "handler" && preview.path === selectedPath && !filePage) {
+      setPreview(null);
+      void previewPath(preview.path, { native: true });
+    }
+  }, [preview, selectedPath, filePage, previewPath]);
 
   // Lazy source fetch for isolated HTML previews: previewPath mounted the iframe without
   // downloading the text, so the first switch to the Source view fetches it here (as does
@@ -1065,6 +1106,7 @@ export function WorkspaceBrowser({
    * forward first, since the refresh reads them before the state lands.
    */
   const followMove = (from: string, to: string): void => {
+    closePagesUnder(from);
     const expandedNext = movedSet(expandedRef.current, from, to);
     const listingsNext = movedListings(listingsRef.current, from, to);
     expandedRef.current = expandedNext;
@@ -1124,6 +1166,7 @@ export function WorkspaceBrowser({
     setFileActionBusy(true);
     try {
       await filesRef.current.remove(target.path, target.version);
+      closePagesUnder(target.path);
       setRemoveTarget(null);
       if (selectedPath === target.path) setSelectedPath(null);
       refreshAll();
@@ -1180,6 +1223,8 @@ export function WorkspaceBrowser({
   // the save would leave the user typing into a file that has already moved, so the editor says
   // so as soon as the turn lands, and the save's precondition turns into the conflict question.
   const rereadOpen = useCallback(() => {
+    // A settled turn isn't a new selection. Keep the page and its in-progress work.
+    if (previewRef.current?.kind === "handler") return;
     const open = previewRef.current?.path ?? null;
     if (open === null) return;
     const editing = editorRef.current;
@@ -1439,7 +1484,6 @@ export function WorkspaceBrowser({
 
   // A file the New dialog just made: the editor opens on it as soon as its preview lands. Read
   // off the committed preview, since that is what startEdit opens the editor on.
-  const editOnOpen = useRef<string | null>(null);
   useEffect(() => {
     if (preview === null || editOnOpen.current !== preview.path) return;
     editOnOpen.current = null;
@@ -2197,21 +2241,26 @@ export function WorkspaceBrowser({
     </Tooltip>
   );
 
-  const richToggle = preview !== null && (preview.kind === "html" || preview.kind === "md") && (
+  const shownView = handler && !filePage ? "source" : richView;
+  const richToggle = (handler || preview?.kind === "html" || preview?.kind === "md") && (
     <div className="flex shrink-0 rounded-md bg-gray-100 p-px dark:bg-gray-800">
       {(
         [
           ["rendered", S.files.htmlRendered],
-          ["source", S.files.htmlSource],
+          ["source", handler ? S.files.originalFile : S.files.htmlSource],
         ] as const
       ).map(([key, label]) => (
         <button
           key={key}
           type="button"
-          aria-pressed={richView === key}
-          onClick={() => setRichView(key)}
+          aria-pressed={shownView === key}
+          onClick={() => {
+            if (key === shownView) return;
+            if (preview && handler && key === "rendered") void previewPath(preview.path);
+            else setRichView(key);
+          }}
           className={`whitespace-nowrap rounded px-2 py-0.5 text-xs transition-colors duration-150 ${
-            richView === key
+            shownView === key
               ? "bg-white font-medium text-gray-900 shadow-sm dark:bg-gray-600 dark:text-gray-100"
               : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
           }`}
@@ -2362,6 +2411,7 @@ export function WorkspaceBrowser({
 
   /** What the preview pane draws for the file on screen. */
   const previewViewOf = (p: Preview): PreviewView => {
+    if (p.kind === "handler") return { kind: "loading" };
     const truncatedNote = p.truncated === true ? S.files.previewTruncated : undefined;
     if (p.kind === "image") {
       // Keyed on the nonce like the isolated HTML iframe: the src alone is unchanged when the
@@ -2586,10 +2636,10 @@ export function WorkspaceBrowser({
         : previewViewOf(shown);
   const selection = menuSelection;
 
-  const previewPane = (
+  const nativePreview = (
     <PreviewPane
       view={previewView}
-      actions={previewFloatingActions}
+      actions={filePage && !editing ? null : previewFloatingActions}
       reader={reader}
       editor={
         editing !== null && (
@@ -2706,6 +2756,8 @@ export function WorkspaceBrowser({
       }
     />
   );
+
+  const previewPane = renderPreview(filePage ? shown?.path : undefined, nativePreview);
 
   // The machine's cover while it is out of reach — unless a remote conversation's dock already
   // stands under its own, which says the same.

@@ -1,5 +1,6 @@
 export const workbenchStrings = {
   workbenches: {
+    frameUnavailable: "无法打开隔离页面，或页面已停止响应。",
     configureOnMachine: "请在运行这个工作台的机器上配置模型。",
     openBeforeConfiguring: "请先打开工作台，再配置模型。",
     title: "工作台",

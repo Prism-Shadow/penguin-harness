@@ -37,6 +37,7 @@ import {
   type FrameLocation,
   useFrameAudio,
 } from "@prismshadow/penguin-web/internal";
+import { IsolatedFrame } from "./isolated-frame";
 import { WorkbenchModelPicker } from "./workbench-model-picker";
 
 /** How long a page that never finishes loading stays hidden before it is shown as it is. */
@@ -50,7 +51,11 @@ interface FrameProps extends FrameLocation {
   onFillApp?: () => void;
 }
 
-export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location }: FrameProps) {
+export function WorkbenchFrame(props: FrameProps) {
+  return props.tab.isolated ? <IsolatedFrame {...props} /> : <AppFrame {...props} />;
+}
+
+function AppFrame({ projectId, agentId, tab, onFillApp, ...location }: FrameProps) {
   const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
   const lang = documentLangFor(useLocale().locale);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
