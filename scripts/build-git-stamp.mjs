@@ -21,12 +21,21 @@
  * Returns `{}` when there is nothing to stamp (no git, or a tree that is not this
  * repository's checkout). The artifact then carries no stamp and the runtime falls back to
  * asking git about its own checkout, which is what an un-bundled `tsx` or `vitest` run does.
+ *
+ * PENGUIN_BUILD_GIT_STAMP=0 asks for that unstamped build: CI's test jobs run in the checkout they
+ * built from, and a stamp would make every commit's build a different one (ci-build-cache.mjs).
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { findCheckoutRoot, git, readCheckout } from "../packages/core/src/internal/git-facts.ts";
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+/**
+ * How long a build waits for git. The two seconds `penguin version` gives it pass easily on a
+ * machine that runs several builds, and the artifact would then never know its revision.
+ */
+const GIT_TIMEOUT_MS = 120_000;
 
 /** The identifier the bundlers replace; `build-info.ts` declares and reads the same name. */
 export const BUILD_GIT_DEFINE = "__PENGUIN_BUILD_GIT__";
@@ -51,7 +60,7 @@ function root() {
 export function originUrl() {
   const dir = root();
   if (dir === null) return null;
-  const url = git(dir, ["remote", "get-url", "origin"]);
+  const url = git(dir, ["remote", "get-url", "origin"], GIT_TIMEOUT_MS);
   return url === null ? path.basename(dir) : withoutCredentials(url);
 }
 
@@ -77,7 +86,7 @@ export function withoutCredentials(url) {
 export function checkoutFacts() {
   const dir = root();
   if (dir === null) return null;
-  const facts = readCheckout(dir);
+  const facts = readCheckout(dir, GIT_TIMEOUT_MS);
   // Naming neither a description nor a commit says nothing about the artifact; the runtime
   // treats such a stamp as absent too, so do not emit one.
   return facts.described === null && facts.commit === null ? null : facts;
@@ -91,6 +100,7 @@ export function checkoutFacts() {
  * parses back into CheckoutFacts.
  */
 export function buildGitDefine() {
+  if (process.env.PENGUIN_BUILD_GIT_STAMP === "0") return {};
   const facts = checkoutFacts();
   return facts === null ? {} : { [BUILD_GIT_DEFINE]: JSON.stringify(JSON.stringify(facts)) };
 }

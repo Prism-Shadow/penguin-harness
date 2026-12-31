@@ -14,11 +14,11 @@ import {
   PLUGINS_FILE,
   committedAssetsDir,
   discoverBuiltinPlugins,
+  loadPluginSpecifiers,
   loadPlugins,
   pluginBases,
   readPluginClosure,
   readProjectPluginList,
-  resolvePluginPackage,
   listProjectIds,
 } from "../src/loader.js";
 import { bindPluginPlatformPorts, type PluginPlatformPorts } from "../src/ports.js";
@@ -248,6 +248,21 @@ describe("plugin loading", () => {
     expect(result.failed.get("@nope/definitely-not-installed")).toBeTruthy();
   });
 
+  it("a plugin that only earlier builds shipped is not asked for, unless it is installed", async () => {
+    const former = "@penguinharness/agent-state-git";
+    await writeConfig({ plugins: [former] });
+    expect(await readPluginClosure(root)).toEqual([]);
+
+    const prefix = path.join(root, "plugins");
+    await writeClassPackage(path.join(prefix, "node_modules", ...former.split("/")), {
+      name: former,
+      module: "Kept",
+    });
+    await writeFile(path.join(prefix, "package.json"), '{"private":true}');
+    expect(await readPluginClosure(root)).toEqual([former]);
+    expect((await loadPlugins(root)).loaded.map((p) => p.specifier)).toEqual([former]);
+  });
+
   it("a default export that is not a list of classes is a load failure that says so", async () => {
     const file = await writePackage(
       "@acme/half",
@@ -449,78 +464,106 @@ describe("builtin plugins", () => {
     );
     expect(await committedAssetsDir(root)).toBe(path.join(root, "hmr", "store/assets/x"));
   });
+});
 
-  it("discovers @penguinharness/* code plugins from an installed server host package.json once, preserving override shadowing and plugins/ precedence", async () => {
-    const serverDir = path.join(root, "host", "server");
-    const entry = path.join(serverDir, "dist", "index.js");
-    await mkdir(path.dirname(entry), { recursive: true });
-    await writeFile(entry, "");
+describe("plugin interface compatibility and hot reuse", () => {
+  const OLD_LOG = {
+    name: "Log",
+    methods: { line: { params: [{ data: "string" }], returns: { void: true } } },
+    slots: {},
+  } as const;
+  const NEW_LOG = {
+    name: "Log",
+    methods: {
+      debug: { params: [{ data: "string" }], returns: { void: true } },
+      info: { params: [{ data: "string" }], returns: { void: true } },
+      warn: { params: [{ data: "string" }], returns: { void: true } },
+      error: { params: [{ data: "string" }], returns: { void: true } },
+    },
+    slots: {},
+  } as const;
+  const resetPorts = () =>
+    bindPluginPlatformPorts({
+      unpackedAssetsDir: (dir) => dir,
+      platformIfaceTable: { ifaces: {}, types: {} },
+      isDevProfile: () => false,
+    });
+
+  async function writeChildLogPlugin(name: string): Promise<string> {
+    const dir = path.join(root, "node_modules", ...name.split("/"));
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, "package.json"), JSON.stringify({ name, main: "./index.mjs" }));
     await writeFile(
-      path.join(serverDir, "package.json"),
+      path.join(dir, IFACES_FILE),
       JSON.stringify({
-        name: "@prismshadow/penguin-server",
-        dependencies: {
-          "@penguinharness/backup": "0.1.0",
-          "@penguinharness/plan": "0.1.0",
-          hono: "4.0.0",
+        ifaces: { "penguin#Log": OLD_LOG },
+        types: {},
+        modules: {
+          ParentMod: {
+            name: "ParentMod",
+            requires: {},
+            provides: {},
+            contributes: {},
+            children: ["ChildWorker"],
+          },
+          ChildWorker: {
+            name: "ChildWorker",
+            requires: { log: { iface: "penguin#Log" } },
+            provides: {},
+            contributes: {},
+            children: [],
+          },
         },
+        plugin: { modules: ["ParentMod"], replaces: [] },
       }),
     );
-    await writeClassPackage(path.join(serverDir, "node_modules", "@penguinharness", "backup"), {
-      name: "@penguinharness/backup",
-      module: "BackupModule",
-      main: "./dist/index.js",
-    });
-    const planDir = path.join(serverDir, "node_modules", "@penguinharness", "plan");
-    await mkdir(planDir, { recursive: true });
     await writeFile(
-      path.join(planDir, "package.json"),
-      JSON.stringify({ name: "@penguinharness/plan" }),
+      path.join(dir, "index.mjs"),
+      lower(`
+        import { Module, Use } from ${JSON.stringify(decorators)};
+        @Module() export class ChildWorker { @Use() log; }
+        @Module({ children: [ChildWorker] }) export class ParentMod {}
+        export default { modules: [ParentMod] };
+      `),
     );
-    const honoDir = path.join(serverDir, "node_modules", "hono");
-    await mkdir(honoDir, { recursive: true });
-    await writeFile(
-      path.join(honoDir, "package.json"),
-      JSON.stringify({ name: "hono", main: "./index.js" }),
-    );
-    await writeFile(path.join(honoDir, "index.js"), "");
+    return path.join(dir, "index.mjs");
+  }
 
-    const prevArgv1 = process.argv[1];
-    process.argv[1] = entry;
+  it("checks nested child interfaces on cold load and hot reuse, and tags legacy reused defs", async () => {
+    const file = await writeChildLogPlugin("@acme/child-log");
     try {
-      const bases = pluginBases(root, null);
-      expect(await discoverBuiltinPlugins(bases)).toEqual(["@penguinharness/backup"]);
-      expect(resolvePluginPackage("hono", bases)?.base.builtin).toBe(false);
-      expect(resolvePluginPackage("@penguinharness/backup", bases)?.base.builtin).toBe(true);
-      const loaded = await loadPlugins(root, null);
-      expect([...loaded.failed.entries()]).toEqual([]);
-
-      // Operator override under <root>/plugins shadows the host-package builtin as non-builtin.
-      const overrideDir = path.join(root, "plugins", "node_modules", "@penguinharness", "backup");
-      await writeClassPackage(overrideDir, {
-        name: "@penguinharness/backup",
-        module: "OverrideBackupModule",
-        main: "./dist/index.js",
+      bindPluginPlatformPorts({
+        unpackedAssetsDir: (dir) => dir,
+        platformIfaceTable: { ifaces: { "penguin#Log": OLD_LOG }, types: {} },
+        isDevProfile: () => false,
       });
-      const shadowed = resolvePluginPackage("@penguinharness/backup", pluginBases(root, null));
-      expect(shadowed?.dir).toBe(overrideDir);
-      expect(shadowed?.base.builtin).toBe(false);
+      const first = await loadPluginSpecifiers([file], []);
+      expect(first.failed.size).toBe(0);
+      const loaded = first.loaded[0]!;
+      expect(loaded.modules[0]!.plugin).toBe("child-log");
 
-      // When plugins/package.json exists, it takes precedence and the host base is not added.
-      const pluginsPrefixDir = path.join(serverDir, "plugins");
-      await mkdir(pluginsPrefixDir, { recursive: true });
-      await writeFile(
-        path.join(pluginsPrefixDir, "package.json"),
-        JSON.stringify({ name: "penguin-builtin-plugins", private: true, dependencies: {} }),
-      );
-      expect(pluginBases(root, null).some((b) => b.packagePrefix !== undefined)).toBe(false);
-      expect(await discoverBuiltinPlugins(pluginBases(root, null))).toEqual([]);
+      const reused = await loadPluginSpecifiers([file], [], { reuse: new Map([[file, loaded]]) });
+      expect(reused.loaded[0]).toBe(loaded);
+
+      const untagged = { ...loaded, modules: loaded.modules.map(({ plugin: _, ...rest }) => rest) };
+      const retagged = await loadPluginSpecifiers([file], [], {
+        reuse: new Map([[file, untagged]]),
+      });
+      expect(retagged.loaded[0]!.modules[0]!.plugin).toBe("child-log");
+
+      bindPluginPlatformPorts({
+        unpackedAssetsDir: (dir) => dir,
+        platformIfaceTable: { ifaces: { "penguin#Log": NEW_LOG }, types: {} },
+        isDevProfile: () => false,
+      });
+      const coldMismatch = await loadPluginSpecifiers([file], []);
+      expect(coldMismatch.failed.get(file)).toMatch(/ChildWorker: requires\.log 'penguin#Log'/);
+      const reuseMismatch = await loadPluginSpecifiers([file], [], {
+        reuse: new Map([[file, loaded]]),
+      });
+      expect(reuseMismatch.failed.get(file)).toMatch(/ChildWorker: requires\.log 'penguin#Log'/);
     } finally {
-      if (prevArgv1 === undefined) {
-        process.argv.splice(1, 1);
-      } else {
-        process.argv[1] = prevArgv1;
-      }
+      resetPorts();
     }
   });
 });

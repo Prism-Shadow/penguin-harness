@@ -114,6 +114,10 @@
       "types": "./dist/remote-routes.d.ts",
       "import": "./dist/remote-routes.js"
     },
+    "./release-mirror": {
+      "types": "./dist/release-mirror.d.ts",
+      "import": "./dist/release-mirror.js"
+    },
     "./repos": {
       "types": "./dist/repos/index.d.ts",
       "import": "./dist/repos/index.js"
@@ -216,10 +220,12 @@
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-theme-pack": "workspace:*",
     "hono": "4.13.24"
   },
   "devDependencies": {
+    "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "@types/node": "^24",

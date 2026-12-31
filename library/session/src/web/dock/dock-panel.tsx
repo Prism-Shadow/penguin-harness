@@ -409,13 +409,18 @@ export function DockPanel({
     return () => observer.disconnect();
   }, [horizontal]);
 
+  const coarsePointer = useCoarsePointer();
   const resizeTo = (event: PointerEvent): void => {
     const pane = rootRef.current?.getBoundingClientRect();
     if (!pane || fullscreen) return;
     setResizing(true);
     if (horizontal) {
       if (column.host === 0) return;
-      const max = bottomDockMaxHeight({ ...column, composer: composerHeight() });
+      const max = bottomDockMaxHeight({
+        ...column,
+        composer: composerHeight(),
+        touch: coarsePointer,
+      });
       setBottomRatio(Math.min(pane.bottom - event.clientY, max) / column.host);
     } else {
       const asked = pane.right - event.clientX;
@@ -428,7 +433,7 @@ export function DockPanel({
   };
 
   const composer = useComposerHeight();
-  const bottomSpace = { ...column, composer };
+  const bottomSpace = { ...column, composer, touch: coarsePointer };
   const bottomMax = bottomDockMaxHeight(bottomSpace);
   const bottomHeight = bottomDockHeight(bottomRatio(), bottomSpace);
 
@@ -442,7 +447,6 @@ export function DockPanel({
   // The header's button toggles in place (corners out ↔ corners in): a flip made there keeps the
   // focus where it is, and a quick second click lands on the same button rather than on whatever
   // slid into its slot. The header button toggles the fullscreen surface.
-  const coarsePointer = useCoarsePointer();
   const toggleFullscreen = () => setDockFullscreen(fullscreen ? null : position);
   // A layer that lays content over a panel's slot by coordinates caches, per slot, which
   // ancestors clip it and whether it sits in a lifted surface. The frame's phase — not the store's

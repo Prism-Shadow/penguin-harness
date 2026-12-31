@@ -51,7 +51,8 @@ import { libraryContributions, readPluginTable } from "@prismshadow/penguin-core
 import type { LibraryContributions } from "@prismshadow/penguin-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginIndexResponse } from "../src/api/types.js";
-import type { PluginBase } from "@prismshadow/penguin-library-plugin/loader";
+import { installActiveBuiltins } from "@prismshadow/penguin-library-plugin/builtins";
+import { rootPluginBase, type PluginBase } from "@prismshadow/penguin-library-plugin/loader";
 import {
   INDEX_RETRY_MS,
   builtinPluginRegistry,
@@ -720,7 +721,10 @@ describe("cachedRegistry", () => {
   it("fetches once per TTL, one fetch for concurrent callers, and again after it lapses", async () => {
     const { registry, state } = stubRegistry("remote", [VALID_ENTRY]);
     let clock = 1_000;
-    const cached = cachedRegistry(registry, { ttlMs: 60_000, now: () => clock });
+    const cached = cachedRegistry(registry, {
+      ttlMs: 60_000,
+      clock: { now: () => new Date(clock) },
+    });
     // Four tabs opening the page at once must be one request, not four.
     await Promise.all([cached.index(), cached.index(), cached.index(), cached.index()]);
     clock += 59_999;
@@ -735,7 +739,11 @@ describe("cachedRegistry", () => {
     const { registry, state } = stubRegistry("remote", [VALID_ENTRY]);
     state.fail = "network down";
     let clock = 0;
-    const cached = cachedRegistry(registry, { ttlMs: 10, retryMs: 50, now: () => clock });
+    const cached = cachedRegistry(registry, {
+      ttlMs: 10,
+      retryMs: 50,
+      clock: { now: () => new Date(clock) },
+    });
     await expect(cached.index()).rejects.toThrow(/network down/);
     // The failed attempt is not cached as a good one.
     state.fail = null;
@@ -767,7 +775,7 @@ describe("cachedRegistry", () => {
     };
     const cached = cachedRegistry(slow, {
       ttlMs: 10,
-      now: () => 100,
+      clock: { now: () => new Date(100) },
       seed: { at: 0, entries: [VALID_ENTRY] },
     });
     // The refresh has not answered, and the read does not wait for it.
@@ -782,7 +790,10 @@ describe("cachedRegistry", () => {
     const { registry, state } = stubRegistry("remote", [VALID_ENTRY]);
     state.fail = "network down";
     let clock = 0;
-    const cached = cachedRegistry(registry, { retryMs: 60_000, now: () => clock });
+    const cached = cachedRegistry(registry, {
+      retryMs: 60_000,
+      clock: { now: () => new Date(clock) },
+    });
     await expect(cached.index()).rejects.toThrow(/network down/);
     state.fail = null;
     clock += 59_999;
@@ -798,7 +809,11 @@ describe("cachedRegistry", () => {
     state.fail = "network down";
     const seed = { at: 0, entries: [VALID_ENTRY] };
     let clock = 5;
-    const cached = cachedRegistry(registry, { ttlMs: 10, now: () => clock, seed });
+    const cached = cachedRegistry(registry, {
+      ttlMs: 10,
+      clock: { now: () => new Date(clock) },
+      seed,
+    });
     // Within the TTL the seed is served without a fetch; past it a failed refresh falls back to it.
     expect(await cached.index()).toEqual([VALID_ENTRY]);
     expect(state.calls).toBe(0);
@@ -1682,6 +1697,25 @@ describe("the build's own server modules in the listing", () => {
     const icon = await routes.request(row!.icon!.url.replace(/^\/api\/plugins\/registry/, ""));
     expect(icon.status).toBe(200);
     expect(await icon.text()).toBe(ICON);
+  });
+
+  it("lists a shipped module as before while it is active, and offers no update for it", async () => {
+    const listed = "@penguinharness/agent-state-gix";
+    const alone = "@penguinharness/backup";
+    const root = await mkdtemp(path.join(tmpdir(), "penguin-active-modules-"));
+    try {
+      for (const name of [listed, alone]) await ship(name, contentTable(name, { card: {} }));
+      bases = [rootPluginBase(root), ...bases];
+      const newer = { ...VALID_ENTRY, name: listed, version: "9.0.0" };
+      const { registry } = stubRegistry("builtin", [newer]);
+      const { body } = await listing([registry]);
+      expect(body.plugins.map((entry) => entry.name)).toEqual([listed, alone]);
+
+      await installActiveBuiltins(root, [listed, alone], bases);
+      expect((await listing([registry])).body).toEqual(body);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it("leaves a shipped package the plugin library lists to the library, and a shipped module an index lists to its row", async () => {

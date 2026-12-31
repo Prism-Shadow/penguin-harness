@@ -64,6 +64,8 @@ jobs:
       macos: ${{ steps.plan.outputs.macos }}
       windows: ${{ steps.plan.outputs.windows }}
       windows_installer: ${{ steps.plan.outputs.windows_installer }}
+      shared: ${{ steps.plan.outputs.shared }}
+      shared_build: ${{ steps.plan.outputs.shared_build }}
       typecheck: ${{ steps.plan.outputs.typecheck }}
       typecheck_build: ${{ steps.plan.outputs.typecheck_build }}
       typecheck_command: ${{ steps.plan.outputs.typecheck_command }}
@@ -129,40 +131,69 @@ jobs:
         with:
           ref: ${{ inputs.ref || '' }}
       - uses: ./.github/actions/setup
-      - name: CI and packaging script regressions
+      # Prettier keeps each file it found clean, by the file's content, its options and Prettier's
+      # version; a pull request starts from main's.
+      - name: Restore Prettier's cache
+        if: github.event_name == 'pull_request' && inputs.ref == ''
+        uses: actions/cache/restore@v4
+        with:
+          path: node_modules/.cache/prettier
+          key: prettier-${{ runner.os }}-none
+          restore-keys: prettier-${{ runner.os }}-
+      # Side by side: the script suites mostly wait for the processes they start.
+      - name: CI and packaging script regressions; code style (Prettier)
         run: |
+          pnpm format:check --cache --cache-strategy content >"$RUNNER_TEMP/prettier.log" 2>&1 &
+          prettier=$!
+          status=0
           all=(
             scripts/test/ci-plan.test.mjs
             scripts/test/ci-build.test.mjs
             scripts/test/ci-gate.test.mjs
+            scripts/test/install-playwright-browsers.test.mjs
             scripts/test/offline-archives.test.mjs
             scripts/test/build-plugins.test.mjs
             scripts/test/check-native-glibc.test.mjs
             scripts/test/stage-linux-pty.test.mjs
             scripts/test/ripgrep-payload.test.mjs
+            scripts/test/check-plugin-docs.test.mjs
             scripts/test/nightly-report.test.mjs
+            scripts/test/publish-release-to-oss.test.mjs
             scripts/test/automated-pr-guard.test.mjs
             scripts/test/automated-pr-guard-run.test.mjs
+            library/runtime/node/test/pack.test.mjs
           )
           if [ -n "${{ inputs.ref }}" ]; then
             present=()
             for f in "${all[@]}"; do [ -f "$f" ] && present+=("$f"); done
             if [ "${#present[@]}" -gt 0 ]; then
-              node --test "${present[@]}"
+              node --test "${present[@]}" || status=1
             else
               echo "No CI regression tests present at ${{ inputs.ref }}; skipping"
             fi
           else
-            node --test "${all[@]}"
+            node --test "${all[@]}" || status=1
           fi
-      - name: Code style (Prettier)
-        run: pnpm format:check
+          wait "$prettier" || status=1
+          cat "$RUNNER_TEMP/prettier.log"
+          exit "$status"
+      - name: Save Prettier's cache
+        if: github.event_name == 'push' && inputs.ref == ''
+        uses: actions/cache/save@v4
+        with:
+          path: node_modules/.cache/prettier
+          key: prettier-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       # oxlint gates a deliberately small rule set (see .oxlintrc.json): the import rules
       # the repo is already clean under. Prettier formats imports but never merges them,
       # so nothing caught a module being imported twice in one file until now.
       - name: Lint (oxlint)
         run: pnpm lint
+      # Every library, package, plugin and CLI command has a place on the site's Harness Map, what
+      # the map points at exists, and the counts stay within packages/docs/map/budgets.json. Reads
+      # sources only, so it needs no build, and runs here because any package can break it.
+      - name: Harness Map (everything placed, within limits)
+        run: pnpm --filter @prismshadow/penguin-docs exec vitest run --passWithNoTests map
 
       # A workflow that does not parse produces a run with zero jobs and no annotation
       # anywhere useful -- the failure this very file shipped once, over a double-quoted
@@ -203,6 +234,14 @@ jobs:
           fetch-depth: 0
       - name: Changed plugins carry a new version
         run: node scripts/check-plugin-versions.mjs '${{ github.event.pull_request.base.sha }}'
+      # The job also runs on an older ref (`inputs.ref`), whose tree may predate the check.
+      - name: Every plugin has a guide for the Agent that uses it
+        run: |
+          if [ -f scripts/check-plugin-docs.mjs ]; then
+            node scripts/check-plugin-docs.mjs
+          else
+            echo "Skipping plugin docs check: scripts/check-plugin-docs.mjs absent in older ref"
+          fi
       # No plugin-tree .test.mjs suites remain. Restore their strict runner when suites return.
 
   # node-pty's Linux bindings, built in a manylinux_2_28 container as the release builds them
@@ -216,6 +255,7 @@ jobs:
     with:
       ref: ${{ inputs.ref || '' }}
       artifact: linux-pty-ci
+      reuse: ${{ github.event_name == 'pull_request' && inputs.ref == '' }}
 
   # The npm publishing path, walked without publishing. CI used to prove only that the sources
   # typecheck and the tests pass, and the release workflow built a different, narrower set -- so a
@@ -226,11 +266,20 @@ jobs:
     if: needs.plan.outputs.packaging == 'true'
     name: npm packaging
     runs-on: ubuntu-latest
+    env:
+      # A pull request takes main's builds, which carry no commit; any other run stamps its own.
+      PENGUIN_BUILD_GIT_STAMP: ${{ github.event_name == 'pull_request' && inputs.ref == '' && '0' || '1' }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref || '' }}
       - uses: ./.github/actions/setup
+        with:
+          # Packing the carried store builds every library again (scripts/deploy.mjs), so what is
+          # built or taken once stays for the later steps.
+          cache: ${{ github.event_name == 'pull_request' && inputs.ref == '' && 'main' || 'job' }}
+          cache-name: types
+          restore: "@prismshadow/penguin-cli...,@prismshadow/penguin-web..."
       # The install compiled node-pty's Linux binding against this runner's glibc; the carried
       # store packed below ships the portable bindings instead, as the release's does.
       - uses: actions/download-artifact@v4
@@ -324,12 +373,57 @@ jobs:
           done
           echo "server tarball carries web-dist/ and LICENSE"
 
+  # The packages the Linux suites import, built once and handed to every job below that needs them.
+  # Each of them used to build the same 35 to 65 packages again: 160 to 520 seconds before its
+  # first test, half of the run's machine time. A job checks every package's key against its own
+  # checkout and builds what does not match (scripts/ci-build-cache.mjs).
+  #
+  # A pull request starts from the builds the last push to main left and builds what it changed. A
+  # push to main builds all it tests and leaves that for the next pull requests; a nightly and a
+  # release take nothing from an earlier run.
+  build:
+    needs: plan
+    if: needs.plan.outputs.shared == 'true'
+    # The ARM runner builds in about three quarters of the x64 one's time; the builds are JavaScript,
+    # the same from either (scripts/ci-build-cache.mjs, buildSalt).
+    runs-on: ubuntu-24.04-arm
+    env:
+      PENGUIN_BUILD_JS_ONLY: "1"
+      PENGUIN_BUILD_GIT_STAMP: "0"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || '' }}
+      - uses: ./.github/actions/setup
+        with:
+          build: ${{ needs.plan.outputs.shared_build }}
+          cache: ${{ github.event_name == 'push' && inputs.ref == '' && 'refresh' || github.event_name == 'pull_request' && inputs.ref == '' && 'main' || 'job' }}
+      - name: Drop builds this checkout cannot use
+        env:
+          PENGUIN_BUILD_CACHE: ${{ runner.temp }}/builds
+        run: node scripts/ci-build.mjs --prune
+      - uses: actions/upload-artifact@v4
+        with:
+          name: builds
+          path: ${{ runner.temp }}/builds
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 1
+      - name: Leave the builds to pull requests
+        if: github.event_name == 'push' && inputs.ref == ''
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/builds
+          key: builds-js-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+
   # Typecheck the affected packages after building what they import: their dependencies, never
   # the packages themselves nor a site bundle (tsc reads declarations, not a package's own dist).
   typecheck:
     needs: plan
     if: needs.plan.outputs.typecheck == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
+    env:
+      PENGUIN_BUILD_GIT_STAMP: "0"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -337,22 +431,39 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           build: ${{ needs.plan.outputs.typecheck_build }}
+          # Its own builds, with the declarations the test jobs' lack.
+          cache: ${{ github.event_name == 'push' && inputs.ref == '' && 'refresh' || github.event_name == 'pull_request' && inputs.ref == '' && 'main' || 'job' }}
+          cache-name: types
+      - name: Drop builds this checkout cannot use
+        if: github.event_name == 'push' && inputs.ref == ''
+        env:
+          PENGUIN_BUILD_CACHE: ${{ runner.temp }}/builds
+        run: node scripts/ci-build.mjs --prune
+      - name: Leave the builds to pull requests
+        if: github.event_name == 'push' && inputs.ref == ''
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/builds
+          key: builds-types-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Typecheck (tsc)
         run: ${{ needs.plan.outputs.typecheck_command }}
 
-  # Linux runs every affected package. New packages enter the rest shard automatically. The web
-  # suite runs in two jobs (web-1, web-2), each half of the web's, ui's and cli's files, and the
-  # server suite in two (server-1, server-2), dealt by weight; each job uploads the coverage of its
-  # half. PENGUIN_MUST_RUN keeps host-dependent sandbox suites from silently skipping.
+  # Linux runs every affected package, in the jobs scripts/ci-plan.mjs deals them to; a new package
+  # enters the rest shard automatically. Each job uploads the coverage of its part.
+  # PENGUIN_MUST_RUN keeps host-dependent suites from silently skipping.
   test:
-    needs: plan
-    if: needs.plan.outputs.tests == 'true'
+    needs: [plan, build]
+    # A plan with one job shares no build, and `build` is skipped then.
+    if: >-
+      !cancelled() && needs.plan.outputs.tests == 'true' &&
+      (needs.build.result == 'success' || needs.plan.outputs.shared == 'false')
     name: test (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    # The server's declarations are most of its build (~25 s of ~26 s) and no test reads a
+    # The declarations of the server and the libraries are most of their build and no test reads a
     # .d.ts; typecheck and npm packaging still build them (see packages/server/tsup.config.ts).
     env:
       PENGUIN_BUILD_JS_ONLY: "1"
+      PENGUIN_BUILD_GIT_STAMP: "0"
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.linux) }}
@@ -363,13 +474,15 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           build: ${{ matrix.build }}
-          # The gallery's layout checks below need Chromium: it downloads while the build runs.
-          alongside: ${{ matrix.gallery && 'bash scripts/install-playwright-browsers.sh @prismshadow/penguin-ui-gallery chromium' || '' }}
+          cache: ${{ needs.plan.outputs.shared == 'true' && 'run' || github.event_name == 'pull_request' && inputs.ref == '' && 'main' || 'none' }}
+          # The gallery's and the map's browser checks below and browser-automation's page scripts need
+          # Chromium: it downloads while the build runs. All resolve the one Playwright.
+          alongside: ${{ matrix.chromium && 'bash scripts/install-playwright-browsers.sh @prismshadow/penguin-ui-gallery chromium' || '' }}
       # Ubuntu 23.10 and later let only AppArmor-profiled programs create an unprivileged
       # user namespace, and some tests here need one. Changing it takes root and changes the
       # whole machine, so it is a host prerequisite the job sets, not something a test can.
       - name: Allow unprivileged user namespaces
-        if: matrix.shard == 'rest'
+        if: matrix.shard == 'rest' || matrix.shard == 'desktop'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Unit tests (vitest)
         run: ${{ matrix.tests }}
@@ -398,13 +511,27 @@ jobs:
         if: matrix.gallery
         env:
           GALLERY_SERVE: build
-        run: pnpm --filter @prismshadow/penguin-ui-gallery test:e2e
+        run: pnpm --filter @prismshadow/penguin-ui-gallery test:e2e --shard=${{ matrix.split }}
       - name: Gallery layout failure diagnostics
         if: failure() && matrix.gallery
         uses: actions/upload-artifact@v4
         with:
-          name: gallery-layout-failure
+          name: gallery-layout-failure-${{ strategy.job-index }}
           path: packages/ui-gallery/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+      # The Harness Map in a real engine: text that is cut, covered or crossed by a line, lines
+      # that miss their entry, the keyboard, the addresses, the phone. Run by the job that tests
+      # the landing (the plan's `map`) when the landing, the UI package or the map's content changed.
+      - name: Harness Map browser checks (landing)
+        if: matrix.map
+        run: pnpm --filter @prismshadow/penguin-landing test:e2e:map
+      - name: Harness Map failure diagnostics
+        if: failure() && matrix.map
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-map-failure
+          path: packages/landing/test-results/
           if-no-files-found: ignore
           retention-days: 7
 
@@ -418,9 +545,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref || '' }}
-      - uses: ./.github/actions/setup
-        with:
-          build: "@prismshadow/penguin-cli...,@prismshadow/penguin-server..."
+      # A shell script against archives it makes itself and the sources: no install, no build.
       - name: Installer bundle and POSIX installer tests
         run: sh scripts/test-installer.sh
 
@@ -600,6 +725,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
+    env:
+      # As in npm packaging.
+      PENGUIN_BUILD_GIT_STAMP: ${{ github.event_name == 'pull_request' && inputs.ref == '' && '0' || '1' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -611,6 +739,10 @@ jobs:
           # leaves it unbuilt — and the mapping then silently packs nothing. The web's build
           # copies in the UI package's Workbench runtime, so that package builds first.
           build: "@prismshadow/penguin-desktop...,@prismshadow/penguin-ui,@prismshadow/penguin-web"
+          # Packing the install image builds every library again (scripts/deploy.mjs), so what is
+          # built or taken once stays for the later steps.
+          cache: ${{ github.event_name == 'pull_request' && inputs.ref == '' && 'main' || 'job' }}
+          cache-name: types
 
       - name: Stage desktop ripgrep targets
         run: node scripts/ripgrep-payload.mjs --stage-desktop-pack packages/desktop/dist/node_modules
@@ -676,9 +808,18 @@ jobs:
             packages/desktop/out/mac-arm64
             packages/desktop/out/mac-x64
 
+  # In three jobs, each with a server and data of its own: the specs of one server run one at a
+  # time, as they share its accounts and settings. Playwright deals whole files.
   browser-smoke:
-    needs: plan
-    if: needs.plan.outputs.e2e == 'true'
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.plan.outputs.e2e == 'true' &&
+      (needs.build.result == 'success' || needs.plan.outputs.shared == 'false')
+    name: browser-smoke (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     runs-on: ubuntu-latest
     # Measured over 73 green runs (2026-12-05 to 12-08): median 9.2 min, p90 10.4, slowest 14.8.
     # 15 left less than 1.5x the p90; 20 is 1.9x, and leaves room for the browser install's one
@@ -687,23 +828,19 @@ jobs:
     # The e2e server runs from its built JavaScript; its declarations are typecheck's to build.
     env:
       PENGUIN_BUILD_JS_ONLY: "1"
+      PENGUIN_BUILD_GIT_STAMP: "0"
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref || '' }}
+      # The browsers download while the Web App builds: one waits on the network, the other on the
+      # CPU. The install is bounded and retried once, so a stalled download fails here, with its
+      # output, rather than holding the job.
       - uses: ./.github/actions/setup
-      # The browsers download while the server and the Web App build: one waits on the network, the
-      # other on the CPU, so neither has to wait for the other. The install is bounded and retried
-      # once, so a stalled download fails here, with its output, rather than holding the job.
-      - name: Build, with browsers installing alongside
-        run: |
-          bash scripts/install-playwright-browsers.sh @prismshadow/penguin-web chromium webkit >"$RUNNER_TEMP/browsers.log" 2>&1 &
-          browsers=$!
-          node scripts/ci-build.mjs '@prismshadow/penguin-server...,@prismshadow/penguin-web...'
-          status=0
-          wait "$browsers" || status=$?
-          cat "$RUNNER_TEMP/browsers.log"
-          exit "$status"
+        with:
+          build: "@prismshadow/penguin-server...,@prismshadow/penguin-web..."
+          cache: ${{ needs.plan.outputs.shared == 'true' && 'run' || github.event_name == 'pull_request' && inputs.ref == '' && 'main' || 'none' }}
+          alongside: bash scripts/install-playwright-browsers.sh @prismshadow/penguin-web chromium webkit
       # project-switch.spec.mjs holds the Project-isolation line: two Projects with distinct
       # Agents, switched quickly under a throttled CPU and seeded API latency, must never pair
       # one Project with the other's Agents. It costs about half a minute. sticky-rows.spec.mjs
@@ -717,12 +854,12 @@ jobs:
       - name: Browser integration smoke (mock LLM)
         env:
           SKIP_BUILD: "1"
-        run: pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
+        run: pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs --shard=${{ matrix.part }}/3
       - name: Browser failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: browser-smoke-failure
+          name: browser-smoke-failure-${{ matrix.part }}
           path: |
             packages/web/test-results/
             packages/web/e2e-logs/
@@ -740,6 +877,7 @@ jobs:
         plugin-versions,
         linux-pty,
         npm-packaging,
+        build,
         typecheck,
         test,
         installer-e2e,

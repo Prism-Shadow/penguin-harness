@@ -16,7 +16,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { openDatabaseReadOnly } from "@prismshadow/penguin-library-db/database";
+import { openDatabaseReadOnly } from "@prismshadow/penguin-library-db";
 import { MachinesRepo } from "./machine.js";
 import { liveServerLock } from "@prismshadow/penguin-library-cli/server-lock";
 

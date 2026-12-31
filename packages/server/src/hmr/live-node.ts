@@ -6,11 +6,11 @@
  * re-assembly a plugin change asks for (a fresh root's first Project lists its preinstalled
  * modules during the admin seed) — disposes the running tree before its successor is built, and
  * a lookup in that window throws. For a request handled outside any framework's catch (the
- * WebSocket handshake, the API socket's liveness check) that throw ended the process. During an
- * in-flight swap while the outgoing node is still live in memory, a `WeakRef` bridges the lookup
- * window without strongly pinning disposed generations once V8 collects them. Before any node has
- * been resolved (or after a treeless generation settles and GC runs), the lookup's own error is
- * what the caller gets.
+ * WebSocket handshake, the API socket's liveness check) that throw ended the process. So while
+ * the tree cannot answer, the node resolved last stands, as createApp's resolvers already do
+ * for the HTTP surface: its state is the runtime's (the database, the auth state), which every
+ * generation shares. Before any node has been resolved there is nothing to fall back on, and the
+ * lookup's own error is what the caller gets.
  */
 import type { ModuleTree } from "@prismshadow/penguin-core/kernel";
 
@@ -19,20 +19,16 @@ export function liveNode<T>(
   module: string,
   alias: string,
 ): () => T {
-  let last: WeakRef<object> | null = null;
+  let last: { node: T } | null = null;
   return () => {
     let node: T;
     try {
       node = boot.tree.api<T>(module, alias);
     } catch (err) {
-      const held = last?.deref();
-      if (held === undefined) throw err;
-      return held as T;
+      if (last === null) throw err;
+      return last.node;
     }
-    last =
-      node !== null && (typeof node === "object" || typeof node === "function")
-        ? new WeakRef(node)
-        : null;
+    last = { node };
     return node;
   };
 }

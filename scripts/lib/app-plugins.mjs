@@ -113,7 +113,7 @@ export function assertAppPluginsBuilt(plugins) {
  * Verify the complete set before replacing the host's installed app plugins.
  * Stages strictly 3 deterministic files per library plugin (`package.json`, `ifaces.json`, and
  * single-file `dist/index.js` copied from `dist/app-plugin.js`) so runtime plugins carry zero
- * orphan chunks, advertise only the files they actually ship, and opt into the host-shared bridge.
+ * orphan chunks, advertise only the files they actually ship.
  */
 export async function stageAppPlugins(destDir, plugins) {
   assertAppPluginsBuilt(plugins);
@@ -125,7 +125,7 @@ export async function stageAppPlugins(destDir, plugins) {
     await fsp.mkdir(path.join(target, "dist"), { recursive: true });
     const rawPkg = JSON.parse(await fsp.readFile(path.join(plugin.dir, "package.json"), "utf8"));
     // Slim staged plugins carry only their runtime module entry (`dist/index.js`) + `ifaces.json`
-    // and resolve host-shared runtime specifiers via the host bridge. Strip workspace/private
+    // and strip workspace/private
     // dependency tables and unshipped subpath exports so staged manifests never advertise missing files.
     delete rawPkg.dependencies;
     delete rawPkg.devDependencies;
@@ -140,7 +140,6 @@ export async function stageAppPlugins(destDir, plugins) {
       "./ifaces.json": "./ifaces.json",
     };
     rawPkg.files = ["dist/index.js", "ifaces.json"];
-    rawPkg.penguinHostShared = true;
     const manifestDest = path.join(target, "package.json");
     await fsp.writeFile(manifestDest, `${JSON.stringify(rawPkg, null, 2)}\n`);
     await fsp.chmod(manifestDest, 0o644);

@@ -27,7 +27,9 @@ import {
   type Opaque,
 } from "@prismshadow/penguin-core/kernel";
 import type { GitEngine, GitEngineSource } from "@prismshadow/penguin-core/plugin";
-import type { Clock, Log, Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Log } from "@prismshadow/penguin-library-log";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 
 import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
 export const DEFAULT_PREFERRED_ENGINE = "agent-state-gix";
@@ -193,15 +195,15 @@ export class AgentStateHistoryModule {
         name: c.data.name as string,
         source: c.code as GitEngineSource,
       })),
-      { root: this.paths.root, log: (line) => this.log.line(line) },
+      { root: this.paths.root, log: (line) => this.log.info(line) },
     );
     this.engines = engines;
     this.history = {
       open: (dir) =>
         new AgentStateRepo({
           gitdir: agentStateRepoDir(dir),
-          now: () => this.clock.now(),
-          log: (line) => this.log.line(line),
+          clock: this.clock,
+          log: (line) => this.log.info(line),
           engine: engines.current(),
         }),
     };

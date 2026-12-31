@@ -33,12 +33,12 @@ import type {
 import type { ReassemblyChange } from "./ports.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
+  isBuiltinStagedInPrefix,
   linkedPackages,
   PluginInstallError,
   pluginsPrefix,
   readInstalledVersion,
 } from "./install.js";
-import { isBuiltinStagedInPrefix } from "./plugins-lock.js";
 import type { PluginLibrary } from "./library-module.js";
 import { discoverBuiltinPlugins, listProjectIds, type PluginBase } from "./loader.js";
 import { pluginPartsOn, uninstallAgentPlugin } from "./plugin-uninstall.js";

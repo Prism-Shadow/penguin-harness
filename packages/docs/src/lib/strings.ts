@@ -20,6 +20,7 @@ export const zh = {
     benchmarks: "评估集",
     leaderboards: "榜单",
     rfcs: "RFCs",
+    map: "Harness Map",
     amsp: "AMSP",
     docs: "文档",
     gallery: "主题包",
@@ -48,7 +49,7 @@ export const zh = {
     guides: "使用指南",
     advanced: "进阶功能",
     design: "工作原理",
-    reference: "参考",
+    reference: "接口与配置",
   } satisfies Record<DocsSectionDef["id"], string>,
 
   doc: {
@@ -59,7 +60,6 @@ export const zh = {
     next: "下一页",
     notFound: "页面不存在",
     backHome: "返回文档首页",
-    apiReference: "API 参考",
   },
 
   search: {
