@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { notFoundShell, shellFor, withDirectoryLinks } from "./route-shell.mjs";
+import { firstScreenTags } from "./first-screen.mjs";
 import {
   absoluteUrl,
   BASE_PATH,
@@ -52,7 +53,11 @@ function shellForRoute(route) {
     for (const imported of item.imports ?? []) preload(manifest[imported]);
   }
   preload(chunk);
-  return shell.replace(
+  const page =
+    route === "/"
+      ? shell.replace("<title>", () => `${firstScreenTags(manifest, chunk, BASE_PATH)}<title>`)
+      : shell;
+  return page.replace(
     "</head>",
     () =>
       [...files]

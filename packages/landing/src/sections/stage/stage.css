@@ -30,6 +30,11 @@
   opacity: 0.999;
 }
 
+/* The page is still on its way: its ground is the stage's already. */
+html[data-arriving] {
+  background: #06070a;
+}
+
 /* The bar above lies on the stage and takes its dark, whatever the page's theme. */
 html[data-on-stage]:not(.dark) .site-ui-header {
   --site-canvas: #06070a;

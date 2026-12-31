@@ -33,6 +33,7 @@ const KEYS: Record<string, "left" | "right" | "turbo"> = {
 
 export function Race({
   version,
+  soon,
   near,
   active,
   still,
@@ -40,6 +41,8 @@ export function Race({
   onTake,
 }: {
   version: number;
+  /** The visitor is on the way: time for its picture. */
+  soon: boolean;
   /** Close enough to the screen to be loaded. */
   near: boolean;
   /** On the screen, and to be played. */
@@ -219,7 +222,7 @@ export function Race({
         if (yours && event.pointerType === "mouse") steer({ aim: null, turbo: false });
       }}
     >
-      {near && <img src={STILLS[Math.max(0, version - 1)]} alt="" decoding="async" />}
+      {soon && <img src={STILLS[Math.max(0, version - 1)]} alt="" decoding="sync" />}
       {!over && <canvas ref={canvas} data-ready={state === "ready"} aria-hidden="true" />}
       <span className="race-version tabular-nums">
         {version >= 3 && state === "ready" && <b>{rank}/2</b>}

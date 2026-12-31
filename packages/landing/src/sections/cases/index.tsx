@@ -65,10 +65,7 @@ export function Cases() {
           return (
             <Card key={id} className="case">
               <div className="case-words">
-                <div>
-                  <h3>{copy[id].name}</h3>
-                  <p>{copy[id].line}</p>
-                </div>
+                <h3>{copy[id].name}</h3>
                 {film.sources.length > 0 && (
                   <SitePlaybackButton
                     paused={turn !== id}

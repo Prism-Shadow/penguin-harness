@@ -83,7 +83,9 @@ export function AppFilm({
         src={reduced || refused ? (film.end ?? film.still) : film.still}
         alt={alt}
         {...film.size}
-        decoding="async"
+        // In the first screen: painted with the words, not a moment after them.
+        decoding="sync"
+        fetchPriority="high"
       />
       {moves && (
         <video

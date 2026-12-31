@@ -3,7 +3,7 @@
  * the screen's size while the page scrolls over it. It is dark in either theme, so everything on
  * it is drawn with the site's dark palette.
  */
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { onScrollFrame } from "../../lib/scroll/ticker";
@@ -54,12 +54,16 @@ export function Stage({ children }: { children: ReactNode }) {
   }, [still, takes]);
 
   // The navigation bar is dark for as long as it lies over the stage.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
-    const stop = onScrollFrame(() => {
+    const read = () => {
       const over = stage.current!.getBoundingClientRect().bottom > 56;
       if (over !== root.hasAttribute("data-on-stage")) root.toggleAttribute("data-on-stage", over);
-    });
+    };
+    // At once: the first paint has it right already (scripts/first-screen.mjs).
+    read();
+    root.removeAttribute("data-arriving");
+    const stop = onScrollFrame(read);
     return () => {
       stop();
       root.removeAttribute("data-on-stage");

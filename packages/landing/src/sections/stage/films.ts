@@ -31,13 +31,20 @@ export const OPENING_FILM: Record<SiteLocale, Film> = {
   en: desktopFilm("en"),
 };
 
-/** The same job at the same times in the app's own phone layout. */
+/** The same job in the app's own phone layout, sooner at the point: a phone shows little else. */
+const PHONE_CUES: Film["cues"] = [
+  { at: 0.1, signal: "write" },
+  { at: 1.05, signal: "work" },
+  { at: 4.05, signal: "fail" },
+  { at: 5.35, signal: "work" },
+  { at: 6.85, signal: "pass" },
+];
 const phoneFilm = (locale: SiteLocale): Film => ({
   size: { width: 390, height: 844 },
   still: file(`phone-${locale}.webp`),
   end: file(`phone-${locale}-end.webp`),
   sources: filmSources(`phone-${locale}`),
-  cues: OPENING_CUES,
+  cues: PHONE_CUES,
 });
 export const OPENING_FILM_PHONE: Record<SiteLocale, Film> = {
   zh: phoneFilm("zh"),

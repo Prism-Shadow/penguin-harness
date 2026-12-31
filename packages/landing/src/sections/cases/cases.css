@@ -15,22 +15,16 @@
   display: flex;
   flex: 1;
   gap: 1rem;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  padding: 1.25rem 1.25rem 1.125rem;
+  min-height: 2.25rem;
+  padding: 0.875rem 1.25rem;
 }
 .case-words h3 {
   color: var(--look-ink);
   font-size: 1.125rem;
   font-weight: 600;
   letter-spacing: -0.01em;
-}
-.case-words p {
-  margin-top: 0.25rem;
-  color: var(--look-soft);
-  font-size: 0.9375rem;
-  line-height: 1.6;
-  text-wrap: pretty;
 }
 /* The button is its glyph; what it does is said to a screen reader. */
 .case-words .site-playback-button {
