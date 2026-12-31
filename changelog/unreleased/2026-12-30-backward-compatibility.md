@@ -3,7 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** refactor
 - **Scope:** `library/session`, `library/workspace`, `packages/web`
-- **PR:** [#PR](https://github.com/Prism-Shadow/penguin-harness/pull/PR)
+- **PR:** [#2606](https://github.com/Prism-Shadow/penguin-harness/pull/2606)
 
 [中文版](2026-12-30-backward-compatibility.zh.md)
 
