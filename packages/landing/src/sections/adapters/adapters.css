@@ -214,9 +214,6 @@
   max-width: 92%;
   padding: 0.5rem 0.75rem;
   border-radius: var(--round);
-  transition:
-    opacity 260ms ease,
-    transform 360ms var(--look-out);
 }
 .chat-mine {
   justify-self: end;
@@ -266,10 +263,9 @@
 .chat-app[data-app="wechat"] .chat-reply b {
   font-weight: inherit;
 }
+/* Words are there or not: they neither fade nor move. */
 .chat [data-said="false"] {
   opacity: 0;
-  transform: translateY(8px);
-  transition: none;
 }
 
 /* The app. */
@@ -416,7 +412,6 @@
   grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
-  transition: opacity 320ms ease;
 }
 .spec[data-shown="false"] {
   opacity: 0;
@@ -522,7 +517,6 @@
   grid-area: 2 / 1;
   align-content: start;
   padding-bottom: 0.875rem;
-  transition: opacity 260ms ease;
 }
 .adapt[data-down="true"] .chat-round[data-round="0"]:has(+ .chat-round [data-said="true"]) {
   opacity: 0;
