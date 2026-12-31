@@ -11,7 +11,6 @@ import type { Lit } from "../../../lib/map/lit";
 import { S } from "../../../lib/strings";
 import { CardButton } from "../canvas/card";
 import { MapIcon, NodeIcon } from "../map-icon";
-import { Note } from "./note";
 import type { Pointing } from "./tree";
 
 export const moduleStyle = (id: string | null) =>
@@ -33,14 +32,12 @@ function Loop() {
 }
 
 export function Diagram({
-  active,
   lit,
   chosen,
   onPoint,
   onChoose,
 }: Pointing & {
   /** What is lit. */
-  active: string | null;
   lit: Lit | null;
   /** What is held lit. */
   chosen: string | null;
@@ -73,6 +70,7 @@ export function Diagram({
             key={node.id}
             icon={<NodeIcon node={node} />}
             title={node.title[locale]}
+            line={node.line[locale]}
           />
         ))}
       </div>
@@ -92,7 +90,6 @@ export function Diagram({
           <Loop />
         </CardButton>
         {LAYERS.filter(({ id }) => id === "builtin").map(group)}
-        <Note id={active} />
       </div>
     </>
   );

@@ -1,6 +1,6 @@
 /**
- * All of the project on one canvas: the modules around the engine, four trees with one number to an
- * entry, and the repositories it comes from. Pointing at a module, or at an entry of a tree, lights
+ * All of the project on one canvas: the modules around the engine, the official plugins, four trees
+ * with one number to an entry, and the repositories it comes from. Pointing at a module, or at an entry of a tree, lights
  * what belongs to it; a click holds it.
  */
 import { useCallback, useMemo, useState } from "react";
@@ -15,6 +15,7 @@ import { Canvas } from "../canvas/canvas";
 import { Diagram, moduleStyle } from "./diagram";
 import { EngineLines } from "./engine-lines";
 import { Repositories } from "./repositories";
+import { Shipped } from "./shipped";
 import { Tree } from "./tree";
 import { TreeLines } from "./tree-lines";
 import "./board.css";
@@ -90,7 +91,8 @@ export function Board({
       onEscape={chosen === null ? null : () => onChoose(null)}
     >
       <div className="bd" data-lit={lit ? "" : undefined} style={moduleStyle(active)} key={locale}>
-        <Diagram active={active} lit={lit} chosen={chosen} onPoint={setPointed} onChoose={choose} />
+        <Diagram lit={lit} chosen={chosen} onPoint={setPointed} onChoose={choose} />
+        <Shipped lit={lit} />
         {trees.map((legend) => (
           <Tree
             key={legend.id}

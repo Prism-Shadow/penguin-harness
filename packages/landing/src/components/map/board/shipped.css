@@ -1,0 +1,92 @@
+/* The official plugins: a line of names to a group, its heading in front of them. */
+.bd > .sp {
+  --g: var(--map-extensions);
+  padding: 13px 14px 9px;
+  grid-row: 4;
+}
+.sp > h3 span,
+.sp-others {
+  color: var(--map-muted);
+  font-weight: 400;
+}
+.sp > h3 span {
+  margin-left: 4px;
+}
+/* On the frame, as the heading is. */
+.sp-others {
+  position: absolute;
+  top: -10px;
+  right: 14px;
+  padding: 0 6px;
+  background: var(--cv-ground);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+/* The first and the last group have a row to themselves, what is between them shares one. */
+.sp dl {
+  display: grid;
+  font-size: 0.8125rem;
+  gap: 4px 12px;
+  grid-template-columns: repeat(3, max-content minmax(0, auto));
+  line-height: 1.125rem;
+}
+.sp dl > div {
+  display: contents;
+}
+.sp dt {
+  padding-block: 1px;
+  font-weight: 600;
+}
+.sp dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 4px;
+}
+.sp [data-group="default-agent"] dd,
+.sp [data-group="on-demand"] dd {
+  grid-column: 2 / -1;
+}
+.sp [data-group="on-demand"] dt {
+  grid-column: 1;
+}
+.sp dd > * {
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--g) 10%, var(--cv-card));
+  transition:
+    background-color 180ms ease-out,
+    opacity 180ms ease-out;
+  white-space: nowrap;
+}
+.sp dd > a {
+  cursor: pointer;
+}
+.sp dd > a:hover {
+  background: color-mix(in srgb, var(--g) 22%, var(--cv-card));
+}
+.bd[data-lit] .sp dd > :not([data-lit]) {
+  opacity: 0.45;
+}
+.sp dd > [data-lit] {
+  background: color-mix(in srgb, var(--g) 30%, var(--cv-card));
+}
+
+/* A phone: the heading over its names. */
+@container (max-width: 859px) {
+  .sp dl {
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sp dl > div {
+    display: block;
+  }
+  .sp dt {
+    margin-bottom: 4px;
+  }
+  .sp-others {
+    position: static;
+    padding: 0 0 8px;
+    background: none;
+  }
+}

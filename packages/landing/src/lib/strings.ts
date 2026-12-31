@@ -840,7 +840,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       full: "全屏（F）",
       leave: "退出全屏（F）",
     },
-    /** All on the canvas: the modules, the principles, the trees and the repositories. */
+    /** All on the canvas: the modules, the trees, the official plugins and the repositories. */
     board: {
       title: "PenguinHarness 架构",
       how: "指向或点击模块，查看对应的代码、数据、命令与 Skill",
@@ -848,11 +848,22 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         title: "Agent 引擎",
         /** What it does over and over. */
         loop: ["模型推理", "调用工具", "返回结果"],
-        principle: "引擎只运行循环，各项能力在引擎之外实现",
       },
       /** On the line between a layer and the engine. */
       links: { talk: "任务", extensions: "扩展", manage: "读写", tools: "调用" },
-      rules: "原则",
+      /** The official plugins, by where each takes effect. */
+      shipped: {
+        title: "官方插件",
+        from: "随安装包提供",
+        others: "其余从插件市场下载",
+        groups: {
+          "default-agent": "默认 Agent 自动安装",
+          "system-agent": "系统 Agent 的应用",
+          "support-agent": "问答助手",
+          "every-project": "每个 Project 启用",
+          "on-demand": "按需启用",
+        },
+      },
       /** The trees, each with its one number: what it is of stands before it. */
       trees: {
         files: { title: "项目代码", of: "", unit: "行" },

@@ -11,7 +11,7 @@
   position: relative;
   display: grid;
   width: 1440px;
-  padding: 26px var(--side) 6px;
+  padding: 24px var(--side) 6px;
   gap: var(--between) 16px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -45,7 +45,7 @@
 :is([data-layer="talk"], [data-layer="tools"]) .bd-cards {
   grid-auto-flow: row;
 }
-/* The engine, in ink rather than in a layer's colour, what stands in it, and what all keep to. */
+/* The engine, in ink rather than in a layer's colour, and what stands in it. */
 .bd-core {
   display: flex;
   width: calc(100% - 2 * (var(--wing) + 60px));
@@ -147,59 +147,13 @@
 
 /* What every Agent comes with: its name stands on the line over it. */
 .bd-core > .cv-group {
-  padding: 15px 14px 10px;
+  padding: 15px 14px 14px;
   border-width: 1px 0 0;
   border-radius: 0;
   background: none;
 }
 .bd-core > .cv-group > h3 {
   background: var(--cv-card);
-}
-
-.bd-note {
-  display: flex;
-  height: 52px;
-  align-items: center;
-  padding: 0 22px 0 18px;
-  border-top: 1px solid var(--cv-line);
-  font-size: 0.8125rem;
-  gap: 20px;
-  line-height: 1.25rem;
-}
-.bd-note[data-lit] {
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  gap: 2px;
-}
-.bd-note h3 {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  font-weight: 600;
-  gap: 8px;
-}
-.bd-note h3 > span {
-  color: var(--map-muted);
-  font-weight: 400;
-}
-.bd-note h3 svg {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-  color: var(--g);
-}
-.bd-note :is(p, ul) {
-  color: var(--map-muted);
-}
-.bd-note[data-lit] p {
-  color: var(--map-ink);
-}
-.bd-note ul {
-  display: grid;
-  flex: 1;
-  gap: 2px 20px;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
 }
 
 /* What is pointed at stands out, and the rest steps back. */
@@ -237,7 +191,7 @@
   border-radius: 14px;
   background: var(--cv-card);
   box-shadow: var(--cv-shadow);
-  grid-row: 4;
+  grid-row: 5;
 }
 .bd-tree > h3 {
   display: flex;
@@ -403,19 +357,5 @@
   .bd-loop span {
     padding-inline: 10px;
     white-space: nowrap;
-  }
-  .bd-note {
-    height: 132px;
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: center;
-    gap: 4px;
-  }
-  .bd-note ul {
-    flex: none;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .bd-note h3 {
-    flex-wrap: wrap;
   }
 }
