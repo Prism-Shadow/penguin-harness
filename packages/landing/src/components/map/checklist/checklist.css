@@ -1,10 +1,21 @@
-/* Two short tables side by side, quieter than the canvas over them and the scenarios below. */
+/* Two cards side by side; the shorter one stays in sight beside the longer. */
 .ck-both {
   display: grid;
   align-items: start;
-  margin-top: 1.5rem;
-  gap: 2.5rem 4rem;
+  gap: 1.5rem;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ck {
+  padding: 1rem 1.5rem 0.75rem;
+  border: 1px solid var(--map-line);
+  border-radius: 16px;
+  background: var(--map-raised);
+}
+@media (min-width: 1200px) {
+  .ck:last-child {
+    position: sticky;
+    top: 5rem;
+  }
 }
 .ck h3 {
   font-size: 1rem;
@@ -42,6 +53,11 @@
   text-wrap: balance;
   vertical-align: bottom;
   white-space: normal;
+}
+@media (min-width: 768px) {
+  .ck:first-child thead th:not(:first-child) {
+    width: 8.5rem;
+  }
 }
 /* "Agent" and what it reads, in two lines on a phone; the heads of the other table are too long. */
 .ck-both > :first-child thead th {
@@ -106,6 +122,9 @@
   }
 }
 @media (max-width: 767px) {
+  .ck {
+    padding-inline: 1rem;
+  }
   .ck :is(th, td) {
     padding-inline: 0.25rem;
   }

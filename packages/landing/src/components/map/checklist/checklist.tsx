@@ -16,6 +16,13 @@ import "./checklist.css";
 const READERS: readonly Reader[] = ["person", "developer", "agent"];
 const documents = Object.values(parts.checklist);
 
+/** Of all the ticks there can be, those that are there. */
+const ticks = [
+  ...documents.flatMap((row) => READERS.map((reader) => row[reader])),
+  ...parts.downloads.flatMap(({ mirror, fallback }) => [mirror, fallback]),
+];
+export const covered = { done: ticks.filter(Boolean).length, of: ticks.length };
+
 /** A tick that opens what it stands for, or a cross; what it says is read out and shown on hover. */
 function Tick({ href, name }: { href: string | null | undefined; name: string }) {
   if (!href) {

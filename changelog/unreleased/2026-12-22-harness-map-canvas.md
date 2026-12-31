@@ -7,7 +7,7 @@
 
 [中文版](2026-12-22-harness-map-canvas.zh.md)
 
-[Harness Map](https://penguin.ooo/map/) is the technical map of PenguinHarness on one page. It begins with a prompt to copy: with it your Agent reads the whole map and explains how to maintain the project.
+[Harness Map](https://penguin.ooo/map/) is the technical map of PenguinHarness on one page. It begins with a prompt to copy, in one row that unfolds to be read: with it your Agent reads the whole map and explains how to maintain the project.
 
 ## Details
 
@@ -19,8 +19,8 @@
   - Point at a module to light its way to the engine, its plugins, and its entries in the trees with its share of each number. Point at an entry to light the modules it is for. A click holds the light until a second one, a click on the ground or Esc.
   - The canvas is as wide as the rest of the page and as high as the window, and opens with the whole board in sight. The wheel zooms at the pointer, a pressed mouse drags, and scrollbars show when there is more than fits. Buttons and the keys `+`, `-`, `0` and `F` zoom, show all and fill the screen; a double click goes to 100% on the spot and back. On a touchscreen two fingers move and zoom.
   - Nothing on the canvas changes the address or moves the page. On a phone the areas stand below each other.
+- **Scenarios** stand in a list with the chosen one beside it: its steps on screen, what to press, and beside it what you should see. Its quality, cost and speed stand above them, each with the change since the last version, in percentage points for quality and in percent for the others, and a small line over the versions. The change is grey while it lies within the spread of single runs. A click shows the large chart and every run. A button copies the steps for an Agent, and each scenario has an address of its own.
 - **Document check** lists for each module its document for people, for coding agents that change it and for Agents that use it, with a link to each, and marks with a cross where one is missing.
-- **Scenarios** stand in a list with the chosen one beside it: its steps on screen, what to press and what you should see. Its quality, cost and speed stand above them, each with the change since the last version, in percentage points for quality and in percent for the others, and a small line over the versions. The change is grey while it lies within the spread of single runs. A click shows the large chart and every run. A button copies the steps for an Agent, and each scenario has an address of its own.
 - The site's navigation bar has the page under **More**.
 - The GitHub link in the sites' navigation bar shows only the mark when the number of stars is not known, in place of a dash.
 - The shared UI package offers its dialog, line chart and sparkline to the public sites, in their colours. A sparkline with a single value shows it at the newest end.

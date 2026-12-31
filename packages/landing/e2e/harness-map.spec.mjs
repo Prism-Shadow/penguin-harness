@@ -1,4 +1,4 @@
-/** The Harness Map as its readers meet it: the prompt, the canvas, the documents and the scenarios. */
+/** The Harness Map as its readers meet it: the prompt, the canvas, the scenarios and the documents. */
 import { expect, test } from "@playwright/test";
 
 // Playwright hides the scrollbars of a page that nobody sees.
@@ -648,7 +648,7 @@ test("the checks count their own ticks, and a tick leads to what it stands for",
   page,
 }) => {
   await open(page);
-  const documents = page.getByRole("region", { name: "Documents" });
+  const documents = page.getByRole("region", { name: "Documents", exact: true });
   const downloads = page.getByRole("region", { name: "Downloads from outside" });
   // A row to every module of the canvas; the engine is none.
   const modules = await part(page).locator(".cv-card[data-card]:not(.bd-engine)").count();
@@ -760,7 +760,9 @@ test("hands an Agent the whole map as text", async ({ page, context }) => {
     await page.locator(".map-top .map-copy").click();
     await expect(page.locator(".map-top .site-copy-done")).toBeVisible();
     const prompt = await page.evaluate(() => navigator.clipboard.readText());
-    // What is copied is what is shown.
+    // What is copied can be read first.
+    await page.locator(".map-prompt-row").click();
+    await expect(page.locator(".map-prompt pre")).toBeVisible();
     expect(await page.locator(".map-prompt pre").innerText()).toBe(prompt);
     const [address] = /http\S+\.md/.exec(prompt);
     const answer = await page.request.get(address);
