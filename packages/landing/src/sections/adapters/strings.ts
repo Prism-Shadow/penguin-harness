@@ -191,7 +191,7 @@ export interface AlgorithmsStrings {
   /** Under the algorithm that has no paper: the harness's own. */
   builtIn: string;
   /** A paper's link, read aloud. */
-  paper: (name: string, arxiv: string) => string;
+  paper: (name: string, venue: string) => string;
   /** What the picture shows, for assistive technology; its names are read from it. */
   picture: string;
 }
@@ -209,7 +209,7 @@ const ALGORITHMS: Readonly<Record<SiteLocale, AlgorithmsStrings>> = {
       code: "代码审查",
     },
     builtIn: "内置",
-    paper: (name, arxiv) => `${name} 论文，arXiv ${arxiv}`,
+    paper: (name, venue) => `${name} 论文，${venue}`,
     picture: "示意图：任意一种自进化算法都通过统一 RSI 接口接入任意一个应用，应用随之升级版本。",
   },
   en: {
@@ -224,7 +224,7 @@ const ALGORITHMS: Readonly<Record<SiteLocale, AlgorithmsStrings>> = {
       code: "Code review",
     },
     builtIn: "Built in",
-    paper: (name, arxiv) => `${name} paper, arXiv ${arxiv}`,
+    paper: (name, venue) => `${name} paper, ${venue}`,
     picture:
       "Diagram: any self-evolution algorithm plugs into the one RSI interface and serves any app, whose version goes up.",
   },

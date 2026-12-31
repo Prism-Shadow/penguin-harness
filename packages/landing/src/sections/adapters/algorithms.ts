@@ -4,18 +4,25 @@
  * version goes up. Every algorithm has its turn once, and every app is served by two of them.
  */
 
+/** Where an algorithm was published; the arXiv id only leads to it. */
+export interface Paper {
+  arxiv: string;
+  /** The conference that accepted it, by its own list, and the year; "arXiv" while none has. */
+  venue: string;
+}
+
 /** The RSI toolkits, in display order; the harness's own loop has no paper. */
-export const RSI_TOOLKITS: readonly { name: string; arxiv: string | null }[] = [
-  { name: "Default", arxiv: null },
-  { name: "OPRO", arxiv: "2309.03409" },
-  { name: "APE", arxiv: "2211.01910" },
-  { name: "ACE", arxiv: "2510.04618" },
-  { name: "AWM", arxiv: "2409.07429" },
-  { name: "SkillAdam", arxiv: "2609.08944" },
-  { name: "SkillOpt", arxiv: "2605.23904" },
-  { name: "OpenSkill", arxiv: "2606.06741" },
-  { name: "TRACE", arxiv: "2608.22793" },
-  { name: "RRSI", arxiv: "2609.24972" },
+export const RSI_TOOLKITS: readonly { name: string; paper: Paper | null }[] = [
+  { name: "Default", paper: null },
+  { name: "OPRO", paper: { arxiv: "2309.03409", venue: "ICLR 2024" } },
+  { name: "APE", paper: { arxiv: "2211.01910", venue: "ICLR 2023" } },
+  { name: "ACE", paper: { arxiv: "2510.04618", venue: "ICLR 2026" } },
+  { name: "AWM", paper: { arxiv: "2409.07429", venue: "ICML 2025" } },
+  { name: "SkillAdam", paper: { arxiv: "2609.08944", venue: "arXiv 2026" } },
+  { name: "SkillOpt", paper: { arxiv: "2605.23904", venue: "NeurIPS 2026" } },
+  { name: "OpenSkill", paper: { arxiv: "2606.06741", venue: "EMNLP 2026" } },
+  { name: "TRACE", paper: { arxiv: "2608.22793", venue: "arXiv 2026" } },
+  { name: "RRSI", paper: { arxiv: "2609.24972", venue: "arXiv 2026" } },
 ];
 
 export const EVOLVING_APPS = ["refund", "contract", "data", "report", "code"] as const;
