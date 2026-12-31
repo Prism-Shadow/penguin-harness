@@ -6,6 +6,7 @@
 import { Hero } from "../sections/hero";
 import { RsiLoop } from "../sections/rsi-loop";
 import { HarnessOs } from "../sections/harness-os";
+import { Adapters } from "../sections/adapters/adapters";
 import { Open } from "../sections/open";
 import { Close } from "../sections/close";
 import { SiteScrollTop } from "@prismshadow/penguin-ui/site";
@@ -19,7 +20,7 @@ export function HomePage() {
       <Hero />
       <RsiLoop />
       <HarnessOs />
-      {/* sections/adapters: the canvas of models and messaging apps. */}
+      <Adapters />
       {/* sections/cases: the five cases. */}
       <Open />
       <Close />

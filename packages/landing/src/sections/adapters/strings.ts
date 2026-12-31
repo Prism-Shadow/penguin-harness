@@ -34,7 +34,7 @@ const STRINGS: Readonly<Record<SiteLocale, AdaptersStrings>> = {
     title: "深度适配各家模型\u200b和消息软件",
     subtitle: [
       "在常用的聊天软件里就能给 Agent 发消息，对话中途也能换模型。",
-      "每家模型都走厂商自己的 API，思考等级、Prompt 缓存、上下文长度和成本都跟着模型走。",
+      "思考等级、Prompt 缓存、上下文长度和成本，都跟着你选的模型走。",
     ],
     agent: "你的 Agent",
     apps: { feishu: "飞书", telegram: "Telegram", wechat: "微信", qq: "QQ" },
@@ -46,7 +46,7 @@ const STRINGS: Readonly<Record<SiteLocale, AdaptersStrings>> = {
     title: "Deep integration with your models and chat apps",
     subtitle: [
       "Message your agent from the chat apps you already use, and switch models mid-conversation.",
-      "Each model runs on its vendor's own API, with thinking levels, prompt caching, context length, and cost to match.",
+      "Thinking levels, prompt caching, context length, and cost follow the model you pick.",
     ],
     agent: "Your agent",
     apps: { feishu: "Feishu/Lark", telegram: "Telegram", wechat: "WeChat", qq: "QQ" },

@@ -29,7 +29,9 @@ for (const [lang, width] of [
     await speak(page, lang);
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("PenguinHarness");
-    for (const heading of await page.locator("main h2").all()) {
+    // The sections after the hero load with it a moment later; the last one stands for them all.
+    await expect(page.locator("#install")).toBeAttached();
+    for (const heading of await page.locator("main section h2:visible").all()) {
       await heading.scrollIntoViewIfNeeded();
       expect(await fits(page)).toBe(true);
     }
