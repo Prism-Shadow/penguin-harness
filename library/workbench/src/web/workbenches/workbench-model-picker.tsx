@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import {
+  CHAT_MODEL_MESSAGE,
+  CHAT_MODEL_REPLY,
+  OPEN_MODEL_SETTINGS_MESSAGE,
+} from "./workbench-tabs";
 import { useNavigate } from "react-router";
 import { useWindowShown } from "@prismshadow/penguin-ui";
 import type { ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
 import {
   api,
-  CHAT_MODEL_MESSAGE,
-  CHAT_MODEL_REPLY,
-  OPEN_MODEL_SETTINGS_MESSAGE,
   sameModelRef,
   rememberProject,
   S,

@@ -26,9 +26,8 @@ export function sessionAppPair(layout: PageLayout) {
   const app = session === a ? b : a;
   return session &&
     app &&
-    ((app.catalogDock && app.kind === "catalog") ||
-      ((app.catalogDock || sessionToolTarget(app.path) !== null) &&
-        (app.kind === "window" || app.kind === "system" || app.kind === "workbenches")))
+    app.kind !== "session" &&
+    (app.catalogDock || (app.kind !== "catalog" && sessionToolTarget(app.path) !== null))
     ? { session, app }
     : null;
 }

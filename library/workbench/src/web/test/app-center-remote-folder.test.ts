@@ -19,18 +19,18 @@ import { createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
-import { WorkspaceWindows } from "./helpers/workspace-windows";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { ThemeProvider } from "../src/state/theme";
+import { WorkspaceWindows } from "@prismshadow/penguin-web/test-helpers/workspace-windows";
+import { setActiveStrings, zh } from "../../../../../packages/web/src/lib/strings";
+import { en } from "../../../../../packages/web/src/lib/strings-en";
+import { ThemeProvider } from "../../../../../packages/web/src/state/theme";
 import {
   AGENT_ID,
   agentServer,
   mountAgentApp,
   whereIs,
   type FakeMachine,
-} from "./helpers/agent-app";
-import { click, run, type, unmountAll } from "./helpers/dom";
+} from "@prismshadow/penguin-web/test-helpers/agent-app";
+import { click, run, type, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const workbench = (id: string, title: string): WorkbenchInfo => ({
   id,

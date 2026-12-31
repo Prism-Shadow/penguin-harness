@@ -19,6 +19,7 @@
  * README or files to show: its detail is its status, what the Agent carries of it, and the owner's
  * Uninstall.
  */
+import { workbenchTabsOf } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-tabs";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import {
@@ -32,13 +33,7 @@ import {
   RuledSection,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import {
-  useRead,
-  S,
-  BOOK_ICON,
-  localizedText,
-  workbenchTabsOf,
-} from "@prismshadow/penguin-web/internal";
+import { useRead, S, BOOK_ICON, localizedText } from "@prismshadow/penguin-web/internal";
 import {
   MARKET_KEY,
   McpServerMarks,

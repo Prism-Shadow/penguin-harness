@@ -25,7 +25,7 @@ import { isCurrentProject, scoped, scopedValue, type Scoped } from "../lib/proje
 import { isConversationAgent, isSystemAgent } from "../lib/builtin-agents";
 import { rereadWhileEmpty } from "../lib/empty-project-reread";
 import { S } from "../lib/strings";
-import { WORKBENCH_UPDATED_EVENT, type WorkbenchUpdatedDetail } from "../lib/workbench-tabs";
+import { onWorkbenchUpdate } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-tabs";
 
 const PROJECT_KEY = "penguin.lastProjectId";
 const agentKey = (projectId: string) => `penguin.lastAgentId.${projectId}`;
@@ -368,12 +368,9 @@ export function ProjectProvider({
         reading = false;
       }
     };
-    const changed = (event: Event) => {
-      const detail = (event as CustomEvent<WorkbenchUpdatedDetail>).detail;
-      if (detail.projectId === store.getState().currentProjectId) void reread();
-    };
-    window.addEventListener(WORKBENCH_UPDATED_EVENT, changed);
-    return () => window.removeEventListener(WORKBENCH_UPDATED_EVENT, changed);
+    return onWorkbenchUpdate((projectId) => {
+      if (projectId === store.getState().currentProjectId) void reread();
+    });
   }, [store]);
 
   const value = useMemo<ProjectContextValue>(() => {

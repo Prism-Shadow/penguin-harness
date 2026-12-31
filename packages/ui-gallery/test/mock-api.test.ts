@@ -20,6 +20,15 @@ import { describe, expect, it } from "vitest";
 // The face's host first: a feature's wrappers call the app's `apiFetch` through it.
 import "../../web/src/web-app/plugin-host";
 import * as api from "../../web/src/api/endpoints";
+import {
+  getWorkbenches,
+  getSidebarApps,
+  getWorkbenchHistory,
+  rollbackWorkbench,
+  setWorkbenchSidebar,
+  setWorkbenchAppCenter,
+  getAppCenter,
+} from "@prismshadow/penguin-library-workbench/web/api";
 import * as browserApi from "../../../plugins/browser-automation/src/web/api";
 import { pluginWebModules } from "../../web/src/plugin-web.gen";
 import { runTry, type TryAction } from "@prismshadow/penguin-library-agent/web/agents/api-try-log";
@@ -107,11 +116,11 @@ describe("the mocked API", () => {
     const store = fresh();
     const machine = store.f.machines.machines.find((m) => !m.local && m.api)!.machineId!;
     const history = (machineId: string | null = null) =>
-      api.getWorkbenchHistory(IDS.project, "penguin_support", "support", machineId);
+      getWorkbenchHistory(IDS.project, "penguin_support", "support", machineId);
     const { versions } = await history();
     expect(versions).toHaveLength(2);
     const old = versions[1]!.revision;
-    await api.rollbackWorkbench(IDS.project, "penguin_support", "support", old, machine);
+    await rollbackWorkbench(IDS.project, "penguin_support", "support", old, machine);
     expect((await history(machine)).versions.map((v) => v.revision)).toEqual([
       old,
       versions[0]!.revision,
@@ -119,13 +128,13 @@ describe("the mocked API", () => {
     ]);
     expect((await history()).versions).toEqual(versions);
     await expect(
-      api.getWorkbenchHistory(IDS.project, IDS.agents.general, "support", null),
+      getWorkbenchHistory(IDS.project, IDS.agents.general, "support", null),
     ).rejects.toMatchObject({ status: 404 });
     await expect(
-      api.getWorkbenchHistory("unknown", "penguin_support", "support", null),
+      getWorkbenchHistory("unknown", "penguin_support", "support", null),
     ).rejects.toMatchObject({ status: 404 });
     fresh();
-    await api.rollbackWorkbench(IDS.project, "penguin_support", "support", old, null);
+    await rollbackWorkbench(IDS.project, "penguin_support", "support", old, null);
     expect((await history(machine)).versions.map((v) => v.revision)).toEqual(
       versions.map((v) => v.revision),
     );
@@ -209,15 +218,15 @@ describe("the mocked API", () => {
 
   it("restores the same installed workbench from the App Center hidden list", async () => {
     resetStore({ lang: "en", signedIn: true, freshProject: true });
-    const all = await api.getAppCenter(IDS.project);
+    const all = await getAppCenter(IDS.project);
     const app = all.shortcuts.find((item) => item.workbenchId === "slides")!;
     expect(app).toBeDefined();
-    await api.setWorkbenchAppCenter(IDS.project, app.agentId, app.workbenchId, false, null);
-    expect((await api.getAppCenter(IDS.project)).shortcuts).not.toContainEqual(app);
-    expect((await api.getAppCenter(IDS.project, null, true)).shortcuts).toContainEqual(app);
-    await api.setWorkbenchAppCenter(IDS.project, app.agentId, app.workbenchId, true, null);
-    expect(await api.getAppCenter(IDS.project)).toEqual(all);
-    expect((await api.getAppCenter(IDS.project, null, true)).shortcuts).toEqual([]);
+    await setWorkbenchAppCenter(IDS.project, app.agentId, app.workbenchId, false, null);
+    expect((await getAppCenter(IDS.project)).shortcuts).not.toContainEqual(app);
+    expect((await getAppCenter(IDS.project, null, true)).shortcuts).toContainEqual(app);
+    await setWorkbenchAppCenter(IDS.project, app.agentId, app.workbenchId, true, null);
+    expect(await getAppCenter(IDS.project)).toEqual(all);
+    expect((await getAppCenter(IDS.project, null, true)).shortcuts).toEqual([]);
   });
 
   it("answers the real ids with the fixtures, and unknown ids with 404", async () => {
@@ -343,20 +352,20 @@ describe("the mocked API", () => {
       },
     ];
     const sidebar = () =>
-      api.getSidebarApps(project, agentId, null).then((r) => ("apps" in r ? r.apps : null));
+      getSidebarApps(project, agentId, null).then((r) => ("apps" in r ? r.apps : null));
     expect(await sidebar()).toMatchObject([{ agentId, workbenchId: id, title, tab: "main" }]);
-    await api.setWorkbenchSidebar(project, agentId, id, false, null);
+    await setWorkbenchSidebar(project, agentId, id, false, null);
     expect(await sidebar()).toEqual([]);
-    expect((await api.getWorkbenches(project, agentId, null)).workbenches[0]).toMatchObject({
+    expect((await getWorkbenches(project, agentId, null)).workbenches[0]).toMatchObject({
       id,
       showInSidebar: false,
       tabs: [{ key: "main" }],
     });
-    expect((await api.getAppCenter(project)).shortcuts).toContainEqual(shortcut);
-    await api.setWorkbenchSidebar(project, agentId, id, true, null);
+    expect((await getAppCenter(project)).shortcuts).toContainEqual(shortcut);
+    await setWorkbenchSidebar(project, agentId, id, true, null);
     expect(await sidebar()).toMatchObject([{ workbenchId: id }]);
     await expect(
-      api.setWorkbenchSidebar(project, agentId, "missing", true, null),
+      setWorkbenchSidebar(project, agentId, "missing", true, null),
     ).rejects.toMatchObject({ status: 404 });
   });
 

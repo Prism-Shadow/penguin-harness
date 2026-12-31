@@ -14,20 +14,18 @@
  * user event stream open and raises WORKBENCH_UPDATED_EVENT, so without it the view opens a
  * stream of its own, or it would never notice its workbench being edited or removed.
  */
-import { useEffect, useState, type ReactNode } from "react";
-import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import {
-  api,
-  ApiError,
-  openUserEvents,
   appPageTab,
   runningWorkbenches,
   WORKBENCH_UPDATED_EVENT,
   workbenchTabsOf,
   type WorkbenchTab,
   type WorkbenchUpdatedDetail,
-  failureNode,
-} from "@prismshadow/penguin-web/internal";
+} from "./workbench-tabs";
+import { getWorkbench } from "../api";
+import { useEffect, useState, type ReactNode } from "react";
+import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
+import { api, ApiError, openUserEvents, failureNode } from "@prismshadow/penguin-web/internal";
 
 export interface AppPageTabQuery {
   projectId: string;
@@ -76,7 +74,7 @@ export function useAppPageTab({
     let alive = true;
     const load = async () => {
       try {
-        const res = await api.getWorkbench(projectId, agentId, workbenchId, machineId);
+        const res = await getWorkbench(projectId, agentId, workbenchId, machineId);
         if (!alive) return;
         const running = runningWorkbenches(res);
         const listed = res.workbenches.find((w) => w.id === workbenchId) ?? null;

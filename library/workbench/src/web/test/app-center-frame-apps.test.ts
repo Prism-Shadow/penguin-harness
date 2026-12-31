@@ -28,19 +28,38 @@ import { act, createElement as h } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ContributionsResponse } from "@prismshadow/penguin-server/api";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
-import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
+import {
+  WorkspaceWindows,
+  pageAction,
+} from "@prismshadow/penguin-web/test-helpers/workspace-windows";
 import { SystemAppPage } from "@prismshadow/penguin-library-workbench/web/app-center/system-app-page";
-import { AUDIO_MUTE_MESSAGE, AUDIO_REPORT_MESSAGE } from "../src/lib/frame-audio";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { useLocale } from "../src/state/locale";
-import { ThemeProvider } from "../src/state/theme";
-import { pageTableFor } from "../src/web-app/contributions";
-import { ShellRoutes } from "../src/web-app/router";
-import { PROJECT_ID, agentServer, buttonIn, mountAgentApp, whereIs } from "./helpers/agent-app";
-import { button, click, run, settle, unmountAll, waitFor } from "./helpers/dom";
-import { hoverHint } from "./helpers/hover-hint";
-import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
+import {
+  AUDIO_MUTE_MESSAGE,
+  AUDIO_REPORT_MESSAGE,
+} from "../../../../../packages/web/src/lib/frame-audio";
+import { setActiveStrings, zh } from "../../../../../packages/web/src/lib/strings";
+import { en } from "../../../../../packages/web/src/lib/strings-en";
+import { useLocale } from "../../../../../packages/web/src/state/locale";
+import { ThemeProvider } from "../../../../../packages/web/src/state/theme";
+import { pageTableFor } from "../../../../../packages/web/src/web-app/contributions";
+import { ShellRoutes } from "../../../../../packages/web/src/web-app/router";
+import {
+  PROJECT_ID,
+  agentServer,
+  buttonIn,
+  mountAgentApp,
+  whereIs,
+} from "@prismshadow/penguin-web/test-helpers/agent-app";
+import {
+  button,
+  click,
+  run,
+  settle,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
+import { hoverHint } from "@prismshadow/penguin-web/test-helpers/hover-hint";
+import { SYSTEM_APP_PAGES } from "@prismshadow/penguin-web/test-helpers/system-app-pages";
 
 const KEY = "system_agent/reports";
 const SRC = "/api/reports-app/ui/index.html";

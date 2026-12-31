@@ -12,9 +12,10 @@
  * link or Forward brings it back to (lib/frame-address.ts). Its full page carries the same `at`.
  * The app's root ("/") is written as no `at` at all.
  */
-import type { Location, NavigateFunction } from "react-router";
 import { APP_CENTER_PATH } from "./app-center-path";
-import { returnToHostEntry } from "./host-history";
+import type { Location, NavigateFunction } from "react-router";
+
+import { returnToHostEntry } from "@prismshadow/penguin-web/internal";
 
 /** The query that names the app in front. */
 export const WINDOW_PARAM = "app";

@@ -11,9 +11,18 @@ import { act, createElement as h } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { SessionWorkbenchPage } from "@prismshadow/penguin-library-session/web/dock/session-workbench-page";
-import { en } from "../src/lib/strings-en";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { button, click, field, mount, run, type, unmountAll, waitFor } from "./helpers/dom";
+import { en } from "../../../../../packages/web/src/lib/strings-en";
+import { setActiveStrings, zh } from "../../../../../packages/web/src/lib/strings";
+import {
+  button,
+  click,
+  field,
+  mount,
+  run,
+  type,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 const fixture = vi.hoisted(() => {
   const agent = { agentId: "author" };
@@ -42,14 +51,14 @@ const fixture = vi.hoisted(() => {
     list: vi.fn(),
   };
 });
-vi.mock("../src/state/project", () => ({
+vi.mock("../../../../../packages/web/src/state/project", () => ({
   useProject: () => ({ currentProject: { projectId: "project" }, agents: fixture.agents }),
 }));
-vi.mock("../src/lib/machine-agent-lists", async (original) => ({
-  ...(await original<typeof import("../src/lib/machine-agent-lists")>()),
+vi.mock("../../../../../packages/web/src/lib/machine-agent-lists", async (original) => ({
+  ...(await original<typeof import("../../../../../packages/web/src/lib/machine-agent-lists")>()),
   useMachineAgents: () => ({ lists: fixture.machines }),
 }));
-vi.mock("../src/lib/page-workspace-context", () => ({
+vi.mock("../../../../../packages/web/src/lib/page-workspace-context", () => ({
   usePageWorkspace: () => ({ openBesideSession: fixture.open }),
 }));
 vi.mock("@prismshadow/penguin-library-session/web/dock/panel-registry", () => ({
@@ -59,8 +68,11 @@ vi.mock("@prismshadow/penguin-library-session/web/dock/panel-registry", () => ({
     { id: "workspace", label: () => "Files" },
   ],
 }));
-vi.mock("../src/api/endpoints", () => ({ listSessions: fixture.list, getSession: fixture.get }));
-vi.mock("../src/lib/session-resource-counts", () => ({
+vi.mock("../../../../../packages/web/src/api/endpoints", () => ({
+  listSessions: fixture.list,
+  getSession: fixture.get,
+}));
+vi.mock("../../../../../packages/web/src/lib/session-resource-counts", () => ({
   listSessionResourceCounts: fixture.counts,
   closeSessionResources: fixture.close,
 }));

@@ -41,7 +41,6 @@ export * from "./lib/agent-employment";
 export * from "./lib/agent-location";
 export * from "./lib/agent-plugin-install";
 export * from "./lib/api-error";
-export * from "./lib/app-center-path";
 export * from "./lib/archive-download";
 export { downloadsStore, startDownload } from "./lib/downloads";
 export { useKeepCornerClear } from "./lib/corner-clearance";
@@ -73,7 +72,6 @@ export * from "./lib/project-create-location";
 export { NoProjectState } from "./components/ui/no-project-state";
 export * from "./lib/protocol-client-types";
 export * from "./lib/read-store";
-export * from "./lib/running-apps";
 export * from "./lib/semantic-id";
 export * from "./lib/sidebar-contributions";
 export * from "./lib/skill-use";
@@ -90,8 +88,6 @@ export * from "./lib/use-document-title";
 export * from "./lib/use-opened-in-project";
 export * from "./lib/use-project-todos";
 export * from "./lib/use-update-badges";
-export * from "./lib/workbench-shortcut";
-export * from "./lib/workbench-tabs";
 export * from "./state/auth";
 export * from "./state/locale";
 export * from "./state/machines";
@@ -341,8 +337,7 @@ export { closeSessionResources, listSessionResourceCounts } from "./lib/session-
 export * from "./lib/session-row-contributions";
 export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-seen";
 export * from "./lib/session-source-mark";
-export * from "./lib/session-workbenches";
-export * from "./lib/app-marks";
+export type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export * from "./lib/shortcuts/types";
@@ -366,7 +361,6 @@ export { modelCalledKeyless, providerInfo } from "@prismshadow/penguin-server/mo
 // Additional leaf bindings consumed by library/organization and library/workbench:
 export { TICKET_SLUG_PATTERN, ticketCreatedDate } from "@prismshadow/penguin-server/ticket-id";
 export * from "./lib/app-audio";
-export * from "./lib/app-window-address";
 export * from "./lib/bulk-update";
 export * from "./lib/catalog-storage";
 export * from "./lib/company-context";
@@ -384,9 +378,7 @@ export * from "./lib/page-workspace";
 export * from "./lib/palette-actions";
 export * from "./lib/web-app-pages";
 export * from "./lib/work-mode";
-export * from "./lib/workbench-actions";
-export * from "./lib/workbench-load-failure";
-export * from "./lib/workbench-theme";
+export * from "./lib/frame-theme";
 export * from "./state/user-events";
 
 // Additional leaf bindings consumed by library/{messaging,observability,plugin,setting}:
@@ -413,7 +405,7 @@ export * from "./api/workspace-files";
 export * from "./lib/notice-dismissals";
 export * from "./lib/text-preview";
 export * from "./lib/shortcuts/match";
-export { adminGetSettings, adminPutSettings, getSession, getWorkbenches } from "./api/endpoints";
+export { adminGetSettings, adminPutSettings, getSession } from "./api/endpoints";
 export * from "./rescue/error-boundary";
 export * from "./rescue/rescue-panel";
 export * from "./lib/use-visual-viewport-height";
@@ -438,3 +430,5 @@ export * from "./lib/install-scope";
 export { ReportEnvironmentSync } from "./lib/report-environment";
 export * from "./lib/strings-en";
 export * from "./lib/unsaved/unsaved-prompt";
+
+export { iconsOn } from "./api/machine-icons";

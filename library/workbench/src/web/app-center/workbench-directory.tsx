@@ -1,26 +1,21 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { appGlyphOf, appIdOf } from "./app-marks";
+import { getWorkbenches } from "../api";
+import { locatedAppKey, appWindowPath } from "../lib/app-center-path";
+import { launchApp, useRestoreApp, type RunningShortcut } from "../lib/running-apps";
+import { shortcutOfWorkbench } from "../lib/workbench-shortcut";
+import { runningWorkbenches, WORKBENCH_UPDATED_EVENT } from "../workbenches";
 import { AppGlyphIcon, EmptyState, ICON_SIZE, MenuItem, Spinner } from "@prismshadow/penguin-ui";
 import {
   pageSessionId,
-  appGlyphOf,
-  appIdOf,
-  getWorkbenches,
-  locatedAppKey,
-  appWindowPath,
   sessionAppPair,
   usePageWorkspace,
   localizedText,
   S,
-  launchApp,
-  useRestoreApp,
-  shortcutOfWorkbench,
-  runningWorkbenches,
-  WORKBENCH_UPDATED_EVENT,
   failureNode,
   useLocale,
   useProject,
   useSafeMode,
-  type RunningShortcut,
 } from "@prismshadow/penguin-web/internal";
 
 export function WorkbenchDirectory({ path }: { path: string }) {

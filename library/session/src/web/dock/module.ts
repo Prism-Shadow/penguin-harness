@@ -17,14 +17,8 @@ import {
   type Contributed,
 } from "@prismshadow/penguin-core/kernel";
 
-import {
-  S,
-  glyphOf,
-  parseSessionWorkbenchPage,
-  registerSessionAppDockAdapter,
-  sessionWorkbenchPage,
-  zh,
-} from "@prismshadow/penguin-web/internal";
+import { parseSessionWorkbenchPage, sessionWorkbenchPage } from "./session-workbenches";
+import { S, glyphOf, registerSessionAppDockAdapter, zh } from "@prismshadow/penguin-web/internal";
 
 import type {
   DockLayoutListener,

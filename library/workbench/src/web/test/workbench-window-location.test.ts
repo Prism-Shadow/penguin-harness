@@ -23,10 +23,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { WorkbenchAppPage } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-app-page";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { useLocale } from "../src/state/locale";
-import { ThemeProvider } from "../src/state/theme";
+import { setActiveStrings, zh } from "../../../../../packages/web/src/lib/strings";
+import { en } from "../../../../../packages/web/src/lib/strings-en";
+import { useLocale } from "../../../../../packages/web/src/state/locale";
+import { ThemeProvider } from "../../../../../packages/web/src/state/theme";
 import {
   AGENT_ID,
   PROJECT_ID,
@@ -34,9 +34,19 @@ import {
   buttonIn,
   mountAgentApp,
   whereIs,
-} from "./helpers/agent-app";
-import { button, click, run, settle, unmountAll, waitFor } from "./helpers/dom";
-import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
+} from "@prismshadow/penguin-web/test-helpers/agent-app";
+import {
+  button,
+  click,
+  run,
+  settle,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  WorkspaceWindows,
+  pageAction,
+} from "@prismshadow/penguin-web/test-helpers/workspace-windows";
 
 const ORIGIN = "http://localhost:3000";
 const UI_REV = "0123456789ab";

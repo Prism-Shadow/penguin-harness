@@ -23,16 +23,30 @@ import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-ce
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { MainSidebarBadgesModule } from "@prismshadow/penguin-library-model/web/models/main-sidebar-badges.module";
 import { UsagePage } from "@prismshadow/penguin-library-observability/web/usage/usage-page";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { ThemeProvider } from "../src/state/theme";
-import { sidebarDeps, type SidebarDeps } from "../src/web-app/sidebar/deps";
-import { badgesOf, composeNotes } from "../src/web-app/sidebar/modes";
-import { CollapsedRail } from "../src/web-app/sidebar/rail";
-import { Sidebar } from "../src/web-app/sidebar/sidebar";
-import { agentServer, mountAgentApp, whereIs } from "./helpers/agent-app";
-import { button, click, hasButton, pressEscape, unmountAll, waitFor } from "./helpers/dom";
-import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
+import { setActiveStrings, zh } from "../../../../../packages/web/src/lib/strings";
+import { en } from "../../../../../packages/web/src/lib/strings-en";
+import { ThemeProvider } from "../../../../../packages/web/src/state/theme";
+import {
+  sidebarDeps,
+  type SidebarDeps,
+} from "../../../../../packages/web/src/web-app/sidebar/deps";
+import { badgesOf, composeNotes } from "../../../../../packages/web/src/web-app/sidebar/modes";
+import { CollapsedRail } from "../../../../../packages/web/src/web-app/sidebar/rail";
+import { Sidebar } from "../../../../../packages/web/src/web-app/sidebar/sidebar";
+import {
+  agentServer,
+  mountAgentApp,
+  whereIs,
+} from "@prismshadow/penguin-web/test-helpers/agent-app";
+import {
+  button,
+  click,
+  hasButton,
+  pressEscape,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
+import { SYSTEM_APP_PAGES } from "@prismshadow/penguin-web/test-helpers/system-app-pages";
 
 const ERROR: UsageErrorItem = {
   ts: "2026-11-19T01:00:00.000Z",

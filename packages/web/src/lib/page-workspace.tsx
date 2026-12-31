@@ -1,12 +1,11 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { leaveWindow } from "@prismshadow/penguin-library-workbench/web/lib/app-window-address";
 import { matchPath, useLocation, useNavigate } from "react-router";
-import { leaveWindow, pathWithAt, windowAt, windowInFront } from "./app-window-address";
-import { parseSessionWorkbenchPage } from "./session-workbenches";
-import { closeApp, useRunningAppRecords } from "./running-apps";
-import { useSystemApps, systemAppFullPage } from "./system-apps";
-import { localizedText } from "./skill-use";
+
+import { parseSessionWorkbenchPage } from "@prismshadow/penguin-library-session/web/dock/session-workbenches";
+
+import { useAppPages } from "@prismshadow/penguin-library-workbench/web/app-center/app-pages";
 import { S } from "./strings";
-import { useLocale } from "../state/locale";
 import { useAuth } from "../state/auth";
 import { useProject } from "../state/project";
 import { useSessions } from "../state/sessions";
@@ -54,9 +53,6 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const location = useLocation();
   const navigate = useNavigate();
   const { sessions } = useSessions();
-  const apps = useRunningAppRecords();
-  const systems = useSystemApps();
-  const { locale } = useLocale();
   const path = location.pathname + location.search + location.hash;
   const params = new URLSearchParams(location.search);
   const toolSession = sessionToolTarget(path);
@@ -67,19 +63,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   for (const key of ["beside", "fromCatalog", "besideMachine", "besideProject"]) params.delete(key);
   const contentPath =
     location.pathname + (params.size ? "?" + params.toString() : "") + location.hash;
-  const directoryAgent = params.get("workbenches");
-  const win = windowInFront(location);
   const sessionId = matchPath("/chat/:sessionId", location.pathname)?.params.sessionId;
-  const catalog: OpenPage = {
-    id: "catalog",
-    kind: "catalog",
-    title: S.appCenter.title,
-    path: "/apps",
-  };
-  const app = apps.find((entry) => entry.key === win);
-  const sys = systems.find((entry) =>
-    matchPath({ path: entry.path, end: false }, location.pathname),
-  );
   const hostProject = params.get("project");
   const qualified =
     sessionId && hostProject && params.has("machine")
@@ -87,17 +71,16 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       : null;
   const hosts = useRef(new Map<string, OpenPage>());
   const resourceOwners = useRef(new Map<string, NonNullable<OpenPage["resourceHost"]>>());
-  let current: OpenPage | null = null;
-  if (win)
-    current = {
-      id: "app:" + win,
-      kind: "window",
-      path: contentPath,
-      title: app
-        ? localizedText(locale, app.shortcut.title, app.shortcut.titleZh)
-        : win.split("/").at(-1)!,
-    };
-  else if (sessionId)
+  const {
+    catalog,
+    current: appPage,
+    fullPath,
+    inLayer,
+    closeWindow,
+  } = useAppPages(location, contentPath);
+  // A Session tool may also have a system directory. Its addressed resource wins.
+  let current = appPage?.kind === "system" ? null : appPage;
+  if (!current && sessionId)
     current = (qualified && hosts.current.get(qualified)) || {
       id: qualified ?? "chat:" + sessionId,
       kind: "session",
@@ -106,22 +89,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
         (!qualified && sessions.find((row) => row.sessionId === sessionId)?.title) ||
         S.chat.defaultSessionTitle,
     };
-  else if (location.pathname === "/apps" && directoryAgent)
-    current = {
-      id: "workbenches:" + directoryAgent + ":" + (params.get("machine") ?? ""),
-      kind: "workbenches",
-      title: S.pageWorkspace.workbenches,
-      path: contentPath,
-    };
-  else if (location.pathname === "/apps") current = { ...catalog, path: contentPath };
-  else if (contextualDockPage(contentPath)) current = contextualDockPage(contentPath);
-  else if (sys)
-    current = {
-      id: "app:system_agent/" + sys.key,
-      kind: "system",
-      path: contentPath,
-      title: localizedText(locale, sys.title, sys.titleZh),
-    };
+  else if (!current) current = contextualDockPage(contentPath) ?? appPage;
   if (fromCatalog && current) {
     current = {
       ...current,
@@ -147,9 +115,12 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   }, []);
   // Selecting a tab goes through the same leave guard as an ordinary link. Keep its
   // arrangement and any window to close pending until that history entry really arrives.
-  const pending = useRef<{ to: string; token: number; layout: PageLayout; closed?: string } | null>(
-    null,
-  );
+  const pending = useRef<{
+    to: string;
+    token: number;
+    layout: PageLayout;
+    closed?: () => void;
+  } | null>(null);
   const ticket = useRef(0);
   // Reset the page records when identity changes without remounting the application shell.
   // Shell dialogs and non-workspace routes own their focus and Project-scoped URL filters.
@@ -193,7 +164,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       (request.token === 0 || location.state?.workspaceRequest === request.token);
     if (arrived && request) {
       pending.current = null;
-      if (request.closed) closeApp(request.closed);
+      request.closed?.();
       publish(
         sessionAppPair(request.layout)
           ? request.layout
@@ -226,10 +197,10 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       publish(next);
     }
   }, [path, location.key, currentId, title, publish]);
-  function go(next: PageLayout, replace = false, closed?: string) {
+  function go(next: PageLayout, replace = false, closed?: () => void) {
     // The last open draft already occupies /chat/new. Dismissing it must reveal another surface.
     const fallback =
-      currentId === "chat:new" || next.minimized.includes("chat:new") ? "/apps" : "/chat/new";
+      currentId === "chat:new" || next.minimized.includes("chat:new") ? catalog.path : "/chat/new";
     const pair = sessionAppPair(next);
     let to = next.pages.find((entry) => entry.id === next.focus)?.path ?? fallback;
     if (pair) {
@@ -252,7 +223,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       to = target.pathname + target.search + target.hash;
     }
     if (path === to) {
-      if (closed) closeApp(closed);
+      closed?.();
       publish(next);
       return;
     }
@@ -517,7 +488,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     const before = ref.current;
     const page = before.pages.find((entry) => entry.id === id);
     if (!page) return;
-    const closed = !keepOpen && page.kind === "window" ? id.slice(4) : undefined;
+    const closed = keepOpen ? undefined : closeWindow(page);
     const removed = closePage(before, id);
     let next = keepOpen
       ? {
@@ -559,17 +530,17 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       (keepOpen ||
         !next.focus ||
         next.pages.find((item) => item.id === next.focus)?.path ===
-          (location.state?.returnTo ?? "/apps"))
+          (location.state?.returnTo ?? catalog.path))
     ) {
       const to =
         location.state?.returnTo ??
         next.pages.find((item) => item.id === next.focus)?.path ??
-        "/apps";
+        catalog.path;
       pending.current = { to, token: 0, layout: next, ...(closed ? { closed } : {}) };
       leaveWindow(navigate, location);
     } else if (currentId === id) go(next, true, closed);
     else {
-      if (closed) closeApp(closed);
+      closed?.();
       publish(next);
     }
   };
@@ -582,15 +553,8 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       void navigate(page.path, { state: { nativeAppFullScreen: page.id, returnTo: path } });
       return;
     }
-    const record = apps.find((entry) => "app:" + entry.key === page.id);
-    if (!record) return;
-    const { shortcut, projectId, selectedPath } = record;
-    // Either kind of app opens its full page where its window's page is.
-    const at = windowAt(new URL(page.path, window.location.origin));
-    const target =
-      shortcut.system?.frame !== undefined
-        ? systemAppFullPage(projectId, shortcut.workbenchId, at)
-        : pathWithAt(selectedPath ?? shortcut.path, at);
+    const target = fullPath(page);
+    if (!target) return;
     if (pair?.app.id === page.id) {
       // Keep both live panes; the address bar and a separately opened link still use
       // the workbench's standalone route.
@@ -637,8 +601,6 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     go(visitPage(ref.current, page));
   };
   const reorder = (id: string, before: string) => publish(reorderPage(ref.current, id, before));
-  const openAppCenterBesideSession = (id: string, source?: SessionLocation) =>
-    openBesideSession(id, { ...catalog, catalogDock: true }, source);
   function openFromAppCenter(page: OpenPage, replace = false) {
     if (pair?.app.kind !== "catalog" || !pair.app.catalogDock) return false;
     hosts.current.set(page.id, pair.session);
@@ -670,6 +632,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
         scope: lifetime.scope,
         accountScope: lifetime.accountScope,
         current,
+        inLayer,
         pageForDrag,
         resumeDraft,
         openBesideSession,
@@ -699,7 +662,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
             }
           : {}),
         reorder,
-        openAppCenterBesideSession,
+
         openFromAppCenter,
         separate,
       }}

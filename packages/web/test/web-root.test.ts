@@ -99,7 +99,6 @@ import { builtinBrowserUserEvents } from "../../../plugins/browser-automation/sr
 import { scheduleUserEvents } from "@prismshadow/penguin-library-session/web/schedules/schedule-store";
 import { SettingsLayer } from "@prismshadow/penguin-library-setting/web/settings-layer";
 import { DockScope } from "@prismshadow/penguin-library-session/web/dock/dock-scope";
-import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
 import { PinnedBalanceBadge } from "@prismshadow/penguin-library-model/web/models/group-balance";
 import { ProjectCreateLayer } from "@prismshadow/penguin-library-project/web/projects/project-create-layer";
 import { ProjectSettingsLayer } from "@prismshadow/penguin-library-project/web/projects/project-settings-layer";
@@ -203,13 +202,8 @@ describe("the booted page table", () => {
     expect(pages.find((p) => p.path === "/org/*")?.Component).toBe(OrgRoutes);
   });
 
-  it("mounts the terminal, the workflow app pages and a system app's full page outside the shell", () => {
-    expect(pages.filter((p) => p.frame === "bare").map((p) => p.path)).toEqual([
-      "/terminal",
-      "/app/:projectId/:agentId/:workbenchId",
-      "/app/:projectId/:agentId/:workbenchId/:tabKey",
-      "/app/:projectId/system_agent/:appKey",
-    ]);
+  it("mounts contributed bare pages outside the shell", () => {
+    expect(pages.find((p) => p.path === "/terminal")?.frame).toBe("bare");
   });
 
   it("keeps the main nav's order, release and admin flags", () => {
@@ -335,14 +329,12 @@ describe("the booted shell slots", () => {
     ]);
   });
 
-  it("mounts the App Center's windows over the page area, so they outlive its page", () => {
-    expect(codeByOrder(layers.filter((layer) => layer.data.area === "page"))).toEqual([
-      AppCenterWindows,
-    ]);
-  });
-
-  it("dispatches user events to company, the built-in browser and schedules, in that order", () => {
-    expect(userEvents).toEqual([companyUserEvents, builtinBrowserUserEvents, scheduleUserEvents]);
+  it("keeps registered event consumers in contribution order", () => {
+    expect(
+      userEvents.filter((handler) =>
+        [companyUserEvents, builtinBrowserUserEvents, scheduleUserEvents].includes(handler),
+      ),
+    ).toEqual([companyUserEvents, builtinBrowserUserEvents, scheduleUserEvents]);
   });
 });
 

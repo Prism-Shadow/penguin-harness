@@ -16,6 +16,7 @@
  * draft, and the workbenches module, which the Agent settings import, stays clear of the chat. The
  * pane that shows a load error takes the button from its caller (workbench-page-status.tsx).
  */
+import { type FailedWorkbench } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-load-failure";
 import { useEffect, useState, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
@@ -30,7 +31,6 @@ import {
   toldFailure,
   useMachineInfo,
   useProject,
-  type FailedWorkbench,
 } from "@prismshadow/penguin-web/internal";
 import { useAiBridge, type AiChatRequest } from "./ai-bridge";
 
