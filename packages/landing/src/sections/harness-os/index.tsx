@@ -4,7 +4,7 @@
  * sentence, and goes on by itself until the visitor takes the wheel or sends the next one: then
  * it waits for them. Under reduced motion nothing moves until it is started.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSiteLocale, useSiteTheme } from "@prismshadow/penguin-ui/site";
 import { Section } from "../../components/section";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
@@ -13,11 +13,20 @@ import { useVisibleActivity } from "../../lib/visible-activity";
 import { filmOf } from "./films";
 import { Race } from "./race";
 import { Recreate } from "./recreate/recreate";
-import { endOf, FRAME, PARTS, versionAt } from "./story";
+import { endOf, featuresOf, FRAME, PARTS, versionAt } from "./story";
 import type { Place } from "./story";
 import { useHarnessOsCopy } from "./strings";
+import still1 from "./stills/v1.webp";
+import still2 from "./stills/v2.webp";
+import still3 from "./stills/v3.webp";
+import still4 from "./stills/v4.webp";
+import "./race.css";
 import "./harness-os.css";
 
+const STILLS = [still1, still2, still3, still4];
+
+/** A frame of the films, s. */
+const FRAME_S = 1 / 30;
 /** How long the game is looked at before the film sends the next sentence, ms. */
 const LOOK_MS = 5000;
 
@@ -83,7 +92,9 @@ export function HarnessOs() {
     const element = video.current;
     if (!element || !near) return;
     element.load();
-    element.currentTime = done ? endOf(part, layout) : Math.min(since.current, endOf(part, layout));
+    element.currentTime = done
+      ? endOf(part, layout) - FRAME_S
+      : Math.min(since.current, endOf(part, layout));
   }, [source, near]);
 
   useEffect(() => {
@@ -97,8 +108,9 @@ export function HarnessOs() {
     const end = endOf(part, layout);
     const arrive = () => {
       element.pause();
-      since.current = end;
-      if (Math.abs(element.currentTime - end) > 0.02) element.currentTime = end;
+      // A frame before the end: on the next one the hand is already on its way to the next part.
+      since.current = end - FRAME_S;
+      element.currentTime = since.current;
       setVersion(versionAt(end, layout));
       setDone(true);
     };
@@ -124,6 +136,7 @@ export function HarnessOs() {
     return () => cancelAnimationFrame(request);
   }, [near, active, seen, done, part, layout, reduced, broken, source]);
 
+  const features = useMemo(() => featuresOf(version), [version]);
   const next = part + 1 < PARTS ? part + 1 : null;
   const waiting = done && next !== null;
   const send = () => {
@@ -170,6 +183,8 @@ export function HarnessOs() {
         <div ref={stage} className="os-game" data-made={version > 0} style={at(frame.game)}>
           <Race
             version={version}
+            features={features}
+            photo={STILLS[Math.max(0, version - 1)]!}
             near={near || paper}
             active={active}
             still={reduced}
