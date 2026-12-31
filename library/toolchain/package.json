@@ -21,6 +21,7 @@
     "./gen-ifaces": "./src/gen-ifaces/index.ts",
     "./gen-docs": "./src/gen-docs/index.ts",
     "./penguin-kit": "./src/penguin-kit.ts",
+    "./declaration-files": "./src/declaration-files.ts",
     "./workbench-source": "./src/workbench/index.ts"
   },
   "files": [

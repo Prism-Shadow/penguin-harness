@@ -119,13 +119,12 @@ import {
   compileWorkbenchUi,
   hasTsxPages,
   pruneBuilds,
-  watchWorkbenches,
   type UiBuild,
 } from "@prismshadow/penguin-library-toolchain/workbench-source";
-import { keepDeclarationFiles } from "@prismshadow/penguin-library-http/declaration-files";
+import { watchWorkbenches } from "./watch.js";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
 import { normalizeLegacyHarnessTable } from "./workbench-compat.js";
-import { workbenchFs } from "./fs.js";
+import { workbenchFs, MemoryFs, PhysicalFs } from "./fs.js";
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
 import {
@@ -637,11 +636,7 @@ export class WorkbenchService implements Workbenches {
     return loaded.main.handle(request);
   }
 
-  async fs(
-    projectId: string,
-    agentId: string,
-    workbenchId: string,
-  ): Promise<WorkbenchFs | null> {
+  async fs(projectId: string, agentId: string, workbenchId: string): Promise<WorkbenchFs | null> {
     if (!isWorkbenchId(workbenchId)) return null;
     agentId = await this.canonicalAgentId(projectId, agentId);
     const pending = await this.migrate(projectId, agentId);
@@ -653,7 +648,8 @@ export class WorkbenchService implements Workbenches {
     if (!(await isFile(path.join(dir, "package.json")))) return null;
     await this.refuseIfOff(projectId, agentId, id, dir);
     const web = this.webFiles();
-    return workbenchFs(dir, web, {
+    const assets = web.kind === "mem" ? new MemoryFs(web.files) : new PhysicalFs(web.dir);
+    return workbenchFs(new PhysicalFs(dir), assets, {
       runtime: () => this.runtime(web),
       build: async () => {
         const revision = await this.uiBuild(projectId, agentId, id);
@@ -1456,7 +1452,6 @@ export class WorkbenchService implements Workbenches {
         folder.dir,
         folder.revision,
         nodeTypesRoot(this.hmr.assetsDir()),
-        keepDeclarationFiles,
       );
       // Pages in TSX are the same load's second program, checked against the runtime this
       // server serves them with; a folder of plain pages never touches the runtime.
@@ -1467,7 +1462,6 @@ export class WorkbenchService implements Workbenches {
           folder,
           installUiTypes(folder.dir, runtime),
           Object.keys(runtime.manifest.imports),
-          keepDeclarationFiles,
         );
       }
       const written = readHarnessTable(folder.dir);

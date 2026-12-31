@@ -20,7 +20,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentStateDir } from "@prismshadow/penguin-core";
 import type { WorkbenchInfo } from "../src/api/types.js";
-import { workbenchFs } from "@prismshadow/penguin-library-workbench/fs";
+import { MemoryFs, PhysicalFs, workbenchFs } from "@prismshadow/penguin-library-workbench/fs";
 import { requireUiRuntime } from "@prismshadow/penguin-library-workbench/ui-runtime";
 import { webDistWithUiRuntime } from "./fixtures/workbench-runtime.js";
 import { apiClient, createTestApp, makeTempRoot, pageAsWritten, provisionUser } from "./helpers.js";
@@ -185,12 +185,23 @@ describe("TSX pages", { timeout: 30_000 }, () => {
   });
 
   it("enumerates the same page bytes HTTP serves without exposing the handler or declarations", async () => {
-    const source = { kind: "dir", dir: web } as const;
-    const files = workbenchFs(dir, source, {
-      build: async () => ".build/" + loaded.revision,
-      runtime: () => requireUiRuntime(source),
+    const disk = new PhysicalFs(web);
+    const pushed = new Map<string, Buffer>();
+    for (const rel of await disk.paths("workbench-runtime")) {
+      const name = "workbench-runtime/" + rel;
+      pushed.set(name, await fs.readFile(path.join(web, name)));
+    }
+    const build = async () => ".build/" + loaded.revision;
+    const files = workbenchFs(new PhysicalFs(dir), new MemoryFs(pushed), {
+      build,
+      runtime: () => requireUiRuntime({ kind: "mem", files: pushed }),
     });
     const names = await files.paths();
+    const installed = workbenchFs(new PhysicalFs(dir), disk, {
+      build,
+      runtime: () => requireUiRuntime({ kind: "dir", dir: web }),
+    });
+    expect(names).toEqual(await installed.paths());
     expect(names).toEqual(
       expect.arrayContaining([
         "ui/index.html",

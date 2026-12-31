@@ -5,6 +5,7 @@
  * everything names. Declared apart from what implements them — the server's Workbenches
  * mechanism implements the reads and writes these name.
  */
+import type { Fs } from "./files.js";
 
 /**
  * Descriptor and runtime status of one workbench as the server holds it.
@@ -211,8 +212,7 @@ export interface WorkbenchUiRuntime {
 }
 
 /** Paths relative to the Workbench, including its shared browser assets. */
-export interface WorkbenchFs {
-  read(name: string): Promise<{ body: Uint8Array; etag?: string } | null>;
+export interface WorkbenchFs extends Fs {
   paths(): Promise<string[]>;
 }
 

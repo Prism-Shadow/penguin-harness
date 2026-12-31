@@ -24,13 +24,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import {
-  BUILD_DIR,
-  UI_DIR,
-  describe,
-  WorkbenchCompileError,
-  type PrepareCompiler,
-} from "./compile.js";
+import { keepDeclarationFiles } from "../declaration-files.js";
+import { BUILD_DIR, UI_DIR, describe, WorkbenchCompileError } from "./compile.js";
 
 /** The compiler handle this module drives: the `typescript` package as the host loads it. */
 type TypeScript = typeof import("typescript");
@@ -74,7 +69,6 @@ export function compileWorkbenchUi(
   folder: { dir: string; files: readonly string[]; revision: string },
   typesDir: string,
   provided: string[],
-  keepDeclarationFiles: PrepareCompiler,
 ): UiBuild {
   const { dir } = folder;
   const uiDir = path.join(dir, UI_DIR);

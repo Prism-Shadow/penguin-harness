@@ -27,7 +27,7 @@ import type {
   Sig,
   TypeExpr,
 } from "@prismshadow/penguin-core/kernel";
-import { keepDeclarationFiles } from "./declaration-files.js";
+import { keepDeclarationFiles } from "@prismshadow/penguin-library-toolchain/declaration-files";
 import type { TypeScript } from "./typescript.js";
 
 export class IfaceRenderError extends Error {}

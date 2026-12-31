@@ -6,8 +6,8 @@
 
 [English](2026-12-31-workbench-fs.md)
 
-Workbench 通过只读的 `WorkbenchFs` 提供页面、编译后的 JavaScript、页面 SDK 和共享样式。浏览器按路径读取单个文件。文件列表不包含后端代码、API、类型声明或私有数据。
+Workbench 通过只读的 `WorkbenchFs` 从磁盘或内存提供页面、编译后的 JavaScript、页面 SDK 和共享样式。浏览器按路径读取单个文件。文件列表不包含后端代码、API、类型声明或私有数据。
 
-Toolchain 监听源码变化，在 Workbench 切换到新版本前检查后端和 TSX 页面。Kit 可以直接打开不含 TypeScript 源码的成品包。
+Workbench 监听目录变化，切换到新版本前由 Toolchain 检查后端和 TSX 页面。Kit 可以直接打开不含 TypeScript 源码的成品包。
 
 应用中心显示当前 Workbench 服务的加载错误，不再通过 `.build/status.json` 跨重启保留。

@@ -25,11 +25,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-export type PrepareCompiler = (
-  ts: TypeScript,
-  host: import("typescript").CompilerHost,
-  options: import("typescript").CompilerOptions,
-) => void;
+import { keepDeclarationFiles } from "../declaration-files.js";
 export const UI_DIR = "ui";
 
 /** The compiler handle this module drives: the `typescript` package as the host loads it. */
@@ -69,7 +65,6 @@ export function compileWorkbench(
   dir: string,
   revision: string,
   nodeTypes: string | null,
-  keepDeclarationFiles: PrepareCompiler,
 ): string {
   const entry = path.join(dir, ENTRY);
   if (!fs.existsSync(entry)) {

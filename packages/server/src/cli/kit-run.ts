@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { serve } from "@hono/node-server";
-import { workbenchFs } from "@prismshadow/penguin-library-workbench/fs";
+import { PhysicalFs, workbenchFs } from "@prismshadow/penguin-library-workbench/fs";
 import { Hono } from "hono";
 import type { WorkbenchDataPaths } from "@prismshadow/penguin-library-http/data-dirs";
 import { wire } from "@prismshadow/penguin-core/kernel";
@@ -68,7 +68,7 @@ export async function serveWorkbench(
   const pkg = serverPackageDir();
   const styles =
     pkg && !existsSync(path.join(web, "workbench-ui.css")) ? path.join(pkg, "dist") : web;
-  const files = workbenchFs(dir, { kind: "dir", dir: styles });
+  const files = workbenchFs(new PhysicalFs(dir), new PhysicalFs(styles));
   app.get(
     "/ui/:path{.+}",
     async (c) => (await fileResponse(files, "ui/" + c.req.param("path"))) ?? c.notFound(),
