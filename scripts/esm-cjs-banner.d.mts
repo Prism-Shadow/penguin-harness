@@ -4,3 +4,6 @@
  * import the same constant the build uses instead of re-stating it.
  */
 export declare const ESM_CJS_BANNER: string;
+
+/** Library code the CLI bundles from source: package subpath to source folder. */
+export declare const BUNDLE_SOURCE_ALIAS: Record<string, string>;

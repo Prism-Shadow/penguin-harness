@@ -2,6 +2,7 @@ import { defineConfig } from "tsup";
 // Inlines this checkout's git identity into the artifact — see the helper's module doc:
 // the penguin binary bundles core, and a shipped bundle has no path back to the checkout it came from.
 import { buildGitDefine } from "../../scripts/build-git-stamp.mjs";
+import { BUNDLE_SOURCE_ALIAS } from "../../scripts/esm-cjs-banner.mjs";
 
 export default defineConfig({
   entry: ["src/penguin.ts", "src/penguin-hmr.ts"],
@@ -26,6 +27,10 @@ export default defineConfig({
   // the commands it ships and never imports plugin code at runtime — the same as the push's
   // compile, which inlines everything.
   noExternal: ["@prismshadow/penguin-core", /^@penguinharness\/[^/]+\/cli$/],
+  // The desktop app bundles this output again, under the CJS banner.
+  esbuildOptions(options) {
+    options.alias = BUNDLE_SOURCE_ALIAS;
+  },
   banner: { js: "#!/usr/bin/env node" },
   define: buildGitDefine(),
 });

@@ -22,6 +22,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { ESM_CJS_BANNER } from "../../../scripts/esm-cjs-banner.mjs";
+import { compilePushBundle, pushBundleOptions } from "../../../scripts/push-bundle.mjs";
 
 /** The banner as it shipped in 0.2.6 — `require` alone, which is how `__dirname` slipped through. */
 const REQUIRE_ONLY_BANNER =
@@ -169,9 +170,19 @@ describe("bundling sites", () => {
 
   it.each(sites)("%s takes its banner from scripts/esm-cjs-banner.mjs", (site) => {
     const source = fs.readFileSync(path.join(REPO_ROOT, site), "utf8");
-    expect(source).toMatch(/import \{ ESM_CJS_BANNER \} from "[^"]*esm-cjs-banner\.mjs"/);
+    expect(source).toMatch(
+      /import \{[^}]*\bESM_CJS_BANNER\b[^}]*\} from "[^"]*esm-cjs-banner\.mjs"/,
+    );
     expect(source).toMatch(/banner:\s*\{\s*js:\s*ESM_CJS_BANNER\s*\}/);
     // A hand-inlined banner is how the two drifted apart in the first place.
     expect(source).not.toMatch(/js:\s*['"`]import \{ createRequire/);
   });
+
+  it("compile the pushed CLI to a file that parses, its banner declared once", async () => {
+    const outfile = path.join(caseDir("pushed-cli"), "cli.mjs");
+    await compilePushBundle(
+      pushBundleOptions(path.join(REPO_ROOT, "packages/cli/src/index.ts"), outfile),
+    );
+    execFileSync(process.execPath, ["--check", outfile], { stdio: "pipe" });
+  }, 60_000);
 });

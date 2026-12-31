@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 /**
  * The CommonJS ambient globals an ESM bundle has to declare for the CJS dependencies it
  * absorbs, shaped as an esbuild/tsup `banner` string.
@@ -44,3 +46,14 @@ export const ESM_CJS_BANNER = [
   "var __filename = __penguinFileURLToPath(import.meta.url);",
   "var __dirname = __penguinDirname(__filename);",
 ].join(" ");
+
+/**
+ * Library code the CLI bundles, by source folder. A library's built files each start with the
+ * banner, so taking them into a bundle that has the banner too declares its names twice, which is a
+ * SyntaxError when the bundle loads.
+ */
+export const BUNDLE_SOURCE_ALIAS = {
+  "@prismshadow/penguin-library-session/transcript": fileURLToPath(
+    new URL("../library/session/src/transcript", import.meta.url),
+  ),
+};
