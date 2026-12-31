@@ -34,6 +34,7 @@ import type {
   CommandPolicyRuleDto,
   ModelTestRequestSource,
   ProjectConfigStore,
+  Projects,
   RawTable,
   UtilityCompletion,
 } from "./project.js";
@@ -72,22 +73,25 @@ import type {
   ModelProviderAuthTokens,
   ModelPromotions,
 } from "@prismshadow/penguin-library-model";
-import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model";
+import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model/off-peak-schedule";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
-  CHAT_APPROVAL_MODES,
   atomicWriteFile,
   DEFAULT_CHAT_THINKING_LEVELS,
   DEFAULT_COMMAND_POLICY_RULES,
   commandPolicyPatternError,
   effectiveCommandPolicyRules,
-  parseCommandPolicy,
+  readChatApprovalMode,
+  readCommandPolicy,
+  reportUnreadApprovalMode,
   parsePluginTables,
   pluginTablesToToml,
   GenerativeModel,
   canonicalClientType,
   listEndpointModels as coreListEndpointModels,
+  DEFAULT_PROJECT_ID,
   defaultProjectConfig,
   effectiveConnection,
   groupKeyReaches,
@@ -588,6 +592,10 @@ function sameValue(a: unknown, b: unknown): boolean {
   );
 }
 
+// The CLI's initially empty model table is imported once. Never infer that an empty
+// table should be filled at subsequent starts: the owner can remove every model.
+const CLI_PRESETS = "2026-12-30-cli-project-presets";
+
 /**
  * What the catalog adds to an existing file — "Add new models", and the preset backfill of a
  * Project with no models: the non-retired presets the file lacks, and a catalog table for a
@@ -891,19 +899,20 @@ export async function collectUtilityCompletion(
 })
 export class ProjectConfigService implements ProjectConfigStore {
   /**
-   * Parsed-table cache, one entry per Project, keyed by the config file's mtime as
-   * recorded at read time (a fresh mtime is stored as a never-matching sentinel, see
-   * mtime-gate). A repeat read while the stat still matches costs one stat and zero
-   * parses; a mismatch (external edit) or a service write (writeRaw deletes the
-   * entry) falls back to a full read.
+   * Parsed-table cache, one entry per Project, keyed by the config file's stat identity
+   * (`mtimeNs:ctimeNs:size:ino`, matching core's `dir-stamp` / `compactionReader` contract; a
+   * fresh mtime is never cached as clean, see mtime-gate). A repeat read while the stat still
+   * matches costs one stat and zero parses; a mismatch (external edit or same-mtime replacement)
+   * or a service write (writeRaw deletes the entry) falls back to a full read.
    */
-  private readonly cache = new Map<string, { mtimeMs: number; table: RawTable }>();
+  private readonly cache = new Map<string, { stamp: string; table: RawTable }>();
   private readonly providerCredentialLocks = new Map<string, Promise<unknown>>();
   private connectBindings?: ConnectToolBindings;
   private modelApiKeyResolver:
     ((context: ModelRequestContext) => Promise<string | undefined>) | undefined;
 
   @Use() private readonly paths!: ProjectPaths;
+  @Use() private readonly projects?: Projects;
   /** Optional for narrow service tests; the production Projects module always provides it. */
   @Use() private readonly promotions?: ModelPromotions;
   /** Optional for narrow service tests; the production Projects module always provides it. */
@@ -916,6 +925,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * Optional for narrow service tests, which then run none.
    */
   @Use() private readonly dataMigrations?: ProjectDataMigrations;
+  @Use() private readonly clock?: Clock;
   private get root(): string {
     return this.paths.root;
   }
@@ -977,7 +987,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     }
   }
 
-  /** Reads the raw TOML object; returns an empty object if the file doesn't exist (does not write to disk). */
+  /** The file, or the initial values of a newly committed Project without a file. */
   async readRaw(projectId: string): Promise<RawTable> {
     return (await this.readTable(projectId)) ?? {};
   }
@@ -1017,11 +1027,20 @@ export class ProjectConfigService implements ProjectConfigStore {
             {
               log: "penguin-go-off-peak",
               what: "off-peak schedules",
-              run: ({ ledger, projectId, table, now }: MaxOutputTokensMigrationDeps) =>
-                migratePenguinGoOffPeakOnce({ ledger, schedules, projectId, table, now }),
+              run: ({ ledger, projectId, table, clock }: MaxOutputTokensMigrationDeps) =>
+                migratePenguinGoOffPeakOnce({ ledger, schedules, projectId, table, clock }),
             },
           ]),
     ];
+    // The CLI Project can have committed before its first file was written.
+    // listProjectDirs, by design, only finds Projects that already have a file.
+    if (this.dataMigrations?.get(CLI_PRESETS, DEFAULT_PROJECT_ID)?.finishedAt === null) {
+      try {
+        await this.ensurePresetModels(DEFAULT_PROJECT_ID);
+      } catch (err) {
+        console.error("[project] CLI models not backfilled, the next start tries again:", err);
+      }
+    }
     for (const { id } of await listProjectDirs(this.root)) {
       try {
         await this.readTable(id);
@@ -1038,7 +1057,7 @@ export class ProjectConfigService implements ProjectConfigStore {
             // Read again: the migration before this one may have rewritten the file.
             table: await this.readTable(id),
             write: (next) => this.writeRaw(id, next),
-            now: () => new Date().toISOString(),
+            clock: this.clock ?? systemClock,
           });
         } catch (err) {
           console.error(
@@ -1049,31 +1068,34 @@ export class ProjectConfigService implements ProjectConfigStore {
     }
   }
 
-  /**
-   * mtime-gated read of the parsed table; null when the file doesn't exist (readRaw
-   * flattens that to `{}`, loadConfig to the preset default config — the two
-   * pre-existing missing-file behaviors). Serving the shared cached object is safe
-   * because no consumer mutates it (see the class header).
-   */
+  private missingTable(projectId: string): RawTable | null {
+    this.cache.delete(projectId);
+    // For a new Project the committed name and presets are usable before the first file.
+    const name = this.projects?.findById(projectId)?.initialName;
+    return name === undefined ? null : this.initialConfig(name);
+  }
+
+  /** mtime-gated read. Callers never mutate the shared cached table (see the class header). */
   private async readTable(projectId: string): Promise<RawTable | null> {
     const file = this.filePath(projectId);
+    let stamp: string;
     let mtimeMs: number;
     try {
-      mtimeMs = (await fs.stat(file)).mtimeMs;
+      const st = await fs.stat(file, { bigint: true });
+      mtimeMs = Number(st.mtimeMs);
+      stamp = `${st.mtimeNs}:${st.ctimeNs}:${st.size}:${st.ino}`;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-      this.cache.delete(projectId); // Config deleted (or the whole Project): drop the stale entry.
-      return null;
+      return this.missingTable(projectId);
     }
     const cached = this.cache.get(projectId);
-    if (cached && cached.mtimeMs === mtimeMs) return cached.table;
+    if (cached && cached.stamp === stamp) return cached.table;
     let raw: string;
     try {
       raw = await fs.readFile(file, "utf8");
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-      this.cache.delete(projectId); // Vanished between stat and read: same as never existing.
-      return null;
+      return this.missingTable(projectId);
     }
     const table = parseProjectConfigToml(raw);
     // The one-time migrations, both run on every call (`||` would skip the second whenever the
@@ -1092,14 +1114,14 @@ export class ProjectConfigService implements ProjectConfigStore {
       await this.writeRaw(projectId, table);
       return table;
     }
-    this.cache.set(projectId, { mtimeMs: cacheable(mtimeMs), table });
+    if (cacheable(mtimeMs) !== -1) this.cache.set(projectId, { stamp, table });
+    else this.cache.delete(projectId);
     return table;
   }
 
   /**
-   * Typed view of the same cached table — byte-for-byte the semantics of core's
-   * `loadProjectConfig` (missing file → core's default config, which carries no models; legacy
-   * format → the same error, via core's shared narrowing) without its per-call readFile + parse.
+   * Typed view of the same cached table, narrowed by core. Without a file or a committed
+   * initial config, the fallback is core's default config, which carries no models.
    * Serves the scheduler's model-ref validation (see schedule-store).
    */
   async loadConfig(projectId: string): Promise<ProjectConfig> {
@@ -1139,41 +1161,39 @@ export class ProjectConfigService implements ProjectConfigStore {
    * first-party vendor group, which names no base URL, MMSP's client reads the vendor's
    * environment variable).
    */
-  async writeInitialConfig(projectId: string, name: string): Promise<void> {
+  private initialConfig(name: string): RawTable {
     const preset = presetProjectConfig();
-    await this.writeRaw(projectId, {
+    return {
       name,
       // The factory command-policy rules are seeded exactly like the model presets:
       // copied in at creation, owned by the project from then on — with the policy off.
       ...(preset.command_policy !== undefined ? { command_policy: preset.command_policy } : {}),
       ...(preset.providers !== undefined ? { providers: preset.providers } : {}),
       models: preset.models,
-    });
+    };
+  }
+
+  async writeInitialConfig(projectId: string, name: string): Promise<void> {
+    await this.writeRaw(projectId, this.initialConfig(name));
   }
 
   /**
-   * Backfills preset models (for onboarding an existing Project, e.g. the
-   * `default_project` shared with the CLI when the first user is onboarded — its
-   * directory already existed and never went through `writeInitialConfig`, so it
-   * previously had no models and no default model).
-   *
-   * **Only backfills when there are no models at all**: a Project that already has
-   * models configured (via the CLI or edited by the user) is left as-is, and its
-   * other fields (name, etc.) are preserved too — existing config is never
-   * overwritten. The built-in groups' tables come with the rows, as at init, except that a
-   * table the file already holds is kept as it is and the rows are stored against it
-   * (presetAdditions). Returns whether it wrote the presets, which is when their promotions
-   * are to be seeded too (seedPresetPromotions).
+   * A CLI Project without models gets the presets, keeping its own provider tables and
+   * unrelated settings. Never replace models supplied by its owner.
    */
-  async ensurePresetModels(projectId: string): Promise<boolean> {
+  async ensurePresetModels(projectId: string): Promise<void> {
     const raw = await this.readRaw(projectId);
-    if (asArray(raw.models).length > 0) return false;
-    const { providers, added } = presetAdditions(raw);
-    // A table with no rows can name no valid default (nor vision model): the stale pointers go,
-    // and the Project starts with no default model, as a new one does.
-    const { default_model: _default, vision_model: _vision, ...rest } = raw;
-    await this.writeRaw(projectId, { ...rest, providers, models: added });
-    return true;
+    if (asArray(raw.models).length === 0) {
+      const { providers, added } = presetAdditions(raw);
+      // Stale pointers into an empty table cannot name a valid model.
+      const { default_model: _default, vision_model: _vision, ...rest } = raw;
+      await this.writeRaw(projectId, { ...rest, providers, models: added });
+    }
+    this.dataMigrations?.finish(
+      CLI_PRESETS,
+      projectId,
+      (this.clock ?? systemClock).now().toISOString(),
+    );
   }
 
   /**
@@ -1182,8 +1202,16 @@ export class ProjectConfigService implements ProjectConfigStore {
    * presets bill. The rows reference the Project's `projects` row (foreign keys are enforced),
    * so this runs once that row exists.
    */
-  async seedPresetPromotions(projectId: string): Promise<void> {
+  seedPresetPromotions(projectId: string): void {
     this.promotions?.replaceAll(projectId, presetPromotions());
+    // The CLI's backfill and its prices must be decided by the same Project commit.
+    if (projectId === DEFAULT_PROJECT_ID) {
+      this.dataMigrations?.begin(
+        CLI_PRESETS,
+        projectId,
+        (this.clock ?? systemClock).now().toISOString(),
+      );
+    }
   }
 
   /** Project display name (the toml's name; returns undefined if unset, the frontend falls back to displaying the id). */
@@ -1357,22 +1385,24 @@ export class ProjectConfigService implements ProjectConfigStore {
 
   /**
    * New-chat defaults (`[default_chat]`): read leniently — same tolerance as core's
-   * loadProjectConfig (an invalid value drops that key; a missing/malformed block reads as
-   * empty). Members may read; only the fields present in the file appear in the DTO.
+   * loadProjectConfig (an invalid value drops that key; a missing block reads as empty). An
+   * approval mode that cannot be read is served as `always-ask`, with the setting as written in
+   * `approvalModeUnread`, and said in the log. Members may read; only the fields present in the
+   * file appear in the DTO.
    */
   async getChatDefaults(projectId: string): Promise<ChatDefaultsDto> {
     const raw = await this.readRaw(projectId);
     const t = asTable(raw.default_chat);
     const agentId = optStr(t.agent_id);
     const workspace = optStr(t.workspace);
-    const approval = optStr(t.approval_mode);
+    const approval = readChatApprovalMode(raw.default_chat);
+    reportUnreadApprovalMode(this.filePath(projectId), approval.unread);
     const thinking = optStr(t.thinking_level);
     return {
       ...(agentId !== undefined ? { agentId } : {}),
       ...(workspace !== undefined ? { workspace } : {}),
-      ...(approval !== undefined && (CHAT_APPROVAL_MODES as readonly string[]).includes(approval)
-        ? { approvalMode: approval as ChatDefaultsDto["approvalMode"] }
-        : {}),
+      ...(approval.mode !== undefined ? { approvalMode: approval.mode } : {}),
+      ...(approval.unread !== undefined ? { approvalModeUnread: approval.unread } : {}),
       ...(thinking !== undefined &&
       (DEFAULT_CHAT_THINKING_LEVELS as readonly string[]).includes(thinking)
         ? { thinkingLevel: thinking as ChatDefaultsDto["thinkingLevel"] }
@@ -1404,21 +1434,22 @@ export class ProjectConfigService implements ProjectConfigStore {
 
   /**
    * Sandbox command policy (`[command_policy]`): read leniently, mirroring core's
-   * loadProjectConfig tolerance — the switch is on only for a stored `enabled = true` (absent,
-   * or a non-boolean, reads as off), a rule missing name or pattern is dropped, and an absent
-   * (or non-array) `rules` value serves the factory set: a project from before the block was
-   * seeded reads as the defaults until its first saved edit materializes them. The factory set
+   * loadProjectConfig tolerance — an absent switch is off and one that is no boolean is on, a
+   * rule without a pattern is left out, and an absent (or non-array) `rules` value serves the
+   * factory set: a project from before the block was seeded reads as the defaults until its
+   * first saved edit materializes them. `unread` names what could not be read. The factory set
    * also rides along as `defaultRules` for the settings UI's "restore defaults".
    */
   async getCommandPolicy(projectId: string): Promise<CommandPolicyDto> {
     const raw = await this.readRaw(projectId);
     // Core's shared narrowing + the single "absent = factory set" fallback: this GET can
     // never disagree with what the Environment snapshot will enforce.
-    const policy = parseCommandPolicy(raw.command_policy);
+    const { policy, unread } = readCommandPolicy(raw.command_policy);
     return {
       enabled: policy?.enabled === true,
       rules: toCommandPolicyRuleDtos(effectiveCommandPolicyRules(policy)),
       defaultRules: toCommandPolicyRuleDtos(DEFAULT_COMMAND_POLICY_RULES),
+      ...(Object.keys(unread).length > 0 ? { unread } : {}),
     };
   }
 

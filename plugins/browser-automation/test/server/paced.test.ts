@@ -12,7 +12,7 @@ function slowLink(rttMs: number, refuse?: number) {
   const pending: { at: number; settle: () => void }[] = [];
   const sentAt: number[] = [];
   const clock = {
-    now: () => now,
+    now: () => new Date(now),
     sleep: async (ms: number) => {
       now += ms;
       for (const p of pending.filter((p) => p.at <= now)) p.settle();

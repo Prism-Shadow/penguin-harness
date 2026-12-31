@@ -22,7 +22,7 @@ import path from "node:path";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
-import { MAX_UPLOAD_BYTES, streamsInline } from "./workspace-files-service.js";
+import { MAX_UPLOAD_BYTES, streamsInline } from "./workspace-file-policy.js";
 import { assertWorkspaceAllowed } from "./workspace-guard.js";
 import type { WorkspaceFiles } from "./contract.js";
 import type { DirsAccess, WorkspaceFileReveal } from "./ports.js";

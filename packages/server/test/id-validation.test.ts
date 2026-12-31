@@ -45,6 +45,7 @@ describe("id-validation", () => {
       await victim.post("/api/projects", { projectId: "victim-proj", name: "Victim project" })
     ).json()) as ProjectCreateResponse;
     victimProject = victimCreated.project.projectId;
+    await t.deps.agentConfigService.requireExists(victimProject, "default_agent");
   });
   afterAll(async () => {
     await t.cleanup();

@@ -17,6 +17,7 @@
  * A deployment's list is the builtin registry plus the published index (see
  * NIGHTLY_INDEX_URL), merged in http/routes/plugins.ts.
  */
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { PluginIndexEntry } from "./types.js";
 import {
   compareSemver,
@@ -241,13 +242,13 @@ export function indexChannelLookup(
   {
     fetchImpl = fetch,
     ttlMs = INDEX_CACHE_TTL_MS,
-    now = Date.now,
+    clock = systemClock,
     attempts,
     timeoutMs,
   }: {
     fetchImpl?: typeof fetch;
     ttlMs?: number;
-    now?: () => number;
+    clock?: Clock;
     /** Per address (httpPluginRegistry): an install's lookup tries once, briefly — it already waited on npm. */
     attempts?: number;
     timeoutMs?: number;
@@ -272,7 +273,7 @@ export function indexChannelLookup(
     }
     const mirrors = indexMirrorRules();
     const cacheKey = JSON.stringify({ urls, mirrors });
-    const at = now();
+    const at = clock.now().getTime();
     if (cache === null || at - cache.at > ttlMs || cache.key !== cacheKey) {
       // The sources merge first-come-first-served, as the listing's mergeIndexes does: the
       // first source to register a name provides every row for it — the whole entry rides
@@ -707,9 +708,6 @@ export function httpPluginRegistry(
   };
 }
 
-/** Wall-clock reader, injectable so a cache's TTL is deterministic in tests. */
-export type Clock = () => number;
-
 /**
  * How long a fetched index is reused. The published document changes every six hours, so this
  * is not about freshness — it is about a listing endpoint that any logged-in user can open on
@@ -761,13 +759,13 @@ export function cachedRegistry(
   {
     ttlMs = INDEX_CACHE_TTL_MS,
     retryMs = INDEX_RETRY_MS,
-    now = Date.now,
+    clock = systemClock,
     seed = null,
     mirrorsKey,
   }: {
     ttlMs?: number;
     retryMs?: number;
-    now?: Clock;
+    clock?: Clock;
     /**
      * The last good document a previous App fetched. It is served while the TTL has not
      * lapsed and stands in when the refresh fails — a hot push must not turn one flaky
@@ -790,7 +788,7 @@ export function cachedRegistry(
           // fetched it so park/seed never pairs old rows with a changed source or mirror policy.
           const base = inner.effectiveBase?.() ?? null;
           good = {
-            at: now(),
+            at: clock.now().getTime(),
             entries,
             url: inner.source,
             ...(mirrorsKey !== undefined ? { mirrorsKey } : {}),
@@ -800,7 +798,7 @@ export function cachedRegistry(
           return entries;
         },
         (err: unknown) => {
-          failed = { at: now(), error: err };
+          failed = { at: clock.now().getTime(), error: err };
           throw err;
         },
       )
@@ -809,8 +807,9 @@ export function cachedRegistry(
       }));
   /** The answer in hand — refreshing a stale document behind it — or null when a fetch is all there is. */
   const inHand = (): Promise<IndexDocumentEntry[]> | null => {
-    if (good !== null && now() - good.at < ttlMs) return Promise.resolve(good.entries);
-    const resting = failed !== null && now() - failed.at < retryMs;
+    const nowMs = clock.now().getTime();
+    if (good !== null && nowMs - good.at < ttlMs) return Promise.resolve(good.entries);
+    const resting = failed !== null && nowMs - failed.at < retryMs;
     if (good !== null) {
       // Answered with the document in hand; a refresh that fails leaves it standing.
       if (!resting) refresh().catch(() => undefined);

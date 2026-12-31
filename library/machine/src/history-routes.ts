@@ -39,9 +39,9 @@ import type {
 import { HttpError, errorBody } from "@prismshadow/penguin-library-http/errors";
 import {
   HeldWindows,
-  HistoryOut,
+  type HistoryOut,
   ProgressOut,
-  SseRevocation,
+  type SseRevocation,
   openHistoryOut,
   parseHistoryQuery,
   resumePoint,
