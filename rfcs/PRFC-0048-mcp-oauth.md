@@ -9,7 +9,7 @@
 
 ## Summary
 
-A Project owner can sign an Agent in to a remote MCP server that requires OAuth, from the Web App or the CLI. The PenguinHarness server runs the flow, keeps the tokens in its own database and attaches them to requests; the Agent never receives them. A credential works only for the server address it was issued for. When it is lost, that one server asks for a new sign-in and the Session goes on.
+A Project owner can sign an Agent in to a remote MCP server that requires OAuth, from the Web App. The PenguinHarness server runs the flow, keeps the tokens in its own database and attaches them to requests; the Agent never receives them. A credential works only for the server address it was issued for. When it is lost, that one server asks for a new sign-in and the Session goes on.
 
 ## Motivation
 
@@ -19,9 +19,9 @@ The vault is also the wrong place for such tokens. Its values reach the Agent's 
 
 ## Guide-level explanation
 
-The owner adds a server by its URL. If the server answers `401`, its row shows **Sign in**. The dialog names the host where the owner will be asked to approve, then opens that page in the browser. Afterwards the row shows **Signed in**: whose sign-in it is, and the way out. A server that needs no sign-in shows nothing.
+The owner adds a server by its URL. Saving stores the entry first, whatever the server says, and then checks the connection. If the server answers `401`, the same dialog goes on to the sign-in; whoever leaves it finds **Sign in** on the server's row. It names the host where the owner will be asked to approve, then opens that page in the browser. Afterwards the row shows **Signed in**: whose sign-in it is, and the way out. A server that needs no sign-in shows nothing.
 
-When the browser can't be sent back (a plain-HTTP address in the local network, a remote machine, the CLI), the owner copies the address where the browser ended up into the dialog or the terminal.
+When the browser can't be sent back (a plain-HTTP address in the local network, a remote machine), the owner copies the address where the browser ended up into the dialog. This also serves a PenguinHarness server that has no browser of its own, so the CLI has no sign-in.
 
 If a tool needs more rights than were granted, only that call fails, and the owner is offered **Grant more access**.
 
