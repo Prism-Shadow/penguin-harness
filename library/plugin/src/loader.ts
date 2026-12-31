@@ -664,6 +664,11 @@ function collectManifests(defs: readonly ModuleDef[]): ModuleDef["manifest"][] {
  * asked about.
  */
 let compilerMissingLogged = false;
+/**
+ * The comparisons the compiler accepted in this process. A server loads the same plugins on every
+ * start and reload, and each comparison is a program of its own.
+ */
+const fittingInterfaces = new Set<string>();
 async function interfaceMisfits(
   specifier: string,
   own: IfaceTable,
@@ -685,7 +690,13 @@ async function interfaceMisfits(
     compilerMissingLogged = true;
     return [];
   }
-  const fit = checkIfaces(ts, pluginPlatformPorts().platformIfaceTable, own, questions);
+  const fit = checkIfaces(
+    ts,
+    pluginPlatformPorts().platformIfaceTable,
+    own,
+    questions,
+    fittingInterfaces,
+  );
   if (fit.uncompared.length > 0) {
     console.log(
       `[plugins] ${specifier}: ${fit.uncompared.length} interface(s) not compared — its table carries no copy of them`,
