@@ -10,7 +10,7 @@ const WORDS = {
     task: (project: string, title: string) =>
       `请在 ${project} 中完整执行一遍场景「${title}」。每一步看到写明的结果后再做下一步；看不到就记下原因并停在该步，然后清理。`,
     needs: "准备：",
-    see: " 预期结果：",
+    see: "\n   预期结果：",
     cleanUp: "清理：",
     how: "测量方法：",
     report: "最后报告以下数字，没有测量的写「未测」，不要估计：",
@@ -19,7 +19,7 @@ const WORDS = {
     task: (project: string, title: string) =>
       `Go through the scenario "${title}" of ${project} from start to end. Go on when you see what a step says you should see; if you do not, note why, stop there, and clean up.`,
     needs: "Before you start: ",
-    see: " Expected: ",
+    see: "\n   Expected: ",
     cleanUp: "Clean up: ",
     how: "How it is measured: ",
     report:
