@@ -1,7 +1,7 @@
 /**
  * What the opening says besides the headline, in two lines: three facts about the product, and the
- * vendors and gateways whose models it runs (how many is a figure beside them, sections/numbers). A vendor also in the adapters picture is drawn by the
- * same mark.
+ * vendors and gateways whose models it runs (how many is a figure above them, sections/numbers). A
+ * vendor also in the adapters picture is drawn by the same mark.
  */
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import { ProviderLogo } from "../../../../ui/src/components/icons/logos/provider-logo";
