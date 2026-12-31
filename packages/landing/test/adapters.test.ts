@@ -1,10 +1,24 @@
 /**
  * The home page's canvas of logos (src/sections/adapters): what it plays, where things stand, and
  * what it says to a reader who cannot see it.
+ * - Given the self-evolution algorithms, when their scene plays to its end, then each has been
+ *   plugged in once, every app has been served by two different ones and has gone up by one
+ *   version each time, and nothing comes after.
+ * - Given either language, when the algorithms are rendered, then every one is there by name, each
+ *   that has a paper links to it, and the finished picture stands from the first paint.
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import {
+  EVOLVING_APPS,
+  ROUNDS,
+  RSI_TOOLKITS,
+  nextProgress,
+  versionOf,
+} from "../src/sections/adapters/algorithms";
+import type { Progress } from "../src/sections/adapters/algorithms";
+import { AlgorithmsScene } from "../src/sections/adapters/algorithms-scene";
 import { AdaptersCanvas } from "../src/sections/adapters/canvas";
 import { layoutFor, pointsAlong, wireTo } from "../src/sections/adapters/layout";
 import type { Layout, Point } from "../src/sections/adapters/layout";
@@ -89,5 +103,33 @@ describe("what it says", () => {
     for (const name of ["Telegram", "QQ", "Anthropic", "DeepSeek", "vLLM"]) {
       expect(pictureText(locale)).toContain(name);
     }
+  });
+});
+
+describe("the algorithms on their one interface", () => {
+  it("plugs each in once and takes every app up a version at a time", () => {
+    const versions = EVOLVING_APPS.map((_, app) => [versionOf(app, null)]);
+    let last: Progress | null = null;
+    for (let at: Progress | null = { round: 0, beat: "plug" }; at; at = nextProgress(at)) {
+      last = at;
+      versions.forEach((seen, app) => {
+        const version = versionOf(app, at);
+        if (version !== seen.at(-1)) seen.push(version);
+      });
+    }
+    expect(versions).toEqual(EVOLVING_APPS.map(() => [1, 2, 3]));
+    expect(last).toEqual({ round: RSI_TOOLKITS.length - 1, beat: "better" });
+    expect(new Set(ROUNDS.map(({ algorithm }) => algorithm)).size).toBe(RSI_TOOLKITS.length);
+  });
+
+  it.each(["zh", "en"] as const)("%s: named, linked to its paper, and finished", (locale) => {
+    const html = renderToStaticMarkup(
+      createElement(AlgorithmsScene, { locale, onPlaying: () => {} }),
+    );
+    for (const { name, arxiv } of RSI_TOOLKITS) {
+      expect(html).toContain(`<strong>${name}</strong>`);
+      if (arxiv) expect(html).toContain(`href="https://arxiv.org/abs/${arxiv}"`);
+    }
+    expect(html.match(/>v3</g)).toHaveLength(EVOLVING_APPS.length);
   });
 });

@@ -25,28 +25,38 @@ const Rows = ({ records }: { records: readonly TraceRecord[] }) => (
 const feeAt = (records: readonly TraceRecord[]) =>
   records.findLastIndex((record) => record.type === "tool_call_output");
 
-/** Something long that is read: it goes by in a strip of `rows` lines and stops at its end. */
-function Strip({
-  index,
+/** Who reads, as a lens at the near end of a tape: `lines` of 22 px go by, the last ones stay. */
+function Lens({
+  index = 0,
   name,
-  mark,
   rows,
+  row = 22,
+  shown,
+  wide,
   children,
 }: {
-  index: number;
+  index?: number;
   name: string;
-  mark: ReactNode;
+  /** All lines, their height, and how many of them the lens shows. */
   rows: number;
+  row?: number;
+  shown: number;
+  wide?: boolean;
   children: ReactNode;
 }) {
+  const style = {
+    "--i": index,
+    "--row": `${row}px`,
+    "--all": `${rows * row}px`,
+    "--window": `${shown * row}px`,
+  } as CSSProperties;
   return (
-    <li style={{ "--i": index, "--rows": rows } as CSSProperties}>
-      <div className="tlt-name">
-        <span>{name}</span>
-        {mark}
+    <div className="tlt-lens" data-wide={wide} style={style}>
+      <b>{name}</b>
+      <div>
+        <div>{children}</div>
       </div>
-      <div className="tlt-strip">{children}</div>
-    </li>
+    </div>
   );
 }
 
@@ -71,46 +81,68 @@ export function TallFigure() {
   const { locale } = useSiteLocale();
   const T = traceLoopStrings(locale);
   const cases = casesFor(locale);
-  /** The run up to what came of it: the fee and the answer, or the answer alone. */
-  const run = (item: Case, version: 1 | 2) => {
-    const records = item.records[version];
-    const fee = feeAt(records);
-    return [...records.slice(0, fee), records[fee]!, records[fee + 2]!];
-  };
-  const strips = (version: 1 | 2) => (
-    <ul className="tlt-strips">
-      {cases.map((item, i) => {
-        const lost = version === 1 && item.lost;
-        return (
-          <Strip
-            key={item.name}
-            index={i}
-            name={item.name}
-            mark={<b data-lost={lost}>{lost ? T.lost : T.full}</b>}
-            rows={version === 1 ? 2 : 1}
-          >
-            <Rows records={run(item, version)} />
-          </Strip>
-        );
-      })}
-    </ul>
+  /** Five Traces read at the same time, and the score of each. */
+  const evaluation = (version: 1 | 2) => (
+    <>
+      <div className="tlt-floor">
+        <div className="tlt-tapes">
+          {cases.map((item, i) => (
+            <div key={item.name} style={{ "--i": i } as CSSProperties}>
+              <Rows records={[...item.records[version], ...item.records[version]]} />
+            </div>
+          ))}
+        </div>
+        <div className="tlt-readers">
+          {cases.map((item, i) => {
+            const read = item.records[version].filter(({ text }) => text !== "");
+            const fee = read.findLastIndex(({ type }) => type === "tool_call_output");
+            const lines = [...read.slice(0, fee + 1), read[fee + 2]!];
+            return (
+              <Lens
+                key={item.name}
+                index={i}
+                name={T.evaluator(i + 1)}
+                rows={lines.length}
+                shown={2}
+              >
+                {lines.map(({ text }, line) => (
+                  <p key={line}>{text}</p>
+                ))}
+              </Lens>
+            );
+          })}
+        </div>
+      </div>
+      <ul className="tlt-scores">
+        {cases.map((item, i) => {
+          const lost = version === 1 && item.lost;
+          return (
+            <li key={item.name} style={{ "--i": i } as CSSProperties}>
+              {item.name}
+              <b data-lost={lost}>{lost ? T.lost : T.full}</b>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
+  const talk = conversationFor(locale);
+  const all = talk.flat();
   return (
     <ol className="tlt">
       <Scene id="explore">
-        <ul className="tlt-strips">
-          {conversationFor(locale).map((messages, i) => (
-            <Strip
-              key={i}
-              index={i}
-              name={T.look(i + 1)}
-              mark={<span>{`…_00${i + 1}.jsonl`}</span>}
-              rows={3}
-            >
-              <Said messages={messages} />
-            </Strip>
-          ))}
-        </ul>
+        <div className="tlt-floor" data-tall>
+          <div className="tlt-tapes">
+            <div>
+              <Said messages={all.slice(0, -3)} />
+            </div>
+          </div>
+          <div className="tlt-readers">
+            <Lens name={T.look(talk.length)} rows={all.length} row={28} shown={3} wide>
+              <Said messages={all} />
+            </Lens>
+          </div>
+        </div>
         <div className="tl-card">
           <div className="tl-card-title">{T.habitFile}</div>
           <p>{T.habit}</p>
@@ -120,7 +152,7 @@ export function TallFigure() {
           <p>{T.fact}</p>
         </div>
       </Scene>
-      <Scene id="evaluate">{strips(1)}</Scene>
+      <Scene id="evaluate">{evaluation(1)}</Scene>
       <Scene id="optimize">
         <div className="tlt-barrier">
           <span className="tl-stopped">{T.rubric}</span>
@@ -152,7 +184,7 @@ export function TallFigure() {
           <p className="tl-added">{T.changeText}</p>
         </div>
       </Scene>
-      <Scene id="retest">{strips(2)}</Scene>
+      <Scene id="retest">{evaluation(2)}</Scene>
       <Scene id="upgrade">
         <div className="tl-card">
           <div className="tl-card-title">
