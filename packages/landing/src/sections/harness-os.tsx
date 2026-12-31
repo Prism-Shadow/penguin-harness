@@ -15,6 +15,7 @@ import { AppMark, MadeAppMark } from "../components/app-mark";
 import { CheckIcon, SpinnerIcon } from "../components/icons";
 import { Section } from "../components/section";
 import { SiteGlyph } from "@prismshadow/penguin-ui/site";
+import { UserMessage } from "../components/product-window/product-window";
 import "./harness-os.css";
 
 /** The apps already on the desktop, by their App Center ids. */
@@ -121,6 +122,26 @@ function Game({
   );
 }
 
+/** The desktop the app stands on: the ice at dawn, in flat shapes. */
+function Wallpaper() {
+  return (
+    <svg
+      className="os-wallpaper"
+      viewBox="0 0 800 480"
+      preserveAspectRatio="xMidYMax slice"
+      aria-hidden="true"
+    >
+      <circle className="wall-sun" cx="610" cy="250" r="120" />
+      <path
+        className="wall-far"
+        d="M0 330 90 236 150 276 250 170 330 262 390 236 500 330 610 262 690 300 800 212V480H0Z"
+      />
+      <path className="wall-near" d="M0 372 130 330 280 366 440 338 620 372 800 326V480H0Z" />
+      <path className="wall-ice" d="M0 420 210 396 430 418 640 392 800 410V480H0Z" />
+    </svg>
+  );
+}
+
 export function HarnessOs() {
   const T = S.harnessOs;
   const D = T.demo;
@@ -177,7 +198,7 @@ export function HarnessOs() {
   const first = Math.max(0, demo.asked.length - 2);
   return (
     <Section id="harness-os" title={T.title} lead={T.lead}>
-      <div ref={ref} className="os" role="group" aria-label={`${D.label}: ${D.game}`}>
+      <div ref={ref} className="os pw-scope" role="group" aria-label={`${D.label}: ${D.game}`}>
         <div className="os-chat">
           <ol className="os-messages" aria-live={yours ? "polite" : "off"}>
             {demo.asked.slice(first).map((ask, offset) => {
@@ -185,7 +206,7 @@ export function HarnessOs() {
               const building = demo.building !== null && index === demo.asked.length - 1;
               return (
                 <li key={index} className="anim-rise">
-                  <p className="os-ask">{D.asks[ask]}</p>
+                  <UserMessage>{D.asks[ask]}</UserMessage>
                   <p className="os-answer">
                     {building ? (
                       <SpinnerIcon className="h-4 w-4 animate-spin text-gray-400" />
@@ -223,6 +244,7 @@ export function HarnessOs() {
         </div>
 
         <div className="os-desktop">
+          <Wallpaper />
           <span className="os-demo">{D.label}</span>
           <div className="os-stage">
             {made ? (

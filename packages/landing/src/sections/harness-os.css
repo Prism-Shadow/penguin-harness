@@ -1,15 +1,12 @@
 /* The Harness OS demo (harness-os.tsx): a conversation on the left, the desktop with the app it
    makes on the right. Both keep their size from the start, so nothing moves as the demo goes on. */
 .os {
-  --os-line: var(--color-gray-200);
   overflow: hidden;
-  border: 1px solid var(--os-line);
-  border-radius: 1rem;
-  background: white;
-}
-.dark .os {
-  --os-line: var(--color-gray-800);
-  background: var(--color-gray-900);
+  border: 1px solid var(--pw-line);
+  border-radius: 1.5rem;
+  background: var(--pw-surface);
+  box-shadow: var(--pw-shadow);
+  color: var(--pw-ink);
 }
 .os-chat {
   display: flex;
@@ -24,29 +21,13 @@
   gap: 1.25rem;
   min-height: 11.5rem;
 }
-.os-ask {
-  width: fit-content;
-  max-width: 90%;
-  margin-left: auto;
-  padding: 0.5rem 0.875rem;
-  border-radius: 1rem 1rem 0.25rem 1rem;
-  background: var(--color-brand-50);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-.dark .os-ask {
-  background: var(--color-brand-950);
-}
 .os-answer {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   margin-top: 0.75rem;
-  color: var(--color-gray-600);
+  color: var(--pw-muted);
   font-size: var(--text-sm);
-}
-.dark .os-answer {
-  color: var(--color-gray-400);
 }
 .os-composer {
   display: flex;
@@ -55,15 +36,13 @@
   width: 100%;
   min-height: 3.25rem;
   padding: 0.5rem 0.625rem 0.5rem 1rem;
-  border: 1px solid var(--color-gray-300);
-  border-radius: 1rem;
+  border: 1px solid var(--pw-line);
+  border-radius: 1.25rem;
+  box-shadow: 0 0 0 1px var(--pw-line);
   font-size: var(--text-sm);
   line-height: 1.4;
   text-align: start;
   transition: border-color 150ms ease;
-}
-.dark .os-composer {
-  border-color: var(--color-gray-700);
 }
 .os-composer:hover:enabled {
   border-color: var(--color-brand-500);
@@ -74,7 +53,7 @@
   place-items: center;
   width: 2rem;
   height: 2rem;
-  border-radius: 50%;
+  border-radius: 0.75rem;
   background: var(--color-brand-600);
   color: white;
   transition: opacity 150ms ease;
@@ -90,21 +69,51 @@
   align-items: center;
   gap: 1.25rem;
   padding: 2.25rem 1rem 1rem;
-  border-top: 1px solid var(--os-line);
-  background: var(--color-gray-50);
+  --wall: #ffe2c6;
+  --wall-sun: #fff4dc;
+  --wall-far: #f8c7a6;
+  --wall-near: #eaa585;
+  --wall-ice: #fff7ee;
+  border-top: 1px solid var(--pw-line);
+  background: var(--wall);
 }
 .dark .os-desktop {
-  background: var(--color-gray-950);
+  --wall: #2b2030;
+  --wall-sun: #4a3340;
+  --wall-far: #3d2b3e;
+  --wall-near: #523748;
+  --wall-ice: #241b29;
+}
+.os-desktop > :not(.os-wallpaper, .os-demo) {
+  position: relative;
+}
+.os-wallpaper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.wall-sun {
+  fill: var(--wall-sun);
+}
+.wall-far {
+  fill: var(--wall-far);
+}
+.wall-near {
+  fill: var(--wall-near);
+}
+.wall-ice {
+  fill: var(--wall-ice);
 }
 .os-demo {
   position: absolute;
   top: 0.625rem;
   right: 1rem;
-  color: var(--color-gray-500);
+  color: #6b4630;
   font-size: var(--text-xs);
 }
 .dark .os-demo {
-  color: var(--color-gray-400);
+  color: #d9bfb4;
 }
 .os-stage {
   position: relative;
@@ -117,35 +126,30 @@
 .os-empty {
   display: grid;
   place-items: center;
-  border: 1px dashed var(--color-gray-300);
-  border-radius: 0.875rem;
-  color: var(--color-gray-500);
+  color: #6b4630;
   font-size: var(--text-sm);
 }
 .dark .os-empty {
-  border-color: var(--color-gray-700);
-  color: var(--color-gray-400);
+  color: #d9bfb4;
 }
 .os-window {
   position: relative;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--os-line);
-  border-radius: 0.875rem;
-  background: white;
-  box-shadow: 0 12px 32px -12px rgb(24 25 27 / 0.22);
-}
-.dark .os-window {
-  border-color: var(--color-gray-700);
-  background: var(--color-gray-900);
+  border-radius: 1rem;
+  background: var(--pw-surface);
+  box-shadow:
+    0 0 0 1px rgb(60 30 10 / 0.08),
+    0 2px 6px rgb(60 30 10 / 0.1),
+    0 28px 52px -20px rgb(60 30 10 / 0.45);
 }
 .os-window-bar {
   display: flex;
   align-items: center;
   gap: 0.625rem;
   padding: 0.625rem 0.875rem;
-  border-bottom: 1px solid var(--os-line);
+  border-bottom: 1px solid var(--pw-line);
   font-size: var(--text-sm);
 }
 .os-version {
@@ -180,12 +184,11 @@
   display: flex;
   gap: 0.625rem;
   padding: 0.5rem 0.625rem;
-  border: 1px solid var(--os-line);
-  border-radius: 1.125rem;
-  background: white;
-}
-.dark .os-dock {
-  background: var(--color-gray-900);
+  border-radius: 1.25rem;
+  background: var(--pw-surface);
+  box-shadow:
+    0 0 0 1px rgb(60 30 10 / 0.08),
+    0 14px 28px -14px rgb(60 30 10 / 0.4);
 }
 @media (max-width: 479.98px) {
   .os-dock > :nth-child(-n + 2) {
@@ -329,6 +332,6 @@
   }
   .os-desktop {
     border-top: 0;
-    border-left: 1px solid var(--os-line);
+    border-left: 1px solid var(--pw-line);
   }
 }

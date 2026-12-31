@@ -18,6 +18,7 @@ import {
   poseAt,
   staged,
   stopAt,
+  stopOf,
   STOPS,
   turnAt,
 } from "../src/lib/loop-story";
@@ -66,6 +67,14 @@ describe("the job", () => {
     const first = SCROLL.find((p) => beatsAt(p) > BEATS.indexOf(beat))!;
     expect(stopAt(first)).toBe(stop);
     expect(turnAt(first)).toBe(stop / STOPS);
+  });
+});
+
+describe("told by the clock instead of the scroll", () => {
+  it("each beat belongs to the stop it happens at", () => {
+    SCROLL.forEach((p) => {
+      if (beatsAt(p) < ALL_BEATS) expect(stopOf(beatsAt(p))).toBe(stopAt(p));
+    });
   });
 });
 

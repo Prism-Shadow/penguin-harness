@@ -25,6 +25,8 @@
   overflow: hidden;
   border-radius: 1.5rem;
   background: var(--sky);
+  display: flex;
+  flex-direction: column-reverse;
 }
 .dark .loop-panel {
   --sky: #0c1830;
@@ -96,7 +98,7 @@
   position: relative;
   z-index: 1;
   display: grid;
-  margin: 0 0.75rem 0.75rem;
+  margin: 0.75rem;
   padding: 0.5rem;
   border-radius: 1.125rem;
   background: var(--pw-surface);
@@ -207,7 +209,7 @@
 .loop-world {
   --u: min(1px, calc((100vw - 2rem) / 380));
   position: relative;
-  padding: calc(40 * var(--u)) 0 calc(28 * var(--u));
+  padding: calc(56 * var(--u)) 0 calc(20 * var(--u));
 }
 .orbit {
   display: none;
@@ -562,8 +564,8 @@
 }
 .demo-mark {
   position: absolute;
-  top: calc(-30 * var(--u));
-  right: 0;
+  top: calc(-50 * var(--u));
+  left: 0;
   color: var(--step-soft);
   font-size: var(--text-xs);
 }

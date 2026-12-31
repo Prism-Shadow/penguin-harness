@@ -1741,6 +1741,8 @@ html.dark .fig-svg.fig-amsp .amsp-engine-name {
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: -0.02em;
+  word-break: keep-all;
+  overflow-wrap: break-word;
   text-wrap: pretty;
 }
 .section-heading > span:not(.focus-word) {

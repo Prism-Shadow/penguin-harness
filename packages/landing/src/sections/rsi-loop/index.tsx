@@ -11,7 +11,14 @@ import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { SiteGlyph } from "@prismshadow/penguin-ui/site";
 import { S } from "../../lib/strings";
-import { ALL_BEATS, beatsAt, staged as stagedAt, stopAt, STOPS } from "../../lib/loop-story";
+import {
+  ALL_BEATS,
+  beatsAt,
+  staged as stagedAt,
+  stopAt,
+  stopOf,
+  STOPS,
+} from "../../lib/loop-story";
 import { FocusHeading, useSectionProgress } from "../../lib/flight";
 import { useMedia } from "../../lib/use-media";
 import { EvolveIcon, ExploreIcon } from "../../components/icons";
@@ -19,6 +26,7 @@ import { Cards } from "./cards";
 import { Orbit } from "./orbit";
 import type { OrbitHandle } from "./orbit";
 import { Polar } from "./polar";
+import { useBeats } from "./use-beats";
 import "./rsi-loop.css";
 
 /** Room for the whole picture under the navigation bar, at a size that reads well. */
@@ -49,7 +57,9 @@ export function RsiLoop() {
   const T = S.rsiLoop;
   const staged = useMedia(STAGE);
   const orbit = useRef<OrbitHandle>(null);
-  const [beats, setBeats] = useState(0);
+  const [scrolled, setBeats] = useState(0);
+  const timed = useBeats(!staged);
+  const beats = staged ? scrolled : timed.beats;
   const [stop, setStop] = useState(-1);
 
   const track = useSectionProgress<HTMLDivElement>(
@@ -62,7 +72,7 @@ export function RsiLoop() {
     },
   );
 
-  const at = !staged || beats === ALL_BEATS ? STOPS : stop;
+  const at = beats === ALL_BEATS ? STOPS : staged ? stop : stopOf(beats);
   return (
     <section className="px-4 pt-16 pb-16 sm:px-6 sm:pt-20 sm:pb-24">
       <div id="rsi-loop" className="section-anchor mx-auto max-w-6xl">
@@ -89,9 +99,9 @@ export function RsiLoop() {
                   </li>
                 ))}
               </ol>
-              <div className="loop-world">
+              <div ref={timed.ref} className="loop-world">
                 <Orbit handle={orbit} staged={staged}>
-                  <Cards beats={staged ? beats : ALL_BEATS} />
+                  <Cards beats={beats} />
                 </Orbit>
               </div>
             </div>

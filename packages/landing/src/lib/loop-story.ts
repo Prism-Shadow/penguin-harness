@@ -27,6 +27,15 @@ export const BEATS = [
 ] as const;
 export const ALL_BEATS = BEATS.length;
 
+/** The stop at which the last of `beats` happened; -1 before the first. */
+export function stopOf(beats: number): number {
+  const last = BEATS[beats - 1];
+  if (last === undefined) return -1;
+  return ["try", "score", "improve", "retest", "better"].indexOf(
+    last === "marks" ? "retest" : last,
+  );
+}
+
 /** The scroll at which the penguin reaches each stop, and then the start again. */
 const REACH = [0.09, 0.25, 0.49, 0.64, 0.87, 0.98];
 /** And at which it flies on, once everything that happens at the stop has happened. */
