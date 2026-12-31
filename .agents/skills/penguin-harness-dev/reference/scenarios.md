@@ -2,43 +2,35 @@
 
 ## Scenarios
 
-Five ways through the product that an Agent can walk. The prompt of each is in `packages/docs/map/content/scenarios.ts`; paste it into a new conversation. All five want the same: better quality, lower cost, more speed.
+Five ways through the product, written as steps on screen: what to click and type, and what to see then. The steps are in `packages/docs/map/content/scenarios.ts` and on [penguin.ooo/map](https://penguin.ooo/map/); "Copy for your Agent" there gives a whole scenario to an Agent that can use a browser. All five want the same: better quality, lower cost, more speed.
 
-- **Quality**: runs in which every check passed, out of all runs. A script checks what is there afterwards; the Agent's own word does not count.
-- **Cost**: US dollars a run at the list price of peak hours, everything the run started included.
-- **Speed**: seconds from the prompt to the last answer.
+- **Quality**: steps after which the screen shows what it should, out of all steps.
+- **Cost**: US dollars a run at the list price, for everything the product's own Agents did.
+- **Speed**: seconds from the first step to the last.
 
-The latest numbers, with model, day and commits, are in `packages/docs/map/content/scenario-results.json`. Cost and speed are the middle of the runs. Not there: not measured. The nightly specs walk the same ways through the app with a scripted model: they show that the way is open, not how well a model walks it.
+The numbers of each version, with model, day, commit and every run, are in `packages/docs/map/content/scenario-results.json`. Cost and speed are the middle of the runs. A version or scenario that is not there was not measured. Add a version with each release; the older ones stay.
 
-### Many Agent apps, one place
-
-- Way: two Agents with an app each, asked at the same time; both seen running in the Task Manager; both answers; the cost of each.
-- Checks: both apps `ready` in the App Center, both conversations running in one look, an answer on each subject, a cost by Agent, both Agents gone afterwards.
-- Spec: `packages/web/e2e/journey-many-apps.spec.mjs`. Missing: a spending limit for a conversation.
+The nightly specs walk the same steps with a scripted model: they show that the way is open, not how well a model walks it. When a button, a page or a sentence in a step changes, change the step, its walk in `packages/web/e2e/walks/` and this file together.
 
 ### An Agent that improves itself
 
-- Way: a new Agent, six questions with known answers, a first score on four, the rules into its `AGENTS.md`, a second score, and the change kept only if the score rose.
-- Checks: a conversation for each question, a higher score on the four, the two kept aside right at the first try, the result in `scores.csv`, the Agent gone.
-- Spec: `packages/web/e2e/journey-rsi.spec.mjs`. Missing: a person has to judge whether the test is a good one.
+A test in the Self-Evolution Workbench, a first score, one improvement, a higher score. Spec: `packages/web/e2e/journey-rsi.spec.mjs`.
 
-### An app from one sentence
+### One sentence, one finance app
 
-- Way: one sentence to a new Agent, the app in the App Center, an entry saved, a second sentence asking for a monthly total.
-- Checks: the app `ready` before and after the change, the entry still there, the total right, Agent, plugin and folder gone.
-- Spec: `packages/web/e2e/journey-one-sentence-app.spec.mjs`. Missing: publishing takes a reviewed pull request.
+An app from one sentence, entries in it, a second sentence that changes it and keeps them. Spec: `packages/web/e2e/journey-one-sentence-app.spec.mjs`.
 
-### Multimodal robots
+### Multimodal robot
 
-- Way: a person sends a picture to the connected bot; the Agent draws a new one from it, answers with the drawing and a note, and a scheduled task makes it write first.
-- Checks: the drawing and the note arrive in the chat, the note says what the picture shows, a report comes later by itself. Two minutes of the time are the wait for the task.
-- Spec: `packages/web/e2e/journey-chat-robot.spec.mjs`; its Feishu and its image model are stand-ins. Missing: voice messages in Feishu and Telegram.
+A bot in Feishu that sees a picture, draws a new one and writes first. Spec: `packages/web/e2e/journey-chat-robot.spec.mjs`.
 
-### Hands-off web operations
+### Browser automation
 
-- Way: in the signed-in browser, today's orders read and added up, the report filed, and a scheduled task doing it again.
-- Checks: two reports filed, each once and with the numbers of its moment, the tabs closed, the task removed.
-- Spec: `packages/web/e2e/journey-web-operations.spec.mjs`; its shop is a stand-in. Missing: a person renews an expired sign-in.
+A daily form filled in from a signed-in Chrome, then again by a scheduled task. Spec: `packages/web/e2e/journey-web-operations.spec.mjs`.
+
+### A support Agent that builds itself
+
+An Agent made from one guide, which writes its own test and raises its score by prompt, Skills and knowledge, without training a model. Spec: `packages/web/e2e/journey-support-agent.spec.mjs`.
 
 ## Try an idea
 
