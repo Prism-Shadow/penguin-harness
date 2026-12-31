@@ -1,0 +1,522 @@
+/* The RSI Loop (index.tsx): the ring and its stops (ring.tsx) beside the job's window
+   (job-window.tsx). At rest everything is in its finished state; only a staged section, whose
+   picture stays while the page scrolls through it, starts from the beginning. */
+.loop-scroll {
+  --loop-line: var(--color-gray-200);
+  --loop-blue: var(--color-brand-600);
+  --loop-surface: white;
+  --job-line: var(--color-gray-200);
+  --job-surface: white;
+  --job-side: var(--color-gray-50);
+  --job-soft: var(--color-gray-500);
+  --job-good: #15803d;
+  --job-bad: #dc2626;
+}
+.dark .loop-scroll {
+  --loop-line: var(--color-gray-700);
+  --loop-blue: var(--color-brand-400);
+  --loop-surface: var(--color-gray-950);
+  --job-line: var(--color-gray-800);
+  --job-surface: var(--color-gray-900);
+  --job-side: var(--color-gray-950);
+  --job-soft: var(--color-gray-400);
+  --job-good: #4ade80;
+  --job-bad: #f87171;
+}
+.loop-stage {
+  display: grid;
+  gap: 2rem;
+}
+.loop-title {
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.02em;
+  text-wrap: pretty;
+}
+
+/* ---------- The ring ---------- */
+.loop-ring {
+  position: relative;
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: 2rem;
+  align-items: center;
+  margin-top: 2.5rem;
+  padding-left: 1.25rem;
+}
+.loop-circle {
+  position: relative;
+  aspect-ratio: 1;
+}
+.loop-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.loop-line {
+  fill: none;
+  stroke: var(--loop-line);
+  stroke-width: 3;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.loop-done {
+  stroke: var(--loop-blue);
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+.loop-done[data-on="true"] {
+  opacity: 1;
+}
+.loop-dot,
+.loop-penguin {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+.loop-dot {
+  width: 0.875rem;
+  height: 0.875rem;
+  margin: -0.4375rem;
+  border-radius: 50%;
+  background: var(--loop-line);
+  outline: 4px solid var(--loop-surface);
+}
+.loop-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--loop-blue);
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.loop-dot[data-on="true"]::after {
+  opacity: 1;
+}
+.loop-penguin {
+  width: 4.5rem;
+  margin: -1.5rem -2.25rem;
+}
+/* The flying penguin is still on its way to the empty place it lands on. */
+.loop-penguin[data-perched="false"] + .loop-penguin {
+  opacity: 0;
+}
+.loop-penguin:empty {
+  aspect-ratio: 940 / 600;
+}
+.loop-penguin svg {
+  display: block;
+  width: 100%;
+}
+.loop-version {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.loop-versions {
+  display: grid;
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.loop-versions > span {
+  grid-area: 1 / 1;
+  transition:
+    opacity 260ms ease,
+    transform 260ms ease;
+}
+.loop-versions > span:last-child {
+  color: var(--loop-blue);
+}
+.loop-version[data-new="false"] .loop-versions > span:last-child {
+  opacity: 0;
+  transform: translateY(0.75rem);
+}
+.loop-version[data-new="true"] .loop-versions > span:first-child {
+  opacity: 0;
+  transform: translateY(-0.75rem);
+}
+.loop-steps {
+  display: grid;
+  gap: 0.625rem;
+}
+.loop-step {
+  display: flex;
+  flex-direction: column;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+.loop-step > span {
+  color: var(--color-gray-600);
+  font-size: var(--text-sm);
+}
+.dark .loop-step > span {
+  color: var(--color-gray-400);
+}
+
+/* With room, the names stand round the ring, each at its stop and clear of the penguin there.
+   Everything is measured from the ring's radius and the penguin's reach from its line. */
+@media (min-width: 480px) {
+  .loop-ring {
+    --r: 6rem;
+    --reach: 2.5rem;
+    display: block;
+    width: 27rem;
+    max-width: 100%;
+    height: calc(2 * var(--r) + 9.5rem);
+    margin: 2rem auto 0;
+    padding: 0;
+  }
+  .loop-circle {
+    position: absolute;
+    top: 5.25rem;
+    left: calc(50% - var(--r));
+    width: calc(2 * var(--r));
+  }
+  .loop-steps {
+    display: contents;
+  }
+  .loop-step {
+    position: absolute;
+    width: 7rem;
+    text-wrap: balance;
+  }
+  .loop-step[data-stop="0"] {
+    top: 0;
+    left: 50%;
+    width: 16rem;
+    align-items: center;
+    text-align: center;
+    translate: -50% 0;
+  }
+  .loop-step[data-stop="1"],
+  .loop-step[data-stop="4"] {
+    top: calc(4rem + 0.69 * var(--r));
+    width: 5.5rem;
+  }
+  .loop-step[data-stop="1"] {
+    left: calc(50% + 0.95 * var(--r) + var(--reach));
+  }
+  .loop-step[data-stop="4"] {
+    right: calc(50% + 0.95 * var(--r) + var(--reach));
+  }
+  .loop-step[data-stop="2"],
+  .loop-step[data-stop="3"] {
+    top: calc(6rem + 1.81 * var(--r));
+  }
+  .loop-step[data-stop="2"] {
+    left: calc(50% + 0.59 * var(--r) + var(--reach));
+  }
+  .loop-step[data-stop="3"] {
+    right: calc(50% + 0.59 * var(--r) + var(--reach));
+  }
+  .loop-step[data-stop="3"],
+  .loop-step[data-stop="4"] {
+    align-items: flex-end;
+    text-align: right;
+  }
+}
+
+/* ---------- The job's window ---------- */
+.job {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--job-line);
+  border-radius: 1rem;
+  background: var(--job-surface);
+  box-shadow:
+    0 1px 2px rgb(24 25 27 / 0.05),
+    0 24px 48px -28px rgb(24 25 27 / 0.28);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.job-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+}
+.job-ask {
+  align-self: flex-end;
+  padding: 0.5rem 0.875rem;
+  border-radius: 1rem 1rem 0.25rem 1rem;
+  background: var(--color-brand-50);
+}
+.dark .job-ask {
+  background: var(--color-brand-950);
+}
+.job-known {
+  display: grid;
+  gap: 0.375rem;
+  color: var(--job-soft);
+}
+.job-known > span,
+.job-known li,
+.job-row > span:first-child,
+.job-lesson,
+.job-better {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.job-known > span {
+  font-weight: 600;
+}
+.job-known ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.25rem;
+}
+.job svg {
+  flex: none;
+}
+.job-card {
+  border: 1px solid var(--job-line);
+  border-radius: 0.75rem;
+}
+.job-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.25rem 4.5rem;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0 0.875rem;
+}
+.job-row + .job-row {
+  border-top: 1px solid var(--job-line);
+}
+.job-row > :not(:first-child) {
+  justify-self: center;
+}
+.job-head {
+  color: var(--job-soft);
+  font-weight: 600;
+}
+.job-head > span {
+  transition: opacity 300ms ease;
+}
+.job-head > [data-soft="true"] {
+  opacity: 0.45;
+}
+.job-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  color: var(--job-bad);
+}
+.job-mark[data-ok="true"] {
+  color: var(--job-good);
+}
+/* A mark not given yet is an open ring. */
+.job-mark::before {
+  content: "";
+  position: absolute;
+  inset: 0.25rem;
+  border: 1.5px solid var(--color-gray-300);
+  border-radius: 50%;
+  transition: opacity 160ms ease;
+}
+.dark .job-mark::before {
+  border-color: var(--color-gray-600);
+}
+.job-mark[data-on="true"]::before {
+  opacity: 0;
+}
+.job-mark > svg {
+  transition:
+    opacity 180ms ease,
+    transform 280ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.job-mark[data-on="false"] > svg {
+  opacity: 0;
+  transform: scale(0.4);
+}
+.job-come {
+  transition:
+    opacity 260ms ease,
+    transform 360ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.job-come[data-on="false"] {
+  opacity: 0;
+  transform: translateY(0.5rem);
+}
+.job-lesson {
+  align-items: flex-start;
+  padding: 0.625rem 0.875rem;
+  border-top: 1px solid var(--job-line);
+}
+.job-lesson svg {
+  margin-top: 0.1875rem;
+  color: var(--loop-blue);
+}
+.job-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 1rem;
+  color: var(--job-soft);
+}
+.job-better {
+  color: var(--job-good);
+  font-weight: 600;
+}
+.job-app {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  border-top: 1px solid var(--job-line);
+  background: var(--job-side);
+}
+.job-app-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+.job-demo {
+  margin-left: auto;
+  color: var(--job-soft);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+.job-round {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.job-tag {
+  color: var(--job-soft);
+  font-size: var(--text-xs);
+}
+.job-customer,
+.job-reply {
+  width: fit-content;
+  max-width: 92%;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.875rem;
+}
+.job-customer {
+  align-self: flex-end;
+  background: var(--color-gray-200);
+}
+.dark .job-customer {
+  background: var(--color-gray-800);
+}
+.job-reply {
+  border: 1px solid var(--job-line);
+  background: var(--job-surface);
+}
+.job-reply[data-better="true"] {
+  border-color: var(--job-good);
+}
+@media (min-width: 640px) {
+  .job {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+  .job-app {
+    border-top: 0;
+    border-left: 1px solid var(--job-line);
+  }
+}
+
+/* ---------- What the two modes are ---------- */
+.loop-modes {
+  display: grid;
+  gap: 1.5rem 3rem;
+  margin-top: 2.5rem;
+}
+@media (min-width: 768px) {
+  .loop-modes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .loop-stage {
+    grid-template-columns: minmax(0, 26rem) minmax(0, 1fr);
+    gap: 2.5rem;
+    align-items: center;
+  }
+}
+@media (min-width: 1200px) {
+  .loop-stage {
+    grid-template-columns: minmax(0, 27rem) minmax(0, 1fr);
+    gap: 4rem;
+  }
+}
+
+/* A tall window gives the picture more room. */
+@media (min-width: 1200px) and (min-height: 820px) {
+  .loop-stage {
+    grid-template-columns: minmax(0, 30rem) minmax(0, 1fr);
+    gap: 3.5rem;
+  }
+  .loop-title {
+    font-size: 2rem;
+  }
+  .loop-ring {
+    --r: 7.25rem;
+    --reach: 2.75rem;
+    width: 30rem;
+  }
+  .loop-penguin {
+    width: 5rem;
+    margin: -1.625rem -2.5rem;
+  }
+  .job {
+    font-size: var(--text-base);
+  }
+  .job-chat,
+  .job-app {
+    padding: 1.5rem;
+  }
+  .job-row {
+    min-height: 3rem;
+  }
+}
+
+/* The one picture that stays: the window less the navigation bar, let go after about one and a
+   half windows of scrolling, however tall the window is. */
+.loop-scroll[data-staged="true"] {
+  height: min(250vh, 100vh + 84rem);
+}
+.loop-scroll[data-staged="true"] .loop-stage {
+  position: sticky;
+  top: 57px;
+  height: calc(100vh - 57px);
+}
+@media print {
+  .loop-scroll[data-staged="true"] {
+    height: auto;
+  }
+  .loop-scroll[data-staged="true"] .loop-stage {
+    position: static;
+    height: auto;
+  }
+}
+/* On paper the job is done, wherever the scroll left it. */
+@media print {
+  .loop-done,
+  .loop-dot::after,
+  .job-come[data-on],
+  .job-mark[data-on] > svg {
+    opacity: 1;
+    transform: none;
+  }
+  .job-mark::before {
+    opacity: 0;
+  }
+}

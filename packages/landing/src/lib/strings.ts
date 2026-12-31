@@ -136,33 +136,52 @@ export const zh = {
   },
 
   /**
-   * RSI Loop (sections/rsi-loop.tsx): the loop, and the two modes that lead into it. The names of
-   * the steps and the modes are the app's and the docs' too.
+   * RSI Loop (sections/rsi-loop/): the loop, one job that goes round it, and the two modes that
+   * lead into it. The names of the steps and the modes are the app's and the docs' too.
    */
   rsiLoop: {
-    title: "RSI Loop：考得更好，才升级",
-    subtitle:
-      "RSI 即递归自我改进：Agent 给自己做的工作打分、改进，再用新案例重考。没有考得更好，就保持原样。",
-    task: { label: "你交来的工作", text: "写一个退票客服机器人" },
-    explore: {
-      name: "探索模式",
-      desc: "记下你的习惯，为手头的任务上网查资料。",
-      notes: { habit: "你的习惯：先说结论", research: "查到：退票规则有更新" },
-    },
-    evolve: {
-      name: "自进化模式",
-      desc: "打开它，对话里就跑这一圈。最适合规则多、会反复做的工作。",
-    },
+    /** The heading in two tones: the point, then the rest of the sentence. */
+    title: "RSI\u00a0Loop：考得更好，才升级。",
+    lead: "RSI 就是递归自我改进：Agent 给自己的工作打分、改进，再用新案例重考。",
+    agent: "Agent",
     steps: {
       try: { name: "初版", note: "按现在的水平做" },
       score: { name: "打分", note: "标准事先定好" },
       improve: { name: "改进", note: "从丢分处改起" },
       retest: { name: "重考", note: "换没见过的案例" },
+      better: { name: "更好了吗？", note: "更好，才升级" },
     },
-    gate: "更好了吗？",
-    better: "更好，升级",
-    same: "没有更好，不变",
-    next: "下一件工作，从这个版本开始",
+    /** The job beside the loop, as the app shows it. */
+    demo: {
+      label: "演示",
+      picture:
+        "对话里，Agent 按事先定好的四条标准给初版客服打分，两条没过。它记下经验，换新案例重考，四条全过，于是升级为 Agent v2。",
+      task: "写一个退票客服机器人",
+      known: { habit: "你的习惯：先说结论", research: "查到：退票规则有更新" },
+      rules: "评分标准",
+      first: "初版",
+      again: "新案例",
+      checks: ["先说结论", "先核对购票时间", "语气客气", "按新规则答复"],
+      lesson: "记下经验：先核对购票时间，再按新规则答复",
+      better: "更好，升级为 Agent v2",
+      same: "没有更好，就保持 v1",
+      bot: {
+        name: "退票客服",
+        first: { ask: "昨天买的票能退吗？", reply: "可以退。手续费以购票页面为准。" },
+        again: {
+          ask: "上周买的票，今天能退吗？",
+          reply: "可以退。您上周购票，按新规则免手续费，票款原路退回。",
+        },
+      },
+    },
+    explore: {
+      name: "探索模式",
+      desc: "记下你的习惯，为手头的任务上网查资料。",
+    },
+    evolve: {
+      name: "自进化模式",
+      desc: "打开它，对话里就跑这一圈。最适合规则多、会反复做的工作。",
+    },
   },
 
   /** Harness OS (sections/harness-os.tsx): an app made and changed by a sentence at a time. */

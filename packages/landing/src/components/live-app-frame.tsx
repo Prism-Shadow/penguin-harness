@@ -24,25 +24,13 @@ import { frameSize, gallerySurfaceUrl, liveFrameSrc } from "../lib/live-frame";
 import type { SurfaceId } from "../lib/live-frame";
 import { SiteGlyph, useSiteLocale, useSiteTheme } from "@prismshadow/penguin-ui/site";
 import { BrowserFrame } from "./browser-frame";
+import { useMedia } from "../lib/use-media";
 import { ArrowUpRightIcon } from "./icons";
 
 /** A short lead-in loads the app when its window is about to enter view. */
 const LOAD_AHEAD = "200px 0px";
 /** How long a frame may take to say it is ready before it is shown anyway. */
 const READY_FALLBACK_MS = 8000;
-
-/** A media query's live answer; false until mounted. */
-function useMedia(query: string): boolean {
-  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const list = window.matchMedia(query);
-    const onChange = () => setMatches(list.matches);
-    onChange();
-    list.addEventListener("change", onChange);
-    return () => list.removeEventListener("change", onChange);
-  }, [query]);
-  return matches;
-}
 
 /** The app's outline in flat blocks: the sidebar column and a few lines, no motion. */
 function Placeholder({ phone }: { phone: boolean }) {
