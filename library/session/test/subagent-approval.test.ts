@@ -9,6 +9,8 @@
  * - The same three hold for on-demand servers, where every call is one of `mcp_call`.
  * - A search runs by itself, and a call by what its target may do; a call that names no tool there
  *   is put to a person, and the server gets nothing when they say no.
+ * - Under always-ask a search is put to a person too. An unattended Session denies what it would
+ *   put to a person, and still runs a tool that only reads.
  */
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -18,6 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Environment, Session, assistantText, toolCall, userText } from "@prismshadow/penguin-core";
 import type { ToolCallPayload } from "@prismshadow/penguin-core";
 import { ApprovalRegistry, makeApprove } from "../src/runtime/approvals.js";
+import type { ApprovalMode } from "../src/session.js";
 
 const FIXTURE = fileURLToPath(
   new URL("../../../packages/core/test/fixtures/mcp-stdio-server.mjs", import.meta.url),
@@ -34,6 +37,8 @@ const onDemandCall = (tool: string): Call => ({
   name: "mcp_call",
   arguments: JSON.stringify({ server: "files", tool, arguments: { text: "hi" } }),
 });
+
+const search: Call = { name: "mcp_search", arguments: JSON.stringify({ query: "echo" }) };
 
 describe("the permission that decides about a call", () => {
   let dir: string;
@@ -91,14 +96,20 @@ describe("the permission that decides about a call", () => {
   }
 
   /**
-   * Runs `child` in read-only mode with the approval callback of `parent`'s host: how often a person was asked, who
+   * Runs `child` with the approval callback of `parent`'s host: how often a person was asked, who
    * always says no, and what the call came to.
    */
-  async function run(parent: Session, child: Session): Promise<{ asked: number; output: string }> {
+  async function run(
+    parent: Session,
+    child: Session,
+    mode: ApprovalMode = "read-only",
+    unattended = false,
+  ): Promise<{ asked: number; output: string }> {
     const registry = new ApprovalRegistry();
     let requests = 0;
     const approve = makeApprove({
-      getMode: () => "read-only",
+      getMode: () => mode,
+      unattended: () => unattended,
       toolPermission: (name) => parent.toolPermission(name),
       registry,
       publishRequest: () => {
@@ -140,7 +151,6 @@ describe("the permission that decides about a call", () => {
       const session = await agent(permission, call);
       return run(session, session);
     };
-    const search: Call = { name: "mcp_search", arguments: JSON.stringify({ query: "echo" }) };
     const searched = await outcome("rw", search);
     expect(searched.asked).toBe(0);
     expect(searched.output).toContain("tool: echo");
@@ -149,5 +159,24 @@ describe("the permission that decides about a call", () => {
     expect(refused.asked).toBe(1);
     expect(refused.output).not.toContain("echo: hi");
     expect((await outcome("r", { name: "mcp_call", arguments: "{}" })).asked).toBe(1);
+  });
+
+  it.each([
+    ["asks about a search under always-ask", "r", search, "always-ask", false, 1, false],
+    [
+      "denies a writing tool when unattended",
+      "rw",
+      onDemandCall("echo"),
+      "read-only",
+      true,
+      0,
+      false,
+    ],
+    ["runs a reading tool when unattended", "r", onDemandCall("echo"), "read-only", true, 0, true],
+  ] as const)("%s", async (_, permission, call, mode, unattended, asked, runs) => {
+    const session = await agent(permission, call);
+    const result = await run(session, session, mode, unattended);
+    expect(result.asked).toBe(asked);
+    expect(result.output.includes("echo")).toBe(runs);
   });
 });
