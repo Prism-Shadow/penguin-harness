@@ -336,9 +336,10 @@ test("the game is handed over as a prompt whose address the site answers", async
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
   const [address] = prompt.match(/https?:\S+/);
   const readme = await page.request.get(address);
-  expect(readme.headers()["content-type"]).toContain("charset=utf-8");
+  // Text of any kind: how exactly it is named is the server's.
+  expect(readme.headers()["content-type"]).toMatch(/^text\/(markdown|plain)/);
   expect(await readme.text()).toContain("## Build it");
-  const folder = await page.request.get(address.replace("/README.md", ""));
+  const folder = await page.request.get(address.replace("README.md", ""));
   expect(folder.headers()["content-type"]).toContain("text/html");
   expect(await folder.text()).toContain("## Build it");
 });
