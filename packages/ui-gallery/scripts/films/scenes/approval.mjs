@@ -30,7 +30,7 @@ const COPY = {
   },
 };
 
-export default function approval({ lang, now }) {
+export default function approval({ lang, phone, now }) {
   const T = COPY[lang];
   const site = lang === "zh" ? "https://www.feishu.cn" : "https://www.larksuite.com";
   const url = `${site}/approval/admin/new`;
@@ -58,6 +58,7 @@ export default function approval({ lang, now }) {
       history: [user(T.ask), ...exec("open", T.open, `penguin browser open ${url}`)],
     }),
     play(stage) {
+      stage.hand(700, 330);
       const news = (ms, event) => stage.send(ms, "browser", event);
       news(400, {
         type: "builtin_browser_open",
@@ -75,6 +76,8 @@ export default function approval({ lang, now }) {
       });
       say(stage, 1300, output("open", T.page));
       say(stage, 1400, ...exec("fill", T.fill, "penguin browser run approval-steps.js"));
+      // On a phone the browser comes up under the conversation; full screen shows all of the form.
+      if (phone) stage.point(1150, (page) => page.getByTestId("dock-fullscreen"), { travel: 200 });
       stage.agent(1700, SESSION, "#name");
       stage.agentTypes(2400, SESSION, "#name", T.name, 800);
       stage.agent(3600, SESSION, "#add");

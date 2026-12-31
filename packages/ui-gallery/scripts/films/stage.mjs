@@ -166,6 +166,15 @@ export class Stage {
     await context.addInitScript((value) => {
       window.galleryFilmScene = value;
     }, scene);
+    // On a phone what the agent made comes up under the conversation: the divider a little higher.
+    if (touch) {
+      await context.addInitScript(() =>
+        localStorage.setItem(
+          "penguin.dock.layout",
+          JSON.stringify({ scopes: {}, bottomRatio: 0.46 }),
+        ),
+      );
+    }
     const page = await context.newPage();
     page.on("pageerror", (error) => console.error(`page: ${error.message}`));
     await page.route(/\/api\/sessions\/[^/]+\/files\/(content|preview-redirect)/, async (route) => {
@@ -204,7 +213,9 @@ export class Stage {
 
   /** Lets the app settle, unseen, then holds its clock. */
   async settle(ms = 3000) {
-    if (this.#hand && !this.touch) await this.page.mouse.move(this.#hand.x, this.#hand.y);
+    // A finger rests on nothing: no hint stays open where it last tapped.
+    if (this.touch) await this.page.mouse.move(8, 400);
+    else if (this.#hand) await this.page.mouse.move(this.#hand.x, this.#hand.y);
     await this.page.waitForTimeout(ms);
     await this.page.clock.pauseAt(await this.page.evaluate(() => Date.now() + 1000));
     await this.#animations(-10_000);
@@ -279,7 +290,9 @@ export class Stage {
     const travel = 520;
     this.at(ms, async () => {
       const at = await guest().evaluate((target) => {
-        const box = document.querySelector(target).getBoundingClientRect();
+        const element = document.querySelector(target);
+        element.scrollIntoView({ block: "nearest" });
+        const box = element.getBoundingClientRect();
         return { x: box.x + Math.min(box.width * 0.5, 120), y: box.y + box.height * 0.6 };
       }, selector);
       const from = this.#agentAt ?? { x: at.x + 160, y: at.y + 190 };
@@ -293,6 +306,8 @@ export class Stage {
           at: (travel * i) / 26,
         };
       });
+      // First that it does something, then the way its pointer takes.
+      await this.#announce(session, act);
       await this.#announce(session, act, { kind: "click", points });
     });
     this.at(ms + travel + 40, () =>

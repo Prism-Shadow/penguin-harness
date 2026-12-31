@@ -39,7 +39,7 @@ const COPY = {
     done: "The stability tests pass and the change is ready to merge. Report: `test-report.html`",
   },
 };
-export default function orders({ lang, now }) {
+export default function orders({ lang, phone, now }) {
   const T = COPY[lang];
   const say = (stage, ms, ...records) => stage.say(ms, SESSION, [[0, records]]);
   return {
@@ -60,7 +60,7 @@ export default function orders({ lang, now }) {
       ],
     }),
     play(stage) {
-      stage.hand(840, 560);
+      stage.hand(880, 380);
       say(stage, 250, output("edit", "Edited src/orders/export.js"));
       stage.say(400, SESSION, reply(T.changed, 1500));
       say(stage, 2200, ...exec("test", T.test, "node --test --test-concurrency=8"));
@@ -70,6 +70,8 @@ export default function orders({ lang, now }) {
       stage.point(5450, (page) => page.getByText("test-report.html", { exact: true }).last(), {
         travel: 600,
       });
+      // On a phone the report opens under the conversation; full screen shows all of it.
+      if (phone) stage.point(7100, (page) => page.getByTestId("dock-fullscreen"), { travel: 500 });
     },
   };
 }

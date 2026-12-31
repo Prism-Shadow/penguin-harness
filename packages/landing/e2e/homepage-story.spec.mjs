@@ -81,10 +81,7 @@ for (const width of [390, 1440]) {
     for (const section of await page.locator("main section").all())
       await expect(section.locator("h1, h2").filter({ visible: true })).toHaveCount(1);
     await expect(page.locator("#rsi-loop ol > li")).toHaveCount(5);
-    for (const tab of await page.locator("#cases").getByRole("tab").all()) {
-      await tab.click();
-      await expect(page.locator("#cases").getByRole("tabpanel")).toBeVisible();
-    }
+    await expect(page.locator("#cases article")).toHaveCount(5);
     expect(await fits(page)).toBe(true);
     expect(errors).toEqual([]);
   });
