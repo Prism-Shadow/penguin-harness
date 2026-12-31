@@ -1,17 +1,10 @@
 # Profile: technical posts
 
-Loaded for `--profile blog-practice` (blog category `practice`): an engineering story about
-something the team built, argued as an essay: why it was built that way, with the mechanism and
-what was measured as the evidence. The `prompt` block is sent to the model as `{{PROFILE}}` after
-the style guide; the `prompt zh` block replaces it for Chinese text. `## Notes` is for agents and
-`## Check settings` is read by `prose.mjs`; neither is sent. The settings' ranges are `floor-cap`,
-English in words and Chinese in characters of body text (figure blocks, headings, frontmatter and
-the references list do not count). The outline's plan is held to the caps, and `check` makes a
-section above its cap (or above 1.1 × its planned size) an error and one below its floor a
-warning. `sources` counts the entries of the reference list (`[^n]:`) a published post ends with,
-or the sources strip would cite from a draft read with `--facts`: above the cap is an error, below
-the floor a warning. `body-lists: none` makes a list outside the TL;DR an error, and
-`body-tables: none` a table in the body.
+For `--profile blog-practice` (category `practice`), read the guidance for the target
+language. Follow [the publishing guide](publishing.md) for citations and figures.
+The local checker counts English words or Chinese characters in the body. It excludes
+headings, frontmatter, figures and references. Exceeding a cap is an error and falling
+below a floor is a warning.
 
 <!-- prompt -->
 This is a technical post: one engineering story about something the PenguinHarness team built, written as an argumentative essay. The post defends one design claim about that system, why it was built that way, with the mechanism and what was measured as its evidence. It is not a release note, a news item, a tutorial that walks the reader through clicks, or a gallery of figures with captions. The reader is a developer who builds or runs agent systems and has ten minutes; they came for the argument, the mechanism and the measurement. The rules below add to the style guide, and a rule that overrides it says so.
@@ -29,7 +22,7 @@ How a section argues:
 - It ends on the point it has proved, which the next section builds on, never on a recap.
 - A figure comes right after the paragraph whose argument it supports, and that paragraph makes the argument in words first.
 
-Shape: choose one of the two orders below and keep it. The outline names the order in the last line of `# Reader and takeaway` ("Shape A" or "Shape B"), so every call sees it. Either order has 4 or 5 `## ` sections, the close being the last; the lead and a TL;DR are not sections.
+Shape: choose one of the two orders below and keep it. Either order has 4 or 5 `## ` sections, the close being the last; the lead and a TL;DR are not sections.
 
 Shape A, a change story (a measurement showed a problem, and the work changed how something behaves). The thesis is the redesign's claim.
 1. The problem, measured: the existing system the reader must hold in mind, the property the new work has to keep, and the measurement that showed it failing, against a baseline; one diagram.
@@ -45,7 +38,7 @@ Shape B, a system or tool we built (a test harness, a diagnostic, a pipeline). T
 
 The close: it returns to the thesis and says what follows from it for the reader's work, then ends on where to get it: the version and the docs link (shape A), or the command that runs it and the docs link (shape B), in place of a "how to use" section. It is not a section-by-section recap. In every post a measured problem comes before its fix, and the fix's cost is named.
 
-TL;DR: only when the outline asks for one and FACTS holds at least three headline numbers. Right after the lead, a line `**TL;DR**` (the one bold this profile allows beyond the style guide's own cases), then three or four bullets, one finding and its number each.
+Put `**TL;DR**` after the lead, followed by three or four bullets. Give one finding per bullet and include a number when the evidence supports it.
 
 Not in the post: a dek or subtitle line; an "In this post we will…" agenda (the lead's last sentence is the scope); "Introduction", "Overview" or "Conclusion" headings; a closing recap; a list or a table in the body; a section that is a figure with a caption around it; a walk through every parameter, option or rule; acknowledgements; TODOs, a roadmap, "what's next" or open recommendations. The post reports what exists.
 
@@ -94,7 +87,7 @@ Voice:
 - 结尾落在这一节已经证明的那一点上，下一节在它之上继续，不以复述收尾。
 - 图紧跟在它所支撑的那一段之后，那一段先用文字把论证讲完。
 
-结构：从下面两种顺序中选一种，并保持它。大纲在 `# Reader and takeaway` 的最后一行写明所用的顺序（「Shape A」或「Shape B」），这样每次调用都能看到。两种顺序都是 4 到 5 节，每节用 `## ` 标题，最后一节是结尾；导语和 TL;DR 不算节。
+结构：从下面两种顺序中选一种，并保持它。两种顺序都是 4 到 5 节，每节用 `## ` 标题，最后一节是结尾；导语和 TL;DR 不算节。
 
 结构 A，改动的故事（一次测量暴露了问题，这项工作改变了某样东西的行为）。论点是重新设计的主张。
 1. 测出来的问题：读者必须先记住的现有系统、新工作必须保住的性质，以及对照基线、证明它出了问题的那次测量；一张框图。
@@ -110,7 +103,7 @@ Voice:
 
 结尾：回到论点，说明它对读者的工作意味着什么，最后给出去哪里用上它：版本和文档链接（结构 A），或者运行它的命令和文档链接（结构 B），代替「如何使用」一节。结尾不逐节复述。无论哪种结构，测到的问题都写在修复之前，修复的代价都要点明。
 
-TL;DR：只在大纲要求、而且 FACTS 里至少有三个核心数字时才写。紧跟导语，单独一行 `**TL;DR**`（在文风指南允许的情形之外，本规则只允许这一处加粗），下面列三到四条，每条一个发现和它的数字。
+导语之后单独一行写 `**TL;DR**`，下面列三到四条，每条说明一个发现。有数据支撑时写出相应的数字。
 
 不写这些：副标题式的引语；「本文将介绍……」式的目录（导语最后一句就是范围）；「引言」「概述」「总结」这类标题；结尾的复述；正文里的列表或表格；只有一张图加图注的小节；逐个讲参数、选项或规则；致谢；TODO、路线图、「下一步计划」或悬而未决的建议。文章只报告已经存在的东西。
 
@@ -144,47 +137,15 @@ TL;DR：只在大纲要求、而且 FACTS 里至少有三个核心数字时才�
 
 ## Notes
 
-**Source.** The change story's moves (the obvious plan, the turn, the redesign with its cost,
-results against the naive baseline) are distilled from Modal's
-[Building fast filesystems for VMs](https://modal.com/blog/vm-sandbox-filesystem) (2026-10-16),
-which pairs its figures 1↔6, 4↔5 and 3↔7. Shape B, "a technical post is drawn" and the no-TODO
-rule are the owner's (2026-10-17, shortened 2026-10-18). The essay form is the owner's rule of
-2026-10-23, 「写技术文章时候一定要用完整的文章来写,类似议论文的风格」: a thesis in the lead,
-one argued point per section in connected paragraphs, the design not taken answered as the
-objection, a close that returns to the thesis, no list or table in the body, and figures that
-support a paragraph instead of replacing it. Both shapes keep their content in argument order. The
-post is named here and not in the prompt, so the model learns its moves without quoting it or
-citing a URL that is not in FACTS.
+The change story draws on Modal's
+[Building fast filesystems for VMs](https://modal.com/blog/vm-sandbox-filesystem).
+Use the structure only where the evidence supports it. Keep the measurement command
+and the location of any scratch script in the PR description. Live measurements against
+paid model APIs require the user's authorization and a key approved for that purpose.
 
-**What FACTS must hold for a practice post.** Every measured number enters with its unit, its
-baseline and its method (count, machine and version, simulator or recording or live provider),
-because the prompt drops a number that lacks any of them. A ratio the post needs enters
-precomputed, with both endpoints in the same entry, because the writer may not compute one. The
-numbers come from a run made for the post; its command, and the location of a throwaway script,
-go in the PR description. Live measurements against paid model APIs need the user's go-ahead and
-a key they authorize for that purpose.
-
-**Length.** 750 English words and 1,800 Chinese characters at most: the owner's v2 budget for
-every post (2026-10-23), which replaced this profile's earlier 850 / 2,050. The essay form takes
-fewer, fuller sections, so an argument has room: 4 or 5, each argument 100 to 170 words (240 to
-400 characters) and the close 60 to 100 (150 to 240), with a lead of 50 to 90 words (120 to 220).
-At five sections the rows cannot all reach their cap; the plan keeps the sum under 750 (1,800).
-
-**What `check` must agree with.** The settings below are the budgets the prompt states: 4 to 5
-sections, a lead, a `**TL;DR**` line with three or four bullets after the lead, and the word and
-character ranges. `section-words` starts at 60 and `zh-section-chars` at 150 so the close passes
-the floor; the argument sections aim higher in the prompt. The Chinese ranges are about 2.4 times
-the English ones. `body-lists: none` and `body-tables: none` hold the body to paragraphs, with the
-TL;DR as the one list. The turn's question needs no setting: `check` only warns about a question
-that opens a section. Exclamation marks keep the script's default of none. `emphasis` turns on the
-one marked key sentence per section that `emphasize` adds, at most 25 words or 40 characters.
-`sources` bounds the reference list at 8 to 13. Change this file and the script together.
-
-**What this profile leaves to others.** Drawing a figure (inline SVG, classes, the hidden text
-list, ids, both themes at 390 px) is the skill's figures section and `check --svg`. Polishing is
-the pipeline's `polish` and `review` steps. What is checked before the PR is `check`, `review` and
-the visual check. The file pair, frontmatter and screenshot hosting are in `penguin-harness-dev`'s
-`reference/authoring.md`.
+The section floor below accommodates a shorter closing section. The lead and argument
+sections have their own targets above. Keep the body in paragraphs and reserve the list
+for the TL;DR. Mark the key sentence in the lead and in each section after revising.
 
 ## Check settings
 

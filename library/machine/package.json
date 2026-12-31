@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-machine",
-  "version": "0.2.21",
+  "version": "0.2.23",
   "description": "The machines domain: the ssh fleet's transport, the install and connect jobs, the machines service and its routes, the machines page's wire vocabulary, and the browser-extension pairing store. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
@@ -59,6 +60,10 @@
     "./contract": {
       "types": "./dist/contract.d.ts",
       "import": "./dist/contract.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
     },
     "./detect": {
       "types": "./dist/detect.d.ts",
@@ -270,7 +275,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",
@@ -283,11 +288,12 @@
     "@prismshadow/penguin-library-model": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
-    "hono": "4.13.13",
-    "tar": "^7.5.21",
-    "ws": "^8.18.3"
+    "hono": "4.13.24",
+    "tar": "^8.1.6",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@prismshadow/penguin-hmr": "workspace:*",
@@ -297,7 +303,7 @@
     "@types/ws": "^8.18.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"

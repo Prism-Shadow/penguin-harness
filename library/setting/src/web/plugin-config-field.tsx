@@ -123,7 +123,9 @@ export function ConfigField({
     case "boolean": {
       // A position this machine cannot honour ("true" / "false") is named under the switch, and
       // the switch is held at the other one — unless it already stands there (a backend went
-      // away since), where it stays movable so the setting can be put right.
+      // away since), where it stays movable so the setting can be put right. A switch has no
+      // value to type, so a manifest's hint on it is explanation too: it joins the description
+      // behind the "?", and the only line under the switch is that held position.
       const off = entry.unavailable?.find(
         (u) => u.field === name && (u.value === "true" || u.value === "false"),
       );
@@ -135,14 +137,14 @@ export function ConfigField({
               position ? S.settings.pluginPositionOn : S.settings.pluginPositionOff,
               localized(off.reason, off.reasonZh) ?? off.reason,
             );
-      const shownHint = [hint, locked].filter((h) => h !== undefined).join(" ");
+      const explained = [info, hint].filter((h) => h !== undefined).join(" ");
       return (
         <ToggleRow
           key={name}
           variant="plain"
           label={label}
-          {...(shownHint !== "" ? { hint: shownHint } : {})}
-          {...(info !== undefined ? { info } : {})}
+          {...(locked !== undefined ? { status: locked } : {})}
+          {...(explained !== "" ? { info: explained } : {})}
           checked={value === true}
           onChange={onChange}
           disabled={disabled || (off !== undefined && (value === true) !== position)}

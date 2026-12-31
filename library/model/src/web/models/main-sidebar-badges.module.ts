@@ -19,8 +19,9 @@ function MainUpdateBadgesOwner({ children }: { children: ReactNode }) {
  * The dots on the sidebar's anchors (06 「角标」): Agents' kernel trail on its row; the system apps'
  * trails (Plugins, Models and the Cost Center, which have no rows of their own) on the App
  * Center's row, as one dot whose hint joins their sentences, and from there on each app's tile
- * (lib/system-app-notes.ts); the software update on the account row; and every trail on the
- * phone's drawer button.
+ * (lib/system-app-notes.ts); and every trail, the software update included, on the phone's
+ * drawer button. The software update has no dot on the account row: its anchor there is the
+ * update button beside the account.
  */
 @Module({
   contributes: {
@@ -28,7 +29,6 @@ function MainUpdateBadgesOwner({ children }: { children: ReactNode }) {
     "SidebarModule.navBadges": [
       { id: "main.agents-badge", anchor: "agents", order: 0 },
       { id: "main.apps-badge", anchor: "apps", order: 0 },
-      { id: "main.account-badge", anchor: "account", order: 0 },
       { id: "main.menu-badge", anchor: "menu", order: 0 },
     ],
   },
@@ -40,9 +40,6 @@ export class MainSidebarBadgesModule {
   };
   @Bind("main.apps-badge") apps: NavBadge = {
     useNote: () => joinedNote(useSystemAppNotes().values()),
-  };
-  @Bind("main.account-badge") account: NavBadge = {
-    useNote: () => useUpdateBadges().softwareNote,
   };
   // The drawer button's hint names any waiting trail (software, the kernel, plugins, model
   // presets, unexpected errors) — `note` is the combined case; `softwareNote` says software only.

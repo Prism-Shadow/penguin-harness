@@ -96,10 +96,12 @@ describe("follow-up queue route", () => {
     await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);
 
     const png = "data:image/png;base64,AAAA";
+    const clip = "data:audio/wav;base64,UklGRg==";
     await api.post(`/api/sessions/${SID}/tasks`, {
       input: [
         { type: "text", text: "follow-up 1" },
         { type: "image_url", imageUrl: png },
+        { type: "audio", dataUrl: clip },
       ],
       queueIfBusy: true,
     });
@@ -109,14 +111,19 @@ describe("follow-up queue route", () => {
     });
     const pending = t.deps.manager.pendingFollowUpsOf(SID);
     expect(pending).toEqual([
-      { id: expect.any(String), text: "follow-up 1", images: 1, files: 0 },
+      { id: expect.any(String), text: "follow-up 1", images: 1, audio: 1, files: 0 },
       { id: expect.any(String), text: "follow-up 2", images: 0, files: 0 },
     ]);
 
     // The recall returns the original content.
     const res = await api.delete(`/api/sessions/${SID}/follow-ups/${pending[0]!.id}`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ text: "follow-up 1", images: [png], files: [] });
+    expect(await res.json()).toEqual({
+      text: "follow-up 1",
+      images: [png],
+      audio: [clip],
+      files: [],
+    });
     expect(t.deps.manager.pendingFollowUpCount(SID)).toBe(1);
 
     // Recalled means never started: only the remaining follow-up auto-starts.

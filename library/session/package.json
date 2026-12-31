@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-session",
-  "version": "0.2.21",
+  "version": "0.2.23",
   "description": "The sessions domain: the SessionIndex, SessionDrivers, SessionOrigins and Schedules mechanisms, the ApprovalMode vocabulary, the SessionInfo view, the session index/deletion/archive-page services and the listing rule. A library package - the server imports it; nothing here imports the server. The domain's web half (the chat, session-list and dock pages) lives under src/web/, compiled by the Web App's build.",
   "license": "Apache-2.0",
   "author": {
@@ -14,12 +14,17 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
   "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
+    "./agent": {
+      "types": "./dist/agent.d.ts",
+      "import": "./dist/agent.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -156,6 +161,10 @@
       "types": "./dist/runtime/prompt-hooks.d.ts",
       "import": "./dist/runtime/prompt-hooks.js"
     },
+    "./runtime/referable-image": {
+      "types": "./dist/runtime/referable-image.d.ts",
+      "import": "./dist/runtime/referable-image.js"
+    },
     "./runtime/session-activity": {
       "types": "./dist/runtime/session-activity.d.ts",
       "import": "./dist/runtime/session-activity.js"
@@ -172,6 +181,10 @@
       "types": "./dist/runtime/stream-error-watcher.d.ts",
       "import": "./dist/runtime/stream-error-watcher.js"
     },
+    "./runtime/stream-images": {
+      "types": "./dist/runtime/stream-images.d.ts",
+      "import": "./dist/runtime/stream-images.js"
+    },
     "./runtime/title-generator": {
       "types": "./dist/runtime/title-generator.d.ts",
       "import": "./dist/runtime/title-generator.js"
@@ -187,6 +200,7 @@
     "./web/chat/agent-handoff": "./src/web/chat/agent-handoff.ts",
     "./web/chat/agent-topology": "./src/web/chat/agent-topology.ts",
     "./web/chat/approval-mode": "./src/web/chat/approval-mode.ts",
+    "./web/chat/audio-clips": "./src/web/chat/audio-clips.ts",
     "./web/chat/body/draft-view": "./src/web/chat/body/draft-view.tsx",
     "./web/chat/chat-defaults-event": "./src/web/chat/chat-defaults-event.ts",
     "./web/chat/chat-input": "./src/web/chat/chat-input.tsx",
@@ -194,6 +208,7 @@
     "./web/chat/child-session-history": "./src/web/chat/child-session-history.ts",
     "./web/chat/compaction-banner": "./src/web/chat/compaction-banner.tsx",
     "./web/chat/compaction-handover": "./src/web/chat/compaction-handover.tsx",
+    "./web/chat/composer-focus-rule": "./src/web/chat/composer-focus-rule.ts",
     "./web/chat/composer-notice": "./src/web/chat/composer-notice.ts",
     "./web/chat/composer-send": "./src/web/chat/composer-send.ts",
     "./web/chat/context-parts": "./src/web/chat/context-parts.ts",
@@ -229,6 +244,7 @@
     "./web/chat/prompt-action-row": "./src/web/chat/prompt-action-row.tsx",
     "./web/chat/prompt-modes": "./src/web/chat/prompt-modes.ts",
     "./web/chat/provider-error": "./src/web/chat/provider-error.ts",
+    "./web/chat/publishable-apps": "./src/web/chat/publishable-apps.ts",
     "./web/chat/recall-draft": "./src/web/chat/recall-draft.ts",
     "./web/chat/reference-chip": "./src/web/chat/reference-chip.tsx",
     "./web/chat/refused-handoff-notice": "./src/web/chat/refused-handoff-notice.tsx",
@@ -305,7 +321,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",
@@ -313,9 +329,10 @@
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "commander": "^13.0.0",
-    "hono": "4.13.13",
+    "hono": "4.13.24",
     "smol-toml": "^1.9.1"
   },
   "devDependencies": {
@@ -325,7 +342,7 @@
     "@types/react-dom": "^19.1.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",

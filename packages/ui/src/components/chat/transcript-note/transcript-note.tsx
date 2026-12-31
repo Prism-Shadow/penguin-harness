@@ -25,7 +25,7 @@
  * line in a narrow column rather than overflow it.
  *
  * The box carries no margin and no motion of its own: where it sits (the transcript's spacing,
- * a user row's column, a steer's chip) decides both, through `className`.
+ * a user row's column) decides both, through `className`.
  */
 import type { ReactNode } from "react";
 import {

@@ -558,7 +558,8 @@ describe("installPluginChannel, the default download path (the server fetches th
     const fetchImpl: typeof fetch = (async (input: unknown) => {
       calls += 1;
       if (String(input) === channel.url) {
-        // Corrupt .staging into a regular file right before returning headers so fs.open(partial, "wx") fails.
+        // Corrupt .staging into a regular file right before returning headers; the first body
+        // then stalls and is cut, so the walk fails over to the mirror.
         const staging = path.join(prefix, ".staging");
         await fs.rm(staging, { recursive: true, force: true });
         await fs.writeFile(staging, "blocked");
@@ -569,7 +570,8 @@ describe("installPluginChannel, the default download path (the server fetches th
             },
             async cancel() {
               cancelledFirstBody = true;
-              // Restore .staging once attempt 1 cancels its unfinished body, before attempt 2 starts.
+              // Restore .staging as attempt 1 cancels its unfinished body. fetchStream awaits this
+              // teardown, so attempt 2 never runs alongside it.
               const stagingDir = path.join(prefix, ".staging");
               await fs.rm(stagingDir, { recursive: true, force: true });
               await fs.mkdir(stagingDir, { recursive: true });
@@ -836,7 +838,7 @@ describe("indexChannelLookup", () => {
     let time = 0;
     const lookup = indexChannelLookup(() => ["https://registry.example/index.json"], {
       fetchImpl: fetchImpl as unknown as typeof fetch,
-      now: () => time,
+      clock: { now: () => new Date(time) },
     });
     expect(await lookup("@penguinharness/language-typst")).toEqual({ channel, fault: null });
     expect(await lookup("@penguinharness/language-typst")).toEqual({ channel, fault: null });
@@ -879,7 +881,7 @@ describe("indexChannelLookup", () => {
     let time = 0;
     const lookup = indexChannelLookup(
       () => ["https://first.example/index.json", "https://second.example/index.json"],
-      { fetchImpl: fetchImpl as unknown as typeof fetch, now: () => time },
+      { fetchImpl: fetchImpl as unknown as typeof fetch, clock: { now: () => new Date(time) } },
     );
     expect(await lookup("@penguinharness/language-typst")).toEqual({ channel, fault: null });
     // A version only the later source carries is not in the merged pool: the first
@@ -908,7 +910,7 @@ describe("indexChannelLookup", () => {
     let time = 0;
     const lookup = indexChannelLookup(
       () => ["https://first.example/index.json", "https://second.example/index.json"],
-      { fetchImpl: fetchImpl as unknown as typeof fetch, now: () => time },
+      { fetchImpl: fetchImpl as unknown as typeof fetch, clock: { now: () => new Date(time) } },
     );
     // No version: the owning source's newest row — the later source's 9.9.9 never joins.
     expect(await lookup("@penguinharness/language-typst")).toEqual({

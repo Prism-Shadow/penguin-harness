@@ -130,3 +130,8 @@ export function useLocale(): LocaleContextValue {
   if (!ctx) throw new Error("useLocale must be used within a LocaleProvider");
   return ctx;
 }
+
+/** Standalone views can mount the theme without the app's language controls. */
+export function useResolvedLocale(): Locale {
+  return useContext(LocaleContext)?.locale ?? resolve(readLangPref());
+}

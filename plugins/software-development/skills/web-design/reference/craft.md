@@ -1,6 +1,6 @@
-# Craft rules
+# Implementation notes
 
-The rules careful product teams hold themselves to. Each one can be checked on a screenshot or in the code; the direction decides the values, these decide the discipline.
+Start with the [task and space budget](layout.md). For an embedded view, apply the host's controls, theme, spacing and type scale first. The type and palette recipes below apply where you own those choices.
 
 ## Typography
 
@@ -15,12 +15,12 @@ The rules careful product teams hold themselves to. Each one can be checked on a
   - transitional serif: `Charter, "Bitstream Charter", "Sitka Text", Cambria, serif`
   - old-style serif: `"Iowan Old Style", "Palatino Linotype", "URW Palladio L", P052, serif`
   - mono: `ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace`
-- **CJK**: never ship a CJK web font to a page (a full one is megabytes). Put the Latin face first and the system CJK faces after it: sans `"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif`, serif `"Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif`. CJK text takes line-height 1.7–1.8, no negative letter-spacing and no italics.
-- **One scale, few sizes**: a modular scale (a ratio near 1.2 for tools, 1.25–1.333 for pages). Body copy is one size; the body of a page uses at most three sizes, display type and the wordmark aside. Labels, buttons and subheadings differ by weight and colour, not by yet another size. Body text is 13–14px in a dense tool and 16–18px on a reading page; nothing is under 12px.
-- **Line height and measure**: body 1.45–1.6, headings 1.1–1.25, display 0.9–1.05; lines of 45–75 characters (`max-width: 65ch`), about 30–40 for CJK.
+- **CJK**: never ship a CJK web font to a page (a full one is megabytes). Put the Latin face first and the system CJK faces after it: sans `"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif`, serif `"Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif`. CJK paragraphs take line-height 1.7–1.8, no negative letter-spacing and no italics.
+- **Choose type by role.** Use a small set of sizes, usually up to three in a working section, with weight and contrast for hierarchy. Measure the label, its line box and the row separately. A modular scale can suit an editorial page. Multiplying up from a 12px caption in a short inspector can push the action off screen. Keep user scaling and the [reading hierarchy](layout.md) intact.
+- **Reading and display.** Start Latin paragraphs around 1.45–1.6 with 45–75 characters per line where space allows (`max-width: 65ch`). Aim for about 30–40 characters in CJK. Keep these as upper bounds in narrow tools. Set headings to fit their actual glyphs and check multiline wraps at increased text size.
 - **Display type**: tighten large Latin type (about −0.01em at 32px to −0.04em at 80px and above); `text-wrap: balance` on headings and `text-wrap: pretty` on paragraphs; write a headline to fit instead of breaking it with `<br>`.
 - **Case and weight**: sentence case for headings, buttons, labels and table headers; no letter-spaced all-caps labels unless the direction is editorial and uses them deliberately. Two or three weights. Hierarchy comes from size, weight and space first, colour last.
-- **Numbers**: tabular figures in tables, totals, timers and counters; numeric columns right-aligned with their decimals lined up; values formatted for the locale with `Intl.NumberFormat` and `Intl.DateTimeFormat`; a unit smaller or quieter than its number; a true minus sign (−); recent times relative ("3 min ago") with the exact time on hover.
+- **Numbers**: tabular figures in tables, totals, timers and counters; numeric columns right-aligned with their decimals lined up; values formatted for the locale with `Intl.NumberFormat` and `Intl.DateTimeFormat`; a unit smaller or quieter than its number; a true minus sign (−); recent times relative ("3 min ago") with the exact time on focus or in details.
 - **No shift while fonts load**: give the fallback matching metrics (`size-adjust`, `ascent-override`) or pick a fallback of similar width, and never hide text until the font arrives.
 
 ## Colour
@@ -42,7 +42,7 @@ The rules careful product teams hold themselves to. Each one can be checked on a
     const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
     return (hi + 0.05) / (lo + 0.05);
   };
-  contrast("#9ca3af", "#ffffff"); // 2.54: too faint for text
+  contrast("#9ca3af", "#ffffff"); // About 2.54, too faint for text
   ```
 
 - **Colour never carries a meaning alone**: a state is a word, or an icon whose shape says it, with its colour on top.
@@ -52,15 +52,15 @@ The rules careful product teams hold themselves to. Each one can be checked on a
 
 ## Space and layout
 
-- **A 4px base and a scale** (4, 8, 12, 16, 24, 32, 48, 64, 96, 128); spacing uses only its values. Line heights and vertical gaps on the same grid keep a baseline rhythm across columns.
+- **Use a spacing scale.** Reuse existing tokens. For a new site start with a 4px step and smaller adjustments for close pairs. Use the tight end for repeated rows and reserve large section intervals for a landing page.
 - **Proximity shows structure**: the space inside a group is clearly smaller than the space between groups, about half or less.
 - **Align, then check the alignment**: text left edges line up down the page, numbers line up on their decimals, a form's labels and fields share columns.
 - **Optical over geometric**: an icon beside text centres on the text's cap height, not on its line box; a play triangle sits slightly right of centre; round and pointed shapes overshoot flat ones; a row's leading icon hangs so its text lines up with the text above.
-- **Density is chosen**: compact for tools (rows 32–40px, gaps 8–12px), generous for reading and marketing; one density per surface.
-- **A width per kind of content**: prose up to 65ch, a form about 480–640px, an app shell fluid with a maximum width, full bleed only for imagery and stages.
+- **Set density using [the first task](layout.md).** Compare complete visible rows and the distance to the first decision at the same container size. Group controls by proximity and let a long label change the layout.
+- **Widths are caps.** A form can use a 480–640px reading column where available. Let it fill a smaller container. Wide working surfaces can use the space for comparison.
 - **Space and rules before boxes**: a card is an object the user acts on, not a frame for every section, and never sits inside another card.
 - **The opening fits the format**: news, docs, dashboards, indexes and tools open with their content; a hero belongs to pages that sell or tell. A hero is not a two-column template of headline, paragraph, two buttons and a stat strip beside a picture: let the headline or the product take the width.
-- **Responsive from the content out**: base styles are the phone layout and `min-width` queries add columns; a component that lives in slots of different widths uses container queries. Check 360, 390, 768, 1024, 1280, 1440 and 1920. A wide table scrolls inside its own box with a sticky first column, or becomes stacked rows on a phone.
+- **Responsive from the content out.** Use container queries inside a shared window and viewport queries for the whole page. Check 360, 390, 768, 1024, 1280, 1440 and 1920, plus the [actual pane](review.md). A wide table scrolls inside its own box with a sticky first column when useful or becomes stacked rows when comparisons still work.
 
 ## Shape and depth
 
@@ -96,6 +96,8 @@ The rules careful product teams hold themselves to. Each one can be checked on a
 
 ## Copy
 
+Read the page as someone who never saw the build instructions. If a demo ends with “No tracking. Generated locally.”, remove that note and the space it occupied. A working preview can end at the preview. If the visitor genuinely needs to know what happens next, be specific at the point of action. For example, “Closing this tab discards your edits” belongs beside an unsaved draft when that is how the editor works.
+
 - Say what the product does, for whom and with what. A headline states the benefit in the reader's words; supporting copy is one or two short lines.
 - A button is a verb and its object ("Create invoice", "Export CSV"), never "Submit" or "Click here"; one primary action per section.
 - An error says what happened and what to do, in plain words, beside where it happened ("Card declined. Try another card, or ask your bank."), never a code or a stack trace.
@@ -105,26 +107,17 @@ The rules careful product teams hold themselves to. Each one can be checked on a
 - Sample data looks real: names of varied length (one very long, one in Chinese), amounts of different magnitudes, an item with no image, dates from last week and last year.
 - Write in the user's language. Chinese copy uses full-width punctuation and a space between Chinese and Latin words or numbers.
 
-## States
+## When a result goes missing
 
-| State | It must have |
-| --- | --- |
-| First use | What this place is for, one first action, a sample or template where that helps |
-| No results | What was searched or filtered, and a way to clear it |
-| Loading | Skeletons shaped like the content for regions, a spinner inside the control for actions, nothing for waits under about 300ms, and no shift when the data lands |
-| Error | What failed in plain words, what to do, a retry; the user's input kept; shown at the field or the region, not only in a toast |
-| Partial | What did load, a mark on what did not, a retry for the missing part only |
-| Success | Feedback in proportion: the item changing in place, a toast with undo, a confirmation page for a purchase |
-| Offline | A quiet notice, actions queued or disabled with the reason, recovery on reconnect |
-| Long content | Truncated text whole on hover or focus; long ids and URLs wrap (`overflow-wrap: anywhere`); long paragraphs stay readable |
-| Many items | Pagination or virtualisation, a sticky header, search and filters, bulk selection |
-| One item | Still looks intended, not a lone card in a wide grid |
-| Disabled | Says why, in a hint or a tooltip; never just grey |
-| Destructive | Names the object in the confirmation ("Delete 'Q3 report'?"), or better, offers undo |
+Open a new account. The blank space can explain what will appear and offer the first useful action. Now search for a name with no matches. The same blank space should keep the query and offer to clear it. Returning a single match should leave an intentional row, with the same alignment as a long list. For a large collection consider a sticky header, search, filters, pagination or virtualisation and bulk actions where useful.
+
+Slow down one request. Keep the last good values visible while refreshing. A delayed skeleton can reserve the shape of a region on first load. Show progress in the control that started the action. If only one section fails, leave the rest usable. Explain what failed and put a retry beside it. Preserve input and explain any disabled action. When offline, show what is pending and resume only operations that are safe to replay.
+
+Try deleting the wrong item. Name the object in a confirmation or offer an undo when removal is reversible. Let success be visible in the changed row itself. A purchase deserves a lasting receipt. A toast alone cannot tell a person which field to fix or whether they were charged.
 
 ## Interaction
 
-- **Keyboard**: the tab order follows the visual order; Enter submits; Esc closes the topmost layer and returns focus to its trigger; arrow keys move inside menus, tabs and lists; a tool used daily has shortcuts for its frequent actions, shown in its menus and tooltips.
+- **Keyboard**: the tab order follows the visual order; honour the configured submit key, multiline input, IME and menu selection. Esc closes the topmost layer and returns focus to its trigger; arrow keys move inside menus, tabs and lists; a tool used daily has shortcuts for its frequent actions, shown in its menus and tooltips.
 - **Pointer**: every interactive element has a hover and a pressed state; hit areas reach at least 24px on desktop and 44px on touch through padding beyond the glyph; nothing is reachable only by hovering on a touch screen.
 - **Forms**: a label above each field (or beside it in a dense settings list), never a placeholder in its place; validate on submit, then live while the user fixes; the message under the field says how to fix it, and a long form adds a summary at the top that links to each field; everything typed survives an error and a dismissal; the right `type`, `inputmode` and `autocomplete`; one primary button, disabled while its request is in flight so nothing is sent twice.
 - **Settings**: a switch applies at once; typed fields save with a Save button that is enabled only once something changed; leaving with unsaved changes asks once.
@@ -133,7 +126,7 @@ The rules careful product teams hold themselves to. Each one can be checked on a
 - **Tooltips** only where the words are not on screen: an icon-only control, truncated text, the exact time behind "3 min ago". Never the only home of essential information.
 - **Status** is a labelled badge or an icon whose shape says the state, never a bare coloured dot.
 - **No layout shift**: reserve the space of images, async content and scrollbars (`scrollbar-gutter: stable`); hover never changes size or weight; content arriving above the reader never pushes what they are reading.
-- **Lists that grow** (a log, a feed, a table) scroll in their own bounded box with a sticky header, so the page does not.
+- **Choose the scroll owner.** A bounded workspace usually has one shrinking, scrollable body with a sticky header. Keep an independent scroll area only for a separate task or a genuinely two-dimensional view. Articles and landing pages can use document flow.
 
 ## Accessibility
 
@@ -149,29 +142,10 @@ The rules careful product teams hold themselves to. Each one can be checked on a
 - Below the first screen, images load lazily and heavy media waits for interaction.
 - JavaScript only where the page is interactive: a static page's content renders without it.
 
-## The AI-default catalogue
+## When the page could belong to anyone
 
-The look a generated page falls into when nobody decides anything. Every row is a failure of the bar; find each in your own capture and replace it.
+Hide the logo. A visitor looking at a page of gradients, tinted icons and identical feature cards may have no idea what the product does. Replace the weakest section with proof. For a font editor, put the same sentence in two weights and let people edit it. For a migration tool, show the change on an actual file. Continue that story down the page. End with links that lead somewhere.
 
-| Tell | Do instead |
-| --- | --- |
-| A centred hero with a gradient word in the headline and two buttons, then three feature cards with icons in tinted circles | A composition from the direction: the headline or the product carries the screen, and features are shown in use |
-| Purple-to-pink or indigo gradients, glows, blurred blobs, glass panels over nothing | Flat fields from the palette, and at most one signature visual with a reason |
-| An eyebrow over every heading, "New" or "AI-powered" pills, `01 / 02 / 03` before headings, a fake "LIVE" dot | Sections that start with their heading; numbers only for a real sequence; badges only for real state |
-| A stat strip under the hero ("10k+ users · 99.9% uptime · 24/7 support"), invented logos and testimonials | Proof the user supplied, or none |
-| Every section a grid of equal cards with the same shadow; a card inside a card | Pacing that varies (a full-bleed stage, a split, a list, a quote), grouping by space and rules |
-| A shadow, a border and a large radius on everything | One depth language and radii from the scale |
-| Emoji or mixed icon sets as interface icons | One family at one stroke weight |
-| A coloured bar down the left edge of callouts, cards and list items | A heading, an icon whose shape says the kind, and space |
-| "Unlock", "Elevate", "Seamless", "Supercharge", "Built for the modern team" | The specific thing: what it does, for whom, with what |
-| A dashboard of four KPI tiles with green "+12.5%" pills over a smooth area chart and a donut | The questions the user asks of the data, answered in the order they ask them; ranked lists and tables where they read better than charts |
-| Everything centred, every section the same padding, one type size throughout | A grid, a rhythm that follows the content, a type scale |
-| A page-wide spinner, blank regions when empty, `alert()` for errors | The states table |
-| `transition: all 0.3s ease`, every card lifting and scaling on hover, everything fading up on scroll | Named properties, short durations, motion only where it explains |
-| Light grey text on white for a "subtle" look | Muted text that still measures 4.5:1 |
-| Dark mode as inverted colours with `#fff` text and a neon accent | Designed dark surfaces, softened accents, contrast measured again |
-| Cream and terracotta for anything "warm"; slate and neon purple for anything "tech"; paper, forest green and a serif for anything "calm" | A palette from the subject's own materials and place, offered beside other directions |
-| A framework's stock look (its default greys, `indigo-600`, `rounded-xl`, one sans at every size) | Tokens set by the direction and used everywhere |
-| A footer of four columns of links that lead nowhere | The links that exist; a short footer is fine |
+In a working app the same problem often looks like four summary tiles, green percentages and a smooth chart. Try asking which account caused the change. A ranked list with the current and previous values on one shared baseline may explain more. Use the accent for the change that matters. Remove the decorative badge, heavy shadow or extra border and see if the relationship becomes clearer.
 
 Several rules here (the opening that fits the format, the few-sizes discipline, the eyebrow and stat-strip tells) were prompted by Google's gemini-frontend-design skill (google-gemini/demolab, Apache-2.0); the text on this page is our own.

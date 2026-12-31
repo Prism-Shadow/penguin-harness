@@ -4,12 +4,14 @@
  * default of new Projects keeps for its usage after a Project drops its row.
  * Given a new Project, GPT-6 Luna sends a Responses tool request through core's GenerativeModel
  * and the installed MMSP, through OpenAI, OpenRouter and OpenCode Go.
+ * Given a recording and a large Agent budget, the outgoing Penguin Go Argon request keeps
+ * the audio and stays within the Gemini output limit. A smaller budget passes through unchanged.
  * Given OpenCode Go's group key, Gemini 4 Argon streams a tool call through
  * Go's Interactions endpoint with the group key and conversation header, never Google's API.
  * Given a Nano Banana preset, asking for an image reaches its provider's image-capable
  * endpoint and returns the original image bytes through MMSP.
  */
-import { AutoLLMClient } from "@prismshadow/mmsp";
+import { AutoLLMClient, listSupportedModels } from "@prismshadow/mmsp";
 import { describe, expect, it, vi } from "vitest";
 import { CLIENT_CREDENTIALS } from "@prismshadow/mmsp/credentials";
 import { stubFetch } from "./fixtures/fetch.js";
@@ -17,8 +19,10 @@ import {
   APP_URL,
   GenerativeModel,
   attributionHeaders,
+  inlineData,
   userText,
   canonicalClientType,
+  defaultSystemConfig,
   effectiveConnection,
   providerConnectionShape,
   resolveEntryCredential,
@@ -58,7 +62,7 @@ import {
   unroutableVendorModel,
   vendorClientType,
 } from "../src/model-catalog/index.js";
-import { modelModalities } from "../src/model-modalities.js";
+import { modelModalities, supportsChatAudio } from "../src/model-modalities.js";
 
 /**
  * The band a billed rate lies in, USD per million tokens. Wide on purpose — no row's value is
@@ -174,12 +178,9 @@ describe("model-catalog", () => {
     for (const model of penguinGoModels) {
       expect(model.baseUrl, model.modelId).toBe(PENGUIN_GO_BASE_URL);
       expect(model.clientType, model.modelId).toBeDefined();
-      if (model.capability === "image") {
-        expect(model.imagePricing?.unit, model.modelId).toBe("usd_per_mtok");
-      } else if (model.modelId === "gemini-3.1-flash-image") {
-        // This preset has no list estimate for its separate text and image output rates.
+      if (model.modelId === "gemini-3.1-flash-image") {
+        // MMSP lists no Penguin Go price for this preset.
         expect(model.pricing, model.modelId).toBeUndefined();
-        expect(model.imagePricing, model.modelId).toBeUndefined();
       } else {
         expect(model.pricing?.unit, model.modelId).toBe("usd_per_mtok");
       }
@@ -187,6 +188,33 @@ describe("model-catalog", () => {
       // so every row here is its list price and nothing else.
       expect(model.discount, model.modelId).toBeUndefined();
     }
+  });
+
+  it("matches Penguin Go Gemini input and output to the official registry without changing the protocol", () => {
+    const entries = presetModelEntries().filter((m) => m.provider === "penguin-go");
+    const official = listSupportedModels().filter((row) => row.client === "google-official");
+    expect(supportsChatAudio("gemini-4-argon", "mmsp", PENGUIN_GO_BASE_URL)).toBe(true);
+    for (const entry of entries) {
+      const id = entry.model_id;
+      const google = official.find((row) => row.model === id);
+      if (!google) continue;
+      const route = modelModalities(id, "mmsp", PENGUIN_GO_BASE_URL + "/");
+      expect(route, id).toEqual({
+        client: "mmsp",
+        input: google.input_modalities,
+        output: google.output_modalities,
+      });
+      const chat = google.output_modalities.includes("Text");
+      const audio = chat && google.input_modalities.includes("Audio");
+      expect(supportsChatAudio(id, "mmsp", PENGUIN_GO_BASE_URL), id).toBe(audio);
+      expect(entry.vision !== false, id).toBe(google.input_modalities.includes("Image"));
+      expect(catalogEntryFor("penguin-go", id)?.tool === true, id).toBe(!chat);
+    }
+    expect(modelModalities("gemini-nano-banana-2.1", "mmsp", PENGUIN_GO_BASE_URL).input).toContain(
+      "Video",
+    );
+    expect(supportsChatAudio("deepseek-asr", "mmsp", PENGUIN_GO_BASE_URL)).toBe(false);
+    expect(supportsChatAudio("gemini-4-argon", "mmsp", "https://custom.invalid")).toBe(false);
   });
 
   const GET_NUMBER = {
@@ -296,6 +324,55 @@ describe("model-catalog", () => {
       }
     },
   );
+
+  it("caps Penguin Go Argon requests without raising a smaller Agent budget", async () => {
+    const entry = presetModelEntries().find(
+      (row) => row.provider === "penguin-go" && row.model_id === "gemini-4-argon",
+    )!;
+    const stop = {
+      role: "assistant",
+      event_type: "stop",
+      content_items: [],
+      usage_metadata: null,
+      finish_reason: "stop",
+    };
+    const fake = stubFetch(
+      () =>
+        new Response(`data: ${JSON.stringify(stop)}\n\ndata: [DONE]\n\n`, {
+          headers: { "content-type": "text/event-stream" },
+        }),
+    );
+    try {
+      const connection = storedConnection(entry);
+      const wav = "UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=";
+      const defaultBudget = defaultSystemConfig().model!.max_tokens!;
+      for (const maxTokens of [defaultBudget, 128_000, 8_000]) {
+        const model = new GenerativeModel({
+          ...connection,
+          modelId: entry.model_id,
+          apiKey: "test-key",
+          contextWindow: entry.context_window!,
+          maxOutputTokens: entry.max_output_tokens!,
+          audioInput: supportsChatAudio(entry.model_id, connection.clientType, connection.baseUrl),
+          maxTokens,
+          tools: [],
+        });
+        const stream = model.streamGenerate({
+          newMessages: [userText("Transcribe this."), inlineData("user", wav, "audio/wav")],
+        });
+        for await (const _ of stream) {
+          // Drain the response before inspecting the recorded request.
+        }
+      }
+      const requests = fake.calls.map((call) => JSON.parse(call.body));
+      expect(requests.map((body) => body.config.max_tokens)).toEqual([32_000, 64_000, 8_000]);
+      expect(requests[0].messages[0].content_items).toContainEqual(
+        expect.objectContaining({ mime_type: "audio/wav", data: wav }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("streams a Go Gemini Interactions tool call with the group key and Session", async () => {
     const events = [
@@ -506,14 +583,9 @@ describe("model-catalog", () => {
       "Qwen/Qwen3.8-27B",
       "Qwen/Qwen3.8-Flash-Next",
     ]);
-    // Tool models MMSP's registry prices nowhere: Google publishes per-image and per-audio rates
-    // MMSP does not fold into its buckets yet.
-    const UNPRICED_TOOLS = new Set([
-      "gemini-3.1-flash-lite-image",
-      "gemini-3.1-flash-image",
-      "gemini-3.8-flash-tts",
-      "gemini-3.8-flash-lite-tts",
-    ]);
+    // Tool models priced nowhere yet: Penguin Go's Gemini 3.1 Flash Image (its text and image
+    // rates are not recorded here).
+    const UNPRICED_TOOLS = new Set(["gemini-3.1-flash-image"]);
     for (const m of MODEL_CATALOG) {
       // A tool model (image generation) is priced and sized by the model-tool work, not by
       // these chat-row rules.
@@ -534,7 +606,18 @@ describe("model-catalog", () => {
           expect(rate, ref).toBeGreaterThanOrEqual(MIN_RATE_USD_PER_MTOK);
           expect(rate, ref).toBeLessThanOrEqual(MAX_RATE_USD_PER_MTOK);
         }
-        expect(Math.max(cache_write, output), ref).toBeGreaterThan(0);
+        // Per-million prices by modality share the text range; a per-call price is in USD per
+        // call and has none. Something must be billed: a text price, a modality's or a call's.
+        const media = (["image", "video", "audio"] as const).flatMap((k) =>
+          Object.values(m.pricing![k] ?? {}).filter((v): v is number => typeof v === "number"),
+        );
+        for (const rate of media) {
+          if (rate === 0) continue;
+          expect(rate, ref).toBeGreaterThanOrEqual(MIN_RATE_USD_PER_MTOK);
+          expect(rate, ref).toBeLessThanOrEqual(MAX_RATE_USD_PER_MTOK);
+        }
+        const call = m.pricing.tool?.output ?? 0;
+        expect(Math.max(cache_write, output, call, ...media), ref).toBeGreaterThan(0);
         continue;
       }
       if (m.pricing === undefined) {
@@ -708,12 +791,16 @@ describe("model-catalog", () => {
       expect(entry.provider).toBe(cat.provider);
       expect(entry.model_id).toBe(cat.modelId);
       expect(entry.context_window).toBe(cat.contextWindow);
+      // The model's own output limit is a fact like the window: the row carries it exactly
+      // where the catalog states one, so a request to that model is clamped to it.
+      expect(entry.max_output_tokens, entry.model_id).toBe(cat.maxOutputTokens);
       // A Project stores the catalog's LIST price (a scheduled row's PEAK price), never a
       // discounted one: a promotion is seeded beside it as a fraction (presetPromotions), and
       // baking either rate in would make the number on disk depend on which promotion was
       // live, or which hour it was, when the Project was created or re-synced.
       expect(entry.pricing, entry.model_id).toEqual(cat.pricing);
       expect(entry.vision).toBe(cat.supportsVision ? undefined : false);
+      expect(entry, entry.model_id).not.toHaveProperty("audio");
       // A value the group's table already carries is not repeated on the row: the row follows
       // the table, and a value stored on it is one the row really differs by.
       const group = table[entry.provider];
@@ -964,6 +1051,19 @@ describe("MMSP's clients as the catalog reads them", () => {
         continue;
       }
       if (
+        m.provider === "tokendance" &&
+        ["minimax-official", "zai-official", "moonshot-official", "deepseek-official"].includes(
+          m.clientType ?? "",
+        )
+      ) {
+        // A vendor's own client on the gateway, pinned so the thinking level reaches the model:
+        // its pair is the vendor's, which MMSP reads for no base URL only, so the row names the
+        // gateway and its key is the group's.
+        expect(env!.envKey, m.modelId).toBe(CLIENT_CREDENTIALS[m.clientType!]!.apiKeyEnv);
+        expect(m.baseUrl, m.modelId).toMatch(/^https:\/\/tokendance\.space\/gateway\//);
+        continue;
+      }
+      if (
         m.provider === "opencode-go" &&
         (m.clientType === "google-genai" || m.clientType === "google-official")
       ) {
@@ -1011,10 +1111,9 @@ describe("MMSP's clients as the catalog reads them", () => {
       ["gemini-new-unlisted", "google-official", developer],
     ] as const)
       expect(modelModalities(id, protocol, endpoint).audioTranscription).toBe(false);
-    expect(modelModalities("gemini-4-argon", "mmsp", PENGUIN_GO_BASE_URL).input).toEqual([
-      "Text",
-      "Image",
-    ]);
+    expect(
+      modelModalities("gemini-4-argon", "mmsp", "https://custom.invalid/api/v1").input,
+    ).toEqual(["Text", "Image"]);
     expect(modelModalities("google/gemini-4-neon", "openai-responses").input).not.toContain(
       "Audio",
     );
@@ -1217,6 +1316,19 @@ describe("fastModeProtocol (which models may be offered MMSP's fast_mode, and on
     expect(fastModeProtocol("claude-fable-5", undefined, "https://api.anthropic.com")).toBe(
       "anthropic",
     );
+  });
+
+  it("MiniMax M3.1 Flash and M4 get no toggle on MiniMax's client, wherever it is pointed; M3 keeps it", () => {
+    // Both answer a priority request at the standard tier, so MiniMax's client refuses fast mode
+    // for them by id: the direct rows and TokenDance's gateway row alike.
+    expect(fastModeProtocol("MiniMax-M3.1-Flash")).toBeUndefined();
+    expect(fastModeProtocol("MiniMax-M4")).toBeUndefined();
+    expect(
+      fastModeProtocol("minimax-m4", "minimax-official", "https://gateway.example.test/v1"),
+    ).toBeUndefined();
+    expect(fastModeProtocol("MiniMax-M3")).toBe("openai");
+    // A generic OpenAI protocol carries service_tier for any id: the gateway decides.
+    expect(fastModeProtocol("minimax/minimax-m4", "openai-responses")).toBe("openai");
   });
 
   it("an id MMSP cannot route gets no toggle either (no client, so no fast tier)", () => {

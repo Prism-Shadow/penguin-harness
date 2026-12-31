@@ -14,9 +14,11 @@
  *   sticks for the session and rides on every subsequent task as `thinkingLevel`, never
  *   writing through to the Agent config.
  * Per review: the menus list the levels with short names only (no descriptions, no
- * "default" row) under a title bar naming the control — and they do **not** offer "none"
- * (many models cannot disable thinking): "none" stays a valid stored/wire value, so a
- * legacy config or trace that carries it still displays via the label table below.
+ * "default" row) under a title bar naming the control. Each picker lists the levels of the model
+ * it applies to (`pickerLevels`): what MMSP derives for that model's client, narrowed by the
+ * row's own override — "none" among them only where the model lists it, which is exactly where it
+ * turns thinking off. A picker with no model to ask offers the generic ladder, which leaves "none" out (many models cannot
+ * disable thinking); a stored "none" still displays via the label table below.
  *
  * The name comes in two variants, split by surface: `S.chat.thinkingLevelNames` is the plain
  * tier name and belongs on anything DISPLAYING a settled level (trigger, tooltip, switch
@@ -38,20 +40,94 @@ export const THINKING_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"]
 export const SELECTABLE_THINKING_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 /**
+ * The thinking facts of a model row the pickers read: a structural subset of the models API's
+ * `ModelInfo`, so a test needs no whole row. `thinking` is absent from a server that predates
+ * per-model levels.
+ */
+export interface ThinkingRow {
+  thinking?: {
+    levels: readonly string[];
+    appliesAs: Readonly<Partial<Record<string, string>>>;
+    /** The model's own default level, one of `levels`. */
+    defaultLevel?: string;
+  };
+}
+
+/**
+ * The levels a picker lists for a model row, low to high: the row's own, or the generic ladder
+ * where there is no row to ask (the Agent settings page, which no model is bound to) or the row
+ * carries none (a server that predates per-model levels).
+ */
+export function pickerLevels(row: ThinkingRow | null | undefined): readonly string[] {
+  return row?.thinking ? row.thinking.levels : SELECTABLE_THINKING_LEVELS;
+}
+
+/** Whether a picker is shown at all: one level, or none, is nothing to choose between. */
+export function offersThinkingChoice(levels: readonly string[]): boolean {
+  return levels.length >= 2;
+}
+
+/** A model that can only turn thinking off or on (`[none, one level]`): the picker reads Off / On. */
+export function isOnOffLadder(levels: readonly string[]): boolean {
+  return levels.length === 2 && levels[0] === "none";
+}
+
+/**
+ * The model's own default level among `levels`, else the stand-in a form with nothing stored
+ * preselects (a row MMSP names no default for — a custom row opted in by its override): "medium"
+ * where listed, else the first level. A preselection only; the form's Save writes it.
+ */
+export function modelDefaultLevel(
+  row: ThinkingRow | null | undefined,
+  levels: readonly string[],
+): string {
+  const named = row?.thinking?.defaultLevel;
+  if (named !== undefined && levels.includes(named)) return named;
+  return levels.includes("medium") ? "medium" : (levels[0] ?? "");
+}
+
+/**
+ * The level a stored level displays as on a model row: the level a request at it actually
+ * applies as there. The request itself still carries the stored level; only the display moves.
+ * Itself where the row says nothing (no row, an older server, "" = nothing stored).
+ */
+export function appliedLevel(row: ThinkingRow | null | undefined, level: string): string {
+  return (level && row?.thinking?.appliesAs[level]) || level;
+}
+
+/**
+ * The display name of a level on a picker listing `levels`: Off / On for an on/off pair, else
+ * the plain tier name (null for anything that is not a level, as thinkingLevelLabel).
+ */
+export function pickerLevelLabel(
+  names: Readonly<Record<string, string>>,
+  onOff: { off: string; on: string },
+  levels: readonly string[],
+  level: string | null | undefined,
+): string | null {
+  if (level && isOnOffLadder(levels) && levels.includes(level)) {
+    return level === "none" ? onOff.off : onOff.on;
+  }
+  return thinkingLevelLabel(names, level);
+}
+
+/**
  * Effective thinking level for the draft picker's DISPLAY — the SAME chain core resolves
  * when a Session is created (core/src/agent.ts `configuredThinkingLevel`, the single rule):
  * the Agent's explicit `model.thinking_level` > the Project's `default_chat.thinking_level`
- * > the built-in "medium". Keep the two sites in sync. `agentLevel` is the raw agent-config
- * value ("" = no explicit override); `projectDefault` is `default_chat.thinking_level`
- * (undefined when the Project sets none). The picker shows this effective value; picking
- * still writes through to the AGENT config only — the project default is a fallback, never
- * overwritten by the picker.
+ * > the model's own default level (`row`'s, MMSP's) > "" (nothing: no level is sent). There is
+ * no built-in level — every Agent is written with one — so the last rungs answer only for a
+ * config edited by hand. Keep the two sites in sync. `agentLevel` is the raw agent-config
+ * value ("" = none); `projectDefault` is `default_chat.thinking_level` (undefined when the
+ * Project sets none). The picker shows this effective value; picking still writes through to
+ * the AGENT config only — the project default is a fallback, never overwritten by the picker.
  */
 export function effectiveThinkingLevel(
   agentLevel: string,
   projectDefault: string | undefined,
+  row?: ThinkingRow | null,
 ): string {
-  return agentLevel || (projectDefault ?? "medium");
+  return agentLevel || projectDefault || row?.thinking?.defaultLevel || "";
 }
 
 /**

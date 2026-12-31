@@ -27,15 +27,14 @@ import type { AuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime
 import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
 import {
   Channels,
-  Clock,
   Config,
-  Db,
   HmrControl,
-  Log,
   Paths,
   Proxy,
   ResourceGroups,
 } from "@prismshadow/penguin-library-http/host-ports";
+import { ConsoleLog, Log } from "@prismshadow/penguin-library-log";
+import { Clock, SystemClock } from "@prismshadow/penguin-library-sys";
 import type { ChannelHub, Channel } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ProxySettings } from "../net/proxy.js";
 import type { HmrHost, Hmr as HmrControlOf } from "@prismshadow/penguin-hmr";
@@ -104,7 +103,8 @@ interface HmrInterfaces extends Interfaces {
   channels: MembersOf<ChannelHub>;
   proxy: MembersOf<ProxyControl>;
   hmr: MembersOf<HmrHost>;
-  desktop: MembersOf<DesktopService>;
+  /** The older layers' desktop-mode service (see the list's own note): names, not this layer's type. */
+  desktop: readonly string[];
 }
 
 export const HMR_INTERFACES: HmrInterfaces = {
@@ -136,6 +136,10 @@ export const HMR_INTERFACES: HmrInterfaces = {
   // The replacement seam (Replacements): production publishes [], tests publish the nodes
   // they stand in for. Presence-only — a list has no members to verify.
   overrides: [],
+  // `desktopToken` above and these four names describe the desktop-mode service layers before
+  // the desktop link published at `platform.desktop`. Names only: this layer offers them so a
+  // platform pushed before the link still passes the handshake (its object here is null, which
+  // it reads as "no desktop"), and nothing holds the link's service to them. Remove at 1.0.
   desktop: ["onShutdownRequest", "requestShutdown", "verifyToken", "redeemLoginToken"],
 };
 
@@ -195,11 +199,19 @@ export const HMR_HOST_RESOURCE_ID = "platform.host";
 /** The frozen operations over the host (packages/hmr's main.ts): what the upgrade route drives. */
 export const HMR_CONTROL_RESOURCE_ID = "platform.hmrControl";
 /**
- * Desktop mode's one service (one-shot login + shutdown token holder). Registered even
- * when null — the platform reads desktop-ness too (`/api/me`, single-user mode), so the
- * claim must distinguish "not desktop" from "not published".
+ * The desktop service as layers before the desktop link published it: non-null only in the
+ * old desktop mode (a server forked by an older shell with PENGUIN_DESKTOP_TOKEN, its relay on
+ * the utilityProcess port). This layer always registers null here, so a platform pushed before
+ * the link reads "no desktop" and runs as the plain server it is; a platform pushed onto an
+ * older layer falls back to it (claimHmrCapabilities). Remove with that fallback at 1.0.
  */
 export const HMR_DESKTOP_RESOURCE_ID = "platform.desktop";
+/**
+ * The desktop service every server has: what a linked desktop shell pushed, and the commands
+ * relayed to it over the desktop link (the setting library's desktop-link.ts). Claimed
+ * optionally — a layer older than the link publishes none.
+ */
+export const HMR_DESKTOP_LINK_RESOURCE_ID = "platform.desktopLink";
 
 /**
  * Process-scoped auth values (auth/runtime-state.ts), not an auth service. Claimed
@@ -271,7 +283,10 @@ export interface HmrCapabilities {
   proxyControl: ProxyControl;
   hmr: HmrHost;
   hmrControl: HmrControlApi;
-  /** Null on a non-desktop server (a real value, not an absent capability). */
+  /**
+   * The desktop service: always present on a layer with the desktop link; on an older layer
+   * its desktop-mode service, or null outside that mode.
+   */
   desktop: DesktopService | null;
   /** The host's port as state; null from a runtime that predates the holder. */
   shellFrames: ShellFrames | null;
@@ -327,8 +342,11 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
   if (!config || !db || !channels || !proxyControl || !hmr || !hmrControl) {
     return { kind: "refused", reason: "a declared capability was not actually published" };
   }
-  // Desktop is nullable by meaning, so it sits outside the all-present check.
-  const desktop = resources.claim<DesktopService | null>(HMR_DESKTOP_RESOURCE_ID) ?? null;
+  // The link's service when the layer has one; otherwise an older layer's desktop-mode service,
+  // nullable by meaning, so both sit outside the all-present check.
+  const linked = resources.claim<DesktopService>(HMR_DESKTOP_LINK_RESOURCE_ID) ?? null;
+  const legacyDesktop = resources.claim<DesktopService | null>(HMR_DESKTOP_RESOURCE_ID) ?? null;
+  const desktop = linked ?? legacyDesktop;
   // The slot's older occupant is the overrides bag ({}), not a list: a platform pushed onto
   // an older runtime reads that as "no replacements" rather than tripping over it.
   const claimedReplacements = resources.claim<unknown>(HMR_OVERRIDES_RESOURCE_ID);
@@ -347,7 +365,9 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
   authState.apiToken ??= null;
   // …then the objects themselves. A descriptor is a claim about what is there; this is
   // the part that checks it, so an honest-but-wrong runtime is caught here rather than at
-  // the first call site. `desktop` is exempt when null — that is a value, not a shortfall.
+  // the first call site. `desktop` is exempt when null — that is a value, not a shortfall — and
+  // the descriptor's desktop members describe the older layers' desktop-mode service only, so the
+  // link's service (which has no token to verify) is not held to them.
   const live: Array<[string, unknown]> = [
     ["config", config],
     ["db", db],
@@ -355,7 +375,9 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
     ["proxy", proxyControl],
     ["hmr", hmr],
     ["hmrControl", hmrControl],
-    ...(desktop === null ? [] : ([["desktop", desktop]] as Array<[string, unknown]>)),
+    ...(legacyDesktop === null || linked !== null
+      ? []
+      : ([["desktop", legacyDesktop]] as Array<[string, unknown]>)),
   ];
   for (const [name, value] of live) {
     const need = HMR_INTERFACES[name];
@@ -385,21 +407,33 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
 /**
  * What the runtime publishes, as the tree sees it. The runtime registers live objects in
  * the resource registry; the platform claims them once and hands each to a node of its own
- * (RuntimeDb, RuntimeChannels, …) that provides it under an interface from the library's
+ * (DbModule, RuntimeChannels, …) that provides it under an interface from the library's
  * port file, re-exported below. Every
  * other node reaches the runtime only through these — `@Use() db!: Db` — so what a bundle
  * needs from its host is written down and checked, not assumed.
  */
 
 /**
- * The interface classes for the published capabilities are declared once in the library
- * package (`@prismshadow/penguin-library-http/host-ports`), so a domain library can name
- * the same handles without reaching into the server. This file imports and re-exports
- * them: the re-export keeps every server-side consumer's import site here, and the
- * Runtime* providers below are the compile-time proof that the claimed objects still
- * satisfy the published classes.
+ * The interface classes for the published capabilities are declared once in their L1 library
+ * packages (HTTP host ports, Log and Sys),
+ * so a domain library can name the same handles without reaching into the server. This file
+ * imports and re-exports them with ConsoleLog and SystemClock, keeping every server-side
+ * consumer's import site here, and the Runtime* providers below are the compile-time proof that
+ * the claimed objects still satisfy the published classes.
  */
-export { Channels, Clock, Config, Db, HmrControl, Log, Paths, Proxy, ResourceGroups };
+export type { Db } from "@prismshadow/penguin-library-http/host-ports";
+export {
+  Channels,
+  Clock,
+  Config,
+  ConsoleLog,
+  HmrControl,
+  Log,
+  Paths,
+  Proxy,
+  ResourceGroups,
+  SystemClock,
+};
 
 /** One SSE channel (the class in runtime/channel.ts satisfies this). */
 export type ChannelApi = Pick<
@@ -427,8 +461,6 @@ export type _HmrCheck = HmrHost extends Hmr ? true : never;
 
 export type DesktopApi = Pick<
   DesktopService,
-  | "verifyToken"
-  | "redeemLoginToken"
   | "onShutdownRequest"
   | "requestShutdown"
   | "getUpdateStatus"
@@ -447,7 +479,10 @@ export type DesktopApi = Pick<
   | "requestOpenWindow"
 >;
 
-/** The desktop shell's service, or null when this server is not the shell's child. */
+/**
+ * The desktop service: what a linked desktop shell pushed and the commands relayed to it. Null
+ * only on a layer older than the desktop link outside its desktop mode.
+ */
 @Interface()
 export abstract class Desktop {
   abstract current(): DesktopApi | null;
@@ -491,14 +526,6 @@ export class RuntimeConfig {
   }
 }
 @Module()
-export class RuntimeDb {
-  @Provide() db!: Db;
-  constructor(private readonly caps: HmrCapabilities) {}
-  setup() {
-    this.db = this.caps.db;
-  }
-}
-@Module()
 export class RuntimeChannels {
   @Provide() channels!: Channels;
   constructor(private readonly caps: HmrCapabilities) {}
@@ -531,37 +558,9 @@ export class RuntimeHmrControl {
   }
 }
 
-/**
- * The App re-assembling itself from the same bundle — how a plugin change applies without
- * a process restart. The PLATFORM's own, above the seam: it re-boots its inner tree with
- * the kernel's upgrade, and the runtime holds the same outer instance throughout (see
- * hmr/platform.ts). Nothing here is a runtime capability, so it works on every runtime.
- */
-/**
- * A configuration change that a re-assembly applies: written just before the new tree
- * boots, in the same queue as every other re-assembly (so two edits of one file never
- * interleave), and undone before the previous tree is restored when that boot fails — the
- * restore boot reads the same configuration, and a change that broke the tree once would
- * break it again.
- */
-export interface ReassemblyChange {
-  write(): Promise<void>;
-  undo(): Promise<void>;
-}
-/** Triggers in-process App tree re-assembly when the active plugin set changes. */
-@Interface()
-export abstract class Reassembly {
-  /** Whether the re-assembled tree is the one now running; false when its boot failed and the previous one was restored. */
-  abstract reassemble(change?: ReassemblyChange): Promise<boolean>;
-}
-@Module()
-export class AppReassembly {
-  @Provide() reassembly!: Reassembly;
-  constructor(private readonly run: (change?: ReassemblyChange) => Promise<boolean>) {}
-  setup() {
-    this.reassembly = { reassemble: this.run };
-  }
-}
+/** Data for a queued plugin edit, not a capability exported by RuntimeModule. */
+export type { ReassemblyChange } from "@prismshadow/penguin-library-http/plugin-ports";
+
 @Module()
 export class RuntimeDesktop {
   @Provide() desktop!: Desktop;
@@ -601,22 +600,6 @@ export class RuntimeResourceGroups {
   constructor(private readonly adoptable: (group: string) => boolean) {}
   setup() {
     this.resourceGroups = { adoptable: this.adoptable };
-  }
-}
-
-/** The process log; a test replaces it with a sink. */
-@Component()
-export class ConsoleLog implements Log {
-  line(text: string): void {
-    console.log(text);
-  }
-}
-
-/** Wall-clock time; a test replaces it with a frozen one. */
-@Component()
-export class SystemClock implements Clock {
-  now(): Date {
-    return new Date();
   }
 }
 

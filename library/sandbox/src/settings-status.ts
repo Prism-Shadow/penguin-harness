@@ -53,7 +53,6 @@ export function backendChecks(sandbox: Sandbox, host: SandboxPluginHost): Sandbo
 @Component({
   // The manifest key the status contributor has always carried, pinned across the package
   // move (an unpinned component's key is derived from its package's name).
-  key: "@prismshadow/penguin-server#SandboxSettingsStatus",
   contributes: {
     "PluginConfigPage.status": [{ id: "sandbox.status", group: "sandbox" }],
   },
@@ -63,12 +62,12 @@ export class SandboxSettingsStatus {
   @Bind("sandbox.status") status!: SandboxSettingsGroupStatus;
   setup({ resources }: ClassCtx) {
     const sandbox = this.sandbox;
-    const host = sandboxPluginHostFrom(resources);
     this.status = {
       // Every backend on a line of its own, linked to its plugin's page; "check again" loads
       // the ones that failed again, as a save does.
       report: () => {
-        const checks = backendChecks(sandbox, host);
+        // The platform publishes this generation’s host after the tree is built.
+        const checks = backendChecks(sandbox, sandboxPluginHostFrom(resources));
         return checks.length === 0 ? undefined : { checks, recheck: "check" };
       },
       actions: () =>

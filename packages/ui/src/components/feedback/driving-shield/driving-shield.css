@@ -1,0 +1,5 @@
+/* The shield over a page an agent drives (driving-shield.tsx): a "not allowed" pointer over the
+   whole page. */
+.driving-shield {
+  cursor: not-allowed;
+}

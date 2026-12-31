@@ -16,7 +16,9 @@
  * - `external` — every other href that names a scheme (`https:`, `mailto:`, …) or carries its
  *   own host (`//host`, `http://…`), whatever the host: another site, or another deployment on
  *   this machine (a different port on the same localhost). It opens in a new tab, as every
- *   chat link always has.
+ *   chat link always has — unless, for a plain click on an absolute http(s) address, the
+ *   conversation's `openWeb` takes it (the desktop's built-in browser, through the link actions
+ *   other modules contribute).
  * - `anchor` — `#id`: a place inside the rendered Markdown (GFM footnotes are the anchors the
  *   renderer emits), never a navigation of the App.
  * - `file` — anything else that resolves to a Workspace-relative path. The href is
@@ -35,6 +37,7 @@
 import type { MouseEvent } from "react";
 import type { AppRouteTest } from "./app-route";
 import { toWorkspaceRelative } from "./file-path";
+import { menuLinkHref } from "./selection-menu";
 import { isPlainClick } from "./shortcuts/plain-click";
 
 export type ReplyLink =
@@ -160,6 +163,12 @@ export interface WorkspaceLinks {
   openFile?: (path: string) => void;
   /** Navigates to an internal SPA route (any path `isRoute` answers, query and hash kept) through the app's Router. */
   openRoute: (to: string) => void;
+  /**
+   * Offered a plain click on a web link (an absolute http(s) address, normalized): true when it
+   * opened the link its own way, and the new tab is then not opened. Absent, or answering false,
+   * the link keeps its new tab — and so does every modified or middle click.
+   */
+  openWeb?: (href: string) => boolean;
 }
 
 /** The attributes a rendered link adds on top of its own. */
@@ -194,16 +203,33 @@ function scrollToAnchor(from: Element, id: string): void {
 }
 
 /**
- * How a link behaves inside a conversation. Only an external link opens a new tab; a Workspace
- * file opens in the Files panel, an anchor scrolls within the page, and an href with nowhere to
- * go stays put. Each of the last three prevents the default for every click, modifier keys
- * included — the href they would follow is a route of the App, never a page.
+ * A web link the conversation may open its own way: the new tab stays on the element, so a
+ * modified or middle click (and a click `openWeb` declines) still opens one.
+ */
+function webLinkBehavior(url: string, openWeb: (href: string) => boolean): LinkBehavior {
+  return {
+    ...NEW_TAB,
+    onClick: (event) => {
+      if (isPlainClick(event) && openWeb(url)) event.preventDefault();
+    },
+  };
+}
+
+/**
+ * How a link behaves inside a conversation. Only an external link opens a new tab — or, for a
+ * plain click on a web address, wherever `openWeb` opens it; a Workspace file opens in the Files
+ * panel, an anchor scrolls within the page, and an href with nowhere to go stays put. Each of the
+ * last three prevents the default for every click, modifier keys included — the href they would
+ * follow is a route of the App, never a page.
  */
 export function replyLinkBehavior(href: string | undefined, links: WorkspaceLinks): LinkBehavior {
   const link = resolveReplyLink(href, links.workspace, links.origin ?? null, links.isRoute ?? null);
   switch (link.kind) {
-    case "external":
-      return NEW_TAB;
+    case "external": {
+      const { openWeb } = links;
+      const url = openWeb === undefined ? null : menuLinkHref(href ?? null);
+      return openWeb === undefined || url === null ? NEW_TAB : webLinkBehavior(url, openWeb);
+    }
     case "file":
       return links.openFile
         ? {

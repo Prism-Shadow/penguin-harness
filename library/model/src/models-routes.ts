@@ -3,12 +3,15 @@
  * GET|PUT /api/projects/:p/models, PUT /api/projects/:p/models/default,
  * PUT /api/projects/:p/models/providers/:provider, POST /api/projects/:p/models/sync-presets,
  * POST /api/projects/:p/models/test, POST /api/projects/:p/models/detect,
- * POST /api/projects/:p/models/list, POST /api/projects/:p/models/detect-vision (the model
+ * POST /api/projects/:p/models/list, POST /api/projects/:p/models/detect-vision,
+ * POST /api/projects/:p/models/detect-audio (the model
  * reference `(provider, modelId)` is sent as a pair in the request body, avoiding
  * URL-encoding issues), GET /api/projects/:p/models/balance. Any member can read (api_key is
  * masked) and read a group's balance; only the owner can modify, test, or detect.
  */
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { Clock } from "@prismshadow/penguin-library-sys";
+import type { BucketRates } from "@prismshadow/penguin-core/usage-cost";
 import type {
   ModelUpdateEntry,
   EndpointModelListRequest,
@@ -20,7 +23,9 @@ import type {
   ProviderConnectionUpdate,
   ModelBalanceResponse,
 } from "./model.js";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
+import { THINKING_LEVEL_NAMES } from "@prismshadow/penguin-core";
+import type { ThinkingLevelName } from "@prismshadow/penguin-core";
 import { providerInfo } from "./model-catalog/catalog.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import {
@@ -42,6 +47,16 @@ import type {
 import { ModelBalances } from "./model-balance.js";
 import { toolBindingKeyFault } from "./tool-binding-key.js";
 import type { ToolModelBindings } from "./tool-model-bindings.js";
+import type {
+  DefaultModelResponse,
+  DefaultModelUpdateRequest,
+  PresetSyncRequest,
+} from "./types.js";
+export type {
+  DefaultModelResponse,
+  DefaultModelUpdateRequest,
+  PresetSyncRequest,
+} from "./types.js";
 
 /** What this route group reaches — bound by its module (src/modules), through the ports in ports.ts. */
 /** The shared follow-up surface after a Project's model credentials change. */
@@ -60,6 +75,7 @@ export interface ModelsRouteDeps extends ModelConfigChangeDeps {
   projectConfigService: ModelRouteConfigStore;
   /** The plugins' bindings: the request the connection test sends a tool model (absent: the chat probe for every model). */
   toolModelBindings?: Pick<ToolModelBindings, "testRequest">;
+  clock?: Clock;
 }
 
 /**
@@ -245,6 +261,12 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
       }
       entry.vision = m.vision;
     }
+    if (m.audioInput !== undefined) {
+      if (typeof m.audioInput !== "boolean") {
+        throw badRequest(`models[${i}].audioInput must be a boolean.`);
+      }
+      entry.audioInput = m.audioInput;
+    }
     if (m.maxTokens !== undefined) {
       if (typeof m.maxTokens !== "number" || !Number.isInteger(m.maxTokens) || m.maxTokens <= 0) {
         throw badRequest(`models[${i}].maxTokens must be a positive integer.`);
@@ -256,6 +278,17 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
         throw badRequest(`models[${i}].fastMode must be a boolean.`);
       }
       entry.fastMode = m.fastMode;
+    }
+    if (m.thinkingLevels !== undefined) {
+      if (
+        !Array.isArray(m.thinkingLevels) ||
+        !m.thinkingLevels.every((l) => (THINKING_LEVEL_NAMES as readonly unknown[]).includes(l))
+      ) {
+        throw badRequest(
+          `models[${i}].thinkingLevels must be a list of thinking levels (${THINKING_LEVEL_NAMES.join(", ")}).`,
+        );
+      }
+      entry.thinkingLevels = m.thinkingLevels as ThinkingLevelName[];
     }
     if (m.pricing !== undefined) {
       const p = m.pricing as Record<string, unknown>;
@@ -273,6 +306,34 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
         cacheWrite: p.cacheWrite as number,
         output: p.output as number,
       };
+      // The per-modality tables (image / video / audio: any of the three buckets) and the
+      // per-call tool price: each optional, each key a non-negative number.
+      const price = (v: unknown, at: string): number => {
+        if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
+          throw badRequest(`models[${i}].pricing.${at} must be a non-negative number.`);
+        }
+        return v;
+      };
+      const table = (v: unknown, at: string): Record<string, unknown> => {
+        if (v === null || typeof v !== "object" || Array.isArray(v)) {
+          throw badRequest(`models[${i}].pricing.${at} must be an object.`);
+        }
+        return v as Record<string, unknown>;
+      };
+      for (const m of ["image", "video", "audio"] as const) {
+        if (p[m] === undefined) continue;
+        const t = table(p[m], m);
+        const rates: BucketRates = {};
+        for (const key of ["cacheRead", "cacheWrite", "output"] as const) {
+          if (t[key] !== undefined) rates[key] = price(t[key], `${m}.${key}`);
+        }
+        entry.pricing[m] = rates;
+      }
+      if (p.tool !== undefined) {
+        const t = table(p.tool, "tool");
+        entry.pricing.tool =
+          t.output === undefined ? {} : { output: price(t.output, "tool.output") };
+      }
     }
     // The promotion stored for this row (null clears it); the service checks the range.
     if (m.discount !== undefined) {
@@ -337,36 +398,6 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
   return req;
 }
 
-/** Response mirrors what GET models reports as `defaultModel`. */
-export interface DefaultModelResponse {
-  defaultModel: ModelRefDto;
-}
-
-/**
- * PUT /api/projects/:p/models/default (owner): narrow default-model switch — flips the same
- * top-level `default_model` the models page's whole-table PUT writes, without resending the
- * table (and thus without touching credentials). The pair must name a configured model
- * entry, exactly like the whole-table route's defaultModel validation.
- */
-export interface DefaultModelUpdateRequest {
-  provider: string;
-  modelId: string;
-}
-
-/**
- * `POST /models/sync-presets` (owner): `add` adds the catalog's presets the Project lacks
- * (retired rows never), as a new Project stores them, writes the catalog's
- * `[providers.<id>]` table for a group that has neither rows nor a table yet, and seeds the
- * added rows' promotions, touching nothing else; `restore` makes the model configuration a new
- * Project's and keeps only the API keys: the presets in catalog order, the catalog's group
- * tables, default model and promotions, no vision model, and every other row and every
- * user-defined group deleted. Penguin Go included: its platform's next sync brings back the
- * platform's own models and promotions.
- */
-export interface PresetSyncRequest {
-  mode: PresetSyncMode;
-}
-
 export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   /** The balance reader and its 60 s cache, one per route group. */
@@ -374,6 +405,7 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
     penguinGoOrigin: deps.penguinGoOrigin,
     groupKey: (projectId, provider) =>
       deps.projectConfigService.getGroupBalanceKey(projectId, provider),
+    ...(deps.clock !== undefined ? { clock: deps.clock } : {}),
   });
 
   app.get("/", async (c) => {
@@ -399,8 +431,7 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
   // `400 penguin_go_protocol_fixed`. An id that is neither a built-in group nor a
   // user-group name is `400 invalid_provider`; a base URL that is not an absolute http(s) URL
   // is a 400 too (parseProviderUpdate), the same check the whole-table PUT's `providers` gets.
-  // A group's first key offers its connect default as the default model (`defaultOffer`, the
-  // default itself untouched); the whole-table PUT carries its own default and offers nothing.
+  // A first key can seed a group's defaults. The whole-table PUT carries its own choices.
   app.put("/providers/:provider", async (c) => {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
@@ -462,7 +493,14 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
       provider: requireString(body, "provider", { minLen: 1, maxLen: 64 }),
       modelId: requireString(body, "modelId", { minLen: 1, maxLen: 200 }),
     };
-    const defaultModel = await deps.projectConfigService.setDefaultModelRef(projectId, ref);
+    if (body.useConnectDefaults !== undefined && typeof body.useConnectDefaults !== "boolean") {
+      throw badRequest("useConnectDefaults must be a boolean.");
+    }
+    const defaultModel = await deps.projectConfigService.setDefaultModelRef(
+      projectId,
+      ref,
+      body.useConnectDefaults,
+    );
     void deps.machines.syncConfigEverywhere(projectId);
     return c.json({ defaultModel } satisfies DefaultModelResponse);
   });
@@ -580,12 +618,8 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
     return c.json(await deps.projectConfigService.listEndpointModels(req));
   });
 
-  /**
-   * Vision capability probe (owner only). Body mirrors the connectivity test's, since the
-   * probe is one real completion on the same credential — see detectVision. Owner-only for
-   * the same reason as /test and /detect: it spends the Project's key.
-   */
-  app.post("/detect-vision", async (c) => {
+  // Each manual probe spends the Project's key on one completion. Only the owner may run it.
+  const detectInput = async (c: Context<AppEnv>, method: "detectVision" | "detectAudio") => {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
     const body = await readJson(c);
@@ -612,8 +646,10 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
       if (typeof body.clientType !== "string") throw badRequest("clientType must be a string.");
       if (body.clientType) req.clientType = body.clientType;
     }
-    return c.json(await deps.projectConfigService.detectVision(projectId, req));
-  });
+    return c.json(await deps.projectConfigService[method](projectId, req));
+  };
+  app.post("/detect-vision", (c) => detectInput(c, "detectVision"));
+  app.post("/detect-audio", (c) => detectInput(c, "detectAudio"));
 
   return app;
 }

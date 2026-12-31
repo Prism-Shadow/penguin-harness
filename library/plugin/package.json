@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-plugin",
-  "version": "0.2.21",
+  "version": "0.2.23",
   "description": "The plugin domain: the plugin library, its install and uninstall paths, the market and registry readers, and the plugin host loader. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE",
     "src/web",
     "tsconfig.web.json",
@@ -24,6 +25,10 @@
   "type": "module",
   "exports": {
     "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
     "./builtin": {
       "types": "./dist/builtin.d.ts",
       "import": "./dist/builtin.js"
@@ -48,9 +53,17 @@
       "types": "./dist/config.d.ts",
       "import": "./dist/config.js"
     },
+    "./config-table": {
+      "types": "./dist/config-table.d.ts",
+      "import": "./dist/config-table.js"
+    },
     "./config-page": {
       "types": "./dist/config-page.d.ts",
       "import": "./dist/config-page.js"
+    },
+    "./release": {
+      "types": "./dist/release.d.ts",
+      "import": "./dist/release.js"
     },
     "./direct-install": {
       "types": "./dist/direct-install.d.ts",
@@ -71,6 +84,10 @@
     "./install": {
       "types": "./dist/install.d.ts",
       "import": "./dist/install.js"
+    },
+    "./install-transaction": {
+      "types": "./dist/install-transaction.d.ts",
+      "import": "./dist/install-transaction.js"
     },
     "./library-host": {
       "types": "./dist/library-host.d.ts",
@@ -95,6 +112,10 @@
     "./mechanisms": {
       "types": "./dist/mechanisms.d.ts",
       "import": "./dist/mechanisms.js"
+    },
+    "./mirror-fetch": {
+      "types": "./dist/mirror-fetch.d.ts",
+      "import": "./dist/mirror-fetch.js"
     },
     "./mirror-settings": {
       "types": "./dist/mirror-settings.d.ts",
@@ -266,6 +287,7 @@
     "./web/plugin-status": "./src/web/plugin-status.ts",
     "./web/plugins-page": "./src/web/plugins-page.tsx",
     "./web/source-failures-notice": "./src/web/source-failures-notice.tsx",
+    "./web/stable-order": "./src/web/stable-order.ts",
     "./web/viewed-machine": "./src/web/viewed-machine.ts",
     "./workspace-prefix": {
       "types": "./dist/workspace-prefix.d.ts",
@@ -298,43 +320,51 @@
     "./system-app-relist": {
       "types": "./dist/system-app-relist.d.ts",
       "import": "./dist/system-app-relist.js"
+    },
+    "./builtins": {
+      "types": "./dist/builtins.d.ts",
+      "import": "./dist/builtins.js"
     }
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-hmr": "workspace:*",
+    "@prismshadow/penguin-library-agent-state": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
-    "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/penguin-library-machine": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-messaging": "workspace:*",
+    "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-workbench": "workspace:*",
     "commander": "^13.0.0",
     "fflate": "^0.8.3",
-    "hono": "^4.13.11",
-    "minimatch": "^10.2.6",
+    "hono": "^4.13.24",
+    "minimatch": "^11.0.12",
     "parse5": "^8.0.1",
     "safe-regex": "^2.1.1",
+    "semver": "^7.8.6",
     "smol-toml": "^1.9.1",
-    "tar": "^7.5.21",
+    "tar": "^8.1.6",
     "which": "^5.0.0"
   },
   "devDependencies": {
     "@prismshadow/penguin-ui": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@types/semver": "^7.8.0",
     "@types/which": "^3.0.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
@@ -342,5 +372,6 @@
   "engines": {
     "node": ">=24"
   },
-  "private": true
+  "private": true,
+  "main": "./dist/index.js"
 }

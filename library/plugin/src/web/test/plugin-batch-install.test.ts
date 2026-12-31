@@ -9,6 +9,10 @@
  *    grouped and downloading concurrently across machines.
  * 4. On failure, stays open, displays the error, recommends manual Plugin Sources and Agent-assisted
  *    configuration, and retries failed items only.
+ * 5. While it runs, Cancel all cancels the item under way (its server rolls it back) and every
+ *    queued one; a queued or running row's own cancel cancels that item alone, the rest going
+ *    on. A cancelled item reads Cancelled and is counted apart; an item past its server's commit
+ *    point reads Finishing… and has no cancel.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,7 +26,12 @@ import {
   type BatchPluginItem,
 } from "../plugin-batch-install";
 import { pluginSourceConfigRequest } from "../plugin-source-assist";
-import { en, setActiveStrings, type InstallStage } from "@prismshadow/penguin-web/internal";
+import {
+  ApiError,
+  en,
+  setActiveStrings,
+  type InstallStage,
+} from "@prismshadow/penguin-web/internal";
 import { click, mount, settle, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 beforeEach(() => {
@@ -612,5 +621,130 @@ describe("PluginBatchInstallModal", () => {
     // Pure post-download load error hides the source-config recommendation strip.
     expect(modal.querySelector('[data-testid="batch-install-failure-recovery"]')).toBeNull();
     expect(modal.querySelector('[data-testid="batch-install-retry"]')).not.toBeNull();
+  });
+});
+
+describe("cancelling a batch download", () => {
+  type Callbacks = {
+    onProgress: (r: number, t: number | null) => void;
+    onStage: (s: InstallStage) => void;
+    onRun?: (run: { cancellable: boolean }) => void;
+    signal?: AbortSignal;
+  };
+  const B = en.plugins.installModel.batch;
+  const modal = () => document.body.querySelector('[data-testid="batch-plugin-install-modal"]')!;
+  const row = (specifier: string) =>
+    modal().querySelector<HTMLElement>(`[data-testid="batch-item-${specifier}"]`)!;
+  const rowCancel = (specifier: string) =>
+    modal().querySelector<HTMLButtonElement>(`[data-testid="batch-item-cancel-${specifier}"]`);
+
+  /**
+   * An install the server can cancel until `commit()`: aborting its signal rolls it back (409
+   * install_cancelled); `finish()` lands it.
+   */
+  function serverInstalls() {
+    const finishers = new Map<string, () => void>();
+    const committers = new Map<string, () => void>();
+    const runInstall = vi.fn((item: BatchPluginItem, cb: Callbacks) => {
+      cb.onRun?.({ cancellable: true });
+      committers.set(item.specifier, () => cb.onRun?.({ cancellable: false }));
+      return new Promise<Record<string, never>>((resolve, reject) => {
+        finishers.set(item.specifier, () => resolve({}));
+        cb.signal?.addEventListener("abort", () =>
+          reject(new ApiError(409, "install_cancelled", "The install was cancelled.")),
+        );
+      });
+    });
+    return {
+      runInstall,
+      finish: (specifier: string) => act(() => finishers.get(specifier)!()),
+      commit: (specifier: string) => act(() => committers.get(specifier)!()),
+    };
+  }
+
+  it("cancels the item under way and every queued one with Cancel all", async () => {
+    const server = serverInstalls();
+    const onComplete = vi.fn();
+    await mount(
+      h(PluginBatchInstallModal, {
+        open: true,
+        items: ITEMS,
+        runInstall: server.runInstall,
+        onComplete,
+        onClose: vi.fn(),
+      }),
+    );
+    await click(modal().querySelector('[data-testid="batch-install-confirm"]') as HTMLElement);
+    await settle();
+    expect(row("@acme/alpha").dataset.status).toBe("running");
+    expect(rowCancel("@acme/alpha")).not.toBeNull();
+    expect(rowCancel("@acme/beta")).not.toBeNull();
+
+    await click(modal().querySelector('[data-testid="batch-install-cancel-all"]') as HTMLElement);
+    await settle();
+    await settle();
+    expect(row("@acme/alpha").dataset.status).toBe("cancelled");
+    expect(row("@acme/beta").dataset.status).toBe("cancelled");
+    expect(row("@acme/alpha").textContent).toContain(B.statusCancelled);
+    // The queued one never started.
+    expect(server.runInstall).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledWith(
+      expect.objectContaining({
+        installed: [],
+        failed: [],
+        cancelled: ["@acme/alpha", "@acme/beta"],
+      }),
+    );
+    expect(modal().textContent).toContain("2 cancelled");
+    expect(modal().querySelector('[data-testid="batch-install-cancel-all"]')).toBeNull();
+  });
+
+  it("cancels one queued item from its row, and the rest of the batch goes on", async () => {
+    const server = serverInstalls();
+    const onComplete = vi.fn();
+    await mount(
+      h(PluginBatchInstallModal, {
+        open: true,
+        items: ITEMS,
+        runInstall: server.runInstall,
+        onComplete,
+        onClose: vi.fn(),
+      }),
+    );
+    await click(modal().querySelector('[data-testid="batch-install-confirm"]') as HTMLElement);
+    await settle();
+    await click(rowCancel("@acme/beta")!);
+    expect(row("@acme/beta").dataset.status).toBe("cancelled");
+    expect(row("@acme/alpha").dataset.status).toBe("running");
+    await server.finish("@acme/alpha");
+    await settle();
+    expect(row("@acme/alpha").dataset.status).toBe("done");
+    expect(server.runInstall).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ installed: ["@acme/alpha"], cancelled: ["@acme/beta"] }),
+    );
+  });
+
+  it("says Finishing… with no cancel for an item past its commit point, and Cancel all leaves it to land", async () => {
+    const server = serverInstalls();
+    await mount(
+      h(PluginBatchInstallModal, {
+        open: true,
+        items: ITEMS,
+        runInstall: server.runInstall,
+        onClose: vi.fn(),
+      }),
+    );
+    await click(modal().querySelector('[data-testid="batch-install-confirm"]') as HTMLElement);
+    await settle();
+    await server.commit("@acme/alpha");
+    expect(row("@acme/alpha").textContent).toContain(B.statusFinishing);
+    expect(rowCancel("@acme/alpha")).toBeNull();
+    await click(modal().querySelector('[data-testid="batch-install-cancel-all"]') as HTMLElement);
+    await server.finish("@acme/alpha");
+    await settle();
+    expect(row("@acme/alpha").dataset.status).toBe("done");
+    expect(row("@acme/beta").dataset.status).toBe("cancelled");
+    expect(server.runInstall).toHaveBeenCalledTimes(1);
   });
 });

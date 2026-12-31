@@ -17,7 +17,8 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { PLUGIN_NAME_PATTERN, unscopedPackageName } from "./package-json.js";
 import { hasLibraryContributions } from "./kinds.js";
-import { readPluginTable } from "./table.js";
+import { fileStamp } from "./dir-stamp.js";
+import { IFACES_FILE, readPluginTable } from "./table.js";
 import type { PluginTable } from "./table.js";
 
 /** npm-name prefix of the per-plugin packages (the host package's dependencies name them). */
@@ -30,14 +31,35 @@ export interface LibraryRoot {
   installed: boolean;
 }
 
-/**
- * What has been said about installed packages, so a listing — read on every request — says each
- * thing once per process rather than on every page load.
- */
-const warned = new Set<string>();
+interface LibraryHostState {
+  warned: Set<string>;
+  pushedLibrary: string | null;
+  namedHost: string | null;
+  host: HostPackage | null | undefined;
+  installedPrefix: string | null;
+}
+
+const LIBRARY_HOST_STATE = Symbol.for("@prismshadow/penguin-core/plugin:library-host-state");
+
+function hostState(): LibraryHostState {
+  const g = globalThis as Record<symbol, LibraryHostState | undefined>;
+  let state = g[LIBRARY_HOST_STATE];
+  if (state === undefined) {
+    state = {
+      warned: new Set<string>(),
+      pushedLibrary: null,
+      namedHost: null,
+      host: undefined,
+      installedPrefix: null,
+    };
+    g[LIBRARY_HOST_STATE] = state;
+  }
+  return state;
+}
 
 /** console.warn, once per distinct message. */
 export function warnOnce(message: string): void {
+  const { warned } = hostState();
   if (warned.has(message)) return;
   warned.add(message);
   console.warn(message);
@@ -110,18 +132,6 @@ function programDir(): string | null {
 }
 
 /**
- * The library a hot push carried, when there is one (see {@link usePushedPluginLibrary}). It
- * outranks every other place: the plugins a pushed platform offers are the ones it was BUILT
- * with, not the ones installed beside whatever program happened to boot it.
- */
-let pushedLibrary: string | null = null;
-
-/** The host package an embedder named (see {@link useLibraryHost}). */
-let namedHost: string | null = null;
-
-let host: HostPackage | null | undefined;
-
-/**
  * Points the library at the copy a hot push carried in its assets: a directory holding a
  * `package.json` whose `dependencies` name the plugin packages, and their `node_modules`.
  * `null` goes back to the other places.
@@ -133,8 +143,9 @@ let host: HostPackage | null | undefined;
  * that was every attempt.) Called by the platform at boot, before anything reads the library.
  */
 export function usePushedPluginLibrary(dir: string | null): void {
-  pushedLibrary = dir;
-  host = undefined;
+  const state = hostState();
+  state.pushedLibrary = dir;
+  state.host = undefined;
 }
 
 /**
@@ -144,8 +155,9 @@ export function usePushedPluginLibrary(dir: string | null): void {
  * (usePushedPluginLibrary) still comes first.
  */
 export function useLibraryHost(dir: string | null): void {
-  namedHost = dir;
-  host = undefined;
+  const state = hostState();
+  state.namedHost = dir;
+  state.host = undefined;
 }
 
 /** From `start` upward, the first package.json whose `dependencies` name a plugin package. */
@@ -186,9 +198,10 @@ function hostPackageAbove(start: string): HostPackage | null {
  * no host package, and the library call is then what fails.
  */
 function hostPackage(): HostPackage {
+  const state = hostState();
   const program = programDir();
-  if (host === undefined) host = findHost(program);
-  if (host === null) {
+  if (state.host === undefined) state.host = findHost(program);
+  if (state.host === null) {
     throw new Error(
       `No plugin library: no host package was named (useLibraryHost), and no package.json naming a ${PLUGIN_PKG_PREFIX} plugin package is above the plugin loader at ${LOADER_DIR}` +
         (program === null
@@ -196,11 +209,12 @@ function hostPackage(): HostPackage {
           : ` or above the program at ${program}`),
     );
   }
-  return host;
+  return state.host;
 }
 
 /** The first of the places hostPackage names that leads to a host, or null. */
 function findHost(program: string | null): HostPackage | null {
+  const { pushedLibrary, namedHost } = hostState();
   if (pushedLibrary !== null) {
     const pushed = hostPackageAbove(pushedLibrary);
     if (pushed !== null) return pushed;
@@ -267,20 +281,13 @@ function pluginRoots(): Map<string, LibraryRoot> {
 }
 
 /**
- * The data root's plugin prefix (`<root>/plugins`, an npm prefix), when the server named one.
- * Null — the default, and what a CLI or a test without a server has — reads the shipped
- * library alone.
- */
-let installedPrefix: string | null = null;
-
-/**
  * Lets the library list what the operator installed on the server: the packages the prefix's
  * own package.json depends on (what `npm install` put there by name, link or uploaded zip —
  * not the dependencies npm installed beside them) that are library plugins (isLibraryPackage).
  * Called by the server at boot, with the prefix its installs write to.
  */
 export function useInstalledPluginPrefix(dir: string | null): void {
-  installedPrefix = dir;
+  hostState().installedPrefix = dir;
 }
 
 /** Whether an unbuilt package still carries a manifest the library no longer reads: a `penguin` block in its package.json, or a plugin.json. */
@@ -303,6 +310,7 @@ function retiredManifest(dir: string): boolean {
  */
 function installedPluginRoots(shipped: ReadonlyMap<string, LibraryRoot>): Map<string, LibraryRoot> {
   const roots = new Map<string, LibraryRoot>();
+  const { installedPrefix } = hostState();
   if (installedPrefix === null) return roots;
   let deps: Record<string, unknown>;
   try {
@@ -318,6 +326,13 @@ function installedPluginRoots(shipped: ReadonlyMap<string, LibraryRoot>): Map<st
     const name = unscopedPackageName(packageName);
     if (!PLUGIN_NAME_PATTERN.test(name) || shipped.has(name) || roots.has(name)) continue;
     const dir = path.join(installedPrefix, "node_modules", ...packageName.split("/"));
+    // A table that has not changed since it was found to carry library contributions still does.
+    const stamp = fileStamp(path.join(dir, IFACES_FILE));
+    if (stamp !== null && contributing.get(dir) === stamp.stamp) {
+      roots.set(name, { dir, packageName, installed: true });
+      continue;
+    }
+    contributing.delete(dir);
     let table: PluginTable | null;
     try {
       table = readPluginTable(dir);
@@ -336,10 +351,18 @@ function installedPluginRoots(shipped: ReadonlyMap<string, LibraryRoot>): Map<st
       continue;
     }
     if (!hasLibraryContributions(table)) continue;
+    if (stamp !== null && stamp.settled) contributing.set(dir, stamp.stamp);
     roots.set(name, { dir, packageName, installed: true });
   }
   return roots;
 }
+
+/**
+ * The installed packages whose table was last read to carry library contributions, by package
+ * directory, with the stamp of that `ifaces.json` then: listing the library reads every installed
+ * package's table, and the generated tables are the largest files a listing would parse.
+ */
+const contributing = new Map<string, string>();
 
 /** Every library plugin's root: the shipped ones, then the installed ones. */
 export function libraryRoots(): Map<string, LibraryRoot> {

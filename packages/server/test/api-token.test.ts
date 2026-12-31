@@ -45,7 +45,6 @@ import { sessionTokenHash } from "@prismshadow/penguin-library-auth/repos/auth-s
 import {
   apiClient,
   cookieFrom,
-  createDesktopApp,
   createTestApp,
   desktopLoginCookie,
   loginAdmin,
@@ -110,13 +109,14 @@ describe("local API token", () => {
     expect(body.sessionVia).toBe("token");
   });
 
-  it("a wrong Bearer is 401 — even alongside a valid cookie (no silent fallback)", async () => {
+  it("a wrong or empty Bearer is 401 even alongside a valid cookie", async () => {
     expect((await bearer("not-the-token")).status).toBe(401);
     const { cookie } = await loginAdmin(t.app);
-    const res = await t.app.request("/api/me", {
-      headers: { authorization: "Bearer not-the-token", cookie },
-    });
-    expect(res.status).toBe(401);
+    for (const authorization of ["Bearer not-the-token", "Bearer"]) {
+      const res = await t.app.request("/api/me", { headers: { authorization, cookie } });
+      expect(res.status).toBe(401);
+      expect(res.headers.get("set-cookie")).toBeNull();
+    }
     // Without the header the same cookie works (the cookie path is untouched).
     const cookieOnly = await t.app.request("/api/me", { headers: { cookie } });
     expect(cookieOnly.status).toBe(200);
@@ -226,17 +226,12 @@ describe("local API token", () => {
       );
       expect(setupCookieRes.status).toBe(403);
 
-      const desktop = await createDesktopApp({ now: () => new Date(nowMs) });
-      try {
-        const desktopCookie = await desktopLoginCookie(desktop.app);
-        const desktopCookieRes = await apiClient(desktop.app, desktopCookie).post(
-          "/api/remote/session",
-          {},
-        );
-        expect(desktopCookieRes.status).toBe(403);
-      } finally {
-        await desktop.cleanup();
-      }
+      const desktopCookie = desktopLoginCookie(remote, new Date(nowMs));
+      const desktopCookieRes = await apiClient(remote.app, desktopCookie).post(
+        "/api/remote/session",
+        {},
+      );
+      expect(desktopCookieRes.status).toBe(403);
     } finally {
       await remote.cleanup();
     }
@@ -304,7 +299,7 @@ describe("local API token", () => {
           ? t.app
           : new Hono()
               .onError(handleError)
-              .use("*", authMiddleware(t.deps.authService, false))
+              .use("*", authMiddleware(t.deps.authenticator, false))
               .route("/api/remote", remoteRoutes({ authService: t.deps.authService }));
       const refused = await apiClient(app, cookie).post("/api/remote/session", {});
       expect(refused.status).toBe(403);
@@ -325,12 +320,11 @@ describe("local API token", () => {
     async (via) => {
       let nowMs = Date.now();
       const options = { now: () => new Date(nowMs) };
-      const remote =
-        via === "desktop" ? await createDesktopApp(options) : await createTestApp(options);
+      const remote = await createTestApp(options);
       try {
         let cookie: string;
         if (via === "desktop") {
-          cookie = await desktopLoginCookie(remote.app);
+          cookie = desktopLoginCookie(remote, new Date(nowMs));
         } else if (via === "setup") {
           const token = remote.deps.authService.mintFirstLogin();
           expect(token !== null).toBe(true);

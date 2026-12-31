@@ -21,7 +21,8 @@ export type ErrorSource =
   | "schedule"
   | "messaging"
   | "id_suggest"
-  | "plugin";
+  | "plugin"
+  | "project";
 
 /** Error classification: the criterion is "does a human need to step in". */
 export type ErrorKind = "expected" | "unexpected";

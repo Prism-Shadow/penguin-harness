@@ -21,8 +21,8 @@ const MANIFEST = {
     modules: [
       {
         name: "Workbench",
-        requires: { host: { iface: "@prismshadow/penguin-server#WorkbenchHost", from: "Host" } },
-        provides: { main: "@prismshadow/penguin-server#WorkbenchMain" },
+        requires: { host: { iface: "penguin#WorkbenchHost", from: "Host" } },
+        provides: { main: "penguin#WorkbenchMain" },
         contributes: {
           "WebModule.sessionTabs": [
             {

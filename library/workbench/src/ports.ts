@@ -19,7 +19,7 @@ import type { WorkbenchInfo } from "./workbench.js";
  */
 @Interface()
 export abstract class WorkbenchPlatformTable {
-  abstract table(): IfaceTable;
+  abstract table(extraIfaces?: readonly string[]): IfaceTable;
 }
 
 // ---------------------------------------------------------------------------
@@ -105,6 +105,11 @@ export abstract class WorkbenchTaskRunner {
   /** `idle` / `running` / … of a Session. */
   abstract statusOf(sessionId: string): SessionStatus;
   /**
+   * Whether an idle Session owes no background results any more (the server's `Sessions`
+   * satisfies it): `sessionResult` takes a single final answer, so it reads `running` until then.
+   */
+  abstract isQuiescent(sessionId: string): boolean;
+  /**
    * Starts one turn, taking it as a queued follow-up when the Session is busy. Mirrors the
    * server's `ScheduleTaskRunner` (whose `input` is a list of `[scheduled_task]`-free user
    * records) — the service only reads `statusOf`, the pair keeps the port unambiguous
@@ -164,19 +169,4 @@ export function userChannelKey(userId: string): string {
   return `user:${userId}`;
 }
 
-/**
- * The server events the workbench service publishes into the Project's members' streams.
- * The server's `ServerEvent` union carries these three members among the rest of the app's;
- * this is the workbench-shaped slice of it, typed locally so the service needs no import
- * from the Project's package.
- */
-export type WorkbenchServerEvent =
-  /** A load of a workbench's files has started (the watcher saw an edit, or a list or reload asked for it). */
-  | { type: "workbench_building"; projectId: string; agentId: string; workbenchId: string }
-  /**
-   * A workbench of the Agent was (re)loaded — its folder changed, a reload was requested, or
-   * a version was restored — or switched on or off, by its own switch or the Agent's.
-   */
-  | { type: "workbench_updated"; projectId: string; agentId: string; workbench: WorkbenchInfo }
-  /** A workbench's folder is gone — removed from the Web App or deleted on disk. */
-  | { type: "workbench_removed"; projectId: string; agentId: string; workbenchId: string };
+export type { WorkbenchServerEvent } from "./api-types.js";

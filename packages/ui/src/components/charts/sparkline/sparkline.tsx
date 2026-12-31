@@ -11,7 +11,7 @@
  *   at the bottom.
  * - `range`: the observed range, at least `minSpan` wide and centred on the values, so a series
  *   that moved from 60 to 90 fills the box and a flat one draws a level line through its middle
- *   instead of collapsing onto an edge — a score. A single value is a lone point.
+ *   instead of collapsing onto an edge — a score. A single value is a lone point at the newest end.
  *
  * `area` fills under the line (a little stronger than a full chart's fill); `marker` marks the
  * newest point.
@@ -87,7 +87,11 @@ export function Sparkline({
   const { low, span } = sparklineDomain(values, scale, minSpan);
   const step = values.length > 1 ? (width - 2 * pad) / (values.length - 1) : 0;
   const points = values.map(
-    (v, i) => [pad + i * step, height - pad - ((v - low) / span) * (height - 2 * pad)] as const,
+    (v, i) =>
+      [
+        values.length > 1 ? pad + i * step : width - pad,
+        height - pad - ((v - low) / span) * (height - 2 * pad),
+      ] as const,
   );
   const baseline = [
     [pad, height - pad],

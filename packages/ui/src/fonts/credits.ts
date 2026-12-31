@@ -18,6 +18,7 @@ import { THEME_IDS } from "../tokens";
 import type { ThemeId } from "../tokens";
 import { THEME_FONTS } from "../boot";
 import type { BundledFontName } from "../boot";
+import aleo from "./LICENSES/aleo.txt?raw";
 import ibmPlexSans from "./LICENSES/ibm-plex-sans.txt?raw";
 import ibmPlexSansCondensed from "./LICENSES/ibm-plex-sans-condensed.txt?raw";
 import jetbrainsMono from "./LICENSES/jetbrains-mono.txt?raw";
@@ -119,6 +120,16 @@ export const FONT_CREDITS: readonly FontCredit[] = [
     source: "https://github.com/lxgw/LxgwWenKai-Screen",
     licenseTitle: OFL,
     licenseText: lxgwWenkaiGbScreen,
+  },
+  {
+    // Vendored, and named by no theme: the public sites' header sets the product name in it,
+    // cut to the name's letters (`vendored-fonts.json`, `aleo/README.md`).
+    id: "aleo",
+    family: "Aleo",
+    themes: [],
+    source: "https://github.com/google/fonts/tree/main/ofl/aleo",
+    licenseTitle: OFL,
+    licenseText: aleo,
   },
 ];
 

@@ -1,6 +1,11 @@
 /**
  * The Memory routes (agent_state/memory/).
  *
+ * A Session's listing:
+ * - A Session reads the User scope, its own Workspace scope and each distinct changed scope,
+ *   even one holding only orphan files; a temporary Workspace receives the User scope only.
+ * - A missing or unrelated Session cannot be used to select another Agent's memory.
+ *
  * Reading and curating:
  * - The overview reports the Agent-level switch and one entry per scope, the user scope first
  *   (created on demand for an Agent that predates Memory; a Workspace key with no directory is
@@ -12,6 +17,8 @@
  * - The switch and the memory prompts round-trip through the Agent config without touching a
  *   file; a template missing the {{MEMORY}} placeholder is reported and fixed on request; the
  *   Agent list counts memories across scopes minus the indexes.
+ * - A worktree scope merged into its main checkout's (until 1.0) is left out of the overview
+ *   and the Agent's memory count; its files stay on disk.
  * - A non-member gets 404 on every route.
  *
  * The files a topic keeps (`<topic>/` beside `<topic>.md`, any depth):
@@ -36,6 +43,8 @@
  * - The untrusted zip is checked whole before anything is written: an entry that is no memory
  *   file, climbs out or hides, a link, two names one disk takes for one, a non-zip; and so is an
  *   import whose memory folder is not a directory. No temporary file stays.
+ * - An index that is unreadable or not a regular file refuses the import before any topic is
+ *   written; an import into a scope with no index never lists the topics it skipped.
  * - A version 1 JSON document (exported before the zip) still imports, with its own checks.
  * - Any member exports, only the owner imports, and a non-member learns nothing.
  *
@@ -48,9 +57,12 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   MEMORY_INDEX_FILENAME,
+  MERGED_SCOPE_MARKER_FILENAME,
   USER_SCOPE_KEY,
+  agentDir,
   memoryDir,
   memoryScopeDir,
+  resolveSessionMemory,
 } from "@prismshadow/penguin-core";
 import type {
   AgentConfigResponse,
@@ -150,6 +162,68 @@ describe("memory api and scope export/import", () => {
     await writeKept("csv-tools/lib/io.py", "def read(): pass\n");
     await writeKept("csv-tools/report.sh", "echo report\n");
   };
+
+  function sessionListing(workspace: string) {
+    const sessionId = agentId + "-session";
+    const now = new Date().toISOString();
+    world.sessionsRepo.insert({
+      projectId,
+      agentId,
+      sessionId,
+      workspace,
+      provider: "custom",
+      modelId: "m",
+      approvalMode: "always-ask",
+      title: null,
+      createdAt: now,
+      lastActiveAt: now,
+    });
+    return memoryPath() + "/sessions/" + sessionId;
+  }
+
+  it("excludes workspace memory in temporary sessions", async () => {
+    const workspace = path.join(
+      agentDir(world.root, projectId, agentId),
+      "workspaces",
+      "tmp-12345678",
+    );
+    await fs.mkdir(workspace, { recursive: true });
+    const response = await owner.get(sessionListing(workspace));
+    expect(await response.json()).toMatchObject([{ info: { kind: "user" } }]);
+  });
+
+  it("lists the Session's scopes and distinct historical targets without unrelated workspaces", async () => {
+    const workspace = path.join(world.root, agentId);
+    await fs.mkdir(workspace);
+    const memory = await resolveSessionMemory({
+      root: world.root,
+      projectId,
+      agentId,
+      workspaceDir: workspace,
+      enabled: true,
+    });
+    const current = memory!.workspace!;
+    await writeKept("scripts/helper.py", "pass");
+    await fs.writeFile(path.join(current.dir, "topic.md"), TOPIC);
+    const url = sessionListing(workspace);
+    expect(await (await member.get(url)).json()).toMatchObject([
+      { info: { kind: "user" } },
+      { info: { scopeKey: current.key }, files: [{ name: "topic.md" }] },
+    ]);
+    expect(
+      await (
+        await owner.get(
+          url + "?scope=" + WORKSPACE_KEY + "&scope=" + WORKSPACE_KEY + "&scope=missing",
+        )
+      ).json(),
+    ).toMatchObject([
+      { info: { kind: "user" } },
+      { info: { scopeKey: current.key } },
+      { info: { scopeKey: WORKSPACE_KEY }, orphanFiles: [{ path: "scripts/helper.py" }] },
+    ]);
+    expect((await owner.get(url.replace(memoryPath(), memoryPath("other")))).status).toBe(404);
+    expect((await outsider.get(url)).status).toBe(404);
+  });
 
   it("overview reports the switch, the user scope, and one entry per Workspace", async () => {
     await fs.writeFile(path.join(wsDir, "testing-conventions.md"), TOPIC, "utf8");
@@ -370,6 +444,24 @@ describe("memory api and scope export/import", () => {
     };
     const agent = body.agents.find((a) => a.agentId === agentId);
     expect(agent?.memoryCount).toBe(2);
+  });
+
+  it("leaves a worktree scope merged into its main checkout's out of the listing and the count", async () => {
+    await fs.writeFile(path.join(wsDir, "testing-conventions.md"), TOPIC, "utf8");
+    const merged = memoryScopeDir(world.root, projectId, agentId, "linked-0a1b2c3d");
+    await fs.mkdir(merged, { recursive: true });
+    await fs.writeFile(path.join(merged, ".workspace"), "/home/dev/linked\n");
+    await fs.writeFile(path.join(merged, "testing-conventions.md"), TOPIC, "utf8");
+    await fs.writeFile(path.join(merged, MERGED_SCOPE_MARKER_FILENAME), `${WORKSPACE_KEY}\n`);
+
+    const overview = (await (await owner.get(memoryPath())).json()) as MemoryOverviewResponse;
+    expect(overview.scopes.map((s) => s.scopeKey)).toEqual([USER_SCOPE_KEY, WORKSPACE_KEY]);
+    const body = (await (await owner.get(`/api/projects/${projectId}/agents`)).json()) as {
+      agents: { agentId: string; memoryCount: number }[];
+    };
+    expect(body.agents.find((a) => a.agentId === agentId)?.memoryCount).toBe(1);
+    // Its files stay on disk.
+    expect(await fs.readFile(path.join(merged, "testing-conventions.md"), "utf8")).toBe(TOPIC);
   });
 
   // —— The files a topic keeps ——
@@ -730,6 +822,44 @@ describe("memory api and scope export/import", () => {
     ]);
     expect(await fs.readFile(path.join(wsDir, "keep.md"), "utf8")).toBe("on disk\n");
     expect(await readIndex()).toBe("- [Keep](keep.md) — mine\n- [New](new.md) — imported\n");
+  });
+
+  it("refuses an invalid index before writing any topics", async () => {
+    await fs.mkdir(path.join(wsDir, MEMORY_INDEX_FILENAME));
+    const res = await runImport(
+      zipOf({ "new.md": TOPIC, [MEMORY_INDEX_FILENAME]: "[New](new.md)" }),
+    );
+    expect(res.status).toBe(409);
+    await expect(fs.stat(path.join(wsDir, "new.md"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "leaves an unreadable index and its topics untouched",
+    async () => {
+      const target = path.join(wsDir, MEMORY_INDEX_FILENAME);
+      await fs.writeFile(target, "mine", { mode: 0 });
+      const res = await runImport(
+        zipOf({ "new.md": TOPIC, [MEMORY_INDEX_FILENAME]: "[New](new.md)" }),
+      );
+      await fs.chmod(target, 0o600);
+      expect(res.ok).toBe(false);
+      expect(await readIndex()).toBe("mine");
+      await expect(fs.stat(path.join(wsDir, "new.md"))).rejects.toMatchObject({ code: "ENOENT" });
+    },
+  );
+
+  it("omits skipped topics from a new index even when a folder caused the collision", async () => {
+    await writeKept("keep/helper.py", "pass");
+    const res = await runImport(
+      zipOf({
+        "keep.md": topicText("keep", "from the zip"),
+        "new.md": topicText("new", "newly added"),
+        [MEMORY_INDEX_FILENAME]:
+          "- [Keep](keep.md) and [New](new.md) — theirs\n- [New](new.md) — imported\n",
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(await readIndex()).toBe("- [New](new.md) — imported\n");
   });
 
   it("refuses overwrite and replace without confirmation, naming what would be lost", async () => {

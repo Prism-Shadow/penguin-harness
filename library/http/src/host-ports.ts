@@ -18,13 +18,9 @@
  */
 import { Interface, Opaque } from "@prismshadow/penguin-core/kernel";
 import type { HmrHost } from "@prismshadow/penguin-hmr";
-import { Db } from "@prismshadow/penguin-library-db";
-
-export {
-  /** Re-exported: the repos' `@Use() db!: Db` fields name this class, and the port
-   * file is where every capability consumer imports it from. */
-  Db,
-};
+/** Re-exported as type: the repos' `@Use() db!: Db` fields name this interface, without
+ * pulling `@prismshadow/penguin-library-db` into `library/http` at runtime. */
+export type { Db } from "@prismshadow/penguin-library-db";
 
 /**
  * A numbered channel event; `id` is `<epoch>-<seq>`, `data` is serialized single-line JSON.
@@ -176,12 +172,14 @@ export abstract class Config {
    */
   abstract authSessionRenewMs: number;
   /**
-   * Desktop mode (PENGUIN_DESKTOP_TOKEN): the per-launch token minted by the desktop
-   * shell. Non-null enables the one-shot claim link and the Bearer-token shutdown
-   * endpoints and requires a loopback HOST — desktop mode passes the token through a
-   * URL, which must never leave the machine.
+   * Always null on a current layer (an older one sets it in its desktop mode). There is no desktop mode any more — the server behaves the same whoever
+   * started it — and PENGUIN_DESKTOP_TOKEN is no longer read. The member stays, null, only
+   * because platforms pushed before its removal name it in the handshake (the server's hmr/capabilities.ts
+   * HMR_INTERFACES) and read null as "no desktop shell"; remove it at 1.0.
    */
   abstract desktopToken: string | null;
+  /** PENGUIN_ACCEPT_OWN_ORIGIN=1 (see public-origin.ts originRule); absent on a layer that predates it. */
+  abstract acceptOwnOrigin?: boolean;
   /**
    * Port announcement file (PENGUIN_PORT_FILE): once the App is up, the actual
    * bound port is written here — the supervising process's way to learn the port when
@@ -265,20 +263,10 @@ export abstract class ResourceGroups {
   abstract adoptable(group: string): boolean;
 }
 
-/** A clock every node reads time through; a test replaces it with a frozen one. */
-@Interface()
-export abstract class Clock {
-  abstract now(): Date;
-}
-
 /** Where the data lives — what most nodes actually want from the config. */
 @Interface()
 export abstract class Paths {
   abstract root: string;
 }
 
-/** The process log; a test replaces it with a sink. */
-@Interface()
-export abstract class Log {
-  abstract line(text: string): void;
-}
+export type { StreamControlEvent } from "./types.js";

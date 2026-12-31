@@ -26,7 +26,7 @@
  * that slot. A plugin published to npm states the oldest platform it needs.
  */
 export type { Channels, Clock, Config, Db, Desktop, Log, Paths } from "../hmr/capabilities.js";
-export type { Users } from "@prismshadow/penguin-library-auth";
+export type { Users } from "@prismshadow/penguin-library-principal";
 export type { SessionDrivers, SessionIndex } from "@prismshadow/penguin-library-session";
 export type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 export type { Access, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
@@ -34,13 +34,15 @@ export type {
   SessionCategory,
   TraceIndex,
   TraceIndexStore,
+  Traces,
 } from "@prismshadow/penguin-library-trace";
 export type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 export type { DataLayout } from "../mechanisms/data-layout.js";
 export type { DeletingFolders, DeletingPlace } from "../mechanisms/deleting-folders.js";
 export type { SessionActivity } from "@prismshadow/penguin-library-session/runtime/session-activity";
 export type { ListingView } from "@prismshadow/penguin-library-session/runtime/listing-view";
-export type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
+// A plugin that adds or replaces an Agent's State from a package goes through the snapshot import.
+export type { AgentConfig, Snapshots } from "@prismshadow/penguin-library-agent/contract";
 export type { FileReveal } from "../mechanisms/workspace.js";
 export type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 export type { ShellPort } from "@prismshadow/penguin-library-setting/desktop-update-port";
@@ -65,7 +67,7 @@ export type { Sandbox, SandboxSlots } from "@prismshadow/penguin-library-sandbox
 export type {
   AgentStateEngines,
   AgentStateEnginesSlots,
-} from "@prismshadow/penguin-library-workbench/engines";
+} from "@prismshadow/penguin-library-agent-state";
 export type { Terminals } from "../terminal/manager.js";
 export type {
   Sessions,

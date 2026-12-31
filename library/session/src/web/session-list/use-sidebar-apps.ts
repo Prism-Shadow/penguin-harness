@@ -27,6 +27,8 @@ export interface SidebarAppRow {
   machineId: string | null;
   title: string;
   icon: IconRef | null;
+  /** The app's full-colour icon, which its round mark draws before `icon`. */
+  colorIcon: IconRef | null;
   system?: SystemShortcut;
   agentName: string | null;
   build: AppCenterShortcut["build"];
@@ -89,6 +91,7 @@ export function useSidebarApps(pages: readonly OpenPage[] | undefined) {
           machineId === null ? null : (labels.get(machineId) ?? shortcut.machineLabel ?? machineId),
         ),
         icon: shortcut.icon ?? null,
+        colorIcon: shortcut.colorIcon ?? null,
         ...(shortcut.system && { system: shortcut.system }),
         agentName:
           shortcut.system || own ? null : local ? agentDisplayName(local) : shortcut.agentName,

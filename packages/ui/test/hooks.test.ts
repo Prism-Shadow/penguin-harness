@@ -65,7 +65,13 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { HOOKS } from "../src/hooks";
-import { analyzeFile, matchesPolicyPath, scanSourceRoots, unscannedRoots } from "../src/testing";
+import {
+  NAMED_ICON_COMPONENTS,
+  analyzeFile,
+  matchesPolicyPath,
+  scanSourceRoots,
+  unscannedRoots,
+} from "../src/testing";
 import type { ClassToken, FileAnalysis, JsxElementInfo, SourceFile } from "../src/testing";
 import { REPO_ROOT, SRC_DIR, WEB_DIR } from "./helpers/paths";
 
@@ -99,6 +105,7 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
     "SiteHeader",
     "SlashMenu",
     "Modal",
+    "DialogContent",
     "Dropdown",
     "Select",
     "OptionMenu",
@@ -149,7 +156,7 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
     "Table",
   ],
   // The page tab bar, and a dock's tab strip (W7).
-  "ui-underline-nav": ["Tabs", "DockTabs"],
+  "ui-underline-nav": ["Tabs", "TabsList", "DockTabs"],
   // The app window (W7: the package's shell; the web's layout route renders it).
   "ui-shell": ["AppShell"],
   "ui-icon-decor": [
@@ -199,6 +206,7 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   // the lightbox sit in.
   "ui-scrim": [
     "Modal",
+    "DialogContent",
     "Sheet",
     "Drawer",
     "CommandPalette",
@@ -428,7 +436,13 @@ describe("style hooks", () => {
       // The icon renderers write `ui-icon-decor` for a call site that passes `decor`, so the
       // call site is where the hook is applied: its enclosing component must be a host.
       const byProp = analysis.elements
-        .filter((e) => ICON_RENDERERS.has(e.tag) && e.attributes.has("decor"))
+        .filter(
+          (e) =>
+            (ICON_RENDERERS.has(e.tag) ||
+              NAMED_ICON_COMPONENTS.has(e.tag) ||
+              /^\w+Icon$/.test(e.tag)) &&
+            e.attributes.has("decor"),
+        )
         .flatMap((e) =>
           e.component !== null && HOSTS["ui-icon-decor"].includes(e.component)
             ? []

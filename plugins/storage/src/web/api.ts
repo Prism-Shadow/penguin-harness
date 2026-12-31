@@ -9,6 +9,7 @@
 import type {
   ArchivedSessionsBatch,
   ArchivedSessionsBatchResponse,
+  MeResponse,
 } from "@prismshadow/penguin-server/api";
 import { apiFetch } from "@prismshadow/penguin-web-plugin";
 import type {
@@ -54,6 +55,14 @@ export const listStorageSessions = (query: StorageSessionsQuery) =>
       sort: query.sort,
     },
   });
+
+/**
+ * How this window signed in: the desktop app's own window (`desktop`) may show a folder in the file
+ * manager. `/api/me` is answered over HTTP, which knows the session's kind; the API socket that
+ * carries the page's other reads cannot tell it.
+ */
+export const getSessionKind = () =>
+  apiFetch<Pick<MeResponse, "sessionVia">>("/api/me").then((me) => me.sessionVia);
 
 /** Shows a Project's folder, or the data root (admins), in the desktop's file manager. */
 export const revealStorageFolder = (body: StorageRevealRequest) =>

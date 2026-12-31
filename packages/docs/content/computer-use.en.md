@@ -19,9 +19,9 @@ For websites, use the [Built-in Browser](/builtin-browser) instead.
 
 ## Install it
 
-1. Open **Settings → Plugins**, find **Computer Use** in the plugin market, and choose **Enable server module** for the current Project. The server loads the bundled plugin immediately.
+1. As an admin, find **Computer Use** on the **Plugins** page and select **Install**. Check the agent next to **Install to**. Select **Change** to pick another. Select **Install** again to turn on the service for this Project and add the `computer-use` skill to the selected agent.
 2. The plugin downloads agent-desktop 1.3.1 (about 16 MB) from the npm registry chosen under **Plugin Sources**, checks it against the digests pinned in the plugin, and keeps only this machine's program in the data root, under `cache/computer-use/`. The **Computer Use** card under Settings → Plugins shows its progress.
-3. Install the plugin on an agent from the agent's **Plugins** tab. The agent gets the `computer-use` skill, and the Project gets the plugin enabled on this server.
+3. To give another agent the skill, select **Install** again in the plugin details and choose that agent.
 
 Computer Use has a version of its own, separate from PenguinHarness's: it started at 0.1.0 and moves only when the plugin itself changes.
 
@@ -86,7 +86,7 @@ To stop all of it, turn off the **Computer Use** switch on the card: every comma
 
 ## Where its data is
 
-Removing the plugin does not delete what it kept in the server's data root (`~/.penguin/data` by default):
+When an admin selects **Uninstall** at the top of the plugin details, Computer Use turns off only for this Project. Other Projects are unaffected. Agents keep the skill, and the following files stay in the server's data root (`~/.penguin/data` by default).
 
 - `cache/computer-use/` — the downloaded agent-desktop (about 16 MB);
 - `computer-use/state/` — each conversation's snapshots, which hold text read from the screen; a conversation's folder is removed after 14 days unused.

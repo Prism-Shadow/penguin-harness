@@ -11,8 +11,10 @@ import type { DatabaseSync } from "node:sqlite";
 import { Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import type { Access, Projects, ServerEvent } from "@prismshadow/penguin-library-project";
-import type { Auth, Users } from "@prismshadow/penguin-library-auth";
+import type { Access, Projects } from "@prismshadow/penguin-library-project";
+import type { ServerEvent } from "../api/types.js";
+import type { Auth } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import type { Hono } from "hono";
@@ -20,6 +22,9 @@ import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { MachineAnswers } from "@prismshadow/penguin-library-machine/answer-cache";
 import { MachineEventHub } from "@prismshadow/penguin-library-machine/event-hub";
 import { machineHistory } from "@prismshadow/penguin-library-machine/history-routes";
+import type { WorkbenchManifestForwarder } from "@prismshadow/penguin-library-workbench/full";
+import { forwardToMachine } from "@prismshadow/penguin-library-machine/proxy";
+import { MachineSocketRelay } from "@prismshadow/penguin-library-machine/socket-relay";
 import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-sockets";
 import {
   MachinesService,
@@ -38,9 +43,29 @@ import { deployPacker, findCheckout } from "@prismshadow/penguin-library-machine
 import { shippedImage } from "@prismshadow/penguin-library-machine/install-server";
 import { readPushedBuild, writePushedBuild } from "../hmr/pushed-build.js";
 import type { Channels, Db, Hmr, Paths, ResourceGroups } from "../hmr/capabilities.js";
-import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
+import type { AppInitializerFn } from "../runtime/app-initializers.js";
+import type { PluginMachineId } from "@prismshadow/penguin-library-plugin/ports";
+import type { Errors } from "@prismshadow/penguin-library-observability";
 import { streamRevocation } from "../http/sse.js";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
+
+/**
+ * Acyclic leaf module exposing this server's persisted machine identity (`PluginMachineId`)
+ * backed solely by `Db` (`MachinesRepo`), so `PluginModulesService` can read `ownId()` without
+ * depending on `MachinesModule` (which depends on `Auth`, forming a boot cycle through
+ * `AuthService -> ProjectService -> PluginModulesService -> MachinesModule -> AuthService`).
+ */
+@Module({ name: "MachineIdentityModule" })
+export class MachineIdentityModule {
+  @Use() private readonly db!: Db;
+  @Provide() machineId!: PluginMachineId;
+
+  setup() {
+    const repo = new MachinesRepo(this.db as unknown as DatabaseSync);
+    this.machineId = { ownId: () => repo.ownId() };
+  }
+}
 
 @Module({
   contributes: {
@@ -60,6 +85,7 @@ import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
         order: 51,
       },
     ],
+    "AppInitializersModule.ready": [{ id: "machines.reconnect" }],
   },
 })
 export class MachinesModule {
@@ -72,15 +98,18 @@ export class MachinesModule {
   @Use() private readonly resourceGroups!: ResourceGroups;
   @Use() private readonly liveStreams!: LiveStreams;
   @Use() private readonly auth!: Auth;
+  @Use() private readonly errors!: Errors;
   /** The Trace analysis the hub computes over its copy of a machine's file (history-routes.ts). */
   @Use() private readonly traces?: Traces;
   /** This server's Projects: an analysis is priced here only for a Project it has config for. */
   @Use() private readonly projects?: Projects;
   @Provide() machines!: Machines;
+  @Provide() manifestForward!: WorkbenchManifestForwarder;
   /** Session-level requests for a machine's Session, routed by its id (session-forward.ts). */
   @Provide() sessionForward!: MachineSessionForward;
   @Bind("MachinesModule.routes") routes!: Hono<AppEnv>;
   @Bind("MachinesModule.server-proxy") serverProxyRoutes!: Hono<AppEnv>;
+  @Bind("machines.reconnect") reconnect!: AppInitializerFn;
   setup({ effect }: ClassCtx) {
     // This machine's own id is minted on the first boot of this data root and stable ever
     // after — every stored reference to this machine, here and on the machines it reaches,
@@ -179,6 +208,7 @@ export class MachinesModule {
       revocation: (c) =>
         streamRevocation(c, c.var.user, { liveStreams: this.liveStreams, auth: this.auth }),
     });
+    this.manifestForward = machineManifestForward(machines, sockets, events);
     this.sessionForward = machineSessionForward(
       machines,
       { sockets, events, history, answers },
@@ -186,6 +216,19 @@ export class MachinesModule {
     );
     // A Session deleted on its machine takes the hub's copy of it along (history-routes.ts).
     const untap = events.tap((machineId, data) => history.hear(machineId, data));
+    // Machines, in one sweep contributed to `AppInitializersModule.ready` (the boot runs it once
+    // the whole tree is up): a push here is a push everywhere, so this App booting hands the
+    // same build on to any machine still carrying a different one, and then re-holds every
+    // connection the record says was held — the generation before closed what it opened on
+    // its way out. Without this, every push and every restart leaves each machine
+    // disconnected until someone connects it by hand. Fire-and-forget: a host that is slow
+    // to answer must not hold up the App that serves everything else.
+    const serviceForStartup = machines;
+    this.reconnect = () => {
+      void serviceForStartup.start().catch((err: unknown) => {
+        this.errors.record({ source: "process", err, code: "machines_reconnect_failed" });
+      });
+    };
     // Every transient ssh session THIS generation opened closes with it, and every held one is
     // left for the successor, whose start() re-holds each one the record says was held.
     effect(() => {
@@ -199,3 +242,26 @@ export class MachinesModule {
 }
 
 export * from "@prismshadow/penguin-library-machine/service";
+
+export function machineManifestForward(
+  machines: Machines,
+  sockets: MachineSockets,
+  events: MachineEventHub,
+): WorkbenchManifestForwarder {
+  // Forward only the public manifest path, never the browser request or its cookies.
+  const relay = new MachineSocketRelay(console.log, { sockets, events });
+  return {
+    async forwardManifest(projectId, agentId, machineId, id, tabKey) {
+      const target = await machines.proxyTarget(machineId).catch(() => null);
+      if (target === null) return null;
+      const remotePath =
+        `/api/projects/${encodeURIComponent(projectId)}` +
+        `/agents/${encodeURIComponent(agentId)}` +
+        `/workbenches/${encodeURIComponent(id)}` +
+        (tabKey === undefined ? "" : `/tabs/${encodeURIComponent(tabKey)}`) +
+        "/manifest.webmanifest";
+      const request = new Request(`http://localhost${remotePath}`, { method: "GET" });
+      return forwardToMachine(request, { machineId, remotePath }, target, relay);
+    },
+  };
+}

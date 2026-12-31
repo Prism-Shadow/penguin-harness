@@ -8,7 +8,9 @@
  * machine (dock-terminal.ts `ownTerminals`): a shell opened for it on another device shows up
  * here too, and no other conversation's ever does. The shown one is kept per conversation in the
  * dock store, falling back to the newest. An explicitly opened Session panel starts its first shell
- * if necessary. Closing the last shell leaves the tab strip available.
+ * if necessary. With no shell — the last one closed or exited — the strip goes and the panel
+ * shows one centred "New terminal" button, the way the browser panel does with no page, however
+ * the panel was opened.
  *
  * The screen is the pooled xterm view (terminal-view-pool.tsx), adopted by DOM handoff and
  * claimed only while this body is on screen, so tab churn never reconnects a shell and a hidden
@@ -191,7 +193,7 @@ export function TerminalPanel({
 
   return (
     <div data-testid="terminal-panel" className="flex h-full min-h-0 flex-col">
-      {(items.length > 0 || (scope && checkedOwner === owner)) && (
+      {items.length > 0 && (
         <PanelTabs
           tabs={items}
           active={shown}
@@ -215,7 +217,7 @@ export function TerminalPanel({
         <span role="status" className="m-auto text-sm text-fg-muted">
           {S.terminal.status.connecting}
         </span>
-      ) : scope ? null : (
+      ) : (
         <div className={`flex min-h-0 flex-1 items-center justify-center ${chrome.surface}`}>
           <Button
             size="sm"

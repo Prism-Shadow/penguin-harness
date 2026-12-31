@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-project",
-  "version": "0.2.21",
+  "version": "0.2.23",
   "description": "The projects domain: the Projects, Members, AgentIndex, ModelPromotions and ModelProviderAuthTokens mechanisms with their DTOs, and the five repos that store them. A library package - the server imports it; nothing here imports the server. Its web half (./web, the Project switcher and its dialogs) is TypeScript source the Web App compiles with itself.",
   "license": "Apache-2.0",
   "author": {
@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
@@ -21,6 +22,8 @@
   "exports": {
     "./package.json": "./package.json",
     "./web": "./src/web/index.ts",
+    "./web/projects/project-create-layer": "./src/web/projects/project-create-layer.tsx",
+    "./web/projects/project-dialogs/chat-defaults-section": "./src/web/projects/project-dialogs/chat-defaults-section.tsx",
     "./web/projects/project-dialogs/create-project-dialog": "./src/web/projects/project-dialogs/create-project-dialog.tsx",
     "./web/projects/project-dialogs/project-settings-dialog": "./src/web/projects/project-dialogs/project-settings-dialog.tsx",
     "./web/projects/project-dialogs/security-policy-section": "./src/web/projects/project-dialogs/security-policy-section.tsx",
@@ -33,6 +36,10 @@
     "./project": {
       "types": "./dist/project.d.ts",
       "import": "./dist/project.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
     },
     "./ports": {
       "types": "./dist/ports.d.ts",
@@ -74,6 +81,10 @@
       "types": "./dist/suggest-id.d.ts",
       "import": "./dist/suggest-id.js"
     },
+    "./config-fault": {
+      "types": "./dist/config-fault.d.ts",
+      "import": "./dist/config-fault.js"
+    },
     "./access": {
       "types": "./dist/access.d.ts",
       "import": "./dist/access.js"
@@ -97,6 +108,22 @@
     "./project-config-migrations": {
       "types": "./dist/project-config-migrations.d.ts",
       "import": "./dist/project-config-migrations.js"
+    },
+    "./seeded-price-migration": {
+      "types": "./dist/seeded-price-migration.d.ts",
+      "import": "./dist/seeded-price-migration.js"
+    },
+    "./image-input-migration": {
+      "types": "./dist/image-input-migration.d.ts",
+      "import": "./dist/image-input-migration.js"
+    },
+    "./max-output-tokens-migration": {
+      "types": "./dist/max-output-tokens-migration.d.ts",
+      "import": "./dist/max-output-tokens-migration.js"
+    },
+    "./penguin-go-off-peak-migration": {
+      "types": "./dist/penguin-go-off-peak-migration.d.ts",
+      "import": "./dist/penguin-go-off-peak-migration.js"
     },
     "./project-config-seed": {
       "types": "./dist/project-config-seed.d.ts",
@@ -134,7 +161,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",
@@ -145,18 +172,20 @@
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/penguin-library-machine": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
-    "@prismshadow/penguin-library-organization": "workspace:*",
+    "@prismshadow/penguin-library-principal": "workspace:*",
+    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-library-workbench": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "commander": "^13.0.0",
-    "hono": "4.13.13",
+    "hono": "4.13.24",
     "react": "^19.1.0",
-    "react-router": "^8.3.0"
+    "react-router": "^8.5.3"
   },
   "devDependencies": {
     "@types/react": "^19.1.0",

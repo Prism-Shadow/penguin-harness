@@ -18,6 +18,7 @@
  *   GET|PUT       …/:orgId/handbook                 (the index, handbook/README.md)
  *   GET           …/:orgId/handbook/files
  *   GET|PUT|DELETE …/:orgId/handbook/files/<path>
+ *   GET           …/:orgId/file?path=<cited path>   # a file cited in its messages, read-only
  *   GET|POST      …/:orgId/calendar ; GET|PUT|DELETE …/:orgId/calendar/:agentId/:name
  *   GET|POST      …/:orgId/tickets ; GET|PUT …/:orgId/tickets/:ticketId
  *   POST          …/:orgId/tickets/:ticketId/(move|block|unblock|progress|start|attach)
@@ -184,6 +185,11 @@ export interface OrgRouteDeps {
   orgService: OrgService;
   projectService: Pick<ProjectLifecycle, "requireProjectAccess" | "requireProjectOwner">;
   serverSettingsRepo: Pick<Settings, "getCompanyMode">;
+  /**
+   * Serves a cited file once the organization has located it (cited-file.ts): the server binds
+   * the Files panel's content response, so the hardening of untrusted content is the same.
+   */
+  serveFile: (c: Context<AppEnv>, workspace: string, rel: string) => Promise<Response>;
   /**
    * What deleting an employee's Agent reaches, for an organization deleted with its Agents —
    * the same chain `DELETE …/agents/:agentId` runs (services/agent-deletion.ts).
@@ -501,6 +507,16 @@ export function organizationRoutes(deps: OrgRouteDeps): Hono<AppEnv> {
     const orgId = requireValidId(c, "orgId");
     member(c, projectId);
     return c.json(await deps.orgService.handbookFile(projectId, orgId, c.req.param("path")));
+  });
+
+  app.get("/:orgId/file", async (c) => {
+    const projectId = requireValidId(c, "projectId");
+    const orgId = requireValidId(c, "orgId");
+    member(c, projectId);
+    const cited = c.req.query("path")?.trim() ?? "";
+    if (cited === "") throw badRequest("path is required.");
+    const file = await deps.orgService.citedFile(projectId, orgId, cited);
+    return await deps.serveFile(c, file.workspace, file.path);
   });
 
   app.put("/:orgId/handbook/files/:path{.+}", async (c) => {

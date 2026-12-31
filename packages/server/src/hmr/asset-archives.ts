@@ -54,7 +54,7 @@ export function unpackedAssetsDir(dir: string): string {
   fs.rmSync(tmp, { recursive: true, force: true });
   fs.mkdirSync(tmp, { recursive: true });
   for (const name of archives) {
-    tar.x({ sync: true, file: path.join(archivesDir, name), cwd: tmp });
+    tar.extractSync({ file: path.join(archivesDir, name), cwd: tmp });
   }
   fs.writeFileSync(path.join(tmp, COMPLETE), archives.join("\n"));
   try {

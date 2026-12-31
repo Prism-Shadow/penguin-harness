@@ -20,8 +20,9 @@
  * - `./languages-service` — the languages plugins contribute (the listing and the grammars).
  * - `./languages-routes` — the two endpoints that serve them.
  * - `./cli/lang-config` — the CLI's language persistence into the shell startup file.
- * - `./desktop-service` — the desktop shell's token check and its shell↔web relays.
- * - `./desktop-update-port` — the message-port wiring between server and shell.
+ * - `./desktop-service` — what the linked desktop shell pushed and the commands relayed to it.
+ * - `./desktop-link` — the desktop link: the WebSocket a desktop shell opens to this server.
+ * - `./desktop-update-port` — the relay's frames, wired to the link.
  * - `./types` — the domain's API vocabulary.
  * - `./repos` (and per-file) — the storing components, wired by the server's platform.
  */
@@ -52,7 +53,14 @@ export {
   wireShellUpdatePort,
 } from "./desktop-update-port.js";
 export type { ShellPort, ShellFrames } from "./desktop-update-port.js";
-export type { WebFiles } from "./types.js";
+export {
+  DesktopLink,
+  LINK_REPLACED,
+  DESKTOP_LINK_GLOBAL,
+  publishDesktopLink,
+} from "./desktop-link.js";
+export type { LinkSocket } from "./desktop-link.js";
+export type { WebFiles } from "./theme-store.js";
 export type {
   ThemePackMode,
   ThemePackBase,
@@ -66,6 +74,7 @@ export type {
   StoredKeybindings,
   DesktopUpdateStatus,
   DesktopUpdateStatusResponse,
+  DesktopWorkResponse,
   DesktopUpdaterStatusMessage,
   DesktopUpdaterCommandMessage,
   DesktopTrayLocale,
@@ -86,6 +95,7 @@ export type {
 export { HOST_COMMANDS, LEGACY_HOST_COMMANDS } from "./types.js";
 export type {
   HostCommand,
+  HostCommandNotice,
   HostCommandOffer,
   HostCommandsMessage,
   HostCommandMessage,
@@ -98,3 +108,5 @@ export {
   writeResourceLimit,
   type ResourceLimit,
 } from "./resource-limits.js";
+export { SETTINGS_SCHEMA, SettingsSchema } from "./schema.js";
+export { default } from "./plugin.js";

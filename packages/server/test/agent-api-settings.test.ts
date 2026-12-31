@@ -7,7 +7,9 @@
  * - Given a stored concurrency limit, only a positive integer from the owner changes it; invalid
  *   or member writes change no fields, and unrelated edits preserve it.
  * - Given an owner, model/thinking/workspace choices round-trip, survive partial updates and
- *   clear to defaults; invalid values and non-owner writes change none of the stored settings.
+ *   clear to defaults — the thinking level to the Agent's own, written out, never to "unset";
+ *   invalid values and non-owner writes change none of the stored settings. A level the API's
+ *   model does not list is stored as the level it runs as there.
  * - Given a Project member, the settings read back (off, keyed, allow-all, no keys for an Agent
  *   never configured); changing them — the switch, keyless access, the approval mode, a key —
  *   is the owner's alone, and a PUT with one invalid field changes nothing.
@@ -36,6 +38,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type {
   AgentApiKeyCreateResponse,
   AgentApiResponse,
+  AgentConfigResponse,
   AgentsResponse,
   ServerSettingsResponse,
 } from "../src/api/types.js";
@@ -161,13 +164,57 @@ describe("Agent API settings", () => {
     }
     await owner.put(path, { approvalMode: "read-only" });
     expect(await read(owner, "quiet_agent")).toMatchObject(defaults);
+    // A level is never cleared to "unset": null writes out the level a run starts from, the
+    // Agent's own (this Project has no default model to convert it on).
     await owner.put(path, { model: null, thinkingLevel: null, workspace: null });
+    const agentLevel = (
+      (await (
+        await owner.get(`/api/projects/${projectId}/agents/quiet_agent/config`)
+      ).json()) as AgentConfigResponse
+    ).config.model?.thinkingLevel;
+    expect(agentLevel).toBeDefined();
     expect(await read(member, "quiet_agent")).toMatchObject({
       approvalMode: "read-only",
       model: null,
-      thinkingLevel: null,
+      thinkingLevel: agentLevel,
       workspace: null,
     });
+  });
+
+  // The level stored is the one API runs send: a level the API's model does not list is stored
+  // as the level it runs as, on a write that names it and on one that changes the model.
+  it("stores the thinking level as it applies on the API's model", async () => {
+    expect(
+      (await owner.post(`/api/projects/${projectId}/agents`, { agentId: "level_agent" })).status,
+    ).toBe(201);
+    const path = tab("level_agent");
+    const custom = { provider: "custom", modelId: "api-test-model" };
+    const deepseek = { provider: "deepseek", modelId: "deepseek-v4-pro" };
+    expect(
+      (
+        await owner.put(`/api/projects/${projectId}/models`, {
+          models: [
+            {
+              ...custom,
+              apiKey: "test-key",
+              baseUrl: "http://localhost:1",
+              contextWindow: 32000,
+            },
+            deepseek,
+          ],
+        })
+      ).status,
+    ).toBe(200);
+    await owner.put(path, { model: custom, thinkingLevel: "medium" });
+    expect(await read(owner, "level_agent")).toMatchObject({ thinkingLevel: "medium" });
+    // DeepSeek V4 Pro lists none / low / high / max: medium runs as high there.
+    await owner.put(path, { model: deepseek });
+    expect(await read(owner, "level_agent")).toMatchObject({
+      model: deepseek,
+      thinkingLevel: "high",
+    });
+    await owner.put(path, { thinkingLevel: "medium" });
+    expect(await read(owner, "level_agent")).toMatchObject({ thinkingLevel: "high" });
   });
 
   it("saves the owner's concurrency limit without changing other fields, and refuses invalid or member writes", async () => {

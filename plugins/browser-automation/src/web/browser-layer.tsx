@@ -35,6 +35,12 @@
  * sight it opens nothing, so an agent closing the last tab leaves none until the panel is shown
  * again.
  *
+ * While an agent's turn holds the tab on screen, the agent overlay (agent-overlay.tsx) lies over
+ * the page area like the ring: the shield that catches the user's pointer while their input is
+ * blocked, the floating operation bar with "Take control" and "Hand back to Agent"
+ * (driving-bar.tsx), and the agent's cursor. They live here, not in the panel, because the page
+ * paints over everything in the Chat window: only this layer draws over it.
+ *
  * And it says once when the browser gets too heavy: each load warning the server starts giving
  * raises one toast, wherever the user is in the app; the toolbar's mark carries it after that.
  *
@@ -59,6 +65,9 @@ import type { BuiltinBrowserLoadWarning } from "@prismshadow/penguin-server/api"
 import { toastAttention } from "@prismshadow/penguin-ui";
 import { currentDockScope, isTabShown, openPanel, toneInk } from "@prismshadow/penguin-web-plugin";
 import { isBlankUrl } from "./address";
+import { noteCursorEvent } from "./agent-cursor";
+import { AgentOverlay, type OverlayView } from "./agent-overlay";
+import { DrivingBar } from "./driving-bar";
 import {
   claimGuest,
   closeBrowserTab,
@@ -68,7 +77,9 @@ import {
 import { subscribeBuiltinBrowserEvents, subscribeBuiltinBrowserResync } from "./browser-events";
 import {
   activeTab,
+  agentHoldsAlone,
   guestByKey,
+  leaseOfTab,
   shouldReveal,
   type BrowserGuest,
   type BrowserState,
@@ -184,12 +195,18 @@ function fixedSize(state: BrowserState, guest: BrowserGuest): Size | null {
 /**
  * Lays every hosted page out for this frame: the active tab over the visible slot, unless its
  * page is blank or crashed (the panel's own surface shows then: the blank state, or the crash
- * with its Reload), and everything else parked. The ring, when mounted, frames the visible slot.
+ * with its Reload), and everything else parked. The ring and the agent overlay, when mounted,
+ * frame the visible slot, blank or crashed page or not, and the overlay hears where the page is
+ * drawn inside it (`view`, null without a page: the cursor then hides).
  * What a fullscreen surface of the other dock covers is cut away (coversOf). The server
  * hears which tab is on screen, none while the window is hidden: that tab runs at full speed, and
  * the parked ones may be throttled.
  */
-function placePages(ring: HTMLDivElement | null): void {
+function placePages(
+  ring: HTMLDivElement | null,
+  overlay: HTMLDivElement | null = null,
+  view: { current: OverlayView | null } = { current: null },
+): void {
   const state = browserState();
   const tab = state.backend === "builtin" ? activeTab(state) : null;
   const slot = tab === null ? null : visibleSlot();
@@ -224,20 +241,33 @@ function placePages(ring: HTMLDivElement | null): void {
           : sizedPlacement(onScreen, fixed)
         : parkedPlacement(fixed ?? host.parkSize);
     host.parkSize = shownSize(placement) ?? host.parkSize;
+    if (shown) {
+      view.current = {
+        left: placement.view.left,
+        top: placement.view.top,
+        scale: placement.scale,
+        width: placement.view.width,
+        height: placement.view.height,
+      };
+    }
     if (samePlacement(host.applied, placement)) continue;
     writeRect(host.frame.style, placement.frame);
     writeRect(host.view.style, placement.view);
     host.view.style.transform = placement.scale === 1 ? "" : `scale(${placement.scale})`;
     host.applied = placement;
   }
-  if (ring !== null) {
+  // Over the page area whatever it shows: the bar and the shield belong to the lease, not to the
+  // page, so a blank or crashed tab under a lease (the panel's own surface) is covered alike.
+  for (const box of [ring, overlay]) {
+    if (box === null) continue;
     if (onScreen !== null && onScreen.shown) {
-      ring.style.display = "";
-      writeRect(ring.style, onScreen.frame);
+      box.style.display = "";
+      writeRect(box.style, onScreen.frame);
     } else {
-      ring.style.display = "none";
+      box.style.display = "none";
     }
   }
+  if (!showPage) view.current = null;
 }
 
 /**
@@ -328,6 +358,7 @@ function BrowserFollower() {
     const revealed = new Set<string>();
     const offEvents = subscribeBuiltinBrowserEvents((event) => {
       dispatchBrowser({ type: "event", event });
+      noteCursorEvent(event, performance.now());
       if (event.type === "builtin_browser_backend" || event.type === "builtin_browser_extension") {
         void refreshBrowserStatus();
       }
@@ -361,6 +392,9 @@ function LayerHost() {
   const slotShown = hasVisibleSlot();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const ringRef = useRef<HTMLDivElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const viewRef = useRef<OverlayView | null>(null);
+  const place = useCallback(() => placePages(ringRef.current, overlayRef.current, viewRef), []);
 
   // This window hosts the built-in browser's pages from here on: read its settings, and re-read
   // them (and forget which tab the server was told is on screen) when the channel comes back
@@ -407,7 +441,7 @@ function LayerHost() {
   // run and says nothing when it ends; the frame loop below reads them afresh on its next tick.
 
   // After every render: a new page gets its boxes, and a switched tab moves at once.
-  useLayoutEffect(() => placePages(ringRef.current));
+  useLayoutEffect(() => place());
 
   // One toast for each load warning as the server starts giving it; while it stands, the
   // toolbar's mark says it, and a warning that clears and comes back is a new crossing.
@@ -427,21 +461,21 @@ function LayerHost() {
   // a hidden window lays out no frames to notice it by.
   useEffect(() => {
     const changed = () => {
-      placePages(ringRef.current);
+      place();
     };
     document.addEventListener("visibilitychange", changed);
     return () => document.removeEventListener("visibilitychange", changed);
-  }, []);
+  }, [place]);
 
   // While a browser panel is on screen, follow its slot every frame.
   useEffect(() => {
     if (!slotShown) return;
     let frame = requestAnimationFrame(function tick() {
-      placePages(ringRef.current);
+      place();
       frame = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(frame);
-  }, [slotShown]);
+  }, [slotShown, place]);
 
   // The pages let the pointer through while the app holds a press or drags one of its pages.
   useEffect(() => {
@@ -450,9 +484,15 @@ function LayerHost() {
     return yieldPointerToApp(root);
   }, []);
 
-  // The agent-at-work ring frames the page on screen while an agent acts in that tab.
+  // The agent-at-work ring frames the page on screen while an agent acts in that tab or its turn
+  // holds it. The overlay is there while a turn holds it, whoever has control: the operation bar
+  // always, and the cursor (with the shield while the user's input is blocked) while the agent has.
   const selected = activeTab(state);
-  const ringShown = slotShown && selected !== null && state.activity[selected.id] !== undefined;
+  const lease = selected === null ? null : leaseOfTab(state, selected.id);
+  const agentHolds = lease?.control === "agent";
+  const ringShown =
+    slotShown && selected !== null && (state.activity[selected.id] !== undefined || agentHolds);
+  const overlayShown = slotShown && selected !== null && lease !== null;
 
   return (
     <div ref={rootRef} data-testid="builtin-browser-layer">
@@ -466,6 +506,16 @@ function LayerHost() {
           data-testid="builtin-browser-agent-ring"
           style={RING_STYLE}
           className={`browser-agent-ring pointer-events-none fixed ${toneInk.busy}`}
+        />
+      )}
+      {overlayShown && selected !== null && (
+        <AgentOverlay
+          boxRef={overlayRef}
+          view={viewRef}
+          tabId={selected.id}
+          shield={agentHoldsAlone(state, selected.id)}
+          cursor={agentHolds}
+          bar={<DrivingBar state={state} tabId={selected.id} />}
         />
       )}
     </div>

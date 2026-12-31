@@ -56,6 +56,13 @@ const { buildBuiltinPlugins, stagePrefix } = await import(
 const builtPlugins = await buildBuiltinPlugins({ log: (m) => console.log(`[build-assets] ${m}`) });
 await stagePrefix(builtPlugins, path.join(pkgDir, "plugins"));
 
+// Desktop bundles the server into dist/server.js. Keep the server's staged packages beside it.
+fs.cpSync(
+  path.join(pkgDir, "..", "server", "dist", "app-plugins"),
+  path.join(distDir, "app-plugins"),
+  { recursive: true },
+);
+
 const repoRoot = path.resolve(pkgDir, "..", "..");
 const { FAR_SIDE_SCRIPTS } = await import(
   pathToFileURL(path.join(repoRoot, "scripts", "far-side-scripts.mjs")).href
@@ -141,6 +148,19 @@ for (const { rel, abs } of nodeTypesPayload(path.resolve(pkgDir, "..", "server")
   const dest = path.join(pkgDir, "dist", "node_modules", rel);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.copyFileSync(abs, dest);
+}
+
+// Bundled ripgrep (`rg`), resolved from `packages/core` and staged beside the server/CLI bundles
+// so `exec_command` finds its PATH fallback inside both a source desktop run and a packaged app.
+const { ripgrepPayload } = await import(
+  pathToFileURL(path.resolve(pkgDir, "..", "..", "scripts", "ripgrep-payload.mjs")).href
+);
+fs.rmSync(path.join(pkgDir, "dist", "node_modules", "@vscode"), { recursive: true, force: true });
+for (const { rel, abs, exec } of ripgrepPayload(path.resolve(pkgDir, "..", "core"))) {
+  const dest = path.join(pkgDir, "dist", "node_modules", ...rel.split("/"));
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.copyFileSync(abs, dest);
+  if (exec) fs.chmodSync(dest, 0o755);
 }
 
 const { posixLauncherScript, windowsLauncherScript } = await import(

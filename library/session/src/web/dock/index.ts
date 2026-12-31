@@ -6,6 +6,7 @@ export {
   detachDockPage,
   dockActiveKey,
   openPanel,
+  revealDockPage,
   setSessionPanelOpener,
 } from "./dock-state";
 

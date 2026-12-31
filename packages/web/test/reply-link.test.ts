@@ -437,4 +437,59 @@ describe("replyLinkBehavior", () => {
     expect(behavior.onClick).toBeUndefined();
     expect(openRoute).not.toHaveBeenCalled();
   });
+
+  it("a plain click on a web link goes where the conversation opens it, and no new tab opens", () => {
+    const openWeb = vi.fn(() => true);
+    const behavior = replyLinkBehavior("https://example.com/docs?q=1", {
+      workspace: WS,
+      openRoute: vi.fn(),
+      openWeb,
+    });
+    // The new tab stays on the element for every click the conversation does not take.
+    expect(behavior.target).toBe("_blank");
+    const event = click();
+    behavior.onClick!(event);
+    expect(openWeb).toHaveBeenCalledExactlyOnceWith("https://example.com/docs?q=1");
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+  });
+
+  it("a web link the conversation declines keeps its new tab", () => {
+    const behavior = replyLinkBehavior("https://example.com", {
+      workspace: WS,
+      openRoute: vi.fn(),
+      openWeb: () => false,
+    });
+    const event = click();
+    behavior.onClick!(event);
+    expect(event.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("a modified or middle click on a web link is the browser's own, never offered", () => {
+    const openWeb = vi.fn(() => true);
+    const behavior = replyLinkBehavior("https://example.com", {
+      workspace: WS,
+      openRoute: vi.fn(),
+      openWeb,
+    });
+    for (const modifier of [
+      { ctrlKey: true },
+      { metaKey: true },
+      { shiftKey: true },
+      { button: 1 },
+    ]) {
+      const event = Object.assign(click(), modifier) as ReturnType<typeof click>;
+      behavior.onClick!(event);
+      expect(event.preventDefault).not.toHaveBeenCalled();
+    }
+    expect(openWeb).not.toHaveBeenCalled();
+  });
+
+  it("a mail link or a protocol-relative one is never offered as a web link", () => {
+    const openWeb = vi.fn(() => true);
+    for (const href of ["mailto:someone@example.com", "//example.com/page"]) {
+      const behavior = replyLinkBehavior(href, { workspace: WS, openRoute: vi.fn(), openWeb });
+      expect(behavior).toBe(NEW_TAB);
+    }
+    expect(openWeb).not.toHaveBeenCalled();
+  });
 });

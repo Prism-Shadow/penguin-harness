@@ -6,9 +6,11 @@
  *   a new one there, a tab picked here comes to the front there too), the toolbar holds the
  *   address bar (Enter loads the address in that tab), the page size control (a fixed size moves
  *   the tab into a Chrome window of its own, sized to it) and the menu, and in place of the page a
- *   quiet card says the tab is open in Chrome, with "Show in Chrome". While an agent acts in the
- *   tab the card wears the pulsing ring and the toolbar the agent's mark, as on the built-in
- *   browser. With no tab yet, the card says where the agents' pages will appear.
+ *   quiet card says the tab is open in Chrome, with "Show in Chrome". While an agent's turn holds
+ *   the tab the card wears the pulsing ring and the toolbar the agent's mark, as on the built-in
+ *   browser; with the user's input blocked meanwhile the card also offers "Take control", and
+ *   once the user holds the tab it says so and offers "Hand back to Agent".
+ *   With no tab yet, the card says where the agents' pages will appear.
  * - No Chrome paired: the pairing steps in place of the page, while the panel is on screen (a
  *   hidden panel asks for no code).
  * - Paired but not connected: which Chrome, and a fold with what to check, and pairing again.
@@ -39,15 +41,19 @@ import {
   closeChromeTab,
   navigateChromeTab,
   openBrowserTab,
+  switchTabControl,
 } from "./browser-actions";
 import { BrowserTabStrip } from "./browser-tab-strip";
 import { AgentBusyMark, ToolButton } from "./browser-toolbar";
 import { ChromeStatusRow, chromeStanding } from "./chrome-status-row";
 import {
+  agentHoldsAlone,
   chromeInfo,
   currentActivity,
+  leaseOfTab,
   shownActiveTab,
   tabBusy,
+  userHolds,
   type BrowserState,
 } from "./browser-state";
 import { PageSizeMenu } from "./page-size-menu";
@@ -71,7 +77,13 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
     if (tab === null) void openBrowserTab(url);
     else navigateChromeTab(tab.id, url);
   };
-  const ringShown = connected && tab !== null && state.activity[tab.id] !== undefined;
+  const lease = tab === null ? null : leaseOfTab(state, tab.id);
+  const ringShown =
+    connected &&
+    tab !== null &&
+    (state.activity[tab.id] !== undefined || lease?.control === "agent");
+  const takeable = connected && tab !== null && agentHoldsAlone(state, tab.id);
+  const held = connected && tab !== null && userHolds(state, tab.id);
 
   let body: ReactNode;
   if (connected) {
@@ -84,11 +96,35 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
       ) : (
         <EmptyState
           title={S.builtinBrowser.chromeTabCard}
-          description={tab.url}
+          description={held ? S.builtinBrowser.userHoldsTab : tab.url}
           action={
-            <Button size="sm" onClick={() => activateBrowserTab(tab.id, "chrome")}>
-              {S.builtinBrowser.showInChrome}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button size="sm" onClick={() => activateBrowserTab(tab.id, "chrome")}>
+                {S.builtinBrowser.showInChrome}
+              </Button>
+              {held && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  title={S.builtinBrowser.handBackHint}
+                  data-testid="builtin-browser-hand-back"
+                  onClick={() => void switchTabControl(tab.id, "agent")}
+                >
+                  {S.builtinBrowser.handBack}
+                </Button>
+              )}
+              {takeable && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  title={S.builtinBrowser.takeControlHint}
+                  data-testid="browser-chrome-take-control"
+                  onClick={() => void switchTabControl(tab.id, "user")}
+                >
+                  {S.builtinBrowser.takeControl}
+                </Button>
+              )}
+            </div>
           }
         />
       );
@@ -164,7 +200,10 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
         ) : (
           <div className="min-w-0 flex-1" />
         )}
-        <AgentBusyMark activity={connected ? currentActivity(state) : null} />
+        <AgentBusyMark
+          activity={connected && !held ? currentActivity(state) : null}
+          leased={connected && lease?.control === "agent"}
+        />
         {/* The page is not drawn here: its size is its own Chrome window's, shown whole. */}
         {connected && <PageSizeMenu tab={tab} slot={null} />}
         <Dropdown

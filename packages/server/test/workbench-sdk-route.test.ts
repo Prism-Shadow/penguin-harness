@@ -64,7 +64,7 @@ type PageSdk = typeof Amsp & {
   abortSession(sessionId: string): Promise<boolean>;
   chooseChatModel(current?: unknown): Promise<unknown>;
   getChatModel(current?: unknown): Promise<unknown>;
-  getChatThinkingOptions(): Promise<unknown>;
+  getChatThinkingOptions(model?: unknown): Promise<unknown>;
   openModelSettings(): Promise<void>;
 };
 
@@ -225,6 +225,12 @@ describe("the workbench page SDK", () => {
       const thinking = { defaultLevel: "high", options: [{ value: "max", label: "Max" }] };
       reply({ thinking });
       await expect(levels).resolves.toEqual(thinking);
+
+      // Naming a model asks for that model's levels.
+      const modelLevels = sdk.getChatThinkingOptions(review);
+      expect(posted.at(-1)).toMatchObject({ op: "thinking", current: review });
+      reply({ thinking });
+      await expect(modelLevels).resolves.toEqual(thinking);
 
       const settings = sdk.openModelSettings();
       expect(posted.at(-1)).toMatchObject({ type: "penguin:open-model-settings" });

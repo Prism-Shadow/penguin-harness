@@ -198,6 +198,7 @@ export function RetryBoard() {
   const next = wait.attempt + 1;
   const details = <TextAction onClick={() => setReportOpen(true)}>{t.openDetails}</TextAction>;
   const retry = <TextAction onClick={noop}>{t.retry}</TextAction>;
+  const edit = <TextAction onClick={noop}>{t.edit}</TextAction>;
   const away = lines[1]!;
   // The conversation's input box with a draft in it: as it is, and under a cover.
   const box = (cover: ReactNode) => (
@@ -359,11 +360,22 @@ export function RetryBoard() {
           >
             <span>{t.chatFailed(6, t.chatWhy)}</span>
           </Line>
-          {/* A stop during a wait: the ladder's line, then the stop marker under it. */}
+          {/* A stop during a wait: the ladder's line, then the stop marker under it — the last
+              line, so it offers Retry, and Edit, which puts the stopped message back to edit. */}
           <Line phase="gaveUp" actions={details}>
             <span>{t.chatFailedOnce(t.chatWhy)}</span>
           </Line>
-          <MessageBubble variant="notice">{t.chatAborted}</MessageBubble>
+          <MessageBubble
+            variant="notice"
+            actions={
+              <>
+                {retry}
+                {edit}
+              </>
+            }
+          >
+            {t.chatAborted}
+          </MessageBubble>
           <MessageBubble
             variant="notice"
             actions={

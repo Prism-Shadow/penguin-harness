@@ -20,7 +20,7 @@
  *     </TableBody>
  *   </Table>
  */
-import { createContext, useContext } from "react";
+import { useContext } from "react";
 import type {
   HTMLAttributes,
   ReactNode,
@@ -28,15 +28,10 @@ import type {
   TdHTMLAttributes,
   ThHTMLAttributes,
 } from "react";
+import { TableContext } from "./table-context";
+import type { TableSize } from "./table-context";
 
-export type TableSize = "sm" | "md";
-
-interface TableContextValue {
-  size: TableSize;
-  framed: boolean;
-}
-
-const TableContext = createContext<TableContextValue>({ size: "md", framed: true });
+export type { TableSize };
 
 /** A cell's padding per density; the header and the body share it, so columns line up. */
 const CELL: Record<TableSize, string> = {

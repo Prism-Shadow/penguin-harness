@@ -1,15 +1,16 @@
 /**
- * The detail's 「已安装到」 section (06 「插件库页」, 2026-12-08): the Agents that carry a library
+ * The detail's Installed on section lists the Agents that carry a library
  * plugin, one row each — its avatar and name (a machine's Agent named with its machine), the marks
  * of what its copy's MCP servers wait for, and the row's own actions: Update while its copy is
- * behind, Set up for the Project owner while a server waits for vault values, and Uninstall for
+ * behind, Set up for the Project owner while a server waits for vault values, and Remove for
  * the Project owner (the caller confirms first). What the market's list no longer carries lives
  * here. With no Agent carrying it, one line says so and offers Install (the guide).
  *
  * A row whose machine is out of reach keeps its place, greyed, its buttons held with the reason.
  */
-import { AgentAvatar, Button, ProductSection } from "@prismshadow/penguin-ui";
+import { AgentAvatar, EntityCardAction, ICONS, ProductSection } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
+import { PluginActionButton } from "./plugin-action-button";
 import { McpServerMarks } from "./plugin-mcp";
 
 /** One Agent that carries the plugin. */
@@ -50,9 +51,12 @@ export function InstalledOnSection({
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-muted">
           <span>{words.empty}</span>
           {onInstall !== undefined && (
-            <Button size="sm" variant="link" onClick={onInstall}>
-              {S.skills.install}
-            </Button>
+            <PluginActionButton
+              action="install"
+              text={S.plugins.installModel.installAgent}
+              label={S.plugins.installModel.installAgent}
+              onClick={onInstall}
+            />
           )}
         </p>
       ) : (
@@ -63,10 +67,7 @@ export function InstalledOnSection({
           {rows.map((row) => {
             const who =
               row.machine === null ? row.name : `${row.name} ${S.chat.machineTag(row.machine)}`;
-            const hold =
-              row.held === null
-                ? {}
-                : { disabled: true, title: row.held, "data-tooltip-extra": true as const };
+            const hold = row.held === null ? {} : { disabled: true, hint: row.held };
             return (
               <li
                 key={row.key}
@@ -74,58 +75,57 @@ export function InstalledOnSection({
                   row.held !== null && row.machine !== null ? "opacity-60" : ""
                 }`}
               >
-                <AgentAvatar
-                  id={row.agentId}
-                  size={22}
-                  className="shrink-0 rounded"
-                  src={row.avatarSrc}
-                />
-                <span className="min-w-0 flex-1 truncate text-fg">{row.name}</span>
-                {row.machine !== null && (
-                  <span className="max-w-[35%] truncate text-xs text-fg-muted">
-                    {S.chat.machineTag(row.machine)}
-                  </span>
-                )}
-                {row.mcp !== null && (
-                  <McpServerMarks
-                    keys={row.mcp.missingKeys}
-                    where={isOwner ? S.plugins.mcpSetUpWhere : S.plugins.mcpSetUpByOwner}
-                    signIn={row.mcp.signIn}
+                <span className="flex min-w-0 grow basis-32 items-center gap-2">
+                  <AgentAvatar
+                    id={row.agentId}
+                    size={22}
+                    className="shrink-0 rounded"
+                    src={row.avatarSrc}
                   />
-                )}
-                <span className="flex shrink-0 items-center gap-1.5">
+                  <span className="min-w-0 flex-1 truncate text-fg">{row.name}</span>
+                  {row.machine !== null && (
+                    <span className="max-w-[35%] truncate text-xs text-fg-muted">
+                      {S.chat.machineTag(row.machine)}
+                    </span>
+                  )}
+                  {row.mcp !== null && (
+                    <McpServerMarks
+                      keys={row.mcp.missingKeys}
+                      where={isOwner ? S.plugins.mcpSetUpWhere : S.plugins.mcpSetUpByOwner}
+                      signIn={row.mcp.signIn}
+                    />
+                  )}
+                </span>
+                <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
                   {row.outdated && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      aria-label={`${S.skills.updateAction} ${who}`}
+                    <EntityCardAction
+                      glyph={ICONS.rotateCw}
+                      label={S.skills.updateAction}
+                      name={`${S.skills.updateAction} ${who}`}
+                      words="always"
                       onClick={() => onUpdate(row.key)}
                       {...hold}
-                    >
-                      {S.skills.updateAction}
-                    </Button>
+                    />
                   )}
                   {isOwner && row.mcp !== null && row.mcp.missingKeys.length > 0 && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`${S.plugins.setUp} ${who}`}
+                    <EntityCardAction
+                      glyph={ICONS.gear}
+                      label={S.plugins.setUp}
+                      name={`${S.plugins.setUp} ${who}`}
+                      words="always"
                       onClick={() => onSetUp(row.key)}
                       {...hold}
-                    >
-                      {S.plugins.setUp}
-                    </Button>
+                    />
                   )}
                   {isOwner && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`${S.skills.uninstall} ${who}`}
+                    <EntityCardAction
+                      glyph={ICONS.minus}
+                      label={S.plugins.uninstallRun.fromAgent}
+                      name={`${S.plugins.uninstallRun.fromAgent} · ${who}`}
+                      words="always"
                       onClick={() => onUninstall(row.key)}
                       {...hold}
-                    >
-                      {S.skills.uninstall}
-                    </Button>
+                    />
                   )}
                 </span>
               </li>

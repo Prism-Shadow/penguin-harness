@@ -47,8 +47,8 @@ describe("the account's Settings preferences", () => {
 
   beforeEach(async () => {
     t = await createAuthTestApp();
-    ann = apiClient(t.app, (await provisionUser(t.app, "ann")).cookie);
-    ben = apiClient(t.app, (await provisionUser(t.app, "ben")).cookie);
+    ann = apiClient(t.app, (await provisionUser(t, "ann")).cookie);
+    ben = apiClient(t.app, (await provisionUser(t, "ben")).cookie);
   });
   afterEach(async () => {
     await t.cleanup();
@@ -65,6 +65,8 @@ describe("the account's Settings preferences", () => {
       activityDisplayMode: "compact",
       notifications: true,
       pluginsLayout: "cards",
+      sendShortcut: "mod-enter",
+      uploadOriginalImages: true,
       background: { transparency: 40, mode: "tile", position: "center top" },
     };
     expect((await ann.put("/api/me/prefs", settings)).status).toBe(200);
@@ -73,6 +75,8 @@ describe("the account's Settings preferences", () => {
     for (const bad of [
       { themeId: "two words" },
       { toolAliases: "yes" },
+      { sendShortcut: true },
+      { uploadOriginalImages: "yes" },
       { background: { transparency: 40, position: "center top" } },
     ]) {
       const res = await ann.put("/api/me/prefs", { lang: "zh", ...bad });

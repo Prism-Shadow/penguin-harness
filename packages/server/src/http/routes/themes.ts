@@ -12,7 +12,7 @@ import type { Channels, Clock, Config, Hmr, Paths } from "../../hmr/capabilities
 import { PACK_RULES, packRuleHits } from "@prismshadow/penguin-ui/pack-rules";
 import { ThemeStore } from "@prismshadow/penguin-library-setting/theme-store";
 import { themeRoutes } from "@prismshadow/penguin-library-setting/themes-routes";
-import type { ServerEvent } from "@prismshadow/penguin-library-project";
+import type { ServerEvent } from "../../api/types.js";
 
 export {
   THEME_FILE_HEADERS,
@@ -43,7 +43,7 @@ export class ThemeRoutes {
     const store = new ThemeStore({
       root: this.paths.root,
       webFiles: () => this.hmr.resolveWebSource() ?? { kind: "dir", dir: this.config.webDist },
-      now: () => this.clock.now(),
+      clock: this.clock,
       // The UI package's own table, the one its de-slop suite runs over the built-in packs: an
       // import is held to it with no hit allowed.
       cleanliness: { hits: packRuleHits, says: PACK_RULES },

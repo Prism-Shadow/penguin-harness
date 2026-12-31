@@ -44,6 +44,11 @@
  * - An app page closed in its dock leaves the dock open, on its start page when it was the last
  *   tab; one moved away, or one that stood in for a panel the conversation already had, puts the
  *   dock back as it was before the page came.
+ * - A dock the user put away (toolbar toggle, its ×, Ctrl+`) stays away while its Session tool
+ *   only comes back with the conversation — switching back, a reload, the tool's definition
+ *   arriving — and through the tool leaving again; the user asking for the tool, or opening the
+ *   dock, brings it forward, after which a switch back shows the tool as before. A conversation
+ *   and its machine-qualified window share which docks are put away, not their tabs.
  * - Given Sessions with different fullscreen docks, switching away and back restores each one's
  *   fullscreen without applying it to a new Session; explicitly exiting stays exited on return.
  * - Given a fullscreen draft, its first send hands fullscreen to the new Session, but never
@@ -778,4 +783,95 @@ it("counts a Session tool standing in for a panel as that panel open, in its con
   expect(dock.isPanelOpen("memory")).toBe(false);
   dock.openPanel("memory");
   expect(dock.isPanelOpen("memory")).toBe(true);
+});
+
+describe("a dock the user put away", () => {
+  const files = ":app:session-tool/workspace/put-away";
+
+  /** The conversation's Files tool docked on the right, then the dock put away by its toggle. */
+  function putAwayWithFiles(): string {
+    const owner = dock.currentDockScope();
+    dock.revealDockPage(files);
+    dock.attachDockPage(files, null, true);
+    expect(dock.isTabShown(files)).toBe(true);
+    dock.toggleDock("right");
+    return owner;
+  }
+
+  it("stays away when the conversation is switched away from and back to", () => {
+    const owner = putAwayWithFiles();
+    dock.setDockScope(`put-away-elsewhere-${scopeSeq}`);
+    dock.setDockScope(owner);
+    expect(dock.attachDockPage(files, null, false)).toBe(false); // the tool re-pairs, out of sight
+    expect(dock.isDockVisible("right")).toBe(false);
+    expect(dock.dockActiveKey("right")).toBe(files);
+  });
+
+  it("stays away when the tool's definition arrives, and after the dock's × or Ctrl+` put it away", () => {
+    putAwayWithFiles();
+    dock.attachDockPage(files, "workspace", true);
+    expect(dock.isDockVisible("right")).toBe(false);
+
+    dock.toggleDock("right");
+    dock.hideView(dock.dockViews()[0]!);
+    dock.attachDockPage(files, null, false);
+    expect(dock.isDockVisible("right")).toBe(false);
+
+    dock.openPanel("terminal", "right");
+    expect(dock.togglePanelShown("terminal")).toBe(true);
+    dock.attachDockPage(files, null, false);
+    expect(dock.isDockVisible("right")).toBe(false);
+  });
+
+  it("opens when the user asks for the tool or opens the dock, and a switch back then shows it", () => {
+    const owner = putAwayWithFiles();
+    dock.revealDockPage(files);
+    dock.attachDockPage(files, null, false);
+    expect(dock.isTabShown(files)).toBe(true);
+
+    dock.toggleDock("right");
+    dock.toggleDock("right");
+    expect(dock.isTabShown(files)).toBe(true);
+    dock.setDockScope(`put-away-reopened-${scopeSeq}`);
+    dock.setDockScope(owner);
+    dock.attachDockPage(files, null, false);
+    expect(dock.isTabShown(files)).toBe(true);
+  });
+
+  it("stays away across a reload, holding the returning tool for the next open", async () => {
+    const owner = putAwayWithFiles();
+    vi.resetModules();
+    dock = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    dock.setDockScope(owner);
+    expect(dock.isDockVisible("right")).toBe(false);
+    dock.attachDockPage(files, null, false); // the address still pairs the tool
+    expect(dock.isDockVisible("right")).toBe(false);
+    dock.toggleDock("right");
+    expect(dock.isTabShown(files)).toBe(true);
+  });
+
+  it("is shared between a conversation and its machine-qualified window, whose tabs stay its own", () => {
+    const owner = putAwayWithFiles();
+    // A reload on the tool's address docks it beside a qualified page of the same Session.
+    dock.setDockScope(owner, `scoped-chat:put-away-${scopeSeq}`);
+    expect(dock.panelDock(files)).toBeNull();
+    dock.attachDockPage(files, null, false);
+    expect(dock.isDockVisible("right")).toBe(false);
+
+    dock.toggleDock("right");
+    dock.setDockScope(owner);
+    dock.attachDockPage(files, null, false);
+    expect(dock.isTabShown(files)).toBe(true);
+    dock.toggleDock("right");
+    dock.setDockScope(owner, `scoped-chat:put-away-${scopeSeq}`);
+    expect(dock.isDockVisible("right")).toBe(false);
+  });
+
+  it("stays away when the tool leaves, where it would otherwise restore the dock it found open", () => {
+    dock.openPanel("memory");
+    putAwayWithFiles();
+    dock.detachDockPage(files);
+    expect(dock.isDockVisible("right")).toBe(false);
+    expect(dock.closedDockView("right")?.tabs.map(dock.tabKey)).toEqual(["memory"]);
+  });
 });

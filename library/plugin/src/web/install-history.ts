@@ -3,8 +3,8 @@
  * The market reads it for two choices an app store makes for you (06 「插件库页」, 2026-12-08):
  *
  * - **Open** opens a plugin with the Agent that most recently installed it ({@link openingTarget}).
- * - **The install guide's location** starts on the Agents the last install went to
- *   ({@link defaultLocation}), the way an installer remembers the last folder.
+ * - **The install guide's location** starts on one Agent ({@link defaultLocation}): the General
+ *   Agent, else the Agent last in use, else the one the last install went to.
  *
  * The server keeps no install time, so the record is this browser's: written when an install made
  * here succeeds, read best-effort (a browser that refuses storage simply has no record). An Agent
@@ -110,17 +110,19 @@ export function openingTarget(
 }
 
 /**
- * The install guide's starting location: the Agents the last install went to that can still take
- * the plugin (`available`, in the list's order), else the current Agent when it can, else the
- * first that can. Empty when no Agent can.
+ * The install guide's starting location, one Agent of those that can take the plugin
+ * (`available`, in the list's order): the General Agent (`generalKey`, this server's built-in
+ * one), else the current Agent — the one last in use — else the first the last install went to,
+ * else the first that can. Null when no Agent can.
  */
 export function defaultLocation(
   history: InstallHistory,
   available: readonly string[],
   currentKey: string | undefined,
-): string[] {
-  const last = (history.last?.keys ?? []).filter((key) => available.includes(key));
-  if (last.length > 0) return available.filter((key) => last.includes(key));
-  if (currentKey !== undefined && available.includes(currentKey)) return [currentKey];
-  return available.length > 0 ? [available[0]!] : [];
+  generalKey: string | undefined,
+): string | null {
+  for (const key of [generalKey, currentKey, ...(history.last?.keys ?? [])]) {
+    if (key !== undefined && available.includes(key)) return key;
+  }
+  return available[0] ?? null;
 }

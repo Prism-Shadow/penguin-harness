@@ -362,7 +362,7 @@ export const DEFAULT_UI_STRINGS: UiStrings = {
   report: {
     action: "Report",
     title: "Report a problem",
-    lead: "This may be a defect in PenguinHarness, or it may come from the network, a model provider or a connected machine. If you think PenguinHarness is at fault, filing an issue on GitHub helps improve this open-source project.",
+    lead: "This may be a defect in PenguinHarness, or it may come from the network, a model provider or a connected machine. If PenguinHarness is at fault, please file an issue on GitHub.",
     check:
       "Keys, tokens and personal paths are taken out of the report; still check it for anything private before you send it.",
     label: "Report",

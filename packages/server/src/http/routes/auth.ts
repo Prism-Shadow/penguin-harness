@@ -4,15 +4,15 @@
  * The group moved to the auth domain library
  * (@prismshadow/penguin-library-auth/auth-routes, services+routes restack S14) — it speaks
  * the library's vocabulary and structural ports. This file keeps the @Component that binds
- * the group into the platform tree (it reaches the HMR layer's `Config` and `Desktop`
- * capability handles, which a library cannot name), and re-exports the moved shapes for the
+ * the group into the platform tree (it reaches the HMR layer's `Config`
+ * capability handle, which a library cannot name), and re-exports the moved shapes for the
  * server's own import paths.
  */
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { Auth } from "@prismshadow/penguin-library-auth";
+import type { Auth, Authenticator } from "@prismshadow/penguin-library-auth";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import { Config, Desktop } from "../../hmr/capabilities.js";
+import { Config } from "../../hmr/capabilities.js";
 import { authRoutes } from "@prismshadow/penguin-library-auth/auth-routes";
 
 export {
@@ -32,14 +32,14 @@ export {
 })
 export class AuthRoutes {
   @Use() private readonly auth!: Auth;
+  @Use() private readonly authenticator!: Authenticator;
   @Use() private readonly config!: Config;
-  @Use() private readonly desktop!: Desktop;
   @Bind("AuthRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
     this.routes = authRoutes({
       authService: this.auth,
+      authenticator: this.authenticator,
       config: this.config,
-      desktop: this.desktop.current(),
     });
   }
 }

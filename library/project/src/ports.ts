@@ -56,12 +56,6 @@ export abstract class ProjectChannels {
   abstract peekUser(userId: string): ProjectChannel | undefined;
 }
 
-/** One line at a time, as the id-suggestion kinds and route log their findings (the server's `Log` satisfies this structurally; the assembly binds it). */
-@Interface()
-export abstract class IdSuggestLog {
-  abstract line(text: string): void;
-}
-
 /**
  * The organization service's suggestion half, as the suggest-id route reaches it: the
  * organization domain sits above this package in the DAG, so the route takes the shape, and
@@ -84,4 +78,14 @@ export abstract class IdSuggestOrgService {
 @Interface()
 export abstract class ProjectMachines {
   abstract syncConfigEverywhere(projectId: string): Promise<void>;
+}
+
+/**
+ * Company-mode caches for a Project, as Project destruction reaches them: the organization
+ * domain sits above this package in the DAG, so ProjectService takes the shape and the
+ * server's `OrgCache` satisfies it structurally (the assembly binds it).
+ */
+@Interface()
+export abstract class ProjectOrgCache {
+  abstract deleteProject(projectId: string): void;
 }

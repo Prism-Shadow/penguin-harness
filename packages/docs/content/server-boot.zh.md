@@ -24,13 +24,13 @@ description: 从进程入口到 App 开始服务的组装顺序、各子系统�
 | 直接运行 | `node dist/index.js`（`server/package.json` 里的 `start`） |
 | CLI（`penguin server` / `penguin web`） | 设好 `PORT`/`HOST` 并导出 `PENGUIN_CLI_ENTRY`，然后以**受监管的子进程**运行 Server，由子进程导入 `@prismshadow/penguin-server` |
 | CLI 自动启动 | CLI 命令发现没有运行中的 Server 时，以 `PORT=0` 派生一个分离的 `server` 子命令，等数据根的锁生效后再接入 |
-| 桌面应用 | `utilityProcess.fork` 拉起一个**独立**的 Server 进程，并注入它需要的环境变量 |
+| 桌面应用 | 数据根上没有 Server 时，`utilityProcess.fork` 拉起一个**独立**的 Server 进程，并注入它需要的环境变量；已有时直接连上它 |
 
 受监管的子进程以 `node <entry> server …` 运行，带有 `PENGUIN_SERVE_CHILD=1` 标记，并通过 `PENGUIN_SUPERVISED=1` 得知有监管者。父进程转发终端的信号，以子进程的退出码退出；子进程以 **重启以更新** 所要求的重启码退出时，父进程重新拉起它。用 tsx 运行的开发实例无法由 node 重新派生，CLI 就改为在本进程内导入 Server。`penguin web` 还会轮询到就绪后打开浏览器。
 
 自动启动的输出写入 `<root>/logs/server-auto-<date>.log`。
 
-桌面应用经环境变量注入 `PENGUIN_HOME`、`HOST`、`PORT`、`PENGUIN_DESKTOP_TOKEN` 和 `PENGUIN_PORT_FILE`；应用指定了 `PENGUIN_WEB_DIST` 和 `PENGUIN_CLI_ENTRY` 时，也一并注入。
+桌面应用经环境变量注入 `PENGUIN_HOME`、`HOST`、`PORT` 和 `PENGUIN_PORT_FILE`；应用指定了 `PENGUIN_WEB_DIST` 和 `PENGUIN_CLI_ENTRY` 时，也一并注入。这些都不改变 Server 的行为：应用启动的 Server 与 `penguin server` 启动的完全一样，应用也以同样的方式接入二者——写入数据根的会话，加上桌面链路（`GET /api/desktop/link`）。
 
 > [!NOTE]
 > Server 自身的配置只来自环境变量（`server/src/config.ts`）。`system_config.yaml` 是 Agent 级状态，在 Session 运行时读取，与 Server 启动无关。
@@ -93,7 +93,7 @@ the plugin host (imported objects)        plugin lists read + imported, modules 
 
 ### 热替换语义
 
-**未寄存的状态在热替换时一律硬中止**：待审批全部拒绝，运行中的任务中止，调度器、消息桥和机器连接随旧 App 一起停止，由下一个 App 从认领的能力重建。旧 App 销毁之后、新 App 启动之前，内核会等已中止的运行收尾，最多 5 秒。
+**进行中的工作会跨过热替换**：运行中的 Task、待审批和排队的消息寄存在注册表里，原样继续。新构建的 Agent 状态形状不同时无法接管：旧 App 先停下这些运行，再由新 App 重新启动。调度器和消息桥随旧 App 一起停止，由下一个 App 按记录重建。
 
 跨热替换存续的有：
 
@@ -101,6 +101,7 @@ the plugin host (imported objects)        plugin lists read + imported, modules 
 | --- | --- |
 | 终端 pty | 寄存在注册表里，新 App 取回句柄 |
 | 机器隧道 | ssh 子进程，由后继 App 按 pid 接管 |
+| Agent 状态 | 运行中的 Task、待审批和已载入的 Session，以 `agent:state` 寄存在注册表里 |
 | 进程级单例 | 属于进程核心，在所有 App 之外 |
 
 ### 资源接口契约
@@ -154,7 +155,7 @@ createInner
 
 插件是一组模块，与 harness 自身的构成单位相同，写法也相同：`@Component` / `@Module` 类，字段上是 `@Use` / `@Provide` / `@Bind`。
 
-包的 manifest 是生成的，不是手写的：包的构建对自己的 tsconfig 运行 `gen-ifaces`，把生成的 `ifaces.json` 放在 `package.json` 旁一起发布。这张表就是包的模块载荷；一个包列进某个 Project 的 `[plugins]` 表，就是插件。
+包的 manifest 是生成的，不是手写的：包的构建对自己的 tsconfig 运行 `penguin-kit build`，把生成的 `ifaces.json` 放在 `package.json` 旁一起发布。这张表就是包的模块载荷；一个包列进某个 Project 的 `[plugins]` 表，就是插件。
 
 默认导出是 `{ modules?: [<class>, …], replaces?: [<class>, …] }`：
 

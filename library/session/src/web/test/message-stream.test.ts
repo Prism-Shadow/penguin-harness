@@ -11,11 +11,17 @@
  * - Given a link to a Workspace file, the click opens it in the Files panel.
  * - Given an absolute path outside the Workspace, the click goes nowhere.
  * - Given an https link, it keeps its new tab.
+ * An interrupted run's marker names its cause:
+ * - Given a run the server's shutdown stopped, it reads 「[已中断]：服务器重启」 / "[Aborted]: server
+ *   restarted", apart from a user's stop.
+ * - Given a cause this build does not know (a newer server's), the raw code never shows: the marker
+ *   keeps its free-text detail, and is bare without one.
+ *
  * It also draws a run-ending LLM failure as its error line. The line a run ended on — that line,
  * the marker of a run the user stopped, or a retry ladder that gave up — offers Retry while it is
  * the stream's last item and no Task runs.
  *
- * A model request that failed:
+ * A model request that failed in Standard mode, where running groups list their steps:
  * - Given each state of a retry ladder (waiting, going out, sent, given up) and a fatal error,
  *   it is one notice line with its presses after it — Retry now and Stop retrying while it waits,
  *   Retry on the last line, and Details on every one — and no "?" anywhere; the provider's own
@@ -33,6 +39,9 @@
  *   line takes the row; its own words are history-loading's).
  * - Given a Retry pressed while no load can start (the stream is rebuilding after a reconnect, so
  *   the failure stays as it was), Retry must not stay disabled: the next press asks again.
+ * - Given the page holds as much history as it loads by itself (`held`), the top offers Load
+ *   earlier, a press asks for the previous window, and scrolling to the top asks for nothing;
+ *   while not held, scrolling to the top asks by itself and no Load earlier shows.
  *
  * What a prompt carried is drawn as one message, the way the composer showed it:
  * - Given a prompt's text and the image items right behind it, the images sit above the text in
@@ -49,7 +58,7 @@
  *   language, it shows the same answers.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement, type ComponentProps, type MouseEvent } from "react";
+import { act, createElement, type ComponentProps, type MouseEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, useLocation } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
@@ -66,7 +75,9 @@ import {
   S,
   setActiveStrings,
   zh,
+  en,
   LocaleProvider,
+  ThemeProvider,
 } from "@prismshadow/penguin-web/internal";
 import { button, click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
@@ -296,22 +307,25 @@ describe("MessageStream error banner", () => {
     gaveUp: false,
     ...over,
   });
-  const failures = (items: ChatItem[], taskRunning = true) =>
-    renderToStaticMarkup(
-      createElement(RouterStream, {
-        items,
-        version: 1,
-        ctx: {
-          ...ctx,
-          taskRunning,
-          onRetry: async () => {},
-          onRetryNow: () => {},
-          onGiveUp: () => {},
-          onShowFailure: () => {},
-        },
-        onAddExcerpt: () => {},
-      }),
-    );
+  const failures = (items: ChatItem[], taskRunning = true) => {
+    stubLocalStorage().setItem("penguin.activityDisplayMode", "standard");
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const transcript = createElement(RouterStream, {
+      items,
+      version: 1,
+      ctx: {
+        ...ctx,
+        taskRunning,
+        onRetry: async () => {},
+        onRetryNow: () => {},
+        onGiveUp: () => {},
+        onShowFailure: () => {},
+      },
+      onAddExcerpt: () => {},
+    });
+    return renderToStaticMarkup(createElement(ThemeProvider, null, transcript));
+  };
+  afterEach(() => vi.unstubAllGlobals());
   const groupHeaders = (html: string) => html.match(/data-group-header\b/g)?.length ?? 0;
 
   it.each<[string, ChatItem, boolean, string[]]>([
@@ -404,6 +418,49 @@ describe("MessageStream error banner", () => {
       }),
     );
     await unmountAll();
+  });
+});
+
+describe("an interrupted run's marker", () => {
+  const ctx: StreamRenderContext = {
+    pendingApprovals: new Map(),
+    onApprove: async () => {},
+    origin: [],
+    taskRunning: true,
+  };
+  const marker = (errorCode: string, errorMessage?: string) =>
+    renderToStaticMarkup(
+      createElement(RouterStream, {
+        items: [{ kind: "abort", id: 1, errorCode, ...(errorMessage ? { errorMessage } : {}) }],
+        version: 1,
+        ctx,
+        onAddExcerpt: () => {},
+      }),
+    );
+  afterEach(() => setActiveStrings(zh));
+
+  it.each([
+    [zh, "[已中断]：服务器重启", "[已中断]：用户中断"],
+    [en, "[Aborted]: server restarted", "[Aborted]: aborted by user"],
+  ])("names a server shutdown as a restart, apart from a user's stop", (dict, shutdown, stop) => {
+    setActiveStrings(dict);
+    expect(marker("server_shutdown")).toContain(shutdown);
+    expect(marker("user_abort")).toContain(stop);
+  });
+
+  it.each([
+    [zh, "[已中断]"],
+    [en, "[Aborted]"],
+  ])("never shows a cause it does not know, keeping only its free-text detail", (dict, bare) => {
+    setActiveStrings(dict);
+    const html = marker("a_cause_from_a_newer_server");
+    expect(html).toContain(bare);
+    expect(html).not.toContain("a_cause_from_a_newer_server");
+    expect(html).not.toContain(`${bare}：`);
+    expect(html).not.toContain(`${bare}:`);
+    const detailed = marker("a_cause_from_a_newer_server", "the plan ran out of credit");
+    expect(detailed).toContain("the plan ran out of credit");
+    expect(detailed).not.toContain("a_cause_from_a_newer_server");
   });
 });
 
@@ -505,6 +562,42 @@ describe("MessageStream older history", () => {
     expect(onLoad).toHaveBeenCalledTimes(2);
     await unmountAll();
   });
+
+  const scrolledToTop = async (held: boolean) => {
+    const onLoad = vi.fn();
+    await mount(
+      createElement(RouterStream, {
+        items: [reply],
+        version: 1,
+        ctx,
+        onAddExcerpt: () => {},
+        findRegion: "main",
+        older: { hasMore: true, loading: false, error: null, prependedCount: 1, onLoad, held },
+      }),
+    );
+    const region = document.querySelector<HTMLElement>('[data-find-region="main"]')!;
+    region.scrollTop = 0;
+    await act(async () => {
+      region.dispatchEvent(new Event("scroll"));
+    });
+    return onLoad;
+  };
+
+  it("held: the top offers Load earlier, its press asks for the previous window, and scrolling up asks nothing", async () => {
+    expect(pressNames(top({ held: true }))).toEqual([S.chat.loadEarlier]);
+    const onLoad = await scrolledToTop(true);
+    expect(onLoad).not.toHaveBeenCalled();
+    await click(button(S.chat.loadEarlier));
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    await unmountAll();
+  });
+
+  it("not held: scrolling to the top asks by itself, and there is no Load earlier", async () => {
+    expect(pressNames(top({ held: false }))).toEqual([]);
+    const onLoad = await scrolledToTop(false);
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    await unmountAll();
+  });
 });
 
 describe("MessageStream prompts with attachments", () => {
@@ -544,6 +637,13 @@ describe("MessageStream prompts with attachments", () => {
     expect(anchorCount(html)).toBe(1);
     expect(imageCount(html)).toBe(2);
     expect(html.indexOf("BBBB")).toBeLessThan(html.indexOf("Why is this red?"));
+  });
+
+  it("a prompt's Markdown is shown as typed, not rendered", () => {
+    const text = "# Plan\n* **not bold** and `not code`\n2*3*4 in C:\\temp\\*.txt";
+    const html = stream([{ kind: "user_text", id: 1, text }]);
+    expect(html).toContain("# Plan\n* **not bold** and `not code`\n2*3*4 in C:\\temp\\*.txt");
+    expect(html).not.toMatch(/<(h1|strong|code|em|li)\b/);
   });
 
   it("a prompt with only images is one message", () => {

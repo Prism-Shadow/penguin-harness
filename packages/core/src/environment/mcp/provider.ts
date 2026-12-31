@@ -46,7 +46,7 @@ import type { CallToolResult, FetchLike, Tool, Transport } from "@modelcontextpr
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/client/stdio";
 import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { McpServerConnectResult, AmspRecord } from "@prismshadow/amsp/records";
-import { VERSION, userAgent } from "../../index.js";
+import { VERSION, userAgent } from "../../internal/version.js";
 import type {
   ConfinedSpawn,
   MCPServerConfig,
@@ -89,12 +89,7 @@ const MAX_SDK_TIMEOUT_MS = 2_147_483_647;
 /** Rolling stderr tail kept per stdio server for connect-failure diagnostics (chars). */
 const STDERR_TAIL_LIMIT = 2048;
 
-/**
- * MCP handshake client info; informational only (shows up in server logs). A function,
- * not a const: the VERSION import is circular (index → agent → environment → here), so
- * the live binding must be read at connect time, after every module has evaluated —
- * a top-level read would hit the temporal dead zone.
- */
+/** MCP handshake client info; informational only (shows up in server logs). */
 function clientInfo(): { name: string; version: string } {
   return { name: "penguin-harness", version: VERSION };
 }

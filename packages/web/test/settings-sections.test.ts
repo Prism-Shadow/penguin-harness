@@ -6,8 +6,8 @@
  *
  * - A web admin gets every page, each once, the contributed ones among them; a non-admin gets
  *   exactly the admin's personal pages (their browser and their archived chats among them) and
- *   nothing server-global; the desktop shell's window drops the account page and user management;
- *   a password session against a desktop-mode server keeps the account page.
+ *   nothing server-global; the desktop shell's window drops only the account page and keeps
+ *   user management.
  * - A contributed page takes its place among the app's own by its order, inside its group; an
  *   admin-only one stays off a non-admin's rail; one reusing a key of the app's is dropped.
  * - A contributed page in the plugin group takes no rail entry of its own (it is part of its
@@ -60,13 +60,11 @@ const rail = (viewer: SettingsViewer, contributed = CONTRIBUTED) =>
   visibleSettingsSections(viewer, contributed);
 
 /** Admin signed into a plain `penguin server` through the login form. */
-const admin = rail({ isAdmin: true, desktopMode: false, sessionVia: "password" });
+const admin = rail({ isAdmin: true, sessionVia: "password" });
 /** Ordinary account on the same server. */
-const plain = rail({ isAdmin: false, desktopMode: false, sessionVia: "password" });
-/** The desktop shell's own window: single-user, token session, no password to change. */
-const shell = rail({ isAdmin: true, desktopMode: true, sessionVia: "desktop" });
-/** A browser signed into that same desktop-mode server over loopback, with a real password. */
-const desktopBrowser = rail({ isAdmin: true, desktopMode: true, sessionVia: "password" });
+const plain = rail({ isAdmin: false, sessionVia: "password" });
+/** The desktop shell's own window: a session the shell minted, no password to change. */
+const shell = rail({ isAdmin: true, sessionVia: "desktop" });
 
 /** A viewer's pages by key, in rail order. */
 const keys = (sections: readonly { key: string }[]): string[] => sections.map((s) => s.key);
@@ -87,18 +85,12 @@ describe("visibleSettingsSections", () => {
     expect(keys(plain)).toEqual(expect.arrayContaining(["browser", "archived"]));
   });
 
-  it("strips the desktop shell's window of the account page and user management", () => {
-    // No account page (no password to change — see offersChangePassword), no user
-    // management (single-user server). The profile page stays: an avatar and a nickname need
-    // no password, and this window is the only session a desktop install has.
-    expect(keys(shell)).toEqual(keys(admin).filter((k) => k !== "account" && k !== "users"));
-    expect(keys(shell)).toContain("profile");
-  });
-
-  it("keeps the account page for a password session against a desktop-mode server", () => {
-    // That session typed a real password and can still change it, while user management stays
-    // desktop-hidden.
-    expect(keys(desktopBrowser)).toEqual(keys(admin).filter((k) => k !== "users"));
+  it("strips the desktop shell's window of the account page alone", () => {
+    // No account page (no password to change — see offersChangePassword). User management
+    // stays: every server is multi-user, the desktop app's included. The profile page stays
+    // too: an avatar and a nickname need no password.
+    expect(keys(shell)).toEqual(keys(admin).filter((k) => k !== "account"));
+    expect(keys(shell)).toEqual(expect.arrayContaining(["profile", "users"]));
   });
 });
 
@@ -131,7 +123,7 @@ describe("contributed pages", () => {
   });
 
   it("drop a page that reuses one of the app's keys", () => {
-    const viewer = { isAdmin: true, desktopMode: false, sessionVia: "password" } as const;
+    const viewer = { isAdmin: true, sessionVia: "password" } as const;
     const taken = rail(viewer, [{ ...CONTRIBUTED[0]!, key: "proxy", group: "personal" }]);
     expect(taken.filter((s) => s.key === "proxy")).toEqual([{ key: "proxy", group: "server" }]);
   });
@@ -151,7 +143,7 @@ describe("plugin pages on the rail", () => {
     visibleSettingsSections(viewer, [...CONTRIBUTED, PLUGIN_SECTION], PAGES);
 
   it("leaves a plugin's own contributed page off the rail, and lists the plugin pages last in the order given", () => {
-    const viewer = { isAdmin: true, desktopMode: false, sessionVia: "password" } as const;
+    const viewer = { isAdmin: true, sessionVia: "password" } as const;
     const sections = withPages(viewer);
     expect(keys(sections)).not.toContain("pluginOwn");
     expect(sections.slice(-2)).toEqual([
@@ -162,7 +154,7 @@ describe("plugin pages on the rail", () => {
   });
 
   it("gives a member the pages it is handed after their own", () => {
-    const sections = withPages({ isAdmin: false, desktopMode: false, sessionVia: "password" });
+    const sections = withPages({ isAdmin: false, sessionVia: "password" });
     expect(settingsGroups(sections)).toEqual(["personal", "plugin"]);
     expect(keys(sections).slice(-2)).toEqual(["plugin:@acme/x", "plugin:@acme/a"]);
   });

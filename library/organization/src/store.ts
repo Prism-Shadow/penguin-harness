@@ -7,6 +7,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { atomicWriteFile } from "@prismshadow/penguin-core";
+import {
+  containedFile,
+  containedWriteTarget,
+} from "@prismshadow/penguin-library-http/contained-file";
 import type { OrgChannelMessage, OrgTicketStatus } from "./types.js";
 import type {
   CalendarEvent,
@@ -42,8 +46,7 @@ import {
   channelsDir,
   desksPath,
   handbookDir,
-  handbookFilePath,
-  handbookPath,
+  isHandbookFilePath,
   isCalendarEventName,
   isChannelId,
   orgChartPath,
@@ -115,6 +118,18 @@ async function writeText(p: string, text: string): Promise<void> {
   // ticket from the board (reconcile's listTickets), so the core's own state-file
   // discipline applies here too.
   await atomicWriteFile(p, text);
+}
+
+function requireHandbookRel(rel: string): void {
+  if (!isHandbookFilePath(rel)) throw new Error(`invalid handbook path: ${rel}`);
+}
+
+/** A handbook path that leads through a link: what is there is not the handbook's to write or remove. */
+export class HandbookPathRefused extends Error {
+  constructor(readonly rel: string) {
+    super(`${rel} leads out of the handbook through a link`);
+    this.name = "HandbookPathRefused";
+  }
 }
 
 /** Where deleted organizations go, under a Project's `organizations/`. */
@@ -234,11 +249,11 @@ export class OrgStore {
   }
 
   async readHandbook(dir: string): Promise<string> {
-    return (await readText(handbookPath(dir))) ?? "";
+    return (await this.readHandbookFile(dir, "README.md")) ?? "";
   }
 
   async writeHandbook(dir: string, content: string): Promise<void> {
-    await writeText(handbookPath(dir), content);
+    await this.writeHandbookFile(dir, "README.md", content);
   }
 
   /** Every file under `handbook/` (hidden entries skipped), the index first, then by path. */
@@ -270,17 +285,31 @@ export class OrgStore {
     return out;
   }
 
+  /**
+   * A handbook document's text, null when there is none. The path names a file inside
+   * `handbook/` reached through no link (`containedFile`): a link planted there is not a document,
+   * whatever it points at. `handbook/` itself may be a link — the whole knowledge base placed
+   * elsewhere on purpose.
+   */
   async readHandbookFile(dir: string, rel: string): Promise<string | null> {
-    return readText(handbookFilePath(dir, rel));
+    requireHandbookRel(rel);
+    const file = await containedFile(handbookDir(dir), rel);
+    return file === null ? null : readText(file);
   }
 
+  /** Writes a document; refused when a link stands on the way or at the file (`containedWriteTarget`). */
   async writeHandbookFile(dir: string, rel: string, content: string): Promise<void> {
-    await writeText(handbookFilePath(dir, rel), content);
+    requireHandbookRel(rel);
+    const file = await containedWriteTarget(handbookDir(dir), rel);
+    if (file === null) throw new HandbookPathRefused(rel);
+    await writeText(file, content);
   }
 
   /** Removes the file and any directory it leaves empty, up to (not including) `handbook/`. */
   async deleteHandbookFile(dir: string, rel: string): Promise<void> {
-    const file = handbookFilePath(dir, rel);
+    requireHandbookRel(rel);
+    const file = await containedWriteTarget(handbookDir(dir), rel);
+    if (file === null) throw new HandbookPathRefused(rel);
     await fs.rm(file, { force: true });
     const base = handbookDir(dir);
     let parent = path.dirname(file);

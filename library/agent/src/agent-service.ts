@@ -48,23 +48,25 @@ import {
   pluginContentVersion,
   listInstalledWorkbenches,
   workbenchesDir,
+  isMergedWorktreeScope,
 } from "@prismshadow/penguin-core";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import { isNewSemanticId, NEW_ID_RULE, SEMANTIC_ID_RULE } from "./ids.js";
 import { agentAvatarRev } from "./agent-avatar.js";
 import { isWorkbenchId } from "./agent-vocab.js";
 import { isTopicFileName } from "./memory-service.js";
-import type {
-  AgentAuthor,
-  AgentCreation,
-  AgentDeletionInfo,
-  AgentListItem,
-  PluginUpdateRef,
-} from "./types.js";
+import type { AgentAuthor, AgentDeletionInfo, PluginUpdateRef } from "./types.js";
 import { refuseReservedAgentId } from "./system-agent.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import type { AgentConfig, AgentLifecycle, AgentPackage, Snapshots } from "./contract.js";
+import type {
+  AgentConfig,
+  AgentCreation,
+  AgentLifecycle,
+  AgentListItem,
+  AgentPackage,
+  Snapshots,
+} from "./contract.js";
 import type { AgentIndex } from "@prismshadow/penguin-library-project";
 import type {
   AgentDirectorySkills,
@@ -170,15 +172,13 @@ function indexAgentPlugins(library: readonly LibraryPlugin[]) {
   };
 }
 
-export type { AgentListItem, AgentCreation } from "./types.js";
+export type { AgentListItem, AgentCreation } from "./contract.js";
 
 /**
- * The agent service's component declaration: it keeps the server's manifest key
- * (`@prismshadow/penguin-server#AgentService`, the one plugins require) while the class lives
- * in this package; the server's provider node — named `AgentService`, as the component was —
- * builds and binds it, so this declaration is not itself an assembled node.
+ * The agent service's component declaration (`penguin#AgentService`): the server's provider node
+ * — named `AgentService` — builds and binds it, so this declaration is not itself an assembled node.
  */
-@Component({ name: "AgentServiceImpl", key: "@prismshadow/penguin-server#AgentService" })
+@Component({ name: "AgentServiceImpl" })
 export class AgentService implements AgentLifecycle {
   @Use() private readonly paths!: AgentPaths;
   private get root(): string {
@@ -223,7 +223,8 @@ export class AgentService implements AgentLifecycle {
    * made before the system Agent existed is given it first (see `ensureSystemAgent`).
    */
   async listAgents(projectId: string): Promise<AgentListItem[]> {
-    await this.ensureSystemAgent(projectId);
+    // Only pre-system Projects need backfilling. Indexed Agents open in the list below.
+    if (!this.agents.exists(projectId, SYSTEM_AGENT_ID)) await this.ensureSystemAgent(projectId);
     const known = new Map(this.agents.list(projectId).map((r) => [r.agentId, r]));
 
     let entries: string[] = [];
@@ -251,7 +252,7 @@ export class AgentService implements AgentLifecycle {
     // The plugin library is read once for the whole list (every Agent is checked against the
     // same files). Meta reads and mtime stats for each Agent run in parallel (Promise.all
     // preserves the sorted order).
-    const library = indexAgentPlugins(this.library.list());
+    const library = indexAgentPlugins(await this.library.current());
     // An index row is listed only while its folder is an Agent by the routes' own rule: a row
     // whose folder has lost its system_config.yaml would be a card that neither opens nor deletes.
     const present = await Promise.all(
@@ -343,7 +344,7 @@ export class AgentService implements AgentLifecycle {
    * migration), so what is counted, listed or installed here is what the Agent has, and an
    * install cannot take an id ahead of the move: the old folder would then be left where it is.
    */
-  private migrateWorkbenches(projectId: string, agentId: string): Promise<void> {
+  private migrateWorkbenches(projectId: string, agentId: string): Promise<string[]> {
     return this.workbenches.migrate(agentDir(this.root, projectId, agentId));
   }
 
@@ -578,10 +579,19 @@ export class AgentService implements AgentLifecycle {
    */
   async updatePlugin(projectId: string, agentId: string, pluginName: string): Promise<void> {
     const plugins = this.library.resolve([pluginName]);
-    await this.migrateWorkbenches(projectId, agentId);
-    for (const plugin of plugins) {
-      await this.pluginInstaller.installBare(this.root, projectId, agentId, plugin);
-    }
+    await this.workbenches.serialize(agentDir(this.root, projectId, agentId), async () => {
+      const pending = await this.migrateWorkbenches(projectId, agentId);
+      if (pending.length > 0) {
+        throw new HttpError(
+          503,
+          "workbench_migration_pending",
+          `Workbenches awaiting migration before plugin update: ${pending.join(", ")}`,
+        );
+      }
+      for (const plugin of plugins) {
+        await this.pluginInstaller.installBare(this.root, projectId, agentId, plugin);
+      }
+    });
   }
 
   /** Number of memory topic files: regular `*.md` files (minus each scope's MEMORY.md index) summed over the scope directories under memory/ (0 if the directory doesn't exist). */
@@ -597,6 +607,8 @@ export class AgentService implements AgentLifecycle {
       scopes
         .filter((d) => d.isDirectory())
         .map(async (d) => {
+          // A worktree scope merged into its main checkout's would count its memories twice.
+          if (await isMergedWorktreeScope(path.join(base, d.name))) return 0;
           try {
             const files = await fs.readdir(path.join(base, d.name), { withFileTypes: true });
             return files.filter((f) => f.isFile() && isTopicFileName(f.name)).length;

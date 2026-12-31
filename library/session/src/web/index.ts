@@ -94,6 +94,7 @@ export {
   ownTerminals,
   panelLabel,
   readLauncherHidden,
+  revealDockPage,
   selectTerminal,
   setCloseGuard,
   shownTerminalId,

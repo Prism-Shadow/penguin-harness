@@ -176,3 +176,8 @@ export function toastWriteError(e: unknown, machineId: string | null): void {
   if (isOutdatedMachine(e, machineId)) toastError(S.errors.byCode.machine_outdated);
   else toastApiError(e);
 }
+
+/** The same failure in words, for a surface that says it in place of a toast (the install guide). */
+export function writeErrorText(e: unknown, machineId: string | null): string {
+  return isOutdatedMachine(e, machineId) ? S.errors.byCode.machine_outdated : apiErrorText(e);
+}

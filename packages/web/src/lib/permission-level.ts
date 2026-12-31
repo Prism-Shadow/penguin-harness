@@ -259,6 +259,74 @@ export function sandboxSwitchOff(sandbox: Pick<SessionSandbox, "switchOn">): boo
   return sandbox.switchOn === false;
 }
 
+/**
+ * Guidance shown when `approval === "read-only"`:
+ * - `exec_command` is classified `rw`, so in `read-only` approval mode every shell command
+ *   requires manual approval (and is denied in unattended sessions), regardless of `sandbox.mode`.
+ * - `pick-preset`: a confined read-only sandbox preset (`mode === "read-only"`,
+ *   `approvalMode === "allow-all"`) is actually listed in the menu and enforceable/selectable by
+ *   this user on this machine (`confinementSupported === true` and `presetBlock === null`), along
+ *   with whether picking it widens a currently restricted network (`reopensNetwork`).
+ * - `admin-enable-sandbox`: the Sandbox switch is off, confinement is explicitly supported here
+ *   (`confinementSupported === true`), and the viewer is an administrator who can enable it.
+ * - `approval-only`: no actionable preset or admin switch applies; state the approval rule alone.
+ * Null when `approval !== "read-only"`.
+ */
+export type ReadOnlyApprovalGuidance =
+  | {
+      kind: "pick-preset";
+      preset: SessionSandboxPreset;
+      reopensNetwork: boolean;
+    }
+  | {
+      kind: "admin-enable-sandbox";
+      preset: SessionSandboxPreset;
+      reopensNetwork: boolean;
+    }
+  | { kind: "approval-only" };
+
+export function readOnlyApprovalGuidance(
+  approval: ApprovalMode | null,
+  sandbox: SessionSandbox,
+  opts: {
+    approvalModes: readonly ApprovalMode[];
+    isAdmin: boolean;
+    current: SessionSandboxPreset | null;
+  },
+): ReadOnlyApprovalGuidance | null {
+  if (approval !== "read-only") return null;
+  if (sandbox.confinementSupported !== true) {
+    return { kind: "approval-only" };
+  }
+  const switchOff = sandboxSwitchOff(sandbox);
+  if (switchOff && !opts.isAdmin) {
+    return { kind: "approval-only" };
+  }
+  const effectiveSandbox: SessionSandbox = switchOff ? { ...sandbox, switchOn: true } : sandbox;
+  const rows = permissionMenu(effectiveSandbox, opts.approvalModes, opts.current);
+  const candidates = rows.flatMap((row) =>
+    row.kind === "preset" &&
+    row.preset.mode === "read-only" &&
+    row.preset.approvalMode === "allow-all" &&
+    presetBlock(effectiveSandbox, row.preset, {
+      isAdmin: opts.isAdmin,
+      current: opts.current,
+    }) === null
+      ? [row.preset]
+      : [],
+  );
+  const chosen = candidates.find((p) => p.id === "read-only") ?? candidates[0];
+  if (chosen === undefined) return { kind: "approval-only" };
+  const reopensNetwork =
+    (sandbox.network === "none" && chosen.network !== "none") ||
+    (sandbox.network === "local" && chosen.network === "open");
+  return {
+    kind: switchOff ? "admin-enable-sandbox" : "pick-preset",
+    preset: chosen,
+    reopensNetwork,
+  };
+}
+
 /** One row of the composer's permission menu. */
 export type PermissionMenuRow =
   { kind: "preset"; preset: SessionSandboxPreset } | { kind: "approval"; mode: ApprovalMode };

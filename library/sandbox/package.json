@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-sandbox",
-  "version": "0.2.21",
+  "version": "0.2.23",
   "description": "The sandbox domain: the service that routes each spawn's policy to a backend that implements it, the dimensions vocabulary, the settings document's policy reads, the settings card's live status reads, and the non-admin ceiling. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -14,11 +14,16 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
   "exports": {
     "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
     "./contract": {
       "types": "./dist/contract.d.ts",
       "import": "./dist/contract.js"
@@ -65,7 +70,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
@@ -84,5 +89,6 @@
   "engines": {
     "node": ">=24"
   },
-  "private": true
+  "private": true,
+  "main": "./dist/index.js"
 }

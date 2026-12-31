@@ -12,16 +12,12 @@ import { requireValidId } from "@prismshadow/penguin-library-http/validate";
 import { modelConfigChanged } from "./models-routes.js";
 import type { ModelConfigChangeDeps } from "./models-routes.js";
 import type { ModelRouteConfigStore } from "./ports.js";
+import type { PlatformModelSyncResponse } from "./types.js";
+export type { PlatformModelSyncResponse } from "./types.js";
 
 export interface PlatformAuthRouteDeps extends ModelConfigChangeDeps {
   platformAuth: PlatformAuth;
   projectConfigService: Pick<ModelRouteConfigStore, "getModels">;
-}
-
-/** Result of refreshing Penguin Go's catalog with the Project's stored platform key. */
-export interface PlatformModelSyncResponse extends ModelsResponse {
-  added: number;
-  updated: number;
 }
 
 const FLOW_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -69,6 +65,7 @@ export function platformAuthRoutes(deps: PlatformAuthRouteDeps): Hono<AppEnv> {
       ...(await deps.projectConfigService.getModels(projectId)),
       added: synced.added,
       updated: synced.updated,
+      ...(synced.unlisted !== undefined ? { unlisted: synced.unlisted } : {}),
     } satisfies PlatformModelSyncResponse);
   });
 

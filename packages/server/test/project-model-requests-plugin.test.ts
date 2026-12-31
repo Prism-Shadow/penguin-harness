@@ -1,6 +1,6 @@
 /**
  * Plugin-manifest wiring check for ProjectModelRequests on the assembled server:
- * a plugin declaring `requires` on `@prismshadow/penguin-server#ProjectModelRequests`
+ * a plugin declaring `requires` on `penguin#ProjectModelRequests`
  * from `ModelToolsModule` resolves the capability at boot, streams a reply through a
  * loopback MMSP server, and records a usage row on the Session.
  */
@@ -18,7 +18,14 @@ import { startMmspServer, textReply } from "./fixtures/mmsp-server.js";
 
 const PROJECT = "default_project";
 const MODEL = { provider: "custom", modelId: "tool-model" };
-const USAGE = { cached_tokens: 10, prompt_tokens: 200, thoughts_tokens: 30, response_tokens: 40 };
+/** One MMSP usage bucket of `n` text Tokens (MMSP 0.6.0 splits every bucket by modality). */
+const text = (n: number) => ({ text: n, image: 0, video: 0, audio: 0, tool: 0 });
+const USAGE = {
+  cached_tokens: text(10),
+  prompt_tokens: text(200),
+  thoughts_tokens: text(30),
+  response_tokens: text(40),
+};
 
 function toolsPlugin(): ModuleDef {
   return {
@@ -26,7 +33,7 @@ function toolsPlugin(): ModuleDef {
       name: "AcmeTools",
       requires: {
         requests: {
-          iface: "@prismshadow/penguin-server#ProjectModelRequests",
+          iface: "penguin#ProjectModelRequests",
           from: "ModelToolsModule",
         },
       },

@@ -12,7 +12,8 @@ import {
 } from "../plugin/feature-expr.js";
 import {
   BUILTIN_PARTITION_VALIDATORS,
-  isValidDepPackageSpecifier,
+  isValidDepPackageName,
+  isValidDepVersionConstraint,
   isValidFeatureIdent,
   parsePluginTable,
 } from "../plugin/table.js";
@@ -25,6 +26,7 @@ process.exitCode = runPenguinKit(process.argv.slice(2), {
   formatFeatureExpr,
   isFeatureExprError: (err): err is Error => err instanceof FeatureExprError,
   builtinPartitionValidators: BUILTIN_PARTITION_VALIDATORS,
-  isValidDepPackageSpecifier,
+  isValidDepPackageName,
+  isValidDepVersionConstraint,
   isValidFeatureIdent,
 });

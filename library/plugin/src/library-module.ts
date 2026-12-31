@@ -11,6 +11,7 @@
  * to say, once, when a booted contribution names a plugin the disk read does not list.
  */
 import {
+  currentLibraryPlugins,
   libraryPlugin,
   libraryPluginPackage,
   libraryPluginReadme,
@@ -21,8 +22,8 @@ import {
   useInstalledPluginPrefix,
   useLibraryHost,
   usePushedPluginLibrary,
-} from "@prismshadow/penguin-core";
-import type { LibraryPlugin, ResolvedPluginGroup } from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/plugin-host";
+import type { LibraryPlugin, ResolvedPluginGroup } from "@prismshadow/penguin-core/plugin-host";
 import { Interface, Module, Provide, type ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type {
   DocsContribution,
@@ -36,10 +37,15 @@ import type {
 } from "@prismshadow/penguin-core/plugin";
 
 /** The plugin library: what can be installed on an Agent, read fresh from disk on every call. */
-@Interface("@prismshadow/penguin-server#PluginLibrary")
+@Interface()
 export abstract class PluginLibrary {
   /** Every plugin in the library, the shipped ones and the operator's, sorted by name. */
   abstract list(): LibraryPlugin[];
+  /**
+   * `list` for a request a page makes while it opens: the files are checked a few milliseconds at
+   * a time. `recent`: a check of the last moments will do (core's currentLibraryPlugins).
+   */
+  abstract current(opts?: { recent?: boolean }): Promise<LibraryPlugin[]>;
   /** The library by category, in display order (empty categories left out). */
   abstract groups(): ResolvedPluginGroup[];
   /** One plugin by name; undefined when the library has none. */
@@ -79,6 +85,9 @@ export interface PluginLibrarySlots {
 class DiskPluginLibrary implements PluginLibrary {
   list(): LibraryPlugin[] {
     return loadLibraryPlugins();
+  }
+  current(opts?: { recent?: boolean }): Promise<LibraryPlugin[]> {
+    return currentLibraryPlugins(opts);
   }
   groups(): ResolvedPluginGroup[] {
     return loadPluginGroups();

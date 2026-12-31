@@ -17,7 +17,10 @@ export interface MmspRequest {
   headers: IncomingHttpHeaders;
   model: string;
   config: Record<string, unknown>;
-  messages: { role: string; content_items: { type: string; text?: string }[] }[];
+  messages: {
+    role: string;
+    content_items: { type: string; text?: string; mime_type?: string; data?: string }[];
+  }[];
 }
 
 /** How the server answers one request. */
@@ -37,7 +40,7 @@ export interface MmspServer {
 }
 
 /** A text answer as MMSP streams it: one done item, then the stop event with this usage. */
-export function textReply(text: string, usage: Record<string, number | null> | null): MmspReply {
+export function textReply(text: string, usage: Record<string, unknown> | null): MmspReply {
   return {
     events: [
       {

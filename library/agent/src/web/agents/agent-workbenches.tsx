@@ -232,7 +232,12 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
         key={`workbench:${workbench.id}`}
         as="li"
         leading={
-          <WorkbenchMark workbench={workbench} plugin={source?.name} pluginIcon={source?.icon} />
+          <WorkbenchMark
+            workbench={workbench}
+            plugin={source?.name}
+            pluginIcon={source?.icon}
+            pluginColorIcon={source?.colorIcon}
+          />
         }
         title={title}
         onClick={open}

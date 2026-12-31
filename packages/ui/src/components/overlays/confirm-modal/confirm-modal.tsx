@@ -67,6 +67,12 @@ export interface ConfirmModalProps {
   glyph?: string;
   busy?: boolean;
   /**
+   * While `busy`, what stands in Cancel's place: a live button that stops the work under way
+   * (`onCancel` — an install that can still be rolled back), or, once it can no longer stop, the
+   * plain words of what it is doing. Absent, Cancel is only disabled while busy.
+   */
+  busyCancel?: { label: string; onCancel?: (() => void) | undefined } | undefined;
+  /**
    * The card's width from the small breakpoint up. A confirmation is narrow by default; one whose
    * details are a list of names beside values (an update's `name  old → new` lines) widens it
    * so the names are read whole rather than cut short.
@@ -88,6 +94,7 @@ export function ConfirmModal({
   tone = "danger",
   glyph,
   busy = false,
+  busyCancel,
   widthClass = "sm:max-w-sm",
   children,
 }: ConfirmModalProps) {
@@ -100,9 +107,21 @@ export function ConfirmModal({
       {/* Wraps rather than overflows: three choices with long labels don't fit one row inside
           the bottom-sheet width on a phone (a two-button card never reaches the wrap point). */}
       <div className="mt-4 flex flex-wrap justify-end gap-2">
-        <Button size="sm" onClick={onClose} disabled={busy}>
-          {cancelLabel}
-        </Button>
+        {busy && busyCancel !== undefined ? (
+          busyCancel.onCancel !== undefined ? (
+            <Button size="sm" onClick={busyCancel.onCancel}>
+              {busyCancel.label}
+            </Button>
+          ) : (
+            <span className="self-center px-1 text-sm text-fg-muted" role="status">
+              {busyCancel.label}
+            </span>
+          )
+        ) : (
+          <Button size="sm" onClick={onClose} disabled={busy}>
+            {cancelLabel}
+          </Button>
+        )}
         {secondaryLabel !== undefined && onSecondary !== undefined && (
           <Button size="sm" onClick={onSecondary} disabled={busy}>
             {secondaryLabel}

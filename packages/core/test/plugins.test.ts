@@ -33,6 +33,9 @@
  *   whose name is not a skill name or not its directory's, a binary file in a skill (left out; the
  *   text beside it installs byte for byte). A clean icon is kept in its own format, SVG or a raster
  *   image, and every skill of the package wears it.
+ * - A card's full-colour icon (`colorIcon`) is read beside its mark (`icon`), SVG or raster, never
+ *   tinted, and no skill wears it; a monochrome, missing or mislabelled one is dropped with one
+ *   warning, the mark kept.
  * - A package of MCP servers alone is a library plugin: it lists its servers, each with every
  *   vault key its config references — declared ones with their labels first — and whether it
  *   offers OAuth sign-in. A server the resolver refuses, a bad or repeated name and a setup key
@@ -828,6 +831,45 @@ describe("packages the operator installed on the server", () => {
     // A skill of a package without an icon installs without one (the book glyph).
     expect(libraryPlugin("script")!.skills[0]).not.toHaveProperty("icon");
     expect(logged(warn)).toContain("is larger than 256 KB");
+    expect(logged(warn)).toContain("is named as PNG but its bytes are SVG");
+  });
+
+  it("keeps a card's full-colour icon beside its mark, and drops a monochrome, missing or mislabelled one with a warning, the mark kept", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M2 2h20v20H2z"/></svg>`;
+    const colour = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#0f766e"/></svg>`;
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+    const withColour = (
+      name: string,
+      colorIcon: string,
+      files: Record<string, string | Uint8Array>,
+    ) => ({
+      ...notes(name, { card: { icon: "mark.svg", colorIcon } }),
+      "mark.svg": mark,
+      ...files,
+    });
+    await setUp(["@acme/vivid", "@acme/photo", "@acme/flat", "@acme/absent", "@acme/mislabelled"], {
+      "@acme/vivid": withColour("@acme/vivid", "icon.svg", { "icon.svg": colour }),
+      "@acme/photo": withColour("@acme/photo", "art/icon.png", { "art/icon.png": png }),
+      "@acme/flat": withColour("@acme/flat", "flat.svg", { "flat.svg": mark }),
+      "@acme/absent": withColour("@acme/absent", "none.svg", {}),
+      "@acme/mislabelled": withColour("@acme/mislabelled", "icon.png", { "icon.png": colour }),
+    });
+    const byName = new Map(loadLibraryPlugins().map((p) => [p.name, p]));
+    // The mark stays the icon; the colour icon is its own image, never tinted, SVG or raster.
+    expect(byName.get("vivid")?.icon).toMatchObject({ format: "svg", tint: true });
+    expect(byName.get("vivid")?.colorIcon).toMatchObject({ format: "svg", tint: false });
+    expect(byName.get("photo")?.colorIcon).toEqual({ format: "png", bytes: png, tint: false });
+    // Skills wear the mark, never the colour icon.
+    expect(libraryPlugin("vivid")!.skills[0]!.icon).toEqual(byName.get("vivid")?.icon);
+    for (const name of ["flat", "absent", "mislabelled"]) {
+      expect(byName.get(name)?.colorIcon, name).toBeUndefined();
+      expect(byName.get(name)?.icon, name).toMatchObject({ format: "svg", tint: true });
+    }
+    expect(logged(warn)).toContain(
+      "card.colorIcon (flat.svg) is a monochrome SVG, which belongs in icon; ignored",
+    );
+    expect(logged(warn)).toContain("card.colorIcon (none.svg) does not exist; ignored");
     expect(logged(warn)).toContain("is named as PNG but its bytes are SVG");
   });
 

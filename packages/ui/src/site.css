@@ -4,9 +4,19 @@
 @import "./site-content.css";
 @import "./site-prose.css";
 @import "./components/content/prose/markdown-table.css";
+@import "./fonts/aleo/aleo.css";
 /* The showcase family's sheet, in Tailwind's `components` layer so a page's utilities beat it; the
    map onto the sites' palette is below. */
 @import "./components/showcase/showcase.css" layer(components);
+
+/* The product name's ink wherever a page sets it as the logo: the logo kit's navy on light (the
+   deep stop of the icon's swoosh), the sites' ink on dark. */
+:root {
+  --site-brand-ink: #0b2963;
+}
+:root.dark {
+  --site-brand-ink: #f0f0f0;
+}
 
 /* Pin the public site's scale even inside a gallery previewing another theme or text size.
    Portaled menus carry this scope too, so their typography and colours match the trigger. */
@@ -20,12 +30,21 @@
   --site-muted: #4b5563;
   --site-active-line: transparent;
   --site-accent: #1a73e8;
+  --ui-overlay-backdrop: rgb(17 24 39 / 0.4);
+  --ui-chart-1: var(--site-accent);
+  --ui-chart-grid: #eceef1;
+  --ui-chart-axis: #5b6472;
   --site-dur-fast: 150ms;
   --site-dur-layout: 200ms;
   --spacing: 4px;
   --ui-space-unit: 4px;
   --ui-radius-md: 6px;
   --ui-radius-lg: 8px;
+  /* The shadow an app icon casts on the page (its colours are its own). */
+  --ui-app-tile-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 0 1px rgb(24 25 27 / 0.07),
+    0 1px 2px rgb(24 25 27 / 0.06), 0 4px 10px -3px rgb(24 25 27 / 0.14);
+  --ui-app-tile-shadow-sm: 0 0 0 1px rgb(24 25 27 / 0.09), 0 1px 1.5px rgb(24 25 27 / 0.1);
   --ui-text-small-size: 12px;
   --ui-text-small-lh: calc(1 / 0.75);
   --ui-text-body-size: 14px;
@@ -49,6 +68,11 @@
   -webkit-font-smoothing: antialiased;
 }
 :root.dark .site-ui {
+  --ui-app-tile-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.35), 0 2px 4px rgb(0 0 0 / 0.3),
+    0 6px 14px -4px rgb(0 0 0 / 0.45);
+  --ui-app-tile-shadow-sm:
+    inset 0 1px 0 rgb(255 255 255 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.3), 0 1px 2px rgb(0 0 0 / 0.35);
   --site-canvas: #141414;
   --site-surface: #1c1c1c;
   --site-hover: #1c1c1c;
@@ -58,6 +82,22 @@
   --site-muted: #ababab;
   --site-active-line: #575757;
   --site-accent: #8ab4f8;
+  --ui-overlay-backdrop: rgb(0 0 0 / 0.6);
+  --ui-chart-grid: #2e2e2e;
+  --ui-chart-axis: #ababab;
+}
+
+/* A chart's marks, as theme.css fills them in the app, and its words at a size a page is read at. */
+.site-ui .ui-chart :is(rect, path)[data-part="bar"],
+.site-ui .ui-chart path[data-part="area"],
+.site-ui .ui-chart rect[data-part="point"] {
+  fill: var(--_paint);
+}
+.site-ui [data-part="swatch"] {
+  background-color: var(--_paint);
+}
+.site-ui .ui-chart text {
+  font-size: 12px;
 }
 
 @layer components {
@@ -74,10 +114,34 @@
     gap: 8px;
     cursor: default;
   }
+  /* The product name beside the icon, set as the logo kit sets it: the brand face
+     (fonts/aleo/aleo.css) at 16px, 8px from a 28px icon, in the header and the footer. A larger
+     logo, such as the landing page's hero, sets its own font size and keeps the rest. The face's own metrics put the capitals in the middle of the line. It
+     holds only these letters, so the width is reserved for them: 7.395em is the sum of the
+     advances of "PenguinHarness" (7410 of 1000 units) less the one kerning pair among them (Pe,
+     15), and the tracking follows each of its 14 letters. The name takes that width before the
+     face arrives, so the links beside it never move. geometricPrecision keeps the advances
+     fractional where Chromium would round each to a whole pixel (Linux at 1x), which set the name
+     10px wider than its box. */
   .site-ui-brand-name {
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: -0.025em;
+    --site-brand-tracking: 0.02em;
+    width: calc(7.395em + 14 * var(--site-brand-tracking));
+    color: var(--site-brand-ink);
+    font-family: "Aleo Brand", ui-sans-serif, system-ui, sans-serif;
+    font-size: 16px;
+    font-weight: 400;
+    letter-spacing: var(--site-brand-tracking);
+    text-rendering: geometricPrecision;
+    white-space: nowrap;
+  }
+  /* The mark in its two files, where the page behind it is not plain white: without its tile on
+     light, with it on dark, where the penguin's dark body needs it. */
+  .site-ui-mark-dark,
+  :root.dark .site-ui-mark-light {
+    display: none;
+  }
+  :root.dark .site-ui-mark-dark {
+    display: block;
   }
   .site-ui-desktop-links {
     position: relative;
@@ -195,6 +259,12 @@
     background: var(--site-surface);
     font-size: 12px;
     font-weight: 500;
+  }
+  /* Room for the count that is on its way, so that nothing beside the link moves when it comes. */
+  @media (min-width: 360px) {
+    .site-ui-github-link[data-pending] {
+      min-width: 78px;
+    }
   }
   .site-ui-icon-button:hover,
   .site-ui-language-trigger:hover,

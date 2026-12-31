@@ -3,11 +3,8 @@
 The voice and the banned list for Chinese text: posts, docs pages and landing copy alike. What
 differs by kind of text (shape, reader, how it ends) lives in the `profile-*.md` files.
 
-The block between the `prompt` markers is sent to the model verbatim as `{{STYLE}}` /
-`{{STYLE_TARGET}}` by `scripts/prose.mjs`, and its `翻译腔` line doubles as the core of the zh
-translation tells. The check patterns after it are what `prose.mjs check` greps for. Change the
-two together: a phrase banned in the prompt and missing from the patterns slips through `check`,
-and a pattern with no line in the prompt fails drafts for a rule the model was never given.
+Apply the guidance between the markers directly. Keep the patterns used by
+`prose.mjs check` in sync with the rules they detect. Read the result in context.
 
 <!-- prompt -->
 语气：一位做过工程、也写过设计文档的人在写给开发者看，平实、直接、具体。
@@ -31,6 +28,7 @@ and a pattern with no line in the prompt fails drafts for a rule the model was n
 - 名词化：进行了、实现了、完成了对、起到了……作用、具有……意义，改回直接动词。
 - 商业与模型黑话：赋能、抓手、闭环、底层逻辑、顶层设计、范式、生态、沉淀、拉通、降本增效、全链路、组合拳、技术底座、心智、颗粒度、方法论、打法、想象空间、重新定义、里程碑、革命性、无缝、强大、赋予。
 - 翻译腔：「对于……而言」开头、每句一个「当……时」、「一个……的……的」长定语、「被」字句堆叠、「它」连用、「的」连用超过两个、句尾「的」拖长。
+- 口语化、幼稚的说法和哄孩子式的比喻：一圈一圈做、到点开工、干活、派活、给 AI 的应用商店。上面说的「常见的词」指通用的专业说法（循环、定时执行、运行、分配任务、插件市场），不是俗语。
 - 感叹号、表情符号、自行加粗（只加 Profile 要求的粗体；文章每节的重点句由后面的步骤标出，文档页按其 Profile 加粗界面标签）。
 <!-- /prompt -->
 

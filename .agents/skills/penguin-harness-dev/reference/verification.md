@@ -10,7 +10,9 @@ suite on another machine when the user asks for that.
 macOS and Windows run only where a CI run asks for every platform — the nightly workflow, the
 release's validation, the `ci:full` label, or `gh workflow run ci.yml --ref <branch> -f
 platforms=all` — never on a pull request's or a push's own CI, so a platform failure usually
-surfaces in a nightly run, a day after the change that caused it. The Windows job,
+surfaces in a nightly run, a day after the change that caused it — and is filed as the open
+`nightly-failure` issue for that workflow, with each failing job's OS and first error lines (a job
+that never got a hosted runner is listed as capacity, not as a failure). The Windows job,
 `test-windows`, runs the unit suites (no `format:check`, typecheck or e2e); `installer-windows`
 runs `scripts/test-installer.ps1` on its own. Two failures there are known: a bare `Failed` worker crash, and an `environment.test.ts` truncation-timing assertion —
 rerun before debugging. An `EBUSY` on removing a directory that is some child process's cwd is

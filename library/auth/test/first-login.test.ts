@@ -1,14 +1,14 @@
 /**
  * The first-login link: the claim route's proof for a server nobody has signed in to yet
- * (src/service.ts, src/auth-routes.ts). The desktop shell's token, the route's other proof,
- * is covered in the server suite's desktop.test.ts.
+ * (src/service.ts, src/auth-routes.ts) — its only proof: the desktop app signs its window in
+ * with a session it mints into the data root, not through this route.
  *
  * Mounted standalone (standalone-app.ts): the auth domain's own routes over a wired
  * AuthService and a real SQLite database. Migrated from
  * packages/server/test/first-login.test.ts unchanged in its assertions.
  *
  * The link CARRIES a session rather than a secret redeemed for one. That buys simplicity and
- * costs a hazard the desktop token does not have: an endpoint that made a cookie out of any
+ * costs a hazard a one-shot secret does not have: an endpoint that made a cookie out of any
  * valid token would let one person sign another into their own account. So the printed value
  * is compared, not merely verified, and it stops working the moment a password exists.
  *

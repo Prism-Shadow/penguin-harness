@@ -14,8 +14,7 @@ export const zh = {
     label: "公告",
     prev: "上一条公告",
     next: "下一条公告",
-    release0221:
-      "PenguinHarness 0.2.21 已发布：远程机器用上你自己的浏览器、自进化工作台改为插件，查看更新日志",
+    release0223: "PenguinHarness 0.2.23 已发布：接管 Agent 的浏览器、统一的下载面板，查看更新日志",
     penguinGo: "Penguin Go 官方 Token 包上线，Gemini 全系列模型 5 折",
   },
 
@@ -27,6 +26,7 @@ export const zh = {
     benchmarks: "评估集",
     leaderboards: "榜单",
     rfcs: "RFCs",
+    map: "Harness Map",
     amsp: "AMSP",
     docs: "文档",
     gallery: "主题包",
@@ -93,23 +93,11 @@ export const zh = {
     },
   },
 
-  /** Install-method switcher (quick start step 1): OS tabs, online/offline methods. */
+  /** The quick start's OS tabs. */
   install: {
     linux: "Linux",
     macos: "macOS",
     windows: "Windows",
-    online: "在线安装",
-    offline: "离线安装包",
-    offlineNote:
-      "每个 GitHub Release 每个目标只附带一个安装包（Linux / macOS 各 x64 与 arm64，Windows 为 x64），同一个文件同时服务在线与离线安装。包内封入程序负载、SHA256 校验文件与安装器：在有网机器下载这一个文件，拷贝到目标机器解压安装，全程无需联网。",
-    offlineHints: {
-      linux: "arm64 机器换用 penguin-linux-arm64.tar.gz。",
-      macos: "Apple 芯片用 arm64 包，Intel 芯片换用 penguin-darwin-x64.tar.gz。",
-      windows: "解压后也可直接双击 install.cmd 完成安装。",
-    },
-    offlineRelease: "前往 GitHub Releases 下载离线安装包",
-    desktopNote: "已经装了桌面版？CLI 安装与桌面版共用同一份本地数据，两者可以随时并用。",
-    desktopPage: "前往桌面端下载页",
   },
 
   download: {
@@ -143,22 +131,6 @@ export const zh = {
     altOss: "改用 OSS 镜像下载",
     checksums: "校验和（SHA256SUMS.desktop）",
     allReleases: "打开 GitHub 发布页",
-    /**
-     * First-launch FAQ. The macOS builds are Developer ID signed and notarized and the
-     * Windows installers are Authenticode signed, so those two platforms have nothing to
-     * unblock; the Linux AppImage's execute bit is the one item left, pre-expanded for a
-     * Linux visitor.
-     */
-    faq: {
-      title: "首次启动常见问题",
-      intro:
-        "macOS 安装包已由 Developer ID 签名并公证，Windows 安装程序已 Authenticode 签名，两个平台首次启动都无需额外放行；只有 Linux 是例外。",
-      linux: {
-        question: "Linux 双击 AppImage 没有反应？",
-        answer:
-          "浏览器下载的 AppImage 默认没有执行权限，赋权一次后即可正常启动（deb 包经包管理器安装，无此问题）：",
-      },
-    },
     cliHint: "只需要命令行或浏览器里的 Web 界面？",
     cliHintLink: "参见快速开始",
   },
@@ -805,7 +777,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     notes: [
       "**Pull Request**：每篇 RFC 后附承载它的 `request-for-comments` PR（图标对应 GitHub PR 的 `Merged`、`Open`、`Draft` 状态，后接 `#PR-number`）；已合入主仓 `rfcs/` 的文档点击标题进入站内正文。",
       "**唯一索引**：上方树图由 `rfcs/` 目录与 `request-for-comments` PR 状态在构建期自动生成。",
-      "**自动头部而非手写元数据**：RFC 页面列出所有修改该文档的 `request-for-comments` PR，更新时间取其中最近一次开启或合并的日期。",
+      "**页头**：RFC 页面列出所有修改该文档的 `request-for-comments` PR，更新时间取其中最近一次开启或合并的日期。",
     ],
     colFile: "文件",
     colContent: "内容",
@@ -841,6 +813,133 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
    * scripted runs replayed. Protocol names (record kinds, fields, routes) stay as the protocol
    * spells them; the Web App's labels are quoted verbatim from its dictionary.
    */
+  /** The Harness Map (/map). Its name is the same in every language. */
+  map: {
+    title: "Harness Map",
+    /** Between items on one line. */
+    comma: "，",
+    description:
+      "PenguinHarness 的技术全览图：各模块及其对应的代码、数据、命令和 Skill，以及各仓库收录的内容。让你的 Agent 快速了解项目全貌。",
+    lead: "PenguinHarness 的技术全览图，让你的 Agent 快速了解项目全貌",
+    /** What an Agent is handed to read the whole map and explain how to look after it. */
+    prompt: {
+      title: "让 Agent 讲解如何维护这个项目",
+      copy: "复制给 Agent",
+      text: (url: string) =>
+        `请读完 ${url} 。这是 PenguinHarness 的技术全览：有哪些模块，每个模块对应的项目代码、数据文件、CLI 命令和 Skill，应遵守的原则，以及各仓库收录的内容。然后告诉我：\n1. 各仓库的职责，以及一处改动应落在哪个仓库、哪个文件夹。\n2. 修改一个模块前应读哪份 Skill、遵守哪条原则，修改后用哪个场景检验质量、成本与速度。\n3. 目前哪些内容占用 Agent 上下文最多，应优先精简哪一处。\n最后询问我想修改什么。开始开发时，按文中「搭建开发环境」一节操作。`,
+    },
+    /** The buttons of a canvas. */
+    canvas: {
+      label: "PenguinHarness 架构画布",
+      in: "放大（+）",
+      out: "缩小（-）",
+      /** On the button that shows the percentage. */
+      actual: "缩放到 100%",
+      fit: "显示全图（0）",
+      fitShort: "全图",
+      full: "全屏（F）",
+      leave: "退出全屏（F）",
+    },
+    /** All on the canvas: the modules, the trees, the official plugins and the repositories. */
+    board: {
+      title: "PenguinHarness 架构",
+      how: "指向或点击模块、插件，查看对应的代码、数据、命令与 Skill",
+      engine: {
+        title: "Agent 引擎",
+        /** What it does over and over. */
+        loop: ["模型推理", "调用工具", "返回结果"],
+      },
+      /** On the line between a layer and the engine. */
+      links: { talk: "任务", extensions: "扩展", manage: "读写", tools: "调用" },
+      /** The official plugins, by where each takes effect. */
+      shipped: {
+        title: "官方插件",
+        from: "随安装包提供",
+        others: "其余从插件市场下载",
+        groups: {
+          "default-agent": "默认 Agent 自动安装",
+          "system-agent": "系统 Agent",
+          "on-demand": "按需启用",
+        },
+      },
+      /** The trees, each with its one number: what it is of stands before it. */
+      trees: {
+        files: { title: "项目代码", of: "", unit: "行" },
+        data: { title: "数据文件", of: "新装", unit: "" },
+        cli: { title: "CLI", of: "输出", unit: "字符" },
+        skills: { title: "Skill", of: "", unit: "字符" },
+      },
+      /** The last row of a level, for its smallest entries. */
+      rest: (count: number) => `其余 ${count} 项`,
+      inside: (name: string) => `展开 ${name}`,
+      /** Of an entry of a tree: the modules that have something in it. */
+      usedBy: (modules: string) => `相关模块：${modules}`,
+      usedByMany: (count: number) => `相关模块 ${count} 个`,
+      and: "、",
+      unowned: "不属于单一模块",
+      /** Of a plugin. */
+      noModule: "没有对应的模块",
+      outside: "代码在其他仓库",
+      /** In place of a module's share of a tree. */
+      shared: "与其他模块共用",
+      later: "使用后产生",
+      none: "无",
+      repositories: "代码仓库",
+      /** A relation of two repositories as text, where there is no room for an arrow. */
+      to: (label: string, name: string) => `${label} → ${name}`,
+      from: (label: string, name: string) => `${name} → ${label}`,
+    },
+    /** Whether each module has its three documents. */
+    checklist: {
+      title: "文档与镜像检查",
+      /** Beside the title, of all the ticks below. */
+      covered: (done: number, of: number) => `已覆盖 ${done}/${of}`,
+      documents: "文档",
+      module: "模块",
+      readers: { person: "用户文档", developer: "Agent 开发文档", agent: "Agent 使用文档" },
+      none: "缺",
+      downloads: "外部下载",
+      download: "下载内容",
+      mirror: "默认带国内镜像",
+      fallback: "失败自动切换",
+      proof: (download: string, check: string) => `${download}：${check}，查看代码`,
+    },
+    scenarios: {
+      title: "场景目标",
+      /** Beside the title. */
+      goal: "质量更高，成本更低，速度更快",
+      needs: "准备",
+      see: "预期结果",
+      cleanUp: "清理",
+      and: "、",
+      /** The newest version against the one before it, or against the one named. */
+      change: (by: string, version?: string) => `较${version ? ` ${version} ` : "上一版"} ${by}`,
+      points: (n: string) => `${n} 个百分点`,
+      same: "持平",
+      /** What the colour of a change says. */
+      clear: { better: "更好", worse: "更差", unclear: "变化在单次运行的波动范围内" },
+      copy: "复制给 Agent",
+      metrics: {
+        quality: { title: "质量", means: "通过的步骤占全部步骤的比例，越高越好" },
+        cost: { title: "成本", means: "单次运行的费用，越低越好" },
+        speed: { title: "速度", means: "单次运行的耗时，越短越好" },
+      },
+      seconds: (n: string) => `${n} 秒`,
+      unmeasured: "未测",
+      /** The version that the next release will be. */
+      next: "下一版",
+      /** A sparkline read out: every version and its value. */
+      history: (metric: string, points: string) => `${metric}：${points}`,
+      open: (what: string) => `${what}，查看各版本数据`,
+      metric: "指标",
+      close: "关闭",
+      runs: { version: "版本", date: "日期", steps: "通过的步骤", cost: "成本", time: "耗时" },
+      how: (model: string) =>
+        `由脚本在真实浏览器中执行上述步骤，Agent 使用的模型为 ${model}。成本按标价计算。图中各版本的质量按全部运行计算，成本与耗时取中位数。`,
+    },
+    copied: "已复制",
+  },
+
   amsp: {
     /** The tab title and description while the page is open; the static shell carries the English pair (scripts/site-routes.mjs). */
     title: "AMSP：Agent Message Stream Protocol",
@@ -910,7 +1009,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     records: {
       title: "每种记录，逐个字段",
       subtitle:
-        "每条记录都是 Trace 里的一行，逐字节相同；只有 partial_* 片段只在实时流中出现。选一种记录，查看示例和它的全部字段。客户端忽略不认识的类型与字段。",
+        "每条记录都是 Trace 里的一行，逐字节相同；partial_* 片段例外，只在实时流中出现。选一种记录，查看示例和它的全部字段。客户端忽略不认识的类型与字段。",
       choose: "选择一种记录",
       families: {
         envelope: "外壳",
@@ -1070,11 +1169,14 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
             "session.cache_write": "写入缓存的输入 Token。",
             "session.output": "输出 Token，含思考。",
             "session.total": "计入的全部 Token。",
+            "session.modalities":
+              "按模态细分三项（text、image、video、audio，以及只在输出里的按次调用 tool），只在有非文本时出现。",
             request: "这次请求的计数。",
             "request.cache_read": "这次请求从缓存读取的输入 Token。",
             "request.cache_write": "这次请求写入缓存的输入 Token。",
             "request.output": "这次请求的输出 Token，含思考。",
             "request.total": "这次请求计入的全部 Token。",
+            "request.modalities": "这次请求的按模态细分，规则同上。",
           },
         },
         abort: {

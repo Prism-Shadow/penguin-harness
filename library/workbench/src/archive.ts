@@ -15,7 +15,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { strFromU8 } from "fflate";
-import { isWindowsReservedName } from "@prismshadow/penguin-core";
+import { assertNoLegacyKitData, isWindowsReservedName } from "@prismshadow/penguin-core";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import {
   MAX_ARCHIVE_FILES,
@@ -26,8 +26,8 @@ import {
 } from "@prismshadow/penguin-library-http/skill-import-limits";
 import { CONTROL_CHARACTER, specialEntries } from "@prismshadow/penguin-library-http/zip-entries";
 import { HARNESS_DIR } from "./compile.js";
-import { removeLeftovers } from "./leftovers.js";
-import { isGitName } from "./repo.js";
+import { removeLeftovers } from "@prismshadow/penguin-library-agent-state";
+import { isGitName } from "@prismshadow/penguin-library-agent-state";
 import {
   STATE_FILE,
   TMP_SUFFIX,
@@ -403,6 +403,7 @@ export async function writeWorkbenchSource(
   files: ReadonlyMap<string, Uint8Array>,
 ): Promise<void> {
   const removals = await planRemovals(dir, files);
+  await assertNoLegacyKitData(dir);
   const base = path.dirname(dir);
   await removeLeftovers(base, STAGING_PREFIX);
   await fs.mkdir(base, { recursive: true });

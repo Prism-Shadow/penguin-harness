@@ -1,9 +1,10 @@
 /**
  * The upgrade body, rebuilt from this server's own hmr store: exactly what was pushed here,
  * forwarded unchanged — the native assets and the provenance included. Two callers read it:
- * a hand-over to another machine (machines/upgrade.ts) and the harness history, which keeps
- * a version's body as the copy it can push back. One reader, so the two never disagree about
- * what a version's body is.
+ * a hand-over to another machine (machines/upgrade.ts), in memory, and the harness history,
+ * which keeps a version's body as the copy it can push back and has it streamed to a file
+ * (writePushedBuildFile). Both read the store through the same parts and asset walk, so the
+ * two never disagree about what a version's body is.
  *
  * And its inverse, writePushedBuild: a body laid down as a store, for the one version that is
  * built here rather than pushed here — a source checkout's install image
@@ -13,6 +14,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import zlib from "node:zlib";
 import { MATERIALIZED } from "./manifest.js";
 import { UNPACKED_DIR } from "./asset-archives.js";
@@ -38,36 +41,16 @@ export interface PushedBuild {
  */
 export function readPushedBuild(dataRoot: string): Buffer | null {
   try {
-    const hmrDir = path.join(dataRoot, "hmr");
-    const manifest = JSON.parse(fs.readFileSync(path.join(hmrDir, "harness.json"), "utf8")) as {
-      platform?: { bundle?: string };
-      cli?: { bundle?: string };
-      web?: { manifest?: string };
-      assets?: { dir?: string };
-      source?: { repo?: string; revision?: string };
-    };
-    if (
-      typeof manifest.platform?.bundle !== "string" ||
-      typeof manifest.cli?.bundle !== "string" ||
-      typeof manifest.web?.manifest !== "string"
-    ) {
-      return null;
-    }
-    const platform = fs.readFileSync(path.join(hmrDir, manifest.platform.bundle), "utf8");
-    const cli = fs.readFileSync(path.join(hmrDir, manifest.cli.bundle), "utf8");
+    const parts = pushedBuildParts(dataRoot);
+    if (parts === null) return null;
+    const platform = fs.readFileSync(parts.platform, "utf8");
+    const cli = fs.readFileSync(parts.cli, "utf8");
     // The web artifact is stored as gzip(JSON.stringify({ files })) — the same shape the
     // upgrade body carries, so it is unwrapped once here rather than re-encoded.
-    const web = JSON.parse(
-      zlib.gunzipSync(fs.readFileSync(path.join(hmrDir, manifest.web.manifest))).toString("utf8"),
-    ) as { files: Record<string, string> };
-    const assets =
-      typeof manifest.assets?.dir === "string"
-        ? readAssets(path.join(hmrDir, manifest.assets.dir))
-        : undefined;
-    const source =
-      typeof manifest.source?.repo === "string" && typeof manifest.source.revision === "string"
-        ? { repo: manifest.source.repo, revision: manifest.source.revision }
-        : undefined;
+    const web = JSON.parse(zlib.gunzipSync(fs.readFileSync(parts.web)).toString("utf8")) as {
+      files: Record<string, string>;
+    };
+    const assets = parts.assets !== null ? readAssets(parts.assets) : undefined;
     return zlib.gzipSync(
       Buffer.from(
         JSON.stringify({
@@ -75,7 +58,7 @@ export function readPushedBuild(dataRoot: string): Buffer | null {
           cli,
           web,
           ...(assets ? { assets } : {}),
-          ...(source ? { source } : {}),
+          ...(parts.source ? { source: parts.source } : {}),
         }),
       ),
     );
@@ -84,10 +67,136 @@ export function readPushedBuild(dataRoot: string): Buffer | null {
   }
 }
 
+/**
+ * The same body as readPushedBuild, written to `file` as it is produced instead of built in
+ * memory: the bundles a piece at a time, then the web archive's own JSON gunzipped straight
+ * through, then one asset at a time, all through an asynchronous gzip. readPushedBuild holds every part at
+ * once — the assets base64-encoded, the whole JSON text, then its gzip — which on a packaged
+ * release peaks above a gigabyte and blocks the event loop for seconds with the synchronous
+ * gzip; this keeps a chunk at a time in memory and lets the loop run. The harness history keeps
+ * its copy of every booted version this way (it runs on every fresh install).
+ *
+ * The JSON text is the one readPushedBuild would gzip, key for key (the web part is the
+ * archive's own text, which is what JSON.stringify of its parse gives back). False, with
+ * nothing left at `file`, when nothing has been pushed here or the store is partial or
+ * damaged.
+ */
+export async function writePushedBuildFile(dataRoot: string, file: string): Promise<boolean> {
+  let parts: PushedBuildParts | null;
+  try {
+    parts = pushedBuildParts(dataRoot);
+  } catch {
+    return false;
+  }
+  if (parts === null) return false;
+  const found = parts;
+  async function* body(): AsyncGenerator<string | Buffer> {
+    yield `{"platform":`;
+    yield* jsonString(found.platform);
+    yield `,"cli":`;
+    yield* jsonString(found.cli);
+    yield `,"web":`;
+    for await (const chunk of fs.createReadStream(found.web).pipe(zlib.createGunzip())) {
+      yield chunk as Buffer;
+    }
+    if (found.assets !== null) {
+      const exec: string[] = [];
+      let first = true;
+      yield `,"assets":{"files":{`;
+      for (const { abs, rel } of assetFiles(found.assets)) {
+        yield `${first ? "" : ","}${JSON.stringify(rel)}:"`;
+        first = false;
+        // Base64 of each chunk joins into the base64 of the whole only when every chunk but
+        // the last is a multiple of 3 bytes long.
+        for await (const chunk of fs.createReadStream(abs, { highWaterMark: 3 * 64 * 1024 })) {
+          yield (chunk as Buffer).toString("base64");
+        }
+        yield `"`;
+        if (isExecutable(abs, rel)) exec.push(rel);
+      }
+      yield `},"exec":${JSON.stringify(exec)}}`;
+    }
+    if (found.source) yield `,"source":${JSON.stringify(found.source)}`;
+    yield "}";
+  }
+  try {
+    await fsp.mkdir(path.dirname(file), { recursive: true });
+    await pipeline(Readable.from(body()), zlib.createGzip(), fs.createWriteStream(file));
+    return true;
+  } catch {
+    await fsp.rm(file, { force: true });
+    return false;
+  }
+}
+
+/**
+ * A text file as a JSON string literal, a piece at a time: what JSON.stringify of the whole
+ * text gives, since a character is escaped the same wherever the text is cut — and a utf8 read
+ * stream never cuts one (a character outside the BMP arrives as its whole surrogate pair).
+ */
+async function* jsonString(file: string): AsyncGenerator<string> {
+  yield '"';
+  for await (const chunk of fs.createReadStream(file, {
+    encoding: "utf8",
+    highWaterMark: 1024 * 1024,
+  })) {
+    yield JSON.stringify(chunk as string).slice(1, -1);
+  }
+  yield '"';
+}
+
+/** Where a pushed build's parts are on disk, from the store's harness.json. */
+interface PushedBuildParts {
+  platform: string;
+  cli: string;
+  web: string;
+  assets: string | null;
+  source: { repo: string; revision: string } | undefined;
+}
+
+/** The parts harness.json names, or null when it names no complete build. Throws on damage. */
+function pushedBuildParts(dataRoot: string): PushedBuildParts | null {
+  const hmrDir = path.join(dataRoot, "hmr");
+  const manifest = JSON.parse(fs.readFileSync(path.join(hmrDir, "harness.json"), "utf8")) as {
+    platform?: { bundle?: string };
+    cli?: { bundle?: string };
+    web?: { manifest?: string };
+    assets?: { dir?: string };
+    source?: { repo?: string; revision?: string };
+  };
+  if (
+    typeof manifest.platform?.bundle !== "string" ||
+    typeof manifest.cli?.bundle !== "string" ||
+    typeof manifest.web?.manifest !== "string"
+  ) {
+    return null;
+  }
+  return {
+    platform: path.join(hmrDir, manifest.platform.bundle),
+    cli: path.join(hmrDir, manifest.cli.bundle),
+    web: path.join(hmrDir, manifest.web.manifest),
+    assets:
+      typeof manifest.assets?.dir === "string" ? path.join(hmrDir, manifest.assets.dir) : null,
+    source:
+      typeof manifest.source?.repo === "string" && typeof manifest.source.revision === "string"
+        ? { repo: manifest.source.repo, revision: manifest.source.revision }
+        : undefined,
+  };
+}
+
 /** A materialized assets directory back into the shape it was pushed as. */
 function readAssets(dir: string): { files: Record<string, string>; exec: string[] } {
   const files: Record<string, string> = {};
   const exec: string[] = [];
+  for (const { abs, rel } of assetFiles(dir)) {
+    files[rel] = fs.readFileSync(abs).toString("base64");
+    if (isExecutable(abs, rel)) exec.push(rel);
+  }
+  return { files, exec };
+}
+
+/** The files of a materialized assets directory that belong to the build, in directory order. */
+function* assetFiles(dir: string): Generator<{ abs: string; rel: string }> {
   for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || entry.name === MATERIALIZED) continue;
     const abs = path.join(entry.parentPath, entry.name);
@@ -95,14 +204,18 @@ function readAssets(dir: string): { files: Record<string, string>; exec: string[
     // What this machine unpacked from the archives is not part of the build: the machine
     // receiving it unpacks its own (hmr/asset-archives.ts).
     if (rel === UNPACKED_DIR || rel.startsWith(`${UNPACKED_DIR}/`)) continue;
-    files[rel] = fs.readFileSync(abs).toString("base64");
-    // The mode where the filesystem keeps one; by name where it cannot. A Windows machine has
-    // no exec bit to read, and a hand-over from it would otherwise strip the bit off
-    // node-pty's darwin spawn-helper — the one file whose bit decides whether a terminal
-    // starts on the macOS machine receiving it. deploy.mjs applies the same rule on push.
-    if (rel.endsWith("/spawn-helper") || (fs.statSync(abs).mode & 0o111) !== 0) exec.push(rel);
+    yield { abs, rel };
   }
-  return { files, exec };
+}
+
+/**
+ * The mode where the filesystem keeps one; by name where it cannot. A Windows machine has
+ * no exec bit to read, and a hand-over from it would otherwise strip the bit off
+ * node-pty's darwin spawn-helper — the one file whose bit decides whether a terminal
+ * starts on the macOS machine receiving it. deploy.mjs applies the same rule on push.
+ */
+function isExecutable(abs: string, rel: string): boolean {
+  return rel.endsWith("/spawn-helper") || (fs.statSync(abs).mode & 0o111) !== 0;
 }
 
 /**

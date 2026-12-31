@@ -5,10 +5,10 @@
  *
  * - Given an admin's usage (it carries the whole data root), the page heads with This server,
  *   its folder is the data root, and the Projects of other users are one row with their count.
- * - Given a member's usage, the page heads with My Projects and lists each Project's folder; where
- *   the server says the caller may not show a folder (a browser) there is no button for it, and
- *   where it may (the desktop shell's own window) there is one per folder, which asks the server
- *   to show that Project's folder.
+ * - Given a member's usage, the page heads with My Projects and lists each Project's folder; in a
+ *   browser's session (`/api/me` says `password`) there is no button to show a folder, and in the
+ *   desktop app's own window (`desktop`) there is one per folder, which asks the server to show
+ *   that Project's folder.
  * - Given Archived chats' Open, the page asks the dialog for that page.
  */
 // The face's host first: the page calls the app's `apiFetch` and toasts through it.
@@ -24,6 +24,7 @@ import {
   click,
   hasButton,
   mount,
+  settle,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -63,7 +64,6 @@ const MEMBER: StorageUsage = {
   bytes: 3 * GB,
   categories: { ...ZERO, traces: 3 * GB },
   projects: [project("docs", 2 * GB), project("notes", 1 * GB)],
-  reveal: false,
 };
 
 const ADMIN: StorageUsage = {
@@ -79,8 +79,10 @@ const ADMIN: StorageUsage = {
 
 let fetch: FakeFetch;
 
-async function open(usage: StorageUsage) {
+/** Opens the page on `usage`, in a window whose session `/api/me` names (a browser's by default). */
+async function open(usage: StorageUsage, sessionVia = "password") {
   fetch = stubFetch((request) => {
+    if (request.path === "/api/me") return json({ sessionVia });
     if (request.path === "/api/me/storage") return json(usage);
     if (request.path === "/api/me/storage/reveal") return new Response(null, { status: 204 });
     return apiError(404, "not_found");
@@ -124,7 +126,10 @@ describe("the Storage page", () => {
   it("lets a failed first read retry in the panel", async () => {
     const retry = Promise.withResolvers<Response>();
     let calls = 0;
-    fetch = stubFetch(() => (++calls === 1 ? apiError(500, "first_read_failed") : retry.promise));
+    fetch = stubFetch((request) => {
+      if (request.path === "/api/me") return json({ sessionVia: "password" });
+      return ++calls === 1 ? apiError(500, "first_read_failed") : retry.promise;
+    });
     const { container } = await mount(
       h(LocaleProvider, null, h(StorageSection, { openPage: () => undefined })),
     );
@@ -151,10 +156,13 @@ describe("the Storage page", () => {
     expect(headings(browser.container)[0]).toBe(S.storage.myProjects);
     expect(text(browser.container)).toContain("/srv/penguin/docs");
     expect(text(browser.container)).toContain("/srv/penguin/notes");
+    // The window's kind has been asked and answered: the button's absence is the answer's.
+    await waitFor(() => fetch.requests.some((r) => r.path === "/api/me"));
+    await settle();
     expect(hasButton(S.storage.reveal)).toBe(false);
     await unmountAll();
 
-    await open({ ...MEMBER, reveal: true });
+    await open(MEMBER, "desktop");
     await waitFor(() => hasButton(S.storage.reveal));
     const reveal = [...document.querySelectorAll("button")].filter(
       (b) => b.getAttribute("aria-label") === S.storage.reveal,

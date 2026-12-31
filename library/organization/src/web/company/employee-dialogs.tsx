@@ -59,10 +59,16 @@ import {
   AvatarPicker,
   toastApiError,
   failureNode,
-  SELECTABLE_THINKING_LEVELS,
+  appliedLevel,
   effectiveThinkingLevel,
+  modelDefaultLevel,
+  offersThinkingChoice,
+  pickerLevels,
+  sameModelRef,
   thinkingLevelLabel,
+  thinkingLevelName,
 } from "@prismshadow/penguin-web/internal";
+import type { ThinkingRow } from "@prismshadow/penguin-web/internal";
 
 import {
   SkillPickList,
@@ -485,20 +491,32 @@ function HireForm({
 /** Which single-field edit a dialog performs. */
 export type EmployeeEdit = "budget" | "reportsTo" | "thinkingLevel";
 
-/** What the thinking-level edit reads before it offers anything: the Agent's own level ("" = none), what that resolves to, and the desk's pin ("" = none). */
+/**
+ * What the thinking-level edit reads before it offers anything: the Agent's own level ("" =
+ * none), what that resolves to, the desk's pin ("" = none), and the model row the employee works
+ * on (its desk model, else the Project default; undefined when neither is known), whose levels
+ * the menu lists.
+ */
 interface ThinkingLevelReading {
   own: string;
   effective: string;
   pinned: string;
+  row: ThinkingRow | undefined;
 }
 
-/** A level as the reader sees it: the tier's name, the raw value for anything unknown. */
-const levelName = (level: string): string =>
-  thinkingLevelLabel(S.chat.thinkingLevelNames, level) ?? level;
+/**
+ * A level as the reader sees it on the employee's model: the level it applies as there, by the
+ * name the model's picker gives it (thinkingLevelName).
+ */
+const levelName = (row: ThinkingRow | undefined, level: string): string =>
+  thinkingLevelName(row, level);
 
-/** Where the menu starts for a level in effect: that level, or the default tier for one the menu does not offer ("none"). */
-const menuLevel = (effective: string): string =>
-  (SELECTABLE_THINKING_LEVELS as readonly string[]).includes(effective) ? effective : "medium";
+/** Where the menu starts for a level in effect: the level it applies as, or the model's default for one the menu does not offer. */
+const menuLevel = (row: ThinkingRow | undefined, effective: string): string => {
+  const shown = appliedLevel(row, effective);
+  const levels = pickerLevels(row);
+  return levels.includes(shown) ? shown : modelDefaultLevel(row, levels);
+};
 
 /** The single-field edit's typing: what its close asks about. */
 const EMPLOYEE_EDIT_SCOPE = "employee-edit";
@@ -537,7 +555,7 @@ export function EmployeeEditDialog({
       : edit === "thinkingLevel"
         ? levels === null
           ? ""
-          : menuLevel(levels.effective)
+          : menuLevel(levels.row, levels.effective)
         : (employee.reportsTo ?? managers[0]?.agentId ?? "");
   const [value, setValue] = useState(opening);
   const [busy, setBusy] = useState(false);
@@ -561,18 +579,27 @@ export function EmployeeEditDialog({
       api.getAgentConfig(projectId, employee.agentId, null),
       api.getChatDefaults(projectId, null).catch(() => null),
       deskId === undefined ? null : api.getSession(deskId).catch(() => null),
+      api.getModels(projectId, null).catch(() => null),
+      api.getOrganization(projectId, orgId).catch(() => null),
     ]).then(
-      ([config, defaults, desk]) => {
+      ([config, defaults, desk, models, org]) => {
         if (cancelled) return;
         const own = config.config.model?.thinkingLevel ?? "";
-        const effective = effectiveThinkingLevel(own, defaults?.thinkingLevel);
         const pin = desk?.session.thinkingLevel ?? "";
+        // The model the level applies to: the desk Session's, else the one a new desk would
+        // take — the employee's own, the organization's, the Project default.
+        const ref = desk
+          ? { provider: desk.session.provider, modelId: desk.session.modelId }
+          : (employee.model ?? org?.settings.model ?? models?.defaultModel);
+        const row = ref ? models?.models.find((m) => sameModelRef(m, ref)) : undefined;
+        const effective = effectiveThinkingLevel(own, defaults?.thinkingLevel, row);
         setLevels({
           own,
           effective,
           pinned: thinkingLevelLabel(S.chat.thinkingLevelNames, pin) === null ? "" : pin,
+          row,
         });
-        setValue(menuLevel(effective));
+        setValue(menuLevel(row, effective));
       },
       (e: unknown) => {
         if (cancelled) return;
@@ -726,32 +753,38 @@ export function EmployeeEditDialog({
                 levels === null
                   ? "…"
                   : levels.own === ""
-                    ? S.company.chart.thinkingLevelDefault(levelName(levels.effective))
-                    : levelName(levels.own)
+                    ? S.company.chart.thinkingLevelDefault(levelName(levels.row, levels.effective))
+                    : levelName(levels.row, levels.own)
               }
             />
-            <div>
-              <InfoFieldLabel
-                label={S.chat.thinkingLevel}
-                info={S.company.chart.thinkingLevelInfo}
-              />
-              <Select
-                size="sm"
-                aria-label={S.chat.thinkingLevel}
-                value={value}
-                disabled={levels === null}
-                onChange={(e) => setValue(e.target.value)}
-              >
-                {SELECTABLE_THINKING_LEVELS.map((level) => (
-                  <option key={level} value={level}>
-                    {levelName(level)}
-                  </option>
-                ))}
-              </Select>
-            </div>
+            {levels !== null && !offersThinkingChoice(pickerLevels(levels.row)) ? (
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {S.company.chart.thinkingLevelNoChoice}
+              </p>
+            ) : (
+              <div>
+                <InfoFieldLabel
+                  label={S.chat.thinkingLevel}
+                  info={S.company.chart.thinkingLevelInfo}
+                />
+                <Select
+                  size="sm"
+                  aria-label={S.chat.thinkingLevel}
+                  value={value}
+                  disabled={levels === null}
+                  onChange={(e) => setValue(e.target.value)}
+                >
+                  {pickerLevels(levels?.row).map((level) => (
+                    <option key={level} value={level}>
+                      {levelName(levels?.row, level)}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
             {levels !== null && levels.pinned !== "" && (
               <p className="text-xs text-gray-500 dark:text-gray-400">
-                {S.company.chart.thinkingLevelPinned(levelName(levels.pinned))}
+                {S.company.chart.thinkingLevelPinned(levelName(levels.row, levels.pinned))}
               </p>
             )}
           </div>

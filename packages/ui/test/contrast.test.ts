@@ -14,9 +14,6 @@
  * - a decorative icon's hue (`icon-tint-*`) as a mark on the four page surfaces and on the
  *   navigation column — 3:1, in every theme, whether or not its recipe paints decorative icons
  *   in them;
- * - an app icon's mark on the deep stop of its tile (`app-hue-*-bottom`): the white mark
- *   (`app-tile-ink`) on the graphite and the saturated tiles, and every mark ink (`app-ink-*`) on
- *   the white and the silver tiles — 3:1;
  * - a tone's ink on its own tint (`tone-*-bg`, a badge) and a solid badge's label on its fill — 4.5:1;
  * - the accent's label on the accent at rest and on hover (the primary button) — 4.5:1 — and the
  *   accent as a mark on the page and the card (a selected row's `>`, a link-coloured glyph) —
@@ -48,10 +45,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  APP_HUES,
-  APP_INKS,
   INITIAL_THEME_ID,
-  NEUTRAL_APP_HUES,
   THEME_ACCENT_PRESETS,
   THEME_IDS,
   THEME_MODES,
@@ -244,22 +238,6 @@ const pairsFor = (mode: ThemeModeName): readonly Pair[] => [
       { fg, bg: "--ui-shell-nav-bg" as const, min: 3 as const },
     ];
   }),
-  // An app icon's mark on its slab, where the slab's gradient lands: each hue's deep stop.
-  ...APP_HUES.flatMap((hue) =>
-    (NEUTRAL_APP_HUES as readonly string[]).includes(hue)
-      ? APP_INKS.map((ink) => ({
-          fg: `--ui-app-ink-${ink}` as TokenName,
-          bg: `--ui-app-hue-${hue}-bottom` as TokenName,
-          min: 3 as const,
-        }))
-      : [
-          {
-            fg: "--ui-app-tile-ink" as const,
-            bg: `--ui-app-hue-${hue}-bottom` as TokenName,
-            min: 3 as const,
-          },
-        ],
-  ),
   ...TONES.flatMap((tone) => [
     {
       fg: `--ui-tone-${tone}-fg` as TokenName,

@@ -30,11 +30,22 @@ export type ThinkingLevel = "none" | "low" | "medium" | "high" | "xhigh" | "max"
 
 export type Role = "user" | "assistant";
 
+/** One bucket split by modality: Tokens, and `tool` billed calls (only ever in `output`). */
+export interface ModalityCounts {
+  text: number;
+  image: number;
+  video: number;
+  audio: number;
+  tool: number;
+}
+
 export interface TokenCounts {
   cache_read: number;
   cache_write: number;
   output: number;
   total: number;
+  /** The three buckets split by modality; written only when something is not text. */
+  modalities?: { cache_read: ModalityCounts; cache_write: ModalityCounts; output: ModalityCounts };
 }
 
 /** Wire data a provider needs back on replay; opaque to the harness. */

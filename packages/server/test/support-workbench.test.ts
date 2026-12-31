@@ -16,7 +16,7 @@
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { AmspRecord } from "@prismshadow/penguin-core";
+import { workbenchDataDir, type AmspRecord } from "@prismshadow/penguin-core";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import type { IconRef } from "../src/api/types.js";
 import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
@@ -32,8 +32,8 @@ import {
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { MOCK_MODEL_ID, startMockLLM, type MockLLM } from "./live-session.js";
 const BASE = "/api/projects/default_project/agents/penguin_support/workbenches/support";
-const HOST_KEY = "@prismshadow/penguin-server#WorkbenchHost";
-const RECORD_KEY = "@prismshadow/penguin-library-workbench#WorkbenchRecord";
+const HOST_KEY = "penguin#WorkbenchHost";
+const RECORD_KEY = "penguin#WorkbenchRecord";
 const message = (role: string, text: string): AmspRecord =>
   ({
     timestamp: "2026-10-14T00:00:00Z",
@@ -280,7 +280,15 @@ describe("built-in support workbench", { timeout: 30000 }, () => {
       workbenches: [{ error: null }],
     });
     expect(await fs.readFile(authored, "utf8")).toMatch(/\bsubscribe: /);
-    expect(await fs.readFile(path.join(disk, "state.json"), "utf8")).toBe(state);
+    expect(
+      await fs.readFile(
+        path.join(
+          workbenchDataDir(t.root, "default_project", "plugin_support", "support"),
+          "state.json",
+        ),
+        "utf8",
+      ),
+    ).toBe(state);
     expect(await fs.readFile(path.join(disk, "ui/app.js"), "utf8")).not.toBe("local edit");
     expect((await admin.delete(`${agent}/workbenches/support`)).status).toBe(204);
     expect(await (await admin.get(`${agent}/plugins`)).json()).toMatchObject({ workbenches: [] });
@@ -312,7 +320,15 @@ describe("support workbench following a question live", { timeout: 30000 }, () =
   /** The ticket as saved on disk, never read through GET. */
   const saved = async (id: string) =>
     (
-      JSON.parse(await fs.readFile(path.join(dir(), "state.json"), "utf8")) as {
+      JSON.parse(
+        await fs.readFile(
+          path.join(
+            workbenchDataDir(t.root, "default_project", "penguin_support", "support"),
+            "state.json",
+          ),
+          "utf8",
+        ),
+      ) as {
         tickets: Ticket[];
       }
     ).tickets.find((ticket) => ticket.id === id);

@@ -1,18 +1,8 @@
 /**
- * The API vocabulary of the setting domain: the theme-pack picker's DTOs, the account's
- * keyboard-shortcut overrides, and the desktop shell relay's wire shapes (the updater
- * snapshot and commands, the tray, the folder-access handshake, the host commands).
- *
- * The server's `api/types.ts` re-exports these so the Web App keeps reading them from the
- * server's own `/api` surface.
+ * Browser-safe wire DTOs and shared constants for `@prismshadow/penguin-library-setting`.
  */
-
-/**
- * The Web App's files this server serves: the built-in theme packs travel inside them.
- * The shape lives on the server's UI-runtime holder (workbenches/ui-runtime.ts) — declared
- * here structurally so the theme store needs no import from the server.
- */
-export type WebFiles = { kind: "mem"; files: Map<string, Buffer> } | { kind: "dir"; dir: string };
+import type { HarnessHistory, VersionReport } from "@prismshadow/penguin-core";
+import type { IfacesDiff } from "@prismshadow/penguin-hmr";
 
 // ---------------------------------------------------------------------------
 // Theme packs (per server: an admin imports, every account picks; PRFC-0026)
@@ -144,12 +134,42 @@ export interface StoredKeybindings {
 }
 
 // ---------------------------------------------------------------------------
-// Desktop client update (desktop mode only)
+// The desktop link and the frames it carries
 // ---------------------------------------------------------------------------
 
 /**
- * The desktop shell's updater snapshot, pushed to the embedded server over the
- * utilityProcess message channel and served at GET /api/desktop/update. `state` is the
+ * The desktop link's WebSocket path: a desktop shell signed in with a session it minted into
+ * the data root (`via = desktop`) opens it to whichever server holds that root, and every frame
+ * below travels over it, one JSON message per WebSocket message (desktop-link.ts).
+ */
+export const DESKTOP_LINK_PATH = "/api/desktop/link";
+
+/**
+ * The close code of a link another desktop shell took over: the server keeps one link at a
+ * time, and a shell whose link was closed with this code does not reconnect.
+ */
+export const DESKTOP_LINK_REPLACED = 4001;
+
+/**
+ * GET /api/desktop/work (admin desktop-shell sessions only): what stopping this server would cut
+ * off right now. The shell asks before it quits, and quits without a word when it is all zero.
+ */
+export interface DesktopWorkResponse {
+  /** Conversations answering, compacting, or with a subagent still working. */
+  chats: number;
+  /** Messages waiting for a run to end before they are sent. */
+  messages: number;
+  /** Commands conversations left running in the background. */
+  commands: number;
+  /** Terminals with a program running, in the background and stopped ones too. */
+  terminals: number;
+  /** The names of those programs, one for each. */
+  programs: string[];
+}
+
+/**
+ * The desktop shell's updater snapshot, pushed over the desktop link and served at
+ * GET /api/desktop/update. `state` is the
  * discriminator; the optional fields belong to the states named on them.
  *
  * The shell never downloads on its own: a check ends in `available`, and the download
@@ -192,16 +212,22 @@ export interface DesktopUpdateStatus {
  */
 export interface DesktopUpdateStatusResponse {
   status: DesktopUpdateStatus | null;
+  /**
+   * Whether a desktop app is linked to this server right now. False while none is: the page
+   * says the app is not connected yet instead of "not checked yet". Absent from a platform
+   * older than the desktop link, which the page reads as linked.
+   */
+  linked?: boolean;
 }
 
-/** Shell → server push over the utilityProcess message channel. */
+/** Shell → server push over the desktop link. */
 export interface DesktopUpdaterStatusMessage {
   type: "desktop-updater-status";
   status: DesktopUpdateStatus;
 }
 
 /**
- * Server → shell command over the utilityProcess message channel (relayed from
+ * Server → shell command over the desktop link (relayed from
  * POST /api/desktop/update/check|download|install): look for a release, fetch the one
  * offered, or restart into the one downloaded.
  */
@@ -210,11 +236,11 @@ export interface DesktopUpdaterCommandMessage {
   action: "check" | "download" | "install";
 }
 
-// Desktop tray icon (desktop mode only)
+// Desktop tray icon (over the desktop link)
 //
 // The shell keeps an icon in the system tray for as long as the app runs, and Settings ›
-// Appearance is where it is turned off and on. The switch rides the same utilityProcess
-// message channel as the client updater above: the shell pushes what it currently shows,
+// Appearance is where it is turned off and on. The switch rides the desktop link with the
+// client updater above: the shell pushes what it currently shows,
 // the page reads it at GET /api/desktop/tray and writes through PUT, which is relayed
 // back. The window stays a plain browser — no renderer IPC bridge.
 //
@@ -254,14 +280,14 @@ export interface DesktopTrayStatusResponse {
   status: DesktopTrayStatus | null;
 }
 
-/** Shell → server push over the utilityProcess message channel. */
+/** Shell → server push over the desktop link. */
 export interface DesktopTrayStatusMessage {
   type: "desktop-tray-status";
   status: DesktopTrayStatus;
 }
 
 /**
- * Server → shell command over the utilityProcess message channel (relayed from PUT
+ * Server → shell command over the desktop link (relayed from PUT
  * /api/desktop/tray). A patch, not a snapshot: the switch and the language are written by
  * different parts of the page at different moments, and neither should have to restate the
  * other's value to change its own.
@@ -272,15 +298,16 @@ export interface DesktopTrayCommandMessage {
   locale?: DesktopTrayLocale;
 }
 
-// Desktop folder access (desktop mode, macOS)
+// Desktop folder access (macOS, over the desktop link)
 //
 // macOS privacy protection (TCC) guards Desktop, Documents, Downloads and removable and network
 // volumes. It asks the user only on behalf of an app it holds responsible for a read, and lists
 // under Files and Folders only the apps it has asked about; any other read gets a silent EPERM.
-// The Workspace picker's "Allow access" therefore goes to the shell, over the same
-// utilityProcess message channel as the updater and tray above: its main process reads the
-// folder once in the app's own name and says whether it could, and once the app is allowed its
-// children (this server, the agents' shells) read too. The page can also have the shell open
+// The Workspace picker's "Allow access" therefore goes to the shell, over the desktop
+// link with the updater and tray above: its main process reads the folder once in the app's own
+// name and says whether it could, and once the app is allowed its children read too — a server
+// the app started and the agents' shells under it; a server started from a terminal or by
+// launchd answers to whoever started it. The page can also have the shell open
 // the Privacy & Security pane to change it. What either outcome means for the user is the
 // page's to say; the shell only reports.
 
@@ -298,7 +325,7 @@ export interface DesktopFolderAccessResult {
   packaged: boolean;
 }
 
-/** Server → shell request over the utilityProcess message channel (relayed from POST /api/projects/:projectId/dirs/access). */
+/** Server → shell request over the desktop link (relayed from POST /api/projects/:projectId/dirs/access). */
 export interface DesktopFolderAccessMessage {
   type: "desktop-folder-access";
   /** Pairs the reply with its request. */
@@ -322,13 +349,13 @@ export interface DirAccessResponse {
 /** The Privacy & Security panes the page may open: Files and Folders, and Full Disk Access. */
 export type DesktopPrivacyPane = "files" | "fullDisk";
 
-/** Server → shell command over the utilityProcess message channel (relayed from POST /api/desktop/privacy-settings). No reply. */
+/** Server → shell command over the desktop link (relayed from POST /api/desktop/privacy-settings). No reply. */
 export interface DesktopOpenPrivacySettingsMessage {
   type: "desktop-open-privacy-settings";
   pane: DesktopPrivacyPane;
 }
 
-/** Server → shell command over the utilityProcess message channel (relayed from POST /api/desktop/window). No reply. */
+/** Server → shell command over the desktop link (relayed from POST /api/desktop/window). No reply. */
 export interface DesktopOpenWindowMessage {
   type: "desktop-open-window";
 }
@@ -379,9 +406,23 @@ export interface HostCommandOffer {
   label: string;
   /** The same words in Chinese. A host with only one language sends it in both. */
   labelZh: string;
+  /**
+   * The host asks the page to suggest this command now — the desktop shell's `penguin`
+   * install when a launch found it needs administrator permission. The page shows the words
+   * as a dismissible banner whose button runs the command. Absent when there is nothing to
+   * suggest, and from a host older than the field.
+   */
+  notice?: HostCommandNotice;
 }
 
-/** Shell → server push over the utilityProcess message channel, once per wiring: what this host offers. */
+/** The words of a host's suggestion, in both languages the App speaks (see {@link HostCommandOffer}). */
+export interface HostCommandNotice {
+  text: string;
+  /** The same words in Chinese. A host with only one language sends it in both. */
+  textZh: string;
+}
+
+/** Shell → server push over the desktop link, once per link: what this host offers. */
 export interface HostCommandsMessage {
   type: "host-commands";
   commands: HostCommandOffer[];
@@ -571,3 +612,158 @@ export interface ProxyProbeDto extends ProxyProbeTargetDto {
 export interface ProxyProbeResponse {
   probe: ProxyProbeDto;
 }
+
+// ---------------------------------------------------------------------------
+// Install identity, languages, start-page contributions, and version/update
+// ---------------------------------------------------------------------------
+
+/** GET /api/install — opaque per-data-root id (null when unreadable/unwritable). */
+export interface InstallResponse {
+  installId: string | null;
+}
+
+/** One language a plugin contributes, as the listing reports it. */
+export interface LanguageSummary {
+  /** Canonical id: the fence info string, and the id both endpoints address. */
+  id: string;
+  displayName: string;
+  /** Alternative fence info strings, needed BEFORE the grammar loads. */
+  aliases?: string[];
+  /** File extensions without the dot, for the Workspace file viewer. */
+  extensions?: string[];
+}
+
+/** GET /api/languages: every language this App's plugins contributed, by id. */
+export interface LanguageIndexResponse {
+  languages: LanguageSummary[];
+}
+
+/** One contribution to a web slot: its id, the contributing module, and the slot's data. */
+export interface WebContribution {
+  id: string;
+  from: string;
+  [key: string]: unknown;
+}
+
+/** The data of one `StartPageModule.metrics` contribution. */
+export type StartMetricData = {
+  key: string;
+  title: string;
+  titleZh?: string;
+  icon?: string;
+  order: number;
+  value: number;
+  app?: string;
+};
+
+/** A start-page count as GET /api/contributions answers it. */
+export type StartMetricContribution = WebContribution & StartMetricData;
+
+/** How the web app draws a contributed surface: in an iframe of a document the contributing module serves. */
+export type RendererRef = { iframe: { src: string; namespace: string } };
+
+/** The data of one `WebModule.pages` contribution. */
+export type WebPageData = {
+  key: string;
+  path: string;
+  nav: "main" | "org" | "none";
+  admin: boolean;
+  renderer: RendererRef;
+  parent?: string;
+  title?: string;
+  titleZh?: string;
+  icon?: string;
+  app?: { order: number };
+};
+
+/** A page contribution as GET /api/contributions answers it. */
+export type WebPageContribution = WebContribution & WebPageData;
+
+/** The data of one `WebModule.pageRemovals` contribution. */
+export type WebPageRemovalData = {
+  key: string;
+};
+
+/** A page removal as GET /api/contributions answers it. */
+export type WebPageRemovalContribution = WebContribution & WebPageRemovalData;
+
+/** GET /api/contributions: the contributions this generation of the App runs, by slot. */
+export interface ContributionsResponse {
+  pages: WebPageContribution[];
+  pageRemovals: WebPageRemovalContribution[];
+  agentTabs: WebContribution[];
+  sessionTabs: WebContribution[];
+  /** The server modules plugins provide that this generation runs, by name. */
+  modules?: string[];
+  /** The start page's contributed counts; this server always sends the list, an older one none. */
+  startMetrics?: StartMetricContribution[];
+}
+
+/** GET /api/version: the running build's identity plus this root's pushed harness. */
+export type VersionResponse = VersionReport;
+
+/** GET /api/version/history: the harness versions this data root has committed, newest first. */
+export type VersionHistoryResponse = HarnessHistory;
+
+/** POST /api/version/history/rollback `{ id }`: the push back has started; the swap follows. */
+export interface VersionRollbackResponse {
+  started: true;
+  id: string;
+}
+
+/** GET /api/version/history/diff?from=&to=: what changed between two stored interface tables. */
+export type VersionHistoryDiffResponse = IfacesDiff;
+
+/** GET /api/version/update-check: newest published release vs the running version. */
+export interface UpdateCheckResponse {
+  currentVersion: string;
+  buildDate: string | null;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  releaseUrl: string | null;
+  publishedAt: string | null;
+  checkedAt: string;
+  disabled?: true;
+  error?: "network" | "rate_limited" | "bad_response";
+}
+
+/** The outcome of one self-update run (`penguin update --yes` on the server host). */
+export interface UpdateRunResponse {
+  status: "updated" | "failed" | "unsupported";
+  reason?: "not_launched_via_cli";
+  output: string;
+  needsRestart: boolean;
+}
+
+/** Where a running self-update is. */
+export type UpdateJobPhase = "resolving" | "downloading" | "installing";
+
+/** GET / POST /api/version/update (admin only): the self-update job. */
+export interface UpdateJobStatus {
+  state: "idle" | "running" | "done";
+  targetVersion: string | null;
+  phase?: UpdateJobPhase;
+  percent?: number | null;
+  output: string;
+  result?: UpdateRunResponse;
+  startedAt?: string;
+  finishedAt?: string;
+}
+
+/** POST /api/version/restart (admin only). */
+export interface RestartResponse {
+  restarting: boolean;
+  reason?: "no_supervisor";
+}
+
+/**
+ * English fragments of the CLI's `penguin update` refusals (packages/cli/src/i18n.ts
+ * `update.*`), one per refusal reason: a clean exit whose output carries one is "unsupported".
+ */
+export const UPDATE_REFUSAL_MARKERS: readonly string[] = [
+  "runs from a source checkout", // sourceCheckout
+  "Cannot tell how this penguin was installed", // unknownInstall
+  "could not be identified", // npmUnknownManager
+  "does not run on Windows", // windowsUnsupported
+  "cannot run your package manager for you", // windowsGlobalInstall
+];

@@ -42,13 +42,21 @@ import type {
   TraceIndexStore,
   Traces,
   OwnedSubagent,
+  UnsettledSubagent,
 } from "./trace.js";
+import { noteNamesChild, type SubagentNote } from "./subagent-notes.js";
+import { lastRoundOutcome } from "./subagent-outcome.js";
+import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { createInterface } from "node:readline";
 import {
+  abortEvent,
   attachedFileLine,
   attachedImageLine,
+  formatTraceFileName,
+  imageFileReference,
   isSessionMeta,
   isSteeredBackgroundNotice,
   isTaskBegin,
@@ -60,17 +68,28 @@ import {
   parseInPlaceModelSwitch,
   parseTraceLines,
   parseUserSteeringText,
+  readImageReference,
   readTraceTolerant,
   resumeTrace,
   scratchpadDir,
+  taskEnd,
+  taskRunState,
   tracesDir,
   updatedModel,
 } from "@prismshadow/penguin-core";
-import type { CompactionMode, AmspRecord } from "@prismshadow/penguin-core";
+import type {
+  AmspRecord,
+  CompactionEndPayload,
+  CompactionMode,
+  TaskRunState,
+  TokenModalities,
+} from "@prismshadow/penguin-core";
 import { promptLabel } from "./trace-prompt-label.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { removeTree } from "@prismshadow/penguin-library-http/remove-tree";
+import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 import { formatLocalDate } from "./dates.js";
 import {
   ratesAt,
@@ -91,7 +110,7 @@ import {
   scanMessages,
   serializePrefix,
 } from "./message-window.js";
-import type { ChildAggregate, ScanState } from "./message-window.js";
+import type { ChildAggregate, ScanState, StepCut } from "./message-window.js";
 import { buildContextBreakdown, emptyContextBreakdown } from "./context-breakdown.js";
 import { sessionIdCreatedAt } from "@prismshadow/penguin-library-session/session-id";
 import {
@@ -103,13 +122,17 @@ import { TraceIndexService, traceFilePath } from "./trace-index.js";
 import { TraceLineIndex } from "./trace-line-index.js";
 import type { TraceLineIndexEntry } from "./trace-line-index.js";
 import { fileIdentityOf } from "./history-wire.js";
-import { traceRecordImage, withImagesByReference } from "./trace-images.js";
+import {
+  traceRecordImage,
+  traceRecordImageByDigest,
+  withImagesByReference,
+} from "./trace-images.js";
+import { SubtreeFacts } from "./subtree-facts.js";
+import type { ServedForm, SubtreeFact } from "./subtree-facts.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import type { TracePricing, TracePaths } from "./ports.js";
 import type { SessionIndex, SessionOrigins } from "@prismshadow/penguin-library-session";
-
-const TRACE_FILE_RE = /^(.+)_(\d{3})\.jsonl$/;
 
 /**
  * session_id an imported Trace file may declare: same alphabet as resource ids plus a length
@@ -124,6 +147,24 @@ const IMPORT_SESSION_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
  * not bound a page, since one Task can carry hundreds of tool outputs.
  */
 export const MESSAGES_PAGE_MAX_BYTES = 4 * 1024 * 1024;
+
+/**
+ * No history answer carries more records than this, as read (UTF-8 JSON): well under V8's
+ * longest string (2^29 − 24 code units), so serializing one never throws. A windowed page is
+ * bounded far below it by its byte budget; the full read stops once it passes it and answers
+ * 413 `history_too_large` instead.
+ */
+export const HISTORY_RESPONSE_MAX_BYTES = 256 * 1024 * 1024;
+
+/** The classified answer to a history too large to send whole. */
+export function historyTooLarge(limitBytes: number): HttpError {
+  const mib = Math.round(limitBytes / (1024 * 1024));
+  return new HttpError(
+    413,
+    "history_too_large",
+    `This history is larger than ${mib} MiB and cannot be read whole; read it in windows (tailLimit / before).`,
+  );
+}
 
 /** Recursion depth cap for sub-session expansion (run_subagent depth is already constrained by the SDK; this is just a defensive backstop against cycles). */
 const MAX_SUBAGENT_DEPTH = 4;
@@ -191,11 +232,7 @@ function rewriteForkText(
         return `session: ${sessions.fork}${line.slice(`session: ${sessions.source}`.length)}`;
       }
       if (handoff && line.startsWith("trace: ")) {
-        const file = line.slice("trace: ".length);
-        const base = path.basename(file);
-        if (base.startsWith(`${sessions.source}_`)) {
-          return `trace: ${path.join(path.dirname(file), sessions.fork + base.slice(sessions.source.length))}`;
-        }
+        return `trace: ${forkTracePath(line.slice("trace: ".length), sessions)}`;
       }
       const trimmed = line.trim();
       const image = matchAttachedImageLine(trimmed);
@@ -211,6 +248,16 @@ function rewriteForkText(
       return line;
     })
     .join("\n");
+}
+
+/**
+ * A Trace file's path with the source Session's file made the fork's copy of it, which keeps
+ * the date folder and the index; any other path is returned as it is.
+ */
+function forkTracePath(file: string, sessions: { source: string; fork: string }): string {
+  const base = path.basename(file);
+  if (!base.startsWith(`${sessions.source}_`)) return file;
+  return path.join(path.dirname(file), sessions.fork + base.slice(sessions.source.length));
 }
 
 /**
@@ -234,7 +281,7 @@ export function rewriteSummaryPaths(
   ]);
   let out = text;
   for (const [source, target] of spellings) out = out.split(source).join(target);
-  const traceFile = new RegExp(`${escapeRegExp(sessions.source)}(_\\d{3}\\.jsonl)`, "g");
+  const traceFile = new RegExp(`${escapeRegExp(sessions.source)}(_\\d{3,}\\.jsonl)`, "g");
   return out.replace(traceFile, `${sessions.fork}$1`);
 }
 
@@ -281,8 +328,7 @@ interface LocatedFile {
 /**
  * Per-request expansion context: `projectScanned` caps the miss-path force reconcile at
  * one per request; `ancestry` guards cycles; `raw` memoizes each child session's
- * concatenated shard messages so the window expansion and the subagent-token
- * aggregation never read the same child twice within one request.
+ * concatenated shard messages while the request still needs them (see releaseRaw).
  */
 interface ExpandCtx {
   projectScanned: boolean;
@@ -291,6 +337,31 @@ interface ExpandCtx {
   raw: Map<string, AmspRecord[] | null>;
   /** Where each record was read from, when the caller asked (readHistoryWindow). */
   sources?: WeakMap<object, RecordSource>;
+  /** A capped full read: the Trace bytes located so far, and the most it may read (readAll). */
+  read?: { bytes: number; max: number };
+  /** The subtree facts this request has checked, by SubtreeFacts.key (null: none to trust). */
+  facts?: Map<string, SubtreeFact | null>;
+}
+
+/**
+ * Lets a child's records, and those of every descendant read with it, go from the request's
+ * memo: a child larger than a page is read once for its aggregate and once more to measure,
+ * and holding every such child at once would hold the whole subtree in memory.
+ */
+function releaseRaw(ctx: ExpandCtx, childSid: string): void {
+  const raw = ctx.raw.get(childSid);
+  ctx.raw.delete(childSid);
+  for (const msg of raw ?? []) {
+    const grandchild = subagentPointer(msg);
+    if (grandchild !== null && ctx.raw.has(grandchild)) releaseRaw(ctx, grandchild);
+  }
+}
+
+/** Counts files a capped read is about to read; past its cap, the read stops before reading them. */
+function countRead(ctx: ExpandCtx, files: readonly LocatedFile[]): void {
+  if (ctx.read === undefined) return;
+  for (const file of files) ctx.read.bytes += file.sizeBytes;
+  if (ctx.read.bytes > ctx.read.max) throw historyTooLarge(ctx.read.max);
 }
 
 /**
@@ -380,6 +451,18 @@ export class TraceService implements Traces {
    * newest shard and vice versa). Production wiring leaves it unset.
    */
   observeShardRead?: (path: string) => void;
+  /** A windowed page's byte cap (MESSAGES_PAGE_MAX_BYTES; tests set it small). */
+  pageMaxBytes = MESSAGES_PAGE_MAX_BYTES;
+  /** The most any history answer carries (HISTORY_RESPONSE_MAX_BYTES; tests set it small). */
+  historyMaxBytes = HISTORY_RESPONSE_MAX_BYTES;
+  /** What subagent subtrees add up to, across reads (subtree-facts.ts). */
+  private readonly subtreeFacts = new SubtreeFacts();
+  /** When this service started: a Task a Trace opened before it belongs to no runtime of this process (see sealInterruptedTask). */
+  private readonly startedAtMs = Date.now();
+  /** Sessions sealInterruptedTask has checked in this process. */
+  private readonly sealChecked = new Set<string>();
+  /** Sessions whose children sealInterruptedTasks has checked in this process. */
+  private readonly sealedTrees = new Set<string>();
   /**
    * Test observability: every byte range the line index reads from a Trace file (a scan, or a
    * page of records). Production wiring leaves it unset.
@@ -569,13 +652,153 @@ export class TraceService implements Traces {
     return ordered;
   }
 
-  /** Deletes all of this Session's Trace files (called when the Session is deleted); the index rows go with them. */
-  async deleteSessionTraces(projectId: string, agentId: string, sessionId: string): Promise<void> {
-    const files = await this.locateAll(projectId, agentId, sessionId);
-    for (const file of files) {
-      await fs.rm(file.path, { force: true });
+  /**
+   * The direct children this Session still believes running: the parent's latest harness word
+   * on the child's handle (a run_subagent / input_subagent note, or a `[background_task_done]`
+   * notice — see subagent-notes.ts) says "running". Each comes with the handle the model holds
+   * and how the child's latest round ended by its own Trace (see subagent-outcome.ts). The host
+   * filters out children that really are running and reports the rest: their completion report
+   * lived only in the memory of a runtime that is gone.
+   */
+  async unsettledSubagents(parent: {
+    projectId: string;
+    agentId: string;
+    sessionId: string;
+    createdAt: string;
+  }): Promise<UnsettledSubagent[]> {
+    const owned = await this.ownedSubagents(parent);
+    if (owned.length === 0) return [];
+    const notes: SubagentNote[] = [];
+    for (const file of await this.locateAll(parent.projectId, parent.agentId, parent.sessionId)) {
+      notes.push(...(await this.lineIndex.ensure(file.path)).subagentNotes);
     }
+    const out: UnsettledSubagent[] = [];
+    for (const child of owned) {
+      let last: SubagentNote | undefined;
+      for (const note of notes) if (noteNamesChild(note.handle, child)) last = note;
+      if (last?.state !== "running") continue;
+      const records = child.agentId
+        ? await this.lastRoundRecords(parent.projectId, child.agentId, child.sessionId)
+        : [];
+      out.push({
+        sessionId: child.sessionId,
+        agentId: child.agentId,
+        handle: last.handle,
+        ...lastRoundOutcome(records),
+      });
+    }
+    return out;
+  }
+
+  /** A Session's records from the file holding its latest main-layer `task_begin` to the end (all files when none has one). */
+  private async lastRoundRecords(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+  ): Promise<AmspRecord[]> {
+    const files = await this.locateAll(projectId, agentId, sessionId);
+    let records: AmspRecord[] = [];
+    for (let i = files.length - 1; i >= 0; i--) {
+      const shard = await this.readShard(files[i]!.path);
+      records = [...shard, ...records];
+      if (shard.some((r) => !r.origin?.length && isTaskBegin(r))) break;
+    }
+    return records;
+  }
+
+  /**
+   * Whether a Session runs, by its own Trace alone (amsp `taskRunState`: its last `task_begin`
+   * has no `task_end` or `abort` behind it). Reads only the line index's Task-boundary records,
+   * newest file first, back to the file holding the last `task_begin`.
+   */
+  async taskRunState(projectId: string, agentId: string, sessionId: string): Promise<TaskRunState> {
+    const files = await this.locateAll(projectId, agentId, sessionId);
+    let records: AmspRecord[] = [];
+    for (let i = files.length - 1; i >= 0; i--) {
+      const shard = (await this.lineIndex.ensure(files[i]!.path)).taskRecords.map((t) => t.record);
+      records = [...shard, ...records];
+      if (shard.some(isTaskBegin)) break;
+    }
+    return taskRunState(records);
+  }
+
+  /**
+   * Closes the Task a process exit left open in this Session's Trace: when its last Task began
+   * before this service started, no runtime of this process runs it, and nothing else ever
+   * will. The close is what a shutdown writes (`abort` with `server_shutdown`, then `task_end`),
+   * appended to the Session's newest file, so every reader of the Trace — the running state,
+   * the transcript, a recovered report — sees the Task end where it stopped. Checked once per
+   * Session per process; true when this call wrote the close.
+   */
+  async sealInterruptedTask(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+  ): Promise<boolean> {
+    if (this.sealChecked.has(sessionId)) return false;
+    this.sealChecked.add(sessionId);
+    const state = await this.taskRunState(projectId, agentId, sessionId);
+    if (!state.running || !(Date.parse(state.taskBeganAt ?? "") < this.startedAtMs)) return false;
+    const files = await this.locateAll(projectId, agentId, sessionId);
+    const last = files.at(-1);
+    if (!last) return false;
+    // A crash can leave the last line torn (no newline): the close starts on a line of its own.
+    const handle = await fs.open(last.path, "r");
+    let torn = false;
+    try {
+      const { size } = await handle.stat();
+      if (size > 0) {
+        const byte = Buffer.alloc(1);
+        await handle.read(byte, 0, 1, size - 1);
+        torn = byte[0] !== 0x0a;
+      }
+    } finally {
+      await handle.close();
+    }
+    const close = [abortEvent("server_shutdown"), taskEnd()]
+      .map((record) => JSON.stringify(record))
+      .join("\n");
+    await fs.appendFile(last.path, `${torn ? "\n" : ""}${close}\n`);
+    return true;
+  }
+
+  /**
+   * `sealInterruptedTask` for a Session and each of its direct subagent children: what a host
+   * runs before it serves or loads the Session after a restart, so the children's running
+   * state and transcripts read from Traces that say how they ended.
+   */
+  async sealInterruptedTasks(session: {
+    projectId: string;
+    agentId: string;
+    sessionId: string;
+    createdAt: string;
+  }): Promise<void> {
+    // Once per Session per process: a child spawned after this service started has no Task a
+    // process exit could have left open.
+    if (this.sealedTrees.has(session.sessionId)) return;
+    await this.sealInterruptedTask(session.projectId, session.agentId, session.sessionId);
+    for (const child of await this.ownedSubagents(session)) {
+      if (child.agentId)
+        await this.sealInterruptedTask(session.projectId, child.agentId, child.sessionId);
+    }
+    this.sealedTrees.add(session.sessionId);
+  }
+
+  /**
+   * Deletes all of this Session's Trace files (called when the Session is deleted); the index
+   * rows go with them. A file the OS refuses to remove is left and returned rather than thrown:
+   * the Session's deletion goes on without it (see session-deletion.ts).
+   */
+  async deleteSessionTraces(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+  ): Promise<SkippedPath[]> {
+    const files = await this.locateAll(projectId, agentId, sessionId);
+    const skipped: SkippedPath[] = [];
+    for (const file of files) skipped.push(...(await removeTree(file.path)));
     this.index.removeSession(projectId, agentId, sessionId);
+    return skipped;
   }
 
   /**
@@ -598,15 +821,23 @@ export class TraceService implements Traces {
     projectId: string,
     agentId: string,
     sessionId: string,
+    opts: { capped?: boolean } = {},
   ): Promise<HistoryMessage[]> {
-    return this.readAll(projectId, agentId, sessionId);
+    return this.readAll(projectId, agentId, sessionId, undefined, opts.capped === true);
   }
 
+  /**
+   * The whole transcript, expanded. `capped` (a read that is answered over HTTP): it stops with
+   * 413 `history_too_large` once the Trace files it reads — the Session's and every child's it
+   * expands — pass `historyMaxBytes` on disk, before reading further, and once the records it
+   * returns pass it serialized (a child expanded at several pointers counts each time).
+   */
   private async readAll(
     projectId: string,
     agentId: string,
     sessionId: string,
     sources?: WeakMap<object, RecordSource>,
+    capped = false,
   ): Promise<HistoryMessage[]> {
     const ctx: ExpandCtx = {
       projectScanned: false,
@@ -614,8 +845,10 @@ export class TraceService implements Traces {
       depth: 0,
       raw: new Map(),
       ...(sources !== undefined ? { sources } : {}),
+      ...(capped ? { read: { bytes: 0, max: this.historyMaxBytes } } : {}),
     };
     const files = await this.locateAll(projectId, agentId, sessionId);
+    countRead(ctx, files);
     const out: AmspRecord[] = [];
     for (const file of files) {
       const raw = positioned(await this.readShard(file.path), file.index);
@@ -625,6 +858,13 @@ export class TraceService implements Traces {
         );
       }
       out.push(...(await this.expandMessages(projectId, raw, ctx)));
+    }
+    if (capped) {
+      let bytes = 0;
+      for (const m of out) {
+        bytes += Buffer.byteLength(JSON.stringify(m), "utf8");
+        if (bytes > this.historyMaxBytes) throw historyTooLarge(this.historyMaxBytes);
+      }
     }
     return out;
   }
@@ -660,6 +900,7 @@ export class TraceService implements Traces {
     let raw: AmspRecord[] | null = null;
     if (childAgent) {
       const files = await this.locateAll(projectId, childAgent, childSid);
+      countRead(ctx, files);
       if (files.length > 0) {
         raw = [];
         for (const file of files) {
@@ -740,35 +981,95 @@ export class TraceService implements Traces {
     ctx: ExpandCtx,
   ): Promise<ChildAggregate | null> {
     if (ctx.depth >= MAX_SUBAGENT_DEPTH || ctx.ancestry.has(childSid)) return null;
+    const known = await this.freshFact(projectId, childSid, ctx);
+    if (known !== null) return known.agg;
+    // Taken before the read: a file that grows meanwhile leaves a fact that is checked stale.
+    const files = await this.childFiles(projectId, childSid, ctx);
     const raw = await this.readChildRaw(projectId, childSid, ctx);
-    if (raw === null || raw.length === 0) return null;
-    let requestTokens = 0;
-    let maxTsMs: number | null = null;
-    ctx.ancestry.add(childSid);
-    for (const msg of raw) {
-      const ms = Date.parse(msg.timestamp);
-      if (Number.isFinite(ms) && (maxTsMs === null || ms > maxTsMs)) maxTsMs = ms;
-      const p = msg.payload as { type?: string; request?: { total?: number } };
-      if (msg.type === "event_msg" && p.type === "token_usage") {
-        requestTokens += typeof p.request?.total === "number" ? p.request.total : 0;
-        continue;
-      }
-      const grandchild = subagentPointer(msg);
-      if (grandchild !== null) {
-        const agg = await this.aggregateChild(projectId, grandchild, {
-          ...ctx,
-          depth: ctx.depth + 1,
-        });
-        if (agg !== null) {
-          requestTokens += agg.requestTokens;
-          if (agg.maxTsMs !== null && (maxTsMs === null || agg.maxTsMs > maxTsMs)) {
-            maxTsMs = agg.maxTsMs;
+    const children: string[] = [];
+    let agg: ChildAggregate | null = null;
+    if (raw !== null && raw.length > 0) {
+      let requestTokens = 0;
+      let maxTsMs: number | null = null;
+      ctx.ancestry.add(childSid);
+      for (const msg of raw) {
+        const ms = Date.parse(msg.timestamp);
+        if (Number.isFinite(ms) && (maxTsMs === null || ms > maxTsMs)) maxTsMs = ms;
+        const p = msg.payload as { type?: string; request?: { total?: number } };
+        if (msg.type === "event_msg" && p.type === "token_usage") {
+          requestTokens += typeof p.request?.total === "number" ? p.request.total : 0;
+          continue;
+        }
+        const grandchild = subagentPointer(msg);
+        if (grandchild !== null) {
+          children.push(grandchild);
+          const sub = await this.aggregateChild(projectId, grandchild, {
+            ...ctx,
+            depth: ctx.depth + 1,
+          });
+          if (sub !== null) {
+            requestTokens += sub.requestTokens;
+            if (sub.maxTsMs !== null && (maxTsMs === null || sub.maxTsMs > maxTsMs)) {
+              maxTsMs = sub.maxTsMs;
+            }
           }
         }
       }
+      ctx.ancestry.delete(childSid);
+      agg = { requestTokens, maxTsMs };
     }
-    ctx.ancestry.delete(childSid);
-    return { requestTokens, maxTsMs };
+    // The window expands the few children it holds and reads them again then.
+    releaseRaw(ctx, childSid);
+    const fact: SubtreeFact = { files, children, agg, bytes: {} };
+    const key = SubtreeFacts.key(ctx.depth, childSid);
+    this.subtreeFacts.set(key, fact);
+    ctx.facts?.set(key, fact);
+    return agg;
+  }
+
+  /** A child's own Trace files as a fact records them: its Agent, then each file's index and size on disk. */
+  private async childFiles(projectId: string, childSid: string, ctx: ExpandCtx): Promise<string> {
+    const childAgent = await this.resolveChildAgent(projectId, childSid, ctx);
+    if (childAgent === null) return "";
+    const files = await this.locateAll(projectId, childAgent, childSid);
+    const sizes = await Promise.all(
+      files.map((f) =>
+        fs.stat(f.path).then(
+          (st) => st.size,
+          () => -1,
+        ),
+      ),
+    );
+    return `${childAgent}|${files.map((f, i) => `${f.index}:${sizes[i]}`).join(",")}`;
+  }
+
+  /**
+   * The fact kept for a child at the request's depth, when its own files and every child it
+   * names are as they were (checked once per request), else null.
+   */
+  private async freshFact(
+    projectId: string,
+    childSid: string,
+    ctx: ExpandCtx,
+  ): Promise<SubtreeFact | null> {
+    const key = SubtreeFacts.key(ctx.depth, childSid);
+    const checked = ctx.facts?.get(key);
+    if (checked !== undefined) return checked;
+    const fact = this.subtreeFacts.get(key);
+    let fresh =
+      fact !== undefined && fact.files === (await this.childFiles(projectId, childSid, ctx));
+    if (fresh && ctx.depth + 1 < MAX_SUBAGENT_DEPTH) {
+      for (const child of fact!.children) {
+        if (ctx.ancestry.has(child) || child === childSid) continue;
+        if ((await this.freshFact(projectId, child, { ...ctx, depth: ctx.depth + 1 })) === null) {
+          fresh = false;
+          break;
+        }
+      }
+    }
+    const result = fresh ? fact! : null;
+    ctx.facts?.set(key, result);
+    return result;
   }
 
   /**
@@ -824,14 +1125,19 @@ export class TraceService implements Traces {
    * window is a run of whole units — cut points and unit semantics live in
    * message-window.ts — assembled by reading ONLY the shards the window overlaps
    * (plus, once ever per old shard, the prefix-cache backfill above). Subagent
-   * pointers are expanded exactly as the full path expands them, but only within the
-   * window: children referenced by older windows load when those windows do.
+   * pointers are expanded as the full path expands them, but only within the window:
+   * children referenced by older windows load when those windows do.
    *
-   * Two limits bound a window: at most `limit` units, and at most
-   * MESSAGES_PAGE_MAX_BYTES of serialized messages, measured with images by reference
-   * (the route applies that rewrite after merging the held inputs). The newest unit
-   * always joins, however large; a window the budget cut short carries the cursor of its
-   * first unit like any other. A child's expanded size is not counted.
+   * Two limits bound a window: at most `limit` units, and at most the byte budget
+   * (`pageMaxBytes`, or the stream's smaller `budget`) of serialized messages, measured
+   * with images by reference (the route applies that rewrite after merging the held
+   * inputs) and with the subagent records the window expands. Units join newest-first; a
+   * newest unit that alone passes the budget is split at its step cuts (message-window.ts
+   * StepCut): its newest step always joins, earlier ones while the page stays within the
+   * budget, and the page then starts at a step, carrying `taskStartedAt`. A pointer expands
+   * only when the page with that child's whole subtree stays within `pageMaxBytes`; one that
+   * does not stays a pointer record, its tokens added to `prior.subagentTokens`. A window
+   * the budget cut short carries the cursor of its first record like any other.
    */
   async readMessagesPage(
     projectId: string,
@@ -861,6 +1167,7 @@ export class TraceService implements Traces {
       ancestry: new Set([sessionId]),
       depth: 0,
       raw: new Map(),
+      facts: new Map(),
       ...(sources !== undefined ? { sources } : {}),
     };
 
@@ -884,6 +1191,15 @@ export class TraceService implements Traces {
     // until the window has more units than requested or the beginning is reached.
     const shardMessages = new Map<number, AmspRecord[]>();
     let boundaries: Array<{ pos: number; ordinal: number; stats: WindowPriorStats }> = [];
+    /** The step cut points inside Tasks over the same shards, oldest first (see StepCut). */
+    let stepCuts: Array<{ pos: number; ordinal: number; cut: StepCut }> = [];
+    /** Each pointer's subtree aggregate as the scan found it: a pointer the page keeps unexpanded adds its own. */
+    const aggregates = new Map<string, ChildAggregate | null>();
+    const aggregate = async (sid: string): Promise<ChildAggregate | null> => {
+      const agg = await this.aggregateChild(projectId, sid, ctx);
+      aggregates.set(sid, agg);
+      return agg;
+    };
     let startPos = endPos + 1;
     while (boundaries.length <= req.limit && startPos > 0) {
       startPos -= 1;
@@ -891,16 +1207,19 @@ export class TraceService implements Traces {
       shardMessages.set(startPos, messages);
       const state = cloneScanState(startPos === 0 ? initialScanState() : prefixes[startPos - 1]!);
       const shardBoundaries: Array<{ pos: number; ordinal: number; stats: WindowPriorStats }> = [];
+      const shardSteps: Array<{ pos: number; ordinal: number; cut: StepCut }> = [];
       const to = startPos === endPos && endOrdinal !== null ? endOrdinal : messages.length;
       await scanMessages(
         state,
         messages,
         (ordinal, stats) => shardBoundaries.push({ pos: startPos, ordinal, stats }),
-        (sid) => this.aggregateChild(projectId, sid, ctx),
+        aggregate,
         0,
         Math.min(to, messages.length),
+        (ordinal, cut) => shardSteps.push({ pos: startPos, ordinal, cut }),
       );
       boundaries = [...shardBoundaries, ...boundaries];
+      stepCuts = [...shardSteps, ...stepCuts];
     }
 
     // The widest window the unit count allows: the last `limit` units, or the very
@@ -915,6 +1234,12 @@ export class TraceService implements Traces {
     const starts: Array<{ at: number; boundary: Boundary | null }> = reachesStart
       ? [{ at: 0, boundary: null }]
       : [];
+    /** Where each step cut lies in spanRaw, oldest first. */
+    const steps: Array<{ at: number; step: (typeof stepCuts)[number] }> = [];
+    let nextStep = stepCuts.findIndex(
+      (c) => c.pos > widest.pos || (c.pos === widest.pos && c.ordinal >= widest.ordinal),
+    );
+    if (nextStep < 0) nextStep = stepCuts.length;
     let nextUnit = 0;
     for (let pos = widest.pos; pos <= endPos; pos++) {
       const messages = shardMessages.get(pos) ?? (await this.readShard(files[pos]!.path));
@@ -931,6 +1256,11 @@ export class TraceService implements Traces {
             starts.push({ at: spanRaw.length, boundary: unit });
           }
           nextUnit += 1;
+        }
+        const step = stepCuts[nextStep];
+        if (step !== undefined && step.pos === pos && step.ordinal === i) {
+          steps.push({ at: spanRaw.length, step });
+          nextStep += 1;
         }
         const record: HistoryMessage = {
           ...messages[i]!,
@@ -950,12 +1280,12 @@ export class TraceService implements Traces {
     // Byte budget: newest first, a unit joins while the page stays within it; the first one
     // always joins. Sized as the route serves it, images by reference (trace-images.ts). For a
     // history stream's budget, as that stream sends it: bulky bodies folded (core's
-    // history-elision.ts), and a unit's subagent records counted with it — each unit is
-    // expanded as it is measured, and the window is those expansions joined.
+    // history-elision.ts). A unit's subagent records count with it, and a pointer is expanded
+    // only while the page, that child's whole subtree included, stays within the page cap.
     const streamed = req.budget !== undefined;
-    const budget = streamed
-      ? Math.min(Math.max(0, req.budget!), MESSAGES_PAGE_MAX_BYTES)
-      : MESSAGES_PAGE_MAX_BYTES;
+    const form: ServedForm = streamed ? "elided" : "whole";
+    const cap = this.pageMaxBytes;
+    const budget = streamed ? Math.min(Math.max(0, req.budget!), cap) : cap;
     const served = (m: HistoryMessage): HistoryMessage => {
       const referenced = withImagesByReference(sessionId, m);
       if (!streamed) return referenced;
@@ -969,28 +1299,141 @@ export class TraceService implements Traces {
             : { agentId, sessionId: m.origin?.at(-1) ?? sessionId, fileIndex: 1, ordinal: 0 }),
       ).record;
     };
-    let chosen = starts.length - 1;
+    const sizes = new WeakMap<object, number>();
+    const size = (m: HistoryMessage): number => {
+      let bytes = sizes.get(m);
+      if (bytes === undefined) {
+        bytes = Buffer.byteLength(JSON.stringify(served(m)), "utf8");
+        sizes.set(m, bytes);
+      }
+      return bytes;
+    };
+    /** Each pointer's expansion, once per request (a split unit is assembled again by steps). */
+    const subtrees = new Map<AmspRecord, AmspRecord[]>();
+    /**
+     * spanRaw[from, to) as the page would carry it on top of `pageBytes`: its own records, each
+     * subagent pointer expanded in place when the page with the child's whole subtree stays
+     * within the cap, otherwise kept as the pointer record (`kept` names those children).
+     */
+    const assemble = async (
+      from: number,
+      to: number,
+      pageBytes: number,
+    ): Promise<{ records: AmspRecord[]; bytes: number; kept: string[] }> => {
+      let bytes = 0;
+      for (let i = from; i < to; i++) bytes += size(spanRaw[i]!);
+      const records: AmspRecord[] = [];
+      const kept: string[] = [];
+      for (let i = from; i < to; i++) {
+        const msg = spanRaw[i]!;
+        const childSid = subagentPointer(msg);
+        if (childSid === null || ctx.ancestry.has(childSid)) {
+          records.push(msg);
+          continue;
+        }
+        // The child replaces its pointer record: what is left for it counts that record back.
+        const limit = cap - pageBytes - bytes + size(msg);
+        // A subtree measured before (this request or an earlier one) and known not to fit is
+        // not read again.
+        const fact =
+          ctx.depth < MAX_SUBAGENT_DEPTH ? await this.freshFact(projectId, childSid, ctx) : null;
+        const measured = fact?.bytes[form];
+        if (measured !== undefined && measured.n > limit) {
+          records.push(msg);
+          kept.push(childSid);
+          continue;
+        }
+        let subtree = subtrees.get(msg);
+        if (subtree === undefined) {
+          subtree = await this.expandMessages(projectId, [msg], ctx);
+          subtrees.set(msg, subtree);
+        }
+        let childBytes = 0;
+        for (const m of subtree) {
+          childBytes += size(m);
+          if (childBytes > limit) break;
+        }
+        if (subtree.length === 1 && subtree[0] === msg) {
+          records.push(msg); // no Trace to expand into: the pointer stays, as on the full read
+        } else if (childBytes > limit) {
+          records.push(msg);
+          kept.push(childSid);
+          // Let the copies go: a later step may give it more room, and re-expands then.
+          subtrees.delete(msg);
+          releaseRaw(ctx, childSid);
+          if (fact !== null && (measured === undefined || !measured.exact)) {
+            fact.bytes[form] = { n: Math.max(childBytes, measured?.n ?? 0), exact: false };
+          }
+        } else {
+          records.push(...subtree);
+          bytes += childBytes - size(msg);
+          if (fact !== null) fact.bytes[form] = { n: childBytes, exact: true };
+        }
+      }
+      return { records, bytes, kept };
+    };
+
+    /** The page, newest piece first: whole units, or the newest steps of one over-budget unit. */
+    const pieces: AmspRecord[][] = [];
+    const keptChildren: string[] = [];
     let pageBytes = 0;
-    const unitRecords = new Map<number, AmspRecord[]>();
+    let chosen = starts.length - 1;
+    /** Set when the page starts at a step cut inside its oldest unit rather than at a unit start. */
+    let stepStart: (typeof steps)[number] | null = null;
+    const join = (piece: { records: AmspRecord[]; bytes: number; kept: string[] }): void => {
+      pieces.unshift(piece.records);
+      keptChildren.push(...piece.kept);
+      pageBytes += piece.bytes;
+    };
     for (let k = starts.length - 1; k >= 0; k--) {
-      const unitEnd = k + 1 < starts.length ? starts[k + 1]!.at : spanRaw.length;
-      const unit = streamed
-        ? await this.expandMessages(projectId, spanRaw.slice(starts[k]!.at, unitEnd), ctx)
-        : spanRaw.slice(starts[k]!.at, unitEnd);
-      let unitBytes = 0;
-      for (const m of unit) unitBytes += Buffer.byteLength(JSON.stringify(served(m)), "utf8");
-      if (k < starts.length - 1 && pageBytes + unitBytes > budget) break;
-      if (streamed) unitRecords.set(k, unit);
-      pageBytes += unitBytes;
+      const from = starts[k]!.at;
+      const to = k + 1 < starts.length ? starts[k + 1]!.at : spanRaw.length;
+      const newest = k === starts.length - 1;
+      // Its own records first (cheap, and enough to rule a unit out); then with its children.
+      let own = 0;
+      for (let i = from; i < to && pageBytes + own <= budget; i++) own += size(spanRaw[i]!);
+      if (!newest && pageBytes + own > budget) break;
+      const unit = own > budget ? null : await assemble(from, to, pageBytes);
+      if (!newest && pageBytes + unit!.bytes > budget) break;
       chosen = k;
+      const cuts = steps.filter((c) => c.at > from && c.at < to);
+      if (newest && (unit === null || unit.bytes > budget) && cuts.length > 0) {
+        // One Task alone passes the budget: its newest step always joins, earlier ones while
+        // the page stays within the budget. A step left out ends the page at the step after it;
+        // with every step in (their children expanded apart fit), the unit joined whole.
+        const bounds = [from, ...cuts.map((c) => c.at), to];
+        let joinedFrom = bounds.length - 1;
+        for (let j = bounds.length - 2; j >= 0; j--) {
+          const piece = await assemble(bounds[j]!, bounds[j + 1]!, pageBytes);
+          if (j < bounds.length - 2 && pageBytes + piece.bytes > budget) break;
+          join(piece);
+          joinedFrom = j;
+        }
+        if (joinedFrom > 0) {
+          stepStart = cuts[joinedFrom - 1]!;
+          break;
+        }
+        continue;
+      }
+      join(unit ?? (await assemble(from, to, pageBytes)));
     }
 
-    // The window starts at the chosen unit; anything before it gets a `before` cursor.
+    // The window starts at the chosen unit, or at a step inside it; anything before it gets a
+    // `before` cursor.
     let start: { pos: number; ordinal: number };
     let before: string | undefined;
     let prior: WindowPriorStats;
-    const startBoundary = starts[chosen]?.boundary ?? null;
-    if (startBoundary !== null) {
+    let taskStartedAt: string | undefined;
+    const startBoundary = stepStart === null ? (starts[chosen]?.boundary ?? null) : null;
+    if (stepStart !== null) {
+      const { pos, ordinal, cut } = stepStart.step;
+      start = { pos, ordinal };
+      before = encodeCursor({ fileIndex: files[pos]!.index, ordinal });
+      prior = cut.stats;
+      const opened =
+        cut.taskStartMs > 0 ? cut.taskStartMs : Date.parse(spanRaw[stepStart.at]!.timestamp);
+      if (Number.isFinite(opened)) taskStartedAt = new Date(opened).toISOString();
+    } else if (startBoundary !== null) {
       start = { pos: startBoundary.pos, ordinal: startBoundary.ordinal };
       before = encodeCursor({
         fileIndex: files[startBoundary.pos]!.index,
@@ -1001,16 +1444,31 @@ export class TraceService implements Traces {
       start = { pos: 0, ordinal: 0 };
       prior = initialScanState().totals;
     }
+    // A child the page names without its records still counts: its tokens ride the prior, so
+    // the client's subagent total equals a full load's.
+    if (keptChildren.length > 0) {
+      let kept = 0;
+      for (const sid of keptChildren) {
+        const agg = aggregates.has(sid)
+          ? aggregates.get(sid)!
+          : await this.aggregateChild(projectId, sid, ctx);
+        kept += agg?.requestTokens ?? 0;
+      }
+      prior = { ...prior, subagentTokens: prior.subagentTokens + kept };
+    }
     // The window's units are the boundaries from its start on: all of them when it starts at
-    // the beginning (a preamble before the first prompt opens none), else those from the chosen one.
+    // the beginning (a preamble before the first prompt opens none), none when it starts inside
+    // its only Task, else those from the chosen one.
     const windowUnits =
-      startBoundary === null ? units.length : units.length - units.indexOf(startBoundary);
-    const windowRaw = spanRaw.slice(starts[chosen]?.at ?? 0);
-    // Expansion is record by record, so the measured units joined are the window expanded.
-    const expanded =
-      streamed && unitRecords.size > 0
-        ? [...unitRecords.keys()].sort((a, b) => a - b).flatMap((k) => unitRecords.get(k)!)
-        : await this.expandMessages(projectId, windowRaw, ctx);
+      stepStart !== null
+        ? 0
+        : startBoundary === null
+          ? units.length
+          : units.length - units.indexOf(startBoundary);
+    // One step that alone outweighs every cap (a context's worth of tool output) is still sent,
+    // up to the answer cap and never past it.
+    if (pageBytes > this.historyMaxBytes) throw historyTooLarge(this.historyMaxBytes);
+    const expanded = pieces.flat();
     // The start shard was read for the window above, so its head is on hand. A completed
     // switch's session_update ahead of the window's start in that shard names the model the
     // context from there on runs on (the next Task's task_begin can sit behind it, before the
@@ -1026,6 +1484,7 @@ export class TraceService implements Traces {
       ...(before !== undefined ? { before } : {}),
       prior,
       units: windowUnits,
+      ...(taskStartedAt !== undefined ? { taskStartedAt } : {}),
       ...(startMeta
         ? {
             contextModel:
@@ -1055,7 +1514,7 @@ export class TraceService implements Traces {
       return source;
     };
     if (req.kind === "full") {
-      const messages = await this.readAll(projectId, agentId, sessionId, sources);
+      const messages = await this.readAll(projectId, agentId, sessionId, sources, true);
       return { messages, sources: messages.map(sourceOf) };
     }
     const { messages, ...page } = await this.readPage(projectId, agentId, sessionId, req, sources);
@@ -1251,6 +1710,7 @@ export class TraceService implements Traces {
         };
         return { ...msg, payload };
       }
+      const sessions = { source: sourceSessionId, fork: newSessionId };
       const p = msg.payload as { type?: string; role?: string; text?: unknown };
       if (
         msg.type === "model_msg" &&
@@ -1262,10 +1722,25 @@ export class TraceService implements Traces {
           ...msg,
           payload: {
             ...msg.payload,
-            text: rewriteForkText(p.text, sourceScratchpad, forkScratchpad, {
-              source: sourceSessionId,
-              fork: newSessionId,
-            }),
+            text: rewriteForkText(p.text, sourceScratchpad, forkScratchpad, sessions),
+          },
+        } as AmspRecord;
+      }
+      // A compaction that handed off repeats, on its end, the text the next context opened
+      // with and names the file it closed: both follow the fork exactly as that text does, so
+      // the two still read the same in the fork's files.
+      const handoff = (msg.payload as Partial<CompactionEndPayload>).handoff;
+      if (msg.type === "event_msg" && p.type === "compaction_end" && handoff !== undefined) {
+        return {
+          ...msg,
+          payload: {
+            ...msg.payload,
+            handoff: {
+              text: rewriteForkText(handoff.text, sourceScratchpad, forkScratchpad, sessions),
+              ...(handoff.trace_path !== undefined
+                ? { trace_path: forkTracePath(handoff.trace_path, sessions) }
+                : {}),
+            },
           },
         } as AmspRecord;
       }
@@ -1299,10 +1774,7 @@ export class TraceService implements Traces {
         }
         const dir = path.join(tracesDir(this.root, projectId, agentId), sourceFile.date);
         await fs.mkdir(dir, { recursive: true });
-        const file = path.join(
-          dir,
-          `${newSessionId}_${String(sourceFile.index).padStart(3, "0")}.jsonl`,
-        );
+        const file = path.join(dir, formatTraceFileName(newSessionId, sourceFile.index));
         const body = records.map((record) => JSON.stringify(record)).join("\n") + "\n";
         await fs.writeFile(file, body, { encoding: "utf8", flag: "wx" });
         written.push(file);
@@ -1405,7 +1877,96 @@ export class TraceService implements Traces {
     const { events } = await this.lineIndex.readRange(file.path, ordinal, 1);
     const image = events[0] !== undefined ? traceRecordImage(events[0], slot) : null;
     if (image === null) throw notFound();
-    return image;
+    if (!("file" in image)) return image;
+    return this.readReference(projectId, agentId, sessionId, image.file, notFound);
+  }
+
+  async readScratchpadImage(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    name: string,
+  ): Promise<{ mime: string; bytes: Buffer }> {
+    const notFound = () =>
+      new HttpError(404, "trace_image_not_found", "This Session holds no such image.");
+    // Only a bare file name names a scratchpad file; anything else names nothing.
+    let reference: string;
+    try {
+      reference = imageFileReference(name);
+    } catch {
+      throw notFound();
+    }
+    return this.readReference(projectId, agentId, sessionId, reference, notFound);
+  }
+
+  /**
+   * A `penguin-file:` reference read from this Session's own scratchpad, contained there (a
+   * reference that resolves anywhere else, a symlink out included, is the same 404), and only
+   * when its bytes are a raster image the route serves.
+   */
+  private async readReference(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    reference: string,
+    notFound: () => HttpError,
+  ): Promise<{ mime: string; bytes: Buffer }> {
+    const scratchpad = path.join(scratchpadDir(this.root, projectId, agentId), sessionId);
+    const read = await readImageReference(scratchpad, reference);
+    if (read === null) throw notFound();
+    return read;
+  }
+
+  /**
+   * The image a link on `sessionId`'s live stream names, once the channel has let its bytes go
+   * (the session library's stream-images.ts): the record of `hint.sessionId` — the stream's own
+   * Session, or a subagent's of the same Project — stamped `hint.timestamp` whose `image_url`, or
+   * one of whose tool output's `images`, is the data URL with `digest`. Files are read newest first,
+   * line by line as text, and only a line that carries the timestamp is parsed. Null when no record
+   * holds it — a model without vision keeps an input image in the scratchpad instead.
+   */
+  async findStreamImage(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    hint: { sessionId: string; timestamp: string },
+    digest: string,
+  ): Promise<{ mime: string; bytes: Buffer } | null> {
+    const { timestamp } = hint;
+    // A subagent's record: its Trace is found by the Project's own index, never outside it.
+    const owner =
+      hint.sessionId === sessionId
+        ? agentId
+        : await this.resolveChildAgent(projectId, hint.sessionId, { projectScanned: false });
+    if (owner === null) return null;
+    const files = await this.locateAll(projectId, owner, hint.sessionId);
+    // The timestamp as a line spells it: a JSON string.
+    const needle = JSON.stringify(timestamp);
+    for (const file of [...files].sort((a, b) => b.index - a.index)) {
+      const lines = createInterface({
+        input: createReadStream(file.path, { encoding: "utf8" }),
+        crlfDelay: Infinity,
+      });
+      try {
+        for await (const line of lines) {
+          if (!line.includes(needle)) continue;
+          let record: AmspRecord;
+          try {
+            record = JSON.parse(line) as AmspRecord;
+          } catch {
+            continue; // A torn or malformed line is no record (readTraceTolerant's rule).
+          }
+          if (record.timestamp !== timestamp) continue;
+          const image = traceRecordImageByDigest(record, digest);
+          if (image !== null) return image;
+        }
+      } catch {
+        // Gone mid-walk: an older file may still hold it.
+      } finally {
+        lines.close();
+      }
+    }
+    return null;
   }
 
   /**
@@ -1823,7 +2384,13 @@ export class TraceService implements Traces {
           }
         } else if (p.type === "token_usage") {
           const request = p.request as
-            | { total?: number; cache_read?: number; cache_write?: number; output?: number }
+            | {
+                total?: number;
+                cache_read?: number;
+                cache_write?: number;
+                output?: number;
+                modalities?: TokenModalities;
+              }
             | undefined;
           const session = p.session as { total?: number } | undefined;
           usageTrend.push({
@@ -1851,6 +2418,7 @@ export class TraceService implements Traces {
                 cacheRead: request?.cache_read ?? 0,
                 cacheWrite: request?.cache_write ?? 0,
                 output: request?.output ?? 0,
+                ...(request?.modalities !== undefined ? { modalities: request.modalities } : {}),
               };
               const rates = ratesAt(
                 pricing.rates,
@@ -2349,7 +2917,7 @@ export class TraceService implements Traces {
       for (const { date, index, body } of files) {
         const dir = path.join(tracesDir(this.root, projectId, agentId), date);
         await fs.mkdir(dir, { recursive: true });
-        const file = path.join(dir, `${sessionId}_${String(index).padStart(3, "0")}.jsonl`);
+        const file = path.join(dir, formatTraceFileName(sessionId, index));
         await fs.writeFile(file, body, { encoding: "utf8", flag: "wx" });
         written.push(file);
       }

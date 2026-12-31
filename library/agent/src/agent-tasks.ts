@@ -42,6 +42,7 @@ import { badRequest } from "@prismshadow/penguin-library-http/validate";
 import type { Access, ProjectEvents } from "@prismshadow/penguin-library-project";
 import type {
   ApprovalMode,
+  SessionTitleEvent,
   SessionDrivers,
   SessionIndex,
 } from "@prismshadow/penguin-library-session";
@@ -128,7 +129,7 @@ function checked(task: AgentTaskStart): AgentTaskStart {
   return out;
 }
 
-@Component({ name: "HostAgentTasksImpl", key: "@prismshadow/penguin-server#HostAgentTasks" })
+@Component({ name: "HostAgentTasksImpl" })
 export class HostAgentTasks {
   @Use() private readonly access!: Access;
   @Use() private readonly agentConfig!: AgentConfig;
@@ -160,7 +161,7 @@ export class HostAgentTasks {
         type: "session_title",
         sessionId: session.sessionId,
         title: task.title,
-      });
+      } satisfies SessionTitleEvent);
     }
     const text = buildSkillsMessage(task.skills ?? [], task.prompt);
     this.drivers.note(session.sessionId, task.userId);
@@ -176,12 +177,14 @@ export class HostAgentTasks {
   async status(userId: string, sessionId: string): Promise<AgentTaskStatus | null> {
     const row = this.sessionIndex.findById(sessionId);
     if (row === null || !this.access.canAccess(userId, row.projectId)) return null;
-    const state = this.manager.statusOf(sessionId);
+    // Running until the Session is quiescent: a Task that ended while background work it
+    // started still owes a report has given a status line, not the task's answer.
+    const state = () => (this.manager.isQuiescent(sessionId) ? "idle" : "running");
     const pendingApprovals = this.manager.pendingApprovalCount(sessionId);
-    if (state !== "idle") return { status: "running", title: row.title, pendingApprovals };
+    if (state() !== "idle") return { status: "running", title: row.title, pendingApprovals };
     const messages = await this.traces.readMessages(row.projectId, row.agentId, sessionId);
     // A task that begins while the Trace is read is running, whatever its predecessor said.
-    const result = this.outcome.result(this.manager.statusOf(sessionId), messages);
+    const result = this.outcome.result(state(), messages);
     return {
       status: result.status,
       title: this.sessionIndex.findById(sessionId)?.title ?? row.title,

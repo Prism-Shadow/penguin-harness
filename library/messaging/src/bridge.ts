@@ -77,6 +77,7 @@
  * messagingFilesNotSentRecords).
  */
 import { imageUrlMessage, scratchpadDir, userText } from "@prismshadow/penguin-core";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import type {
@@ -86,10 +87,7 @@ import type {
 } from "./vocabulary.js";
 import type { MessagingBindingRow } from "./repos/messaging-bindings.js";
 import type { ScanFlow } from "./scan-flow.js";
-import {
-  INLINE_IMAGE_MAX_BYTES,
-  toAttachmentLimits,
-} from "@prismshadow/penguin-library-setting/attachment-limits";
+import { INLINE_IMAGE_MAX_BYTES } from "@prismshadow/penguin-library-setting/attachment-limits";
 import type { AttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
 import {
   attachFilesToInput,
@@ -99,11 +97,8 @@ import {
 } from "./task-attachments.js";
 import type { ChannelEvent, RecallStore, SessionIndex } from "@prismshadow/penguin-library-session";
 import type { MessagingChannels } from "./ports.js";
-import {
-  MESSAGE_MAX,
-  type ErrorSink,
-  type Errors,
-} from "@prismshadow/penguin-library-observability";
+import { MESSAGE_MAX, type ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
+import type { Errors } from "@prismshadow/penguin-library-observability";
 import { recallStoreOf } from "./recall.js";
 import {
   type MessagingChannelConnector,
@@ -770,16 +765,14 @@ function filesSkippedError(
  * window, and how long that window is.
  *
  * Per image, the ceiling is the server's inline-image limit. In aggregate there was
- * nothing: every accepted image is written into the conversation as a base64 data URL, and
- * services/attachment-limits.ts says what that costs — the Trace JSONL is read back whole,
- * into a single JS string, on every history page and every Session resume, so a large
- * enough pile of inline images is not a slow Session but one that never recovers. The web
- * composer reaches the same ceiling only through an authenticated user; anyone who can DM
- * the bot reaches this one.
+ * nothing: every accepted image is written to the Session scratchpad and sent to the model,
+ * so a pile of them fills the disk and every request that carries them. The web composer
+ * reaches the same ceiling only through an authenticated user; anyone who can DM the bot
+ * reaches this one.
  *
  * A burst bound, not a lifetime one: two full-size images per ten minutes is far above any
  * real conversation (both channels re-encode a chat photo to a fraction of the ceiling) and
- * far below the pile that breaks a Session. Sustained abuse still costs the attacker time
+ * far below a pile that buries a Session. Sustained abuse still costs the attacker time
  * they cannot compress.
  */
 export const MESSAGING_INBOUND_IMAGE_BUDGET_BYTES = 2 * INLINE_IMAGE_MAX_BYTES;
@@ -1047,7 +1040,7 @@ export interface MessagingBridgeDeps {
   connectors: readonly MessagingChannelConnector[];
   errors: ErrorSink;
   log?: (line: string) => void;
-  now?: () => number;
+  clock?: Clock;
   /** Test hook: the pace between a per-line reply's messages (default MESSAGING_LINE_DELAY_MS; tests collapse it to zero). */
   lineDelayMs?: number;
   /** Test hook: one binding's inbound image budget (default MESSAGING_INBOUND_IMAGE_BUDGET_BYTES). */
@@ -1204,7 +1197,7 @@ export class MessagingBridge {
   /** Inbound image budgets, keyed like recentInbound: per BINDING, surviving a reconnect. */
   private readonly imageBudgets = new Map<string, InboundImageBudget>();
   private readonly connectors: ReadonlyMap<string, MessagingChannelConnector>;
-  private readonly now: () => number;
+  private readonly clock: Clock;
   private readonly log: (line: string) => void;
   private readonly lineDelayMs: number;
   private readonly inboundImageBudgetBytes: number;
@@ -1212,12 +1205,16 @@ export class MessagingBridge {
 
   constructor(private readonly deps: MessagingBridgeDeps) {
     this.connectors = new Map(deps.connectors.map((c) => [c.channel, c]));
-    this.now = deps.now ?? (() => Date.now());
+    this.clock = deps.clock ?? systemClock;
     this.log = deps.log ?? (() => {});
     this.lineDelayMs = deps.lineDelayMs ?? MESSAGING_LINE_DELAY_MS;
     this.inboundImageBudgetBytes =
       deps.inboundImageBudgetBytes ?? MESSAGING_INBOUND_IMAGE_BUDGET_BYTES;
     this.inboundQuietMs = deps.inboundQuietMs ?? MESSAGING_INBOUND_QUIET_MS;
+  }
+
+  private now(): number {
+    return this.clock.now().getTime();
   }
 
   /**
@@ -1364,7 +1361,7 @@ export class MessagingBridge {
     const bundles = new InboundBundles({
       quietMs: this.inboundQuietMs,
       openMaxMs: Math.max(this.inboundQuietMs, MESSAGING_INBOUND_OPEN_MAX_MS),
-      now: this.now,
+      clock: this.clock,
       flush: (parts) => {
         if (!this.live(entry)) return;
         void this.processInbound(entry, parts);

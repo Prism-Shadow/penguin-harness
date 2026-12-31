@@ -133,7 +133,7 @@ export async function libraryPayload(repoRoot) {
     if (!workspace(deps[i])) {
       if (!fs.existsSync(path.join(dir, "ifaces.json"))) {
         throw new Error(
-          `${deps[i]} ships no ifaces.json, the table the library reads a plugin's content from: its own build writes it (penguin-gen-ifaces) before it is published`,
+          `${deps[i]} ships no ifaces.json, the table the library reads a plugin's content from: its own build writes it (penguin-kit build) before it is published`,
         );
       }
     } else if (

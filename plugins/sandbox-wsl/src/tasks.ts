@@ -4,7 +4,6 @@
  * the card shows that as a progress notice and reads it again until the task ends.
  */
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,10 +23,9 @@ import {
 import type { HostFacts, WslState } from "./host.js";
 import { wslArgs } from "./launch.js";
 import type { LaunchJob } from "./launch.js";
+import { ALPINE_SITES, downloadRootfs, hasRootfs, resolveRelease } from "./rootfs.js";
+import type { BaseImage, BaseRelease } from "./rootfs.js";
 import { bwrapArgs, chdirRoots, linuxProgram, toLinuxPath } from "./profile.js";
-
-/** The Linux the distro is built from. */
-export type BaseImage = "ubuntu" | "alpine";
 
 /** This backend's settings, as it reads them from its group. */
 export interface WslSettings {
@@ -47,15 +45,22 @@ export const DEFAULT_DISTRO = "penguin-sandbox";
  * The sandbox is where an agent's commands live, so it has to be the ordinary Linux.
  */
 export const DEFAULT_BASE: BaseImage = "ubuntu";
-/** The Ubuntu LTS series the base rootfs comes from. */
-export const UBUNTU_SERIES = "24.04";
-/** Where each base's official images and packages come from. */
-export const UBUNTU_IMAGES = "https://cdimage.ubuntu.com/ubuntu-base/releases";
-export const UBUNTU_ARCHIVE = "http://archive.ubuntu.com/ubuntu";
-export const UBUNTU_SECURITY = "http://security.ubuntu.com/ubuntu";
-export const ALPINE_MIRROR = "https://dl-cdn.alpinelinux.org/alpine";
-/** `nodejs` is what runs the harness's file-tool helper inside the distro (see core's fs-worker.ts); the rest is what a shell session expects to find. */
-export const DEFAULT_PACKAGES = ["git", "curl", "nodejs"];
+/** Where each base's official packages come from. */
+const UBUNTU_ARCHIVE = "http://archive.ubuntu.com/ubuntu";
+const UBUNTU_SECURITY = "http://security.ubuntu.com/ubuntu";
+/** The arm64 rootfs names this one in place of the two above. */
+const UBUNTU_PORTS = "http://ports.ubuntu.com/ubuntu-ports";
+/**
+ * Where they come from when the official archive cannot be reached. Plain http for apt: the base
+ * rootfs has no CA certificates until the first install, and the packages' signatures are checked
+ * against the keys it ships, whichever address sent them.
+ */
+const UBUNTU_PACKAGES_FALLBACK = "http://mirrors.tuna.tsinghua.edu.cn/ubuntu";
+const UBUNTU_PORTS_FALLBACK = "http://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports";
+/** How long a connection may say nothing while there is another address to try. */
+const PACKAGES_STALL_SECONDS = 15;
+/** `nodejs` is what runs the harness's file-tool helper inside the distro (see core's fs-worker.ts); the rest (`git`, `curl`, `ripgrep`) is what a shell session expects to find. */
+export const DEFAULT_PACKAGES = ["git", "curl", "nodejs", "ripgrep"];
 /** The account commands run as inside the distro: not root, so bwrap is the only way up. */
 export const SANDBOX_USER = "penguin";
 
@@ -347,92 +352,15 @@ export async function installWsl(
 // Initialize — unelevated: download Alpine, import it, provision it.
 // ---------------------------------------------------------------------------------------------
 
-/** The rootfs one base offers: where to get it, what it should hash to, and its version. */
-export interface BaseRelease {
-  version: string;
-  file: string;
-  url: string;
-  sha256: string;
-  size: number;
-}
-
-/** The minirootfs entry of an Alpine latest-releases.yaml (a list of flat maps). */
-export function parseMinirootfs(yaml: string): Omit<BaseRelease, "url"> | null {
-  for (const block of yaml.split(/^-\s*$/m)) {
-    const field = (key: string) => new RegExp(`^\\s*${key}:\\s*(.+?)\\s*$`, "m").exec(block)?.[1];
-    if (field("flavor") !== "alpine-minirootfs") continue;
-    const file = field("file");
-    const sha256 = field("sha256");
-    if (file === undefined || sha256 === undefined) continue;
-    return {
-      version: field("version") ?? "",
-      file,
-      sha256: sha256.toLowerCase(),
-      size: Number(field("size") ?? 0),
-    };
-  }
-  return null;
-}
-
-/**
- * The newest ubuntu-base tarball for one architecture, out of the release directory's
- * SHA256SUMS — which is both the listing and the checksum, so one fetch answers both.
- */
-export function parseUbuntuSums(
-  sums: string,
-  arch: string,
-): Omit<BaseRelease, "url" | "size"> | null {
-  const pattern = new RegExp(
-    `^([0-9a-f]{64}) \\*?(ubuntu-base-([0-9.]+)-base-${arch}\\.tar\\.gz)$`,
-  );
-  let best: Omit<BaseRelease, "url" | "size"> | null = null;
-  const order = (v: string) => v.split(".").map(Number);
-  for (const line of sums.split(/\r?\n/)) {
-    const m = pattern.exec(line.trim());
-    if (m === null) continue;
-    const candidate = { sha256: m[1]!.toLowerCase(), file: m[2]!, version: m[3]! };
-    if (best === null) best = candidate;
-    else {
-      const [a, b] = [order(candidate.version), order(best.version)];
-      for (let i = 0; i < Math.max(a.length, b.length); i++) {
-        if ((a[i] ?? 0) === (b[i] ?? 0)) continue;
-        if ((a[i] ?? 0) > (b[i] ?? 0)) best = candidate;
-        break;
-      }
-    }
-  }
-  return best;
-}
-
-/** Asks the chosen base where its rootfs is. Rejects with what to tell the person. */
-export async function resolveRelease(
-  base: BaseImage,
-  fetchImpl: typeof fetch,
-  arch: string = process.arch,
-): Promise<BaseRelease> {
-  if (base === "ubuntu") {
-    const dir = `${UBUNTU_IMAGES}/${UBUNTU_SERIES}/release`;
-    const res = await fetchImpl(`${dir}/SHA256SUMS`);
-    if (!res.ok)
-      throw new Error(`could not read Ubuntu's checksums (HTTP ${res.status} from ${dir})`);
-    const release = parseUbuntuSums(await res.text(), arch === "arm64" ? "arm64" : "amd64");
-    if (release === null)
-      throw new Error(`Ubuntu ${UBUNTU_SERIES} publishes no base rootfs for this architecture`);
-    return { ...release, url: `${dir}/${release.file}`, size: 0 };
-  }
-  const dir = `${ALPINE_MIRROR}/latest-stable/releases/${arch === "arm64" ? "aarch64" : "x86_64"}`;
-  const res = await fetchImpl(`${dir}/latest-releases.yaml`);
-  if (!res.ok)
-    throw new Error(`could not read Alpine's release list (HTTP ${res.status} from ${dir})`);
-  const release = parseMinirootfs(await res.text());
-  if (release === null) throw new Error("Alpine's release list names no minirootfs");
-  return { ...release, url: `${dir}/${release.file}` };
-}
-
 /** How a base is named on the card. */
 export const BASE_TITLES: Record<BaseImage, string> = { ubuntu: "Ubuntu", alpine: "Alpine" };
 
-/** The provisioning script, run as root inside the distro with sh reading it from stdin. */
+/**
+ * The provisioning script, run as root inside the distro with sh reading it from stdin. With no
+ * mirror named, the packages come from the official archive and, when that does not deliver them,
+ * from the fallback; a mirror named is the only address asked. The fallback is not kept in the
+ * distro's own sources, so the next initialization starts at the official archive again.
+ */
 export function provisionScript(
   base: BaseImage,
   mirror: string,
@@ -450,7 +378,7 @@ export function provisionScript(
     "EOF",
   ];
   if (base === "ubuntu") {
-    const pkgs = ["bubblewrap", "ca-certificates", ...packages].filter(
+    const pkgs = ["bubblewrap", "ca-certificates", "ripgrep", ...packages].filter(
       (p, i, all) => all.indexOf(p) === i,
     );
     return [
@@ -463,30 +391,62 @@ export function provisionScript(
             // Both archives, since a mirror that carries one carries the other.
             `sed -i 's|${UBUNTU_ARCHIVE}/*|${mirror}/|; s|${UBUNTU_SECURITY}/*|${mirror}/|' /etc/apt/sources.list.d/ubuntu.sources`,
           ]),
-      'echo "apt-get update"',
-      "apt-get update",
-      `echo "apt-get install ${pkgs.join(" ")}"`,
-      `apt-get install -y --no-install-recommends ${pkgs.join(" ")}`,
+      "packages() {",
+      '  echo "apt-get update"',
+      '  apt-get "$@" update',
+      `  echo "apt-get install ${pkgs.join(" ")}"`,
+      `  apt-get "$@" install -y --no-install-recommends ${pkgs.join(" ")}`,
+      "}",
+      ...(mirror !== ""
+        ? ["packages"]
+        : [
+            `if ! packages -o Acquire::http::Timeout=${PACKAGES_STALL_SECONDS}; then`,
+            `  echo "the official archive did not deliver the packages; trying ${UBUNTU_PACKAGES_FALLBACK}"`,
+            "  parts=$(mktemp -d)",
+            `  sed 's|${UBUNTU_ARCHIVE}/*|${UBUNTU_PACKAGES_FALLBACK}/|; s|${UBUNTU_SECURITY}/*|${UBUNTU_PACKAGES_FALLBACK}/|; s|${UBUNTU_PORTS}/*|${UBUNTU_PORTS_FALLBACK}/|' /etc/apt/sources.list.d/ubuntu.sources > "$parts/ubuntu.sources"`,
+            '  packages -o "Dir::Etc::sourceparts=$parts"',
+            '  rm -r "$parts"',
+            "fi",
+          ]),
       // Recommends are off, so the account tools are named rather than assumed.
       `id ${SANDBOX_USER} >/dev/null 2>&1 || useradd -m -s /bin/bash ${SANDBOX_USER}`,
       "bwrap --version",
+      "rg --version",
       "echo PENGUIN-PROVISIONED",
       "",
     ].join("\n");
   }
-  const pkgs = ["bubblewrap", "bash", ...packages].filter((p, i, all) => all.indexOf(p) === i);
-  const repo = mirror === "" ? ALPINE_MIRROR : mirror;
+  const pkgs = ["bubblewrap", "bash", "ripgrep", ...packages].filter(
+    (p, i, all) => all.indexOf(p) === i,
+  );
+  const [official, fallback] = ALPINE_SITES;
   return [
     "set -e",
     ...wslConf,
     "ver=$(cut -d. -f1,2 /etc/alpine-release)",
-    `printf '%s/v%s/main\\n%s/v%s/community\\n' '${repo}' "$ver" '${repo}' "$ver" > /etc/apk/repositories`,
-    'echo "apk update"',
-    "apk update",
-    `echo "apk add ${pkgs.join(" ")}"`,
-    `apk add --no-progress ${pkgs.join(" ")}`,
+    "repositories() {",
+    `  printf '%s/v%s/main\\n%s/v%s/community\\n' "$1" "$ver" "$1" "$ver" > /etc/apk/repositories`,
+    "}",
+    "packages() {",
+    '  echo "apk update"',
+    '  apk "$@" update || return 1',
+    `  echo "apk add ${pkgs.join(" ")}"`,
+    `  apk "$@" add --no-progress ${pkgs.join(" ")}`,
+    "}",
+    `repositories '${mirror === "" ? official : mirror}'`,
+    ...(mirror !== ""
+      ? ["packages"]
+      : [
+          `if ! packages --timeout ${PACKAGES_STALL_SECONDS}; then`,
+          `  echo "the official repositories did not deliver the packages; trying ${fallback}"`,
+          `  repositories '${fallback}'`,
+          "  packages",
+          `  repositories '${official}'`,
+          "fi",
+        ]),
     `id ${SANDBOX_USER} >/dev/null 2>&1 || adduser -D -s /bin/bash ${SANDBOX_USER}`,
     "bwrap --version",
+    "rg --version",
     "echo PENGUIN-PROVISIONED",
     "",
   ].join("\n");
@@ -542,7 +502,7 @@ export async function initialize(
   }
   if (!exists) {
     report({ en: `asking ${baseName} for its base image`, zh: `查询 ${baseName} 的基础镜像` });
-    let release;
+    let release: BaseRelease;
     try {
       release = await resolveRelease(settings.base, fetchImpl);
     } catch (err) {
@@ -553,34 +513,23 @@ export async function initialize(
     const rootfsDir = path.win32.join(stateDir(), "rootfs");
     fs.mkdirSync(rootfsDir, { recursive: true });
     const tarball = path.win32.join(rootfsDir, release.file);
-    const sha = (file: string) => createHash("sha256").update(fs.readFileSync(file)).digest("hex");
-    if (!fs.existsSync(tarball) || sha(tarball) !== release.sha256) {
-      const res = await fetchImpl(release.url);
-      if (!res.ok || res.body === null) {
-        return fail(
-          `downloading ${release.file} failed: HTTP ${res.status}`,
-          `下载 ${release.file} 失败：HTTP ${res.status}`,
-        );
-      }
-      const total = release.size || Number(res.headers.get("content-length") ?? 0);
-      const chunks: Buffer[] = [];
-      let got = 0;
-      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-        chunks.push(Buffer.from(chunk));
-        got += chunk.byteLength;
-        const pct = total > 0 ? ` ${Math.floor((got / total) * 100)}%` : "";
-        report({
-          en: `downloading ${baseName} ${release.version} (${(got / 1048576).toFixed(1)} MB${pct})`,
-          zh: `下载 ${baseName} ${release.version}（${(got / 1048576).toFixed(1)} MB${pct}）`,
+    if (!hasRootfs(tarball, release)) {
+      try {
+        await downloadRootfs(release, tarball, {
+          fetchImpl,
+          onProgress: (got, total) => {
+            const pct = total > 0 ? ` ${Math.floor((got / total) * 100)}%` : "";
+            report({
+              en: `downloading ${baseName} ${release.version} (${(got / 1048576).toFixed(1)} MB${pct})`,
+              zh: `下载 ${baseName} ${release.version}（${(got / 1048576).toFixed(1)} MB${pct}）`,
+            });
+          },
         });
-      }
-      fs.writeFileSync(`${tarball}.part`, Buffer.concat(chunks));
-      fs.renameSync(`${tarball}.part`, tarball);
-      if (sha(tarball) !== release.sha256) {
-        fs.rmSync(tarball, { force: true });
+      } catch (err) {
+        const why = err instanceof Error ? err.message : String(err);
         return fail(
-          `${release.file} does not match its published sha256`,
-          `${release.file} 与发布的 sha256 不符`,
+          `downloading ${release.file} failed: ${why}`,
+          `下载 ${release.file} 失败：${why}`,
         );
       }
     }
@@ -714,6 +663,19 @@ export async function check(
     node.code === 0
       ? node.stdout.trim()
       : "nodejs is not installed: hook scripts and the file tools fail under this sandbox until the distro is initialized again with it.",
+  );
+
+  report({ en: "ripgrep is in the distro", zh: "发行版里有 ripgrep" });
+  const rg = await confined(base, "rg --version");
+  add(
+    "ripgrep (rg) is installed for shell search",
+    "已安装 ripgrep（rg）用于命令搜索",
+    // Information, not a verdict: a distro initialized before ripgrep joined the provisioning
+    // list still confines commands correctly, so its Check must not start failing.
+    rg.code === 0 ? true : null,
+    rg.code === 0
+      ? (rg.stdout.trim().split("\n")[0] ?? "ok")
+      : "ripgrep is not installed: `rg` is unavailable under this sandbox until the distro is initialized again.",
   );
 
   report({ en: "writing the Workspace", zh: "写工作区" });

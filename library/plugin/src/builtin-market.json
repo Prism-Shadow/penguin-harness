@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-11-17",
+  "updated": "2026-12-10",
   "hero": [
     "@penguinharness/use-bento-slides",
     "@penguinharness/a2ui",

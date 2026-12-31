@@ -28,7 +28,7 @@ import { StorageModule } from "./server/module.js";
         title: "Storage",
         titleZh: "存储空间",
         descriptionZh:
-          "查看数据根目录占用了多少空间——按类别、按 Project 和 Agent 统计——并清理可以重新生成的内容：孤立的草稿区、临时 Workspace 与工具环境，删除前逐项确认。在应用里是 设置 › 存储空间，在 shell 里是 penguin storage；附带的 Skill 让 Agent 能告诉用户空间被什么占用。",
+          "按类别、按 Project 和 Agent 查看数据根目录的占用，并在逐项确认后清理可以重新生成的内容（孤立的草稿区、临时 Workspace 与工具环境）。见 设置 › 存储空间、penguin storage 与附带的 Skill。",
         shortDescription: "See what the data root holds and clean what can be regenerated.",
         shortDescriptionZh: "查看数据目录占用，清理可以重新生成的内容。",
         category: "office-productivity",

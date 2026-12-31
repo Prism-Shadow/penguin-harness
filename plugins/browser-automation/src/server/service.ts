@@ -33,6 +33,9 @@ import type {
   BrowserBackend,
   BrowserBackendInfo,
   BrowserBackendResponse,
+  BrowserLinks,
+  BrowserLinksResponse,
+  BrowserUserInputResponse,
   BuiltinBrowserExecResult,
   BuiltinBrowserHistoryEntry,
   BuiltinBrowserImportNote,
@@ -40,6 +43,7 @@ import type {
   BuiltinBrowserImportResult,
   BuiltinBrowserImportSource,
   BuiltinBrowserImportSourcesResponse,
+  BuiltinBrowserLease,
   BuiltinBrowserScanResult,
   BuiltinBrowserScreenshot,
   BuiltinBrowserServerEvent,
@@ -48,10 +52,12 @@ import type {
   BuiltinBrowserTab,
   BuiltinBrowserTabsResponse,
   BuiltinBrowserViewportResult,
+  BuiltinBrowserWaitResult,
 } from "@prismshadow/penguin-server/api";
 import type { BrowserExtensionStore } from "@prismshadow/penguin-library-machine/browser-extensions";
 import { HttpError } from "@prismshadow/penguin-server/plugin";
 import { BrowserBackendRuntime } from "./backend-runtime.js";
+import type { ScanOptions } from "./actions.js";
 import type { ViewportRequest } from "./viewport.js";
 import type { BrowserTiming } from "./backend-runtime.js";
 import { ExtensionHub } from "./extension-hub.js";
@@ -70,9 +76,15 @@ import type { CookieReadResult } from "./import/index.js";
 import { skippedCount } from "./import/skips.js";
 import { BrowserUnavailableError } from "./link.js";
 import { SettingsStore, settingsFile } from "./settings.js";
+import { SiteIconStore, siteIconDir } from "./site-icons.js";
+import type { SiteIcon, SiteIconStoreOptions } from "./site-icons.js";
+import { START_PAGE_SITE_URLS } from "../start-sites.js";
+import type { StartPageSite } from "../start-sites.js";
 import { ShellLink } from "./shell-link.js";
 import type { BrowserShellPort } from "./shell-link.js";
 import { TabRegistry } from "./tabs.js";
+import type { BrowserTarget } from "./target.js";
+import type { WaitCondition } from "./wait.js";
 
 export { BrowserUnavailableError } from "./link.js";
 export { MAX_TABS } from "./backend-runtime.js";
@@ -89,12 +101,29 @@ export interface Importer {
 export interface Actor {
   userId: string;
   isAdmin: boolean;
+  /**
+   * The call is an agent's (the API token naming its Session), not the person's: what it opens,
+   * switches to or closes holds the Session's turn lease, and is refused while the user holds it.
+   */
+  agent?: boolean;
+}
+
+/** The users' "Let me use the browser while the Agent drives" (ui_prefs.browserAllowWhileDriving). */
+export interface UserInputPrefs {
+  get(userId: string): boolean;
+  set(userId: string, allow: boolean): void;
 }
 
 /** The users' backend choice (ui_prefs.browserBackend). */
 export interface BackendPrefs {
   get(userId: string): BrowserBackend | null;
   set(userId: string, backend: BrowserBackend): void;
+}
+
+/** Where the users' link clicks open (ui_prefs.browserLinks). */
+export interface LinkPrefs {
+  get(userId: string): BrowserLinks | null;
+  set(userId: string, links: BrowserLinks): void;
 }
 
 /** No such profile on this machine, as the import routes answer it. */
@@ -218,6 +247,14 @@ export interface BuiltinBrowserDeps {
   };
   /** The users' backend choice; absent, nobody can switch. */
   prefs?: BackendPrefs;
+  /** The users' "Let me use the browser while the Agent drives"; absent, it is off for everyone. */
+  userInput?: UserInputPrefs;
+  /** The human a Session acts for (runtime/session-drivers.ts): whose setting its lease follows. */
+  driverOf?(sessionId: string): string | null;
+  /** Whether a Session's turn is still running on this server (its lease ends when not). */
+  sessionRunning?(sessionId: string): boolean | undefined;
+  /** Where the users' link clicks open; absent, they open in the built-in browser. */
+  linkPrefs?: LinkPrefs;
   /**
    * This server runs as another server's machine (it was started with PENGUIN_MACHINE=1). It
    * counts only without a shell: a desktop app is never anyone's machine.
@@ -225,22 +262,31 @@ export interface BuiltinBrowserDeps {
   machine?: boolean;
   /** The hub link's timing (tests). */
   hubLinkTiming?: Partial<ExtensionLinkTiming>;
+  /** The start page's sites, whose icons `siteIcon` answers (tests); START_PAGE_SITE_URLS by default. */
+  startSites?: readonly StartPageSite[];
+  /** How the site icon store asks sites (tests). */
+  siteIconOptions?: Pick<SiteIconStoreOptions, "fetch" | "requestTimeoutMs">;
 }
 
 export class BuiltinBrowser {
   readonly history: HistoryStore;
   readonly settings: SettingsStore;
+  /** The start page's site icons, kept under the data root. */
+  readonly siteIcons: SiteIconStore;
   /** The chrome backend: every user's extension; null on a server that offers none. */
   readonly extensions: ExtensionHub | null;
-  /** The built-in browser; null when this server is not the desktop shell's child. */
+  /**
+   * The built-in browser's runtime; null when this server has no way to reach a desktop app. Whether
+   * it can be offered right now is {@link live}: a desktop app links to any server, and may come and go.
+   */
   private readonly builtin: BrowserBackendRuntime | null;
   /** What `tabs` answers on a server without the built-in browser. */
   private readonly noTabs: TabRegistry;
   /** This server was started as another one's machine. */
   private readonly machine: boolean;
   /**
-   * Without a shell: the person's browser as a hub relays it here (null on a desktop server).
-   * Its link outlives the hub's sockets, and its registry the time between them.
+   * The person's browser as a hub relays it here, used while no desktop app is linked. Its link
+   * outlives the hub's sockets, and its registry the time between them.
    */
   private readonly hub: BrowserBackendRuntime | null;
   private readonly hubLink: HubLink | null;
@@ -253,15 +299,21 @@ export class BuiltinBrowser {
   constructor(private readonly deps: BuiltinBrowserDeps) {
     const now = deps.now ?? Date.now;
     this.importer = deps.importer ?? { listImportSources, readCookies, readHistory };
-    this.machine = deps.port === null && deps.machine === true;
+    this.machine = deps.machine === true;
     this.noTabs = new TabRegistry(now);
     this.history = new HistoryStore(historyFile(deps.root), { now, log: deps.log });
     this.settings = new SettingsStore(settingsFile(deps.root), deps.log);
+    this.siteIcons = new SiteIconStore(siteIconDir(deps.root), {
+      now,
+      log: deps.log,
+      ...deps.siteIconOptions,
+    });
     const shared = {
       log: deps.log,
       homepage: async () => (await this.settings.read()).homepage,
       url: browserUrl,
       now,
+      ...(deps.sessionRunning ? { sessionRunning: deps.sessionRunning } : {}),
       ...(deps.sleep ? { sleep: deps.sleep } : {}),
       ...(deps.timing ? { timing: deps.timing } : {}),
     };
@@ -275,10 +327,14 @@ export class BuiltinBrowser {
             history: this.history,
             ...(deps.maxOpen ? { maxOpen: deps.maxOpen } : {}),
             partition: (sessionId, projectId) => this.partition(sessionId, projectId),
+            // The built-in browser is the admins': a Session's lease follows the admin it acts for
+            // (a machine's Session, unknown here, the built-in admin's).
+            allowWhileDriving: (sessionId) =>
+              deps.userInput?.get(deps.driverOf?.(sessionId) ?? "admin") ?? false,
             ...(deps.systemMemory ? { systemMemory: deps.systemMemory } : {}),
             ...(deps.platform !== undefined ? { platform: deps.platform } : {}),
           });
-    this.hubLink = deps.port === null ? new HubLink(deps.hubLinkTiming, deps.log) : null;
+    this.hubLink = new HubLink(deps.hubLinkTiming, deps.log);
     this.hub =
       this.hubLink === null
         ? null
@@ -299,6 +355,7 @@ export class BuiltinBrowser {
             enabled: () => chrome.enabled(),
             publish: (userId, event) => chrome.publishTo(userId, event),
             runtime: shared,
+            allowWhileDriving: (userId) => deps.userInput?.get(userId) ?? false,
             ...(chrome.linkTiming ? { linkTiming: chrome.linkTiming } : {}),
             log: deps.log,
             now,
@@ -307,14 +364,20 @@ export class BuiltinBrowser {
 
   /** The built-in browser's tab registry (an empty one on a server without it). */
   get tabs(): TabRegistry {
-    return this.builtin?.tabs ?? this.noTabs;
+    return this.live()?.tabs ?? this.noTabs;
+  }
+
+  /** The built-in browser while a desktop app is linked to this server; null otherwise. */
+  private live(): BrowserBackendRuntime | null {
+    if (this.builtin === null) return null;
+    return (this.deps.port?.connected?.() ?? true) ? this.builtin : null;
   }
 
   // --- the hub (on a machine) ----------------------------------------------------
 
   /** Whether this server is another one's machine: started as one, or reached by a hub since. */
   private get isMachine(): boolean {
-    return this.machine || this.hubSeen;
+    return (this.machine || this.hubSeen) && this.live() === null;
   }
 
   /** An admin's calls on a machine go to the person's browser the hub relays. */
@@ -327,9 +390,9 @@ export class BuiltinBrowser {
     return this.isMachine && !actor.isAdmin && this.extensions === null;
   }
 
-  /** Whether a hub may connect: any server outside the desktop app. */
+  /** Whether a hub may connect: any server no desktop app is linked to. */
   acceptsHub(): boolean {
-    return this.hubLink !== null && !this.disposed;
+    return this.hubLink !== null && this.live() === null && !this.disposed;
   }
 
   /** The hub's socket, admitted by hub-ws.ts: it takes over the link (a socket before it is replaced). */
@@ -349,7 +412,7 @@ export class BuiltinBrowser {
     const choices: BrowserBackend[] = [];
     // The person chooses on the server that added this machine; there is nothing to pick here.
     if (this.viaHub(actor) !== null) return choices;
-    if (this.builtin !== null && actor.isAdmin) choices.push("builtin");
+    if (this.live() !== null && actor.isAdmin) choices.push("builtin");
     if (this.extensions !== null) choices.push("chrome");
     return choices;
   }
@@ -358,7 +421,7 @@ export class BuiltinBrowser {
   backendOf(actor: Actor): BrowserBackend {
     const relayed = this.viaHub(actor);
     if (relayed !== null) return relayed.backend;
-    if (this.builtin === null) return this.extensions !== null ? "chrome" : "builtin";
+    if (this.live() === null) return this.extensions !== null ? "chrome" : "builtin";
     if (this.extensions === null) return "builtin";
     const chosen = this.deps.prefs?.get(actor.userId) ?? null;
     if (chosen !== null) return chosen;
@@ -376,7 +439,7 @@ export class BuiltinBrowser {
    */
   setBackend(actor: Actor, backend: BrowserBackend): BrowserBackendResponse {
     if (!this.choices(actor).includes(backend) || this.deps.prefs === undefined) {
-      if (backend === "builtin" && this.builtin !== null && !actor.isAdmin) throw adminRequired();
+      if (backend === "builtin" && this.live() !== null && !actor.isAdmin) throw adminRequired();
       throw new HttpError(
         405,
         "not_supported",
@@ -407,19 +470,34 @@ export class BuiltinBrowser {
     return this.backendChoice(actor);
   }
 
+  /** Where the actor's link clicks open: their choice, else the built-in browser. */
+  linksOf(actor: Actor): BrowserLinks {
+    return this.deps.linkPrefs?.get(actor.userId) ?? "builtin";
+  }
+
+  /** PUT /links: the actor's choice, stored; their windows read it with the status. */
+  setLinks(actor: Actor, links: BrowserLinks): BrowserLinksResponse {
+    if (this.deps.linkPrefs === undefined) {
+      throw new HttpError(405, "not_supported", "This server keeps no link preference.");
+    }
+    this.deps.linkPrefs.set(actor.userId, links);
+    return { links: this.linksOf(actor) };
+  }
+
   /** GET /status: never 503 — an unavailable backend says why. Retries a failed shell handshake. */
   async status(actor: Actor, sessionId?: string): Promise<BuiltinBrowserStatus> {
     const relayed = this.viaHub(actor);
     if (relayed !== null) return this.hubStatus(relayed, sessionId);
     if (this.refusedOnMachine(actor)) throw adminRequired();
     const backend = this.backendOf(actor);
-    if (backend === "builtin" && this.builtin !== null && !actor.isAdmin) throw adminRequired();
+    if (backend === "builtin" && this.live() !== null && !actor.isAdmin) throw adminRequired();
     const backends: BrowserBackendInfo[] = [];
-    if (this.builtin === null && this.extensions === null) {
+    const builtin = this.live();
+    if (builtin === null && this.extensions === null) {
       backends.push({ backend: "builtin", available: false, reason: "not_desktop" });
     }
-    if (this.builtin !== null && actor.isAdmin) {
-      const reason = await this.builtin.unavailability(true);
+    if (builtin !== null && actor.isAdmin) {
+      const reason = await builtin.unavailability(true);
       backends.push({
         backend: "builtin",
         available: reason === null,
@@ -438,6 +516,12 @@ export class BuiltinBrowser {
       tabs: runtime?.tabs.list(backend === "builtin" ? sessionId : undefined) ?? [],
       activeTabId: runtime?.tabs.activeFor(backend === "builtin" ? sessionId : undefined) ?? null,
       ...(metrics !== null ? { metrics } : {}),
+      // The turn leases of a browser there is: who operates its pages now.
+      ...(runtime !== null && runtime !== undefined
+        ? { leases: runtime.leaseList(sessionId) }
+        : {}),
+      // Reported only where it is kept (every server the app runs; a test may mount none).
+      ...(this.deps.linkPrefs === undefined ? {} : { links: this.linksOf(actor) }),
     };
   }
 
@@ -457,6 +541,7 @@ export class BuiltinBrowser {
       backends: [info],
       tabs: hub.tabs.list(sessionId),
       activeTabId: hub.tabs.activeFor(sessionId),
+      leases: hub.leaseList(sessionId),
     };
   }
 
@@ -472,7 +557,7 @@ export class BuiltinBrowser {
     // On a machine, the Sessions' pages are those the hub opened for them in the person's browser.
     const relayed = this.viaHub(actor);
     if (relayed !== null) return relayed.tabs.list();
-    return this.builtin === null ? [] : this.managedTabs(actor);
+    return this.live() === null ? [] : this.managedTabs(actor);
   }
 
   openManagedTab(actor: Actor, sessionId: string, url?: string): Promise<BuiltinBrowserTab> {
@@ -506,9 +591,14 @@ export class BuiltinBrowser {
       /** The machine `sessionId` runs on (the panel of a machine's conversation, or its relay). */
       machineId?: string;
       activate?: boolean;
+      /** A link the user opened from the conversation (backend-runtime.ts `openTab`). */
+      userPage?: boolean;
     },
   ): Promise<BuiltinBrowserTab> {
-    return this.runtime(actor).openTab(opts);
+    return this.runtime(actor).openTab({
+      ...opts,
+      ...(actor.agent === true ? { agent: true } : {}),
+    });
   }
 
   /**
@@ -532,7 +622,7 @@ export class BuiltinBrowser {
 
   /** POST /tabs/:tab/activate. */
   activate(actor: Actor, tab: string, sessionId?: string): Promise<BuiltinBrowserTab> {
-    return this.runtime(actor).activate(tab, sessionId);
+    return this.runtime(actor).activate(tab, sessionId, actor.agent === true);
   }
 
   adoptSession(actor: Actor, fromSessionId: string, sessionId: string, machineId?: string): void {
@@ -541,12 +631,38 @@ export class BuiltinBrowser {
 
   /** POST /tabs/on-screen: the built-in browser's tab a window shows; nothing to do elsewhere. */
   setOnScreen(actor: Actor, tabId: number | null): void {
-    if (this.builtin !== null && actor.isAdmin) this.builtin.setOnScreen(tabId);
+    if (actor.isAdmin) this.live()?.setOnScreen(tabId);
   }
 
   /** DELETE /tabs/:tab. */
   close(actor: Actor, tab: string, sessionId?: string): Promise<void> {
-    return this.runtime(actor).close(tab, sessionId);
+    return this.runtime(actor).close(tab, sessionId, actor.agent === true);
+  }
+
+  // --- take control --------------------------------------------------------------
+
+  /** GET /user-input: the actor's "Let me use the browser while the Agent drives" (off by default). */
+  userInput(actor: Actor): BrowserUserInputResponse {
+    return { allowWhileDriving: this.deps.userInput?.get(actor.userId) ?? false };
+  }
+
+  /**
+   * PUT /user-input, the person's own gesture (the route refuses the API token): stored, and the
+   * leases of the browsers the user's agents drive follow at once.
+   */
+  setUserInput(actor: Actor, allow: boolean): BrowserUserInputResponse {
+    if (this.deps.userInput === undefined) {
+      throw new HttpError(405, "not_supported", "This server keeps no browser settings per user.");
+    }
+    this.deps.userInput.set(actor.userId, allow);
+    if (actor.isAdmin) this.builtin?.refreshUserInput();
+    this.extensions?.runtimeFor(actor.userId)?.refreshUserInput();
+    return this.userInput(actor);
+  }
+
+  /** POST /tabs/:tab/control, the person's own: take control of a leased tab, or hand it back. */
+  control(actor: Actor, tab: string, to: "user" | "agent"): Promise<BuiltinBrowserLease> {
+    return this.runtime(actor).control(tab, to);
   }
 
   navigate(
@@ -561,7 +677,7 @@ export class BuiltinBrowser {
   scan(
     actor: Actor,
     tab: string,
-    opts: { textOnly?: boolean; maxChars?: number; instruction?: string },
+    opts: ScanOptions,
     sessionId?: string,
   ): Promise<BuiltinBrowserScanResult> {
     return this.runtime(actor).scan(tab, opts, sessionId);
@@ -580,7 +696,7 @@ export class BuiltinBrowser {
   click(
     actor: Actor,
     tab: string,
-    target: { selector: string; index?: number } | { x: number; y: number },
+    target: BrowserTarget,
     opts: { acceptDialogs?: boolean },
     sessionId?: string,
   ): Promise<BuiltinBrowserExecResult> {
@@ -590,10 +706,20 @@ export class BuiltinBrowser {
   type(
     actor: Actor,
     tab: string,
-    opts: { text: string; selector?: string; submit?: boolean; acceptDialogs?: boolean },
+    opts: { text: string; target?: BrowserTarget; submit?: boolean; acceptDialogs?: boolean },
     sessionId?: string,
   ): Promise<BuiltinBrowserExecResult> {
     return this.runtime(actor).type(tab, opts, sessionId);
+  }
+
+  wait(
+    actor: Actor,
+    tab: string,
+    condition: WaitCondition,
+    timeoutMs: number | undefined,
+    sessionId?: string,
+  ): Promise<BuiltinBrowserWaitResult> {
+    return this.runtime(actor).wait(tab, condition, timeoutMs, sessionId);
   }
 
   screenshot(
@@ -829,6 +955,18 @@ export class BuiltinBrowser {
     this.history.clear();
   }
 
+  /**
+   * GET /site-icons/:site: the start page site's own icon, or null when none can be had. Only the
+   * start page's sites: any other id is 404, so nothing but those sites is ever asked.
+   */
+  async siteIcon(siteId: string): Promise<SiteIcon | null> {
+    const site = (this.deps.startSites ?? START_PAGE_SITE_URLS).find((s) => s.id === siteId);
+    if (site === undefined) {
+      throw new HttpError(404, "not_found", `${JSON.stringify(siteId)} is not a start page site.`);
+    }
+    return this.siteIcons.icon(site.url);
+  }
+
   /** POST /clear-data: the browser's cookies, cache or site storage. */
   async clearData(
     actor: Actor,
@@ -865,7 +1003,7 @@ export class BuiltinBrowser {
 
   /** The runtime of `backend` for `userId`, when there is one (no checks). */
   private runtimeOf(userId: string, backend: BrowserBackend): BrowserBackendRuntime | null {
-    return backend === "builtin" ? this.builtin : (this.extensions?.runtimeFor(userId) ?? null);
+    return backend === "builtin" ? this.live() : (this.extensions?.runtimeFor(userId) ?? null);
   }
 
   /** The actor's backend's runtime, or why it cannot be driven (503 with the reason, 403). */
@@ -891,15 +1029,17 @@ export class BuiltinBrowser {
     const relayed = this.viaHub(actor);
     if (relayed !== null) return relayed;
     if (this.refusedOnMachine(actor)) throw adminRequired();
-    if (this.builtin === null) throw new BrowserUnavailableError("not_desktop");
+    const builtin = this.live();
+    if (builtin === null) throw new BrowserUnavailableError("not_desktop");
     if (!actor.isAdmin) throw adminRequired();
-    return this.builtin;
+    return builtin;
   }
 
   /** The built-in browser's shell, for what only it holds (the cookie store). */
   private shellRuntime(): BrowserBackendRuntime {
-    if (this.builtin === null) throw new BrowserUnavailableError("not_desktop");
-    return this.builtin;
+    const builtin = this.live();
+    if (builtin === null) throw new BrowserUnavailableError("not_desktop");
+    return builtin;
   }
 
   /** What only the built-in browser has: refused on chrome (405), and to a non-admin (403). */

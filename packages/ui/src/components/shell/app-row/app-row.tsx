@@ -7,13 +7,15 @@
  *   the tile does not, unless the app is already running and has a window to bring back.
  * - Failed: the icon dims and a warning mark sits on its corner; the row still opens.
  *
- * Every mark is drawn for the eye only. What it means is in the row's name and its hint, which
- * the caller words (`label`, `hint`): the hint is marked as saying what the screen does not, so
- * it shows over the visible name.
+ * Every mark is drawn for the eye only. What it means is in the row's accessible name, which the
+ * caller words (`label`). The row carries no hover hint: its visible name is its title, and a
+ * hint repeating it is noise. A name cut off by the column shows whole on hover through the
+ * tooltip layer's truncation rule, with nothing written here.
  *
  * It behaves like a browser tab: the close button is always there, at the row's end, and the
  * "more" button before it shows only while the row is hovered or holds the focus, or while its
- * menu is open — its box is kept the whole time, so the name never shifts when it appears. The
+ * menu is open — its box is kept the whole time, so the name never shifts when it appears. While
+ * the app sounds, or is muted, its speaker (`audio`, `AudioToggle`) stands between the two. The
  * menu holds the caller's actions, at the pointer on a right-click, from the keyboard with
  * Shift+F10, on touch with a press-and-hold, and from the "more" button (`useRowContextMenu`, the
  * conversation rows' pattern); a hold's replayed click does not also open the app.
@@ -32,6 +34,7 @@ import { Dropdown } from "../../overlays/dropdown/dropdown";
 import { Menu, MenuItem, MenuSeparator } from "../../overlays/menu/menu";
 import { useRowContextMenu } from "../../overlays/portal-panel/use-row-context-menu";
 import { ROW_ACTION_GLYPH, RowHoverActions, type RowActionItem } from "../session-row/session-row";
+import { AudioToggle, type AudioToggleProps } from "../audio-toggle/audio-toggle";
 
 /** The icon's edge on a row, in px: a conversation row's Agent avatar rung, so the two align. */
 export const APP_ROW_ICON_PX = ICON_SIZE.rowLead;
@@ -52,14 +55,14 @@ export interface AppRowProps {
   suffix?: ReactNode;
   /** The row's accessible name, when it says more than the name (its state, its Agent). */
   label?: string;
-  /** What the hint says beyond the visible name; none when it would only repeat it. */
-  hint?: string;
   /** Its window is the one on screen: the selected fill and `aria-current`. */
   active?: boolean;
   /** Its window is open, shown or minimized. */
   running?: boolean;
   /** Where its build stands, as the tile marks it. */
   build?: "ready" | "building" | "failed";
+  /** Its speaker, while it sounds or is muted; none while it is silent and not muted. */
+  audio?: Omit<AudioToggleProps, "size" | "coarse">;
   /** The row's menu. */
   menuActions: readonly RowActionItem[];
   /** The "more" button's name and hint. */
@@ -78,10 +81,10 @@ export function AppRow({
   name,
   suffix,
   label,
-  hint,
   active = false,
   running = false,
   build = "ready",
+  audio,
   menuActions,
   moreLabel,
   closeLabel,
@@ -116,7 +119,6 @@ export function AppRow({
           aria-current={active ? "page" : undefined}
           aria-disabled={closed || undefined}
           {...(label !== undefined ? { "aria-label": label } : {})}
-          {...(hint !== undefined ? { "data-tooltip": hint, "data-tooltip-extra": true } : {})}
           onClick={() => {
             if (ctx.consumeLongPressClick()) return;
             if (!closed) onOpen();
@@ -167,6 +169,7 @@ export function AppRow({
           onTouchStart={(event) => event.stopPropagation()}
         >
           <RowHoverActions actions={[]} moreLabel={moreLabel} onMore={ctx.openAt} />
+          {audio !== undefined && <AudioToggle {...audio} size="row" />}
           <button
             type="button"
             data-tooltip={closeLabel}

@@ -10,9 +10,8 @@
  * on the list. Back always returns to the list.
  */
 import type {
-  MemoryFileInfo,
+  SessionMemoryScope,
   MemoryFolderFile,
-  MemoryScopeInfo,
 } from "@prismshadow/penguin-library-agent/types";
 import { isFolderFilePath, memoryRowKey } from "@prismshadow/penguin-web/internal";
 import type {
@@ -35,13 +34,7 @@ export function memoryNavBack(): MemoryNavMode {
   return { kind: "list" };
 }
 
-/** One scope's server listing, as chat-page loads it (use-memory-listing). */
-export interface ScopeFiles {
-  info: MemoryScopeInfo;
-  files: MemoryFileInfo[];
-  /** Files in folders no topic keeps. */
-  orphanFiles: MemoryFolderFile[];
-}
+export type ScopeFiles = SessionMemoryScope;
 
 /** One list-view row: a topic, or a file kept in a folder (a topic's, or one no topic keeps). */
 export interface MemoryListRow {

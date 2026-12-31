@@ -1,24 +1,24 @@
 /**
  * The Workspace picker's macOS folder access, server side. POST /api/projects/:p/dirs/access
- * relays a refused folder to the desktop shell, whose main process reads it in the app's own
- * name, and answers what that read came to. POST /api/desktop/privacy-settings has the shell
+ * relays a refused folder to the linked desktop shell, whose main process reads it in the app's
+ * own name, and answers what that read came to. POST /api/desktop/privacy-settings has the shell
  * open a Privacy & Security pane, under the same gate as the other page-facing desktop routes.
  *
  * - The shell reads the folder and the route answers what the read came to (granted or not,
  *   packaged or not), each request carrying its own id; the errno stays in the shell's log.
  * - A path that is not absolute is refused before the shell is asked.
- * - Anything but the desktop app's own window is refused: a plain server's session, and a
- *   password session on the desktop app's own server.
- * - With no shell to ask the route answers 503; with a shell that does not answer in time, 504.
+ * - Anything but the desktop app's own window is refused, even the same admin signed in with the
+ *   password, and the shell is not asked.
+ * - With no shell linked (never, or no longer) the route answers 503; with a shell that does not
+ *   answer in time, 504.
  * - The Project stays the authorization anchor: a Project the caller cannot reach is a 404.
  * - The privacy pane is relayed to the shell and answered 202; an unknown pane is refused;
- *   only the shell's own window may ask; with no shell wired it is 503, and a plain server has
- *   no such route.
+ *   only the shell's own window may ask; with no shell linked it is 503.
  * - The port pairs each reply with the request it answers, reads only well-formed replies, and
  *   drops a reply that arrives after its request gave up.
  *
- * The route cases drive the real port glue against a fake shell on the far side of the port,
- * so the frames themselves are exercised, not just the service's seam.
+ * The route cases link a fake shell to the app as the desktop app links over
+ * `/api/desktop/link`, so the frames themselves are exercised, not just the service's seam.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type {
@@ -34,11 +34,12 @@ import {
   wireShellUpdatePort,
 } from "@prismshadow/penguin-library-setting/desktop-update-port";
 import { FakePort } from "./helpers/fake-shell-port.js";
+import type { FakeLinkSocket } from "./helpers/fake-link-socket.js";
 import {
   apiClient,
-  createDesktopApp,
   createTestApp,
   desktopLoginCookie,
+  linkDesktopShell,
   loginAdmin,
 } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -47,35 +48,45 @@ const DOWNLOADS = "/Users/me/Downloads";
 const ACCESS = "/api/projects/default_project/dirs/access";
 const SETTINGS = "/api/desktop/privacy-settings";
 
+type Frame = Record<string, unknown>;
+
 /**
- * A shell on the far side of the port: every folder-access request is answered, a tick later,
- * the way `answer` says; every frame the server posts is kept in `port.sent`.
+ * Links a shell to `t` that answers every folder-access request, a tick later, the way `answer`
+ * says (null: never); every frame the server sends it is kept in `sent`.
  */
-function fakeShell(answer: (path: string) => DesktopFolderAccessResult): FakePort {
-  const port = new FakePort();
-  port.onPost = (message) => {
-    const frame = message as Record<string, unknown>;
-    if (frame.type !== "desktop-folder-access") return;
+function linkShell(
+  t: TestApp,
+  answer: ((path: string) => DesktopFolderAccessResult) | null,
+): FakeLinkSocket {
+  const shell = linkDesktopShell(t);
+  shell.onSend = (message) => {
+    const frame = message as Frame;
+    if (frame.type !== "desktop-folder-access" || answer === null) return;
+    // A tick later, as a real reply crosses the socket: the request is registered after it posts.
     setTimeout(() =>
-      port.emit({
+      shell.emit({
         type: "desktop-folder-access-result",
         id: frame.id,
         ...answer(String(frame.path)),
       }),
     );
   };
-  return port;
+  return shell;
 }
+
+/** The frames of one type the shell received. */
+const framesOf = (shell: FakeLinkSocket, type: string): Frame[] =>
+  (shell.sent as Frame[]).filter((frame) => frame.type === type);
 
 const errorCode = async (res: Response): Promise<string> =>
   ((await res.json()) as ErrorBody).error.code;
 
-/** A desktop-mode app with the shell window's own session, shared by a describe. */
+/** An app with the shell window's own session, shared by a describe. */
 function desktopApp() {
   const state = {} as { t: TestApp; api: ReturnType<typeof apiClient>; cookie: string };
   beforeAll(async () => {
-    state.t = await createDesktopApp();
-    state.cookie = await desktopLoginCookie(state.t.app);
+    state.t = await createTestApp();
+    state.cookie = desktopLoginCookie(state.t);
     state.api = apiClient(state.t.app, state.cookie);
   });
   afterAll(async () => {
@@ -84,43 +95,22 @@ function desktopApp() {
   return state;
 }
 
-/** A fresh desktop app with no shell wired, for the cases about its absence. */
-async function withUnwiredDesktop(run: (api: ReturnType<typeof apiClient>) => Promise<void>) {
-  const t = await createDesktopApp();
-  try {
-    await run(apiClient(t.app, await desktopLoginCookie(t.app)));
-  } finally {
-    await t.cleanup();
-  }
-}
-
-/** A plain (non-desktop) server's admin session. */
-async function withPlainServer(run: (api: ReturnType<typeof apiClient>) => Promise<void>) {
-  const plain = await createTestApp();
-  try {
-    await run(apiClient(plain.app, (await loginAdmin(plain.app)).cookie));
-  } finally {
-    await plain.cleanup();
-  }
-}
-
 describe("POST /api/projects/:projectId/dirs/access", () => {
   const app = desktopApp();
 
   it("has the shell read the folder and answers what the read came to", async () => {
     let granted = false;
-    const shell = fakeShell(() => ({
+    const shell = linkShell(app.t, () => ({
       granted,
       ...(granted ? {} : { code: "EPERM" }),
       packaged: true,
     }));
-    wireShellUpdatePort(app.t.deps.desktop!, shell);
 
     const refused = await app.api.post(ACCESS, { path: DOWNLOADS });
     expect(refused.status).toBe(200);
     // The errno stays in the shell's log: the page acts on the two booleans alone.
     expect((await refused.json()) as DirAccessResponse).toEqual({ granted: false, packaged: true });
-    expect(shell.sent).toEqual([
+    expect(framesOf(shell, "desktop-folder-access")).toEqual([
       { type: "desktop-folder-access", id: expect.any(String), path: DOWNLOADS },
     ]);
 
@@ -128,25 +118,18 @@ describe("POST /api/projects/:projectId/dirs/access", () => {
     const allowed = await app.api.post(ACCESS, { path: DOWNLOADS });
     expect((await allowed.json()) as DirAccessResponse).toEqual({ granted: true, packaged: true });
     // Every request carries its own id, so a reply can only settle the one it answers.
-    const ids = (shell.sent as Array<{ id: string }>).map((frame) => frame.id);
+    const ids = framesOf(shell, "desktop-folder-access").map((frame) => frame.id);
     expect(ids[1]).not.toBe(ids[0]);
   });
 
   it("reports an unpackaged app, whose reads macOS charges to the terminal", async () => {
-    wireShellUpdatePort(
-      app.t.deps.desktop!,
-      fakeShell(() => ({ granted: false, code: "EPERM", packaged: false })),
-    );
+    linkShell(app.t, () => ({ granted: false, code: "EPERM", packaged: false }));
     const res = await app.api.post(ACCESS, { path: DOWNLOADS });
     expect((await res.json()) as DirAccessResponse).toEqual({ granted: false, packaged: false });
   });
 
   it("refuses a path that is not absolute before asking the shell", async () => {
-    const asked: string[] = [];
-    app.t.deps.desktop!.onFolderAccessRequest(async (path) => {
-      asked.push(path);
-      return { granted: true, packaged: true };
-    });
+    const shell = linkShell(app.t, () => ({ granted: true, packaged: true }));
     for (const body of ['{"path":"Downloads"}', '{"path":""}', '{"path":7}', "{}", "not json"]) {
       const res = await app.t.app.request(ACCESS, {
         method: "POST",
@@ -156,56 +139,65 @@ describe("POST /api/projects/:projectId/dirs/access", () => {
       expect(res.status, body).toBe(400);
       expect(await errorCode(res), body).toBe("dir_not_absolute");
     }
-    expect(asked).toEqual([]);
+    expect(framesOf(shell, "desktop-folder-access")).toEqual([]);
   });
 
   it("is refused to anything but the desktop app's own window", async () => {
-    // A plain server's password session: no window of the shell's at all.
-    await withPlainServer(async (api) => {
-      const res = await api.post(ACCESS, { path: DOWNLOADS });
-      expect(res.status).toBe(403);
-      expect(await errorCode(res)).toBe("desktop_shell_only");
-    });
-    // A browser tab signed in with the password on the desktop app's own server.
-    let asked = 0;
-    app.t.deps.desktop!.onFolderAccessRequest(async () => {
-      asked += 1;
-      return { granted: true, packaged: true };
-    });
+    const shell = linkShell(app.t, () => ({ granted: true, packaged: true }));
+    // A browser tab signed in with the password on the same server: the same admin, and still
+    // not the window the shell is drawing.
     const admin = apiClient(app.t.app, (await loginAdmin(app.t.app)).cookie);
     const res = await admin.post(ACCESS, { path: DOWNLOADS });
     expect(res.status).toBe(403);
     expect(await errorCode(res)).toBe("desktop_shell_only");
-    expect(asked).toBe(0);
+    expect(framesOf(shell, "desktop-folder-access")).toEqual([]);
   });
 
-  it("answers 503 shell_unreachable with no shell to ask", async () => {
-    await withUnwiredDesktop(async (api) => {
-      const res = await api.post(ACCESS, { path: DOWNLOADS });
-      expect(res.status).toBe(503);
-      expect(await errorCode(res)).toBe("shell_unreachable");
-    });
+  it("answers 503 shell_unreachable with no shell linked, never or no longer", async () => {
+    const fresh = await createTestApp();
+    try {
+      const api = apiClient(fresh.app, desktopLoginCookie(fresh));
+      const never = await api.post(ACCESS, { path: DOWNLOADS });
+      expect(never.status).toBe(503);
+      expect(await errorCode(never)).toBe("shell_unreachable");
+
+      linkShell(fresh, () => ({ granted: true, packaged: true })).leave();
+      const gone = await api.post(ACCESS, { path: DOWNLOADS });
+      expect(gone.status).toBe(503);
+      expect(await errorCode(gone)).toBe("shell_unreachable");
+    } finally {
+      await fresh.cleanup();
+    }
   });
 
   it("answers 504 timeout when the shell does not answer in time", async () => {
-    app.t.deps.desktop!.onFolderAccessRequest(async () => null);
-    const res = await app.api.post(ACCESS, { path: DOWNLOADS });
-    expect(res.status).toBe(504);
-    expect(await errorCode(res)).toBe("timeout");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const shell = linkShell(app.t, null);
+      const asked = new Promise<void>((resolve) => {
+        shell.onSend = (frame) => {
+          if ((frame as Frame).type === "desktop-folder-access") resolve();
+        };
+      });
+      const pending = app.api.post(ACCESS, { path: DOWNLOADS });
+      await asked;
+      vi.advanceTimersByTime(FOLDER_ACCESS_TIMEOUT_MS);
+      const res = await pending;
+      expect(res.status).toBe(504);
+      expect(await errorCode(res)).toBe("timeout");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the Project as the authorization anchor", async () => {
-    const asked: string[] = [];
-    app.t.deps.desktop!.onFolderAccessRequest(async (path) => {
-      asked.push(path);
-      return { granted: true, packaged: true };
-    });
+    const shell = linkShell(app.t, () => ({ granted: true, packaged: true }));
     const res = await app.api.post("/api/projects/nobody_s_project/dirs/access", {
       path: DOWNLOADS,
     });
     expect(res.status).toBe(404);
     expect(await errorCode(res)).toBe("project_not_found");
-    expect(asked).toEqual([]);
+    expect(framesOf(shell, "desktop-folder-access")).toEqual([]);
   });
 });
 
@@ -213,21 +205,19 @@ describe("POST /api/desktop/privacy-settings", () => {
   const app = desktopApp();
 
   it("relays the pane to the shell and answers 202", async () => {
-    const shell = fakeShell(() => ({ granted: true, packaged: true }));
-    wireShellUpdatePort(app.t.deps.desktop!, shell);
+    const shell = linkShell(app.t, null);
     for (const pane of ["files", "fullDisk"] satisfies DesktopPrivacyPane[]) {
       const res = await app.api.post(SETTINGS, { pane });
       expect(res.status, pane).toBe(202);
     }
-    expect(shell.sent).toEqual([
+    expect(framesOf(shell, "desktop-open-privacy-settings")).toEqual([
       { type: "desktop-open-privacy-settings", pane: "files" },
       { type: "desktop-open-privacy-settings", pane: "fullDisk" },
     ]);
   });
 
   it("refuses a pane it does not know", async () => {
-    const sent: DesktopPrivacyPane[] = [];
-    app.t.deps.desktop!.onPrivacySettingsCommand((pane) => sent.push(pane));
+    const shell = linkShell(app.t, null);
     for (const body of ['{"pane":"camera"}', '{"pane":true}', "{}", "not json"]) {
       const res = await app.t.app.request(SETTINGS, {
         method: "POST",
@@ -237,12 +227,11 @@ describe("POST /api/desktop/privacy-settings", () => {
       expect(res.status, body).toBe(400);
       expect(await errorCode(res), body).toBe("invalid_privacy_pane");
     }
-    expect(sent).toEqual([]);
+    expect(framesOf(shell, "desktop-open-privacy-settings")).toEqual([]);
   });
 
   it("answers only the shell's own window, like the other desktop routes", async () => {
-    const sent: DesktopPrivacyPane[] = [];
-    app.t.deps.desktop!.onPrivacySettingsCommand((pane) => sent.push(pane));
+    const shell = linkShell(app.t, null);
     // A password session against the same server may be on another machine: System Settings
     // springing open on this one means nothing there.
     const admin = apiClient(app.t.app, (await loginAdmin(app.t.app)).cookie);
@@ -255,18 +244,14 @@ describe("POST /api/desktop/privacy-settings", () => {
       body: '{"pane":"files"}',
     });
     expect(anonymous.status).toBe(401);
-    expect(sent).toEqual([]);
+    expect(framesOf(shell, "desktop-open-privacy-settings")).toEqual([]);
   });
 
-  it("answers 503 while no port is wired, and does not exist outside desktop mode", async () => {
-    await withUnwiredDesktop(async (api) => {
-      const res = await api.post(SETTINGS, { pane: "files" });
-      expect(res.status).toBe(503);
-      expect(await errorCode(res)).toBe("shell_unreachable");
-    });
-    await withPlainServer(async (api) => {
-      expect((await api.post(SETTINGS, { pane: "files" })).status).toBe(404);
-    });
+  it("answers 503 once the shell has unlinked", async () => {
+    linkShell(app.t, null).leave();
+    const res = await app.api.post(SETTINGS, { pane: "files" });
+    expect(res.status).toBe(503);
+    expect(await errorCode(res)).toBe("shell_unreachable");
   });
 });
 
@@ -302,9 +287,10 @@ describe("the folder-access half of the shell port", () => {
   });
 
   it("settles a request only with the reply carrying its id", async () => {
-    const desktop = new DesktopService("t");
+    const desktop = new DesktopService();
     const port = new FakePort();
     wireShellUpdatePort(desktop, port);
+    desktop.setLinked(true);
     const pending = desktop.requestFolderAccess(DOWNLOADS);
     expect(pending).not.toBeNull();
     const id = (port.sent[0] as { id: string }).id;
@@ -322,9 +308,10 @@ describe("the folder-access half of the shell port", () => {
   it("gives up after the timeout, and drops the reply that comes later", async () => {
     vi.useFakeTimers();
     try {
-      const desktop = new DesktopService("t");
+      const desktop = new DesktopService();
       const port = new FakePort();
       wireShellUpdatePort(desktop, port);
+      desktop.setLinked(true);
       const pending = desktop.requestFolderAccess(DOWNLOADS)!;
       vi.advanceTimersByTime(FOLDER_ACCESS_TIMEOUT_MS - 1);
       let settled = false;

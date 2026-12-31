@@ -12,7 +12,6 @@ import { expect, it } from "vitest";
 import { apiClient, createTestApp, loginAdmin, loginUser, provisionUser } from "./helpers.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { apiSocketPath } from "../src/api/types.js";
-import type { Reassembly } from "../src/hmr/capabilities.js";
 
 it.each(["call", "subscribe"] as const)(
   "revocation precedes a disposed App's %s and fresh login reconnects",
@@ -57,7 +56,6 @@ it.each(["call", "subscribe"] as const)(
       ).toBe(204);
       expect((await apiClient(t.app, old.cookie).get("/api/me")).status).toBe(401);
       const platform = await t.deps.hmr.ensure();
-      const reassembly = t.deps.tree.api<Reassembly>("RuntimeModule", "Reassembly");
       const previous = platform.api.business()!;
       previous.dispose();
       expect(() => previous.api("HttpModule", "http")).toThrow();
@@ -76,7 +74,7 @@ it.each(["call", "subscribe"] as const)(
       );
       expect((await closed)[0]).toBe(1008);
       expect(frames).toEqual([]);
-      expect(await reassembly.reassemble()).toBe(true);
+      expect(await t.reload()).toBe(true);
       expect(platform.api.business()).not.toBe(previous);
       const fresh = await loginUser(t.app, userId, "new-password-456");
       const replacement = await connect(fresh.cookie);

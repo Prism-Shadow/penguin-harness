@@ -7,20 +7,29 @@
  */
 
 /**
- * One workbench as the server holds it. One that does not run (its own switch or the Agent-wide
- * one is off) is listed from its folder alone, never loaded for the listing: `revision` and
- * `uiRev` are its source's as it stands on disk (so history still marks the current version),
- * `tabs` and `hints` are empty, `error` is null (nothing was tried) and `loadedAt` is null;
- * `appCenter` and `icon` are read from its package.json as for one that runs.
+ * Descriptor and runtime status of one workbench as the server holds it.
+ *
+ * A workbench that does not run (its own switch or the Agent-wide one is off) is read as a
+ * folder descriptor alone, never booted for the query: `revision` and `uiRev` are its source's
+ * as it stands on disk (so history still marks the current version), `tabs` and `hints` are
+ * empty, `error` is null (nothing was tried), `loadedAt` is null, and `appCenter` and `icon`
+ * are read from its `package.json` as for one that runs. Such a descriptor omits `pageId`.
  */
 export interface WorkbenchInfo {
   id: string;
   name: string;
   version: string | null;
   /**
-   * The page id this workbench's Sessions record as their source (`PageSource`):
-   * `page-YYYY-MM-DD-HH-mm-ss-<8 hex>`, assigned by the server in memory and exposed on the
-   * workbench's module `ctx` and `WorkbenchHost`. Absent only from a server that predates page ids.
+   * Server-allocated ID of this workbench's live Page; omitted when no live Page is running.
+   *
+   * Distinct from the workbench installation `id`, recorded as the `source` (`PageSource`) of
+   * Sessions opened from this workbench, and exposed to running code on `WorkbenchHost.pageId`
+   * and module `ctx.pageId`. Formatted as `page-YYYY-MM-DD-<14-char Base58>` (local calendar
+   * date plus a server-scoped suffix durably reserved in `web.db` so IDs are never recycled).
+   * Absent on disabled or never-booted descriptors, failed initial boots, and servers predating
+   * page IDs. Once booted, retained in-process across queries and reloads while live; disable
+   * (its own switch or the Agent-wide switch), uninstall, observed folder removal, Agent release,
+   * or server restart drops the binding so the next successful boot reserves a fresh ID.
    */
   pageId?: string;
   /** git's tree id (12 hex) of the folder's source: what history records. */
@@ -52,6 +61,11 @@ export interface WorkbenchInfo {
    * shortcut carries (the icon route with the image's revision). Absent without one that reads clean.
    */
   icon?: IconRef;
+  /**
+   * The full-colour icon that declaration names (`appCenter.colorIcon`), shown in the App Center or
+   * not: the same `IconRef` its shortcut carries. Absent without one that holds up.
+   */
+  colorIcon?: IconRef;
   /**
    * Its own switch: false while a `.disabled` marker sits in its folder. It runs only while this
    * and the Agent-wide switch (`WorkbenchesResponse.enabled`) are both on; a disabled one is not
@@ -129,6 +143,12 @@ export interface WorkbenchAppCenter {
    * The default app icon when absent.
    */
   icon?: string;
+  /**
+   * A full-colour square icon under `ui/`, in the formats and size `icon` takes but never a
+   * monochrome SVG: the App Center's tile and the sidebar's round mark draw it filling the shape.
+   * Kept only when it holds up; one that does not is dropped with a hint, and the shortcut stays.
+   */
+  colorIcon?: string;
   /** The key of the tab the shortcut opens; the first tab when absent. */
   tab?: string;
 }
@@ -149,11 +169,22 @@ export interface AppCenterShortcut {
    */
   icon?: IconRef;
   /**
+   * The declared full-colour icon (`…/app-center/color-icon?rev=<hash>`, `tint` false): drawn
+   * filling the App Center's tile and the sidebar's round mark, before `icon`. Absent without a
+   * declared one that holds up.
+   */
+  colorIcon?: IconRef;
+  /**
    * The library plugin that installed the workbench, by its name (the folder's `.plugin.json`
    * receipt); absent for one the Agent or a person wrote. The App Center links such a tile to its
    * plugin in the market.
    */
   plugin?: string;
+  /**
+   * That plugin is linked from its author's directory on this server, not downloaded: the app is
+   * still its author's to publish. Absent otherwise.
+   */
+  pluginLinked?: true;
   /** The full page the tile opens: /app/<projectId>/<agentId>/<workbenchId>[/<tab>]. */
   path: string;
   /** The tab the shortcut opens when the declaration names one; else the workbench's first. */
@@ -166,6 +197,13 @@ export interface AppCenterShortcut {
   build: "ready" | "building" | "failed";
   /** With build "failed": the load error `.build/status.json` records. */
   error?: string;
+  /**
+   * Server-allocated ID of this workbench's live Page (`WorkbenchInfo.pageId`), when one is
+   * already running in this process; omitted for unopened workbenches and failed initial boots.
+   * With `build: "failed"`, its presence distinguishes a failed reload whose prior Page is still
+   * serving from a failure with no live Page.
+   */
+  pageId?: string;
   /**
    * Whether the installation is listed in its Agent's sidebar (`WorkbenchInfo.showInSidebar`):
    * what a tile's checkable "Show in the sidebar" reads. Absent from a server that predates the
@@ -283,18 +321,8 @@ export interface WorkbenchRecord {
   origin?: string[];
 }
 
-/**
- * An icon, as a listing sends one: where this server serves the image, and how to draw it. An
- * icon never travels as markup. `url` is a path on this server that carries the image's content
- * revision (`?rev=`), so it is cached for good; it serves SVG, PNG, JPEG, WebP, GIF or AVIF under
- * the type its bytes say, sandboxed (`Content-Security-Policy: …; sandbox`, `nosniff`). Draw it
- * with `<img>`, or — when `tint` is set — as a CSS mask filled with the text colour.
- */
-export interface IconRef {
-  url: string;
-  /** A monochrome SVG (every paint `currentColor` or `none`): drawn as a mask in the text colour. Otherwise drawn as itself. */
-  tint: boolean;
-}
+import type { IconRef } from "@prismshadow/penguin-library-http/icon-response";
+export type { IconRef };
 
 /**
  * The approval modes a workbench may open a Session with: two of a Session's existing modes,

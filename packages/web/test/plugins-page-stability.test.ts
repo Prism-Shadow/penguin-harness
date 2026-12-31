@@ -199,12 +199,12 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
 
     // The detail's 「Installed on」 holds the machine's Agent with the failure, not this server's.
     await click(document.querySelector('[data-plugin="charts"] [data-store-open]')!);
-    const machineRow = () => button(`${en.skills.uninstall} ${MACHINE_HELPER}`);
+    const machineRow = () => button(`${en.plugins.uninstallRun.fromAgent} · ${MACHINE_HELPER}`);
     expect(machineRow().disabled).toBe(true);
     expect(machineRow().getAttribute("data-tooltip")).toContain(
       en.machines.composer.failed("").trim(),
     );
-    expect(button(`${en.skills.uninstall} Helper`).disabled).toBe(false);
+    expect(button(`${en.plugins.uninstallRun.fromAgent} · Helper`).disabled).toBe(false);
     expect(topDialog().textContent).not.toContain(en.common.loading);
 
     const localReads = installsReads(server, null);

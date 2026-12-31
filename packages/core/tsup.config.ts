@@ -20,6 +20,11 @@ export default defineConfig([
       // A row's effective connection and credential rule: no Node dependency and no catalog
       // data, so the Web App bundles the same answers the server and the CLI compute.
       "src/state/model-connection.ts",
+      // The model price formula over a usage record: pure arithmetic, so the Web App's live
+      // estimate prices a turn the way the server's usage queries do.
+      "src/state/usage-cost.ts",
+      // A row's `[models.pricing]` table read into those prices: pure, for the same reason.
+      "src/state/pricing-table.ts",
       // The CLI command contract: the data and code halves of one `penguin` command,
       // shared by the CLI's own table and the server's plugin slot.
       "src/cli/index.ts",
@@ -28,6 +33,18 @@ export default defineConfig([
       "src/llm/context-limits.ts",
       // Hot-update kernel: zero-dependency subpath so web can bundle it directly.
       "src/kernel/index.ts",
+      // Minimal Node-only runtime defaults shared by CLI and server pre-bind paths.
+      "src/runtime-env.ts",
+      // Narrow Node-only plugin host / library discovery surface (shares singleton state with root).
+      "src/plugin/host.ts",
+      // Agent state, config, vault, and directory layout helpers without Agent/Session/MCP runtime.
+      "src/state/index.ts",
+      // Model capability registry helpers over MMSP without full LLM client/MCP runtime.
+      "src/llm/model-registry.ts",
+      // Zero-SDK atomic file/stream replacement writer.
+      "src/internal/atomic-write.ts",
+      // Zero-import SDK version identity and User-Agent helper.
+      "src/internal/version.ts",
     ],
     format: ["esm"],
     target: "node24",
@@ -40,8 +57,9 @@ export default defineConfig([
     noExternal: ["@prismshadow/amsp", "@prismshadow/skills"],
     // Declarations stay on in every build: the packages built after core in a runtime build
     // (hmr, the CLI, the library) bundle against them from its dist, and a fresh checkout has
-    // no earlier declarations to fall back on.
-    dts: true,
+    // no earlier declarations to fall back on. Members tagged `@internal` are core's own
+    // plumbing, not SDK surface, and stay out of them.
+    dts: { compilerOptions: { stripInternal: true } },
     // `package.json` `"build"` cleans `dist/` once before running tsup so the two concurrent
     // configs below never race on cleanup and watch rebuilds never wipe `dist/penguin-kit/cli.js`.
     clean: false,

@@ -68,3 +68,29 @@ export function spark(cx: number, cy: number, r: number): string {
     `Q${n(cx - k)} ${n(cy - k)} ${n(cx)} ${n(cy - r)}Z`
   );
 }
+
+/** A shield, its top edge at `top` and its point at `bottom`, `w` wide, centred on x = 24. */
+export function shield(top: number, bottom: number, w: number): string {
+  const l = 24 - w / 2;
+  const r = 24 + w / 2;
+  const shoulder = top + (bottom - top) * 0.15;
+  const waist = top + (bottom - top) * 0.47;
+  return (
+    `M24 ${n(top)}L${n(r)} ${n(shoulder)}V${n(waist)}` +
+    `C${n(r)} ${n(waist + (bottom - waist) * 0.62)} ${n(24 + w * 0.2)} ${n(bottom - 2.5)} 24 ${n(bottom)}` +
+    `C${n(24 - w * 0.2)} ${n(bottom - 2.5)} ${n(l)} ${n(waist + (bottom - waist) * 0.62)} ${n(l)} ${n(waist)}` +
+    `V${n(shoulder)}Z`
+  );
+}
+
+/** The left half of `shield`: its lit side. */
+export function shieldLeft(top: number, bottom: number, w: number): string {
+  const l = 24 - w / 2;
+  const shoulder = top + (bottom - top) * 0.15;
+  const waist = top + (bottom - top) * 0.47;
+  return (
+    `M24 ${n(top)}V${n(bottom)}` +
+    `C${n(24 - w * 0.2)} ${n(bottom - 2.5)} ${n(l)} ${n(waist + (bottom - waist) * 0.62)} ${n(l)} ${n(waist)}` +
+    `V${n(shoulder)}Z`
+  );
+}

@@ -19,8 +19,8 @@ import {
 } from "@prismshadow/penguin-library-plugin/iface-check";
 
 const platform = platformTable as unknown as IfaceTable;
-const LOG = "@prismshadow/penguin-server#Log";
-const MAIN = "@prismshadow/penguin-server#WorkbenchMain";
+const LOG = "penguin#Log";
+const MAIN = "penguin#WorkbenchMain";
 
 const manifest = parseManifest({
   name: "Demo",
@@ -47,11 +47,23 @@ describe("interface check", () => {
       problems: [],
       uncompared: [],
     });
+    expect(platform.ifaces).toHaveProperty(["penguin#Db"]);
+    expect(platform.ifaces).not.toHaveProperty(["penguin.server#Db"]);
+    expect(platform.ifaces["penguin#ProjectMachines"]?.methods).toHaveProperty(
+      "syncConfigEverywhere",
+    );
+    expect(platform.ifaces["penguin.server#ProjectMachines"]?.methods).toHaveProperty(
+      "projectApis",
+    );
+    expect(platform.ifaces["penguin#DirectoryOps"]?.methods.child?.returns).toEqual({
+      oneOf: [{ iface: "penguin#DirectoryOps" }, { data: "null" }],
+    });
+    expect(platform.types).not.toHaveProperty(["penguin#DirectoryOps"]);
   });
 
   it("names a required interface that no longer fits, and a provided one", () => {
     const own = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods["line"]!.params = [{ data: "number" }];
+      t.ifaces[LOG]!.methods["info"]!.params = [{ data: "number" }];
       t.ifaces[MAIN]!.methods["handle"]!.returns = { promise: { data: "string" } };
     });
     const { problems } = checkIfaces(ts, platform, own, ifaceQuestions([manifest]));
@@ -63,9 +75,12 @@ describe("interface check", () => {
 
   it("lets the platform grow: a member the package never knew breaks nothing", () => {
     const own = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods = { line: t.ifaces[LOG]!.methods["line"]! };
+      t.ifaces[LOG]!.methods = { info: t.ifaces[LOG]!.methods["info"]! };
     });
-    expect(checkIfaces(ts, platform, own, ifaceQuestions([manifest])).problems).toEqual([]);
+    expect(checkIfaces(ts, platform, own, ifaceQuestions([manifest]))).toEqual({
+      problems: [],
+      uncompared: [],
+    });
   });
 
   it("never answers from the platform's entry when the package's table lacks one", () => {
@@ -84,9 +99,9 @@ describe("interface check", () => {
     // Each side is rendered into its own file, so a brand keyed by `unique symbol` would be
     // two different symbols and the platform would stop fitting ITSELF. 43 of the table's
     // interfaces carry a non-library opaque, so this is the common case, not a corner.
-    const opaque = "@prismshadow/penguin-server#TerminalSession";
+    const opaque = "penguin#TerminalSession";
     const withOpaque = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods["line"]!.params = [{ opaque }];
+      t.ifaces[LOG]!.methods["info"]!.params = [{ opaque }];
     });
     expect(checkIfaces(ts, withOpaque, withOpaque, ifaceQuestions([manifest]))).toEqual({
       problems: [],
@@ -94,7 +109,7 @@ describe("interface check", () => {
     });
     // …and a DIFFERENT opaque is still a mismatch: the name is the identity.
     const renamed = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods["line"]!.params = [{ opaque: "@prismshadow/penguin-server#Other" }];
+      t.ifaces[LOG]!.methods["info"]!.params = [{ opaque: "penguin#Other" }];
     });
     const { problems } = checkIfaces(ts, withOpaque, renamed, ifaceQuestions([manifest]));
     expect(problems).toHaveLength(1);
@@ -103,13 +118,13 @@ describe("interface check", () => {
 
   it("carries a stream's return type, so a change to it is not invisible", () => {
     const streaming = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods["line"]!.returns = {
+      t.ifaces[LOG]!.methods["info"]!.returns = {
         stream: { data: "string" },
         returns: { data: "string" },
       };
     });
     const changed = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods["line"]!.returns = {
+      t.ifaces[LOG]!.methods["info"]!.returns = {
         stream: { data: "string" },
         returns: { data: "number" },
       };
@@ -134,7 +149,7 @@ describe("interface check", () => {
 
   it("does not refuse a package whose own table this renderer cannot read", () => {
     const odd = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods["line"]!.params = [{ data: "number.integer" }];
+      t.ifaces[LOG]!.methods["info"]!.params = [{ data: "number.integer" }];
     });
     const { problems, uncompared } = checkIfaces(ts, platform, odd, ifaceQuestions([manifest]));
     expect(problems).toEqual([]);
@@ -148,7 +163,7 @@ describe("interface check", () => {
     expect(text).not.toContain("never");
     // A construct with no TypeScript rendering is refused by name, not widened.
     const odd = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods["line"]!.params = [{ data: "number.integer" }];
+      t.ifaces[LOG]!.methods["info"]!.params = [{ data: "number.integer" }];
     });
     expect(() => renderDts(odd, [LOG])).toThrow(/number\.integer/);
   });

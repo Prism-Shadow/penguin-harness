@@ -317,7 +317,7 @@ export function WorkspaceFinder({
    * has answered macOS, and the finder may stand somewhere else by then.
    */
   const [access, setAccess] = useState<{ path: string; ask: AccessAsk } | null>(null);
-  /** This server has no shell to ask: a desktop window attached to a server started elsewhere. */
+  /** The shell is not linked to this server right now (503 `shell_unreachable`), so nothing can ask macOS. */
   const [shellUnreachable, setShellUnreachable] = useState(false);
 
   /**

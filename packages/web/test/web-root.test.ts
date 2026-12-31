@@ -10,6 +10,7 @@ import {
   TerminalPage,
   TerminalDockRuntime,
 } from "@prismshadow/penguin-library-terminal/web";
+import { citedFilePanelDefinition as mainCitedFile } from "@prismshadow/penguin-library-organization/web/company/cited-file-dock";
 import {
   dockPanelDefinition,
   type DockPanelDefinition,
@@ -45,9 +46,10 @@ const mainTerminal = new TerminalModule().panel.mainDefinitions[0]!;
  *   system apps' trails ride on the App Center's) and the balance on the account, and no retired
  *   proposals badge; the session list receives the messaging binding, the scheduled mark and
  *   the dock's "Browse files".
- * - The dock receives the eight panels in their menu order — agents and memory from chat, the
- *   files from workspace, the trace, messaging, schedules, the built-in browser and the terminal from
- *   theirs — with the names the dictionary held and a glyph in the icon registry, which the dock
+ * - The dock receives the nine panels in their menu order — agents and memory from chat, the
+ *   files from workspace, the cited-file preview from company, the trace, messaging, schedules,
+ *   the built-in browser and the terminal from theirs — with the names the dictionary held and a
+ *   glyph in the icon registry, which the dock
  *   module registers in its panel registry at boot.
  */
 import {
@@ -99,6 +101,7 @@ import { SettingsLayer } from "@prismshadow/penguin-library-setting/web/settings
 import { DockScope } from "@prismshadow/penguin-library-session/web/dock/dock-scope";
 import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
 import { PinnedBalanceBadge } from "@prismshadow/penguin-library-model/web/models/group-balance";
+import { ProjectCreateLayer } from "@prismshadow/penguin-library-project/web/projects/project-create-layer";
 import { ProjectSettingsLayer } from "@prismshadow/penguin-library-project/web/projects/project-settings-layer";
 import { DefaultModelsLayer } from "@prismshadow/penguin-library-model/web/models/default-models-layer";
 import { ProjectSwitcher } from "@prismshadow/penguin-library-project/web/projects/project-switcher";
@@ -230,7 +233,7 @@ describe("the booted page table", () => {
   it("names the system apps in their order, with their titles in both languages and a glyph", () => {
     const apps = systemAppsOf(pages, true);
     expect(apps.map(({ key, title, titleZh, icon }) => ({ key, title, titleZh, icon }))).toEqual([
-      { key: "models", title: "Models", titleZh: "模型库", icon: "chip" },
+      { key: "models", title: "Models", titleZh: "模型库", icon: "cube" },
       { key: "plugins", title: en.nav.plugins, titleZh: zh.nav.plugins, icon: "puzzle" },
       {
         key: "machines",
@@ -326,6 +329,7 @@ describe("the booted shell slots", () => {
       SettingsLayer,
       ProjectSettingsLayer,
       DefaultModelsLayer,
+      ProjectCreateLayer,
       BuiltinBrowserLayer,
       DockScope,
     ]);
@@ -368,11 +372,15 @@ describe("the booted sidebar slots", () => {
   });
   it("binds main badge hooks and balance without restoring the retired todos provider", () => {
     const badges = badgesOf(sidebarSlots.navBadges ?? []);
-    for (const anchor of ["agents", "apps", "menu", "account"]) {
+    for (const anchor of ["agents", "apps", "menu"]) {
       const on = badges.filter((b) => b.anchor === anchor && typeof b.badge.useNote === "function");
       expect(on).toHaveLength(1);
       expect(typeof on[0]!.badge.useNote).toBe("function");
     }
+    // The software update's anchor beside the account is the update button, not a note.
+    expect(
+      badges.filter((b) => b.anchor === "account" && typeof b.badge.useNote === "function"),
+    ).toEqual([]);
     expect(marksFor(badges, "account").map((m) => m.Mark)).toEqual([PinnedBalanceBadge]);
   });
   it("does not register a retired proposal badge without its renderer owner", () => {
@@ -389,7 +397,7 @@ describe("the booted sidebar slots", () => {
 });
 
 describe("the booted dock slot", () => {
-  it("registers the eight main panel definitions from their owners without a retired ports panel", () => {
+  it("registers the nine main panel definitions from their owners without a retired ports panel", () => {
     // The browser's is a plugin's, registered while its server module runs.
     setRunningServerModules(["BuiltinBrowserModule"]);
     const definitions = dockPanels
@@ -401,6 +409,7 @@ describe("the booted dock slot", () => {
       mainAgents,
       mainTerminal,
       mainWorkspace,
+      mainCitedFile,
       mainMemory,
       mainTrace,
       mainMessaging,
@@ -412,6 +421,7 @@ describe("the booted dock slot", () => {
       "agents",
       "terminal",
       "workspace",
+      "cited-file",
       "memory",
       "trace",
       "messaging",
@@ -428,6 +438,7 @@ describe("the booted dock slot", () => {
       agents: "ChatModule",
       memory: "ChatModule",
       workspace: "WorkspaceModule",
+      "cited-file": "CompanyModule",
       trace: "TracesWebModule",
       messaging: "MessagingModule",
       schedules: "SchedulesModule",

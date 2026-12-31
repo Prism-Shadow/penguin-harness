@@ -27,7 +27,16 @@ export interface Workspace {
   current: OpenPage | null;
   pageForDrag(id: string): OpenPage | undefined;
   resumeDraft(): boolean;
-  openBesideSession(sessionId: string, page: OpenPage, source?: SessionLocation): void;
+  /**
+   * Docks a tool beside its Session. `returning` says the tool is only coming back with its
+   * Session (a reload on its address), not asked for: a dock the user put away stays away.
+   */
+  openBesideSession(
+    sessionId: string,
+    page: OpenPage,
+    source?: SessionLocation,
+    options?: { returning?: boolean },
+  ): void;
   focus(page: OpenPage): void;
   openPage(page: OpenPage): void;
   canDockRunningApp(session: OpenPage, app: OpenPage): boolean;

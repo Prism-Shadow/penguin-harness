@@ -6,35 +6,19 @@
  * `@prismshadow/penguin-server/plugin`.
  */
 import fs from "node:fs/promises";
-import path from "node:path";
-import type { Context } from "hono";
 import { serveFile } from "@prismshadow/penguin-library-http/static-files";
-
-/** A relative path of plain segments: no leading slash, no backslash, no empty, `.` or `..` segment. */
-export function isSafeRelPath(rel: string): boolean {
-  if (rel === "" || rel.startsWith("/") || rel.includes("\\")) return false;
-  return rel.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
-}
+import type { Context } from "hono";
+import { isHtmlFile, withPageAudio } from "@prismshadow/penguin-library-http/page-audio";
+export { containedFile, isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
 
 /**
- * The file `rel` names under `dir`, or null: `rel` must be a safe relative path, and the file must
- * exist, be a regular file and be reached through no link — resolved, it is exactly `rel` under
- * the resolved `dir`, so neither a link out of the folder nor one inside it hands out a file.
- * `dir` itself may lie below a link (a package in a linked prefix).
+ * The file as a response: its content type by extension, revalidated on every load. A page comes
+ * with the audio script first in its head, as a workbench's does, so the app can show its sound
+ * and mute it (`@prismshadow/penguin-library-http/page-audio`).
  */
-export async function containedFile(dir: string, rel: string): Promise<string | null> {
-  if (!isSafeRelPath(rel)) return null;
-  try {
-    const root = await fs.realpath(dir);
-    const file = await fs.realpath(path.join(dir, rel));
-    if (file !== path.join(root, rel)) return null;
-    return (await fs.stat(file)).isFile() ? file : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The file as a response: its content type by extension, revalidated on every load. */
-export function uiFileResponse(c: Context, file: string): Promise<Response> {
-  return serveFile(c, file, { headers: { "Cache-Control": "no-cache" } });
+export async function uiFileResponse(c: Context, file: string): Promise<Response> {
+  const headers = { "Cache-Control": "no-cache" };
+  if (!isHtmlFile(file)) return serveFile(c, file, { headers });
+  const bytes = Buffer.from(withPageAudio(await fs.readFile(file, "utf8")));
+  return serveFile(c, { bytes, name: file }, { headers });
 }

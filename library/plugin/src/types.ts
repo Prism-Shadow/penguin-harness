@@ -49,18 +49,8 @@ export interface HookItem {
   icon?: IconRef;
 }
 
-/**
- * An icon, as a listing sends one: where this server serves the image, and how to draw it. An
- * icon never travels as markup. `url` is a path on this server that carries the image's content
- * revision (`?rev=`), so it is cached for good; it serves SVG, PNG, JPEG, WebP, GIF or AVIF under
- * the type its bytes say, sandboxed (`Content-Security-Policy: …; sandbox`, `nosniff`). Draw it
- * with `<img>`, or — when `tint` is set — as a CSS mask filled with the text colour.
- */
-export interface IconRef {
-  url: string;
-  /** A monochrome SVG (every paint `currentColor` or `none`): drawn as a mask in the text colour. Otherwise drawn as itself. */
-  tint: boolean;
-}
+import type { IconRef } from "@prismshadow/penguin-library-http/types";
+export type { IconRef };
 
 /**
  * How many times each plugin is installed, for the market's 热门 / 飙升 (popular / rising) panel:
@@ -226,6 +216,8 @@ export interface PluginIndexEntry {
    * instead, and only the one embedded in this server is believed (plugin/registry.ts).
    */
   icon?: IconRef;
+  /** A local card image or an on-demand, verified image from the listing's registry. */
+  colorIcon?: IconRef;
   authors: string[];
   /** SPDX license identifier. */
   license: string;
@@ -263,6 +255,11 @@ export interface PluginIndexEntry {
   integrity?: string;
   /** Where this version's release asset can be fetched from. */
   channels?: PluginIndexChannel[];
+  /**
+   * The source that listed this entry: `builtin` (the index this build embeds, or this server's
+   * own prefix) or the address of the `index.json` it came from. Absent on older servers.
+   */
+  listedBy?: string;
 }
 
 /** One place a version can be installed from. */
@@ -364,7 +361,8 @@ export interface PluginConfigField {
   descriptionZh?: string;
   /**
    * The shape a value must take ("one absolute path per line"): shown under the field at all
-   * times, since it is read while typing.
+   * times, since it is read while typing. A boolean has no value to type, so its hint is
+   * explanation and joins the description behind the "?".
    */
   hint?: string;
   hintZh?: string;
@@ -727,6 +725,12 @@ export interface PluginItem {
   hookVersion?: string;
   /** The plugin's icon (`icon.<ext>` at the package root, or the card's `icon` — every built-in plugin ships one; one that will not do is never sent), served at `GET /api/plugins/:plugin/icon`, the icon of everything it ships; the frontend draws the puzzle-piece plugin glyph without it. */
   icon?: IconRef;
+  /**
+   * The card's full-colour icon (`colorIcon`; never a monochrome SVG, so `tint` is false), served
+   * at `GET /api/plugins/:plugin/color-icon`: what the market's cover and tiles draw filling the
+   * tile, before `icon`. Absent when the card names none, or one that will not do.
+   */
+  colorIcon?: IconRef;
   /** The demo the Plugins page's quick start pre-fills (the card's `quickStart`); absent = pre-select its first skill. */
   quickStart?: QuickStartItem;
   /** The workbench the Plugins page opens after installing on an Agent (the card's `onboarding`); absent = no auto-open. */
@@ -842,6 +846,20 @@ export type TaskInputPart =
    */
   | { type: "image_url"; imageUrl: string }
   /**
+   * An image staged beforehand with `POST /api/me/uploads?kind=image` (the Web composer uploads
+   * each image on its own): the server resolves it to the data URL it stands for before anything
+   * else reads the input, so every rule above applies unchanged. 400 `upload_missing` when the
+   * staged copy is gone (removed, or past its 24 hours).
+   */
+  | { type: "image_url"; uploadId: string }
+  /**
+   * An audio clip the model hears (PRFC-0041): a base64 `data:` URL of WAV or MP3, at most 20MB
+   * (413 `audio_too_large`), counted toward the per-message attachment total. Core writes it to
+   * the Session scratchpad with an `[attached file: <path>]` line; a model that accepts audio
+   * also gets the clip itself.
+   */
+  | { type: "audio"; dataUrl: string }
+  /**
    * File attachment (the composer's "+" menu): `dataUrl` is a base64 `data:` URL of the
    * file's bytes, capped per file and per message by the admin-settable upload limits
    * (defaults 100MB / 120MB; 413 `file_too_large` / `payload_too_large` / `too_many_files`,
@@ -851,7 +869,9 @@ export type TaskInputPart =
    * conversation, the model opens the file by path. `fileName` is the original name (no path
    * separators, no `..`).
    */
-  | { type: "file"; fileName: string; dataUrl: string };
+  | { type: "file"; fileName: string; dataUrl: string }
+  /** A file staged beforehand with `POST /api/me/uploads?kind=file`, resolved like a staged image. */
+  | { type: "file"; fileName: string; uploadId: string };
 
 export interface AgentCreateRequest {
   /** Semantic id, specified by the creator: `^[a-z][a-z0-9_-]{1,63}$`, unique within the Project, immutable after creation. */
@@ -1192,6 +1212,16 @@ export interface PluginArchiveImportRequest {
   dataBase64: string;
   /** Replace another installed version of the package (the 409 `plugin_exists` question). */
   overwrite?: boolean;
+  /**
+   * The install's run id, minted by the caller so it can cancel it
+   * (`DELETE …/plugins/installed/runs/:run`, 05 「中途取消」); the server mints one otherwise.
+   */
+  run?: string;
+}
+
+/** DELETE /api/projects/:p/plugins/installed/runs/:run: the install stops and is rolled back. */
+export interface PluginInstallCancelResponse {
+  state: "cancelling";
 }
 
 /** GET /api/projects/:p/agents/:a/mcp-servers: the Agent's MCP servers in config order; DELETE …/mcp-servers/:name removes one (204, 404 `unknown_mcp_server`). */
@@ -1278,3 +1308,29 @@ export interface PluginConfigActionResponse {
   /** The groups as they stand after it ran: a setup that worked changes what the page says. */
   plugins: PluginConfigEntry[];
 }
+
+/** GET / PUT /api/admin/plugin-config's answer: every declared group as it stands. */
+export interface PluginConfigResponse {
+  plugins: PluginConfigEntry[];
+}
+
+/**
+ * PUT /api/admin/plugin-config — one group's update. Every named field is validated
+ * against its type; an omitted field keeps its stored value; a secret sent as the masked
+ * value keeps the stored one, and `null` or `""` clears any field. 400 `plugin_config_invalid`
+ * (with `field`) on a value that does not fit or a required field left empty; 404
+ * `plugin_config_unknown` for a name no group answers to.
+ */
+export interface PluginConfigUpdateRequest {
+  name: string;
+  values: Record<string, unknown>;
+}
+
+/**
+ * A library plugin's server module changed on this server, through an Agent install or the
+ * administrator's decision (PRFC-0031): it was enabled, asked for, declined or stopped. No
+ * payload: a page re-reads what it shows (an Agent's plugins, the Plugins page, the
+ * administrator's request list). To the administrator, and to the users of the Project the
+ * row belongs to; never a toast.
+ */
+export type PluginModulesChangedEvent = { type: "plugin_modules_changed" };

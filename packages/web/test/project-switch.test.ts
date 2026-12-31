@@ -399,31 +399,32 @@ describe("switching Projects in the shell", () => {
 
 describe("pages over a Project switch", () => {
   it("one Project's memory listing never stands in for the same Agent id's in another", async () => {
-    const answered = (projectId: string) =>
-      json({
-        scopeKey: "user",
-        files: [{ name: `${projectId}-note.md`, description: "", type: "user", size: 1 }],
-      });
     let held: Array<() => void> | null = null;
     stubFetch(async (request) => {
       if (held !== null) await new Promise<void>((resolve) => held!.push(resolve));
-      const memory = /^\/api\/projects\/([^/]+)\/agents\/default_agent\/memory(\/.*)?$/.exec(
-        request.path,
-      );
+      const memory =
+        /^\/api\/projects\/([^/]+)\/agents\/default_agent\/memory\/sessions\/test$/.exec(
+          request.path,
+        );
       if (memory === null) return apiError(404, "not_found");
-      if (memory[2] === undefined) {
-        return json({
-          enabled: true,
-          templateHasMemory: true,
-          memoryDir: "/m",
-          scopes: [{ scopeKey: "user", kind: "user", fileCount: 1, hasIndex: true }],
-        });
-      }
-      return answered(memory[1]!);
+      return json([
+        {
+          info: { scopeKey: "user", kind: "user" },
+          files: [{ name: `${memory[1]}-note.md` }],
+          orphanFiles: [],
+        },
+      ]);
     });
     const NO_CHANGES: never[] = [];
     function Listing({ projectId }: { projectId: string }) {
-      const { scopes } = useMemoryListing(projectId, "default_agent", null, true, NO_CHANGES);
+      const { scopes } = useMemoryListing(
+        projectId,
+        "default_agent",
+        null,
+        true,
+        NO_CHANGES,
+        "test",
+      );
       return h("p", null, scopes === null ? "—" : scopes.flatMap((s) => s.files)[0]?.name);
     }
     const mounted = await mount(h(Listing, { projectId: A }));

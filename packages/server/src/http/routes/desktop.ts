@@ -1,5 +1,5 @@
 /**
- * Desktop-mode routes: the route groups moved to the setting domain library
+ * Desktop routes (served by every server; see the setting library's desktop-routes.ts): the route groups moved to the setting domain library
  * (@prismshadow/penguin-library-setting/desktop-routes, services+routes restack S14). This
  * file keeps the @Components that compose them into the platform tree — what the shell's
  * window may ask of the shell is policy, so the binding stays here — and re-exports the moved
@@ -18,6 +18,8 @@ import {
   desktopWindowRoutes,
 } from "@prismshadow/penguin-library-setting/desktop-routes";
 import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
+import type { SessionActivity } from "@prismshadow/penguin-library-session/runtime/session-activity";
+import type { Terminals } from "@prismshadow/penguin-library-terminal/manager";
 import type { Desktop } from "../../hmr/capabilities.js";
 
 export {
@@ -26,23 +28,35 @@ export {
   desktopTrayRoutes,
   desktopUpdateRoutes,
   desktopWindowRoutes,
-  rejectInDesktopMode,
   type DesktopRouteDeps,
+  type DesktopStopDeps,
 } from "@prismshadow/penguin-library-setting/desktop-routes";
 
 @Component({
   contributes: {
     "HttpModule.routes": [
-      { id: "DesktopRoutes.routes", prefix: "/api/desktop", auth: "none", order: 5 },
+      // A session gate, not a token one: the shell stops a server with the session it minted
+      // into the data root (`via = desktop`), whoever started that server.
+      { id: "DesktopRoutes.routes", prefix: "/api/desktop", auth: "user", order: 5 },
     ],
   },
 })
 export class DesktopRoutes {
   @Use() private readonly desktop!: Desktop;
-  @Bind("DesktopRoutes.routes") routes!: Hono;
+  @Use() private readonly sessions!: SessionActivity;
+  @Use() private readonly terminals!: Terminals;
+  @Bind("DesktopRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
     this.routes = desktopRoutes({
       desktop: this.desktop.current() as DesktopService | null,
+      work: async () => {
+        const jobs = await this.terminals.runningJobs();
+        return {
+          ...this.sessions.workInProgress(),
+          terminals: jobs.length,
+          programs: jobs.flat(),
+        };
+      },
     });
   }
 }

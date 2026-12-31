@@ -18,6 +18,7 @@
  * entry. And rendering is lossless or it refuses: an expression this module cannot write as
  * TypeScript is reported by name, never widened to `unknown`.
  */
+import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import type {
@@ -27,6 +28,7 @@ import type {
   Sig,
   TypeExpr,
 } from "@prismshadow/penguin-core/kernel";
+import { keepDeclarationFiles } from "./declaration-files.js";
 import type { TypeScript } from "./typescript.js";
 
 export class IfaceRenderError extends Error {}
@@ -298,12 +300,16 @@ export interface IfaceCheckResult {
  * does not declare is not one for here (the tree check names it). One the consumer's table
  * does not carry cannot be compared, and is never answered from the platform's own entry:
  * it is reported as `uncompared`, and whether that is a failure is the caller's rule.
+ *
+ * A caller that asks the same again and again passes `fitting`, a set it keeps: what the compiler
+ * accepted is noted there and not compiled again. A misfit is compiled every time.
  */
 export function checkIfaces(
   ts: TypeScript,
   platform: IfaceTable,
   consumer: IfaceTable,
   questions: readonly IfaceQuestion[],
+  fitting?: Set<string>,
 ): IfaceCheckResult {
   const problems: string[] = [];
   const uncompared: string[] = [];
@@ -359,9 +365,19 @@ export function checkIfaces(
 
   const checkFile = path.join(base, "check.ts");
   files.set(checkFile, lines.join("\n") + "\n");
+  // The compiler's version and the three files with their paths: the options below are fixed, so
+  // nothing else reaches the answer.
+  const given =
+    fitting &&
+    createHash("sha256")
+      .update(JSON.stringify([ts.version, [...files]]))
+      .digest("hex");
+  if (given !== undefined && fitting!.has(given)) return { problems, uncompared };
   const firstQuestionLine = lines.length - asked.length;
   const options: import("typescript").CompilerOptions = {
     strict: true,
+    // Check both generated declarations, not TypeScript’s own standard library on every reload.
+    skipDefaultLibCheck: true,
     noEmit: true,
     types: [],
     target: ts.ScriptTarget.ES2022,
@@ -387,6 +403,7 @@ export function checkIfaces(
       ? getSourceFile.call(host, file, languageVersion, ...rest)
       : ts.createSourceFile(file, text, languageVersion, true);
   };
+  keepDeclarationFiles(ts, host, options);
   const program = ts.createProgram([checkFile], options, host);
   for (const d of ts.getPreEmitDiagnostics(program)) {
     const text = ts
@@ -410,5 +427,6 @@ export function checkIfaces(
       }\n    TS${d.code} ${text}`,
     );
   }
+  if (given !== undefined && problems.length === 0) fitting!.add(given);
   return { problems, uncompared };
 }

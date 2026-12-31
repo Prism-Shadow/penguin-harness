@@ -20,37 +20,46 @@ import type {
   Projects,
   MemberInfo,
 } from "./project.js";
-import type { Users, UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { UserRow, Users } from "@prismshadow/penguin-library-principal";
+import { existsSync } from "node:fs";
+import { withSavepoint, type Db } from "@prismshadow/penguin-library-db";
 import fs from "node:fs/promises";
 import {
   DEFAULT_PROJECT_ID,
+  DEFAULT_AGENT_ID,
+  SYSTEM_AGENT_ID,
+  linkProjectOldPlace,
   projectDir,
   projectRunDir,
   projectsDir,
   RESERVED_PROJECT_IDS,
+  unlinkProjectOldPlace,
 } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ProjectRow } from "./repos/projects.js";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
-import { removeBelow } from "@prismshadow/penguin-library-agent/workbench-dirs";
+import { removeBelow } from "@prismshadow/penguin-library-http/data-dirs";
 import {
   isNewSemanticId,
   NEW_ID_RULE,
   PROJECT_ID_MAX_LENGTH,
   PROJECT_SUFFIX_PATTERN,
   SEMANTIC_ID_RULE,
-} from "@prismshadow/penguin-library-agent/ids";
+} from "@prismshadow/penguin-library-http/ids";
 import { Component, Use, Interface } from "@prismshadow/penguin-core/kernel";
 import type {
   ProjectPaths,
   ProjectPreinstall,
   ProjectAppSeeds,
   ProjectDataMigrationLedger,
+  ProjectOrgCache,
 } from "./ports.js";
 import type { Schedules, SessionIndex, ProjectSummary } from "@prismshadow/penguin-library-session";
-import type { ErrorLog, UsageStore } from "@prismshadow/penguin-library-observability";
+import type { ErrorLog, Errors, UsageStore } from "@prismshadow/penguin-library-observability";
+import { removeTree } from "@prismshadow/penguin-library-http/remove-tree";
+import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
+import { recordSkipped } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";
-import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 
 /** Fallback timeout for waiting on runs to settle before deleting a Project. */
@@ -65,8 +74,9 @@ async function dirExists(path: string): Promise<boolean> {
   }
 }
 
-@Component({ name: "ProjectServiceImpl", key: "@prismshadow/penguin-server#ProjectService" })
+@Component({ name: "ProjectServiceImpl" })
 export class ProjectService implements ProjectLifecycle {
+  @Use() private readonly db!: Db;
   @Use() private readonly paths!: ProjectPaths;
   private get root(): string {
     return this.paths.root;
@@ -79,9 +89,11 @@ export class ProjectService implements ProjectLifecycle {
   @Use() private readonly sessions!: SessionIndex;
   @Use() private readonly usage!: UsageStore;
   @Use() private readonly errors!: ErrorLog;
+  /** Where a destroyed Project that left files on disk is recorded. */
+  @Use() private readonly errorRecorder!: Errors;
   @Use() private readonly schedules!: Schedules;
   /** Company-mode caches: a destroyed Project takes its organization projections with it. */
-  @Use() private readonly orgCache!: OrgCache;
+  @Use() private readonly orgCache!: ProjectOrgCache;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   /** What destroying a Project needs of the session runtime — declared at the consumer. */
   @Use() private readonly manager!: ProjectRuns;
@@ -132,8 +144,8 @@ export class ProjectService implements ProjectLifecycle {
   /**
    * Create a Project: the id is chosen by the creator (a semantic id, checked for
    * duplicates against both the DB and the directory — 409 if taken), the initial
-   * config is written (display name defaults to the id), the built-in Agent is
-   * initialized.
+   * config is written (display name defaults to the id), and built-in Agents are
+   * initialized on first access.
    * A non-admin's id is forced to be "<username>-<suffix>", where the suffix is
    * lowercase letters, digits, and underscores only — the hyphen is a reserved
    * separator, usernames never contain a hyphen, so the first hyphen is the
@@ -171,51 +183,16 @@ export class ProjectService implements ProjectLifecycle {
         );
       }
     }
-    if (
-      this.projects.findById(projectId) !== null ||
-      (await dirExists(projectDir(this.root, projectId)))
-    ) {
-      throw new HttpError(409, "project_exists", `Project id is already taken: ${projectId}.`);
-    }
     const displayName = name ?? projectId;
     const createdAt = new Date().toISOString();
-    // Insert the DB row first: the primary key is the final arbiter for concurrent
-    // creation with the same id (the duplicate check above has an await gap), and a
-    // conflict is mapped to 409 with **no cleanup** — the directory belongs to the
-    // winner, and cleaning up here would wrongly delete the other side's data.
-    try {
-      this.projects.insert({ projectId, ownerUserId: owner.userId, createdAt });
-    } catch (err) {
-      if (err instanceof Error && err.message.includes("UNIQUE")) {
-        throw new HttpError(409, "project_exists", `Project id is already taken: ${projectId}.`);
-      }
-      throw err;
+    if (existsSync(projectDir(this.root, projectId))) {
+      throw new HttpError(409, "project_exists", `Project id is already taken: ${projectId}.`);
     }
-    // If file initialization fails, roll back the DB row and clean up the
-    // directory: an orphaned directory would make retries with this id 409 forever
-    // (a typical scenario: signup failure rolled back the user row, but the
-    // <username>-default_project directory was left behind).
-    try {
-      await fs.mkdir(projectDir(this.root, projectId), { recursive: true });
-      await this.projectConfig.writeInitialConfig(projectId, displayName);
-      // The presets' promotions live in web.db, keyed to the row inserted above (and removed
-      // with it by the rollback below).
-      await this.projectConfig.seedPresetPromotions(projectId);
-      await this.provisionProjectDefaults(projectId);
-    } catch (err) {
-      this.projects.delete(projectId);
-      await fs
-        .rm(projectDir(this.root, projectId), { recursive: true, force: true })
-        .catch(() => {});
-      throw err;
-    }
-    // Made by this build, so already in the Self-Evolution Workbench's shape: the startup migration
-    // never acts on it, so a removal of the workbench stands.
-    this.dataMigrations.recordMigrated(projectId, createdAt);
-    await this.pluginModules.preinstall(projectId);
-    // Last, with the Project in place and its preinstalled modules listed: never a reason to roll
-    // it back (the app seeds).
-    await this.appSeeds.seedProject(projectId);
+    await this.provisionProject(
+      { projectId, ownerUserId: owner.userId, createdAt, initialName: displayName },
+      [DEFAULT_AGENT_ID, SYSTEM_AGENT_ID],
+      false,
+    );
     return {
       projectId,
       name: displayName,
@@ -254,28 +231,64 @@ export class ProjectService implements ProjectLifecycle {
       return;
     }
     const projectId = DEFAULT_PROJECT_ID;
+    // The row reserves the id, not completion. A restart may still owe the
+    // model configuration or the first app files. Never delete a resumed row.
+    const existing = this.projects.findById(projectId);
+    if (existing) {
+      if (existing.ownerUserId !== user.userId) throw new Error("Initial Project owner mismatch");
+      if ((await this.projectConfig.loadConfig(projectId)).models.length === 0) {
+        this.projectConfig.seedPresetPromotions(projectId);
+      }
+      await this.projectConfig.ensurePresetModels(projectId);
+      return this.seedProjectApps(projectId);
+    }
     const adopted = await dirExists(projectDir(this.root, projectId));
-    // Initialize the built-in Agent (loaded without overwriting if it already exists); this also
-    // ensures the directory exists.
-    await this.provisionProjectDefaults(projectId);
-    // A directory made just now is in the Self-Evolution Workbench's shape; an adopted one may be
-    // older, and the startup migration looks at it.
-    if (!adopted) this.dataMigrations.recordMigrated(projectId, new Date().toISOString());
-    // Adopting an existing directory doesn't go through writeInitialConfig: preset
-    // models and the default model are backfilled instead (only when there are no
-    // models at all; a default_project already configured via the CLI is left
-    // as-is).
-    const seeded = await this.projectConfig.ensurePresetModels(projectId);
-    this.projects.insert({
-      projectId,
-      ownerUserId: user.userId,
-      createdAt: new Date().toISOString(),
+    // Only the CLI's default Project includes Support and may have a user-owned system_agent.
+    const agents = await this.provisionAgents({ root: this.root, projectId });
+    await this.provisionProject(
+      { projectId, ownerUserId: user.userId, createdAt: new Date().toISOString() },
+      agents,
+      adopted,
+    );
+  }
+
+  private async provisionProject(
+    row: ProjectRow,
+    agents: string[],
+    adopted: boolean,
+  ): Promise<void> {
+    const { projectId, initialName, createdAt } = row;
+    // A CLI table is the user's even if it happens to match the entire preset catalog.
+    const seed = !adopted || (await this.projectConfig.loadConfig(projectId)).models.length === 0;
+    withSavepoint(this.db, () => {
+      if (this.projects.findById(projectId)) {
+        throw new HttpError(409, "project_exists", `Project id is already taken: ${projectId}.`);
+      }
+      this.projects.insert(row);
+      if (seed) this.projectConfig.seedPresetPromotions(projectId);
+      this.indexAgents(projectId, agents);
+      if (!adopted) this.dataMigrations.recordMigrated(projectId, createdAt);
     });
-    // Presets written just now bring their promotions, once the row they reference exists; a
-    // Project that kept its own models keeps its own pricing.
-    if (seeded) await this.projectConfig.seedPresetPromotions(projectId);
-    // Adopted, it is a new Project here: it lists the preinstalled modules (PRFC-0030), then gets
-    // the system apps' seeds of the built-in packages its table lists, where their names are free.
+
+    // A refused insert must not make a subsequent startup mistake our presets for CLI models.
+    if (seed) {
+      try {
+        if (initialName === undefined) await this.projectConfig.ensurePresetModels(projectId);
+        else await this.projectConfig.writeInitialConfig(projectId, initialName);
+      } catch (err) {
+        this.errorRecorder.record({
+          source: "project",
+          err,
+          code: "project_config_seed_failed",
+          ctx: { projectId },
+        });
+      }
+    }
+    await this.linkOldPlace(projectId);
+    await this.seedProjectApps(projectId);
+  }
+
+  private async seedProjectApps(projectId: string): Promise<void> {
     await this.pluginModules.preinstall(projectId);
     await this.appSeeds.seedProject(projectId);
   }
@@ -307,7 +320,7 @@ export class ProjectService implements ProjectLifecycle {
    * Project provisioned at signup); active runs are drained first, then the DB and
    * directory are cleared.
    */
-  async deleteProject(userId: string, projectId: string): Promise<void> {
+  async deleteProject(userId: string, projectId: string): Promise<SkippedPath[]> {
     this.requireProjectOwner(userId, projectId);
     if (projectId === DEFAULT_PROJECT_ID) {
       throw new HttpError(
@@ -323,7 +336,7 @@ export class ProjectService implements ProjectLifecycle {
         "This is the account's last Project; deleting it would leave no Project available. Create a new Project first.",
       );
     }
-    await this.destroyProject(projectId);
+    return this.destroyProject(projectId);
   }
 
   /**
@@ -332,8 +345,14 @@ export class ProjectService implements ProjectLifecycle {
    * Abort follow-up (writing the abort event to Trace, etc.) happens
    * asynchronously: waits for runs to settle (capped at 5s) before deleting the
    * directory, to avoid the Trace writer recreating the directory after deletion.
+   *
+   * The records go first and the directory after them, removed as far as the OS allows
+   * (`removeTree`): anything a Project's commands wrote may sit in it, another user's folder
+   * included, and an entry the server may not remove must not turn a deleted Project into a
+   * failed request. What stays is returned and recorded once, unattributed — the Project is gone,
+   * and only an admin can act on its leftovers.
    */
-  async destroyProject(projectId: string): Promise<void> {
+  async destroyProject(projectId: string): Promise<SkippedPath[]> {
     const runnings = this.manager.abortProject(projectId);
     if (runnings.length > 0) {
       await Promise.race([
@@ -341,7 +360,7 @@ export class ProjectService implements ProjectLifecycle {
         new Promise<void>((resolve) => setTimeout(resolve, ABORT_SETTLE_TIMEOUT_MS).unref?.()),
       ]);
     }
-    this.projects.delete(projectId); // project_members, machine_project and model_promotions cascade-deleted
+    this.projects.delete(projectId); // project_members, machine_project, model_promotions and model_off_peak cascade-deleted
     this.agents.deleteByProject(projectId);
     // Reads the Session index to find the Sessions' drafts, so before its rows go.
     this.drafts.deleteByProject(projectId);
@@ -354,10 +373,18 @@ export class ProjectService implements ProjectLifecycle {
     this.agentApi.deleteByProject(projectId);
     this.orgCache.deleteProject(projectId);
     this.traceIndex.removeProject(projectId);
-    await fs.rm(projectDir(this.root, projectId), { recursive: true, force: true });
+    const skipped = await removeTree(projectDir(this.root, projectId));
+    // The link at its old place, from the migration or from linkOldPlace, now reaches nothing.
+    await unlinkProjectOldPlace(this.root, projectId).catch(() => {});
     // Its workbenches' runtime files (sockets, locks) sit apart, at a short path (core's runDir).
     // A link where a level belongs is left alone rather than followed; the deletion stands.
     await removeBelow(this.root, projectRunDir(this.root, projectId)).catch(() => undefined);
+    recordSkipped(this.errorRecorder, {
+      source: "project",
+      what: `Deleting Project ${projectId}`,
+      skipped,
+    });
+    return skipped;
   }
 
   // —— Member authorization ——
@@ -412,14 +439,17 @@ export class ProjectService implements ProjectLifecycle {
   }
 
   /**
-   * The Project's built-in Agent; existing directories are adopted, never overwritten. The
-   * built-in Agent (the sole one, default_agent) is initialized if its directory is empty,
-   * otherwise loaded, and indexed: createdAt increments by 1ms in preset order, so built-in
-   * Agents stably sort first; other Agents backfilled by directory scanning are sorted by
-   * their own createdAt and are outside the scope of this guarantee.
+   * The link at the Project's old place, `<root>/<id>`, for a build from before the `projects/`
+   * level that opens it there (core's old-place-link.ts, until 1.0). Without it that build's first
+   * write makes a second folder for the Project, and this build's next start stops on the two
+   * (issue #2192). A compatibility aid only: when it cannot be made, the Project is still created.
    */
-  private async provisionProjectDefaults(projectId: string): Promise<void> {
-    const agentIds = await this.provisionAgents({ root: this.root, projectId });
+  private async linkOldPlace(projectId: string): Promise<void> {
+    await linkProjectOldPlace(this.root, projectId).catch(() => false);
+  }
+
+  /** Index built-ins first, in preset order. */
+  private indexAgents(projectId: string, agentIds: string[]): void {
     const base = Date.now();
     agentIds.forEach((agentId, i) => {
       this.agents.insertOrIgnore({
@@ -432,7 +462,7 @@ export class ProjectService implements ProjectLifecycle {
 }
 
 /** What destroying a Project needs of the session runtime — declared at the consumer. */
-@Interface("@prismshadow/penguin-server#ProjectRuns")
+@Interface()
 export abstract class ProjectRuns {
   abstract abortProject(projectId: string): Promise<void>[];
 }

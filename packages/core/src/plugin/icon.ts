@@ -1,6 +1,7 @@
 /**
  * Icons: a plugin's, in its package, and the copy an install writes beside every Skill and hook
- * package it ships (`icon.<ext>`), or a user-authored Skill's own. An icon is an image — SVG, PNG,
+ * package it ships (`icon.<ext>`), or a user-authored Skill's own; and a plugin's full-colour icon
+ * (its card's `colorIcon`), which nothing copies. An icon is an image — SVG, PNG,
  * JPEG, WebP, GIF or AVIF, recognised by its bytes (./icon-format.ts) — of at most
  * MAX_ICON_BYTES; an SVG must also pass the deny-list and is marked `tint` when monochrome
  * (./icon-svg.ts). Anything else costs its owner the icon (the UI's glyph for the kind), never
@@ -19,6 +20,7 @@ import {
 } from "./icon-format.js";
 import type { IconFormat } from "./icon-format.js";
 import { isSafeIconSvg, isTintableSvg } from "./icon-svg.js";
+import { noteUnread } from "./kept-read.js";
 
 /** An icon that reads clean: its format (from its bytes), its bytes, and whether it takes the text colour. */
 export interface IconImage {
@@ -67,7 +69,8 @@ function readPlainFile(file: string): { bytes: Uint8Array } | { problem: string 
   let stat: fs.Stats;
   try {
     stat = fs.lstatSync(file);
-  } catch {
+  } catch (err) {
+    noteUnread(err);
     return null;
   }
   if (!stat.isFile()) return { problem: "is not a plain file" };
@@ -96,7 +99,15 @@ export function readPluginIcon(
     }
     return { warnings: [] };
   }
-  const key = `card.icon (${declared})`;
+  return readDeclaredIcon(dir, declared, `card.icon (${declared})`);
+}
+
+/** The file a card's key names, read when it stays inside the package and reads clean. */
+function readDeclaredIcon(
+  dir: string,
+  declared: string,
+  key: string,
+): { icon?: IconImage; warnings: string[] } {
   const abs = path.resolve(dir, declared);
   const inside = path.relative(dir, abs);
   if (inside === "" || inside.startsWith("..") || path.isAbsolute(inside)) {
@@ -108,6 +119,24 @@ export function readPluginIcon(
   const checked = iconImage(read.bytes, declared);
   if ("problem" in checked) return { warnings: [`${key} ${checked.problem}; ignored`] };
   return { icon: checked.icon, warnings: [] };
+}
+
+/**
+ * A package's full-colour icon: the file its card's `colorIcon` names, read as `icon` is, and
+ * never a monochrome SVG — that is a mark, which belongs in `icon`. Nothing is looked up when the
+ * card names none.
+ */
+export function readPluginColorIcon(
+  dir: string,
+  declared: string | undefined,
+): { icon?: IconImage; warnings: string[] } {
+  if (declared === undefined) return { warnings: [] };
+  const key = `card.colorIcon (${declared})`;
+  const read = readDeclaredIcon(dir, declared, key);
+  if (read.icon?.tint === true) {
+    return { warnings: [`${key} is a monochrome SVG, which belongs in icon; ignored`] };
+  }
+  return read;
 }
 
 /**

@@ -21,6 +21,7 @@
  *   GET    /:id/app-center/icon    the image its App Center declaration names, re-checked and
  *                                  served as icons are (the http icon-response module); 404
  *                                  `icon_not_found` when it names none that reads clean
+ *   GET    /:id/app-center/color-icon  the same for its declaration's colour icon
  *   DELETE /:id                    remove the folder and its state; its history is no longer listed
  *   GET    /:id/ui/*               a file of the workbench's `ui/` (the pages its tabs name), or
  *                                  the `.js` a TSX page compiled to (see compile-ui.ts)
@@ -52,6 +53,7 @@ import { zipSync } from "fflate";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { agentDir } from "@prismshadow/penguin-core";
+import { isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
 import type {
   AppCenterLayoutResponse,
   AppCenterResponse,
@@ -63,10 +65,10 @@ import type {
 } from "./api-types.js";
 import type { AppCenterUnavailable, WorkbenchRequest, WorkbenchResponse } from "./workbench.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
-import type { Paths } from "@prismshadow/penguin-library-http/host-ports";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
+import { isHtmlFile, withPageAudio } from "@prismshadow/penguin-library-http/page-audio";
 import {
   badRequest,
   readJson,
@@ -78,7 +80,7 @@ import type { WorkbenchAccess, WorkbenchProjects } from "./ports.js";
 import type { UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import { MAX_ARCHIVE_BYTES } from "@prismshadow/penguin-library-http/skill-import-limits";
 import type { Workbenches } from "./mechanism.js";
-import type { VersionAuthor } from "./git-identity.js";
+import type { VersionAuthor } from "@prismshadow/penguin-library-agent-state";
 import {
   parseAppCenterLayout,
   readAppCenterLayout,
@@ -91,11 +93,13 @@ import {
   workbenchArchiveName,
   writeWorkbenchSource,
 } from "./archive.js";
-import { migrateWorkbenches } from "./migrate.js";
+import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
+import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
 import { withUiRuntime } from "./page-html.js";
 import { etagMatches, isPageSdkName, PAGE_SDK_CONTENT_TYPE, pageSdkFile } from "./page-sdk.js";
 import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
 import { workbenchManifest } from "./manifest.js";
+import type { WorkbenchPage } from "./page.js";
 import { isWorkbenchId, readFolder, workbenchesDir } from "./store.js";
 
 const MIME: Record<string, string> = {
@@ -111,6 +115,7 @@ const MIME: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".gif": "image/gif",
   ".webp": "image/webp",
+  ".mp3": "audio/mpeg",
   ".ico": "image/x-icon",
   ".txt": "text/plain; charset=utf-8",
   ".map": "application/json; charset=utf-8",
@@ -212,7 +217,7 @@ async function readCapped(body: ReadableStream<Uint8Array> | null): Promise<Uint
   return out;
 }
 
-function respond(response: WorkbenchResponse): Response {
+function respond(response: WorkbenchResponse, extraHeaders?: Record<string, string>): Response {
   const status = response.status ?? 200;
   const headers = new Headers();
   for (const [name, value] of Object.entries(response.headers ?? {})) {
@@ -224,6 +229,9 @@ function respond(response: WorkbenchResponse): Response {
     } catch {
       continue;
     }
+  }
+  for (const [name, value] of Object.entries(extraHeaders ?? {})) {
+    headers.set(name, value);
   }
   // The statuses fetch forbids a body on: constructing a Response with one throws, which
   // would reach the client as a bare 500 instead of the answer the handler meant.
@@ -284,12 +292,34 @@ function streamOf(chunks: AsyncIterable<Uint8Array | string>): ReadableStream<Ui
   });
 }
 
+async function readWorkbenchRequest(c: Context, subPath: string): Promise<WorkbenchRequest> {
+  const request: WorkbenchRequest = {
+    method: c.req.method,
+    path: subPath === "" ? "/" : subPath,
+    query: c.req.query(),
+    headers: forwardedHeaders(c.req.raw.headers),
+    body: null,
+  };
+  if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+    const declared = Number(c.req.header("content-length"));
+    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw tooLarge();
+    const bytes = await readCapped(c.req.raw.body);
+    // JSON stays what it always was — parsed, and `null` when it does not parse. Anything
+    // else reaches the handler as the bytes that were sent.
+    if (isJson(c.req.header("content-type"))) request.body = parseJson(bytes);
+    else if (bytes.byteLength > 0) request.bytes = bytes;
+  }
+  return request;
+}
+
 export interface WorkbenchRouteDeps {
   access: WorkbenchAccess;
   workbenches: Workbenches;
   /** The archive routes write and read the folders themselves, under this data root. */
   root: string;
   agentConfig: Pick<AgentConfig, "requireExists">;
+  /** Agent State history for legacy versions. */
+  historyStore: AgentStateHistory;
 }
 
 /**
@@ -502,27 +532,20 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
    * The folders these routes touch, once an older layout has been converted: a write that came
    * first would take the place the conversion publishes into, and stop it.
    */
-  const folders = async (projectId: string, agentId: string): Promise<string> => {
-    await migrateWorkbenches(agentDir(deps.root, projectId, agentId));
-    return workbenchesDir(deps.root, projectId, agentId);
+  const folders = async (
+    projectId: string,
+    agentId: string,
+  ): Promise<{ base: string; pending: string[] }> => {
+    const pending = await migrateWorkbenches(
+      agentDir(deps.root, projectId, agentId),
+      deps.historyStore,
+    );
+    return { base: workbenchesDir(deps.root, projectId, agentId), pending };
   };
 
-  /**
-   * Imports into one Agent run one at a time: which folder an id lands in, whether it is taken
-   * and what is written there are decided together, or two uploads of one id would both find it
-   * free and write into each other.
-   */
-  const importing = new Map<string, Promise<unknown>>();
-  const oneAtATime = <T>(key: string, run: () => Promise<T>): Promise<T> => {
-    const next = (importing.get(key) ?? Promise.resolve()).catch(() => undefined).then(run);
-    importing.set(key, next);
-    void next
-      .finally(() => {
-        if (importing.get(key) === next) importing.delete(key);
-      })
-      .catch(() => undefined);
-    return next;
-  };
+  /** Serializes uploads, rollbacks, deletes, and Agent archive overwrites per Agent directory. */
+  const oneAtATime = <T>(projectId: string, agentId: string, run: () => Promise<T>): Promise<T> =>
+    serializeAgentWorkbenches(agentDir(deps.root, projectId, agentId), run);
 
   // Import one workbench from an uploaded zip (member-level, like the Skills archive route). Its
   // source is written and loaded at once, so the answer carries what the load came to.
@@ -538,8 +561,15 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       throw badRequest("The zip archive exceeds the 14MB limit.");
     }
     const parsed = parseWorkbenchArchive(archive);
-    const workbench = await oneAtATime(`${projectId}/${agentId}`, async () => {
-      const base = await folders(projectId, agentId);
+    const workbench = await oneAtATime(projectId, agentId, async () => {
+      const { base, pending } = await folders(projectId, agentId);
+      if (pending.some((p) => p.toLowerCase() === parsed.id.toLowerCase())) {
+        throw new HttpError(
+          503,
+          "workbench_migration_pending",
+          `Workbench ${parsed.id} is awaiting migration; please retry shortly.`,
+        );
+      }
       // An id that differs from a folder's only in letter case is that folder.
       const id = await folderNameFor(base, parsed.id);
       const dir = path.join(base, id);
@@ -549,8 +579,9 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
           workbenchId: id,
         });
       }
-      await writeWorkbenchSource(dir, parsed.files);
-      return deps.workbenches.reloadIfEnabled(projectId, agentId, id, by(c)).catch(notFound);
+      return deps.workbenches
+        .replaceSource(projectId, agentId, id, () => writeWorkbenchSource(dir, parsed.files), by(c))
+        .catch(notFound);
     });
     return c.json({ workbench } satisfies WorkbenchArchiveInstallResponse, 201);
   });
@@ -560,9 +591,18 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
   app.get("/:id/archive", async (c) => {
     const { projectId, agentId } = scope(c);
     const id = c.req.param("id");
-    const folder = isWorkbenchId(id)
-      ? await readFolder(path.join(await folders(projectId, agentId), id), id)
-      : null;
+    let folder = null;
+    if (isWorkbenchId(id)) {
+      const { base, pending } = await folders(projectId, agentId);
+      if (pending.some((p) => p.toLowerCase() === id.toLowerCase())) {
+        throw new HttpError(
+          503,
+          "workbench_migration_pending",
+          `Workbench ${id} is awaiting migration; retry once the Git engine is ready.`,
+        );
+      }
+      folder = await readFolder(path.join(base, id), id);
+    }
     if (folder === null) throw new HttpError(404, "not_found", `No such workbench: ${id}`);
     const zip = zipSync(await collectWorkbenchArchive(folder));
     return new Response(new Uint8Array(zip), {
@@ -591,12 +631,19 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
 
   app.post("/:id/rollback", async (c) => {
     const { projectId, agentId } = scope(c);
-    const body = (await c.req.json().catch(() => ({}))) as { revision?: unknown };
+    const raw = await c.req.json().catch(() => null);
+    const body = raw !== null && typeof raw === "object" ? (raw as { revision?: unknown }) : {};
     if (typeof body.revision !== "string")
       throw new HttpError(400, "bad_request", "revision is required");
-    const workbench = await deps.workbenches
-      .rollback(projectId, agentId, c.req.param("id"), body.revision, by(c))
-      .catch(notFound);
+    const workbench = await oneAtATime(projectId, agentId, () =>
+      deps.workbenches.rollback(
+        projectId,
+        agentId,
+        c.req.param("id"),
+        body.revision as string,
+        by(c),
+      ),
+    ).catch(notFound);
     return c.json({ workbench });
   });
 
@@ -630,10 +677,18 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const icon = await deps.workbenches.appCenterIcon(projectId, agentId, c.req.param("id"));
     return iconResponse(icon ?? undefined);
   });
+  app.get("/:id/app-center/color-icon", async (c) => {
+    const { projectId, agentId } = scope(c);
+    const id = c.req.param("id");
+    const icon = await deps.workbenches.appCenterColorIcon(projectId, agentId, id);
+    return iconResponse(icon ?? undefined);
+  });
 
   app.delete("/:id", async (c) => {
     const { projectId, agentId } = scope(c);
-    await deps.workbenches.remove(projectId, agentId, c.req.param("id"), by(c)).catch(notFound);
+    await oneAtATime(projectId, agentId, () =>
+      deps.workbenches.remove(projectId, agentId, c.req.param("id"), by(c)),
+    ).catch(notFound);
     return c.body(null, 204);
   });
 
@@ -659,10 +714,14 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       "content-type": MIME[path.extname(file.path).toLowerCase()] ?? "application/octet-stream",
       "cache-control": "no-cache",
     };
-    if (file.compiled === null) return c.body(body, 200, headers);
+    if (!isHtmlFile(file.path)) return c.body(body, 200, headers);
+    // Every page, and every frame inside one, carries the audio script first, ahead of the
+    // page's own scripts: what lets the app show its sound and mute it (page-audio.ts).
+    let html = body.toString("utf8");
     // The page's own folder depth as the browser sees it: the path segments it was asked by.
     const depth = rel.split("/").length - 1;
-    return c.body(withUiRuntime(body.toString("utf8"), depth, file.compiled), 200, headers);
+    if (file.compiled !== null) html = withUiRuntime(html, depth, file.compiled);
+    return c.body(withPageAudio(html), 200, headers);
   });
 
   // This server's page runtime, under a workbench that exists — what a compiled page's import
@@ -711,22 +770,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const { projectId, agentId } = scope(c);
     const id = c.req.param("id");
     const sub = c.req.path.split(`/workbenches/${id}/api`)[1] ?? "/";
-    const request: WorkbenchRequest = {
-      method: c.req.method,
-      path: sub === "" ? "/" : sub,
-      query: c.req.query(),
-      headers: forwardedHeaders(c.req.raw.headers),
-      body: null,
-    };
-    if (c.req.method !== "GET" && c.req.method !== "HEAD") {
-      const declared = Number(c.req.header("content-length"));
-      if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw tooLarge();
-      const bytes = await readCapped(c.req.raw.body);
-      // JSON stays what it always was — parsed, and `null` when it does not parse. Anything
-      // else reaches the handler as the bytes that were sent.
-      if (isJson(c.req.header("content-type"))) request.body = parseJson(bytes);
-      else if (bytes.byteLength > 0) request.bytes = bytes;
-    }
+    const request = await readWorkbenchRequest(c, sub);
     const response = await deps.workbenches
       .dispatch(projectId, agentId, id, request)
       .catch(notFound);
@@ -775,4 +819,42 @@ export function appCenterRoutes(deps: AppCenterRouteDeps) {
     return c.json({ layout } satisfies AppCenterLayoutResponse);
   });
   return app;
+}
+
+/** Extracts the first safe relative `renderer.iframe.src` declared in `WebModule.sessionTabs`. */
+export function workbenchUiEntryPath(page: WorkbenchPage): string | null {
+  for (const manifest of page.manifests) {
+    const tabs = manifest.contributes["WebModule.sessionTabs"];
+    if (!Array.isArray(tabs)) continue;
+    for (const tab of tabs) {
+      const src = (tab as { renderer?: { iframe?: { src?: unknown } } } | null)?.renderer?.iframe
+        ?.src;
+      if (typeof src !== "string") continue;
+      const rel = src.trim().replace(/^\.\//, "");
+      if (isSafeRelPath(rel)) return rel;
+    }
+  }
+  return null;
+}
+
+/**
+ * Single-page API Hono router (`<base>/api/*`) over a live `WorkbenchPage`, sharing this module's
+ * sanitized `readWorkbenchRequest` and `respond` encoder (static `ui/*` belongs to standard static middleware).
+ */
+export function workbenchApiRouter(page: WorkbenchPage, apiPrefix: string): Hono {
+  const cleanPrefix = apiPrefix.replace(/\/+$/, "");
+  const api = new Hono();
+  api.all("/*", async (c) => {
+    const sub = c.req.path.startsWith(`${cleanPrefix}/`)
+      ? c.req.path.slice(cleanPrefix.length)
+      : "/";
+    const request = await readWorkbenchRequest(c, sub);
+    if (page.disposed) return c.json({ error: "workbench_disposed" }, 503);
+    const main = page.main;
+    if (main === null) return c.json({ error: "workbench_has_no_main" }, 404);
+    return respond(await main.handle(request), {
+      "x-penguin-page-id": page.pageId,
+    });
+  });
+  return api;
 }

@@ -87,6 +87,7 @@ const PREFERENCES: Record<string, string> = {
   "penguin.sidebarGroupMode": "agent",
   "penguin.sidebarSortMode": "manual",
   "penguin.steerMode": "followup",
+  "penguin.sendShortcut": "mod-enter",
   "penguin.dock.launcherY": "0.25",
   "penguin.dock.launcherHidden": "1",
   "penguin.files.treeVisible": "0",

@@ -188,3 +188,19 @@ export async function readStatus(): Promise<Record<string, ServerStatus>> {
 export async function writeStatus(status: Record<string, ServerStatus>): Promise<void> {
   await chrome.storage.session.set({ status });
 }
+
+/** A driven tab's turn lease as the server last told it (the `control` command). */
+export interface TabControl {
+  control: "agent" | "user";
+  allowWhileDriving: boolean;
+}
+
+/** The leased tabs, by tab id (session storage: a browser restart ends every lease). */
+export async function readControl(): Promise<Record<string, TabControl>> {
+  const { control } = await chrome.storage.session.get("control");
+  return isRecord(control) ? (control as Record<string, TabControl>) : {};
+}
+
+export async function writeControl(control: Record<string, TabControl>): Promise<void> {
+  await chrome.storage.session.set({ control });
+}

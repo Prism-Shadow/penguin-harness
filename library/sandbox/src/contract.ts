@@ -13,12 +13,9 @@ import type { SandboxConfigUnavailable, SandboxStatusCheck } from "./status.js";
 
 /**
  * The settings machinery's config surface, as far as the sandbox's settings card reads it (the
- * server's `PluginConfig` satisfies this structurally). Its own interface key — a bare
- * `@Interface()`, so the generator derives it from this package — is what keeps the move
- * harmless: the plugin machinery's own `PluginConfig` declaration already claims its key
- * (`@prismshadow/penguin-server#PluginConfig`), and two declarations of one key are refused.
- * Nothing provides this port by name either, so boot wires the field to whatever visible
- * provider has the shape — the same PluginConfigModule instance the pinned key reached.
+ * plugin machinery's `PluginConfig` satisfies this structurally). Declared under its own name so
+ * it does not collide with `penguin#PluginConfig`; boot wires the field structurally to the
+ * visible `PluginConfigModule` provider.
  */
 @Interface()
 export abstract class SandboxPluginConfig {

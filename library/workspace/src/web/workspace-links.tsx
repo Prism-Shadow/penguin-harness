@@ -6,6 +6,9 @@
  * the conversation hands down, so the history entry and the unsaved-form guard are the Router's
  * own. See lib/reply-link.ts for how an href is sorted.
  *
+ * A plain click on a web link is first offered to `onOpenWeb` (the conversation's link actions:
+ * the desktop's built-in browser), which may open it in place of the new tab.
+ *
  * Only a conversation provides it (MessageStream); every other surface — Memory, the handbook,
  * tickets — renders without it and keeps a new tab for every link. The resolver is memoized on
  * its inputs: a context change re-renders every link in the transcript, memoized message
@@ -23,11 +26,14 @@ const pageOrigin: string | null = typeof location === "undefined" ? null : locat
 export function WorkspaceLinksProvider({
   workspace,
   onOpenFile,
+  onOpenWeb,
   navigate,
   children,
 }: {
   workspace: string | null;
   onOpenFile: ((path: string) => void) | undefined;
+  /** Offered a plain click on a web link; true when it opened the link (see lib/reply-link.ts). */
+  onOpenWeb?: (href: string) => boolean;
   navigate: (to: string) => void;
   children: ReactNode;
 }) {
@@ -42,8 +48,9 @@ export function WorkspaceLinksProvider({
         isRoute,
         openFile: onOpenFile,
         openRoute: navigate,
+        ...(onOpenWeb === undefined ? {} : { openWeb: onOpenWeb }),
       }),
-    [workspace, onOpenFile, navigate, isRoute],
+    [workspace, onOpenFile, onOpenWeb, navigate, isRoute],
   );
   return <ProseLinksProvider resolve={resolve}>{children}</ProseLinksProvider>;
 }

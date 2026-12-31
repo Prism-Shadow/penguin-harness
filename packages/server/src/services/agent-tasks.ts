@@ -71,6 +71,7 @@ export class HostAgentTasksProvider {
           opts?: Parameters<Sessions["startTask"]>[2],
         ) => manager.startTask(sessionId, input, opts),
         statusOf: (sessionId: string) => manager.statusOf(sessionId),
+        isQuiescent: (sessionId: string) => manager.isQuiescent(sessionId),
         pendingApprovalCount: (sessionId: string) => manager.pendingApprovalCount(sessionId),
       },
       drivers: this.drivers,

@@ -14,27 +14,34 @@ import type {
   WorkspaceFilesResponse,
   WorkspaceSearchHit,
   WorkspaceSearchResponse,
+} from "./types.js";
+import type {
   WorkspaceFileContent,
-  WorkspaceFileMeta,
   WorkspaceFileReadOptions,
   WorkspaceFileStat,
-} from "./types.js";
+  WorkspaceFileStream,
+  WorkspaceFiles,
+} from "./contract.js";
 export type {
   WorkspaceFileContent,
-  WorkspaceFileMeta,
   WorkspaceFileReadOptions,
   WorkspaceFileStat,
+  WorkspaceFileStream,
 };
-import { HttpError } from "@prismshadow/penguin-library-http";
-import { diskFileEtag, mimeTypeFor } from "@prismshadow/penguin-library-http/static-files";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { diskFileEtag } from "@prismshadow/penguin-library-http/static-files";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
-import { Component } from "@prismshadow/penguin-core/kernel";
-import type { WorkspaceFiles } from "./contract.js";
+import { Component } from "@prismshadow/penguin-core/plugin";
+import { contentTypeForPath, MAX_UPLOAD_BYTES } from "./workspace-file-policy.js";
 
-/** Per-file read cap (a safety limit since preview/download reads the whole file into memory). */
+/**
+ * Per-file cap on a whole read: a read puts the file in memory, which only an inline preview
+ * needs (it renders into the page). A download, and a video or audio file played inline
+ * (`streamsInline`), stream from an open handle (`openRead`) and have no cap.
+ */
 const MAX_READ_BYTES = 50 * 1024 * 1024;
-/** Upload cap (stays within the 20MB request body limit even after base64 encoding). */
-export const MAX_UPLOAD_BYTES = 14 * 1024 * 1024;
+/** How much a streamed answer reads per pull. */
+const STREAM_CHUNK_BYTES = 256 * 1024;
 
 /**
  * Search caps. Both bound the work, not the relevance: the walk stops at whichever comes
@@ -388,7 +395,7 @@ export class WorkspaceFilesService implements WorkspaceFiles {
   }
 
   /**
-   * Read a file (preview/download): IO on the canonical path (resolveRead has already
+   * Read a file whole (an inline preview, capped): IO on the canonical path (resolveRead has already
    * eliminated symlink escapes).
    *
    * The stat below runs **before** the bytes are read, and that order is load-bearing now
@@ -397,11 +404,11 @@ export class WorkspaceFilesService implements WorkspaceFiles {
    * Read-then-stat would fail the other way — old bytes carrying the new marker, which is
    * exactly the write the precondition exists to refuse.
    */
-  /**
-   * Resolves and stats a Workspace file for streaming HTTP delivery without buffering the file
-   * into memory or imposing the in-memory `MAX_READ_BYTES` cap.
-   */
-  async statRead(workspace: string, rel: string): Promise<WorkspaceFileMeta> {
+  async read(
+    workspace: string,
+    rel: string,
+    options?: WorkspaceFileReadOptions,
+  ): Promise<WorkspaceFileContent> {
     const file = await this.resolveRead(workspace, rel);
     let stat;
     try {
@@ -410,35 +417,6 @@ export class WorkspaceFilesService implements WorkspaceFiles {
       throw new HttpError(404, "path_not_found", "File does not exist.");
     }
     if (stat.isDirectory()) throw badRequest("path is a directory.");
-    if (!stat.isFile()) throw badRequest("path is not a regular file.");
-    const contentType = mimeTypeFor(file);
-    const essence = contentType.split(";", 1)[0]!.trim().toLowerCase();
-    const scriptable: "html" | "svg" | false =
-      essence === "image/svg+xml"
-        ? "svg"
-        : essence === "text/html" ||
-            essence === "application/xhtml+xml" ||
-            essence === "application/xml" ||
-            essence === "text/xml" ||
-            essence.endsWith("+xml")
-          ? "html"
-          : false;
-    return {
-      resolvedPath: file,
-      fileName: path.basename(file),
-      contentType,
-      scriptable,
-      version: diskFileEtag(stat),
-      size: stat.size,
-    };
-  }
-
-  async read(
-    workspace: string,
-    rel: string,
-    options?: WorkspaceFileReadOptions,
-  ): Promise<WorkspaceFileContent> {
-    const meta = await this.statRead(workspace, rel);
     const maxBytes = options?.maxBytes;
     if (
       maxBytes !== undefined &&
@@ -446,13 +424,13 @@ export class WorkspaceFilesService implements WorkspaceFiles {
     ) {
       throw badRequest("maxBytes must be a positive integer within the read limit.");
     }
-    if (maxBytes === undefined && meta.size > MAX_READ_BYTES) {
+    if (maxBytes === undefined && stat.size > MAX_READ_BYTES) {
       throw new HttpError(413, "file_too_large", "File exceeds the 50MB read limit.");
     }
     let data: Buffer;
     let truncated = false;
-    if (maxBytes !== undefined && meta.size > maxBytes) {
-      const handle = await fs.open(meta.resolvedPath, "r");
+    if (maxBytes !== undefined && stat.size > maxBytes) {
+      const handle = await fs.open(file, "r");
       try {
         const buffer = Buffer.alloc(maxBytes);
         const { bytesRead } = await handle.read(buffer, 0, maxBytes, 0);
@@ -462,15 +440,92 @@ export class WorkspaceFilesService implements WorkspaceFiles {
         await handle.close();
       }
     } else {
-      data = await fs.readFile(meta.resolvedPath);
+      data = await fs.readFile(file);
     }
+    const ext = path.extname(file).toLowerCase();
     return {
       data,
-      fileName: meta.fileName,
-      contentType: meta.contentType,
-      scriptable: meta.scriptable,
+      fileName: path.basename(file),
+      contentType: contentTypeForPath(file),
+      scriptable: ext === ".html" || ext === ".htm" ? "html" : ext === ".svg" ? "svg" : false,
       ...(truncated ? { truncated: true } : {}),
-      version: meta.version,
+      version: diskFileEtag(stat),
+    };
+  }
+
+  /**
+   * Open a file for a streamed answer (a download, or inline media): resolved and confined
+   * exactly as a read is, then opened once, and its size and version read off that handle
+   * (`fstat`), so neither can describe a different file than the bytes `stream` sends — an Agent
+   * rewriting the path in between swaps the directory entry, not the open file. Nothing is read
+   * until `stream` is called; a caller that does not stream (a refused range) closes the handle
+   * with `close`.
+   */
+  async openRead(workspace: string, rel: string): Promise<WorkspaceFileStream> {
+    const file = await this.resolveRead(workspace, rel);
+    let handle: FileHandle;
+    try {
+      handle = await fs.open(file, "r");
+    } catch (err) {
+      // Windows refuses to open a directory at all; elsewhere the fstat below catches it.
+      if ((err as NodeJS.ErrnoException).code === "EISDIR")
+        throw badRequest("path is a directory.");
+      throw new HttpError(404, "path_not_found", "File does not exist.");
+    }
+    let stat: Stats;
+    try {
+      stat = await handle.stat();
+    } catch (err) {
+      await handle.close().catch(() => undefined);
+      throw err;
+    }
+    if (stat.isDirectory()) {
+      await handle.close().catch(() => undefined);
+      throw badRequest("path is a directory.");
+    }
+    let closed = false;
+    const closeOnce = async (): Promise<void> => {
+      if (closed) return;
+      closed = true;
+      await handle.close().catch(() => undefined);
+    };
+    return {
+      fileName: path.basename(file),
+      contentType: contentTypeForPath(file),
+      version: diskFileEtag(stat),
+      size: stat.size,
+      stream(start, end) {
+        let position = start;
+        // Pulled one chunk at a time: the next read waits until the response has taken the
+        // last one, so a slow client holds one chunk in memory, never the file.
+        return new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            const remaining = end - position + 1;
+            if (remaining <= 0) {
+              await closeOnce();
+              controller.close();
+              return;
+            }
+            const size = Math.min(STREAM_CHUNK_BYTES, remaining);
+            const chunk = new Uint8Array(size);
+            try {
+              const { bytesRead } = await handle.read(chunk, 0, size, position);
+              // The file was cut short under the open handle: the length already promised can
+              // no longer be met, so the response fails rather than ending short and silent.
+              if (bytesRead === 0) throw new Error("The file was truncated while it was read.");
+              position += bytesRead;
+              controller.enqueue(chunk.subarray(0, bytesRead));
+            } catch (err) {
+              await closeOnce();
+              controller.error(err);
+            }
+          },
+          async cancel() {
+            await closeOnce();
+          },
+        });
+      },
+      close: closeOnce,
     };
   }
 

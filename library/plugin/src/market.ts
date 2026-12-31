@@ -22,8 +22,10 @@
  */
 import { createHash } from "node:crypto";
 import { userAgent } from "@prismshadow/penguin-core";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { MarketPopularity, PluginArt, PluginMarketResponse } from "./types.js";
 import builtinMarket from "./builtin-market.json" with { type: "json" };
+import { firstDocument } from "./mirror-fetch.js";
 import { pluginProxyMirrors } from "./registry.js";
 import type { PluginProxyRule } from "./registry.js";
 
@@ -180,7 +182,7 @@ export function parseMarketDocument(data: unknown, source: string): MarketDocume
       // today). It is ignored without a word — not checked, not kept, not answered: a cover is
       // drawn by the page, or is a screenshot `coverShot` names. Remove this note once the
       // community document no longer carries `cover`, at the latest by 1.0
-      // (changelog/unreleased/2026-12-08-backward-compatibility.md).
+      // (changelog/0.2.22/2026-12-08-backward-compatibility.md).
       if (raw.icon !== undefined) entry.icon = picture(raw.icon, `${at}.icon`);
       if (raw.screenshots !== undefined) {
         if (!Array.isArray(raw.screenshots))
@@ -328,7 +330,7 @@ export interface MarketSourceOptions {
   /** The deployment's mirror rules, read per fetch: each address is tried after the URL itself. */
   proxy?: () => readonly PluginProxyRule[];
   fetchImpl?: typeof fetch;
-  now?: () => number;
+  clock?: Clock;
   /** The published document a previous App fetched: served while fresh, and standing in when a refresh fails. */
   seed?: MarketSnapshot | null;
   /** Hears why a published document was refused or could not be fetched. */
@@ -350,7 +352,7 @@ export function marketSource({
   url,
   proxy = () => [],
   fetchImpl = fetch,
-  now = Date.now,
+  clock = systemClock,
   seed = null,
   onFailure = () => undefined,
   ttlMs = MARKET_CACHE_TTL_MS,
@@ -361,46 +363,39 @@ export function marketSource({
   let failedAt: number | null = null;
   let inFlight: Promise<MarketDocument> | null = null;
 
-  // One address after another, the URL first: the first whose answer reads as a document wins. An
-  // address that answers something else — an error status, a body over the cap, a document the
-  // parser refuses — hands the fetch to the next, as one that cannot be reached does.
-  const fetchDocument = async (from: string): Promise<MarketDocument> => {
-    let lastError: unknown = null;
-    for (const address of [from, ...pluginProxyMirrors(from, proxy())]) {
-      try {
-        const res = await fetchImpl(address, {
-          headers: { "user-agent": userAgent(), accept: "application/json" },
-          signal: AbortSignal.timeout(DOCUMENT_TIMEOUT_MS),
-        });
-        if (!res.ok) throw new Error(`market document from ${address} answered HTTP ${res.status}`);
-        const bytes = await readCapped(res, DOCUMENT_MAX_BYTES);
-        if (bytes === null) {
-          throw new Error(`market document from ${address} is over ${DOCUMENT_MAX_BYTES} bytes`);
-        }
-        let data: unknown;
-        try {
-          data = JSON.parse(new TextDecoder().decode(bytes));
-        } catch {
-          throw new Error(`market document from ${address} is not valid JSON`);
-        }
-        return parseMarketDocument(data, address);
-      } catch (err) {
-        lastError = err;
+  const fetchDocument = (from: string): Promise<MarketDocument> =>
+    firstDocument([from, ...pluginProxyMirrors(from, proxy())], async (address, signal) => {
+      const res = await fetchImpl(address, {
+        headers: { "user-agent": userAgent(), accept: "application/json" },
+        signal: AbortSignal.any([signal, AbortSignal.timeout(DOCUMENT_TIMEOUT_MS)]),
+      });
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => undefined);
+        throw new Error(`market document from ${address} answered HTTP ${res.status}`);
       }
-    }
-    throw lastError instanceof Error ? lastError : new Error(String(lastError));
-  };
+      const bytes = await readCapped(res, DOCUMENT_MAX_BYTES);
+      if (bytes === null) {
+        throw new Error(`market document from ${address} is over ${DOCUMENT_MAX_BYTES} bytes`);
+      }
+      let data: unknown;
+      try {
+        data = JSON.parse(new TextDecoder().decode(bytes));
+      } catch {
+        throw new Error(`market document from ${address} is not valid JSON`);
+      }
+      return parseMarketDocument(data, address);
+    });
 
   const refresh = (from: string): Promise<MarketDocument> =>
     (inFlight ??= fetchDocument(from)
       .then(
         (document) => {
-          good = { at: now(), document };
+          good = { at: clock.now().getTime(), document };
           failedAt = null;
           return document;
         },
         (err: unknown) => {
-          failedAt = now();
+          failedAt = clock.now().getTime();
           onFailure(err instanceof Error ? err.message : String(err));
           throw err;
         },
@@ -419,7 +414,7 @@ export function marketSource({
     snapshot: () => good,
     read: async () => {
       if (url === null) return embeddedRead();
-      const at = now();
+      const at = clock.now().getTime();
       const resting = failedAt !== null && at - failedAt < retryMs;
       if (good !== null) {
         if (at - good.at >= ttlMs && !resting) refresh(url).catch(() => undefined);

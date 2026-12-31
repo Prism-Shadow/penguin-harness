@@ -58,22 +58,27 @@ describe("a market row's one action", () => {
 });
 
 describe("where the install guide starts", () => {
-  it("is the current Agent before any install, else the first Agent that can take it", () => {
-    const none = readInstallHistory("p", memory());
-    expect(defaultLocation(none, ["a", "b"], "b")).toEqual(["b"]);
-    expect(defaultLocation(none, ["a", "c"], "b")).toEqual(["a"]);
-    expect(defaultLocation(none, [], "b")).toEqual([]);
+  it("is the General Agent alone when it can take the plugin, whatever was used last", () => {
+    const storage = memory();
+    recordInstall("p", "charts", ["c"], 10, storage);
+    const history = readInstallHistory("p", storage);
+    expect(defaultLocation(history, ["a", "general", "c"], "a", "general")).toBe("general");
   });
 
-  it("is the Agents the last install went to that can still take it, in the list's order", () => {
+  it("is the current Agent without a General Agent that can take it, else the last install's", () => {
     const storage = memory();
     recordInstall("p", "charts", ["c", "a"], 10, storage);
     const history = readInstallHistory("p", storage);
-    expect(defaultLocation(history, ["a", "b", "c"], "b")).toEqual(["a", "c"]);
-    // `a` already has the next plugin: the rest of the last location stays.
-    expect(defaultLocation(history, ["b", "c"], "b")).toEqual(["c"]);
-    // Another Project keeps its own record.
-    expect(defaultLocation(readInstallHistory("q", storage), ["a", "b"], "b")).toEqual(["b"]);
+    // The General Agent has the plugin already: the Agent last in use.
+    expect(defaultLocation(history, ["a", "b", "c"], "b", "general")).toBe("b");
+    // No current Agent that can take it: the first the last install went to.
+    expect(defaultLocation(history, ["a", "b", "c"], "x", undefined)).toBe("c");
+  });
+
+  it("is the first Agent that can take it without any of those, and none without Agents", () => {
+    const none = readInstallHistory("p", memory());
+    expect(defaultLocation(none, ["a", "c"], "b", "general")).toBe("a");
+    expect(defaultLocation(none, [], "b", "general")).toBeNull();
   });
 });
 

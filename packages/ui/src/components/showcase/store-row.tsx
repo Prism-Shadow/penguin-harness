@@ -9,8 +9,8 @@
  *   never three: a row reads across, and a third column would cut every description short.
  * - **A row** (`StoreRow`) opens what it names: the icon and the words are one button, the
  *   action stays outside it, since a button cannot hold another. A click anywhere else on the row
- *   opens it too. Rows have no box or rule of their own, only a soft fill under the pointer, so a
- *   page of them stays calm.
+ *   opens it too. A hairline starts at the text and runs under the action, leaving the column
+ *   of icons clear.
  * - **The words give way, the action never does.** Each line truncates to one line; a cut-off
  *   line shows whole on hover through the app's tooltip layer, which reads the line's own text.
  *   The caller keeps the action's width steady across its states (see `StoreRowAction`), so a
@@ -37,7 +37,7 @@ export function StoreList({
       {...rest}
       role="list"
       aria-label={label}
-      className={`grid grid-cols-[repeat(auto-fill,minmax(min(100%,max(20rem,calc(50%-1rem))),1fr))] gap-x-6 gap-y-1 ${className}`}
+      className={`grid grid-cols-[repeat(auto-fill,minmax(min(100%,max(24rem,calc(50%-1rem))),1fr))] gap-x-6 gap-y-1 ${className}`}
     >
       {children}
     </div>
@@ -62,7 +62,7 @@ export interface StoreRowProps extends Omit<HTMLAttributes<HTMLDivElement>, "tit
 }
 
 /** The icon tile's edge in a store row, in px: big enough to read as the app itself. */
-export const STORE_ROW_ICON_PX = 44;
+export const STORE_ROW_ICON_PX = 52;
 
 /** Whether a click landed on a control inside the row, which keeps its own clicks. */
 const onControl = (event: MouseEvent<HTMLElement>) =>
@@ -83,7 +83,7 @@ export function StoreRow({
     <div
       {...rest}
       role="listitem"
-      className={`flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors duration-[var(--ui-dur-fast)] hover:bg-surface-muted motion-reduce:transition-none ${className}`}
+      className={`relative flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-3 transition-colors duration-[var(--ui-dur-fast)] hover:bg-surface-muted motion-reduce:transition-none ${className}`}
       onClick={(event) => {
         if (!onControl(event)) onOpen();
       }}
@@ -91,13 +91,13 @@ export function StoreRow({
       <button
         type="button"
         data-store-open=""
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        className="flex min-w-0 flex-[1_1_9rem] items-center gap-3 text-left"
         {...(openLabel !== undefined ? { "aria-label": openLabel } : {})}
         onClick={onOpen}
       >
         <span className="flex shrink-0 items-center">{icon}</span>
         <span className="grid min-w-0 flex-1 grid-cols-1">
-          <span className="truncate text-sm font-medium text-fg">{title}</span>
+          <span className="truncate text-base leading-snug font-semibold text-fg">{title}</span>
           <span className="mt-0.5 truncate text-xs text-fg-muted">{description}</span>
           {meta !== undefined && meta !== null && meta !== false && (
             <span data-store-meta="" className="mt-0.5 truncate text-xs text-fg-subtle">
@@ -106,7 +106,13 @@ export function StoreRow({
           )}
         </span>
       </button>
-      <div className="flex shrink-0 items-center">{action}</div>
+      <div className="ms-auto flex shrink-0 items-center">{action}</div>
+      {/* Skip the tile and its gap so the rule begins at the name. */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-x-2 -bottom-0.5 h-px bg-line-muted"
+        style={{ marginInlineStart: `calc(${STORE_ROW_ICON_PX}px + 3 * var(--ui-space-unit))` }}
+      />
     </div>
   );
 }
@@ -138,13 +144,15 @@ export function StoreRowState({ children }: { children: ReactNode }) {
 /** A row's placeholder while the list is read: the same box, nothing in it. */
 export function StoreRowSkeleton() {
   return (
-    <div role="presentation" aria-hidden className="flex items-center gap-3 px-2 py-2.5">
-      {/* The icon tile's box: 44px, {@link STORE_ROW_ICON_PX}. */}
-      <Skeleton className="size-11 shrink-0 rounded-lg" />
-      <span className="grid min-w-0 flex-1 gap-1.5">
-        <Skeleton className="h-3.5 w-2/5" />
+    <div role="presentation" aria-hidden className="flex items-center gap-3 px-2 py-3">
+      <div className="shrink-0" style={{ width: STORE_ROW_ICON_PX, height: STORE_ROW_ICON_PX }}>
+        <Skeleton className="size-full rounded-lg" />
+      </div>
+      <div className="grid min-w-0 flex-1 gap-1.5">
+        <Skeleton className="h-4 w-2/5" />
         <Skeleton className="h-3 w-4/5" />
-      </span>
+        <Skeleton className="h-3 w-1/4" />
+      </div>
       <Skeleton className="h-6 w-16 shrink-0 rounded-control" />
     </div>
   );

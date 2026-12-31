@@ -13,9 +13,9 @@
  * - Given a search that matches nothing in the tab on show but matches elsewhere, the empty line
  *   says how many match across every plugin, and "Show all results" lists them on All.
  * - Given a first visit, the market is a list; choosing the cards with the switch beside the
- *   search keeps the tab, each card carries the row's one action and opens the detail, a revisit
- *   opens on the cards, and choosing the list again is remembered too. No sort or grouping select
- *   is offered.
+ *   search keeps the tab, each card shows the version and carries the row's one named action.
+ *   The card body opens the detail. The next visit opens on cards, and choosing the list again
+ *   is remembered too. No sort or grouping select is offered.
  * - Given a fresh account — nothing in this browser, nothing on the account — the market opens
  *   on the list, and stays on it once the account has answered.
  * - Given the cards chosen in one browser, the choice reaches the account, and another browser
@@ -128,9 +128,13 @@ describe("the catalogue layout", () => {
     const card = document.querySelector('article[data-plugin="charts"]')!;
     expect(card).not.toBeNull();
     // One action on the card, the same as the row's.
-    expect(
-      [...card.querySelectorAll(".showcase-card-bar button")].map((b) => b.textContent?.trim()),
-    ).toEqual([en.skills.install]);
+    expect(card.textContent).toContain(`v${CHARTS.version}`);
+    await waitFor(() => card.querySelector("[data-market-action]") !== null);
+    const buttons = card.querySelectorAll("button");
+    expect(buttons).toHaveLength(2);
+    expect(buttons[1]!.getAttribute("aria-label")).toBe("Install Charts");
+    expect(buttons[1]!.getAttribute("data-tooltip")).toBe(en.skills.install);
+    expect(buttons[1]!.textContent).toBe("");
     await click(opener("charts"));
     expect(details()).toEqual(["Charts"]);
     expect(whereIs(router)).toBe("/plugins?tab=data&plugin=charts");

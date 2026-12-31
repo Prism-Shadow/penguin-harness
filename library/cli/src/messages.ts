@@ -22,6 +22,8 @@ export interface ClientText {
   autoStartFailed(logPath: string): string;
   /** Printed to stderr when a server was auto-started for this invocation. */
   autoStarted(url: string, logPath: string): string;
+  /** Printed to stderr, once, when a request finds the server still starting and waits for it. */
+  serverStarting(url: string): string;
   /** 401 with no token found anywhere (env or file). */
   noToken(url: string, tokenPath: string): string;
   /** 401 despite presenting a token. */
@@ -29,6 +31,8 @@ export interface ClientText {
   httpError(status: number, code: string, message: string): string;
   /** 400 `no_default_model`: a Session created with no model, in a Project that has no default. */
   noDefaultModel(): string;
+  /** 400 `model_credential_missing`: a Session created on a model no API key reaches. */
+  modelCredentialMissing(): string;
   sessionNotFound(ref: string, projectId: string): string;
   sessionAmbiguous(ref: string, candidates: string[]): string;
   /** The SSE stream dropped and reconnecting gave up. */

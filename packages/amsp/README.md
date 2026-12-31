@@ -24,7 +24,7 @@ Relative to the Agent API's base URL, such as `http://localhost:7364/api/amsp/v1
 | `GET /sessions/:id` | An API Session's status and model |
 | `GET /sessions/:id/stream` | The Session stream: records and `ping`, across runs; resumes from `Last-Event-ID` or `?lastEventId=`, or answers `409` `resync_required` when the id has left the buffer |
 | `GET /sessions/:id/messages` | The history: whole, `?tailLimit=n`, or `?before=<cursor>&limit=n`; `live {cursor, fragments}` while it runs |
-| `GET /sessions/:id/trace-image` | An image a windowed history page references |
+| `GET /sessions/:id/trace-image` | An image a history read or a stream frame references (no `penguin-file:` reference leaves the API) |
 | `GET /sessions/:id/approvals[?wait=1–60]` | The calls waiting for a decision, `{approvals: [{tool_call, origin?}]}`; `wait` holds the answer until one waits |
 | `POST /sessions/:id/tasks` | `{input}` → `202`: a run that holds no connection, read on the Session stream; `409` when busy, never queued |
 | `POST /sessions/:id/abort` | `202` interrupted, `204` nothing running; a run stream still ends with `[DONE]` |

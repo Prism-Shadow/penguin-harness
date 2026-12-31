@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-core",
-  "version": "0.2.21",
+  "version": "0.2.23",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -45,10 +45,42 @@
       "types": "./dist/state/model-connection.d.ts",
       "import": "./dist/state/model-connection.js"
     },
+    "./usage-cost": {
+      "types": "./dist/state/usage-cost.d.ts",
+      "import": "./dist/state/usage-cost.js"
+    },
+    "./pricing-table": {
+      "types": "./dist/state/pricing-table.d.ts",
+      "import": "./dist/state/pricing-table.js"
+    },
     "./kernel": {
       "types": "./dist/kernel/index.d.ts",
       "import": "./dist/kernel/index.js",
       "default": "./dist/kernel/index.js"
+    },
+    "./runtime-env": {
+      "types": "./dist/runtime-env.d.ts",
+      "import": "./dist/runtime-env.js"
+    },
+    "./plugin-host": {
+      "types": "./dist/plugin/host.d.ts",
+      "import": "./dist/plugin/host.js"
+    },
+    "./state": {
+      "types": "./dist/state/index.d.ts",
+      "import": "./dist/state/index.js"
+    },
+    "./model-registry": {
+      "types": "./dist/llm/model-registry.d.ts",
+      "import": "./dist/llm/model-registry.js"
+    },
+    "./atomic-write": {
+      "types": "./dist/internal/atomic-write.d.ts",
+      "import": "./dist/internal/atomic-write.js"
+    },
+    "./version": {
+      "types": "./dist/internal/version.d.ts",
+      "import": "./dist/internal/version.js"
     }
   },
   "main": "./dist/index.js",
@@ -69,7 +101,8 @@
     "@modelcontextprotocol/client": "^2.3.1",
     "@napi-rs/triples": "^2.2.1",
     "@prismshadow/amsp": "workspace:*",
-    "@prismshadow/mmsp": "^0.5.12",
+    "@prismshadow/mmsp": "^0.6.1",
+    "@vscode/ripgrep": "^1.18.0",
     "arktype": "^2.2.3",
     "chevrotain": "^13.2.0",
     "detect-libc": "^2.1.2",
@@ -98,5 +131,8 @@
   ],
   "publishConfig": {
     "access": "public"
-  }
+  },
+  "sideEffects": [
+    "./dist/penguin-kit/cli.js"
+  ]
 }

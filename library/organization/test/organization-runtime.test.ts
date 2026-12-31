@@ -12,7 +12,8 @@
  * resume (a zero budget being over before anything is spent); a ticket session the runner
  * refuses leaves the ticket as it was; every desk and ticket session is opened as a company
  * Session (`source: "company"`) stamped with the `org` client; and every pass reports
- * available company-plugin updates without automatically updating an employee's plugins.
+ * available company-plugin updates without automatically updating an employee's plugins; and
+ * a link in the handbook is never read, written or deleted through, whatever it points at.
  */
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -22,11 +23,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseOrgTriggerMessage, saveProjectConfig } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { PROJECTS_SCHEMA } from "@prismshadow/penguin-library-project";
+import { SCOPE_SCHEMA, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
+import { ORGANIZATION_SCHEMA } from "../src/schema.js";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
+import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import { OrgStore } from "@prismshadow/penguin-library-organization/store";
 import {
   parseChannelConfig,
@@ -47,7 +53,8 @@ import { ProjectConfigService } from "@prismshadow/penguin-library-project/proje
 import { SEMANTIC_ID_RULES } from "@prismshadow/penguin-library-project/semantic-id";
 import { suggestSemanticId } from "@prismshadow/penguin-library-project/semantic-id-suggest";
 import { isNewSemanticId } from "@prismshadow/penguin-library-http/ids";
-import type { ServerEvent, UtilityCompletion } from "@prismshadow/penguin-library-project";
+import type { CompanyServerEvent } from "../src/organization.js";
+import type { UtilityCompletion } from "@prismshadow/penguin-library-project";
 import { makeTempRoot } from "./org-harness.js";
 
 const P = "p1";
@@ -102,7 +109,7 @@ describe("organization runtime", () => {
   let agentsCreated: Array<{ agentId: string; plugins: readonly string[] }>;
   let briefs: Map<string, string>;
   let costs: Map<string, number>;
-  let events: ServerEvent[];
+  let events: CompanyServerEvent[];
   let errors: ErrorRecordArgs[];
   let logs: string[];
   let companyMode: boolean;
@@ -137,7 +144,15 @@ describe("organization runtime", () => {
       default_model: { provider: "custom", model_id: "m-bench" },
       models: [{ provider: "custom", model_id: "m-bench" }],
     });
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [
+      AUTH_SCHEMA,
+      PROJECTS_SCHEMA,
+      SCOPE_SCHEMA,
+      SESSION_SCHEMA,
+      ORGANIZATION_SCHEMA,
+    ]);
+    const scopeNodes = wire(ScopeNodesRepo, { db });
+    scopeNodes.setup();
     wire(UsersRepo, { db }).insert({
       userId: "alice",
       passwordHash: "x",
@@ -147,7 +162,7 @@ describe("organization runtime", () => {
       avatar: null,
       createdAt: "2026-08-01T00:00:00Z",
     });
-    const projects = wire(ProjectsRepo, { db });
+    const projects = wire(ProjectsRepo, { db, scopeNodes });
     projects.insert({ projectId: P, ownerUserId: "alice", createdAt: "2026-08-01T00:00:00Z" });
     sessions = wire(SessionsRepo, { db });
     cache = wire(OrgCacheRepo, { db });
@@ -268,7 +283,7 @@ describe("organization runtime", () => {
       errors: { record: (e) => void errors.push(e) },
       notifyProject: (_p, event) => void events.push(event),
       companyModeEnabled: () => companyMode,
-      now: () => nowMs,
+      clock: { now: () => new Date(nowMs) },
       log: (line: string) => logs.push(line),
       // The semantic-id vocabulary is the server's own; bound exactly as the boot binds it
       // (src/runtime/organization/module.ts), with the test's completion queue feeding it.
@@ -348,6 +363,49 @@ describe("organization runtime", () => {
       "conventions.md",
     ]);
   });
+
+  // skipIf(win32): creating a symlink there needs a privilege the CI user does not hold.
+  it.skipIf(process.platform === "win32")(
+    "never reads, writes or deletes through a link in the handbook, whatever it points at",
+    async () => {
+      await createOrg();
+      const handbook = path.join(orgDir(), "handbook");
+      const outside = path.join(orgDir(), "..", "outside-handbook");
+      await fs.mkdir(outside, { recursive: true });
+      await fs.writeFile(path.join(outside, "secret.md"), "secret");
+      await fs.symlink(path.join(outside, "secret.md"), path.join(handbook, "leak.md"));
+      await fs.symlink(outside, path.join(handbook, "linked"));
+
+      // A link is not a document: not read, not listed, not deleted.
+      for (const rel of ["leak.md", "linked/secret.md"]) {
+        await expect(service.handbookFile(P, ORG, rel), rel).rejects.toMatchObject({
+          status: 404,
+        });
+        await expect(service.deleteHandbookFile(P, ORG, rel), rel).rejects.toMatchObject({
+          status: 404,
+        });
+      }
+      expect((await service.handbookFiles(P, ORG)).files.map((f) => f.path)).toEqual(["README.md"]);
+      // Nor is it written through: the folder outside gains nothing, and keeps what it had.
+      await expect(service.writeHandbookFile(P, ORG, "linked/new.md", "x")).rejects.toMatchObject({
+        status: 400,
+      });
+      await expect(service.writeHandbookFile(P, ORG, "leak.md", "x")).rejects.toMatchObject({
+        status: 400,
+      });
+      expect((await fs.readdir(outside)).sort()).toEqual(["secret.md"]);
+      expect(await fs.readFile(path.join(outside, "secret.md"), "utf8")).toBe("secret");
+
+      // The index as a link reads as no index, and a write does not land outside either.
+      await fs.rm(path.join(handbook, "README.md"));
+      await fs.symlink(path.join(outside, "secret.md"), path.join(handbook, "README.md"));
+      expect(await service.handbook(P, ORG)).toBe("");
+      await expect(service.writeHandbook(P, ORG, "# Index\n")).rejects.toMatchObject({
+        status: 400,
+      });
+      expect(await fs.readFile(path.join(outside, "secret.md"), "utf8")).toBe("secret");
+    },
+  );
 
   it("creation writes the files, the CEO with its plugins and brief, and opens the desk with an init run", async () => {
     await createOrg();
@@ -760,6 +818,16 @@ describe("organization runtime", () => {
         await service.patch(P, ORG, { mentionChainLimit: 100, budgetPauseRatio: 10 }, "alice"),
       ).toMatchObject({ mentionChainLimit: 100, budgetPauseRatio: 10 });
       expect((await service.detail(P, ORG, "alice")).invalid).toBeUndefined();
+    });
+
+    it("exposes configured budget thresholds in the org chart and finance responses", async () => {
+      await createOrg();
+
+      await service.patch(P, ORG, { budgetWarnRatio: 0.4, budgetPauseRatio: 0.5 }, "alice");
+
+      const ratios = { budgetWarnRatio: 0.4, budgetPauseRatio: 0.5 };
+      expect(await service.chart(P, ORG)).toMatchObject(ratios);
+      expect(await service.finance(P, ORG)).toMatchObject(ratios);
     });
 
     it("repairs a config that no longer parses, and leaves a readable one's creator alone", async () => {
