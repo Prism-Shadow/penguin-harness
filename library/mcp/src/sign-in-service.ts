@@ -77,7 +77,8 @@ const flowGone = () =>
     "This sign-in has expired or was already used. Start a new one.",
   );
 
-const MESSAGES: Record<McpSignInErrorCode, string> = {
+/** Why a sign-in could not start, in words. How an open one ended is told by its code alone. */
+const MESSAGES: Partial<Record<McpSignInErrorCode, string>> = {
   not_supported:
     "The server offers no OAuth sign-in that PenguinHarness supports (PKCE with S256, and metadata about this very server).",
   client_id_needed:
@@ -89,11 +90,6 @@ const MESSAGES: Record<McpSignInErrorCode, string> = {
   unsafe_address:
     "The sign-in leads into a private network, or to an address without https. An authorization server needs an https:// address, and one in a private network has to be named in the entry as oauth.issuer. Only on this machine does http:// work.",
   unreachable: "The server or its authorization server did not answer. Try again later.",
-  denied: "Access was not approved.",
-  refused: "The authorization server refused, or its answer could not be used. Start again.",
-  entry_changed:
-    "The server's entry was changed, or another sign-in was started, in the meantime. Start again.",
-  failed: "PenguinHarness could not finish the sign-in. The reason is in the server's log.",
 };
 
 /**
@@ -200,7 +196,7 @@ export class McpSignInService implements McpSignIn {
       throw new HttpError(
         code === "unreachable" ? 502 : 422,
         `mcp_oauth_${code}`,
-        `${MESSAGES[code]}${value !== undefined ? `\n${value}` : ""}`,
+        `${MESSAGES[code] ?? code}${value !== undefined ? `\n${value}` : ""}`,
         undefined,
         value !== undefined ? { value } : undefined,
       );
@@ -300,8 +296,7 @@ export class McpSignInService implements McpSignIn {
         await this.redeem(flow, answer, verifier);
         flow.outcome = { status: "done" };
       } catch (err) {
-        const { code } = signInError(err, "refused");
-        flow.outcome = { status: "error", error: code, message: MESSAGES[code] };
+        flow.outcome = { status: "error", error: signInError(err, "refused").code };
       }
     }
     return flow.outcome;
@@ -325,11 +320,10 @@ export class McpSignInService implements McpSignIn {
     return this.poll(ref);
   }
 
-  signOut(projectId: string, agentId: string, server: string): boolean {
+  signOut(projectId: string, agentId: string, server: string): void {
     this.dropFlows(projectId, agentId, server);
     const row = this.deps.repo.get({ projectId, agentId, server });
     if (row !== undefined) this.deps.credentials.forget(row);
-    return row !== undefined;
   }
 
   private async redeem(

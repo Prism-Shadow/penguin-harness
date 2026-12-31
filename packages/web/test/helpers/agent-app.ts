@@ -1410,6 +1410,7 @@ export function agentServer(
     }
     if (path === `${AGENT_PATH}/skills`) return json({ skills: partSkills });
     if (path === `${AGENT_PATH}/hooks`) return json({ hooks: partHooks });
+    if (path === `${AGENT_PATH}/mcp-servers`) return json({ servers: partMcp });
     // Uninstalling one Skill or one hook package takes its directory, whoever installed it.
     if (path.startsWith(`${AGENT_PATH}/skills/`) && method === "DELETE") {
       const name = decodeURIComponent(path.slice(`${AGENT_PATH}/skills/`.length));

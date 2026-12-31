@@ -482,7 +482,7 @@ An existing entry that holds a literal `${…}` in a value reads it as a referen
 
 ### MCP sign-in
 
-An `http` or `sse` Server can require OAuth. The Project owner signs the agent in from its [MCP Servers list](/agents#sign-in-to-an-mcp-server) or with [`penguin agent mcp login`](/cli#penguin-agent-mcp). Nothing has to be written into the entry: a Server that answers 401 names its sign-in service. The optional `oauth` block is for the cases where that is not enough:
+An `http` or `sse` Server can require OAuth. The Project owner signs the agent in from its [MCP Servers list](/agents#sign-in-to-an-mcp-server) or right after saving the entry. A server without a browser of its own needs nothing else: open the Web App on your computer, and where the browser can't come back, paste the address it ended on. Nothing has to be written into the entry: a Server that answers 401 names its sign-in service. The optional `oauth` block is for the cases where that is not enough:
 
 | Field | Meaning |
 | --- | --- |

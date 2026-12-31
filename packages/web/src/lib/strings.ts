@@ -2154,11 +2154,13 @@ export const zh = {
   /** Signing an agent in to a remote MCP server (OAuth). */
   mcpAuth: {
     signIn: "登录",
+    saveAndSignIn: "保存并登录",
+    later: "以后再说",
     signedIn: "已登录",
     signOut: "退出登录",
     grantMore: "授予更多权限",
     needsSignIn: "需要登录",
-    ownerSignsIn: "由 Project 所有者登录此 Server",
+    ownerSignsIn: "此 Server 需要由 Project 所有者登录。",
     signedInAs: (user: string): string => cjk`由 ${user} 登录`,
     title: (server: string): string => cjk`登录 ${server}`,
     accountTitle: (server: string): string => cjk`${server} 的登录`,
@@ -2166,7 +2168,7 @@ export const zh = {
     accessEnded: "此前的登录已过期或已被撤销。",
     approveAt: "授权页所在",
     /** Under the approval page's host, when it is not the server's own. */
-    chosenByServer: "这个地址由 MCP Server 指定，不认识就取消。",
+    chosenByServer: "这个地址由 MCP Server 指定，不认识就不要登录。",
     approvedAt: "授权于",
     forServer: "用于 Server",
     access: "权限",
@@ -2175,7 +2177,6 @@ export const zh = {
     penguinUser: (user: string): string => cjk`${user}（PenguinHarness 用户）`,
     signedInAt: "登录时间",
     starting: "正在向 Server 查询登录方式…",
-    openPage: "打开登录页",
     openPageAgain: "再次打开登录页",
     waiting: "等待你在浏览器中授权…",
     pasteInstead: "浏览器没有跳回来？粘贴它的地址",
@@ -2188,7 +2189,8 @@ export const zh = {
     done: (server: string): string =>
       cjk`已登录。新会话现在就能使用 ${server}；进行中的会话要到下次压缩上下文之后，按需连接的 Server 则立即可用。`,
     signedOut: (server: string): string => cjk`已退出 ${server}`,
-    testSignIn: "此 Server 需要登录。保存后，点列表中它名称下方的「登录」。",
+    testSignIn: "此 Server 需要登录。",
+    savedNeedsSignIn: "Server 已保存，登录后 Agent 才能使用。",
     errors: {
       not_supported: "此 Server 没有 PenguinHarness 支持的登录方式。",
       client_id_needed:
@@ -2503,6 +2505,9 @@ export const zh = {
         : `连接成功，发现 ${toolCount} 个工具${timing}`;
     },
     mcpTestFail: (detail: string): string => `连接失败：${detail}`,
+    /** In the server's dialog after a save: what its check found. */
+    mcpSaved: (what: string): string => cjk`已保存。${what}`,
+    mcpChecking: "正在检查连接…",
     mcpTestAllConfirm: (n: number): string =>
       `将逐一连接已配置的 ${n} 个 MCP Server 并做工具发现（真实连接，不保存任何改动），结果显示在各行上。`,
     mcpTestAllStart: "开始测试",

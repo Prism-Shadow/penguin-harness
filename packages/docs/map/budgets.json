@@ -11,8 +11,8 @@
   },
   {
     "key": "commands",
-    "limit": 124,
-    "reason": "121 on 2026-12-22, when the limits began. 124 since 2026-12-31: agent mcp ls, login and logout, the sign-in to MCP servers without a browser on the server. ls names the servers the other two take."
+    "limit": 121,
+    "reason": "What exists on 2026-12-22, when the limits began."
   },
   {
     "key": "dependencies",

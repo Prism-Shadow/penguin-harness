@@ -7,7 +7,6 @@
  *                        [--server <url>]
  *   penguin agent export <agent-id> … / penguin agent import <source> …   (./agent-archive.ts)
  *   penguin agent plugin add <plugin...> --agent-id <id> … / rm <plugin> …  (./agent-plugin.ts)
- *   penguin agent mcp ls | login <server> | logout <server> --agent-id <id> …  (./agent-mcp.ts)
  *   penguin agent api status  --agent-id <id> [--project-id <id>] [--json] [--server <url>]
  *   penguin agent api enable  --agent-id <id> [--open | --no-open] [--approve <mode>] …
  *   penguin agent api disable --agent-id <id> …
@@ -67,7 +66,6 @@ import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 import { listAgents } from "./agents.js";
 import { registerAgentArchiveCommands } from "./agent-archive.js";
 import { registerAgentPluginCommands } from "./agent-plugin.js";
-import { registerAgentMcpCommands } from "./agent-mcp.js";
 import { cutToWidth, displayWidth, renderTable } from "@prismshadow/penguin-library-cli/table";
 import type { AgentMessages } from "./agent.messages.js";
 
@@ -415,7 +413,6 @@ export function registerAgentCommand(agent: Command, t: AgentMessages): void {
 
   registerAgentArchiveCommands(agent, t);
   registerAgentPluginCommands(agent, t);
-  registerAgentMcpCommands(agent, t);
   registerApiCommands(agent, t);
 }
 

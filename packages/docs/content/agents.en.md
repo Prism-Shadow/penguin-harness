@@ -271,7 +271,7 @@ MCP servers add external tools to the agent. Their tools are named `mcp__<name>_
 7. Optional: list tools the agent must not have under **Disabled tools**, one name per line.
 8. Optional: adjust **connectTimeoutMs** (connecting and discovering tools, 10000 by default), **timeoutMs** and **maxOutputLength**, which apply to every tool of the server.
 9. Optional: select **Test connection** to try the settings before you save. It reports the number of tools found and how long it took. An entry that reads a value from the vault (`${KEY}`, described below) is tested only as saved: while it is new or changed, the test fills nothing in and says to save it first.
-10. Select **Save**.
+10. Select **Save**. The entry is stored, and the dialog then checks the connection. It closes once the server answers with its tools. When the server wants a sign-in, the dialog goes on to it; when it doesn't connect, the dialog gives the reason, or the vault keys that are missing, and you can correct the entry. You can close it at any time: the entry stays saved.
 
 > [!NOTE]
 > The permission level matters only in the read-only approval mode; the other approval modes ignore it. It does not restrict what the server can do: marking a server read-only only skips the confirmation that mode would ask for.
@@ -288,14 +288,14 @@ A row may also show an icon for a server that cannot connect yet. A conversation
 
 ### Sign in to an MCP server
 
-Some `http` and `sse` servers ask for a sign-in with OAuth instead of a token. The list asks such servers when it opens and shows **Sign in** on their rows. Only the Project owner signs in and out; other members see whether the agent is signed in.
+Some `http` and `sse` servers ask for a sign-in with OAuth instead of a token. The list asks such servers when it opens and shows a sign-in icon and a **Sign in** button on their rows. Only the Project owner signs in and out; other members see whether the agent is signed in.
 
 > [!WARNING]
 > The sign-in belongs to the agent. Everyone who uses the agent acts on the server with the account that is signed in, so sign in with an account whose access you want to share with them.
 
-1. Save the server's entry, then select **Sign in** on its row.
-2. Check the host under **Approve on**. The MCP server chose that address. Cancel if you don't know it.
-3. Select **Open sign-in page** and approve in the browser. The dialog reports when the sign-in is finished.
+1. Save the server's entry: the dialog goes on to the sign-in. Later, select **Sign in** on the server's row.
+2. Check the host under **Approve on**. The MCP server chose that address. Don't sign in if you don't know it.
+3. Select **Sign in** and approve on the page that opens. The dialog reports when the sign-in is finished.
 4. If the browser ends on an error page, select **The browser didn't come back? Paste its address** and paste the whole address from its address bar. For an agent on another machine, and when you open PenguinHarness over plain `http` from another computer, the dialog asks for the address right away.
 
 New conversations can use the server at once; a running one can after its context is next compacted, or from its next call when the server is on demand.

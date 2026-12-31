@@ -25,7 +25,7 @@ import {
 } from "@prismshadow/penguin-library-http/validate";
 import type { McpFlowRef, McpSignIn } from "./mcp.js";
 import { answerOf } from "./sign-in-service.js";
-import type { McpSignInsResponse, McpSignOutResponse } from "./types.js";
+import type { McpSignInsResponse } from "./types.js";
 
 export interface McpOAuthRouteDeps {
   config: { trustProxy: boolean };
@@ -75,8 +75,8 @@ export function mcpOAuthRoutes(deps: Omit<McpOAuthRouteDeps, "page">): Hono<AppE
 
   app.delete("/servers/:server", (c) => {
     const { projectId, agentId } = owned(c);
-    const signedOut = deps.signIn.signOut(projectId, agentId, pathParam(c, "server"));
-    return c.json({ signedOut } satisfies McpSignOutResponse);
+    deps.signIn.signOut(projectId, agentId, pathParam(c, "server"));
+    return c.body(null, 204);
   });
 
   app.get("/flows/:flowId", async (c) => c.json(await deps.signIn.poll(flowOf(c))));

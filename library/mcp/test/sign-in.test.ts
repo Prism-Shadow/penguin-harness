@@ -358,12 +358,12 @@ describe("who may sign in and out", () => {
 
   it("signing out forgets the credential at once and tells the authorization server", async () => {
     await world.signInTo(as);
-    const signOut = async () => (await world.request("DELETE", "/servers/mail")).json();
-    expect(await signOut()).toEqual({ signedOut: true });
+    const signOut = async () => (await world.request("DELETE", "/servers/mail")).status;
+    expect(await signOut()).toBe(204);
     expect(await world.token()).toBeUndefined();
     await expect.poll(() => as.asked("/revoke").length).toBe(1);
     expect(new URLSearchParams(as.asked("/revoke")[0]!.body).get("token")).toMatch(/^refresh-/);
-    expect(await signOut()).toEqual({ signedOut: false });
+    expect(await signOut()).toBe(204);
   });
 
   it("signing in again gives the old tokens back, unless the client is the same", async () => {

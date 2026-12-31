@@ -1009,8 +1009,8 @@ const builtin: MapNodeInput[] = [
         "Open Agents in the sidebar, select Settings on the card, then Tools.",
       ),
       t(
-        "点「添加 MCP Server」，填名称和地址，点「测试连接」，再点「保存」。",
-        "Select Add MCP Server, enter a name and the address, select Test connection, then Save.",
+        "点「添加 MCP Server」，填名称和地址，点「保存」。需要登录时接着登录。",
+        "Select Add MCP Server, enter a name and the address, then Save. Sign in if the server asks for it.",
       ),
       t(
         "新建对话，交给它一件要用到这项服务的事。",
@@ -1036,7 +1036,7 @@ const builtin: MapNodeInput[] = [
       ),
       disk("systemConfigPath", "tools.mcpServers", "tools.mcpServers"),
     ],
-    wires: ["library:mcp", "command:agent mcp"],
+    wires: ["library:mcp"],
     links: [doc("tools", "MCP Server 参考", "MCP servers reference")],
   }),
   part(

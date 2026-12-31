@@ -868,7 +868,6 @@ export const footprints: Record<string, Footprint> = {
       `${CORE}/interfaces/mcp-gateway.ts`,
       `${SERVER}/http/routes/mcp-oauth.ts`,
       `${SERVER}/services/mcp-oauth-service.ts`,
-      `${AGENT}/cli/agent-mcp.ts`,
       ...under(
         AGENTS_PAGE,
         "mcp-server-dialog.tsx",
@@ -891,7 +890,6 @@ export const footprints: Record<string, Footprint> = {
         "agents#Sign in to an MCP server",
         "tools#MCP Servers",
         "skills#MCP servers in a plugin",
-        "cli#penguin agent mcp",
       ],
       [],
       ["library/mcp/README.md"],

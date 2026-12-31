@@ -2,7 +2,7 @@
 
 ## Overview
 
-Signing an Agent in to an MCP server that requires OAuth: the {@link McpCredentials} contract a running Session's requests go by, the {@link McpSignIn} contract behind the sign-in dialog and the CLI, the store of what a sign-in yielded, and the HTTP routes.
+Signing an Agent in to an MCP server that requires OAuth: the {@link McpCredentials} contract a running Session's requests go by, the {@link McpSignIn} contract behind the sign-in in the Web App, the store of what a sign-in yielded, and the HTTP routes.
 
 ## Boundary
 

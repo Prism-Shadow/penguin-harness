@@ -1,15 +1,25 @@
 /**
  * Where an Agent stands with a remote MCP server's sign-in, in the server's row, and the dialog
  * behind it: the way in, or whose sign-in it is and the way out. Members read; the owner changes.
+ * The way in ({@link useSignInFlow}) is also a step of the server's own dialog, after a save.
  *
- * The dialog names the host the owner is asked to approve on before anything opens: the MCP server
- * chose that address, not we. The flow is opened when the dialog shows, so that the button's own
- * click opens the page and no popup blocker stands in between. The browser then comes back to the
- * server, which the dialog asks until it knows; where it can't come back (another machine, plain
- * HTTP in the local network), the owner pastes the address it ended on.
+ * It names the host the owner is asked to approve on before anything opens: the MCP server chose
+ * that address, not we. The flow is opened when the step shows, so that the button's own click
+ * opens the page and no popup blocker stands in between. The browser then comes back to the
+ * server, which is asked until it knows; where it can't come back (another machine, plain HTTP in
+ * the local network), the owner pastes the address it ended on.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Input, Modal, Spinner, toastSuccess } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  GlyphIcon,
+  ICONS,
+  ICON_SIZE,
+  Input,
+  Modal,
+  Spinner,
+  toastSuccess,
+} from "@prismshadow/penguin-ui";
 import type {
   McpServerSignIn,
   McpSignInFlowResponse,
@@ -60,7 +70,7 @@ interface McpSignInProps extends AgentRef {
   onChanged: () => void;
 }
 
-/** The sign-in in the server's row. */
+/** The sign-in in the server's row: what is missing in the attention tone with its button, else a quiet way to the account. */
 export function McpSignIn(props: McpSignInProps) {
   const { server, isOwner } = props;
   const [open, setOpen] = useState(false);
@@ -77,20 +87,32 @@ export function McpSignIn(props: McpSignInProps) {
       </span>
     );
   }
+  const isQuiet = server.signedIn && !isLacking;
   return (
-    <>
-      <Button size="sm" variant="link" onClick={() => setOpen(true)}>
+    <span className="inline-flex items-center gap-2">
+      {!server.signedIn && (
+        <span
+          role="img"
+          aria-label={S.mcpAuth.needsSignIn}
+          data-tooltip={S.mcpAuth.needsSignIn}
+          data-tooltip-content="text"
+          className="inline-flex"
+        >
+          <GlyphIcon d={ICONS.signIn} size={ICON_SIZE.inlineGlyph} className={toneInk.attention} />
+        </span>
+      )}
+      <Button size="sm" variant={isQuiet ? "ghost" : "secondary"} onClick={() => setOpen(true)}>
         {!server.signedIn ? S.mcpAuth.signIn : isLacking ? S.mcpAuth.grantMore : S.mcpAuth.signedIn}
       </Button>
       {open && <McpSignInDialog {...props} onClose={() => setOpen(false)} />}
-    </>
+    </span>
   );
 }
 
 function McpSignInDialog(props: McpSignInProps & { onClose: () => void }) {
   const [signingIn, setSigningIn] = useState(!props.server.signedIn);
   return signingIn ? (
-    <SignInFlow {...props} />
+    <SignIn {...props} />
   ) : (
     <SignedIn {...props} onGrantMore={() => setSigningIn(true)} />
   );
@@ -195,11 +217,65 @@ function startError(cause: unknown): ReactNode {
   );
 }
 
-function SignInFlow(props: McpSignInProps & { onClose: () => void }) {
-  const { projectId, agentId, machineId, server, onClose, onChanged } = props;
+/** The dialog that signs in, from the server's row. */
+function SignIn(props: McpSignInProps & { onClose: () => void }) {
+  const { server, onClose, onChanged } = props;
   const { busy, signOut } = useSignOut(props);
   /** As it was when the dialog opened: the outcome changes the row behind it. */
   const [isForMore] = useState(server.signedIn);
+  const { body, action, done } = useSignInFlow({
+    ...props,
+    server: server.name,
+    onDone: onChanged,
+  });
+  return (
+    <Modal
+      open
+      title={isForMore ? S.mcpAuth.grantMore : S.mcpAuth.title(server.name)}
+      onClose={onClose}
+      footer={
+        <>
+          <Button size="sm" onClick={onClose}>
+            {done ? S.common.close : S.common.cancel}
+          </Button>
+          {action}
+        </>
+      }
+    >
+      {done ? (
+        <p className="text-sm">{S.mcpAuth.done(server.name)}</p>
+      ) : (
+        <div className="space-y-3">
+          {!server.signedIn && server.account !== undefined && (
+            <p className="flex flex-wrap items-baseline gap-x-3 text-sm">
+              {S.mcpAuth.accessEnded}
+              <Button size="sm" variant="link" disabled={busy} onClick={() => void signOut()}>
+                {S.mcpAuth.signOut}
+              </Button>
+            </p>
+          )}
+          {body}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/**
+ * One sign-in, for the dialog it is a step of: what the person reads, and the button that goes on.
+ * Opened when `server` names one; null waits. `onDone` is called once the Agent is signed in.
+ */
+export function useSignInFlow({
+  projectId,
+  agentId,
+  machineId,
+  server,
+  onDone,
+}: AgentRef & { projectId: string; server: string | null; onDone: () => void }): {
+  body: ReactNode;
+  action: ReactNode;
+  done: boolean;
+} {
   const [flow, setFlow] = useState<McpSignInStartResponse | null>(null);
   const [opened, setOpened] = useState(false);
   const [done, setDone] = useState(false);
@@ -212,16 +288,18 @@ function SignInFlow(props: McpSignInProps & { onClose: () => void }) {
   /** Bumped to open a new flow after a failure. */
   const [attempt, setAttempt] = useState(0);
   // An inline arrow of the parent would restart the poll at every render.
-  const changed = useRef(onChanged);
-  changed.current = onChanged;
+  const finished = useRef(onDone);
+  finished.current = onDone;
 
   useEffect(() => {
     let cancelled = false;
     setFlow(null);
     setOpened(false);
+    setDone(false);
     setError(null);
     setAddress("");
-    api.startMcpSignIn(projectId, agentId, server.name, machineId).then(
+    if (server === null) return;
+    api.startMcpSignIn(projectId, agentId, server, machineId).then(
       (started) => {
         if (cancelled) return;
         // Where the browser ends on another origin than this page's, nothing there may answer. A
@@ -235,7 +313,7 @@ function SignInFlow(props: McpSignInProps & { onClose: () => void }) {
     return () => {
       cancelled = true;
     };
-  }, [projectId, agentId, machineId, server.name, attempt]);
+  }, [projectId, agentId, machineId, server, attempt]);
 
   /** Shows how a flow stands; true once it is over. */
   const settle = useCallback((answer: McpSignInFlowResponse): boolean => {
@@ -243,7 +321,7 @@ function SignInFlow(props: McpSignInProps & { onClose: () => void }) {
     if (answer.status === "error") setError(S.mcpAuth.errors[answer.error ?? "refused"]);
     else {
       setDone(true);
-      changed.current();
+      finished.current();
     }
     return true;
   }, []);
@@ -292,107 +370,79 @@ function SignInFlow(props: McpSignInProps & { onClose: () => void }) {
     }
   };
 
-  const primary =
-    error !== null ? (
-      <Button size="sm" variant="primary" onClick={() => setAttempt((n) => n + 1)}>
-        {S.mcpAuth.retry}
-      </Button>
-    ) : isWaiting && pasting ? (
-      <Button
-        size="sm"
-        variant="primary"
-        disabled={checking || address.trim() === ""}
-        onClick={() => void submitAddress()}
-      >
-        {S.mcpAuth.finish}
-      </Button>
-    ) : (
-      <Button size="sm" variant="primary" disabled={flow === null} onClick={openPage}>
-        {opened ? S.mcpAuth.openPageAgain : S.mcpAuth.openPage}
-      </Button>
-    );
-
-  return (
-    <Modal
-      open
-      title={isForMore ? S.mcpAuth.grantMore : S.mcpAuth.title(server.name)}
-      onClose={onClose}
-      footer={
-        <>
-          <Button size="sm" onClick={onClose}>
-            {done ? S.common.close : S.common.cancel}
-          </Button>
-          {!done && primary}
-        </>
-      }
+  const action = done ? null : error !== null ? (
+    <Button size="sm" variant="primary" onClick={() => setAttempt((n) => n + 1)}>
+      {S.mcpAuth.retry}
+    </Button>
+  ) : isWaiting && pasting ? (
+    <Button
+      size="sm"
+      variant="primary"
+      disabled={checking || address.trim() === ""}
+      onClick={() => void submitAddress()}
     >
-      {done ? (
-        <p className="text-sm">{S.mcpAuth.done(server.name)}</p>
-      ) : (
-        <div className="space-y-3">
-          {!server.signedIn && server.account !== undefined && (
-            <p className="flex flex-wrap items-baseline gap-x-3 text-sm">
-              {S.mcpAuth.accessEnded}
-              <Button size="sm" variant="link" disabled={busy} onClick={() => void signOut()}>
-                {S.mcpAuth.signOut}
-              </Button>
-            </p>
-          )}
-          <p className="text-sm text-fg-muted">{S.mcpAuth.sharedIdentity}</p>
-          {error !== null && <div className="text-xs text-red-600 dark:text-red-400">{error}</div>}
-          {error === null && flow === null && (
-            <p className="flex items-center gap-1.5 text-xs text-fg-muted">
-              <Spinner size="xs" label={S.common.loading} />
-              {S.mcpAuth.starting}
-            </p>
-          )}
-          {error === null && flow !== null && (
-            <dl className="space-y-1.5">
-              <Fact label={S.mcpAuth.approveAt}>
-                <span className="font-medium">{flow.authorizationHost}</span>
-                {flow.chosenByServer && (
-                  <span className="block text-xs text-fg-muted">{S.mcpAuth.chosenByServer}</span>
-                )}
-              </Fact>
-              <Fact label={S.mcpAuth.forServer}>{flow.serverHost}</Fact>
-              {flow.scopes.length > 0 && (
-                <Fact label={S.mcpAuth.access}>{flow.scopes.join(", ")}</Fact>
-              )}
-            </dl>
-          )}
-          {isWaiting && pasting && (
-            <>
-              <Input
-                size="sm"
-                label={S.mcpAuth.addressLabel}
-                hint={S.mcpAuth.addressHint}
-                error={wrongAddress ? S.mcpAuth.wrongAddress : undefined}
-                value={address}
-                onChange={(e) => {
-                  setAddress(e.target.value);
-                  setWrongAddress(false);
-                }}
-                className="font-mono"
-                autoComplete="off"
-              />
-              <Button size="sm" variant="link" onClick={openPage}>
-                {S.mcpAuth.openPageAgain}
-              </Button>
-            </>
-          )}
-          {isWaiting && !pasting && (
-            <>
-              <p className="flex items-center gap-1.5 text-xs text-fg-muted">
-                <Spinner size="xs" label={S.common.loading} />
-                {S.mcpAuth.waiting}
-              </p>
-              <Button variant="link" size="sm" onClick={() => setPasting(true)}>
-                {S.mcpAuth.pasteInstead}
-              </Button>
-            </>
-          )}
-        </div>
-      )}
-    </Modal>
+      {S.mcpAuth.finish}
+    </Button>
+  ) : (
+    <Button size="sm" variant="primary" disabled={flow === null} onClick={openPage}>
+      {opened ? S.mcpAuth.openPageAgain : S.mcpAuth.signIn}
+    </Button>
   );
+
+  const body = (
+    <>
+      <p className="text-sm text-fg-muted">{S.mcpAuth.sharedIdentity}</p>
+      {error !== null && <div className="text-xs text-red-600 dark:text-red-400">{error}</div>}
+      {error === null && flow === null && (
+        <p className="flex items-center gap-1.5 text-xs text-fg-muted">
+          <Spinner size="xs" label={S.common.loading} />
+          {S.mcpAuth.starting}
+        </p>
+      )}
+      {error === null && flow !== null && (
+        <dl className="space-y-1.5">
+          <Fact label={S.mcpAuth.approveAt}>
+            <span className="font-medium">{flow.authorizationHost}</span>
+            {flow.chosenByServer && (
+              <span className="block text-xs text-fg-muted">{S.mcpAuth.chosenByServer}</span>
+            )}
+          </Fact>
+          <Fact label={S.mcpAuth.forServer}>{flow.serverHost}</Fact>
+          {flow.scopes.length > 0 && <Fact label={S.mcpAuth.access}>{flow.scopes.join(", ")}</Fact>}
+        </dl>
+      )}
+      {isWaiting && pasting && (
+        <>
+          <Input
+            size="sm"
+            label={S.mcpAuth.addressLabel}
+            hint={S.mcpAuth.addressHint}
+            error={wrongAddress ? S.mcpAuth.wrongAddress : undefined}
+            value={address}
+            onChange={(e) => {
+              setAddress(e.target.value);
+              setWrongAddress(false);
+            }}
+            className="font-mono"
+            autoComplete="off"
+          />
+          <Button size="sm" variant="link" onClick={openPage}>
+            {S.mcpAuth.openPageAgain}
+          </Button>
+        </>
+      )}
+      {isWaiting && !pasting && (
+        <>
+          <p className="flex items-center gap-1.5 text-xs text-fg-muted">
+            <Spinner size="xs" label={S.common.loading} />
+            {S.mcpAuth.waiting}
+          </p>
+          <Button variant="link" size="sm" onClick={() => setPasting(true)}>
+            {S.mcpAuth.pasteInstead}
+          </Button>
+        </>
+      )}
+    </>
+  );
+  return { body, action, done };
 }

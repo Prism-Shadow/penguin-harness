@@ -1,6 +1,6 @@
 # MCP servers
 
-Use when the user wants an Agent to work with an outside service that offers an MCP server, or asks why one does not connect. The list is part of the Agent's settings file; there is no command that adds to it. If a plugin brings the server, install that instead (`plugins.md`).
+Use when the user wants an Agent to work with an outside service that offers an MCP server, or asks why one does not connect. There is no command for it: the list is part of the Agent's settings file. If a plugin brings the server, install that instead (`plugins.md`).
 
 ## Look
 
@@ -11,7 +11,7 @@ curl -s -H "Authorization: Bearer $PENGUIN_API_TOKEN" "$AGENT_URL/mcp-servers"
 
 It lists each server. `missingKeys` names the vault keys still to fill in; `signIn: true` means that its entry asks for an OAuth sign-in. Until that is there, the server is skipped.
 
-`penguin agent mcp ls --agent-id <id>` lists the servers that ask for a sign-in, and whether the Agent has it. **You cannot sign in or out.** Ask the Project owner to select **Sign in** on the server's row, or to run `penguin agent mcp login <server> --agent-id <id>`. Tell them that everyone who uses the Agent then acts as that account.
+`GET $AGENT_URL/mcp-oauth` lists the servers that want a sign-in, with `signedIn`. **You cannot sign in or out.** Ask the Project owner to select **Sign in** on the server's row in the Agent's Tools settings. Tell them that everyone who uses the Agent then acts as that account.
 
 ## Add
 

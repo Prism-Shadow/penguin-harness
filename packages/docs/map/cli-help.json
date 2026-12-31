@@ -1,5 +1,5 @@
 {
-  "agent": 959,
+  "agent": 842,
   "agent api": 851,
   "agent api disable": 428,
   "agent api enable": 712,
@@ -14,10 +14,6 @@
   "agent export": 1186,
   "agent import": 673,
   "agent ls": 361,
-  "agent mcp": 675,
-  "agent mcp login": 494,
-  "agent mcp logout": 439,
-  "agent mcp ls": 441,
   "agent plugin": 792,
   "agent plugin add": 550,
   "agent plugin rm": 689,

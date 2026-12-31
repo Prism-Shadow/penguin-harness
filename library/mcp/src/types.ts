@@ -59,11 +59,4 @@ export type McpSignInErrorCode =
 export interface McpSignInFlowResponse {
   status: "pending" | "done" | "error";
   error?: McpSignInErrorCode;
-  /** The error in words. */
-  message?: string;
-}
-
-export interface McpSignOutResponse {
-  /** False when there was nothing to sign out of. */
-  signedOut: boolean;
 }

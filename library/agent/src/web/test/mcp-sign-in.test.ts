@@ -76,7 +76,7 @@ beforeEach(() => {
     if (special !== undefined) return special;
     if (request.path === BASE) return json({ servers: [state] });
     if (request.path.endsWith("/start")) return json(STARTED);
-    if (request.method === "DELETE") return json({ signedOut: true });
+    if (request.method === "DELETE") return new Response(null, { status: 204 });
     return json({ status: "pending" });
   });
 });
@@ -116,7 +116,7 @@ describe("signing in", () => {
     answer = (r) => (r.path.endsWith("/flows/f1") ? json({ status: "done" }) : undefined);
     // The wait between two questions passes at once.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }).setTimerTickMode("nextTimerAsync");
-    await click(button(t.openPage));
+    await click(buttonIn(topDialog(), t.signIn));
     expect(opened).toEqual([STARTED.authorizeUrl]);
     await run(() => vi.advanceTimersByTimeAsync(2_000));
     await waitFor(() => dialogText().includes(t.done("mail")));
@@ -128,7 +128,7 @@ describe("signing in", () => {
     await show();
     await click(button(t.signIn));
     await waitFor(() => dialogText().includes("login.example"));
-    await click(button(t.openPage));
+    await click(buttonIn(topDialog(), t.signIn));
     await click(button(t.pasteInstead));
     let wrong = true;
     answer = (r) => {
@@ -156,7 +156,7 @@ describe("signing in", () => {
     await click(button(t.signIn));
     await waitFor(() => dialogText().includes("login.example"));
     expect(sent("/servers/mail/start")[0]!.machine ?? null).toBe(machine);
-    await click(button(t.openPage));
+    await click(buttonIn(topDialog(), t.signIn));
     expect(field(t.addressLabel)).toBeDefined();
   });
 

@@ -482,7 +482,7 @@ tools:
 
 ### MCP 登录
 
-`http` 或 `sse` Server 可以要求 OAuth。Project owner 在 Agent 的 [MCP Server 列表](/agents#登录-mcp-server)里，或用 [`penguin agent mcp login`](/cli#penguin-agent-mcp) 让 Agent 登录。条目里什么都不必写：返回 401 的 Server 会指明它的登录服务。可选的 `oauth` 块用于这还不够的情况：
+`http` 或 `sse` Server 可以要求 OAuth。Project owner 在保存条目之后，或在 Agent 的 [MCP Server 列表](/agents#登录-mcp-server)里，让 Agent 登录。PenguinHarness 装在没有浏览器的服务器上时也一样：在自己的电脑上打开 Web App，浏览器跳不回来时粘贴它最后停留的地址。条目里什么都不必写：返回 401 的 Server 会指明它的登录服务。可选的 `oauth` 块用于这还不够的情况：
 
 | 字段 | 含义 |
 | --- | --- |

@@ -585,9 +585,9 @@ flow id 指向的流程不存在时返回 `404 platform_auth_flow_not_found`。`
 | DELETE | `/agents/:agentId/mcp-servers/:name` | 移除一条 MCP 服务器条目 |
 | GET | `/agents/:agentId/mcp-oauth` | 要求登录或已经登录的 MCP 服务器：`{servers}` |
 | POST | `/agents/:agentId/mcp-oauth/servers/:name/start` | 发起登录：→ `{flowId, authorizeUrl, authorizationHost, serverHost, scopes}`（仅 owner） |
-| GET | `/agents/:agentId/mcp-oauth/flows/:flowId` | 轮询登录，浏览器返回后完成它：`{status: pending\|done\|error, error?, message?}`（仅 owner） |
+| GET | `/agents/:agentId/mcp-oauth/flows/:flowId` | 轮询登录，浏览器返回后完成它：`{status: pending\|done\|error, error?}`（仅 owner） |
 | POST | `/agents/:agentId/mcp-oauth/flows/:flowId/paste` | 用浏览器最后停留的地址完成登录：`{url}` → 同样的响应（仅 owner） |
-| DELETE | `/agents/:agentId/mcp-oauth/servers/:name` | 退出登录：→ `{signedOut}`（仅 owner） |
+| DELETE | `/agents/:agentId/mcp-oauth/servers/:name` | 退出登录（仅 owner）；返回 `204` |
 | GET / PUT | `/agents/:agentId/api` | Agent 的 API 设置：开关、无密钥访问、审批模式和密钥（PUT 仅限所有者） |
 | POST | `/agents/:agentId/api/keys` | 新建 API 密钥：`{name}` → 201 `{key, secret}`（仅所有者） |
 | DELETE | `/agents/:agentId/api/keys/:keyId` | 删除 API 密钥（仅所有者） |

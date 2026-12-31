@@ -2039,11 +2039,13 @@ export const en: Strings = {
   /** Signing an agent in to a remote MCP server (OAuth). */
   mcpAuth: {
     signIn: "Sign in",
+    saveAndSignIn: "Save and sign in",
+    later: "Later",
     signedIn: "Signed in",
     signOut: "Sign out",
     grantMore: "Grant more access",
     needsSignIn: "Needs sign-in",
-    ownerSignsIn: "The Project owner signs in to this server",
+    ownerSignsIn: "This server needs a sign-in by the Project owner.",
     signedInAs: (user: string): string => `${user} signed in`,
     title: (server: string): string => `Sign in to ${server}`,
     accountTitle: (server: string): string => `Sign-in to ${server}`,
@@ -2051,7 +2053,7 @@ export const en: Strings = {
       "Everyone who uses this agent acts on the server with the account that is signed in.",
     accessEnded: "The earlier sign-in has expired or was withdrawn.",
     approveAt: "Approve on",
-    chosenByServer: "The MCP server chose this address. Cancel if you don't know it.",
+    chosenByServer: "The MCP server chose this address. Don't sign in if you don't know it.",
     approvedAt: "Approved on",
     forServer: "For the server",
     access: "Access",
@@ -2060,7 +2062,6 @@ export const en: Strings = {
     penguinUser: (user: string): string => `${user} (PenguinHarness user)`,
     signedInAt: "Signed in at",
     starting: "Asking the server how to sign in…",
-    openPage: "Open sign-in page",
     openPageAgain: "Open the page again",
     waiting: "Waiting for your approval in the browser…",
     pasteInstead: "The browser didn't come back? Paste its address",
@@ -2074,7 +2075,8 @@ export const en: Strings = {
     done: (server: string): string =>
       `Signed in. New conversations can use ${server} now. Running ones can after their next compaction, or at once if the server is on demand.`,
     signedOut: (server: string): string => `Signed out of ${server}`,
-    testSignIn: "This server needs a sign-in. Once it is saved, use Sign in below its name.",
+    testSignIn: "This server needs a sign-in.",
+    savedNeedsSignIn: "The server is saved. The agent can use it once it is signed in.",
     errors: {
       not_supported: "This server offers no sign-in that PenguinHarness supports.",
       client_id_needed:
@@ -2389,6 +2391,8 @@ export const en: Strings = {
         : `Connected — ${toolCount} tool${toolCount === 1 ? "" : "s"}${timing}`;
     },
     mcpTestFail: (detail: string): string => `Connection failed: ${detail}`,
+    mcpSaved: (what: string): string => `Saved. ${what}`,
+    mcpChecking: "Checking the connection…",
     mcpTestAllConfirm: (n: number): string =>
       `Connects to ${n === 1 ? "the configured MCP server" : `each of the ${n} configured MCP servers`} in turn and runs tool discovery (real connections, nothing is saved); results land on each row.`,
     mcpTestAllStart: "Start test",

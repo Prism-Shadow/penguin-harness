@@ -4,7 +4,7 @@ Connects the MCP servers an Agent lists and offers their tools beside the built-
 
 ## Where it lives
 
-In core, so the CLI and the SDK have it too. The rest edits the list.
+In core, so the CLI and the SDK have it too. The rest edits the list. There is no CLI command for it.
 
 | Path | Holds |
 | --- | --- |
@@ -17,8 +17,7 @@ In core, so the CLI and the SDK have it too. The rest edits the list.
 | `packages/core/src/environment/environment.ts` | Owns the provider, the timeouts and the output cap |
 | `<agent>/agent_state/system_config.yaml` | `tools.mcpServers[]`: `{ name, config, plugin? }` |
 | `library/agent/src/routes/agent-config.ts` | `POST …/config/mcp-test` |
-| `library/agent/src/web/agents/mcp-server*`, `mcp-sign-in.tsx` | The list, the form and its conversion; the sign-in dialog |
-| `library/agent/src/cli/agent-mcp.ts` | `penguin agent mcp ls`, `login` and `logout`. No command edits the list |
+| `library/agent/src/web/agents/mcp-server*`, `mcp-sign-in.tsx` | The list, the form and its conversion; the check after a save; the sign-in |
 | `library/plugin/src/web/plugin-mcp.tsx`, `packages/core/src/plugin/library.ts` | Servers a plugin carries |
 | `library/session/src/web/chat/mcp-connect-banner.tsx` | What the chat shows of a connect phase |
 
@@ -27,6 +26,7 @@ In core, so the CLI and the SDK have it too. The rest edits the list.
 Entries
 - Interpret `config` only in `config.ts`. An invalid entry is a warning and is skipped; one typo in the file must not keep an Agent from opening.
 - `command` means `stdio`, `url` means `http`; `sse` is always explicit.
+- Save writes first and then tests the connection. The test never decides whether an entry is stored.
 - The form keeps keys it does not know (`extras`) and the `plugin` mark, or an uninstall no longer finds its server.
 
 Connecting
@@ -60,7 +60,7 @@ Safety
 - Core: `mcp-config.test.ts`, `mcp-tools.test.ts` (starts real servers), `mcp-lifecycle.test.ts`, `mcp-on-demand.test.ts`, `mcp-sign-in.test.ts`, `plugin-mcp-install.test.ts`.
 - Sign-in: `library/mcp/test`, server `mcp-oauth.test.ts` and `mcp-oauth-session.test.ts`.
 - Routes: `library/agent/test/agent-config-mcp-servers.test.ts`, server `agent-mcp-servers.test.ts`.
-- Form and dialog: `library/agent/src/web/test/mcp-servers-*.test.ts`.
+- Form, dialog and sign-in: `library/agent/src/web/test/mcp-*.test.ts`.
 
 ## Read more
 

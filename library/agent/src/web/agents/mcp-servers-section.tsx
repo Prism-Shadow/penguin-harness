@@ -8,7 +8,7 @@
  *
  * Connectivity testing mirrors the models page: the dialog carries a standalone
  * "test connection" button (result as a toast, tool count + latency — the models dialog
- * idiom), and the section header offers a bulk test that probes every configured server
+ * idiom) and checks what it saved, and the section header offers a bulk test that probes every configured server
  * sequentially behind a confirm dialog, writing a tone-colored badge onto each row as its
  * result lands (the group speed-test idiom). The server fills vault values only into an entry
  * saved as it is (the user's rule): the dialog sends the saved entry itself while its form is
@@ -24,7 +24,7 @@
  * the plugin replaces the entry, and the removal says Install on Agent can put it back. What
  * keeps a server from connecting — vault keys its `${KEY}` references name and the vault
  * lacks — is read from the server (GET …/mcp-servers) and shown as marks in a status column,
- * whoever added the server. A remote server's sign-in stands under its name (mcp-sign-in.tsx).
+ * whoever added the server. A remote server's sign-in stands there too (mcp-sign-in.tsx).
  */
 import { useCallback, useEffect, useState } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
@@ -201,7 +201,6 @@ export function McpServersSection({
       setServers(res.config.mcpServers);
       reloadStatus();
       signIns.reload();
-      toastSuccess(S.agent.savedTakesEffect);
       return null;
     } catch (e) {
       return failureOf(e);
@@ -234,16 +233,23 @@ export function McpServersSection({
     }
   };
 
-  /** The dialog's write: the entry added, or put in place of the row it edits. */
-  const submitEntry = (index: number | null, server: MCPServerConfig) =>
-    persist(
-      index === null ? [...servers, server] : servers.map((s, i) => (i === index ? server : s)),
-    );
+  /** The dialog's write: the entry put in place of the row it edits, or added, and edited from then on. */
+  const submitEntry = async (server: MCPServerConfig) => {
+    const index = dialog?.index ?? servers.length;
+    const failure = await persist([
+      ...servers.slice(0, index),
+      server,
+      ...servers.slice(index + 1),
+    ]);
+    if (failure === null) setDialog({ index });
+    return failure;
+  };
 
   const confirmDelete = async () => {
     if (deleting === null) return;
     const failure = await persist(servers.filter((_, i) => i !== deleting));
-    if (failure !== null) toastFailure(failure);
+    if (failure === null) toastSuccess(S.agent.savedTakesEffect);
+    else toastFailure(failure);
     setDeleting(null);
   };
 
@@ -251,7 +257,7 @@ export function McpServersSection({
 
   const showBadges = rowResults.size > 0;
   const waiting = (name: string) => (status.get(name)?.missingKeys.length ?? 0) > 0;
-  const showStatus = servers.some((entry) => waiting(entry.name));
+  const showStatus = servers.some(({ name }) => waiting(name) || signIns.servers.has(name));
 
   return (
     <div className="space-y-4">
@@ -269,7 +275,7 @@ export function McpServersSection({
             <TableHeaderCell>{S.agent.mcpTransport}</TableHeaderCell>
             <TableHeaderCell>{S.agent.mcpPermission}</TableHeaderCell>
             <TableHeaderCell>{S.agent.mcpTarget}</TableHeaderCell>
-            {/* The vault keys a server waits for: a column only while one does (no headline). */}
+            {/* The vault keys a server waits for, and its sign-in: a column only while one has either (no headline). */}
             {showStatus && <TableHeaderCell />}
             {/* Bulk-test badge column appears only once results exist (no headline). */}
             {showBadges && <TableHeaderCell />}
@@ -317,18 +323,6 @@ export function McpServersSection({
                       {S.agent.mcpExposureOnDemand}
                     </span>
                   )}
-                  {signIns.servers.has(entry.name) && (
-                    <span className="block font-sans">
-                      <McpSignIn
-                        projectId={projectId}
-                        agentId={agentId}
-                        machineId={machineId}
-                        isOwner={isOwner}
-                        server={signIns.servers.get(entry.name)!}
-                        onChanged={signIns.reload}
-                      />
-                    </span>
-                  )}
                 </TableCell>
                 <TableCell className="font-mono text-xs text-gray-500 dark:text-gray-400">
                   {transportOf(entry)}
@@ -356,6 +350,16 @@ export function McpServersSection({
                         keys={status.get(entry.name)?.missingKeys ?? []}
                         where={isOwner ? S.plugins.mcpSetUpWhere : S.plugins.mcpSetUpByOwner}
                         signIn={false}
+                      />
+                    )}
+                    {signIns.servers.has(entry.name) && (
+                      <McpSignIn
+                        projectId={projectId}
+                        agentId={agentId}
+                        machineId={machineId}
+                        isOwner={isOwner}
+                        server={signIns.servers.get(entry.name)!}
+                        onChanged={signIns.reload}
                       />
                     )}
                   </TableCell>
@@ -398,16 +402,18 @@ export function McpServersSection({
         {S.agent.mcpAdd}
       </Button>
 
-      {/* Mounted only while open, and keyed by the row: every opening starts from its entry. */}
+      {/* Mounted only while open: every opening starts from its entry. */}
       {dialog !== null && (
         <McpServerDialog
-          key={dialog.index ?? "new"}
           entry={dialog.index === null ? null : (servers[dialog.index] ?? null)}
           takenNames={servers.filter((_, i) => i !== dialog.index).map((s) => s.name)}
           projectId={projectId}
           agentId={agentId}
           pluginTitle={pluginTitle}
-          onSubmit={(server) => submitEntry(dialog.index, server)}
+          isOwner={isOwner}
+          missingKeys={status.get(servers[dialog.index ?? -1]?.name ?? "")?.missingKeys ?? []}
+          onSubmit={submitEntry}
+          onSignedIn={signIns.reload}
           onClose={() => setDialog(null)}
         />
       )}

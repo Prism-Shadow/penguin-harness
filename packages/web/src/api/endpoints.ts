@@ -2,7 +2,6 @@ import type {
   McpSignInFlowResponse,
   McpSignInsResponse,
   McpSignInStartResponse,
-  McpSignOutResponse,
 } from "@prismshadow/penguin-library-mcp/types";
 import type { SessionMemoryScope } from "@prismshadow/penguin-library-agent/types";
 import type {
@@ -2438,10 +2437,10 @@ export const signOutOfMcpServer = (
   name: string,
   machineId: string | null,
 ) =>
-  apiFetch<McpSignOutResponse>(
-    `${mcpOAuthPath(projectId, agentId)}/servers/${encodeURIComponent(name)}`,
-    { method: "DELETE", server: machineId },
-  );
+  apiFetch<void>(`${mcpOAuthPath(projectId, agentId)}/servers/${encodeURIComponent(name)}`, {
+    method: "DELETE",
+    server: machineId,
+  });
 
 /** Removes one MCP server entry from the Agent, whoever added it; 204, 404 unknown_mcp_server when it is not there. */
 export const uninstallAgentMcpServer = (

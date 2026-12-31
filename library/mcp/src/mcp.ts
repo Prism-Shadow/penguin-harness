@@ -57,6 +57,5 @@ export abstract class McpSignIn {
   abstract poll(ref: McpFlowRef): Promise<McpSignInFlowResponse>;
   /** Finishes a flow with the address the browser ended on. */
   abstract paste(ref: McpFlowRef, url: string): Promise<McpSignInFlowResponse>;
-  /** False when there was nothing to sign out of. */
-  abstract signOut(projectId: string, agentId: string, server: string): boolean;
+  abstract signOut(projectId: string, agentId: string, server: string): void;
 }

@@ -585,9 +585,9 @@ The paths below omit the `/api/projects/:projectId` prefix, except the global `/
 | DELETE | `/agents/:agentId/mcp-servers/:name` | Removes one MCP server entry |
 | GET | `/agents/:agentId/mcp-oauth` | The MCP servers that ask for a sign-in or have one: `{servers}` |
 | POST | `/agents/:agentId/mcp-oauth/servers/:name/start` | Opens a sign-in: → `{flowId, authorizeUrl, authorizationHost, serverHost, scopes}` (owner only) |
-| GET | `/agents/:agentId/mcp-oauth/flows/:flowId` | Polls a sign-in, and finishes it once the browser is back: `{status: pending\|done\|error, error?, message?}` (owner only) |
+| GET | `/agents/:agentId/mcp-oauth/flows/:flowId` | Polls a sign-in, and finishes it once the browser is back: `{status: pending\|done\|error, error?}` (owner only) |
 | POST | `/agents/:agentId/mcp-oauth/flows/:flowId/paste` | Finishes it with the address the browser ended on: `{url}` → the same answer (owner only) |
-| DELETE | `/agents/:agentId/mcp-oauth/servers/:name` | Signs out: → `{signedOut}` (owner only) |
+| DELETE | `/agents/:agentId/mcp-oauth/servers/:name` | Signs out (owner only); returns `204` |
 | GET / PUT | `/agents/:agentId/api` | The agent's API settings: its switch, keyless access, the approval mode and the keys (PUT is owner only) |
 | POST | `/agents/:agentId/api/keys` | Creates an API key: `{name}` → 201 `{key, secret}` (owner only) |
 | DELETE | `/agents/:agentId/api/keys/:keyId` | Deletes an API key (owner only) |
