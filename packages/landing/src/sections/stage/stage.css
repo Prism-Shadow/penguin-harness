@@ -118,6 +118,17 @@ html[data-on-stage] .announcement-bar a {
   color: var(--look-faint);
   font-size: 0.8125rem;
 }
+/* As high as the buttons they stand beside; a row of their own on a phone. */
+.opening-badges {
+  width: 24.75rem;
+  max-width: 100%;
+  opacity: 0.88;
+  transition: opacity 150ms;
+}
+.opening-badges:hover,
+.opening-badges:focus-within {
+  opacity: 1;
+}
 .opening-facts,
 .opening-facts li > span {
   color: var(--look-soft);
@@ -303,6 +314,10 @@ html[data-on-stage] .announcement-bar a {
   .opening dl {
     margin-top: 1.125rem;
     row-gap: 0.625rem;
+  }
+  .opening-badges {
+    width: 100%;
+    margin-top: -0.25rem;
   }
   .opening .stage-button svg,
   .opening .stage-button-note {

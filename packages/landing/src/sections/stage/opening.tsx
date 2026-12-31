@@ -11,6 +11,7 @@ import { RELEASE_VERSION } from "../../lib/version";
 import { DownloadIcon, TerminalIcon } from "../../components/icons";
 import { useMedia } from "../../lib/use-media";
 import { gallerySurfaceUrl } from "../../lib/live-frame";
+import { ListingBadges } from "../../components/listing-badges";
 import { HeroFacts } from "../hero-facts/hero-facts";
 import { useHeroStageCopy } from "../hero-stage/strings";
 import { Numbers } from "../numbers/numbers";
@@ -98,6 +99,7 @@ export function Opening() {
               <TerminalIcon className="h-4 w-4" />
               {S.hero.cliInstall}
             </Link>
+            <ListingBadges dark className="opening-badges" />
           </div>
           <div data-in style={IN[4]}>
             <Numbers className="mt-6" />
