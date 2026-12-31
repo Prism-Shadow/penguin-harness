@@ -1,23 +1,28 @@
 #!/usr/bin/env node
 /**
- * Builds assets/logo/ from the product icon and the site header's lockup.
+ * Builds assets/logo/ from the product icon and two fonts.
  *
- *   node assets/scripts/build.mjs --font <path to Sora-SemiBold.ttf>
+ *   node assets/scripts/build.mjs --name-font <AleoBrand.ttf> --line-font <Roboto-Medium.ttf>
  *
  * The icon is packages/landing/public/penguin-logo.svg, copied byte for byte, and every lockup
  * embeds it with its colours unchanged. On light backgrounds the icon's white tile (#fefefe) is
  * left out, so the background shows through; on dark backgrounds the tile stays, because the
- * penguin's dark body needs it. Only the name's ink differs per background. The
- * lockup is laid out the way the public site's header lays out its brand link (see
- * packages/ui/src/components/site/site-header.tsx and .site-ui-brand in packages/ui/src/site.css):
- * a 28 px icon, an 8 px gap, then the name at 15 px, weight 600, letter-spacing -0.02em. The name
- * is set in Sora SemiBold, a static weight-600 instance of Sora's variable font (assets/README.md
- * says where it comes from and how to make it). Headless Chromium sets the name in that font so
- * the glyph positions (advances, kerning, tracking) and the baseline are the browser's own; the
- * glyph outlines are then read from the font file and written as one <path>, so no SVG depends on
- * a font. Every SVG is rasterised to transparent PNGs at a few sizes by the same Chromium, with the
- * edge colour bled under their transparent pixels (png-alpha-bleed.mjs), plus the README's preview
- * images in assets/previews/.
+ * penguin's dark body needs it. Only the ink of the text differs per background. Two lockups:
+ *
+ * - The logo (HEADER): the icon, then the name, laid out the way the public sites' header lays out
+ *   its brand link (packages/ui/src/components/site/site-header.tsx and .site-ui-brand in
+ *   packages/ui/src/site.css).
+ * - The full logo (FULL): the icon standing taller than the name; on its right the name, a thin
+ *   rule and the line of small text, all three exactly as wide as the name.
+ *
+ * The name is set in the brand face, Aleo Regular with a thin round-joined stroke merged into its
+ * outlines (packages/ui/scripts/build-aleo-brand.py --ttf), the line in Roboto Medium;
+ * assets/README.md says where both come from and how to make them. Headless Chromium sets the text
+ * so the glyph positions (advances, kerning) are the browser's own; the glyph outlines are then
+ * read from the font file and written as one <path>, so no SVG depends on a font. Every SVG is
+ * rasterised to transparent PNGs at a few sizes by the same Chromium, with the edge colour bled
+ * under their transparent pixels (png-alpha-bleed.mjs), plus the README's preview images in
+ * assets/previews/.
  *
  * Playwright comes from packages/web's devDependencies; run `pnpm install` first.
  */
@@ -32,15 +37,37 @@ const repo = resolve(kit, "..");
 const out = join(kit, "logo");
 const ICON_SOURCE = join(repo, "packages/landing/public/penguin-logo.svg");
 
-// The site header's brand link, in CSS pixels, drawn here at SCALE times that size.
-const HEADER = { icon: 28, gap: 8, fontSize: 15, weight: 600, tracking: -0.02, lineHeight: 1.5 };
-const SCALE = 10;
+const NAME = "PenguinHarness";
+const LINE = "Open RSI Harness for Everyone";
+
+// The site header's brand link, in CSS pixels, drawn here at `scale` times that size.
+const HEADER = { icon: 28, gap: 8, fontSize: 16, tracking: 0.02, scale: 10 };
+
+// The full logo, in units of the name's cap height, which is drawn CAP units tall.
+const CAP = 100;
+const FULL = {
+  tracking: 0.025, // of the name, in em
+  // The penguin and its swooshes (their ink, on light) or the tile (on dark): one height, so both
+  // files are equally tall and set the text at the same size and place.
+  mark: 2.7,
+  // How far the mark stands above the capitals of the name.
+  above: 0.33,
+  gap: 0.55,
+  // From the foot of the name's capitals to the top of the rule; the rule's thickness; from the rule to the
+  // top of the line's capitals.
+  rule: 0.44,
+  ruleThickness: 0.055,
+  line: 0.2,
+  // The line's font size, in cap heights of the name. Its tracking follows from the width.
+  lineSize: 0.7,
+};
 
 const INK = {
   // The deep navy stop of the icon's own swoosh gradient, so the name shares the mark's palette
-  // (the site's near-black --site-ink read as plain black beside the icon).
-  onLight: "#0b2963",
-  onDark: "#f0f0f0", // --site-ink in the dark theme
+  // (the site's near-black --site-ink read as plain black beside the icon). The rule takes the
+  // swooshes' blue.
+  onLight: { text: "#0b2963", rule: "#015dfc" },
+  onDark: { text: "#f0f0f0", rule: "#5b94fd" }, // --site-ink in the dark theme
 };
 const ICON_PNG_HEIGHTS = [256, 512, 1024];
 const LOGO_PNG_WIDTHS = [600, 1200, 2400];
@@ -50,19 +77,26 @@ const previews = join(kit, "previews");
 const PREVIEW_LIGHT = "#ffffff";
 const PREVIEW_DARK = "#141414";
 const PREVIEWS = [
-  ["penguinharness-logo-on-light.svg", PREVIEW_LIGHT],
-  ["penguinharness-icon-on-light.svg", PREVIEW_LIGHT],
-  ["penguinharness-logo-on-dark.svg", PREVIEW_DARK],
-  ["penguinharness-icon.svg", PREVIEW_DARK],
+  ["penguinharness-logo-full-on-light.svg", PREVIEW_LIGHT, 96],
+  ["penguinharness-logo-on-light.svg", PREVIEW_LIGHT, 48],
+  ["penguinharness-icon-on-light.svg", PREVIEW_LIGHT, 64],
+  ["penguinharness-logo-full-on-dark.svg", PREVIEW_DARK, 96],
+  ["penguinharness-logo-on-dark.svg", PREVIEW_DARK, 48],
+  ["penguinharness-icon.svg", PREVIEW_DARK, 64],
 ];
 
 function parseArgs(argv) {
-  const at = argv.indexOf("--font");
-  if (at < 0 || !argv[at + 1]) {
-    console.error("usage: node assets/scripts/build.mjs --font <Sora-SemiBold.ttf>");
-    process.exit(2);
-  }
-  return { font: resolve(argv[at + 1]) };
+  const value = (flag) => {
+    const at = argv.indexOf(flag);
+    if (at < 0 || !argv[at + 1]) {
+      console.error(
+        "usage: node assets/scripts/build.mjs --name-font <AleoBrand.ttf> --line-font <Roboto-Medium.ttf>",
+      );
+      process.exit(2);
+    }
+    return resolve(argv[at + 1]);
+  };
+  return { nameFont: value("--name-font"), lineFont: value("--line-font") };
 }
 
 // --- TrueType reading: just enough of cmap, loca and glyf to get one glyph's contours ---------
@@ -260,38 +294,136 @@ function contourPath(points, place) {
   return `${d}Z`;
 }
 
-// --- layout in Chromium ----------------------------------------------------------------------
+// --- text as outlines ------------------------------------------------------------------------
 
-async function measureLockup(page, fontBase64, text) {
-  const s = SCALE;
+function loadFont(path) {
+  const bytes = readFileSync(path);
+  return { ...parseFont(new Uint8Array(bytes)), base64: bytes.toString("base64") };
+}
+
+/** Chromium's pen position of every character of `text`, in em, with kerning and no tracking. */
+async function measurePens(page, font, text) {
+  const size = 1000;
   await page.setContent(`<!doctype html><html><head><style>
-@font-face { font-family: "MediaKitWordmark"; src: url(data:font/ttf;base64,${fontBase64}) format("truetype"); font-weight: ${HEADER.weight}; }
+@font-face { font-family: "LogoText"; src: url(data:font/ttf;base64,${font.base64}) format("truetype"); }
 html, body { margin: 0; }
-.brand { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: ${HEADER.gap * s}px;
-  font-family: "MediaKitWordmark"; font-size: ${16 * s}px; line-height: ${HEADER.lineHeight}; }
-.icon { display: block; width: ${HEADER.icon * s}px; height: ${HEADER.icon * s}px; }
-.name { font-size: ${HEADER.fontSize * s}px; font-weight: ${HEADER.weight}; letter-spacing: ${HEADER.tracking}em; white-space: nowrap; }
-.baseline { display: inline-block; width: 0; height: 0; }
-</style></head><body><div class="brand"><div class="icon"></div><span class="name">${text}<span class="baseline"></span></span></div></body></html>`);
-  return page.evaluate(
-    async (fontSpec) => {
-      await document.fonts.load(fontSpec);
-      if (!document.fonts.check(fontSpec)) throw new Error("the wordmark font did not load");
-      const icon = document.querySelector(".icon").getBoundingClientRect();
-      const name = document.querySelector(".name");
-      const node = name.firstChild;
-      const range = document.createRange();
-      const pens = [];
-      for (let i = 0; i < node.length; i++) {
-        range.setStart(node, i);
-        range.setEnd(node, i + 1);
-        pens.push(range.getBoundingClientRect().left);
-      }
-      const baseline = document.querySelector(".baseline").getBoundingClientRect().top;
-      return { icon: { x: icon.left, y: icon.top, size: icon.width }, pens, baseline };
-    },
-    `${HEADER.weight} ${HEADER.fontSize * s}px "MediaKitWordmark"`,
-  );
+#text { position: absolute; left: 0; top: 0; font: ${size}px "LogoText"; white-space: nowrap; }
+</style></head><body><span id="text">${text}</span></body></html>`);
+  const pens = await page.evaluate(async (spec) => {
+    await document.fonts.load(spec);
+    if (!document.fonts.check(spec)) throw new Error("the logo font did not load");
+    const node = document.getElementById("text").firstChild;
+    const range = document.createRange();
+    return Array.from({ length: node.length }, (_, i) => {
+      range.setStart(node, i);
+      range.setEnd(node, i + 1);
+      return range.getBoundingClientRect().left;
+    });
+  }, `${size}px "LogoText"`);
+  return pens.map((pen) => pen / size);
+}
+
+/** Calls `visit(contour, at)` for every outline of the text; `at` maps font units to em, y up. */
+function eachContour({ font, text, pens }, tracking, visit) {
+  [...text].forEach((char, i) => {
+    const at = (x, y) => [pens[i] + tracking * i + x / font.unitsPerEm, y / font.unitsPerEm];
+    for (const contour of font.contours(font.glyphId(char.codePointAt(0)))) visit(contour, at);
+  });
+}
+
+/** The box of the text's outline points in em, y up. */
+function inkBox(run, tracking) {
+  const box = { left: Infinity, right: -Infinity, top: -Infinity, bottom: Infinity };
+  eachContour(run, tracking, (contour, at) => {
+    for (const point of contour) {
+      const [x, y] = at(point.x, point.y);
+      box.left = Math.min(box.left, x);
+      box.right = Math.max(box.right, x);
+      box.top = Math.max(box.top, y);
+      box.bottom = Math.min(box.bottom, y);
+    }
+  });
+  return box;
+}
+
+/** The text as one path, its first pen position at (x, baseline). */
+function textPath(run, { x, baseline, size, tracking }) {
+  let d = "";
+  eachContour(run, tracking, (contour, at) => {
+    d += contourPath(contour, (px, py) => {
+      const [ex, ey] = at(px, py);
+      return [x + ex * size, baseline - ey * size];
+    });
+  });
+  return d;
+}
+
+/** The box of a capital H in em: the name's stroke puts its foot a little below the baseline. */
+const capitalBox = (font) => inkBox({ font, text: "H", pens: [0] }, 0);
+
+// --- layouts ---------------------------------------------------------------------------------
+
+/**
+ * The logo: the icon's whole square, then the name with its capitals centred on it, as the
+ * header shows it (the face's vertical metrics put them in the middle of the line).
+ */
+function headerLayout(name) {
+  const { icon, gap, fontSize, tracking, scale } = HEADER;
+  const size = fontSize * scale;
+  const capital = capitalBox(name.font);
+  const place = {
+    x: (icon + gap) * scale,
+    baseline: ((icon + (capital.top + capital.bottom) * fontSize) / 2) * scale,
+    size,
+    tracking,
+  };
+  return {
+    icon: { x: 0, y: 0, size: icon * scale },
+    width: place.x + inkBox(name, tracking).right * size,
+    height: icon * scale,
+    text: textPath(name, place),
+  };
+}
+
+/** The full logo. `mark` is the part of the icon that shows, in fractions of the icon's square. */
+function fullLayout(name, line, mark) {
+  const capital = capitalBox(name.font);
+  const size = CAP / (capital.top - capital.bottom);
+  const box = inkBox(name, FULL.tracking);
+  const width = (box.right - box.left) * size;
+
+  const height = FULL.mark * CAP;
+  const iconSize = height / (mark.bottom - mark.top);
+  const left = (mark.right - mark.left) * iconSize + FULL.gap * CAP;
+  const foot = (FULL.above + 1) * CAP;
+
+  // The line is tracked until it is as wide as the name.
+  const lineSize = FULL.lineSize * CAP;
+  const bare = inkBox(line, 0);
+  const lineTracking = (width / lineSize - (bare.right - bare.left)) / ([...line.text].length - 1);
+  const rule = { x: left, y: foot + FULL.rule * CAP, width, height: FULL.ruleThickness * CAP };
+  const lineBaseline =
+    rule.y + rule.height + FULL.line * CAP + capitalBox(line.font).top * lineSize;
+  return {
+    icon: { x: -mark.left * iconSize, y: -mark.top * iconSize, size: iconSize },
+    width: left + width,
+    height,
+    rule,
+    lineTracking,
+    text:
+      textPath(name, {
+        x: left - box.left * size,
+        baseline: foot + capital.bottom * size,
+        size,
+        tracking: FULL.tracking,
+      }) +
+      textPath(line, {
+        x: left - bare.left * lineSize,
+        baseline: lineBaseline,
+        size: lineSize,
+        tracking: lineTracking,
+      }),
+  };
 }
 
 // --- SVG documents ---------------------------------------------------------------------------
@@ -311,79 +443,93 @@ function readIcon() {
   };
 }
 
+const dataUrl = (svg) => `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+
+/** The box of the pixels an SVG paints, in fractions of its square. */
+async function paintedBox(page, svg) {
+  return page.evaluate(async (src) => {
+    const size = 2000;
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0, size, size);
+    const { data } = context.getImageData(0, 0, size, size);
+    const box = { left: size, top: size, right: 0, bottom: 0 };
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        if (data[4 * (y * size + x) + 3] < 128) continue;
+        box.left = Math.min(box.left, x);
+        box.top = Math.min(box.top, y);
+        box.right = Math.max(box.right, x + 1);
+        box.bottom = Math.max(box.bottom, y + 1);
+      }
+    }
+    return Object.fromEntries(Object.entries(box).map(([side, at]) => [side, at / size]));
+  }, dataUrl(svg));
+}
+
 const XMLNS = 'xmlns="http://www.w3.org/2000/svg"';
 
-/** The lockup: the colour icon (`body` is its tiled or untiled markup), then the name in `ink`. */
+/** A lockup: the colour icon (`body` is its tiled or untiled markup), then the text in `ink`. */
 function lockupSvg(icon, layout, body, ink) {
   const [vx, vy, vw] = icon.viewBox;
   const k = layout.icon.size / vw;
   const place = `translate(${num(layout.icon.x)} ${num(layout.icon.y)}) scale(${k}) translate(${-vx} ${-vy})`;
   const ns = `${XMLNS} xmlns:xlink="http://www.w3.org/1999/xlink"`;
-  return `<svg ${ns} viewBox="0 0 ${num(layout.width)} ${num(layout.height)}"><g transform="${place}">${body}</g><path fill="${ink}" d="${layout.wordmark}"/></svg>\n`;
+  const { rule } = layout;
+  const ruled = rule
+    ? `<rect fill="${ink.rule}" x="${num(rule.x)}" y="${num(rule.y)}" width="${num(rule.width)}" height="${num(rule.height)}"/>`
+    : "";
+  return `<svg ${ns} viewBox="0 0 ${num(layout.width)} ${num(layout.height)}"><g transform="${place}">${body}</g><path fill="${ink.text}" d="${layout.text}"/>${ruled}</svg>\n`;
 }
 
 // --- main ------------------------------------------------------------------------------------
 
 async function main() {
-  const { font: fontPath } = parseArgs(process.argv.slice(2));
-  const fontBytes = readFileSync(fontPath);
-  const font = parseFont(new Uint8Array(fontBytes));
+  const { nameFont, lineFont } = parseArgs(process.argv.slice(2));
+  const fonts = { name: loadFont(nameFont), line: loadFont(lineFont) };
   const icon = readIcon();
-  const text = "PenguinHarness";
 
   const requireFromWeb = createRequire(join(repo, "packages/web/package.json"));
   const { chromium } = requireFromWeb("@playwright/test");
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 2400, height: 600 } });
-    const measured = await measureLockup(page, fontBytes.toString("base64"), text);
+    const run = async (font, text) => ({ font, text, pens: await measurePens(page, font, text) });
+    const name = await run(fonts.name, NAME);
+    const line = await run(fonts.line, LINE);
+    const header = headerLayout(name);
+    const full = fullLayout(name, line, await paintedBox(page, icon.untiled.svg));
+    const fullTiled = fullLayout(name, line, { left: 0, top: 0, right: 1, bottom: 1 });
 
-    // Wordmark outlines at the browser's pen positions; the lockup's box runs from the icon's
-    // top-left corner to the icon's bottom and the last glyph's rightmost outline point.
-    const k = (HEADER.fontSize * SCALE) / font.unitsPerEm;
-    let right = measured.icon.x + measured.icon.size;
-    const subpaths = [];
-    [...text].forEach((char, i) => {
-      const pen = measured.pens[i] - measured.icon.x;
-      const base = measured.baseline - measured.icon.y;
-      const place = (x, y) => {
-        right = Math.max(right, measured.icon.x + pen + x * k);
-        return [pen + x * k, base - y * k];
-      };
-      for (const contour of font.contours(font.glyphId(char.codePointAt(0)))) {
-        subpaths.push(contourPath(contour, place));
-      }
+    // Each file's markup, and the PNG sizes it is rasterised to.
+    const square = ICON_PNG_HEIGHTS.map((h) => ({ w: h, h, suffix: `${h}` }));
+    const wide = ({ width, height }) =>
+      LOGO_PNG_WIDTHS.map((w) => ({ w, h: Math.round((w * height) / width), suffix: `${w}w` }));
+    const { untiled } = icon;
+    const lockup = (layout, body, ink) => ({
+      svg: lockupSvg(icon, layout, body, ink),
+      sizes: wide(layout),
+      aspect: layout.width / layout.height,
     });
-    const layout = {
-      icon: { x: 0, y: 0, size: measured.icon.size },
-      width: Math.ceil((right - measured.icon.x) * 100) / 100,
-      height: measured.icon.size,
-      wordmark: subpaths.join(""),
-    };
-
     const files = {
-      "penguinharness-icon.svg": `${icon.svg}\n`,
-      "penguinharness-icon-on-light.svg": `${icon.untiled.svg}\n`,
-      "penguinharness-logo-on-light.svg": lockupSvg(icon, layout, icon.untiled.inner, INK.onLight),
-      "penguinharness-logo-on-dark.svg": lockupSvg(icon, layout, icon.inner, INK.onDark),
+      "penguinharness-icon.svg": { svg: `${icon.svg}\n`, sizes: square, aspect: 1 },
+      "penguinharness-icon-on-light.svg": { svg: `${untiled.svg}\n`, sizes: square, aspect: 1 },
+      "penguinharness-logo-on-light.svg": lockup(header, untiled.inner, INK.onLight),
+      "penguinharness-logo-on-dark.svg": lockup(header, icon.inner, INK.onDark),
+      "penguinharness-logo-full-on-light.svg": lockup(full, untiled.inner, INK.onLight),
+      "penguinharness-logo-full-on-dark.svg": lockup(fullTiled, icon.inner, INK.onDark),
     };
     mkdirSync(out, { recursive: true });
-    for (const [file, svg] of Object.entries(files)) writeFileSync(join(out, file), svg);
-
-    for (const [file, svg] of Object.entries(files)) {
-      const isIcon = file.includes("-icon");
-      const sizes = isIcon
-        ? ICON_PNG_HEIGHTS.map((h) => ({ w: h, h, suffix: `${h}` }))
-        : LOGO_PNG_WIDTHS.map((w) => ({
-            w,
-            h: Math.round((w * layout.height) / layout.width),
-            suffix: `${w}w`,
-          }));
+    for (const [file, { svg, sizes }] of Object.entries(files)) {
+      writeFileSync(join(out, file), svg);
       for (const { w, h, suffix } of sizes) {
         await page.setViewportSize({ width: w, height: h });
-        const src = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
         await page.setContent(
-          `<!doctype html><html><body style="margin:0;background:transparent"><img src="${src}" style="display:block;width:${w}px;height:${h}px"></body></html>`,
+          `<!doctype html><html><body style="margin:0;background:transparent"><img src="${dataUrl(svg)}" style="display:block;width:${w}px;height:${h}px"></body></html>`,
         );
         await page.evaluate(() => document.images[0].decode());
         const png = await page.screenshot({
@@ -397,15 +543,12 @@ async function main() {
     // README previews: each file on the background it is made for (white-on-transparent art would
     // vanish on GitHub's light page otherwise), at 2x for sharp display.
     const previewPage = await browser.newPage({ deviceScaleFactor: 2 });
-    for (const [file, background] of PREVIEWS) {
-      const isIcon = file.includes("-icon");
-      const h = isIcon ? 64 : 48;
-      const w = isIcon ? h : Math.round((h * layout.width) / layout.height);
+    for (const [file, background, h] of PREVIEWS) {
+      const w = Math.round(h * files[file].aspect);
       const pad = 24;
       await previewPage.setViewportSize({ width: w + 2 * pad, height: h + 2 * pad });
-      const src = `data:image/svg+xml;base64,${Buffer.from(files[file]).toString("base64")}`;
       await previewPage.setContent(
-        `<!doctype html><html><body style="margin:0;padding:${pad}px;background:${background}"><img src="${src}" style="display:block;width:${w}px;height:${h}px"></body></html>`,
+        `<!doctype html><html><body style="margin:0;padding:${pad}px;background:${background}"><img src="${dataUrl(files[file].svg)}" style="display:block;width:${w}px;height:${h}px"></body></html>`,
       );
       await previewPage.evaluate(() => document.images[0].decode());
       const dir = join(previews, background === PREVIEW_DARK ? "dark" : "light");
@@ -413,8 +556,13 @@ async function main() {
       await previewPage.screenshot({ path: join(dir, file.replace(/\.svg$/, ".png")) });
     }
 
-    console.log(`font: ${font.name.fullName ?? "?"} (${font.name.version ?? "?"})`);
-    console.log(`lockup viewBox: 0 0 ${num(layout.width)} ${num(layout.height)}`);
+    for (const font of Object.values(fonts)) {
+      console.log(`font: ${font.name.fullName ?? "?"} (${font.name.version ?? "?"})`);
+    }
+    console.log(`logo: ${num(header.width)} x ${num(header.height)}`);
+    console.log(
+      `full logo: ${num(full.width)} x ${num(full.height)}, line tracking ${full.lineTracking.toFixed(4)} em`,
+    );
     console.log(`wrote ${Object.keys(files).length} SVGs and their PNGs to ${out}`);
   } finally {
     await browser.close();
