@@ -244,6 +244,66 @@ const ROWS: Record<string, Row> = {
       ],
     },
   },
+  mcp: {
+    code: { "packages/core/src/environment/mcp": 1_100, "library/agent/src/web/agents": 900 },
+    usage: {
+      person: t("Agent → 设置 → 工具", "Agents → Settings → Tools"),
+      agent: t("改 system_config.yaml", "Edits system_config.yaml"),
+    },
+    documents: {
+      person: [
+        section(
+          "agents",
+          t("Agent：添加 MCP Server", "Agents: Add an MCP server"),
+          t("添加-mcp-server", "add-an-mcp-server"),
+          3_100,
+        ),
+      ],
+    },
+  },
+  skill: {
+    code: { "packages/skills": 700, "library/agent/src/web/skills": 600 },
+    skills: [skill("agent-development", "agent-initialization", 398, 15_220, 6_900)],
+    data: ["projects/<project>/agents/<agent>/agent_state/skills/"],
+    usage: {
+      person: t("输入「/」→ 选择技能", "Type / → pick a Skill"),
+      agent: t("自动读取 SKILL.md", "Reads the SKILL.md by itself"),
+    },
+    documents: { person: [page("skills", "Skill 与插件", "Skills and plugins", 21_300)] },
+  },
+  sandbox: {
+    code: { "library/sandbox": 2_300, "plugins/sandbox-bwrap": 1_200 },
+    usage: {
+      person: t("设置 → Agent 运行沙箱", "Settings → Agent Sandbox"),
+      agent: null,
+    },
+  },
+  memory: {
+    code: { "library/agent/src/memory-service.ts": 900, "packages/core/src/state/memory.ts": 500 },
+    data: ["projects/<project>/agents/<agent>/agent_state/memory/"],
+    usage: {
+      person: t("在对话里写「记住：…」", 'Write "Remember: …" in a chat'),
+      agent: t("读写 agent_state/memory", "Files in agent_state/memory"),
+    },
+  },
+  vault: {
+    code: { "packages/core/src/state/agent-vault.ts": 160 },
+    commands: ["config vault list", "config vault remove", "config vault set"],
+    data: ["projects/<project>/agents/<agent>/agent_state/.vault.toml"],
+    usage: {
+      person: t("Agent → 设置 → 密钥保险柜", "Agents → Settings → Vault"),
+      agent: t("penguin config vault set", "penguin config vault set"),
+    },
+  },
+  "agent-api": {
+    code: { "library/agent-api": 600, "packages/server/src/amsp": 1_700 },
+    commands: ["agent api keys create", "agent api status"],
+    usage: {
+      person: t("Agent → 设置 → API", "Agents → Settings → API"),
+      agent: t("penguin agent api status", "penguin agent api status"),
+    },
+    documents: { person: [page("agent-api", "Agent API", "Agent API", 18_200)] },
+  },
   trigger: {
     code: { "library/schedule": 6_400 },
     commands: ["schedule add", "schedule list", "schedule remove"],
