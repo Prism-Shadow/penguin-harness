@@ -7,4 +7,4 @@
 
 [中文版](2026-12-23-command-before-its-list.zh.md)
 
-Fixed `/agent` and `/model` being sent to the model as a message, or picking a Skill with a similar name, when you pressed Enter right after a conversation opened. While the list is loading, the command's row says so; press Enter again once it is there. If loading fails, the row says that too, and choosing it tries again.
+Fixed `/agent` and `/model` being sent to the model as a message, or picking a Skill with a similar name, when you pressed Enter right after a conversation opened. While the list is loading, the command's row says so, and the list opens when it arrives, unless you have typed something else or gone elsewhere by then. If loading fails, the row says that too, and choosing it tries again.
