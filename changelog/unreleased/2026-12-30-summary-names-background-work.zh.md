@@ -3,7 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** fix
 - **Scope:** `core`
-- **PR:** [#2598](https://github.com/Prism-Shadow/penguin-harness/pull/2598)
+- **PR:** [#2598](https://github.com/Prism-Shadow/penguin-harness/pull/2598), [#2031](https://github.com/Prism-Shadow/penguin-harness/pull/2031)
 
 [English](2026-12-30-summary-names-background-work.md)
 
