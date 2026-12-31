@@ -830,6 +830,6 @@ test("copies where the browser has no Clipboard API", async ({ page }) => {
   });
   await open(page);
   await page.locator(".map-top .map-copy").first().click();
-  await expect(page.locator(".map-top .map-copy")).toContainText("Copied");
+  await expect(page.locator(".map-top .map-copy").first()).toContainText("Copied");
   expect(await page.evaluate(() => window.copiedText)).toContain("/harness-map.md");
 });

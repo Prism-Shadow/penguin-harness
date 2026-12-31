@@ -3,7 +3,7 @@
 - **Date:** 2026-12-31
 - **Type:** feature
 - **Scope:** `landing`, `skills`
-- **PR:** PRURL
+- **PR:** [#2621](https://github.com/Prism-Shadow/penguin-harness/pull/2621)
 
 [English](2026-12-31-harness-map-prompts.md)
 
