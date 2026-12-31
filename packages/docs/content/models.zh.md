@@ -531,7 +531,7 @@ PenguinHarness 升级可能往内置目录里增加预置模型。只要目录�
 | opencode-go | — | OpenCode Go 订阅网关。每个模型各自固定协议：Chat Completions 或 Responses 走 `https://opencode.ai/inference/go/openai/v1`，Anthropic Messages 走 `https://opencode.ai/inference/go/anthropic`，Google Interactions 走 `https://opencode.ai/inference/go/google`。见 [OpenCode Go 分组](#opencode-go-分组) |
 | deepseek | `DEEPSEEK_API_KEY` | DeepSeek 官方 |
 | openrouter | — | OpenAI 兼容网关，预置 base URL `https://openrouter.ai/api/v1` |
-| fireworks | — | Fireworks AI（OpenAI 兼容），预置 base URL `https://api.fireworks.ai/inference/v1`；API 模型 id 形如 `accounts/fireworks/models/<slug>` |
+| fireworks | — | Fireworks AI（OpenAI 兼容），预置 base URL `https://api.fireworks.ai/inference/v1`；API 模型 id 形如 `accounts/fireworks/models/<slug>`。可在 [Serverless 目录](https://fireworks.ai/models?deployment=serverless)核对哪些模型可直接调用，其他模型可能需要单独部署。 |
 | google | `GEMINI_API_KEY` | |
 | openai | `OPENAI_API_KEY` | |
 | anthropic | `ANTHROPIC_API_KEY` | |
@@ -576,7 +576,7 @@ MiniMax 的官方客户端读取 `MINIMAX_API_KEY`。内置的 MiniMax 预置模
 
 ### OpenCode Go 分组
 
-`opencode-go` 按档位预置新一代模型，包括 Kimi Code 与 Pro、Qwen Max 与 Flash，以及 Gemini 4 Argon。[Go 模型列表](https://opencode.ai/inference/go/v1/models)列出当前模型 ID 和推荐 API。
+在 `opencode-go` 分组中，Kimi K3.2 Flash、GLM-5.4、Hy4.1 Flash、MiniMax M4、Step 5 和 DeepSeek V4.1 Flash Fast 都使用 Chat Completions。[Go 模型列表](https://opencode.ai/inference/go/v1/models)列出模型 ID 和推荐 API。
 
 - **协议。** 新建 Project 的分组地址是 `https://opencode.ai/inference/go/openai/v1`，供 Chat Completions 和 Responses 使用，每个模型各自保存原生协议。Messages 条目的地址为 `https://opencode.ai/inference/go/anthropic`；Gemini 4 Argon 使用 `https://opencode.ai/inference/go/google/v1beta/interactions` 上的 Google Interactions。这些端点共用分组密钥。
 - **价格。** Go 按月订阅，用量上限是按模型计的美元额度：每月一份额度，每 5 小时最多用掉其中 20%，每周最多 50%。条目记录的是每次请求从额度中扣除的每 Token 价格，因此对这个分组而言，成本中心显示的是你用掉了多少额度，而不是一张账单。`gpt-6-luna`、`claude-haiku-5-5`、`grok-4.7` 和 `qwen3.7-plus` 记录基础档，分别覆盖 272K、100K、200K 和 256K 输入 Token 以内。DeepSeek 模型遵循 DeepSeek 的空闲时段，见[价格与促销](#价格与促销)。
@@ -616,7 +616,7 @@ MiniMax 的官方客户端读取 `MINIMAX_API_KEY`。内置的 MiniMax 预置模
 
 列表并未穷尽所有模型。
 
-Kimi K3.2 Flash 支持文本和图像输入。Moonshot 和 TokenDance 都使用 `kimi-k3.2-flash`，每百万 Token 输入 2 元、输出 8 元、缓存命中 0.04 元。直连 Moonshot 需单独开通权限。OpenRouter 使用 `moonshotai/kimi-k3.2-flash`。TokenDance 的上下文窗口为 1,000,000 Token，Moonshot 和 OpenRouter 为 1,048,576 Token。
+Kimi K3.2 Flash 支持文本和图像输入。Moonshot 和 TokenDance 都使用 `kimi-k3.2-flash`，每百万 Token 输入 2 元、输出 8 元、缓存命中 0.04 元。直连 Moonshot 需单独开通权限。OpenRouter 使用 `moonshotai/kimi-k3.2-flash`。TokenDance 的上下文窗口为 1,000,000 Token，Moonshot 和 OpenRouter 为 1,048,576 Token。 千问按量版使用 `kimi/kimi-k3.2-flash`，Fireworks Serverless 使用 `accounts/fireworks/models/kimi-k3p2-flash`，两者的上下文窗口均为 1,000,000 Token。OpenCode Go 使用 `kimi-k3.2-flash`，窗口为 1,048,576 Token。
 
 HY4.1 Flash 在 TokenDance（`hy4.1-flash`）和 OpenRouter（`tencent/hy4.1-flash`）都支持文本和图像输入。OpenRouter 预置按腾讯牌价的五折计费。
 
@@ -655,7 +655,7 @@ Gemini Nano Banana 3 是图像模型，Google 分组以 `gemini-nano-banana-3`�
 - **没有价格的条目。** 价格字段可以整体缺席，含义是「没人查过这家的价格」，而不是免费：这类条目在**模型库**页面不显示价格徽标，成本中心把它的用量报为未计价。目录里目前只有 ModelScope 的预置条目是这样——魔搭的 api-inference 是计费的，但它的模型页面是客户端渲染的，读不到费率。写成三个 0 反而更糟：那会被当作免费档，给一个计费网关打上「Free」徽标。
 - **仅记录基础档。** 供应商的价格随输入规模上调时，目录只记录基础档。MiniMax M3 记录的是 MiniMax 标准按量付费档在 512K 输入 Token 及以下的价格；超过后每项费率翻倍，priority 档为 1.5 倍，所以长上下文和 priority 用量的成本估算会偏低。OpenAI（272K 以上）、Gemini 3.1 Pro（200K 以上）和 Claude Haiku 5.5（100K 以上，每项费率为 5 倍）遵循同样的约定。
 - **DeepSeek 空闲时段。** 直连 DeepSeek 的条目记录官方高峰价格，并声明 DeepSeek 的空闲时段规则：工作日北京时间 9:00–12:00 和 14:00–18:00 以外的时段，三项价格全部减半。**模型库**页面在这些时段显示 `省 50%` 标签，成本中心也按这个费率计费。
-  - 十五条转售条目遵循同样的时段，因为各自的卖家沿用了 DeepSeek 的时间窗口：TokenDance 的 `deepseek-v4.1-flash`、`deepseek-v4.1-flash-1214`、`deepseek-flash-latest`、`deepseek-v4.1-flash-1017`、`deepseek-v4-flash-0731` 和 `deepseek-v4-pro-0813`，OpenRouter 的 `deepseek/deepseek-v4.1-flash`、`deepseek/deepseek-v4.1-flash-1214` 和 `deepseek/deepseek-v4.1-flash-1017`，Penguin Go 的 `deepseek-flash` 和 `deepseek-v4-pro`，以及 OpenCode Go 的 `deepseek-v4.1-flash`、`deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 和 `deepseek-v4-pro`。
+  - 以下转售条目遵循同样的时段，因为各自的卖家沿用了 DeepSeek 的时间窗口：TokenDance 的 `deepseek-v4.1-flash`、`deepseek-v4.1-flash-1214`、`deepseek-flash-latest`、`deepseek-v4.1-flash-1017`、`deepseek-v4-flash-0731` 和 `deepseek-v4-pro-0813`，OpenRouter 的 `deepseek/deepseek-v4.1-flash`、`deepseek/deepseek-v4.1-flash-1214` 和 `deepseek/deepseek-v4.1-flash-1017`，Penguin Go 的 `deepseek-flash` 和 `deepseek-v4-pro`，以及 OpenCode Go 的 `deepseek-v4.1-flash`、`deepseek-v4.1-flash-fast`、`deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 和 `deepseek-v4-pro`。
   - TokenDance 还对其中四条做促销：`deepseek-v4.1-flash` 全天 8 折，`deepseek-v4.1-flash-1017` 全天 75 折，`deepseek-v4-flash-0731` 和 `deepseek-v4-pro-0813` 仅高峰时段 8 折；`deepseek-v4.1-flash-1214` 与 `deepseek-flash-latest` 按牌价计费。前两条把促销与时段规则并列声明，卡片在空闲时段的半价之上叠加促销（`deepseek-v4.1-flash` 高峰时段显示 `省 20%`、空闲时段显示 `省 60%`），成本中心按 TokenDance 实收计费。仅在高峰时段生效的促销无法与时段规则并列表达，所以 0731 和 0813 两条的高峰时段按牌价计费，比 TokenDance 实收高 25%。
   - Qwen 转售的 DeepSeek 模型按它自己的时段计费：北京时间每天 22:00 至次日 8:00 半价。两个 Qwen 分组的 `deepseek-v4.1-flash` 和 Token Plan 的 `deepseek-v4-pro-0813` 声明的是这一套，折扣标签的悬停说明写的也是该条目所遵循时段的窗口。
   - 存储的价格始终是高峰价格，所以磁盘上的数值与 Project 创建或同步的时间无关。

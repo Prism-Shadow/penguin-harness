@@ -147,6 +147,8 @@ client_type = "openai-image"
 
 配置 HY4.1 Flash 时，客户端保持不变，TokenDance 的 `model_id` 为 `hy4.1-flash`，OpenRouter 的为 `tencent/hy4.1-flash`。选择 `none` 可关闭思考，其余档位均按 `high` 处理。
 
+使用 Chat Completions（`client_type = "openai-chat"`）时，HY4.1 Flash 的 ID 随网关而变。Fireworks Serverless 用 `accounts/fireworks/models/hy4p1-flash`，OpenCode Go 用 `hy4-flash`，SiliconFlow 用 `tencent/Hy4.1-flash`。请保留 ID 中的大小写和标点。
+
 ```toml
 default_model = { provider = "deepseek", model_id = "deepseek-flash" }
 

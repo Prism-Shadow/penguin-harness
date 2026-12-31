@@ -146,6 +146,8 @@ For Hy4, set `provider = "tokendance"` and `model_id = "hy4"`, or `provider = "o
 
 For HY4.1 Flash, keep the same client and set `model_id` to `hy4.1-flash` on TokenDance or `tencent/hy4.1-flash` on OpenRouter. Choose `none` to disable thinking. The other levels all use `high`.
 
+For HY4.1 Flash over Chat Completions (`client_type = "openai-chat"`), use `accounts/fireworks/models/hy4p1-flash` on Fireworks Serverless, `hy4-flash` on OpenCode Go and `tencent/Hy4.1-flash` on SiliconFlow. Keep the capitalization and punctuation exactly as shown.
+
 ```toml
 default_model = { provider = "deepseek", model_id = "deepseek-flash" }
 

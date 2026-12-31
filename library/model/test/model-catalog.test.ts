@@ -5,7 +5,7 @@
  * Given a new Project, GPT-6 Luna sends a Responses tool request through core's GenerativeModel
  * and the installed MMSP, through OpenAI, OpenRouter and OpenCode Go.
  * Given a screenshot, the Kimi K3.2 Flash, Claude 5.6 and Gemini Helium presets send it to the
- * selected vendor or OpenRouter with that provider's model id. A refusal sends no second request.
+ * selected vendor or gateway with its model id. A refusal sends no second request.
  * The official Claude 5.6 presets withhold fast mode. OpenRouter keeps its Responses protocol.
  * Given a Project with a gateway key, the selected chat preset sends the model id and key to
  * the gateway's Chat Completions or Responses path, including when using a vendor's client.
@@ -256,6 +256,28 @@ describe("model-catalog", () => {
     ["tokendance", "hy4.1-flash", "tokendance.space/gateway/v1/responses"],
     ["openrouter", "moonshotai/kimi-k3.2-flash", "openrouter.ai/api/v1/chat/completions"],
     ["openrouter", "tencent/hy4.1-flash", "openrouter.ai/api/v1/responses"],
+    [
+      "fireworks",
+      "accounts/fireworks/models/kimi-k3p2-flash",
+      "api.fireworks.ai/inference/v1/chat/completions",
+    ],
+    [
+      "fireworks",
+      "accounts/fireworks/models/hy4p1-flash",
+      "api.fireworks.ai/inference/v1/chat/completions",
+    ],
+    ["opencode-go", "hy4-flash", "opencode.ai/inference/go/openai/v1/chat/completions"],
+    ["siliconflow", "tencent/Hy4.1-flash", "api.siliconflow.cn/v1/chat/completions"],
+    [
+      "qwen-pay-as-you-go",
+      "kimi/kimi-k3.2-flash",
+      "dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+    ],
+    ["atlascloud", "zai-org/glm-5.4", "api.atlascloud.ai/v1/chat/completions"],
+    ["atlascloud", "openai/gpt-6.3-astra", "api.atlascloud.ai/v1/chat/completions"],
+    ["tokendance", "kimi-k3.1-pro-highspeed", "tokendance.space/gateway/v1/chat/completions"],
+    ["tokendance", "qwen3.8-omni-flash", "tokendance.space/gateway/v1/chat/completions"],
+    ["tokendance", "ling-3.2-flash", "tokendance.space/gateway/v1/messages"],
   ])("sends a screenshot through %s with the %s preset", async (provider, modelId, endpoint) => {
     const entry = presetModelEntries().find(
       (row) => row.provider === provider && row.model_id === modelId,
@@ -286,7 +308,9 @@ describe("model-catalog", () => {
       const request = fake.calls[0]!;
       const url = new URL(request.url);
       expect(url.origin + url.pathname).toBe(`https://${endpoint}`);
-      if (provider === "tokendance" || provider === "openrouter") {
+      if (endpoint.endsWith("/messages")) {
+        expect(request.headers.get("x-api-key")).toBe("group-key");
+      } else if (provider !== "google") {
         expect(request.headers.get("authorization")).toBe("Bearer group-key");
       }
       expect(JSON.parse(request.body).model).toBe(modelId);
