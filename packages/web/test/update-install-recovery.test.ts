@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 /**
- * Real desktop update dialog, actions and polling; only HTTP is replaced.
+ * Settings › General's real desktop update card, actions and polling; only HTTP is replaced.
  * - An install error before or after POST acknowledgement shows Retry without the 90s wait.
  * - Retry can check and download the same release again.
  * - An old POST failure cannot cancel a newer installation attempt.
  * - Stale error snapshots do not cancel the current wait; snapshots without seq still work.
- * - Closing the dialog keeps polling while installation is pending.
+ * - Leaving About keeps polling while installation is pending.
  * - Duplicate clicks do not send another command, and timeout/POST failure permits retry.
  */
-import { act, createElement as h } from "react";
+import { act, createElement as h, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DesktopUpdateStatus } from "@prismshadow/penguin-server/api";
 import { ADMIN_ME } from "./helpers/admin-settings";
@@ -57,11 +57,19 @@ async function fixture(withSeq = true) {
   });
   const { AuthProvider } = await import("../src/state/auth");
   const { LocaleProvider } = await import("../src/state/locale");
-  const { AppInfoDialog } = await import("../src/components/account/app-info-dialog");
+  const { AppInfoPanel } = await import("../src/components/account/app-info-dialog");
   const actions = await import("../src/lib/use-update-flow");
   const desktop = await import("../src/lib/use-desktop-update");
   vi.useFakeTimers();
-  await mount(h(LocaleProvider, null, h(AuthProvider, null, h(AppInfoDialog))));
+  /** Whether Settings › General is on screen; the owner stays mounted, as in the app layout. */
+  let showAbout: (shown: boolean) => void = () => {};
+  function Shell() {
+    const [shown, setShown] = useState(true);
+    showAbout = setShown;
+    return h("div", null, h(actions.UpdateFlowOwner), shown && h(AppInfoPanel));
+  }
+  // Settings › General: the update flow's owner beside the page that shows it.
+  await mount(h(LocaleProvider, null, h(AuthProvider, null, h(Shell))));
   await act(async () => {
     actions.openAppInfo();
     await vi.advanceTimersByTimeAsync(0);
@@ -100,6 +108,7 @@ async function fixture(withSeq = true) {
   return {
     actions,
     desktop,
+    showAbout: (shown: boolean) => showAbout(shown),
     fetch,
     installs,
     advance,
@@ -179,12 +188,12 @@ describe("desktop installation failure in the web dialog", () => {
     expect(hasButton("Retry")).toBe(true);
   });
 
-  it("keeps polling an installation after the dialog closes", async () => {
+  it("keeps polling an installation after About is left", async () => {
     const f = await fixture();
     await f.press("Install and restart");
     await f.acknowledge();
     await act(async () => {
-      f.actions.closeAppInfo();
+      f.showAbout(false);
     });
     const before = f.fetch.requests.filter((r) => r.path === "/api/desktop/update").length;
     // Change the server without refreshing: only the owner's interval can observe it.
@@ -202,7 +211,7 @@ describe("desktop installation failure in the web dialog", () => {
     );
     expect(f.desktop.getDesktopUpdateStatus()?.state).toBe("error");
     await act(async () => {
-      f.actions.openAppInfo();
+      f.showAbout(true);
     });
     expect(hasButton("Retry")).toBe(true);
   });

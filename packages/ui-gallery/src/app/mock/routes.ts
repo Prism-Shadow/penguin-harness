@@ -66,6 +66,7 @@ import type {
   PrefsResponse,
   BackgroundImagePutResponse,
   BackgroundImageResponse,
+  DraftsPatchResponse,
   DraftsResponse,
   ProjectsResponse,
   ProjectUpdateResponse,
@@ -73,6 +74,7 @@ import type {
   ProxyProbeTargetsResponse,
   RestartResponse,
   RetryNowResponse,
+  SentMessageResponse,
   ServerSettingsResponse,
   SessionBatchResult,
   SessionCategory,
@@ -83,6 +85,7 @@ import type {
   SessionInfo,
   SessionProcessesResponse,
   SessionResponse,
+  SessionsArchiveCount,
   SessionsArchiveResponse,
   SessionsBatchResponse,
   SessionsResponse,
@@ -102,6 +105,7 @@ import type {
   UsageModelTotals,
   UsageSessionResponse,
   UsageResponse,
+  UserFontsResponse,
   UserInfo,
   VersionHistoryResponse,
   VersionResponse,
@@ -196,6 +200,7 @@ import {
   forgetStorageSession,
   refreshStorage,
   runCleanup,
+  storageFreeable,
   storageSessions,
   storageUsage,
 } from "./storage-demo";
@@ -212,6 +217,7 @@ import { restorePlan, restoredAgent, restoredProject, restoredTraces } from "./b
 import type {
   StorageCleanupResult,
   StorageCleanupReview,
+  StorageFreeable,
   StorageSessionsResponse,
   StorageUsage,
 } from "@penguinharness/storage/types";
@@ -302,9 +308,14 @@ router
   // The demo account holds no drafts and no background image: a frame keeps what it writes in
   // its own storage, which is all a demo needs, so the writes are accepted and not kept.
   .get("/api/me/drafts", (): DraftsResponse => ({ drafts: {} }))
-  .patch("/api/me/drafts", () => empty())
+  .patch("/api/me/drafts", (): DraftsPatchResponse => ({ kept: [] }))
   .get("/api/me/background-image", (): BackgroundImageResponse => ({ image: null, imageId: null }))
-  .put("/api/me/background-image", (): BackgroundImagePutResponse => ({ imageId: null }));
+  .put("/api/me/background-image", (): BackgroundImagePutResponse => ({ imageId: null }))
+  // Nor does it hold fonts. A font could not be shown without its file, so adding one is refused.
+  .get("/api/me/fonts", (): UserFontsResponse => ({ fonts: [] }))
+  .post("/api/me/fonts", () => readOnly("add a font"))
+  .get("/api/me/fonts/:id", () => notFound("Font"))
+  .delete("/api/me/fonts/:id", () => empty());
 
 // ---------------------------------------------------------------------------------------------
 // Admin
@@ -515,17 +526,31 @@ function refreshEffective(store: DemoStore): void {
 
 /**
  * The model tools, as the Web App reads them: the platform's tool-model bindings and the
- * multimodal tools plugin's routes. The gallery's server loads no plugin, so no binding is
- * declared — the settings page lists image understanding alone and the chat shows no voice
- * controls — and binding a model, running a tool or reading a reply aloud is refused. Transcript
- * editing's settings are kept in the store, as the plugin keeps them per Project.
+ * multimodal tools plugin's routes. Of its bindings only image generation is declared, for Image
+ * Studio's example, so the chat shows no voice controls; binding a model, running a tool or
+ * reading a reply aloud is refused. Transcript editing's settings are kept in the store, as the
+ * plugin keeps them per Project.
  */
 router
-  .get("/api/projects/:projectId/models/tool-bindings", (): ToolBindingsResponse => ({
-    bindings: [],
-  }))
+  .get("/api/projects/:projectId/models/tool-bindings", ({ store }): ToolBindingsResponse => {
+    const candidates = store.f.models.models
+      .filter((m) => m.provider === "openai" && m.modelId === "gpt-image-2.5-flare")
+      .map(({ provider, modelId }) => ({ provider, modelId }));
+    return {
+      bindings: [
+        {
+          key: "t2i",
+          title: { en: "Image generation", zh: "图像生成" },
+          package: "@penguinharness/multimodal-tools",
+          ...(candidates[0] && { model: candidates[0] }),
+          candidates,
+        },
+      ],
+    };
+  })
   .patch("/api/projects/:projectId/models/tool-bindings", ({ body }) => {
     const { key } = record(body) as Partial<ToolBindingUpdate>;
+    if (key === "t2i") return readOnly("choose the model of a tool");
     return fail(
       404,
       "unknown_binding",
@@ -1336,6 +1361,23 @@ router
     return { results };
   })
   // The sidebar's "delete workspace": every active, own row of one Workspace group is archived.
+  .get("/api/projects/:projectId/sessions/archive", ({ store, query }): SessionsArchiveCount => {
+    const group = query.get("workspaceGroup") ?? "";
+    const rows = store.f.sessions.filter(
+      (row) =>
+        categoryOf(row) === "active" &&
+        !isOrgRow(row) &&
+        (group === "temp" ? isTemp(row.workspace) : row.workspace === group),
+    );
+    const waiting = rows.filter((row) => row.pendingApprovalCount > 0);
+    const running = rows.filter((row) => row.status !== "idle" && !waiting.includes(row));
+    return {
+      count: rows.length,
+      running: running.length,
+      waiting: waiting.length,
+      asOf: new Date().toISOString(),
+    };
+  })
   .post("/api/projects/:projectId/sessions/archive", ({ store, body }): SessionsArchiveResponse => {
     const group = record(body).workspaceGroup;
     if (typeof group !== "string" || group.trim() === "") {
@@ -1549,6 +1591,7 @@ router
       Array.isArray(items) ? items.filter((id) => typeof id === "string") : [],
     );
   })
+  .get("/api/me/storage/freeable", ({ store }): StorageFreeable => storageFreeable(store))
   .get("/api/me/storage/sessions", ({ store, query }): StorageSessionsResponse =>
     storageSessions(store, query),
   )
@@ -1659,6 +1702,11 @@ router
           }
         : {}),
     };
+  })
+  // The demo answers every message at once, so none is ever asked after: it has kept no keys.
+  .get("/api/sessions/:sessionId/sent/:messageKey", ({ store, params }): SentMessageResponse => {
+    if (!store.session(params.sessionId!)) notFound("Session");
+    return { keptMs: 0 };
   })
   .post("/api/sessions/:sessionId/tasks", ({ store, params, body }): unknown => {
     const sessionId = params.sessionId!;
@@ -1804,6 +1852,10 @@ router
     }),
   )
   .post("/api/sessions/:sessionId/subagents/:childSessionId/abort", () => empty())
+  // No demo run hands a message back, so there is none to read.
+  .get("/api/sessions/:sessionId/steer/:steerId", () =>
+    fail(409, "not_pending", "This message is no longer waiting for the composer."),
+  )
   .delete("/api/sessions/:sessionId/steer/:steerId", () =>
     fail(409, "not_pending", "Already delivered."),
   )
@@ -2275,10 +2327,15 @@ router
         requests: zeros(),
         completed: zeros(),
         denominator: zeros(),
+        tokens: zeros(),
+        cost: keys.map(() => null),
+        hasUncosted: false,
       };
       agent.requests[index]! += d.requests;
       agent.completed[index]! += d.completed;
       agent.denominator[index]! += d.requests - d.aborted;
+      if (d.purpose === undefined) agent.tokens[index]! += d.cacheRead + d.cacheWrite + d.output;
+      agent.cost[index] = (agent.cost[index] ?? 0) + costOf(d);
       perAgent.set(d.agentId, agent);
       const modelKey = `${d.provider}/${d.modelId}`;
       const model = perModel.get(modelKey) ?? {
@@ -2287,10 +2344,15 @@ router
         requests: zeros(),
         completed: zeros(),
         denominator: zeros(),
+        tokens: zeros(),
+        cost: keys.map(() => null),
+        hasUncosted: false,
       };
       model.requests[index]! += d.requests;
       model.completed[index]! += d.completed;
       model.denominator[index]! += d.requests - d.aborted;
+      if (d.purpose === undefined) model.tokens[index]! += d.cacheRead + d.cacheWrite + d.output;
+      model.cost[index] = (model.cost[index] ?? 0) + costOf(d);
       perModel.set(modelKey, model);
     }
     const unexpected = store.f.usageErrors.filter((e) => e.kind === "unexpected").length;

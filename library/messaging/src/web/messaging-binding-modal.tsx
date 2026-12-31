@@ -1,8 +1,8 @@
 /**
- * Messaging binding dialog (session-row "Messaging binding…"): a Modal shell over the
+ * Messaging binding dialog (session-row "Messaging binding…"): a Dialog shell over the
  * shared channel-aware binding editor — the same hook + body the conversation's Messaging
  * dock panel renders, so the sidebar can manage bindings without opening the chat and
- * the two surfaces can never drift. This host contributes only the Modal frame, the
+ * the two surfaces can never drift. This host contributes only the Dialog frame, the
  * footer's Close / Save placement, the FAQ folds' position at the body's end, and the choice
  * to close on a failed load (optionally telling the host first, so a host that opened the
  * dialog from a cached row can re-read that cache); every behavior (channel switching,
@@ -16,7 +16,17 @@
  * and the dialog stays open on the machine's last answer, read-only, with Save disabled.
  */
 import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
-import { Button, Modal, useGuardedClose, useUnsavedChanges } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  useGuardedClose,
+  useUnsavedChanges,
+} from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import {
   MessagingBindingBody,
@@ -57,34 +67,44 @@ export function MessagingBindingModal({
   const requestClose = useGuardedClose(onClose, MESSAGING_DIALOG_SCOPE, { locked: b.busy });
 
   return (
-    <Modal
+    <Dialog
       open
-      title={S.messaging.dialogTitle}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" disabled={b.busy} onClick={requestClose}>
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{S.messaging.dialogTitle}</DialogTitle>
+        </DialogHeader>
+        <DialogBody className="flex flex-col gap-6">
+          <MessagingBindingBody b={b} />
+          {/* The Save action lives in the footer; the collapsed FAQ trails the body. */}
+          {b.form !== null && (
+            <MessagingBindingHelp
+              channel={b.form.channel}
+              configured={b.configured}
+              machineAlias={b.location?.alias ?? null}
+            />
+          )}
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" disabled={b.busy} onClick={requestClose}>
             {S.common.close}
           </Button>
-          <Button
-            id={b.saveButtonId}
-            size="sm"
-            variant="primary"
-            disabled={b.busy || !b.dirty || !b.valid || !b.access.live}
-            onClick={() => void b.save()}
-          >
-            {b.busy ? S.common.saving : S.common.save}
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <MessagingBindingBody b={b} />
-        {/* The Save action lives in the footer; the collapsed FAQ trails the body. */}
-        {b.form !== null && (
-          <MessagingBindingHelp channel={b.form.channel} machineAlias={b.location?.alias ?? null} />
-        )}
-      </div>
-    </Modal>
+          {/* Only while a credential is being changed: a first connection has its own button, and
+              everything else saves itself. */}
+          {b.configured && b.dirty && (
+            <Button
+              id={b.saveButtonId}
+              disabled={b.busy || !b.access.live}
+              onClick={() => void b.save()}
+            >
+              {b.busy ? S.common.saving : S.common.save}
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

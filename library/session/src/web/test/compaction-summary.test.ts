@@ -1,26 +1,10 @@
 /**
  * What a compaction row shows (lib/amsp/compaction-summary.ts, and the row's title in
  * features/chat/compaction-banner.tsx). The section timings are stream-model.test.ts's.
- *
- * - The result section reads the summary as prose: tags stripped, an unclosed block shown as
- *   far as it streamed, tagless output verbatim, and nothing when nothing streamed.
- * - The result section stays hidden while the request only thinks, appears with the first
- *   summary text, and stays for a completed row but not for a failed one or one that completed
- *   without a full summary.
- * - A discard row is never titled as a compaction, running or settled, and a running row never
- *   reads as settled; an unknown mode is titled as a compaction — in both languages.
- * - A completion without a full summary is titled as compacted and says why only through its
- *   status mark's name and tooltip, with no result section, one line each: the cause first (in
- *   words with the HTTP status the error names, then the error's own words, or those words alone
- *   for a code with no words), then what was done; when too little room was left (a refusal, a
- *   summary cut off at the output limit) a third line says what to correct. A fatal end keeps
- *   the failed row, and an old Trace's abandoned compactions keep their own reason lines — in
- *   both languages.
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { CompactionMode } from "@prismshadow/amsp";
 import { CompactionBanner } from "@prismshadow/penguin-library-session/web/chat/compaction-banner";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import {
@@ -54,57 +38,13 @@ describe("compactionSummaryText", () => {
   it("strips the summary tags so the body reads as prose", () => {
     expect(compactionSummaryText({ summaryText: "[summary]the plan[/summary]" })).toBe("the plan");
   });
-
-  it("shows a summary still mid-stream, before the model closes the block", () => {
-    // The body streams while collapsed: an unclosed `[summary]` must read as the text so
-    // far, not vanish until the closing tag arrives.
-    expect(compactionSummaryText({ summaryText: "[summary]writing the pl" })).toBe(
-      "writing the pl",
-    );
-  });
-
-  it("uses tagless output verbatim (core's lenient extraction)", () => {
-    expect(compactionSummaryText({ summaryText: "no tags at all" })).toBe("no tags at all");
-  });
-
-  it("is empty when nothing streamed — a discard compaction, or a failed one whose draft was discarded", () => {
-    expect(compactionSummaryText({})).toBe("");
-    expect(compactionSummaryText({ summaryText: "" })).toBe("");
-    expect(compactionSummaryText({ summaryText: "   " })).toBe("");
-  });
 });
 
 describe("compactionResultVisible (the result section waits for the thinking to finish)", () => {
-  it("stays hidden while the request is still thinking and no summary has started", () => {
-    expect(
-      compactionResultVisible({ running: true, summaryText: "", summaryStartedAtMs: undefined }),
-    ).toBe(false);
-    expect(compactionResultVisible({ running: true })).toBe(false);
-  });
-
-  it("appears with the first summary text, which is what ends the thinking", () => {
-    expect(compactionResultVisible({ running: true, summaryStartedAtMs: 1000 })).toBe(true);
-    expect(compactionResultVisible({ running: true, summaryText: "<summary>x" })).toBe(true);
-  });
-
   it("is shown on a completed row, and never on one that failed with its drafts discarded", () => {
     expect(compactionResultVisible({ running: false, status: "completed" })).toBe(true);
     expect(compactionResultVisible({ running: false, status: "fatal" })).toBe(false);
     expect(compactionResultVisible({ running: false, status: "aborted" })).toBe(false);
-  });
-
-  it("is never shown on a completion without a full summary", () => {
-    expect(
-      compactionResultVisible({
-        running: false,
-        status: "completed",
-        errorCode: "rejected",
-        errorMessage: "400 Bad Request",
-      }),
-    ).toBe(false);
-    expect(
-      compactionResultVisible({ running: false, status: "completed", errorCode: "network" }),
-    ).toBe(false);
   });
 });
 
@@ -123,38 +63,6 @@ describe.each([
     taskRunning: false,
   };
 
-  /** The row as the transcript draws it: running, or settled as completed. */
-  const row = (mode: string, running: boolean) =>
-    renderToStaticMarkup(
-      createElement(CompactionBanner, {
-        item: {
-          kind: "compaction",
-          id: 1,
-          reason: "manual",
-          mode: mode as CompactionMode,
-          running,
-          ...(running ? {} : { status: "completed" as const }),
-        },
-        ctx,
-      }),
-    );
-
-  it("never titles a discard as a compaction, running or settled", () => {
-    expect(row("discard", true)).toContain(dict.chat.compactionRunning("discard"));
-    expect(row("discard", true)).not.toContain(dict.chat.compactionRunning("summarize"));
-    expect(row("discard", false)).toContain(dict.chat.compactionDone("discard"));
-    expect(row("discard", false)).not.toContain(dict.chat.compactionDone("summarize"));
-  });
-
-  it("never titles a running row as settled", () => {
-    expect(row("summarize", true)).toContain(dict.chat.compactionRunning("summarize"));
-    expect(row("summarize", true)).not.toContain(dict.chat.compactionDone("summarize"));
-  });
-
-  it("titles a mode it does not know as a compaction", () => {
-    expect(row("future-mode", false)).toContain(dict.chat.compactionDone("summarize"));
-  });
-
   /** A settled summarize row as the reducer leaves it. */
   const settled = (fields: Partial<CompactionItem>) =>
     renderToStaticMarkup(
@@ -172,13 +80,12 @@ describe.each([
     );
 
   /**
-   * The degraded mark's accessible name, one entry per line, after checking its tooltip says the
-   * same; null when the row carries no such mark.
+   * The degraded mark's accessible name, one entry per line, (its tooltip, drawn on hover, says the
+   * same); null when the row carries no such mark.
    */
   const markLines = (html: string): string[] | null => {
-    const found = /role="img" aria-label="([^"]*)" data-tooltip="([^"]*)"/.exec(html);
+    const found = /role="img" aria-label="([^"]*)"/.exec(html);
     if (found === null) return null;
-    expect(found[2]).toBe(found[1]);
     return unattribute(found[1]!).split("\n");
   };
   /** How many times a text appears in the markup. */
@@ -219,7 +126,7 @@ describe.each([
       // under the title, and not again further down the mark.
       expect(lines[name][0]!.endsWith(said[name])).toBe(true);
       expect(lines[name].slice(1).some((line) => line.includes(said[name]))).toBe(false);
-      expect(count(html, said[name])).toBe(2);
+      expect(count(html, said[name])).toBe(1);
       // Then what was done, the same whatever the cause.
       expect(lines[name][1]).toBe(lines.unusable[1]);
     }

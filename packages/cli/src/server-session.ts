@@ -14,6 +14,7 @@ import type {
   Messages,
 } from "@prismshadow/penguin-server/cli";
 import {
+  ApiError,
   getSessionInfo,
   listAgentSessions,
   resolveSessionRef,
@@ -41,20 +42,27 @@ export function resolveWorkspace(flag: string | undefined, fallback = process.cw
  * created here defaults each UNSPECIFIED field to the caller's — workspace, the model
  * pair, approval mode and thinking level — the same inheritance `run_subagent` applies
  * to spawned children, so the two surfaces read as one convention. Per field the
- * precedence is explicit flag > caller value > the plain fallback. Null outside an
- * agent; a failed lookup warns (dim, stderr) and falls back to the plain defaults.
+ * precedence is explicit flag > caller value > the plain fallback. `session` is null outside
+ * an agent; a failed lookup warns (dim, stderr) and falls back to the plain defaults — except
+ * the approval mode. The caller may be one that asks, so a mode that could not be read is
+ * `always-ask`, never the server's default. A server that does not know the caller (it was
+ * deleted, or runs on another server) has no mode of its to keep, and applies its own.
  */
 export async function callerSessionContext(
   client: ServerClient,
   t: Messages,
-): Promise<SessionInfo | null> {
+): Promise<{ session: SessionInfo | null; approvalMode?: string }> {
   const sessionId = process.env.PENGUIN_SESSION_ID?.trim();
-  if (!sessionId) return null;
+  if (!sessionId) return { session: null };
   try {
-    return await getSessionInfo(client, sessionId);
-  } catch {
-    process.stderr.write(`${dim(t.client.callerDefaultsFailed(sessionId))}\n`);
-    return null;
+    const session = await getSessionInfo(client, sessionId);
+    return { session, approvalMode: session.approvalMode };
+  } catch (err) {
+    const unknown = err instanceof ApiError && err.status === 404;
+    process.stderr.write(
+      `${dim(unknown ? t.client.callerDefaultsFailed(sessionId) : t.client.callerUnreadable(sessionId))}\n`,
+    );
+    return { session: null, ...(unknown ? {} : { approvalMode: "always-ask" }) };
   }
 }
 

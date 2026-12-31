@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from "vitest";
 import type { BuiltinBrowserServerEvent, ServerEvent } from "@prismshadow/penguin-server/api";
-import { applyUserEvent, createSessionsStore } from "../src/state/sessions";
+import { applyUserEvent } from "../src/state/session-events";
+import { createSessionsStore } from "../src/state/sessions-store";
 import {
   builtinBrowserUserEvents,
   isBuiltinBrowserEvent,

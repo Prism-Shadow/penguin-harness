@@ -11,6 +11,7 @@
  * - An approval mode the file misspells is served as `always-ask` with the setting as written, for
  *   the settings page to name, and the server's log says once which file and value it is; the next
  *   PUT writes the block anew.
+ * - A key this version does not know is named, and changes nothing.
  * - agentId must name an Agent of the Project; enum values are validated (thinkingLevel
  *   `none` included).
  * - The default-model switch writes the same top-level `default_model` the models page keeps:
@@ -41,6 +42,7 @@ const SERVED = {
     noNetworkSupported: false,
     localNetworkSupported: false,
     maskPathsSupported: false,
+    closedTempSupported: false,
     unavailableBackends: [],
     // The Sandbox card's presets table rides beside it (session-sandbox.test.ts pins its rows).
     presets: expect.any(Array),
@@ -113,6 +115,18 @@ describe("project chat defaults", () => {
     expect(toml).toContain("[default_chat]");
     expect(toml).toContain('agent_id = "default_agent"');
     expect(toml).toContain('thinking_level = "high"');
+  });
+
+  it("names the keys it does not know, which change nothing", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await owner.put(url, { approvalMode: "read-only" })).status).toBe(200);
+    const file = path.join(t.root, "projects", projectId, ".project_config.toml");
+    const text = await fs.readFile(file, "utf8");
+    await fs.writeFile(file, text.replace("approval_mode", "aproval_mode"));
+    expect(await (await member.get(url)).json()).toEqual({
+      unknownKeys: ["aproval_mode"],
+      ...SERVED,
+    });
   });
 
   it("serves a misspelled approval mode as always-ask, quoted as written, until a PUT replaces it", async () => {

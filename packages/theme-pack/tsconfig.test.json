@@ -1,0 +1,9 @@
+{
+  // The tests read the kit's themes from their source, which is written for a page.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx"
+  },
+  "include": ["src", "test", "../kit/src/fonts/raw-text.d.ts"]
+}

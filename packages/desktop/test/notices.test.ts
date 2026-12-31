@@ -8,11 +8,21 @@
  *   none either once the person has looked away.
  * - Given a click, the window that shows the conversation comes forward; with none, the main window
  *   does and is told to go there. No other window hears of it.
+ * - Given a trial, it is shown also with a window in front, and the page hears whether the system
+ *   took it.
+ * - Given the App's own page asks for the system's notification settings, the shell opens them; the
+ *   page is offered it only where the system has an address for them.
  * - Given a message from a page that is not the App's, or one that is no notice, nothing happens.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NOTICE_CHANNEL, noticeBridge } from "../src/notice-bridge.js";
-import { LATE_REPORT_MS, installNotices } from "../src/notices.js";
+import {
+  LATE_REPORT_MS,
+  TRIAL_ANSWER_MS,
+  installNotices,
+  notificationSettingsUrl,
+  showTrial,
+} from "../src/notices.js";
 
 const CHAT = "session-2026-12-23-03-16-00-0a1b2c3d";
 
@@ -20,15 +30,21 @@ const CHAT = "session-2026-12-23-03-16-00-0a1b2c3d";
 function shell(...paths: string[]) {
   const seen = {
     now: 0,
+    settings: 0,
+    allowed: true,
+    tried: [] as string[],
     front: false,
     raised: [] as Array<{ body: string; click: () => void; up: boolean }>,
     forward: [] as string[],
     opened: [] as string[],
   };
-  let receive!: (event: { page: object | null }, value: unknown) => void;
+  const receive: Record<string, (event: { page: object | null }, value: unknown) => unknown> = {};
   const windows = paths.map((path, index) => ({ name: index === 0 ? "main" : `w${index}`, path }));
   installNotices<(typeof windows)[number], { page: object | null }>(
-    { on: (_channel, listener) => void (receive = listener) },
+    {
+      on: (channel, listener) => void (receive[channel] = listener),
+      handle: (channel, listener) => void (receive[channel] = listener),
+    },
     {
       ownPage: (event) => event.page,
       watched: () => seen.front,
@@ -41,11 +57,23 @@ function shell(...paths: string[]) {
       },
       bringForward: (window) => void seen.forward.push(window.name),
       openInMain: (sessionId) => void seen.opened.push(sessionId),
+      trial: async ({ body }) => {
+        seen.tried.push(body);
+        return seen.allowed;
+      },
+      openSettings: () => void (seen.settings += 1),
       now: () => seen.now,
     },
   );
   const pageOf = (page: object | null) =>
-    noticeBridge({ on: () => undefined, send: (_channel, value) => receive({ page }, value) });
+    noticeBridge(
+      {
+        on: () => undefined,
+        send: (channel, value) => void receive[channel]!({ page }, value),
+        invoke: async (channel, value) => receive[channel]!({ page }, value),
+      },
+      "darwin",
+    );
   const pages = windows.map((window) => pageOf(window));
   const finished = (body = "done") => ({ sessionId: CHAT, title: "Finished", body });
   return {
@@ -54,7 +82,7 @@ function shell(...paths: string[]) {
     pages,
     stranger: pageOf(null),
     finished,
-    receive: (v: unknown) => receive({ page: {} }, v),
+    receive: (v: unknown) => receive[NOTICE_CHANNEL.finished]!({ page: {} }, v),
   };
 }
 
@@ -115,13 +143,15 @@ describe("a click on the notification", () => {
 
 it("tells the page which conversation to show, until it stops listening", () => {
   let deliver!: (event: unknown, ...args: unknown[]) => void;
-  const bridge = noticeBridge({
-    on: (channel, listener) => {
+  const ipc = {
+    on: (channel: string, listener: typeof deliver) => {
       expect(channel).toBe(NOTICE_CHANNEL.open);
       deliver = listener;
     },
     send: () => undefined,
-  });
+    invoke: async () => undefined,
+  };
+  const bridge = noticeBridge(ipc, "darwin");
   const opened: string[] = [];
   const stop = bridge.onOpen((sessionId) => opened.push(sessionId));
   deliver({}, CHAT);
@@ -137,4 +167,61 @@ it("takes nothing from another page, and nothing that is no notice", () => {
   for (const value of [null, "done", {}, { ...finished(), sessionId: "../settings" }])
     receive(value);
   expect(seen.raised).toEqual([]);
+});
+
+it("opens the system's notification settings for the App's own page, where they have an address", () => {
+  const { seen, pages, stranger } = shell("/");
+  stranger.openSettings!();
+  expect(seen.settings).toBe(0);
+  pages[0]!.openSettings!();
+  expect(seen.settings).toBe(1);
+
+  const ipc = { on: () => undefined, send: () => undefined, invoke: async () => undefined };
+  for (const platform of ["darwin", "win32", "linux"]) {
+    const offered = noticeBridge(ipc, platform).openSettings !== undefined;
+    expect(offered, platform).toBe(notificationSettingsUrl(platform, "app.id") !== null);
+  }
+});
+
+it("shows a trial also in front, and tells the page whether the system took it", async () => {
+  const { seen, pages, stranger } = shell("/");
+  const text = { title: "Finished", body: "a trial" };
+  seen.front = true;
+  expect(await pages[0]!.tryNotice(text)).toBe(true);
+  seen.allowed = false;
+  expect(await pages[0]!.tryNotice(text)).toBe(false);
+  expect(seen.tried).toEqual(["a trial", "a trial"]);
+  seen.allowed = true;
+  expect(await stranger.tryNotice(text)).toBe(false);
+  expect(seen.tried).toHaveLength(2);
+});
+
+it("waits for the system's word on a trial, and takes silence for a yes", async () => {
+  vi.useFakeTimers();
+  try {
+    const trial = () => {
+      const heard: Record<string, (event: unknown, error: string) => void> = {};
+      const on = (event: string, listener: (event: unknown, error: string) => void) =>
+        void (heard[event] = listener);
+      let answer: boolean | undefined;
+      void showTrial({ on, show: () => undefined }, () => undefined).then((a) => (answer = a));
+      return { heard, answer: () => answer };
+    };
+    const [shown, refused, silent] = [trial(), trial(), trial()];
+    // The person may take a while over macOS's question.
+    await vi.advanceTimersByTimeAsync(TRIAL_ANSWER_MS - 1);
+    expect([shown, refused, silent].map((t) => t.answer())).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    shown.heard["show"]!({}, "");
+    refused.heard["failed"]!({}, "not allowed");
+    await vi.advanceTimersByTimeAsync(0);
+    expect([shown.answer(), refused.answer(), silent.answer()]).toEqual([true, false, undefined]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(silent.answer()).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });

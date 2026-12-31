@@ -97,6 +97,31 @@ describe("POST /api/projects/:projectId/sessions/batch", () => {
     return (await res.json()) as SessionsResponse;
   }
 
+  it("narrows an entry by a title search, as the Agent-level list's search does", async () => {
+    const { results } = await batch([
+      { agentId: A1, limit: 5, order: "activity", category: "active", search: "B1-MID" },
+      { agentId: A2, limit: 5, order: "activity", category: "active", search: "b2" },
+    ] satisfies SessionBatchPageRequest[]);
+    expect(results).toEqual([
+      {
+        agentId: A1,
+        ok: true,
+        ...(await listed(A1, "limit=5&order=activity&category=active&search=B1-MID")),
+      },
+      {
+        agentId: A2,
+        ok: true,
+        ...(await listed(A2, "limit=5&order=activity&category=active&search=b2")),
+      },
+    ]);
+    expect(results.map((r) => (r.ok ? r.sessions.map((s) => s.sessionId) : null))).toEqual([
+      ["session-b1-mid"],
+      ["session-b2-two", "session-b2-one"],
+    ]);
+    const res = await api.post(batchPath(), { requests: [{ agentId: A1, limit: 5, search: 3 }] });
+    expect(res.status).toBe(400);
+  });
+
   it("answers one entry per page in request order, each the page the Agent-level list serves", async () => {
     const cursor = { lastActiveAt: "2026-07-09T08:00:00.000Z", sessionId: "session-b1-old" };
     const { results } = await batch([

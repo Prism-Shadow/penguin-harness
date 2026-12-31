@@ -23,6 +23,8 @@ import path from "node:path";
 import { moduleMetaOf } from "@prismshadow/penguin-core/kernel";
 import type { ModuleClass, Plugin } from "@prismshadow/penguin-core/plugin";
 
+export { SETTINGS_PAGES, openSettings, type SettingsPage } from "./open-settings.js";
+
 /** What a unit's `run` receives: the shell's first window as a standard Playwright page. */
 export interface TestContext {
   window: import("@playwright/test").Page;
@@ -522,49 +524,6 @@ export async function removePlugin(instance: HarnessInstance, name: string): Pro
 export async function closeHarness(instance: HarnessInstance): Promise<void> {
   await instance.app.close().catch(() => undefined);
 }
-
-/**
- * Open the shell's Settings dialog, on the named page ("plugins" for a plugin's config
- * cards) or the account's first one, and wait until the page's heading is visible. The
- * path is the shell's own: the sidebar's account button opens the account menu, the
- * menu's Settings row asks for the dialog (the layer every page mounts), the dialog's rail
- * row switches the page. Every anchor is an accessible name, so the helper does not chase
- * classes or translated text — the UI language is pinned ("en") by `launchHarness`.
- */
-export async function openSettings(
-  instance: HarnessInstance,
-  options: { section?: "plugins" } = {},
-): Promise<void> {
-  const window = instance.window;
-  // The sidebar's account row is the only button on the page that opens a menu; its
-  // accessible name is the account's ("admin" — the seeded admin this instance runs).
-  const accountButton = window.getByRole("button", { name: "admin" }).first();
-  await accountButton.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {
-    throw new Error("openSettings: the sidebar's account button was not found");
-  });
-  // A fresh throwaway instance with no model API keys raises the "Connect a model provider
-  // first" onboarding dialog whose backdrop scrim intercepts clicks on the sidebar.
-  const laterButton = window.getByRole("button", { name: /^(Later|稍后)$/ }).first();
-  if (await laterButton.isVisible().catch(() => false)) {
-    await laterButton.click();
-    await laterButton.waitFor({ state: "hidden", timeout: 5_000 }).catch(() => undefined);
-  }
-  await accountButton.click();
-  const settingsRow = window.getByRole("menuitem", { name: "Settings" });
-  await settingsRow.click();
-  const dialog = window.getByRole("dialog", { name: "Settings" });
-  await dialog.waitFor({ state: "visible" });
-  if (options.section === undefined) return;
-  // The rail row is a nav button named by its section; the pane heading follows it.
-  const row = dialog.getByRole("button", { name: SECTION_TITLES[options.section] }).first();
-  await row.click();
-  await dialog.getByRole("heading", { name: SECTION_TITLES[options.section] }).waitFor({
-    state: "visible",
-  });
-}
-
-/** The Settings dialog's page titles the helper can open on (the "en" UI strings). */
-const SECTION_TITLES = { plugins: /^(Plugin sources|Plugins)\b/ } as const;
 
 /**
  * Collect the units: the modules the caller handed over, filtered to those that declare

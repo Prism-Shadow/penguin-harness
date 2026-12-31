@@ -1,0 +1,11 @@
+{
+  "name": "my-app",
+  "version": "0.1.0",
+  "description": "My app",
+  "type": "module",
+  "files": [
+    "icon.svg",
+    "workbenches",
+    "ifaces.json"
+  ]
+}

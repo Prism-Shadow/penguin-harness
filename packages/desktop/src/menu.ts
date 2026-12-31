@@ -50,9 +50,10 @@ export interface AppMenuOptions {
 }
 
 export interface AppMenuHandle {
-  /** The language or the keys may have changed: draws the bar again if they did. */
-  redraw(): void;
-  /** The window in front, or what its page answers, changed: entries go live or grey. */
+  /**
+   * The language, the keys, the window in front or what its page answers may have changed: draws the
+   * bar again if its text did, and lets the entries go live or grey if not.
+   */
   refresh(): void;
 }
 
@@ -113,20 +114,22 @@ function nativeEntry(entry: AppMenuEntry, opts: AppMenuOptions): MenuItemConstru
 export function installAppMenu(opts: AppMenuOptions): AppMenuHandle {
   if (process.platform !== "darwin") {
     installHiddenMenu(opts);
-    return { redraw: () => undefined, refresh: () => undefined };
+    return { refresh: () => undefined };
   }
   let drawn = "";
   let menus: Menu[] = [];
-  const redraw = (): void => {
+  /** Whether the bar had to be drawn again. */
+  const redraw = (): boolean => {
     const bar = appMenu({
       appName: app.name,
       locale: opts.locale(),
       keys: opts.keys(),
+      closesTab: opts.enabled("dock.closeTab"),
       installsCli: opts.includeCliInstall,
       updates: updatesAvailableInThisForm(),
     });
     const text = JSON.stringify(bar);
-    if (text === drawn) return;
+    if (text === drawn) return false;
     drawn = text;
     const menu = Menu.buildFromTemplate(
       bar.map(({ label, role, submenu }) => ({
@@ -141,8 +144,10 @@ export function installAppMenu(opts: AppMenuOptions): AppMenuHandle {
     );
     app.dock?.setMenu(dock);
     menus = [menu, dock];
+    return true;
   };
   const refresh = (): void => {
+    if (redraw()) return;
     for (const menu of menus) {
       for (const id of Object.keys(MENU_COMMANDS) as MenuCommand[]) {
         const item = menu.getMenuItemById(id);
@@ -152,8 +157,8 @@ export function installAppMenu(opts: AppMenuOptions): AppMenuHandle {
       if (newWindow) newWindow.enabled = opts.canOpenWindow();
     }
   };
-  redraw();
-  return { redraw, refresh };
+  refresh();
+  return { refresh };
 }
 
 /** Windows and Linux: the bar F10 brings up. */

@@ -48,8 +48,8 @@ describe("the status page's report", () => {
       state: "failed",
       action: "install",
       details: "registry.npmjs.org: no data arrived for 30 s",
-      text: expect.stringContaining("Plugin Sources"),
-      textZh: expect.stringContaining("插件源"),
+      text: expect.stringContaining("Plugins › Plugin sources"),
+      textZh: expect.stringContaining("插件市场 › 插件源"),
     });
     expect(failed.version!.text).toContain("agent-desktop program path");
     expect(failed.version!.text).not.toContain("no data arrived");

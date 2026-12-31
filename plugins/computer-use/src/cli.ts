@@ -278,7 +278,7 @@ async function activityRefusal(
   const idle = await service.idle();
   if (idle.seconds === null || idle.seconds >= USER_ACTIVE_SECONDS) return null;
   if (service.ownInputAt(idle.seconds)) return null;
-  return `the user is using the computer — their last keyboard or mouse input was ${idle.seconds.toFixed(1)} s ago. Pause and ask them before acting on their desktop; working the same window at the same time makes focus and positions change under you (an administrator can turn this check off with "Pause while the user is active" in Settings → Plugins → Computer Use)`;
+  return `the user is using the computer — their last keyboard or mouse input was ${idle.seconds.toFixed(1)} s ago. Pause and ask them before acting on their desktop; working the same window at the same time makes focus and positions change under you (an administrator can turn this check off with "Pause while the user is active" in Plugins › Computer Use › Options)`;
 }
 
 /** One window as `list-windows` reports it. */
@@ -504,14 +504,14 @@ export async function handleComputer(
     return fail(
       io,
       "disabled",
-      "Computer Use is off on this server; an administrator turns it on in Settings → Plugins → Computer Use",
+      "Computer Use is off on this server; an administrator turns it on in Plugins › Computer Use › Options",
     );
   }
   if (!mayUse(settings, io)) {
     return fail(
       io,
       "admin_only",
-      `Computer Use runs only for administrators on this server (and Agents working for one); an administrator can allow members with "Allow members" in Settings → Plugins → Computer Use`,
+      `Computer Use runs only for administrators on this server (and Agents working for one); an administrator can allow members with "Allow members" in Plugins › Computer Use › Options`,
     );
   }
   const choice = await service.program();

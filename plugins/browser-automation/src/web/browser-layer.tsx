@@ -11,9 +11,9 @@
  * page parks off-screen at a real size, so a page an agent works in while the dock is closed
  * keeps a desktop layout. A tab given a fixed page size (`resize`, by the user or an agent) is
  * laid out at that size wherever it is, and drawn scaled down to fit the slot, centred in it.
- * While a browser panel is on screen a frame loop follows its slot,
- * because the dock resizes, slides and moves with the layout around it and nothing announces
- * all of those. The pages have no stacking order of their own: the Chat window is its own
+ * While a browser panel is on screen its slot is followed (slot-follower.ts): the dock resizes,
+ * slides and moves with the layout around it, so the page is placed in every frame while anything
+ * of that is under way, and no frame is asked for while it rests. The pages have no stacking order of their own: the Chat window is its own
  * stacking context and this layer comes after it in the tree, so the page on screen (and the
  * agent ring over it) paints over everything in that window — a dock surface lifted to
  * fullscreen with the slot inside it included — and under every overlay in the portal root. A
@@ -62,8 +62,8 @@ import {
 } from "react";
 
 import type { BuiltinBrowserLoadWarning } from "@prismshadow/penguin-server/api";
-import { toastAttention } from "@prismshadow/penguin-ui";
-import { currentDockScope, isTabShown, openPanel, toneInk } from "@prismshadow/penguin-web-plugin";
+import { toast } from "@prismshadow/penguin-kit";
+import { currentDockScope, isTabShown, offerPanel, toneInk } from "@prismshadow/penguin-web-plugin";
 import { isBlankUrl } from "./address";
 import { noteCursorEvent } from "./agent-cursor";
 import { AgentOverlay, type OverlayView } from "./agent-overlay";
@@ -101,7 +101,14 @@ import { watchGuestId } from "./guest-id";
 import { loadWarningText, newWarnings } from "./load";
 import { forgetOnScreenReport, reportOnScreenTab } from "./on-screen-report";
 import { yieldPointerToApp } from "./pointer-yield";
-import { hasVisibleSlot, slotsVersion, subscribeSlots, visibleSlot } from "./slot-registry";
+import { followSlot } from "./slot-follower";
+import {
+  hasVisibleSlot,
+  shownSlot,
+  slotsVersion,
+  subscribeSlots,
+  visibleSlot,
+} from "./slot-registry";
 import { registerWebview, webviewSupported, type WebviewElement } from "./webview-registry";
 
 /** The dock tab of the browser panel. */
@@ -161,18 +168,18 @@ function hostFor(key: string): PageHost {
 }
 
 /**
- * The boxes of dock surfaces lifted to fullscreen that do not hold the slot: what such a surface
- * covers of the slot is not on screen, whatever the page's own paint order.
+ * The dock surfaces lifted to fullscreen that do not hold the slot: what such a surface covers of
+ * the slot is not on screen, whatever the page's own paint order.
  */
-function coversOf(slot: HTMLElement): Rect[] {
-  const covers: Rect[] = [];
-  for (const box of document.querySelectorAll<HTMLElement>(
+function coversOf(slot: HTMLElement): HTMLElement[] {
+  const surfaces = document.querySelectorAll<HTMLElement>(
     "[data-fullscreen] > [data-dock-content]",
-  )) {
-    if (!box.contains(slot)) covers.push(toRect(box.getBoundingClientRect()));
-  }
-  return covers;
+  );
+  return [...surfaces].filter((surface) => !surface.contains(slot));
 }
+
+/** Where the slot was at the last placement; null when no page could be laid over one. */
+let lastOnScreen: Placement | null = null;
 
 function toRect(box: DOMRect): Rect {
   return { left: box.left, top: box.top, width: box.width, height: box.height };
@@ -200,13 +207,13 @@ function fixedSize(state: BrowserState, guest: BrowserGuest): Size | null {
  * drawn inside it (`view`, null without a page: the cursor then hides).
  * What a fullscreen surface of the other dock covers is cut away (coversOf). The server
  * hears which tab is on screen, none while the window is hidden: that tab runs at full speed, and
- * the parked ones may be throttled.
+ * the parked ones may be throttled. Returns whether the place on screen is another than last time.
  */
 function placePages(
   ring: HTMLDivElement | null,
   overlay: HTMLDivElement | null = null,
   view: { current: OverlayView | null } = { current: null },
-): void {
+): boolean {
   const state = browserState();
   const tab = state.backend === "builtin" ? activeTab(state) : null;
   const slot = tab === null ? null : visibleSlot();
@@ -217,8 +224,11 @@ function placePages(
           toRect(slot.element.getBoundingClientRect()),
           slot.clips.map((clip) => toRect(clip.getBoundingClientRect())),
           DEFAULT_PARK_SIZE,
-          coversOf(slot.element),
+          coversOf(slot.element).map((cover) => toRect(cover.getBoundingClientRect())),
         );
+  const moved =
+    onScreen === null ? lastOnScreen !== null : !samePlacement(lastOnScreen ?? undefined, onScreen);
+  lastOnScreen = onScreen;
   const showPage =
     onScreen !== null &&
     onScreen.shown &&
@@ -268,6 +278,7 @@ function placePages(
     }
   }
   if (!showPage) view.current = null;
+  return moved;
 }
 
 /**
@@ -370,7 +381,7 @@ function BrowserFollower() {
       };
       if (shouldReveal(event, onScreen, revealed)) {
         revealed.add(conversation);
-        openPanel(BROWSER_TAB);
+        offerPanel(BROWSER_TAB);
       }
     });
     const offResync = subscribeBuiltinBrowserResync(() => {
@@ -388,7 +399,7 @@ function BrowserFollower() {
 
 function LayerHost() {
   const state = useSyncExternalStore(subscribeBrowser, browserState);
-  useSyncExternalStore(subscribeSlots, slotsVersion);
+  const slots = useSyncExternalStore(subscribeSlots, slotsVersion);
   const slotShown = hasVisibleSlot();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const ringRef = useRef<HTMLDivElement | null>(null);
@@ -405,13 +416,14 @@ function LayerHost() {
     void refreshBrowserSettings();
     const offResync = subscribeBuiltinBrowserResync(() => {
       forgetOnScreenReport();
+      place();
       void refreshBrowserSettings();
     });
     return () => {
       offResync();
       dispatchBrowser({ type: "supported", supported: false });
     };
-  }, []);
+  }, [place]);
 
   // A shell slow to answer the server's handshake reads as unavailable until it is asked again.
   const available = state.available || state.backend !== "builtin";
@@ -438,10 +450,13 @@ function LayerHost() {
   // placeholder stops clipping it. The clips are cached per slot (slot-registry.ts), and the dock
   // drops the caches itself at each step of its fullscreen phase,
   // once the step is in the DOM — not the store's flag, which flips before the exit animation has
-  // run and says nothing when it ends; the frame loop below reads them afresh on its next tick.
+  // run and says nothing when it ends. That is a change of the slots, so the effects below read
+  // them afresh and watch the new boxes.
 
   // After every render: a new page gets its boxes, and a switched tab moves at once.
-  useLayoutEffect(() => place());
+  useLayoutEffect(() => {
+    place();
+  });
 
   // One toast for each load warning as the server starts giving it; while it stands, the
   // toolbar's mark says it, and a warning that clears and comes back is a new crossing.
@@ -454,7 +469,7 @@ function LayerHost() {
     if (fresh.length === 0) return;
     const now = browserState();
     const text = loadWarningText(now.metrics, now.tabs.length);
-    if (text !== null) toastAttention(text);
+    if (text !== null) toast.warning(text);
   }, [warnings]);
 
   // A window hidden or shown again (minimized, closed to the tray) changes what is on screen, and
@@ -467,15 +482,13 @@ function LayerHost() {
     return () => document.removeEventListener("visibilitychange", changed);
   }, [place]);
 
-  // While a browser panel is on screen, follow its slot every frame.
+  // While a browser panel is on screen, follow its slot; `slots` counts what changes the slot
+  // itself or the boxes around it.
   useEffect(() => {
-    if (!slotShown) return;
-    let frame = requestAnimationFrame(function tick() {
-      place();
-      frame = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [slotShown, place]);
+    const slot = shownSlot();
+    if (slot === null) return;
+    return followSlot({ ...slot, covers: () => coversOf(slot.element) }, place);
+  }, [slots, place]);
 
   // The pages let the pointer through while the app holds a press or drags one of its pages.
   useEffect(() => {
@@ -495,7 +508,7 @@ function LayerHost() {
   const overlayShown = slotShown && selected !== null && lease !== null;
 
   return (
-    <div ref={rootRef} data-testid="builtin-browser-layer">
+    <div ref={rootRef} data-testid="builtin-browser-layer" data-dock-layer="builtin-browser">
       {state.guests.map((guest) => (
         <GuestPage key={guest.key} guest={guest} />
       ))}

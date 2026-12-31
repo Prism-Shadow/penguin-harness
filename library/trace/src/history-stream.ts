@@ -23,13 +23,14 @@ import { randomBytes } from "node:crypto";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { BodySource } from "@prismshadow/penguin-core/interfaces";
-import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
+import { isHttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import { FRAME_TEXT_BUDGET } from "@prismshadow/penguin-library-http/socket-line-frames";
 import { formatSseEvent } from "@prismshadow/penguin-library-http/socket-sse-text";
 import { answerOf } from "@prismshadow/penguin-library-http/socket-stream-answer";
 import type { StreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
 import type {
   HistoryMessage,
+  HistoryNamedFiles,
   HistoryPage,
   HistoryProgress,
   HistoryRecords,
@@ -342,6 +343,7 @@ export function serializeWindow(
   response: MessagesResponse,
   sourceOf: (record: HistoryMessage, index: number) => BodySource | null,
   serverNowMs: number | null,
+  namedFiles?: HistoryNamedFiles,
 ): HistoryWindow {
   let text = "";
   response.messages.forEach((message, i) => {
@@ -364,6 +366,7 @@ export function serializeWindow(
       bytes: Buffer.byteLength(text, "utf8"),
       ...(response.page !== undefined ? { page: response.page } : {}),
       ...(response.live !== undefined ? { live: response.live } : {}),
+      ...(namedFiles !== undefined ? { namedFiles } : {}),
       serverNowMs,
     },
   };
@@ -562,14 +565,13 @@ export async function sendBody(
 
 /** A stream's terminal `error` event, in the API's error shape. */
 export async function sendError(out: HistoryOut, err: unknown): Promise<void> {
-  const body: HistoryStreamError =
-    err instanceof HttpError
-      ? {
-          code: err.code,
-          message: err.message,
-          ...(err.details !== undefined ? { details: err.details } : {}),
-        }
-      : { code: "internal", message: "The history could not be read." };
+  const body: HistoryStreamError = isHttpError(err)
+    ? {
+        code: err.code,
+        message: err.message,
+        ...(err.details !== undefined ? { details: err.details } : {}),
+      }
+    : { code: "internal", message: "The history could not be read." };
   await out.send("error", null, JSON.stringify(body)).catch(() => undefined);
 }
 

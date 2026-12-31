@@ -5,6 +5,7 @@
  * same split as state/user-events.ts for the sessions module's handlers.
  */
 import type { ComponentType, ReactNode, RefObject } from "react";
+import type { NavNote } from "./nav-note";
 
 /** What the frame hands a section's scope. */
 export interface SidebarScopeProps {
@@ -16,7 +17,6 @@ export interface SidebarScopeProps {
   canDrag: boolean;
   /** The column's root: hidden (`display: none`) below the `md` breakpoint while still mounted. */
   rootRef: RefObject<HTMLDivElement | null>;
-  initialSearchOpen: boolean;
 }
 
 export interface SidebarSection {
@@ -27,10 +27,18 @@ export interface SidebarSection {
   Scope?: ComponentType<SidebarScopeProps>;
   /** Mounted in the column's overlay slot for as long as the column is, inside every scope. */
   Overlays?: ComponentType;
-  /** The block itself, mounted only while its mode is current. */
-  Full: ComponentType<{ onNavigate?: () => void }>;
-  /** The rail's form of the block, below the rail's page entries; absent = not on the rail. */
-  Rail?: ComponentType;
+  /**
+   * The block itself, mounted only while its mode is current. `modes`, given to a `header`
+   * section: the work mode's choice, a `DropdownMenuGroup` the switcher's menu ends with; absent
+   * while there is only one mode.
+   */
+  Full: ComponentType<{ onNavigate?: () => void; modes?: ReactNode }>;
+  /**
+   * The `body` section's own rows stay on screen folded, as their icons, where they stand open: they
+   * have an `icon`, and everything else in the section is a `SidebarOpenOnly`, whose place is kept
+   * empty (web-app/sidebar/fold-row.tsx). Without it the whole section goes as the sidebar folds.
+   */
+  foldsInPlace?: boolean;
 }
 
 /** One nav row of a contributed mode, standing in for the page table's rows. */
@@ -42,8 +50,7 @@ export interface ModeNavItem {
   /** A name in the UI package's icon registry. */
   icon: string;
   /**
-   * The rows this one carries below it (a contributed page's `parent`), drawn indented — the
-   * expanded nav renders them; the collapsed rail draws no row for a child (its parent lights).
+   * The rows this one carries below it (a contributed page's `parent`), drawn indented.
    */
   children?: readonly ModeNavItem[];
 }
@@ -60,13 +67,8 @@ export interface ModeState {
 }
 
 export interface SidebarMode {
-  /** A React hook: the mode's state. Called on every render of the column, the rail and the layout. */
+  /** A React hook: the mode's state. Called on every render of the column and the layout. */
   useMode(): ModeState;
-  /**
-   * Takes the rail's top slot (the last conversation's entry) while the mode is current; absent
-   * = the slot stays the last conversation.
-   */
-  RailTop?: ComponentType;
   /** What the column lists while the mode is current: the drawer button's name. */
   listName(): string;
   /** A mark on the mode's option in the mode switch, and the words folded into its name. */
@@ -74,8 +76,8 @@ export interface SidebarMode {
 }
 
 export interface NavBadge {
-  /** A React hook: what the anchor's dot says; null = no dot. */
-  useNote?(): string | null;
-  /** Drawn at the anchor's trailing edge in the pinned column (the rail has no room for it). */
+  /** A React hook: what waits behind the anchor, which shows its count; null = nothing. */
+  useNote?(): NavNote | null;
+  /** Drawn at the anchor's trailing edge. */
   Mark?: ComponentType;
 }

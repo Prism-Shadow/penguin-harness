@@ -21,11 +21,21 @@
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { minifySurely } from "../../scripts/tailwind-optimize.mjs";
+import { createRequire } from "node:module";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
-import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
+import { penguinThemes } from "../kit/src/themes/vite-plugin";
+import {
+  dropNonWoff2FontSources,
+  FONT_LICENSES_DIR,
+  penguinUi,
+  THEME_PACKS_DIR,
+} from "../ui/src/vite-plugin";
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
+import { drawnIcons } from "./scripts/drawn-icons";
 import { penguinManifest } from "./scripts/penguin-manifest";
 import { penguinSharedRuntime } from "./scripts/plugin-shared-runtime";
 
@@ -98,6 +108,25 @@ function katexWoff2Only(): Plugin {
 }
 
 /**
+ * The old library's modules import their sheets themselves, and the app bundles those modules for
+ * plugins built with the library, so the sheets would stand in every page. They are left out here:
+ * src/older-plugins/older-plugins.css holds them, in the page only while such a plugin runs.
+ */
+function olderSheetsStayHere(): Plugin {
+  const library = fileURLToPath(new URL("../ui/src/", import.meta.url));
+  const left = "\0older-sheet";
+  return {
+    name: "penguin:older-sheets-stay-here",
+    enforce: "pre",
+    resolveId: (source, importer) =>
+      /^\.{1,2}\/.*\.css$/.test(source) && importer?.startsWith(library) && /\.tsx?$/.test(importer)
+        ? left
+        : undefined,
+    load: (id) => (id === left ? "export {};" : undefined),
+  };
+}
+
+/**
  * The domain library packages' web halves, resolved to their TypeScript source: the packages sit
  * outside this one's dependency graph (their web halves are compiled by this app, not installed
  * into node_modules), so both bundlers resolve the faces — `@prismshadow/penguin-web/internal`,
@@ -142,6 +171,100 @@ const serverModelCatalogAliases = [
   },
 ];
 
+/**
+ * The few values the pages take from a library's server half, from their sources: a library's build
+ * is made for Node alone (tsup.library.ts puts `node:` imports at the head of every file). Nothing
+ * that imports `node:` itself may stand here.
+ */
+const libraryFactAliases = [
+  "auth/font-facts",
+  "model/model-catalog/catalog",
+  "setting/resource-limits",
+].map((face) => {
+  const [domain, ...rest] = face.split("/");
+  return {
+    find: new RegExp(`^@prismshadow/penguin-library-${face}$`),
+    replacement: fileURLToPath(
+      new URL(`../../library/${domain}/src/${rest.join("/")}.ts`, import.meta.url),
+    ),
+  };
+});
+
+/**
+ * The component kit and the two icon sets the app draws with, resolved once, from
+ * this package, for every file the app compiles: the library halves import them too, and they sit
+ * outside this package's dependency graph. The kit is no dependency of this package at all: it
+ * resolves to its TypeScript source (as the library faces do), so an edit to packages/kit reaches
+ * the app at once, and declaring it would make pnpm hand this package (and the gallery, this
+ * package) an injected copy instead of a link. Lucide and Kubai resolve to this package's own
+ * install, so the app and every library half share one copy of each, and no library package
+ * needs them in its own manifest. TypeScript resolves the same specifiers through the matching
+ * `paths` in tsconfig.json (the kit's through its emitted declarations, scripts/gen-kit-types.mjs);
+ * keep the two in step.
+ */
+const packageDir = (name: string): string =>
+  path.dirname(createRequire(import.meta.url).resolve(`${name}/package.json`));
+const kitAliases = [
+  {
+    find: /^@prismshadow\/penguin-kit$/,
+    replacement: fileURLToPath(new URL("../kit/src/index.ts", import.meta.url)),
+  },
+  // The themes' code stands outside the kit's index: what runs before the first paint, the packs'
+  // names and manifests, and the credits (packages/kit/package.json, `exports`). So does KaTeX's
+  // sheet, which only the app's Markdown grammar asks for.
+  ...Object.entries({
+    boot: "themes/boot.ts",
+    themes: "themes/entry.ts",
+    credits: "fonts/credits.ts",
+    "formula-styles": "lib/formula-styles.ts",
+  }).map(([name, file]) => ({
+    find: new RegExp(`^@prismshadow/penguin-kit/${name}$`),
+    replacement: fileURLToPath(new URL(`../kit/src/${file}`, import.meta.url)),
+  })),
+  {
+    find: /^lucide-react$/,
+    replacement: path.join(packageDir("lucide-react"), "dist/esm/lucide-react.mjs"),
+  },
+  {
+    find: /^kubai-icons-react$/,
+    replacement: path.join(packageDir("kubai-icons-react"), "dist/index.js"),
+  },
+  {
+    find: /^kubai-icons-react\/line$/,
+    replacement: path.join(packageDir("kubai-icons-react"), "dist/line/index.js"),
+  },
+  // Kubai's runtime through the app's shim: a hover-triggered icon listens on its control, never
+  // on its own svg, which Chromium would make a Tab stop (src/lib/kubai-runtime.js).
+  {
+    find: /^kubai-icons\/runtime$/,
+    replacement: fileURLToPath(new URL("./src/lib/kubai-runtime.js", import.meta.url)),
+  },
+  {
+    find: /^kubai-icons-runtime-upstream$/,
+    replacement: path.join(
+      path.dirname(
+        createRequire(path.join(packageDir("kubai-icons-react"), "package.json")).resolve(
+          "kubai-icons/package.json",
+        ),
+      ),
+      "dist/runtime.js",
+    ),
+  },
+  // The kit's Chart is Recharts' own components plus the kit's parts, so a chart imports
+  // Recharts beside the kit: the kit's copy, so both see one chart context.
+  {
+    find: /^recharts$/,
+    replacement: path.join(
+      path.dirname(
+        createRequire(fileURLToPath(new URL("../kit/package.json", import.meta.url))).resolve(
+          "recharts/package.json",
+        ),
+      ),
+      "es6/index.js",
+    ),
+  },
+];
+
 /** The alias table above, as vite's `resolve.alias` entries (shared with vitest.config.ts). */
 export const libraryWebAliases = [
   {
@@ -168,8 +291,44 @@ export const libraryWebAliases = [
     find: new RegExp(`^@prismshadow/penguin-web/features/${feature}$`),
     replacement: fileURLToPath(new URL(`./src/features/${feature}/index.ts`, import.meta.url)),
   })),
+  ...libraryFactAliases,
   ...serverModelCatalogAliases,
+  ...kitAliases,
 ];
+
+/**
+ * The runtime of Agents' pages, the one thing the app's build still takes from the old library: its
+ * themes and licences come from the kit (`penguinThemes`).
+ */
+function workbenchRuntime(): ReturnType<typeof penguinUi> {
+  const plugin = penguinUi({ workbenchRuntime: true });
+  return {
+    ...plugin,
+    generateBundle(options, bundle) {
+      const emitFile: typeof this.emitFile = (file) =>
+        [FONT_LICENSES_DIR, THEME_PACKS_DIR].some((dir) => file.fileName.startsWith(`${dir}/`))
+          ? ""
+          : this.emitFile(file);
+      plugin.generateBundle.call({ emitFile }, options, bundle);
+    },
+  };
+}
+
+/**
+ * The app's first file is cut in three: the browser fetches, unpacks and compiles files beside each
+ * other, and waits for the largest. The packages the whole app is drawn with are one, the words of both
+ * languages another. Neither may import the app, which would tie the files into a circle. A package that
+ * serves a later part only stays out, or its modules would come at the start.
+ */
+const START_FILES: Readonly<Record<string, RegExp>> = {
+  "start-packages":
+    /\/node_modules\/(react-dom|react-router|motion|motion-dom|motion-utils|framer-motion|katex|@base-ui|@floating-ui|tailwind-merge|react-resizable-panels|micromark[\w-]*|mdast-util-[\w-]+|hast-util-[\w-]+|unist-util-[\w-]+|unified|vfile[\w-]*|property-information|remark-[\w-]+|rehype-[\w-]+|react-markdown|kubai-icons|kubai-icons-react)\//,
+  "start-words": /\/packages\/web\/src\/lib\/strings(-en)?\.ts$/,
+};
+
+function startChunk(id: string): string | undefined {
+  return Object.keys(START_FILES).find((chunk) => START_FILES[chunk]!.test(id));
+}
 
 export default defineConfig({
   resolve: {
@@ -180,12 +339,16 @@ export default defineConfig({
     dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
   },
   plugins: [
+    drawnIcons(),
     penguinManifest(),
-    penguinUi({ workbenchRuntime: true }),
+    penguinThemes(),
+    workbenchRuntime(),
     penguinSharedRuntime(),
     react(),
-    tailwindcss(),
+    tailwindcss({ optimize: false }),
+    minifySurely(import.meta.url, /\/(?:styles|older-utilities)\.css(?:\?transform-only)?$/),
     katexWoff2Only(),
+    olderSheetsStayHere(),
   ],
   // The module classes (`module.ts`, web-root.ts) use standard decorators, which no browser
   // runs yet. The production build lowers them for its browser target; the dev server
@@ -196,6 +359,9 @@ export default defineConfig({
     // stylesheet references would then ride inside the one render-blocking CSS file for every
     // session, whatever its theme. As its own file it is fetched only when some text needs it.
     assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
+    // Compressing some three thousand files only to print their sizes takes seconds of every build.
+    reportCompressedSize: false,
+    rollupOptions: { output: { manualChunks: startChunk } },
   },
   // The highlighting worker loads its themes and each grammar with a dynamic import, so its
   // bundle has to be code-split — and Vite's default worker format, IIFE, cannot be. Without this

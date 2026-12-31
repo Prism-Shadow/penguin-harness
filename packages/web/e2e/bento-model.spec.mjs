@@ -3,6 +3,20 @@
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 const BASE = process.env.BASE_URL;
+
+/** Opens the chat beside the slides, which a narrow page keeps behind its button. */
+async function openChat(app) {
+  const chat = app.locator('[data-press="rail-toggle"]');
+  await expect(chat).toBeAttached({ timeout: 30_000 });
+  // Where the page's buttons stand on the window's top row, its own are there and hidden.
+  if ((await chat.getAttribute("aria-pressed")) !== "true") {
+    const row = app.owner().page().locator('[data-slot="page-bar-row"]').filter({ visible: true });
+    const onRow = row.getByRole("button", { name: /^(AI 对话|AI chat)$/ });
+    await ((await chat.isVisible()) ? chat : onRow).click();
+  }
+  await expect(app.locator("#prompt")).toBeVisible();
+}
+
 test("choosing a model in Slides changes only the presentation's next turn", async ({ page }) => {
   await provisionAndLogin(page.request, "bentomodeluser", "password123");
   const { projects } = await (await page.request.get(BASE + "/api/projects")).json();
@@ -32,7 +46,8 @@ test("choosing a model in Slides changes only the presentation's next turn", asy
     .first()
     .click();
   const app = page.frameLocator("iframe[src*='/workbenches/slides/ui/']:visible");
-  await app.locator("#start-sample").click();
+  await app.locator('[data-template="sample"]').click();
+  await openChat(app);
   const ask = async (text) => {
     await app.locator("#prompt").fill(text);
     await app.locator("#send").click();
@@ -45,16 +60,17 @@ test("choosing a model in Slides changes only the presentation's next turn", asy
   const session = async () =>
     (await (await page.request.get(wb + "/ask?deck=" + deckId)).json()).sessionId;
   const original = await session();
-  await expect(app.locator("#chat-model button")).toContainText("Draft");
+  await expect(app.locator("#chat-model")).toContainText("Draft");
 
-  await app.locator("#chat-model button").click();
+  await app.locator("#chat-model").click();
   const picker = page.getByRole("dialog").last();
   await expect(picker).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(picker).toHaveCount(0);
   await page.goto(BASE + "/app/" + project + "/default_agent/slides/main");
-  await app.locator("#recent-decks .file-row button").first().click();
-  await app.locator("#chat-model button").click();
+  await app.locator("#recent-decks [data-open-deck]").first().click();
+  await openChat(app);
+  await app.locator("#chat-model").click();
   await page.route(
     "**/sessions/*/switch-model",
     (route) =>
@@ -65,47 +81,49 @@ test("choosing a model in Slides changes only the presentation's next turn", asy
     { times: 1 },
   );
   await picker.getByText("Review", { exact: true }).click();
-  await app.locator('#choice-confirm [value="switch"]').click();
-  await expect(app.locator("#notice")).toContainText("Permission denied.");
-  await expect(app.locator("#chat-model button")).toContainText("Draft");
-  await app.locator("#chat-model button").click();
+  await app.locator('#choice-confirm [data-slot="alert-dialog-action"]').click();
+  await expect(app.locator('[data-slot="toast"]')).toContainText("Permission denied.");
+  await expect(app.locator("#chat-model")).toContainText("Draft");
+  await app.locator("#chat-model").click();
   await picker.getByText("Review", { exact: true }).click();
-  await app.locator('#choice-confirm [value="switch"]').click();
-  await expect(app.locator("#chat-model button")).toContainText("Review");
+  await app.locator('#choice-confirm [data-slot="alert-dialog-action"]').click();
+  await expect(app.locator("#chat-model")).toContainText("Review");
   await ask("Shorten slide two");
   await expect(app.locator("#talk")).toContainText("Served by " + second, { timeout: 30000 });
   await expect(app.locator("#talk")).toContainText("Check the cover");
-  await expect(app.locator("#chat-model button")).toBeEnabled();
+  await expect(app.locator("#chat-model")).toBeEnabled();
   expect(await session()).toBe(original);
   const catalog = await (await page.request.get(projectApi + "/models")).json();
   expect(catalog.defaultModel).toEqual({ provider: "custom", modelId: first });
   await page.reload();
-  await app.locator("#recent-decks .file-row button").first().click();
-  await expect(app.locator("#chat-model button")).toContainText("Review");
+  await app.locator("#recent-decks [data-open-deck]").first().click();
+  await openChat(app);
+  await expect(app.locator("#chat-model")).toContainText("Review");
   await expect(app.locator("#talk")).toContainText("Served by " + second);
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    await app.locator("#chat-model button").click();
+    await openChat(app);
+    await app.locator("#chat-model").click();
     await expect(picker.getByText("Review", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     expect(await app.locator("#app").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   }
 
   await page.setViewportSize({ width: 1280, height: 720 });
-  await app.locator("#show-decks").click();
-  await app.locator("#start-model button").click();
+  await app.locator('[data-press="show-decks"]').click();
+  await app.locator("#start-model").click();
   await picker.getByText("Review", { exact: true }).click();
   await app.locator("#start-prompt").fill("Plan a workshop");
-  await app.locator("#start-ask button[type=submit]").click();
+  await app.locator("#start-send").click();
   await expect(app.locator("#talk")).toContainText("Served by " + second);
   await expect(app.locator("#talk")).not.toContainText("Check the cover");
-  await expect(app.locator("#chat-model button")).toContainText("Review");
+  await expect(app.locator("#chat-model")).toContainText("Review");
   expect((await (await page.request.get(projectApi + "/models")).json()).defaultModel).toEqual({
     provider: "custom",
     modelId: first,
   });
-  await app.locator("#show-decks").click();
-  await expect(app.locator("#start-model button")).toContainText("Draft");
+  await app.locator('[data-press="show-decks"]').click();
+  await expect(app.locator("#start-model")).toContainText("Draft");
 });
 
 // Gate a real provider request so both selectors can be exercised while the engine is waiting.
@@ -265,15 +283,12 @@ test("changes a running deck's choices without interrupting or resending its tas
     await page.goto("/app/" + project + "/default_agent/slides/main");
     const wb = page.frameLocator("iframe[src*='/workbenches/slides/ui/']:visible");
     const pickEffort = async (control, level) => {
-      await wb
-        .locator(control + " button")
-        .first()
-        .click();
+      await wb.locator(control).click();
       await wb.getByText(level, { exact: true }).last().click();
     };
     await pickEffort("#start-effort", "low");
     await wb.locator("#start-prompt").fill("Hold the layout review");
-    await wb.locator("#start-ask button[type=submit]").click();
+    await wb.locator("#start-send").click();
     await expect
       .poll(() =>
         requests.filter((r) => r.text.includes("Hold the layout review")).map((r) => r.effort),
@@ -281,12 +296,13 @@ test("changes a running deck's choices without interrupting or resending its tas
       .toEqual(["low"]);
     await wb.locator("#prompt").fill("Keep this unsent draft.");
     await pickEffort("#chat-effort", "high");
-    await wb.locator('#choice-confirm [value="switch"]').click();
-    await wb.locator("#chat-model button").click();
+    await wb.locator('#choice-confirm [data-slot="alert-dialog-action"]').click();
+    await wb.locator("#chat-model").click();
     await page.getByRole("dialog").getByText("Review endpoint", { exact: true }).click();
-    await wb.locator('#choice-confirm [value="switch"]').click();
-    await expect(wb.locator("#chat-model button")).toContainText("Review endpoint");
-    await expect(wb.locator("#chat-effort button")).toContainText("high");
+    await wb.locator('#choice-confirm [data-slot="alert-dialog-action"]').click();
+    await expect(wb.locator("#chat-model")).toContainText("Review endpoint");
+    // This endpoint tells no thinking levels apart, so there is none to choose.
+    await expect(wb.locator("#chat-effort")).toHaveCount(0);
     await expect(wb.getByText(/Queued switch|next request uses the thinking/i)).toHaveCount(0);
     await expect(wb.locator("#prompt")).toHaveValue("Keep this unsent draft.");
     const handler = projectApi + "/agents/default_agent/workbenches/slides/api";
@@ -296,10 +312,11 @@ test("changes a running deck's choices without interrupting or resending its tas
     const original = await current();
     await wb.locator("#send").click();
     await page.reload();
-    await wb.locator("#recent-decks .file-row button").first().click();
-    await expect(wb.locator("#chat-model button")).toContainText("Review endpoint");
-    await expect(wb.locator("#chat-effort button")).toContainText("high");
-    await expect(wb.locator("#notice")).toBeHidden();
+    await wb.locator("#recent-decks [data-open-deck]").first().click();
+    await openChat(wb);
+    await expect(wb.locator("#chat-model")).toContainText("Review endpoint");
+    await expect(wb.locator("#chat-effort")).toHaveCount(0);
+    await expect(wb.locator('[data-slot="toast"]')).toBeHidden();
     gate.resolve();
     await expect(wb.locator("#talk")).toContainText("Reviewed on the second endpoint.", {
       timeout: 45000,
@@ -319,19 +336,17 @@ test("changes a running deck's choices without interrupting or resending its tas
     ).toBe(true);
     expect(await current()).toBe(original);
     await page.reload();
-    await wb.locator("#recent-decks .file-row button").first().click();
-    await expect(wb.locator("#chat-effort button")).toContainText("high");
-    await expect(wb.locator("#chat-model button")).toContainText("Review endpoint");
+    await wb.locator("#recent-decks [data-open-deck]").first().click();
+    await openChat(wb);
+    await expect(wb.locator("#chat-effort")).toHaveCount(0);
+    await expect(wb.locator("#chat-model")).toContainText("Review endpoint");
     await wb.locator("#prompt").fill("Check the budget slide");
     await wb.locator("#send").click();
     await expect.poll(() => heldForAbort).toBe(true);
-    await wb.locator("#stop").click();
+    await wb.locator("#send").click();
     abortGate.resolve();
     const retry = wb.getByRole("button", { name: "Retry" });
     await expect(retry).toBeVisible();
-    await pickEffort("#chat-effort", "low");
-    await wb.locator('#choice-confirm [value="switch"]').click();
-    await expect(wb.locator("#chat-effort button")).toContainText("low");
     await retry.click();
     await expect
       .poll(
@@ -340,7 +355,7 @@ test("changes a running deck's choices without interrupting or resending its tas
             .length,
       )
       .toBe(2);
-    const lastTurn = wb.locator("#talk li").last();
+    const lastTurn = wb.locator('#talk [data-slot="message-scroller-item"]').last();
     await expect(lastTurn).toContainText("Reviewed on the second endpoint.");
     await expect(lastTurn.getByRole("button", { name: "Retry" })).toHaveCount(0);
     expect(await current()).toBe(original);
@@ -416,7 +431,8 @@ for (const mode of ["queued", "idle-only", "removed"]) {
       ).toBe(true);
       await page.goto("/app/" + project + "/default_agent/slides/main");
       const frame = page.frameLocator("iframe[src*='/workbenches/slides/ui/']:visible");
-      await frame.locator("#start-sample").click();
+      await frame.locator('[data-template="sample"]').click();
+      await openChat(frame);
       // The server admits the real task while its first HTTP acknowledgement is still in transit.
       await page.route(
         "**/workbenches/slides/api/ask",
@@ -456,12 +472,12 @@ for (const mode of ["queued", "idle-only", "removed"]) {
           mutations.push(r.postDataJSON());
       });
       await frame.locator("#prompt").fill(followup);
-      await frame.locator("#chat-model button").click();
+      await frame.locator("#chat-model").click();
       await page.getByRole("dialog").getByText(second, { exact: true }).click();
       const confirm = frame.locator("#choice-confirm");
       await expect(confirm).toBeVisible();
       expect(mutations).toEqual([]);
-      await confirm.locator('[value="switch"]').click();
+      await confirm.locator('[data-slot="alert-dialog-action"]').click();
       if (strictHost) {
         await expect.poll(() => responses).toEqual([409]);
         expect((await session()).pendingModel).toBeUndefined();
@@ -472,10 +488,10 @@ for (const mode of ["queued", "idle-only", "removed"]) {
       }
       expect(mutations).toEqual([{ provider: "custom", modelId: second, whenIdle: true }]);
       expect((await session()).modelId).toBe(first);
-      await expect(frame.locator("#chat-model button")).toContainText(second);
+      await expect(frame.locator("#chat-model")).toContainText(second);
       await expect(frame.getByText(/已排队切换|Queued switch/i)).toHaveCount(0);
       await expect(frame.locator("#prompt")).toHaveValue(followup);
-      await expect(frame.locator("#notice")).toBeHidden();
+      await expect(frame.locator('[data-slot="toast"]')).toBeHidden();
       releaseAck.resolve();
       if (mode === "removed") {
         // The real catalog changes after the host has already accepted its target.
@@ -488,27 +504,28 @@ for (const mode of ["queued", "idle-only", "removed"]) {
         ).toBe(true);
         releaseTask.resolve();
         await expect.poll(async () => (await session()).modelSwitchFailure?.modelId).toBe(second);
-        await expect(frame.locator("#chat-model button")).toContainText(first);
-        await expect(frame.locator("#notice")).toHaveText("模型切换失败。");
+        await expect(frame.locator("#chat-model")).toContainText(first);
+        await expect(frame.locator('[data-slot="toast"]')).toHaveText("模型切换失败。");
         await expect(frame.locator("#prompt")).toHaveValue(followup);
         expect(mutations).toHaveLength(1);
         await page.reload();
-        await frame.locator("#recent-decks .file-row button").first().click();
-        await expect(frame.locator("#chat-model button")).toContainText(first);
-        await expect(frame.locator("#notice")).toBeHidden();
+        await frame.locator("#recent-decks [data-open-deck]").first().click();
+        await openChat(frame);
+        await expect(frame.locator("#chat-model")).toContainText(first);
+        await expect(frame.locator('[data-slot="toast"]')).toBeHidden();
         return;
       }
       if (strictHost) {
         await expect(frame.locator("#send")).toBeDisabled();
         // Selecting the running model withdraws the local wait without sending another mutation.
-        await frame.locator("#chat-model button").click();
+        await frame.locator("#chat-model").click();
         await page.getByRole("dialog").getByText(first, { exact: true }).click();
         await expect(frame.locator("#send")).toBeEnabled();
-        await expect(frame.locator("#chat-model button")).toContainText(first);
+        await expect(frame.locator("#chat-model")).toContainText(first);
         expect(responses).toEqual([409]);
-        await frame.locator("#chat-model button").click();
+        await frame.locator("#chat-model").click();
         await page.getByRole("dialog").getByText(second, { exact: true }).click();
-        await confirm.locator('[value="switch"]').click();
+        await confirm.locator('[data-slot="alert-dialog-action"]').click();
         await expect.poll(() => responses).toEqual([409, 409]);
         releaseTask.resolve();
         await expect.poll(async () => (await session()).modelId, { timeout: 30000 }).toBe(second);

@@ -682,7 +682,10 @@ function refusedTransitionProperties(
   );
 }
 
-/** Rule 1: `transition-all`, bare `transition`, `transition-transform` off the motion files, a `transition-[…]` list off the set. */
+/**
+ * Rule 1: `transition-all`, bare `transition`, `transition-transform` off the motion files, a
+ * `transition-[…]` list off the set (`visibility` / `display` pass only beside `opacity`).
+ */
 const transitionToken: TokenPredicate = (token, file, policy) => {
   const u = token.utility;
   if (u === "transition-all" || u === "transition") return token.raw;
@@ -690,8 +693,13 @@ const transitionToken: TokenPredicate = (token, file, policy) => {
   if (u === "transition-transform") return transformOk ? null : token.raw;
   const list = arbitraryValues(u, "transition");
   if (list === null || list.some((p) => p.startsWith("--") || p.startsWith("var("))) return null;
+  // `visibility` and `display` beside `opacity` never animate: they hold the element shown until
+  // its fade has run (a fade-out that then hides), so they ride with the fade.
+  const fadeHolds = list.includes("opacity")
+    ? list.filter((p) => p !== "visibility" && p !== "display")
+    : list;
   const refused = refusedTransitionProperties(
-    list,
+    fadeHolds,
     transformOk,
     inPolicy(file, policy.layoutMotion ?? []),
   );
@@ -1183,6 +1191,18 @@ const declarations = (analysis: FileAnalysis) =>
  */
 const VEIL_TRANSITION = { property: "--_stream-veil", selector: /\.ui-stream\b/ } as const;
 
+/**
+ * Rule 1's other custom properties: `--fold`, how far the app window's sidebar is open, and
+ * `--switches-share`, how much of the panels' switches' room the bar keeps. The card, the sidebar,
+ * the page's columns and the bar's figures are placed from them, so one transition drives the whole
+ * fold and turning back continues from where it is. Only in a layout-motion home. `visibility`
+ * passes beside one, as it does beside `opacity`, for the parts that are gone at one end. The
+ * header of a panel transitions its `clip-path`: it is cut before the switches while the panel slides.
+ */
+const FOLD_PROPERTIES = ["--fold", "--switches-share"];
+const BESIDE_FOLD = ["visibility"];
+const PANEL_HEADER = /\.pk-dock-header$/;
+
 /** Rule 1: `transition` / `transition-property` naming `all` (or nothing) or a property off the set. */
 const cssTransitionCheck: Check = (analysis, policy) =>
   declarations(analysis).flatMap(({ rule, decl }) => {
@@ -1202,11 +1222,14 @@ const cssTransitionCheck: Check = (analysis, policy) =>
     const layout = inPolicy(analysis.file, policy.layoutMotion ?? []);
     const sharedBounds = layout && rule.selector === '[data-layout-motion="shared-bounds"]';
     const sharedArtwork = layout && rule.selector === '[data-layout-motion="shared-artwork"]';
+    const panelHeader = layout && PANEL_HEADER.test(rule.selector);
+    const folds = layout && properties.some((property) => FOLD_PROPERTIES.includes(property));
     const refused = refusedTransitionProperties(
       properties.filter(
         (property) =>
-          !(sharedBounds && property === "clip-path") &&
-          !(sharedArtwork && property === "transform"),
+          !((sharedBounds || panelHeader) && property === "clip-path") &&
+          !(sharedArtwork && property === "transform") &&
+          !(folds && [...FOLD_PROPERTIES, ...BESIDE_FOLD].includes(property)),
       ),
       inPolicy(analysis.file, policy.transformMotion),
       layout,
@@ -1353,8 +1376,7 @@ const cssHookMonoCheck: Check = (analysis) =>
  * never declares one.
  * `.ui-shell` is not among them: the app window's field is one flat colour, so a wash on it is the
  * tell, as is a gradient on any other hook, as a background or as a mask. A gradient in app CSS
- * that is not a hook is review: the context bar's hatch, which carries meaning, and the sweep
- * across the TokenDance banner's brand name, the banner's one deliberate emphasis. The three are
+ * that is not a hook is review, as the context bar's hatch is, which carries meaning. The three are
  * GRADIENT_RECIPES (gradient-recipes.ts).
  */
 

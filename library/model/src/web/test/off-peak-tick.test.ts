@@ -2,8 +2,8 @@
 /**
  * Off-peak price refresh on the models page (models-page.tsx).
  *
- * - Given a scheduled catalog row and a mid-priced rival, crossing the schedule's hour boundary
- *   updates card price, discount badge, and price-sorted order together without page refresh.
+ * - Given a provider sorted by price, a scheduled catalog row and a mid-priced rival, crossing the schedule's hour boundary
+ *   updates the row's price, discount badge, and price-sorted order together without page refresh.
  * - Given a hidden tab whose timer missed a boundary, filtering keeps one shared reading; visible
  *   return (`visibilitychange` or `focus`) updates all three and re-arms from the wall clock.
  * - Given multiple non-whole-hour `offPeak` schedules (`UTC+05:45`, `UTC-03:30`), each wakes on
@@ -14,7 +14,6 @@ import { act, createElement as h } from "react";
 import { MemoryRouter } from "react-router";
 import type { ModelInfo } from "@prismshadow/penguin-server/api";
 import { offPeakAt } from "@prismshadow/penguin-server/model-catalog";
-import { toastStore } from "@prismshadow/penguin-ui";
 import {
   AuthProvider,
   LocaleProvider,
@@ -25,8 +24,10 @@ import {
   setActiveStrings,
   zh,
 } from "@prismshadow/penguin-web/internal";
-import { cardPriceLine } from "@prismshadow/penguin-library-model/web/models/card-price";
+import { MODEL_GROUP_SORTS_KEY } from "@prismshadow/penguin-library-model/web/models/model-sort";
+import { rowPrice } from "@prismshadow/penguin-library-model/web/models/model-price";
 import { ModelsPage } from "@prismshadow/penguin-library-model/web/models/models-page";
+import { type RowState } from "../models/model-rows";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { mount, type, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
@@ -77,12 +78,31 @@ const RIVAL_ROW = row({
 });
 
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-const cards = () => [
-  ...document.querySelectorAll<HTMLElement>('[data-slot="cards"] [data-slot="card"]'),
-];
-const cardOf = (name: string) =>
-  cards().find((el) => el.querySelector('[data-slot="name"]')?.textContent === name);
-const priceOf = (name: string) => cardOf(name)?.querySelector('[data-slot="price"]')?.textContent;
+const modelRows = () => [...document.querySelectorAll<HTMLElement>("[data-model]")];
+const nameOf = (el: HTMLElement) =>
+  el.querySelector('[data-slot="table-row-button"]')?.textContent ?? "";
+const rowOf = (name: string) => modelRows().find((el) => nameOf(el) === name);
+/** What the price column shows: what the price saves, then the line, without their hover notes. */
+const priceOf = (name: string) => {
+  const cell = rowOf(name)?.querySelector("td:last-child")?.cloneNode(true) as Element | undefined;
+  for (const note of cell?.querySelectorAll(".sr-only") ?? []) note.remove();
+  return cell?.textContent ?? "";
+};
+/** The line a row of these rates shows when no discount applies. */
+const lineOf = (rates: { cacheRead: number; cacheWrite: number; output: number }) => {
+  const price = rowPrice(
+    {
+      provider: "custom",
+      modelId: "line",
+      cacheRead: String(rates.cacheRead),
+      cacheWrite: String(rates.cacheWrite),
+      output: String(rates.output),
+    } as unknown as RowState,
+    "USD",
+  );
+  if (typeof price !== "object") throw new Error("the rates have no price");
+  return price.billed.join(" / ");
+};
 const searchInput = () =>
   document.querySelector<HTMLInputElement>(`input[placeholder="${en.models.searchPlaceholder}"]`)!;
 const setVisibility = (value: DocumentVisibilityState) =>
@@ -90,11 +110,9 @@ const setVisibility = (value: DocumentVisibilityState) =>
 
 function expectScheduledState(mode: "off" | "peak") {
   const badge = en.models.discountBadge(DISCOUNT.percent);
-  expect(priceOf(ENTRY_NAME)).toBe(
-    cardPriceLine(mode === "off" ? DISCOUNT.billed : PEAK_RATES, "USD"),
-  );
-  expect(cardOf(ENTRY_NAME)?.textContent?.includes(badge)).toBe(mode === "off");
-  expect(cards().map((el) => el.querySelector('[data-slot="name"]')?.textContent)).toEqual(
+  expect(priceOf(ENTRY_NAME)).toContain(lineOf(mode === "off" ? DISCOUNT.billed : PEAK_RATES));
+  expect(priceOf(ENTRY_NAME).includes(badge)).toBe(mode === "off");
+  expect(modelRows().map(nameOf)).toEqual(
     mode === "off" ? [ENTRY_NAME, "Mid Rival"] : ["Mid Rival", ENTRY_NAME],
   );
 }
@@ -135,7 +153,7 @@ beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("penguin.lang", "en");
   localStorage.setItem("penguin.currency", "USD");
-  toastStore.setState({ items: [] });
+  localStorage.setItem(MODEL_GROUP_SORTS_KEY, JSON.stringify({ [ENTRY.provider]: "price-asc" }));
   setVisibility("visible");
   vi.stubGlobal("matchMedia", (media: string) => ({
     media,
@@ -190,8 +208,8 @@ describe("models page off-peak boundary refresh", () => {
 
   it("wakes across multiple non-whole-hour synced schedules and arms no timer when unscheduled", async () => {
     const [offLine, peakLine] = [
-      cardPriceLine({ cacheRead: 1, cacheWrite: 2, output: 5 }, "USD"),
-      cardPriceLine({ cacheRead: 2, cacheWrite: 4, output: 10 }, "USD"),
+      lineOf({ cacheRead: 1, cacheWrite: 2, output: 5 }),
+      lineOf({ cacheRead: 2, cacheWrite: 4, output: 10 }),
     ];
     const synced = (modelId: string, displayName: string, utcOffsetMinutes: number, from: number) =>
       row({
@@ -206,11 +224,14 @@ describe("models page off-peak boundary refresh", () => {
       [synced("m-345", "Synced +05:45", 345, 9), synced("m-neg210", "Synced -03:30", -210, 0)],
       "synced",
     );
-    expect([priceOf("Synced +05:45"), priceOf("Synced -03:30")]).toEqual([offLine, offLine]);
+    expect(priceOf("Synced +05:45")).toContain(offLine);
+    expect(priceOf("Synced -03:30")).toContain(offLine);
     await advance(2 * MINUTE_MS);
-    expect([priceOf("Synced +05:45"), priceOf("Synced -03:30")]).toEqual([peakLine, offLine]);
+    expect(priceOf("Synced +05:45")).toContain(peakLine);
+    expect(priceOf("Synced -03:30")).toContain(offLine);
     await advance(15 * MINUTE_MS);
-    expect([priceOf("Synced +05:45"), priceOf("Synced -03:30")]).toEqual([peakLine, peakLine]);
+    expect(priceOf("Synced +05:45")).toContain(peakLine);
+    expect(priceOf("Synced -03:30")).toContain(peakLine);
 
     await unmountAll();
     await openPage([row({ provider: "custom", modelId: "plain", displayName: "Plain" })], "");

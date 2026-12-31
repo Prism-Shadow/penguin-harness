@@ -38,6 +38,7 @@ Web App 的服务器事件（运行状态、审批请求、标题、goal 进度�
 5. **每次 Request 都附带用量。** `token_usage` 在该 Request 的 `request_end` 之前：`request` 是这次 Request 的计数，`session` 是 Session 的累计值，两者都是 `{cache_read, cache_write, output, total}`，有非文本时另带按模态细分 `modalities`（见 [`token_usage`](/amsp-records)）。
 6. **流即 Trace，外加分片。** 主 Session 写入 Trace 的每条记录，都在写入之时、按 Trace 的顺序在流上出现恰好一次。例外如下：
    - 有两类记录只写 Trace、从不上流：压缩自身请求的 `request_begin` / `request_end`，以及 `subagent` 指针；
+   - `record_unsaved` 事件在 Trace 中占着一条被磁盘拒绝的记录的位置，从不上流：那条记录本身在被拒绝时已经上流；
    - 子 Agent 的记录带 `origin`，只在父 Session 的流上出现，持久保存在子 Session 自己的 Trace 中；
    - 新上下文开启时，其 `mcp_connect_begin` / `mcp_connect_end` 与 `tool_list_ready` 在上下文开启时上流，新文件开出后才写入；模型切换开启下一个上下文时所带的 `[model_switch_from]` 交接说明亦然。
 7. **`compaction_begin` 与 `compaction_end` 之间的内容属于压缩。** 其中的文本是摘要，不是回答。
@@ -124,7 +125,7 @@ data: [DONE]
 - 没有哪个帧专门给出 Session 的 id：新 Session 由它的 `session_meta`（流的第一条记录）给出，延续 Session 的运行即请求所带的 `session_id`。
 - 服务器先订阅 Session、再启动 Task，所以这次运行的内容不会漏掉。被拒绝的请求（例如会话正忙或请求体有误）在流开始之前以 JSON 作答。
 - 流从本次运行的第一条主 Session 记录开始：Session 在此之前发布的内容（例如后台子 Agent 的输出）不在这条流上。
-- Session 回到空闲、且不再欠着后台工作的回报时写出 `[DONE]`。某个 Task 结束时，它在后台启动的工作（以 `run_in_background` 启动的命令或子智能体）还没有回报，运行就没有结束：回报开启 Session 的下一个 Task，流里也带着这个 Task，直到某个 Task 结束时已没有要回报的工作，才写出 `[DONE]`。Task 被中止或失败，运行立即结束。响应体在它之前就结束，意味着连接断了，运行的结局未知：`GET …/sessions/:sessionId` 给出它的状态，历史给出它的记录。
+- Session 回到空闲、且不再欠着后台工作的回报时写出 `[DONE]`。某个 Task 结束时，它在后台启动的工作（以 `run_in_background` 启动的命令或子 Agent）还没有回报，运行就没有结束：回报开启 Session 的下一个 Task，流里也带着这个 Task，直到某个 Task 结束时已没有要回报的工作，才写出 `[DONE]`。Task 被中止或失败，运行立即结束。响应体在它之前就结束，意味着连接断了，运行的结局未知：`GET …/sessions/:sessionId` 给出它的状态，历史给出它的记录。
 - 服务器未能完成的运行，在 `[DONE]` 之前留下最后一个未闭合的 `task_begin`。
 - 断开连接即中止运行，并拒绝其待决的审批。`POST …/sessions/:sessionId/abort` 中止运行而保留流：记录以 `abort` 和 `task_end` 结束，流以 `[DONE]` 结束。
 
@@ -181,13 +182,15 @@ API 会话的[审批模式](/agent-api#审批模式)要求询问某次调用时�
 
 ```text
 GET  …/sessions/:sessionId/approvals[?wait=<seconds>]
-     → 200 {"approvals": [{"tool_call": <the tool_call record's payload>, "origin"?: [...]}]}
-POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "deny"}
+     → 200 {"approvals": [{"id": "...", "tool_call": <the tool_call record's payload>, "origin"?: [...], "outside"?: [...]}]}
+POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "deny", "id"?: "..."}
      → 204, or 404 approval_not_found when it was already decided or never waited
 ```
 
 - 不带 `wait` 时，立即返回列表。带上它时，列表为空就挂起请求：有调用进入等待即作答，时间到则返回空列表，调用方离开时关闭。`wait` 被限制在 1–60 之间；不是整数时返回 `400`。
 - 子 Agent 的调用带着 `origin` 出现在列表里，通过主 Session 的 id 回答。
+- 文件工具的参数，或命令的工作文件夹，可能指向 Session 工作区之外的路径。这时 `outside` 以 `{argument, path, moved?}` 逐个列出这样的参数：`path` 是跟随链接后真正指向的位置；`moved` 为 `true` 表示允许之后路径才指向那里，所以再问一次。
+- 每次回答都请带上列表里的 `id`。`tool_call_id` 来自模型提供商，可能重复，所以不带 `id` 的回答，只在以它提出过的审批只有一个时才会被接受；出现第二个之后，返回 `409` `approval_ambiguous`。
 - 引擎执行的每次调用都有一条 `approval_decision` 记录，自动判定的也不例外：`allow`、`deny`，或命令策略否决时的 `forbidden`。所以程序看到一个已完成、尚无决定的 `tool_call` 时，可以一直查询该资源，直到每次调用都有了决定。
 - 会话取消归档后，Web App 也能回答同一次调用，以先到的回答为准。服务器不设超时。
 - Cookie 门在 `GET /api/sessions/:sessionId/approvals` 列出同样的调用，在 `POST /api/sessions/:sessionId/approvals/:toolCallId` 回答它们。

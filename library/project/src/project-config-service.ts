@@ -65,6 +65,7 @@ import type {
   ProviderConnectionUpdate,
   PricingRates,
   TieredRates,
+  GroupBalanceConnection,
   GroupKeyApplied,
   ModelPromotion,
   ModelOffPeak,
@@ -75,6 +76,7 @@ import type {
 } from "@prismshadow/penguin-library-model";
 import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model/off-peak-schedule";
 import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
@@ -85,7 +87,10 @@ import {
   effectiveCommandPolicyRules,
   readChatApprovalMode,
   readCommandPolicy,
+  reportUnknownBlockKeys,
   reportUnreadApprovalMode,
+  withRulesLackingPattern,
+  unknownBlockKeys,
   parsePluginTables,
   pluginTablesToToml,
   GenerativeModel,
@@ -101,6 +106,7 @@ import {
   metaMaxTokens,
   migrateProjectConfigTable,
   parseProjectConfigToml,
+  ProjectConfigSyntaxError,
   parseProviderTable,
   parseToolModelTable,
   projectConfigFromTable,
@@ -129,8 +135,9 @@ import {
   vendorClientType,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import {
-  clientEnvKey,
   modelEnvPreviewKey,
+  providerEnvFallbackKey,
+  providerRequestUrl,
 } from "@prismshadow/penguin-library-model/model-catalog/env-keys";
 import {
   catalogGroupConnection,
@@ -154,6 +161,7 @@ import type {
 } from "@prismshadow/penguin-core";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
+import { unreadableConfig } from "./config-fault.js";
 import { cacheable } from "@prismshadow/penguin-library-session/mtime-gate";
 import { acceptsConnectTool } from "@prismshadow/penguin-library-model/tool-model-bindings";
 import { connectionDefaults, type ConnectionDefaults } from "./connect-default-offer.js";
@@ -163,7 +171,10 @@ import type {
   PlatformModelCatalog,
 } from "@prismshadow/penguin-library-model/platform-auth-flow";
 import { detectModelProtocol } from "./protocol-detect.js";
-import { supportsChatAudio } from "@prismshadow/penguin-library-model/model-modalities";
+import {
+  modelModalities,
+  supportsChatAudio,
+} from "@prismshadow/penguin-library-model/model-modalities";
 import { testToolModel } from "@prismshadow/penguin-library-model/tool-model-test";
 import {
   modelThinkingLevels,
@@ -172,6 +183,7 @@ import {
   storedThinkingOverride,
 } from "@prismshadow/penguin-library-model/model-thinking-levels";
 import { migratePenguinGoRoutes } from "./project-config-migrations.js";
+import { migrateGatewayKeysOnce } from "./gateway-key-migration.js";
 import { migrateSeededPricesOnce } from "./seeded-price-migration.js";
 import { migrateImageInputFlagsOnce } from "./image-input-migration.js";
 import { platformStatesModalityPrices, withLocalModalityTables } from "./platform-price-guard.js";
@@ -293,6 +305,21 @@ function catalogScheduleFor(
 
 function optStr(v: unknown): string | undefined {
   return typeof v === "string" && v !== "" ? v : undefined;
+}
+
+/**
+ * What a stored value is known by: another as soon as anything in it changes. Keys are sorted
+ * first, because writing a table back moves its sub-tables behind its other keys.
+ */
+function revisionOf(stored: unknown): string {
+  const sorted = (_key: string, value: unknown): unknown =>
+    value !== null && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : value;
+  return createHash("sha256")
+    .update(JSON.stringify(stored ?? null, sorted))
+    .digest("hex")
+    .slice(0, 16);
 }
 
 /** Command-policy rules as DTOs: per-rule `enabled` made explicit (stored absence = on); `action` only where it departs from `deny`, as it is stored. */
@@ -569,6 +596,34 @@ function patchProviderTable(
   if (Object.keys(member).length > 0) table[provider] = member;
   else delete table[provider];
   return { table, keyChanged };
+}
+
+/**
+ * The `[providers]` table a key is written into. A key belongs to the endpoint it was issued for
+ * (groupKeyReaches), so a built-in group the file has never heard of, with neither rows nor a
+ * table, starts from the catalog's connection: alone, the key would reach none of the rows that
+ * are added next. One without an address whose rows each store theirs, all on the gateway's host,
+ * takes the gateway's: no row moves, and the key reaches them. Any other group is as the file has
+ * it.
+ */
+function providersToKey(raw: RawTable, provider: string): RawTable {
+  const providers = asTable(raw.providers);
+  const catalog = catalogGroupConnection(provider);
+  if (catalog === undefined) return providers;
+  const group = providers[provider];
+  const rows = asArray(raw.models).filter((model) => model.provider === provider);
+  if (rows.length === 0) {
+    return group === undefined ? { ...providers, [provider]: { ...catalog } } : providers;
+  }
+  const address = catalog.base_url;
+  const onGateway = (row: RawTable) => {
+    const own = optStr(row.base_url)?.trim();
+    return Boolean(own) && groupKeyReaches(own, address);
+  };
+  if (address === undefined || optStr(asTable(group).base_url)?.trim() || !rows.every(onGateway)) {
+    return providers;
+  }
+  return { ...providers, [provider]: { ...asTable(group), base_url: address } };
 }
 
 /** Whether two parsed TOML values hold the same data, key order ignored. */
@@ -940,6 +995,26 @@ export class ProjectConfigService implements ProjectConfigStore {
     this.modelApiKeyResolver = resolver;
   }
 
+  /**
+   * Whether a probe of this draft may use the key the host manages for the row's group: the draft
+   * neither names nor clears a key, and the group's key reaches the draft's base URL.
+   */
+  private draftUsesManagedKey(
+    raw: RawTable,
+    req: {
+      provider: string;
+      modelId: string;
+      apiKey?: string;
+      clearApiKey?: boolean;
+      baseUrl?: string | null;
+    },
+  ): boolean {
+    if (req.apiKey !== undefined || req.clearApiKey === true) return false;
+    const entry = asArray(raw.models).find((m) => entryMatches(m, req.provider, req.modelId));
+    const own = req.baseUrl === null ? undefined : (req.baseUrl ?? optStr(entry?.base_url));
+    return groupKeyReaches(own, providerShapeOf(raw, req.provider)?.baseUrl);
+  }
+
   private requestApiKeyResolver(
     projectId: string,
     provider: string,
@@ -1005,7 +1080,8 @@ export class ProjectConfigService implements ProjectConfigStore {
    * Each file read is then given the one-time migrations, each once per Project as the ledger
    * records it and all kept until 1.0, in this order: the seeded prices
    * (seeded-price-migration.ts), the image-input flags (image-input-migration.ts), the output
-   * limits (max-output-tokens-migration.ts) and, for a Project connected to Penguin Go, its
+   * limits (max-output-tokens-migration.ts), a gateway's key stored without its address
+   * (gateway-key-migration.ts) and, for a Project connected to Penguin Go, its
    * DeepSeek rows' off-peak schedules (penguin-go-off-peak-migration.ts). An unparseable file is
    * given none, and is tried again at the next start, as is one whose write fails. Each migration
    * reads the file again, since the one before it may have rewritten it, and fails on its own.
@@ -1020,6 +1096,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       { log: "seeded-prices", what: "prices", run: migrateSeededPricesOnce },
       { log: "image-input", what: "image-input flags", run: migrateImageInputFlagsOnce },
       { log: "max-output-tokens", what: "output limits", run: migrateMaxOutputTokensOnce },
+      { log: "gateway-keys", what: "gateway connections", run: migrateGatewayKeysOnce },
       // The schedules live in web.db, so the file is read and never written.
       ...(schedules === undefined
         ? []
@@ -1097,7 +1174,12 @@ export class ProjectConfigService implements ProjectConfigStore {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
       return this.missingTable(projectId);
     }
-    const table = parseProjectConfigToml(raw);
+    let table: RawTable;
+    try {
+      table = parseProjectConfigToml(raw, file);
+    } catch (err) {
+      throw err instanceof ProjectConfigSyntaxError ? unreadableConfig(err) : err;
+    }
     // The one-time migrations, both run on every call (`||` would skip the second whenever the
     // first changed something): core's first (MMSP 0.5.0's client types, the group-level hoist),
     // then the server's, which needs the catalog (project-config-migrations.ts): Penguin Go's
@@ -1387,8 +1469,8 @@ export class ProjectConfigService implements ProjectConfigStore {
    * New-chat defaults (`[default_chat]`): read leniently — same tolerance as core's
    * loadProjectConfig (an invalid value drops that key; a missing block reads as empty). An
    * approval mode that cannot be read is served as `always-ask`, with the setting as written in
-   * `approvalModeUnread`, and said in the log. Members may read; only the fields present in the
-   * file appear in the DTO.
+   * `approvalModeUnread`, and said in the log; so are the keys this version does not know
+   * (`unknownKeys`). Members may read; only the fields present in the file appear in the DTO.
    */
   async getChatDefaults(projectId: string): Promise<ChatDefaultsDto> {
     const raw = await this.readRaw(projectId);
@@ -1396,7 +1478,9 @@ export class ProjectConfigService implements ProjectConfigStore {
     const agentId = optStr(t.agent_id);
     const workspace = optStr(t.workspace);
     const approval = readChatApprovalMode(raw.default_chat);
-    reportUnreadApprovalMode(this.filePath(projectId), approval.unread);
+    reportUnreadApprovalMode(this.filePath(projectId), raw.default_chat);
+    const unknownKeys = unknownBlockKeys("default_chat", raw.default_chat);
+    reportUnknownBlockKeys(this.filePath(projectId), "default_chat", unknownKeys);
     const thinking = optStr(t.thinking_level);
     return {
       ...(agentId !== undefined ? { agentId } : {}),
@@ -1407,6 +1491,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       (DEFAULT_CHAT_THINKING_LEVELS as readonly string[]).includes(thinking)
         ? { thinkingLevel: thinking as ChatDefaultsDto["thinkingLevel"] }
         : {}),
+      ...(unknownKeys.length > 0 ? { unknownKeys } : {}),
     };
   }
 
@@ -1445,11 +1530,14 @@ export class ProjectConfigService implements ProjectConfigStore {
     // Core's shared narrowing + the single "absent = factory set" fallback: this GET can
     // never disagree with what the Environment snapshot will enforce.
     const { policy, unread } = readCommandPolicy(raw.command_policy);
+    const unknownKeys = unknownBlockKeys("command_policy", raw.command_policy);
     return {
       enabled: policy?.enabled === true,
       rules: toCommandPolicyRuleDtos(effectiveCommandPolicyRules(policy)),
       defaultRules: toCommandPolicyRuleDtos(DEFAULT_COMMAND_POLICY_RULES),
+      revision: revisionOf(raw.command_policy),
       ...(Object.keys(unread).length > 0 ? { unread } : {}),
+      ...(unknownKeys.length > 0 ? { unknownKeys } : {}),
     };
   }
 
@@ -1459,8 +1547,13 @@ export class ProjectConfigService implements ProjectConfigStore {
    * written, later factory changes never rewrite it — and always writes the master switch,
    * `enabled = true` or `false` (an omitted one is off), so a policy switched on stays on
    * whatever the rules are. Per rule it stores only what departs from the defaults (a rule's
-   * `enabled = false`, a non-empty description, a rule's `action = "ask"`). Read-modify-write
+   * `enabled = false`, a non-empty description, a rule's `action = "ask"`). A stored rule
+   * without a pattern is not in the list a client was served, so it stays in the file
+   * (withRulesLackingPattern) until a rule of its name is brought in. Read-modify-write
    * like setChatDefaults, preserving every other key. Returns the block as re-read.
+   *
+   * With `revision`, a block changed since it was served is refused (409): the list is made from
+   * what the client read, so a rule written into the file meanwhile would go without a word.
    */
   async setCommandPolicy(
     projectId: string,
@@ -1473,11 +1566,19 @@ export class ProjectConfigService implements ProjectConfigStore {
         enabled?: boolean;
         action?: "deny" | "ask";
       }[];
+      revision?: string;
     },
   ): Promise<CommandPolicyDto> {
     const raw = await this.readRaw(projectId);
+    if (req.revision !== undefined && req.revision !== revisionOf(raw.command_policy)) {
+      throw new HttpError(
+        409,
+        "command_policy_changed",
+        "The command policy has changed since it was read. Nothing was written: read it again.",
+      );
+    }
     const block: RawTable = { enabled: req.enabled === true };
-    block.rules = req.rules.map((r) => ({
+    const rules = req.rules.map((r) => ({
       name: r.name,
       pattern: r.pattern,
       ...(r.description !== undefined && r.description !== ""
@@ -1486,6 +1587,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       ...(r.enabled === false ? { enabled: false } : {}),
       ...(r.action === "ask" ? { action: "ask" } : {}),
     }));
+    block.rules = withRulesLackingPattern(raw.command_policy, rules);
     await this.writeRaw(projectId, { ...raw, command_policy: block });
     return this.getCommandPolicy(projectId);
   }
@@ -1573,7 +1675,7 @@ export class ProjectConfigService implements ProjectConfigStore {
           projectId,
           req.provider,
           req.modelId,
-          req.apiKey === undefined && req.clearApiKey !== true,
+          this.draftUsesManagedKey(raw, req),
         ),
         ...(clientType ? { clientType } : {}),
         tools: [],
@@ -1735,7 +1837,7 @@ export class ProjectConfigService implements ProjectConfigStore {
           projectId,
           req.provider,
           req.modelId,
-          req.apiKey === undefined && req.clearApiKey !== true,
+          this.draftUsesManagedKey(raw, req),
         ),
         ...(clientType ? { clientType } : {}),
         ...(fastMode ? { fastMode: true } : {}),
@@ -1815,14 +1917,13 @@ export class ProjectConfigService implements ProjectConfigStore {
     });
     if (body === undefined) return undefined;
     try {
-      const managedApiKey =
-        req.apiKey === undefined && req.clearApiKey !== true
-          ? await this.modelApiKeyResolver?.({
-              projectId,
-              provider: req.provider,
-              modelId: req.modelId,
-            })
-          : undefined;
+      const managedApiKey = this.draftUsesManagedKey(raw, req)
+        ? await this.modelApiKeyResolver?.({
+            projectId,
+            provider: req.provider,
+            modelId: req.modelId,
+          })
+        : undefined;
       return await testToolModel({
         provider: req.provider,
         modelId: req.modelId,
@@ -1869,9 +1970,12 @@ export class ProjectConfigService implements ProjectConfigStore {
         );
         // The key the row is used with — its own unless the clear box is ticked, else its
         // group's where the group reaches it (core's effectiveConnection decides both).
+        // The base URL is the one probed, not the stored row's: a group's key is not sent where
+        // the row, once saved with this draft, would not send it.
         const { apiKey: ownKey, ...own } = ownConnection(entry ?? {}, req.provider, req.modelId);
+        const draft = { ...own, baseUrl: req.baseUrl };
         const effective = effectiveConnection(
-          req.clearApiKey ? own : { ...own, apiKey: ownKey },
+          req.clearApiKey ? draft : { ...draft, apiKey: ownKey },
           providerConnectionShape(group),
         );
         apiKey = effective.apiKey;
@@ -2010,6 +2114,9 @@ export class ProjectConfigService implements ProjectConfigStore {
           typeof m.audio_input === "boolean"
             ? m.audio_input
             : supportsChatAudio(modelId, eff.clientType, eff.baseUrl);
+        // What the registry says goes in and comes out, for the lists that show it.
+        const { input, output } = modelModalities(modelId, eff.clientType, eff.baseUrl);
+        const maxOutputTokens = optNum(m.max_output_tokens);
         // Display name: the explicit TOML field (user-edited) takes priority, then the built-in
         // catalog's label (a name, never sent anywhere). An empty string is not the same as an
         // absent field — absent means "inherit whatever the catalog calls this model", empty
@@ -2063,6 +2170,8 @@ export class ProjectConfigService implements ProjectConfigStore {
           ...(clientType ? { clientType } : {}),
           ...(vision !== undefined ? { vision } : {}),
           ...(audio ? { audio } : {}),
+          ...(input !== undefined && output !== undefined ? { modalities: { input, output } } : {}),
+          ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
           ...(maxTokens !== undefined ? { maxTokens } : {}),
           ...(fastMode !== undefined ? { fastMode } : {}),
           ...(thinkingLevels !== undefined ? { thinkingLevels } : {}),
@@ -2196,7 +2305,13 @@ export class ProjectConfigService implements ProjectConfigStore {
     let providersTable: RawTable = { ...asTable(raw.providers) };
     let clearModelScopeProviderAuthToken = false;
     for (const [provider, patch] of Object.entries(req.providers ?? {})) {
-      const patched = patchProviderTable(providersTable, provider, patch);
+      const patched = patchProviderTable(
+        patch.apiKey?.trim()
+          ? providersToKey({ ...raw, providers: providersTable }, provider)
+          : providersTable,
+        provider,
+        patch,
+      );
       providersTable = patched.table;
       // A ModelScope key typed by hand replaces the authorized one, whose refresh token
       // would otherwise overwrite it on the next refresh.
@@ -2562,7 +2677,11 @@ export class ProjectConfigService implements ProjectConfigStore {
     return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, async () => {
       const raw = await this.readRaw(projectId);
       checkGroupProtocol(raw, provider, patch.clientType);
-      const { table, keyChanged } = patchProviderTable(asTable(raw.providers), provider, patch);
+      const { table, keyChanged } = patchProviderTable(
+        patch.apiKey?.trim() ? providersToKey(raw, provider) : asTable(raw.providers),
+        provider,
+        patch,
+      );
       const next = { ...raw, providers: table };
       const defaultOffer = await this.writeConnection(
         projectId,
@@ -2641,7 +2760,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     apiKey: string,
   ): Promise<GroupKeyApplied> {
     const raw = await this.readRaw(projectId);
-    const { table } = patchProviderTable(asTable(raw.providers), provider, { apiKey });
+    const { table } = patchProviderTable(providersToKey(raw, provider), provider, { apiKey });
     const next = { ...raw, providers: table };
     const defaultOffer = await this.writeConnection(projectId, raw, next, provider);
     const applied = rowsFollowingGroupKey(raw, provider);
@@ -2666,26 +2785,49 @@ export class ProjectConfigService implements ProjectConfigStore {
   }
 
   /**
-   * The key a group's account balance is read with (the catalog's `balance` descriptor names
-   * the endpoint): the group's key, and never a row's own — a model keyed to another account
-   * says nothing about this group's balance. Without a group key, the vendor's environment
-   * variable, read from this process's env, where MMSP's own client for the vendor reads it for
-   * the group's base URL (the catalog's clientEnvKey): no base URL, or the vendor's default
-   * endpoint. Only a first-party
-   * vendor group has a vendor client (vendorClientType), so a gateway's variable (TokenDance's
-   * OPENAI_API_KEY, if a user clears its base URL) never reaches its balance endpoint, and
-   * Penguin Go takes its key from the config alone. Never returned to the browser.
+   * Whether one row is called with its group's key: it has none of its own, and the group's
+   * reaches it (core's groupKeyReaches). A row the file does not hold follows its group.
    */
-  async getGroupBalanceKey(projectId: string, provider: string): Promise<string | undefined> {
+  async usesGroupApiKey(projectId: string, provider: string, modelId: string): Promise<boolean> {
     const raw = await this.readRaw(projectId);
-    const group = providerTableOf(raw)[provider];
-    if (group?.api_key !== undefined) return group.api_key;
-    const vendorClient = vendorClientType(provider);
-    if (providerInfo(provider)?.balance === undefined || vendorClient === undefined) {
-      return undefined;
-    }
-    const envKey = clientEnvKey(vendorClient, group?.base_url);
-    return envKey !== undefined ? process.env[envKey]?.trim() || undefined : undefined;
+    const entry = asArray(raw.models).find((m) => entryMatches(m, provider, modelId));
+    if (entry === undefined) return true;
+    const { apiKey, baseUrl } = ownConnection(entry, provider, modelId);
+    return !apiKey?.trim() && groupKeyReaches(baseUrl, providerShapeOf(raw, provider)?.baseUrl);
+  }
+
+  /**
+   * The key a group's account balance is read with, and the address the group's requests take
+   * that key to (providerRequestUrl): the balance reader asks the vendor only when that address
+   * is the vendor's. The key is the group's, and never a row's own — a model keyed to another
+   * account says nothing about this group's balance. Without a group key, it is the environment
+   * variable the group's client reads for its base URL (the catalog's providerEnvFallbackKey):
+   * no base URL, or that client's default endpoint. Only a first-party vendor group borrows one
+   * (vendorClientType), so a gateway's variable (TokenDance's OPENAI_API_KEY, if a user clears
+   * its base URL) never reaches its balance endpoint, and Penguin Go takes its key from the
+   * config alone. Never returned to the browser.
+   */
+  async getGroupBalanceConnection(
+    projectId: string,
+    provider: string,
+  ): Promise<GroupBalanceConnection> {
+    const group = providerConnectionShape(providerTableOf(await this.readRaw(projectId))[provider]);
+    const envKey =
+      vendorClientType(provider) === undefined
+        ? undefined
+        : providerEnvFallbackKey(provider, group);
+    const apiKey =
+      group?.apiKey ??
+      (envKey !== undefined ? process.env[envKey]?.trim() || undefined : undefined);
+    const baseUrl = providerRequestUrl(provider, group, process.env);
+    return {
+      ...(apiKey !== undefined ? { apiKey } : {}),
+      ...(baseUrl !== undefined ? { baseUrl } : {}),
+    };
+  }
+
+  async getGroupBalanceKey(projectId: string, provider: string): Promise<string | undefined> {
+    return (await this.getGroupBalanceConnection(projectId, provider)).apiKey;
   }
 
   /**
@@ -2784,7 +2926,6 @@ export class ProjectConfigService implements ProjectConfigStore {
     // shares — the relay URL), so a group the user pointed at a proxy takes the row along;
     // where the table LACKS it, the row stores the platform's full value, never falling to the
     // client's default with the group's key.
-    const group = providerTableOf(raw)[provider];
     const platformBaseUrl = sharedPlatformValue(
       catalog.models.map((m) => m.baseUrl),
       sameEndpoint,
@@ -2793,6 +2934,20 @@ export class ProjectConfigService implements ProjectConfigStore {
       catalog.models.map((m) => m.clientType),
       sameClientType,
     );
+    if (applyKeyToExisting) {
+      // The delivered key is the platform's: a group new to the file starts on its endpoint.
+      const providers = providersToKey(raw, provider);
+      if (providers[provider] !== asTable(raw.providers)[provider]) {
+        raw.providers = {
+          ...providers,
+          [provider]: {
+            ...asTable(providers[provider]),
+            ...(platformBaseUrl !== undefined ? { base_url: platformBaseUrl } : {}),
+          },
+        };
+      }
+    }
+    const group = providerTableOf(raw)[provider];
     const added: RawTable[] = [];
     for (const model of catalog.models) {
       if (known.has(model.modelId)) continue;

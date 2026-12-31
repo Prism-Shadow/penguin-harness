@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /**
- * «Back up» on Settings › Server › Backup & move in the desktop app's window, where the shell
+ * The backup on Settings › Storage & backup in the desktop app's window, where the shell
  * downloads (window.penguinWindow.downloads, stood in for here as its preload hands it over).
  *
- * - Given Back up clicked, the shell is handed the part's URL on this page's origin, and the row
+ * - Given a backup started, the shell is handed its URL on this page's origin, and the card
  *   says it is packing for as long as the shell reports the download moving — a click alone
- *   proves nothing. Once the shell reports the file complete, the row names it and its size,
+ *   proves nothing. Once the shell reports the file complete, the card names it and its size,
  *   and Show in folder asks the shell to show that very download.
- * - Given the download removed from the download list, the row's line goes with it.
+ * - Given the download removed from the download list, the card's line goes with it.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -56,37 +56,38 @@ import {
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
-const NAME = "PenguinHarness-agent-state-2026-12-16-0930.tar.gz";
+const NAME = "PenguinHarness-backup-2026-12-16-0930.tar.gz";
 
 afterEach(unmountAll);
 
-const row = (scope: string) => document.querySelector<HTMLElement>(`[data-backup-row="${scope}"]`)!;
-const line = (scope: string) => row(scope).querySelector('[role="status"]')?.textContent ?? null;
-const backUpButton = (scope: string) =>
-  [...row(scope).querySelectorAll("button")].find((b) => b.textContent === S.backup.backUp)!;
+const line = () => document.querySelector('[role="status"]')?.textContent ?? null;
+const backUpButton = () =>
+  [...document.querySelectorAll("button")].find((b) => b.querySelector("span[aria-hidden]"))!;
 
-describe("Back up on the Backup & move page, in the desktop app", () => {
+describe("the backup in the desktop app", () => {
   it("follows the shell's download to the landed file, and shows it in its folder", async () => {
-    await mount(h(LocaleProvider, null, h(BackupSection, { openPage: () => undefined })));
+    await mount(
+      h(LocaleProvider, null, h(BackupSection, { openPage: () => undefined, kept: new Map() })),
+    );
 
-    await click(backUpButton("agent-state"));
+    await click(backUpButton());
     await waitFor(() => shell.starts.length === 1);
     const { id, url } = shell.starts[0]!;
-    expect(new URL(url).pathname).toBe("/api/admin/backup/agent-state");
+    expect(new URL(url).pathname).toBe("/api/admin/backup/all");
     expect(new URL(url).origin).toBe(location.origin);
-    expect(line("agent-state")).toBe(S.backup.backupLine.packing(null));
-    expect(backUpButton("agent-state").disabled).toBe(true);
+    expect(line()).toBe(S.backup.backupLine.packing(null));
+    expect(backUpButton().disabled).toBe(true);
 
     await run(() => shell.report({ id, url, name: NAME, state: "running", received: 0, total: 0 }));
-    expect(line("agent-state")).toBe(S.backup.backupLine.packing(null));
+    expect(line()).toBe(S.backup.backupLine.packing(null));
 
     await run(() =>
       shell.report({ id, url, name: NAME, state: "done", received: 4096, total: 4096 }),
     );
-    expect(line("agent-state")).toBe(
+    expect(line()).toBe(
       `${S.backup.backupLine.done(NAME, formatBytes(4096))} ${S.backup.backupLine.showInFolder}`,
     );
-    expect(backUpButton("agent-state").disabled).toBe(false);
+    expect(backUpButton().disabled).toBe(false);
 
     await click(button(S.backup.backupLine.showInFolder));
     expect(shell.acts).toEqual([{ id, action: "show" }]);
@@ -94,6 +95,6 @@ describe("Back up on the Backup & move page, in the desktop app", () => {
     await run(() =>
       downloadsStore.setState((s) => ({ items: s.items.filter((item) => item.id !== id) })),
     );
-    expect(line("agent-state")).toBeNull();
+    expect(line()).toBeNull();
   });
 });

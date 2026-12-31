@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "tsup";
+import { declarations } from "../../scripts/declarations.mjs";
 
 const shared = {
   format: ["esm"] as const,
@@ -27,9 +28,8 @@ export default defineConfig([
     // The package runs in Node 24 and in browsers: nothing Node-specific is resolved or injected,
     // and it has no runtime dependency to bundle.
     platform: "neutral",
-    dts: true,
     // The two builds run side by side: each cleans its own output only.
-    clean: ["!browser/**"],
+    ...declarations({ keep: ["browser/**"] }),
   },
   {
     ...shared,

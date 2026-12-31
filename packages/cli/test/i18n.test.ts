@@ -121,9 +121,23 @@ describe("getMessages", () => {
       expect(m.client.timeoutInvalid("5d")).toContain("5d");
       expect(m.client.stillRunning("abcd1234")).toContain("abcd1234");
       expect(m.client.callerDefaultsFailed("session-x")).toContain("session-x");
+      expect(m.client.callerUnreadable("session-x")).toContain("--approve");
       expect(m.input.noReplyYet().length).toBeGreaterThan(0);
       expect(m.log.timeoutNeedsFollow().length).toBeGreaterThan(0);
       expect(m.run.timeoutWithBackground()).toContain("--background");
+      expect(m.run.approvalNoTerminal("exec_command", "always-ask")).toContain("--approve");
+      expect(m.run.approvalUnseen("read-only")).toMatch(/read-only.*--approve/);
+      expect(m.run.approvalRule("exec_command", "gh-pr-merge")).toContain("gh-pr-merge");
+      expect(m.input.approvalNoTerminal("exec_command", "a1b2")).toContain(
+        "--session a1b2 --approve",
+      );
+      expect(m.input.approvalLeft("exec_command", "penguin chat --resume a1b2")).toMatch(
+        /exec_command.*penguin chat --resume a1b2/,
+      );
+      expect(m.run.approvalWaits("penguin chat --resume a1b2")).toContain("--resume a1b2");
+      expect(m.run.approvalMayWait("read-only", "penguin chat --resume a1b2")).toMatch(
+        /read-only.*--resume a1b2/,
+      );
       // ls --days and the schedule writer family.
       expect(m.ls.daysInvalid("x")).toContain("x");
       expect(m.schedule.targetConflict()).toContain("--session-id");

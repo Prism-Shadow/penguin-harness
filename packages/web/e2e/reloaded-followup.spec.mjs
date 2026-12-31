@@ -6,6 +6,7 @@
  * than HTTP responses, and answers the steer in the server's place to stage the race.
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
@@ -79,7 +80,7 @@ test("a stale steer response after reload queues the follow-up instead of strand
   });
   await page.reload();
   await composer.waitFor();
-  await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "允许" })).toBeVisible();
 
   await composer.fill("hello after reload");
@@ -94,21 +95,20 @@ test("a stale steer response after reload queues the follow-up instead of strand
     input: [{ type: "text", text: "hello after reload" }],
     queueIfBusy: true,
   });
-  const answer = await followUpAnswer;
-  expect(answer.status).toBe(202);
-  expect(answer.body).toMatchObject({ queued: true });
+  const queued = await followUpAnswer;
+  expect(queued.status).toBe(202);
+  expect(queued.body).toMatchObject({ queued: true });
   // The queued hint is now one line per entry carrying that entry's own content (the bare
   // "N queued" count is only the fallback for a server that predates pendingFollowUps), and
   // it ends in the icon-only recall control — which must still answer to its name (#287).
-  await expect(
-    page.getByText("跟进消息已排队，本轮结束后自动发送：hello after reload"),
-  ).toBeVisible();
+  const row = page.locator('[data-slot="prompt-input-dock"] li').filter({ visible: true });
+  await expect(row).toHaveText(/本轮结束后.*hello after reload/);
   await expect(page.getByRole("button", { name: "撤回" })).toHaveCount(1);
   await expect(composer).toHaveValue("");
 
   // The first task completes, then the accepted follow-up reaches the LLM and produces a
   // second answer instead of remaining an inert 202 response.
-  await page.getByRole("button", { name: "允许" }).click();
+  await answer(page.getByRole("button", { name: "允许" }));
   await expect(page.getByText("Command finished; the result looks as expected.")).toHaveCount(2, {
     timeout: 30_000,
   });

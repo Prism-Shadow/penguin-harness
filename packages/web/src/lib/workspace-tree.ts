@@ -2,8 +2,7 @@
  * Workspace files panel logic, kept DOM-free so it can be unit-tested:
  *   - the directory tree's shape — listings fetched lazily per directory and keyed by its
  *     Workspace-relative path ("" is the root), the set of open directories, and the flat
- *     row list the tree renders from the two (the row's own shape and the keyboard step over
- *     it are the UI package's `FileTree`'s, shared with the app's other file trees);
+ *     row list the tree renders from the two;
  *   - the search box's filter over the rows that are loaded;
  *   - which directory a dropped batch lands in;
  *   - when the panel is too narrow for a tree beside a preview, and how wide the tree pane
@@ -17,14 +16,14 @@
  *     the fenced block a preview selection becomes, and where each of them may be spliced
  *     into a draft that is already half typed.
  */
-import type { FileBrowserPreviewKind, FileTreeRow } from "@prismshadow/penguin-ui";
+import { defaultTreeWidth } from "./files-layout";
 import type { WorkspaceFileEntry, WorkspaceSearchHit } from "@prismshadow/penguin-server/api";
 import { joinWorkspacePath } from "./file-path";
 
 // ------------------------------------------------------------------------------- layout
 
 // When the panel is one column and how wide its tree may be dragged: shared with the handbook's
-// browser, so they live in the UI package beside the frame that lays the two panes out.
+// browser.
 export {
   PREVIEW_MIN_WIDTH,
   TREE_LAYOUT_MIN_WIDTH,
@@ -33,7 +32,31 @@ export {
   defaultTreeWidth,
   isNarrowLayout,
   maxTreeWidth,
-} from "@prismshadow/penguin-ui";
+  treeWidthCss,
+} from "./files-layout";
+
+/** One rendered tree row: an entry, where it sits, and a directory's open/loaded state. */
+export interface FileTreeRow {
+  path: string;
+  name: string;
+  kind: "dir" | "file";
+  /** Nesting depth; a root-level entry is 0. */
+  depth: number;
+  /** 1-based position among its own directory's entries, and how many there are: the row list
+   *  is flat, so each row has to state its own set rather than infer it from its container. */
+  posInSet: number;
+  setSize: number;
+  /** Directory rows: whether it is open. */
+  expanded: boolean;
+  /** Directory rows: whether its children are on hand (a lazily listed directory is not, while it loads). */
+  loaded: boolean;
+  /** Directory rows: loaded and holding nothing. */
+  empty: boolean;
+}
+
+/** How a read-only preview draws a file. */
+export type FileBrowserPreviewKind =
+  "text" | "md" | "image" | "pdf" | "video" | "audio" | "unsupported";
 
 // -------------------------------------------------------------------------------- paths
 
@@ -333,8 +356,7 @@ export function previewKindFor(name: string): PreviewKind {
 }
 
 /**
- * How a file previews in the read-only file browser (the UI package's `FileBrowser`), from its
- * name: the Workspace panel's own classification, minus the two answers a read-only browser
+ * How a file previews in a read-only file browser, from its name: the Workspace panel's own classification, minus the two answers a read-only browser
  * cannot give. HTML reads as its source, since rendering it would need the panel's sandboxed
  * frame; a name that says nothing reads as unsupported, since nobody there is reading the first
  * bytes to find out.
@@ -443,7 +465,9 @@ export interface TreePreferenceStorage {
 
 /** Global preferences, not per Session: whether the tree pane is shown, how wide it is, and whether the editor soft-wraps. */
 export const TREE_VISIBLE_KEY = "penguin.files.treeVisible";
-export const TREE_WIDTH_KEY = "penguin.files.treeWidth";
+export const TREE_WIDTH_KEY = "penguin.files.treeWidth.v2";
+/** Its earlier name, which can also hold a default width that a layout stored: see readTreeWidth. */
+const OLD_TREE_WIDTH_KEY = "penguin.files.treeWidth";
 /** Soft wrap, shared by the source view and the editor (see parseWrapLines on why one value, and on the key's name). */
 export const EDITOR_WRAP_KEY = "penguin.files.editorWrap";
 
@@ -483,9 +507,14 @@ export function parseTreeWidth(raw: string | null): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
+/** The width the tree was dragged to. Under the old key, one no default reaches is surely such a width. */
 export function readTreeWidth(storage?: TreePreferenceStorage): number | null {
   try {
-    return parseTreeWidth((storage ?? localStorage).getItem(TREE_WIDTH_KEY));
+    const store = storage ?? localStorage;
+    const width = parseTreeWidth(store.getItem(TREE_WIDTH_KEY));
+    if (width !== null) return width;
+    const old = parseTreeWidth(store.getItem(OLD_TREE_WIDTH_KEY));
+    return old !== null && old > defaultTreeWidth(Infinity) ? old : null;
   } catch {
     return null;
   }

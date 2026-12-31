@@ -1,18 +1,19 @@
 /**
  * The pages' light and dark theme.
  *
- * - Given no theme picked, the options page and the popup force none, so the stylesheet follows
- *   the device's light or dark setting, and the switch names System.
- * - Given the popup, each click on the theme switch steps Light → Dark → System; each step is
- *   stored and applied to the page at once.
+ * - Given no theme picked, every page follows the device's light or dark setting, live.
+ * - Given the settings page, a theme picked there is stored and drawn at once, and holds whatever
+ *   the device does; System follows the device again.
  * - Given the popup open, a theme picked in another page reaches it at once, and leaves its
  *   language as it was.
  * - Given a theme picked earlier, a page opened afterwards opens in it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stringsFor } from "../src/strings.js";
 import { installChrome, type FakeChrome } from "./helpers/chrome.js";
 import { openPage, settled } from "./helpers/dom.js";
 
+const copy = stringsFor("en");
 let fake: FakeChrome;
 
 beforeEach(() => {
@@ -24,55 +25,44 @@ afterEach(() => {
 });
 
 describe("the pages' theme", () => {
-  it.each([
-    ["the options page", "pair"],
-    ["the popup", "popup"],
-  ] as const)("%s follows the device when no theme was picked", async (_page, name) => {
-    const page = await openPage(name);
+  it.each(["pair", "popup", "consent"] as const)(
+    "%s follows the device, live, when no theme was picked",
+    async (name) => {
+      const page = await openPage(name, { dark: true });
+      expect(page.dark).toBe(true);
+      await page.setSystemDark(false);
+      expect(page.dark).toBe(false);
+    },
+  );
 
-    expect(page.theme).toBeUndefined();
-    expect(page.byId("theme").getAttribute("aria-label")).toContain("System");
-  });
+  it("a pick on the settings page is stored, drawn at once, and holds against the device", async () => {
+    const page = await openPage("pair", { dark: true });
 
-  it("each click on the switch steps Light, Dark, System, stored and applied at once", async () => {
-    const popup = await openPage("popup");
-    const steps: [string | undefined, unknown, string | null][] = [];
+    await page.press(copy.themeLight);
+    expect([page.dark, fake.local.data.uiTheme]).toEqual([false, "light"]);
 
-    for (let i = 0; i < 3; i++) {
-      popup.byId("theme").click();
-      await settled();
-      steps.push([
-        popup.theme,
-        fake.local.data.uiTheme,
-        popup.byId("theme").getAttribute("aria-label"),
-      ]);
-    }
+    await page.press(copy.themeDark);
+    await page.setSystemDark(false);
+    expect([page.dark, fake.local.data.uiTheme]).toEqual([true, "dark"]);
 
-    expect(steps).toEqual([
-      ["light", "light", expect.stringContaining("Light")],
-      ["dark", "dark", expect.stringContaining("Dark")],
-      [undefined, "system", expect.stringContaining("System")],
-    ]);
+    await page.press(copy.themeSystem);
+    expect([page.dark, fake.local.data.uiTheme]).toEqual([false, "system"]);
   });
 
   it("an open popup takes a theme picked in another page, and keeps its language", async () => {
     const popup = await openPage("popup", { browserLanguage: "zh-CN" });
-    const settings = popup.byId("settings").textContent;
+    const said = popup.text();
 
-    // What the options page's switch writes.
+    // What the settings page writes.
     await fake.local.set({ uiTheme: "dark" });
     await settled();
 
-    expect(popup.theme).toBe("dark");
-    expect(popup.lang).toBe("zh-CN");
-    expect(popup.byId("settings").textContent).toBe(settings);
+    expect(popup.dark).toBe(true);
+    expect([popup.lang, popup.text()]).toEqual(["zh-CN", said]);
   });
 
   it("a page opened after a pick opens in the picked theme", async () => {
     await fake.local.set({ uiTheme: "light" });
-
-    const options = await openPage("pair");
-
-    expect(options.theme).toBe("light");
+    expect((await openPage("pair", { dark: true })).dark).toBe(false);
   });
 });

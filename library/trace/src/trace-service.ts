@@ -42,20 +42,24 @@ import type {
   TraceIndexStore,
   Traces,
   OwnedSubagent,
+  SpawnerCandidate,
   UnsettledSubagent,
 } from "./trace.js";
 import { noteNamesChild, type SubagentNote } from "./subagent-notes.js";
 import { lastRoundOutcome } from "./subagent-outcome.js";
-import { createReadStream } from "node:fs";
+import { closeSync, createReadStream, existsSync, openSync, readSync, statSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import {
   abortEvent,
   attachedFileLine,
   attachedImageLine,
+  forgetTraces,
   formatTraceFileName,
+  holdsContext,
   imageFileReference,
   isSessionMeta,
   isSteeredBackgroundNotice,
@@ -67,6 +71,7 @@ import {
   parseBackgroundTaskDoneMessage,
   parseInPlaceModelSwitch,
   parseTraceLines,
+  parseTraceTolerant,
   parseUserSteeringText,
   readImageReference,
   readTraceTolerant,
@@ -74,6 +79,7 @@ import {
   scratchpadDir,
   taskEnd,
   taskRunState,
+  traceCopyFileName,
   tracesDir,
   updatedModel,
 } from "@prismshadow/penguin-core";
@@ -84,7 +90,12 @@ import type {
   TaskRunState,
   TokenModalities,
 } from "@prismshadow/penguin-core";
-import { promptLabel } from "./trace-prompt-label.js";
+import { distinctPromptLabels, promptLabel } from "./trace-prompt-label.js";
+import type {
+  ApprovalMode,
+  SessionIndex,
+  SessionOrigins,
+} from "@prismshadow/penguin-library-session";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -101,7 +112,6 @@ import {
 } from "./cost.js";
 import type { TieredRates } from "@prismshadow/penguin-library-model";
 import {
-  cloneScanState,
   deserializePrefix,
   encodeCursor,
   finalizeScan,
@@ -120,6 +130,7 @@ import {
 } from "@prismshadow/penguin-library-session/listing";
 import { TraceIndexService, traceFilePath } from "./trace-index.js";
 import { TraceLineIndex } from "./trace-line-index.js";
+import { traceMentions } from "./trace-mentions.js";
 import type { TraceLineIndexEntry } from "./trace-line-index.js";
 import { fileIdentityOf } from "./history-wire.js";
 import {
@@ -132,7 +143,6 @@ import type { ServedForm, SubtreeFact } from "./subtree-facts.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import type { TracePricing, TracePaths } from "./ports.js";
-import type { SessionIndex, SessionOrigins } from "@prismshadow/penguin-library-session";
 
 /**
  * session_id an imported Trace file may declare: same alphabet as resource ids plus a length
@@ -140,6 +150,8 @@ import type { SessionIndex, SessionOrigins } from "@prismshadow/penguin-library-
  * checked right next to the path construction — never trust the caller to have validated it.
  */
 const IMPORT_SESSION_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * A windowed history page stops adding units once its serialized size (UTF-8, images by
@@ -166,6 +178,23 @@ export function historyTooLarge(limitBytes: number): HttpError {
   );
 }
 
+/** How much of a Trace file a history read takes at a time: about a millisecond of parsing. */
+const PIECE_BYTES = 256 * 1024;
+
+/** How long history reads may take of one turn of the event loop before they wait for the next. */
+const TURN_READ_MS = 16;
+
+const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+/** A file's size as it is now; null when it is not there. */
+function sizeOf(path: string): number | null {
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.size ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Recursion depth cap for sub-session expansion (run_subagent depth is already constrained by the SDK; this is just a defensive backstop against cycles). */
 const MAX_SUBAGENT_DEPTH = 4;
 
@@ -188,6 +217,15 @@ function isAssistantText(msg: AmspRecord): boolean {
 /** A `session_update`: a Session-level setting changed, at a Task boundary (see SessionUpdatePayload). */
 function isSessionUpdate(msg: AmspRecord): boolean {
   return msg.type === "event_msg" && (msg.payload as { type?: string }).type === "session_update";
+}
+
+/**
+ * The abort that closes a turn whose server stopped. The next start may write it, days after the
+ * turn's last message, so its time says nothing of how long the turn ran.
+ */
+function isShutdownSeal(msg: AmspRecord): boolean {
+  const p = msg.payload as { type?: string; error_code?: unknown };
+  return msg.type === "event_msg" && p.type === "abort" && p.error_code === "server_shutdown";
 }
 
 function isTaskStartingUser(msg: AmspRecord): boolean {
@@ -451,6 +489,8 @@ export class TraceService implements Traces {
    * newest shard and vice versa). Production wiring leaves it unset.
    */
   observeShardRead?: (path: string) => void;
+  /** See `Traces.importedApproval`. */
+  importedApproval?: (projectId: string) => Promise<ApprovalMode>;
   /** A windowed page's byte cap (MESSAGES_PAGE_MAX_BYTES; tests set it small). */
   pageMaxBytes = MESSAGES_PAGE_MAX_BYTES;
   /** The most any history answer carries (HISTORY_RESPONSE_MAX_BYTES; tests set it small). */
@@ -521,11 +561,100 @@ export class TraceService implements Traces {
     }));
   }
 
-  /** All shard reads funnel through here (deps.observeShardRead is the windowed-read tests' proof of which files were touched). */
+  /**
+   * The Session's Trace files for a history read. The index answers alone when the disk agrees
+   * about this one Session: every file it knows is there, from number 1 on, and none follows the
+   * last. That is a `stat` per file, in the same turn of the event loop. Checking the Agent's
+   * whole Trace tree instead takes a `stat` per day of conversations, and after a restart one per
+   * file; every step of it queues behind the other requests of the page being opened.
+   *
+   * Any disagreement goes through `locateAll`, and so does a Session the index does not know. A
+   * file put by hand into another day's directory is seen once the Agent is reconciled, which
+   * every listing does: core writes a Session's files into one directory, numbered in a row.
+   */
+  private async locateForHistory(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+  ): Promise<LocatedFile[]> {
+    return (
+      this.locateIndexed(projectId, agentId, sessionId) ??
+      (await this.locateAll(projectId, agentId, sessionId))
+    );
+  }
+
+  /** The Session's indexed files with their sizes as they are now, or null when the disk has others. */
+  private locateIndexed(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+  ): LocatedFile[] | null {
+    const rows = this.store.listFilesBySession(projectId, agentId, sessionId);
+    const last = rows.at(-1);
+    // Numbered from 1 in a row: a number the index lacks may be a file it has not seen.
+    if (last === undefined || last.fileIndex !== rows.length) return null;
+    if (existsSync(traceFilePath(this.root, { ...last, fileIndex: last.fileIndex + 1 }))) {
+      return null;
+    }
+    const files: LocatedFile[] = [];
+    for (const row of rows) {
+      const path = traceFilePath(this.root, row);
+      const size = sizeOf(path);
+      if (size === null) return null;
+      // A file that grew voids the window scan kept for it, as a reconcile would.
+      if (size !== row.sizeBytes) {
+        this.store.updateFileSize(projectId, agentId, sessionId, row.fileIndex, size);
+      }
+      files.push({ path, date: row.date, index: row.fileIndex, sizeBytes: size });
+    }
+    return files;
+  }
+
+  /**
+   * All shard reads funnel through here (deps.observeShardRead is the windowed-read tests' proof
+   * of which files were touched). A piece is read and parsed in one go: an asynchronous read gives
+   * the event loop away once per 512 KiB and gets it back behind everything else that waits. The
+   * loop turns between two pieces once history reads have taken `TURN_READ_MS` of it, and then the
+   * reads go on one a turn, in the order they began to wait: a short one doesn't wait for a long one
+   * to end.
+   */
   private async readShard(path: string): Promise<AmspRecord[]> {
     this.observeShardRead?.(path);
-    return readTraceTolerant(path);
+    const records: AmspRecord[] = [];
+    const piece = Buffer.allocUnsafe(PIECE_BYTES);
+    const decoder = new StringDecoder("utf8");
+    const fd = openSync(path, "r");
+    try {
+      let rest = "";
+      for (let at = 0, read = -1; read !== 0; at += read) {
+        if (this.turnMs >= TURN_READ_MS) await (this.turns = this.turns.then(nextTurn));
+        if (this.turnMs === 0) setImmediate(() => (this.turnMs = 0));
+        const from = performance.now();
+        read = readSync(fd, piece);
+        const text = decoder.write(piece.subarray(0, read));
+        const cut = text.lastIndexOf("\n") + 1;
+        // The end of the file closes a last line that has no newline.
+        if (cut > 0 || read === 0) {
+          const lines = rest + text.slice(0, cut);
+          for (const record of parseTraceTolerant(lines, `${path}, near byte ${at}`)) {
+            records.push(record);
+          }
+          rest = "";
+        }
+        rest += text.slice(cut);
+        this.turnMs += performance.now() - from;
+      }
+    } finally {
+      closeSync(fd);
+    }
+    return records;
   }
+
+  /** What history reads have taken of this turn of the event loop, in milliseconds. */
+  private turnMs = 0;
+
+  /** The turns given to the reads that wait, one after another; it holds no read's own work. */
+  private turns: Promise<void> = Promise.resolve();
 
   /**
    * The direct subagent children of a Session: the ids its Trace's `subagent` pointer records
@@ -566,6 +695,35 @@ export class TraceService implements Traces {
       }
     }
     return out;
+  }
+
+  /**
+   * The first of `candidates`, in their order, whose Trace records that it spawned `child`; null
+   * for none. One file is read at a time. A Trace that has the child's id may only quote it, or be
+   * a fork that copied the record, so `ownedSubagents` decides. A file last written before the
+   * child was created cannot name it (a day's slack, for a restored file's clock).
+   */
+  async spawnerOf(
+    child: { sessionId: string; createdAt: string },
+    candidates: readonly SpawnerCandidate[],
+  ): Promise<string | null> {
+    const since = Date.parse(child.createdAt) - DAY_MS;
+    const reconciled = new Set<string>();
+    for (const candidate of candidates) {
+      const { projectId, agentId, sessionId } = candidate;
+      if (!reconciled.has(agentId)) {
+        reconciled.add(agentId);
+        await this.index.reconcileAgent(projectId, agentId);
+      }
+      for (const file of this.store.listFilesBySession(projectId, agentId, sessionId)) {
+        const trace = traceFilePath(this.root, file);
+        if (!(await traceMentions(trace, child.sessionId, since, this.observeShardRead))) continue;
+        const owned = await this.ownedSubagents(candidate);
+        if (owned.some((one) => one.sessionId === child.sessionId)) return sessionId;
+        break;
+      }
+    }
+    return null;
   }
 
   /** Direct children across all parent Tasks. The sparse index includes no child conversation bodies. */
@@ -726,8 +884,9 @@ export class TraceService implements Traces {
    * Closes the Task a process exit left open in this Session's Trace: when its last Task began
    * before this service started, no runtime of this process runs it, and nothing else ever
    * will. The close is what a shutdown writes (`abort` with `server_shutdown`, then `task_end`),
-   * appended to the Session's newest file, so every reader of the Trace — the running state,
-   * the transcript, a recovered report — sees the Task end where it stopped. Checked once per
+   * appended to the newest file a context has begun in, so every reader of the Trace — the running
+   * state, the transcript, a recovered report — sees the Task end where it stopped. (The exit may
+   * have left a later file without a record: the next context begins there.) Checked once per
    * Session per process; true when this call wrote the close.
    */
   async sealInterruptedTask(
@@ -740,7 +899,8 @@ export class TraceService implements Traces {
     const state = await this.taskRunState(projectId, agentId, sessionId);
     if (!state.running || !(Date.parse(state.taskBeganAt ?? "") < this.startedAtMs)) return false;
     const files = await this.locateAll(projectId, agentId, sessionId);
-    const last = files.at(-1);
+    let last = files.pop();
+    while (last && !(await holdsContext(last.path))) last = files.pop();
     if (!last) return false;
     // A crash can leave the last line torn (no newline): the close starts on a line of its own.
     const handle = await fs.open(last.path, "r");
@@ -794,9 +954,14 @@ export class TraceService implements Traces {
     agentId: string,
     sessionId: string,
   ): Promise<SkippedPath[]> {
+    await forgetTraces(tracesDir(this.root, projectId, agentId), sessionId);
     const files = await this.locateAll(projectId, agentId, sessionId);
     const skipped: SkippedPath[] = [];
     for (const file of files) skipped.push(...(await removeTree(file.path)));
+    // A copy that never took its file's place is this Session's text too.
+    for (const dir of new Set(files.map((file) => path.dirname(file.path)))) {
+      skipped.push(...(await removeTree(path.join(dir, traceCopyFileName(sessionId)))));
+    }
     this.index.removeSession(projectId, agentId, sessionId);
     return skipped;
   }
@@ -847,7 +1012,7 @@ export class TraceService implements Traces {
       ...(sources !== undefined ? { sources } : {}),
       ...(capped ? { read: { bytes: 0, max: this.historyMaxBytes } } : {}),
     };
-    const files = await this.locateAll(projectId, agentId, sessionId);
+    const files = await this.locateForHistory(projectId, agentId, sessionId);
     countRead(ctx, files);
     const out: AmspRecord[] = [];
     for (const file of files) {
@@ -899,7 +1064,7 @@ export class TraceService implements Traces {
     const childAgent = await this.resolveChildAgent(projectId, childSid, ctx);
     let raw: AmspRecord[] | null = null;
     if (childAgent) {
-      const files = await this.locateAll(projectId, childAgent, childSid);
+      const files = await this.locateForHistory(projectId, childAgent, childSid);
       countRead(ctx, files);
       if (files.length > 0) {
         raw = [];
@@ -1031,16 +1196,8 @@ export class TraceService implements Traces {
   private async childFiles(projectId: string, childSid: string, ctx: ExpandCtx): Promise<string> {
     const childAgent = await this.resolveChildAgent(projectId, childSid, ctx);
     if (childAgent === null) return "";
-    const files = await this.locateAll(projectId, childAgent, childSid);
-    const sizes = await Promise.all(
-      files.map((f) =>
-        fs.stat(f.path).then(
-          (st) => st.size,
-          () => -1,
-        ),
-      ),
-    );
-    return `${childAgent}|${files.map((f, i) => `${f.index}:${sizes[i]}`).join(",")}`;
+    const files = await this.locateForHistory(projectId, childAgent, childSid);
+    return `${childAgent}|${files.map((f) => `${f.index}:${sizeOf(f.path) ?? -1}`).join(",")}`;
   }
 
   /**
@@ -1099,7 +1256,7 @@ export class TraceService implements Traces {
         states.push(cached);
         continue;
       }
-      const state = cloneScanState(j === 0 ? initialScanState() : states[j - 1]!);
+      const state = structuredClone(j === 0 ? initialScanState() : states[j - 1]!);
       const messages = await this.readShard(file.path);
       await scanMessages(
         state,
@@ -1155,7 +1312,7 @@ export class TraceService implements Traces {
     req: MessagesPageRequest,
     sources?: WeakMap<object, RecordSource>,
   ): Promise<MessagesPageResult> {
-    const files = await this.locateAll(projectId, agentId, sessionId);
+    const files = await this.locateForHistory(projectId, agentId, sessionId);
     const empty = (): MessagesPageResult => ({
       messages: [],
       prior: initialScanState().totals,
@@ -1205,7 +1362,7 @@ export class TraceService implements Traces {
       startPos -= 1;
       const messages = await this.readShard(files[startPos]!.path);
       shardMessages.set(startPos, messages);
-      const state = cloneScanState(startPos === 0 ? initialScanState() : prefixes[startPos - 1]!);
+      const state = structuredClone(startPos === 0 ? initialScanState() : prefixes[startPos - 1]!);
       const shardBoundaries: Array<{ pos: number; ordinal: number; stats: WindowPriorStats }> = [];
       const shardSteps: Array<{ pos: number; ordinal: number; cut: StepCut }> = [];
       const to = startPos === endPos && endOrdinal !== null ? endOrdinal : messages.length;
@@ -1597,7 +1754,8 @@ export class TraceService implements Traces {
 
   /**
    * Clone a source Session through one completed root-assistant reply. The supplied position
-   * names the reply record itself; this method validates it against raw Trace structure and
+   * names the reply record itself, and `atMs` the time it was written, in case another record is
+   * there by now; this method validates it against raw Trace structure and
    * chooses the exclusive cut after the request's closing records but before a later Task or
    * compaction. Earlier shards stay intact so the fork renders the same history, while core
    * resumes from the selected shard exactly as it would after a restart.
@@ -1607,6 +1765,7 @@ export class TraceService implements Traces {
     agentId: string,
     sourceSessionId: string,
     position: TracePosition,
+    atMs?: number,
   ): Promise<ForkTraceResult> {
     const invalid = (message: string) => new HttpError(400, "invalid_fork_position", message);
     const files = await this.locateAll(projectId, agentId, sourceSessionId);
@@ -1619,6 +1778,9 @@ export class TraceService implements Traces {
     const target = targetShard[position.ordinal];
     if (!target || !isAssistantText(target)) {
       throw invalid("The fork position must identify a completed assistant reply.");
+    }
+    if (atMs !== undefined && Date.parse(target.timestamp) !== atMs) {
+      throw invalid("Another reply is at the fork position by now.");
     }
 
     // A compaction's assistant summary is a real model message in Trace but never a visible
@@ -2133,8 +2295,14 @@ export class TraceService implements Traces {
     const msgTask: number[] = new Array<number>(messages.length).fill(-1);
     /** The pending new turn's starting point (message index); settled once request_begin determines the taskIndex. */
     let pendingFrom: number | null = null;
-    /** The navigator label of the pending turn: from its first user text that leaves one (see promptLabel). */
+    /**
+     * The pending turn's starting user text: its first one that leaves a navigator label (see
+     * promptLabel). The labels are made once every turn's text is known, so equal ones can be
+     * told apart (distinctPromptLabels).
+     */
     let pendingPrompt: string | null = null;
+    /** Each turn's starting user text, by taskIndex. */
+    const promptTexts = new Map<number, string>();
     /** Whether the pending span holds a turn's starting marker, not only a `task_begin` that opened it. */
     let pendingStartsTurn = false;
 
@@ -2206,7 +2374,7 @@ export class TraceService implements Traces {
         if (pendingFrom === null) pendingFrom = mi;
         pendingStartsTurn = true;
         if (startsUserTurn && p.type === "text" && pendingPrompt === null) {
-          pendingPrompt = promptLabel(p.text as string);
+          if (promptLabel(p.text as string) !== null) pendingPrompt = p.text as string;
         }
         // A user Prompt **always starts a new turn**: judging continuation solely
         // by "did the previous turn call a tool" isn't enough — if the previous
@@ -2260,7 +2428,7 @@ export class TraceService implements Traces {
               }
               pendingFrom = null;
               pendingStartsTurn = false;
-              if (pendingPrompt !== null) t.prompt = pendingPrompt;
+              if (pendingPrompt !== null) promptTexts.set(t.taskIndex, pendingPrompt);
               pendingPrompt = null;
             }
             msgTask[mi] = taskIndex;
@@ -2521,7 +2689,7 @@ export class TraceService implements Traces {
       }
       if (pendingStartsTurn) {
         const t = ensureTask(taskIndex);
-        if (pendingPrompt !== null) t.prompt = pendingPrompt;
+        if (pendingPrompt !== null) promptTexts.set(t.taskIndex, pendingPrompt);
       }
     }
 
@@ -2569,11 +2737,17 @@ export class TraceService implements Traces {
       // boundary, possibly hours after this turn ended.
       if (isTaskRecord(messages[k]!)) continue;
       if (isSessionUpdate(messages[k]!)) continue;
+      if (isShutdownSeal(messages[k]!)) continue;
       const ts = messages[k]!.timestamp;
       if (t.endTs === "" || ts > t.endTs) t.endTs = ts;
     }
 
     const tasks = [...taskStats.values()].sort((a, b) => a.taskIndex - b.taskIndex);
+    distinctPromptLabels(tasks.map((t) => promptTexts.get(t.taskIndex) ?? null)).forEach(
+      (label, i) => {
+        if (label !== null) tasks[i]!.prompt = label;
+      },
+    );
     // Total elapsed time = **the sum of each turn's duration**, matching exactly
     // the scope shown per-turn below (**including compaction turns** — their wall
     // clock time genuinely elapsed, each turn's card has its own duration, and the
@@ -2878,6 +3052,7 @@ export class TraceService implements Traces {
   ): Promise<{ imported: number; skipped: string[] }> {
     // One forced pass for the whole set: the index is never the authority for absence.
     await this.index.reconcileAgent(projectId, agentId, { force: true });
+    const approvalMode = (await this.importedApproval?.(projectId)) ?? "always-ask";
     const skipped: string[] = [];
     for (const { sessionId, files } of sessions) {
       const taken =
@@ -2900,7 +3075,7 @@ export class TraceService implements Traces {
           records: parseTraceLines(file.body),
         });
       }
-      this.indexImportedSession(projectId, agentId, sessionId);
+      this.indexImportedSession(projectId, agentId, sessionId, approvalMode);
     }
     return { imported: sessions.length - skipped.length, skipped };
   }
@@ -2939,12 +3114,17 @@ export class TraceService implements Traces {
    * a file the user deliberately imported is not one of those. Hence `client: "web"`: an
    * imported conversation is a conversation of this install.
    *
-   * `approvalMode` is backfilled with the default (a Trace does not record it), and the
-   * origin is recorded in the shared registry so the row lands in the right sidebar
-   * category. Facts too old or too broken to name a model are skipped rather than inserted
+   * `approvalMode` is the Project's (a Trace does not record one); a subagent's Session has none
+   * of its own and runs under its parent's. The origin is recorded in the shared registry so the
+   * row lands in the right sidebar category. Facts too old or too broken to name a model are skipped rather than inserted
    * half-formed — the Trace file itself is already written and readable either way.
    */
-  private indexImportedSession(projectId: string, agentId: string, sessionId: string): void {
+  private indexImportedSession(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    approvalMode: ApprovalMode,
+  ): void {
     const sessions = this.sessions;
     if (!sessions) return;
     const facts = this.store.getSession(sessionId);
@@ -2958,7 +3138,7 @@ export class TraceService implements Traces {
       provider: facts.provider,
       modelId: facts.modelId,
       workspace: facts.workspace,
-      approvalMode: "allow-all",
+      approvalMode: facts.source === "subagent" ? "allow-all" : approvalMode,
       title: facts.title,
       client: "web",
       hasTrace: true,

@@ -30,7 +30,12 @@
  *
  * This is a floor, not a framework: it styles the plain HTML an agent writes (headings, lists,
  * forms, tables, code) and gets out of the way. It is injected FIRST in the head, so a page's own
- * rules always win.
+ * rules win.
+ * - Under the pointer a fill weighs what it weighs at rest: the state stands in `:where()`, which
+ *   weighs nothing. A page that gives its buttons a background chose the label's colour for it, so
+ *   the background may not change behind the page's back: the label would be gone.
+ * - What a page asks for by a name of this sheet (`wb-primary`, `data-tone`) keeps its fill and its
+ *   ink together, also beside a general class of the page's own such as `.btn { background }`.
  */
 
 :root {
@@ -203,7 +208,7 @@ a {
   color: var(--wb-accent);
   text-decoration: none;
 }
-a:hover {
+:where(a):hover {
   text-decoration: underline;
 }
 
@@ -292,12 +297,30 @@ textarea {
   border-radius: var(--wb-radius);
   padding: 5px 8px;
 }
+/* A choice is as wide as its longest entry, and one long name would push it out of a narrow page.
+   In a table it keeps its width: a column would otherwise squeeze it. */
+:where(select:not(td *, th *)) {
+  max-width: 100%;
+}
+:where(label:has(> select)) {
+  min-width: 0;
+  /* A short choice stays readable. A browser without calc-size() keeps the line above. */
+  min-width: calc-size(max-content, min(size, 7rem));
+}
+/* The keyboard's ring weighs more than a class: `outline: none` on a field or a button is written
+   against a ring after a click, and would leave someone at the keyboard with no sign at all. It is
+   drawn in two colours, the text's and the page's, far enough apart that one of them stands out
+   from any fill, a page's own included. The inner one is a shadow and gives way to a page's own. */
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
-button:focus-visible {
-  outline: 2px solid var(--wb-accent);
-  outline-offset: 1px;
+button:focus-visible,
+:where(a, summary):focus-visible {
+  outline: 2px solid var(--wb-fg);
+  outline-offset: 2px;
+}
+:where(input, select, textarea, button, a, summary):focus-visible {
+  box-shadow: 0 0 0 2px var(--wb-canvas);
 }
 input[type="checkbox"],
 input[type="radio"] {
@@ -316,7 +339,7 @@ button {
   cursor: pointer;
   transition: background-color 150ms;
 }
-button:hover:not(:disabled) {
+button:where(:hover:not(:disabled)) {
   background: var(--wb-hover);
 }
 button:disabled {
@@ -328,7 +351,7 @@ button.wb-primary {
   border-color: var(--wb-accent);
   color: var(--wb-accent-fg);
 }
-button.wb-primary:hover:not(:disabled) {
+button.wb-primary:where(:hover:not(:disabled)) {
   background: var(--wb-accent);
   opacity: 0.9;
 }
@@ -399,10 +422,12 @@ button.wb-primary:hover:not(:disabled) {
   --_wb-badge-line: var(--wb-tone-info-line);
 }
 
+/* An animation jumps to its end instead of not running: what fades in from nothing still shows. */
 @media (prefers-reduced-motion: reduce) {
   * {
-    transition: none !important;
-    animation: none !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
   }
 }
 

@@ -87,6 +87,7 @@ import { Admin, Users, UsersRepo } from "@prismshadow/penguin-library-principal"
 import { HarnessHistoryIface } from "@prismshadow/penguin-library-trace/harness-history";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
+import { QueuedMessagesRepo } from "@prismshadow/penguin-library-session/repos/queued-messages";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
@@ -160,13 +161,11 @@ import {
 } from "@prismshadow/penguin-library-plugin/library-module";
 import { serverPackageDir } from "./plugin/library-host.js";
 import { pushedLibraryDir, unpackedAssetsDir } from "./hmr/asset-archives.js";
-import { listProjectDirs, setRipgrepAssetsSource } from "@prismshadow/penguin-core";
+import { setRipgrepAssetsSource } from "@prismshadow/penguin-core";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { SystemAppModule } from "@prismshadow/penguin-library-plugin/system-app-modules";
-import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
-import { migrateThinkingLevelsOnce } from "./services/thinking-level-migration.js";
 import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import { PluginModulesServiceProvider } from "./services/plugin-modules.js";
 import { PluginModuleRoutes } from "@prismshadow/penguin-library-plugin/routes/plugin-modules";
@@ -369,6 +368,7 @@ export class ProjectsModule {}
     SessionDriverRegistry,
     AgentStateStore,
     SchedulesRepo,
+    QueuedMessagesRepo,
     CoreSessionLoaders,
     DefaultTitleGenerators,
     SessionsModule,

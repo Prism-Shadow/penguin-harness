@@ -40,8 +40,15 @@ import {
   writeScheduleFile,
   type ScheduleConfigSource,
 } from "./schedule-store.js";
-import type { ScheduleDefinition } from "./schedule-file.js";
-import { latestSlotAt, nextSlotAfter, parseScheduleFile, slotInWindow } from "./schedule-file.js";
+import {
+  latestSlotAt,
+  nextSlotAfter,
+  parseScheduleFile,
+  savedDays,
+  slotInWindow,
+  type ScheduleDay,
+  type ScheduleDefinition,
+} from "./schedule-file.js";
 import { scheduleStatus } from "./schedules-status.js";
 import type {
   ProjectScheduleItem,
@@ -97,6 +104,15 @@ export interface SchedulesRouteDeps {
   clock?: Clock;
 }
 
+/** `days` of a request body: a list of words, which parseScheduleFile then judges. */
+export function daysOf(body: Record<string, unknown>): ScheduleDay[] | undefined {
+  const { days } = body;
+  if (days === undefined) return undefined;
+  if (!Array.isArray(days) || !days.every((day) => typeof day === "string" && day.length <= 3))
+    throw badRequest(`days must be a list such as ["mon", "fri"].`);
+  return days as ScheduleDay[];
+}
+
 const nowOf = (deps: Pick<SchedulesRouteDeps, "clock">): number =>
   (deps.clock ?? systemClock).now().getTime();
 
@@ -106,6 +122,7 @@ function parseUpsertBody(body: Record<string, unknown>): {
   enabled: boolean;
   startAt: string;
   period?: string;
+  days?: ScheduleDay[];
   endAt?: string;
   sessionId?: string;
   workspace?: string;
@@ -116,6 +133,7 @@ function parseUpsertBody(body: Record<string, unknown>): {
   const prompt = requireString(body, "prompt", { minLen: 1, maxLen: 100_000 });
   const startAt = requireString(body, "startAt", { minLen: 1, maxLen: 100 });
   const period = optionalString(body, "period", { minLen: 1, maxLen: 20 });
+  const days = daysOf(body);
   const endAt = optionalString(body, "endAt", { minLen: 1, maxLen: 100 });
   const sessionId = optionalString(body, "sessionId", { minLen: 1, maxLen: 200 });
   const workspace = optionalString(body, "workspace", { minLen: 1, maxLen: 4096 });
@@ -126,6 +144,7 @@ function parseUpsertBody(body: Record<string, unknown>): {
     enabled: body.enabled,
     startAt,
     ...(period !== undefined ? { period } : {}),
+    ...(days !== undefined ? { days } : {}),
     ...(endAt !== undefined ? { endAt } : {}),
     ...(sessionId !== undefined ? { sessionId } : {}),
     ...(workspace !== undefined ? { workspace } : {}),
@@ -167,6 +186,7 @@ function toItem(
     enabled: def.enabled,
     startAt: def.startAt,
     ...(def.period !== undefined ? { period: def.period } : {}),
+    ...(def.days !== undefined ? { days: def.days } : {}),
     ...(def.endAt !== undefined ? { endAt: def.endAt } : {}),
     ...(def.sessionId !== undefined ? { sessionId: def.sessionId } : {}),
     ...(def.workspace !== undefined ? { workspace: def.workspace } : {}),
@@ -196,7 +216,11 @@ async function upsert(
   name: string,
   body: Record<string, unknown>,
 ): Promise<void> {
-  const fields = parseUpsertBody(body);
+  const stored = await readScheduleFile(deps.config.root, projectId, agentId, name);
+  const fields = savedDays(
+    parseUpsertBody(body),
+    stored?.parsed.ok ? stored.parsed.def : undefined,
+  );
   const raw = serializeSchedule(fields);
   const parsed = parseScheduleFile(name, raw);
   if (!parsed.ok) throw badRequest(`Invalid schedule configuration: ${parsed.error}`);
@@ -268,6 +292,7 @@ export function scheduleRoutes(deps: SchedulesRouteDeps): Hono<AppEnv> {
     const res: SchedulesResponse = {
       schedules: entries.map((e) => toItem(e.def, e.state, e.queued, nowMs)),
       invalidFiles: invalid,
+      knowsDays: true,
     };
     return c.json(res);
   });

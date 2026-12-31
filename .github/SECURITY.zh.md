@@ -42,7 +42,7 @@ PenguinHarness 在你自己的机器上运行 Agent，而这个 Agent 会执行 
   `[command_policy]` 的 deny 规则。
 - 凭据泄露：API Key、机器人 Token 或 Vault 条目出现在日志、Trace、错误页、LLM 请求，或另一名用户的
   视图中。
-- 任何越过 server 多用户边界的行为——某个账号触及另一账号的 Project、Session、Workspace 或用量数据，
+- 任何越过 server 多用户边界的行为——某个账户触及另一账户的 Project、Session、Workspace 或用量数据，
   认证与会话 Token 处理可被攻破，或某个 API 路由缺少鉴权。
 - 能够动手的远端输入：网页、文件、MCP Server 或入站聊天消息中的内容，以用户无法预见的方式被当作指令
   执行，或根本没有经过审批边界就抵达了工具。
@@ -56,6 +56,6 @@ PenguinHarness 在你自己的机器上运行 Agent，而这个 Agent 会执行 
   [配置 → 命令策略](https://penguin.ooo/docs/configuration)。真正的隔离（bubblewrap、dsh）是另一层。
 - 有意暴露到不该暴露的网络上的 server。PenguinHarness 默认绑定 `127.0.0.1`，把它放到公网地址上是一项
   部署决定。
-- 已经拿到你的用户账号或数据根目录的人能够读到磁盘上的密钥。
+- 已经拿到你的用户账户或数据根目录的人能够读到磁盘上的密钥。
 - 模型 Provider、MCP Server 或其他第三方依赖自身的漏洞——请报告给它们各自的维护者。如果某个依赖的缺陷
   能通过 PenguinHarness 以其维护者不会视为 bug 的方式被利用，也请一并告知我们。

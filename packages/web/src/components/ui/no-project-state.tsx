@@ -3,19 +3,33 @@
  * and was granted none. Says so and offers the one action that fills it, creating a Project —
  * the dialog the Project switcher opens. Never a skeleton: nothing is loading.
  */
-import { Button, EmptyState } from "@prismshadow/penguin-ui";
+import { FolderIcon } from "lucide-react";
+import {
+  Button,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@prismshadow/penguin-kit";
 import { useOpenCreateProject } from "../../lib/project-create-location";
 import { S } from "../../lib/strings";
 
 export function NoProjectState() {
   const openCreate = useOpenCreateProject();
   return (
-    <div className="flex h-full items-center justify-center p-6">
-      <EmptyState
-        title={S.project.none}
-        description={S.project.noneDesc}
-        action={<Button onClick={openCreate}>{S.project.create}</Button>}
-      />
-    </div>
+    <Empty className="h-full">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <FolderIcon />
+        </EmptyMedia>
+        <EmptyTitle>{S.project.none}</EmptyTitle>
+        <EmptyDescription>{S.project.noneDesc}</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button onClick={openCreate}>{S.project.create}</Button>
+      </EmptyContent>
+    </Empty>
   );
 }

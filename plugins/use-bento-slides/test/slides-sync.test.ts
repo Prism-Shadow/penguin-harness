@@ -12,6 +12,7 @@ import {
   isEmpty,
   parseDeck,
   rebase,
+  replay,
 } from "../workbenches/slides/ui/sync.js";
 
 const text = (id: string, html: string, extra: Record<string, unknown> = {}) => ({
@@ -143,6 +144,45 @@ describe("a person and the Agent editing one deck", () => {
     const { doc, clashes } = rebase(theirs, diff(shown, mine), file);
     expect(doc.slides[0].elements[0]).toMatchObject({ x: 300, rotation: 15 });
     expect(clashes).toEqual([]);
+  });
+
+  it("does not take the person's own earlier words for somebody else's", () => {
+    const titled = (title: string, sub = "World") => {
+      const doc = base();
+      doc.slides[0].elements[0].html = title;
+      doc.slides[0].elements[1].html = sub;
+      return doc;
+    };
+    const file = titled("A");
+    // Written before the other version came, and while it was on its way into the editor.
+    const sets = [
+      { edits: diff(file, titled("AB")), base: file },
+      { edits: diff(titled("AB"), titled("ABC")), base: file },
+    ];
+    const quiet = replay(titled("A", "Theirs"), sets);
+    expect(quiet.doc).toEqual(titled("ABC", "Theirs"));
+    expect(quiet.clashes).toEqual([]);
+
+    const loud = replay(titled("X"), sets);
+    expect(loud.doc).toEqual(titled("ABC"));
+    expect(loud.clashes).toEqual([
+      { slide: "cover", element: "title", key: "html", theirs: "X", mine: "AB" },
+    ]);
+  });
+
+  it("does not call it a clash that the editor stamped both", () => {
+    const stamped = (at: string, title: string) => {
+      const doc = { ...base(), modified: at, docId: at };
+      doc.slides[0].elements[0].html = title;
+      return doc;
+    };
+    const mine = { ...base(), modified: "9:01", docId: "mine" };
+    const { doc, clashes } = merge(base(), mine, stamped("9:02", "Theirs"));
+    expect(doc.slides[0].elements[0].html).toBe("Theirs");
+    expect(clashes).toEqual([]);
+    expect(merge(base(), stamped("9:01", "Mine"), stamped("9:02", "Theirs")).clashes).toEqual([
+      { slide: "cover", element: "title", key: "html", theirs: "Theirs", mine: "Mine" },
+    ]);
   });
 });
 

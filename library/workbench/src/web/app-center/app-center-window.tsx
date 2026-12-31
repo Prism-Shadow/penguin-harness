@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
-import { Segmented } from "@prismshadow/penguin-ui";
+import { Tabs, TabsList, TabsTrigger } from "@prismshadow/penguin-kit";
 import type { LocatedShortcut } from "./arrangement";
 import {
   S,
+  useTitleRow,
   localizedText,
   useInstallManifest,
   workbenchAppPath,
@@ -13,6 +14,8 @@ import {
   setSelectedAppPath,
   pathWithAt,
   useWindowFrameAddress,
+  dockPageKey,
+  endWhenAllowed,
 } from "@prismshadow/penguin-web/internal";
 
 import {
@@ -106,6 +109,7 @@ export function AppCenterWindow(props: WindowProps) {
   if (src === undefined) return <AgentWorkbenchWindow {...props} />;
   return (
     <section aria-label={props.title} className="relative h-full min-h-0">
+      <h1 className="sr-only">{props.title}</h1>
       {props.exitFullScreen && (
         <SystemFullScreenActions title={props.title} exit={props.exitFullScreen} />
       )}
@@ -136,6 +140,8 @@ function AgentWorkbenchWindow(props: WindowProps) {
     // Once per answer that says so: the host's handler is a fresh function each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gone]);
+  /** What ends the page in the frame asks here first; another page of the app does, too. */
+  const guard = dockPageKey("app:" + props.appKey);
   /** Keep the selected workbench page when the window changes panes. */
   const [picked, setPicked] = useState<string | null>(null);
   const shown = (picked === null ? null : pages.find((page) => page.key === picked)) ?? tab;
@@ -145,8 +151,11 @@ function AgentWorkbenchWindow(props: WindowProps) {
   useEffect(() => setSelectedAppPath(props.appKey, path), [props.appKey, path]);
   // The window's address keeps where the page is, per page of the workbench.
   const { at, onLocation, onNavigate, place } = useWindowFrameAddress(props.appKey, shown?.key);
+  // The page's own title is on the row.
+  const titled = useTitleRow() && shown?.titleRow === true;
   return (
     <section aria-label={props.title} className="flex h-full min-h-0 flex-col">
+      {!titled && <h1 className="sr-only">{props.title}</h1>}
       {props.exitFullScreen && (
         <>
           <FullScreenActions
@@ -163,17 +172,19 @@ function AgentWorkbenchWindow(props: WindowProps) {
       {/* Only a workbench of several pages draws anything above its content: the switch between
           them. The app's own actions are in its sidebar row's menu. */}
       {!props.exitFullScreen && pages.length >= 2 && shown && (
-        <div className="shrink-0 overflow-x-auto px-2 py-1">
-          <Segmented
-            options={pages.map((page) => ({
-              value: page.key,
-              label: localizedText(locale, page.title, page.titleZh),
-            }))}
-            value={shown.key}
-            onChange={setPicked}
-            cols={Math.min(pages.length, 5) as 2 | 3 | 4 | 5}
-          />
-        </div>
+        <Tabs
+          value={shown.key}
+          onValueChange={(key) => endWhenAllowed(guard, () => setPicked(key as string))}
+          className="shrink-0 px-3"
+        >
+          <TabsList variant="line" overflow="menu" aria-label={props.title}>
+            {pages.map((page) => (
+              <TabsTrigger key={page.key} value={page.key}>
+                {localizedText(locale, page.title, page.titleZh)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       )}
       <div className="relative min-h-0 flex-1">
         {shown ? (
@@ -183,6 +194,8 @@ function AgentWorkbenchWindow(props: WindowProps) {
             projectId={projectId}
             agentId={shortcut.agentId}
             tab={shown}
+            guard={guard}
+            name={props.title}
             at={at}
             onLocation={onLocation}
             onNavigate={onNavigate}

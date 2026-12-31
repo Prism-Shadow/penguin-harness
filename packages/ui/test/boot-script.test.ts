@@ -1,18 +1,13 @@
 /**
- * The pre-paint script (src/boot.ts).
+ * The pre-paint script (src/boot.ts), for the sites that are drawn with this library. The Web App's
+ * page carries the kit's script, which packages/theme-pack/test/boot-script.test.ts holds.
  *
- * It exists twice: as `BOOT_SCRIPT`, generated from the same constants the app's theme provider
- * reads, and pasted inline into `packages/web/index.html`, where it runs before the bundle loads.
- * Two things break silently and only on a reload: the pasted copy falling behind the constants (a
- * new theme id that paints the default theme for one frame, then snaps), and the script disagreeing
- * with `applyThemeAttributes` / `readTextSize` about a stored value (the first frame and the second
- * frame differ, or the text-size migration writes something the provider would not). Both are held
- * here — the copy byte for byte, the behaviour by running the script against a fake document and a
- * fake store for every combination of stored preferences and comparing the root AND the store
- * afterwards with what the provider's path produces.
+ * It breaks silently and only on a reload: the script disagreeing with `applyThemeAttributes` /
+ * `readTextSize` about a stored value (the first frame and the second differ, or the text-size
+ * migration writes something the provider would not). It is run against a fake document and a fake
+ * store for every combination of stored preferences, and the root AND the store afterwards are
+ * compared with what the provider's path produces.
  */
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { Script, createContext, runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import {
@@ -47,7 +42,6 @@ import {
   isThemeId,
 } from "../src/tokens";
 import type { ThemeId } from "../src/tokens";
-import { WEB_DIR } from "./helpers/paths";
 
 /** The attributes the script and the provider write, captured from a stand-in `<html>`. */
 interface FakeRoot {
@@ -596,25 +590,5 @@ describe("readTextSize", () => {
     expect(readTextSize(fakeStorage({ [THEME_STORAGE_KEYS.textSize]: "constructor" }))).toBe(
       DEFAULT_TEXT_SIZE,
     );
-  });
-});
-
-describe("the inline copy in packages/web/index.html", () => {
-  const indexHtml = join(WEB_DIR, "index.html");
-  const html = readFileSync(indexHtml, "utf8");
-  /** Inline classic scripts: no `src`, no `type="module"`. */
-  const inline = [...html.matchAll(/<script(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/g)]
-    .filter((m) => !/type\s*=\s*["']module["']/.test(m[1]!))
-    .map((m) => m[2]!.trim());
-
-  it("reads the web app's index.html", () => {
-    expect(existsSync(indexHtml)).toBe(true);
-  });
-
-  it("carries BOOT_SCRIPT verbatim, once", () => {
-    const copies = inline.filter((script) => script.includes(THEME_STORAGE_KEYS.mode));
-    expect(copies, "Regenerate the inline script from BOOT_SCRIPT (src/boot.ts).").toEqual([
-      BOOT_SCRIPT,
-    ]);
   });
 });

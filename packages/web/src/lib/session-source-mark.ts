@@ -1,7 +1,7 @@
 /**
  * The source mark of a Session a program opened (the Agent API, a scheduled task or `penguin
- * run`), as a registry glyph and the tooltip that names it — the mark a sidebar row carries once
- * the user has unarchived such a Session. The archive page and the archived stub name the source
+ * run`), as a Kubai line icon, the set of every mark in that column, and the tooltip that names it
+ * — the mark a sidebar row carries once the user has unarchived such a Session. The archive page and the archived stub name the source
  * in words instead, in a pill (programSource gives the source, `S.chat.sessionSource` the word).
  *
  * A scheduled task's run takes the calendar, not the alarm clock: the alarm is the separate mark
@@ -10,22 +10,23 @@
  */
 import type { SessionInfo, SessionSource } from "@prismshadow/penguin-server/api";
 import { isPageSource } from "@prismshadow/amsp/records";
-import { ICONS } from "@prismshadow/penguin-ui";
+import type { KubaiIconComponent } from "kubai-icons-react";
+import { AnvilIcon, CalendarIcon, PlugIcon, TerminalIcon } from "kubai-icons-react/line";
 import { S } from "./strings";
 
 /** The sources a program opens a Session for: a person's, a subagent and a company Session are none of them. */
 export type ProgramSource = Extract<SessionSource, "api" | "schedule" | "cli" | "workbench">;
 
-const SOURCE_GLYPHS: Record<ProgramSource, string> = {
-  api: ICONS.plug,
-  schedule: ICONS.calendar,
-  cli: ICONS.terminalPrompt,
-  workbench: ICONS.anvil,
+const SOURCE_ICONS: Record<ProgramSource, KubaiIconComponent> = {
+  api: PlugIcon,
+  schedule: CalendarIcon,
+  cli: TerminalIcon,
+  workbench: AnvilIcon,
 };
 
-/** A row's source mark, as `SessionRow` takes it. */
+/** A row's source mark. */
 export interface SourceMark {
-  sourceGlyph: string;
+  sourceIcon: KubaiIconComponent;
   sourceLabel: string;
 }
 
@@ -41,7 +42,7 @@ export function programSource(s: Pick<SessionInfo, "source">): ProgramSource | n
 export function backgroundSourceMark(s: SessionInfo): SourceMark | null {
   const source = programSource(s);
   if (source === null) return null;
-  return { sourceGlyph: SOURCE_GLYPHS[source], sourceLabel: S.chat.sessionSource[source] };
+  return { sourceIcon: SOURCE_ICONS[source], sourceLabel: S.chat.sessionSource[source] };
 }
 
 function isProgramSource(source: SessionSource | undefined): source is ProgramSource {

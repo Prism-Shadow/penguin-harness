@@ -13,6 +13,8 @@
  * - A drop splices the rendered list into the stored order: an unmoved drop writes nothing,
  *   unloaded groups keep their places, pins and unpins do not fling groups, stale keys stay.
  * - The group order and each group's row order are independent.
+ * - The automatic order is by last use, as it was when the list first showed each folder: something
+ *   starting in one later moves none of them, and a folder that is new comes first.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -21,6 +23,7 @@ import {
   loadGroupOrder,
   orderGroups,
   saveGroupOrder,
+  settleGroups,
   type GroupOrderStorage,
 } from "@prismshadow/penguin-library-session/web/session-list/group-order";
 
@@ -331,5 +334,33 @@ describe("group order and row order are independent axes", () => {
       "s1a",
       "s1b",
     ]);
+  });
+});
+
+describe("settleGroups: the automatic order, kept while somebody works", () => {
+  const at = (day: number) => new Date(Date.UTC(2026, 0, day)).toISOString();
+  const used = (workspace: string, day: number, created = day) => ({
+    workspace,
+    createdAt: at(created),
+    lastActiveAt: at(day),
+  });
+  const settle = (
+    rows: ReturnType<typeof used>[],
+    settled: ReadonlyMap<string, string> = new Map(),
+    latest: Record<string, string> = {},
+    empty: string[] = [],
+  ) => {
+    const groups = groupSessionsByWorkspace(rows);
+    for (const key of empty)
+      groups.push({ ...groups[0]!, key, temp: false, sessions: [], fullPath: key });
+    const out = settleGroups(groups, new Map(Object.entries(latest)), settled, at(31));
+    return { keys: out.groups.map((g) => g.key), settled: out.settled };
+  };
+
+  it("moves none of them when something starts in one", () => {
+    const first = settle([used("/a", 9), used("/b", 5), used("/c", 3)]);
+    const later = settle([used("/c", 12), used("/a", 9), used("/b", 5)], first.settled);
+    expect(later.keys).toEqual(["/a", "/b", "/c"]);
+    expect(later.settled).toBe(first.settled);
   });
 });

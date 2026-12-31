@@ -37,8 +37,10 @@ export interface SkillsRouteDeps {
   config: PluginProcessConfig;
   access: Access;
   docsSync?: { sync(): Promise<unknown> };
+  /** Tells the open tabs that what the Agent has installed changed; absent in standalone route tests. */
+  installsChanged?: (projectId: string, agentId: string) => void;
 }
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   badRequest,
   readJson,
@@ -79,7 +81,7 @@ function parseSkillArchive(archive: Buffer): ArchiveSkill {
   try {
     entries = unzipBounded(new Uint8Array(archive));
   } catch (err) {
-    if (err instanceof HttpError) throw err;
+    if (isHttpError(err)) throw err;
     throw badRequest("dataBase64 is not a valid zip archive.");
   }
   const files = Object.entries(entries).filter(([name]) => !name.endsWith("/"));
@@ -250,6 +252,7 @@ export function agentSkillsRoutes(deps: SkillsRouteDeps): Hono<AppEnv> {
     // staged and swapped in, so no stale file survives and an interrupted import leaves no
     // half-written Skill behind (subdirectories kept).
     await replaceSkillDirectory(dir, skill.files);
+    deps.installsChanged?.(projectId, agentId);
     return c.json(await listResponse(projectId, agentId), 201);
   });
 
@@ -309,6 +312,7 @@ export function agentSkillsRoutes(deps: SkillsRouteDeps): Hono<AppEnv> {
     }
     await removeSkill(deps.config.root, projectId, agentId, name);
     void deps.docsSync?.sync().catch(() => {});
+    deps.installsChanged?.(projectId, agentId);
     return c.body(null, 204);
   });
 

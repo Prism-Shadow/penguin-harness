@@ -64,7 +64,7 @@ import {
   removeVaultEntry,
   setVaultEntry,
 } from "@prismshadow/penguin-core";
-import { parseApprovalAnswer } from "@prismshadow/penguin-library-session/cli";
+import { confirmed } from "@prismshadow/penguin-library-session/cli";
 import { terminalInput } from "@prismshadow/penguin-library-cli/console-input";
 import { resolveProjectRoot } from "@prismshadow/penguin-library-cli/root-option";
 import { maskApiKey } from "@prismshadow/penguin-library-cli/i18n";
@@ -207,7 +207,7 @@ function confirmYes(prompt: string, input: NodeJS.ReadableStream): Promise<boole
     const onSigint = () => finish(false);
     process.once("SIGINT", onSigint);
     rl.on("close", () => finish(false));
-    rl.question(prompt, (answer) => finish(parseApprovalAnswer(answer) === "allow"));
+    rl.question(prompt, (answer) => finish(confirmed(answer)));
   });
 }
 

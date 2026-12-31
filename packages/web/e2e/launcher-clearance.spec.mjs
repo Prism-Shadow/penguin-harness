@@ -13,6 +13,7 @@
  * - once the right dock opens, the ball goes and the column gives the gutter back.
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
@@ -24,8 +25,8 @@ const PROMPT = "launcher clearance check";
 const REPLY = "Command finished; the result looks as expected.";
 
 const COPY = {
-  zh: { placeholder: /输入消息/, allow: "允许" },
-  en: { placeholder: /Type a message/, allow: "Allow" },
+  zh: { placeholder: /输入消息/, allow: "仅本次允许" },
+  en: { placeholder: /Type a message/, allow: "Allow once" },
 };
 
 async function openSession(page, userId, lang) {
@@ -58,59 +59,51 @@ async function openSession(page, userId, lang) {
   await expect(page.getByPlaceholder(COPY[lang].placeholder)).toBeVisible();
 }
 
+/** The boxes of the conversation, by name: the transcript's column is what its messages span. */
+const BOXES = `(() => {
+  const region = document.querySelector('[data-find-region="conversation"]');
+  const box = (el) => {
+    if (!el) return null;
+    const { left, right, top, bottom } = el.getBoundingClientRect();
+    return { left, right, top, bottom };
+  };
+  const rows = [...region.querySelectorAll('[data-slot="message"]')].map(box);
+  return {
+    ball: box(document.querySelector('[data-testid="dock-launcher-ball"]')),
+    column: rows.length && {
+      left: Math.min(...rows.map((row) => row.left)),
+      right: Math.max(...rows.map((row) => row.right)),
+    },
+    composer: box(document.querySelector('[data-slot="composer"]')),
+    bubble: box(region.querySelector('[data-slot="bubble"]')),
+    card: box(region.querySelector('[data-slot="confirmation"]')),
+    table: box(region.querySelector('[data-slot="table-container"]')),
+  };
+})()`;
+
 /**
- * Which of the conversation's boxes the ball or its caption intersects, by name; an empty list
- * is the pass. Boxes that are not on the page are skipped, so one helper serves the pending
- * approval and the finished reply.
+ * Which of the named boxes the ball covers, and which are not on the page: an empty list is the
+ * pass. The column is checked across only: wherever the ball is dragged along the edge, the
+ * column's band of the body is where the transcript scrolls by.
  */
-function overlaps(page) {
-  return page.evaluate((text) => {
-    const ball = document.querySelector('[data-testid="dock-launcher-ball"]');
-    if (!ball) return ["no ball"];
-    const caption = ball.querySelector("span.ui-glass");
-    const column = document.querySelector('[data-find-region="conversation"] > .max-w-3xl');
-    const composer = document.querySelector("textarea")?.closest(".max-w-3xl");
-    // The pending approval's attention panel, the full-width part of its card.
-    const card = document.querySelector('[data-wallpaper-surface="tone"][data-tone="warning"]');
-    const table = document.querySelector('[data-find-region="conversation"] table');
-    let scroller = table?.parentElement ?? null;
-    while (scroller && scroller !== column && getComputedStyle(scroller).overflowX === "visible") {
-      scroller = scroller.parentElement;
-    }
-    if (scroller === column) scroller = null;
-    const prompt = [...document.querySelectorAll('[data-find-region="conversation"] p')].find(
-      (p) => p.textContent === text,
-    );
-    const bubble = prompt?.closest(".ui-edge") ?? null;
-    const content = { column, composer, card, scroller, bubble };
-    const across = (a, b) => a.left < b.right && b.left < a.right;
-    // The column is checked across only: wherever the ball is dragged along the edge, the
-    // column's band of the body is where the transcript scrolls by.
-    const hit = (a, b, name) =>
-      across(a, b) && (name === "column" || (a.top < b.bottom && b.top < a.bottom));
-    const out = [];
-    for (const [floatName, floating] of Object.entries({ ball, caption })) {
-      if (!floating) continue;
-      const f = floating.getBoundingClientRect();
-      for (const [name, el] of Object.entries(content)) {
-        if (el && hit(f, el.getBoundingClientRect(), name)) out.push(`${floatName} × ${name}`);
-      }
-    }
-    return out;
-  }, PROMPT);
+async function overlaps(page, names) {
+  const boxes = await page.evaluate(BOXES);
+  if (!boxes.ball) return ["no ball"];
+  const { ball } = boxes;
+  return names.flatMap((name) => {
+    const box = boxes[name];
+    if (!box) return [`no ${name}`];
+    const across = ball.left < box.right && box.left < ball.right;
+    const down = name === "column" || (ball.top < box.bottom && box.top < ball.bottom);
+    return across && down ? [`ball × ${name}`] : [];
+  });
 }
 
 /** The transcript column's and the composer's horizontal centres (px). */
-function centres(page) {
-  return page.evaluate(() => {
-    const mid = (el) => {
-      const r = el.getBoundingClientRect();
-      return (r.left + r.right) / 2;
-    };
-    const column = document.querySelector('[data-find-region="conversation"] > .max-w-3xl');
-    const composer = document.querySelector("textarea")?.closest(".max-w-3xl");
-    return { column: mid(column), composer: mid(composer) };
-  });
+async function centres(page) {
+  const { column, composer } = await page.evaluate(BOXES);
+  const mid = (box) => (box.left + box.right) / 2;
+  return { column: mid(column), composer: mid(composer) };
 }
 
 function streamPadding(page) {
@@ -136,15 +129,23 @@ for (const lang of ["zh", "en"]) {
     await expect(allow).toBeVisible();
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 });
-      await expect.poll(() => overlaps(page), { message: `pending ${width}` }).toEqual([]);
+      await expect
+        .poll(() => overlaps(page, ["column", "composer", "bubble", "card"]), {
+          message: `pending ${width}`,
+        })
+        .toEqual([]);
     }
 
-    await allow.click();
+    await answer(allow);
     await expect(page.getByText(REPLY, { exact: true })).toBeVisible();
     await expect(page.locator('[data-find-region="conversation"] table')).toBeVisible();
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 });
-      await expect.poll(() => overlaps(page), { message: `reply ${width}` }).toEqual([]);
+      await expect
+        .poll(() => overlaps(page, ["column", "composer", "bubble", "table"]), {
+          message: `reply ${width}`,
+        })
+        .toEqual([]);
     }
 
     // 1440: the centred column's margin already holds the ball, so nothing moves.
@@ -190,6 +191,5 @@ test("Edit stays clear of the phone launcher after restoring an interrupted mess
   // The launcher can be dragged to any height along the right edge.
   const button = await edit.boundingBox();
   const launcher = await ball.boundingBox();
-  const caption = await ball.locator("span.ui-glass").boundingBox();
-  expect(button.x + button.width).toBeLessThanOrEqual(Math.min(launcher.x, caption.x));
+  expect(button.x + button.width).toBeLessThanOrEqual(launcher.x);
 });

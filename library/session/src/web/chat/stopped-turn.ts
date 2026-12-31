@@ -1,18 +1,8 @@
 /**
- * The message a stopped run still holds: what 「[修改]」 on the stop marker puts back in the
- * composer.
- *
- * A stop leaves the unfinished turn's input held (the same input Retry sends again), and that
- * input began with a message the person sent. It is the nearest user message above the marker,
- * provided every Task passed on the way up was unfinished too — ended by a stop marker, an
- * error line or a retry ladder that gave up. A Task that completed in between means the held
- * input is not that message (a compaction stopped after a finished reply holds none of it), and
- * a run opened by something nobody typed — a hook's continue, a goal round, a schedule, an
- * organization trigger, a background notice, a hand-off's source block — has nothing to edit.
- *
- * The message comes back the way the transcript draws it: the text the person sent (the
- * references they staged already rode it as text), its images, its attached files and the
- * Skills it was sent with. Reading the images' and files' bytes is stopped-turn-content.ts's.
+ * The message a stopped run still holds, which "Edit" puts back into the message box: the nearest
+ * one of the person's above the marker, as long as every Task on the way up was unfinished too. A
+ * Task that was completed in between means that the held input is another. What nobody typed has
+ * nothing to edit.
  */
 import {
   S,
@@ -51,10 +41,7 @@ function endsUnfinished(item: ChatItem | undefined): boolean {
   );
 }
 
-/**
- * The message the stop marker at `at` holds, or null when there is none to edit (see the
- * module header for the rule).
- */
+/** The message the stop marker at `at` holds, or null. */
 export function stoppedTurnMessage(items: readonly ChatItem[], at: number): StoppedMessage | null {
   // The turn cap's 「[已停止]」 ends a Task that ran to its limit, not one the person stopped.
   const marker = items[at];
@@ -97,11 +84,7 @@ function writtenBody(raw: string): boolean {
   );
 }
 
-/**
- * A person's user text read back into what they sent, with the images that followed it, or null
- * when it was not typed: a source block (a hand-off, a model switch, a background notice, an
- * organization trigger, a schedule).
- */
+/** What a person sent, read back from its text; null when nobody typed it. */
 function sentMessage(raw: string, following: string[]): StoppedMessage | null {
   if (!writtenBody(raw) || parseOrgTriggerMessage(raw) || parseScheduledMessage(raw)) return null;
   const skills = parseSkillsMessage(raw);
@@ -109,9 +92,7 @@ function sentMessage(raw: string, following: string[]): StoppedMessage | null {
   const names = skills?.skills ?? [];
   // A Skills-only send carried the composer's own line in place of a body; nobody typed it.
   const typed = names.length > 0 && text === S.chat.skillsAutoMessage(names) ? "" : text;
-  // The transcript's rule (SentMessage): a message whose text names its images by path line has
-  // image items too, references to the same files, so only the lines count; a Trace written
-  // before every image got a line has the items alone.
+  // The text's lines name the images; only a Trace from before that has them as items alone.
   const shown = images.length > 0 ? images : following;
   return { text: typed, images: shown, files, skills: names };
 }

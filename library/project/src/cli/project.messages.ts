@@ -43,7 +43,7 @@ export const projectEn: ProjectText = {
 export const projectZh: ProjectText = {
   project: {
     desc: "管理 Project",
-    lsDesc: "列出当前账号可用的 Project",
+    lsDesc: "列出当前账户可用的 Project",
     colId: () => "ID",
     colName: () => "名称",
     colRole: () => "角色",

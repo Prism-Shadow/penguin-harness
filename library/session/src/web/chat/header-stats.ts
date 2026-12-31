@@ -33,7 +33,8 @@
  *     idle refetch always has);
  *   - a brand-new session with no recorded cost and a still-zero estimate shows nothing
  *     (not $0.00), and a recorded zero-cost session still shows $0 — both unchanged;
- *   - everything resets only on session switch (advanceCostStat re-keys on sessionId).
+ *   - everything resets only on session switch (advanceCostStat re-keys on sessionId), and
+ *     starts there from the row last read for that session, when one is known.
  */
 import { formatMoney } from "@prismshadow/penguin-web/internal";
 
@@ -87,19 +88,30 @@ export function createCostStatHold(): CostStatHold {
  * (new) priced to report; only the `*` flag updates when a row exists. A priced cost replaces
  * the base and absorbs the settled Tasks (and, via the snapshot taken on the next observation,
  * the open Task's live-so-far). Ignores a resolve that raced a session switch.
+ * Returns whether the hold changed: only then is there something to draw again.
  */
 export function applyUsageFetch(
   hold: CostStatHold,
   sessionId: string,
   row: UsageCostRow | null,
-): void {
-  if (hold.sessionId !== sessionId) return;
-  if (row === null) return;
+): boolean {
+  if (hold.sessionId !== sessionId || row === null) return false;
+  // What is held already, with nothing counted since: the hold stands as the row would leave it.
+  if (
+    (row.cost ?? null) === hold.sessionCost &&
+    row.hasUncosted === hold.costUncosted &&
+    hold.settledUsd === 0 &&
+    hold.lastLiveUsd === 0 &&
+    hold.liveAtFetchUsd === 0 &&
+    !hold.pendingFetchSnapshot
+  )
+    return false;
   hold.costUncosted = row.hasUncosted;
-  if (row.cost == null) return;
+  if (row.cost == null) return true;
   hold.sessionCost = row.cost;
   hold.settledUsd = 0;
   hold.pendingFetchSnapshot = true;
+  return true;
 }
 
 /** One per-render observation of the selected session's stream. */
@@ -112,12 +124,16 @@ export interface CostStatObservation {
   loading: boolean;
   /** bucketCostUsd of the open Task's live buckets; null with no open Task or no pricing. */
   liveUsd: number | null;
+  /** The row last read for this session, by a page before this one; read when the hold re-keys. */
+  known?: UsageCostRow | null;
   currency: "USD" | "CNY";
 }
 
 /** What the chip renders: null costText = nothing to show yet for this session. */
 export interface CostStatDisplay {
   costText: string | null;
+  /** The figure `costText` formats, in USD (null with it), for a reading that counts. */
+  costUsd: number | null;
   costUncosted: boolean;
 }
 
@@ -136,6 +152,7 @@ function show(hold: CostStatHold, usd: number | null, uncosted: boolean, currenc
   }
   return {
     costText: usd != null ? formatMoney(usd, currency) : null,
+    costUsd: usd,
     costUncosted: uncosted,
   };
 }
@@ -148,6 +165,7 @@ function show(hold: CostStatHold, usd: number | null, uncosted: boolean, currenc
 export function advanceCostStat(hold: CostStatHold, obs: CostStatObservation): CostStatDisplay {
   if (obs.sessionId !== hold.sessionId) {
     Object.assign(hold, createCostStatHold(), { sessionId: obs.sessionId });
+    if (obs.sessionId !== null) applyUsageFetch(hold, obs.sessionId, obs.known ?? null);
   }
   if (obs.loading) {
     // A (re)loading model emits placeholder observations (empty items, closed task): fold and
@@ -178,8 +196,10 @@ export function advanceCostStat(hold: CostStatHold, obs: CostStatObservation): C
   }
   // Task boundary — a new Task started (goal rounds included) or the open one closed: fold the
   // finished Task's un-absorbed live remainder into the settled base, so the total carries
-  // across the boundary instead of restarting from the zeroed buckets.
-  if (
+  // across the boundary instead of restarting from the zeroed buckets. Not in the observation
+  // that took the snapshot: the fetch holds the finished Tasks already, and folding would drop
+  // the snapshot and count the open one twice (a page opened while it runs).
+  else if (
     obs.taskCount > hold.taskCount ||
     (!obs.taskOpen && (hold.lastLiveUsd > 0 || hold.liveAtFetchUsd > 0))
   ) {

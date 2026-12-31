@@ -9,7 +9,18 @@
  * A recording comes from the dictation's capture (voice/recording.ts), which is already 16 kHz
  * mono 16-bit WAV: ten minutes stay under the 20 MB ceiling (about 19 MB).
  */
-import { AUDIO_EXTENSIONS } from "@prismshadow/penguin-ui";
+
+/** The extensions a browser plays in an `<audio>` element. */
+const AUDIO_EXTENSIONS: readonly string[] = [
+  "wav",
+  "mp3",
+  "m4a",
+  "ogg",
+  "oga",
+  "webm",
+  "flac",
+  "aac",
+];
 
 /** The server's per-clip ceiling (`INPUT_AUDIO_MAX_MB`): a larger file goes as a file attachment. */
 export const AUDIO_CLIP_MAX_MB = 20;

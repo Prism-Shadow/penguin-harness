@@ -206,6 +206,33 @@ describe("CI build order", () => {
     }
   });
 
+  it("keeps the node_modules a build writes into its dist, and never the installed one", () => {
+    const root = mkdtempSync(join(tmpdir(), "penguin-ci-modules-"));
+    const dir = "packages/ui";
+    const entry = { cwd: root, cache: join(root, "cache"), dir, key: "build" };
+    const put = (file, text) => {
+      mkdirSync(dirname(join(root, dir, file)), { recursive: true });
+      writeFileSync(join(root, dir, file), text);
+    };
+    const read = (file) => readFileSync(join(root, dir, file), "utf8");
+    const types = "dist/workbench/types/node_modules/react/index.d.ts";
+    const installed = "node_modules/react/dist/index.js";
+    try {
+      execFileSync("git", ["init", "--quiet"], { cwd: root });
+      writeFileSync(join(root, ".gitignore"), "dist/\nnode_modules/\n");
+      put(types, "built");
+      put(installed, "installed before");
+      storeBuild(entry);
+      put(types, "of an older build");
+      put(installed, "installed since");
+      assert.ok(restoreBuild(entry));
+      assert.equal(read(types), "built");
+      assert.equal(read(installed), "installed since");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("reads a file by its content, whatever its times and links say", () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "penguin-ci-files-")));
     const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "pipe" });

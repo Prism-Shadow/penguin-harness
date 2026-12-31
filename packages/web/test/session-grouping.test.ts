@@ -774,12 +774,9 @@ describe("the watermark of a merged list", () => {
   it("the cut keeps the rows at or above it, in order, and the open conversation wherever it falls", () => {
     const rows = [at(1), at(5), at(3), at(4), at(2)];
     expect(cutAtWatermark(rows, at(3)).map((r) => r.sessionId)).toEqual(["s-5", "s-4", "s-3"]);
-    expect(cutAtWatermark(rows, at(3), "s-1").map((r) => r.sessionId)).toEqual([
-      "s-5",
-      "s-4",
-      "s-3",
-      "s-1",
-    ]);
+    expect(
+      cutAtWatermark(rows, at(3), (r) => r.sessionId === "s-1").map((r) => r.sessionId),
+    ).toEqual(["s-5", "s-4", "s-3", "s-1"]);
     expect(cutAtWatermark(rows, null).map((r) => r.sessionId)).toEqual([
       "s-5",
       "s-4",

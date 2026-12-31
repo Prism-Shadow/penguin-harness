@@ -27,6 +27,7 @@
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { minifySurely } from "../../scripts/tailwind-optimize.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -140,7 +141,9 @@ export default defineConfig({
     mockWebNetwork(),
     workbenchAssets(),
     react(),
-    tailwindcss(),
+    // Minified behind Tailwind, as in the app's own build.
+    tailwindcss({ optimize: false }),
+    minifySurely(import.meta.url, /\/src\/(?:styles|app\/app|library\/library)\.css$/),
     penguinUi(),
     katexWoff2Only(),
     frameDocument(),

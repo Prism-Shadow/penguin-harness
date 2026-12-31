@@ -1,1 +1,1 @@
-export { TrendChart } from "./trend-chart";
+export { RequestsChart, chartsSoon } from "./usage-charts";

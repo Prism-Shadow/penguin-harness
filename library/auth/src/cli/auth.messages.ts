@@ -90,10 +90,10 @@ export const authZh: AuthText = {
     statusDesc: "显示已记住的会话",
     logoutDesc: "吊销并忘记已记住的会话",
     server: "服务地址（默认：该数据根上正在运行的服务）",
-    userId: "登录的账号（不给时会询问；默认 admin）",
+    userId: "登录的账户（不给时会询问；默认 admin）",
     password: "密码（也可用 PENGUIN_PASSWORD；都没给时会提示输入）",
     print: "同时把会话令牌打印到 stdout",
-    accountPrompt: (fallback) => `账号 [${fallback}]：`,
+    accountPrompt: (fallback) => `账户 [${fallback}]：`,
     prompt: (userId) => `${userId} 的密码：`,
     emptyPassword: "没有输入密码。",
     noServer: (root) => `${root} 上没有正在运行的服务，无处登录——请用 --server <url> 指定。`,
@@ -112,11 +112,11 @@ export const authZh: AuthText = {
 
   authToken: {
     desc: "为该数据根签发短期 API 会话令牌（供通过 ssh 连接本机的控制端使用）",
-    userId: "签发给哪个账号（默认 admin）",
+    userId: "签发给哪个账户（默认 admin）",
     ttlSeconds: "有效期秒数（默认 3600）",
     mark: "在令牌前打印固定标记行，供需要从 shell 输出里解析它的调用方使用",
     badTtl: "--ttl-seconds 必须是正整数。",
-    noServer: (root) => `${root} 上没有 web.db——该数据根上从未运行过服务，因此没有可签发的账号。`,
+    noServer: (root) => `${root} 上没有 web.db——该数据根上从未运行过服务，因此没有可签发的账户。`,
     failed: (detail) => `签发失败：${detail}`,
   },
 };

@@ -80,6 +80,11 @@ const isOsCoupledDir = (dir) =>
   /^library\/(?:terminal|sandbox)(?:\/|$)/.test(dir) ||
   /^plugins\/(?:sandbox-[a-z]+|agent-state-(?:gix|gitcl))(?:\/|$)/.test(dir);
 /**
+ * Suites that keep every processor busy, with browser pages side by side. A job runs each by itself
+ * after its other packages, whose tests have short time limits.
+ */
+const RUNS_ALONE = new Set(["@penguinharness/agent-development"]);
+/**
  * Packages that read a library package's web half alone: a library change on the server side
  * skips them, and a change on the web side skips the server, which imports only the root barrel.
  */
@@ -124,6 +129,18 @@ const CI_ONLY = new Map([
   ["scripts/test/ci-plan.test.mjs", null],
   ["scripts/test/ci-build.test.mjs", null],
   ["scripts/test/ci-gate.test.mjs", null],
+  // style runs these in every run too.
+  ["scripts/test/declarations.test.mjs", null],
+  // style runs it in every run, over every screen and page (ci.yml, "UI rules").
+  ["scripts/check-ui-rules.mjs", null],
+  ["scripts/lib/kit-use.mjs", null],
+  ["scripts/test/table-runs.test.mjs", null],
+  ["scripts/test/plugin-packs.test.mjs", null],
+  ["scripts/check-plugin-lists.mjs", null],
+  ["scripts/test/check-plugin-lists.test.mjs", null],
+  ["scripts/check-settings-names.mjs", null],
+  ["scripts/check-agent-guides.mjs", null],
+  ["scripts/test/check-agent-guides.test.mjs", null],
   // The npm job's steps: npm packaging walks `stamp` and `test-smoke`; release.yml runs the rest.
   ["scripts/release-npm.sh", "packaging"],
   // node-pty's portable Linux bindings: built (linux-pty.yml), staged and checked by npm
@@ -156,6 +173,13 @@ export function crossOSRequested({ event, platforms }) {
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 const command = (names, task) =>
   `pnpm ${names.map((name) => `--filter ${quote(name)}`).join(" ")} ${task}`;
+const testCommands = (names, task) =>
+  [
+    names.filter((name) => !RUNS_ALONE.has(name)),
+    ...names.filter((name) => RUNS_ALONE.has(name)).map((name) => [name]),
+  ]
+    .filter((group) => group.length)
+    .map((group) => command(group, task));
 
 export function planCI({
   cwd = process.cwd(),
@@ -164,14 +188,17 @@ export function planCI({
   event = "push",
   platforms = "",
   share = true,
+  // The tests ask for a hundred plans of one workspace and keep pnpm's answer.
+  pnpm = (args, cwd) =>
+    execFileSync("pnpm", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
 } = {}) {
   const crossOS = crossOSRequested({ event, platforms });
   cwd = realpathSync(cwd);
   const run = (bin, args) =>
     execFileSync(bin, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  const projects = JSON.parse(
-    run("pnpm", ["list", "--recursive", "--depth", "-1", "--json"]),
-  ).filter((project) => resolve(project.path) !== resolve(cwd));
+  const projects = JSON.parse(pnpm(["list", "--recursive", "--depth", "-1", "--json"], cwd)).filter(
+    (project) => resolve(project.path) !== resolve(cwd),
+  );
   const byName = new Map(projects.map((project) => [project.name, project]));
   const names = new Set(byName.keys());
   /** Every package's direct dependents in the workspace. */
@@ -774,6 +801,14 @@ export function planCI({
       add(`${prefix}web`);
       return true;
     }
+    if (owner.dir === "packages/kit") {
+      // These take the kit's sources by an alias; no package.json names it.
+      addDirect(owner.name);
+      add(`${prefix}web`);
+      addDirect(`${prefix}outer-pages`);
+      addDirect(`${prefix}browser-extension`);
+      return true;
+    }
     if (owner.dir.startsWith("plugins/")) {
       const rest = file.slice(owner.dir.length + 1);
       const addGitclConsumers = () => {
@@ -1053,7 +1088,7 @@ export function planCI({
     shard: name,
     packages: names,
     build: build(names),
-    tests: command(names, testTask(extra.split)),
+    tests: testCommands(names, testTask(extra.split)).join(" && "),
     ...extra,
   });
   /**
@@ -1139,7 +1174,7 @@ export function planCI({
           `${task(name)} --coverage --coverage.reporter=text-summary --coverage.reporter=json-summary --coverage.reporter=lcov`,
         ),
       ),
-      ...(ordinary.length ? [command(ordinary, testTask(entry.split))] : []),
+      ...testCommands(ordinary, testTask(entry.split)),
     ].join(" && ");
   }
   // macOS keeps its sites in one job: a full run already fills the account's five concurrent macOS
@@ -1175,6 +1210,10 @@ export function planCI({
     ? command(types, "typecheck").replace("pnpm", "pnpm --no-sort")
     : "";
   const webTables = [web, `${prefix}ui-gallery`].some((name) => types.includes(name));
+  // Likewise the kit's declarations, which the tables' run writes too: these two write them.
+  const kitTypes = [`${prefix}outer-pages`, `${prefix}browser-extension`].every((name) =>
+    types.includes(name),
+  );
   const packaging =
     full ||
     files.some((file) => CI_ONLY.get(file) === "packaging") ||
@@ -1268,7 +1307,9 @@ export function planCI({
     typecheck_build: typecheckBuild(types),
     typecheck_command: webTables
       ? `${command([web], "gen:ifaces --tests")} && ${typecheck}`
-      : typecheck,
+      : kitTypes
+        ? `node packages/web/scripts/gen-kit-types.mjs && ${typecheck}`
+        : typecheck,
     plugins: full || files.some((file) => file.startsWith("plugins/") && !isCatalogReadme(file)),
     packaging,
     installer,

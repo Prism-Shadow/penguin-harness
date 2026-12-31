@@ -40,6 +40,7 @@
     "@penguinharness/model-development": "workspace:*",
     "@penguinharness/multimodal-tools": "workspace:*",
     "@penguinharness/penguin-support": "workspace:*",
+    "@penguinharness/penguin-testing-electron": "workspace:*",
     "@penguinharness/plan": "workspace:*",
     "@penguinharness/software-development": "workspace:*",
     "@penguinharness/storage": "workspace:*",

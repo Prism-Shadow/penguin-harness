@@ -11,11 +11,13 @@
  * - Given a session that has not run (no API or tool time yet), Elapsed is the bare time.
  * - The token breakdown names cached input, uncached input and output, each with its Tokens and
  *   its share of the total they make up.
+ * - In the bar the elapsed time has one width up to ten minutes, and one more for each digit its
+ *   minutes gain; in the card it is the bare text.
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_UI_STRINGS } from "@prismshadow/penguin-ui";
+import { kitStrings } from "@prismshadow/penguin-kit";
 import {
   TokenPartsRows,
   type UsageParts,
@@ -69,8 +71,17 @@ function list(opts: {
       elapsedSplit: sessionElapsedSplit(source),
     }),
   );
-  return elementsOf(readMarkup(html)).filter((e) => e.tag === "li");
+  return elementsOf(readMarkup(html)).filter(
+    (e) => e.attrs["data-slot"] === "description-list-item",
+  );
 }
+
+/** A row's label and its value, as read: the term, then the details. */
+const rowText = (row: MarkupElement): string =>
+  elementsOf(row)
+    .filter((e) => e.tag === "dt" || e.tag === "dd")
+    .map(seenText)
+    .join(" ");
 
 /** The accessible names of the "?" marks a bullet carries. */
 const hintsIn = (li: MarkupElement): string[] =>
@@ -78,24 +89,29 @@ const hintsIn = (li: MarkupElement): string[] =>
     .filter((e) => e.tag === "button")
     .map((e) => e.attrs["aria-label"] ?? "");
 
-/** The last element in a bullet: the "?", when it has one, closes the line. */
+/** The last element in a row's value: the "?", when it has one, closes the line. */
 const lastElementOf = (li: MarkupElement): MarkupElement | undefined =>
-  li.children.filter((c): c is MarkupElement => typeof c !== "string").at(-1);
+  elementsOf(li)
+    .find((e) => e.tag === "dd")
+    ?.children.filter((c): c is MarkupElement => typeof c !== "string")
+    .at(-1);
+
+const moreInfo = (subject: string) => kitStrings.en.moreInfoAbout.replace("{subject}", subject);
 
 describe("the details card's statistics", () => {
   it('ends each total — Total Tokens, Cost, Elapsed — with a "?" of its own', () => {
     const [tokens, cost, elapsed] = list({ usage: USAGE });
 
-    expect(hintsIn(tokens!)).toEqual([DEFAULT_UI_STRINGS.moreInfoAbout(S.chat.statTotalTokens)]);
-    expect(hintsIn(cost!)).toEqual([DEFAULT_UI_STRINGS.moreInfoAbout(S.common.cost)]);
-    expect(hintsIn(elapsed!)).toEqual([DEFAULT_UI_STRINGS.moreInfoAbout(S.chat.statElapsed)]);
+    expect(hintsIn(tokens!)).toEqual([moreInfo(S.chat.statTotalTokens)]);
+    expect(hintsIn(cost!)).toEqual([moreInfo(S.common.cost)]);
+    expect(hintsIn(elapsed!)).toEqual([moreInfo(S.chat.statElapsed)]);
     for (const li of [tokens!, cost!, elapsed!]) expect(lastElementOf(li)?.tag).toBe("button");
   });
 
   it('keeps the cache hit rate inline in the Total Tokens line, before its "?"', () => {
     const [tokens] = list({ usage: USAGE });
 
-    expect(seenText(tokens!)).toBe(
+    expect(rowText(tokens!)).toBe(
       `${S.chat.statTotalTokens} 21.4M${S.chat.statParenOpen}${S.chat.statCacheHit("97%")}${S.chat.statParenClose}`,
     );
   });
@@ -103,16 +119,30 @@ describe("the details card's statistics", () => {
   it("shows the bare token total before a usage fetch has applied", () => {
     const [tokens] = list({ usage: null });
 
-    expect(seenText(tokens!)).toBe(`${S.chat.statTotalTokens} 21.4M`);
+    expect(rowText(tokens!)).toBe(`${S.chat.statTotalTokens} 21.4M`);
     expect(hintsIn(tokens!)).toEqual([]);
   });
 
   it("shows the bare elapsed time for a session with no API or tool time yet", () => {
     const [, elapsed] = list({ usage: null, cost: false, elapsed: { llmMs: 0, toolMs: 0 } });
 
-    expect(seenText(elapsed!)).toBe(`${S.chat.statElapsed} 440m56s`);
+    expect(rowText(elapsed!)).toBe(`${S.chat.statElapsed} 440m56s`);
     expect(hintsIn(elapsed!)).toEqual([]);
   });
+});
+
+it("keeps the elapsed time's place in the bar while it ticks", () => {
+  const width = (minutes: number, seconds: number) => {
+    const source = ranSession({ llmMs: 0, toolMs: 0 });
+    source.stats.sessionElapsedMs = (minutes * 60 + seconds) * 1000;
+    const html = renderToStaticMarkup(createElement(SessionElapsed, { ...source, room: true }));
+    return /min-width:([\d.]+)ch/.exec(html)?.[1];
+  };
+  expect([width(0, 0.4), width(0, 58), width(9, 59)]).toEqual(["5.4", "5.4", "5.4"]);
+  expect([width(10, 9), width(99, 59)]).toEqual(["6.4", "6.4"]);
+  expect(width(440, 56)).toBe("7.4");
+  const inCard = createElement(SessionElapsed, ranSession({ llmMs: 0, toolMs: 0 }));
+  expect(renderToStaticMarkup(inCard)).toBe("440m56s");
 });
 
 describe("the token breakdown", () => {

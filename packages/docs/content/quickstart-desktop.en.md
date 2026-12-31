@@ -32,17 +32,17 @@ The macOS builds are Developer ID signed and notarized, and the Windows installe
 > chmod +x penguin-desktop-linux-x86_64.AppImage
 > ```
 
-The app opens signed in. The window signs itself in, so there is no password to type or to change: in the app's window, **Settings** has no **Account** page with **Change password**.
+The app opens signed in. The window signs itself in, so there is no password to type or to change: in the app's window, **Settings › Account & users** has no **Change password**.
 
 ## Configure a model
 
 PenguinHarness ships with no model credentials. Give it an API key for the model you want to use:
 
-1. In the sidebar, select **Models**. Models are listed in one group per provider, and the default model is marked **Default**.
-2. At the end of your provider's group header, click **Settings** (the gear), choose **Group settings…**, enter the API key, and click **Save**. It becomes the group key, which every model in the group without a key of its own uses. TokenDance, Penguin Go and ModelScope can also get a key for you: click **Not connected** on their group.
-3. If you want a model other than the default, open that model and click **Set as default model**.
+1. In the **App Center**, select **Models**. The providers are listed on the left.
+2. Select your provider, paste the API key and click **Connect**. Every model of the provider without a key of its own uses it. TokenDance, Penguin Go and ModelScope can also get a key for you: click **Sign in**.
+3. The default model is marked **Default**. If you want another one, open that model and click **Set as default**.
 
-To add a model that is not listed, click **Add model** (the plus icon) in the **Custom** group (or a group you create) and fill in the **Model ID**; then open **Details** and fill in the **Custom base URL** and **API key**, unless the group's settings already give them. **vLLM**, **OpenRouter**, **TokenDance** and **SiliconFlow** take added models too; the other built-in groups hold their built-in models only.
+To add a model that is not listed, open **Custom** (or a provider you added), choose **Add model** in its **…** menu and fill in the **Model ID**; then open **Details** and fill in the **Custom base URL** and **API key**, unless the provider's settings already give them. **vLLM**, **OpenRouter**, **TokenDance** and **SiliconFlow** take added models too; the other built-in groups hold their built-in models only.
 
 A model is always referenced as a `(provider, model_id)` pair: the provider is never inferred from the model id. See [Models & Providers](/models) for the built-in groups.
 
@@ -50,7 +50,7 @@ A model is always referenced as a `(provider, model_id)` pair: the provider is n
 
 API keys already exported in your shell profile (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, …) work without entering them again. On macOS and Linux, when you launch the app from the Dock or the desktop, it imports the login shell's environment, filling in only the variables the launch itself did not set. The agent shell's `PATH` benefits the same way. Set `PENGUIN_NO_LOGIN_SHELL_ENV` to turn this off.
 
-For an official provider's model with no stored key, the **Models** page shows the detected variable's value masked, just as it shows a stored key: on the model's card, and in the model's dialog, which marks the key as **Read from environment variable**. Gateway groups, and custom or vLLM rows with a base URL of their own, are not matched against these variables. A gateway or custom model there needs its own key; a vLLM model without one is sent none, which is what a vLLM server started without `--api-key` takes.
+For an official provider's model with no stored key, the **Models** page shows the detected variable's value masked, just as it shows a stored key: on the provider's page, and in the model's dialog, which marks the key as **Read from environment variable**. Gateway groups, and custom or vLLM rows with a base URL of their own, are not matched against these variables. A gateway or custom model there needs its own key; a vLLM model without one is sent none, which is what a vLLM server started without `--api-key` takes.
 
 ## Run your first Task
 
@@ -58,7 +58,7 @@ For an official provider's model with no stored key, the **Models** page shows t
 2. Pick the agent, the Workspace and the approval mode. You choose the Workspace with the server-side directory browser.
 3. Send a first message, for example "Create hello.txt containing Hello, Penguin".
 
-Tool calls appear inline as cards; open one to inspect its arguments and output. With the **Ask every time** (`always-ask`) approval mode, every file write waits for you to click **Allow**. [Tools & Approval](/tools) describes the four approval modes.
+Tool calls appear inline as cards; open one to inspect its arguments and output. With the **Always ask** (`always-ask`) approval mode, every file write waits for you to click **Allow**. [Tools & Approval](/tools) describes the four approval modes.
 
 > [!INFO]- On macOS, the directory browser can't read Desktop, Documents or Downloads
 >

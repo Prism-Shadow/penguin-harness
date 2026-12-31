@@ -37,7 +37,7 @@ directories:
 files:
   # dist/ includes install-image.gz, written by the `image` script that every pack runs after
   # the build: the harness, in the hot push's format, that the Machines page installs on other
-  # machines (packages/server/src/machines/shipped-image.ts).
+  # machines (packages/server/src/machines/shipped-image.ts), and install-image.json, its version.
   - dist/**/*
   - "!dist/**/*.map"
   # The staged node-pty package (scripts/build-assets.mjs, src/pty-payload.ts). electron-builder

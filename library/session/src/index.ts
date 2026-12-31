@@ -36,6 +36,7 @@ export type {
   SessionSandboxMode,
   SessionSandboxNetwork,
   SessionSandboxPreset,
+  ShownPermission,
   UnavailableSandboxBackend,
   ApprovalReason,
   Approvals,
@@ -45,6 +46,9 @@ export type {
   PendingApproval,
   PendingSteeringEntry,
   QueuedFollowUp,
+  QueuedMessage,
+  OwedRow,
+  QueuedMessages,
   RecallStore,
   RecallableFile,
   RunOpts,
@@ -53,9 +57,15 @@ export type {
   RuntimeSession,
   RuntimeSubagentResolution,
   SessionBackgroundTasks,
+  SessionUnsaved,
   SwitchModelOpts,
 } from "./session.js";
-export type { SessionServiceEvent, ProjectSummary, ProjectRole } from "./ports.js";
+export type {
+  SessionServiceEvent,
+  ProjectSummary,
+  ProjectConfigFault,
+  ProjectRole,
+} from "./ports.js";
 export type {
   GoalServerEvent,
   SessionServerEvent,
@@ -65,6 +75,7 @@ export type {
   SessionTitleEvent,
   SessionStateEvent,
   SessionBackgroundEvent,
+  SessionUnsavedEvent,
   SessionApprovalsEvent,
 } from "./ports.js";
 export { SESSION_SCHEMA, SessionSchema } from "./schema.js";

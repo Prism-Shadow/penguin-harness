@@ -1,11 +1,14 @@
 /**
- * What the sidebar module binds into the column and the rail (lib/module-deps.tsx): its slots'
+ * What the sidebar module binds into the column (lib/module-deps.tsx): its slots'
  * contributions, read once at boot (modes.ts), and the chat drafts its New chat entries open.
  */
+import { useMatch } from "react-router";
 import { S } from "../../lib/strings";
 import { createDeps } from "../../lib/module-deps";
 import type { ChatDrafts } from "@prismshadow/penguin-library-session/web";
+import type { NavNote } from "../../lib/nav-note";
 import type { ModeState } from "../../lib/sidebar-contributions";
+import { useListedWaiting } from "../../state/sessions";
 import type { SidebarColumnState } from "./iface";
 import { type BadgeEntry, type ModeEntry, type SectionEntry, currentModeIndex } from "./modes";
 
@@ -16,9 +19,15 @@ export interface SidebarDeps {
   /** Every contributed mode's state, in `modes` order (a hook). */
   useModes: () => readonly ModeState[];
   /** The note on each badged anchor (a hook). */
-  useNotes: () => ReadonlyMap<string, string>;
+  useNotes: () => ReadonlyMap<string, NavNote>;
   drafts: ChatDrafts;
 }
+
+/** What the button to the archived chats says while `waiting` of them wait for the person. */
+export const archivedLabel = (waiting: number): string =>
+  waiting === 0
+    ? S.nav.archivedChats
+    : `${S.nav.archivedChats}: ${S.chat.start.waitingCount(waiting)}`;
 
 export const sidebarDeps = createDeps<SidebarDeps>();
 
@@ -27,9 +36,16 @@ export function useColumnStateOf(deps: SidebarDeps): SidebarColumnState {
   const states = deps.useModes();
   const notes = deps.useNotes();
   const at = currentModeIndex(states);
+  // The conversations of the list that wait, each marked on its row: the folded column has no icon for
+  // them. Everything else that waits has an icon there with a dot of its own.
+  const listed = useListedWaiting(useMatch("/chat/:sessionId")?.params.sessionId);
   return {
     inDefaultMode: at < 0,
     listName: at < 0 ? S.chat.sessionList : deps.modes[at]!.mode.listName(),
     menuNote: notes.get("menu") ?? null,
+    hiddenNote:
+      at < 0 && listed > 0
+        ? { text: S.chat.start.waitingCount(listed), count: listed, updates: false }
+        : null,
   };
 }

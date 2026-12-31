@@ -1,7 +1,9 @@
 import { defineConfig } from "tsup";
+import { declarations } from "../../scripts/declarations.mjs";
+import { namedEntries } from "../../scripts/named-entries.mjs";
 
 export default defineConfig({
-  entry: [
+  entry: namedEntries([
     "src/client.ts",
     "src/connection.ts",
     "src/console-input.ts",
@@ -14,10 +16,9 @@ export default defineConfig({
     "src/stored-sign-in.ts",
     "src/table.ts",
     "src/zip-folder.ts",
-  ],
+  ]),
   format: ["esm"],
   target: "node24",
-  dts: true,
-  clean: true,
+  ...declarations(),
   sourcemap: true,
 });

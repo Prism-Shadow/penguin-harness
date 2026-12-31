@@ -6,9 +6,10 @@
  * (library/session/src/web/chat/saved-prompts.tsx) and the built-in browser's homepage
  * (plugins/browser-automation/src/web/homepage-dialog.tsx).
  *
- * - The verb waits for what it needs: a new ssh host's name and address, a malformed value — or a
- *   name the page already has — said under its field as it is typed; a change to a configured
- *   host; a homepage entry that opens another page than the saved one.
+ * - A new ssh host's Add is always pressable: pressed on an empty form it names each missing
+ *   field's fix and sends nothing; after that a malformed value — or a name the page already
+ *   has — is said under its field as it changes. A configured host's Save waits for a change; a
+ *   homepage entry waits for one that opens another page than the saved one.
  * - A name the ssh config refuses leaves the add dialog open with the typing and the reason under
  *   the name.
  * - Closing with typing — or, in the add dialog, a host ticked — asks first; a blank form closes
@@ -17,9 +18,18 @@
  *   and the list as it was; a landed one closes it and lists the shortcut. A new shortcut
  *   opened from the composer's text can be saved as it stands, and closes untouched without a
  *   question.
+ * - Back on New chat, a shortcut saved before its list is read again stays, and so does it when the
+ *   next one is saved.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createElement as h, Fragment, type ReactElement } from "react";
+import {
+  Activity,
+  act,
+  createElement as h,
+  Fragment,
+  type ComponentProps,
+  type ReactElement,
+} from "react";
 
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "../src/web-app/plugin-host";
@@ -34,9 +44,10 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import { AddMachineDialog } from "@prismshadow/penguin-library-machine/web/add-machine-dialog";
 import { SshHostDialog } from "@prismshadow/penguin-library-machine/web/ssh-host-dialog";
+import { PromptActionRow } from "@prismshadow/penguin-library-session/web/chat/prompt-action-row";
 import { SavedPrompts } from "@prismshadow/penguin-library-session/web/chat/saved-prompts";
 import { HomepageDialog } from "../../../plugins/browser-automation/src/web/homepage-dialog";
-import { apiError, json, stubFetch } from "./helpers/fetch";
+import { apiError, holdNextRead, json, stubFetch } from "./helpers/fetch";
 import {
   button,
   click,
@@ -45,12 +56,34 @@ import {
   hasButton,
   mount,
   pressEscape,
+  run,
+  settle,
   type,
   unmountAll,
   waitFor,
 } from "./helpers/dom";
 
 const promptOpen = () => hasButton(en.common.discard);
+/**
+ * An Escape press from where focus is: the kit's dialogs listen on the document, the shared
+ * package's on the window, and a press from the focused element reaches both.
+ */
+async function escapeFromFocus(): Promise<void> {
+  const from = document.activeElement ?? document.body;
+  await act(async () => {
+    from.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+  await settle();
+}
+
+/** A choice of a kit `Segmented` (a radio), by its words. */
+function choice(name: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+    (radio) => radio.textContent?.trim() === name,
+  );
+  if (found === undefined) throw new Error(`no choice named ${JSON.stringify(name)}`);
+  return found;
+}
 const withPrompt = (element: ReactElement) => h(Fragment, null, element, h(UnsavedPrompt));
 
 describe("record dialogs", () => {
@@ -94,17 +127,26 @@ describe("record dialogs", () => {
       return { network, onClose };
     }
 
-    it("waits for a name and an address, and says a malformed value or a taken name as it is typed", async () => {
-      await openManual();
-      expect(button(a.submit).disabled).toBe(true);
+    it("checks on Add: an empty host names each fix and sends nothing; then a bad value or a taken name", async () => {
+      const { network } = await openManual();
+      expect(button(a.submit).disabled).toBe(false);
+      await type(field(m.name), "gpu-1");
+      // Nothing is checked while typing.
+      expect(document.body.textContent).not.toContain(m.exists);
+      await type(field(m.name), "");
+      await click(button(a.submit));
+      expect(document.body.textContent).toContain(m.nameRequired);
+      expect(document.body.textContent).toContain(m.hostNameRequired);
+      expect(network.requests.filter((r) => r.method !== "GET")).toEqual([]);
+      // After the press, each field is rechecked as it changes.
       await type(field(m.name), "gpu-1");
       expect(document.body.textContent).toContain(m.exists);
       await type(field(m.name), "build-box");
       await type(field(m.hostName), "10.0.0.5 extra");
-      expect(button(a.submit).disabled).toBe(true);
       expect(document.body.textContent).toContain(m.oneWord);
       await type(field(m.hostName), "10.0.0.5");
-      expect(button(a.submit).disabled).toBe(false);
+      expect(document.body.textContent).not.toContain(m.oneWord);
+      expect(document.body.textContent).not.toContain(m.hostNameRequired);
     });
 
     it("keeps the dialog and the typing when the config refuses the name, the reason under it", async () => {
@@ -120,11 +162,11 @@ describe("record dialogs", () => {
     it("asks before Esc drops a host half filled in, and closes an untouched one at once", async () => {
       const { onClose } = await openManual();
       await type(field(m.name), "build-box");
-      await pressEscape();
+      await escapeFromFocus();
       expect(promptOpen()).toBe(true);
       await click(button(en.common.keepEditing));
       await type(field(m.name), "");
-      await pressEscape();
+      await escapeFromFocus();
       expect(promptOpen()).toBe(false);
       expect(onClose).toHaveBeenCalledTimes(1);
     });
@@ -135,14 +177,14 @@ describe("record dialogs", () => {
       await mount(
         withPrompt(h(AddMachineDialog, { projectId: "p1", state, onClose, onAdded: () => {} })),
       );
-      const box = document.querySelector<HTMLInputElement>('input[aria-label="gpu-1"]')!;
+      const box = document.querySelector<HTMLElement>('[data-host="gpu-1"] [role="checkbox"]')!;
       await click(box);
       expect(button(a.submit).disabled).toBe(false);
-      await pressEscape();
+      await escapeFromFocus();
       expect(promptOpen()).toBe(true);
       await click(button(en.common.keepEditing));
       await click(box);
-      await pressEscape();
+      await escapeFromFocus();
       expect(promptOpen()).toBe(false);
       expect(onClose).toHaveBeenCalledTimes(1);
     });
@@ -163,7 +205,7 @@ describe("record dialogs", () => {
       expect(button(en.common.save).disabled).toBe(true);
       await type(field(m.hostName), "10.0.0.99");
       expect(button(en.common.save).disabled).toBe(false);
-      await pressEscape();
+      await escapeFromFocus();
       expect(promptOpen()).toBe(true);
       await click(button(en.common.discard));
       expect(onClose).toHaveBeenCalledTimes(1);
@@ -186,7 +228,7 @@ describe("record dialogs", () => {
       expect(field(m.password).value).toBe("");
       expect(field(m.password).placeholder).toBe(m.passwordSavedPlaceholder);
       expect(button(en.common.save).disabled).toBe(true);
-      await click(button(m.signInKey));
+      await click(choice(m.signInKey));
       expect(field(m.identityFile).disabled).toBe(true);
       expect(document.body.textContent).toContain(m.passwordDropped);
       await click(button(en.common.save));
@@ -201,6 +243,9 @@ describe("record dialogs", () => {
 
   describe("the shortcut editor", () => {
     const s = en.chat.shortcuts;
+    /** As New chat draws them. */
+    const drawn: ComponentProps<typeof SavedPrompts>["renderActions"] = (prompts, manage) =>
+      h(PromptActionRow, { prompts, ...(manage && { manage }) });
 
     /** The user's prefs: GET answers the stored list, PUT stores it unless told to refuse. */
     function prefsServer() {
@@ -221,6 +266,7 @@ describe("record dialogs", () => {
         refuseNext: () => {
           refuse = true;
         },
+        titles: () => stored.map((shortcut) => (shortcut as { title: string }).title),
       };
     }
 
@@ -229,6 +275,7 @@ describe("record dialogs", () => {
       await mount(
         withPrompt(
           h(SavedPrompts, {
+            renderActions: drawn,
             locale: "en",
             readComposerText: () => "Summarize the diff",
             onFill: () => {},
@@ -249,7 +296,14 @@ describe("record dialogs", () => {
           ? apiError(500, "internal")
           : json({ prefs: { draftShortcuts: [stored] } });
       });
-      await mount(h(SavedPrompts, { locale: "en", readComposerText: () => "", onFill: () => {} }));
+      await mount(
+        h(SavedPrompts, {
+          renderActions: drawn,
+          locale: "en",
+          readComposerText: () => "",
+          onFill: () => {},
+        }),
+      );
       await waitFor(() => hasButton(s.retry));
       expect(hasButton(s.new)).toBe(false);
       expect(hasButton(s.manage)).toBe(false);
@@ -274,17 +328,51 @@ describe("record dialogs", () => {
       expect(hasButton("Diff summary")).toBe(true);
     });
 
+    it("keeps a shortcut saved before the list read on coming back answers", async () => {
+      const server = prefsServer();
+      const at = (mode: "visible" | "hidden") =>
+        h(Activity, {
+          mode,
+          children: h(SavedPrompts, {
+            renderActions: drawn,
+            locale: "en",
+            readComposerText: () => "x",
+            onFill: () => {},
+          }),
+        });
+      const { rerender } = await mount(at("visible"));
+      await waitFor(() => hasButton(s.new));
+      await rerender(at("hidden"));
+      const read = holdNextRead("/api/me/prefs");
+      await rerender(at("visible"));
+      await waitFor(read.asked);
+      const add = async (title: string) => {
+        // With a shortcut in the list, a new one is made from the list's dialog.
+        if (hasButton(s.manage)) await click(button(s.manage));
+        await click(button(s.new));
+        await type(field(s.titleLabel), title);
+        await click(button(en.common.save));
+        await waitFor(() => dialogs().length === 0);
+      };
+      await add("First");
+      await run(read.release);
+      await settle();
+      expect(hasButton("First")).toBe(true);
+      await add("Second");
+      expect(server.titles()).toEqual(["First", "Second"]);
+    });
+
     it("saves a new shortcut as the composer filled it, and closes it untouched without a question", async () => {
       await openShortcuts();
       await click(button(s.new));
       expect(button(en.common.save).disabled).toBe(false);
-      await pressEscape();
+      await escapeFromFocus();
       expect(promptOpen()).toBe(false);
       expect(dialogs()).toEqual([]);
 
       await click(button(s.new));
       await type(field(s.promptLabel), "Summarize the diff, briefly");
-      await pressEscape();
+      await escapeFromFocus();
       expect(promptOpen()).toBe(true);
     });
   });

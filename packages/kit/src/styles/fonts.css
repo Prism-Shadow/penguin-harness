@@ -1,0 +1,3 @@
+/* Optional: the kit's Latin fonts, Geist and Geist Mono. CJK text uses the platform's UI face (see tokens.css). */
+@import "@fontsource-variable/geist/index.css";
+@import "@fontsource-variable/geist-mono/index.css";

@@ -7,9 +7,8 @@
  * - `onCommand(listener)`: an entry was chosen, with the mouse or, `byKey`, by a key the page left
  *   alone. Returns its own unsubscribe.
  *
- * Every window of the App has it: the main window (preload.ts) and the ones New Window opens
- * (second-window-preload.ts), so an entry acts on the window in front. Pure, the renderer's IPC is handed
- * in; what the shell does with the messages is in menu-commands.ts.
+ * Every window of the App has it (preload.ts), so an entry acts on the window in front. Pure, the
+ * renderer's IPC is handed in; what the shell does with the messages is in menu-commands.ts.
  */
 import { MENU_CHANNEL } from "./menu-channel.js";
 

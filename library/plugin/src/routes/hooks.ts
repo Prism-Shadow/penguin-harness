@@ -36,7 +36,7 @@ import type { HookCommand, HookManifest } from "@prismshadow/penguin-core";
 import type { AgentHooksResponse, HookItem } from "../types.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { PluginsRouteDeps } from "./plugins.js";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   badRequest,
   readJson,
@@ -186,7 +186,7 @@ function parseHookArchive(archive: Buffer): ArchiveHook {
     });
   } catch (err) {
     // A cap the filter tripped is the answer; anything else means the bytes are not a zip.
-    if (err instanceof HttpError) throw err;
+    if (isHttpError(err)) throw err;
     throw badRequest("dataBase64 is not a valid zip archive.");
   }
   const files = Object.entries(entries);
@@ -339,6 +339,7 @@ export function agentHooksRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     // half-written package behind.
     await replaceSkillDirectory(dir, hook.files);
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
+    deps.installsChanged?.(projectId, agentId);
     return c.json(
       { hooks: await installedItems(projectId, agentId) } satisfies AgentHooksResponse,
       201,
@@ -398,6 +399,7 @@ export function agentHooksRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     await requireInstalled(projectId, agentId, name);
     await removeHook(deps.config.root, projectId, agentId, name);
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
+    deps.installsChanged?.(projectId, agentId);
     return c.body(null, 204);
   });
 

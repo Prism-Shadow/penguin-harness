@@ -29,6 +29,7 @@ import {
 } from "@prismshadow/penguin-core/kernel";
 import hostTable from "../ifaces.json";
 import { setRuntimeServerModuleGates } from "../lib/module-gate";
+import { dropOlderPluginStyles, ensureOlderPluginStyles } from "../older-plugins/styles";
 import type { WebAppLayer } from "./deps";
 import { gatedPagesOf, gatesOf, layersOf } from "./gated-slots";
 import { pageTableOf, type WebAppPage } from "./page-table";
@@ -44,6 +45,8 @@ export interface RuntimePluginManifestEntry {
   readonly hash: string;
   readonly entry: string;
   readonly ifacesUrl: string;
+  /** It draws, and the page brings the older styles for it. */
+  readonly olderStyles?: true;
   readonly browser?: {
     readonly entry: string;
     readonly modules: readonly string[];
@@ -389,6 +392,8 @@ export function useRuntimeWebPlugins(
         );
       }
 
+      const olderStyles = manifest.modules?.some((entry) => entry.olderStyles) ?? false;
+      if (!olderStyles) dropOlderPluginStyles();
       if (!manifest.modules || manifest.modules.length === 0) {
         setRuntimeServerModuleGates(new Map());
         setLoaded({
@@ -397,6 +402,10 @@ export function useRuntimeWebPlugins(
         });
         return;
       }
+
+      // The older styles, for a plugin that draws: loaded beside the plugins' modules, and there
+      // before their layers and pages are shown, so the first paint is styled.
+      const stylesReady = olderStyles ? ensureOlderPluginStyles() : undefined;
 
       const settled = await Promise.allSettled(
         manifest.modules.map(async (entry) => {
@@ -438,6 +447,11 @@ export function useRuntimeWebPlugins(
       }
 
       const nextBooted = await bootRuntimeWebPlugins(loadedPlugins);
+      if (cancelled) {
+        nextBooted.dispose();
+        return;
+      }
+      await stylesReady;
       if (cancelled) {
         nextBooted.dispose();
         return;

@@ -4,6 +4,7 @@
  */
 
 import { DEFAULT_CHAT_THINKING_LEVELS } from "@prismshadow/penguin-core";
+import { type BareEnter, answerKeys, BARE_ENTER } from "./approval-answer.js";
 
 const EN_LEVELS = `${DEFAULT_CHAT_THINKING_LEVELS.slice(0, -1).join(", ")}, or ${DEFAULT_CHAT_THINKING_LEVELS.at(-1)}`;
 const ZH_LEVELS = DEFAULT_CHAT_THINKING_LEVELS.join("、");
@@ -94,8 +95,45 @@ export interface SessionRuntimeText {
     tokens: string,
   ): string;
 
-  /** Approval prompt text (the tool call is already streamed above and directly precedes this prompt, so no index and no re-rendering). */
-  approvePrompt(): string;
+  /**
+   * Approval prompt text (the tool call is already streamed above and directly precedes this prompt,
+   * so no index and no re-rendering). `bareEnter` is what Enter alone does at this question, shown
+   * in its keys; the ordinary question's by default.
+   */
+  approvePrompt(bareEnter?: BareEnter): string;
+  /** A line that was neither yes nor no: the question follows again. */
+  approveUnclear(): string;
+  /** A yes that came before anybody can have read the question: it follows again. */
+  approveTooSoon(): string;
+  /** The open question was answered on another surface; the decision follows where it is known. */
+  approveElsewhere(): string;
+  /** The open question went with the run that asked it. */
+  approveStopped(): string;
+  /** The run is over, and a subagent it left in the background waits on: this terminal no longer asks. */
+  approveStays(): string;
+  /** The answer found no open question. */
+  approveLate(): string;
+  /** The server did not take the answer. */
+  approveNotTaken(reason: string): string;
+  /** No reply came, or a gateway's error: the answer may have reached the server. */
+  approveUnconfirmed(reason: string): string;
+  /** Under a path of the call that waits: it leads outside the Session's workspace, and where to. */
+  approveOutside(path: string): string;
+  /** The same for a path that has come to lead there since the person allowed the call. */
+  approveMoved(path: string): string;
+  /** Near the question: arguments the call names more than once, `names` separated by commas. */
+  approveRepeated(names: string): string;
+  /** The model's own description of the call that waits: its word, not what runs. */
+  approveSaid(text: string): string;
+  /** Under the call: how many of its characters are printed as marks because nobody would see them. */
+  approveHidden(count: number): string;
+  /** In place of the arguments when the call carries none, or a value is an empty text. */
+  approveNoArguments(): string;
+  approveEmpty(): string;
+  /** The name of the arguments when they are no JSON object and print as they were sent. */
+  approveRaw(): string;
+  /** Before the question, when the call is longer than the window. */
+  approveLong(lines: number): string;
 
   /** Prompt for an invalid --approve mode. */
   approveModeInvalid(value: string): string;
@@ -144,7 +182,33 @@ export const sessionruntimeEn: SessionRuntimeText = {
     return `[goal] ${label} · ${rounds} round${rounds === 1 ? "" : "s"} · tokens ${tokens}`;
   },
 
-  approvePrompt: () => "? Approve this tool call? [Y/n] ",
+  approvePrompt: (bareEnter = BARE_ENTER) => `? Approve this tool call? ${answerKeys(bareEnter)} `,
+  approveUnclear: () =>
+    "That is neither yes nor no, so nothing has run. Type y to approve or n to deny.",
+  approveTooSoon: () =>
+    "That came before you could read the question, so nothing has run. Type y to approve or n to deny.",
+  approveElsewhere: () => "Answered elsewhere.",
+  approveStopped: () => "The run that asked was stopped. There is nothing left to answer.",
+  approveStays: () =>
+    "A subagent in the background still waits for approval. Answer it in the Web App.",
+  approveLate: () => "This answer came too late and decided nothing: the question was closed.",
+  approveNotTaken: (reason) =>
+    `This answer decided nothing, and the question stays open: ${reason}`,
+  approveUnconfirmed: (reason) =>
+    `The server did not confirm this answer, so it may not have counted: ${reason}`,
+  approveOutside: (path) => `Outside the workspace: ${path}`,
+  approveMoved: (path) => `Asked again: this path now leads outside the workspace, to ${path}`,
+  approveRepeated: (names) => `Unusual: given more than once, only the last counts: ${names}`,
+  approveSaid: (text) => `The agent says: ${text}`,
+  approveHidden: (count) =>
+    count === 1
+      ? "1 character here would not be seen. It is shown as a mark."
+      : `${count} characters here would not be seen. They are shown as marks.`,
+  approveNoArguments: () => "Called without arguments",
+  approveEmpty: () => "(empty)",
+  approveRaw: () => "arguments, as sent",
+  approveLong: (lines) =>
+    `This call takes ${lines} lines, more than the window shows. Scroll up to its first line before you answer.`,
 
   approveModeInvalid: (value) =>
     `Invalid approval mode "${value}". Use allow-all, deny-all, read-only, or always-ask.`,
@@ -191,7 +255,26 @@ export const sessionruntimeZh: SessionRuntimeText = {
     return `[目标] ${label} · 共 ${rounds} 轮 · tokens ${tokens}`;
   },
 
-  approvePrompt: () => "? 批准此工具调用？[Y/n] ",
+  approvePrompt: (bareEnter = BARE_ENTER) => `? 批准此工具调用？${answerKeys(bareEnter)} `,
+  approveUnclear: () =>
+    "这既不是“是”也不是“否”，因此尚未执行。输入 y 或“是”批准，输入 n 或“否”拒绝。",
+  approveTooSoon: () =>
+    "问题刚刚出现，你还来不及看清，因此尚未执行。输入 y 或“是”批准，输入 n 或“否”拒绝。",
+  approveElsewhere: () => "已在别处回答。",
+  approveStopped: () => "提出此问题的运行已停止，无需再回答。",
+  approveStays: () => "后台的子 Agent 仍在等待审批，请在 Web App 中回答。",
+  approveLate: () => "这个回答来得太晚，没有生效：该问题已经关闭。",
+  approveNotTaken: (reason) => `这个回答没有生效，问题仍在等待回答：${reason}`,
+  approveUnconfirmed: (reason) => `服务器没有确认这个回答，它可能没有生效：${reason}`,
+  approveOutside: (path) => `在工作区之外：${path}`,
+  approveMoved: (path) => `再次询问：这个路径现在指向工作区之外：${path}`,
+  approveRepeated: (names) => `异常：重复给出，只有最后一个生效：${names}`,
+  approveSaid: (text) => `Agent 的说明：${text}`,
+  approveHidden: (count) => `这里有 ${count} 个看不见的字符，已用标记显示。`,
+  approveNoArguments: () => "调用时没有参数",
+  approveEmpty: () => "（空）",
+  approveRaw: () => "参数原文",
+  approveLong: (lines) => `这次调用共 ${lines} 行，超出窗口。请先向上滚动到第一行再回答。`,
 
   approveModeInvalid: (value) =>
     `无效的审批模式 "${value}"。请使用 allow-all、deny-all、read-only 或 always-ask。`,

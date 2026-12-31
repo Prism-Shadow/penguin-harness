@@ -1,0 +1,46 @@
+/**
+ * A part of the page that comes as a whole. For two frames it carries `data-arriving`, under which
+ * nothing that fades in for want of room (`motion-fit`) does so.
+ */
+import { useLayoutEffect, useRef, type ComponentProps, type RefObject } from "react";
+
+/** The mark on a part that has a root of its own; that root starts with `data-arriving=""`. */
+export function useArrival(root: RefObject<HTMLElement | null>): void {
+  // Runs again each time an `<Activity>` around it is shown. The mark is on the node, not in
+  // state: it has to stand before the first style pass, and nothing here renders for it.
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => el.removeAttribute("data-arriving"));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+      el.setAttribute("data-arriving", "");
+    };
+  }, [root]);
+}
+
+/** The same mark on the transcript while older messages join it: they are not new. */
+export function useOlderArriving(scroller: RefObject<HTMLElement | null>, coming: boolean): void {
+  const frame = useRef(0);
+  useLayoutEffect(() => {
+    const root = scroller.current?.parentElement;
+    if (!coming || !root) return;
+    cancelAnimationFrame(frame.current);
+    root.setAttribute("data-arriving", "");
+    return () => {
+      frame.current = requestAnimationFrame(() => {
+        frame.current = requestAnimationFrame(() => root.removeAttribute("data-arriving"));
+      });
+    };
+  }, [scroller, coming]);
+}
+
+export function Arrival(props: Omit<ComponentProps<"div">, "ref">) {
+  const root = useRef<HTMLDivElement>(null);
+  useArrival(root);
+  return <div ref={root} data-arriving="" {...props} />;
+}

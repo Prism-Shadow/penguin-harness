@@ -22,10 +22,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { HttpError } from "@prismshadow/penguin-library-http";
 import { blobOid, isGitName, treeId, type SourceFile } from "./repo.js";
+import { isSafeRelPath, UI_DIR } from "./source-host.js";
 import { readPluginIcon } from "@prismshadow/penguin-core";
 
 export const STATE_FILE = "state.json";
-export const UI_DIR = "ui";
 /**
  * An empty file that switches workbenches off: in a workbench's folder, that one; beside the
  * folders, all of the Agent's. A dot entry, so it is no part of the source, a version or an
@@ -82,6 +82,11 @@ export interface WorkbenchFolder {
   files: string[];
   /** Files left out of the source because git refuses their names; a load logs them. */
   refused: string[];
+  /**
+   * What was there and could not be read. The revision lacks it, so nothing may be recorded under
+   * it: a version without these files would say that they were deleted.
+   */
+  unread: string[];
   revision: string;
   uiRev: string | null;
   pkg: { name: string; version: string | null };
@@ -96,11 +101,8 @@ export interface WorkbenchFolder {
 }
 
 export { workbenchesDir } from "@prismshadow/penguin-core";
-
-export function isSafeRelPath(rel: string): boolean {
-  if (rel === "" || rel.startsWith("/") || rel.includes("\\")) return false;
-  return rel.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
-}
+// Defined where the compile thread can take them without the rest of this module.
+export { isSafeRelPath, UI_DIR } from "./source-host.js";
 
 /** A name the folder's source can hold: not the server's (dot entries, staged writes), not installed packages. */
 function isSourceName(name: string): boolean {
@@ -124,11 +126,17 @@ export function isSourcePath(rel: string): boolean {
 }
 
 /** The folder's source files; a name git refuses goes into `refused` instead. */
-async function walk(dir: string, refused: string[], prefix = ""): Promise<string[]> {
+async function walk(
+  dir: string,
+  refused: string[],
+  unread: string[],
+  prefix = "",
+): Promise<string[]> {
   let entries: import("node:fs").Dirent[];
   try {
     entries = await fs.readdir(dir, { withFileTypes: true });
   } catch {
+    unread.push(prefix === "" ? "." : prefix);
     return [];
   }
   const out: string[] = [];
@@ -136,22 +144,26 @@ async function walk(dir: string, refused: string[], prefix = ""): Promise<string
     if (!isSourceName(e.name) || (prefix === "" && isStateName(e.name))) continue;
     const rel = prefix === "" ? e.name : `${prefix}/${e.name}`;
     if (isGitName(e.name)) refused.push(rel);
-    else if (e.isDirectory()) out.push(...(await walk(path.join(dir, e.name), refused, rel)));
+    else if (e.isDirectory())
+      out.push(...(await walk(path.join(dir, e.name), refused, unread, rel)));
     else if (e.isFile()) out.push(rel);
   }
   return out.sort();
 }
 
-async function readFiles(dir: string, files: string[]): Promise<SourceFile[]> {
+async function readFiles(
+  dir: string,
+  files: readonly string[],
+  unread: string[] = [],
+): Promise<SourceFile[]> {
   const out: SourceFile[] = [];
   for (const rel of files) {
     // A file listed a moment ago can be gone by now — an editor's own scratch file, the
-    // Agent deleting one mid-write. That is a folder that has changed, not a broken read:
-    // what is still there is read, and the watcher brings the next one round.
+    // Agent deleting one mid-write. What is still there is read, and `unread` names the rest.
     try {
       out.push({ rel, body: await fs.readFile(path.join(dir, rel)) });
     } catch {
-      continue;
+      unread.push(rel);
     }
   }
   return out;
@@ -164,6 +176,14 @@ function revisionOf(files: readonly SourceFile[]): string {
 
 /** Reads one workbench folder; null when it is not a workbench (no package.json). */
 export async function readFolder(dir: string, id: string): Promise<WorkbenchFolder | null> {
+  return (await readFolderSource(dir, id))?.folder ?? null;
+}
+
+/** {@link readFolder}, with the very bytes the revision was taken from. */
+export async function readFolderSource(
+  dir: string,
+  id: string,
+): Promise<{ folder: WorkbenchFolder; source: SourceFile[] } | null> {
   let raw: string;
   try {
     raw = await fs.readFile(path.join(dir, "package.json"), "utf8");
@@ -177,17 +197,19 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
     // A broken package.json is still a workbench folder: the loader reports the error.
   }
   const refused: string[] = [];
-  const files = await walk(dir, refused);
-  const source = await readFiles(dir, files);
+  const unread: string[] = [];
+  const files = await walk(dir, refused, unread);
+  const source = await readFiles(dir, files, unread);
   // The pages' revision is the tree id of `ui/` itself.
   const ui = source
     .filter((f) => f.rel.startsWith(`${UI_DIR}/`))
     .map((f) => ({ ...f, rel: f.rel.slice(UI_DIR.length + 1) }));
-  return {
+  const folder: WorkbenchFolder = {
     id,
     dir,
     files,
     refused: refused.sort(),
+    unread,
     revision: revisionOf(source),
     uiRev: ui.length === 0 ? null : revisionOf(ui),
     pkg: {
@@ -207,6 +229,26 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
         .icon,
     ),
   };
+  return { folder, source };
+}
+
+const READ_AGAIN_MS = [50, 100, 200];
+
+/**
+ * {@link readFolderSource} for a load: a file being saved can be away for a moment, so what could
+ * not be read is read again before it is taken for missing.
+ */
+export async function readSettledSource(
+  dir: string,
+  id: string,
+): Promise<{ folder: WorkbenchFolder; source: SourceFile[] } | null> {
+  let read = await readFolderSource(dir, id);
+  for (const wait of READ_AGAIN_MS) {
+    if (read !== null && read.folder.unread.length === 0) break;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    read = await readFolderSource(dir, id);
+  }
+  return read;
 }
 
 /**
@@ -214,6 +256,7 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
  * the folder's revision (edited since).
  */
 export async function readLoadedSource(folder: WorkbenchFolder): Promise<SourceFile[] | null> {
+  if (folder.unread.length > 0) return null;
   const files = await readFiles(folder.dir, folder.files);
   return revisionOf(files) === folder.revision ? files : null;
 }

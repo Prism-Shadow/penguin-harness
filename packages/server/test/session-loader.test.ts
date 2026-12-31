@@ -2,9 +2,11 @@
  * Integration tests for createCoreSessionLoader (#3/#13): failures recovering a
  * historical Session (Workspace deleted / Model removed from config / Trace
  * missing session_meta) all collapse into HttpError(409, session_unrecoverable),
- * preserving the original core message instead of bubbling up as a 500. A Session rebuilt
- * without a Trace keeps its row's id, and records the source this process knows, else the one
- * its row stands for (`company` on the organization runtime's `org` row, `api` on the Agent
+ * preserving the original core message instead of bubbling up as a 500, and saying in its
+ * details what is wrong with a Workspace that can't be reached. A Trace file in which no context
+ * has begun is no Trace, and one whose first record the disk still refuses is waited for. A Session
+ * rebuilt without a Trace keeps its row's id, and records the source this process knows, else the
+ * one its row stands for (`company` on the organization runtime's `org` row, `api` on the Agent
  * API's `api` row), else core's default.
  */
 import fs from "node:fs/promises";
@@ -20,8 +22,10 @@ import {
   saveProjectConfig,
   sessionMeta,
   systemConfigPathFrom,
+  tracesDir,
   tracesDirFrom,
   userText,
+  Writer,
 } from "@prismshadow/penguin-core";
 import type { SessionMetaPayload } from "@prismshadow/penguin-core";
 import { createCoreSessionLoader } from "@prismshadow/penguin-library-platform/session-manager";
@@ -96,6 +100,7 @@ describe("session-loader", () => {
     expect(err).toBeInstanceOf(HttpError);
     expect((err as HttpError).status).toBe(409);
     expect((err as HttpError).code).toBe("session_unrecoverable");
+    expect((err as HttpError).details).toEqual({ workspaceTrouble: "missing" });
     expect((err as HttpError).message).toContain("Workspace no longer exists");
   });
 
@@ -120,6 +125,53 @@ describe("session-loader", () => {
     expect(err).toBeInstanceOf(HttpError);
     expect((err as HttpError).status).toBe(409);
     expect((err as HttpError).code).toBe("workspace_missing");
+    expect((err as HttpError).details).toEqual({ workspaceTrouble: "missing" });
+  });
+
+  it("a Trace file without a line in it, left by a server that died → rebuilt under its id", async () => {
+    await saveProjectConfig(root, PROJECT, {
+      default_model: { provider: "anthropic", model_id: "claude-sonnet-4-6" },
+      models: [{ provider: "anthropic", model_id: "claude-sonnet-4-6", context_window: 1000 }],
+    });
+    const ws = path.join(root, "ws-empty");
+    await fs.mkdir(ws, { recursive: true });
+    const file = await writeTraceFile(root, PROJECT, AGENT, "2026-07-06", SID, 1, []);
+    await fs.writeFile(file, "");
+    const loader = loaderFor(root);
+    const loaded = await loader.load({
+      ...row(ws),
+      modelId: "claude-sonnet-4-6",
+      provider: "anthropic",
+    });
+    expect(loaded.sessionId).toBe(SID);
+    (loaded as unknown as { dispose(): void }).dispose();
+  });
+
+  it("a subagent whose first record the disk refuses → 409 that says so, until there is room", async () => {
+    const model = { provider: "anthropic", model_id: "claude-sonnet-4-6" };
+    await saveProjectConfig(root, PROJECT, {
+      default_model: model,
+      models: [{ ...model, context_window: 1000 }],
+    });
+    const ws = path.join(root, "ws-full");
+    await fs.mkdir(ws, { recursive: true });
+    // A file where the Trace folder goes: every write is refused.
+    const traces = tracesDir(root, PROJECT, AGENT);
+    await fs.rm(traces, { recursive: true, force: true });
+    await fs.writeFile(traces, "");
+    const writer = new Writer({ tracesDir: traces, sessionId: SID });
+    await writer.write(sessionMeta(meta({ ...model, workspace: ws, source: "subagent" })));
+    const sources = new SessionSources();
+    sources.set(SID, "subagent");
+    const loader = loaderFor(root, sources);
+    const err = await loader.load(row(ws)).catch((e) => e);
+    expect((err as HttpError).code).toBe("session_unrecoverable");
+    expect((err as HttpError).message).toContain("until the disk takes its Trace");
+
+    await fs.rm(traces);
+    const loaded = await loader.load(row(ws));
+    expect(loaded.sessionId).toBe(SID);
+    (loaded as unknown as { dispose(): void }).dispose();
   });
 
   it("self-heal rebuild keeps the row's id and re-records a registry-known source in the fresh session_meta; an unknown one is company on an org row, api on an api row, user on any other", async () => {

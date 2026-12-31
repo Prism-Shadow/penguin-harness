@@ -17,6 +17,9 @@
  * - While no Agent has an app here, what a workbench is and the one AI button sit under the system
  *   apps, and the header carries no AI button.
  * - When the server's list cannot be read, the system apps still show and still open.
+ * - A system tile draws the tinted Lucide icon chosen for what the app is (Models a circuit
+ *   brain on violet), never the sidebar's Kubai drawing; a server module's app gets the Lucide
+ *   drawing its page's registry icon means, and an icon name with no meaning the seeded drawing.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeAll, afterAll, expect, it, vi } from "vitest";
@@ -33,8 +36,9 @@ import { pageTableFor } from "../src/web-app/contributions";
 import type { WebAppPage } from "../src/web-app/page-table";
 import { AGENT_ID, agentServer, mountAgentApp, whereIs } from "./helpers/agent-app";
 import type { FakeMachine } from "./helpers/agent-app";
-import { button, click, menuItem, unmountAll, waitFor } from "./helpers/dom";
+import { button, click, entryWords, menuItem, unmountAll, waitFor } from "./helpers/dom";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
+import { hint } from "./helpers/kit-dom";
 
 const board: WorkbenchInfo = {
   id: "board",
@@ -94,17 +98,20 @@ async function open(
 
 /** The grid. */
 const grid = () => document.querySelector<HTMLElement>(`ul[aria-label="${en.appCenter.title}"]`);
-/** The grid's items in order: an app by its key, a folder as `folder`. */
+/** The grid's items in order (not the Recently used row above it): an app by its key, a folder as `folder`. */
 const order = () =>
   [...(grid()?.children ?? [])].map((li) => (li as HTMLElement).dataset["app"] ?? "folder");
 const tile = (key: string) =>
   document.querySelector<HTMLButtonElement>(`li[data-app="${key}"] > button`)!;
 
 /** The labels of the open menu's rows, top to bottom. */
+/** A kit menu row by its text (a submenu's trigger included). */
+const menuRow = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].find(
+    (row) => entryWords(row) === label,
+  )!;
 const menuRows = () =>
-  [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].map(
-    (row) => row.textContent?.trim() ?? "",
-  );
+  [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].map(entryWords);
 
 async function openMenu(target: HTMLElement): Promise<void> {
   await act(async () => {
@@ -148,9 +155,8 @@ it("offers only opening and arranging on a system app, and moves it into an exis
     en.appCenter.menu.moveTo,
     en.appCenter.menu.moveForward,
     en.appCenter.menu.moveBackward,
-    en.appCenter.menu.restoreDefault,
   ]);
-  await click(menuItem(en.appCenter.menu.moveTo));
+  await click(menuRow(en.appCenter.menu.moveTo));
   await click(menuItem(folder.name));
   await waitFor(
     () =>
@@ -198,6 +204,42 @@ it("lists a server module's titled app page as a tile, and not one without a tit
   // The untitled page is still routed, only not an app.
   expect(pages.some((p) => p.key === "monitor")).toBe(true);
   expect(warn).toHaveBeenCalledTimes(1);
+});
+
+it("draws each system app with its own drawing, a module's page by its icon name white on a tile", async () => {
+  const page = (key: string, icon: string) => ({
+    id: `backup.${key}`,
+    from: "BackupModule",
+    key,
+    path: `/${key}`,
+    nav: "none" as const,
+    admin: false,
+    renderer: { iframe: { src: `/ui/${key}`, namespace: "backup" } },
+    title: key,
+    icon,
+    app: { order: 90 },
+  });
+  const answer: ContributionsResponse = {
+    pages: [page("backups", "server"), page("oddity", "noSuchIcon")],
+    pageRemovals: [],
+    agentTabs: [],
+    sessionTabs: [],
+  };
+  await open({ pages: pageTableFor(SYSTEM_APP_PAGES, answer) });
+  const icon = (key: string) => tile(key).querySelector<HTMLElement>(".pk-app-icon")!;
+  const art = (key: string) => icon(key).querySelector("img")!.getAttribute("src")!;
+  // Our system apps wear our own drawings, by page key.
+  expect(art(system("models"))).toMatch(/\/models\.svg/);
+  expect(art(system("usage"))).toMatch(/\/usage\.svg/);
+  expect(icon(system("models")).querySelector("svg")).toBeNull();
+  // A module's page has no drawing of ours: its registry glyph, white on a saturated tile.
+  expect(icon(system("backups")).querySelector("svg")!.classList.contains("lucide-server")).toBe(
+    true,
+  );
+  expect(icon(system("backups")).style.background).toMatch(/^var\(--app-tile-[a-z]+\)$/);
+  // A name with no meaning: the default app icon, never a letter.
+  expect(art(system("oddity"))).toMatch(/default\.svg/);
+  expect(icon(system("oddity")).textContent).toBe("");
 });
 
 it("never takes a system app from a machine's tiles", async () => {

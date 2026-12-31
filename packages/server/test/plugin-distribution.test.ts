@@ -8,7 +8,10 @@ import { parseManifest, type IfaceTable } from "@prismshadow/penguin-core/kernel
 import { parsePluginIfaceTable } from "@prismshadow/penguin-core";
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-plugin/iface-check";
 import { APP_PLUGINS_DIR } from "../src/hmr/platform.js";
-import { declaredAppPluginNames } from "../../../scripts/lib/app-plugins.mjs";
+import {
+  declaredAppPluginNames,
+  libraryPluginPackages,
+} from "../../../scripts/lib/app-plugins.mjs";
 
 const SERVER_DIR = path.resolve(import.meta.dirname, "..");
 const REPO_ROOT = path.resolve(SERVER_DIR, "../..");
@@ -56,6 +59,22 @@ describe("published @prismshadow/penguin-server plugin distribution", () => {
         true,
       );
     }
+  });
+
+  it("carries neither core nor a model SDK in a plugin", () => {
+    // Each plugin is a bundle of its own, and core comes from the platform (host-shared.ts). An
+    // import of core that is not listed there is copied in, and with core's root every model SDK:
+    // 8 MB, read and held at every start.
+    const carried = libraryPluginPackages(REPO_ROOT).flatMap(({ dir }) => {
+      const { sources } = JSON.parse(
+        fs.readFileSync(path.join(dir, "dist", "app-plugin.js.map"), "utf8"),
+      ) as { sources: string[] };
+      return sources.filter(
+        (file) => !file.startsWith("app:") && /@prismshadow\/(?:penguin-core|mmsp)\//.test(file),
+      );
+    });
+    // It reads folders, and holds no class and no state of core's.
+    expect(carried.map((file) => path.parse(file).name)).toEqual(["workspace-access"]);
   });
 
   // The npm packaging smoke test builds the declarations that JS-only shards omit.

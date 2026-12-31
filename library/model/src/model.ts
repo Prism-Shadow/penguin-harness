@@ -196,6 +196,13 @@ export interface GroupKeyApplied {
   defaultOffer?: DefaultModelOffer;
 }
 
+/** The key a group's balance may be read with, and the address that key belongs to; server-side only. */
+export interface GroupBalanceConnection {
+  apiKey?: string;
+  /** Where the group's requests go; absent when its models share no address. */
+  baseUrl?: string;
+}
+
 export interface ModelOAuthStartResult {
   flowId: string;
   authorizeUrl: string;

@@ -8,11 +8,19 @@
  * - A clip over 20MB is a 413 `audio_too_large`, and clips spend the per-request total with the
  *   files and images.
  * - The scratchpad route plays a saved clip inline, typed as audio.
+ * - Whoever watches the Session, and a history read while the run starts, get the message as it is
+ *   recorded: its text names the saved file, and no bytes travel with it.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { assistantText, scratchpadDir } from "@prismshadow/penguin-core";
+import {
+  assistantText,
+  inlineData,
+  scratchpadDir,
+  taskBegin,
+  userText,
+} from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
@@ -123,6 +131,72 @@ describe("task input audio clips", () => {
       "payload_too_large",
     );
     expect(runs).toHaveLength(0);
+  });
+
+  it("shows the message with its saved clip while the conversation is live", async () => {
+    const sid = uniqueSessionId();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    adoptSession(
+      t.deps,
+      fakeSession(sid, {
+        saveAudioInput: async (input: AmspRecord[]) =>
+          input.map((m) =>
+            (m.payload as { type?: string }).type === "text"
+              ? userText("what is said here?\n\n[attached file: /scratch/upload-0000000a.wav]")
+              : inlineData("user", "penguin-file:upload-0000000a.wav", "audio/wav"),
+          ),
+        async *run(input: AmspRecord[]) {
+          runs.push(input);
+          yield taskBegin();
+          await held;
+          yield assistantText("done");
+        },
+      }),
+      { projectId: PROJECT_ID },
+    );
+    const live: AmspRecord[] = [];
+    t.deps.channels.get(sid).subscribe((e) => {
+      if (e.event === undefined) live.push(JSON.parse(e.data) as AmspRecord);
+    });
+    const res = await api.post(`/api/sessions/${sid}/tasks`, {
+      input: [
+        { type: "text", text: "what is said here?" },
+        { type: "audio", dataUrl: `data:audio/wav;base64,${WAV_B64}` },
+      ],
+    });
+    expect(res.status).toBe(202);
+    await waitFor(() => live.length === 3);
+
+    const recorded = [
+      { type: "text", text: "what is said here?\n\n[attached file: /scratch/upload-0000000a.wav]" },
+      { type: "inline_data", data: "penguin-file:upload-0000000a.wav" },
+    ];
+    expect(live.slice(1).map((m) => m.payload)).toMatchObject(recorded);
+    expect(runs[0]!.map((m) => m.payload)).toMatchObject(recorded);
+    expect(t.deps.manager.pendingInputs(sid).map((m) => m.payload)).toMatchObject(recorded);
+    release();
+  });
+
+  it("a clip that cannot be saved ahead of the run goes to the run as it came", async () => {
+    const sid = uniqueSessionId();
+    adoptSession(
+      t.deps,
+      fakeSession(sid, {
+        saveAudioInput: () => Promise.reject(new Error("disk full")),
+        async *run(input: AmspRecord[]) {
+          runs.push(input);
+          yield assistantText("done");
+        },
+      }),
+      { projectId: PROJECT_ID },
+    );
+    const res = await api.post(`/api/sessions/${sid}/tasks`, {
+      input: [{ type: "audio", dataUrl: `data:audio/wav;base64,${WAV_B64}` }],
+    });
+    expect(res.status).toBe(202);
+    await waitFor(() => runs.length === 1);
+    expect(runs[0]!.map((m) => m.payload)).toMatchObject([{ type: "inline_data", data: WAV_B64 }]);
   });
 
   it("the scratchpad route plays a saved clip inline, typed as audio", async () => {

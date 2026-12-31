@@ -17,7 +17,9 @@ import {
   ApiError,
   apiFetch,
   defineStrings,
+  isOpenPageDrag,
   openPanel,
+  pinnedSessions,
   requestSettings,
   retryDownload,
   revealDownload,
@@ -58,13 +60,14 @@ function standInHost(calls: unknown[][]): WebHost {
     apiErrorText: () => "",
     failureOf: () => ({ text: "", report: null }),
     failureNode: () => null,
+    failureWords: () => "",
     toastApiError: record("toastApiError"),
     requestSettings: record("requestSettings"),
     navigate: record("navigate"),
     openPanel: record("openPanel"),
+    offerPanel: record("offerPanel"),
     isTabShown: () => false,
     currentDockScope: () => "~none",
-    isOpenPageDrag: () => false,
     formatDateTime: (iso) => iso,
     formatRelativeShort: (iso) => iso,
     formatRelativeLong: (iso) => iso,
@@ -83,6 +86,7 @@ function standInHost(calls: unknown[][]): WebHost {
       calls.push(["retryDownload", id]);
     },
     revealDownload: record("revealDownload"),
+    pinnedSessions: (projectId) => new Set([`${projectId}-pinned`]),
     toneInk: tones,
     toneSurface: tones,
     toneDot: tones,
@@ -107,6 +111,7 @@ describe("the face's host abilities", () => {
     expect(await startDownload({ url: "/api/board.zip", name: "board.zip" })).toBe("download-1");
     await retryDownload("download-1");
     revealDownload("download-1");
+    expect([...pinnedSessions("docs")]).toEqual(["docs-pinned"]);
     expect(calls).toEqual([
       ["apiFetch", "/api/board", { method: "POST", body: { a: 1 } }],
       ["openPanel", "board", "bottom", undefined],
@@ -118,6 +123,12 @@ describe("the face's host abilities", () => {
     expect(new HostApiError(409, "busy", "x") instanceof ApiError).toBe(true);
     expect(toneInk.danger).toBe("d");
   });
+});
+
+it("knows a drag that carries an open page from any other", () => {
+  expect(isOpenPageDrag({ types: ["application/x-penguin-open-page"] })).toBe(true);
+  expect(isOpenPageDrag({ types: ["text/plain", "Files"] })).toBe(false);
+  expect(isOpenPageDrag(null)).toBe(false);
 });
 
 describe("a plugin's string tables", () => {

@@ -1,5 +1,5 @@
 /**
- * The sidebar module: the navigation column and its folded rail, filled from its slots
+ * The sidebar module: the navigation column, open and folded, filled from its slots
  * (iface.ts), each contribution following its module's server-module gate (gated.ts). The shell `@Use`s what it provides to mount both; the column's New chat entries
  * open the chat module's drafts.
  */
@@ -12,7 +12,7 @@ import { sidebarDeps, useColumnStateOf, type SidebarDeps } from "./deps";
 import { badgesOf, composeModes, composeNotes, modesOf, sectionsOf } from "./modes";
 import { gatedBadges, gatedModes, gatedSections } from "./gated";
 import { Sidebar as SidebarColumn } from "./sidebar";
-import { CollapsedRail } from "./rail";
+import { withRouteSidebar } from "../../lib/route-sidebar";
 
 @Module()
 export class SidebarModule {
@@ -30,8 +30,8 @@ export class SidebarModule {
       drafts: this.drafts,
     };
     this.sidebar = {
-      Column: sidebarDeps.provide(deps, SidebarColumn),
-      Rail: sidebarDeps.provide(deps, CollapsedRail),
+      // A route with its own sidebar (Settings) fills the column while it is open.
+      Column: withRouteSidebar(sidebarDeps.provide(deps, SidebarColumn)),
       useColumnState: () => useColumnStateOf(deps),
     };
   }

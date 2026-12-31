@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
  * change without it moving. (The reverse — moving it with no default change — is inert rather
  * than an error: nothing is keyed by version, so there is no table to fall out of sync with.)
  */
-export const KERNEL_VERSION = "2026-12-18";
+export const KERNEL_VERSION = "2026-12-25";
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -264,7 +264,7 @@ export function isKernelOutdated(kernelVersion: string | null | undefined): bool
  * - `2026-12-10` — the seeded `model.max_tokens` rose from 32000 to 128000, with the
  *   model's own output limit and the (assumed) window as its per-request clamps (issue #2122).
  *   The runtime tab moved.
- * - `2026-12-18` (current) — long work goes to the background: `# Tool use` gains the rule
+ * - `2026-12-18` — long work goes to the background: `# Tool use` gains the rule
  *   that anything likely to take more than a minute or two starts with `run_in_background`,
  *   the agent keeps working or answers the user instead of polling to wait, ends the turn with
  *   a status when only waiting is left (a subagent waits for its own background work instead),
@@ -280,6 +280,9 @@ export function isKernelOutdated(kernelVersion: string | null | undefined): bool
  *   the same day reused the version: `# Tool use` points at `penguin session subagents` to see
  *   which subagents are still running, and the first 2026-12-18 prompt hash joined the
  *   superseded list so agents created on it advance.
+ * - `2026-12-25` (current) — the schedules prompt describes `days`, which keeps a daily task to
+ *   days of the week, counted at the UTC offset `start_at` is written with. The schedules tab
+ *   moved.
  */
 export const KERNEL_DEFAULT_TAB_HASHES: Readonly<Record<KernelTab, string>> = {
   prompt: "c6612a40e89b1ee04c0c7bf642f29c29e2c4833176af34ac6136d1ca8b1f3740",
@@ -288,7 +291,7 @@ export const KERNEL_DEFAULT_TAB_HASHES: Readonly<Record<KernelTab, string>> = {
   skills: "7e343aa692e5eaeadfc8add6bb375fb50ac33ef81ebe460490fc219b0f3d707f",
   memory: "a9614cd7bd07f576edbcfc311c32c2fa40a57807a26e069a90c3e526dac272b6",
   vault: "19bd36a6d4ab442b66583c423450602b817990a9a79bafa21c9b6137fb6b47d8",
-  schedules: "c722922eca13a83400d92924e4d1aa8b09964b4081261be81e5149f0eae1119d",
+  schedules: "ba042fcd3fa1044f25b500a7108ceaa2fed6b3769cafa19b079b35c4d70d1b3a",
 };
 
 /**
@@ -339,8 +342,10 @@ export const KERNEL_SUPERSEDED_TAB_HASHES: KernelSupersededTabHashes = {
     "c28acdda755552967cd0c99ba4ced407eddfa843b3dce228a965da4674676dc7", // before #397 named when a fact is worth saving
     "53d190390829cc0132bb12e468a6891f2e0576ec0c4022a9b4a5d9233666900d", // before the scripts paragraph
   ],
-  // The schedules prompt before a scheduled task defaulted to the current Session.
-  schedules: ["79123643abd445c8540696c3e4395d9582cfa662bed2e5f879dd859fa09715f2"],
+  schedules: [
+    "79123643abd445c8540696c3e4395d9582cfa662bed2e5f879dd859fa09715f2", // before a scheduled task defaulted to the current Session
+    "c722922eca13a83400d92924e4d1aa8b09964b4081261be81e5149f0eae1119d", // before `days` kept a daily task to days of the week
+  ],
 };
 
 /**

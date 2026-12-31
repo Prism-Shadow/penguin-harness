@@ -1,6 +1,6 @@
 /**
  * One registry of line glyphs: `ICONS` in the shared UI package, and the app's manifests built on
- * it (`NAV_ICONS`, `STAT_ICONS`, the grouping and sort options).
+ * it.
  *
  * A path typed out in a feature file is how one bin came to be drawn five ways and a redraw came to
  * reach one surface and not the others. Each theme now draws every registry glyph in a style of its
@@ -40,6 +40,7 @@ const OWN_DRAWINGS: ReadonlySet<string> = new Set([
   "packages/ui/src/components/icons/chevron/chevron.tsx",
   "packages/ui/src/components/icons/logos/provider-logo.tsx",
   "packages/ui/src/components/icons/logos/github-logo.tsx",
+  "library/model/src/web/provider-glyphs.tsx",
   "packages/ui/src/components/icons/avatars/agent-avatar-variants.tsx",
   "packages/ui/src/components/icons/sets/octicons.ts",
   "packages/ui/src/components/icons/sets/pixel.ts",

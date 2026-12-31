@@ -35,6 +35,7 @@
   },
   "files": [
     "dist",
+    "!dist/metafile-*.json",
     "vendor",
     "README.md",
     "icon.svg",

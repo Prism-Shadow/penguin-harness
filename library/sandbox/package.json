@@ -70,7 +70,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --exclude \"src/web/**\" --out ifaces.json && tsup"
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
@@ -79,7 +79,6 @@
     "@prismshadow/penguin-library-setting": "workspace:*"
   },
   "devDependencies": {
-    "@prismshadow/penguin-ui": "workspace:*",
     "@types/react": "^19.1.0",
     "react": "^19.1.0",
     "tsup": "^8.3.0",

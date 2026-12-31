@@ -51,7 +51,7 @@ export type Role = "user" | "assistant";
  * Request ended), a compaction, an MCP connect:
  *   - `completed`: it ended normally;
  *   - `aborted`: user-initiated interruption or cancellation;
- *   - `retryable`: a failure worth retrying — transport drops, timeouts, 408/429/5xx,
+ *   - `retryable`: a failure worth retrying — transport drops, timeouts, 408/409/429/5xx,
  *     malformed responses, a response cut off at its output cap (`output_truncated`), and
  *     anything unclassifiable. The classified cause rides on `error_code` and the specific
  *     error on `error_message`, never on the value;
@@ -423,7 +423,7 @@ export type ErrorCode =
   | "auth" // the provider rejected the credentials
   | "rejected" // the provider refused this request as sent: HTTP 400, 413, 415 or 422
   | "denied" // the provider will not serve this account or model: any other definitive 4xx
-  // (402 payment, 403 permission, 404 no such model, …; 401 is `auth`; 408/429 are retried)
+  // (402 payment, 403 permission, 404 no such model, …; 401 is `auth`; 408/409/429 are retried)
   | "image_rejected" // a `rejected` request whose input held images, retried with them replaced
   | "unsupported" // a deterministic client-side rejection (fast mode without a fast tier)
   | "invalid_input" // the input failed to assemble into a request

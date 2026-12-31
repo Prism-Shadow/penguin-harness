@@ -89,9 +89,10 @@ describe("shipping the installers", () => {
    * module graph would notice one going missing from a built package. The build copies them
    * in (tsup.config.ts's onSuccess), and that copy is worth an assertion rather than a comment.
    */
-  it.each(["install.sh", "install.ps1"])("%s is copied into dist at build time", (name) => {
-    const serverEntry = path.resolve(__dirname, "..", "dist", "index.js");
-    if (!fs.existsSync(serverEntry)) return; // Server not built in this run; `pnpm build` covers it in CI.
+  // Skipped where the server isn't built.
+  it
+    .skipIf(!fs.existsSync(path.resolve(__dirname, "..", "dist", "index.js")))
+    .each(["install.sh", "install.ps1"])("%s is copied into dist at build time", (name) => {
     const built = path.resolve(__dirname, "..", "dist", name);
     expect(fs.existsSync(built)).toBe(true);
     const source = path.resolve(__dirname, "..", "..", "..", name);

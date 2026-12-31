@@ -1,8 +1,6 @@
 /**
  * A settings card's drafts: what each field's control holds between the stored value and the
- * card's Save, and what a Save sends. Only a field whose draft differs from its stored value is
- * sent — an untouched field would store its default as a value, pinning it against a later
- * change of the default. A `boolean` field is no part of a draft: it writes when flipped.
+ * card's Save, and what a Save sends. A `boolean` field is no part of a draft: it writes when flipped.
  */
 import type {
   PluginConfigEntry,
@@ -136,10 +134,13 @@ export function typedDraftOf(entry: PluginConfigEntry): Draft {
   return out;
 }
 
-/** What a field's saved value is compared with, in the terms a save sends. */
+/**
+ * What a field's saved value is compared with, in the terms a save sends: a stored list that has an
+ * entry twice is no change by itself.
+ */
 export function baselineOf(field: PluginConfigField, stored: unknown): unknown {
   if (field.type === "table") return tableValueOf(field, tableDraftOf(field, stored));
-  if (field.type === "list") return Array.isArray(stored) ? stored : [];
+  if (field.type === "list") return valueOf(field, stored);
   return stored;
 }
 
@@ -187,3 +188,6 @@ export function drawnFields(
   const choices = new Set(all.flatMap(([, f]) => (f.rowChoice ? [f.rowChoice.field] : [])));
   return all.filter(([n]) => !choices.has(n));
 }
+
+/** Where a field's row is on its page, for a search result to land on (settings-anchor.ts). */
+export const fieldAnchor = (entry: string, field: string) => `field:${entry}.${field}`;

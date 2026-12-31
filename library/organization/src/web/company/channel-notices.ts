@@ -51,11 +51,33 @@ export function noticePrincipalName(raw: string, names: ReadonlyMap<string, stri
   return raw;
 }
 
+/** A CJK character or full-width punctuation: the two sides a space never sits between. */
+const CJK = "[\\u3000-\\u303f\\u3400-\\u9fff\\uff00-\\uffef]";
+const SPACE_BETWEEN_CJK = new RegExp(`(${CJK}) (?=${CJK})`, "gu");
+
+/**
+ * A sentence's spacing as zh typography wants it: the templates space every name off its
+ * neighbours, which is right for a Latin name and wrong for a Chinese one (「通用 以「…」身份加入」),
+ * so a space with CJK on both sides goes. Spaces beside Latin text stay.
+ */
+export function tidyCjkSpacing(text: string): string {
+  return text.replace(SPACE_BETWEEN_CJK, "$1");
+}
+
 /**
  * The notice as one sentence, or null when this build has no wording for its kind — the
  * caller then shows the server's English `text`.
  */
 export function noticeText(
+  notice: OrgChannelNotice,
+  names: ReadonlyMap<string, string>,
+  notices: NoticeStrings,
+): string | null {
+  const text = noticeSentence(notice, names, notices);
+  return text === null ? null : tidyCjkSpacing(text);
+}
+
+function noticeSentence(
   notice: OrgChannelNotice,
   names: ReadonlyMap<string, string>,
   notices: NoticeStrings,

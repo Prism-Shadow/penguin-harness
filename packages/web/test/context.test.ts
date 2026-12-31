@@ -1,21 +1,18 @@
 /**
  * context.ts unit tests: the two upper bounds the app draws against — the model's context
  * window (positive numbers as-is, otherwise the default) and the compaction threshold
- * the composer's ring fills against — the small-window notice's predicate, and the arithmetic
- * behind the context panel's threshold cutter (pointer to tokens, tokens to bar position).
+ * the composer's ring fills against — the small-window notice's predicate, and what the context
+ * panel's threshold menu offers.
  */
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CONTEXT_WINDOW,
-  MIN_COMPACTION_THRESHOLD,
   configuredCompactionLimit,
   contextFillBasis,
   modelWindowBelowCompactionLimit,
   resolveContextWindow,
-  snapThreshold,
   thresholdCappedByWindow,
-  thresholdFraction,
-  thresholdFromPointer,
+  thresholdChoices,
 } from "../src/lib/context";
 
 describe("resolveContextWindow", () => {
@@ -79,64 +76,53 @@ describe("contextFillBasis", () => {
 });
 
 describe("modelWindowBelowCompactionLimit", () => {
-  it("holds when the model cannot reach the Agent's configured threshold", () => {
-    expect(modelWindowBelowCompactionLimit(32768, 256000)).toBe(true);
+  it("holds when the model cannot reach the threshold the user set", () => {
+    expect(modelWindowBelowCompactionLimit(200000, 300000)).toBe(true);
+    expect(modelWindowBelowCompactionLimit(32768, 100000)).toBe(true);
+  });
+
+  it("does not hold for the threshold an Agent is created with, today's or the one before", () => {
+    expect(modelWindowBelowCompactionLimit(200000, configuredCompactionLimit(undefined))).toBe(
+      false,
+    );
+    expect(modelWindowBelowCompactionLimit(200000, 256000)).toBe(false);
+    expect(modelWindowBelowCompactionLimit(32768, 128000)).toBe(false);
   });
 
   it("does not hold when the window has room, or the two are equal", () => {
-    expect(modelWindowBelowCompactionLimit(1000000, 256000)).toBe(false);
-    expect(modelWindowBelowCompactionLimit(256000, 256000)).toBe(false);
+    expect(modelWindowBelowCompactionLimit(1000000, 300000)).toBe(false);
+    expect(modelWindowBelowCompactionLimit(300000, 300000)).toBe(false);
   });
 
   it("stays down with nothing to compare: no window, no config, compaction off", () => {
-    expect(modelWindowBelowCompactionLimit(undefined, 256000)).toBe(false);
+    expect(modelWindowBelowCompactionLimit(undefined, 300000)).toBe(false);
     expect(modelWindowBelowCompactionLimit(32768, undefined)).toBe(false);
     expect(modelWindowBelowCompactionLimit(32768, 0)).toBe(false);
   });
 });
 
-describe("snapThreshold", () => {
-  it("rounds onto the 1,000-token lattice", () => {
-    expect(snapThreshold(127431, 1000000)).toBe(127000);
-    expect(snapThreshold(127500, 1000000)).toBe(128000);
+describe("thresholdChoices", () => {
+  it("offers round sizes up to the most the window allows, small to large", () => {
+    expect(thresholdChoices(256000, 1000000)).toEqual({
+      values: [64000, 128000, 256000, 512000, 967232],
+      max: 967232,
+    });
   });
 
-  it("never proposes 0 — that is the configured value meaning 'compaction off'", () => {
-    expect(snapThreshold(0, 1000000)).toBe(MIN_COMPACTION_THRESHOLD);
-    expect(snapThreshold(-50000, 1000000)).toBe(MIN_COMPACTION_THRESHOLD);
+  it("keeps the value in force in the list where it is no round size", () => {
+    expect(thresholdChoices(300000, 1000000).values).toEqual([
+      64000, 128000, 256000, 300000, 512000, 967232,
+    ]);
   });
 
-  it("stops at the window itself, not at the nearest step below it", () => {
-    // A 32768 window would otherwise leave its own right edge unreachable at 32,000.
-    expect(snapThreshold(32768, 32768)).toBe(32768);
-    expect(snapThreshold(999999, 32768)).toBe(32768);
-  });
-});
-
-describe("thresholdFraction", () => {
-  it("is the plain ratio against the bar's window scale", () => {
-    expect(thresholdFraction(250000, 1000000)).toBe(0.25);
+  it("offers nothing a small window cannot reach, and never 0, which means 'compaction off'", () => {
+    // The threshold in force of an Agent set above the window is the window's own maximum.
+    expect(thresholdChoices(24576, 32768)).toEqual({ values: [8000, 16000, 24576], max: 24576 });
+    expect(thresholdChoices(2048, 4096)).toEqual({ values: [2048], max: 2048 });
   });
 
-  it("pins a threshold past the window to the right edge instead of dropping the cutter off the bar", () => {
-    expect(thresholdFraction(256000, 32768)).toBe(1);
-    expect(thresholdFraction(-1, 200000)).toBe(0);
-  });
-});
-
-describe("thresholdFromPointer", () => {
-  it("reads the pointer against the bar's box and snaps the result", () => {
-    // Half way along a 200px bar on a 1M window.
-    expect(thresholdFromPointer(140, 40, 200, 1000000)).toBe(500000);
-  });
-
-  it("clamps a pointer that ran off either end of the bar", () => {
-    expect(thresholdFromPointer(1000, 40, 200, 1000000)).toBe(1000000);
-    expect(thresholdFromPointer(-1000, 40, 200, 1000000)).toBe(MIN_COMPACTION_THRESHOLD);
-  });
-
-  it("an unmeasurable bar yields the floor rather than NaN", () => {
-    expect(thresholdFromPointer(140, 40, 0, 1000000)).toBe(MIN_COMPACTION_THRESHOLD);
+  it("reads an unset window as the default one", () => {
+    expect(thresholdChoices(112000, undefined).max).toBe(112000);
   });
 });
 

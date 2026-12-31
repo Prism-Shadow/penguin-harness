@@ -1,0 +1,129 @@
+// @vitest-environment jsdom
+/**
+ * The sign-in of a provider whose key the server fetches (Penguin Go, ModelScope).
+ *
+ * - Left during the start and back again, the flow is the one that was started; closed, it is
+ *   cancelled with its tab.
+ * - A key that was saved after all is reported as saved.
+ * - A refusal is said in our words, in both languages.
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { Activity, act, createElement as h, Fragment } from "react";
+import { ApiError, en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
+import { KeyAuthDialog } from "../models/key-auth-dialog";
+import {
+  button,
+  click,
+  mount,
+  settle,
+  unmountAll,
+} from "@prismshadow/penguin-web/test-helpers/dom";
+
+beforeAll(() => setActiveStrings(en));
+afterAll(() => setActiveStrings(zh));
+afterEach(async () => {
+  await unmountAll();
+  vi.restoreAllMocks();
+});
+
+const FLOW = { flowId: "flow-1", authorizeUrl: "https://provider.example/auth" };
+
+async function startSlowly() {
+  let answer!: (flow: typeof FLOW) => void;
+  const endpoints = {
+    start: vi.fn(() => new Promise<typeof FLOW>((resolve) => (answer = resolve))),
+    status: vi.fn(() => Promise.resolve({ status: "pending" as const })),
+    cancel: vi.fn(() => Promise.resolve()),
+    retryApply: vi.fn(),
+    flowNotFoundCode: "platform_auth_flow_not_found",
+  };
+  const tab = { opener: null, close: vi.fn(), location: { replace: vi.fn() } };
+  vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+  const at = (mode: "visible" | "hidden") =>
+    h(Activity, {
+      mode,
+      children: h(KeyAuthDialog, {
+        projectId: "p1",
+        providerLabel: "Harbour",
+        count: 1,
+        endpoints: endpoints as never,
+        texts: { intro: () => "Intro", appliedBody: () => "Applied", errors: {} as never },
+        onClose: vi.fn(),
+        onApplied: vi.fn(),
+      }),
+    });
+  const { rerender } = await mount(at("visible"));
+  await click(button(en.models.oauthAuthorize));
+  expect(document.body.textContent).toContain(en.models.platformKeyStarting);
+  return { endpoints, tab, at, rerender, answer: () => act(async () => answer(FLOW)) };
+}
+
+describe("the sign-in of a group whose key the server fetches", () => {
+  it("goes on when its page is left during the start and comes back", async () => {
+    const { endpoints, tab, at, rerender, answer } = await startSlowly();
+    await rerender(at("hidden"));
+    await answer();
+    await settle();
+    await rerender(at("visible"));
+    await settle();
+
+    expect(document.body.textContent).toContain(en.models.oauthWaiting);
+    expect(tab.location.replace).toHaveBeenCalledWith(FLOW.authorizeUrl);
+    expect(tab.close).not.toHaveBeenCalled();
+    expect(endpoints.cancel).not.toHaveBeenCalled();
+    expect(endpoints.status).toHaveBeenCalledWith("p1", FLOW.flowId);
+  });
+
+  it("is cancelled when it is taken down during the start", async () => {
+    const { endpoints, tab, rerender, answer } = await startSlowly();
+    await rerender(h(Fragment));
+    await answer();
+    expect(endpoints.cancel).toHaveBeenCalledWith("p1", FLOW.flowId);
+    expect(tab.close).toHaveBeenCalled();
+  });
+
+  it("reports the key as saved when an earlier try got through and its answer was lost", async () => {
+    const { endpoints, answer } = await startSlowly();
+    endpoints.status.mockResolvedValueOnce({
+      status: "apply_failed",
+      error: "apply_failed",
+    } as never);
+    endpoints.retryApply.mockRejectedValue(new ApiError(409, "platform_auth_not_retryable", "Raw"));
+    await answer();
+    await settle();
+    endpoints.status.mockResolvedValue({ status: "completed", applied: 1 } as never);
+    await click(button(en.models.oauthSaveAgain));
+    await settle();
+    expect(document.body.textContent).toContain("Applied");
+    expect(document.body.textContent).not.toContain("Raw");
+    expect(endpoints.start).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    "platform_unreachable",
+    "platform_start_failed",
+    "modelscope_unreachable",
+    "modelscope_rate_limited",
+    "modelscope_start_failed",
+  ] as const)("says %s in our words", async (code) => {
+    const { endpoints, answer } = await startSlowly();
+    await answer();
+    await unmountAll();
+    endpoints.start.mockRejectedValue(new ApiError(502, code, "Raw server words"));
+    await mount(
+      h(KeyAuthDialog, {
+        projectId: "p1",
+        providerLabel: "Harbour",
+        count: 1,
+        endpoints: endpoints as never,
+        texts: { intro: () => "Intro", appliedBody: () => "Applied", errors: {} as never },
+        onClose: vi.fn(),
+        onApplied: vi.fn(),
+      }),
+    );
+    await click(button(en.models.oauthAuthorize));
+    await settle();
+    expect(document.body.textContent).toContain(en.errors.byCode[code]);
+    expect(document.body.textContent).not.toContain("Raw server words");
+  });
+});

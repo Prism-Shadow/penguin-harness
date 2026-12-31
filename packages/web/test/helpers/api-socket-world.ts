@@ -30,6 +30,9 @@ class ApiSocketWorld {
       url: string,
       opts?: { headers?: Record<string, string>; body?: unknown },
     ) => carryOverTestFetch(method, url, opts ?? {}),
+    awaySince: (): number | null => null,
+    onAway: () => () => undefined,
+    retryNow: () => undefined,
     identityIs: () => undefined,
     identityChanged: () => undefined,
     report: () => ({

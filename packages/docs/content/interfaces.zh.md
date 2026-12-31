@@ -130,8 +130,8 @@ interface LLMOutcome {
 | status | 含义 | 引擎反应 |
 | --- | --- | --- |
 | `completed` | 正常完成（`token_usage` 已经发出） | 继续执行 |
-| `retryable` | 值得重试的失败：传输中断、空闲超时、408/429/5xx、格式错误的响应，以及一切无法归类的错误。完整送达却停在输出上限的响应也属此类，错误码为 `output_truncated`：实现把这一轮移出有状态的历史，`token_usage` 照常产出（已计费） | 在本次运行内按退避阶梯重连 |
-| `fatal` | 重试救不回来的失败：供应商确定性的 4xx，拒绝按原样发出的请求时为 `rejected`（400、413、415、422），其余为 `denied`（402、403、404 等；408 和 429 照常重试）；凭证被拒（`auth`，包括 401）；或发起任何网络 I/O 之前就能确定的客户端拒绝（例如给没有快速档位的模型开启快速模式） | 停止运行并呈现 `errorMessage` |
+| `retryable` | 值得重试的失败：传输中断、空闲超时、408/409/429/5xx、格式错误的响应，以及一切无法归类的错误。完整送达却停在输出上限的响应也属此类，错误码为 `output_truncated`：实现把这一轮移出有状态的历史，`token_usage` 照常产出（已计费） | 在本次运行内按退避阶梯重连 |
+| `fatal` | 重试救不回来的失败：供应商确定性的 4xx，拒绝按原样发出的请求时为 `rejected`（400、413、415、422），其余为 `denied`（402、403、404 等；408、409 和 429 照常重试）；凭证被拒（`auth`，包括 401）；或发起任何网络 I/O 之前就能确定的客户端拒绝（例如给没有快速档位的模型开启快速模式） | 停止运行并呈现 `errorMessage` |
 | `aborted` | 用户中断 | 停止，把控制权交还用户 |
 
 status 只回答一个问题：这个请求要不要重试？errorCode 则说明失败属于哪一类。无法归类的错误有意归为 `retryable`：fatal 的判定采用白名单，网关即使用自己的措辞描述瞬时故障，也照样保留重试。
@@ -200,18 +200,19 @@ type ApproveFn = (
 ) => Promise<ApprovalDecision>;
 interface ApprovalContext {
   reason?: ApprovalReason;
+  signal?: AbortSignal; // a subagent's call: aborts when nobody needs the answer any more
 }
 type ApprovalReason = { kind: "policy"; rule: string }; // a command-policy `ask` rule matched
 ```
 
 | 规则 | 行为 |
 | --- | --- |
-| 调用频率 | 每个完整的 `tool_call` 恰好调用一次 |
+| 调用频率 | Session 自己的每个完整 `tool_call` 恰好调用一次 |
 | 回调抛出异常 | 按 `deny` 处理 |
 | 未注入回调 | 引擎拒绝一切（保守默认） |
-| 子 Agent | 子 Agent 继承父级的审批回调，调用时会带上 `origin` 标记，审批策略因此覆盖整棵委托树 |
+| 子 Agent | 子 Agent 继承父级的审批回调，调用时会带上 `origin` 标记，审批策略因此覆盖整棵委托树。调用还带着 `context.signal`：子 Agent 的运行被停止，或问题已在别处得到回答时，它会中止，这时应撤回问题。父级的工具调用返回时仍未回答的问题，会作为同一次调用再提一次，以先到的回答为准 |
 
-`"forbidden"` 永远不是宿主给出的答案。`Session.run` 会用 [Project 命令策略](/configuration#命令策略)包装注入的回调；策略打开时，命中 `deny` 规则的命令不会问到宿主，直接得到 `"forbidden"`。命中 `ask` 规则的命令会带着 `{ reason: { kind: "policy", rule } }` 交给回调：宿主不能只按审批模式作答，而要交给人决定（服务端在 `deny-all` 以外的所有模式下都这样做）。其余调用照旧不带第二个参数。引擎本身始终只传调用本身，从不读取这个原因。
+`"forbidden"` 永远不是宿主给出的答案。`Session.run` 会用 [Project 命令策略](/configuration#命令策略)包装注入的回调；策略打开时，命中 `deny` 规则的命令不会问到宿主，直接得到 `"forbidden"`。命中 `ask` 规则的命令会带着 `{ reason: { kind: "policy", rule } }` 交给回调：宿主不能只按审批模式作答，而要交给人决定（服务端在 `deny-all` 以外的所有模式下都这样做）。Session 自己的其余调用照旧不带第二个参数，子 Agent 的调用则带着 `signal`。引擎本身始终只传调用本身，从不读取这个原因。
 
 第二个参数是可选的，按单参数签名写的回调照样能通过编译，只是会像对待其他调用一样决定 `ask` 命中。子 Session 无需额外转发：它继承的回调就是父 Session 的策略包装，子 Session 给出的原因随调用一起经过它。
 

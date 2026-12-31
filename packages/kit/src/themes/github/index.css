@@ -1,0 +1,6 @@
+/* Primer (`github`, 朴素). `base: "foundation"`: complete in both modes, none of Frost's recipes
+   apply, and it has none of its own. A pack's files carry no `@layer`; this file serves each in
+   its layer. `fonts.css` is imported by `fonts/index.css`, so the faces stay out of the
+   published `styles.css`. */
+@import "./tokens.css" layer(ui-theme);
+@import "./accents.css" layer(ui-accent);

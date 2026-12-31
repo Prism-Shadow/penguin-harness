@@ -1,297 +1,352 @@
-import { SessionStatsList } from "../session-stats";
+/**
+ * The chat toolbar's details entry: the live statistics are the trigger of a kit Popover that
+ * holds the details card — the Agent, the Model, the Session id, the Workspace, when it was
+ * created, the totals, and the background processes the conversation started.
+ *
+ * Wide bars show the stat chips (Token / cost / elapsed, plus the background-work count while
+ * any is alive), each named by its own tooltip; a narrow bar collapses the whole entry to the
+ * info icon. No breakdown rides on a chip: the breakdowns sit behind the "?"s in the card.
+ */
+import type { ReactNode } from "react";
+import { ActivityIcon, CircleDollarSignIcon, ClockIcon, DatabaseIcon } from "lucide-react";
 import {
-  ActivityIcon,
-  Dot,
-  Dropdown,
-  GlyphIcon,
-  Heading,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
-  StatChip,
-} from "@prismshadow/penguin-ui";
+  Button,
+  ChatHeaderStats,
+  CopyButton,
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+  IconText,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  StatusIcon,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import {
-  CostPartsRows,
   S,
-  STAT_ICONS,
-  StatHint,
   Truncated,
   formatDateTime,
+  formatMessageTime,
+  formatMoney,
+  humanizeTokens,
   nameOnMachine,
-  providerInfo,
-  sessionActivityLabel,
-  toneInk,
+  useLocale,
 } from "@prismshadow/penguin-web/internal";
+import { ModelName, modelLabel, sameModelRef } from "@prismshadow/penguin-web/internal-hub";
 
-import { OutlineMenuButton } from "../conversation-outline";
-
-import { DockToggles } from "../dock-toggles";
-
-import { SessionIdRow } from "../session/main-chat-helpers";
+import { FigureRoom, LiveNumber } from "../live-number";
+import { Presence } from "../presence";
+import { useFlag, type Flag } from "../flag-store";
+import { SessionStatsList } from "../session-stats";
 import type { MainChatView } from "../body/main-chat-view";
+
+/** A labelled fact in the card: one row of its definition list. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <DescriptionListItem>
+      <DescriptionListTerm>{label}</DescriptionListTerm>
+      <DescriptionListDetails>{children}</DescriptionListDetails>
+    </DescriptionListItem>
+  );
+}
+
+/** A thing with a name and an id: the name, then the id muted in the code face (alone when there is no other name). */
+function Named({ name, id }: { name: string | null; id: string }) {
+  if (name === null || name === id) return <span className="font-mono">{id}</span>;
+  return (
+    <>
+      {name}
+      <span className="ms-1.5 font-mono text-muted-foreground">{id}</span>
+    </>
+  );
+}
+
+/** When the conversation was created, in the words its messages use ("12月14日 21:21"); the year is the hint's. */
+function CreatedAt({ iso }: { iso: string }) {
+  const { locale } = useLocale();
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return <>{iso}</>;
+  const sameYear = new Date(ms).getFullYear() === new Date().getFullYear();
+  const said = formatMessageTime(ms, locale);
+  return (
+    <time dateTime={iso}>
+      {sameYear
+        ? said
+        : new Date(ms).toLocaleString(locale === "en" ? "en-US" : "zh-CN", {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+          })}
+    </time>
+  );
+}
+
+const countTokens = (n: number) => humanizeTokens(Math.round(n));
+
+/** Room in `ch` for every figure with as many digits and the same unit: `20k` has that of `19.9k`. */
+export function tokensRoom(n: number): number {
+  const text = countTokens(n);
+  const digits = parseInt(text, 10).toString().length;
+  return n < 1000 ? digits : digits + (text.endsWith("k") ? 2.3 : 2.8);
+}
+
+/** Renders alone as it opens and closes: its button and its card are the page's, and unchanged. */
+function DetailsPopover({ flag, children }: { flag: Flag; children: ReactNode }) {
+  return (
+    <Popover open={useFlag(flag)} onOpenChange={(open) => flag.set(open)}>
+      {children}
+    </Popover>
+  );
+}
+
 export function renderMainSessionDetails(scope: MainChatView) {
   const {
     currency,
     infoOpen,
-    setInfoOpen,
     processes,
     procBusy,
     setProcToKill,
     usageCostParts,
     selected,
-    archivedRow,
-    stream,
-    outline,
-    streamScrollRef,
-    railFit,
     machineNameOf,
     onRemoveProcess,
     exitedIds,
     onClearExitedProcesses,
-    anySubagentPending,
     hs,
-    cacheHitRate,
     usageBuckets,
     sessionAgentName,
-    headerActivity,
     backgroundCount,
+    models,
+    historyRead,
   } = scope;
   if (!selected) return null;
+  // The Model row names the model the way the composer chip and the picker do (its catalog
+  // display name); a model the catalog no longer lists shows its id alone, never the provider.
+  const modelRow = models?.models.find((m) =>
+    sameModelRef(m, { provider: selected.provider, modelId: selected.modelId }),
+  );
+  const modelName = modelRow ? modelLabel(modelRow) : null;
+  const tokensNumber = (
+    <LiveNumber value={hs.tokens} format={countTokens} counting={hs.counting} scope={hs.scope} />
+  );
+  const money = (usd: number) => formatMoney(usd, currency);
+  const costNumber =
+    hs.costUsd != null ? (
+      <LiveNumber value={hs.costUsd} format={money} counting={hs.counting} scope={hs.scope} />
+    ) : null;
   return (
-    <Dropdown
-      open={infoOpen}
-      setOpen={setInfoOpen}
-      portal={{ direction: "down", align: "right" }}
-      menuClass="w-96 max-w-[calc(100vw-1.5rem)]"
-      button={
-        <button
-          type="button"
-          data-tooltip={S.chat.infoPanel}
-          aria-label={S.chat.infoPanel}
-          aria-expanded={infoOpen}
-          onClick={() => setInfoOpen(!infoOpen)}
-          className={`flex h-7 shrink-0 items-center rounded-md transition-colors duration-150 hover:bg-gray-100 dark:hover:bg-gray-800 ${
-            infoOpen ? "bg-gray-100 dark:bg-gray-800" : ""
-          }`}
-        >
-          {/* Wide: the chip row, a glyph and a total per chip, each named by its label.
-                    No breakdown rides on a chip: a hover hint on a visible reading never opens,
-                    and this button holds no "?", so the breakdowns are in the details card it
-                    opens. The row sets the chips' face and ink, and keeps each on one line. */}
-          <span className="hidden items-center gap-3 whitespace-nowrap px-2 font-mono text-xs text-gray-500 @xl/session-toolbar:flex dark:text-gray-400">
-            <StatChip
-              glyph={STAT_ICONS.tokens}
-              value={hs.tokensText}
-              label={`${S.chat.statTokens}（Token）`}
-            />
-            {/* When there's no cost (the Model has no pricing configured), don't render
-                      this stat at all, rather than showing a "—" — that would take up space
-                      while saying nothing, only making people think the cost is zero or
-                      something's broken. */}
-            {hs.costText != null && (
-              <StatChip
-                glyph={STAT_ICONS.cost}
-                value={`${hs.costText}${hs.costUncosted ? " *" : ""}`}
-                label={`${S.common.cost}（${currency}）`}
-              />
-            )}
-            <StatChip
-              glyph={STAT_ICONS.elapsed}
-              value={hs.elapsedNode}
-              label={S.chat.statElapsed}
-            />
-            {/* Right of the time, only while the conversation still owns background
-                      work — command processes past their yield window, background subagents
-                      mid-round: their count, in the same tone, figure and glyph as the
-                      session row's mark and read live off the row. A count is what this
-                      reading is, and a glyph beside a number is how every other chip in this
-                      row says what its number counts. Bare ink like the chips beside it, not
-                      a tinted pill: this is one more reading in the stat row, not a badge
-                      that should out-weigh them. In the live-status green (`busy`), the same
-                      tone as the session row's mark: background work is work still running
-                      behind this conversation, and glyph and number wear that colour together
-                      wherever they appear; the title still names the count in words. */}
-            {backgroundCount > 0 && (
-              <span
-                data-tooltip={S.chat.backgroundTasks(backgroundCount)}
-                className={`flex shrink-0 items-center ${ICON_GAP.tight} font-mono text-xs ${toneInk.busy}`}
-              >
-                <GlyphIcon d={ICONS.pulse} />
-                {backgroundCount}
-              </span>
-            )}
-          </span>
-          {/* Narrow: the info icon alone (the chips would crowd the title out). */}
-          <span className="flex h-7 w-7 items-center justify-center text-gray-500 @xl/session-toolbar:hidden dark:text-gray-400">
-            <GlyphIcon d={ICONS.info} size={ICON_SIZE.navRow} />
-          </span>
-        </button>
-      }
-    >
-      <div className="space-y-3 px-3.5 py-2.5 text-sm">
-        {/* Agent, above the Model: a conversation belongs to an Agent first, and the
-                  Model it runs on is one of that Agent's settings. Paired the same way as the
-                  Model row — the id the API speaks, then the display name, which is dropped
-                  when the Agent has none of its own and the two would simply repeat. */}
-        <div>
-          <p className="text-xs font-medium text-gray-500 dark:text-gray-400">{S.chat.agent}</p>
-          <p className="truncate text-xs">
-            <span className="font-mono">{selected.agentId}</span>
-            {sessionAgentName !== null && (
-              <span className="ml-1.5 text-gray-400 dark:text-gray-500">{sessionAgentName}</span>
-            )}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-gray-500 dark:text-gray-400">{S.chat.model}</p>
-          {/* Paired display: upstream model_id + provider name (two separate fields on the Session DTO). */}
-          <p className="truncate text-xs">
-            <span className="font-mono">{selected.modelId}</span>
-            <span className="ml-1.5 text-gray-400 dark:text-gray-500">
-              {providerInfo(selected.provider)?.label ?? selected.provider}
+    <DetailsPopover flag={infoOpen}>
+      {/* Wide, the figures; narrow, one icon. When there's no cost (the Model has no pricing
+          configured) its figure is left out rather than showing a "—" that reads as zero or broken. */}
+      <PopoverTrigger
+        render={
+          <ChatHeaderStats
+            label={S.chat.infoPanel}
+            // Not drawn before the history is first read: the figures would say 0, and the
+            // outline's button comes in beside them with it.
+            className={historyRead ? undefined : "invisible"}
+          />
+        }
+      >
+        {/* A figure that arrives on its own (background work starting, the cost, which is read
+            after the history) fades in where it sits, and fades out when it goes. Those two
+            stand first: the row grows towards the title, so nothing beside them moves. */}
+        {/* Only while the conversation still owns background work (processes past their yield
+            window, background subagents mid-round): their count. */}
+        <Presence inline show={backgroundCount > 0} height={false} className="flex">
+          <IconText icon={<ActivityIcon />} label={S.chat.backgroundTasks(backgroundCount)}>
+            {backgroundCount}
+          </IconText>
+        </Presence>
+        <Presence inline show={hs.costText != null} height={false} className="flex">
+          <IconText icon={<CircleDollarSignIcon />} label={S.common.costIn(currency)}>
+            {/* `$0.123` and `$99.99`; a longer one grows towards the title. */}
+            <FigureRoom ch={Math.max(6, money(hs.costUsd ?? 0).length) - 0.5}>
+              {costNumber}
+            </FigureRoom>
+            {hs.costUncosted ? " *" : ""}
+          </IconText>
+        </Presence>
+        {/* The token and cost figures count to each new value during a run (LiveNumber), on
+            tabular digits. The room of each is as wide at rest as in a run, so none jumps when
+            one starts or ends, and what stands right of a figure never moves. */}
+        <IconText icon={<DatabaseIcon />} label={S.chat.statTokens}>
+          <FigureRoom ch={tokensRoom(hs.tokens)}>{tokensNumber}</FigureRoom>
+        </IconText>
+        <IconText icon={<ClockIcon />} label={S.chat.statElapsed}>
+          {hs.elapsedInBar}
+        </IconText>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-96 gap-3 text-sm">
+        {/* One definition list: every fact is a row, its label in the first column. A name
+            comes first, in the UI face; the id the API speaks follows it, muted, in the code
+            face, and is dropped when the name would only repeat it. */}
+        <DescriptionList size="sm">
+          {/* Agent, above the Model: a conversation belongs to an Agent first. */}
+          <Fact label={S.chat.agent}>
+            <Named name={sessionAgentName} id={selected.agentId} />
+          </Fact>
+          <Fact label={S.chat.model}>
+            <ModelName
+              provider={selected.provider}
+              modelId={selected.modelId}
+              name={modelName ?? selected.modelId}
+            >
+              <Named name={modelName} id={selected.modelId} />
+            </ModelName>
+          </Fact>
+          <Fact label={S.chat.sessionIdLabel}>
+            {/* The copy button hangs in the line: negative margins keep the row a line high. */}
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="min-w-0 font-mono break-all">{selected.sessionId}</span>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <CopyButton
+                      value={selected.sessionId}
+                      aria-label={S.chat.copySessionId}
+                      size="icon-xs"
+                      className="-my-2 shrink-0"
+                    />
+                  }
+                />
+                <TooltipContent>{S.chat.copySessionId}</TooltipContent>
+              </Tooltip>
             </span>
-          </p>
-        </div>
-        <SessionIdRow sessionId={selected.sessionId} />
-        <div>
-          <p className="text-xs font-medium text-gray-500 dark:text-gray-400">{S.chat.workspace}</p>
-          {/* The machine too: a path names a directory only together with the
-                    filesystem it is on, and the same path exists on more than one of them. */}
-          <p className="break-all font-mono text-xs leading-5">
-            {nameOnMachine(selected.workspace, machineNameOf(selected.sessionId))}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-gray-500 dark:text-gray-400">{S.common.created}</p>
-          <p className="font-mono text-xs">{formatDateTime(selected.createdAt)}</p>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
-            {S.chat.sessionStats}
-          </p>
-          {/* A bulleted list, one stat per line. The tokens bullet carries the cache
-                    hit rate in parentheses (cacheRead ÷ all recorded input), and the cost
-                    bullet a "?" right of the figure with its priced parts; both come from the
-                    usage fetch — recorded usage, without the live estimate the cost adds
-                    mid-run — so they can trail the live totals and reconcile on idle. The
-                    elapsed bullet prints its API / tool components inline. No-cost sessions
-                    omit the cost bullet entirely, as the chip does. Each bullet stays inline
-                    content (no flex), which is what keeps its marker. */}
+          </Fact>
+          <Fact label={S.chat.workspace}>
+            {/* The machine too: a path names a directory only together with its filesystem. */}
+            <span className="font-mono break-all">
+              {nameOnMachine(selected.workspace, machineNameOf(selected.sessionId))}
+            </span>
+          </Fact>
+          <Fact label={S.common.created}>
+            <CreatedAt iso={selected.createdAt} />
+          </Fact>
           <SessionStatsList
-            tokens={hs.tokensText}
+            tokens={tokensNumber}
             usage={usageBuckets}
             cost={
               hs.costText != null
-                ? { text: hs.costText, uncosted: hs.costUncosted, parts: usageCostParts }
+                ? { text: costNumber, uncosted: hs.costUncosted, parts: usageCostParts }
                 : null
             }
             currency={currency}
             elapsed={hs.elapsedNode}
             elapsedSplit={hs.elapsedSplit}
           />
-        </div>
-        {/* Background processes the conversation started (e.g. a dev server on
-                  localhost:3000): live rows carry a stop button — the kill signals the whole
-                  process group and the row drops on the follow-up refresh; exited rows keep
-                  their "exited" label and carry a remove button that deletes the entry from
-                  the list (#312), and the heading carries one action removing every exited
-                  row at once. A command too long for its row shows whole in a tooltip. Hidden
-                  entirely while there are none. */}
+        </DescriptionList>
+        {/* Background processes the conversation started (a dev server on localhost:3000):
+            live rows carry Stop — the kill signals the whole process group; exited rows keep
+            their "exited" word and carry Remove, which drops the entry and its captured output
+            (#312); the heading's action removes every exited row at once. Hidden while none. */}
         {processes.length > 0 && (
           <div>
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
-                {S.chat.processList}
-              </p>
-              {/* Only while something has exited. Words rather than a glyph, in the quiet
-                        text-action style of the memory card's "Open memory list": the same
-                        text size as the heading beside it, so the heading row keeps its height
-                        when the first process exits. The same no-confirm tidy-up as a single
-                        row's Remove, and its hint, like that button's, says what leaves with
-                        the rows. */}
+              <p className="text-xs font-medium text-muted-foreground">{S.chat.processList}</p>
               {exitedIds.length > 0 && (
-                <button
-                  type="button"
-                  data-tooltip={S.chat.processClearExitedHint}
-                  data-tooltip-extra
-                  disabled={procBusy !== null}
-                  onClick={() => void onClearExitedProcesses()}
-                  className="shrink-0 cursor-pointer whitespace-nowrap text-xs text-gray-400 transition-colors duration-150 hover:text-gray-600 disabled:cursor-default disabled:opacity-60 dark:text-gray-500 dark:hover:text-gray-300"
-                >
-                  {S.chat.processClearExited}
-                </button>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        disabled={procBusy !== null}
+                        onClick={() => void onClearExitedProcesses()}
+                        className="text-muted-foreground"
+                      />
+                    }
+                  >
+                    {S.chat.processClearExited}
+                  </TooltipTrigger>
+                  <TooltipContent>{S.chat.processClearExitedHint}</TooltipContent>
+                </Tooltip>
               )}
             </div>
             <ul className="mt-1 space-y-1.5">
               {processes.map((p) => (
                 <li key={p.processId} className="flex items-center gap-2">
-                  {p.running ? (
-                    <Dot tone="success" pulse />
-                  ) : (
-                    <span
-                      aria-hidden
-                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-gray-300 dark:bg-gray-600"
-                    />
-                  )}
+                  {/* An exited row says so in words at its end; a running one only here. */}
+                  <StatusIcon
+                    status={p.running ? "running" : "stopped"}
+                    {...(p.running ? { "aria-label": S.chat.statusRunning } : {})}
+                    className="size-3.5"
+                  />
                   <span className="min-w-0 flex-1">
                     <Truncated text={p.cmd} className="font-mono text-xs" codeTooltip />
-                    <span className="block truncate text-xs text-gray-400 dark:text-gray-500">
+                    <span className="block truncate text-xs text-muted-foreground">
                       {formatDateTime(p.startedAt)}
                       {p.pid !== null && ` · pid ${p.pid}`}
-                      {/* Detected service URL (output scan or port probe), running rows
-                                only — an exited process serves nothing to open. Scheme dropped
-                                at this size; the tooltip and the link carry the full URL. */}
+                      {/* Detected service URL, running rows only: an exited process serves
+                          nothing. Scheme dropped at this size; the tooltip and link carry it. */}
                       {p.running && p.serviceUrl !== undefined && (
                         <>
                           {" · "}
-                          <a
-                            href={p.serviceUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            data-tooltip={p.serviceUrl}
-                            className="text-gray-500 underline decoration-gray-300 underline-offset-2 transition-colors duration-150 hover:text-gray-700 hover:decoration-gray-500 dark:text-gray-400 dark:decoration-gray-600 dark:hover:text-gray-200"
-                          >
-                            {p.serviceUrl.replace(/^https?:\/\//i, "")}
-                          </a>
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={
+                                <a
+                                  href={p.serviceUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="underline decoration-border underline-offset-2 transition-colors hover:text-foreground hover:decoration-muted-foreground"
+                                />
+                              }
+                            >
+                              {p.serviceUrl.replace(/^https?:\/\//i, "")}
+                            </TooltipTrigger>
+                            <TooltipContent>{p.serviceUrl}</TooltipContent>
+                          </Tooltip>
                         </>
                       )}
                     </span>
                   </span>
                   {p.running ? (
-                    <button
-                      type="button"
+                    <Button
+                      variant="outline"
+                      size="xs"
                       disabled={procBusy !== null}
-                      // The confirmation replaces the card: a portaled card would
-                      // otherwise stay over the dialog it opened.
+                      // The confirmation replaces the card: a portaled card would otherwise
+                      // stay over the dialog it opened.
                       onClick={() => {
-                        setInfoOpen(false);
+                        infoOpen.set(false);
                         setProcToKill(p);
                       }}
-                      className="shrink-0 whitespace-nowrap rounded-md border border-gray-200 px-2 py-0.5 text-xs text-gray-600 transition-colors duration-150 hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:cursor-default disabled:opacity-60 dark:border-gray-700 dark:text-gray-300 dark:hover:border-red-900 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+                      className="shrink-0 hover:text-destructive"
                     >
                       {procBusy?.includes(p.processId) ? S.common.loading : S.chat.processStop}
-                    </button>
+                    </Button>
                   ) : (
                     <>
-                      <span className="shrink-0 text-xs text-gray-400 dark:text-gray-500">
+                      <span className="shrink-0 text-xs text-muted-foreground">
                         {S.chat.processExited}
                       </span>
-                      {/* The row is the only handle on that process's captured
-                                output — removing the entry drops it from the runtime
-                                registry, so the model can no longer be asked to read it
-                                (input_command answers "unknown process_id"). No confirm
-                                step for a one-click tidy-up of a dead row, but the title
-                                says what leaves with it. */}
-                      <button
-                        type="button"
-                        data-tooltip={S.chat.processRemoveHint}
-                        data-tooltip-extra
-                        disabled={procBusy !== null}
-                        onClick={() => void onRemoveProcess(p.processId)}
-                        className="shrink-0 whitespace-nowrap rounded-md border border-gray-200 px-2 py-0.5 text-xs text-gray-600 transition-colors duration-150 hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:cursor-default disabled:opacity-60 dark:border-gray-700 dark:text-gray-300 dark:hover:border-red-900 dark:hover:bg-red-950/40 dark:hover:text-red-400"
-                      >
-                        {procBusy?.includes(p.processId) ? S.common.loading : S.chat.processRemove}
-                      </button>
+                      {/* The row is the only handle on that process's captured output: no
+                          confirm for a one-click tidy-up, but the tooltip says what leaves. */}
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              disabled={procBusy !== null}
+                              onClick={() => void onRemoveProcess(p.processId)}
+                              className="shrink-0 hover:text-destructive"
+                            />
+                          }
+                        >
+                          {procBusy?.includes(p.processId)
+                            ? S.common.loading
+                            : S.chat.processRemove}
+                        </TooltipTrigger>
+                        <TooltipContent>{S.chat.processRemoveHint}</TooltipContent>
+                      </Tooltip>
                     </>
                   )}
                 </li>
@@ -299,7 +354,7 @@ export function renderMainSessionDetails(scope: MainChatView) {
             </ul>
           </div>
         )}
-      </div>
-    </Dropdown>
+      </PopoverContent>
+    </DetailsPopover>
   );
 }

@@ -1,15 +1,24 @@
 /** Account shortcuts sit beside suggestions. The editor saves their title and prompt together. */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CheckIcon, PencilIcon, PlusIcon, RefreshCwIcon, Trash2Icon, ZapIcon } from "lucide-react";
 import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
-  ConfirmModal,
-  GlyphIcon,
-  ICONS,
-  IconButton,
-  ICON_SIZE,
-  PlusIcon,
-  Modal,
-} from "@prismshadow/penguin-ui";
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import { S, api, toastApiError } from "@prismshadow/penguin-web/internal";
 
 import {
@@ -22,7 +31,7 @@ import {
   type UserShortcut,
 } from "./user-shortcuts";
 
-import { PromptButton, shortPromptTitle, type PromptAction } from "./prompt-action-row";
+import { shortPromptTitle, type PromptAction } from "./prompt-action-row";
 import { ShortcutDialog } from "./shortcut-dialog";
 
 export function SavedPrompts({
@@ -33,7 +42,8 @@ export function SavedPrompts({
   locale,
 }: {
   locale: string;
-  renderActions?: (actions: PromptAction[], manage?: PromptAction) => ReactNode;
+  /** Draws them, beside the page's own suggestions. */
+  renderActions: (actions: PromptAction[], manage?: PromptAction) => ReactNode;
   exampleText?: string | null;
   /** The composer's current text, read at click time — a new shortcut starts from what was typed. */
   readComposerText: () => string;
@@ -47,23 +57,31 @@ export function SavedPrompts({
   const [readAttempt, setReadAttempt] = useState(0);
   const [managing, setManaging] = useState(false);
   const [draft, setDraft] = useState<ShortcutDraft | null>(null);
+  // The dialog stays mounted on the draft it last opened with until its close animation ends;
+  // each opening is a new mount (`seq`), so it starts from what it was opened with.
+  const [shown, setShown] = useState<{ draft: ShortcutDraft; seq: number } | null>(null);
+  if (draft !== null && shown?.draft !== draft) setShown({ draft, seq: (shown?.seq ?? 0) + 1 });
   const [deleting, setDeleting] = useState<UserShortcut | null>(null);
 
+  /**
+   * Reads asked and writes landed so far. New chat stays mounted and reads again on return: the
+   * list from before a write would be written back whole with the next one.
+   */
+  const asked = useRef(0);
   useEffect(() => {
-    let cancelled = false;
+    const ask = ++asked.current;
     void api
       .getPrefs()
       .then((res) => {
-        if (!cancelled) {
-          setShortcuts(normalizeShortcuts(res.prefs.draftShortcuts));
-          setLoaded(true);
-        }
+        if (ask !== asked.current) return;
+        setShortcuts(normalizeShortcuts(res.prefs.draftShortcuts));
+        setLoaded(true);
       })
       .catch(() => {
-        if (!cancelled) setReadFailed(true);
+        if (ask === asked.current) setReadFailed(true);
       });
     return () => {
-      cancelled = true;
+      asked.current++;
     };
   }, [readAttempt]);
 
@@ -74,6 +92,7 @@ export function SavedPrompts({
     setDeletePending(true);
     try {
       await api.putPrefs({ draftShortcuts: next });
+      asked.current++;
       setShortcuts(next);
       setDeleting(null);
     } catch (error) {
@@ -99,6 +118,7 @@ export function SavedPrompts({
       toastApiError(e);
       return false;
     }
+    asked.current++;
     setShortcuts(list);
     setDraft(null);
     return true;
@@ -111,7 +131,7 @@ export function SavedPrompts({
     hint: shortcut.title,
     slot: "saved-prompt",
     current: shortcut.prompt === exampleText,
-    glyph: shortcut.prompt === exampleText ? ICONS.check : ICONS.zap,
+    glyph: shortcut.prompt === exampleText ? <CheckIcon /> : <ZapIcon />,
     run: () => onFill(shortcut.prompt),
   }));
   let manage: PromptAction | undefined;
@@ -119,7 +139,7 @@ export function SavedPrompts({
     manage = {
       id: "retry",
       label: S.chat.shortcuts.retry,
-      glyph: ICONS.refresh,
+      glyph: <RefreshCwIcon />,
       run: () => {
         setReadFailed(false);
         setReadAttempt((attempt) => attempt + 1);
@@ -129,86 +149,123 @@ export function SavedPrompts({
     manage = {
       id: "manage",
       label: shortcuts.length ? S.chat.shortcuts.manage : S.chat.shortcuts.new,
-      glyph: shortcuts.length ? ICONS.pencil : ICONS.plus,
+      glyph: shortcuts.length ? <PencilIcon /> : <PlusIcon />,
       run: () => (shortcuts.length ? setManaging(true) : startCreate()),
     };
   }
   return (
     <>
-      {renderActions
-        ? renderActions(actions, manage)
-        : [...actions, ...(manage ? [manage] : [])].map((action) => (
-            <PromptButton key={action.id} action={action} />
-          ))}
-      <Modal
-        open={managing}
-        title={S.chat.shortcuts.manage}
-        widthClass="sm:max-w-md"
-        onClose={() => setManaging(false)}
-      >
-        <ul>
-          {shortcuts.map((shortcut) => (
-            <li key={shortcut.id} className="flex items-center gap-2 py-1">
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{shortcut.title}</span>
-              <IconButton
-                label={S.common.edit}
-                variant="ghost"
+      {renderActions(actions, manage)}
+      <Dialog open={managing} onOpenChange={setManaging}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{S.chat.shortcuts.manage}</DialogTitle>
+          </DialogHeader>
+          <ul className="flex flex-col gap-1">
+            {shortcuts.map((shortcut) => (
+              <li key={shortcut.id} className="flex items-center gap-2 text-sm">
+                <span className="min-w-0 flex-1 wrap-break-word">{shortcut.title}</span>
+                <RowAction
+                  label={S.common.edit}
+                  onClick={() => {
+                    setManaging(false);
+                    setDraft({ ...shortcut });
+                  }}
+                >
+                  <PencilIcon />
+                </RowAction>
+                <RowAction
+                  label={S.common.delete}
+                  onClick={() => {
+                    setManaging(false);
+                    setDeleting(shortcut);
+                  }}
+                >
+                  <Trash2Icon />
+                </RowAction>
+              </li>
+            ))}
+          </ul>
+          {canAddShortcut(shortcuts) && (
+            <div>
+              <Button
+                size="sm"
+                variant="outline"
                 onClick={() => {
                   setManaging(false);
-                  setDraft({ ...shortcut });
+                  startCreate();
                 }}
               >
-                <GlyphIcon d={ICONS.pencil} size={ICON_SIZE.rowLead} />
-              </IconButton>
-              <IconButton
-                label={S.common.delete}
-                variant="ghost"
-                onClick={() => {
-                  setManaging(false);
-                  setDeleting(shortcut);
-                }}
-              >
-                <GlyphIcon d={ICONS.trash} size={ICON_SIZE.rowLead} />
-              </IconButton>
-            </li>
-          ))}
-        </ul>
-        {canAddShortcut(shortcuts) && (
-          <Button
-            className="mt-2"
-            size="sm"
-            leading={<PlusIcon size={ICON_SIZE.inlineGlyph} />}
-            onClick={() => {
-              setManaging(false);
-              startCreate();
-            }}
-          >
-            {S.chat.shortcuts.new}
-          </Button>
-        )}
-      </Modal>
+                <PlusIcon />
+                {S.chat.shortcuts.new}
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
       {/* Create and edit share one dialog — the fields and the rules are identical, and only the
-          dialog's name says which one is happening (the same Modal + Input idiom as the sidebar's
-          rename dialogs). Mounted per opening, so it starts from what it was opened with. */}
-      {draft !== null && (
-        <ShortcutDialog opening={draft} onClose={() => setDraft(null)} onSave={saveDraft} />
+          dialog's name says which one is happening. Mounted per opening, so it starts from what
+          it was opened with, and kept until its close animation ends. */}
+      {shown !== null && (
+        <ShortcutDialog
+          key={shown.seq}
+          open={draft === shown.draft}
+          opening={shown.draft}
+          onClose={() => setDraft(null)}
+          onClosed={() => setShown((current) => (current === shown ? null : current))}
+          onSave={saveDraft}
+        />
       )}
 
-      <ConfirmModal
+      <AlertDialog
         open={deleting !== null}
-        title={S.chat.shortcuts.deleteTitle}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-        busy={deletePending}
-        onClose={() => {
-          if (!deletePending) setDeleting(null);
+        onOpenChange={(open) => {
+          if (!open && !deletePending) setDeleting(null);
         }}
-        onConfirm={() => void confirmDelete()}
       >
-        <p className="text-sm text-fg-muted">
-          {deleting !== null ? S.chat.shortcuts.deleteConfirm(deleting.title) : ""}
-        </p>
-      </ConfirmModal>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{S.chat.shortcuts.deleteTitle}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleting !== null ? S.chat.shortcuts.deleteConfirm(deleting.title) : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletePending}>{S.common.cancel}</AlertDialogCancel>
+            {/* Not an AlertDialogAction that closes on press: the row goes only once the write lands. */}
+            <Button
+              variant="destructive"
+              disabled={deletePending}
+              onClick={() => void confirmDelete()}
+            >
+              {deletePending && <Spinner />}
+              {S.common.delete}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
+  );
+}
+
+/** An icon-only row action in the manage list, named by its tooltip. */
+function RowAction({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<Button variant="ghost" size="icon-sm" aria-label={label} onClick={onClick} />}
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }

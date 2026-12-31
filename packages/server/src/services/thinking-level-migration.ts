@@ -29,8 +29,8 @@
  * recorded finished at its creation (ProjectServiceProvider): everything it stores carries a level.
  * Each step writes only what is still unset, so a run cut short is resumed by the next start.
  *
- * BACKWARD COMPATIBILITY. Kept until 1.0. Whoever prepares 1.0 removes this file, its call in the
- * server's Startup (platform.ts), the THINKING_LEVEL_MIGRATION line in ProjectServiceProvider and
+ * BACKWARD COMPATIBILITY. Kept until 1.0. Whoever prepares 1.0 removes this file, the startup
+ * initializer and new-Project ledger entry in ProjectServiceProvider, and
  * test/thinking-level-migration.test.ts; see changelog/0.2.23/2026-12-14-backward-compatibility.md.
  */
 import fs from "node:fs/promises";
@@ -59,8 +59,9 @@ type RawTable = Record<string, unknown>;
 const isLevel = (value: unknown): value is ThinkingLevelName =>
   typeof value === "string" && (THINKING_LEVEL_NAMES as readonly string[]).includes(value);
 
+/** A TOML date is an object too. */
 const isTable = (value: unknown): value is RawTable =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
+  value !== null && typeof value === "object" && !Array.isArray(value) && !(value instanceof Date);
 
 export interface ThinkingLevelMigrationDeps {
   ledger: ProjectDataMigrations;

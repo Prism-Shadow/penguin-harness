@@ -1,0 +1,67 @@
+{
+  "library/agent": {
+    "excused-box": 2
+  },
+  "library/model": {
+    "excused-role": 2,
+    "excused-svg": 1
+  },
+  "library/organization": {
+    "excused-box": 3,
+    "excused-raw-control": 1,
+    "excused-width": 1
+  },
+  "library/session": {
+    "excused-box": 3,
+    "excused-raw-control": 1,
+    "excused-size": 1,
+    "excused-svg": 1
+  },
+  "library/setting": {
+    "excused-box": 17,
+    "excused-color": 1,
+    "excused-frame": 2,
+    "excused-size": 13,
+    "excused-width": 5
+  },
+  "library/terminal": {
+    "excused-frame": 2
+  },
+  "library/workspace": {
+    "excused-forced": 2,
+    "excused-reach": 3,
+    "excused-width": 4
+  },
+  "packages/kit": {
+    "excused-color": 1,
+    "excused-forced": 8,
+    "excused-resized": 2,
+    "excused-shadow": 2,
+    "excused-size": 19,
+    "excused-width": 10
+  },
+  "packages/web": {
+    "excused-before": 8,
+    "excused-box": 1,
+    "excused-css": 57,
+    "excused-forced": 4,
+    "excused-frame": 1,
+    "excused-raw-control": 1,
+    "excused-size": 1
+  },
+  "plugins/agent-development": {
+    "box": 2,
+    "color": 29,
+    "excused-box": 4,
+    "fixed-color": 29,
+    "svg": 4
+  },
+  "plugins/browser-automation": {
+    "excused-box": 1,
+    "excused-svg": 1
+  },
+  "plugins/use-bento-slides": {
+    "excused-color": 2,
+    "excused-size": 1
+  }
+}

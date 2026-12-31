@@ -52,6 +52,8 @@ export interface CompiledWebModuleEntry {
   hash: string;
   entry: string;
   ifacesUrl: string;
+  /** It draws: the page brings the styles of `@prismshadow/penguin-ui` and the older utilities. */
+  olderStyles?: true;
   browser?: BrowserEntryMeta;
 }
 
@@ -390,6 +392,32 @@ export interface CompilePluginWebResult {
   hash: string;
   outDir: string;
   entryJsRel: string;
+}
+
+/** What one statement takes from the old component library, as the compiler writes it. */
+const FROM_OLD_LIBRARY =
+  /(?:\{([^{}]*)\}|\*[^;{}]*?)\s*from\s*["']@prismshadow\/penguin-ui["']|import\(\s*["']@prismshadow\/penguin-ui["']/g;
+
+/** An element a module makes itself, as the compiler writes JSX or by hand. */
+const OWN_ELEMENT = /["']react\/jsx-runtime["']|\bcreateElement\b/;
+
+/**
+ * Whether a compiled module draws: elements of its own, whose classes only the older sheets have a
+ * rule for, or the old component library, by a component's name or as a whole. A toast, a hook or a
+ * constant (`ICON_SIZE`) of that library draws nothing.
+ */
+function drawsSomething(outDir: string): boolean {
+  return fs
+    .readdirSync(outDir, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".js"))
+    .map((file) => fs.readFileSync(path.join(outDir, file), "utf8"))
+    .some(
+      (code) =>
+        OWN_ELEMENT.test(code) ||
+        [...code.matchAll(FROM_OLD_LIBRARY)].some(
+          ([, names]) => names === undefined || /(?:^|,)\s*[A-Z][A-Za-z0-9]*[a-z]/.test(names),
+        ),
+    );
 }
 
 function tryWarmCache(
@@ -752,6 +780,7 @@ export async function buildPluginWebState(
         hash: compiled.hash,
         entry: `${base}/${compiled.entryJsRel}`,
         ifacesUrl: `${base}/ifaces.json`,
+        ...(drawsSomething(compiled.outDir) ? { olderStyles: true as const } : {}),
         ...(read.browser !== undefined ? { browser: read.browser } : {}),
       });
     } catch (err) {

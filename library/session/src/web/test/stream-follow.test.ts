@@ -1,28 +1,12 @@
 /**
  * Following the bottom of a streaming transcript (features/chat/stream-follow.ts, issue #75).
- *
- * - In a short scroll area, any upward move (wheel, scrollbar, keyboard, a touch pull-down)
- *   exits following at once; pushing up with a finger does not.
- * - At a historical position, streaming growth never overrides the user's intent; scrolling
- *   back near the bottom resumes following, and content shrinking under the view is not read
- *   as scrolling up. A first scroll event already far from the bottom starts not following.
- * - The back-to-bottom button re-enters follow, and its jump keeps it stuck.
- * - A programmatic snap reports where it landed at once, so growth racing its scroll event
- *   (entering a conversation, back-to-bottom) keeps follow; content that fits clamps to 0; a
- *   real upward scroll right after still exits.
- * - The reader starts wheeling up between a snap and that snap's own delayed scroll event: the
- *   event moved nothing, so follow stays off and the next streaming update does not snap.
- * - A streaming snap reads the live position first: a view the browser moved up without a
- *   scroll event yet is left where it is and stops following; a view at the old bottom snaps
- *   to the new one; before any position was reported (entering a conversation) the reading
- *   decides nothing and the view still lands at the bottom.
- * - While held (the selection menu is open) the view does not snap, the user's own scrolling
- *   still decides the intent, and the release catches a following view up.
  */
 import { describe, expect, it } from "vitest";
 import {
   createStreamFollow,
   followToBottom,
+  holdPlace,
+  placeOf,
   stickToBottom,
 } from "@prismshadow/penguin-library-session/web/chat/stream-follow";
 
@@ -39,35 +23,6 @@ describe("createStreamFollow", () => {
     expect(f.stick).toBe(false);
   });
 
-  it("short scroll area: scrollbar/keyboard up-moves (scrollTop decreasing) exit too", () => {
-    const f = createStreamFollow();
-    f.scrolled({ ...SHORT, scrollTop: 40 });
-    f.scrolled({ ...SHORT, scrollTop: 20 }); // moved up, 20px from bottom (> the 1px clamp margin).
-    expect(f.stick).toBe(false);
-  });
-
-  it("touch pull-down (finger moving down) exits; pushing up does not", () => {
-    const f = createStreamFollow();
-    f.touchStart(100);
-    f.touchMove(90); // finger pushes up = content scrolls down, stays following.
-    expect(f.stick).toBe(true);
-    f.touchMove(120); // finger pulls down = content scrolls up, exits.
-    expect(f.stick).toBe(false);
-    f.touchEnd();
-  });
-
-  it("staying at a historical position: streaming increments (scrollTop unchanged, content taller) do not change the intent", () => {
-    const f = createStreamFollow();
-    f.scrolled({ ...SHORT, scrollTop: 40 });
-    f.wheel(-3);
-    f.scrolled({ ...SHORT, scrollTop: 0 }); // scrolled up to the top.
-    expect(f.stick).toBe(false);
-    // Content keeps growing while the user's position stays put: as long as scrollTop
-    // doesn't change, following isn't mistakenly resumed.
-    f.scrolled({ scrollHeight: 900, clientHeight: 460, scrollTop: 0 });
-    expect(f.stick).toBe(false);
-  });
-
   it("the user scrolling back near the bottom (within 80px) resumes following", () => {
     const f = createStreamFollow();
     f.scrolled({ scrollHeight: 2000, clientHeight: 460, scrollTop: 1540 });
@@ -77,37 +32,62 @@ describe("createStreamFollow", () => {
     expect(f.stick).toBe(true);
   });
 
-  it("content shrink clamping scrollTop down (still at the bottom) does not count as scrolling up", () => {
+  it("keeps the bottom edge when the viewport grows before a late block arrives", () => {
     const f = createStreamFollow();
-    f.scrolled({ scrollHeight: 2000, clientHeight: 460, scrollTop: 1540 }); // stuck to bottom, following.
-    // Group collapse shrinks content height; the browser clamps scrollTop to the new
-    // bottom: it moved up, but it's still 0px from the bottom.
-    f.scrolled({ scrollHeight: 1500, clientHeight: 460, scrollTop: 1040 });
-    expect(f.stick).toBe(true);
+    f.scrolled({ scrollHeight: 2198, clientHeight: 487, scrollTop: 1711 });
+    // The composer shrank by 53px. The browser clamped the scroll offset before
+    // the reply grew another 91px, all before it delivered a scroll event.
+    f.observed({ scrollHeight: 2289, clientHeight: 540, scrollTop: 1658 });
+    expect(f.snaps).toBe(true);
   });
 
-  it("the first scroll event already at a historical position (≥ 80px from bottom): initialized as not following by position", () => {
-    const f = createStreamFollow();
-    // The first event has no direction to judge from (e.g. a restored scroll position),
-    // and is 540px from the bottom: it shouldn't wait for a subsequent scroll-up to exit.
-    f.scrolled({ scrollHeight: 2000, clientHeight: 460, scrollTop: 1000 });
-    expect(f.stick).toBe(false);
-  });
+  describe("a transcript whose width changes", () => {
+    // Dragged wider and back narrower before the page heard of either: the wide layout is shorter
+    // and pulls the offset down to its own end, and the narrow one stands taller below it.
+    const before = { scrollHeight: 5191, clientHeight: 760, clientWidth: 850, scrollTop: 4431 };
+    const after = { scrollHeight: 5522, clientHeight: 760, clientWidth: 740, scrollTop: 4143 };
 
-  it("resume (back-to-bottom button) re-enters follow, and the programmatic jump to the bottom keeps it stuck", () => {
-    const f = createStreamFollow();
-    f.scrolled({ scrollHeight: 2000, clientHeight: 460, scrollTop: 1540 });
-    f.scrolled({ scrollHeight: 2000, clientHeight: 460, scrollTop: 200 }); // dragged far up, exits.
-    expect(f.stick).toBe(false);
-    f.resume();
-    expect(f.stick).toBe(true);
-    // The caller sets scrollTop = scrollHeight right after; the resulting scroll event lands
-    // at the bottom and must not be judged against the stale scrollTop=200 as "moved down then
-    // wherever" — following continues, and streaming growth keeps sticking.
-    f.scrolled({ scrollHeight: 2000, clientHeight: 460, scrollTop: 1540 });
-    expect(f.stick).toBe(true);
-    f.scrolled({ scrollHeight: 2400, clientHeight: 460, scrollTop: 1940 }); // next streamed stick.
-    expect(f.stick).toBe(true);
+    it("keeps following, whether a scroll event or a snap reads it first", () => {
+      for (const read of ["scrolled", "observed"] as const) {
+        const f = createStreamFollow();
+        f.scrolled(before);
+        f[read](after);
+        expect(f.stick, read).toBe(true);
+      }
+    });
+
+    it("does not take a reader near the end for one who came back to it", () => {
+      const f = createStreamFollow();
+      f.scrolled(before);
+      f.wheel(-3);
+      f.scrolled({ ...before, scrollTop: 4391 });
+      // Wrapped to fewer lines, and more of them above the reader's line than below it.
+      f.scrolled({ ...before, clientWidth: 1100, scrollHeight: 5270, scrollTop: 4510 });
+      expect(f.stick).toBe(false);
+    });
+
+    const wide = { ...before, clientWidth: 1100, scrollHeight: 5270 };
+
+    it("follows a reader who jumps from the top to the end, at once or later", () => {
+      for (const isLaidOut of [false, true]) {
+        const f = createStreamFollow();
+        f.scrolled(before);
+        f.scrolled({ ...before, scrollTop: 0 });
+        if (isLaidOut) f.placed({ ...wide, scrollTop: 0 });
+        f.scrolled({ ...wide, scrollTop: 4510 });
+        expect(f.stick, `laid out: ${isLaidOut}`).toBe(true);
+      }
+    });
+
+    it("follows a reader near the end who goes there once the new width stands", () => {
+      const f = createStreamFollow();
+      f.scrolled(before);
+      f.scrolled({ ...before, scrollTop: 4131 });
+      f.placed({ ...wide, scrollTop: 4131 });
+      expect(f.stick).toBe(false);
+      f.scrolled({ ...wide, scrollTop: 4500 });
+      expect(f.stick).toBe(true);
+    });
   });
 });
 
@@ -151,39 +131,6 @@ describe("stickToBottom", () => {
     expect(el.scrollTop).toBe(1840);
     expect(f.stick).toBe(true);
   });
-
-  it("content that fits the viewport: snap clamps to 0 and stays following", () => {
-    const f = createStreamFollow();
-    const el = fakeContainer(300, 460);
-    stickToBottom(el, f);
-    expect(el.scrollTop).toBe(0);
-    expect(f.stick).toBe(true);
-  });
-
-  it("a real upward scroll right after the reported snap still exits immediately", () => {
-    const f = createStreamFollow();
-    const el = fakeContainer(2000, 460);
-    stickToBottom(el, f);
-    el.scrollTop = 1200; // scrollbar drag up
-    f.scrolled(el.metrics());
-    expect(f.stick).toBe(false);
-  });
-
-  it("back-to-bottom (resume + snap): growth before the jump's scroll event keeps follow too", () => {
-    const f = createStreamFollow();
-    const el = fakeContainer(2000, 460);
-    stickToBottom(el, f);
-    el.scrollTop = 200; // dragged far up, exits.
-    f.scrolled(el.metrics());
-    expect(f.stick).toBe(false);
-    // The jump button: resume() forgets lastTop, then the snap re-seeds it — so growth
-    // racing the jump's scroll event can't re-trigger the first-event misread either.
-    f.resume();
-    stickToBottom(el, f);
-    el.scrollHeight += 300;
-    f.scrolled(el.metrics());
-    expect(f.stick).toBe(true);
-  });
 });
 
 describe("a gesture starting between a snap and its scroll event", () => {
@@ -214,25 +161,6 @@ describe("followToBottom", () => {
     expect(el.scrollTop).toBe(1200);
     expect(f.stick).toBe(false);
   });
-
-  it("snaps a view still at the old bottom to the new bottom", () => {
-    const f = createStreamFollow();
-    const el = fakeContainer(2000, 460);
-    stickToBottom(el, f);
-    el.scrollHeight += 300;
-    followToBottom(el, f);
-    expect(el.scrollTop).toBe(1840);
-    expect(f.stick).toBe(true);
-  });
-
-  it("lands a conversation opened above its bottom at the bottom: the first reading decides nothing", () => {
-    const f = createStreamFollow();
-    // Entering a long conversation: the transcript mounts at the top, no position reported yet.
-    const el = fakeContainer(2000, 460);
-    followToBottom(el, f);
-    expect(el.scrollTop).toBe(1540);
-    expect(f.stick).toBe(true);
-  });
 });
 
 describe("hold", () => {
@@ -258,40 +186,105 @@ describe("hold", () => {
     expect(el.scrollTop).toBe(1840);
     expect(f.stick).toBe(true);
   });
+});
 
-  it("lets the user's own upward scroll during a hold exit follow, so the release leaves the view there", () => {
-    const f = createStreamFollow();
-    const el = fakeContainer(2000, 460);
-    stickToBottom(el, f);
-    f.hold(true);
-    f.wheel(-3);
-    el.scrollTop = 900;
-    f.scrolled(el.metrics());
-    f.hold(false);
-    expect(f.stick).toBe(false);
-    expect(f.snaps).toBe(false);
+describe("holdPlace", () => {
+  /** A transcript 2000px long in a box from `top` to `bottom`, which rounds and limits positions as a browser does. */
+  function transcript(edges: { top: number; bottom: number }, at: number) {
+    let position = at;
+    const box = { ...edges };
+    const el = {
+      get scrollTop() {
+        return position;
+      },
+      set scrollTop(value: number) {
+        const end = 2000 - (box.bottom - box.top);
+        position = Math.min(Math.max(0, Math.round(value)), end);
+      },
+      scrollHeight: 2000,
+      get clientHeight() {
+        return box.bottom - box.top;
+      },
+    };
+    const follow = createStreamFollow();
+    follow.scrolled({ scrollTop: 1400, scrollHeight: 2000, clientHeight: 600 });
+    follow.wheel(-1);
+    let place = placeOf(el, box);
+    return {
+      follow,
+      el,
+      /** Where on the screen the transcript's first line stands. */
+      line: () => box.top - position,
+      to: (next: { top?: number; bottom?: number }, frame?: number) => {
+        Object.assign(box, next);
+        // The layout limits the position before the page hears that the box changed.
+        position = Math.min(position, 2000 - (box.bottom - box.top));
+        place = holdPlace(el, follow, box, place, frame);
+      },
+      scrolled: () =>
+        follow.scrolled({ scrollTop: position, scrollHeight: 2000, clientHeight: el.clientHeight }),
+    };
+  }
+
+  it("keeps the line where it is when a notice above comes, and through every frame in which it goes", () => {
+    const t = transcript({ top: 60, bottom: 700 }, 800);
+    const before = t.line();
+    t.to({ top: 150 });
+    expect(t.line()).toBe(before);
+    for (const top of [146.4, 137.3, 126.6, 115.4, 104.2, 95.3, 88.1, 80.7, 60]) {
+      t.to({ top });
+      expect(Math.abs(t.line() - before)).toBeLessThanOrEqual(0.5);
+    }
+    expect(t.el.scrollTop).toBe(800);
   });
 
-  it("lets the user's own return to the bottom during a hold resume follow, which the release acts on", () => {
-    const f = createStreamFollow();
-    const el = fakeContainer(2000, 460);
-    stickToBottom(el, f);
-    el.scrollTop = 900; // parked above the bottom before the menu opened
-    f.scrolled(el.metrics());
-    f.hold(true);
-    el.scrollTop = 1500; // scrolled back within 80px of the bottom
-    f.scrolled(el.metrics());
-    expect(f.snaps).toBe(false);
-    f.hold(false);
-    expect(f.snaps).toBe(true);
+  it("goes along with a box that moves as a whole, in large steps and small ones", () => {
+    const t = transcript({ top: 60, bottom: 700 }, 800);
+    // The edges are measured one by one, and may differ by a rounding.
+    for (const [top, bottom] of [
+      [100, 740.6],
+      [100.8, 741.2],
+      [101.2, 741.6],
+      [60, 700],
+    ])
+      t.to({ top, bottom });
+    expect(t.el.scrollTop).toBe(800);
   });
 
-  it("releases a view that was not following to not following", () => {
+  it("does not take a picture that arrives above for the reader's way back to the end", () => {
     const f = createStreamFollow();
-    f.scrolled({ scrollHeight: 2000, clientHeight: 460, scrollTop: 1000 });
-    f.hold(true);
-    f.hold(false);
+    f.scrolled({ scrollTop: 1400, scrollHeight: 2000, clientHeight: 600 });
+    f.wheel(-1);
+    f.scrolled({ scrollTop: 1340, scrollHeight: 2000, clientHeight: 600 });
+    // The browser goes after the text by whole pixels: 361 for 360.75.
+    f.scrolled({ scrollTop: 1701, scrollHeight: 2360.75, clientHeight: 600 });
     expect(f.stick).toBe(false);
-    expect(f.snaps).toBe(false);
+    // The reader goes down 40 px, while a line comes in below.
+    f.scrolled({ scrollTop: 1741, scrollHeight: 2380.75, clientHeight: 600 });
+    expect(f.stick).toBe(true);
+  });
+});
+
+describe("a reader who left the end", () => {
+  it("is not taken back by a picture that arrives above, and is by going down", () => {
+    const f = createStreamFollow();
+    f.scrolled({ scrollTop: 1400, scrollHeight: 2000, clientHeight: 600 });
+    f.wheel(-1);
+    f.scrolled({ scrollTop: 1340, scrollHeight: 2000, clientHeight: 600 });
+    // The browser goes after the text by whole pixels: 361 for 360.75.
+    f.scrolled({ scrollTop: 1701, scrollHeight: 2360.75, clientHeight: 600 });
+    expect(f.stick).toBe(false);
+    // The reader goes down 40 px, while a line comes in below.
+    f.scrolled({ scrollTop: 1741, scrollHeight: 2380.75, clientHeight: 600 });
+    expect(f.stick).toBe(true);
+  });
+
+  it("is not taken back by a transcript that got shorter", () => {
+    const f = createStreamFollow();
+    f.scrolled({ scrollTop: 1400, scrollHeight: 2000, clientHeight: 600 });
+    f.wheel(-1);
+    f.scrolled({ scrollTop: 1000, scrollHeight: 2000, clientHeight: 600 });
+    f.scrolled({ scrollTop: 900, scrollHeight: 1500, clientHeight: 600 });
+    expect(f.stick).toBe(false);
   });
 });

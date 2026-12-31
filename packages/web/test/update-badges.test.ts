@@ -1,6 +1,6 @@
 /**
- * Update-badge gate unit tests: what raises a notification dot, and what an anchor over
- * several trails says. The rule every case here defends is that a dot must end in a control
+ * Update-badge gate unit tests: what raises a notification badge, and what an anchor over
+ * several trails says and counts. The rule every case here defends is that a badge must end in a control
  * the user can actually reach — so the software gate reads the update flow (a flow that offers
  * nothing raises nothing), and a download still in flight is not a badge.
  *
@@ -9,7 +9,7 @@
  * gate that can be dismissed has to name WHAT is waiting, not just whether something is.
  */
 import { describe, expect, it } from "vitest";
-import { badgeNote, softwareUpdate } from "../src/lib/update-badges";
+import { badgeCount, badgeNote, onlyUpdates, softwareUpdate } from "../src/lib/update-badges";
 
 describe("softwareUpdate", () => {
   it("offers a release the flow has on offer", () => {
@@ -30,7 +30,7 @@ describe("softwareUpdate", () => {
   });
 
   it("does not count a release this session may not fetch (a member on a server)", () => {
-    // No update button appears for it, so a dot on the phone's menu button would lead nowhere.
+    // No update button appears for it, so a count on the phone's menu button would lead nowhere.
     expect(
       softwareUpdate({ kind: "available", version: "0.3.0", releaseUrl: null, canInstall: false }),
     ).toBeNull();
@@ -59,7 +59,7 @@ describe("softwareUpdate", () => {
 
 describe("badgeNote", () => {
   const release = { kind: "available", version: "0.2.0" } as const;
-  const kernel = { kind: "kernel" } as const;
+  const kernel = { kind: "kernel", count: 1 } as const;
   const errors = { kind: "errors", count: 2 } as const;
 
   it("says nothing when nothing is waiting", () => {
@@ -93,5 +93,42 @@ describe("badgeNote", () => {
     });
     // An unexpected error is not an update by any reading, so the wider wording is required.
     expect(badgeNote([kernel, errors])).toEqual({ kind: "mixed", updatesOnly: false });
+  });
+});
+
+describe("badgeCount", () => {
+  it("counts every trail's things, a software update as one", () => {
+    expect(badgeCount([])).toBe(0);
+    expect(
+      badgeCount([
+        { kind: "available", version: "0.3.0" },
+        { kind: "kernel", count: 2 },
+        { kind: "errors", count: 3 },
+      ]),
+    ).toBe(6);
+  });
+
+  it("counts the new models as one, since one button adds them all", () => {
+    expect(
+      badgeCount([
+        { kind: "models", count: 278 },
+        { kind: "errors", count: 3 },
+      ]),
+    ).toBe(4);
+  });
+
+  it("calls them updates only while all of them are", () => {
+    expect(
+      onlyUpdates([
+        { kind: "kernel", count: 2 },
+        { kind: "models", count: 1 },
+      ]),
+    ).toBe(true);
+    expect(
+      onlyUpdates([
+        { kind: "models", count: 1 },
+        { kind: "moduleRequests", count: 1 },
+      ]),
+    ).toBe(false);
   });
 });

@@ -79,7 +79,7 @@ import type {
   PluginInstallOutcome,
 } from "@prismshadow/penguin-library-machine/contract";
 import type { PluginModuleStatus, UnsatisfiedPlugin } from "../types.js";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import { eventStream } from "@prismshadow/penguin-library-http/event-stream";
 import {
   readJson,
@@ -95,6 +95,7 @@ import {
 } from "@prismshadow/penguin-core";
 import {
   discoverBuiltinPlugins,
+  isFormerBuiltin,
   PACKAGE_NAME,
   loadPlugins,
   PLUGINS_FILE,
@@ -477,6 +478,7 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     // one by design, so its missing files are not an error here.
     const plugins: InstalledPlugin[] = [];
     for (const specifier of names) {
+      if (isFormerBuiltin(specifier, bases) && !linkTable.has(specifier)) continue;
       const where = {
         everywhere: specifier in tables.all,
         machines: Object.entries(tables.machines)
@@ -1116,10 +1118,9 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         });
         await sink.send("result", null, JSON.stringify(next));
       } catch (err) {
-        const [status, code, message] =
-          err instanceof HttpError
-            ? [err.status, err.code, err.message]
-            : [500, "internal_error", err instanceof Error ? err.message : String(err)];
+        const [status, code, message] = isHttpError(err)
+          ? [err.status, err.code, err.message]
+          : [500, "internal_error", err instanceof Error ? err.message : String(err)];
         await sink
           .send("error", null, JSON.stringify({ status, code, message }))
           .catch(() => undefined);

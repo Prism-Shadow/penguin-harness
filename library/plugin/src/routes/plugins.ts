@@ -108,6 +108,8 @@ import { indexMirrorRules } from "../mirror-settings.js";
 import type { OfflineArchive } from "../offline-archives.js";
 import {
   discoverBuiltinPlugins,
+  isFormerBuiltin,
+  isShippedCopy,
   PACKAGE_NAME,
   resolvePluginPackage,
   type PluginBase,
@@ -149,6 +151,8 @@ export interface PluginsRouteDeps {
   refuseSystemAgentInstall: (projectId: string, agentId: string) => Promise<void>;
   /** Hot-updates `$PENGUIN_HOME/docs` when agent plugins change; absent in standalone route tests. */
   docsSync?: { sync(): Promise<unknown> };
+  /** Tells the open tabs that what the Agent has installed changed; absent in standalone route tests. */
+  installsChanged?: (projectId: string, agentId: string) => void;
 }
 import { errorBody, HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
@@ -356,6 +360,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
         ? await deps.modules.ensure(projectId, names, actor, "install", agentId)
         : [];
     void deps.docsSync?.sync().catch(() => {});
+    deps.installsChanged?.(projectId, agentId);
     const [skills, hooks, servers, workbenches] = await Promise.all([
       listInstalledSkills(root, projectId, agentId),
       listInstalledHooks(root, projectId, agentId),
@@ -457,6 +462,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     // without the plugin's hooks, servers and Skills.
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
     void deps.docsSync?.sync().catch(() => {});
+    deps.installsChanged?.(projectId, agentId);
     return c.json(result satisfies PluginUninstallResponse);
   });
 
@@ -488,6 +494,7 @@ export function agentMcpServersRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     // Like an install: a conversation that is running is rebuilt on its next idle access.
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
     void deps.docsSync?.sync().catch(() => {});
+    deps.installsChanged?.(projectId, agentId);
     return c.body(null, 204);
   });
 
@@ -506,6 +513,8 @@ export interface PluginRoutesOptions {
   /** Overrides the resolved source list entirely; tests pass registries directly. */
   registries?: readonly PluginRegistry[];
   fetchImpl?: typeof fetch;
+  /** The plugin library, which names the packages it lists: a shipped one it does not list is named here. */
+  library?: Pick<PluginLibrary, "current">;
   clock?: Clock;
   /** The published index as the previous App last fetched it (see PluginRegistryRoutes.park). */
   seed?: IndexSnapshot | null;
@@ -543,24 +552,28 @@ async function prefixEntries(
 }
 
 /**
- * The server modules this build ships that neither an index nor the plugin library lists: a
- * package of server modules alone (no Skill, hook package, MCP server or workbench — the
- * library's kinds), such as the backup plugin. Listed as a prefix package is, so every page that
- * names a server module names it as its own card does, in both languages, with its icon: its
- * package.json's npm fields here, its card and icon in the listing. A shipped package the
- * library lists is named by the library, and one an index lists keeps its row.
+ * The packages this build ships that neither an index nor the plugin library lists: the backup
+ * plugin, or a package a hot-pushed library does not carry.
+ * Listed as a prefix package is, so every page that names one names it as its own card does, in
+ * both languages, with its icon: its package.json's npm fields here, its card and icon in the
+ * listing. A shipped package the library lists (`inLibrary`) is named by the library, and one an
+ * index lists keeps its row. With no library to ask (null), what the package carries decides: a
+ * package of server modules alone is listed.
  */
 async function shippedEntries(
   bases: readonly PluginBase[],
   listed: ReadonlySet<string>,
+  inLibrary: ReadonlySet<string> | null,
 ): Promise<IndexDocumentEntry[]> {
   const entries: IndexDocumentEntry[] = [];
   for (const name of await discoverBuiltinPlugins(bases)) {
-    if (listed.has(name) || !PACKAGE_NAME.test(name)) continue;
+    if (listed.has(name) || inLibrary?.has(name) || !PACKAGE_NAME.test(name)) continue;
     const found = resolvePluginPackage(name, bases);
-    if (found === null || !found.base.builtin) continue;
-    const parts = libraryParts(found.dir);
-    if (!parts.modules || parts.skills || parts.hooks || parts.mcp || parts.workbenches) continue;
+    if (found === null || !(await isShippedCopy(name, found.base))) continue;
+    if (inLibrary === null) {
+      const parts = libraryParts(found.dir);
+      if (!parts.modules || parts.skills || parts.hooks || parts.mcp || parts.workbenches) continue;
+    }
     const entry = ownEntry(name, found.dir);
     if (entry !== null) entries.push(entry);
   }
@@ -617,6 +630,15 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
   };
   const bases = options.bases ?? (() => []);
   const prefix = options.prefix ?? (() => null);
+  /** The packages the plugin library lists, or null when it will not read: the listing stands without it. */
+  const libraryPackages = async (): Promise<ReadonlySet<string> | null> => {
+    try {
+      const plugins = await options.library?.current({ recent: true });
+      return plugins === undefined ? null : new Set(plugins.map((plugin) => plugin.packageName));
+    } catch {
+      return null;
+    }
+  };
 
   /** Local reader for prefix-only entries (ZIP uploads and `penguin plugin link` packages). */
   const localPrefixOwner: PluginRegistry = {
@@ -634,22 +656,27 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
 
   /**
    * Every entry this deployment lists: the indexes', the prefix's own server modules, and the
-   * server modules the build ships that nothing else lists. A published index is never waited
+   * packages the build ships that nothing else lists. A published index is never waited
    * for: what it has in hand lists, and while its first fetch is out the shipped entries list
    * without it — at once, with the network slow or gone — and its own join on a later read, once
-   * the cache has them.
+   * the cache has them. A plugin the builds stopped shipping lists only while it is installed.
    */
   const listing = async () => {
-    const { entries, failures, pending, owners } = await mergeIndexesWithOwners(registries(), {
-      waitForNetwork: false,
-    });
+    const {
+      entries: indexed,
+      failures,
+      pending,
+      owners,
+    } = await mergeIndexesWithOwners(registries(), { waitForNetwork: false });
+    const here = bases();
+    const entries = indexed.filter((entry) => !isFormerBuiltin(entry.name, here));
     const listed = new Set(entries.map((e) => e.name));
     const own = await prefixEntries(prefix(), listed);
     for (const entry of own) {
       listed.add(entry.name);
       if (!owners.has(entry.name)) owners.set(entry.name, localPrefixOwner);
     }
-    const shipped = await shippedEntries(bases(), listed);
+    const shipped = await shippedEntries(here, listed, await libraryPackages());
     for (const entry of shipped) {
       if (!owners.has(entry.name)) owners.set(entry.name, localShippedOwner);
     }
@@ -711,6 +738,7 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
       entry: {
         ...row,
         ...display,
+        ...(row.os !== undefined && !row.os.includes(process.platform) && { onlyOn: row.os }),
         ...(mark && { icon: mark }),
         ...(color && { colorIcon: color }),
       },
@@ -720,6 +748,7 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
   };
 
   app.get("/", async (c) => {
+    if (c.req.query("retry") === "1") for (const registry of registries()) registry.askAgain?.();
     const { entries, failures, pending, owners } = await listing();
     // Default `GET /` stays unfiltered so direct `?plugin=` detail views and installed-package
     // update checks never lose hidden `internal` / non-host-target rows. Callers performing

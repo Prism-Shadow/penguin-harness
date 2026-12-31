@@ -3,13 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineConfig } from "tsup";
 import { buildGitDefine } from "./scripts/build-git-stamp.mjs";
+import { JS_ONLY, declarations } from "./scripts/declarations.mjs";
 import { ESM_CJS_BANNER } from "./scripts/esm-cjs-banner.mjs";
+import { namedEntries } from "./scripts/named-entries.mjs";
 
 /** Private source-only workspace packages with no built JS in node_modules. */
 const PRIVATE_SOURCE_PKG = /^@prismshadow\/penguin-(?:ui|library-toolchain|theme-pack)(?:\/|$)/;
-
-/** A JavaScript-only build: no declarations, and those an earlier full build made stay. */
-const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
 
 /** Keep normal exports on one graph. Only the staged entry consumes the platform's dependencies. */
 export function libraryPluginTsupConfig() {
@@ -49,21 +48,26 @@ export function libraryPluginTsupConfig() {
   );
 
   // Clean dist once up front so the package and slim app-plugin configs never race on cleanup.
+  // A JavaScript-only build leaves the declarations an earlier build made (declarations.mjs).
   const dist = path.join(pkgDir, "dist");
-  if (jsOnly) {
-    for (const file of fs.globSync("**/*.{js,map}", { cwd: dist }))
-      fs.rmSync(path.join(dist, file));
-  } else fs.rmSync(dist, { recursive: true, force: true });
+  if (!JS_ONLY) fs.rmSync(dist, { recursive: true, force: true });
+  else if (fs.existsSync(dist)) {
+    for (const file of fs.readdirSync(dist, { recursive: true, withFileTypes: true })) {
+      if (file.isFile() && !file.name.endsWith(".d.ts")) {
+        fs.rmSync(path.join(file.parentPath, file.name));
+      }
+    }
+  }
 
   return defineConfig([
     {
-      entry: entries,
+      entry: namedEntries(entries),
       format: ["esm"],
       platform: "node",
       target: "node24",
       splitting: true,
       noExternal: [PRIVATE_SOURCE_PKG],
-      dts: jsOnly ? false : { entry: entries },
+      dts: declarations().dts && { entry: namedEntries(entries) },
       clean: false,
       sourcemap: true,
       banner: { js: ESM_CJS_BANNER },

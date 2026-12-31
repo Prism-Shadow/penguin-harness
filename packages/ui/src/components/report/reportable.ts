@@ -35,6 +35,8 @@ export function isReportable(err: unknown): boolean {
     if (typeof status === "number" && typeof code === "string") {
       // A refusal: a 4xx the server named. `not_the_server` is the client's own code for an
       // answer something else gave in the server's place, whatever status it came with.
+      // `disk_full` is for the person to clear, though the status is a 507.
+      if (code === "disk_full") return false;
       const refusal =
         status >= 400 && status < 500 && code !== "not_the_server" && !FAILURE_CODE.test(code);
       return !refusal;

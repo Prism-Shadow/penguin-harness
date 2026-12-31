@@ -15,6 +15,8 @@
  *   holds `run()` until it settles: while the migration hangs, `run()` has not settled, and no
  *   ready hook has started either. A migration that fails never holds the boot — it is recorded
  *   on the error dashboard instead, each file read again at its next pass through the server.
+ * - An older Project without a thinking level has its previous default written by the time
+ *   boot returns.
  * - A plugin module hooks the boot the way any plugin does — by contributing to
  *   `AppInitializersModule.init` and `AppInitializersModule.ready` over the real platform tree:
  *   its `init` runs before `ready` during boot, and its own `effect()` runs on disposal.
@@ -22,6 +24,7 @@
  *   is rejected by `checkTree` (left out as unsatisfied) and can never obtain `run()`.
  */
 import { describe, expect, it } from "vitest";
+import { saveProjectConfig } from "@prismshadow/penguin-core";
 import { parseManifest, wire } from "@prismshadow/penguin-core/kernel";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
 import type { Errors } from "@prismshadow/penguin-library-observability";
@@ -113,6 +116,18 @@ describe("the projects.config-migration initializer", () => {
  * invoke `run()` prematurely.
  */
 describe("the app initializers over the real platform tree", { timeout: 30_000 }, () => {
+  it("writes the missing thinking level of an older Project before boot returns", async () => {
+    const t = await createTestApp({
+      beforeSeed: (root) => saveProjectConfig(root, "older", { name: "Older", models: [] }),
+    });
+    try {
+      const raw = await t.deps.projectConfigService.readRaw("older");
+      expect(raw.default_chat).toMatchObject({ thinking_level: "medium" });
+    } finally {
+      await t.cleanup();
+    }
+  });
+
   it("runs a plugin module's contributed init and ready during boot, and tears down via effect on dispose", async () => {
     const events: string[] = [];
     const host = new PluginHost();

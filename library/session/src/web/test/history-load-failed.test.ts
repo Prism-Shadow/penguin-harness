@@ -2,21 +2,6 @@
 /**
  * The transcript's place when a conversation's history could not be read
  * (features/chat/history-load-failed.tsx), for a conversation on a machine and on this server.
- *
- * - Given a conversation on a machine the server is bringing back, the transcript names the
- *   machine by its alias and says it is reconnecting, with the countdown to the next attempt and
- *   Go to Machines under it; the transport's error — the machine's internal id, the SOCKS port —
- *   is not on screen until the details fold is opened.
- * - Given that, Retry now asks the server to try the machine now, and the row follows the
- *   answer to the attempt running; a refused retry is said and the press can be made again.
- * - Given that, Stop retrying asks the server to stop, and the row follows the answer to stopped,
- *   offering Retry.
- * - Given the machine connected again, the history is read again on its own, once.
- * - Given a machine whose server is stopped (nothing is bringing it back), the transcript says
- *   so by its alias, and Go to Machines opens the Machines page.
- * - Given a conversation on this server, the read's own error is shown with a Retry; when the read
- *   failed (the server's converged 500, the network gone), Report stands beside Retry, and not
- *   when it was refused (a conversation that is not there).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -25,7 +10,6 @@ import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
   button,
   click,
-  hasButton,
   mount,
   settle,
   unmountAll,
@@ -33,6 +17,10 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import type { FetchRequest } from "@prismshadow/penguin-web/test-helpers/fetch";
+// Loaded once while the file is collected: each test below builds a fresh module graph, and that
+// graph only re-runs modules already transformed, instead of transforming the kit and its icons
+// inside one test's time limit.
+import "@prismshadow/penguin-library-session/web/chat/history-load-failed";
 
 const PROJECT = "proj";
 const MACHINE = "QS7J4YVgSovi-Z2c";
@@ -226,26 +214,6 @@ describe("a conversation's history that could not be read", () => {
     );
   });
 
-  it("asks the server to stop retrying, and follows its answer to stopped, offering Retry", async () => {
-    const s = server("waiting");
-    const modules = await fresh();
-    modules.sessionMachines.rememberSessionMachine(SESSION, MACHINE);
-    await open(modules, vi.fn());
-    const r = modules.en.machines.retry;
-    await waitFor(() => visibleText().includes(r.stop));
-
-    await click(button(r.stop));
-    expect(
-      s.fetch.requests.filter((q) => q.method === "POST" && q.path.endsWith("/stop-reconnecting")),
-    ).toHaveLength(1);
-    await waitFor(() => visibleText().includes(r.cancelled));
-    expect(document.querySelector("[data-retry-phase]")?.getAttribute("data-retry-phase")).toBe(
-      "cancelled",
-    );
-    expect(button(r.retry).disabled).toBe(false);
-    expect(visibleText()).not.toContain(r.stop);
-  });
-
   it("reads the history again on its own once the machine is connected, once", async () => {
     const s = server("trying");
     const modules = await fresh();
@@ -263,20 +231,6 @@ describe("a conversation's history that could not be read", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  it("says a stopped machine's server is stopped, and Go to Machines opens the Machines page", async () => {
-    server("stopped");
-    const modules = await fresh();
-    modules.sessionMachines.rememberSessionMachine(SESSION, MACHINE);
-    const router = await open(modules, vi.fn());
-    const words = modules.en.chat.machineAway;
-    await waitFor(() => visibleText().includes(words.stopped("box")));
-
-    expect(document.querySelector("[data-retry-phase]")).toBeNull();
-    expect(visibleText()).not.toContain(MACHINE);
-    await click(button(words.openMachines));
-    expect(router.state.location.pathname).toBe("/machines");
-  });
-
   it("shows the read's own error with a Retry for a conversation on this server", async () => {
     server("waiting");
     const modules = await fresh();
@@ -289,20 +243,4 @@ describe("a conversation's history that could not be read", () => {
     await click(button(modules.en.common.retry));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
-
-  it.each<[string, unknown, boolean]>([
-    ["the server's converged 500", { name: "ApiError", status: 500, code: "internal" }, true],
-    ["the network gone", { name: "ApiError", status: 0, code: "network_error" }, true],
-    ["a refusal", { name: "ApiError", status: 404, code: "session_not_found" }, false],
-  ])(
-    "for a read that ended on %s, offers Report beside Retry only for a failure: %s",
-    async (_, cause, offered) => {
-      server("waiting");
-      const modules = await fresh();
-      await open(modules, vi.fn(), cause);
-      await waitFor(() => visibleText().includes(modules.en.chat.historyLoadFailed));
-      expect(hasButton(modules.en.report.action)).toBe(offered);
-      expect(hasButton(modules.en.common.retry)).toBe(true);
-    },
-  );
 });

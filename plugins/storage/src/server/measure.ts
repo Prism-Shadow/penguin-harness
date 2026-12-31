@@ -18,6 +18,7 @@ import { isValidId } from "@prismshadow/penguin-core/plugin";
 import type { DataLayout } from "@prismshadow/penguin-server/plugin";
 import type { StorageBytes, StorageCategory, StorageServerEntry } from "../types.js";
 import {
+  STORAGE_CATEGORIES,
   addBytes,
   agentItemized,
   agentParts,
@@ -239,8 +240,15 @@ export async function measureServer(
     // A Project's folder used to sit at the top level; a link stays there for old paths until
     // 1.0, and it is that Project's, not the server's.
     if (entry.isSymbolicLink() && projectIds.includes(entry.name)) continue;
-    const category = itemized.get(abs)?.category ?? parts.get(abs) ?? "other";
-    const size = await measurePlanned(abs, category, plan, categories, opts);
+    const whole = itemized.get(abs)?.category ?? parts.get(abs) ?? "other";
+    const held = emptyBytes();
+    const size = await measurePlanned(abs, whole, plan, held, opts);
+    addBytes(categories, held);
+    // An entry with several categories (`machines/`) reads as the one that takes most of it.
+    const category = STORAGE_CATEGORIES.reduce(
+      (most, next) => (held[next] > held[most] ? next : most),
+      whole,
+    );
     // The folder the Projects sit in is the server's only for what it holds besides them.
     if (abs === projectsDir && size.bytes === 0) continue;
     entries.push({ name: entry.name, category, bytes: size.bytes });

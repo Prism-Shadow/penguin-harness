@@ -9,3 +9,6 @@ export interface ButtonProps {
 }
 
 export declare function Button(props: ButtonProps): ReactElement;
+
+/** Raises a toast; it draws nothing by itself. */
+export declare function toastSuccess(text: string): void;

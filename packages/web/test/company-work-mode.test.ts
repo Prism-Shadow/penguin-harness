@@ -17,7 +17,6 @@
  */
 import { beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
-import { BETA_NOTICE_KEY } from "@prismshadow/penguin-library-organization/web/company/company-beta";
 import { WORK_MODE_KEY } from "../src/lib/work-mode";
 import {
   companyModeAvailable,
@@ -33,8 +32,7 @@ let setItem: MockInstance<Storage["setItem"]>;
 let fetch: FakeFetch;
 
 beforeEach(() => {
-  // The beta notice counts as shown, so entering company mode raises no toast here.
-  storage = stubLocalStorage(memoryStorage({ [BETA_NOTICE_KEY]: "1" }));
+  storage = stubLocalStorage(memoryStorage());
   setItem = vi.spyOn(storage, "setItem");
   fetch = stubFetch((request) => {
     if (request.path === "/api/me/prefs") return json({ prefs: {} });

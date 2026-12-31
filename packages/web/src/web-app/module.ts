@@ -9,7 +9,7 @@
  * (lib/module-gate.ts), the shell's own included (gated-slots.ts). What it provides is the root component the app mounts, with the
  * contributions bound into it (web-app/deps.ts), and the user event handlers the sessions module
  * collects (state/user-events.ts), which the router hands to the session list. The layout mounts
- * the sidebar module's column and rail, and opens the chat module's drafts on the New chat
+ * the sidebar module's column, and opens the chat module's drafts on the New chat
  * command.
  *
  * The kernel addresses a slot by the providing MODULE's name (`WebAppModule.pages`), while the

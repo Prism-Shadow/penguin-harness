@@ -8,6 +8,7 @@ import {
   formatAverage,
   formatBytes,
   formatDateTime,
+  formatMessageTime,
   formatMoney,
   formatMonthDay,
   formatPercent,
@@ -20,7 +21,28 @@ import {
   formatYearMonthDay,
   humanizeDuration,
   humanizeTokens,
+  countTicks,
+  moneyTicks,
 } from "../src/lib/format";
+
+it.each(["zh", "en"] as const)(
+  "a date with its time reads as the browser writes it: %s",
+  (locale) => {
+    const browser = new Intl.DateTimeFormat(locale === "en" ? "en-US" : "zh-CN", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    // A day and an hour further each time.
+    for (let i = 0; i < 365; i += 1) {
+      const at = new Date(2026, 0, 1 + i, i % 24, (i * 7) % 60);
+      // Some browsers put a narrow space before AM and PM.
+      expect(formatMessageTime(at.getTime(), locale)).toBe(browser.format(at).replace(/\s/gu, " "));
+    }
+    expect(formatMessageTime(Number.NaN, locale)).toBe("");
+  },
+);
 
 describe("humanizeTokens", () => {
   it("below 1000 unchanged", () => {
@@ -192,12 +214,17 @@ describe("formatBytes", () => {
     expect(formatBytes(2 * 1024 * 1024)).toBe("2MB");
   });
 
-  it("a value that rounds up to 1024 carries into the next unit", () => {
-    // Picking the unit from the raw value would print 1024KB / 1024MB.
+  it("a figure that would reach 1,000 goes on in the next unit", () => {
+    expect(formatBytes(1000)).toBe("1KB");
+    expect(formatBytes(1000.5 * 1024)).toBe("1MB");
+    expect(formatBytes(1000.5 * 1024 * 1024)).toBe("1GB");
+    expect(formatBytes(1_500 * 1024 ** 3)).toBe("1500GB");
     expect(formatBytes(1024 * 1024 - 6)).toBe("1MB");
     expect(formatBytes(1024 * 1024 * 1024 - 800)).toBe("1GB");
     // Just below the carry the unit is unchanged.
-    expect(formatBytes(1024 * 1024 - 60)).toBe("1023.9KB");
+    expect(formatBytes(999)).toBe("999B");
+    expect(formatBytes(999.9 * 1024)).toBe("999.9KB");
+    expect(formatBytes(999.96 * 1024)).toBe("1MB");
   });
 });
 
@@ -465,5 +492,38 @@ describe("formatYearMonthDay (a release's date in the release notes)", () => {
     expect(formatYearMonthDay("2026-09-15", "zh")).toBe("2026年9月15日");
     expect(formatYearMonthDay("not-a-date", "en")).toBe("not-a-date");
     expect(formatYearMonthDay("2026-13-01", "zh")).toBe("2026-13-01");
+  });
+});
+
+describe("countTicks", () => {
+  it("steps in round whole numbers", () => {
+    expect(countTicks(580)).toEqual([0, 200, 400, 600]);
+    expect(countTicks(110)).toEqual([0, 25, 50, 75, 100, 125]);
+    expect(countTicks(11)).toEqual([0, 5, 10, 15]);
+    expect(countTicks(1)).toEqual([0, 1]);
+    expect(countTicks(0)).toEqual([0, 1]);
+  });
+});
+
+describe("moneyTicks", () => {
+  const labels = (peak: number, currency: "USD" | "CNY") => {
+    const { ticks, label } = moneyTicks(peak, currency);
+    return ticks.map(label);
+  };
+  it("steps in round amounts of the currency that is shown", () => {
+    // 14.6 USD are 102.2 CNY.
+    expect(labels(14.6, "CNY")).toEqual(["¥0", "¥25", "¥50", "¥75", "¥100", "¥125"]);
+    expect(labels(14.6, "USD")).toEqual(["$0", "$5", "$10", "$15"]);
+    expect(labels(0.0042, "USD")).toEqual(["$0", "$0.001", "$0.002", "$0.003", "$0.004", "$0.005"]);
+    expect(labels(12, "USD")).toEqual(["$0", "$2.5", "$5.0", "$7.5", "$10.0", "$12.5"]);
+    expect(labels(0, "CNY")).toEqual(["¥0"]);
+  });
+  it("reaches the peak with at most five steps", () => {
+    for (let peak = 0.0001; peak < 1e6; peak *= 1.7) {
+      const { ticks, label } = moneyTicks(peak, "CNY");
+      expect(ticks.at(-1)!).toBeGreaterThanOrEqual(peak * (1 - 1e-6));
+      expect(ticks.length).toBeLessThanOrEqual(6);
+      expect(new Set(ticks.map(label)).size).toBe(ticks.length);
+    }
   });
 });

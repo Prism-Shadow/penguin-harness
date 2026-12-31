@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 /**
- * The theme-pack group on Settings → Appearance (features/settings/theme-packs-section.tsx) and the
- * page's theme row, signed in as an admin or a member against the package's fetch fake.
+ * Settings → Appearance → Theme packs (library/setting, theme-packs-section.tsx) and the themes the
+ * Appearance page offers, signed in as an admin or a member against the package's fetch fake.
  *
- * - The theme row offers the built-in themes as segments; once the server offers imported packs it
- *   is a select listing every theme, the built-in ones first, and picking a pack there switches to
- *   it.
+ * - The page offers every theme by its picture in one row, the built-in ones first and then the
+ *   packs the server offers, and picking a pack there switches to it.
  * - A member sees every pack, built-in ones first, each with Export, and no Remove and no import:
  *   a line says only an admin imports or removes.
  * - An admin can remove an imported pack and never a built-in one; Remove asks first, and a
@@ -21,10 +20,11 @@
  */
 import { createElement as h } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router";
 import type { MeResponse, ThemePackDto } from "@prismshadow/penguin-server/api";
-import { BUILTIN_PACKS, builtinPack, toastStore, type ThemeId } from "@prismshadow/penguin-ui";
-import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
-import { AppearanceSection } from "@prismshadow/penguin-library-setting/web/appearance-section";
+import { BUILTIN_PACKS, builtinPack, type ThemeId } from "@prismshadow/penguin-kit/themes";
+import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-kit/boot";
+import { AppearancePage as AppearanceSection } from "@prismshadow/penguin-library-setting/web/appearance-page";
 import { ThemePacksSection } from "@prismshadow/penguin-library-setting/web/theme-packs-section";
 import { publishUserEvent } from "../src/lib/amsp/user-events";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -47,6 +47,7 @@ import {
 } from "./helpers/dom";
 import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";
 import { SignedIn } from "./helpers/signed-in";
+import { hearToasts } from "./helpers/toasts";
 
 const T = en.settings.themePacks;
 /** The built-in packs' names as the screen shows them, in the order every theme list puts first. */
@@ -152,7 +153,11 @@ const shell = (page: () => ReturnType<typeof h>) =>
     h(
       AuthProvider,
       null,
-      h(ThemeProvider, null, h(BackgroundProvider, null, h(SignedIn, null, page()))),
+      h(
+        ThemeProvider,
+        null,
+        h(BackgroundProvider, null, h(SignedIn, null, h(MemoryRouter, null, page()))),
+      ),
     ),
   );
 
@@ -166,23 +171,30 @@ async function openPage(
   const s = server(me);
   s.listed = cached;
   await mount(shell(page));
-  await waitFor(() => document.body.textContent?.includes(T.title) === true);
+  await waitFor(() => rowNames().length > 0 || themePictures().length > 0);
   return s;
 }
 
+/** The themes the Appearance page offers, each by the radio of its picture. */
+const themePictures = () => [
+  ...document.querySelectorAll('[aria-labelledby="appearance-theme"] [role="radio"]'),
+];
+/** What an option is called: the text its `aria-labelledby` names. */
+const nameOf = (radio: Element) =>
+  document.getElementById(radio.getAttribute("aria-labelledby") ?? "")?.textContent;
 /** The pack rows' names, in order: the text the row's name line shows. */
 const rowNames = () =>
-  [...document.querySelectorAll<HTMLElement>("[data-tooltip^='id: ']")].map((el) => el.textContent);
-const toasts = () => toastStore.getState().items.map((t) => [t.kind, t.text]);
+  [...document.querySelectorAll<HTMLElement>("[data-pack-id]")].map((el) => el.textContent);
+let toasts: ReturnType<typeof hearToasts>;
 const zip = (bytes = 4) =>
   new File([new Uint8Array(bytes)], "ink.zip", { type: "application/zip" });
 const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]');
 
-describe("the theme-pack group on the Appearance page", () => {
+describe("theme packs in Settings", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   beforeEach(() => {
-    toastStore.setState({ items: [] });
+    toasts = hearToasts();
     localStorage.setItem("penguin.lang", "en");
     vi.stubGlobal("matchMedia", () => ({
       matches: false,
@@ -196,22 +208,22 @@ describe("the theme-pack group on the Appearance page", () => {
     document.head.innerHTML = "";
   });
 
-  it("offers built-in themes as segments, and every theme in a select once packs are offered", async () => {
+  it("offers every theme by its picture, imported packs after the built-in ones", async () => {
     const s = await openPage(MEMBER, [], () => h(AppearanceSection));
-    const themeSelect = () =>
-      document.querySelector<HTMLButtonElement>(
-        `button[aria-haspopup="listbox"][aria-label="${en.settings.theme}"]`,
-      );
-    expect(button("Frost").getAttribute("aria-pressed")).toBe("true");
-    expect(themeSelect()).toBeNull();
+    const chosen = () =>
+      themePictures().find((radio) => radio.getAttribute("aria-checked") === "true");
+    expect(themePictures().map(nameOf)).toEqual(BUILTIN_NAMES);
+    expect(nameOf(chosen()!)).toBe("Frost");
 
     s.listed = [PAPER, INK];
     await run(() => publishUserEvent({ type: "themes_changed" }));
-    await waitFor(() => themeSelect() !== null);
-    await click(themeSelect()!);
-    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-    expect(options.map((o) => o.textContent)).toEqual([...BUILTIN_NAMES, "Paper", "Ink"]);
-    await click(options.find((o) => o.textContent === "Paper")!);
+    await waitFor(() => themePictures().length > BUILTIN_NAMES.length);
+    expect(themePictures().map(nameOf)).toEqual([...BUILTIN_NAMES, "Paper", "Ink"]);
+    // Its picture is drawn from the manifest's colours: the pack's stylesheet is not asked for.
+    expect(document.head.querySelector("link[data-theme-pack]")).toBeNull();
+
+    await click(themePictures().find((radio) => nameOf(radio) === "Paper")!);
+    expect(nameOf(chosen()!)).toBe("Paper");
     expect(localStorage.getItem(THEME_STORAGE_KEYS.themeId)).toBe("paper");
     expect(document.head.querySelector('link[data-theme-pack="paper"]')?.getAttribute("href")).toBe(
       PAPER.href,
@@ -300,20 +312,22 @@ describe("the theme-pack group on the Appearance page", () => {
         reason: "remote url()",
       });
     await pickFile(fileInput()!, zip());
-    await waitFor(() => toasts().length === 1);
-    expect(toasts()).toEqual([["error", T.invalid("recipes.css:12:4", "remote url()")]]);
+    const told = () => document.querySelector('[role="alert"]')?.textContent;
+    await waitFor(() => told() !== undefined);
+    expect(told()).toBe(T.invalid("recipes.css:12:4", "remote url()"));
     expect(rowNames()).toEqual([...BUILTIN_NAMES, "Paper"]);
 
     const posts = s.requests.filter((r) => r.method === "POST").length;
     await pickFile(fileInput()!, zip(16 * 1024 * 1024 + 1));
     expect(s.requests.filter((r) => r.method === "POST").length).toBe(posts);
-    expect(toasts().at(-1)).toEqual(["error", T.tooLarge]);
+    expect(told()).toBe(T.tooLarge);
+    expect(toasts).toEqual([]);
   });
 
   it("keeps the rows as they are while the list is read again, and a page opened meanwhile joins the read", async () => {
     const s = await openPage();
     const reads = listReads(s);
-    const rows = watchText("section");
+    const rows = watchText('[data-slot="inset-group"]');
     s.hold();
     await run(() => publishUserEvent({ type: "themes_changed" }));
     expect(listReads(s)).toBe(reads + 1);

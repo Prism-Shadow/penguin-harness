@@ -8,6 +8,7 @@
  *
  * - A new Session reaches the Project's owner and members with its ids and its source (`user`
  *   for one a person opens), and nobody else.
+ * - A person's conversation comes with its row, the one the list serves; a program's does not.
  * - The event is published after the row is in place, so a reader who reloads on it finds it.
  * - A title set by PATCH (the CLI's --title, another tab's rename) is announced to the same
  *   audience.
@@ -17,6 +18,7 @@ import type {
   ProjectCreateResponse,
   ServerEvent,
   SessionCreateResponse,
+  SessionsResponse,
 } from "../src/api/types.js";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
@@ -82,10 +84,24 @@ describe("session_created on the user channel", () => {
         agentId: "default_agent",
         sessionId,
         source: res.session.source,
+        session: res.session,
       });
       expect(res.session.source).toBe("user");
     }
     expect(created(boxes.stranger)).toHaveLength(0);
+  });
+
+  it("carries the row as the list serves it, and none for what a program opens", async () => {
+    const agent = `/api/projects/${projectId}/agents/default_agent/sessions`;
+    const mine = (await (await owner.post(agent, {})).json()) as SessionCreateResponse;
+    const listed = (await (await owner.get(agent)).json()) as SessionsResponse;
+    expect(created(boxes.member)[0]?.session).toEqual(
+      listed.sessions.find((s) => s.sessionId === mine.session.sessionId),
+    );
+    await owner.post(agent, { source: "cli" });
+    const [, cli] = created(boxes.owner);
+    expect(cli?.source).toBe("cli");
+    expect(cli).not.toHaveProperty("session");
   });
 
   it("is published after the row is in place, so a reader who reloads on it finds the row", async () => {

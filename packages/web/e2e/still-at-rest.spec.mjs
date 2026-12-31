@@ -1,0 +1,198 @@
+/**
+ * A long conversation stands still while nobody touches it.
+ */
+import { test, expect } from "@playwright/test";
+import { setAccountPrefs } from "./account-prefs.mjs";
+import { provisionAndLogin } from "./auth.mjs";
+
+const BASE = process.env.BASE_URL;
+const MOCK = process.env.MOCK_URL;
+const MODEL = { provider: "custom", modelId: "claude-4-8" };
+const TURNS = 27;
+
+// No trace: it takes pictures of the page, which is work the page is to be free of here.
+test.use({ viewport: { width: 1180, height: 760 }, trace: "off" });
+
+test.describe.configure({ mode: "parallel" });
+
+/** The long conversation of each text size, which belongs to the account: made once. */
+const conversations = new Map();
+
+/** Signs in as this text size's reader and answers with their long conversation. */
+async function conversation(page, size) {
+  await provisionAndLogin(page.request, `rest_${size}`, "password123");
+  await setAccountPrefs(page.request, { textSize: size });
+  if (conversations.has(size)) return conversations.get(size);
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const project = `${BASE}/api/projects/${projects[0].projectId}`;
+  const model = { ...MODEL, apiKey: "sk-mock", baseUrl: MOCK, contextWindow: 1_000_000 };
+  const put = await page.request.put(`${project}/models`, {
+    data: { defaultModel: MODEL, models: [model] },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+  const made = await page.request.post(`${project}/agents/default_agent/sessions`, {
+    data: { ...MODEL, approvalMode: "allow-all" },
+  });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const id = (await made.json()).session.sessionId;
+  const file = await page.request.put(`${BASE}/api/sessions/${id}/files/content?path=notes.md`, {
+    data: { dataBase64: Buffer.from("# Notes\n").toString("base64") },
+  });
+  expect(file.ok(), "upload notes.md").toBeTruthy();
+  for (let n = 1; n <= TURNS; n += 1) {
+    const text = `still at rest test ${n}. ${"A question with some words. ".repeat(1 + (n % 6))}`;
+    // Refused while the turn before still runs.
+    const sent = async () =>
+      (
+        await page.request.post(`${BASE}/api/sessions/${id}/tasks`, {
+          data: { input: [{ type: "text", text }] },
+        })
+      ).ok();
+    await expect.poll(sent, { timeout: 60_000, intervals: [40] }).toBe(true);
+  }
+  conversations.set(size, id);
+  return id;
+}
+
+/** Opens the conversation and waits until all of it is loaded and its last rows stand. */
+async function open(page, id) {
+  await page.goto(`${BASE}/chat/${id}`);
+  await expect(page.getByText(`still at rest test ${TURNS}.`).last()).toBeVisible({
+    timeout: 60_000,
+  });
+  await page.evaluate(() => {
+    const scroller = document.querySelector('[data-find-region="conversation"]');
+    const content = scroller.firstElementChild;
+    const rows = () => [...content.querySelectorAll(":scope > [data-stream-block]")];
+    const mounted = () =>
+      `${rows()[0].dataset.streamBlock} to ${rows().at(-1).dataset.streamBlock}`;
+    window.rest = {
+      scroller,
+      rows,
+      /** The first row that reaches well into the screen, and where it stands. */
+      read: () => {
+        const top = scroller.getBoundingClientRect().top;
+        const row = rows().find((el) => el.getBoundingClientRect().bottom > top + 40);
+        return { row, at: row.getBoundingClientRect().top - top };
+      },
+      /**
+       * `look`'s answer as the next frame is painted: after the page's own observers, which may have
+       * put right what a script saw before them.
+       */
+      painted: (look) =>
+        new Promise((done) =>
+          requestAnimationFrame(() => {
+            const frame = new ResizeObserver(() => {
+              frame.disconnect();
+              done(look());
+            });
+            frame.observe(scroller);
+          }),
+        ),
+      /** Does nothing for `ms`: how often the mounted rows changed, and how far the text went. */
+      watch: async (ms) => {
+        let last = mounted();
+        let changes = 0;
+        const watcher = new MutationObserver(() => {
+          const now = mounted();
+          if (now !== last) changes += 1;
+          last = now;
+        });
+        watcher.observe(content, { childList: true });
+        const { painted, read } = window.rest;
+        const { row, at } = await painted(read);
+        const top = scroller.getBoundingClientRect().top;
+        let moved = 0;
+        for (const until = performance.now() + ms; performance.now() < until;) {
+          await new Promise((done) => setTimeout(done, 25));
+          const now = await painted(() => row.getBoundingClientRect().top - top);
+          moved = Math.max(moved, Math.abs(now - at));
+        }
+        watcher.disconnect();
+        return { changes, moved, mounted: last };
+      },
+    };
+  });
+  // The pictures, cards and colours of the rows at the end, and the diagrams, which are drawn later
+  // on a busy machine and change the page's height when they are.
+  await page.waitForTimeout(1500);
+  await expect(page.locator('[data-slot="mermaid"][data-state="loading"]')).toHaveCount(0, {
+    timeout: 120_000,
+  });
+  await page.waitForTimeout(1000);
+  await page.mouse.move(700, 300);
+}
+
+/** Turns the wheel by `dy`, at most 200 px at a time, and waits until each turn has arrived. */
+async function wheel(page, dy) {
+  for (let left = Math.abs(dy); left > 0; left -= 200) {
+    await page.evaluate(() => {
+      const { scroller } = window.rest;
+      window.rest.arrived = new Promise((done) =>
+        scroller.addEventListener("scroll", () => requestAnimationFrame(() => done()), {
+          once: true,
+        }),
+      );
+    });
+    await page.mouse.wheel(0, Math.sign(dy) * Math.min(200, left));
+    await page.evaluate(() => window.rest.arrived);
+  }
+}
+
+for (const [size, direction] of [
+  ["m", -1],
+  ["xl", 1],
+]) {
+}
+
+test("rows that leave and come back take the room they had", async ({ page }) => {
+  test.setTimeout(300_000);
+  const id = await conversation(page, "m");
+  await open(page, id);
+  const place = () =>
+    page.evaluate(() => {
+      const { scroller, rows, read } = window.rest;
+      const { row, at } = read();
+      const { scrollTop, scrollHeight } = scroller;
+      return { text: row.dataset.streamBlock, at, scrollTop, scrollHeight, rows: rows().length };
+    });
+  // The rows far above the end are let go of as the reader leaves it.
+  const foot = () =>
+    page.evaluate(() => {
+      const { rows, scroller } = window.rest;
+      return rows().at(-1).getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+    });
+  const atEnd = await foot();
+  const { scrollHeight: whole } = await place();
+  const heights = [];
+  const gone = [];
+  for (let n = 0; n < 3; n += 1) {
+    await wheel(page, -200);
+    gone.push((await foot()) - atEnd);
+    heights.push((await place()).scrollHeight - whole);
+  }
+  gone.forEach((px, n) => expect(Math.abs(px - 200 * (n + 1)), `${gone}`).toBeLessThan(0.02));
+  // And come back as it returns: the view follows again, and stands at the end.
+  for (let n = 0; n < 3; n += 1) {
+    await wheel(page, 200);
+    heights.push((await place()).scrollHeight - whole);
+  }
+  expect(Math.abs((await foot()) - atEnd)).toBeLessThan(0.02);
+  heights.forEach((px) => expect(Math.abs(px), `the page: ${heights}`).toBeLessThanOrEqual(1));
+  // Once up and down, so that every row on the way has been measured.
+  await wheel(page, -4000);
+  await wheel(page, 4000);
+  await page.waitForTimeout(300);
+  const before = await place();
+  await wheel(page, -4000);
+  await page.waitForTimeout(300);
+  const away = await place();
+  await wheel(page, 4000);
+  await page.waitForTimeout(300);
+  const after = await place();
+  expect(away.text, "the reader went elsewhere").not.toBe(before.text);
+  expect(after.text).toBe(before.text);
+  expect(after.scrollTop).toBe(before.scrollTop);
+  expect(Math.abs(after.at - before.at)).toBeLessThan(0.02);
+  expect(Math.abs(away.scrollHeight - before.scrollHeight)).toBeLessThanOrEqual(1);
+});

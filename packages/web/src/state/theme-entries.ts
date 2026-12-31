@@ -18,8 +18,8 @@ import {
   type ThemeModeName,
   type ThemePackManifest,
   type ThemePackSwatch,
-} from "@prismshadow/penguin-ui";
-import { themePackHref } from "@prismshadow/penguin-ui/boot";
+} from "@prismshadow/penguin-kit/themes";
+import { themePackHref } from "@prismshadow/penguin-kit/boot";
 import { S } from "../lib/strings";
 import type { Locale } from "./locale";
 
@@ -34,6 +34,8 @@ export interface ThemeEntry {
     readonly own: Readonly<Record<ThemeModeName, string>>;
     readonly presets: ReadonlyArray<{ readonly id: string; readonly swatch: string }>;
   };
+  /** The family each of its stacks puts first. */
+  readonly fonts: { readonly sans: string; readonly cjk: string; readonly mono: string };
   /** Shipped with the build: in the bundled stylesheet, its id reserved, never removed. */
   readonly builtin: boolean;
   /**
@@ -47,8 +49,8 @@ export interface ThemeEntry {
 
 /** The manifest fields every entry carries, from a built-in manifest or an imported pack. */
 function described(pack: ThemePackManifest | ThemePackDto) {
-  const { id, names, version, base, swatches, accent } = pack;
-  return { id, names, version, base, swatches, accent };
+  const { id, names, version, base, swatches, accent, fonts } = pack;
+  return { id, names, version, base, swatches, accent, fonts };
 }
 
 function builtinEntry(pack: ThemePackManifest): ThemeEntry {

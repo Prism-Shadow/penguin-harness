@@ -275,7 +275,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --exclude \"src/web/**\" --out ifaces.json && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",
@@ -297,7 +297,6 @@
   },
   "devDependencies": {
     "@prismshadow/penguin-hmr": "workspace:*",
-    "@prismshadow/penguin-ui": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@types/ws": "^8.18.1",

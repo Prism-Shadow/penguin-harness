@@ -17,9 +17,9 @@
  *   why and leaves the offer; the offer's cross takes it away.
  */
 import { createElement as h } from "react";
-import { afterEach, beforeAll, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import type { AppCenterShortcut, PluginItem } from "@prismshadow/penguin-server/api";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "./helpers/toasts";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { LegacyBenchmarkRedirect } from "@prismshadow/penguin-library-workbench/web/app-center/legacy-benchmark-redirect";
 import { windowAt } from "../src/lib/app-window-address";
@@ -31,9 +31,12 @@ import { button, click, run, unmountAll, waitFor } from "./helpers/dom";
 
 beforeAll(() => setActiveStrings(en));
 
+let heard: ReturnType<typeof hearToasts>;
+beforeEach(() => {
+  heard = hearToasts();
+});
 afterEach(async () => {
   await unmountAll();
-  toastStore.setState({ items: [] });
 });
 
 /** A `benchmark` workbench's tile on an Agent, with the plugin that installed it, if any. */
@@ -175,13 +178,13 @@ it("says why a refused install failed and keeps the offer, whose cross then take
   await waitFor(() => offer() === true);
 
   await click(button(en.appCenter.legacyBenchmark.install));
-  await waitFor(() => toastStore.getState().items.length === 1);
+  await waitFor(() => heard.length === 1);
   expect(offer()).toBe(true);
   expect(whereIs(router)).toBe("/apps");
 
   // The notice's other button is its close cross, named in the interface's own words.
   const install = button(en.appCenter.legacyBenchmark.install);
-  const notice = install.closest(".ui-notice")!;
+  const notice = install.closest('[data-slot="alert"]')!;
   await click([...notice.querySelectorAll("button")].find((b) => b !== install)!);
   await waitFor(() => offer() === false);
   expect(whereIs(router)).toBe("/apps");

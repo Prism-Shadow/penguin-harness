@@ -32,6 +32,7 @@ import {
   click,
   hasButton,
   mount,
+  run,
   unmountAll,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import { stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
@@ -90,7 +91,6 @@ let handed: string[] = [];
 function Page({ entry, locale = "en" }: { entry: PluginConfigEntry; locale?: "en" | "zh" }) {
   const [busy, setBusy] = useState<string | null>(null);
   return h(PluginCard, {
-    layout: "page",
     members: [entry],
     machine: null,
     busy,
@@ -107,10 +107,11 @@ const text = () => document.body.textContent ?? "";
 const buttons = (name: string) =>
   [...document.querySelectorAll("button")].filter((b) => b.textContent?.trim() === name);
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-check="${id}"]`)!;
+/** A part of the page by its title: a settings section (InsetGroup) under its heading. */
 const heading = (name: string) =>
-  [...document.querySelectorAll("h3")]
+  [...document.querySelectorAll('[data-slot="inset-group-label"]')]
     .find((e) => e.textContent?.includes(name))!
-    .closest("section")!;
+    .closest('[data-slot="inset-group"]')!;
 
 describe("a plugin's status page", () => {
   beforeAll(() => setActiveStrings(en));
@@ -162,7 +163,9 @@ describe("a plugin's status page", () => {
     // Every row's fold reads "Details"; its name says which row it belongs to.
     const fold = button("Details");
     expect(fold.getAttribute("aria-label")).toBe("Details: Accessibility");
-    const panel = document.getElementById(fold.getAttribute("aria-controls")!)!;
+    const panel = fold
+      .closest("[data-check]")!
+      .querySelector<HTMLElement>('[data-slot="collapsible-content"]')!;
     expect(panel.textContent).toContain("No D-Bus session bus");
     expect(panel.hidden).toBe(true);
     await click(fold);
@@ -177,8 +180,9 @@ describe("a plugin's status page", () => {
     expect(buttons("Check again")).toHaveLength(1);
     expect(buttons("Open System Settings")).toHaveLength(1);
     expect(buttons("Export logs")).toHaveLength(1);
-    // An action's description is its button's hint.
-    expect(button("Open System Settings").getAttribute("data-tooltip")).toBe(
+    // An action's description is its button's hint: a tooltip, shown on focus as on hover.
+    await run(() => button("Open System Settings").focus());
+    expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe(
       "Opens Privacy & Security.",
     );
   });

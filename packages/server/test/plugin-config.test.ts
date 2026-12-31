@@ -292,6 +292,20 @@ describe("/api/admin/plugin-config", () => {
             name: "AcmeKit",
             requires: {},
             provides: {},
+            // As a sandbox backend's card says it: no Skill, so the plugin library does not list it.
+            contributes: {
+              "PluginLibraryModule.cards": [
+                {
+                  id: "acme-kit.card",
+                  title: "Linux Sandbox",
+                  titleZh: "Linux 沙箱",
+                  descriptionZh: "在 Linux 上限制文件写入，并提供网络隔离与路径屏蔽。",
+                  shortDescription: "Linux: confine file writes, cut the network, mask paths.",
+                  shortDescriptionZh: "Linux：限制文件写入、断开网络、屏蔽路径。",
+                  category: "sandbox",
+                },
+              ],
+            },
             children: ["AcmeKitSettings"],
           }),
           create: () => ({ api: {} }),
@@ -321,6 +335,23 @@ describe("/api/admin/plugin-config", () => {
   afterEach(async () => {
     await t.cleanup();
     await rm(kitDir, { recursive: true, force: true });
+  });
+
+  it("says a plugin's name and what it is with its group, for one the plugin library does not list", async () => {
+    const { plugins } = (await (
+      await admin.get("/api/admin/plugin-config")
+    ).json()) as PluginConfigResponse;
+    // Its group is a child module's; its card, the parent's.
+    expect(plugins.find((p) => p.name === "acme-kit")).toMatchObject({
+      pluginTitle: "Linux Sandbox",
+      pluginTitleZh: "Linux 沙箱",
+      pluginDescription: "Linux: confine file writes, cut the network, mask paths.",
+      pluginDescriptionZh: "Linux：限制文件写入、断开网络、屏蔽路径。",
+    });
+    // A plugin without a card sends neither.
+    const bot = plugins.find((p) => p.name === "acme-bot")!;
+    expect(bot).not.toHaveProperty("pluginTitle");
+    expect(bot).not.toHaveProperty("pluginDescription");
   });
 
   it("names a plugin's version and icon from its package here, and serves the icon to admins", async () => {
@@ -463,6 +494,27 @@ describe("/api/admin/plugin-config", () => {
       values: [],
     });
     expect(shapeless.status).toBe(400);
+  });
+
+  it("names a plugin index address that is none by its code, with the field and the address", async () => {
+    const good = "https://one.example/index.json";
+    const res = await admin.put("/api/admin/plugin-config", {
+      name: "plugin-index",
+      values: { sources: [good, "ftp://two.example/index.json"] },
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: {
+        code: "invalid_http_url",
+        message: '"sources" must be an http(s) URL: ftp://two.example/index.json',
+        details: { field: "sources", value: "ftp://two.example/index.json" },
+      },
+    });
+    const saved = await admin.put("/api/admin/plugin-config", {
+      name: "plugin-index",
+      values: { sources: [good] },
+    });
+    expect(saved.status).toBe(200);
   });
 
   // Every Agent's shell holds the local API token, which stands for the administrator: it may

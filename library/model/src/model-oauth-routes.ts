@@ -22,7 +22,7 @@ import type {
 } from "./model.js";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
 import {
   badRequest,
@@ -31,6 +31,7 @@ import {
   requireValidId,
 } from "@prismshadow/penguin-library-http/validate";
 import { modelConfigChanged } from "./models-routes.js";
+import { signInPage } from "./sign-in-page.js";
 import type { ModelConfigChangeDeps } from "./models-routes.js";
 import type {
   ModelOAuthCodeRequest,
@@ -70,41 +71,6 @@ function parseMode(value: unknown): ModelOAuthMode {
     throw badRequest('mode must be "callback" or "manual".');
   }
   return value;
-}
-
-/**
- * The page the provider's redirect lands on. Rendered by the browser in a tab of its own, so
- * it carries its own styling and loads nothing: no script, no font, no image. It reports the
- * outcome and nothing else — never the code, never the key, never anything about the Project.
- */
-function resultPage(title: string, body: string): string {
-  const esc = (s: string): string =>
-    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)}</title>
-<style>
-:root { color-scheme: light dark; }
-body {
-  margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-  font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
-  background: #f9fafb; color: #111827;
-}
-main { max-width: 30rem; padding: 2rem; text-align: center; }
-h1 { margin: 0 0 0.5rem; font-size: 1.125rem; font-weight: 600; }
-p { margin: 0; color: #4b5563; }
-@media (prefers-color-scheme: dark) {
-  body { background: #0d0d0d; color: #f3f4f6; }
-  p { color: #9ca3af; }
-}
-</style>
-</head>
-<body><main><h1>${esc(title)}</h1><p>${esc(body)}</p></main></body>
-</html>
-`;
 }
 
 /**
@@ -165,33 +131,19 @@ export function modelOAuthCallbackRoutes(deps: ModelOauthRouteDeps): Hono<AppEnv
     // query, which is how the flow id rides back alongside it.
     const code = c.req.query("code") ?? "";
     if (!FLOW_ID_RE.test(flowId) || !CODE_RE.test(code)) {
-      return c.html(
-        resultPage(
-          "Authorization failed",
-          "This link is incomplete. Return to PenguinHarness and start a new authorization.",
-        ),
-        400,
-      );
+      return c.html(signInPage("incomplete", c.req.header("accept-language")), 400);
     }
     try {
       // The flow id is the credential here; there is no session to read a user from — and
       // depositing is all this route may do with it.
       deps.modelOAuth.deposit({ flowId, projectId, code });
     } catch (err) {
-      const message =
-        err instanceof HttpError
-          ? err.message
-          : "Something went wrong. Return to PenguinHarness and start a new authorization.";
-      // A refusal is a page, not an API error: every one of them answers 400, and the
-      // service's own sentence is what tells the person what to do about it.
-      return c.html(resultPage("Authorization failed", message), 400);
+      // A refusal is a page, not an API error: every one of them answers 400 and says
+      // what to do about it.
+      const why = isHttpError(err) ? err.code : "";
+      return c.html(signInPage(why, c.req.header("accept-language")), 400);
     }
-    return c.html(
-      resultPage(
-        "Authorization received",
-        "Return to PenguinHarness — it finishes the authorization and reports the outcome there. You can close this tab.",
-      ),
-    );
+    return c.html(signInPage("done", c.req.header("accept-language")));
   });
 
   return app;

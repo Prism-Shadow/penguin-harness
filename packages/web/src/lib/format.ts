@@ -20,8 +20,8 @@ export function humanizeTokens(n: number): string {
   if (abs < 1000) return `${n}`;
   // The unit is picked from the rounded value, as formatBytes does: 999950 renders as `1000.0` k
   // at one decimal, which has to carry into `1M` rather than print `1000k`.
-  if (fitsUnit(n / 1000, 1000)) return `${trimZero(n / 1000)}k`;
-  if (fitsUnit(n / 1_000_000, 1000)) return `${trimZero(n / 1_000_000)}M`;
+  if (fitsUnit(n / 1000)) return `${trimZero(n / 1000)}k`;
+  if (fitsUnit(n / 1_000_000)) return `${trimZero(n / 1_000_000)}M`;
   return `${trimZero(n / 1_000_000_000)}B`;
 }
 
@@ -136,6 +136,45 @@ export function formatMoney(
   return `${symbol}${v.toFixed(moneyDigits(abs))}`;
 }
 
+/** The round step that covers `peak` in at most five. */
+function axisStep(peak: number): number {
+  const rough = peak / 5;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  return power * [1, 2, 2.5, 5, 10].find((n) => n * power >= rough * (1 - 1e-9))!;
+}
+
+const axisTicks = (peak: number, step: number) =>
+  Array.from({ length: Math.ceil(peak / step - 1e-9) + 1 }, (_, i) => i * step);
+
+/** The steps of an axis that counts, from zero: round and whole, at most five, the last at or over `peak`. */
+export function countTicks(peak: number): number[] {
+  if (!(peak > 0)) return [0, 1];
+  const step = axisStep(peak);
+  // 2.5 is round for money; for a count it would name halves.
+  return axisTicks(peak, Math.max(1, step === 2.5 ? 5 : step));
+}
+
+/**
+ * The steps of a money axis from zero, round in the currency that is shown, and their labels: at most
+ * five steps, the last at or over `peak` (USD, as the ticks are). `¥25`, `¥50`, never `¥25.56`.
+ */
+export function moneyTicks(
+  peak: number,
+  currency: "USD" | "CNY" = "USD",
+): { ticks: number[]; label: (usd: number) => string } {
+  const symbol = currency === "CNY" ? "¥" : "$";
+  const rate = currency === "CNY" ? 7 : 1;
+  if (!(peak > 0)) return { ticks: [0], label: () => `${symbol}0` };
+  const step = axisStep(peak * rate);
+  let places = 0;
+  while (places < MAX_AXIS_PLACES && Math.abs(Number(step.toFixed(places)) / step - 1) > 1e-6)
+    places++;
+  return {
+    ticks: axisTicks(peak * rate, step).map((shown) => shown / rate),
+    label: (usd) => (usd === 0 ? `${symbol}0` : `${symbol}${(usd * rate).toFixed(places)}`),
+  };
+}
+
 /** More places than any money axis needs; a guard on the loop below, never reached by real ticks. */
 const MAX_AXIS_PLACES = 12;
 
@@ -179,16 +218,16 @@ function moneyDigits(abs: number): number {
   return 3;
 }
 
-/** True while the one-decimal rendering of `v` still fits under `limit`: 1023.9 does, 1023.99 does not. */
-function fitsUnit(v: number, limit = 1024): boolean {
-  return Math.abs(Number(v.toFixed(1))) < limit;
+/** True while the one-decimal rendering of `v` has three figures before the point: 999.9 has, 999.96 has not. */
+function fitsUnit(v: number): boolean {
+  return Math.abs(Number(v.toFixed(1))) < 1000;
 }
 
 /** Abbreviate a byte count: `812B`, `3.4KB`, `1.2MB`. */
 export function formatBytes(n: number): string {
-  if (n < 1024) return `${n}B`;
-  // The unit is picked from the rounded value, not the raw one: 1048570 renders as `1024.0`
-  // KB at one decimal, which has to carry into `1MB` rather than print an out-of-range unit.
+  if (n < 1000) return `${n}B`;
+  // The unit is picked from the figure as it is written: one that would reach 1,000 goes on in the
+  // next unit, so 1000.5 MB reads `1GB`.
   const kb = n / 1024;
   if (fitsUnit(kb)) return `${trimZero(kb)}KB`;
   const mb = kb / 1024;
@@ -295,12 +334,16 @@ export function formatYearMonthDay(iso: string, locale: "zh" | "en"): string {
 export function formatMessageTime(ms: number, locale: "zh" | "en"): string {
   const d = new Date(ms);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString(locale === "en" ? "en-US" : "zh-CN", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const month = d.getMonth();
+  const day = d.getDate();
+  const h = d.getHours();
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  if (locale === "en") {
+    const ampm = h < 12 ? "AM" : "PM";
+    const h12 = h % 12 || 12;
+    return `${EN_MONTHS[month]} ${day}, ${h12}:${mm} ${ampm}`;
+  }
+  return `${month + 1}月${day}日 ${h}:${mm}`;
 }
 
 /** Milliseconds at local calendar-day midnight (shared by relative-day calculations). */

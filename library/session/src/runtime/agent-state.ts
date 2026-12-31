@@ -10,7 +10,7 @@
  * disk, and the database, the channel hub and the auth state belong to the process.
  */
 import { Component } from "@prismshadow/penguin-core/kernel";
-import type { AgentState, RunStarter, RuntimeEntry } from "../session.js";
+import type { AgentState, OwedRow, RunStarter, RuntimeEntry } from "../session.js";
 import { LiveTailTracker } from "./live-tail.js";
 import type { LiveTail } from "./live-tail.js";
 
@@ -28,6 +28,8 @@ export class AgentStateStore implements AgentState {
   readonly deletingSessions = new Set<string>();
   /** Per-Agent config generation (key = agentKey). */
   readonly agentGenerations = new Map<string, number>();
+  /** Rows of kept messages whose last change could not be written, as they should be (see SessionManager.updateQueued). */
+  readonly owedRows = new Map<string, OwedRow>();
   /** Open streaming fragments of running sessions, and their current run's records. */
   readonly liveTail: LiveTail = new LiveTailTracker();
   /** The generation working on this state right now (see AgentState.current). */

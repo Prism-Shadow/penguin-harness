@@ -1,0 +1,22 @@
+/** Cursor policy shared by the app, landing, docs and component gallery. */
+@layer base {
+  /* App controls keep the arrow across their labels, icons and padding. Content links retain
+     the browser's hand; text inputs retain their caret. Utilities can still name a specific
+     operation (a drag, resize, zoom, disabled control or inline link action). */
+  :where(button),
+  :where(label),
+  :where(select),
+  :where(summary),
+  :where(input[type="checkbox"]),
+  :where(input[type="radio"]),
+  :where([role="button"]),
+  :where([role="tab"]),
+  :where([role="switch"]),
+  :where([role="option"]),
+  :where([role="treeitem"]),
+  :where([role="menuitem"]),
+  :where([role="menuitemcheckbox"]),
+  :where([role="menuitemradio"]) {
+    cursor: default;
+  }
+}

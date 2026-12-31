@@ -170,11 +170,14 @@ export function ComposerCard({
 export function ComposerBanner({
   tone = "attention",
   action,
+  trigger,
   children,
 }: {
   tone?: NoticeStripTone;
   /** A button closing the row, in the accent. */
   action?: { label: string; onClick: () => void };
+  /** In the action's place, a caller's own button: a picker's, which keeps its panel. */
+  trigger?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -190,6 +193,7 @@ export function ComposerBanner({
           {action.label}
         </Button>
       )}
+      {trigger}
     </div>
   );
 }

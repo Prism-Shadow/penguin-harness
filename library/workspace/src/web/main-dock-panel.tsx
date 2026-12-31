@@ -2,12 +2,25 @@ import { useContext } from "react";
 import { PageIdentity, S, useChatSession } from "@prismshadow/penguin-web/internal";
 import { panelLabel } from "@prismshadow/penguin-library-session/web";
 import type { DockPanelBodyProps, PanelId } from "@prismshadow/penguin-library-session/web";
-import { EmptyState, ICONS } from "@prismshadow/penguin-ui";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
+import { FolderIcon } from "lucide-react";
 
 import { WorkspaceBrowser } from "./index";
+/** A panel with nothing to show yet: its name, and what would bring it something. */
+function PanelEmpty({ title, description }: { title: string; description: string }) {
+  return (
+    <Empty className="h-full">
+      <EmptyHeader>
+        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyDescription>{description}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
 function draftPlaceholder(id: PanelId) {
   return (
-    <EmptyState
+    <PanelEmpty
       title={panelLabel(id)}
       // The schedules tab says what the first message unlocks; the other tabs share one line.
       description={id === "schedules" ? S.schedule.panelDraftEmpty : S.dock.draftEmpty}
@@ -37,10 +50,11 @@ function WorkspacePanelBody({ active, scope }: DockPanelBodyProps) {
           machineId: draftWorkspace.machineId,
         }}
         active={active}
+        inDock
         onAddReference={addComposerReference}
       />
     ) : (
-      <EmptyState title={panelLabel("workspace")} description={S.files.draftTemporary} />
+      <PanelEmpty title={panelLabel("workspace")} description={S.files.draftTemporary} />
     );
   }
   if (!selected) return draftPlaceholder("workspace");
@@ -54,6 +68,7 @@ function WorkspacePanelBody({ active, scope }: DockPanelBodyProps) {
       workspacePath={selected.workspace}
       openRequest={fileOpenRequest}
       active={active}
+      inDock
       reloadSignal={settledTurnSignal}
       onAddReference={selected.archived ? undefined : addComposerReference}
     />
@@ -62,7 +77,7 @@ function WorkspacePanelBody({ active, scope }: DockPanelBodyProps) {
 export const mainPanelDefinition = {
   id: "workspace",
   label: () => S.chat.workspacePanel,
-  glyph: ICONS.folder,
+  icon: FolderIcon,
   order: 20,
   Body: WorkspacePanelBody,
 };

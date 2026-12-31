@@ -1,12 +1,15 @@
 import { defineConfig } from "tsup";
+import { declarations } from "../../scripts/declarations.mjs";
+import { namedEntries } from "../../scripts/named-entries.mjs";
 
 export default defineConfig({
-  entry: [
+  entry: namedEntries([
     "src/app-env.ts",
     "src/attribution.ts",
     "src/avatar-limits.ts",
     "src/contained-file.ts",
     "src/errors.ts",
+    "src/given-up.ts",
     "src/heartbeat.ts",
     "src/data-dirs.ts",
     "src/declaration-files.ts",
@@ -41,10 +44,9 @@ export default defineConfig({
     "src/plugin-ports.ts",
     "src/types.ts",
     "src/typescript.ts",
-  ],
+  ]),
   format: ["esm"],
   target: "node24",
-  dts: true,
-  clean: true,
+  ...declarations(),
   sourcemap: true,
 });

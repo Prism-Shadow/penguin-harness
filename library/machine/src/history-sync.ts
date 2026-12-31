@@ -51,12 +51,13 @@ import type {
   HistoryHave,
   HistoryLinesFrame,
   HistoryLinesWindow,
+  HistoryNamedFiles,
   HistoryPartFrame,
   HistoryProgress,
   HistoryWindowPart,
   MessagesResponse,
 } from "./contract.js";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import { assembleWindow } from "@prismshadow/penguin-library-trace/history-layout";
 import {
   historyLinesPath,
@@ -210,6 +211,7 @@ export interface AssembledWindow {
   /** Number of saved Trace records before pending inputs. Only the history-lines transport knows it. */
   committedRecords?: number;
   projectId?: string;
+  namedFiles?: HistoryNamedFiles;
   serverNowMs: number | null;
 }
 
@@ -591,10 +593,7 @@ class HistoryJob {
   }
 
   #failAll(err: Error): void {
-    if (
-      err instanceof HttpError &&
-      (err.code === "machine_refused" || err.code === "session_forbidden")
-    ) {
+    if (isHttpError(err) && (err.code === "machine_refused" || err.code === "session_forbidden")) {
       void this.deps.cache.discardWindows(this.machineId, this.sessionId).catch(() => undefined);
     }
     const stream = this.#stream;
@@ -1307,6 +1306,7 @@ class HistoryJob {
       sources,
       committedRecords: records.length,
       ...(window.projectId !== undefined ? { projectId: window.projectId } : {}),
+      ...(envelope.namedFiles !== undefined ? { namedFiles: envelope.namedFiles } : {}),
       serverNowMs: envelope.serverNowMs,
     };
   }

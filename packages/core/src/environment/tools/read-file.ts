@@ -61,7 +61,8 @@ import type {
   ToolDefinitionConfig,
   VisionDescriberService,
 } from "../../interfaces/index.js";
-import { formatSize, isHttpUrl, loadImage, looksLikeImageFile } from "./image-source.js";
+import { isHttpUrl } from "../../interfaces/tool-request.js";
+import { formatSize, loadImage, looksLikeImageFile } from "./image-source.js";
 import { missingPathHint } from "./path-hint.js";
 import { describeArgumentError } from "./tool-arguments.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";

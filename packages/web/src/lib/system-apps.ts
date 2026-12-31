@@ -36,7 +36,7 @@ export interface SystemApp {
   path: string;
   title: string;
   titleZh?: string;
-  /** Its glyph's name in the UI package's icon registry (`ICONS`). */
+  /** Its icon's name (`RegistryIcon`). */
   icon?: string;
   order: number;
   /** The document it opens in the App Center's window; absent for one that opens as a page. */
@@ -44,11 +44,10 @@ export interface SystemApp {
 }
 
 /**
- * What a tile, and a running app, carry of a system app: its page's glyph, drawn on the App
- * Center's icon shape, and the document it opens in the window when it opens in one.
+ * What a tile, and a running app, carry of a system app: the document it opens in the window when
+ * it opens in one.
  */
 export interface SystemShortcut {
-  glyph: string;
   frame?: string;
 }
 

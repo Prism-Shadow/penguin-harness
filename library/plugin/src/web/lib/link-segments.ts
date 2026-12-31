@@ -1,12 +1,6 @@
 /**
- * Plain text cut where it carries web addresses, so a surface that shows text as text — a
- * plugin's description, say — can make each address a link and leave everything else alone,
- * without reading the text as Markdown. An address runs from `http://` or `https://` over the
- * ASCII characters a URL may hold (RFC 3986) and stops at anything else — a space, a quote, a
- * bracket, or any non-ASCII character, so Chinese text or punctuation right after it stays text,
- * as it does in a chat reply (`@prismshadow/penguin-ui/chat-markdown`). Trailing sentence
- * punctuation stays text too, so "see https://example.com." links the address without its full
- * stop.
+ * Plain text cut at its web addresses. An address ends at the first character no URL holds, Chinese
+ * text included, and before a sentence's punctuation.
  */
 export type LinkSegment = { kind: "text"; text: string } | { kind: "link"; href: string };
 

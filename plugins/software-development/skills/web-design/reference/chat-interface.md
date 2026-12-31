@@ -1,10 +1,9 @@
 # Chat and docs-QA interfaces
 
-## Workbench assistants
+## An app that asks an Agent
 
 Study a [comparable AI product](references.md#chat-and-ai-products). Follow one task from
 the first request through a revision. Borrow the interaction that makes that revision easy.
-Use the host's theme, components and Session controls from the `penguin-plugin` Skill.
 
 - **Start with the request.** Put a visible composer on the first screen. Give an example
   the Skill can handle, such as “Compare cancellation terms in these two proposals.”
@@ -18,7 +17,7 @@ Use the host's theme, components and Session controls from the `penguin-plugin` 
   ask “Shorten this heading and keep the chart.” The Agent needs the current selection
   and edits. Show the change on that slide and leave the rest of the deck intact.
 
-Try the first task from an empty Workbench. If it requires opening a chat drawer from a
+Try the first task from an empty app. If it requires opening a chat drawer from a
 dashboard or filling a parameter form to unlock a Generate button, redesign the entry.
 A generic chatbot that cannot see the work also fails this check.
 

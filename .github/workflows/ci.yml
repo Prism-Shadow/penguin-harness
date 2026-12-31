@@ -153,6 +153,12 @@ jobs:
             scripts/test/install-playwright-browsers.test.mjs
             scripts/test/offline-archives.test.mjs
             scripts/test/build-plugins.test.mjs
+            scripts/test/declarations.test.mjs
+            scripts/test/table-runs.test.mjs
+            scripts/test/named-entries.test.mjs
+            scripts/test/plugin-packs.test.mjs
+            scripts/test/check-plugin-lists.test.mjs
+            scripts/test/check-agent-guides.test.mjs
             scripts/test/check-native-glibc.test.mjs
             scripts/test/stage-linux-pty.test.mjs
             scripts/test/ripgrep-payload.test.mjs
@@ -187,6 +193,20 @@ jobs:
       # so nothing caught a module being imported twice in one file until now.
       - name: Lint (oxlint)
         run: pnpm lint
+
+      # The rules of library/ui-rules over the product and the bundled workbenches' pages: what a
+      # theme, a text size, a wallpaper or a keyboard would find wrong in them.
+      - name: UI rules
+        run: node scripts/check-ui-rules.mjs
+
+      # The docs table of built-in plugins and the plugins' versions are kept by hand: a plugin
+      # without a row, or one left behind the repository's version, is named here.
+      - name: Plugin lists
+        run: node scripts/check-plugin-lists.mjs
+
+      # A text that sends a reader to a page Settings doesn't have, in the docs or in the app.
+      - name: Settings names
+        run: node scripts/check-settings-names.mjs
 
       # A workflow that does not parse produces a run with zero jobs and no annotation
       # anywhere useful -- the failure this very file shipped once, over a double-quoted
@@ -444,8 +464,8 @@ jobs:
       (needs.build.result == 'success' || needs.plan.outputs.shared == 'false')
     name: test (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    # The declarations of the server and the libraries are most of their build and no test reads a
-    # .d.ts; typecheck and npm packaging still build them (see packages/server/tsup.config.ts).
+    # Declarations are most of a build and no test reads one; typecheck and npm packaging still
+    # build them (see scripts/declarations.mjs).
     env:
       PENGUIN_BUILD_JS_ONLY: "1"
       PENGUIN_BUILD_GIT_STAMP: "0"
@@ -579,6 +599,9 @@ jobs:
       - name: Terminal smoke (node-pty under Electron's Node)
         if: matrix.smoke
         run: node packages/desktop/scripts/terminal-smoke.mjs
+      - name: Quit smoke (nothing lost by the shell's hard end)
+        if: matrix.smoke
+        run: node packages/desktop/scripts/quit-smoke.mjs
 
   # Windows. The runner is the slowest and the most I/O-variable of the three, so the
   # server suite — the longest here by a wide margin — is split across vitest shards (how
@@ -822,10 +845,13 @@ jobs:
       # Playwright reads each name as a pattern, so dock.spec.mjs also runs mobile-dock.spec.mjs,
       # remote-dock.spec.mjs (a tool opened from a conversation on a machine or here joins the dock
       # on screen) and session-app-center-dock.spec.mjs.
+      # page-switch.spec.mjs reads every frame of a change of conversation: nothing empty, and what is
+      # typed on the way in the new one. sidebar-fold.spec.mjs reads every frame of the sidebar's
+      # slide: nothing jumps, and a reader is on their line after it.
       - name: Browser integration smoke (mock LLM)
         env:
           SKIP_BUILD: "1"
-        run: pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs --shard=${{ matrix.part }}/3
+        run: pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs sidebar-fold.spec.mjs model-picker.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs --shard=${{ matrix.part }}/3
       - name: Browser failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v4

@@ -1,11 +1,19 @@
 /**
- * The CLI's prompts, answered from a real terminal. Runs the built CLI under a pseudo-terminal
- * (node-pty; ConPTY on Windows) against the fake server, served over HTTP.
+ * The CLI's prompts, answered from a real terminal and over a pipe. Runs the built CLI, under a
+ * pseudo-terminal (node-pty; ConPTY on Windows) for the first, against the fake server, served
+ * over HTTP.
  *
  * - Given `penguin chat`, when a local command is typed, the chat answers it, and `/exit` then
  *   ends it with status 0.
  * - Given `penguin run --approve always-ask` and a tool call waiting for approval, when `y` is
- *   typed at the prompt, the server is told `allow` and the run ends with status 0.
+ *   typed at the prompt before anybody can have read it, nothing is allowed and it comes again; the
+ *   next `y` tells the server `allow`, and the run ends with status 0.
+ * - Given a run that asks three times, when a yes is typed before each question is there, then it
+ *   answers nothing; a paste with a blank line and a `y` in it is asked for again, and `n` denies.
+ * - Given `--json`, which renders nothing, when a call waits, then it stands whole before the
+ *   question, for `run` and for `session input`; and so it does in the terminal when the output,
+ *   the errors or both go to a file or through `tee`. Without any screen the run stops, unasked.
+ * - Given a program that writes `y` over a pipe and keeps the pipe open, the run ends all the same.
  * - Given `penguin auth login`, when Enter takes the suggested account and the password is
  *   typed, the password reaches the server and never shows on the screen, and the sign-in ends
  *   with status 0.
@@ -19,12 +27,13 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IPty } from "node-pty";
 import { toolCall } from "@prismshadow/penguin-core";
-import { getMessages } from "@prismshadow/penguin-server/cli";
+import { getMessages, SETTLE_MS } from "@prismshadow/penguin-server/cli";
 import { FakeServer } from "./fake-server.js";
 
 const resolveHere = createRequire(import.meta.url);
@@ -61,10 +70,10 @@ const ESCAPES = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[
 interface Terminal {
   type(text: string): void;
   /**
-   * Resolves once the screen shows `text` (its trailing blanks aside: a terminal draws none);
-   * rejects if the program exits first.
+   * Resolves once `text` has been on the screen (its trailing blanks aside: a terminal draws none),
+   * `times` times where that is given; rejects if the program exits first.
    */
-  shows(text: string): Promise<void>;
+  shows(text: string, times?: number): Promise<void>;
   /** Everything shown so far, as text. */
   screen(): string;
   exited: Promise<number>;
@@ -72,12 +81,12 @@ interface Terminal {
   running(): boolean;
 }
 
-function startInTerminal(file: string, args: string[], cwd: string, home: string): Terminal {
+/** This process's environment, without what would point the CLI at another server or Session. */
+function cliEnv(home: string): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined) env[key] = value;
   }
-  // Nothing inherited may point the CLI at another server, Session, account or runtime mode.
   for (const key of [
     "PENGUIN_API_URL",
     "PENGUIN_API_TOKEN",
@@ -90,13 +99,16 @@ function startInTerminal(file: string, args: string[], cwd: string, home: string
   ]) {
     delete env[key];
   }
-  Object.assign(env, { PENGUIN_HOME: home, PENGUIN_LANG: "en", TERM: "xterm-256color" });
+  return Object.assign(env, { PENGUIN_HOME: home, PENGUIN_LANG: "en", TERM: "xterm-256color" });
+}
+
+function startInTerminal(file: string, args: string[], cwd: string, home: string): Terminal {
   const term: IPty = pty.spawn(file, args, {
     name: "xterm-256color",
     cols: 200,
     rows: 50,
     cwd,
-    env,
+    env: cliEnv(home),
   });
   let raw = "";
   let code: number | null = null;
@@ -119,11 +131,11 @@ function startInTerminal(file: string, args: string[], cwd: string, home: string
     running: () => code === null,
     screen,
     type: (text) => term.write(text),
-    shows: (text) =>
+    shows: (text, times = 1) =>
       new Promise<void>((resolve, reject) => {
         const wanted = text.trimEnd();
         const check = (): void => {
-          if (screen().includes(wanted)) {
+          if (screen().split(wanted).length > times) {
             wake.delete(check);
             resolve();
           } else if (code !== null) {
@@ -192,7 +204,7 @@ const promptLaunches = windows ? [DESKTOP] : [NODE];
 // case also fetches the Electron binary the lockfile pins (its package does that on first use).
 const PROCESS_TIMEOUT = 30_000;
 
-describe("the CLI's prompts in a terminal", () => {
+describe("the CLI's prompts", () => {
   let server: FakeServer;
   let url = "";
   let closeServer: () => Promise<void> = async () => {};
@@ -234,6 +246,46 @@ describe("the CLI's prompts in a terminal", () => {
     return running;
   };
 
+  /** The arguments of a run whose Task waits on the approval of each call, and ends with the last. */
+  const asking = (
+    beforeAsking: () => Promise<void> = async () => {},
+    calls = 1,
+    command = ["run", "--approve", "always-ask", "-m", "list it"],
+  ): string[] => {
+    server.hangTasks = true;
+    let asked = 0;
+    const ask = async (sessionId: string): Promise<void> => {
+      await beforeAsking();
+      asked += 1;
+      server.emitServerEvent(sessionId, {
+        type: "approval_request",
+        id: `question-${asked}`,
+        toolCall: toolCall({
+          name: "exec_command",
+          arguments: '{"cmd":"ls"}',
+          toolCallId: `c${asked}`,
+        }),
+      });
+    };
+    server.onTask = (session) => {
+      void ask(session.sessionId);
+      return [];
+    };
+    server.onApproval = (session) => {
+      if (asked < calls) {
+        void ask(session.sessionId);
+        return;
+      }
+      session.status = "idle";
+      server.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
+    };
+    return [...command, "--server", url];
+  };
+  const answers = (): unknown[] =>
+    server.requests
+      .filter((r) => r.method === "POST" && r.path.includes("/approvals/"))
+      .map((r) => r.body);
+
   it.each(chatLaunches)(
     "chat, started through $name, answers what is typed and /exit ends it",
     async (launch) => {
@@ -251,35 +303,194 @@ describe("the CLI's prompts in a terminal", () => {
   it.each(promptLaunches)(
     "run --approve always-ask, started through $name, sends the approval typed at its prompt",
     async (launch) => {
-      // The task waits on one tool call's approval, and ends once it is answered.
+      const run = start(launch, asking());
+      await run.shows(t.approvePrompt());
+      run.type("y\r");
+      await run.shows(t.approveTooSoon());
+      await run.shows(t.approvePrompt("ask"));
+      expect(answers()).toEqual([]);
+      await delay(SETTLE_MS);
+      run.type("y\r");
+      expect(await run.exited).toBe(0);
+      expect(answers()).toEqual([{ decision: "allow", id: "question-1" }]);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.each(promptLaunches)(
+    "run, started through $name, hands no key of a question that is gone to the next one",
+    async (launch) => {
+      // Two subagents ask under one id; the first is stopped with a no typed and not yet entered.
+      server.hangTasks = true;
+      let say = (_event: Record<string, unknown>): void => {};
+      server.onTask = (session) => {
+        say = (event) => server.emitServerEvent(session.sessionId, event);
+        for (const origin of [["first"], ["second"]])
+          say({
+            type: "approval_request",
+            id: `of ${origin[0]}`,
+            toolCall: toolCall({
+              name: "exec_command",
+              arguments: '{"cmd":"ls"}',
+              toolCallId: "c1",
+            }),
+            origin,
+          });
+        return [];
+      };
+      server.onApproval = (session) => server.finishRun(session.sessionId);
+      const run = start(launch, ["run", "--approve", "always-ask", "-m", "go", "--server", url]);
+      await run.shows(t.approvePrompt());
+      run.type("n");
+      await run.shows(`${t.approvePrompt()}n`);
+      say({ type: "approval_closed", toolCallId: "c1", origin: ["first"] });
+      await run.shows(t.approveStopped());
+      run.type("\r");
+      await run.shows(t.approvePrompt("ask"));
+      run.type("\r");
+      await run.shows(t.approveUnclear());
+      await run.shows(t.approvePrompt("ask"), 2);
+      expect(answers()).toEqual([]);
+      run.type("n\r");
+      expect(await run.exited).toBe(0);
+      expect(answers()).toEqual([{ decision: "deny", id: "of second" }]);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.each(promptLaunches)(
+    "run, started through $name, ends when its server is gone, though a question is open",
+    async (launch) => {
       server.hangTasks = true;
       server.onTask = (session) => {
         server.emitServerEvent(session.sessionId, {
           type: "approval_request",
-          toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
+          toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
         });
         return [];
       };
-      server.onApproval = (session) => {
-        session.status = "idle";
-        server.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
-      };
-      const run = start(launch, [
-        "run",
-        "--approve",
-        "always-ask",
-        "-m",
-        "list it",
-        "--server",
-        url,
-      ]);
+      const run = start(launch, ["run", "--approve", "always-ask", "-m", "go", "--server", url]);
       await run.shows(t.approvePrompt());
-      run.type("y\r");
-      expect(await run.exited).toBe(0);
-      const answer = server.requests.find(
-        (r) => r.method === "POST" && r.path.endsWith("/approvals/c1"),
+      await closeServer();
+      closeServer = async () => {};
+      expect(await run.exited).toBe(1);
+      expect(run.screen()).toContain(t.client.streamLost("").trimEnd());
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.each([
+    ["run", ["run", "--approve", "always-ask"]],
+    ["session input", ["session", "input", "a70a0009"]],
+  ])(
+    "%s --json shows the whole call before it asks about it",
+    async (_name, command) => {
+      server.addSession({ sessionId: "session-2026-08-25-10-00-00-a70a0009" });
+      const args = [...command, "-m", "list it", "--json"];
+      const run = start(promptLaunches[0]!, asking(undefined, 1, args));
+      await run.shows(t.approvePrompt());
+      const [shown] = run.screen().split(t.approvePrompt().trimEnd());
+      expect(shown).toContain("exec_command");
+      expect(shown).toMatch(/cmd: ls\r?$/m);
+      run.type("n\r");
+      await run.exited;
+      expect(answers()).toMatchObject([{ decision: "deny" }]);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.skipIf(windows).each([
+    [["run", "--approve", "always-ask"], ">log"],
+    [["session", "input", "a70a0009"], ">log"],
+    [["session", "input", "a70a0009"], ">log 2>&1"],
+    [["session", "input", "a70a0009"], "2>&1 | tee log"],
+    [["run", "--approve", "always-ask", "--json"], "2>log"],
+    [["session", "input", "a70a0009", "--json"], "2>log"],
+  ] as const)(
+    "penguin %j %s: the call and the question are on the screen, and Enter answers there",
+    async (command, redirected) => {
+      server.addSession({ sessionId: "session-2026-08-25-10-00-00-a70a0009" });
+      const args = [entry, ...asking(undefined, 1, [...command, "-m", "list it"])];
+      const line = [process.execPath, ...args].map((arg) => `'${arg}'`).join(" ");
+      const run = (running = startInTerminal(
+        "/bin/sh",
+        ["-c", `${line} ${redirected}`],
+        dir,
+        home,
+      ));
+      await run.shows(t.approvePrompt());
+      expect(run.screen().split(t.approvePrompt().trimEnd())[0]).toMatch(/cmd: ls\r?$/m);
+      await delay(1000);
+      run.type("\r");
+      await run.exited;
+      expect(answers()).toMatchObject([{ decision: "allow" }]);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.skipIf(windows)(
+    "run stops, unasked, when it reads a terminal that it cannot write to",
+    async () => {
+      // In a session of its own: `/dev/tty` leads nowhere, while the input still is the terminal.
+      const apart = `
+        const log = require("node:fs").openSync("log", "w");
+        require("node:child_process")
+          .spawn(process.execPath, process.argv.slice(1), { detached: true, stdio: [0, log, log] })
+          .on("exit", (code) => process.exit(code));`;
+      const run = start(
+        { ...NODE, start: (_dir, args) => [process.execPath, ["-e", apart, "--", entry, ...args]] },
+        asking(),
       );
-      expect(answer?.body).toEqual({ decision: "allow" });
+      expect(await run.exited).toBe(1);
+      expect(fs.readFileSync(path.join(dir, "log"), "utf8")).toContain(
+        t.run.approvalNoTerminal("exec_command", "always-ask"),
+      );
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  // A Windows console shows no key until something reads it, so there is no moment to ask at.
+  it.skipIf(windows)(
+    "run --approve always-ask answers nothing with what was typed before a prompt, nor with a paste",
+    async () => {
+      let run: Terminal | null = null;
+      // The terminal echoes the keys itself: once they show, it holds them for the next reader.
+      const early = ["yes", "是", "批准"];
+      const typeAhead = async (): Promise<void> => {
+        const keys = early.shift()!;
+        run!.type(`${keys}\r`);
+        await run!.shows(keys);
+      };
+      run = start(NODE, asking(typeAhead, 3));
+      const denied: unknown[] = [];
+      for (const question of [1, 2, 3]) {
+        await run.shows(t.approvePrompt(), question);
+        run.type("nein\r\ry");
+        await run.shows(t.approvePrompt("ask"), question);
+        expect(answers()).toEqual(denied);
+        run.type("n\r");
+        denied.push({ decision: "deny", id: `question-${question}` });
+        await vi.waitFor(() => expect(answers()).toEqual(denied));
+      }
+      await run.exited;
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it(
+    "run --approve always-ask ends with the run when its answer came over a pipe that stays open",
+    async () => {
+      const run = spawn(process.execPath, [entry, ...asking()], {
+        cwd: dir,
+        env: cliEnv(home),
+        stdio: ["pipe", "ignore", "ignore"],
+        // A command that hangs ends without a status.
+        timeout: PROCESS_TIMEOUT - 5_000,
+        killSignal: "SIGKILL",
+      });
+      run.stdin.write("y\n");
+      expect(await new Promise((resolve) => run.on("exit", resolve))).toBe(0);
+      expect(answers()).toEqual([{ decision: "allow", id: "question-1" }]);
     },
     PROCESS_TIMEOUT,
   );

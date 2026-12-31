@@ -138,7 +138,7 @@ describe("which shells a conversation's panel lists and starts", () => {
     expect(fake.requests[0]).toMatchObject({ method: "GET" }); // the list came first
     expect(terminal.ownTerminals().map((t) => t.id)).toEqual(["created-1"]);
     expect(terminal.shownTerminalId()).toBe("created-1");
-    expect(dock.panelDock(terminal.TERMINAL_PANEL)).toBe("bottom");
+    expect(dock.panelDock(terminal.TERMINAL_PANEL)).toBe("right");
   });
 
   it("selects a created shell without opening a panel unless the global command requests it", async () => {
@@ -151,7 +151,7 @@ describe("which shells a conversation's panel lists and starts", () => {
     expect(commands.runCommand("terminal.new")).toBe(true);
     await vi.waitFor(() => {
       expect(terminal.shownTerminalId()).toBe("created-2");
-      expect(dock.panelDock(terminal.TERMINAL_PANEL)).toBe("bottom");
+      expect(dock.panelDock(terminal.TERMINAL_PANEL)).toBe("right");
     });
   });
 
@@ -275,19 +275,44 @@ describe("where no Session owns the docks", () => {
     expect(dock.panelDock(terminal.TERMINAL_PANEL)).toBeNull();
   });
 
+  it("the panel stays offered from one conversation to the next, and leaves with the last one", () => {
+    openConversation();
+    let told = 0;
+    const off = terminal.subscribeTerminalPanelOffered(() => (told += 1));
+    openConversation();
+    expect(told).toBe(0);
+    dock.setDockScope("project:new"); // a draft: it owns no shells
+    expect(terminal.terminalPanelOffered()).toBe(false);
+    dock.setDockScope(null);
+    expect(terminal.terminalPanelOffered()).toBe(false);
+    expect(told).toBe(1);
+    off();
+  });
+
   it("the next conversation's docks borrow nothing from the last one before its page says which it is", async () => {
     const fake = stubFetch(answer);
-    openConversation();
-    expect(terminal.terminalPanelOffered()).toBe(true);
+    const last = openConversation();
+    held.set(null, [{ id: "its-shell", sessionId: last }]);
+    await list.refreshTerminals();
+    expect(terminal.ownTerminals().map((shell) => shell.id)).toEqual(["its-shell"]);
     seq += 1;
-    dock.setDockScope(`session-${seq}`); // the route moved on; the page has not published yet
+    const next = `session-${seq}`;
+    dock.setDockScope(next); // the route moved on; the page has not published yet
 
+    // The panel is still offered, as it will be there; opened now, it holds no shell.
+    expect(terminal.terminalPanelOffered()).toBe(true);
     expect(terminal.dockSessionId()).toBeNull();
-    expect(terminal.terminalPanelOffered()).toBe(false);
+    expect([terminal.ownTerminals(), terminal.shownTerminalId()]).toEqual([[], null]);
+    terminal.openTerminalPanel();
+    expect(dock.panelDock(terminal.TERMINAL_PANEL)).toBeNull();
     expect(commands.runCommand("terminal.new")).toBe(false);
-    await terminal.createShell();
+    expect(await terminal.createShell()).toBe(false);
+    expect(writes(fake)).toEqual([]);
 
-    expect(fake.requests).toEqual([]);
+    terminal.setDockConversation({ sessionId: next, workspace: "/work", machineId: null });
+    expect([terminal.ownTerminals(), terminal.shownTerminalId()]).toEqual([[], null]);
+    await terminal.createShell();
+    expect(writes(fake).map((w) => w.body)).toEqual([{ cwd: "/work", sessionId: next }]);
   });
 });
 

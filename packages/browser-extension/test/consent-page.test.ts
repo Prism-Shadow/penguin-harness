@@ -1,6 +1,6 @@
 /**
  * The cookie access an import needs, which the extension asks Chrome for only when the user
- * allows an import (src/cookie-access.ts, pages/consent.ts). The consent page runs from its real
+ * allows an import (src/cookie-access.ts, pages/consent.tsx). The consent page runs from its real
  * HTML against the worker's own CookieExport; Chrome's permissions follow the real manifest.
  *
  * - Given a fresh install, the extension holds no site access and no cookie access, so Chrome
@@ -11,7 +11,8 @@
  *   is read, and the page says Chrome gave no access.
  * - Given the access was granted at an earlier import, Allow hands the cookies over without
  *   asking Chrome again.
- * - Given Deny, Chrome is never asked.
+ * - Given Deny, Chrome is never asked and nothing is sent, also when an earlier import was granted
+ *   the access.
  * - Given the cookies API without every site's access, the read is refused rather than answered
  *   with the few cookies Chrome would show.
  */
@@ -81,11 +82,8 @@ async function startImport(): Promise<{ reading: Promise<unknown>; page: FakePag
   return { reading, page };
 }
 
-async function answer(page: FakePage, button: "allow" | "deny"): Promise<void> {
-  page.byId(button).click();
-  await settled();
-  await settled();
-}
+const answer = (page: FakePage, button: "allow" | "deny") =>
+  page.press(button === "allow" ? copy.consentAllow : copy.consentDeny);
 
 describe("cookie access, asked for only by an import the user allows", () => {
   it("holds no site access and no cookie access once installed", async () => {
@@ -94,16 +92,23 @@ describe("cookie access, asked for only by an import the user allows", () => {
     expect(chrome.cookies).toBeUndefined();
   });
 
+  it("pushes neither answer, and Enter alone answers nothing", async () => {
+    const { page } = await startImport();
+    const [allow, deny] = [page.control(copy.consentAllow), page.control(copy.consentDeny)];
+    expect(allow.className).toBe(deny.className);
+    expect(deny.ownerDocument.activeElement?.textContent).toBe(copy.consentTitle);
+  });
+
   it("asks Chrome for the access from the Allow click, then hands the cookies over", async () => {
     const { reading, page } = await startImport();
-    expect(page.byId("body").textContent).toContain(ORIGIN);
+    expect(page.text()).toContain(ORIGIN);
     expect(fake.prompts).toEqual([]);
 
     await answer(page, "allow");
     expect(fake.prompts).toEqual([COOKIE_ACCESS]);
     const { cookies } = (await reading) as { cookies: { name: string }[] };
     expect(cookies.map((c) => c.name)).toEqual(["session-id", "user_session"]);
-    expect(page.byId("outcome").textContent).toBe(copy.consentAllowed);
+    expect(page.text()).toContain(copy.consentAllowed);
   });
 
   it("refuses the import and reads nothing when the user declines Chrome's request", async () => {
@@ -114,8 +119,8 @@ describe("cookie access, asked for only by an import the user allows", () => {
     await expect(reading).rejects.toThrow("import_declined");
     expect(fake.prompts).toHaveLength(1);
     expect(fake.cookieReads).toBe(0);
-    expect(page.byId("outcome").textContent).toBe(copy.consentNoAccess);
-    expect(page.byId("allow").hidden).toBe(true);
+    expect(page.text()).toContain(copy.consentNoAccess);
+    expect(page.has(copy.consentAllow)).toBe(false);
   });
 
   it("does not ask Chrome again once an earlier import was granted the access", async () => {
@@ -135,7 +140,16 @@ describe("cookie access, asked for only by an import the user allows", () => {
     await answer(page, "deny");
     await expect(reading).rejects.toThrow("import_declined");
     expect(fake.prompts).toEqual([]);
-    expect(page.byId("outcome").textContent).toBe(copy.consentDenied);
+    expect(page.text()).toContain(copy.consentDenied);
+  });
+
+  it("sends nothing on Deny when an earlier import was granted the access", async () => {
+    for (const each of COOKIE_ACCESS.permissions) fake.granted.permissions.add(each);
+    for (const each of COOKIE_ACCESS.origins) fake.granted.origins.add(each);
+    const { reading, page } = await startImport();
+    await answer(page, "deny");
+    await expect(reading).rejects.toThrow("import_declined");
+    expect(fake.cookieReads).toBe(0);
   });
 
   it("refuses a read with the cookies API but without every site's access", async () => {

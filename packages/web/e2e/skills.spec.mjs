@@ -6,10 +6,11 @@
  *   办公效率 / 软件开发 / AI 应用开发", falling back to English by default); a category tab narrows the grid and
  *   names itself in the address; a row's meta line shows the plugin's npm version and how many
  *   Agents use it, and its one action reads Open or Install; a plugin's detail opens over
- *   the market, in the address, with its registered artwork and a usable library icon URL;
- * - the install guide's location step: an Agent that has it reads Installed,
+ *   the market, in the address, wearing the same drawing as the plugin's card (never inlined, never
+ *   the default app icon);
+ * - the install guide's location step ("Install on Agent"): an Agent that has it reads Installed,
  *   the helper is ticked and installed; the detail's 「已安装到」 then offers an owner-only,
- *   confirmed Uninstall; the step's first row, 「新建空白 Agent」, opens Create Agent over it
+ *   confirmed Remove from Agent; the step's first row, 「新建空白 Agent」, opens Create Agent over it
  *   prefilled with the plugin, and the Agent it creates joins the list installed;
  * - the row's Open (data-analysis has no workbench) navigates to /chat/new (default_agent), **prefilling** the invoke text in the
  *   UI language and preselecting its declared skill — the toolbar's skill dropdown
@@ -26,7 +27,6 @@
  *   that skill and clears the input box (without sending).
  */
 import { test, expect } from "@playwright/test";
-import { pluginArtOf } from "../../ui/src/components/icons/app-tile-icon/app-art-registry.ts";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -107,7 +107,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   });
   expect(created.ok(), "create helper agent").toBeTruthy();
 
-  // —— Plugin library page: the App Center's system app, the category tabs, a grid of cover cards ——
+  // —— Plugin library page: the App Center's system app, the category tabs, a list in groups ——
   await page.goto(`${BASE}/chat`);
   await page.getByRole("link", { name: "应用中心" }).click();
   const appTile = page.getByRole("button", { name: "插件市场，系统应用" });
@@ -124,16 +124,18 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   for (const s of PLUGINS) {
     await expect(card(s)).toBeVisible();
   }
-  // One action per row: Open for a plugin an Agent carries, Install for one none has; the meta
-  // line shows the version and how many Agents use it.
+  // What isn't installed yet comes first, what is stands in a group of its own.
+  const groups = page.locator('[data-slot="inset-group"]');
+  await expect(groups.filter({ has: card("agent-company") })).toContainText(/精选|可以安装/);
+  await expect(groups.filter({ has: card("data-analysis") })).toContainText("已安装");
+  // One action per row: Open for a plugin an Agent carries, Install for one none has. The version
+  // and who has it are the detail's.
   const facts = card("data-analysis");
   const openAction = facts.getByRole("button", { name: "打开 数据分析" });
-  await expect(facts.locator("[data-store-meta]")).toContainText(
-    /v\d+\.\d+\.\d+ · \d+ 个 Agent 在用/,
-  );
+  await expect(facts).not.toContainText(/v\d+\.\d+\.\d+/);
   await expect(openAction).toBeEnabled();
   await expect(
-    card("agent-company").getByRole("button", { name: "安装 智能体公司" }),
+    card("agent-company").getByRole("button", { name: "安装 Agent 公司" }),
   ).toBeEnabled();
   const plugins = (await (await page.request.get(BASE + "/api/plugins")).json()).groups.flatMap(
     (group) => group.plugins,
@@ -141,29 +143,28 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   const brief = plugins.find((item) => item.name === "data-analysis").quickStart.promptZh;
   expect(brief).toBeTruthy();
 
-  // The library serves a monochrome icon. The market uses its own artwork for a bundled plugin.
-  const toolkit = "default-rsi-toolkit";
-  const icon = plugins.find((item) => item.name === toolkit).icon;
-  expect(icon.url).toMatch(/^\/api\/plugins\/default-rsi-toolkit\/icon\?rev=.+/);
-  const response = await page.request.get(icon.url);
-  expect(response.ok()).toBeTruthy();
-  expect(response.headers()["content-type"]).toContain("image/svg+xml");
-  await card(toolkit).locator("[data-store-open]").click();
+  // The plugin's icon beside its name in the detail is the one its card wears: its own drawing,
+  // which has arrived, never the default app icon or a glyph inlined as an <svg>.
+  const drawing = card("default-rsi-toolkit").locator(".pk-app-icon img");
+  // A drawing this small is built into the page and has no name in its address.
+  await expect(drawing).toHaveAttribute("src", /default-rsi-toolkit|^data:image\/svg\+xml/);
+  const drawn = await drawing.getAttribute("src");
+  await card("default-rsi-toolkit").locator("[data-store-open]").click();
   const detail = page.getByRole("dialog");
-  const artwork = detail.locator(".showcase-product-heading [data-app-tile] svg[data-app-art]");
-  await expect(artwork).toBeVisible();
-  const expected = pluginArtOf(toolkit);
-  expect(expected).toBeDefined();
-  expect(
-    await artwork.locator("path").evaluateAll((paths) => paths.map((p) => p.getAttribute("d"))),
-  ).toEqual(expected.layers.map((layer) => layer.d));
+  const tile = detail.locator("header .pk-app-icon");
+  await expect(tile).toHaveCount(1);
+  await expect(tile.locator("img")).toHaveAttribute("src", drawn);
+  await expect
+    .poll(() => tile.locator("img").evaluate((img) => img.complete && img.naturalWidth > 0))
+    .toBe(true);
+  await expect(tile.locator("svg")).toHaveCount(0);
   // The detail is in the address, and Escape closes it.
   await expect(page).toHaveURL(/\/plugins\?plugin=default-rsi-toolkit$/);
   await page.keyboard.press("Escape");
   await expect(detail).toHaveCount(0);
   await expect(page).toHaveURL(/\/plugins$/);
 
-  // A category tab narrows the grid to its plugins, and the address names it; All brings every
+  // A category tab narrows the list to its plugins, and the address names it; All brings every
   // card back.
   await page.getByRole("tab", { name: OFFICE_TAB }).click();
   await expect(page).toHaveURL(/\/plugins\?tab=office-productivity$/);
@@ -172,12 +173,12 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await allTab.click();
   await expect(card("default-rsi-toolkit")).toBeVisible();
 
-  // The install guide, from the detail's Install: its location lists each Agent; the
+  // The install guide, from the detail's line that says who has it: its location lists each Agent; the
   // default one already carries the plugin, so the helper is the choice.
   await facts.locator("[data-store-open]").click();
   const detailOf = page.getByRole("dialog").first();
-  await detailOf.getByRole("button", { name: "安装 data-analysis", exact: true }).click();
-  const guide = page.getByRole("dialog", { name: "安装数据分析", exact: true });
+  await page.getByRole("button", { name: "安装到其他 Agent", exact: true }).click();
+  const guide = page.getByRole("dialog", { name: "安装数据分析" });
   await guide.locator("[data-guide-change]").click();
   const defaultRow = guide.getByRole("radio", { name: "General Agent", exact: true });
   await expect(defaultRow).toBeDisabled();
@@ -195,18 +196,15 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
     })
     .toContain("data-analysis");
   // The detail's 「已安装到」 lists it; an explicit confirmation removes only that Agent's copy.
-  const uninstallHelper = detailOf.getByRole("button", {
-    name: "从 Agent 移除 · Helper Agent",
-    exact: true,
-  });
+  const uninstallHelper = detailOf.getByRole("button", { name: "从 Agent 移除 · Helper Agent" });
   await expect(uninstallHelper).toBeVisible();
   await uninstallHelper.click();
-  const uninstall = page.getByRole("dialog", { name: "从 Agent 移除数据分析", exact: true });
+  const uninstall = page.getByRole("dialog", { name: "从 Agent 移除数据分析" });
   await uninstall.getByRole("button", { name: "从 Agent 移除", exact: true }).click();
   await uninstall.getByRole("button", { name: "完成", exact: true }).click();
   await expect(uninstallHelper).toHaveCount(0);
   // The location's last choice, 「新建空白 Agent」: the install creates it, carrying the plugin.
-  await detailOf.getByRole("button", { name: "安装 data-analysis", exact: true }).click();
+  await page.getByRole("button", { name: "安装到其他 Agent", exact: true }).click();
   await guide.locator("[data-guide-change]").click();
   await guide.getByRole("radio", { name: "新建空白 Agent", exact: true }).check();
   await guide.locator("[data-guide-install]").click();
@@ -226,7 +224,6 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   // Escape closes the detail.
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-
   // The API queues deletion with 202. Wait for it to finish, then refresh the market
   // after the out-of-band change so Open has exactly one eligible Agent.
   await expect
@@ -237,27 +234,36 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
     )
     .toBe(404);
   await page.reload();
-  await expect(facts.locator("[data-store-meta]")).toContainText("1 个 Agent 在用");
+  await facts.locator("[data-store-open]").click();
+  await expect(page.locator("[data-holders]")).toContainText("General Agent");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // —— Quick invoke: navigates to /chat/new (default_agent), prefilling the invoke text + preselecting that skill ——
   // Open on a plugin with no workbench starts a chat with the Agent that has it, its example
   // prefilled and never sent.
   await openAction.click();
   await page.waitForURL(/\/chat\/new$/);
-  const ta = page.getByRole("textbox", { name: /输入消息/ });
+  const ta = page.getByRole("textbox", { name: "消息", exact: true });
   // Quick invoke inserts the Chinese example exactly as the library supplied it.
   await expect(ta).toHaveValue(brief);
   // The draft belongs to default_agent (display name General Agent).
-  await expect(page.getByLabel("选择 Agent")).toContainText("General Agent");
+  await expect(page.getByRole("button", { name: /选择 Agent$/ })).toContainText("General Agent");
 
-  // The toolbar's skill dropdown button: the selected-count badge is 1 (chips no longer exist; the badge is the only visible rendering).
-  const skillsBtn = page.getByRole("button", { name: "技能", exact: true });
-  await expect(skillsBtn).toBeVisible();
-  await expect(skillsBtn).toContainText("1");
+  // Each skill picked stands over the message as a chip that takes it out again.
+  const chips = page.getByRole("button", { name: /^移除技能/ });
+  const chip = (name) => page.getByRole("button", { name: `移除技能 ${name}`, exact: true });
+  await expect(chips).toHaveCount(1);
+  await expect(chip("data-analysis")).toBeVisible();
 
   // The default Agent receives the bundled skills. Other RSI methods require a separate install.
-  const row = (name) => page.getByRole("button", { name: new RegExp(`^${name}`) });
-  await skillsBtn.click();
+  const list = page.getByRole("dialog", { name: "技能" });
+  const row = (name) => list.getByRole("checkbox", { name: new RegExp(`^${name}`) });
+  const openList = async () => {
+    await page.getByRole("button", { name: "更多输入方式" }).click();
+    await page.getByRole("menuitem", { name: "技能" }).click();
+  };
+  await openList();
   for (const s of SKILLS) {
     await expect(row(s)).toBeVisible();
   }
@@ -274,7 +280,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   ]) {
     await expect(row(method + "-rsi-toolkit")).toHaveCount(0);
   }
-  await expect(row("data-analysis")).toHaveAttribute("aria-pressed", "true");
+  await expect(row("data-analysis")).toBeChecked();
 
   // Search filter: typing "sdk" leaves only penguin-sdk.
   await page.getByPlaceholder("搜索技能").fill("sdk");
@@ -282,24 +288,25 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await expect(row("data-analysis")).toHaveCount(0);
   await page.getByPlaceholder("搜索技能").fill("");
 
-  // Clicking a row toggles its selection **without closing the menu**: select penguin-sdk, then deselect it.
+  // Clicking a row toggles its selection **without closing the list**: select penguin-sdk, then deselect it.
   await row("penguin-sdk").click();
-  await expect(row("penguin-sdk")).toHaveAttribute("aria-pressed", "true");
-  await expect(skillsBtn).toContainText("2");
+  await expect(row("penguin-sdk")).toBeChecked();
+  await expect(chips).toHaveCount(2);
 
-  // —— Survives a reload (#74 comment): checking the dropdown writes into the draft immediately, so both the body and the selection persist after a reload ——
+  // —— Survives a reload (#74 comment): a pick is written into the draft at once, so both the body and the selection persist after a reload ——
   await page.reload();
   await expect(ta).toHaveValue(brief);
-  await expect(skillsBtn).toContainText("2");
-  await skillsBtn.click();
-  await expect(row("penguin-sdk")).toHaveAttribute("aria-pressed", "true");
+  await expect(chips).toHaveCount(2);
+  await expect(chip("penguin-sdk")).toBeVisible();
+  await openList();
+  await expect(row("penguin-sdk")).toBeChecked();
 
   await row("penguin-sdk").click();
-  await expect(row("penguin-sdk")).toHaveAttribute("aria-pressed", "false");
-  await expect(skillsBtn).toContainText("1");
-  // Escape closes the menu (built into the Dropdown).
+  await expect(row("penguin-sdk")).not.toBeChecked();
+  await expect(chips).toHaveCount(1);
+  // Escape closes the list.
   await page.keyboard.press("Escape");
-  await expect(row("data-analysis")).toHaveCount(0);
+  await expect(list).toHaveCount(0);
 
   // —— Sending the prefilled body directly -> "使用技能" ("Use skills") banner + invoke text lands in the message ——
   await page.getByRole("button", { name: "发送" }).click();
@@ -308,29 +315,30 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
 
   // Message stream: the block collapses into a "使用技能" ("Use skills") banner, and the
   // full brief still renders normally; the selection clears once
-  // sending succeeds (the dropdown button's badge disappears).
+  // sending succeeds (its chip goes).
   await expect(page.getByText(/使用技能.*data-analysis/)).toBeVisible();
   await expect(page.getByText(brief, { exact: true })).toBeVisible();
-  await expect(skillsBtn).not.toContainText("1");
+  await expect(chips).toHaveCount(0);
 
   // The mock LLM's fallback reply completes a full round (allow-all auto-approves exec_command).
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
 
   // —— Slash invocation: typing /agent-opt shows a skill command item; pressing Enter selects it and clears the input box (without sending) ——
   await ta.fill("/agent-opt");
-  await expect(page.getByRole("button", { name: /\/agent-optimization/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^\/agent-optimization/ })).toBeVisible();
   await ta.press("Enter");
   await expect(ta).toHaveValue("");
-  await expect(skillsBtn).toContainText("1");
-  await skillsBtn.click();
-  await expect(row("agent-optimization")).toHaveAttribute("aria-pressed", "true");
+  await expect(chips).toHaveCount(1);
+  await expect(chip("agent-optimization")).toBeVisible();
+  await openList();
+  await expect(row("agent-optimization")).toBeChecked();
   await page.keyboard.press("Escape");
 
   // The session-state selection is likewise written into the draft (keyed by user x Session): the selection persists after a reload.
   await page.reload();
-  await expect(skillsBtn).toContainText("1");
-  await skillsBtn.click();
-  await expect(row("agent-optimization")).toHaveAttribute("aria-pressed", "true");
+  await expect(chips).toHaveCount(1);
+  await openList();
+  await expect(row("agent-optimization")).toBeChecked();
   await page.keyboard.press("Escape");
 
   // The stored message really does start with the [use_skills] block (the banner is only a

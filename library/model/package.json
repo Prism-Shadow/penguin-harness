@@ -23,6 +23,7 @@
   "exports": {
     "./package.json": "./package.json",
     "./web": "./src/web/index.ts",
+    "./web/connect-link": "./src/web/connect-link.ts",
     "./web/model-picker/model-picker-logic": "./src/web/model-picker/model-picker-logic.ts",
     "./web/model-picker/model-picker-modal": "./src/web/model-picker/model-picker-modal.tsx",
     "./web/model-picker/thinking-level": "./src/web/model-picker/thinking-level.ts",
@@ -31,6 +32,7 @@
     "./web/models/connection": "./src/web/models/connection.ts",
     "./web/models/default-models": "./src/web/models/default-models.tsx",
     "./web/models/default-models-layer": "./src/web/models/default-models-layer.tsx",
+    "./web/models/model-key-layer": "./src/web/models/model-key-layer.tsx",
     "./web/models/group-balance": "./src/web/models/group-balance.tsx",
     "./web/models/group-connection": "./src/web/models/group-connection.tsx",
     "./web/models/group-header": "./src/web/models/group-header.ts",
@@ -38,9 +40,11 @@
     "./web/models/group-settings-menu": "./src/web/models/group-settings-menu.tsx",
     "./web/models/main-sidebar-badges.module": "./src/web/models/main-sidebar-badges.module.ts",
     "./web/models/model-dialog-details": "./src/web/models/model-dialog-details.tsx",
-    "./web/models/model-group-expansion": "./src/web/models/model-group-expansion.ts",
     "./web/models/model-group-pins": "./src/web/models/model-group-pins.ts",
     "./web/models/model-sort": "./src/web/models/model-sort.ts",
+    "./web/models/model-kinds": "./src/web/models/model-kinds.ts",
+    "./web/models/model-price": "./src/web/models/model-price.tsx",
+    "./web/models/model-table": "./src/web/models/model-table.tsx",
     "./web/models/models-page": "./src/web/models/models-page.tsx",
     "./web/models/module": "./src/web/models/module.ts",
     "./web/models/preset-sync": "./src/web/models/preset-sync.tsx",
@@ -49,7 +53,7 @@
     "./web/models/protocol-types": "./src/web/models/protocol-types.ts",
     "./web/models/provider-settings-dialog": "./src/web/models/provider-settings-dialog.tsx",
     "./web/models/speed-test": "./src/web/models/speed-test.ts",
-    "./web/models/tokendance-banner": "./src/web/models/tokendance-banner.tsx",
+    "./web/models/use-models-table": "./src/web/models/use-models-table.ts",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -167,7 +171,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --exclude \"src/web/**\" --out ifaces.json && tsup"
   },
   "dependencies": {
     "@prismshadow/mmsp": "^0.6.1",
@@ -176,10 +180,10 @@
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-sys": "workspace:*",
-    "@prismshadow/penguin-ui": "workspace:*",
     "hono": "4.13.24",
     "react": "^19.1.0",
     "react-router": "^8.5.3",
+    "simple-icons": "^16.40.0",
     "zustand": "^5.0.15"
   },
   "devDependencies": {

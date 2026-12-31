@@ -16,11 +16,11 @@ description: 在默认 Agent 的自进化工作台中创建 Benchmark、给 Agen
 
 ## 打开自进化工作台
 
-在**应用中心**选择**自进化工作台**。它在应用网格上方的应用窗口中打开，最小化、全屏和关闭都与其他应用相同；打开期间，侧栏的**应用**分组也会列出它。窗口地址为 `/apps?app=default_agent/benchmark`，其中的 `at` 记录工作台内的位置。页面以卡片形式列出这个工作台的 Benchmark。
+在**应用中心**选择**自进化工作台**。它占据应用网格的位置打开；打开期间，侧栏的**应用**分组会列出它，和其他应用一样，在它那一行的菜单里可以全屏、刷新和关闭。它的地址为 `/apps?app=default_agent/benchmark`，其中的 `at` 记录工作台内的位置。页面以卡片形式列出这个工作台的 Benchmark。
 
 旧地址 `/benchmark`、`/benchmark/<id>` 及其查询串会打开窗口中的同一位置：优先是默认 Agent 的工作台，其次是本 Project 中另一个装有它的 Agent，已从应用中心移出的也照样打开。哪个 Agent 都没有装时，打开应用中心并给出「安装到默认 Agent」。
 
-和其他工作台一样，可以在默认 Agent 的[工作台](/agents#工作台)子页上把它从应用中心撤下、停用或移除，也可以从插件库把它装到别的 Agent 上，见[在 Agent 上安装插件](/skills#在-agent-上安装插件)。
+和其他工作台一样，可以在应用中心里隐藏它，在默认 Agent 的[工作台](/agents#工作台)子页上停用或移除它，也可以从插件库把它装到别的 Agent 上，见[在 Agent 上安装插件](/skills#在-agent-上安装插件)。
 
 标题下方有三张带编号的步骤卡片，概括了整个循环：**出题**、**评估**和**优化**。每张卡片都写明在哪里做这一步：用右上角的创建按钮，或者在某个 Benchmark 上点**使用**，再选对应的标签页；**优化**卡片还提示可以换一种自进化算法。右上角有**导入评估集**、**用 AI 创建**和**手动创建**，Project 的每个成员都可以使用，见[导入 Benchmark](#导入-benchmark)。
 
@@ -33,7 +33,7 @@ description: 在默认 Agent 的自进化工作台中创建 Benchmark、给 Agen
 
 卡片上的操作有**使用**、**查看**和一个删除图标。直接点卡片和点**查看**效果相同。
 
-要缩小列表范围，在搜索框里输入即可，搜索匹配标题、描述和被测智能体。带 `?agentId=<agent>` 的位置（例如旧的 `/benchmark?agentId=<agent>` 链接）只列出评估过这个 Agent 的 Benchmark；点**显示全部**可以重新看到所有 Benchmark。
+要缩小列表范围，在搜索框里输入即可，搜索匹配标题、描述和被测 Agent。带 `?agentId=<agent>` 的位置（例如旧的 `/benchmark?agentId=<agent>` 链接）只列出评估过这个 Agent 的 Benchmark；点**显示全部**可以重新看到所有 Benchmark。
 
 卡片下方的**创建与导入任务**列出在这里发起的最近三个创建与导入任务，见[任务列表](#任务列表)。
 
@@ -82,7 +82,7 @@ GDPEVO Essential 按场景独立开展自进化：先完成五个 Train Case 的
 **评估之前**
 
 - 执行评估的 Agent 所在机器装有 Docker（含 Compose v2）和 [uv](https://docs.astral.sh/uv/)，并能访问 GitHub、Docker Hub、nodejs.org、npm 仓库和模型服务。
-- 被测智能体所用的模型，即**被测智能体使用的模型**里选的那个，已在**模型库**页面保存了 API key。评估会把这一条模型配置复制进每个任务容器，不需要 Vault。
+- 被测 Agent 所用的模型，即**被测 Agent 使用的模型**里选的那个，已在**模型库**页面保存了 API key。评估会把这一条模型配置复制进每个任务容器，不需要 Vault。
 - 执行评估的 Agent 的 `agent-evaluation` Skill 是 `rsi-workbench` 插件提供的版本，即 2026.11.26.1 或更新版本：它把仓库检出放在工作台的缓存目录里，并按题干链接的共用适配器运行。装有旧副本（来自原先的 `agent-evaluation` 插件）的 Agent 会一直保留它，直到你在**插件市场**页面更新。
 
 它们按普通 Benchmark 的方式评估，见[评估 Agent](#评估-agent)。执行评估的 Agent 的 `agent-evaluation` Skill 从题干认出这类题，并按仓库里的规则运行：评估先按题干给出的提交取一次仓库，再为每道独立题目的每次运行跑一次 Harbor trial。每个 trial 都要独占一个 Docker 网络，而主机上的网络数量有限，所以同时至多跑四个；你另给了上限时以你的为准（最多八个），例如写在评估的**说明**里。同一台机器上的几个评估分摊这个上限。一个 trial 结束，下一个随即开始，不按批次等待。评估还会为每份仓库检出构建一次安装包，内含 Node.js 和 PenguinHarness CLI：trial 直接解包，不必再在各自的任务容器里安装，每个约省两分钟；安装包构建失败时，容器改为联网安装。被测 Agent 带着自己的 Agent State 在任务容器里运行，一次 trial 从几分钟到一小时左右不等（含镜像构建）。仓库检出放在工作台的缓存目录，即数据目录旁边的 `app/cache/benchmark/harbor/`，由它的各个 Benchmark 共用，缺失时重新获取。每次 trial 的文件，包括 Agent 的 Trace 和验证器的输出，都留在该 Benchmark 的 `.jobs/` 目录下；这次运行记在 Session id `harbor:<trial 名>` 名下，评估详情弹窗里可以复制它。
@@ -111,14 +111,14 @@ Benchmark 的页面在**任务**下列出在它上面发起的任务。每行显
 AI 为一个 Agent 出题，逐题试测来校准难度，并记录这个 Agent 的第一个分数，也就是基线分。
 
 1. 在工作台右上角，选择**用 AI 创建**。
-2. 在**让 AI 创建 Benchmark** 对话框中，选择**被测智能体**，也就是这套题要考的 Agent。分数会记在它名下。
+2. 在**让 AI 创建 Benchmark** 对话框中，选择**被测 Agent**，也就是这套题要考的 Agent。分数会记在它名下。
 3. 描述要考察的能力和场景，或者从**试试这些示例**里选一个作为起点。
 4. 可选：修改**审批模式**。
 5. 选择**开始**。任务在一个新对话中开始，并已选好 `benchmark-design` 和 `agent-evaluation` 两个 Skill。
 
-对话框里「将由『…』在新对话中完成」这一行写明了实际出题的 Agent：Project 的默认 Agent，而不是被测智能体。
+对话框里「将由『…』在新对话中完成」这一行写明了实际出题的 Agent：Project 的默认 Agent，而不是被测 Agent。
 
-Builder 试测题目和记录基线分时，都用这个新对话的模型来运行被测智能体。之后在**评估**标签页发起的评估，用**被测智能体使用的模型**里选的模型运行它，这一项预设为它最近一次评估所用的模型；图表会为每个模型单独画一条线。想让之后的分数和基线分落在同一条线上，保留这个预设即可。
+Builder 试测题目和记录基线分时，都用这个新对话的模型来运行被测 Agent。之后在**评估**标签页发起的评估，用**被测 Agent 使用的模型**里选的模型运行它，这一项预设为它最近一次评估所用的模型；图表会为每个模型单独画一条线。想让之后的分数和基线分落在同一条线上，保留这个预设即可。
 
 出题期间，这个 Benchmark 的卡片显示**构建中**。记录好基线分后，Benchmark 即可打开。校准失败时，卡片显示**创建失败**，删除这个 Benchmark 再重新创建即可。
 
@@ -229,15 +229,15 @@ Benchmark 也可以以**包**的形式导入：它的 `benchmark_config.toml` �
 评估让一个 Agent 跑完 Benchmark 的每道题，并在这个 Benchmark 的记分板上新增一条带标签的分数。
 
 1. 在 Benchmark 卡片或 Benchmark 页面的页头上，选择**使用**。对话框默认打开**评估**标签页。
-2. 在**被测智能体**中，选择要评估的 Agent，默认是最近一次评估所测的 Agent。
-3. 在**被测智能体使用的模型**中，选择被测 Agent 运行所用的模型。预设为它在这个 Benchmark 上最近一次评估所用的模型，没有评估时为 Project 的默认模型。
-4. 在**执行评估的智能体**中，选择负责运行和打分的 Agent。它需要装有 `agent-evaluation` Skill；没装时对话框会提醒你，按**开始**后也可以为它安装。
+2. 在**被测 Agent** 中，选择要评估的 Agent，默认是最近一次评估所测的 Agent。
+3. 在**被测 Agent 使用的模型**中，选择被测 Agent 运行所用的模型。预设为它在这个 Benchmark 上最近一次评估所用的模型，没有评估时为 Project 的默认模型。
+4. 在**执行评估的 Agent** 中，选择负责运行和打分的 Agent。它需要装有 `agent-evaluation` Skill；没装时对话框会提醒你，按**开始**后也可以为它安装。
 5. 可选：修改**评估会话使用的模型**（预设为 Project 的默认模型）、**每题运行次数**（预设为 Benchmark 配置的次数）或**审批模式**，并填写**说明**。
 6. 选择**开始**。
 
-这两个模型互不相干。评估会话的模型负责派发、打分和写入记录；被测 Agent 在**被测智能体使用的模型**上运行，这个模型写在提示词里，所以修改**评估会话使用的模型**只会换掉会话自己的模型。被测 Agent 的思考等级沿用自己的配置，对话框不会改动。
+这两个模型互不相干。评估会话的模型负责派发、打分和写入记录；被测 Agent 在**被测 Agent 使用的模型**上运行，这个模型写在提示词里，所以修改**评估会话使用的模型**只会换掉会话自己的模型。被测 Agent 的思考等级沿用自己的配置，对话框不会改动。
 
-评估会话是你的一段普通对话；它启动的每个被测会话都是 CLI 会话，按规则归档：它列在[设置 › 已归档对话](/settings#已归档对话)中，在那里取消归档后会留在侧边栏。评估完成后，会成为这个 Benchmark **评估明细**表的最新一行。
+评估会话是你的一段普通对话；它启动的每个被测会话都是 CLI 会话，按规则归档：它列在[设置 › 存储与备份 › 已归档对话](/settings#已归档对话)中，在那里取消归档后会留在侧边栏。评估完成后，会成为这个 Benchmark **评估明细**表的最新一行。
 
 ## 优化 Agent
 
@@ -245,19 +245,19 @@ Benchmark 也可以以**包**的形式导入：它的 `benchmark_config.toml` �
 
 **开始之前**
 
-- 使用默认方法时，这个 Agent 在当前 Benchmark 上已有一次完整的评估。用 AI 创建的 Benchmark 已经为它的被测智能体测过一次；其他情况下，先[评估这个 Agent](#评估-agent)。其他方法会自己先测出 Agent 的起点分数。
+- 使用默认方法时，这个 Agent 在当前 Benchmark 上已有一次完整的评估。用 AI 创建的 Benchmark 已经为它的被测 Agent 测过一次；其他情况下，先[评估这个 Agent](#评估-agent)。其他方法会自己先测出 Agent 的起点分数。
 
 1. 在 Benchmark 卡片或 Benchmark 页面的页头上，选择**使用**，再切到**优化**标签页。
 2. 在**方法**中选择一个工具包。列表在每次打开对话框时从插件库读取，包含 **Agent 自进化**分类里的所有工具包，`default-rsi-toolkit`（Default，试跑 → 反思 → 提升）排在最前；管理员在**插件市场**装上的工具包，下次打开对话框就会出现。字段下方的提示是该工具包自己的简介。插件库里没有工具包时，这一项会写明这一点，标签页按 Default 优化。
-3. 在**被测智能体**中选择要改进的 Agent，在**被测智能体使用的模型**中选择它运行所用的模型（预设方式同**评估**标签页）。使用 Default 时，标签页会显示它在这个模型上当前的基线分和目标分数。
-4. 在**执行优化的智能体**中，选择实际执行优化的 Agent。它需要装有该方法的 Skill：Default 为 `agent-optimization`，其他方法为该工具包自己的 Skill，即与插件同名的那个（`opro-rsi-toolkit`、`ape-rsi-toolkit`、`ace-rsi-toolkit`、`awm-rsi-toolkit`、`skilladam-rsi-toolkit`、`skillopt-rsi-toolkit`、`openskill-rsi-toolkit` 或 `trace-rsi-toolkit`）；没有同名 Skill 的工具包，取它快速开始预选的 Skill，或它唯一的 Skill。没装时对话框会提醒你，按**开始**后也可以为它安装该工具包。
+3. 在**被测 Agent** 中选择要改进的 Agent，在**被测 Agent 使用的模型**中选择它运行所用的模型（预设方式同**评估**标签页）。使用 Default 时，标签页会显示它在这个模型上当前的基线分和目标分数。
+4. 在**执行优化的 Agent** 中，选择实际执行优化的 Agent。它需要装有该方法的 Skill：Default 为 `agent-optimization`，其他方法为该工具包自己的 Skill，即与插件同名的那个（`opro-rsi-toolkit`、`ape-rsi-toolkit`、`ace-rsi-toolkit`、`awm-rsi-toolkit`、`skilladam-rsi-toolkit`、`skillopt-rsi-toolkit`、`openskill-rsi-toolkit` 或 `trace-rsi-toolkit`）；没有同名 Skill 的工具包，取它快速开始预选的 Skill，或它唯一的 Skill。没装时对话框会提醒你，按**开始**后也可以为它安装该工具包。
 5. 使用 Default 时，设置**每题运行次数**、**最多轮数**（默认 3）和**目标分数**；目标分数默认是基线分向上取整后加 10，最高 100。使用其他方法时，设置**测试集重复次数**（默认 3）：方法报告的每个 State（基线与最终版本）在它的测试集上完整测几次。
 6. 可选：修改**优化会话使用的模型**（预设为 Project 的默认模型）或**审批模式**，并填写**优化重点**。
 7. 选择**开始**。
 
-使用 Default 时，达到目标分数优化会提前结束，否则在跑满最多轮数后结束。优化过程中的评估在被测智能体使用的模型上运行，思考等级沿用基线记录的等级。每个采纳的版本都会在同一条曲线上添一个点，版本号显示在**版本**列和这个点的悬停提示里。
+使用 Default 时，达到目标分数优化会提前结束，否则在跑满最多轮数后结束。优化过程中的评估在被测 Agent 使用的模型上运行，思考等级沿用基线记录的等级。每个采纳的版本都会在同一条曲线上添一个点，版本号显示在**版本**列和这个点的悬停提示里。
 
-使用其他方法时，**最多轮数**和**目标分数**会隐藏。提示词把被测智能体、Benchmark、测试集重复次数和被测智能体使用的模型交给该方法的 Skill，其余都由这个 Skill 决定：在哪些数据上训练和测试（在 Train/Test 对上学习的工具包，如 SkillOpt，会从你打开的 Benchmark 找到配对的包）、预算多少、怎样测量、记录什么。**优化重点**里写的内容排在前面，优先于这些默认做法。
+使用其他方法时，**最多轮数**和**目标分数**会隐藏。提示词把被测 Agent、Benchmark、测试集重复次数和被测 Agent 使用的模型交给该方法的 Skill，其余都由这个 Skill 决定：在哪些数据上训练和测试（在 Train/Test 对上学习的工具包，如 SkillOpt，会从你打开的 Benchmark 找到配对的包）、预算多少、怎样测量、记录什么。**优化重点**里写的内容排在前面，优先于这些默认做法。
 
 > [!WARNING]
 > 被测的 Agent 在这个 Benchmark 上还没有被测模型的基线分时，标签页会提示你先到**评估**标签页取得基线分，目标分数也默认为 80。这时仍然可以按**开始**，但使用默认方法时 `agent-optimization` Skill 会停下来，说明它需要基线分。
@@ -305,12 +305,12 @@ Project 的任何成员都能删除 Benchmark，但只能在列表中它的卡�
 - **种子。** 工作台加载时，若数据目录里没有 `.seeded` 标记，就把自己的种子逐个复制进来（先暂存再改名到位，已存在的 id 不动），然后写下 `.seeded`。此后不再写入种子。这个标记随数据一起导出。
 - **状态。** `benchmark_config.toml` 中的 `status` 决定遮罩：`draft` 显示**构建中**，`failed` 显示**创建失败**，`published` 解除遮罩。清单读不了的 Benchmark 同样遮罩，显示**清单无法读取**，旁边图标的悬停提示说明原因。
 - **发起任务。** 页面先向工作台的处理器取提示词（`POST …/prompt`），检查 Agent 的 Skill，以审批模式与模型在该 Agent 上新建对话（`POST /api/projects/:projectId/agents/:agentId/sessions`），把提示词放在 `[use_skills]` 块之后发出（`POST /api/sessions/:sessionId/tasks`），再把任务记到处理器（`POST …/tasks`）。这些都是 Web App 自己的接口，以你的登录身份调用，所以对话的来源是 `user`。
-- **用 AI 创建。** 提示词的固定结尾把被测智能体的 id、期望的基线分和 Pilot 迭代上限交给 `benchmark-design` Skill，并要求取得基线分。
+- **用 AI 创建。** 提示词的固定结尾把被测 Agent 的 id、期望的基线分和 Pilot 迭代上限交给 `benchmark-design` Skill，并要求取得基线分。
 - **手动创建。** 处理器按 Skill 读取的目录结构，把表单内容写入磁盘（`POST …/benchmarks`），状态为 `published`。
 - **导入。** 上传的 zip 交给 `POST …/benchmarks/archive`，处理器检查后把包写入该目录下的 `<id>/`，清单写明 `id`，来源记为 `zip` 并带导入时间，记分板为空；版本保持包里的值，包里没有就仍不带版本。`.jobs/` 里有还没有 `result.json` 的 trial，或有为 trial 打包的被测 Agent State（`*.agent-state.tar.gz`）时，说明评估仍在运行，覆盖会以 `409` `benchmark_busy` 拒绝。Agent 从仓库导入时，直接将清单和题目复制到提示词写明的目录，新建空记分板并记录 `git` 来源；文件布局见 `benchmark-design` Skill 的 `reference/package.md`。
 - **导出。** `GET …/benchmarks/:id/archive` 把已发布 Benchmark 的 `benchmark_config.toml` 与题目打成 zip。
 - **评估。** 提示词要求通过自行派生的 `agent-evaluation` 子 Agent，在提示词点名的 provider 与模型上跑完完整的 Case × runs 矩阵，这个模型不一定是会话自己的。每条结果报告的 Agent、模型和思考等级都必须一致，最后只向 `scoreboard.yaml` 追加一条带标签的评估。被测的 Agent 和 Benchmark 都保持不变。
-- **优化。** 使用 Default 时，提示词的固定结尾把被测智能体、Benchmark、每题运行次数、被测模型、目标分数和最多轮数交给 `agent-optimization`；使用其他方法时，交给该方法的 Skill 的是被测智能体、Benchmark、测试集重复次数和被测模型，运行协议与预算由 Skill 自定。**方法**列表与插件库 Agent 自进化分类的插件一一对应。
+- **优化。** 使用 Default 时，提示词的固定结尾把被测 Agent、Benchmark、每题运行次数、被测模型、目标分数和最多轮数交给 `agent-optimization`；使用其他方法时，交给该方法的 Skill 的是被测 Agent、Benchmark、测试集重复次数和被测模型，运行协议与预算由 Skill 自定。**方法**列表与插件库 Agent 自进化分类的插件一一对应。
 - **删除。** 处理器整目录删除（`DELETE …/benchmarks/:id`）。评估还在运行时删除 Benchmark，可能留下一个目录，因为运行中的评估还在往里写。这个目录没有 `benchmark_config.toml`，不会出现在列表里，可以手动删除。
 - **接口。** 上文的 `…` 即工作台的接口 `/api/projects/:projectId/agents/:agentId/workbenches/benchmark/api`，Project 的任何成员都可以调用。见服务端 API 的 [Benchmark](/server-api#benchmark)。
 - **内置 Benchmark。** 它们的清单与普通 Benchmark 无异，来源为 `builtin`，`data_url` 指向任务所在的仓库；每道题的题干写明任务在该仓库固定提交下的文件夹，并链接仓库里的运行规则与共用适配器，`agent-evaluation` Skill 与 RSI 工具包的评测参考都照此运行。`agent-evaluation` 的 `reference/harbor.md` 只补充 PenguinHarness 需要的部分：检出放在哪里、运行哪份 Agent State、trial 如何折算成分数。
