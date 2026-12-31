@@ -61,7 +61,8 @@ export class Renderer {
   constructor(private canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", {
       antialias: false,
-      alpha: false,
+      // See-through while it holds no picture: the still under it shows, never black.
+      alpha: true,
       powerPreference: "high-performance",
     });
     if (!gl) throw new Error("No WebGL 2");

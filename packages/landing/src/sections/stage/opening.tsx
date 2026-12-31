@@ -10,6 +10,7 @@ import { RELEASE_VERSION } from "../../lib/version";
 import { DownloadIcon, TerminalIcon } from "../../components/icons";
 import { useMedia } from "../../lib/use-media";
 import { gallerySurfaceUrl } from "../../lib/live-frame";
+import { Phrases } from "../../components/phrases";
 import { ListingBadges } from "../../components/listing-badges";
 import { HeroFacts } from "../hero-facts/hero-facts";
 import { Numbers } from "../numbers/numbers";
@@ -78,7 +79,7 @@ export function Opening() {
           </h1>
         </div>
         <div data-quiet className="mx-auto w-fit max-w-full">
-          <p className="opening-line">{S.hero.tagline}</p>
+          <p className="opening-line"><Phrases>{S.hero.tagline}</Phrases></p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-3 md:mt-6">
             <Link to="/download" className="stage-button" data-main>
               <DownloadIcon className="h-4 w-4" />

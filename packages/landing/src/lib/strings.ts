@@ -122,7 +122,7 @@ export const zh = {
   /** What the same tasks cost (sections/results); the figures are lib/benchmark-data.ts. */
   results: {
     title: (least: number, most: number) =>
-      `效果对比：成本为同类产品的\u00a01/${most}\u00a0至\u00a01/${least}`,
+      `效果对比：成本为同类产品的\u00a0\u200b1\u2060/\u2060${most}\u00a0至\u00a01\u2060/\u2060${least}`,
     product: "产品与模型",
     cost: "成本",
     accuracy: "准确率",

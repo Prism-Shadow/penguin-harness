@@ -4,6 +4,7 @@
  * centred header (eyebrow / title / subtitle).
  */
 import type { ReactNode } from "react";
+import { Phrases } from "./phrases";
 
 export function Section({
   id,
@@ -80,7 +81,9 @@ export function HomeSection({
         {aliases.map((alias) => (
           <div key={alias} id={alias} className="section-anchor" />
         ))}
-        <h2 className="look-title">{title}</h2>
+        <h2 className="look-title">
+          <Phrases>{title}</Phrases>
+        </h2>
         {children}
       </div>
     </section>

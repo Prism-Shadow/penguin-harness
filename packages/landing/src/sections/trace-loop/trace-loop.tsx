@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
+import { Phrases } from "../../components/phrases";
 import { useSectionProgress } from "../../lib/scroll/progress";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { S } from "../../lib/strings";
@@ -91,7 +92,9 @@ export function TraceLoop() {
       >
         <div className="tl-hold">
           <div className="tl-words" data-quiet>
-            <h2 className="look-title">{S.rsiLoop.title}</h2>
+            <h2 className="look-title">
+              <Phrases>{S.rsiLoop.title}</Phrases>
+            </h2>
           </div>
           {room ? (
             <div ref={picture} className="tl-picture">

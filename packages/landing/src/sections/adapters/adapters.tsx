@@ -5,6 +5,7 @@
  */
 import { useState } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
+import { Phrases } from "../../components/phrases";
 import { HomeSection } from "../../components/section";
 import { RSI_TOOLKITS } from "./algorithms";
 import { AlgorithmsScene } from "./algorithms-scene";
@@ -22,7 +23,7 @@ export function Adapters() {
       <div className="adapters">
         <AdaptersCanvas locale={locale} held={below} />
         <h3 className="look-subtitle adapters-algorithms-heading">
-          {algorithms.title(RSI_TOOLKITS.length)}
+          <Phrases>{algorithms.title(RSI_TOOLKITS.length)}</Phrases>
         </h3>
         <AlgorithmsScene locale={locale} onPlaying={setBelow} />
       </div>

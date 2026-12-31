@@ -122,7 +122,7 @@ export const en: Strings = {
   },
 
   results: {
-    title: (least, most) => `Results: 1/${most} to 1/${least} of the cost`,
+    title: (least, most) => `Results: 1\u2060/\u2060${most} to 1\u2060/\u2060${least} of the cost`,
     product: "Product and model",
     cost: "Cost",
     accuracy: "Accuracy",
