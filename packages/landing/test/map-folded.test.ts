@@ -35,6 +35,14 @@ describe("the rows of a tree", () => {
     expect(entries.map(({ name }) => name)).toEqual(["a", "b", "c"]);
   });
 
+  it("show the first of a long level that has only small entries", () => {
+    const lines = Array.from({ length: 14 }, (_, at) => entry(`s${at}`, 14 - at));
+    const { entries } = folded(tree("skills", [entry("big", 100_000), entry("list", 105, lines)]));
+    const list = entries.at(-1)!.children!;
+    expect(list.slice(0, 10)).toEqual(lines.slice(0, 10));
+    expect(list.slice(10)).toMatchObject([{ rest: true, size: 10, children: lines.slice(10) }]);
+  });
+
   it("show every part that has a title", () => {
     const parts = ["a", "b", "c"].map((name) => ({
       ...entry(name, 1),

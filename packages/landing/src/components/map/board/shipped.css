@@ -24,30 +24,23 @@
   font-size: 0.8125rem;
   line-height: 1.125rem;
 }
-/* The first and the last group have a row to themselves, what is between them shares one. */
 .sp dl {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   font-size: 0.8125rem;
-  gap: 4px 28px;
+  gap: 4px;
   line-height: 1.125rem;
 }
 .sp dl > div {
   display: flex;
   gap: 10px;
 }
-.sp :is([data-group="default-agent"], [data-group="on-demand"]) {
-  flex-basis: 100%;
-}
 .sp dt {
   flex: none;
   padding-block: 1px;
   font-weight: 600;
-  white-space: nowrap;
-}
-/* What starts a row. */
-.sp :is([data-group="default-agent"], [data-group="system-agent"], [data-group="on-demand"]) dt {
   width: 148px;
+  white-space: nowrap;
 }
 .sp dd {
   display: flex;
@@ -82,7 +75,6 @@
     margin-top: 0;
   }
   .sp dl {
-    flex-direction: column;
     gap: 12px;
   }
   .sp dl > div {
