@@ -3,7 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** feat
 - **Scope:** `library/session`, `library/plugin`, `library/setting`, `packages/web-plugin`, `packages/web`, `packages/server`
-- **PR:** [#NNNN](https://github.com/Prism-Shadow/penguin-harness/pull/NNNN)
+- **PR:** [#2610](https://github.com/Prism-Shadow/penguin-harness/pull/2610)
 
 [中文版](2026-12-30-plugin-offers.zh.md)
 
