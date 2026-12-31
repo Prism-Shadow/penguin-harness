@@ -883,6 +883,54 @@ export const footprints: Record<string, Footprint> = {
     documents: documents(["chat#Use a terminal"], [], []),
   },
 
+  mcp: {
+    usage: { person: t("待写", "To be written"), agent: t("待写", "To be written") },
+    owns: [],
+    principle: t("待写", "To be written"),
+    guides: guides("agent"),
+    documents: documents(["agents"], [], []),
+  },
+
+  skill: {
+    usage: { person: t("待写", "To be written"), agent: t("待写", "To be written") },
+    owns: [],
+    principle: t("待写", "To be written"),
+    guides: guides("agent"),
+    documents: documents(["agents"], [], []),
+  },
+
+  sandbox: {
+    usage: { person: t("待写", "To be written"), agent: t("待写", "To be written") },
+    owns: [],
+    principle: t("待写", "To be written"),
+    guides: guides("agent"),
+    documents: documents(["agents"], [], []),
+  },
+
+  memory: {
+    usage: { person: t("待写", "To be written"), agent: t("待写", "To be written") },
+    owns: [],
+    principle: t("待写", "To be written"),
+    guides: guides("agent"),
+    documents: documents(["agents"], [], []),
+  },
+
+  vault: {
+    usage: { person: t("待写", "To be written"), agent: t("待写", "To be written") },
+    owns: [],
+    principle: t("待写", "To be written"),
+    guides: guides("agent"),
+    documents: documents(["agents"], [], []),
+  },
+
+  "agent-api": {
+    usage: { person: t("待写", "To be written"), agent: t("待写", "To be written") },
+    owns: [],
+    principle: t("待写", "To be written"),
+    guides: guides("agent"),
+    documents: documents(["agents"], [], []),
+  },
+
   trigger: {
     usage: {
       person: t("右侧栏 → 定时任务 → 用 AI 创建", "Side panel → Scheduled tasks → Create"),

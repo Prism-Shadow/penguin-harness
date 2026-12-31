@@ -1,7 +1,7 @@
 import type { CodeRef, FactRef, MapNodeInput, Text } from "../src/types";
 import { footprints } from "./footprints";
 
-/** Capabilities: what a person can do with it, in four groups, in the order they are shown. */
+/** Capabilities: what a person can do with it, in five groups, in the order they are shown. */
 
 const t = (zh: string, en: string): Text => ({ zh, en });
 
@@ -1071,6 +1071,44 @@ const talk: MapNodeInput[] = [
   ),
 ];
 
+const builtin: MapNodeInput[] = [
+  group(
+    "builtin",
+    t("Agent 能力", "Agent abilities"),
+    t("每个 Agent 自带的能力。", "What every Agent comes with."),
+  ),
+  capability("mcp", "builtin", t("MCP", "MCP"), t("接入外部工具服务", "External tool servers"), {}),
+  capability(
+    "skill",
+    "builtin",
+    t("Skill", "Skills"),
+    t("按需加载的操作指南", "Guides loaded when needed"),
+    {},
+  ),
+  capability(
+    "sandbox",
+    "builtin",
+    t("沙箱", "Sandbox"),
+    t("限制命令的访问范围", "Limits what commands reach"),
+    {},
+  ),
+  capability(
+    "memory",
+    "builtin",
+    t("记忆", "Memory"),
+    t("跨会话保留的信息", "Kept from chat to chat"),
+    {},
+  ),
+  capability("vault", "builtin", t("Vault", "Vault"), t("保管密钥", "Keeps secrets"), {}),
+  capability(
+    "agent-api",
+    "builtin",
+    t("Agent API", "Agent API"),
+    t("通过 HTTP 调用 Agent", "Agents over HTTP"),
+    {},
+  ),
+];
+
 const tools: MapNodeInput[] = [
   group(
     "tools",
@@ -1927,7 +1965,7 @@ const extensions: MapNodeInput[] = [
 
   capability(
     "trigger",
-    "extensions",
+    "builtin",
     t("定时任务", "Trigger"),
     t("按计划自动执行任务", "Scheduled task runs"),
     {
@@ -2360,6 +2398,7 @@ export const nodes: MapNodeInput[] = [
   },
   ...manage,
   ...talk,
+  ...builtin,
   ...tools,
   ...extensions,
   ...ideas,
