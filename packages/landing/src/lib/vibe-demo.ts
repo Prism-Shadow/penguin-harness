@@ -59,7 +59,9 @@ export type Move =
   | { type: "ask" }
   | { type: "built" }
   | { type: "swim"; by: number }
-  | { type: "catch"; hole: number };
+  | { type: "catch"; hole: number }
+  /** To the end of the demo at once, for a page where nothing plays. */
+  | { type: "finish" };
 
 /** The fish leaves for a hole other than its own. */
 const swim = ({ hole, count }: Demo["fish"], by: number): Demo["fish"] => ({
@@ -87,6 +89,8 @@ export function play(demo: Demo, move: Move): Demo {
         fish: ask === "gold" ? { ...demo.fish, count: 3 } : demo.fish,
       };
     }
+    case "finish":
+      return FINISHED_DEMO;
     case "swim":
       return demo.version === 0 ? demo : { ...demo, fish: swim(demo.fish, move.by) };
     case "catch": {

@@ -155,6 +155,13 @@ export function HarnessOs() {
   const made = demo.version > 0;
   const auto = active && !yours && !reduced;
 
+  // Nothing plays any more (the page is being printed, say): go to where it would have ended.
+  useEffect(() => {
+    if (!reduced || yours) return;
+    move({ type: "finish" });
+    setYours(true);
+  }, [reduced, yours]);
+
   // A sentence takes a moment, whoever sent it.
   useEffect(() => {
     if (demo.building === null || !active) return;

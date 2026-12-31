@@ -220,6 +220,18 @@ test("under reduced motion the loop is finished and the page scrolls past it", a
   expect(track.height).toBeCloseTo(stage.height, 0);
 });
 
+test("a page printed from the top has every picture finished", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await speak(page, "en");
+  await page.goto("/");
+  await expect(page.locator("#install")).toBeAttached();
+  await page.emulateMedia({ media: "print" });
+  await expect.poll(() => job(page)).toEqual(DONE);
+  await expect(
+    page.getByRole("group", { name: /Catch the Fish/ }).locator(".os-window-bar"),
+  ).toBeVisible();
+});
+
 const version = (demo) => demo.locator(".os-version");
 const score = async (demo) => Number(await demo.locator(".os-window-bar strong").textContent());
 

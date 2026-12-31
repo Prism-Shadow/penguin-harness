@@ -7,20 +7,22 @@
 
 [中文版](2026-12-31-home-page-seven-sections.zh.md)
 
-The home page went from thirteen sections to seven, each with one title, at most two short sentences and one picture. The line under the headline is now “Open RSI infrastructure. Your data stays in your hands, at a lower cost.”
+The home page went from thirteen sections to seven, each with one title, at most two short sentences and one picture. One job, a refund support bot, runs through the first half of the page, and the penguin flies from one part to the next as the page scrolls. The line under the headline is now “Open RSI infrastructure. Your data stays in your hands, at a lower cost.”
 
 ## Sections
 
-- **RSI Loop**: one picture of the loop. The agent tries, is scored, improves and is tested again on new cases, and it is upgraded only if it did better. Exploration mode and Self-evolution mode stand in the same picture as the ways in.
-- **Harness OS**: a small game made by one sentence, which visitors can play and change in place with the next sentence.
+- **First screen**: the headline, the two ways to install, three facts and a row of model logos, then the product's window at work: an app is made from one sentence, tested, improved and upgraded. The window links to the live app in the theme gallery.
+- **Numbers**: total downloads, plugins and apps, supported models and GitHub stars. They are counted when the site is built: downloads from GitHub Releases and npm together (updates included), plugins from the plugin index, stars from GitHub.
+- **RSI Loop**: “your agent gets stronger the more you use it”. On a large screen the picture stays in place while scrolling takes the job once round: the agent tries, is scored, improves and is tested again on a new case, and it is upgraded only if it did better. On a phone it plays by itself. Exploration mode and Self-evolution mode stand below it.
+- **Harness OS**: on the app's desktop, a small game made by one sentence, which visitors can play and change in place with the next sentence.
 - **Models and chat apps**: a moving canvas of nine model sources and four chat apps around one agent.
-- **Cases**: five to switch between, each a sentence, the steps of the work and a drawing of what comes out: a holiday raffle, a legacy code upgrade, a license plate reader, a company wiki and a Lark approval.
+- **Cases**: five to switch between in the same product window, each a sentence, the steps of the work and a drawing of what comes out: a holiday raffle, a legacy code upgrade, a license plate reader, a company wiki and a Lark approval.
 - **Open code, your data, lower cost**: three facts, with the measured cost of 15 data-analysis tasks and a link to the full results.
-- **Install**: two deployments in one row, then the download, the docs and one install command.
+- **Install**: two deployments in one row, then the download, the docs, one install command, and the Product Hunt and Watcha badges, which left the first screen.
 
 ## Details
 
-- Pictures move only while they are on screen. Under reduced motion they show their finished state.
+- Pictures move only while they are on screen. Under reduced motion, and on paper, they show their finished state.
 - The command-line install, with its choice of system and offline archives, moved to the download page at `/download#cli`.
 - Discord, X and the WeChat group moved to a Community column in the footer.
 - Links to the sections that left the page land on the section that now covers the same subject.
