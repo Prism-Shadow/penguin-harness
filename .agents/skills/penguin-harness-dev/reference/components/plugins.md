@@ -40,18 +40,8 @@ Gets a plugin package onto the server, checks it, loads its server modules, and 
 - A new kind of thing a plugin can carry: a slot of `PluginLibraryModule` (`library-module.ts`), core's reader, install and uninstall on an Agent, the plugin detail, `penguin plugin build`'s summary, the `penguin-plugin` Skill, the docs page `skills`.
 - A Skill's text: its own `version`. Keep its `## Before you start` section: `plugin-library.test.ts` wants one in every shipped Skill. Hook scripts or commands: the contribution's `version`. The card: neither.
 - A plugin's `src/index.ts`: run its `build`, or the library keeps reading the old `ifaces.json`.
-- **A new built-in plugin, or one taken away or renamed: the [Harness Map](https://penguin.ooo/map/) in the same pull request.** "The Harness Map" below says where.
+- **A new built-in plugin, or one taken away or renamed: the [Harness Map](https://penguin.ooo/map/) in the same pull request.** [`harness-map.md`](../harness-map.md) says where.
 - An external built-in's version: the pins in `packages/server`, `packages/cli` and `packages/desktop`, then the lockfile (`plugins/README.md`).
-
-## The Harness Map
-
-The site's map (`packages/docs/map/content/`) shows every built-in plugin with the modules, code, commands and Skills that belong to it. A new one has to be placed by hand; CI's style job fails until it is.
-
-1. `extensions.ts`: a `plugin(...)` entry with its title and one sentence, and its few words in `NOTES`. A plugin pinned from another repository gets one too.
-2. The module it is for, so that pointing at the plugin lights something: name its folder in that capability's `owns` (`footprints.ts`) or `wires` (`capabilities.ts`). Only what a person sees as a feature of its own becomes a new module, in `capabilities.ts`, with a principle and its three documents.
-3. What it brings: a Skill in `skills.ts`, a file of the data folder in `data-folder.ts`, an outside download with its mirror in `downloads.ts`. After a new or changed command: `pnpm --filter @prismshadow/penguin-cli test help-size -u`.
-4. Do not write where it takes effect (default Agent, system Agent, on demand): the build reads that from the plugin's card. Look on the page that it stands in the group you meant.
-5. `pnpm --filter @prismshadow/penguin-docs exec vitest run map` names what is still missing. A count past its limit in `../budgets.json`: fold it into something that exists, or raise the limit with the reason.
 
 ## Prove it
 
