@@ -17,7 +17,8 @@ for (const [width, lang, label] of [
     const top = page.getByRole("button", { name: label, exact: true });
     await expect(top).toHaveCount(0);
     await expect(page.locator("#community")).toBeAttached();
-    await page.locator("#harness-os").scrollIntoViewIfNeeded();
+    // Past the RSI Loop, whose tall picture on a narrow screen keeps the button away.
+    await page.locator("#adapters").scrollIntoViewIfNeeded();
     await expect(top).toBeVisible();
     await expect(page.locator("iframe")).toHaveCount(0);
     await top.focus();
