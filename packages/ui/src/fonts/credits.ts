@@ -18,6 +18,7 @@ import { THEME_IDS } from "../tokens";
 import type { ThemeId } from "../tokens";
 import { THEME_FONTS } from "../boot";
 import type { BundledFontName } from "../boot";
+import aleo from "./LICENSES/aleo.txt?raw";
 import ibmPlexSans from "./LICENSES/ibm-plex-sans.txt?raw";
 import ibmPlexSansCondensed from "./LICENSES/ibm-plex-sans-condensed.txt?raw";
 import jetbrainsMono from "./LICENSES/jetbrains-mono.txt?raw";
@@ -26,7 +27,6 @@ import monaSans from "./LICENSES/mona-sans.txt?raw";
 import notoSansSc from "./LICENSES/noto-sans-sc.txt?raw";
 import shantellSans from "./LICENSES/shantell-sans.txt?raw";
 import lxgwWenkaiGbScreen from "./LICENSES/lxgw-wenkai-gb-screen.txt?raw";
-import sora from "./LICENSES/sora.txt?raw";
 import lucide from "../components/icons/sets/LICENSES/lucide.txt?raw";
 import octicons from "../components/icons/sets/LICENSES/octicons.txt?raw";
 
@@ -123,13 +123,13 @@ export const FONT_CREDITS: readonly FontCredit[] = [
   },
   {
     // Vendored, and named by no theme: the public sites' header sets the product name in it,
-    // cut to the name's letters (`vendored-fonts.json`, `sora/README.md`).
-    id: "sora",
-    family: "Sora",
+    // cut to the name's letters (`vendored-fonts.json`, `aleo/README.md`).
+    id: "aleo",
+    family: "Aleo",
     themes: [],
-    source: "https://github.com/google/fonts/tree/main/ofl/sora",
+    source: "https://github.com/google/fonts/tree/main/ofl/aleo",
     licenseTitle: OFL,
-    licenseText: sora,
+    licenseText: aleo,
   },
 ];
 
