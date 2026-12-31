@@ -66,7 +66,6 @@
   --scene-sea: #0b2963;
   --scene-mirror: #143777;
   --scene-glint: #2a4d92;
-  --scene-ice: #ffffff;
   --scene-ice-side: #a9c1ea;
   position: absolute;
   inset: 0;
@@ -81,7 +80,6 @@
   --scene-sea: #0a1a38;
   --scene-mirror: #0f2347;
   --scene-glint: #1f3764;
-  --scene-ice: var(--color-gray-950);
   --scene-ice-side: #324c7c;
 }
 /* The seam lies behind the window; a hair of overlap keeps it closed at odd widths. */
@@ -125,9 +123,6 @@
 }
 .scene-floe-side {
   fill: var(--scene-ice-side);
-}
-.scene-ice {
-  fill: var(--scene-ice);
 }
 
 /* ---------- The window ---------- */
