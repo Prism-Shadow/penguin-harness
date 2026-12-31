@@ -766,15 +766,29 @@ export const footprints: Record<string, Footprint> = {
       person: t("应用中心 → 任务管理器", "App Center → Task Manager"),
       agent: t("Skill task-manager；penguin storage", "Skill task-manager; penguin storage"),
     },
-    owns: under("plugins", "backup", "storage", "task-manager"),
+    owns: under("plugins", "storage", "task-manager"),
     principle: t("每一项在删除前重新核验", "Each item is checked again right before it is removed"),
     guides: guides("resources", "plugins/task-manager/skills/task-manager/SKILL.md"),
     documents: documents(
-      // The Task Manager has no page. `settings#Storage` is about one of the other two plugins only.
+      // The Task Manager has no page, and `settings#Storage` is about the other plugin only.
       [],
       ["plugins/storage/skills/storage/SKILL.md"],
       [],
     ),
+  },
+
+  backup: {
+    usage: {
+      person: t("设置 → 备份与迁移", "Settings → Backup & move"),
+      agent: null,
+    },
+    owns: ["plugins/backup"],
+    principle: t(
+      "备份不含密钥；恢复默认保留已有内容",
+      "No backup holds a key; a restore keeps what is already here",
+    ),
+    guides: guides("backup"),
+    documents: documents(["cli#penguin backup"], [], ["server-api#Backup & move (admin only)"]),
   },
 
   "file-browser": {
