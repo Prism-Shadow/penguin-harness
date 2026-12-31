@@ -160,7 +160,7 @@ export const en: Strings = {
   harnessOs: {
     title: "Harness OS: vibe coding, what you see is what you get",
     subtitle:
-      "Say what you want and the app opens, ready to play. Ask for a change and it hot-reloads on the spot, better every time.",
+      "A new app opens at once, ready to use. Ask for a change while you use it, and it hot-reloads on the spot, better every time.",
     demo: {
       label: "Demo",
       game: "Catch the Fish",

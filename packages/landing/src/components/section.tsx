@@ -41,7 +41,7 @@ export function Section({
               </h2>
             )}
             {subtitle && (
-              <p className="mx-auto mt-4 max-w-3xl text-base leading-7 text-pretty text-gray-600 dark:text-gray-400">
+              <p className="mx-auto mt-4 max-w-3xl text-base leading-7 text-balance text-gray-600 dark:text-gray-400">
                 {typeof subtitle === "string"
                   ? subtitle
                   : subtitle.map((line) => (

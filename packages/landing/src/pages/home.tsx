@@ -7,6 +7,7 @@ import { Hero } from "../sections/hero";
 import { RsiLoop } from "../sections/rsi-loop";
 import { HarnessOs } from "../sections/harness-os";
 import { Adapters } from "../sections/adapters/adapters";
+import { Cases } from "../sections/cases";
 import { Open } from "../sections/open";
 import { Close } from "../sections/close";
 import { SiteScrollTop } from "@prismshadow/penguin-ui/site";
@@ -21,7 +22,7 @@ export function HomePage() {
       <RsiLoop />
       <HarnessOs />
       <Adapters />
-      {/* sections/cases: the five cases. */}
+      <Cases />
       <Open />
       <Close />
       <SiteScrollTop label={S.backToTop} targetId="home-top" />

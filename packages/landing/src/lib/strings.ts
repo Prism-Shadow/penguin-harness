@@ -168,7 +168,7 @@ export const zh = {
   /** Harness OS (sections/harness-os.tsx): an app made and changed by a sentence at a time. */
   harnessOs: {
     title: "Harness\u00a0OS：Vibe\u00a0Coding，所见即所得",
-    subtitle: "说一句话，应用当场打开，马上就能玩。想改哪里接着说，它立刻热更新，越改越好。",
+    subtitle: "应用做好就在手边，马上能玩。用着想改哪里就接着说，它当场热更新，越改越好。",
     demo: {
       label: "演示",
       game: "抓小鱼",
