@@ -69,7 +69,7 @@
     .look {
       --look-glass: rgb(34 44 66 / 0.3);
       --look-lens: rgb(150 180 230 / 0.09);
-      --look-frost: blur(28px) saturate(1.5) brightness(3);
+      --look-frost: blur(28px) saturate(1.1) brightness(2.8);
     }
   }
 }
