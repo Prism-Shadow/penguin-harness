@@ -11,6 +11,7 @@
  * diagnostics into our own vocabulary would only lose detail.
  */
 import { execFile, spawn } from "node:child_process";
+import { stopProcessTree, stopTreeOnExit } from "../process-tree.js";
 
 export interface ExecResult {
   code: number;
@@ -43,9 +44,10 @@ export function run(
   args: string[],
   opts: { timeoutMs?: number } & ChildLaunch = {},
 ): Promise<ExecResult> {
-  // execFile does not pass `detached` on to the child; a detached run is a spawn with nothing on
-  // its stdin, which is what a command without input reads anyway.
-  if (opts.detached === true) {
+  // execFile does not pass `detached` on to the child, and on Windows its built-in timeout kills
+  // only the direct child PID — leaving nested ssh ProxyJump (`ssh -W`) descendants orphaned.
+  // Routing both through spawn lets stopProcessTree end the entire tree on timeout or exit.
+  if (opts.detached === true || process.platform === "win32") {
     return runWithInput(file, args, { ...opts, input: Buffer.alloc(0) });
   }
   return new Promise((resolve) => {
@@ -96,18 +98,21 @@ export function runWithInput(
   opts: { input: Buffer; onLine?: (line: string) => void; timeoutMs?: number } & ChildLaunch,
 ): Promise<ExecResult> {
   return new Promise((resolve) => {
+    const detached = opts.detached === true;
     const child = spawn(file, args, {
       stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
       ...(opts.env === undefined ? {} : { env: opts.env }),
-      ...(opts.detached === true ? { detached: true } : {}),
+      ...(detached ? { detached: true } : {}),
     });
+    const disarmExit = stopTreeOnExit(child, { group: detached });
     let stdout = "";
     let stderr = "";
     let pending = "";
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill();
+      stopProcessTree(child, { group: detached });
     }, opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     // Decoding is the stream's, not each chunk's: a multibyte character whose bytes land in
     // two `data` events would otherwise become two replacement characters. This path carries
@@ -128,12 +133,14 @@ export function runWithInput(
     child.stderr.on("data", (chunk: string) => (stderr += chunk));
     child.on("close", (code) => {
       clearTimeout(timer);
+      disarmExit();
       // Whatever the last chunk left without a newline is still a line the far side wrote.
       if (pending.trim() !== "") opts.onLine?.(pending.trim());
       resolve({ code: code ?? 1, stdout, stderr, timedOut });
     });
     child.on("error", (err) => {
       clearTimeout(timer);
+      disarmExit();
       resolve({ code: 1, stdout, stderr: `${stderr}${err.message}\n`, timedOut });
     });
     // A remote that never reads stdin (a refused connection) closes the pipe under us.

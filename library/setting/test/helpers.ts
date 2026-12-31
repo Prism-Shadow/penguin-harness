@@ -12,7 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 
 export async function makeTempRoot(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), "penguin-setting-test-"));

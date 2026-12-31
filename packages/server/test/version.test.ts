@@ -19,7 +19,7 @@
  *
  * Nothing here touches the network or spawns a process: the release lookup is the fetch fake.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { VERSION } from "@prismshadow/penguin-core";
@@ -71,45 +71,28 @@ function updateCheck(
   return { service, calls: () => releases.calls.length, requests: releases.calls };
 }
 
-describe("GET /api/version", () => {
+describe("About page", () => {
   let t: TestApp;
-  beforeEach(async () => {
-    t = await createTestApp();
-  });
-  afterEach(async () => {
-    await t.cleanup();
+  beforeAll(async () => {
+    t = await createTestApp({ updateCheck: updateCheck(() => releaseResponse("v99.0.0")).service });
+    return t.cleanup;
   });
 
-  it("requires auth and serves the version report unchanged", async () => {
+  it("requires auth and reports the running build before and after a harness push", async () => {
     expect((await t.app.request("/api/version")).status).toBe(401);
-
-    const admin = await loginAdmin(t.app);
-    const res = await apiClient(t.app, admin.cookie).get("/api/version");
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as VersionResponse;
-    // Compared against the producer, never against literals. The release workflow STAMPS
-    // core's constants before it builds and tests, so a hardcoded null passes everywhere
-    // except the one job that matters — the npm publish — where it failed the release.
-    // This is also the contract that `penguin version --json` prints the same record: the
-    // route adds no field of its own and drops none.
+    const client = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+    const get = async () => {
+      const res = await client.get("/api/version");
+      expect(res.status).toBe(200);
+      return (await res.json()) as VersionResponse;
+    };
+    const body = await get();
+    // The release build stamps the same report that the CLI prints.
     expect(body).toEqual(await versionReport(t.root));
-    // Non-vacuous floor, in case the report itself ever comes back degenerate.
     expect(body.version).toBe(VERSION);
-    // `v` and a digit is the whole guarantee: a tag description names the nearest reachable
-    // tag, which is the PREVIOUS version throughout release preparation (VERSION is bumped
-    // in its own commit, the tag follows), so pinning `v${VERSION}` would fail on exactly
-    // the branch that cuts a release.
     expect(body.describe).toMatch(/^v\d/);
     expect(["release", "source"]).toContain(body.channel);
-  });
-
-  it("reports no harness for a root with nothing pushed, and the store's once there is", async () => {
-    const admin = await loginAdmin(t.app);
-    const get = async () =>
-      (await (await apiClient(t.app, admin.cookie).get("/api/version")).json()) as VersionResponse;
-
-    // A fresh test root has an empty HMR store: the build is packaged, not hot-updated.
-    expect((await get()).harness).toBeNull();
+    expect(body.harness).toBeNull();
 
     const hmrDir = path.join(t.root, "hmr");
     await fs.mkdir(hmrDir, { recursive: true });
@@ -129,18 +112,10 @@ describe("GET /api/version", () => {
       assets: null,
     });
   });
-});
-
-describe("GET /api/version/update-check", () => {
-  let t: TestApp;
-  afterEach(async () => {
-    await t.cleanup();
-  });
 
   it("reports a newer release with its URL and publish date", async () => {
-    t = await createTestApp({ updateCheck: updateCheck(() => releaseResponse("v99.0.0")).service });
-    const admin = await loginAdmin(t.app);
-    const res = await apiClient(t.app, admin.cookie).get("/api/version/update-check");
+    const client = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+    const res = await client.get("/api/version/update-check");
     expect(res.status).toBe(200);
     const body = (await res.json()) as UpdateCheckResponse;
     expect(body.currentVersion).toBe(VERSION);
@@ -152,6 +127,13 @@ describe("GET /api/version/update-check", () => {
     expect(body.publishedAt).toBe("2026-07-01T00:00:00Z");
     expect(body.error).toBeUndefined();
     expect(body.disabled).toBeUndefined();
+  });
+});
+
+describe("GET /api/version/update-check", () => {
+  let t: TestApp;
+  afterEach(async () => {
+    await t.cleanup();
   });
 
   it("answers an unreachable endpoint with a 200 carrying error=network, not a 5xx", async () => {

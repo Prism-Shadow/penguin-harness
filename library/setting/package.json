@@ -15,6 +15,7 @@
   "files": [
     "LICENSE",
     "dist",
+    "ifaces.json",
     "src/admin-settings-routes.ts",
     "src/app-data.ts",
     "src/cli",
@@ -139,6 +140,7 @@
     },
     "./resource-limits": {
       "types": "./dist/resource-limits.d.ts",
+      "browser": "./src/resource-limits.ts",
       "import": "./dist/resource-limits.js"
     },
     "./setting": {
@@ -205,7 +207,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",
@@ -214,10 +216,12 @@
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-theme-pack": "workspace:*",
     "hono": "4.13.24"
   },
   "devDependencies": {
+    "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "@types/node": "^24",

@@ -10,7 +10,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { Config, Db, Hmr, Log } from "../hmr/capabilities.js";
-import { pluginBases } from "../plugin/loader.js";
+import { pluginBases } from "@prismshadow/penguin-library-plugin/loader";
 import type { AppData } from "@prismshadow/penguin-library-setting/app-data";
 import { AppSeeds, copyAppSeeds } from "@prismshadow/penguin-library-plugin/app-seeds";
 
@@ -32,7 +32,7 @@ export class HostAppSeeds implements AppSeeds {
   @Use() private readonly appData!: AppData;
 
   async seedProject(projectId: string): Promise<void> {
-    const log = (line: string) => this.log.line(line);
+    const log = (line: string) => this.log.info(line);
     try {
       await copyAppSeeds({
         root: this.config.root,

@@ -16,13 +16,14 @@ import type { Server as HttpServer } from "node:http";
 import { serve } from "@hono/node-server";
 import { WebSocket } from "ws";
 import { describe, expect, it } from "vitest";
+import { parseManifest } from "@prismshadow/penguin-core/kernel";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import { createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { answerStartingUpgrades, startingResponse, TRY_AGAIN_LATER } from "../src/hmr/starting.js";
 import { liveNode } from "../src/hmr/live-node.js";
-import type { Reassembly } from "../src/hmr/capabilities.js";
 import { apiSocketPath } from "../src/api/types.js";
 
 /** A listener over `fetch`, on an ephemeral port; `close` ends it and its connections. */
@@ -138,23 +139,44 @@ describe("a client that arrives before the App is built", () => {
 
 describe("a handshake while a swap has the running tree disposed", () => {
   it("is authenticated by the auth resolved last, and the process goes on", async () => {
-    const t = await createTestApp();
+    let duringSwap: (() => Promise<void>) | undefined;
+    const plugins = new PluginHost();
+    plugins.use({
+      specifier: "swap-probe",
+      modules: [
+        {
+          manifest: parseManifest({
+            name: "swap-probe",
+            requires: {},
+            provides: {},
+            children: [],
+          }),
+          async create() {
+            await duringSwap?.();
+            return { api: {} };
+          },
+        },
+      ],
+      replaces: [],
+    });
+    const t = await createTestApp({ plugins });
     const { cookie } = await loginAdmin(t.app);
     const { server, port, close } = await listen(t.app.fetch);
     attachApp(server, t);
     try {
       expect(await handshake(port, cookie)).toBe("served");
-      const reassembly = t.deps.tree.api<Reassembly>("RuntimeModule", "Reassembly");
-      // What a swap does first: the running tree is disposed before its successor is built.
-      (await t.deps.hmr.ensure()).api.business()!.dispose();
-      expect(() => t.boot.tree.api("IdentityModule", "Auth")).toThrow(
-        "no api 'Auth' on module 'IdentityModule'",
-      );
-
-      expect(await handshake(port, cookie)).toBe("served");
-      expect(await handshake(port, "penguin_session=forged")).toEqual({ refused: 401 });
-
-      expect(await reassembly.reassemble()).toBe(true);
+      // Enter the real swap after the old tree is disposed, before its successor is live.
+      let checked = false;
+      duringSwap = async () => {
+        expect(() => t.boot.tree.api("IdentityModule", "Auth")).toThrow(
+          "no api 'Auth' on module 'IdentityModule'",
+        );
+        expect(await handshake(port, cookie)).toBe("served");
+        expect(await handshake(port, "penguin_session=forged")).toEqual({ refused: 401 });
+        checked = true;
+      };
+      expect(await t.reload()).toBe(true);
+      expect(checked).toBe(true);
       expect(await handshake(port, cookie)).toBe("served");
     } finally {
       await close();

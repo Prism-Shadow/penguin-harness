@@ -22,6 +22,7 @@
  * first. An id that every machine denied is remembered as a miss for a short while, so a bad id
  * retried in a loop does not ask the whole fleet on every try.
  */
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { MachineApi } from "./machine-api.js";
 
 /** Where a Session lives: the machine, and the Project it belongs to there. */
@@ -56,7 +57,7 @@ export interface MachineCandidate {
 
 export interface SessionMachineIndexOptions {
   /** The clock a miss expires by. */
-  now?: () => number;
+  clock?: Clock;
   /** The most Sessions remembered at once. */
   capacity?: number;
   /** How long an id that every machine denied stays a miss. */
@@ -99,13 +100,13 @@ export class SessionMachineIndex {
   readonly #misses = new Map<string, number>();
   /** The ask in flight for an id, so that concurrent requests for it share one round of asks. */
   readonly #asking = new Map<string, Promise<SessionResolution>>();
-  readonly #now: () => number;
+  readonly #clock: Clock;
   readonly #capacity: number;
   readonly #missTtlMs: number;
   readonly #askTimeoutMs: number;
 
   constructor(options: SessionMachineIndexOptions = {}) {
-    this.#now = options.now ?? Date.now;
+    this.#clock = options.clock ?? systemClock;
     this.#capacity = options.capacity ?? CAPACITY;
     this.#missTtlMs = options.missTtlMs ?? MISS_TTL_MS;
     this.#askTimeoutMs = options.askTimeoutMs ?? ASK_TIMEOUT_MS;
@@ -154,7 +155,8 @@ export class SessionMachineIndex {
     if (known !== null) return Promise.resolve({ place: known, silent: [], refused: [] });
     const until = this.#misses.get(sessionId);
     if (until !== undefined) {
-      if (until > this.#now()) return Promise.resolve({ place: null, silent: [], refused: [] });
+      if (until > this.#clock.now().getTime())
+        return Promise.resolve({ place: null, silent: [], refused: [] });
       this.#misses.delete(sessionId);
     }
     let asking = this.#asking.get(sessionId);
@@ -234,7 +236,7 @@ export class SessionMachineIndex {
       this.note(sessionId, outcome.place.machineId, outcome.place.projectId);
     } else if (outcome.silent.length === 0 && outcome.refused.length === 0) {
       this.#misses.delete(sessionId);
-      this.#misses.set(sessionId, this.#now() + this.#missTtlMs);
+      this.#misses.set(sessionId, this.#clock.now().getTime() + this.#missTtlMs);
       if (this.#misses.size > MISS_CAPACITY) this.#evictOldest(this.#misses);
     }
     return outcome;

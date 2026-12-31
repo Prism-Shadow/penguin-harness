@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "penguin": {
-    "version": "2026.12.14.1",
+    "version": "2026.12.22.1",
     "appCenter": {
       "show": true,
       "title": "AI Slides",
@@ -15,12 +15,12 @@
         "name": "Workbench",
         "requires": {
           "host": {
-            "iface": "@prismshadow/penguin-server#WorkbenchHost",
+            "iface": "penguin#WorkbenchHost",
             "from": "Host"
           }
         },
         "provides": {
-          "main": "@prismshadow/penguin-server#WorkbenchMain"
+          "main": "penguin#WorkbenchMain"
         },
         "contributes": {
           "WebModule.sessionTabs": [

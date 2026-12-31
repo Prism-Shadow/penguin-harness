@@ -55,17 +55,18 @@ import { isNewSemanticId, NEW_ID_RULE, SEMANTIC_ID_RULE } from "./ids.js";
 import { agentAvatarRev } from "./agent-avatar.js";
 import { isWorkbenchId } from "./agent-vocab.js";
 import { isTopicFileName } from "./memory-service.js";
-import type {
-  AgentAuthor,
-  AgentCreation,
-  AgentDeletionInfo,
-  AgentListItem,
-  PluginUpdateRef,
-} from "./types.js";
+import type { AgentAuthor, AgentDeletionInfo, PluginUpdateRef } from "./types.js";
 import { refuseReservedAgentId } from "./system-agent.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import type { AgentConfig, AgentLifecycle, AgentPackage, Snapshots } from "./contract.js";
+import type {
+  AgentConfig,
+  AgentCreation,
+  AgentLifecycle,
+  AgentListItem,
+  AgentPackage,
+  Snapshots,
+} from "./contract.js";
 import type { AgentIndex } from "@prismshadow/penguin-library-project";
 import type {
   AgentDirectorySkills,
@@ -171,15 +172,13 @@ function indexAgentPlugins(library: readonly LibraryPlugin[]) {
   };
 }
 
-export type { AgentListItem, AgentCreation } from "./types.js";
+export type { AgentListItem, AgentCreation } from "./contract.js";
 
 /**
- * The agent service's component declaration: it keeps the server's manifest key
- * (`@prismshadow/penguin-server#AgentService`, the one plugins require) while the class lives
- * in this package; the server's provider node — named `AgentService`, as the component was —
- * builds and binds it, so this declaration is not itself an assembled node.
+ * The agent service's component declaration (`penguin#AgentService`): the server's provider node
+ * — named `AgentService` — builds and binds it, so this declaration is not itself an assembled node.
  */
-@Component({ name: "AgentServiceImpl", key: "@prismshadow/penguin-server#AgentService" })
+@Component({ name: "AgentServiceImpl" })
 export class AgentService implements AgentLifecycle {
   @Use() private readonly paths!: AgentPaths;
   private get root(): string {
@@ -252,7 +251,7 @@ export class AgentService implements AgentLifecycle {
     // The plugin library is read once for the whole list (every Agent is checked against the
     // same files). Meta reads and mtime stats for each Agent run in parallel (Promise.all
     // preserves the sorted order).
-    const library = indexAgentPlugins(this.library.list());
+    const library = indexAgentPlugins(await this.library.current());
     // An index row is listed only while its folder is an Agent by the routes' own rule: a row
     // whose folder has lost its system_config.yaml would be a card that neither opens nor deletes.
     const present = await Promise.all(

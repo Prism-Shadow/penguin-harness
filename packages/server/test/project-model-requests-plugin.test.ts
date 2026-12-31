@@ -1,6 +1,6 @@
 /**
  * Plugin-manifest wiring check for ProjectModelRequests on the assembled server:
- * a plugin declaring `requires` on `@prismshadow/penguin-server#ProjectModelRequests`
+ * a plugin declaring `requires` on `penguin#ProjectModelRequests`
  * from `ModelToolsModule` resolves the capability at boot, streams a reply through a
  * loopback MMSP server, and records a usage row on the Session.
  */
@@ -33,7 +33,7 @@ function toolsPlugin(): ModuleDef {
       name: "AcmeTools",
       requires: {
         requests: {
-          iface: "@prismshadow/penguin-server#ProjectModelRequests",
+          iface: "penguin#ProjectModelRequests",
           from: "ModelToolsModule",
         },
       },

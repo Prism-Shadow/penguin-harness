@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { systemClock } from "@prismshadow/penguin-library-sys";
 import os from "node:os";
 import path from "node:path";
 /**
@@ -203,7 +204,7 @@ export class OrganizationService {
   ) {}
 
   private now(): number {
-    return this.deps.now?.() ?? Date.now();
+    return (this.deps.clock ?? systemClock).now().getTime();
   }
 
   /** The organization a session belongs to, for the `PENGUIN_ORG_ID` control variable. */
@@ -2881,7 +2882,7 @@ function calendarStatus(
  * the route group names one node instead of reaching into a bag. The Agent routes read the
  * two employment views (the list's marks, the delete guard).
  */
-@Interface("@prismshadow/penguin-server#OrgService")
+@Interface()
 export abstract class OrgService {
   // ---------------------------------------------------------------------------
   // Organizations
@@ -3224,7 +3225,7 @@ export abstract class OrgService {
 }
 
 /** The organization scheduler as the boot sequence drives it (the pass itself is internal). */
-@Interface("@prismshadow/penguin-server#OrgScheduler")
+@Interface()
 export abstract class OrgScheduler {
   /**
    * The periodic pass, and one pass now — the returned promise is that first pass. The tick is

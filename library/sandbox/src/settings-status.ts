@@ -53,7 +53,6 @@ export function backendChecks(sandbox: Sandbox, host: SandboxPluginHost): Sandbo
 @Component({
   // The manifest key the status contributor has always carried, pinned across the package
   // move (an unpinned component's key is derived from its package's name).
-  key: "@prismshadow/penguin-server#SandboxSettingsStatus",
   contributes: {
     "PluginConfigPage.status": [{ id: "sandbox.status", group: "sandbox" }],
   },

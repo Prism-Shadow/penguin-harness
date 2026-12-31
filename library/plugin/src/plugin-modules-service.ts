@@ -6,21 +6,21 @@
  * (@Module in packages/server) injects the capabilities with @Use, composes the user
  * channel lookup over its own channel hub and the user channel key, and calls the factory.
  */
-import type { Db } from "@prismshadow/penguin-library-db";
-import type { Users } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import type {
   PluginModulePreinstalls,
   PluginModuleRequests,
 } from "@prismshadow/penguin-library-setting";
 import type { PluginLibrary } from "./library-module.js";
+import type { Log } from "@prismshadow/penguin-library-log";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type {
   PluginChannels,
-  PluginClock,
   PluginHmr,
-  PluginLog,
+  PluginMachineId,
   PluginProcessConfig,
-  PluginReassembly,
+  ReassemblyChange,
 } from "./ports.js";
 import { PluginModulesService } from "./plugin-modules.js";
 
@@ -30,9 +30,9 @@ export * from "./plugin-modules.js";
 export interface PluginModulesServiceDeps {
   config: PluginProcessConfig;
   hmr: PluginHmr;
-  reassembly: PluginReassembly;
+  apply: (change: ReassemblyChange) => Promise<boolean>;
   projectConfig: ProjectConfigStore;
-  db: Db;
+  machineIdSource: PluginMachineId;
   library: PluginLibrary;
   ledger: PluginModuleRequests;
   /** Which Projects each preinstalled module was handled for (PRFC-0030). */
@@ -42,14 +42,15 @@ export interface PluginModulesServiceDeps {
   users: Users;
   /** One user's live channel, by user id — the server composes this over its channel hub and the user channel key. */
   channels: PluginChannels;
-  log: PluginLog;
-  clock: PluginClock;
+  log: Log;
+  clock: Clock;
 }
 
-/** Builds the service: its capabilities written onto a fresh instance, then its setup. */
+/** Builds the service: keeps `apply` private on the instance, writes the remaining ports, then runs setup. */
 export function assemblePluginModulesService(deps: PluginModulesServiceDeps): PluginModulesService {
-  const service: PluginModulesService = new PluginModulesService();
-  Object.assign(service, deps);
+  const { apply, ...ports } = deps;
+  const service: PluginModulesService = new PluginModulesService(apply);
+  Object.assign(service, ports);
   service.setup();
   return service;
 }

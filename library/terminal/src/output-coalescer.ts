@@ -15,6 +15,8 @@
  * (link-quality.ts). It is read per burst, never cached.
  */
 
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
+
 export const DEFAULT_COALESCE_WINDOW_MS = 5;
 
 export class TerminalOutputCoalescer {
@@ -25,7 +27,7 @@ export class TerminalOutputCoalescer {
   constructor(
     private readonly flushFn: (data: string) => void,
     private readonly window: number | (() => number) = DEFAULT_COALESCE_WINDOW_MS,
-    private readonly now: () => number = () => Date.now(),
+    private readonly clock: Clock = systemClock,
   ) {}
 
   private windowMs(): number {
@@ -39,7 +41,7 @@ export class TerminalOutputCoalescer {
     if (this.timer !== null) return; // a trailing flush is already scheduled
 
     const windowMs = this.windowMs();
-    const elapsed = this.now() - this.lastFlushAt;
+    const elapsed = this.clock.now().getTime() - this.lastFlushAt;
     if (elapsed >= windowMs) {
       this.flush(); // leading edge: straight through, no added latency
       return;
@@ -59,7 +61,7 @@ export class TerminalOutputCoalescer {
       clearTimeout(this.timer);
       this.timer = null;
     }
-    this.lastFlushAt = this.now();
+    this.lastFlushAt = this.clock.now().getTime();
     if (this.pending.length === 0) return;
     const data = this.pending;
     this.pending = "";

@@ -49,18 +49,8 @@ export interface HookItem {
   icon?: IconRef;
 }
 
-/**
- * An icon, as a listing sends one: where this server serves the image, and how to draw it. An
- * icon never travels as markup. `url` is a path on this server that carries the image's content
- * revision (`?rev=`), so it is cached for good; it serves SVG, PNG, JPEG, WebP, GIF or AVIF under
- * the type its bytes say, sandboxed (`Content-Security-Policy: …; sandbox`, `nosniff`). Draw it
- * with `<img>`, or — when `tint` is set — as a CSS mask filled with the text colour.
- */
-export interface IconRef {
-  url: string;
-  /** A monochrome SVG (every paint `currentColor` or `none`): drawn as a mask in the text colour. Otherwise drawn as itself. */
-  tint: boolean;
-}
+import type { IconRef } from "@prismshadow/penguin-library-http/types";
+export type { IconRef };
 
 /**
  * How many times each plugin is installed, for the market's 热门 / 飙升 (popular / rising) panel:
@@ -1318,3 +1308,29 @@ export interface PluginConfigActionResponse {
   /** The groups as they stand after it ran: a setup that worked changes what the page says. */
   plugins: PluginConfigEntry[];
 }
+
+/** GET / PUT /api/admin/plugin-config's answer: every declared group as it stands. */
+export interface PluginConfigResponse {
+  plugins: PluginConfigEntry[];
+}
+
+/**
+ * PUT /api/admin/plugin-config — one group's update. Every named field is validated
+ * against its type; an omitted field keeps its stored value; a secret sent as the masked
+ * value keeps the stored one, and `null` or `""` clears any field. 400 `plugin_config_invalid`
+ * (with `field`) on a value that does not fit or a required field left empty; 404
+ * `plugin_config_unknown` for a name no group answers to.
+ */
+export interface PluginConfigUpdateRequest {
+  name: string;
+  values: Record<string, unknown>;
+}
+
+/**
+ * A library plugin's server module changed on this server, through an Agent install or the
+ * administrator's decision (PRFC-0031): it was enabled, asked for, declined or stopped. No
+ * payload: a page re-reads what it shows (an Agent's plugins, the Plugins page, the
+ * administrator's request list). To the administrator, and to the users of the Project the
+ * row belongs to; never a toast.
+ */
+export type PluginModulesChangedEvent = { type: "plugin_modules_changed" };

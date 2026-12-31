@@ -16,6 +16,7 @@ import type {
   UtilityCompletion,
 } from "@prismshadow/penguin-library-project";
 import type { AmspRecord } from "@prismshadow/penguin-core";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
 import type { CompanyServerEvent, OrgCache } from "../organization.js";
@@ -210,12 +211,12 @@ export interface OrgDeps {
   notifyProject: (projectId: string, event: CompanyServerEvent) => void;
   /** The admin master switch, read per pass so a change applies without a restart. */
   companyModeEnabled: () => boolean;
-  now?: () => number;
+  clock?: Clock;
   log?: (line: string) => void;
 }
 
 /** What company mode needs of the session runtime — declared at the consumer (Go style). */
-@Interface("@prismshadow/penguin-server#OrgRuns")
+@Interface()
 export abstract class OrgRuns {
   abstract statusOf(sessionId: string): SessionStatus;
   abstract startTask(
@@ -231,7 +232,7 @@ export abstract class OrgRuns {
   ): () => void;
 }
 
-@Interface("@prismshadow/penguin-server#OrgSessions")
+@Interface()
 export abstract class OrgSessions {
   abstract createSession(args: {
     projectId: string;

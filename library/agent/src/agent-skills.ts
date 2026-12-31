@@ -22,7 +22,6 @@ import type { AgentPaths } from "./ports.js";
 
 @Component({
   name: "InstalledAgentSkillsImpl",
-  key: "@prismshadow/penguin-server#InstalledAgentSkills",
 })
 export class InstalledAgentSkills {
   @Use() private readonly paths!: AgentPaths;

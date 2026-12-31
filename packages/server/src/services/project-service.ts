@@ -24,14 +24,18 @@ import type {
   ProjectLifecycle,
   Projects,
 } from "@prismshadow/penguin-library-project";
-import type { Users, UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type { SessionIndex, Schedules } from "@prismshadow/penguin-library-session";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import type { ErrorLog, Errors, UsageStore } from "@prismshadow/penguin-library-observability";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
-import { ProjectRuns, ProjectService } from "@prismshadow/penguin-library-project/project-service";
+import {
+  type ProjectRuns,
+  ProjectService,
+} from "@prismshadow/penguin-library-project/project-service";
 
 export * from "@prismshadow/penguin-library-project/project-service";
 

@@ -30,9 +30,7 @@ describe("AgentSkills", () => {
 
   beforeAll(async () => {
     // The plugin's own view: the host's declaration, as its build copies it under its own key.
-    const host = (table as unknown as IfaceTable).ifaces[
-      "@prismshadow/penguin-server#AgentSkills"
-    ]!;
+    const host = (table as unknown as IfaceTable).ifaces["penguin.server#AgentSkills"]!;
     const plugins = new PluginHost();
     plugins.use({
       specifier: "@acme/skills",

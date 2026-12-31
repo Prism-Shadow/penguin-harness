@@ -35,6 +35,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MachineCheck } from "../src/contract.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { MACHINE_SCHEMA } from "../src/schema.js";
 import { MachinesRepo } from "../src/machine.js";
 import { MachinesService } from "../src/service.js";
 import type { MachinesEffects } from "../src/service.js";
@@ -92,7 +93,7 @@ async function serviceFor(
   const service = new MachinesService(
     root,
     "TESTlocalID00000",
-    new MachinesRepo(openDatabase(":memory:")),
+    new MachinesRepo(openDatabase(":memory:", [MACHINE_SCHEMA])),
     {
       listAliases: () => ["box"],
       resolvePlan: () => ({
@@ -101,7 +102,7 @@ async function serviceFor(
         hmrDir: null,
         version: "0.2.13",
       }),
-      now: () => new Date("2026-10-10T12:00:00.000Z"),
+      clock: { now: () => new Date("2026-10-10T12:00:00.000Z") },
       runOn: async (_target, command) => {
         sent.push(command);
         return runOn(command);

@@ -27,15 +27,14 @@ import type { AuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime
 import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
 import {
   Channels,
-  Clock,
   Config,
-  Db,
   HmrControl,
-  Log,
   Paths,
   Proxy,
   ResourceGroups,
 } from "@prismshadow/penguin-library-http/host-ports";
+import { ConsoleLog, Log } from "@prismshadow/penguin-library-log";
+import { Clock, SystemClock } from "@prismshadow/penguin-library-sys";
 import type { ChannelHub, Channel } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ProxySettings } from "../net/proxy.js";
 import type { HmrHost, Hmr as HmrControlOf } from "@prismshadow/penguin-hmr";
@@ -415,14 +414,26 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
  */
 
 /**
- * The interface classes for the published capabilities are declared once in the library
- * package (`@prismshadow/penguin-library-http/host-ports`), so a domain library can name
- * the same handles without reaching into the server. This file imports and re-exports
- * them: the re-export keeps every server-side consumer's import site here, and the
- * Runtime* providers below are the compile-time proof that the claimed objects still
- * satisfy the published classes.
+ * The interface classes for the published capabilities are declared once in their L1 library
+ * packages (HTTP host ports, Log and Sys),
+ * so a domain library can name the same handles without reaching into the server. This file
+ * imports and re-exports them with ConsoleLog and SystemClock, keeping every server-side
+ * consumer's import site here, and the Runtime* providers below are the compile-time proof that
+ * the claimed objects still satisfy the published classes.
  */
-export { Channels, Clock, Config, Db, HmrControl, Log, Paths, Proxy, ResourceGroups };
+export type { Db } from "@prismshadow/penguin-library-http/host-ports";
+export {
+  Channels,
+  Clock,
+  Config,
+  ConsoleLog,
+  HmrControl,
+  Log,
+  Paths,
+  Proxy,
+  ResourceGroups,
+  SystemClock,
+};
 
 /** One SSE channel (the class in runtime/channel.ts satisfies this). */
 export type ChannelApi = Pick<
@@ -547,37 +558,9 @@ export class RuntimeHmrControl {
   }
 }
 
-/**
- * The App re-assembling itself from the same bundle — how a plugin change applies without
- * a process restart. The PLATFORM's own, above the seam: it re-boots its inner tree with
- * the kernel's upgrade, and the runtime holds the same outer instance throughout (see
- * hmr/platform.ts). Nothing here is a runtime capability, so it works on every runtime.
- */
-/**
- * A configuration change that a re-assembly applies: written just before the new tree
- * boots, in the same queue as every other re-assembly (so two edits of one file never
- * interleave), and undone before the previous tree is restored when that boot fails — the
- * restore boot reads the same configuration, and a change that broke the tree once would
- * break it again.
- */
-export interface ReassemblyChange {
-  write(): Promise<void>;
-  undo(): Promise<void>;
-}
-/** Triggers in-process App tree re-assembly when the active plugin set changes. */
-@Interface()
-export abstract class Reassembly {
-  /** Whether the re-assembled tree is the one now running; false when its boot failed and the previous one was restored. */
-  abstract reassemble(change?: ReassemblyChange): Promise<boolean>;
-}
-@Module()
-export class AppReassembly {
-  @Provide() reassembly!: Reassembly;
-  constructor(private readonly run: (change?: ReassemblyChange) => Promise<boolean>) {}
-  setup() {
-    this.reassembly = { reassemble: this.run };
-  }
-}
+/** Data for a queued plugin edit, not a capability exported by RuntimeModule. */
+export type { ReassemblyChange } from "@prismshadow/penguin-library-http/plugin-ports";
+
 @Module()
 export class RuntimeDesktop {
   @Provide() desktop!: Desktop;
@@ -617,22 +600,6 @@ export class RuntimeResourceGroups {
   constructor(private readonly adoptable: (group: string) => boolean) {}
   setup() {
     this.resourceGroups = { adoptable: this.adoptable };
-  }
-}
-
-/** The process log; a test replaces it with a sink. */
-@Component()
-export class ConsoleLog implements Log {
-  line(text: string): void {
-    console.log(text);
-  }
-}
-
-/** Wall-clock time; a test replaces it with a frozen one. */
-@Component()
-export class SystemClock implements Clock {
-  now(): Date {
-    return new Date();
   }
 }
 

@@ -129,7 +129,7 @@ function checked(task: AgentTaskStart): AgentTaskStart {
   return out;
 }
 
-@Component({ name: "HostAgentTasksImpl", key: "@prismshadow/penguin-server#HostAgentTasks" })
+@Component({ name: "HostAgentTasksImpl" })
 export class HostAgentTasks {
   @Use() private readonly access!: Access;
   @Use() private readonly agentConfig!: AgentConfig;

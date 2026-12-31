@@ -26,9 +26,12 @@ import {
   type Slot,
 } from "@prismshadow/penguin-core/kernel";
 import type { GitEngine, GitEngineSource } from "@prismshadow/penguin-core/plugin";
-import type { Log, Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Log } from "@prismshadow/penguin-library-log";
 
-export const DEFAULT_PREFERRED_ENGINE = "agent-state-gix";
+import { DEFAULT_PREFERRED_ENGINE } from "./ports.js";
+
+export { DEFAULT_PREFERRED_ENGINE };
 
 export interface AgentStateEnginesSlots {
   /** One engine: its name here, its source bound by the contributor. */
@@ -44,10 +47,8 @@ export interface AgentStateEngineStatus {
   pending: string[];
 }
 
-/** Which engine records Agent State versions. */
-// The key is pinned: the class moved here from the server (workbenches domain split) and the
-// platform's interface table carries it under the server's name.
-@Interface("@prismshadow/penguin-server#AgentStateEngines")
+/** Which engine records Agent State versions (published under the stable `penguin#AgentStateEngines` key). */
+@Interface()
 export abstract class AgentStateEngines {
   /**
    * The active ready engine. An error when none is — no contribution, one that failed, or one
@@ -182,7 +183,7 @@ export class AgentStateHistoryModule {
         name: c.data.name as string,
         source: c.code as GitEngineSource,
       })),
-      { root: this.paths.root, log: (line) => this.log.line(line) },
+      { root: this.paths.root, log: (line) => this.log.info(line) },
     );
   }
 }

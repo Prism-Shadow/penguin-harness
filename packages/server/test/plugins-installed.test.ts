@@ -36,7 +36,7 @@ describe("installed plugins", () => {
   /**
    * Ships a package the way the build does: under the installation's `plugins/` prefix,
    * named in that prefix's manifest. The installation is what `process.argv[1]` points
-   * into (plugin/loader.ts pluginBases), so the test app's program entry is pointed at a
+   * into (pluginBases), so the test app's program entry is pointed at a
    * directory of the temp root for the file's duration.
    */
   const ship = async (pkg: ClassPackage) => {

@@ -4,10 +4,19 @@
     "paths": {
       "@prismshadow/penguin-core": ["./packages/core/src/index.ts"],
       "@prismshadow/penguin-core/*": ["./packages/core/src/*"],
+      "@prismshadow/penguin-core/atomic-write": ["./packages/core/src/internal/atomic-write.ts"],
       "@prismshadow/penguin-core/context-limits": ["./packages/core/src/llm/context-limits.ts"],
       "@prismshadow/penguin-core/model-connection": [
         "./packages/core/src/state/model-connection.ts"
       ],
+      "@prismshadow/penguin-core/plugin-categories": [
+        "./packages/core/src/plugin/category-manifest.ts"
+      ],
+      "@prismshadow/penguin-core/plugin-host": ["./packages/core/src/plugin/host.ts"],
+      "@prismshadow/penguin-core/plugin-index": ["./packages/core/src/plugin/index-document.ts"],
+      "@prismshadow/penguin-core/pricing-table": ["./packages/core/src/state/pricing-table.ts"],
+      "@prismshadow/penguin-core/usage-cost": ["./packages/core/src/state/usage-cost.ts"],
+      "@prismshadow/penguin-core/version": ["./packages/core/src/internal/version.ts"],
       "@prismshadow/penguin-library-http/plugin-ports": ["./library/http/src/plugin-ports.ts"],
       "@prismshadow/penguin-library-workbench": ["./library/workbench/src/index.ts"],
       "@prismshadow/penguin-library-workbench/*": ["./library/workbench/src/*"],
@@ -21,6 +30,7 @@
     "node_modules",
     "**/node_modules",
     "**/dist",
+    "library/*/src/plugin.ts",
     "library/*/src/web",
     "plugins/*/src/web"
   ]

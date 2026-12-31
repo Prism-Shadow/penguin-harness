@@ -15,6 +15,7 @@ import {
   resolveDeferredChildrenAndWiring,
 } from "./collect-modules.js";
 import { writeOrCheckOutputs } from "./emit.js";
+import { createExternalIfaceResolver } from "./external-ifaces.js";
 import { extractFeatureTable } from "./extract-features.js";
 import {
   checkDecoratedInterface,
@@ -145,8 +146,8 @@ export function runGenIfaces(options: CliOptions, host: GenIfacesHost): void {
     errors: [],
     fatalErrors: [],
     table: {},
-    exportAliases: new Map(),
     ownerByKey: new Map(),
+    typeOwnerByKey: new Map(),
     implementationDeps: [],
     types: {},
     manifests: {},
@@ -185,7 +186,8 @@ export function runGenIfaces(options: CliOptions, host: GenIfacesHost): void {
   );
   collectPluginDeclaration(state, program, checker, isModuleSource);
 
-  const projector = createTypeProjector(state, checker, componentKeyBySymbol);
+  const externalIfaces = createExternalIfaceResolver(state);
+  const projector = createTypeProjector(state, checker, componentKeyBySymbol, externalIfaces);
 
   // Every exported interface class (either spelling) anywhere in the package is
   // a table entry, and an exported `<Name>Slots` interface beside one names its slots;
@@ -199,13 +201,21 @@ export function runGenIfaces(options: CliOptions, host: GenIfacesHost): void {
       const decl = symbol.declarations?.[0];
       if (!decl) continue;
       const name = symbol.getName();
-      if (tsMod.isInterfaceDeclaration(decl) && name.endsWith("Slots")) {
+      if (
+        tsMod.isInterfaceDeclaration(decl) &&
+        name.endsWith("Slots") &&
+        state.projectsFile(decl.getSourceFile())
+      ) {
         slotCompanions.push({ symbol, decl, owner: name.slice(0, -"Slots".length), sf });
         continue;
       }
-      if (!isInterfaceClassDecl(tsMod, decl)) continue;
+      if (!isInterfaceClassDecl(tsMod, decl)) {
+        const ext = externalIfaces.resolve(symbol);
+        if (ext !== null) externalIfaces.importInto(ext);
+        continue;
+      }
       checkDecoratedInterface(tsMod, decl, path.relative(process.cwd(), sf.fileName), state.errors);
-      projector.keyOf(symbol, decl, sf);
+      projector.keyOf(symbol, decl);
     }
   }
   for (const [sym, { node }] of state.moduleClasses) {
@@ -213,7 +223,7 @@ export function runGenIfaces(options: CliOptions, host: GenIfacesHost): void {
   }
   projector.drainPending();
 
-  buildModuleManifests(state, checker, literals, projector, componentKeyBySymbol);
+  buildModuleManifests(state, checker, literals, projector, componentKeyBySymbol, externalIfaces);
   projector.drainPending();
 
   for (const { symbol, decl, owner, sf } of slotCompanions) {
@@ -236,10 +246,6 @@ export function runGenIfaces(options: CliOptions, host: GenIfacesHost): void {
   projector.drainPending();
 
   resolveDeferredChildrenAndWiring(state);
-
-  for (const [alias, primary] of state.exportAliases) {
-    if (state.table[primary] !== undefined) state.table[alias] = state.table[primary]!;
-  }
 
   const extractedFeatures = extractFeatureTable(state, host);
   if (extractedFeatures.features !== undefined) state.features = extractedFeatures.features;

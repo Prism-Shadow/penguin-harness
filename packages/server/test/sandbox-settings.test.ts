@@ -27,7 +27,7 @@ function backend(seen: Seen[]): ModuleDef {
     manifest: parseManifest({
       name: "TestBackend",
       requires: {
-        config: { iface: "@prismshadow/penguin-server#PluginConfig", from: "PluginConfigModule" },
+        config: { iface: "penguin#PluginConfig", from: "PluginConfigModule" },
       },
       provides: {},
       contributes: {
@@ -320,7 +320,7 @@ describe("sandbox settings group", () => {
             name: "ProbedBackend",
             requires: {
               config: {
-                iface: "@prismshadow/penguin-server#PluginConfig",
+                iface: "penguin#PluginConfig",
                 from: "PluginConfigModule",
               },
             },

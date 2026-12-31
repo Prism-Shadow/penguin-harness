@@ -103,7 +103,7 @@ export interface BrowserDecl {
 
 export interface NameResolvers {
   packageNameOf(fileName: string): string | null;
-  moduleNameOf(fileName: string): string;
+  namespaceOf(fileName: string): string;
   packageOf(fileName: string): string;
 }
 
@@ -115,8 +115,8 @@ export interface GenState {
   readonly errors: string[];
   readonly fatalErrors: string[];
   readonly table: Record<string, Record<string, unknown>>;
-  readonly exportAliases: Map<string, string>;
   readonly ownerByKey: Map<string, { id: string; loc: string }>;
+  readonly typeOwnerByKey: Map<string, { id: string; loc: string }>;
   readonly implementationDeps: string[];
   readonly types: Record<string, unknown>;
   readonly manifests: Record<string, ManifestEntry>;
