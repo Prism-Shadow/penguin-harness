@@ -11,7 +11,9 @@
 
 ## Details
 
-- 13 references came with it in `reference/`: chat, session, agent, project, workspace, plugins, app-center, cost, trigger, machines, file-browser, terminal and world (chat apps). Each has the commands of its jobs, how to check the result, the limits, and where the user clicks for what an Agent cannot do.
+- 15 references came with it in `reference/`: chat, session, agent, project, workspace, mcp, memory, plugins, app-center, cost, trigger, machines, file-browser, terminal and world (chat apps). Each has the commands of its jobs, how to check the result, the limits, and where the user clicks for what an Agent cannot do.
 - The Skill's description names the things it covers, WeChat and the other chat apps among them, and asks to be read before the first `penguin` command.
 - Corrected on the way: `penguin agent create` takes `--plugins`, not `--skills`; chats started with `penguin run` are archived from the start, so `penguin session ls` lists them only with `-a`; a repeating schedule whose start has passed fires at once.
+- `penguin-config` says how to handle a vault secret: name the Project, the Agent and the data root, and leave the value to the user.
+- `penguin-sdk` and `unified-llm-api` said that a new vault value arrives with the next task. It arrives in a new conversation, or after the context is compacted.
 - `penguin-config`, `browser-automation`, `multimodal-tools`, `storage` and `task-manager` were checked against the code and corrected where they were wrong.
