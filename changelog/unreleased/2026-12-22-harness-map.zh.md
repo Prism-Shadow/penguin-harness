@@ -18,6 +18,7 @@
 - 其中两项数字存在文件里：`packages/docs/map/cli-help.json` 由 CLI 包的一项测试保证准确；`packages/docs/map/data-folder.json` 由人对一份只聊过一次的新安装运行 `map:measure-data` 写入。
 - 七个公开仓库单独画成一张关系图：各自该放什么，彼此之间是什么关系。
 - 19 个组件各由什么构成，在构建时逐一数出：归它所有的路径下的代码行数、CLI 命令、Skill 占用上下文的字符数，以及数据文件夹里的条目。每个组件要有三份说明：地图上给人看的短文、给修改它的编程 Agent 的、给使用它的 Agent 的。说明缺少或过长、所指的路径不存在、一个路径归了两个组件时，构建失败。另有一张清单列出每个组件在文档站有没有对应的页面或小节，缺的会写明。
+- PenguinHarness 的每项外部下载都登记在 `packages/docs/map/content/downloads.ts`，写明哪一行代码默认带国内镜像、哪一行代码在原始地址不可用时自动切换；没有的照实显示为缺。出现未登记的下载，检查不通过。
 - 设计原则、每个组件的原则和各个场景与 Skill `penguin-harness-dev` 一一对应；任何一边多出或缺少，或场景所指的测试不存在，构建失败。
 - 场景写成界面上的步骤：做什么（按钮的原文）与应当看到什么；交给 Agent 的 Prompt 由步骤生成。质量、成本与速度按版本逐次存在 `packages/docs/map/content/scenario-results.json`，每次发版追加一个版本。
 - 地图另有一份 Markdown 全文，中英文各一份（`/harness-map.zh.md`、`/harness-map.md`），由同一份数据生成，供 Agent 向用户讲解如何维护这些仓库。
