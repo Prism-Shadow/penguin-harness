@@ -1,4 +1,14 @@
-import { Activity, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import {
+  Activity,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { flushSync } from "react-dom";
+import { PageOverlays, PageOverlaysProvider } from "@prismshadow/penguin-kit";
 import { layer } from "@prismshadow/penguin-ui";
 import { useDockBounds, sessionAppPair, slotDomId, contextualDockPage } from "./session-app-dock";
 import { PaneFocus, PageIdentity } from "./page-focus";
@@ -30,6 +40,9 @@ export function PageSlot({
 }) {
   const workspace = usePageWorkspace();
   const bounds = useDockBounds(id);
+  // What the page opens over the window hangs outside this box, in a layer that goes with the page.
+  const [overlays] = useState(() => new PageOverlays());
+  useLayoutEffect(() => () => overlays.end(), [overlays]);
   if (!workspace) return children;
   const { layout, current } = workspace;
   const page = layout.pages.find((item) => item.id === id);
@@ -73,13 +86,30 @@ export function PageSlot({
     >
       <PageIdentity.Provider value={page}>
         <PaneFocus.Provider value={focused}>
-          {keepRunning ? (
-            children
-          ) : (
-            <Activity mode={shown ? "visible" : "hidden"}>{children}</Activity>
-          )}
+          <PageOverlaysProvider value={overlays}>
+            {keepRunning ? (
+              children
+            ) : (
+              <Activity mode={shown ? "visible" : "hidden"}>{children}</Activity>
+            )}
+          </PageOverlaysProvider>
+          <OverlaysPlace overlays={overlays} shown={shown} />
         </PaneFocus.Provider>
       </PageIdentity.Provider>
     </div>
   );
+}
+
+/** Has the page's overlays go and come back in the frame in which the page does. */
+function OverlaysPlace({ overlays, shown }: { overlays: PageOverlays; shown: boolean }) {
+  const isNew = useRef(true);
+  useLayoutEffect(() => {
+    // Nobody left a page that has not been on screen yet, so nothing of the window closes.
+    const closing = isNew.current ? [] : PageOverlays.ofWindow();
+    isNew.current = false;
+    const move = () => overlays.move(shown ? "here" : "away", closing);
+    // After the commit and before the frame: a dialog lets go of the keyboard and the scroll in it.
+    queueMicrotask(() => (overlays.isEmpty ? move() : flushSync(move)));
+  }, [overlays, shown]);
+  return null;
 }

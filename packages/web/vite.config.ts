@@ -21,12 +21,16 @@
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { createRequire } from "node:module";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
+import { scopeKitSheet } from "./src/kit-beside/scope";
 import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
 import { penguinManifest } from "./scripts/penguin-manifest";
+import { minifySurely } from "../../scripts/tailwind-optimize.mjs";
 import { penguinSharedRuntime } from "./scripts/plugin-shared-runtime";
 
 /**
@@ -142,6 +146,56 @@ const serverModelCatalogAliases = [
   },
 ];
 
+/**
+ * The component kit and the two icon sets that its screens draw with, resolved once, from
+ * this package, for every file the app compiles: the library halves import them too, and they sit
+ * outside this package's dependency graph. The kit is no dependency of this package at all: it
+ * resolves to its TypeScript source (as the library faces do), so an edit to packages/kit reaches
+ * the app at once, and declaring it would make pnpm hand this package (and the gallery, this
+ * package) an injected copy instead of a link. Lucide and Kubai resolve to this package's own
+ * install, so the app and every library half share one copy of each, and no library package
+ * needs them in its own manifest. TypeScript resolves the same specifiers through the matching
+ * `paths` in tsconfig.json (the kit's through its emitted declarations, scripts/gen-kit-types.mjs);
+ * keep the two in step.
+ */
+const packageDir = (name: string): string =>
+  path.dirname(createRequire(import.meta.url).resolve(`${name}/package.json`));
+const kitAliases = [
+  {
+    find: /^@prismshadow\/penguin-kit$/,
+    replacement: fileURLToPath(new URL("../kit/src/index.ts", import.meta.url)),
+  },
+  {
+    find: /^lucide-react$/,
+    replacement: path.join(packageDir("lucide-react"), "dist/esm/lucide-react.mjs"),
+  },
+  {
+    find: /^kubai-icons-react$/,
+    replacement: path.join(packageDir("kubai-icons-react"), "dist/index.js"),
+  },
+  {
+    find: /^kubai-icons-react\/line$/,
+    replacement: path.join(packageDir("kubai-icons-react"), "dist/line/index.js"),
+  },
+  // Kubai's runtime through the app's stand-in: an icon neither moves by itself nor takes a Tab stop
+  // (src/lib/kubai-runtime.js).
+  {
+    find: /^kubai-icons\/runtime$/,
+    replacement: fileURLToPath(new URL("./src/lib/kubai-runtime.js", import.meta.url)),
+  },
+  {
+    find: /^kubai-icons-runtime-upstream$/,
+    replacement: path.join(
+      path.dirname(
+        createRequire(path.join(packageDir("kubai-icons-react"), "package.json")).resolve(
+          "kubai-icons/package.json",
+        ),
+      ),
+      "dist/runtime.js",
+    ),
+  },
+];
+
 /** The alias table above, as vite's `resolve.alias` entries (shared with vitest.config.ts). */
 export const libraryWebAliases = [
   {
@@ -169,6 +223,7 @@ export const libraryWebAliases = [
     replacement: fileURLToPath(new URL(`./src/features/${feature}/index.ts`, import.meta.url)),
   })),
   ...serverModelCatalogAliases,
+  ...kitAliases,
 ];
 
 export default defineConfig({
@@ -179,12 +234,15 @@ export default defineConfig({
     // package (its toasts, tooltips and Esc layers) and one face holding the app's handed-over host.
     dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
   },
+  css: { postcss: { plugins: [scopeKitSheet] } },
   plugins: [
     penguinManifest(),
     penguinUi({ workbenchRuntime: true }),
     penguinSharedRuntime(),
     react(),
-    tailwindcss(),
+    // Minified behind Tailwind instead of by it: its minifier drops a rule now and then.
+    tailwindcss({ optimize: false }),
+    minifySurely(import.meta.url, /\/src\/(?:styles|kit-beside\/sheet)\.css$/),
     katexWoff2Only(),
   ],
   // The module classes (`module.ts`, web-root.ts) use standard decorators, which no browser

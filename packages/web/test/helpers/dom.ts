@@ -123,6 +123,17 @@ export async function waitFor(ready: () => boolean, rounds = 20): Promise<void> 
   if (!ready()) throw new Error("the page never reached the awaited state");
 }
 
+/** {@link waitFor} in real time, for a state at the end of a motion. Fails after `ms`. */
+export async function waitForMotion(ready: () => boolean, ms = 2000): Promise<void> {
+  const until = Date.now() + ms;
+  while (!ready()) {
+    if (Date.now() > until) throw new Error("the page never reached the awaited state");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    });
+  }
+}
+
 /** A click, as the pointer delivers it. */
 export async function click(element: Element): Promise<void> {
   const init = { bubbles: true, cancelable: true, button: 0 };
@@ -134,21 +145,28 @@ export async function click(element: Element): Promise<void> {
   await settle();
 }
 
-/** A press on the scrim behind a dialog: what closes it from outside. */
+/**
+ * A press on the scrim behind a dialog: what closes it from outside. penguin-ui's scrim listens for
+ * the mouse going down; a kit dialog wants a press that starts and ends outside its popup.
+ */
 export async function pressScrim(): Promise<void> {
-  const scrims = document.querySelectorAll(".ui-scrim");
-  const top = scrims[scrims.length - 1];
+  const top = [...document.querySelectorAll('.ui-scrim, [data-slot$="dialog-overlay"]')].at(-1);
   if (top === undefined) throw new Error("no dialog scrim on screen");
   await act(async () => {
-    top.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+      top.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
+    }
   });
   await settle();
 }
 
-/** An Escape press, which the dialogs listen for on the window. */
+/** An Escape press where the focus is: it bubbles up to all who listen for it. */
 export async function pressEscape(): Promise<void> {
+  const target = document.activeElement ?? document.body;
   await act(async () => {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
   });
   await settle();
 }
@@ -225,7 +243,8 @@ export function field(label: string): HTMLInputElement | HTMLTextAreaElement {
 
 /** The switch named `label`. */
 export function switchNamed(label: string): HTMLButtonElement {
-  const found = [...document.querySelectorAll<HTMLButtonElement>('button[role="switch"]')].find(
+  // The kit's switch carries the role on an element of its own.
+  const found = [...document.querySelectorAll<HTMLButtonElement>('[role="switch"]')].find(
     (s) => s.getAttribute("aria-label") === label,
   );
   if (found === undefined) throw new Error(`no switch named ${JSON.stringify(label)}`);
@@ -234,7 +253,7 @@ export function switchNamed(label: string): HTMLButtonElement {
 
 /** The open dialogs, topmost last. */
 export function dialogs(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>('[role="dialog"]')];
+  return [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')];
 }
 
 /**

@@ -751,6 +751,8 @@ export const zh = {
     languageInfo: "界面语言，可跟随浏览器设置。",
     /** Sidebar user-menu row opening the Settings dialog, and that dialog's title. */
     title: "设置",
+    /** At phone width a page's explanation is a fold at its top; this names it by the page. */
+    aboutPage: (page: string): string => `${page}说明`,
     /** Settings › Server › Agent API: the admin's switch over every Agent's public API, and the question before it goes off. */
     agentApiTitle: "Agent API",
     agentApiToggle: "允许 Agent API",
@@ -1901,6 +1903,12 @@ export const zh = {
    * an Agent's, an organization's and a channel's.
    */
   semanticId: {
+    /** The fold a create dialog keeps the id in: left empty, the id is made from the name. */
+    details: "详细",
+    /** Said when the dialog was closed while the request ran, and the thing was created all the same. */
+    createdAnyway: (name: string): string => `「${name}」已创建`,
+    /** Said when it failed after the dialog was closed. */
+    notCreated: (name: string, reason: string): string => `「${name}」没有创建成功：${reason}`,
     /**
      * The id field's generate button — its label says who proposes the id, its tooltip says
      * what the proposal is derived from — and the clause the hint appends for it. The clause
@@ -2043,18 +2051,19 @@ export const zh = {
     idHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线；创建后不可修改",
     idPrefixHint: "id 固定以「用户名-」为前缀，后接小写字母、数字或下划线；创建后不可修改",
     displayName: "显示名",
-    /** Create dialog only: leaving the name empty falls back to the id. In Project settings the saved name cannot be blanked. */
-    displayNameHint: "留空则使用 Project id 作为名称",
+    /** Under an empty name, after Create, while no id is typed either. */
+    nameRequired: "请填写 Project 名称。",
     settings: "Project 设置",
     settingsTitle: "Project 设置",
     members: "成员",
     addMember: "添加成员",
     removeMember: "移除",
     removeMemberTitle: "移除成员",
+    /** A role on a badge, in the reader's language; an id this build does not know reads as itself. */
+    roleName: (role: string): string =>
+      role === "owner" ? "所有者" : role === "member" ? "成员" : role,
     removeMemberConfirm: (user: string): string =>
       `将 ${user} 移出该 Project？对方会立即失去访问权限，之后可以重新添加。`,
-    /** New-conversation defaults section (Project settings): prefills each new conversation's agent / working directory / approval mode / thinking level / default model. */
-    chatDefaultsTitle: "新对话默认值",
     chatDefaultsHint: "新建对话时预填的默认值：Agent、工作目录、审批模式、思考等级与默认模型。",
     chatDefaultsAgent: "Agent",
     chatDefaultsNotSet: "未设置",
@@ -2075,10 +2084,13 @@ export const zh = {
     /** Security-policy page (Project settings): disclosed by the "?" beside the tab heading. */
     commandPolicyInfo:
       "命令文本经空白与引号归一化后逐条匹配已启用规则的正则表达式。命中「拒绝」规则即拒绝执行，命中「需确认」规则则等人同意后才执行，都不受审批模式影响；两种规则同时命中时以拒绝为准。这是防事故的护栏：运行期才拼出的命令不在覆盖范围内。",
-    commandPolicyEnable: "启用策略",
-    /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
+    commandPolicyEnable: "先拦下危险命令",
+    /** Off unless the Project's config turns it on: what it does, under its name. */
     commandPolicyEnableInfo:
-      "开启后，命中下方规则的命令会被拒绝，或等人同意后才运行；关闭时只按审批模式处理。",
+      "删除文件夹、格式化磁盘、强制推送这类命令会先等你同意，或直接拒绝，不管用的是哪种审批模式。",
+    /** Keys of the tab's block in the Project's config file that this version does not know. */
+    configUnknownKeys: (keys: readonly string[]): string =>
+      `Project 配置文件中有当前版本不认识的设置，不起作用：${keys.join("、")}。保存会去掉它们。`,
     /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
     commandPolicySwitchUnread: (setting: string): string =>
       `Project 配置文件没有写清策略是否启用（${setting}），按启用处理。`,
@@ -2086,42 +2098,51 @@ export const zh = {
       `Project 配置文件中的规则不是列表（${setting}），改用默认规则。`,
     commandPolicyRulesNoPattern: (names: readonly string[]): string =>
       `Project 配置文件中的这些规则没有正则表达式，不拦截任何命令：${names.join("、")}。`,
-    commandPolicyRules: "规则",
+    /** The rules' cards: the person's own, then the factory ones by subject. */
+    commandPolicyOwnRules: "自己的规则",
+    commandPolicyGroups: { files: "文件和磁盘", publish: "推送和发布", windows: "Windows" },
+    /** Each factory rule, by its name in the Project's config, as the commands it holds. */
+    commandPolicySentences: {
+      "rm-recursive-force": "强制删除文件夹",
+      mkfs: "格式化磁盘",
+      "dd-to-block-device": "用 dd 直接写入磁盘",
+      "overwrite-block-device": "把输出直接写进磁盘",
+      "fork-bomb": "不断复制自己、让系统卡死的命令",
+      "git-push-force": "强制推送，会改写共享的历史",
+      "git-push-default-branch": "推送到 main 或 master",
+      "gh-pr-merge-close": "合并或关闭 Pull Request",
+      "gh-release": "创建、修改或删除 GitHub Release",
+      "package-publish": "发布 npm 包",
+      "windows-recursive-delete": "强制删除文件夹",
+      "windows-format-volume": "格式化磁盘分区",
+      "windows-disk-overwrite": "覆盖或清空整块磁盘",
+      "windows-fork-bomb": "不断复制自己、让系统卡死的命令",
+    } as Readonly<Record<string, string>>,
+    commandPolicyDeleteRule: "删除规则",
     commandPolicyRestore: "恢复默认",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
     commandPolicyRestoreConfirm:
       "恢复为默认规则？列表中的所有规则（包括自定义规则）都会被替换，保存后生效。",
     commandPolicyAddRule: "添加规则",
-    commandPolicyEditRule: "编辑",
     commandPolicyApplyRule: "确定",
     commandPolicyEmpty: "没有规则。",
-    commandPolicyOn: "已启用",
-    commandPolicyOff: "已停用",
     commandPolicyRuleName: "名称",
     commandPolicyRulePattern: "正则表达式",
+    /** Under an empty rule field, after Apply. */
+    commandPolicyRuleNameRequired: "请填写规则名称，例如 no-rm-rf。",
+    commandPolicyRulePatternRequired: "请填写要匹配的正则表达式，例如 rm\\s+-rf。",
     commandPolicyRuleDesc: "描述",
     commandPolicyRuleAction: "命中时",
     commandPolicyActionDeny: "拒绝",
     commandPolicyActionAsk: "需确认",
-    commandPolicyAskPill: "需确认",
-    commandPolicyAskPillHint: "命中的命令要等人允许后才运行，不受审批模式影响。",
     commandPolicyInvalidPattern: "正则表达式无效",
-    /** The rule table's column titles where the editor's field labels would not fit. */
-    commandPolicyColPattern: "正则表达式",
-    commandPolicyColEnabled: "启用",
     commandPolicyRuleSwitch: (name: string) => `启用规则 ${name}`,
     commandPolicyEditRuleNamed: (name: string) => `编辑规则 ${name}`,
-    commandPolicyDeleteRuleNamed: (name: string) => `删除规则 ${name}`,
-    /** Save refused because the server cannot compile one rule's pattern; `reason` is the engine's own words. */
-    commandPolicyPatternRejected: (name: string, reason: string) =>
-      `规则「${name}」的正则表达式在服务器上无法编译（${reason}），已转到它所在的页。`,
     commandPolicyPatternRejectedHint: (reason: string) =>
-      `服务器无法编译这条规则的正则表达式：${reason}。编辑或删除它后再保存。`,
+      `没有保存：服务器无法编译这条规则的正则表达式（${reason}）。请编辑或删除它，然后保存。`,
     /** A stored rule the server cannot compile: matching skips it. `reason` is the engine's own words. */
     commandPolicyRuleSkipped: (reason: string) =>
       `这台服务器编译不了这条规则的正则表达式（${reason}），匹配命令时会跳过它，它不拦截任何命令。请编辑或删除它。`,
-    /** The row mark beside such a rule's name, as read aloud. */
-    commandPolicyPatternMark: "正则表达式无法编译",
     deleteProject: "删除 Project",
     deleteConfirm: "确认删除该 Project？项目目录将被递归删除，不可恢复。",
     deleteDefaultForbidden: "default_project 与 CLI 共用，不允许在 Web 端删除",

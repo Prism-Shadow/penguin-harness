@@ -99,6 +99,13 @@ export default defineConfig({
   plugins: [socketStandInPlugin],
   test: {
     environment: "node",
+    // Kubai, Lucide and Base UI, some 13,000 modules, are read from bundles that the global setup
+    // makes before the first suite (test/package-bundles.mjs); the hook in each worker finds them.
+    globalSetup: [fileURLToPath(new URL("./test/package-bundles.mjs", import.meta.url))],
+    execArgv: [
+      "--import",
+      fileURLToPath(new URL("./test/module-hooks-register.mjs", import.meta.url)),
+    ],
     // Vitest leaves one CPU to itself. On CI's four, a quarter of the suite took 93 s with four
     // workers against 133 with three (2026-12-30). A person's machine keeps the default.
     ...(process.env.CI && process.platform === "linux" ? { maxWorkers: "100%" } : {}),

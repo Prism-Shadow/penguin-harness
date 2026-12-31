@@ -25,6 +25,7 @@ import {
   Toaster,
   TooltipLayer,
 } from "@prismshadow/penguin-ui";
+import { KitBeside } from "./kit-beside/join";
 import { LocaleProvider, LocaleScope } from "./state/locale";
 import { ThemeProvider } from "./state/theme";
 import { BackgroundProvider } from "./state/background";
@@ -75,43 +76,45 @@ export function App({
             <BackgroundProvider>
               <AuthProvider>
                 <LocaleScope>
-                  {/* What every problem report knows of where it ran. */}
-                  <ReportEnvironmentSync />
-                  {/* The rescue boundary renders the rescue panel (safe mode, reload) first;
-                      CrashBoundary is the last line against a blank window if even the rescue
-                      panel crashes. */}
-                  <CrashBoundary className="h-dvh">
-                    <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
-                      <Root {...(initialPath === undefined ? {} : { initialPath })} />
+                  <KitBeside>
+                    {/* What every problem report knows of where it ran. */}
+                    <ReportEnvironmentSync />
+                    {/* The rescue boundary renders the rescue panel (safe mode, reload) first;
+                        CrashBoundary is the last line against a blank window if even the rescue
+                        panel crashes. */}
+                    <CrashBoundary className="h-dvh">
+                      <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
+                        <Root {...(initialPath === undefined ? {} : { initialPath })} />
+                      </ErrorBoundary>
+                    </CrashBoundary>
+                    <ErrorBoundary fallback={() => null}>
+                      <SafeModeMarker />
                     </ErrorBoundary>
-                  </CrashBoundary>
-                  <ErrorBoundary fallback={() => null}>
-                    <SafeModeMarker />
-                  </ErrorBoundary>
-                  {/* The workbench palette's full-page exit (open the rescue panel over
-                      everything): mounted at the root, outside the page tree, so it works on
-                      every route and survives the page that opened the workbench going away. */}
-                  <ErrorBoundary fallback={() => null}>
-                    <RescuePalette />
-                  </ErrorBoundary>
-                  {/* Top toast overlay: portaled to body on the `toast` layer, above dialogs, shared site-wide. */}
-                  <Toaster />
-                  {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
-                  <ReportHost />
-                  {/* What a deletion that went through left on disk (lib/deletion-leftovers). */}
-                  <DeletionLeftoversHost />
-                  {/* Long operations' progress cards, bottom right (an Agent's files being removed),
-                      with the download window under them in the same column, kept off the
-                      composer (web-app/corner-stack.tsx). */}
-                  <CornerStack />
-                  {/* The one "discard unsaved changes?" prompt every leave asks through, and the
-                    unload guard while a form is dirty. Inside LocaleScope, so it reads the
-                    dictionary of the language on screen. */}
-                  <UnsavedPrompt />
-                  {/* The hover hints of every `data-tooltip` element: one listener set, one panel. */}
-                  <TooltipLayer />
-                  {/* The desktop window's buttons and its band's height; nothing in a browser. */}
-                  <WindowChrome />
+                    {/* The workbench palette's full-page exit (open the rescue panel over
+                        everything): mounted at the root, outside the page tree, so it works on
+                        every route and survives the page that opened the workbench going away. */}
+                    <ErrorBoundary fallback={() => null}>
+                      <RescuePalette />
+                    </ErrorBoundary>
+                    {/* Top toast overlay: portaled to body on the `toast` layer, above dialogs, shared site-wide. */}
+                    <Toaster />
+                    {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
+                    <ReportHost />
+                    {/* What a deletion that went through left on disk (lib/deletion-leftovers). */}
+                    <DeletionLeftoversHost />
+                    {/* Long operations' progress cards, bottom right (an Agent's files being removed),
+                        with the download window under them in the same column, kept off the
+                        composer (web-app/corner-stack.tsx). */}
+                    <CornerStack />
+                    {/* The one "discard unsaved changes?" prompt every leave asks through, and the
+                      unload guard while a form is dirty. Inside LocaleScope, so it reads the
+                      dictionary of the language on screen. */}
+                    <UnsavedPrompt />
+                    {/* The hover hints of every `data-tooltip` element: one listener set, one panel. */}
+                    <TooltipLayer />
+                    {/* The desktop window's buttons and its band's height; nothing in a browser. */}
+                    <WindowChrome />
+                  </KitBeside>
                 </LocaleScope>
               </AuthProvider>
             </BackgroundProvider>

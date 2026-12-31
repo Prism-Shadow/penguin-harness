@@ -962,6 +962,9 @@ describe("token reads", () => {
   const scan = scanSourceRoots(roots, { repoRoot: REPO_ROOT });
   const contract = new Set<string>(TOKEN_NAMES);
   const NAME = /--ui-[a-z0-9]+(?:-[a-z0-9]+)*/g;
+  /** The Web App draws with the kit too, and sets for it what the kit's own theme sheet reads. */
+  const KIT_SHEET = join(REPO_ROOT, "packages", "kit", "src", "styles", "theme-pack.css");
+  const kitReads = new Set(stripCssComments(readFileSync(KIT_SHEET, "utf8")).match(NAME));
 
   /**
    * The whole names in one piece of text. A name that goes on past what the pattern reads is only a
@@ -1001,7 +1004,9 @@ describe("token reads", () => {
   const strays = (file: SourceFile) =>
     spelled(file).filter(
       (found) =>
-        !contract.has(found.name) && !TOKEN_NAMES.some((t) => t.startsWith(`${found.name}-`)),
+        !contract.has(found.name) &&
+        !(file.root === "web" && kitReads.has(found.name)) &&
+        !TOKEN_NAMES.some((t) => t.startsWith(`${found.name}-`)),
     );
 
   it("reads whole names only — the check is exercised on known shapes", () => {
