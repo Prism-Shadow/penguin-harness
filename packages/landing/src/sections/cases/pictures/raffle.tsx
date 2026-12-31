@@ -2,7 +2,12 @@
 import type { CSSProperties } from "react";
 import { SiteGlyph } from "@prismshadow/penguin-ui/site";
 import { useCasesCopy } from "../strings";
-import { after, Reveal, Window } from "./parts";
+import {
+  after,
+  ProductWindow,
+  Reveal,
+  WindowBar,
+} from "../../../components/product-window/product-window";
 import "./raffle.css";
 
 const GIFT =
@@ -49,7 +54,8 @@ export function RafflePicture({ step }: { step: number }) {
   return (
     <div className="raffle">
       <Reveal on={step >= 1} className="raffle-app">
-        <Window title={T.app}>
+        <ProductWindow>
+          <WindowBar>{T.app}</WindowBar>
           <div className="raffle-body">
             <svg className="raffle-wheel" viewBox="-112 -118 224 230">
               <circle r={R + 7} className="raffle-rim" />
@@ -83,10 +89,11 @@ export function RafflePicture({ step }: { step: number }) {
               {T.won}
             </Reveal>
           </div>
-        </Window>
+        </ProductWindow>
       </Reveal>
       <Reveal on={step >= 4} className="raffle-video">
-        <Window title={T.video}>
+        <ProductWindow>
+          <WindowBar>{T.video}</WindowBar>
           <div className="raffle-screen">
             {CONFETTI.map(([x, y, turn], i) => (
               <i
@@ -115,7 +122,7 @@ export function RafflePicture({ step }: { step: number }) {
               <b data-on={step >= 5} />
             </span>
           </div>
-        </Window>
+        </ProductWindow>
       </Reveal>
     </div>
   );

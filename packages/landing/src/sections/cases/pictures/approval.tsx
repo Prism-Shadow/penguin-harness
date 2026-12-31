@@ -12,7 +12,12 @@ import {
 import "../../../../../ui/src/components/feedback/agent-cursor/agent-cursor.css";
 import { useWidth } from "../../../lib/use-width";
 import { useCasesCopy } from "../strings";
-import { after, Reveal } from "./parts";
+import {
+  after,
+  ProductWindow,
+  Reveal,
+  WindowBar,
+} from "../../../components/product-window/product-window";
 import "./approval.css";
 
 const FIELD_ICONS: readonly SiteGlyphName[] = ["cube", "coin", "paperclip"];

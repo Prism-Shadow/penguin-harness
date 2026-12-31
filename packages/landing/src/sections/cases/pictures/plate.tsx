@@ -4,7 +4,12 @@
  */
 import { SiteGlyph, useSiteLocale } from "@prismshadow/penguin-ui/site";
 import { useCasesCopy } from "../strings";
-import { after, Reveal, Window } from "./parts";
+import {
+  after,
+  ProductWindow,
+  Reveal,
+  WindowBar,
+} from "../../../components/product-window/product-window";
 import "./plate.css";
 
 const PINS = [22, 34, 46, 58];
@@ -14,9 +19,10 @@ export function PlatePicture({ step }: { step: number }) {
   return (
     <div className="plate">
       <Reveal on={step >= 1} className="plate-photo">
-        <Window title={T.photo}>
+        <ProductWindow>
+          <WindowBar>{T.photo}</WindowBar>
           <Car text={T.plate} scanned={step >= 2} />
-        </Window>
+        </ProductWindow>
       </Reveal>
       <div className="plate-side">
         <Reveal on={step >= 1} className="plate-model">

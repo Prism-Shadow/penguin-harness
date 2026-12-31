@@ -108,25 +108,25 @@
   position: relative;
   width: 7rem;
   fill: none;
-  stroke: var(--case-faint);
+  stroke: var(--pw-faint);
   stroke-width: 3;
   stroke-linecap: round;
   transition: stroke 300ms ease;
 }
 .plate-chip rect {
-  fill: var(--case-surface);
-  stroke: var(--case-ink);
+  fill: var(--pw-surface);
+  stroke: var(--pw-ink);
   stroke-width: 3;
 }
 .plate-chip text {
-  fill: var(--case-ink);
+  fill: var(--pw-ink);
   stroke: none;
   font-size: 17px;
   font-weight: 700;
   text-anchor: middle;
 }
 .plate-chip[data-on="true"] {
-  stroke: var(--case-blue);
+  stroke: var(--pw-blue);
 }
 .plate-samples {
   position: absolute;
@@ -145,8 +145,8 @@
   border-radius: 0.25rem;
   background: var(--color-brand-600);
   transition:
-    left 520ms cubic-bezier(0.5, 0, 0.6, 1) var(--case-delay),
-    opacity 160ms ease calc(var(--case-delay) + 380ms);
+    left 520ms cubic-bezier(0.5, 0, 0.6, 1) var(--pw-delay),
+    opacity 160ms ease calc(var(--pw-delay) + 380ms);
 }
 .plate-samples b {
   width: 0.375rem;
@@ -161,19 +161,19 @@
 
 .plate-reading {
   padding: 0.75rem 0.875rem 0.875rem;
-  border: 1px solid var(--case-line);
+  border: 1px solid var(--pw-line);
   border-radius: 0.75rem;
-  background: var(--case-surface);
+  background: var(--pw-surface);
 }
 .plate-reading p {
   display: flex;
   align-items: center;
   gap: 0.375rem;
   margin-bottom: 0.5rem;
-  color: var(--case-muted);
+  color: var(--pw-muted);
 }
 .plate-evolve {
-  color: var(--case-blue);
+  color: var(--pw-blue);
   transition: rotate 1100ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 .plate-evolve[data-on="true"] {
@@ -194,27 +194,27 @@
   place-items: center;
   height: 2.25rem;
   border-radius: 0.375rem;
-  background: var(--case-bar);
+  background: var(--pw-side);
   font-size: var(--text-lg);
-  transition: background-color 200ms ease calc(var(--case-delay) + 200ms);
+  transition: background-color 200ms ease calc(var(--pw-delay) + 200ms);
 }
 .plate-reading div b {
   font-family: var(--font-mono);
   font-weight: 600;
   opacity: 0;
-  transition: opacity 160ms ease var(--case-delay);
+  transition: opacity 160ms ease var(--pw-delay);
 }
 .plate-reading div span[data-on="true"] b {
   opacity: 1;
 }
 .plate-reading span[data-mark="wrong"][data-on="true"] {
-  background: var(--case-red-wash);
-  color: var(--case-red);
+  background: var(--pw-red-wash);
+  color: var(--pw-red);
   text-decoration: line-through;
 }
 .plate-reading span[data-mark="right"][data-on="true"] {
-  background: var(--case-green-wash);
-  color: var(--case-green);
+  background: var(--pw-green-wash);
+  color: var(--pw-green);
 }
 
 @container (width < 34rem) {

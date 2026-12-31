@@ -1,31 +1,15 @@
 /**
- * How a case plays, without React: the sentence stands alone for a moment, then the steps run one
- * after the other, each inside one beat of the work, and the finished picture stays.
- *
- * A step number is 0 while the sentence stands alone, `k` while the k-th step runs, and one past
- * the last step once everything is done.
+ * What a case adds to the playback of its picture (components/product-window/playback.ts): each of
+ * its steps belongs to one beat of the work; and which tab a key moves to.
  */
-export interface CaseStep {
+import type { PlaybackStep } from "../../components/product-window/playback";
+
+export interface CaseStep extends PlaybackStep {
   /** Which of the case's beats this step belongs to, from 0. */
   beat: number;
-  /** How long it runs before the next one, in ms. */
-  ms: number;
 }
 
 export type BeatState = "waiting" | "working" | "done";
-
-/** The sentence alone, before the work starts. */
-const LEAD_MS = 900;
-
-export function finishedStep(steps: readonly CaseStep[]): number {
-  return steps.length + 1;
-}
-
-/** How long to stay on a step; null on the finished picture, which stays. */
-export function stepMs(steps: readonly CaseStep[], step: number): number | null {
-  if (step === 0) return LEAD_MS;
-  return steps[step - 1]?.ms ?? null;
-}
 
 export function beatState(steps: readonly CaseStep[], step: number, beat: number): BeatState {
   const first = steps.findIndex((entry) => entry.beat === beat) + 1;

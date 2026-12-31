@@ -9,13 +9,13 @@
   inset: 1.5rem;
 }
 .approval-frame,
-.approval-frame > .case-window {
+.approval-frame > .pw {
   height: 100%;
 }
 .approval .agent-cursor {
   transition: transform 650ms cubic-bezier(0.45, 0.05, 0.2, 1);
 }
-.approval .case-window-bar .approval-address {
+.approval .pw-bar .approval-address {
   display: flex;
   flex: 1;
   align-items: center;
@@ -24,7 +24,7 @@
   margin: 0 auto;
   padding: 0.125rem 0.75rem;
   border-radius: 999px;
-  background: var(--case-surface);
+  background: var(--pw-surface);
 }
 .approval-address svg {
   flex: none;
@@ -44,7 +44,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0.75rem 1.25rem;
-  border-bottom: 1px solid var(--case-line);
+  border-bottom: 1px solid var(--pw-line);
   font-size: var(--text-base);
   font-weight: 600;
 }
@@ -57,7 +57,7 @@
   color: white;
   font-size: var(--text-sm);
   font-weight: 500;
-  transition: background-color 200ms ease var(--case-delay);
+  transition: background-color 200ms ease var(--pw-delay);
 }
 .approval-publish span {
   display: flex;
@@ -66,7 +66,7 @@
   justify-content: center;
   gap: 0.375rem;
   padding: 0.375rem 1rem;
-  transition: opacity 160ms ease var(--case-delay);
+  transition: opacity 160ms ease var(--pw-delay);
 }
 .approval-publish span:last-child {
   opacity: 0;
@@ -90,7 +90,7 @@
 }
 .approval-label {
   margin-bottom: 0.375rem;
-  color: var(--case-muted);
+  color: var(--pw-muted);
 }
 .approval-input,
 .approval-field {
@@ -98,20 +98,20 @@
   align-items: center;
   height: 2.5rem;
   padding: 0 0.75rem;
-  border: 1px solid var(--case-line);
+  border: 1px solid var(--pw-line);
   border-radius: 0.5rem;
 }
 .approval-input {
   margin-bottom: 1.125rem;
   font-size: var(--text-base);
-  transition: border-color 200ms ease var(--case-delay);
+  transition: border-color 200ms ease var(--pw-delay);
 }
 .approval-input[data-active="true"] {
-  border-color: var(--case-blue);
+  border-color: var(--pw-blue);
 }
 .approval-typed {
   clip-path: inset(0 100% 0 0);
-  transition: clip-path 600ms linear var(--case-delay);
+  transition: clip-path 600ms linear var(--pw-delay);
 }
 .approval-typed[data-on="true"] {
   clip-path: inset(0);
@@ -122,20 +122,20 @@
 }
 .approval-field {
   gap: 0.625rem;
-  background: var(--case-ground);
+  background: var(--pw-canvas);
 }
 .approval-field svg,
 .approval-node svg {
   flex: none;
   width: 1rem;
   height: 1rem;
-  color: var(--case-blue);
+  color: var(--pw-blue);
 }
 
 .approval-flow {
   padding: 1rem 1.25rem;
-  border-left: 1px solid var(--case-line);
-  background: var(--case-ground);
+  border-left: 1px solid var(--pw-line);
+  background: var(--pw-canvas);
 }
 .approval-flow li {
   position: relative;
@@ -148,10 +148,10 @@
   left: 50%;
   width: 2px;
   height: 1.75rem;
-  background: var(--case-blue);
+  background: var(--pw-blue);
   opacity: 0;
   content: "";
-  transition: opacity 200ms ease var(--case-delay);
+  transition: opacity 200ms ease var(--pw-delay);
 }
 .approval-node {
   display: flex;
@@ -159,17 +159,17 @@
   justify-content: center;
   gap: 0.5rem;
   height: 2.75rem;
-  border: 1px solid var(--case-blue);
+  border: 1px solid var(--pw-blue);
   border-radius: 0.5rem;
-  background: var(--case-surface);
+  background: var(--pw-surface);
   font-weight: 500;
 }
 .approval-flow li + li .approval-node {
   opacity: 0;
   transform: scale(0.92);
   transition:
-    opacity 240ms ease var(--case-delay),
-    transform 240ms cubic-bezier(0.2, 0.7, 0.3, 1) var(--case-delay);
+    opacity 240ms ease var(--pw-delay),
+    transform 240ms cubic-bezier(0.2, 0.7, 0.3, 1) var(--pw-delay);
 }
 .approval-flow li + li[data-on="true"]::before,
 .approval-flow li + li[data-on="true"] .approval-node {
