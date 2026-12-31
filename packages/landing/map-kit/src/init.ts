@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { plain } from "./input";
 import { trackedFiles } from "./lines";
 
 const read = (root: string, file: string): string => {
@@ -59,7 +60,10 @@ export function find(root: string): Found {
     name,
     url,
     bins: [
-      ...Object.entries(bin).map(([one, file]): Found["bins"][number] => [one, ["node", file]]),
+      ...Object.entries(bin).map(([one, file]): Found["bins"][number] => [
+        one,
+        ["node", plain(file)],
+      ]),
       ...[...scripts.matchAll(/^["']?([\w.-]+)["']?\s*=/gm)].map(
         ([, one]): Found["bins"][number] => [one!, [one!]],
       ),
