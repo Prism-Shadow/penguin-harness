@@ -3,7 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** fix
 - **Scope:** `packages/cli`, `library/session`
-- **PR:** [#2592](https://github.com/Prism-Shadow/penguin-harness/pull/2592)
+- **PR:** [#2592](https://github.com/Prism-Shadow/penguin-harness/pull/2592), [#2521](https://github.com/Prism-Shadow/penguin-harness/pull/2521)
 
 [中文版](2026-12-30-chat-typed-text-approves.zh.md)
 
