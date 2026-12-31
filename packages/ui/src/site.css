@@ -9,6 +9,15 @@
    map onto the sites' palette is below. */
 @import "./components/showcase/showcase.css" layer(components);
 
+/* The product name's ink wherever a page sets it as the logo: the logo kit's navy on light (the
+   deep stop of the icon's swoosh), the sites' ink on dark. */
+:root {
+  --site-brand-ink: #0b2963;
+}
+:root.dark {
+  --site-brand-ink: #f0f0f0;
+}
+
 /* Pin the public site's scale even inside a gallery previewing another theme or text size.
    Portaled menus carry this scope too, so their typography and colours match the trigger. */
 .site-ui {
@@ -18,9 +27,6 @@
   --site-pill: #f3f4f6;
   --site-line: #e5e7eb;
   --site-ink: #111827;
-  /* The product name in the header: the logo kit's navy on light (the deep stop of the icon's
-     swoosh), the site's ink on dark. */
-  --site-brand-ink: #0b2963;
   --site-muted: #4b5563;
   --site-active-line: transparent;
   --site-accent: #1a73e8;
@@ -69,7 +75,6 @@
   --site-pill: #2a2a2a;
   --site-line: #2a2a2a;
   --site-ink: #f0f0f0;
-  --site-brand-ink: #f0f0f0;
   --site-muted: #ababab;
   --site-active-line: #575757;
   --site-accent: #8ab4f8;
@@ -89,8 +94,9 @@
     gap: 8px;
     cursor: default;
   }
-  /* The product name, set as the logo kit sets it: the brand face (fonts/aleo/aleo.css) at 16px,
-     8px from the 28px icon; the face's own metrics put the capitals in the middle of the line. It
+  /* The product name beside the icon, set as the logo kit sets it: the brand face
+     (fonts/aleo/aleo.css) at 16px, 8px from a 28px icon, in the header and the footer. A larger
+     logo, such as the landing page's hero, sets its own font size and keeps the rest. The face's own metrics put the capitals in the middle of the line. It
      holds only these letters, so the width is reserved for them: 7.395em is the sum of the
      advances of "PenguinHarness" (7410 of 1000 units) less the one kerning pair among them (Pe,
      15), and the tracking follows each of its 14 letters. The name takes that width before the

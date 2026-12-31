@@ -140,7 +140,7 @@ export function Hero() {
             alt=""
             className="h-12 w-12 sm:h-16 sm:w-16"
           />
-          <span className="text-2xl font-semibold tracking-tight sm:text-4xl">{S.siteName}</span>
+          <span className="site-ui-brand-name text-3xl sm:text-4xl">{S.siteName}</span>
         </h1>
 
         <p

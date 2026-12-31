@@ -66,7 +66,7 @@ export function SiteFooter({
             <div className="max-w-xs">
               <div className="flex items-center gap-2">
                 <img src={brand.logo} alt="" className="h-7 w-7" />
-                <span className="site-footer-name">{brand.name}</span>
+                <span className="site-ui-brand-name">{brand.name}</span>
               </div>
               <p className="site-footer-tagline mt-3 text-sm">{brand.tagline}</p>
             </div>
