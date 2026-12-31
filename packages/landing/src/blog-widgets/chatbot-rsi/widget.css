@@ -409,7 +409,7 @@
   position: absolute;
   bottom: calc(100% + 4px);
   transform: translateX(-50%);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.4;
   padding: 1px 6px;
