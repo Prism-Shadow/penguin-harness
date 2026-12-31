@@ -42,13 +42,13 @@ export type ApprovalAnswer = "allow" | "deny";
 
 /**
  * Decides one tool call the server holds for an answer: the call (a `tool_call` record's payload)
- * and, for a subagent's call, the child Session chain it came through. `ctx.outside` names the
- * call's paths that lead outside the Workspace, and says when the call is asked again for one.
+ * and, for a subagent's call, the child Session chain it came through. `ctx.outside` says where
+ * the call's path leads when that is outside the Workspace, and when it is asked again for that.
  */
 export type OnApproval = (
   toolCall: ToolCallPayload,
   origin: MessageOrigin[] | undefined,
-  ctx: { sessionId: string; outside?: ApprovalOutsidePath[] },
+  ctx: { sessionId: string; outside?: ApprovalOutsidePath },
 ) => Promise<ApprovalAnswer> | ApprovalAnswer;
 
 export interface RunOptions {

@@ -251,7 +251,7 @@ console.log(second.text, second.usage.total);
 
 ### 审批
 
-当审批模式让某次调用等待时，客户端替你回答，无论你是在迭代还是只等待结果。只要流上有已完成、尚无 `approval_decision` 的 `tool_call`，客户端就保持一个对 `GET …/sessions/:sessionId/approvals?wait=30` 的请求，把它返回的每次调用交给 `onApproval`，再提交回答。回答之后，如果调用中的某个路径此时已指向工作区之外，同一次调用会再次询问。没有回调或回调抛出异常时，回答 `deny`。每次调用都有了决定或运行结束时，它即停止。
+当审批模式让某次调用等待时，客户端替你回答，无论你是在迭代还是只等待结果。只要流上有已完成、尚无 `approval_decision` 的 `tool_call`，客户端就保持一个对 `GET …/sessions/:sessionId/approvals?wait=30` 的请求，把它返回的每次调用交给 `onApproval`，再提交回答。回答之后，如果调用的路径此时已指向 Workspace 之外，同一次调用会再次询问。没有回调或回调抛出异常时，回答 `deny`。每次调用都有了决定或运行结束时，它即停止。
 
 ```ts
 import { parseArguments } from "@prismshadow/amsp";
@@ -265,7 +265,7 @@ const result = await client.run({
 });
 ```
 
-- `onApproval(toolCall, origin, { sessionId, outside })` 收到 `tool_call` 记录的载荷、子 Agent 调用所经的子 Session 链（主会话的调用为 `undefined`）、这次运行的 Session id，以及调用中指向 Workspace 之外的路径（如果有）。`outside` 中的 `moved: true` 标出引起再次询问的路径。
+- `onApproval(toolCall, origin, { sessionId, outside })` 收到 `tool_call` 记录的载荷、子 Agent 调用所经的子 Session 链（主会话的调用为 `undefined`）、这次运行的 Session id；调用的路径指向 Workspace 之外时还有 `outside`，因此再次询问时带 `moved: true`。
 - 记录把工具调用的参数作为 JSON 字符串传送，`parseArguments` 把它转成对象：没有参数时为 `{}`，解析不成对象时为 `null`。
 - 已经有人在 Web App 里回答过的审批不算错误。如果回调仍在决定时别人已经回答，或者提问的子 Agent 被停止，运行会继续，回调的回答不再提交。服务器因其他原因拒绝接受的回答（例如运行途中密钥被删除）会以那个 `AmspHttpError` 结束运行，并断开连接，让服务器中止运行，而不是一直等下去。
 - 自行读取流的程序可以用 `client.approvals(sessionId, wait?)` 和 `client.approve(sessionId, toolCallId, decision, id)` 手动列出和回答。
@@ -376,7 +376,7 @@ interface RunOptions {
     origin: string[] | undefined,
     ctx: {
       sessionId: string;
-      outside?: { argument: string; path: string; moved?: true; unchecked?: true }[];
+      outside?: { path: string; moved?: true; unchecked?: true };
     },
   ) => "allow" | "deny" | Promise<"allow" | "deny">;
 }

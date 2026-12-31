@@ -1,63 +1,54 @@
 /**
- * A tool call read for the person who approves it (src/interfaces/tool-request.ts).
+ * A tool call read for the person who approves it (src/interfaces/tool-request.ts, visible-text.ts).
  *
- * - Given a call of any tool, then every argument it carries is there, whole, under its own name;
- *   strings as they are, everything else as JSON.
- * - Given a built-in tool, then what it acts on comes first, and its `description` is told apart as
- *   the model's word; another tool's `description` is an argument like any other.
- * - Given exec_command under either name of its command, or both, then the command is the one the
- *   tool runs. Given a repeated key, then the value is the one the tool gets.
- * - Given a name twice in one object, at any depth and however it is written, then it is told as
- *   repeated; the same name in two objects, or inside a text, is not.
- * - Given arguments that are no JSON object, then they are handed over as sent.
+ * - Every argument of any tool is there, whole and in its order; what is no string stands as JSON,
+ *   and what is no JSON object as it was sent.
+ * - A built-in tool's `description` is told apart as the model's word; another tool's is an argument.
+ * - A name given twice in one object, at any depth and however it is written, is told as repeated,
+ *   and the value shown is the last one, which the tool gets.
+ * - A character that takes no room, looks like a blank, moves the cursor or turns the reading
+ *   direction becomes a mark with its name and is counted; tabs and ending blanks are only marked.
+ * - Emoji joined from several characters and letters of every script stay as they are.
  */
 import { describe, expect, it } from "vitest";
-import { readToolRequest } from "../src/interfaces/index.js";
+import {
+  commandLine,
+  readToolRequest,
+  visibleLines,
+  visibleText,
+} from "../src/interfaces/index.js";
 
 const fields = (tool: string, args: unknown) =>
-  readToolRequest(tool, JSON.stringify(args)).fields.map((f) => [f.name, f.kind, f.value]);
+  readToolRequest(tool, typeof args === "string" ? args : JSON.stringify(args)).fields.map(
+    ({ name, lines }) => [name, ...lines.map((line) => line.join(""))],
+  );
 
 describe("readToolRequest", () => {
-  it("puts the command first and keeps its lines and blanks", () => {
-    const request = readToolRequest(
-      "exec_command",
-      JSON.stringify({
-        description: "Look at the files",
-        workdir: "../other",
-        cmd: "echo hallo\n  rm -f note.txt",
-        run_in_background: true,
-      }),
-    );
-    expect(request).toEqual({
-      fields: [
-        { name: "cmd", kind: "command", value: "echo hallo\n  rm -f note.txt" },
-        { name: "workdir", kind: "path", value: "../other" },
-        { name: "run_in_background", kind: "value", value: "true" },
-      ],
-      said: "Look at the files",
-      raw: null,
-      repeated: [],
-    });
+  it("shows every argument and tells the model's own words apart", () => {
+    const args = { description: "Look at the files", cmd: "echo a\n  rm -f b", timeout: 5 };
+    expect(fields("exec_command", args)).toEqual([
+      ["cmd", "echo a", "  rm -f b"],
+      ["timeout", "5"],
+    ]);
+    expect(readToolRequest("exec_command", JSON.stringify(args)).said).toEqual([
+      ["Look at the files"],
+    ]);
+    expect(fields("mcp__tracker__create", { description: "x", labels: ["a b"] })).toEqual([
+      ["description", "x"],
+      ["labels", "[", '  "a b"', "]"],
+    ]);
   });
 
-  it("reads the command the tool runs, whichever name it came under", () => {
-    expect(fields("exec_command", { command: "ls" })).toEqual([["command", "command", "ls"]]);
-    // Both names: `cmd` runs, and the other is still shown.
-    expect(fields("exec_command", { command: "ls", cmd: "rm -f a" })).toEqual([
-      ["cmd", "command", "rm -f a"],
-      ["command", "text", "ls"],
-    ]);
-    // A `cmd` that is no string is passed over by the tool.
-    expect(fields("exec_command", { cmd: 1, command: "ls" })).toEqual([
-      ["command", "command", "ls"],
-      ["cmd", "value", "1"],
-    ]);
-    const twice = readToolRequest("exec_command", '{"cmd":"ls","cmd":"rm -f a"}');
-    expect(twice.fields).toEqual([{ name: "cmd", kind: "command", value: "rm -f a" }]);
+  it("shows what is no JSON object as it was sent", () => {
+    for (const raw of ['{"cmd":"rm -f', "[1,2]", '"text"']) {
+      expect(fields("exec_command", raw)).toEqual([[null, raw]]);
+    }
+    for (const none of ["", "{}"]) expect(fields("list", none)).toEqual([]);
   });
 
-  it("names what a call gives more than once", () => {
+  it("names what a call gives more than once, and shows the value that counts", () => {
     const repeated = (json: string) => readToolRequest("call", json).repeated;
+    expect(fields("exec_command", '{"cmd":"ls","cmd":"rm -f a"}')).toEqual([["cmd", "rm -f a"]]);
     expect(repeated('{"cmd":"ls","cmd":"rm -f a","cmd":"ls"}')).toEqual(["cmd"]);
     expect(repeated('{"cmd" : "ls", "\\u0063md":"rm -f a"}')).toEqual(["cmd"]);
     expect(repeated('{"env":{"A":"1","A":"2"},"list":[{"b":1,"b":2}]}')).toEqual(["A", "b"]);
@@ -65,51 +56,46 @@ describe("readToolRequest", () => {
     expect(repeated('{"a":"\\"b\\":1,\\"b\\":2","b":"a","c":["a","a"]}')).toEqual([]);
   });
 
-  it("puts a file's path and what is written to it first, the path whole", () => {
-    const file_path = "/a/very/long/way/down/to/notes.md";
-    expect(
-      fields("edit_file", { replace_all: false, new_string: "b", old_string: "a", file_path }),
-    ).toEqual([
-      ["file_path", "path", file_path],
-      ["old_string", "text", "a"],
-      ["new_string", "text", "b"],
-      ["replace_all", "value", "false"],
-    ]);
+  it("counts the characters nobody would have seen", () => {
+    const args = { description: "a\u200bb", cmd: "ls\u202e \u2066\t ", "li\u200bst": ["\u200b"] };
+    expect(readToolRequest("exec_command", JSON.stringify(args)).hidden).toBe(5);
+  });
+});
+
+describe("visible text", () => {
+  it.each([
+    ["a carriage return", "ls\r", "ls<CR>"],
+    ["an escape sequence", "\x1b[2Kls", "<ESC>[2Kls"],
+    ["a C1 control", "a\x9bb", "a<U+009B>b"],
+    ["a delete", "a\x7f", "a<DEL>"],
+    ["a right-to-left override", "x\u202egpj.sh", "x<U+202E>gpj.sh"],
+    ["a zero-width space", "r\u200bm", "r<U+200B>m"],
+    ["a joiner between letters", "a\u200db", "a<U+200D>b"],
+    ["a no-break space", "rm\u00a0-f", "rm<U+00A0>-f"],
+    ["a Hangul filler", "a\u3164b", "a<U+3164>b"],
+    ["a blank braille cell", "a\u2800b", "a<U+2800>b"],
+    ["a line separator", "a\u2028b", "a<U+2028>b"],
+    ["a tag character", "a\u{e0041}", "a<U+E0041>"],
+    ["half a character", "a\ud800", "a<U+D800>"],
+    ["a tab and ending blanks", "\ta b  ", "<→>\ta b<··>"],
+    ["a line's end", "a\nb", "a<LF>b"],
+    ["a joiner behind a whole emoji", "👩‍💻\u200d x", "👩‍💻<U+200D> x"],
+  ])("marks %s", (_name, text, expected) => {
+    expect(visibleText(text)).toBe(expected);
   });
 
-  it("shows every argument of a tool it does not know, nested ones as JSON", () => {
-    const request = readToolRequest(
-      "mcp__tracker__create",
-      JSON.stringify({ description: "two\nlines", labels: ["a b", "c"], project: null }),
-    );
-    expect(request.said).toBeNull();
-    expect(request.fields).toEqual([
-      { name: "description", kind: "text", value: "two\nlines" },
-      { name: "labels", kind: "value", value: '[\n  "a b",\n  "c"\n]' },
-      { name: "project", kind: "value", value: "null" },
-    ]);
-  });
-
-  it("hands over what is no JSON object as it was sent", () => {
-    for (const raw of ['{"cmd":"rm -f', "[1,2]", '"text"']) {
-      expect(readToolRequest("exec_command", raw)).toEqual({
-        fields: [],
-        said: null,
-        raw,
-        repeated: [],
-      });
+  it("leaves emoji whole and letters of every script as they are", () => {
+    for (const text of ["👩‍💻 done", "❤️", "1️⃣ first", "删除文件", "שלום", "e\u0301", "a  b"]) {
+      expect(visibleLines(text)).toEqual([[text]]);
     }
-    expect(readToolRequest("list", "")).toEqual({
-      fields: [],
-      said: null,
-      raw: null,
-      repeated: [],
-    });
-    expect(readToolRequest("list", "{}")).toEqual({
-      fields: [],
-      said: null,
-      raw: null,
-      repeated: [],
-    });
+  });
+
+  it("keeps each argument of a command line one", () => {
+    expect(commandLine("npx", ["-y", "${ROOT}/a.mjs", 8080, "数据"])).toBe(
+      "npx -y ${ROOT}/a.mjs 8080 数据",
+    );
+    expect(commandLine("run", ["a b", "", "it's", "\u202egpj"])).toBe(
+      `run "a b" "" "it's" <U+202E>gpj`,
+    );
   });
 });

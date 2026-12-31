@@ -70,7 +70,7 @@ function targetOf(entry: MCPServerConfig): string {
   const c = entry.config;
   if (typeof c["url"] === "string") return c["url"];
   if (typeof c["command"] !== "string") return "";
-  return commandLine(c["command"], Array.isArray(c["args"]) ? c["args"].map(String) : []);
+  return commandLine(c["command"], Array.isArray(c["args"]) ? c["args"] : []);
 }
 
 /** One row's bulk-test outcome ("pending" while its turn runs). */

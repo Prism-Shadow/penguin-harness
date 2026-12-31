@@ -76,10 +76,10 @@ export interface TryItemRow {
   origin?: string;
   /**
    * On a tool call: which call it is (approvalKey: two subagents can ask under one
-   * `tool_call_id`), and whether the run waits on an answer here; while it does, the call's paths
-   * that lead outside the Workspace.
+   * `tool_call_id`), and whether the run waits on an answer here; while it does, where the call's
+   * path leads when that is outside the Workspace.
    */
-  approval?: { key: string; pending: boolean; outside?: ApprovalOutsidePath[] };
+  approval?: { key: string; pending: boolean; outside?: ApprovalOutsidePath };
 }
 
 /** A row standing for one record that is not part of a message. */
@@ -383,7 +383,7 @@ export function addRecord(rows: readonly TryRow[], rec: AmspRecord): TryRow[] {
 export function askOn(
   rows: readonly TryRow[],
   key: string,
-  outside?: ApprovalOutsidePath[],
+  outside?: ApprovalOutsidePath,
 ): TryRow[] {
   return rows.map((r) =>
     r.kind === "item" && r.label === "tool_call" && r.approval?.key === key
@@ -429,7 +429,7 @@ export type TryAction =
   | { type: "ended"; stopped?: boolean }
   | { type: "view"; view: TryView }
   /** The run waits on an answer for this tool call (its approvalKey). */
-  | { type: "asking"; key: string; outside?: ApprovalOutsidePath[] }
+  | { type: "asking"; key: string; outside?: ApprovalOutsidePath }
   /** An answer was given here: the buttons go. */
   | { type: "decided"; key: string }
   | { type: "reset" };
@@ -548,7 +548,7 @@ export function approvalDesk(dispatch: (action: TryAction) => void) {
     ask(
       toolCall: ToolCallPayload,
       origin: readonly string[] | undefined,
-      outside?: ApprovalOutsidePath[],
+      outside?: ApprovalOutsidePath,
     ): Promise<"allow" | "deny"> {
       const key = api.approvalKey(origin, toolCall.tool_call_id);
       dispatch({ type: "asking", key, ...(outside !== undefined ? { outside } : {}) });

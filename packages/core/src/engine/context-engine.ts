@@ -1150,7 +1150,7 @@ export class ContextEngine {
         : ((await askHost(
             "approve callback",
             "denying",
-            () => calls.approve(call),
+            () => calls.approve(call, undefined, calls.signal),
             calls.signal,
           )) ?? "deny");
     if (calls.signal?.aborted) return;

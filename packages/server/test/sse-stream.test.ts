@@ -4,7 +4,7 @@
  * - A new subscription's first frame is always the task_state snapshot: idle when idle (a
  *   Session owing no background report is quiescent); when
  *   running, `running` followed by the replay of pending approvals, each with the reason it
- *   was asked for when a command-policy rule asked and the paths that lead outside the workspace.
+ *   was asked for when a command-policy rule asked and where its path leads outside the workspace.
  * - The opening frames end with the heartbeat: a `ping` event with `data: {}` and no id.
  * - A Last-Event-ID from another epoch gets resync_required first, then the snapshot; one that
  *   hits the replay buffer gets the later events, then the snapshot, and so does the same id
@@ -71,7 +71,7 @@ function approvalFakeSession(sessionId: string): RuntimeSession {
     async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
       const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-sse" });
       yield tc;
-      yield approvalDecision(await opts.approve(tc), "tc-sse");
+      yield approvalDecision(await opts.approve(tc, undefined, opts.signal), "tc-sse");
       yield assistantText("done");
     },
   });
@@ -148,7 +148,7 @@ describe("sse-stream", () => {
           const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-ask" });
           yield tc;
           const reason = { kind: "policy", rule: "package-publish" } as const;
-          yield approvalDecision(await opts.approve(tc, { reason }), "tc-ask");
+          yield approvalDecision(await opts.approve(tc, { reason }, opts.signal), "tc-ask");
         },
       }),
     );
@@ -173,7 +173,7 @@ describe("sse-stream", () => {
           const args = JSON.stringify({ file_path: "../notes.md", content: "x" });
           const tc = toolCall({ name: "write_file", arguments: args, toolCallId: "tc-out" });
           yield tc;
-          yield approvalDecision(await opts.approve(tc), "tc-out");
+          yield approvalDecision(await opts.approve(tc, undefined, opts.signal), "tc-out");
         },
       }),
     );
@@ -183,7 +183,7 @@ describe("sse-stream", () => {
     const frames = await readSseFrames(await getStream(), 2);
     expect(JSON.parse(frames[1]!.data)).toMatchObject({
       type: "approval_request",
-      outside: [{ argument: "file_path", path: expect.stringMatching(/notes\.md$/) }],
+      outside: { path: expect.stringMatching(/notes\.md$/) },
     });
 
     t.deps.manager.abortTask(SID);

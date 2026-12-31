@@ -251,7 +251,7 @@ console.log(second.text, second.usage.total);
 
 ### Approvals
 
-When the approval mode makes a call wait, the client answers it for you, whether you iterate or only await the result. While a completed `tool_call` on the stream has no `approval_decision` yet, the client keeps one request open on `GET …/sessions/:sessionId/approvals?wait=30`, hands each call it returns to `onApproval`, and posts the answer. A call can be asked about again after its answer, when one of its paths leads outside the workspace by then. Without a callback, or when the callback throws, it answers `deny`. It stops once every call has its decision or the run ends.
+When the approval mode makes a call wait, the client answers it for you, whether you iterate or only await the result. While a completed `tool_call` on the stream has no `approval_decision` yet, the client keeps one request open on `GET …/sessions/:sessionId/approvals?wait=30`, hands each call it returns to `onApproval`, and posts the answer. A call is asked about again after its answer when its path has come to lead outside the Workspace. Without a callback, or when the callback throws, it answers `deny`. It stops once every call has its decision or the run ends.
 
 ```ts
 import { parseArguments } from "@prismshadow/amsp";
@@ -265,7 +265,7 @@ const result = await client.run({
 });
 ```
 
-- `onApproval(toolCall, origin, { sessionId, outside })` receives the `tool_call` record's payload, the child Session chain for a subagent's call (`undefined` for the main conversation's), the run's Session id, and the call's paths that lead outside the Workspace, if any. In `outside`, `moved: true` marks a path that the call is asked about again for.
+- `onApproval(toolCall, origin, { sessionId, outside })` receives the `tool_call` record's payload, the child Session chain for a subagent's call (`undefined` for the main conversation's), the run's Session id, and `outside` when the call's path leads outside the Workspace, with `moved: true` when it is asked about again for that.
 - `parseArguments` turns a tool call's arguments, which a record carries as a JSON string, into an object: `{}` for none, `null` when they do not parse to an object.
 - An approval someone already answered in the Web App is not an error. If that happens while your callback is still deciding, or the subagent that asked is stopped, the run goes on and the callback's answer is not sent. An answer the server refuses otherwise, such as with a key deleted mid-run, ends the run with that `AmspHttpError`, closing the connection so the server aborts the run rather than wait for good.
 - `client.approvals(sessionId, wait?)` and `client.approve(sessionId, toolCallId, decision, id)` list and answer by hand, for a program that reads a stream itself.
@@ -376,7 +376,7 @@ interface RunOptions {
     origin: string[] | undefined,
     ctx: {
       sessionId: string;
-      outside?: { argument: string; path: string; moved?: true; unchecked?: true }[];
+      outside?: { path: string; moved?: true; unchecked?: true };
     },
   ) => "allow" | "deny" | Promise<"allow" | "deny">;
 }

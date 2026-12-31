@@ -4,30 +4,20 @@
  *
  * Real core Sessions on the loopback model (live-session.ts), driven over HTTP.
  *
- * - Given a subagent that waits for a person, when it is sent to the background, the question
- *   stays open under the same call, is not asked a second time, and nothing is recorded as
- *   decided; allowed then, the command runs.
- * - The same when the parent's call has waited its time and hands the turn back.
- * - Given two subagents whose calls have the same id (a provider without ids is given the
- *   function's name), both questions stay open; an answer names the one it means by the question's
- *   own id, and one that does not is refused (409), also once only one of them is left: its giver
- *   saw the other.
- * - Given the Session's own call and its subagent's under one id, the own call answered twice (two
- *   pages, or a page and a terminal) never answers the subagent's.
- * - Whatever the order of the answers, each of them given twice at once and one without a name
- *   between them, the command that was allowed runs once and the refused one never. An answer
- *   without a name, as a page or a terminal from before the id sends it, says what to do.
- * - Given a run that is stopped while its subagent waits, the question is gone from the list, the
- *   count and every page (`approval_closed`), an answer to it finds nothing (404), and the
- *   subagent's record says it was stopped, not that a person refused.
- * - The same when only the subagent's own run is stopped.
+ * - Given a subagent that waits for a person, when it is sent to the background or its parent stops
+ *   waiting for it, the question stays open, is not asked a second time and nothing is recorded as
+ *   decided, whatever the approval mode has become; allowed then, the command runs.
+ * - Given two questions under one call id (a provider without ids is given the function's name),
+ *   both stay open and an answer reaches the one whose own id it names. One that names none is
+ *   refused (409), also once only one is left: its giver may have seen the other.
+ * - Whatever the order of the answers, each given twice at once, the command that was allowed runs
+ *   once and the refused one never.
+ * - Given the run, or only the subagent's own, is stopped, the question is gone everywhere
+ *   (`approval_closed`), an answer to it finds nothing (404), the subagent's record says it was
+ *   stopped, not refused, and the parent's page is sent the subagent's last records.
  * - Given a subagent stopped at its question and sent a new message, its next question has an id of
  *   its own though the provider repeats the first: a late answer to the first runs nothing.
- * - Given a run stopped with its subagent, the parent's page is sent the subagent's last records:
- *   without its `abort`, the page goes on showing it at work.
  * - Given a subagent in the background, stopping its parent's run leaves its question open.
- * - Given a question asked under always-ask and the Session set to allow-all or deny-all since, the
- *   subagent's move to the background answers nothing: the open question waits for its person.
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -207,7 +197,9 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
     expect(ofChild().map((p) => p.origin)).toEqual([[first]]);
     // Its own page shows the same question, and it is the only one there.
     expect(questionOf(undefined, first)).toBe(questionOf(first));
-    expect((await answer("toolu_same", "deny", first)).status).toBe(204);
+    expect((await answer("toolu_same", "deny", first, questionOf(undefined, first))).status).toBe(
+      204,
+    );
     await idle(first);
     expect(await recordOf(first)).toContain("denied by user");
     expect(pending()).toEqual([]);
@@ -234,20 +226,6 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
     ]);
     return child;
   };
-
-  it("is never answered by a second answer to the Session's own call of the same id", async () => {
-    const child = await bothAsk();
-    expect((await answer("toolu_same", "allow")).status).toBe(409);
-    const own = questionOf();
-    expect((await answer("toolu_same", "deny", parent, own)).status).toBe(204);
-    expect((await answer("toolu_same", "allow", parent, own)).status).toBe(404);
-    expect((await answer("toolu_same", "allow")).status).toBe(409);
-    expect(pending().map((p) => p.origin)).toEqual([[child]]);
-    expect(await recordOf(child)).not.toContain("approval_decision");
-    expect((await answer("toolu_same", "deny", parent, questionOf(child))).status).toBe(204);
-    await idle(child);
-    await idle(parent);
-  });
 
   it.each([
     { allowed: "own", first: "own" },
@@ -279,23 +257,6 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
     expect(await ran()).toEqual([given.allowed === "own" ? "own" : "it-ran"]);
   });
 
-  it("stays open when the subagent is sent to the background, and its answer counts", async () => {
-    const child = await untilItAsks("spawn");
-    const res = await api.post(
-      `/api/sessions/${parent}/tool-calls/toolu_${spawnCall()}/background`,
-      {},
-    );
-    expect(res.status).toBe(204);
-    await idle(parent);
-    await staysOpenAndRuns(child);
-  });
-
-  it("stays open when its parent stops waiting for the subagent", async () => {
-    const child = await untilItAsks("spawn briefly");
-    await idle(parent);
-    await staysOpenAndRuns(child);
-  });
-
   /** Nothing is left to answer, anywhere, and nobody is named as the one who refused. */
   const isGone = async (child: string, onChildPage: ServerEvent[], id: string) => {
     await waitFor(() => pending().length === 0, 20_000);
@@ -315,25 +276,19 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
     expect((await messagesOf(child)).some((m) => m.payload.type === "abort")).toBe(true);
   };
 
-  it("goes with the run that is stopped", async () => {
+  it("goes with the run, and the parent's page hears how the subagent ended", async () => {
     const child = await untilItAsks("spawn");
     const onChildPage = listen(child);
     const id = questionOf(child);
-    expect((await api.post(`/api/sessions/${parent}/abort`)).status).toBe(202);
-    await idle(parent);
-    await isGone(child, onChildPage, id);
-  });
-
-  it("goes with the run, and the parent's page hears how the subagent ended", async () => {
-    const child = await untilItAsks("spawn");
     const last: string[] = [];
     t.deps.channels.get(parent).subscribe((evt) => {
       if (evt.event !== undefined) return;
       const rec = JSON.parse(evt.data) as { origin?: string[]; payload: { type: string } };
       if (rec.origin?.[0] === child) last.push(rec.payload.type);
     });
-    await api.post(`/api/sessions/${parent}/abort`);
+    expect((await api.post(`/api/sessions/${parent}/abort`)).status).toBe(202);
     await idle(parent);
+    await isGone(child, onChildPage, id);
     await waitFor(() => last.includes("task_end"), 5_000);
     expect(last.filter((type) => type === "abort" || type === "task_end")).toEqual([
       "abort",

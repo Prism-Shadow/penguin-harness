@@ -19,6 +19,15 @@ Var PHPathErrorText
   Quit
 !macroend
 
+!macro PHRemovalError
+  StrCpy $PHPathErrorText "Setup could not remove the program files in $INSTDIR. Close PenguinHarness, check that you have permission to change the folder, then run Setup again."
+  StrCmp $LANGUAGE ${PH_LANG_ZH_CN} 0 +2
+  StrCpy $PHPathErrorText "未能移除 $INSTDIR 中的程序文件。请关闭 PenguinHarness，确认有权修改这个文件夹后重试。"
+  MessageBox MB_OK|MB_ICONSTOP "$PHPathErrorText" /SD IDOK
+  SetErrorLevel 2
+  Quit
+!macroend
+
 ; The old uninstaller receives InstallLocation, falling back to the parent of
 ; UninstallString. Check both registry views the assisted installer can remove.
 !macro PHCheckOldTarget root
@@ -97,6 +106,16 @@ Var PHPathErrorText
 
 !ifndef BUILD_UNINSTALLER
   !include "WordFunc.nsh"
+  !include "getProcessInfo.nsh"
+  !include "windows-upgrade.nsh"
+  Var pid
+
+  ; The custom hook replaces the stock macro. Run the same check first.
+  !macro customCheckAppRunning
+    !insertmacro IS_POWERSHELL_AVAILABLE
+    !insertmacro _CHECK_APP_RUNNING
+    !insertmacro PHUpgradeRegisteredProgram
+  !macroend
 
   Var PHOldUninstaller
   Var PHProgramEdit
@@ -321,15 +340,16 @@ accepted:
     SetOutPath "$TEMP"
     InitPluginsDir
     File /oname=$PLUGINSDIR\program-files.txt "${BUILD_RESOURCES_DIR}\generated\program-files.txt"
+    File /oname=$PLUGINSDIR\ProgramFiles.cs "${BUILD_RESOURCES_DIR}\ProgramFiles.cs"
     File /oname=$PLUGINSDIR\remove-program.ps1 "${BUILD_RESOURCES_DIR}\windows-remove-program.ps1"
     StrCpy $0 ""
     ${If} ${isUpdated}
-      StrCpy $0 '-BackupDirectory "$PLUGINSDIR\old-program"'
+      StrCpy $0 "-Update"
     ${EndIf}
     nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\remove-program.ps1" -ProgramDirectory "$INSTDIR" -Inventory "$PLUGINSDIR\program-files.txt" $0'
     Pop $0
     ${If} $0 != "0"
-      !insertmacro PHPathError
+      !insertmacro PHRemovalError
     ${EndIf}
     Delete "$INSTDIR\${UNINSTALL_FILENAME}"
     !ifdef UNINSTALLER_ICON

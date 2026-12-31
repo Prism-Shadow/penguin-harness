@@ -7,10 +7,9 @@
 
 [中文版](2026-12-23-approval-names-subagent.zh.md)
 
-Some models, Gemini among them, give a tool call the function's name as its id, so two subagents often wait for approval under the same id. The second question then refused the first one, which was recorded as "denied by user". Both now stay open. Every question has an id of its own, and its answer names it, so an answer never runs another call. The same holds in **Try it** on an Agent's API tab.
+Some models, Gemini among them, use a function's name as the tool call's id, so two subagents often wait under the same id. The second question refused the first one, recorded as "denied by user". Both now stay open. Every question has its own `id`, and the answer names it, so an answer never runs another call.
 
 ## Details
 
-- `approval_request`, `approval_closed` and the approvals list carry the question's `id`. `POST /api/sessions/:sessionId/approvals/:toolCallId` and the Agent API's counterpart take it in the answer. The Web App, the CLI, the slides plugin and the `@prismshadow/amsp` client send it.
-- An answer without `id` still works while only one question was ever asked under the call's id. After a second one, it is refused with `409` `approval_ambiguous`, and the question stays open.
-- Ending a Session in the Task Manager works with several questions open under one id, and its row for a waiting call denies that call alone.
+- `approval_request`, `approval_closed` and the approvals lists carry the `id`; `POST …/approvals/:toolCallId` takes it. An answer without it works while only one question was ever asked under the call's id, and is refused with `409` `approval_ambiguous` after that.
+- In the Task Manager, ending such a Session works, and the row of a waiting call denies that call alone.

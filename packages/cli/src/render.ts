@@ -46,7 +46,6 @@
  * all only when the output stream supports color (see `supportsColor`): piped output, e.g. a
  * nested `penguin run` driven through `exec_command`, must stay plain (#102).
  */
-import type { WriteStream } from "node:tty";
 import type {
   AbortPayload,
   ApprovalDecision,
@@ -66,7 +65,6 @@ import type {
   SessionMetaPayload,
   TextPayload,
   TokenUsagePayload,
-  OutsidePath,
   ToolCallPayload,
   ToolDefinition,
   ToolListReadyPayload,
@@ -77,13 +75,11 @@ import {
   isModelMessage,
   parseInPlaceModelSwitch,
   parseUserSteeringText,
-  textLabel,
 } from "@prismshadow/penguin-core";
 
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import { A2uiStreamFilter } from "./a2ui-stream.js";
-import { approvalRequestLines } from "./approval-request.js";
-import { inertOutput, plainLetters, type TextOutput } from "./terminal-text.js";
+import { inertOutput } from "./terminal-text.js";
 import { renderPartialToolCall } from "./tool-render.js";
 import { ToolOutputCollapser, collapseLines } from "./output-collapse.js";
 import { ImagePlaceholders } from "./image-placeholders.js";
@@ -130,7 +126,7 @@ export function supportsColor(
 }
 
 /** The palette for one output stream, decided once per renderer rather than per write. */
-function paletteFor(stream: NodeJS.WritableStream): Palette {
+export function paletteFor(stream: NodeJS.WritableStream): Palette {
   return supportsColor(stream as { isTTY?: boolean }) ? ANSI_PALETTE : PLAIN_PALETTE;
 }
 
@@ -334,7 +330,7 @@ export function renderHistory(
         if (p.name) toolNames.set(nameKey(msg, p.tool_call_id ?? ""), p.name);
         const preview =
           renderPartialToolCall(p.name ?? "", p.arguments ?? "", { final: true }) ??
-          textLabel(`${p.name} ${p.arguments}`);
+          `${p.name} ${p.arguments}`;
         out.write(`${cyan(`[${callTag(p.tool_call_id ?? "")}] ${preview}`, c)}\n`);
         break;
       }
@@ -384,7 +380,12 @@ export function renderHistory(
 }
 
 /** Writes a steering message's lines with the colored user prefix (shared by history rendering and the streaming renderer). */
-function writeSteeringLines(out: TextOutput, text: string, t: Messages, c: Palette): void {
+function writeSteeringLines(
+  out: ReturnType<typeof inertOutput>,
+  text: string,
+  t: Messages,
+  c: Palette,
+): void {
   for (const line of text.split("\n")) {
     out.write(`${c.magenta}${t.steerLinePrefix()}${line}${c.reset}\n`);
   }
@@ -396,9 +397,7 @@ function writeSteeringLines(out: TextOutput, text: string, t: Messages, c: Palet
  * tool-render callback from core (rendering has moved down into the CLI).
  */
 export class StreamRenderer {
-  /** The terminal, or what stands for it. Written to through `out`: what is printed here gives it no orders. */
-  private readonly screen: NodeJS.WritableStream;
-  private readonly out: TextOutput;
+  private readonly out: ReturnType<typeof inertOutput>;
   private readonly t: Messages;
   /** This renderer's palette, decided once at construction from the output stream and NO_COLOR/FORCE_COLOR/TERM (see supportsColor). */
   private readonly c: Palette;
@@ -554,7 +553,6 @@ export class StreamRenderer {
     t: Messages = defaultMessages(),
     opts: RenderOptions = {},
   ) {
-    this.screen = out;
     this.out = inertOutput(out);
     this.t = t;
     this.c = paletteFor(out);
@@ -609,25 +607,10 @@ export class StreamRenderer {
    * arrive in the meantime — guaranteeing "tool call -> approval prompt" stay adjacent,
    * for both the main Agent and subagents.
    */
-  beginUserPrompt(toolCall?: AmspRecord<ToolCallPayload>, outside?: readonly OutsidePath[]): void {
+  beginUserPrompt(toolCall?: AmspRecord<ToolCallPayload>): void {
     this.hideInput?.();
     if (toolCall) this.ensureAdjacentCallLine(toolCall);
     this.finishLine();
-    // The call line is a label; what the person approves is the call itself, printed whole right
-    // before the prompt.
-    if (toolCall) {
-      const { columns, rows } = this.screen as Partial<WriteStream>;
-      plainLetters(this.screen);
-      const lines = approvalRequestLines(toolCall.payload, {
-        t: this.t,
-        c: this.c,
-        ...(outside !== undefined ? { outside } : {}),
-        ...(columns !== undefined && rows !== undefined ? { size: { columns, rows } } : {}),
-      });
-      for (const line of lines) this.out.write(`${line}\n`);
-      // lastLineKey stays on the call's key: these lines belong to this call, so the later
-      // noteApprovalDecision must not re-render the call line as "not adjacent".
-    }
     this.promptActive = true;
     this.promptKey = toolCall
       ? this.callLineKey(toolCall.payload.tool_call_id, toolCall.origin)
@@ -700,8 +683,7 @@ export class StreamRenderer {
     // gutter-rendered, and a child id could collide with a parent id).
     if (!origin || origin.length === 0) this.toolNames.set(p.tool_call_id, p.name);
     const preview =
-      renderPartialToolCall(p.name, p.arguments, { final: true }) ??
-      textLabel(`${p.name} ${p.arguments}`);
+      renderPartialToolCall(p.name, p.arguments, { final: true }) ?? `${p.name} ${p.arguments}`;
     this.finishLine();
     this.out.write(`${cyan(`[${callTag(p.tool_call_id, origin)}] ${preview}`, this.c)}\n`);
     this.lastLineKey = key;
@@ -743,27 +725,6 @@ export class StreamRenderer {
     if (previousRoundElapsed !== undefined) this.endTask(previousRoundElapsed);
     this.printLine(text);
     redraw?.();
-  }
-
-  /** One line about a question, between it and what was decided while it is open; a locked screen stays locked. */
-  noteQuestion(text: string): void {
-    const redraw = this.hideInput?.();
-    this.finishLine();
-    this.out.write(`${dim(text, this.c)}\n`);
-    redraw?.();
-  }
-
-  /**
-   * Before a call is asked about again on a screen of its own, so that its new decision prints, too.
-   * Where the run is rendered, the decision's own record does this.
-   */
-  forgetDecision(toolCall: AmspRecord<ToolCallPayload>): void {
-    this.renderedDecisions.delete(this.callLineKey(toolCall.payload.tool_call_id, toolCall.origin));
-  }
-
-  /** A question was taken back: the cursor stands behind it, and what comes next goes below. */
-  leaveQuestion(): void {
-    this.out.write("\n");
   }
 
   /** User interaction ends: unlocks the screen, first renders approval results deferred during the lock, then drains the queue. */

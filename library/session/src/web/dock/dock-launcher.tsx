@@ -85,12 +85,10 @@ const FAN_EXIT_MS = 140;
 export interface DockLauncherProps {
   /** A pending approval inside a subagent: the amber dot rides the ball and the agents entry. */
   agentsPending: boolean;
-  /** An approval card stands in the conversation: on a narrow window the ball makes way for it. */
-  cardWaiting: boolean;
 }
 
-/** Renders the ball while nothing holds its room and the user has not put it away. */
-export function DockLauncher({ agentsPending, cardWaiting }: DockLauncherProps) {
+/** Renders the ball while no dock surface holds its room and the user has not put it away. */
+export function DockLauncher({ agentsPending }: DockLauncherProps) {
   useSessionPanelOpener();
   useSyncExternalStore(subscribeDock, dockVersion);
   useSyncExternalStore(subscribeLauncherHidden, launcherHiddenVersion);
@@ -100,7 +98,6 @@ export function DockLauncher({ agentsPending, cardWaiting }: DockLauncherProps) 
     bottomDockVisible: isDockVisible("bottom"),
     narrow,
     hidden: readLauncherHidden(),
-    cardWaiting,
   });
   if (!visible) return null;
   return <FloatingLauncher agentsPending={agentsPending} narrow={narrow} />;
@@ -510,7 +507,9 @@ function FloatingLauncher({
       data-fan={fan?.phase ?? "closed"}
       onKeyDown={onRootKeyDown}
       onBlur={onRootBlur}
-      className="absolute top-0 z-window-overlay"
+      // Below the breakpoint the transcript keeps no gutter for the ball: it makes way for a card
+      // that waits for an answer.
+      className={`absolute top-0 z-window-overlay ${narrow ? "[body:has([data-approval])_&]:hidden" : ""}`}
       style={{ right: LAUNCHER_EDGE_INSET, width: LAUNCHER_SIZE, height: LAUNCHER_SIZE }}
     >
       {fan !== null && (

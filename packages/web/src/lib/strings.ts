@@ -5038,11 +5038,11 @@ export const zh = {
     approvalPolicyReason: (rule: string) => `由命令策略规则「${rule}」要求确认`,
     approvalPolicyReasonHint:
       "Project 命令策略中这条规则要求每次都由人确认，不受当前审批模式影响。可在 Project 设置的安全策略页修改。",
-    /** Next to the approval block's buttons: a path leads out of the Session's workspace, and where to. */
+    /** Next to the approval block's buttons: where the call's path leads, outside the Session's workspace. */
     approvalOutside: (path: string) => `在工作区之外：${path}`,
-    /** The same for a path that has come to lead there since the person allowed the call. */
+    /** The same when it has come to lead there since the person allowed the call. */
     approvalMoved: (path: string) => `再次询问：这个路径现在指向工作区之外：${path}`,
-    /** The same for a path the disk gave no answer about in time; `again`: the person allowed the call before. */
+    /** The same when the disk gave no answer in time; `again`: the person allowed the call before. */
     approvalUnchecked: (path: string, again: boolean) =>
       `${again ? "再次询问：" : ""}未能及时检查，可能指向工作区之外：${path}`,
     /** Arguments the call names more than once, `names` separated by commas. */
@@ -5058,8 +5058,6 @@ export const zh = {
     /** Under a text that runs on below its box: how many rows are not in sight. */
     linesBelow: (rows: number) => `下面还有 ${rows} 行`,
     showWhole: "全部显示",
-    /** Beside the buttons while the start of a tall card is out of sight; a press brings it. */
-    startsAbove: "开头在上方",
     decisionAllow: "已批准",
     decisionDeny: "已拒绝",
     decisionManual: "手动",

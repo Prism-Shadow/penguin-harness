@@ -149,10 +149,7 @@ export function mcpTarget(config: Record<string, unknown>): string {
   if (mcpTransport(config) !== "stdio")
     return typeof config["url"] === "string" ? config["url"] : "";
   if (typeof config["command"] !== "string") return "";
-  return commandLine(
-    config["command"],
-    Array.isArray(config["args"]) ? config["args"].map(String) : [],
-  );
+  return commandLine(config["command"], Array.isArray(config["args"]) ? config["args"] : []);
 }
 
 /** A plugin's MCP server as the library lists it (no config value travels). */

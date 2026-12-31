@@ -33,13 +33,14 @@ import {
 
 import { visibleLines } from "@prismshadow/penguin-core/interfaces";
 import {
+  ApprovalButtons,
+  ApprovalNote,
   Button,
   Card,
   CopyButton,
-  ExactInline,
+  ExactLines,
   Input,
   Segmented,
-  StandingApprovalButtons,
   StreamingCaret,
   Text,
 } from "@prismshadow/penguin-ui";
@@ -236,15 +237,16 @@ function itemContent(row: TryItemRow, live: boolean, onApprove: ApiTryViewProps[
           {args !== "" && (
             <div className="text-fg-muted">
               {/* What the buttons below decide on: every character of it is there to see. */}
-              <ExactInline lines={visibleLines(args)} />
+              <ExactLines lines={visibleLines(args)} />
               {caret}
             </div>
           )}
           {approval?.pending === true && (
-            <div className="mt-2">
-              <StandingApprovalButtons
-                asked={approval}
-                warnings={outsideWarnings(approval.outside ?? [])}
+            <div className="mt-2 space-y-2">
+              {outsideWarnings(approval.outside).map((line) => (
+                <ApprovalNote key={line}>{line}</ApprovalNote>
+              ))}
+              <ApprovalButtons
                 labels={{ allow: S.chat.approve, deny: S.chat.deny }}
                 onDecide={(decision) => onApprove(approval.key, decision)}
               />

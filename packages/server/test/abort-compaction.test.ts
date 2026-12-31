@@ -97,6 +97,8 @@ describe("abort during compaction", () => {
             arguments: '{"file_path":"/s/handoff/plan.md","content":"x"}',
             toolCallId: "h1",
           }),
+          undefined,
+          opts.signal,
         );
         yield compactionEnd({ reason: "manual", mode: "summarize", status: "aborted" });
       },

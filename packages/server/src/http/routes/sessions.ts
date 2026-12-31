@@ -259,20 +259,19 @@ function parseSandboxPick(body: unknown): Partial<SessionSandbox> | undefined {
 /** The four approval modes (re-exported from core for route validation). */
 export const APPROVAL_MODES: readonly ApprovalMode[] = CHAT_APPROVAL_MODES;
 
-const isApprovalMode = (mode: string): boolean =>
-  (APPROVAL_MODES as readonly string[]).includes(mode);
-
 /** What the sender's page showed of a Session's permission: absent, or checked. */
-function parseShownPermission(body: unknown, row?: SessionRow): ShownPermission | undefined {
-  const shown = (body as Record<string, unknown>).noLooserThan;
+function parseShownPermission(body: unknown, row: SessionRow): ShownPermission | undefined {
+  const { noLooserThan: shown } = body as Record<string, unknown>;
   if (shown === undefined) return undefined;
   if (shown === null || typeof shown !== "object" || Array.isArray(shown)) {
     throw badRequest("noLooserThan must be an object with approvalMode and/or sandbox.");
   }
   const named = shown as Record<string, unknown>;
-  // The Session's own mode can be one that only a newer version knows: it asks for everything here.
-  const newer = row && named.approvalMode === row.approvalMode && !isApprovalMode(row.approvalMode);
-  const approvalMode = newer ? "always-ask" : optionalEnum(named, "approvalMode", APPROVAL_MODES);
+  // The Session's own mode is taken as it is: it can be one that only a newer version knows.
+  const approvalMode =
+    named.approvalMode === row.approvalMode
+      ? row.approvalMode
+      : optionalEnum(named, "approvalMode", APPROVAL_MODES);
   const sandbox = parseSandboxPick(shown);
   return {
     ...(approvalMode !== undefined ? { approvalMode } : {}),
@@ -1314,11 +1313,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       },
       ...deps.manager.pendingApprovals(row.sessionId).map((p) => ({
         type: "approval_request" as const,
-        id: p.id,
-        toolCall: p.toolCall,
-        ...(p.origin !== undefined ? { origin: p.origin } : {}),
-        ...(p.reason !== undefined ? { reason: p.reason } : {}),
-        ...(p.outside !== undefined ? { outside: p.outside } : {}),
+        ...p,
       })),
     ];
     return sseEndpoint(c, channel, {

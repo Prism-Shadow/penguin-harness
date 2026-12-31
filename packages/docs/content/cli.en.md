@@ -807,9 +807,7 @@ penguin backup restore <part>|all <file> [--replace] [--yes]                    
 
 Before an approval prompt, the terminal prints the whole call: every argument under its name, a text of several lines with line numbers, and a mark such as `<ESC>` or `<U+202E>` for each character you would not see. Next to the prompt it says when a path leads outside the Workspace, and when the call gives an argument more than once: only the last value counts. When the call is longer than the window, the last line before the prompt says how many lines it has.
 
-At an approval prompt, `y` or `yes` approves the call and `n` or `no` denies it; `是`, `批准`, `否`, `不`, `拒绝` and `不批准` work too, in either language. A bare Enter approves. In the first 0.7 seconds, before you can have read the prompt, nothing approves: a yes then runs nothing and the prompt asks again, while a no counts. Any other answer, a paste of several lines included, runs nothing: the prompt says so and asks again, and from then on a bare Enter is no answer. What you typed before the prompt appeared is not its answer. In `penguin chat`, a message you were typing comes back once you have answered. Until then a bare Enter answers nothing, and what you type on without a pause goes to the message. When the input is a pipe or a file, each line answers one prompt and only a clear yes approves; when the input ends, the call is denied.
-
-A question goes away when it is answered on another surface or its run is stopped, and the terminal says which. The next question then shows as `[y/n]` after a short pause: keys typed for the old one count for nothing, and only `y` or `yes` approves. When a Task ends while a subagent it left in the background waits for an answer, the terminal says that the question stays open; answer it in the Web App.
+At an approval prompt, `n` or `no` denies the call. `y`, `yes` or any other answer, including a bare Enter, approves it.
 
 ## penguin config
 
@@ -936,7 +934,7 @@ penguin web [--port <port>] [--host <host>] [--no-open]
 
 Port and host are resolved in this order: the command-line option, then the `PORT` / `HOST` environment variables (including those from `.env`), then the defaults.
 
-If a server is already running on this data root, `penguin server` says so and exits 1, while `penguin web` prints the running instance's URL and opens it (unless `--no-open`) instead of starting a second one.
+If a server already uses this data root, neither command starts another service process. When the CLI can reach that server, `penguin server` prints its URL and exits with code 1. `penguin web` prints the same URL and opens it unless you pass `--no-open`. If the CLI cannot reach the server, both commands report that the data root is in use and exit with code 1.
 
 Both commands run the service as a child process and stay in front of it as its supervisor. Ctrl+C in the terminal reaches the service, and the command exits with the service's exit code. When the service asks to be restarted, as the Web App's **Restart and update** does after `penguin update` has replaced the install, the supervisor starts it again on the new release and prints a line saying so. A development run through `tsx` cannot be relaunched by plain Node, so it runs the service in-process instead, and the Web App then tells the admin to restart by hand.
 

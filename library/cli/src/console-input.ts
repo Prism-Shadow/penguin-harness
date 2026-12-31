@@ -22,9 +22,6 @@
  * is captured (an Agent's command, a pipe) has no `CONIN$` to open, and stdin stays as given.
  * Redirecting the desktop CLI's stdin from NUL looks the same as having no stdin, so its prompts
  * read the console then too.
- *
- * `terminalOutput` is the other half: where a person at that terminal sees what a prompt asks,
- * wherever the command's own output leads.
  */
 import fs from "node:fs";
 import tty from "node:tty";
@@ -72,27 +69,21 @@ export function terminalInput(): TerminalInput {
   }
 }
 
-export interface TerminalOutput {
-  stream: NodeJS.WriteStream;
-  /** Closes what was opened for the questions, after the last of them. */
-  release(): void;
-}
-
 /**
- * Where a question is seen that is meant for `wanted`: there, if it is a terminal, or else on the
- * other one of stdout and stderr, or on the terminal itself, opened by name (`2>&1 | tee log`
- * leaves neither). Null when none of them is there: nobody would see what is asked.
+ * Where a person at the terminal sees a question meant for `wanted`: there, if it is a terminal, or
+ * on the other one of stdout and stderr, or on the terminal itself, opened by name (`2>&1 | tee log`
+ * leaves neither). Null when there is none.
  */
-export function terminalOutput(wanted: NodeJS.WriteStream): TerminalOutput | null {
-  const shown = [wanted, process.stderr, process.stdout].find((stream) => stream.isTTY === true);
+export function terminalOutput(
+  wanted: NodeJS.WriteStream,
+): { stream: NodeJS.WriteStream; release(): void } | null {
+  const shown = [wanted, process.stderr, process.stdout].find((stream) => stream.isTTY);
   if (shown !== undefined) return { stream: shown, release: () => {} };
-  let fd: number | null = null;
   try {
-    fd = fs.openSync(process.platform === "win32" ? "\\\\.\\CONOUT$" : "/dev/tty", "r+");
-    const stream = new tty.WriteStream(fd);
+    const name = process.platform === "win32" ? "\\\\.\\CONOUT$" : "/dev/tty";
+    const stream = new tty.WriteStream(fs.openSync(name, "r+"));
     return { stream, release: () => stream.destroy() };
   } catch {
-    if (fd !== null) fs.closeSync(fd);
     return null;
   }
 }

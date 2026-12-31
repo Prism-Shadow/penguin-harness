@@ -96,8 +96,8 @@ export interface PendingApproval {
   origin?: string[];
   /** Why it asks when the approval mode did not send it (a command-policy `ask` rule). */
   reason?: ApprovalReason;
-  /** The path arguments that lead outside the Session's workspace. */
-  outside?: OutsidePath[];
+  /** Where the call's path leads, when that is outside the Session's workspace. */
+  outside?: OutsidePath;
 }
 
 /** Buffered stream event; `id` is the SSE event id (`<epoch>-<seq>`, null when unknown); `seeded` marks a live-tail fragment injected at replay time (never carried over into a later round's buffer — the new round refetches fresh fragments). */
@@ -755,7 +755,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         pending.set(approvalKey(ev.origin, toolCallId), entry);
         adoptEarlierChild(ev.origin);
         const card = findToolCard(model, ev.origin, toolCallId);
-        if (ev.outside?.some((place) => place.moved)) {
+        if (ev.outside?.moved) {
           // Asked again after an answer that may have been given here: it let nothing run.
           localDecisions.delete(toolCallId);
           if (card) delete card.localApprovalAtMs;

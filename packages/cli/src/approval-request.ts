@@ -1,152 +1,116 @@
 /**
- * What the terminal prints before it asks whether a tool call may run: the call itself, whole.
+ * A tool call at the terminal: printed whole, then the question whether it may run.
  *
- * The line above it (`[tool-653] exec_command <- $ …`) is a label: one line, cut when long, and
- * begun while the arguments were still arriving. What a person approves is printed here, for every
- * call, also when the label seems to say it already: every argument under its own name, as core
- * reads the call for its tools (`readToolRequest`). A text that needs more than one row stands
- * behind a gutter, with a number where a line of its own begins and none where the window only had
- * no more room: so one line cannot be taken for two, nor any of them for a line of this prompt.
- * Nothing is cut. A character that would not be seen, or that would act on the terminal, stands as
- * a mark (`<ESC>`, `<U+202E>`). What the model says about the call comes after it, named as its
- * word, and next to the question what a person has to know about a call of any length: where a path
- * leads outside the workspace, which names were given twice, how many marks there are, and how long the call is when the window
- * does not hold it.
+ * The line above it (`[tool-653] exec_command <- $ …`) is a label, one line and cut when long. What
+ * a person approves is printed here, every argument under its own name. A row that goes on where
+ * the row above it ended starts with `|`, so that nothing the model wrote can be taken for a line
+ * of this prompt. A character that would not be seen, or that would act on the terminal, stands as
+ * a mark (`<ESC>`, `<U+202E>`).
  */
-import { hiddenCount, readToolRequest, visibleLines, visibleText } from "@prismshadow/penguin-core";
-import type {
-  OutsidePath,
-  RequestField,
-  ToolCallPayload,
-  VisibleLine,
-} from "@prismshadow/penguin-core";
+import type { WriteStream } from "node:tty";
+import { readToolRequest, visibleText } from "@prismshadow/penguin-core";
+import type { OutsidePath, ToolCallPayload, VisibleLine } from "@prismshadow/penguin-core";
+import { promptApproval, terminalInput, terminalOutput } from "@prismshadow/penguin-server/cli";
 import type { Messages } from "@prismshadow/penguin-server/cli";
+import { paletteFor } from "./render.js";
 import type { Palette } from "./render.js";
+import type { ApprovalPrompt } from "./server-task.js";
 
-export interface ApprovalRequestView {
-  t: Messages;
-  c: Palette;
-  /** The paths the server says lead outside the workspace. */
-  outside?: readonly OutsidePath[];
-  /** The terminal's size; absent on a pipe, which has no window to run out of. */
-  size?: { columns: number; rows: number };
-}
+/** The columns `text` takes at most: what is not plain Latin may take two each, a tab eight. */
+const columnsOf = (text: string): number =>
+  [...text].reduce(
+    (sum, char) => sum + (char === "\t" ? 8 : char >= " " && char <= "~" ? 1 : 2),
+    0,
+  );
 
-/** The gutter of a row that goes on where the row above it ended: a number would call it a new line. */
-const GOES_ON = "|";
-
-/** The columns `char` takes at most: what is not plain Latin may take two, and a tab up to eight. */
-function columnsOf(char: string): number {
-  if (char === "\t") return 8;
-  return char >= " " && char <= "~" ? 1 : 2;
-}
-
-/** `line` as what is printed: each character, or its mark, with the columns it takes at most. */
-function* cells(line: VisibleLine, c: Palette): Generator<[shown: string, columns: number]> {
-  for (const piece of line) {
-    if (typeof piece === "string") {
-      for (const char of piece) yield [char, columnsOf(char)];
-    } else if (piece.hidden) {
-      yield [`${c.magenta}<${piece.mark}>${c.reset}`, piece.mark.length + 2];
-    } else {
-      // The tab itself follows its arrow, for its width.
-      const tab = piece.char === "\t" ? "\t" : "";
-      yield [`${c.dim}${piece.mark}${c.reset}${tab}`, 2 + (tab === "" ? 0 : columnsOf(tab))];
-    }
-  }
-}
-
-/** The lines to print between the call's label and the question. */
-export function approvalRequestLines(call: ToolCallPayload, view: ApprovalRequestView): string[] {
-  const { t, c, outside = [], size } = view;
+/** The rows between the call's label and the question. */
+export function approvalRequestRows(
+  call: ToolCallPayload,
+  outside: OutsidePath | undefined,
+  t: Messages,
+  c: Palette,
+  window: { columns?: number; rows?: number } = {},
+): string[] {
   // One column stays free: some terminals move on as soon as the last one is written.
-  const width = size !== undefined && size.columns > 0 ? size.columns - 1 : Infinity;
-  const request = readToolRequest(call.name, call.arguments);
-  const said = request.said?.trim() ? visibleLines(request.said.trim()) : null;
-  const fields: RequestField[] =
-    request.raw === null
-      ? request.fields
-      : [{ name: t.approveRaw(), kind: "text", value: request.raw }];
-  const hidden =
-    fields.reduce(
-      (sum, f) => sum + hiddenCount(visibleLines(f.name)) + hiddenCount(visibleLines(f.value)),
-      0,
-    ) + (said === null ? 0 : hiddenCount(said));
-  const repeated = request.repeated.map(visibleText).join(", ");
-
-  const out: string[] = [];
-  /**
-   * Prints `line` behind `label`. A row the window has no more room for ends here, not at the
-   * terminal's edge, and the next one opens with a gutter: what the model wrote never stands where
-   * a line of this prompt would begin.
-   */
-  const print = (label: string, line: VisibleLine, colour = c.dim, indent = 2): void => {
-    const gutter = `${GOES_ON.padStart(indent)} `;
-    let row = "";
-    let used = 0;
-    const end = (): void => {
-      out.push(row);
-      row = `${c.dim}${gutter}${c.reset}`;
-      used = gutter.length;
-    };
-    const put = (shown: string, columns: number): void => {
-      if (used > gutter.length && used + columns > width) end();
-      row += shown;
+  const width = (window.columns || Infinity) - 1;
+  const rows: string[] = [];
+  /** Prints `line` behind `head`, words of this prompt's own; the text wraps here, not at the terminal's edge. */
+  const print = (head: string, line: VisibleLine, indent = 2): void => {
+    const gutter = `${"|".padStart(indent)} `;
+    let row = `${c.dim}${head}${c.reset}`;
+    let used = columnsOf(head);
+    const pieces = line.flatMap((p): VisibleLine => (typeof p === "string" ? [...p] : [p]));
+    for (const piece of pieces) {
+      const isText = typeof piece === "string";
+      const shown = isText ? piece : piece.hidden ? `<${piece.mark}>` : piece.mark;
+      const columns = columnsOf(shown);
+      if (used + columns > width && used > gutter.length) {
+        rows.push(row);
+        row = `${c.dim}${gutter}${c.reset}`;
+        used = gutter.length;
+      }
+      row += isText ? shown : `${piece.hidden ? c.magenta : c.dim}${shown}${c.reset}`;
       used += columns;
-    };
-    row += colour;
-    for (const char of label) put(char, columnsOf(char));
-    row += c.reset;
-    for (const [shown, columns] of cells(line, c)) put(shown, columns);
-    end();
+    }
+    rows.push(row);
   };
-  /** Prints a line of this prompt with nothing of the model's in it: the terminal may wrap it. */
-  const say = (text: string, colour = c.dim): void => {
-    out.push(`${colour}${text}${c.reset}`);
-  };
-  const fits = (label: string, line: VisibleLine): boolean => {
-    let used = 0;
-    for (const char of label) used += columnsOf(char);
-    for (const [, columns] of cells(line, c)) used += columns;
-    return used <= width;
+  /** A line of this prompt's own words, which the terminal may wrap. */
+  const warn = (text: string): void => {
+    rows.push(`${c.magenta}${text}${c.reset}`);
   };
 
-  if (fields.length === 0) say(t.approveNoArguments());
-  for (const { name, value } of fields) {
-    const lines = visibleLines(value);
-    const named = `${visibleText(name)}:`;
-    if (value === "") {
-      print(`${named} ${t.approveEmpty()}`, []);
-    } else if (lines.length === 1 && fits(`${named} `, lines[0]!)) {
-      print(`${named} `, lines[0]!);
-    } else {
-      print(named, []);
-      const digits = String(lines.length).length;
-      lines.forEach((line, i) => {
-        print(`${String(i + 1).padStart(digits)} | `, line, c.dim, digits + 2);
-      });
+  const { fields, said, repeated, hidden } = readToolRequest(call.name, call.arguments);
+  if (fields.length === 0) print(t.approveNoArguments(), []);
+  for (const { name, lines } of fields) {
+    const label = `${name ?? t.approveRaw()}:`;
+    if (lines.length === 1) {
+      print("", [`${label} `, ...lines[0]!]);
+      continue;
     }
+    print("", [label]);
+    const digits = String(lines.length).length;
+    lines.forEach((line, i) => print(`${String(i + 1).padStart(digits)} | `, line, digits + 2));
   }
-  if (said !== null) {
-    print(
-      t.approveSaid(""),
-      said.flatMap((line, i) => (i === 0 ? line : [" ", ...line])),
-    );
-  }
+  for (const [i, line] of (said ?? []).entries()) print(i === 0 ? t.approveSaid() : "  | ", line);
   // Next to the question, where they are in sight however long the call is.
-  for (const { path, moved, unchecked } of outside) {
-    const label = unchecked
-      ? t.approveUnchecked("", moved === true)
-      : moved
-        ? t.approveMoved("")
-        : t.approveOutside("");
-    print(label, [visibleText(path)], c.magenta);
+  if (outside !== undefined) {
+    const { path, moved = false, unchecked } = outside;
+    print(unchecked ? t.approveUnchecked(moved) : t.approveOutside(moved), [visibleText(path)]);
   }
-  if (repeated !== "") print(t.approveRepeated(""), [repeated], c.magenta);
-  if (hidden > 0) say(t.approveHidden(hidden), c.magenta);
-  // The label above it and the question below it want a row each.
-  if (size !== undefined && out.length > size.rows - 2) say(t.approveLong(out.length), "");
-  // Whatever colour the stream left behind does not reach the call.
-  out[0] = `${c.reset}${out[0]}`;
-  return out;
+  if (repeated.length > 0) print(t.approveRepeated(), [repeated.join(", ")]);
+  if (hidden > 0) warn(t.approveHidden(hidden));
+  if (rows.length + 2 > (window.rows || Infinity)) warn(t.approveLong(rows.length));
+  return rows;
+}
+
+/** Prints the call where the question about it follows. */
+export function showApprovalRequest(
+  out: NodeJS.WritableStream & Partial<Pick<WriteStream, "columns" | "rows">>,
+  call: ToolCallPayload,
+  outside: OutsidePath | undefined,
+  t: Messages,
+): void {
+  const c = paletteFor(out);
+  const rows = approvalRequestRows(call, outside, t, c, out);
+  out.write(`${c.reset}${rows.join("\n")}\n`);
+}
+
+/**
+ * How `penguin run` and `penguin session input` ask. A person at the terminal is asked where they
+ * see the call and the question, wherever `out` leads; when nothing the command can write to is a
+ * terminal, nobody would see them, and the call is denied.
+ */
+export function askAtTerminal(out: NodeJS.WriteStream, t: Messages): ApprovalPrompt {
+  return async ({ payload }, outside) => {
+    const input = terminalInput();
+    const asking = input.stream.isTTY ? terminalOutput(out) : { stream: out, release: () => {} };
+    input.release();
+    showApprovalRequest(asking?.stream ?? out, payload, outside, t);
+    if (asking === null) return "deny";
+    try {
+      return await promptApproval({ t, output: asking.stream });
+    } finally {
+      asking.release();
+    }
+  };
 }

@@ -2,8 +2,8 @@
  * A call that waits for a person and names a path outside the Session's workspace, as the server
  * tells it.
  *
- * - Given such a call, then the `approval_request` names the argument and where it leads (the
- *   replay to a page that connects later is sse-stream.test.ts's).
+ * - Given such a call, then the `approval_request` says where it leads (the replay to a page
+ *   that connects later is sse-stream.test.ts's).
  * - Given a subagent's call of that kind, then its own stream is told, too.
  * - Given a call whose paths stay inside, then the request says nothing about them.
  * - Given a path that comes to lead outside while the question stands, when the call is allowed,
@@ -79,7 +79,9 @@ describe("a waiting call that names a path outside the workspace", () => {
       async *run(_input: AmspRecord[], opts: RunOpts) {
         yield call;
         const asked = origin === undefined ? call : { ...call, origin };
-        decisions = await Promise.all(Array.from({ length: times }, () => opts.approve(asked)));
+        decisions = await Promise.all(
+          Array.from({ length: times }, () => opts.approve(asked, undefined, opts.signal)),
+        );
       },
     });
     adoptSession(t.deps, session, {
@@ -110,8 +112,7 @@ describe("a waiting call that names a path outside the workspace", () => {
   it("says so in the request, and where it leads", async () => {
     const seen = requestsOn(sid);
     await askToWrite("../notes.md");
-    const [outside] = seen[0]!.outside!;
-    expect(outside!.argument).toBe("file_path");
+    const { outside } = seen[0]!;
     expect(path.basename(outside!.path)).toBe("notes.md");
     expect(path.isAbsolute(outside!.path)).toBe(true);
     await settle();
@@ -125,7 +126,7 @@ describe("a waiting call that names a path outside the workspace", () => {
     };
     await askToWrite("../notes.md");
     const { outside } = t.deps.manager.pendingApprovals(sid)[0]!;
-    expect(outside).toHaveLength(1);
+    expect(outside).toBeDefined();
     expect((await listed())[0]!.outside).toEqual(outside);
     await settle();
     sid = uniqueSessionId();
@@ -139,7 +140,7 @@ describe("a waiting call that names a path outside the workspace", () => {
     await askToWrite("../notes.md", [CHILD]);
     expect(seen).toHaveLength(1);
     expect(seen[0]!.outside).toEqual(t.deps.manager.pendingApprovals(sid)[0]!.outside);
-    expect(seen[0]!.outside).toHaveLength(1);
+    expect(seen[0]!.outside).toBeDefined();
     await settle();
   });
 
@@ -168,7 +169,7 @@ describe("a waiting call that names a path outside the workspace", () => {
     await waitFor(() => seen.length === 2);
     expect(decisions).toBeNull();
     const leads = path.join(await fs.realpath(elsewhere), "notes.md");
-    expect(seen[1]!.outside).toEqual([{ argument: "file_path", path: leads, moved: true }]);
+    expect(seen[1]!.outside).toEqual({ path: leads, moved: true });
     expect(t.deps.manager.pendingApprovalCount(sid)).toBe(1);
 
     // Told where it leads, the person can still allow it.
@@ -186,11 +187,11 @@ describe("a waiting call that names a path outside the workspace", () => {
     if (asks) await askToWrite("src/notes.md");
     // From here on the disk answers about the workspace when the test lets it.
     const held: (() => void)[] = [];
-    const real = fs.realpath;
-    const disk = vi.spyOn(fs, "realpath").mockImplementation((async (at: string) => {
-      if (at.startsWith(workspace)) await new Promise<void>((go) => held.push(go));
+    const real = fs.readlink;
+    const disk = vi.spyOn(fs, "readlink").mockImplementation((async (at: string) => {
+      if (at.includes(path.basename(root))) await new Promise<void>((go) => held.push(go));
       return real(at);
-    }) as typeof fs.realpath);
+    }) as typeof fs.readlink);
     try {
       if (asks) t.deps.manager.decideApproval(sid, "tc-write", "allow", seen[0]!.id);
       else await startWriting("src/notes.md");

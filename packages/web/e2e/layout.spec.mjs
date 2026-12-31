@@ -792,8 +792,8 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
 
   // While PENDING the one-line rule yields on purpose: the user must read the whole command
   // before deciding, so it stands in a box of its own that wraps and never clips sideways.
-  const command = page.getByRole("region", { name: "cmd", exact: true });
-  await expect(command, "full command shown while pending @390").toHaveText("ls -la");
+  const command = page.locator("[data-approval] [role=region]");
+  await expect(command, "full command shown while pending @390").toContainText("ls -la");
   expect(
     await command.evaluate((el) => el.scrollWidth > el.clientWidth + 1),
     "pending command not clipped @390",

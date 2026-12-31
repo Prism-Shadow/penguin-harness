@@ -656,11 +656,10 @@ describe("approvals", () => {
     expect(answers.map((c) => c.body)).toEqual([{ decision: "allow", id: "question of call_2" }]);
   });
 
-  it("tells the callback which paths lead outside, and that one is why the call is asked again", async () => {
-    const outside = [{ argument: "file_path", path: "/srv/a", moved: true as const }];
+  it("answers a call the server asks about again, and says where its path leads", async () => {
+    const outside = { path: "/srv/a", moved: true as const };
     const fake = createFetchFake();
-    lists(fake, pending("call_1"), { ...pending("call_1"), outside });
-    fake.empty("POST", answerPath("call_1"), 204);
+    lists(fake, pending("call_1"), { ...pending("call_1"), id: "asked again", outside });
     fake.empty("POST", answerPath("call_1"), 204);
     const answers = () => fake.calls.filter((c) => c.path === answerPath("call_1"));
     fake.stream("POST", RUNS, [
@@ -681,6 +680,10 @@ describe("approvals", () => {
       },
     });
     expect(told).toEqual([{ sessionId: SID }, { sessionId: SID, outside }]);
+    expect(answers().map((c) => c.body)).toEqual([
+      { decision: "allow", id: "question of call_1" },
+      { decision: "allow", id: "asked again" },
+    ]);
   });
 
   it("asks about the next call when the subagent that asked was stopped alone", async () => {
@@ -738,27 +741,6 @@ describe("approvals", () => {
     expect(fake.calls.filter((c) => c.path === APPROVALS)).toHaveLength(1);
     human.open();
     await run.result();
-  });
-
-  it("answers a call the server asks about again after the first answer", async () => {
-    const fake = createFetchFake();
-    lists(fake, pending("call_1"), { ...pending("call_1"), id: "asked again" });
-    fake.empty("POST", answerPath("call_1"), 204);
-    const answers = () => fake.calls.filter((c) => c.path === answerPath("call_1"));
-    fake.stream("POST", RUNS, [
-      ...opening(),
-      frame(taskBegin(), "ep-1"),
-      frame(call("call_1"), "ep-2"),
-      () => vi.waitFor(() => expect(answers()).toHaveLength(2)),
-      frame(decision("call_1", "allow"), "ep-3"),
-      frame(taskEnd(), "ep-4"),
-      DONE,
-    ]);
-    await clientOf(fake).run({ input: "x", onApproval: () => "allow" });
-    expect(answers().map((c) => c.body)).toEqual([
-      { decision: "allow", id: "question of call_1" },
-      { decision: "allow", id: "asked again" },
-    ]);
   });
 });
 

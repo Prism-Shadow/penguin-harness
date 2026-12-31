@@ -379,22 +379,18 @@ export interface RuntimeSession {
 export interface Approvals {
   readonly size: number;
   list(): PendingApproval[];
-  /**
-   * `signal` withdraws the question: it is answered `deny` and leaves the list. `outside` names the
-   * paths that lead out of the workspace, for the person to see.
-   */
-  wait(
+  find(toolCall: AmspRecord<ToolCallPayload>): PendingApproval | undefined;
+  /** Puts the call to a person; `signal` takes the question back. */
+  ask(
     toolCall: AmspRecord<ToolCallPayload>,
-    reason?: ApprovalReason,
+    why?: Pick<PendingApproval, "reason" | "outside">,
     signal?: AbortSignal,
-    outside?: OutsidePath[],
-  ): Promise<ApprovalDecision>;
-  /** The questions asked under this `tool_call_id`, answered or not, each as its call's origin (`[]`: the Session's own). */
-  askedUnder(toolCallId: string): readonly (readonly string[])[];
-  /** `origin` is the subagent whose call is meant; without it, the Session's own call. */
-  decide(toolCallId: string, decision: ApprovalDecision, origin?: readonly string[]): boolean;
-  denyAll(): void;
-  denyMain(): void;
+  ): { question: PendingApproval; answer: Promise<ApprovalDecision> };
+  /** How many questions there were under this `tool_call_id`, the ones that ended included. */
+  timesAsked(toolCallId: string): number;
+  /** Answers the question `id`; false when it is not open. */
+  decide(id: string, decision: ApprovalDecision): boolean;
+  closeAll(): void;
 }
 
 /** One pending approval, as the approval subscription replays it. */
@@ -408,8 +404,8 @@ export interface PendingApproval {
   origin?: string[];
   /** Why the call asks, when the mode did not send it here (a command-policy `ask` rule). */
   reason?: ApprovalReason;
-  /** The path arguments that lead outside the Session's workspace; absent when none does. */
-  outside?: OutsidePath[];
+  /** Where the call's path leads, when that is outside the Session's workspace. */
+  outside?: OutsidePath;
 }
 
 import type { ChannelEvent } from "@prismshadow/penguin-library-http/host-ports";

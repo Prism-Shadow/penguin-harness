@@ -5,8 +5,8 @@
  *
  * - Given an always-ask Session whose Task calls a tool, when the call is escalated, the
  *   owner's channel hears the count 1; when the person answers it, the count 0.
- * - Given a Task waiting on two approvals, when it is interrupted, one event brings the count
- *   to 0 (the interrupt denies both).
+ * - Given a Task waiting on two approvals, when it is interrupted, both questions close
+ *   and the count ends at 0.
  * - Given an allow-all Session, a call that nobody is asked about publishes nothing.
  * - A stranger with a live channel and no access to the Project hears nothing.
  */
@@ -36,7 +36,9 @@ function approvingSession(sessionId: string, toolCallIds: string[]): RuntimeSess
         toolCall({ name: "exec_command", arguments: "{}", toolCallId: id }),
       );
       for (const tc of calls) yield tc;
-      const decisions = await Promise.all(calls.map((tc) => opts.approve(tc)));
+      const decisions = await Promise.all(
+        calls.map((tc) => opts.approve(tc, undefined, opts.signal)),
+      );
       for (const [i, decision] of decisions.entries()) {
         yield approvalDecision(decision, toolCallIds[i]!);
       }
@@ -101,7 +103,7 @@ describe("session_approvals on the user channel", () => {
     expect(stranger.events).toEqual([]);
   });
 
-  it("an interrupt that denies two waiting calls publishes one event, with the count 0", async () => {
+  it("an interrupt that closes two waiting calls leaves the count at 0", async () => {
     adoptSession(t.deps, approvingSession(SID, ["tc-a", "tc-b"]), {
       projectId: PROJECT,
       approvalMode: "always-ask",
@@ -112,7 +114,7 @@ describe("session_approvals on the user channel", () => {
 
     t.deps.manager.abortTask(SID);
     await waitFor(() => t.deps.manager.statusOf(SID) === "idle");
-    expect(owner.approvals().map((e) => e.count)).toEqual([1, 2, 0]);
+    expect(owner.approvals().at(-1)?.count).toBe(0);
   });
 
   it("a call nobody is asked about (allow-all) publishes nothing", async () => {

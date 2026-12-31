@@ -3,9 +3,9 @@
  * `./llm.ts` (the model request), `./environment.ts` (tool execution and the environment's
  * management plane), and `./shared.ts` (the vocabulary both genuinely need). Beside them,
  * `./history-elision.ts` is the one rule a server and the Web App share for folding a history
- * record's bulky values, and `./tool-request.ts` with `./visible-text.ts` how the Web App and the
- * CLI show a call to the person who approves it (none of them is an engine contract; they live
- * here because this is the subpath the Web App may import at run time). This barrel is
+ * record's bulky values, and `./tool-request.ts` how both show a call to the person who
+ * approves it (neither is an engine contract; they live here because this is the subpath the
+ * Web App may import at run time). This barrel is
  * the published `@prismshadow/penguin-core/interfaces` entry and re-exports them all, so
  * every existing import path keeps working.
  *

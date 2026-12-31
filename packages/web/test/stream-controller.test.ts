@@ -645,7 +645,7 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     h.controller.handleServer({ type: "approval_request", id: "first", toolCall: tc });
     h.controller.markLocalDecision("t1");
     // The path leads elsewhere by now: the server asks again before it answers the press.
-    const outside = [{ argument: "file_path", path: "/srv/notes.md", moved: true as const }];
+    const outside = { path: "/srv/notes.md", moved: true as const };
     h.controller.handleServer({ type: "approval_request", id: "second", toolCall: tc, outside });
     h.controller.resolveApproval(key, "first");
     expect(h.controller.pendingApprovals.get(key)?.outside).toEqual(outside);

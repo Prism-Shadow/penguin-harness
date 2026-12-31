@@ -65,7 +65,6 @@ import { sessionIdCreatedAt } from "./session-id.js";
 export { sessionIdCreatedAt };
 import { matchesWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-group";
 import { aboveSandboxCeiling } from "./sandbox-ceiling.js";
-import { stricterApproval, stricterSandbox } from "./starting-permission.js";
 import { refuseSystemAgentSessions } from "./system-agent.js";
 import { isAgentNotFoundError, type SessionCreator } from "./agent.js";
 
@@ -180,6 +179,12 @@ export function applySandboxPick(
   }
   const { network: _dropped, ...rest } = base;
   return { ...rest, mode, ...(network === "open" ? {} : { network }) };
+}
+
+/** How strict an approval mode is; one only a newer version knows asks for everything (runtime/approvals.ts). */
+function strictnessOf(mode: ApprovalMode): number {
+  const strictness = { "allow-all": 0, "read-only": 1, "always-ask": 2, "deny-all": 3 };
+  return strictness[mode] ?? strictness["always-ask"];
 }
 
 /** Stands in for the organization map when company mode is not wired in (tests, older assemblies). */
@@ -378,14 +383,19 @@ export class SessionService {
   holdToShown(sessionId: string, shown: ShownPermission | undefined): void {
     const row = shown === undefined ? null : this.deps.sessions.findById(sessionId);
     if (!shown || !row) return;
-    const { mode, network } = { ...this.sandboxOf(row), network: networkOf(this.sandboxOf(row)) };
-    const tighter = stricterSandbox({ mode, network }, shown.sandbox ?? {});
+    const policy = this.sandboxOf(row);
+    const level = { mode: policy.mode, network: networkOf(policy) };
+    const { mode = level.mode, network = level.network } = shown.sandbox ?? {};
+    const tighter = {
+      ...(aboveSandboxCeiling(level, { ...level, mode }) ? { mode } : {}),
+      ...(aboveSandboxCeiling(level, { ...level, network }) ? { network } : {}),
+    };
     // The half that can be refused comes first: a level no backend here enforces.
     if (Object.keys(tighter).length > 0) {
       this.updateSandbox(sessionId, this.pickSandbox(row, tighter, true));
     }
-    const approvalMode = stricterApproval(row.approvalMode, shown.approvalMode);
-    if (approvalMode !== row.approvalMode) {
+    const { approvalMode } = shown;
+    if (approvalMode && strictnessOf(approvalMode) > strictnessOf(row.approvalMode)) {
       this.deps.sessions.updateApprovalMode(sessionId, approvalMode);
     }
   }

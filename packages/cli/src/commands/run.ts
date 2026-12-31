@@ -35,7 +35,7 @@ import type { Command } from "commander";
 import { Option } from "commander";
 
 import { buildInfo } from "@prismshadow/penguin-core";
-import { placeToAsk } from "../place-to-ask.js";
+import { askAtTerminal } from "../approval-request.js";
 import { StreamRenderer, dim } from "../render.js";
 import { parseDurationMs } from "../duration.js";
 import { parseTokenBudget, UNLIMITED_BUDGET } from "../goal-command.js";
@@ -43,7 +43,6 @@ import { resolveThinkingLevel } from "../thinking-command.js";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import {
   denyActivePrompt,
-  promptApproval,
   resolveApprovalMode,
   connectionLabel,
   resolveAgentId,
@@ -257,12 +256,6 @@ export function registerRunCommand(run: Command, t: Messages): void {
       // the authoritative snapshot.
       const stream = new SessionStream(client, session.sessionId, t);
       const renderer = json ? undefined : new StreamRenderer(out, t);
-      // Under --json, stdout holds the object alone.
-      const asking = placeToAsk(json ? process.stderr : out);
-      const asker =
-        asking === null || (renderer !== undefined && asking.stream === out)
-          ? renderer
-          : new StreamRenderer(asking.stream, t);
       const texts: string[] = [];
       let interrupted = false;
       /** The run's Task completed and it waits for owed background reports (see watchTask). */
@@ -299,13 +292,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
           sessionId: session.sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          ...(asker ? { asker } : {}),
-          approvalPrompt: async (_toolCall, asked) => {
-            if (asking !== null) return promptApproval({ t, output: asking.stream, ...asked });
-            // Nobody would see the question: the call is denied, as it is when the input has ended.
-            asked.show();
-            return "deny";
-          },
+          approvalPrompt: askAtTerminal(json ? process.stderr : out, t),
           ...(goalBudget !== null && !json ? { goal: { out } } : {}),
           ...(goalBudget !== null && json ? { goal: { out: new NullSink() } } : {}),
           onAssistantText: (text) => {
@@ -356,7 +343,6 @@ export function registerRunCommand(run: Command, t: Messages): void {
       } finally {
         process.off("SIGINT", onSigint);
         stream.close();
-        asking?.release();
       }
       if (!json) out.write("\n");
     });

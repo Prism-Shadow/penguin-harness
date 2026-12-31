@@ -12,7 +12,7 @@ import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
+import { SessionsRepo, type SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { SessionManager, type SessionLoader } from "../src/session-manager.js";
@@ -123,10 +123,9 @@ describe("a runtime dropped from the active table", () => {
     expect(disposed).toEqual([]);
   });
 
-  it("still hands over what its background work reports after a reload replaced it", async () => {
-    const row = sessionRow(uniqueSessionId());
-    sessions.insert(row);
-    const report = userText("[background_task_done] the build is through", "harness");
+  const REPORT = userText("[background_task_done] the build is through", "harness");
+  /** Adopts a runtime with background work, which reports when `end` is called. */
+  const workingRuntime = (row: SessionRow, heard: AmspRecord[][] = []) => {
     let running = true;
     let queue: AmspRecord[] = [];
     let tell = (): void => {};
@@ -134,14 +133,31 @@ describe("a runtime dropped from the active table", () => {
       row,
       fakeSession(row.sessionId, {
         hasRunningBackgroundSubagents: () => running,
+        hasOutstandingBackgroundWork: () => running,
         onBackgroundNotice: (listener) => (tell = listener),
         hasPendingBackgroundNotices: () => queue.length > 0,
         takeBackgroundNotices: () => queue.splice(0),
+        async *run(input) {
+          heard.push(input);
+        },
         dispose: () => {
           disposed.push("working");
         },
       }),
     );
+    return {
+      end: () => {
+        queue = [REPORT];
+        running = false;
+        tell();
+      },
+    };
+  };
+
+  it("still hands over what its background work reports after a reload replaced it", async () => {
+    const row = sessionRow(uniqueSessionId());
+    sessions.insert(row);
+    const work = workingRuntime(row);
     const heard: AmspRecord[][] = [];
     const busy = gate();
     loader = {
@@ -157,16 +173,15 @@ describe("a runtime dropped from the active table", () => {
     await manager.startTask(row.sessionId, [userText("go on")]);
 
     // It ends while the Session is at work, and nobody looks at the old runtime's queue then.
-    queue = [report];
-    running = false;
-    tell();
+    work.end();
     manager.sweepIdle();
     await settle();
     expect(disposed).toEqual([]);
+    expect(manager.isQuiescent(row.sessionId)).toBe(false);
     busy.resolve();
     await waitFor(() => heard.length === 2);
 
-    expect(heard[1]).toEqual([report]);
+    expect(heard[1]).toEqual([REPORT]);
     await waitFor(() => manager.statusOf(row.sessionId) === "idle");
     manager.sweepIdle();
     await settle();
@@ -176,19 +191,7 @@ describe("a runtime dropped from the active table", () => {
   it("hands over a report that comes while the runtime replacing it is loading", async () => {
     const row = sessionRow(uniqueSessionId());
     sessions.insert(row);
-    const report = userText("[background_task_done] the build is through", "harness");
-    let running = true;
-    let queue: AmspRecord[] = [];
-    let tell = (): void => {};
-    manager.adopt(
-      row,
-      fakeSession(row.sessionId, {
-        hasRunningBackgroundSubagents: () => running,
-        onBackgroundNotice: (listener) => (tell = listener),
-        hasPendingBackgroundNotices: () => queue.length > 0,
-        takeBackgroundNotices: () => queue.splice(0),
-      }),
-    );
+    const work = workingRuntime(row);
     const heard: AmspRecord[][] = [];
     const loading = gate();
     const proceed = gate();
@@ -207,14 +210,12 @@ describe("a runtime dropped from the active table", () => {
     const go = userText("go on");
     const started = manager.startTask(row.sessionId, [go]);
     await loading.promise;
-    queue = [report];
-    running = false;
-    tell();
+    work.end();
     proceed.resolve();
     await started;
     await waitFor(() => heard.length === 2);
 
-    expect(heard).toEqual([[go], [report]]);
+    expect(heard).toEqual([[go], [REPORT]]);
   });
 
   it("is disposed when a deletion overtakes the load that produced it", async () => {
@@ -269,26 +270,6 @@ describe("a runtime dropped from the active table", () => {
     expect(disposed).toEqual(["stranded"]);
   });
 
-  it("still counts as owing a report after a reload replaced it", async () => {
-    const row = sessionRow(uniqueSessionId());
-    sessions.insert(row);
-    let running = true;
-    manager.adopt(
-      row,
-      fakeSession(row.sessionId, {
-        hasRunningBackgroundSubagents: () => running,
-        hasOutstandingBackgroundWork: () => running,
-      }),
-    );
-    loader = { load: async (loaded) => fakeSession(loaded.sessionId) };
-    manager.invalidateProjectRuntimes(row.projectId);
-    await manager.preload(row.sessionId);
-
-    expect(manager.isQuiescent(row.sessionId)).toBe(false);
-    running = false;
-    expect(manager.isQuiescent(row.sessionId)).toBe(true);
-  });
-
   it.each([
     ["at once", "afterwards"],
     ["later", "afterwards"],
@@ -298,26 +279,8 @@ describe("a runtime dropped from the active table", () => {
     async (refused, ends) => {
       const row = sessionRow(uniqueSessionId());
       sessions.insert(row);
-      const report = userText("[background_task_done] the build is through", "harness");
-      let running = true;
-      let queue: AmspRecord[] = [];
-      let tell = (): void => {};
       const heard: AmspRecord[][] = [];
-      manager.adopt(
-        row,
-        fakeSession(row.sessionId, {
-          hasRunningBackgroundSubagents: () => running,
-          onBackgroundNotice: (listener) => (tell = listener),
-          hasPendingBackgroundNotices: () => queue.length > 0,
-          takeBackgroundNotices: () => queue.splice(0),
-          async *run(input) {
-            heard.push(input);
-          },
-          dispose: () => {
-            disposed.push("working");
-          },
-        }),
-      );
+      const work = workingRuntime(row, heard);
       const switching = gate();
       loader = {
         load: async (loaded, opts) => {
@@ -339,9 +302,7 @@ describe("a runtime dropped from the active table", () => {
         },
       };
       const end = async () => {
-        queue = [report];
-        running = false;
-        tell();
+        work.end();
         await settle();
       };
       manager.invalidateProjectRuntimes(row.projectId);
@@ -360,7 +321,7 @@ describe("a runtime dropped from the active table", () => {
       }
 
       await waitFor(() => heard.length > 0);
-      expect(heard).toEqual([[report]]);
+      expect(heard).toEqual([[REPORT]]);
       expect(disposed).toEqual(["stranded"]);
       await manager.shutdown();
       expect(disposed).toEqual(["stranded", "working"]);

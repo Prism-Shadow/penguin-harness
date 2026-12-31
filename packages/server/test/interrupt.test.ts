@@ -68,7 +68,7 @@ describe("interrupt, then send", () => {
         runs.push(texts(input));
         const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-int" });
         yield tc;
-        yield approvalDecision(await opts.approve(tc), "tc-int");
+        yield approvalDecision(await opts.approve(tc, undefined, opts.signal), "tc-int");
         if (opts.signal.aborted) {
           aborted += 1;
           await windDown;

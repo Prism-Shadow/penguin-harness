@@ -37,7 +37,7 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AmspRecord, TokenCounts } from "@prismshadow/amsp";
-import { StandingApprovalButtons } from "@prismshadow/penguin-ui";
+import { ApprovalButtons, ApprovalNote } from "@prismshadow/penguin-ui";
 import {
   addRecord,
   approvalDesk,
@@ -398,7 +398,7 @@ describe("the panel", () => {
             {
               id: "question-1",
               tool_call: call("call_9", '{"cmd":"rm -rf build"}').payload,
-              outside: [{ argument: "workdir", path: "/srv/a", moved: true }],
+              outside: { path: "/srv/a", moved: true },
             },
           ],
         });
@@ -423,18 +423,20 @@ describe("the panel", () => {
       desk,
     );
     await vi.waitFor(() => {
-      expect(find(ApiTryView(viewProps(h.state)), StandingApprovalButtons)).toHaveLength(1);
+      expect(find(ApiTryView(viewProps(h.state)), ApprovalButtons)).toHaveLength(1);
     });
-    const [buttons] = find(
-      ApiTryView(viewProps(h.state, { onApprove: async (id, d) => void desk.answer(id, d) })),
-      StandingApprovalButtons,
+    const view = ApiTryView(
+      viewProps(h.state, { onApprove: async (id, d) => void desk.answer(id, d) }),
     );
+    const [buttons] = find(view, ApprovalButtons);
     // Why the server asks, beside the buttons, in the words of the conversation's own card.
-    expect(buttons!.props.warnings).toEqual([S.chat.approvalMoved("/srv/a")]);
+    expect(find(view, ApprovalNote).map((note) => note.props.children)).toEqual([
+      S.chat.approvalMoved("/srv/a"),
+    ]);
     await (buttons!.props.onDecide as (d: "allow" | "deny") => Promise<void>)("allow");
     await running;
     expect(answered).toEqual({ decision: "allow", id: "question-1" });
-    expect(find(ApiTryView(viewProps(h.state)), StandingApprovalButtons)).toHaveLength(0);
+    expect(find(ApiTryView(viewProps(h.state)), ApprovalButtons)).toHaveLength(0);
     expect(h.state.result?.run.status).toBe("completed");
   });
 
@@ -489,7 +491,7 @@ describe("the panel", () => {
       h.state.rows.flatMap((row) => (row.kind === "item" && row.approval?.pending ? row.text : []));
     const press = (decision: "allow" | "deny") => {
       const onApprove = async (id: string, d: "allow" | "deny") => void desk.answer(id, d);
-      const [first] = find(ApiTryView(viewProps(h.state, { onApprove })), StandingApprovalButtons);
+      const [first] = find(ApiTryView(viewProps(h.state, { onApprove })), ApprovalButtons);
       return (first!.props.onDecide as (d: "allow" | "deny") => Promise<void>)(decision);
     };
 

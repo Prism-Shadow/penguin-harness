@@ -197,7 +197,7 @@ type ApprovalDecision = "allow" | "deny" | "forbidden"; // "forbidden" = the com
 type ApproveFn = (
   toolCall: AmspRecord<ToolCallPayload>,
   context?: ApprovalContext, // why the call needs a person, when the command policy says so
-  signal?: AbortSignal, // a subagent's call: aborts when nobody needs the answer any more
+  signal?: AbortSignal, // aborts when the run that asked is stopped: nobody needs the answer
 ) => Promise<ApprovalDecision>;
 interface ApprovalContext {
   reason?: ApprovalReason;
@@ -210,9 +210,9 @@ type ApprovalReason = { kind: "policy"; rule: string }; // a command-policy `ask
 | 调用频率 | Session 自己的每个完整 `tool_call` 恰好调用一次 |
 | 回调抛出异常 | 按 `deny` 处理 |
 | 未注入回调 | 引擎拒绝一切（保守默认） |
-| 子 Agent | 子 Agent 继承父级的审批回调，调用时会带上 `origin` 标记，审批策略因此覆盖整棵委托树。调用还带着 `signal`（第三个参数）：子 Agent 的运行被停止，或问题已在别处得到回答时，它会中止，这时应撤回问题。父级的工具调用返回时仍未回答的问题，会作为同一次调用再提一次，以先到的回答为准 |
+| 子 Agent | 子 Agent 继承父级的审批回调，调用时会带上 `origin` 标记，审批策略因此覆盖整棵委托树。父级的工具调用返回时仍未回答的问题，会作为同一次调用再提一次，以先到的回答为准 |
 
-`"forbidden"` 永远不是宿主给出的答案。`Session.run` 会用 [Project 命令策略](/configuration#命令策略)包装注入的回调；策略打开时，命中 `deny` 规则的命令不会问到宿主，直接得到 `"forbidden"`。命中 `ask` 规则的命令会带着 `{ reason: { kind: "policy", rule } }` 交给回调：宿主不能只按审批模式作答，而要交给人决定（服务端在 `deny-all` 以外的所有模式下都这样做）。Session 自己的其余调用照旧只传调用本身，子 Agent 的调用则带着 `signal`。引擎本身始终只传调用本身，从不读取这个原因。
+`"forbidden"` 永远不是宿主给出的答案。`Session.run` 会用 [Project 命令策略](/configuration#命令策略)包装注入的回调；策略打开时，命中 `deny` 规则的命令不会问到宿主，直接得到 `"forbidden"`。命中 `ask` 规则的命令会带着 `{ reason: { kind: "policy", rule } }` 交给回调：宿主不能只按审批模式作答，而要交给人决定（服务端在 `deny-all` 以外的所有模式下都这样做）。其余调用都不带上下文。引擎本身从不设置，也从不读取这个原因。
 
 第二个参数是可选的，按单参数签名写的回调照样能通过编译，只是会像对待其他调用一样决定 `ask` 命中。子 Session 无需额外转发：它继承的回调就是父 Session 的策略包装，子 Session 给出的原因随调用一起经过它。
 

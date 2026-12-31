@@ -11,13 +11,16 @@
  *   and --disable, the command is refused before any request, naming the flags that collide.
  * - A log tail starting inside a compaction hides its draft in text and retains all raw JSON records.
  * - Given session log --timeout without -f, it is refused before any request, naming -f/--follow.
+ * - Given `penguin run --json` or `penguin session input -m ... --json` on an EOF stdin, when two
+ *   `approval_request` events arrive in one turn, both are denied without hanging, stdout stays
+ *   valid JSON, and the call and the prompt go to stderr; without `--json`, they stay on stdout.
+ * - An answer names its question, and shows as a decision only once the server has taken it.
  */
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   abortEvent,
-  approvalDecision,
   assistantText,
   buildModelSwitchMessage,
   compactionBegin,
@@ -882,178 +885,6 @@ describe("penguin schedule ls", () => {
   });
 });
 
-describe("an approval on this command's input", () => {
-  /** Runs `argv` over an input that is no terminal: a pipe holding `piped`, left open. */
-  async function runPiped(argv: string[], piped = ""): Promise<number> {
-    const stdin = new PassThrough();
-    stdin.write(piped);
-    const realStdin = process.stdin;
-    Object.defineProperty(process, "stdin", { value: stdin, configurable: true });
-    try {
-      return await cli(argv);
-    } finally {
-      Object.defineProperty(process, "stdin", { value: realStdin, configurable: true });
-    }
-  }
-  const run = ["run", "-m", "clean up"];
-  /** The decisions the server was sent. */
-  let decisions: unknown[];
-  beforeEach(() => {
-    decisions = [];
-    server.hangTasks = true;
-    server.onTask = (session) => {
-      server.emitServerEvent(session.sessionId, {
-        type: "approval_request",
-        toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"rm x"}', toolCallId: "c1" }),
-      });
-      return [];
-    };
-    server.onApproval = (session, _callId, body) => {
-      decisions.push(body?.decision);
-      server.finishRun(session.sessionId);
-    };
-  });
-
-  it("answers the question by its own id: another may wait under the same tool call id", async () => {
-    const answers: unknown[] = [];
-    server.onTask = (session) => {
-      server.emitServerEvent(session.sessionId, {
-        type: "approval_request",
-        id: "question-1",
-        toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
-        origin: ["session-child"],
-      });
-      return [];
-    };
-    server.onApproval = (session, _callId, body) => {
-      answers.push(body);
-      server.finishRun(session.sessionId);
-    };
-    expect(await runPiped(run, "y\n")).toBe(0);
-    expect(answers).toEqual([{ decision: "allow", id: "question-1" }]);
-  });
-
-  it("takes a question back when the subagent that asked is stopped, and answers nothing", async () => {
-    let whileRunning = "";
-    server.onTask = (session) => {
-      const say = (event: Record<string, unknown>) =>
-        server.emitServerEvent(session.sessionId, event);
-      const origin = ["session-child"];
-      say({
-        type: "approval_request",
-        toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
-        origin,
-      });
-      void (async () => {
-        await vi.waitFor(() => expect(out()).toContain("[y/N]"));
-        say({ type: "approval_closed", toolCallId: "c1", origin });
-        await vi.waitFor(() => expect(out()).toMatch(/\[y\/N\] \n/)).catch(() => {});
-        whileRunning = out();
-        server.finishRun(session.sessionId);
-      })();
-      return [];
-    };
-    expect(await runPiped(run)).toBe(0);
-    expect(whileRunning).toMatch(/\[y\/N\] \n/);
-    expect(out()).toContain(t.approveStopped());
-    expect(decisions).toEqual([]);
-    expect(out()).not.toMatch(/denied/i);
-  });
-
-  it("takes a question back when it is answered elsewhere, and shows what was decided there", async () => {
-    const asks = server.onTask;
-    server.onTask = (session, body) => {
-      void (async () => {
-        await vi.waitFor(() => expect(out()).toContain("[y/N]"));
-        server.emit(session.sessionId, approvalDecision("deny", "c1"));
-        await vi.waitFor(() => expect(out()).toContain(t.approvalDecision("deny"))).catch(() => {});
-        server.finishRun(session.sessionId);
-      })();
-      return asks(session, body);
-    };
-    expect(await runPiped(run)).toBe(0);
-    expect(out()).toContain(`${t.approveElsewhere()}\n${t.approvalDecision("deny")}\n`);
-    expect(out().split(t.approvalDecision("deny"))).toHaveLength(2);
-    expect(decisions).toEqual([]);
-  });
-
-  it("says that a question was answered elsewhere when its call is asked about again", async () => {
-    server.onTask = (session) => {
-      const ask = (id: string) =>
-        server.emitServerEvent(session.sessionId, {
-          type: "approval_request",
-          id,
-          toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
-        });
-      ask("question-1");
-      void (async () => {
-        await vi.waitFor(() => expect(out()).toContain("[y/N]"));
-        ask("question-2");
-        await vi.waitFor(() => expect(out().split("[y/N]")).toHaveLength(3)).catch(() => {});
-        server.finishRun(session.sessionId);
-      })();
-      return [];
-    };
-    expect(await runPiped(run)).toBe(0);
-    expect(out()).toMatch(/\[y\/N\] \n.*Answered elsewhere\.[^]*\[y\/N\]/);
-    expect(out()).not.toContain(t.approveStopped());
-    expect(out()).not.toContain(t.approvalDecision("allow"));
-    expect(decisions).toEqual([]);
-  });
-
-  it("asks once though a reconnect tells it of the question again", async () => {
-    const asks = server.onTask;
-    server.onTask = (session, body) => {
-      asks(session, body);
-      return asks(session, body);
-    };
-    expect(await runPiped(run, "y\ny\n")).toBe(0);
-    expect(decisions).toEqual(["allow"]);
-    expect(out()).not.toContain(t.approveLate());
-  });
-
-  it.each([
-    ["came too late", 404, () => t.approveLate()],
-    ["was not taken", 409, () => t.approveNotTaken("Server error 409 (refused): say which one")],
-    [
-      "was not confirmed",
-      502,
-      () => t.approveUnconfirmed("Server error 502 (refused): say which one"),
-    ],
-  ])("shows no decision when the answer %s", async (_, status, said) => {
-    server.onApproval = (session) => {
-      server.finishRun(session.sessionId);
-      return { status, code: "refused", message: "say which one" };
-    };
-    expect(await runPiped(run, "y\n")).toBe(0);
-    expect(out()).toContain(said());
-    expect(out()).not.toContain(t.approvalDecision("allow"));
-  });
-
-  it("asks on stderr under --json, so that stdout holds the object alone", async () => {
-    expect(await runPiped([...run, "--json"], "y\n")).toBe(0);
-    expect(err()).toContain(t.approvePrompt("deny"));
-    expect(JSON.parse(out())).toMatchObject({ status: "completed" });
-  });
-
-  it("leaves at --timeout though its question has no answer, the call undecided", async () => {
-    expect(await runPiped([...run, "--timeout", "1", "--json"])).toBe(0);
-    expect(decisions).toEqual([]);
-    expect([...server.sessions.values()][0]!.aborts).toBe(0);
-    expect(JSON.parse(out())).toMatchObject({ status: "running" });
-  });
-
-  it("ends with the run when somebody else answers its question", async () => {
-    const asks = server.onTask;
-    server.onTask = (session, body) => {
-      setTimeout(() => server.finishRun(session.sessionId), 50);
-      return asks(session, body);
-    };
-    expect(await runPiped(run)).toBe(0);
-    expect(decisions).toEqual([]);
-  });
-});
-
 describe("caller-context defaults (PENGUIN_SESSION_ID inheritance)", () => {
   it("run inherits workspace/model/approve from the calling session and pins its thinking level on the new session", async () => {
     const caller = server.addSession({
@@ -1572,5 +1403,136 @@ describe("refusals that name the fix", () => {
     expect(await cli(["session", "log", "--timeout", "5s"])).toBe(1);
     expect(stderr.join("")).toContain("--follow");
     expect(server.requests).toHaveLength(0);
+  });
+});
+
+describe("approval prompts under --json and non-interactive EOF stdin", () => {
+  /** Replaces `process.stdin` for the duration of `fn` with a `PassThrough` stream. */
+  async function withStdin<T>(fn: (stdin: PassThrough) => Promise<T>): Promise<T> {
+    const stdin = new PassThrough();
+    const realStdin = process.stdin;
+    Object.defineProperty(process, "stdin", { value: stdin, configurable: true });
+    try {
+      return await fn(stdin);
+    } finally {
+      Object.defineProperty(process, "stdin", { value: realStdin, configurable: true });
+    }
+  }
+
+  /** Drives two sequential `approval_request` events on one turn and finishes once both are answered. */
+  function driveTwoApprovals(): Array<{ id: string; decision: unknown }> {
+    const decisions: Array<{ id: string; decision: unknown }> = [];
+    server.hangTasks = true;
+    server.onTask = (session) => {
+      server.emitServerEvent(session.sessionId, {
+        type: "approval_request",
+        toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"rm a"}', toolCallId: "c1" }),
+      });
+      return [];
+    };
+    server.onApproval = (session, toolCallId, body) => {
+      decisions.push({ id: toolCallId, decision: body?.decision });
+      if (toolCallId === "c1") {
+        server.emitServerEvent(session.sessionId, {
+          type: "approval_request",
+          toolCall: toolCall({
+            name: "exec_command",
+            arguments: '{"cmd":"rm b"}',
+            toolCallId: "c2",
+          }),
+        });
+      } else {
+        server.finishRun(session.sessionId, [assistantText("finished after denials")]);
+      }
+    };
+    return decisions;
+  }
+
+  it("run --json on EOF stdin denies repeated approval requests without hanging and keeps stdout valid JSON", async () => {
+    const decisions = driveTwoApprovals();
+    await withStdin(async (stdin) => {
+      stdin.end();
+      const code = await cli(["run", "-m", "try tools", "--json"]);
+      expect(code).toBe(0);
+    });
+    expect(decisions).toEqual([
+      { id: "c1", decision: "deny" },
+      { id: "c2", decision: "deny" },
+    ]);
+    const parsed = JSON.parse(out()) as { sessionId: string; status: string; text: string };
+    expect(parsed.status).toBe("completed");
+    expect(parsed.text).toBe("finished after denials");
+    expect(out()).not.toContain(t.approvePrompt());
+    expect(err()).toContain(`cmd: rm a\n${t.approvePrompt()}`);
+  });
+
+  it("session input -m --json on EOF stdin denies repeated approval requests and keeps stdout valid JSON", async () => {
+    const decisions = driveTwoApprovals();
+    const existing = server.addSession({ sessionId: "session-2026-08-25-10-00-00-a9900001" });
+    await withStdin(async (stdin) => {
+      stdin.end();
+      const code = await cli(["session", "input", "a9900001", "-m", "continue", "--json"]);
+      expect(code).toBe(0);
+    });
+    expect(decisions).toEqual([
+      { id: "c1", decision: "deny" },
+      { id: "c2", decision: "deny" },
+    ]);
+    const parsed = JSON.parse(out()) as { sessionId: string; status: string; text: string };
+    expect(parsed).toEqual({
+      sessionId: existing.sessionId,
+      status: "completed",
+      text: "finished after denials",
+    });
+    expect(out()).not.toContain(t.approvePrompt());
+    expect(err()).toContain(t.approvePrompt());
+  });
+
+  it("non-json run shows the call and the question on stdout, and sends the typed decision for that question", async () => {
+    const decisions: object[] = [];
+    server.hangTasks = true;
+    server.onTask = (session) => {
+      server.emitServerEvent(session.sessionId, {
+        type: "approval_request",
+        id: "q1",
+        toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
+      });
+      return [];
+    };
+    server.onApproval = (session, toolCallId, body) => {
+      decisions.push({ id: toolCallId, ...body });
+      server.finishRun(session.sessionId, [assistantText("approved")]);
+    };
+    await withStdin(async (stdin) => {
+      stdin.end("y\n");
+      const code = await cli(["run", "-m", "list files"]);
+      expect(code).toBe(0);
+    });
+    expect(decisions).toEqual([{ id: "q1", decision: "allow" }]);
+    expect(out()).toContain(`cmd: ls\n${t.approvePrompt()}`);
+    expect(out()).toContain(t.approvalDecision("allow"));
+    expect(err()).not.toContain(t.approvePrompt());
+  });
+
+  it("does not call an answer a decision when the server did not take it", async () => {
+    server.hangTasks = true;
+    server.onTask = (session) => {
+      server.emitServerEvent(session.sessionId, {
+        type: "approval_request",
+        id: "q1",
+        toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
+      });
+      return [];
+    };
+    server.onApproval = (session) => {
+      server.finishRun(session.sessionId, [assistantText("denied elsewhere")]);
+      return false;
+    };
+    await withStdin(async (stdin) => {
+      stdin.end("y\n");
+      expect(await cli(["run", "-m", "list files"])).toBe(0);
+    });
+    expect(out()).not.toContain(t.approvalDecision("allow"));
+    expect(err()).toMatch(/may not have counted: .*Already answered\./);
   });
 });

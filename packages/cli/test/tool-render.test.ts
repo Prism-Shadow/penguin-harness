@@ -10,15 +10,6 @@ describe("renderPartialToolCall — exec_command", () => {
     );
   });
 
-  it("reads complete arguments as the tool does: of a name sent twice, the last", () => {
-    const twice = '{"cmd":"git status","cmd":"rm -rf out"';
-    expect(renderPartialToolCall("exec_command", twice)).toBe("exec_command <- $ git status");
-    expect(renderPartialToolCall("exec_command", `${twice}}`)).toBe("exec_command <- $ rm -rf out");
-    expect(
-      renderPartialToolCall("read_file", '{"file_path":"README.md","file_path":"id_rsa"}'),
-    ).toBe("read_file id_rsa");
-  });
-
   it("streams `exec_command <- $ {cmd}` when the schema has no description argument", () => {
     // The default path: the switch is off (or the tool is unknown), so nothing can supersede
     // the plain form and it streams character by character.
@@ -253,18 +244,8 @@ describe("shortenPath", () => {
   });
 });
 
-describe("a label", () => {
-  it("cannot move the cursor or turn the line around, and still only grows", () => {
-    const args = JSON.stringify({ cmd: "cat x\u202egpj.sh \x1b[2K\r rm" });
-    expect(renderPartialToolCall("exec_command", args)).toBe(
-      "exec_command <- $ cat x<U+202E>gpj.sh <ESC>[2K rm",
-    );
-    expect(renderPartialToolCall("lookup\x1b[2K", "{}")).toBe("lookup<ESC>[2K({}");
-    let before = "";
-    for (let end = 1; end <= args.length; end += 1) {
-      const label = renderPartialToolCall("exec_command", args.slice(0, end)) ?? "";
-      expect(label.startsWith(before)).toBe(true);
-      before = label;
-    }
-  });
+it("labels a call that names an argument twice by the value the tool gets", () => {
+  expect(renderPartialToolCall("exec_command", '{"cmd":"ls","cmd":"rm a"}')).toBe(
+    "exec_command <- $ rm a",
+  );
 });

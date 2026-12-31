@@ -7,10 +7,6 @@
 
 [中文版](2026-12-23-subagent-question-stays-open.zh.md)
 
-A subagent that waited for your approval was refused as soon as you sent it to the background, and also after its parent had waited about five minutes for it. The refusal was recorded as "denied by user", and the question stood there again after a reload. The question now stays open until you answer it, and an approval runs the command.
+A subagent that waited for your approval was refused as soon as you sent it to the background, and also after its parent had waited about five minutes. The refusal was recorded as "denied by user". The question now stays open until you answer it, and an approval runs the command.
 
-## Details
-
-- It waits for you even if you have changed the approval mode since. The new mode applies from the next call.
-- The question is asked once, so a messaging bridge no longer sends a second notice for it.
-- The parent's call still returns after five minutes, or at its own `yield_time_ms`; only the subagent goes on waiting.
+It waits for you even if you have changed the approval mode since: the new mode applies from the next call. It is asked once, so a messaging bridge sends no second notice.

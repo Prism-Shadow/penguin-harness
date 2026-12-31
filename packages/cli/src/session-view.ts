@@ -21,7 +21,7 @@ import type { MessagesResponse, SessionStatus } from "@prismshadow/penguin-serve
 import type { ServerClient, Messages } from "@prismshadow/penguin-server/cli";
 
 import type { StreamRenderer } from "./render.js";
-import { type ApprovalPrompt, SessionStream, watchTask } from "./server-task.js";
+import { SessionStream, watchTask, type ApprovalPrompt } from "./server-task.js";
 
 /** What a join found: the history to print, and how the run under way (if any) came back. */
 export interface SessionJoin {

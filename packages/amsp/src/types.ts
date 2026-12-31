@@ -94,15 +94,13 @@ export interface PendingApproval {
   id?: string;
   tool_call: ToolCallPayload;
   origin?: MessageOrigin[];
-  /** The call's paths that lead outside the Session's Workspace; absent when none does. */
-  outside?: ApprovalOutsidePath[];
+  /** Where the call's path leads, when that is outside the Session's Workspace. */
+  outside?: ApprovalOutsidePath;
 }
 
-/** An argument of a waiting call that names a place outside the Session's Workspace. */
+/** Where the path of a waiting call leads, outside the Session's Workspace. */
 export interface ApprovalOutsidePath {
-  /** The argument's name. */
-  argument: string;
-  /** The absolute path it leads to, links followed. */
+  /** The absolute path, links followed. */
   path: string;
   /** The call was allowed before the path led here, so it is asked again. */
   moved?: true;

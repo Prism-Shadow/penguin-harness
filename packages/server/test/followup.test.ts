@@ -48,7 +48,7 @@ describe("follow-up queue route", () => {
         runs.push(input.map((m) => (m.payload as { text?: string }).text ?? ""));
         const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-fu" });
         yield tc;
-        yield approvalDecision(await opts.approve(tc), "tc-fu");
+        yield approvalDecision(await opts.approve(tc, undefined, opts.signal), "tc-fu");
         yield assistantText("done");
       },
     });

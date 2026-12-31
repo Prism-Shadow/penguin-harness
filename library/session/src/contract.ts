@@ -984,8 +984,8 @@ export type SessionServerEvent =
       toolCall: AmspRecord<ToolCallPayload>;
       origin?: string[];
       reason?: ApprovalReason;
-      /** The path arguments that lead outside the Session's workspace; absent when none does. */
-      outside?: OutsidePath[];
+      /** Where the call's path leads, when that is outside the Session's workspace. */
+      outside?: OutsidePath;
     }
   /**
    * An `approval_request` that ended without an answer: the run that asked was stopped. No

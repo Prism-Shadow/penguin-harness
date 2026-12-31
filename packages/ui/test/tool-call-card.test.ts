@@ -2,7 +2,7 @@
  * ToolCallCard (src/components/chat/tool-call-card/tool-call-card.tsx) and the approval block it
  * holds (src/components/chat/approval-block/approval-block.tsx): the activity hook's markup, the
  * chevron named in the interface's words, and a waiting call's block — on screen while the card
- * is collapsed, with the preview, the payload and the two decisions in the caller's words.
+ * is collapsed, with the call and the two decisions in the caller's words.
  */
 import { createElement } from "react";
 import type { ReactElement } from "react";
@@ -70,17 +70,13 @@ describe("ToolCallCard", () => {
     const html = card({
       state: "waiting",
       pending: {
-        fields: [
-          { label: "cmd", lines: [["ls -la"]] },
-          { label: "file_path", lines: [["a.txt"]] },
-        ],
+        fields: [{ label: "cmd", lines: [["ls -la"]] }],
         onDecide: async () => {},
         labels: { allow: "允许", deny: "拒绝" },
       },
     });
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain(">ls -la</span>");
-    expect(html).toContain(">a.txt</span>");
+    expect(html).toContain(">ls -la<");
     expect(html).toMatch(/<button[^>]*>允许<\/button>/);
     expect(html).toMatch(/<button[^>]*>拒绝<\/button>/);
   });

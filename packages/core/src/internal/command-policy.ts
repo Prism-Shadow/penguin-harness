@@ -71,10 +71,12 @@ import type {
   CommandPolicyConfig,
   CommandPolicyRule,
 } from "../interfaces/index.js";
-import { EXEC_COMMAND_TEXT_ARGUMENTS } from "../interfaces/index.js";
 import { effectiveCommandPolicyRules } from "../state/command-policy-defaults.js";
 import { commandPolicyPatternError } from "./command-policy-pattern.js";
-import { EXEC_COMMAND_NAME } from "../environment/tools/exec-command.js";
+import {
+  EXEC_COMMAND_NAME,
+  EXEC_COMMAND_TEXT_ARGUMENTS,
+} from "../environment/tools/exec-command.js";
 import { INPUT_COMMAND_NAME, INTERRUPT } from "../environment/tools/input-command.js";
 import { stringArgument } from "../environment/tools/tool-arguments.js";
 
@@ -222,7 +224,7 @@ export type CommandPolicySource = () => CommandPolicyConfig | undefined;
  * rules, switched on, rather than waving the call through.
  */
 export function withCommandPolicy(approve: ApproveFn, source?: CommandPolicySource): ApproveFn {
-  return async (toolCall, ...rest) => {
+  return async (toolCall, context, signal) => {
     let policy: CommandPolicyConfig | undefined;
     try {
       policy = source?.();
@@ -232,14 +234,8 @@ export function withCommandPolicy(approve: ApproveFn, source?: CommandPolicySour
     const veto = vetoForToolCall(toolCall.payload.name, toolCall.payload.arguments, policy);
     if (veto?.action === "deny") return "forbidden";
     if (veto?.action === "ask") {
-      const [context, ...signal] = rest;
-      return approve(
-        toolCall,
-        { ...context, reason: { kind: "policy", rule: veto.rule } },
-        ...signal,
-      );
+      return approve(toolCall, { reason: { kind: "policy", rule: veto.rule } }, signal);
     }
-    // Forwarded as it came: an ordinary call still reaches `approve` with the call alone.
-    return approve(toolCall, ...rest);
+    return approve(toolCall, context, signal);
   };
 }
