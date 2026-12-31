@@ -58,11 +58,7 @@ export function buildSkillsMessage(names: string[], text: string, note?: string)
   return text ? `${block}\n\n${text}` : block;
 }
 
-const SKILLS_PATTERNS = dualFormPatterns(
-  MARKER_TAGS.useSkills,
-  "\\nskills: ([^\\n]+)\\n(?:[^\\n]*\\n)*?",
-  // Only the start of a message counts, and trying every place in a long text takes seconds.
-).map((pattern) => new RegExp(`^${pattern.source}`)) as [RegExp, RegExp];
+const SKILLS_BODY = "\\nskills: ([^\\n]+)\\n(?:[^\\n]*\\n)*?";
 
 /**
  * Inverse of `buildSkillsMessage`: recognizes a block only at **the start of the message**,
@@ -71,7 +67,8 @@ const SKILLS_PATTERNS = dualFormPatterns(
  * behind it are a note to the model, left out.
  */
 export function parseSkillsMessage(text: string): SkillsMessage | null {
-  const m = matchDualForm(SKILLS_PATTERNS, text);
+  // Sticky: only the start counts, and trying every place in a long text takes seconds.
+  const m = matchDualForm(dualFormPatterns(MARKER_TAGS.useSkills, SKILLS_BODY, "y"), text);
   if (!m) return null;
   const skills = m[1]!
     .split(",")

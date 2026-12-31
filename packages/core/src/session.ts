@@ -744,14 +744,8 @@ export class Session {
       };
       opts = {
         ...opts,
-        toolResult: async (tc, { payload }) =>
-          this.toolResultHooks.length === 0
-            ? []
-            : runToolResultHooks(this.toolResultHooks, {
-                ...hookInput(tc.payload),
-                result: payload.output,
-                status: payload.status,
-              }),
+        toolResult: (tc, { payload: { output: result, status } }) =>
+          runToolResultHooks(this.toolResultHooks, { ...hookInput(tc.payload), result, status }),
         preToolUse: async (tc) => {
           const hooks = this.preToolUseHooks;
           if (hooks.length === 0) return null;

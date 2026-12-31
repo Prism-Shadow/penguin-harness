@@ -12,7 +12,6 @@ import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { modelVisiblePath } from "../internal/model-visible-path.js";
-import { projectDirectories } from "../internal/project-directories.js";
 import { PLUGIN_NAME_PATTERN } from "../plugin/package-json.js";
 import { parseSkillFrontmatter, type SkillMetadata } from "../plugin/skill-frontmatter.js";
 import { listInstalledSkillsFrom, type AvailableSkill } from "./agent-state.js";
@@ -79,6 +78,17 @@ export async function scanSkills(dir: string): Promise<ScannedSkill[]> {
     }
   }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** `cwd` and the directories above it up to the Git root, that one first; outside Git, `cwd` alone. */
+async function projectDirectories(cwd: string): Promise<string[]> {
+  const dirs: string[] = [];
+  for (let dir = cwd; ; dir = path.dirname(dir)) {
+    dirs.unshift(dir);
+    // A file in a worktree and in a submodule, a directory elsewhere.
+    if (await fs.stat(path.join(dir, ".git")).catch(() => null)) return dirs;
+    if (dir === path.dirname(dir)) return [cwd];
+  }
 }
 
 /**

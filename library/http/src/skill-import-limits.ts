@@ -11,10 +11,7 @@ import { HttpError, badRequest } from "./errors.js";
 /** Decoded zip cap: aligned with the Agent snapshot import (stays within the 20MB body limit after base64). Shared with the hooks archive routes. */
 export const MAX_ARCHIVE_BYTES = 14 * 1024 * 1024;
 export const MAX_ARCHIVE_FILES = 200;
-/**
- * Same as core's MAX_SKILL_FILE_BYTES. Not imported: builtin plugins bundle this file into the one
- * they ship, and core's index would split that into chunks which their packages leave out.
- */
+/** Same as core's MAX_SKILL_FILE_BYTES; importing core would split the one file a builtin plugin ships. */
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
 
