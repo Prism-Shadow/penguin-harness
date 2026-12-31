@@ -67,9 +67,9 @@
 @media (min-width: 768px) and (prefers-reduced-transparency: no-preference) {
   @supports (backdrop-filter: blur(1px)) {
     .look {
-      --look-glass: rgb(8 12 20 / 0.5);
+      --look-glass: rgb(34 44 66 / 0.3);
       --look-lens: rgb(150 180 230 / 0.09);
-      --look-frost: blur(28px) saturate(1.5) brightness(2.6);
+      --look-frost: blur(28px) saturate(1.5) brightness(3);
     }
   }
 }
