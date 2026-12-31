@@ -11,9 +11,10 @@ import { useMedia } from "../../lib/use-media";
 import { TraceFigure } from "./figure";
 import { placeAt, STEPS } from "./scene";
 import { traceLoopStrings } from "./strings";
+import { TallFigure } from "./tall";
 import "./trace-loop.css";
 
-const ROOM = "(min-width: 1000px) and (min-height: 660px)";
+const ROOM = "(min-width: 1180px) and (min-height: 660px)";
 /** The navigation bar the held figure stands under. */
 const NAV = 57;
 /** The step whose picture says most when nothing moves. */
@@ -46,20 +47,35 @@ export function TraceLoop() {
     <section className="tl dark">
       <div id="self-evolution" className="section-anchor" />
       <div id="rsi" className="section-anchor" />
-      <div ref={track} id="rsi-loop" className="tl-track" data-held={held}>
+      <div
+        ref={track}
+        id="rsi-loop"
+        className="tl-track"
+        data-held={held}
+        data-still={room && still}
+      >
         <div className="tl-hold">
           <div className="tl-words">
             <FocusHeading point={S.rsiLoop.title} rest={T.lead} className="look-title" />
           </div>
-          <TraceFigure step={step} where={where} />
-          <ol className="tl-steps">
-            {STEPS.map((id, i) => (
-              <li key={id} data-state={i === step ? "now" : i < step ? "done" : "ahead"}>
-                <strong>{T.steps[id].name}</strong>
-                <span>{T.steps[id].note}</span>
-              </li>
-            ))}
-          </ol>
+          {room ? (
+            <>
+              <TraceFigure step={step} still={still} where={where} />
+              <ol className="tl-steps">
+                {STEPS.map((id, i) => (
+                  <li
+                    key={id}
+                    data-state={still ? "all" : i === step ? "now" : i < step ? "done" : "ahead"}
+                  >
+                    <strong>{T.steps[id].name}</strong>
+                    <span>{T.steps[id].note}</span>
+                  </li>
+                ))}
+              </ol>
+            </>
+          ) : (
+            <TallFigure />
+          )}
         </div>
       </div>
     </section>

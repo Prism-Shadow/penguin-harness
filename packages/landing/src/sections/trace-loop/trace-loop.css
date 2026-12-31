@@ -1,5 +1,5 @@
-/* The RSI Loop's figure (figure.tsx). The values are the page's look (look.css); until that is on
-   this branch they stand here. */
+/* The RSI Loop: figure.tsx where there is room, tall.tsx where there is not. The values are the
+   page's look (look.css); until that is on this branch they stand here. */
 .tl {
   --look-ground: #06070a;
   --look-panel: #101216;
@@ -12,12 +12,19 @@
   --look-light: #5b9bff;
   --look-fail: #ff7d6e;
 }
+
 .tl {
   position: relative;
   padding: 1rem 1.5rem 5rem;
   background: var(--look-ground);
   color: var(--look-ink);
   color-scheme: dark;
+}
+.tl p {
+  margin: 0;
+}
+.tl i {
+  font-style: normal;
 }
 .tl .look-title {
   font-weight: 600;
@@ -28,19 +35,11 @@
 .tl .look-title > :not(.focus-word) {
   display: block;
   margin-top: 0.25rem;
+  color: var(--look-soft);
   font-weight: 400;
   font-size: 1.0625rem;
+  line-height: 1.5;
   letter-spacing: 0;
-}
-.tl-track[data-held="true"] {
-  height: 340vh;
-}
-.tl-track[data-held="true"] .tl-hold {
-  position: sticky;
-  top: 57px;
-  display: flex;
-  flex-direction: column;
-  height: min(960px, calc(100vh - 57px));
 }
 .tl-words,
 .tl-steps {
@@ -49,15 +48,28 @@
   margin-inline: auto;
 }
 .tl-words {
-  padding: 1.75rem 0 0.75rem;
+  padding: 1.75rem 0 0.5rem;
 }
+.tl-track[data-held="true"] {
+  height: 250vh;
+}
+.tl-track:is([data-held="true"], [data-still="true"]) .tl-hold {
+  display: flex;
+  height: min(960px, calc(100vh - 57px));
+  flex-direction: column;
+}
+.tl-track[data-held="true"] .tl-hold {
+  position: sticky;
+  top: 57px;
+}
+
+/* ---------- The space ---------- */
 .tl-stage {
   position: relative;
   flex: 1;
   min-height: 0;
   margin-inline: -1.5rem;
   overflow: hidden;
-  font-family: var(--font-sans);
 }
 .tl-lines {
   position: absolute;
@@ -69,188 +81,109 @@
   pointer-events: none;
 }
 .tl-camera,
-.tl-behind,
-.tl-front,
-.tl-place,
+.tl-field,
+.tl-tape,
 .tl-up {
   position: absolute;
   top: 0;
   left: 0;
   transform-origin: 0 0;
+}
+.tl-camera,
+.tl-field,
+.tl-up {
   transform-style: preserve-3d;
 }
-.tl-camera > * > * {
-  position: absolute;
-  top: 0;
-  left: 0;
-  transform-origin: 0 0;
-}
-.tl p {
-  margin: 0;
-}
-.tl i {
-  font-style: normal;
-}
-
-/* What does not lead is dimmed. */
-.tl-behind > *,
-.tl-front > * {
-  transition: opacity 500ms;
-}
-.tl-stage:not([data-step="0"]) .tl-behind > * {
-  opacity: 0.32;
-}
-.tl-stage[data-step="0"] .tl-front > * {
-  opacity: 0.16;
-}
-
-/* ---------- Behind: the conversation ---------- */
-.tl-sheet {
-  position: relative;
-  padding: 14px 16px;
-  overflow: hidden;
-  border-radius: 10px;
-  background: var(--look-panel);
-  box-shadow:
-    inset 0 0 0 1px var(--look-line-strong),
-    0 40px 80px -30px #000;
-}
-.tl-file,
-.tl-card-title {
-  display: flex;
-  gap: 1rem;
-  color: var(--look-faint);
-  font-size: 12px;
-  line-height: 18px;
-  white-space: nowrap;
-}
-.tl-file {
-  padding-bottom: 8px;
-  font-family: var(--font-mono);
-}
-.tl-said {
-  display: flex;
-  gap: 10px;
-  margin-inline: -8px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  color: var(--look-soft);
-  font-size: 14px;
-  line-height: 22px;
-  white-space: nowrap;
-}
-.tl-said i {
-  flex: 0 0 44px;
-  color: var(--look-faint);
-}
-.tl-said[data-who="user"] {
-  color: var(--look-ink);
-}
-.tl-look {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 100%;
-  border-bottom: 1.5px solid var(--look-light);
-  background: linear-gradient(transparent 70%, rgb(91 155 255 / 0.16));
-  opacity: 0;
-  transform: translateY(-100%);
-}
-.tl-file b {
-  color: var(--look-accent);
-  font-weight: 500;
-}
-.tl-notes {
-  display: grid;
-  width: 372px;
-  padding-top: 14px;
-  gap: 12px;
-}
-.tl-card {
-  padding: 13px 16px 15px;
-  border-radius: 10px;
-  background: var(--look-panel);
-  box-shadow:
-    inset 0 0 0 1px var(--look-line-strong),
-    0 30px 60px -24px #000;
-  color: var(--look-ink);
-  font-size: 15px;
-  line-height: 22px;
-}
-.tl-card p {
-  margin-top: 5px;
-}
-
-/* ---------- In front: the tapes ---------- */
-.tl-tape .tl-records p > * {
-  opacity: 0.72;
-}
-.tl-tape {
-  overflow: hidden;
-  background: linear-gradient(transparent, rgb(20 23 29 / 0.92) 34%);
-  box-shadow: inset 0 0 0 1px var(--look-line);
-  mask-image: linear-gradient(transparent, black 46%, black 90%, transparent 97%);
-}
-.tl-records {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  font-size: 11px;
-  font-family: var(--font-mono);
-}
-.tl-records p {
-  display: grid;
-  height: 22px;
-  align-items: center;
-  grid-template-columns: 22px 108px minmax(0, 1fr);
-  gap: 6px;
-  padding: 0 10px;
-  color: var(--look-soft);
-  white-space: nowrap;
-}
-.tl-records b,
-.tl-records i {
-  color: #5d636d;
-  font-weight: 400;
-}
-.tl-records p[data-type="text"] span,
-.tl-records p[data-type="tool_call"] span,
-.tl-records p[data-type="tool_call_output"] span {
-  color: var(--look-ink);
-}
-.tl-records p[data-type="text"] i,
-.tl-records p[data-type^="tool_call"] i {
-  color: var(--look-soft);
-}
+/* What stands on the floor turns to the reader, whatever the camera does. */
 .tl-up > * {
   transform-origin: 0 100%;
   translate: 0 -100%;
   rotate: x var(--face, 0deg);
 }
-/* An Evaluator is a lens: it stands on its tape, and the records under it face the reader. */
+
+/* ---------- Records, and what was said ---------- */
+.tl-records {
+  font-size: 13px;
+  font-family: var(--font-mono);
+}
+.tl-records p,
+.tl-talk p {
+  display: grid;
+  height: var(--row);
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+.tl-records p {
+  color: var(--look-soft);
+  grid-template-columns: 26px 128px minmax(0, 1fr);
+}
+.tl-records :is(b, i) {
+  color: #6f7682;
+  font-weight: 400;
+}
+.tl-records p:is([data-type="text"], [data-type^="tool_call"]) i {
+  color: var(--look-soft);
+}
+.tl-records p:is([data-type="text"], [data-type^="tool_call"]) span {
+  color: var(--look-ink);
+}
+.tl-records span,
+.tl-talk span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tl-talk p {
+  color: #c3c8d0;
+  grid-template-columns: 50px minmax(0, 1fr);
+}
+.tl-talk i {
+  color: #98a2b3;
+}
+.tl-talk p[data-who="user"] {
+  color: var(--look-ink);
+}
+.tl-talk p[data-found="habit"] {
+  background: rgb(91 155 255 / 0.32);
+}
+.tl-talk p[data-found="fact"] {
+  background: rgb(255 255 255 / 0.16);
+}
+
+/* ---------- The tapes, and the lenses on them ---------- */
+.tl-tape {
+  overflow: hidden;
+  background: linear-gradient(transparent, #171b23 40%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+  mask-image: linear-gradient(transparent, black 40%, black 92%, transparent 99%);
+  transition: opacity 500ms;
+}
+.tl-tape .tl-records {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+}
 .tl-lens {
   overflow: hidden;
-  border-radius: 9px;
-  background: rgb(24 32 48 / 0.72);
+  border-radius: 10px;
+  background: rgb(27 38 60 / 0.78);
   box-shadow:
-    inset 0 0 0 1px rgb(138 180 248 / 0.42),
-    inset 0 1px 0 rgb(220 234 255 / 0.5),
-    0 0 44px -10px rgb(91 155 255 / 0.55);
+    inset 0 0 0 1px rgb(138 180 248 / 0.5),
+    inset 0 1px 0 rgb(220 234 255 / 0.6),
+    0 0 26px -6px rgb(91 155 255 / 0.7);
   backdrop-filter: blur(10px) saturate(1.5);
 }
 .tl-lens-name {
-  height: 24px;
-  padding: 0 10px;
+  padding: 0 12px;
   color: var(--look-accent);
-  font-weight: 500;
-  font-size: 12px;
-  line-height: 25px;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 31px;
 }
 .tl-lens-view {
   position: relative;
-  height: 88px;
   overflow: hidden;
 }
 .tl-lens-seat {
@@ -258,60 +191,79 @@
   width: 100%;
 }
 .tl-lens .tl-records {
-  position: static;
+  font-size: 15.5px;
+}
+.tl-lens .tl-talk {
+  font-size: 16px;
+}
+.tl-lens .tl-records b {
+  display: none;
 }
 .tl-lens .tl-records p {
   color: var(--look-ink);
+  grid-template-columns: 150px minmax(0, 1fr);
 }
-.tl-lens .tl-records :is(b, i) {
-  color: #98a2b3;
+.tl-lens .tl-records i {
+  color: #a7b1c2;
 }
 .tl-result {
+  position: relative;
   display: flex;
   justify-content: space-between;
   gap: 0.75rem;
   padding: 3px 10px;
-  color: var(--look-soft);
-  font-size: 13px;
-  line-height: 20px;
+  color: #c3c8d0;
+  font-size: 15px;
+  line-height: 22px;
   white-space: nowrap;
 }
 .tl-result b {
+  color: var(--look-light);
   font-weight: 600;
-  transition: opacity 300ms;
 }
+.tl-result[data-lost="true"] b[data-of="1"] {
+  color: var(--look-fail);
+}
+.tl-result b[data-of="2"] {
+  position: absolute;
+  right: 10px;
+}
+
+/* ---------- The glass between scoring and improving ---------- */
 .tl-glass {
+  position: relative;
   display: flex;
-  height: 30px;
+  height: 32px;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 12px;
   border-radius: 6px;
-  background: rgb(91 155 255 / 0.1);
-  box-shadow: inset 0 0 0 1px rgb(138 180 248 / 0.34);
+  background: rgb(91 155 255 / 0.13);
+  box-shadow:
+    inset 0 0 0 1px rgb(138 180 248 / 0.4),
+    inset 0 1px 0 rgb(220 234 255 / 0.4);
   color: var(--look-accent);
-  font-size: 12px;
+  font-size: 15px;
+  white-space: nowrap;
 }
-.tl-card-title {
-  justify-content: space-between;
-}
+/* Its words stand where no line goes through. */
 .tl-glass > * {
+  position: absolute;
+  left: 21%;
   display: flex;
-  flex: 1;
   align-items: center;
   gap: 8px;
+  translate: -50% 0;
 }
-.tl-glass strong {
-  justify-content: center;
+.tl-glass > strong {
+  left: 60%;
   font-weight: 600;
 }
-.tl-glass > :last-child {
-  justify-content: flex-end;
+.tl-glass > .tl-passed {
+  left: 95%;
 }
 /* The rubric runs against the glass, the scores go through. */
 .tl-stopped::after,
 .tl-passed::after {
-  width: 34px;
+  width: 26px;
   height: 9px;
   border: solid var(--look-fail);
   border-width: 0 2px 0 0;
@@ -320,23 +272,49 @@
 }
 .tl-passed::after {
   border: 0;
-  background:
-    linear-gradient(var(--look-light), var(--look-light)) 0 50% / 100% 1px no-repeat,
-    linear-gradient(45deg, transparent 50%, var(--look-light) 50% 64%, transparent 64%) 100% 0 / 5px
-      5px no-repeat,
-    linear-gradient(135deg, transparent 36%, var(--look-light) 36% 50%, transparent 50%) 100% 100% /
-      5px 5px no-repeat;
+  background: var(--look-light);
+  clip-path: polygon(0 4px, 20px 4px, 20px 0, 100% 50%, 20px 100%, 20px 5px, 0 5px);
 }
-.tl-card-title span {
+
+/* ---------- The cards ---------- */
+.tl-card {
+  position: relative;
+  padding: 11px 16px 13px;
+  border-radius: 10px;
+  background: #151920;
+  box-shadow:
+    inset 0 0 0 1px var(--look-line-strong),
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    0 30px 60px -24px #000;
+  font-size: 17px;
+  line-height: 26px;
+}
+.tl-card p {
+  margin-top: 5px;
+}
+.tl-card-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
   color: var(--look-soft);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.tl-added {
+  color: #8fd3a0;
+}
+.tl-added::before {
+  content: "+ ";
 }
 .tl-versions {
   display: grid;
   align-items: center;
-  margin-top: 2px;
+  margin-top: 1px;
   grid-template-columns: auto 1fr;
   gap: 0 1rem;
-  line-height: 20px;
+  font-size: 16px;
+  line-height: 22px;
 }
 .tl-versions > div {
   display: flex;
@@ -349,7 +327,7 @@
 }
 .tl-versions i {
   width: 22px;
-  height: 7px;
+  height: 8px;
   border-radius: 2px;
   background: var(--look-light);
 }
@@ -363,206 +341,191 @@
   justify-self: end;
   font-weight: 600;
 }
-.tl-added {
-  color: #8fd3a0;
-}
-.tl-added::before {
-  content: "+ ";
-}
 
 /* ---------- The lines ---------- */
 .tl-hair {
-  stroke: var(--look-line);
+  stroke: rgb(255 255 255 / 0.16);
 }
 .tl-back {
-  stroke: var(--look-line-strong);
+  stroke: rgb(255 255 255 / 0.34);
   stroke-dasharray: 4 5;
 }
-.tl-again,
-.tl-signal,
-.tl-lost {
+.tl-signal {
+  opacity: 0;
   stroke: var(--look-light);
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  stroke-width: 1.5;
-  transition: stroke-dashoffset 300ms;
+  stroke-linejoin: round;
+  transition: opacity 300ms;
 }
-.tl-lost {
+.tl-signal[data-lost="true"] {
   stroke: var(--look-fail);
 }
-.tl-found {
-  stroke: var(--look-light);
+.tl-signal path {
+  stroke-dasharray: 1;
+  stroke-width: 1.5;
+}
+.tl-signal .tl-glow {
+  opacity: 0.2;
+  stroke-width: 7;
+}
+.tl-signal .tl-light {
   opacity: 0;
-  stroke-width: 1.25;
-  transition: opacity 400ms;
+  stroke: #fff;
+  stroke-dasharray: 0.07 1;
+  stroke-linecap: round;
+  stroke-width: 2.5;
 }
-.tl-stage[data-step="0"] .tl-found {
+/* In its step (data-on) a line is drawn, `--from` after it began, and then a light runs on it. */
+.tl-signal[data-on="true"],
+.tl-signal[data-on="stays"] {
   opacity: 1;
-  transition-delay: 4.4s;
 }
-
-.tl-mode {
-  position: absolute;
-  top: 12px;
-  left: max(1.5rem, calc(50% - 37rem));
-  color: var(--look-soft);
-  font-weight: 600;
-  font-size: 14px;
+.tl-signal[data-on="true"] path {
+  animation: tl-draw 0.9s var(--from, 0s) cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.tl-signal[data-on="true"] .tl-light {
+  animation: tl-light 2.8s calc(var(--from, 0s) + 0.9s) linear infinite backwards;
+}
+@keyframes tl-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes tl-light {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 0.07;
+  }
+  4%,
+  56% {
+    opacity: 0.95;
+  }
+  60%,
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -1;
+  }
+}
+.tl-signal[data-at="0"],
+.tl-signal[data-at="1"] {
+  --from: 2.8s;
+}
+.tl-signal[data-at="2"] {
+  --from: 0.3s;
+}
+.tl-signal[data-line-of="to-change"] {
+  --from: 1.4s;
 }
 
 /* ---------- What each step brings ---------- */
-.tl-result b[data-of="2"],
-.tl-card[data-card],
-.tl-back,
 .tl-mode,
-.tl-glass,
-.tl-result b {
-  opacity: 0;
-}
-.tl-result b[data-of="2"] {
+.tl-demo {
   position: absolute;
-  right: 10px;
-  color: var(--look-light);
+  top: 12px;
+  color: var(--look-soft);
 }
-.tl-result b[data-of="1"] {
-  color: var(--look-light);
+.tl-mode {
+  left: max(1.5rem, calc(50% - 37rem));
+  font-weight: 600;
+  font-size: 15px;
 }
-.tl-result[data-lost="true"] b[data-of="1"] {
-  color: var(--look-fail);
+.tl-demo {
+  right: max(1.5rem, calc(50% - 37rem));
+  color: var(--look-faint);
+  font-size: 0.75rem;
 }
-.tl-card,
+.tl-result b,
 .tl-glass,
 .tl-mode,
-.tl-back {
+.tl-back,
+.tl-card[data-card] {
+  opacity: 0;
   transition: opacity 450ms;
 }
 .tl-stage[data-step="0"] .tl-mode[data-mode="explore"],
-.tl-stage:not([data-step="0"]) .tl-mode[data-mode="evolve"] {
+.tl-stage:not([data-step="0"]) :is(.tl-mode[data-mode="evolve"], .tl-glass) {
   opacity: 1;
 }
-
-/* 1: the conversation, looked back over file after file. */
-.tl-stage[data-step="0"] .tl-look {
-  animation: tl-look 1.5s calc(0.3s + var(--i) * 1.6s) cubic-bezier(0.4, 0, 0.5, 1) both;
-}
-@keyframes tl-look {
-  0% {
-    opacity: 1;
-    transform: translateY(-100%);
-  }
-  88% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-    transform: none;
-  }
-}
-.tl-said[data-found] {
-  transition: background-color 300ms;
-}
-.tl-said[data-found="habit"] {
-  background: rgb(91 155 255 / 0.2);
-}
-.tl-said[data-found="fact"] {
-  background: rgb(255 255 255 / 0.1);
-}
-.tl-card[data-card="habit"],
-.tl-card[data-card="note"] {
-  opacity: 1;
-}
-.tl-stage[data-step="0"] .tl-card[data-card="habit"] {
-  transition-delay: 3.6s;
-}
-
-/* 2 and 4: the tapes run, all at the same time, each at its own pace. */
 .tl-lens {
-  transition: opacity 400ms;
+  animation: tl-arrive 400ms both;
 }
-.tl-stage[data-step="2"] .tl-lens[data-lost="false"],
-.tl-stage[data-step="4"] .tl-lens {
+@keyframes tl-arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+/* 1: one Agent looks back, file after file; what comes again becomes a habit. */
+.tl-card:is([data-card="habit"], [data-card="note"]) {
+  opacity: 1;
+}
+.tl-stage[data-seen="false"] [data-field="files"] .tl-lens {
   opacity: 0;
 }
-.tl-stage[data-step="1"] .tl-records,
-.tl-stage[data-step="3"] .tl-records {
-  animation: tl-run calc(3.4s + var(--i) * 0.22s) cubic-bezier(0.25, 0, 0.35, 1) both;
+.tl-stage[data-seen="true"] [data-field="files"] .tl-lens {
+  animation: tl-arrive 250ms calc(var(--i) * 0.95s) both;
+}
+.tl-stage[data-seen="true"][data-step="0"] .tl-talk {
+  animation: tl-look 0.85s calc(var(--i) * 0.95s) cubic-bezier(0.25, 0, 0.35, 1) both;
+}
+@keyframes tl-look {
+  from {
+    transform: translateY(calc(var(--row) * 5));
+  }
+}
+
+/* 2 and 4: all at the same time, each at its own pace; then the scores go through the glass. */
+.tl-stage:is([data-step="1"], [data-step="3"]) [data-field="cases"] .tl-records {
+  animation: tl-run calc(2.3s + var(--i) * 0.16s) cubic-bezier(0.25, 0, 0.35, 1) both;
 }
 @keyframes tl-run {
   from {
-    transform: translateY(836px);
+    transform: translateY(calc(var(--row) * 30));
   }
 }
-.tl-stage[data-step="1"] .tl-result b[data-of="1"] {
-  opacity: 1;
-  transition-delay: 3.4s;
-}
-.tl-stage[data-step="2"] .tl-result b[data-of="1"] {
+.tl-stage:is([data-step="1"], [data-step="2"]) .tl-result b[data-of="1"],
+.tl-stage:is([data-step="3"], [data-step="4"]) .tl-result b[data-of="2"] {
   opacity: 1;
 }
+.tl-stage[data-step="1"] .tl-result b[data-of="1"],
 .tl-stage[data-step="3"] .tl-result b[data-of="2"] {
-  opacity: 1;
-  transition-delay: 3.4s;
-}
-.tl-stage[data-step="4"] .tl-result b[data-of="2"] {
-  opacity: 1;
+  transition-delay: 2.7s;
 }
 
-/* 3: the glass, the rows that lost points, one cause, one change. */
-.tl-stage:not([data-step="0"], [data-step="1"]) .tl-glass {
-  opacity: 1;
-}
-.tl-lens p[data-lost="true"] {
-  transition:
-    background-color 300ms,
-    box-shadow 300ms;
-}
+/* 3: the rows that lost points, one cause, one change. */
 .tl-stage[data-step="2"] .tl-lens p[data-lost="true"] {
-  background: rgb(255 125 110 / 0.2);
+  background: rgb(255 125 110 / 0.28);
   box-shadow: inset 0 0 0 1px var(--look-fail);
 }
 .tl-stage[data-step="2"] .tl-tape[data-lost="false"] {
   opacity: 0.35;
 }
-.tl-stage[data-step="2"] .tl-lost {
-  stroke-dashoffset: 0;
-  transition: stroke-dashoffset 1.1s 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.tl-stage:not([data-step="0"], [data-step="1"]) .tl-card[data-card="cause"],
-.tl-stage:not([data-step="0"], [data-step="1"]) .tl-card[data-card="change"] {
+.tl-stage:is([data-step="2"], [data-step="3"], [data-step="4"])
+  .tl-card:is([data-card="cause"], [data-card="change"]) {
   opacity: 1;
 }
 .tl-stage[data-step="2"] .tl-card[data-card="cause"] {
-  transition-delay: 1.3s;
+  transition-delay: 1s;
 }
 .tl-stage[data-step="2"] .tl-card[data-card="change"] {
-  transition-delay: 2.1s;
+  transition-delay: 1.8s;
 }
-.tl-stage:not([data-step="0"], [data-step="1"]) .tl-signal[data-at="2"] {
-  stroke-dashoffset: 0;
-  transition: stroke-dashoffset 400ms 1.7s;
-}
-
-/* 4: the change goes back to the start, and every case runs again. */
-.tl-stage[data-step="3"] .tl-again,
-.tl-stage[data-step="4"] .tl-again {
-  stroke-dashoffset: 0;
-  transition: stroke-dashoffset 1.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.tl-stage[data-step="3"] .tl-card[data-card="cause"],
-.tl-stage[data-step="4"] .tl-card[data-card="cause"],
+.tl-stage:is([data-step="3"], [data-step="4"]) .tl-card[data-card="cause"],
 .tl-stage[data-step="4"] .tl-card[data-card="change"] {
-  opacity: 0.35;
+  opacity: 0.4;
 }
 
-/* 5: the gate. */
-.tl-stage[data-step="4"] .tl-card[data-card="gate"],
-.tl-stage[data-step="4"] .tl-back {
+/* 5: the gate, and the way back. */
+.tl-stage[data-step="4"] :is(.tl-card[data-card="gate"], .tl-back) {
   opacity: 1;
 }
-.tl-stage[data-step="4"] .tl-signal[data-at="4"] {
-  stroke-dashoffset: 0;
-  transition: stroke-dashoffset 900ms cubic-bezier(0.4, 0, 0.2, 1);
+
+/* One picture for the whole loop, where nothing may move. */
+.tl-stage[data-still="true"] :is(.tl-card[data-card], .tl-back) {
+  opacity: 1;
+}
+.tl-stage[data-still="true"] * {
+  transition: none;
+  animation: none;
 }
 
 /* ---------- The steps ---------- */
@@ -572,13 +535,19 @@
   grid-template-columns: repeat(5, 1fr);
   gap: 1.25rem;
 }
+/* The button back to the top lies beside them. */
+@media (max-width: 1420px) {
+  .tl-steps {
+    padding-right: 3.5rem;
+  }
+}
 .tl-steps li {
   padding-top: 0.75rem;
   border-top: 1px solid var(--look-line-strong);
-  transition: border-color 300ms;
-}
-.tl-steps li:first-child {
-  margin-right: 1.25rem;
+  color: #8b919b;
+  transition:
+    border-color 300ms,
+    color 300ms;
 }
 .tl-steps strong {
   display: block;
@@ -589,24 +558,207 @@
   transition: color 300ms;
 }
 .tl-steps span {
-  color: var(--look-faint);
   font-size: 0.875rem;
   line-height: 1.25rem;
-  transition: color 300ms;
 }
-.tl-steps [data-state="now"] {
+.tl-steps li:is([data-state="now"], [data-state="all"]) {
   border-color: var(--look-light);
+  color: #c3c8d0;
 }
-.tl-steps [data-state="now"] strong {
+.tl-steps li:is([data-state="now"], [data-state="all"]) strong {
   color: var(--look-ink);
 }
-.tl-steps [data-state="now"] span {
-  color: var(--look-soft);
+
+/* ---------- A narrow screen: the same run, told downwards ---------- */
+.tlt {
+  --row: 26px;
+  max-width: 62rem;
+  margin: 0 auto;
 }
-.tl-demo {
+.tlt-step {
+  padding-top: 3rem;
+}
+.tlt-step h3 {
+  font-weight: 600;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+.tlt-step h3 + p {
+  color: var(--look-soft);
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+.tlt-picture {
+  display: grid;
+  min-width: 0;
+  margin-top: 1.25rem;
+  gap: 12px;
+}
+@media (min-width: 760px) {
+  .tlt-step {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    gap: 2.5rem;
+  }
+  .tlt-picture {
+    margin-top: 0;
+  }
+}
+.tlt-picture > *,
+.tlt-picture li {
+  min-width: 0;
+}
+.tlt .tl-card {
+  box-shadow:
+    inset 0 0 0 1px var(--look-line-strong),
+    inset 0 1px 0 rgb(255 255 255 / 0.2);
+  font-size: 16px;
+  line-height: 24px;
+}
+.tlt .tl-card-title {
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+.tlt-strips {
+  display: grid;
+  gap: 14px;
+}
+.tlt-name {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 5px;
+  color: #c3c8d0;
+  font-size: 14px;
+  line-height: 20px;
+}
+.tlt-step[data-step="explore"] .tlt-name > :first-child {
+  color: var(--look-accent);
+  font-weight: 600;
+}
+.tlt-name b {
+  color: var(--look-light);
+  font-weight: 600;
+}
+.tlt-name b[data-lost="true"] {
+  color: var(--look-fail);
+}
+/* A lens, solid here. */
+.tlt-strip,
+.tlt-lost .tl-records {
+  overflow: hidden;
+  border-radius: 8px;
+  background: #172033;
+  box-shadow:
+    inset 0 0 0 1px rgb(138 180 248 / 0.42),
+    inset 0 1px 0 rgb(220 234 255 / 0.4);
+}
+.tlt-strip {
+  position: relative;
+  height: calc(var(--row) * var(--rows));
+}
+.tlt-strip > * {
   position: absolute;
-  top: 12px;
-  right: max(1.5rem, calc(50% - 37rem));
-  color: var(--look-faint);
-  font-size: 0.75rem;
+  bottom: 0;
+  width: 100%;
+}
+.tlt .tl-talk {
+  font-size: 14px;
+}
+.tlt .tl-records p {
+  grid-template-columns: 136px minmax(0, 1fr);
+}
+.tlt .tl-records i {
+  color: #a7b1c2;
+}
+.tlt-barrier {
+  display: flex;
+  height: 38px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: #0f1829;
+  box-shadow: inset 0 0 0 1px rgb(138 180 248 / 0.4);
+  color: var(--look-accent);
+  font-size: 13px;
+}
+.tlt-barrier strong {
+  font-weight: 600;
+}
+.tlt-barrier span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* The rows that lost points hang on one line, and it ends in the cause. */
+.tlt-lost {
+  position: relative;
+  display: grid;
+  padding: 4px 0 4px 24px;
+  gap: 12px;
+}
+.tlt-lost li {
+  position: relative;
+}
+.tlt-lost li > span {
+  color: #c3c8d0;
+  font-size: 14px;
+  line-height: 22px;
+}
+.tlt-lost .tl-records {
+  background: rgb(255 125 110 / 0.24);
+  box-shadow: inset 0 0 0 1px var(--look-fail);
+}
+.tlt-lost::before,
+.tlt-lost li::before,
+.tlt .tl-card[data-from="cause"]::before {
+  position: absolute;
+  top: 38px;
+  bottom: -12px;
+  left: 8px;
+  width: 1.5px;
+  background: var(--look-fail);
+  content: "";
+  transform-origin: 0 0;
+}
+.tlt-lost li::before {
+  top: 34px;
+  bottom: auto;
+  left: -16px;
+  width: 16px;
+  height: 1.5px;
+}
+.tlt .tl-card[data-from="cause"]::before {
+  top: -12px;
+  bottom: 100%;
+  background: var(--look-light);
+}
+
+/* Each picture plays once. */
+@media (prefers-reduced-motion: no-preference) {
+  .tlt-picture[data-seen="false"] :is(.tlt-name b, .tlt-lost::before) {
+    opacity: 0;
+  }
+  .tlt-picture[data-seen="true"] .tl-talk {
+    animation: tl-look 0.95s calc(var(--i) * 1s) cubic-bezier(0.25, 0, 0.35, 1) both;
+  }
+  .tlt-picture[data-seen="true"] .tlt-strip .tl-records {
+    animation: tlt-run calc(2.2s + var(--i) * 0.16s) cubic-bezier(0.25, 0, 0.35, 1) both;
+  }
+  .tlt-picture[data-seen="true"] .tlt-name b {
+    animation: tl-arrive 300ms calc(2.3s + var(--i) * 0.16s) both;
+  }
+  .tlt-picture[data-seen="true"] .tlt-lost::before {
+    animation: tlt-down 1s 300ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  }
+}
+@keyframes tlt-run {
+  from {
+    transform: translateY(calc(var(--row) * 28));
+  }
+}
+@keyframes tlt-down {
+  from {
+    transform: scaleY(0);
+  }
 }
