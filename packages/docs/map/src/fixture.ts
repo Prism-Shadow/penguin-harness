@@ -128,6 +128,20 @@ const CAPABILITY_GROUPS: [string, Text, Text, [string, Text, Text][]][] = [
     ],
   ],
   [
+    "builtin",
+    t("Agent 能力", "Agent abilities"),
+    t("每个 Agent 自带的能力。", "What every Agent comes with."),
+    [
+      ["mcp", t("MCP", "MCP"), t("接入外部工具服务", "External tool servers")],
+      ["skill", t("Skill", "Skills"), t("按需加载的操作指南", "Guides loaded on demand")],
+      ["sandbox", t("沙箱", "Sandbox"), t("限制命令的访问范围", "Limits on commands")],
+      ["memory", t("记忆", "Memory"), t("跨会话保留的信息", "Kept across chats")],
+      ["vault", t("Vault", "Vault"), t("保管密钥", "Keeps secrets")],
+      ["agent-api", t("Agent API", "Agent API"), t("通过 HTTP 调用 Agent", "Agents over HTTP")],
+      ["trigger", t("定时任务", "Trigger"), t("按计划自动执行", "Runs on a schedule")],
+    ],
+  ],
+  [
     "tools",
     t("工具", "Tools"),
     t("能搜，也能看、画、说。", "It can search, see, draw and speak."),
@@ -164,7 +178,6 @@ const CAPABILITY_GROUPS: [string, Text, Text, [string, Text, Text][]][] = [
         t("类似 VS Code 的编辑器", "An editor like VS Code"),
       ],
       ["terminal", t("Terminal", "Terminal"), t("网页里的真终端", "A real terminal in the page")],
-      ["trigger", t("定时任务", "Trigger"), t("到点自动开始一个任务", "Starts a task on time")],
       ["browser", t("Browser", "Browser"), t("AI 操作网页，你随时接管", "The AI drives web pages")],
       [
         "world",
@@ -366,7 +379,7 @@ const nodes: MapNode[] = [
   ),
 
   node("capabilities", "region", t("能力", "Capabilities"), t("它能做的事。", "What it can do."), {
-    stat: count(19, "能力", "capabilities"),
+    stat: count(25, "能力", "capabilities"),
   }),
   ...CAPABILITY_GROUPS.flatMap(([group, title, line, items]) => [
     node(`capabilities/${group}`, "group", title, line),
