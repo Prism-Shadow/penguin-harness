@@ -1,7 +1,7 @@
 ---
 name: ollama
 description: Deploy and serve local models with Ollama — pull and run them, then expose the OpenAI-compatible endpoint to apps and agents.
-version: 2026.10.04.1
+version: 2026.12.30.1
 ---
 
 # Ollama Serving
@@ -38,7 +38,7 @@ If port 11434 is already serving, reuse that instance — never kill an existing
 curl -fsSL https://ollama.com/install.sh | sh   # Linux; macOS/Windows use the desktop app
 ```
 
-The service then listens on `http://localhost:11434`.
+The service then listens on `http://localhost:11434`. If ollama.com cannot be reached, install the Linux package from [modelscope/ollama-linux](https://modelscope.cn/models/modelscope/ollama-linux) and pull a GGUF model with `ollama pull modelscope.cn/<owner>/<model>-GGUF`.
 
 ## Pull and run
 

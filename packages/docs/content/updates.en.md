@@ -38,7 +38,7 @@ Two entries open the dialog:
 
 ### Run the update
 
-1. Open the About dialog. Its **Software Update** section shows the result of the last check, and the app checks GitHub once per page load. **Check for updates** runs a fresh check that skips the cached result.
+1. Open the About dialog. Its **Software Update** section shows the result of the last check, and the app checks GitHub, or the release mirror when GitHub does not answer, once per page load. **Check for updates** runs a fresh check that skips the cached result.
 2. When a newer release is available, the dialog offers it with a **Release notes** link. Nothing is downloaded until you continue.
 3. Click **Download and update**. A progress bar follows the download.
 4. To keep working, close the dialog. Closing cancels nothing: the **About** row keeps showing the percentage under its label, and once the release is ready, a dot appears on the user button and a toast announces it.

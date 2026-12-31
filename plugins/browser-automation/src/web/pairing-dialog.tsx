@@ -30,6 +30,7 @@ import {
 import { S } from "./strings";
 import { toneInk } from "@prismshadow/penguin-web-plugin";
 import { browserState, subscribeBrowser } from "./browser-store";
+import { useExtensionZipUrl } from "./extension-zip";
 import {
   ensurePairingCode,
   forgetPairingCode,
@@ -42,13 +43,6 @@ import {
 /** The extension's Chrome Web Store listing: the recommended install, which Chrome keeps updated. */
 export const EXTENSION_STORE_URL =
   "https://chromewebstore.google.com/detail/penguinharness-browser/dodgfhpcbmkjfcbgnoidablfgjjhhmgp";
-
-/**
- * The extension's release zip, loaded unpacked where the store is out of reach. The manifest's
- * pinned key gives it the store listing's id, so either install pairs the same way.
- */
-export const EXTENSION_DOWNLOAD_URL =
-  "https://github.com/Prism-Shadow/penguin-harness/releases/latest/download/penguin-browser-extension.zip";
 
 /** How long "Connected" shows before the dialog closes itself. */
 const CLOSE_AFTER_MS = 1200;
@@ -146,6 +140,7 @@ function CodeValue({ state, now }: { state: PairingCodeState; now: number }) {
  */
 export function PairingSteps({ origin }: { origin: string }) {
   const state = useSyncExternalStore(subscribePairingCode, pairingCode, pairingCode);
+  const zipUrl = useExtensionZipUrl();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     void ensurePairingCode();
@@ -167,7 +162,7 @@ export function PairingSteps({ origin }: { origin: string }) {
         </Link>
         {/* The zip is the way round a store the network cannot reach: a quieter second option. */}
         <p className="mt-2 text-xs text-fg-muted">{S.builtinBrowser.pairStepInstallZip}</p>
-        <Link href={EXTENSION_DOWNLOAD_URL} external variant="standalone" className="mt-1 text-xs">
+        <Link href={zipUrl} external variant="standalone" className="mt-1 text-xs">
           <GlyphIcon d={ICONS.download} size={ICON_SIZE.inlineGlyph} />
           {S.builtinBrowser.pairDownload}
         </Link>
