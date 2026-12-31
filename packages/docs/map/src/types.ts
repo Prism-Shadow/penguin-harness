@@ -34,6 +34,7 @@ export const REGION_IDS = [
 export const COMPONENT_GROUPS = [
   "capabilities/manage",
   "capabilities/talk",
+  "capabilities/builtin",
   "capabilities/tools",
   "capabilities/extensions",
 ] as const;
