@@ -21,6 +21,7 @@ it("adds up to the prompt of a new Agent, but for the values of its environment"
     [],
   );
   const always = skills.map(({ name, description }) => ({
+    name,
     always: `- \`${name}\` — ${description}\n`.length,
   }));
   const measured = measureSystemPrompt(always).reduce((all, { size }) => all + size, 0);

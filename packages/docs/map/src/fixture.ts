@@ -755,11 +755,7 @@ export const fixtureAtlas: Atlas = {
       shipped("machine", "机器管理", "Machines", "libraries/machine"),
       shipped("observability", "成本中心", "Cost Center", "libraries/observability"),
       shipped("task-manager", "任务管理器", "Task Manager", "extensions/plugins/task-manager"),
-    ],
-    "support-agent": [
       shipped("penguin-support", "PenguinHarness 问答助手", "PenguinHarness Q&A Assistant"),
-    ],
-    "every-project": [
       shipped("agent-state-gix", "Agent State 的 gitoxide 引擎", "gitoxide for Agent State"),
       shipped("backup", "备份", "Backup"),
     ],

@@ -6,9 +6,10 @@
  * - the default Agent: a plugin of the library with something to install into an Agent, unless its
  *   card says `preinstall: false` (`loadPreinstalledPlugins`)
  * - the system Agent: the pages with `app`, named by the page; all of them, so a plugin with one
- *   may stand under the default Agent as well
- * - the support Agent: the plugin its preset names (`builtinProjectAgentPresets`)
- * - every Project: a server module whose card says `preinstall: true` (library/plugin/src/preinstall.ts)
+ *   may stand under the default Agent as well. After them what else the product switches on by
+ *   itself: the plugin that the support Agent's preset names (`builtinProjectAgentPresets`), and a
+ *   server module whose card says `preinstall: true`, which runs in every Project
+ *   (library/plugin/src/preinstall.ts)
  *
  * What this file cannot read, or finds no group for, is an error.
  */
@@ -102,8 +103,6 @@ export function readShipped(
   const shipped: ShippedPlugins = {
     "default-agent": [],
     "system-agent": [],
-    "support-agent": [],
-    "every-project": [],
     "on-demand": [],
   };
   const named = (id: string, title: unknown, titleZh: unknown, place: string): ShippedPlugin => {
@@ -181,18 +180,19 @@ export function readShipped(
         ? "default-agent"
         : apps.has(`plugins/${short}`)
           ? null
-          : support.includes(short)
-            ? "support-agent"
-            : module && preinstall === true
-              ? "every-project"
-              : "on-demand";
+          : support.includes(short) || (module && preinstall === true)
+            ? "system-agent"
+            : "on-demand";
     if (group) shipped[group].push(named(short, card.title, card.titleZh, `${PLUGINS}/${short}`));
   }
-  for (const [dir, { page }] of [...apps].sort(([, a], [, b]) => a.order - b.order)) {
-    const [root, short] = dir.split("/") as [string, string];
-    const place = `${root === "plugins" ? PLUGINS : "libraries"}/${short}`;
-    shipped["system-agent"].push(named(short, page.title, page.titleZh, place));
-  }
+  const opened = [...apps]
+    .sort(([, a], [, b]) => a.order - b.order)
+    .map(([dir, { page }]) => {
+      const [root, short] = dir.split("/") as [string, string];
+      const place = `${root === "plugins" ? PLUGINS : "libraries"}/${short}`;
+      return named(short, page.title, page.titleZh, place);
+    });
+  shipped["system-agent"].unshift(...opened);
   return { shipped, errors, omissions };
 }
 
