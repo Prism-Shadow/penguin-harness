@@ -239,7 +239,7 @@ describe("the windows held for a re-issued stream", () => {
   const owner = (userId: string) => ({ sessionId: SID, userId, query: "q" });
 
   it("keeps a few per reader and a bounded number of bytes in all, the oldest let go first", () => {
-    const held = new HeldWindows(() => 0);
+    const held = new HeldWindows({ now: () => new Date(0) });
     for (let i = 0; i < HELD_WINDOWS_PER_USER + 2; i++)
       held.hold(windowOf(`a${i}`, 10), owner("ann"));
     expect(held.find("a0", owner("ann"))).toBeNull();
@@ -259,7 +259,7 @@ describe("the windows held for a re-issued stream", () => {
   });
 
   it("lets go of the oldest windows when all readers together pass the byte bound", () => {
-    const held = new HeldWindows(() => 0);
+    const held = new HeldWindows({ now: () => new Date(0) });
     // Five readers, each within its own bound, together just past the bound for all.
     const per = Math.floor(HELD_BYTES / 5) + 1;
     for (const user of ["u1", "u2", "u3", "u4", "u5"]) held.hold(windowOf(user, per), owner(user));

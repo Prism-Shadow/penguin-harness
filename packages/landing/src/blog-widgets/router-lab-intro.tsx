@@ -1,18 +1,12 @@
 import { useState } from "react";
 import { S, zh } from "../lib/strings";
+import { pairs } from "./router-lab-limits.json";
 
-// Group v1.3 data/outcomes_test.jsonl by (cheap.correct, strong.correct).
-// Costs are the sums of the two cost_cny fields, rounded only for display.
-const pairs = [
-  { flash: true, hy4: true, count: 156, flashCost: 0.02553481, hy4Cost: 3.4847808 },
-  { flash: true, hy4: false, count: 26, flashCost: 0.002085, hy4Cost: 2.8331052 },
-  { flash: false, hy4: true, count: 61, flashCost: 0.00686, hy4Cost: 2.8452852 },
-  { flash: false, hy4: false, count: 57, flashCost: 0.0082735, hy4Cost: 5.5942536 },
-] as const;
+const share = (count: number) => Number((count / 3).toFixed(1)) + "%";
 
 export function RouterLabComparison() {
   const isZh = S === zh;
-  const [selected, setSelected] = useState<(typeof pairs)[number]>(pairs[0]);
+  const [selected, setSelected] = useState(pairs[1]!);
   const result = (correct: boolean) =>
     isZh ? (correct ? "答对" : "答错") : correct ? "correct" : "incorrect";
   const cost = (amount: number) => {
@@ -23,7 +17,7 @@ export function RouterLabComparison() {
     <div className="mx-auto max-w-[600px] rounded-xl border border-gray-200 bg-white p-3 text-sm text-gray-900 tabular-nums sm:p-5 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-100">
       <fieldset className="min-w-0">
         <legend className="mb-3 font-semibold">
-          {isZh ? "300 道测试题的首次作答结果" : "First attempts on 300 test questions"}
+          {isZh ? "300 道测试题的作答结果" : "First attempts on 300 test questions"}
         </legend>
         <div className="grid grid-cols-[auto_1fr_1fr] items-center gap-2 text-center text-xs sm:text-sm">
           <div />
@@ -48,10 +42,13 @@ export function RouterLabComparison() {
                   className="peer sr-only"
                   checked={selected === item}
                   onChange={() => setSelected(item)}
-                  aria-label={`hy4-flash ${result(item.flash)}, hy4 ${result(item.hy4)}, ${item.count}${isZh ? " 道题" : " questions"}`}
+                  aria-label={`hy4-flash ${result(item.flash)}, hy4 ${result(item.hy4)}, ${item.count}${isZh ? " 道题" : " questions"} (${share(item.count)})`}
                 />
                 <span className="block rounded-lg border border-gray-200 bg-gray-50 py-3 text-xl font-semibold peer-checked:border-brand-600 peer-checked:bg-brand-50 peer-checked:text-brand-700 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-500 sm:py-4 sm:text-2xl dark:border-gray-700 dark:bg-gray-900 dark:peer-checked:border-brand-400 dark:peer-checked:bg-brand-950 dark:peer-checked:text-brand-200">
                   {item.count}
+                  <span className="mt-0.5 block text-xs font-medium sm:text-sm">
+                    {share(item.count)}
+                  </span>
                 </span>
               </label>
             </div>
