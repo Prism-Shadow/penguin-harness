@@ -104,11 +104,18 @@ export default function racer({ lang, layout, phone = layout === "phone", now })
         }
         await stage.click(launcherApps);
       }
-      const edge = await page.getByTestId("dock-resizer").boundingBox();
-      await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
-      await page.mouse.down();
-      await page.mouse.move(200, phone ? 200 : 300, { steps: 4 });
-      await page.mouse.up();
+      // A panel still opening takes no drag: pull until it gives no more.
+      const edge = () => page.getByTestId("dock-resizer").boundingBox();
+      for (let i = 0; i < 5; i += 1) {
+        const from = await edge();
+        await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(200, phone ? 200 : 300, { steps: 4 });
+        await page.mouse.up();
+        await page.waitForTimeout(700);
+        const to = await edge();
+        if (i > 0 && Math.hypot(to.x - from.x, to.y - from.y) < 1) break;
+      }
     },
     play(stage) {
       const say = (ms, ...records) => stage.say(ms, SESSION, [[0, records]]);
