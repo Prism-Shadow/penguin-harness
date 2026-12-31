@@ -100,6 +100,7 @@ import {
 } from "./internal/session-support.js";
 import { compactionToolGate } from "./internal/compaction-tool-gate.js";
 import { modelVisiblePath } from "./internal/model-visible-path.js";
+import { loadProjectInstructions } from "./internal/project-instructions.js";
 import {
   compactionEnd,
   isSessionMeta,
@@ -848,6 +849,8 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
         ),
         this.assembly?.promptSections?.() ?? [],
       );
+      const projectInstructions = await loadProjectInstructions(spec.workspaceDir);
+      systemPrompt = [systemPrompt, projectInstructions].filter((part) => part !== "").join("\n\n");
     }
 
     // Tool exposure is capped by depth: a (leaf) child Agent that has reached the max spawn
