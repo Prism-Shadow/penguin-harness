@@ -6,7 +6,7 @@
 import { createField } from "./field";
 import type { Field } from "./field";
 import { between, poseOf } from "./pose";
-import type { Pose, Stance } from "./pose";
+import type { Stance } from "./pose";
 
 /** What an agent does that is seen in the field. */
 export type Signal =
@@ -65,8 +65,6 @@ export class Director {
   readonly stations = new Map<"hero" | "loop", Station>();
   /** Set by the loop section on every scroll. */
   run: LoopRun | null = null;
-  /** Told of the pose of every frame, for marks the page puts on the ring. */
-  onPose: ((pose: Pose, loop: number) => void) | null = null;
 
   #field: Field | null;
   #host: HTMLElement;
@@ -76,6 +74,7 @@ export class Director {
   #height = 1;
   #level = 0;
   #skipped = false;
+  #away = false;
   #frame = 0;
   #last = 0;
   #time = 12;
@@ -174,6 +173,7 @@ export class Director {
   #resize() {
     const ratio = Math.min(window.devicePixelRatio || 1, LEVELS[this.#level]!.dpr);
     this.#field?.resize(this.#width, this.#height, ratio);
+    this.#away = false;
   }
 
   #draw(seconds: number, skip = false) {
@@ -226,7 +226,11 @@ export class Director {
       runs.unshift({ angle: this.#angle, light: run.light * t, tail: 0.62 });
     } else this.#angle = null;
 
-    if (skip) return;
+    // Scrolled away with its window, the ring is drawn once more, as nothing, and then not at all.
+    const reach = pose.radius * 1.8;
+    const away = pose.y + reach < 0 || pose.y - reach > view.height;
+    if (skip || (away && this.#away)) return;
+    this.#away = away;
     field.draw({
       share: LEVELS[this.#level]!.share,
       time: this.#time,
@@ -235,11 +239,13 @@ export class Director {
       disorder: this.#disorder,
       wave: this.#wave,
       runs: runs.map((light) => ({ ...light, angle: ((light.angle % TAU) + TAU) % TAU })),
-      quiet: [...this.#host.closest(".stage")!.querySelectorAll("[data-quiet]")].map((words) => {
-        const { x, y, width, height } = words.getBoundingClientRect();
-        return { x: x - host.x, y: y - host.y, w: width, h: height };
-      }),
+      quiet: [...this.#host.closest(".stage")!.querySelectorAll("[data-quiet]")]
+        .map((words) => {
+          const { x, y, width, height } = words.getBoundingClientRect();
+          return { x: x - host.x, y: y - host.y, w: width, h: height };
+        })
+        // Those near the screen: the field knows no more than three at a time.
+        .filter(({ y, h }) => y + h > -100 && y < view.height + 100),
     });
-    this.onPose?.(pose, t);
   }
 }
