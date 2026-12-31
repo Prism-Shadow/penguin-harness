@@ -847,8 +847,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       engine: {
         title: "Agent 引擎",
         /** What it does over and over. */
-        loop: ["推理", "调用工具", "检查结果"],
-        principle: "引擎只负责循环，其余能力以插件实现",
+        loop: ["模型推理", "调用工具", "返回结果"],
+        principle: "引擎只运行循环，各项能力在引擎之外实现",
       },
       /** On the line between a layer and the engine. */
       links: { talk: "任务", extensions: "扩展", manage: "读写", tools: "调用" },
@@ -896,8 +896,12 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       see: "预期结果",
       cleanUp: "清理",
       and: "、",
-      /** The newest version against the one before it, after the difference. */
-      change: { better: "更好", worse: "更差", same: "与上一版相近" },
+      /** The newest version against the one before it, or against the one named. */
+      change: (by: string, version?: string) => `较${version ? ` ${version} ` : "上一版"} ${by}`,
+      points: (n: string) => `${n} 个百分点`,
+      same: "持平",
+      /** What the colour of a change says. */
+      clear: { better: "更好", worse: "更差", unclear: "变化在单次运行的波动范围内" },
       copy: "复制给 Agent",
       metrics: {
         quality: { title: "质量", means: "通过的步骤占全部步骤的比例，越高越好" },
@@ -910,7 +914,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       next: "下一版",
       /** A sparkline read out: every version and its value. */
       history: (metric: string, points: string) => `${metric}：${points}`,
-      open: (metric: string, value: string) => `${metric} ${value}，查看各版本数据`,
+      open: (what: string) => `${what}，查看各版本数据`,
       metric: "指标",
       close: "关闭",
       runs: { version: "版本", date: "日期", steps: "通过的步骤", cost: "成本", time: "耗时" },

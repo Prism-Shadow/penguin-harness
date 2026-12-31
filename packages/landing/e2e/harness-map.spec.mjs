@@ -96,13 +96,13 @@ const untidy = (page) =>
     return faults;
   });
 
-for (const width of [1920, 1440, 1024, 912, 800, 390])
+for (const width of [1920, 1440, 1024, 930, 800, 390])
   for (const locale of ["zh", "en"])
     test(`text is whole, clear of other text and large enough, ${width} ${locale}`, async ({
       page,
     }) => {
       await open(page, "/map/", { locale, width });
-      if (width >= 912) await part(page).getByRole("button", { name: /100%/ }).click();
+      if (width >= 930) await part(page).getByRole("button", { name: /100%/ }).click();
       await expect.poll(() => scaleOf(page)).toBe(1);
       expect(await untidy(page)).toEqual([]);
       const smallest = await page.evaluate(() =>
@@ -118,7 +118,13 @@ for (const width of [1920, 1440, 1024, 912, 800, 390])
 test("the modules, the four trees and the repositories stand on one canvas", async ({ page }) => {
   await open(page);
   const canvas = part(page).locator(".cv-sheet");
-  await expect(canvas.locator("[data-card]")).toHaveCount(20);
+  // What every Agent comes with stands in the engine, the other layers around it.
+  const engine = canvas.locator(".bd-core");
+  await expect(engine.getByRole("heading", { name: "Agent abilities" })).toBeVisible();
+  for (const name of ["MCP", "Skills", "Sandbox", "Memory", "Vault", "Agent API", "Trigger"])
+    await expect(engine.getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(engine.getByRole("button", { name: "Chat", exact: true })).toHaveCount(0);
+  await expect(card(page, "Chat")).toBeVisible();
   await expect(canvas.locator(".bd-tree > h3")).toHaveText([
     /^Project code.*lines/,
     /^Data files.*MB/,
@@ -141,7 +147,10 @@ for (const [width, height] of [
     expect(await isWhole(page)).toBe(true);
     const box = await frame(page).boundingBox();
     expect(box.height).toBeLessThan(height);
-    expect(box.width).toBeGreaterThan(width * 0.9);
+    // As wide as the parts below it.
+    const parts = await page.locator("#scenarios .sc").boundingBox();
+    const canvas = await part(page).locator(".cv").boundingBox();
+    expect([canvas.x, canvas.width]).toEqual([parts.x, parts.width]);
     // A smaller window, and still all of it.
     await page.setViewportSize({ width: 960, height: 600 });
     await expect.poll(() => isWhole(page)).toBe(true);
@@ -161,16 +170,22 @@ test("a tree that unfolds moves nothing above it", async ({ page }) => {
   await expect.poll(() => isWhole(page)).toBe(true);
 });
 
-test("no line of the canvas crosses a card", async ({ page }) => {
+test("no line of the canvas crosses a card or a text", async ({ page }) => {
   await open(page);
-  for (const name of ["Model", "App Center", "World", "Chat", "A2UI", "Multimodal", "Machines"]) {
+  const names = await part(page).locator(".cv-card[data-card] strong").allTextContents();
+  for (const name of names) {
     await card(page, name).hover();
     await expect(litCards(page)).toHaveText([name]);
     const crossed = await part(page).evaluate((root) => {
-      const cards = [...root.querySelectorAll(".cv-card[data-card]")].map((at) => ({
-        name: at.querySelector("strong").textContent,
-        box: at.getBoundingClientRect(),
-      }));
+      const boxOf = (at) => {
+        const text = document.createRange();
+        text.selectNodeContents(at);
+        return (at.matches(".cv-card") ? at : text).getBoundingClientRect();
+      };
+      const texts = ".bd-loop, .bd-note :is(h3, p), .cv-group > h3, .bd-tree > h3";
+      const cards = [...root.querySelectorAll(`.cv-card[data-card]:not(.bd-engine), ${texts}`)].map(
+        (at) => ({ name: at.textContent, box: boxOf(at) }),
+      );
       return [...root.querySelectorAll(".cv-lines > path")].flatMap((path) => {
         const toScreen = path.getScreenCTM();
         const steps = Array.from({ length: 81 }, (_, at) => (at * path.getTotalLength()) / 80);
@@ -188,6 +203,27 @@ test("no line of the canvas crosses a card", async ({ page }) => {
     expect(crossed, name).toEqual([]);
   }
 });
+
+for (const locale of ["zh", "en"])
+  test(`the names of the modules stay in their cards, on one line, ${locale}`, async ({ page }) => {
+    await open(page, "/map/", { locale });
+    const faults = await part(page).evaluate((root) => {
+      const holds = (outer, inner) =>
+        inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5;
+      return [...root.querySelectorAll(".bd-cards .cv-card")].flatMap((at) => {
+        const name = at.querySelector("strong");
+        const range = document.createRange();
+        range.selectNodeContents(name);
+        const box = at.getBoundingClientRect();
+        const whole =
+          range.getClientRects().length === 1 &&
+          holds(box, range.getBoundingClientRect()) &&
+          holds(at.closest("[data-layer]").getBoundingClientRect(), box);
+        return whole ? [] : [name.textContent];
+      });
+    });
+    expect(faults).toEqual([]);
+  });
 
 test("pointing at a module lights its entries and its share; leaving puts it out", async ({
   page,
@@ -399,16 +435,15 @@ test("larger than its frame the canvas has scrollbars, and a hand and keys move 
   await open(page);
   await toCanvas(page);
   await enlarge(page);
-  // At its own size it is as wide as this frame, and higher.
   const bars = () =>
     frame(page).evaluate((at) => [
       at.scrollHeight > at.clientHeight,
       at.scrollWidth > at.clientWidth,
     ]);
-  expect(await bars()).toEqual([true, false]);
+  // At its own size it is larger than this frame.
+  expect(await bars()).toEqual([true, true]);
   await button(page, "Zoom in").click();
   await expect.poll(() => scaleOf(page)).toBeCloseTo(1.25, 3);
-  expect(await bars()).toEqual([true, true]);
   expect(await frame(page).evaluate((at) => at.offsetHeight - at.clientHeight)).toBe(10);
 
   const left = () => frame(page).evaluate((at) => [at.scrollLeft, at.scrollTop]);
@@ -510,7 +545,7 @@ for (const width of [1440, 1024])
             const { left, right, top, bottom } = at.getBoundingClientRect();
             return { x: (left + right) / 2, y: (top + bottom) / 2 };
           });
-        const boxes = middles("[data-repository], .bd-tree, .bd-core, [data-layer]");
+        const boxes = middles("[data-repository], .bd-tree, .bd-core, .bd > [data-layer]");
         const words = middles(".cv-word");
         const lines = [...root.querySelectorAll(".cv-lines > path")].map((path) => {
           const at = (part) =>
@@ -546,11 +581,18 @@ test("the checks count their own ticks, and a tick leads to what it stands for",
   await open(page);
   const documents = page.getByRole("region", { name: "Documents" });
   const downloads = page.getByRole("region", { name: "Downloads from outside" });
-  await expect(documents.locator("tbody tr")).toHaveCount(19);
+  // A row to every module of the canvas; the engine is none.
+  const modules = await part(page).locator(".cv-card[data-card]:not(.bd-engine)").count();
+  await expect(documents.locator("tbody tr")).toHaveCount(modules);
   for (const table of [documents, downloads]) {
     const rows = await table.locator("tbody tr").count();
-    for (const [at, count] of (await table.locator("thead b").allTextContents()).entries())
-      expect(count).toBe(`${await table.locator(`td:nth-child(${at + 2}) a`).count()}/${rows}`);
+    for (const [at, count] of (await table.locator("thead b").allTextContents()).entries()) {
+      const column = table.locator(`td:nth-child(${at + 2})`);
+      const done = await column.getByRole("link").count();
+      expect(count).toBe(`${done}/${rows}`);
+      // What is not there is a cross, with its word for who does not see it.
+      await expect(column.getByRole("img", { name: "Missing" })).toHaveCount(rows - done);
+    }
   }
   await expect(
     documents.getByRole("row", { name: /^Chat/ }).getByRole("link").first(),
@@ -604,6 +646,39 @@ test("a scenario's number opens all that was measured, one number at a time", as
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(cost).toBeFocused();
+});
+
+test("the numbers of every scenario say how far they are from the version before", async ({
+  page,
+}) => {
+  await open(page);
+  for (const row of await page.locator(".sc-row").all()) {
+    await row.click();
+    await expect(row).toHaveAttribute("aria-expanded", "true");
+    for (const tile of await page.locator(".sc-metric").all()) {
+      const change = tile.locator("em");
+      if ((await change.count()) === 0) continue;
+      await expect(change).toHaveText(/^(no change|[+\u2212]\d+(%| points?) vs previous)$/);
+      const words = {
+        better: "better",
+        worse: "worse",
+        unclear: "within the spread of single runs",
+        same: "no change",
+      }[await change.getAttribute("data-change")];
+      // What its colour says is read out and shown on hover too.
+      const said = `${await change.textContent()}`;
+      for (const name of ["aria-label", "title"]) {
+        await expect(tile).toHaveAttribute(name, new RegExp(said.replace("+", "\\+")));
+        await expect(tile).toHaveAttribute(name, new RegExp(words));
+      }
+      await tile.click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.locator(".sh-newest")).toContainText(said.split(" vs ")[0]);
+      await expect(dialog.locator(".sh-newest")).toContainText(words);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    }
+  }
 });
 
 test("hands an Agent the whole map as text", async ({ page, context }) => {

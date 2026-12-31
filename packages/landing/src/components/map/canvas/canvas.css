@@ -28,26 +28,16 @@
 }
 .cv {
   display: flex;
-  /* The window below the site's bar, 12px clear of it and of the end. */
-  height: calc(100dvh - 57px - 24px);
 }
 .cv[data-full] {
   position: fixed;
   /* Over the site's own bar. */
   z-index: calc(var(--layer-window-overlay) + 1);
+  overflow: auto;
   height: 100dvh;
   border: 0;
   border-radius: 0;
   inset: 0;
-}
-/* The width of the frame below, which a canvas cannot ask of itself. */
-@media (max-width: 909px) {
-  .cv:not([data-full]) {
-    height: auto;
-  }
-  .cv[data-full] {
-    overflow: auto;
-  }
 }
 /* The view: moving it is scrolling, by hand, keys or the bars. */
 .cv-frame {
@@ -55,6 +45,8 @@
   display: grid;
   overflow: auto;
   flex: 1;
+  /* With its border, the window below the site's bar, 12px clear of it and of the end. */
+  height: calc(100dvh - 57px - 24px - 2px);
   /* FOOT in use-view.ts: the end of the sheet can be brought clear of the buttons. */
   padding-bottom: 48px;
   background-attachment: local;
@@ -79,6 +71,7 @@
   cursor: grabbing;
 }
 .cv[data-full] .cv-frame {
+  height: auto;
   overscroll-behavior: contain;
 }
 /* In sight for as long as there is something to scroll, on every system. BAR in use-view.ts. */
@@ -310,6 +303,7 @@ a.cv-card:hover {
 @container (max-width: 859px) {
   .cv-frame {
     overflow: visible;
+    height: auto;
     padding: 0;
     background-image: none;
     scrollbar-gutter: auto;

@@ -27,23 +27,23 @@ export function MetricTile({
   const values = measured.map((measure) => valueOf(metric, measure));
   const write = writerOf(metric, measured, words.seconds);
   const value = write(values.at(-1)!);
-  const change = changeOf(metric, measured, write);
+  const change = changeOf(metric, measured, write, words.points);
+  const changed = change && (change.is === "same" ? words.same : words.change(change.by));
+  /** What the colour of the change says as well. */
+  const clear = change && change.is !== "same" && words.clear[change.is];
+  const said = [changed, clear].filter(Boolean).join(S.map.comma);
   return (
     <button
       type="button"
       className="sc-metric"
       data-metric={metric}
-      title={means}
-      aria-label={words.open(title, value)}
+      title={[means, said].filter(Boolean).join("\n")}
+      aria-label={words.open([`${title} ${value}`, said].filter(Boolean).join(S.map.comma))}
       onClick={onOpen}
     >
       <span>{title}</span>
       <b>{value}</b>
-      {change && (
-        <em data-change={change.is}>
-          {change.by} {words.change[change.is]}
-        </em>
-      )}
+      {change && <em data-change={change.is}>{changed}</em>}
       <span ref={frame} className="sc-spark">
         {width > 0 && (
           <Sparkline
