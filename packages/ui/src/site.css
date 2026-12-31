@@ -114,6 +114,15 @@
     text-rendering: geometricPrecision;
     white-space: nowrap;
   }
+  /* The mark in its two files, where the page behind it is not plain white: without its tile on
+     light, with it on dark, where the penguin's dark body needs it. */
+  .site-ui-mark-dark,
+  :root.dark .site-ui-mark-light {
+    display: none;
+  }
+  :root.dark .site-ui-mark-dark {
+    display: block;
+  }
   .site-ui-desktop-links {
     position: relative;
     display: none;
