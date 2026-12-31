@@ -12,18 +12,6 @@ export interface HubAuthor {
   homepage?: string;
 }
 
-/**
- * A plugin's authored cover, from the market's curation document: paths under the community
- * repository's `assets/plugins/` (`pluginAssetUrl` resolves them).
- */
-export interface PluginCover {
-  src: string;
-  /** The small rendition a card draws. */
-  thumb?: string;
-  /** The picture's dominant colour (`#rrggbb`). */
-  tone?: string;
-}
-
 /** A screenshot on a plugin's page, from the curation document: a path and what it shows. */
 export interface PluginShot {
   src: string;
@@ -52,13 +40,17 @@ export interface PluginSummary {
   skillCount: number;
   hookCount: number;
   workbenchCount: number;
-  /** The authored cover; absent, the page draws the generated one. */
-  cover?: PluginCover;
   /**
-   * A raster icon from the curation document (a path, like the cover's), for a plugin that is not
+   * A raster icon from the curation document (a path under the community repository's `assets/plugins/`), for a plugin that is not
    * bundled and so has no `icon` of its own.
    */
   marketIcon?: string;
+  /**
+   * The screenshot the curation document has it wear as its cover (its opt-in `coverShot`), by
+   * paths under the community repository's `assets/plugins/`; absent, the page draws the unified
+   * cover around its icon.
+   */
+  coverShot?: { src: string; thumb?: string };
   /** In the market's selected list. */
   selected?: true;
   /**

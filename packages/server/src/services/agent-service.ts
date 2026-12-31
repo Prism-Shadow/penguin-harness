@@ -6,22 +6,33 @@
  * workbenches and directory-skills ports to the server's own mechanisms, provides the
  * AgentLifecycle mechanism, and re-exports the moved shapes for the server's own import paths.
  */
-import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
+import { Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import { createAgent, installPlugin, McpServerNameTakenError } from "@prismshadow/penguin-core";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Paths } from "../hmr/capabilities.js";
+import type { DocsSync } from "./docs-sync.js";
+import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
+import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { AgentIndex } from "@prismshadow/penguin-library-project";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
-import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
-import { HttpError } from "../http/errors.js";
-import { resolveDirectorySkills } from "./directory-skills.js";
+import {
+  migrateWorkbenches,
+  serializeAgentWorkbenches,
+} from "@prismshadow/penguin-library-workbench/migrate";
+import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/engines";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { resolveDirectorySkills } from "@prismshadow/penguin-library-workspace/directory-skills";
 import {
   resolveLibraryPlugins,
   seedPluginNames,
 } from "@prismshadow/penguin-library-plugin/plugin-library";
-import type { AgentConfig, Snapshots, AgentLifecycle } from "../mechanisms/agents.js";
+import type {
+  AgentConfig,
+  Snapshots,
+  AgentLifecycle,
+} from "@prismshadow/penguin-library-agent/contract";
 import { AgentService } from "@prismshadow/penguin-library-agent/agent-service";
 
 export { AgentService } from "@prismshadow/penguin-library-agent/agent-service";
@@ -33,7 +44,12 @@ export { refuseBuiltinDeletion } from "@prismshadow/penguin-library-agent/agent-
 export { DELETING_DIR, deletingDir } from "@prismshadow/penguin-library-agent/agent-service";
 
 /** The agent service assembly: binds the service's paths port and its server-mechanism ports. The node keeps the service's name (`AgentService`), the one plugins require and replace by. */
-@Module({ name: "AgentService" })
+@Module({
+  name: "AgentService",
+  contributes: {
+    "AppInitializersModule.ready": [{ id: "agents.resume-deletions" }],
+  },
+})
 export class AgentServiceProvider {
   @Use() private readonly paths!: Paths;
   @Use() private readonly agents!: AgentIndex;
@@ -41,8 +57,12 @@ export class AgentServiceProvider {
   @Use() private readonly snapshots!: Snapshots;
   @Use() private readonly pluginLibrary!: PluginLibrary;
   @Use() private readonly pluginModules!: PluginModules;
+  @Use() private readonly engines!: AgentStateEngines;
+  @Use() private readonly docsSync!: DocsSync;
+  @Use() private readonly errors!: Errors;
   @Provide() AgentLifecycle!: AgentLifecycle;
   @Provide() AgentService!: AgentService;
+  @Bind("agents.resume-deletions") resumeDeletions!: AppInitializerFn;
 
   async setup(ctx: ClassCtx) {
     // The service's ports are decorator-injected fields; the server binds them by hand here.
@@ -54,6 +74,7 @@ export class AgentServiceProvider {
       snapshots: this.snapshots,
       library: {
         list: () => library.list(),
+        current: () => library.current(),
         get: (name: string) => library.get(name),
         defaultInstalled: () => library.defaultInstalled(),
         resolve: (names: readonly string[]) => resolveLibraryPlugins(library, names),
@@ -83,6 +104,7 @@ export class AgentServiceProvider {
         ) => {
           try {
             await installPlugin(root, projectId, agentId, plugin);
+            void this.docsSync.sync().catch(() => {});
           } catch (err) {
             if (err instanceof McpServerNameTakenError) {
               throw new HttpError(409, "mcp_server_name_taken", err.message);
@@ -95,10 +117,15 @@ export class AgentServiceProvider {
           projectId: string,
           agentId: string,
           plugin: LibraryPlugin,
-        ) => installPlugin(root, projectId, agentId, plugin),
+        ) => {
+          await installPlugin(root, projectId, agentId, plugin);
+          void this.docsSync.sync().catch(() => {});
+        },
       },
       workbenches: {
-        migrate: (agentDir: string) => migrateWorkbenches(agentDir),
+        migrate: (agentDir: string) => migrateWorkbenches(agentDir, () => this.engines.current()),
+        serialize: (agentDir: string, run: () => Promise<void>) =>
+          serializeAgentWorkbenches(agentDir, run),
       },
       directorySkills: {
         resolve: (dir: string, names: readonly string[]) => resolveDirectorySkills(dir, names),
@@ -109,5 +136,14 @@ export class AgentServiceProvider {
     // The service's own setup ran on its node before the move; its dispose effect (ending the
     // generation's removals) rides this node's context now.
     await this.AgentService.setup(ctx);
+    // Deleted Agents whose files a stopped process had not finished removing: removed now, in
+    // the background, the way the delete itself removes them — contributed to
+    // `AppInitializersModule.ready` (the boot runs it once the whole tree is up), fire-and-forget.
+    const agentService = this.AgentService;
+    this.resumeDeletions = () => {
+      void agentService.resumeDeletions().catch((err: unknown) => {
+        this.errors.record({ source: "process", err, code: "agent_purge_failed" });
+      });
+    };
   }
 }

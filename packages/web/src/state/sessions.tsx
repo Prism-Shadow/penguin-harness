@@ -1760,6 +1760,9 @@ export function applyUserEvent(
   // company mode reads, so those surfaces re-read their snapshots and fall back to them — as
   // does every other handler that derived something from the events.
   if (ev.type === "resync_required") {
+    // A `machines_changed` may be among the events lost: the machines are read again too, or a
+    // machine's retry row keeps counting down to an attempt that ran long ago.
+    if (source === null) publishMachinesChanged();
     store.setState({ liveStatuses: new Map() });
     void store.getState().reload();
     for (const handler of handlers) handler.resync?.(source);
@@ -2084,6 +2087,10 @@ export function SessionsProvider({
   useEffect(() => {
     if (!listed.loading || nothingToList) noteLocalShown();
   }, [listed.loading, nothingToList]);
+  // Read and found empty: the Agent list settled with no Agent in it — a Project that has none,
+  // or no Project at all (whose Agent list settles empty too, state/project.tsx). A Project list
+  // that could not be read is not this: its Agent list never settles, and it stays loading.
+  const listedEmpty = !agentsLoading && agents.length === 0;
   const { machineIds } = state;
 
   const sources = useMemo<(string | null)[]>(() => [null, ...machineIds], [machineIds]);
@@ -2180,7 +2187,10 @@ export function SessionsProvider({
       isLoadedFor,
       hasMoreFor,
       activityWatermarkFor,
-      loading: listed.loading,
+      // Nothing to list is a list that has loaded, empty: with no Project, or a Project with no
+      // Agents, no read is ever made, so the store's flag would otherwise stay up for good and
+      // every surface waiting on it would show its skeleton forever.
+      loading: listed.loading && !listedEmpty,
       machinesUnreachable: unreachable.length > 0,
       offlineMachineIds: unreachable,
       disconnectedMachineIds: state.offlineMachineIds,
@@ -2199,6 +2209,7 @@ export function SessionsProvider({
   }, [
     state,
     listed,
+    listedEmpty,
     byAgent,
     machineLabels,
     isLoadedFor,

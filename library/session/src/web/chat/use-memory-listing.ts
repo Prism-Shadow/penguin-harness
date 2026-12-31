@@ -1,21 +1,20 @@
 /**
- * The Agent's memory listing (overview + every scope's files), owned by chat-page and
- * shared by two consumers: the Memory panel's list/detail views, and the memory-changes
- * card's deleted-row filtering (a changed file the loaded listing doesn't carry no longer
- * exists, so the card drops its rows — see memory-nav.ts deletedChangeKeys).
+ * The open Session's memory listing, owned by chat-page and shared by two consumers: the Memory
+ * panel's list/detail views, and the memory-changes card's deleted-row filtering (a changed file
+ * the loaded listing doesn't carry no longer exists, so the card drops its rows — see
+ * memory-nav.ts deletedChangeKeys).
+ *
+ * One request per load (GET …/memory/sessions/:sessionId): the User scope, the Session's own
+ * Workspace scope and every scope the conversation changed — never the Agent's other Workspaces,
+ * which the Agent settings Memory tab still lists in full.
  *
  * Fetches only when wanted (the panel is open, or this conversation has memory changes to
- * mark), and refetches when `changes` moves — the caller passes an identity-stable array
- * (see chat-page's stabilization), so streaming ticks never re-fire this.
- *
- * Read from the server the conversation's Agent lives on: a Session on a machine runs that
- * machine's Agent, whose memory is over there (`machineId`; null for this server). An Agent of
- * the same id here is another Agent, and its memory is not this conversation's.
+ * mark), and refetches when `changes` moves — the caller passes an identity-stable array, so
+ * streaming ticks never re-fire this. Read from the server the conversation's Agent lives on
+ * (`machineId`; null for this server): an Agent of the same id elsewhere is another Agent.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { api, failureNode, scopeKey } from "@prismshadow/penguin-web/internal";
-import type { MemoryChangeRow } from "@prismshadow/penguin-web/internal";
-
+import { api, failureNode, type MemoryChangeRow } from "@prismshadow/penguin-web/internal";
 import type { ScopeFiles } from "./memory-nav";
 
 export function useMemoryListing(
@@ -24,37 +23,36 @@ export function useMemoryListing(
   machineId: string | null,
   wanted: boolean,
   changes: readonly MemoryChangeRow[],
-): { scopes: ScopeFiles[] | null; error: ReactNode } {
-  /**
-   * The Agent a listing is about: its id in its Project, on the server that holds it. The
-   * Project is part of it — every Project has a `default_agent`, and one Project's memory
-   * shown under another's is that other Agent's memory, delete marks and all.
-   */
-  const agentKey = scopeKey(projectId, agentId, machineId);
+  sessionId: string | null,
+) {
+  const key = JSON.stringify([projectId, agentId, machineId, sessionId]);
   const [state, setState] = useState<{
-    forAgent: string | null;
+    key: string;
+    changes: readonly MemoryChangeRow[];
     scopes: ScopeFiles[] | null;
     /** Why the listing could not be read, with 「[报告问题]」 for a failure; null once it was. */
     error: ReactNode;
-  }>({ forAgent: null, scopes: null, error: null });
+  } | null>(null);
 
   useEffect(() => {
-    if (!wanted || projectId === null || agentId === null) return;
+    if (!wanted || projectId === null || agentId === null || sessionId === null) return;
     let cancelled = false;
     void (async () => {
       try {
-        const overview = await api.getMemoryOverview(projectId, agentId, machineId);
-        const scopes = await Promise.all(
-          overview.scopes.map(async (info) => {
-            const listed = await api.getMemoryFiles(projectId, agentId, info.scopeKey, machineId);
-            return { info, files: listed.files, orphanFiles: listed.orphanFiles };
-          }),
+        const changed = new Set(changes.flatMap((c) => (c.scopeKey ? [c.scopeKey] : [])));
+        const scopes = await api.getSessionMemory(
+          projectId,
+          agentId,
+          sessionId,
+          machineId,
+          changed,
         );
-        if (!cancelled) setState({ forAgent: agentKey, scopes, error: null });
+        if (!cancelled) setState({ key, changes, scopes, error: null });
       } catch (err) {
         if (!cancelled) {
           setState({
-            forAgent: agentKey,
+            key,
+            changes,
             scopes: null,
             error: failureNode(err, { what: "an Agent's memory could not be listed" }),
           });
@@ -64,11 +62,17 @@ export function useMemoryListing(
     return () => {
       cancelled = true;
     };
-  }, [wanted, projectId, agentId, machineId, agentKey, changes]);
+  }, [wanted, projectId, agentId, machineId, key, changes, sessionId]);
 
-  // A listing loaded for another Agent — or for this id on another server — is not this
-  // Agent's memory: report it as not loaded rather than briefly showing (and delete-marking
-  // against) the wrong tree.
-  if (state.forAgent !== agentKey) return { scopes: null, error: null };
-  return { scopes: state.scopes, error: state.error };
+  // A listing for another Session, Agent or server is not this one's: not loaded.
+  if (state?.key !== key) return { machineId, scopes: null, error: null, settled: false };
+  // While a refetch for newer changes is on its way the panel keeps showing the last listing
+  // (no flash on every Task that touched memory), but only the listing answered for these
+  // exact changes may say that a changed file was deleted (`settled`).
+  return {
+    machineId,
+    scopes: state.scopes,
+    error: state.error,
+    settled: state.changes === changes,
+  };
 }

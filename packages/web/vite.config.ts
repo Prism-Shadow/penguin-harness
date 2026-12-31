@@ -106,6 +106,7 @@ function katexWoff2Only(): Plugin {
  * keep the two in step.
  */
 const LIBRARY_WEB_DOMAINS = [
+  "auth",
   "agent",
   "machine",
   "messaging",
@@ -123,7 +124,7 @@ const LIBRARY_WEB_DOMAINS = [
   "workspace",
 ] as const;
 
-const LEGACY_WEB_FEATURES = ["ai-create", "semantic-id", "skills"] as const;
+const LEGACY_WEB_FEATURES = ["semantic-id"] as const;
 
 /**
  * The server's `model-catalog` subpath is a re-export of the model domain's catalog, so the two

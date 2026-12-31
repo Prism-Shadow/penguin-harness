@@ -87,6 +87,7 @@ import {
   formatTps,
   humanizeDuration,
   humanizeTokens,
+  imageRecordSrc,
   resolveContextWindow,
   toneInk,
   useTheme,
@@ -162,6 +163,18 @@ const PIN_MS = 2500;
 const rowKeyOf = (taskIndex: number, i: number): string => `${taskIndex}-${i}`;
 
 const isMainSession = (msg: AmspRecord): boolean => !(msg.origin && msg.origin.length > 0);
+
+/**
+ * A row as the panel draws it: a user image recorded as a scratchpad reference
+ * (`penguin-file:<name>`) points at the Session's scratchpad endpoint instead, so the row's
+ * picture loads like the conversation's; every other record is returned as it is.
+ */
+function withImageSrc(msg: AmspRecord, sessionId: string): AmspRecord {
+  const p = msg.payload as { type?: string; image_url?: unknown };
+  if (p.type !== "image_url" || typeof p.image_url !== "string") return msg;
+  const src = imageRecordSrc(sessionId, p.image_url);
+  return src === p.image_url ? msg : ({ ...msg, payload: { ...p, image_url: src } } as AmspRecord);
+}
 
 /** Identity of the range a read was issued for, so a read the analysis has since moved past is dropped. */
 const rangeKey = (r: RoundRange): string => `${r.messageFrom}:${r.messageTo}`;
@@ -416,7 +429,13 @@ export function TraceFileView({
         range,
         { signal },
       )
-        .then((events) => land({ ...range, status: "loaded", rows: events.filter(isMainSession) }))
+        .then((events) =>
+          land({
+            ...range,
+            status: "loaded",
+            rows: events.filter(isMainSession).map((msg) => withImageSrc(msg, sessionId)),
+          }),
+        )
         .catch((err: unknown) =>
           land({
             ...range,

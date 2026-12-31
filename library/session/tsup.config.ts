@@ -1,33 +1,3 @@
-import { defineConfig } from "tsup";
+import { libraryPluginTsupConfig } from "../../tsup.library.js";
 
-export default defineConfig({
-  entry: [
-    "src/index.ts",
-    "src/repos/index.ts",
-    "src/repos/schedules.ts",
-    "src/repos/sessions.ts",
-    "src/session-title.ts",
-    "src/session.ts",
-    "src/access.ts",
-    "src/resources.ts",
-    "src/schedule-file.ts",
-    "src/schedule-store.ts",
-    "src/schedules.ts",
-    "src/schedules-status.ts",
-    "src/mtime-gate.ts",
-    "src/ports.ts",
-    "src/session-service.ts",
-    "src/session-deletion.ts",
-    "src/archived-sessions-service.ts",
-    "src/listing.ts",
-    "src/session-id.ts",
-    "src/trace-file-path.ts",
-    "src/system-agent.ts",
-    "src/sandbox-ceiling.ts",
-  ],
-  format: ["esm"],
-  target: "node24",
-  dts: true,
-  clean: true,
-  sourcemap: true,
-});
+export default libraryPluginTsupConfig();

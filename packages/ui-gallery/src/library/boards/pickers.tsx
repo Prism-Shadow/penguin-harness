@@ -1,6 +1,6 @@
 /**
- * 选择器: the package's Select, Segmented, Slider, ChoiceGroup, Switch, ToggleRow, SwatchPicker,
- * OptionMenu, Dropdown and ContextMenu, each holding its own choice, and the Menu rows at both
+ * 选择器: the package's Select, Segmented, Slider, ChoiceGroup, Switch, ToggleRow, MenuToggleRow,
+ * SwatchPicker, OptionMenu, Dropdown and ContextMenu, each holding its own choice, and the Menu rows at both
  * densities. The control sizes group sets a Select beside an Input and a Button of the same rung:
  * one row, one height. The choice groups show every shape and mode — chips that act on a press, chips that
  * toggle, cards led by the disc with a muted "Other…", checkbox cards — and an answered one, closed.
@@ -24,6 +24,7 @@ import {
   MenuLabel,
   MenuRadioItem,
   MenuSeparator,
+  MenuToggleRow,
   OptionMenu,
   Pill,
   Segmented,
@@ -50,6 +51,7 @@ export function PickersBoard() {
   const [launcher, setLauncher] = useState(true);
   const [proxy, setProxy] = useState(false);
   const [memory, setMemory] = useState(true);
+  const [originals, setOriginals] = useState(false);
   const swatches = ACCENT_PRESETS[state.theme].map((preset) => ({
     value: preset.id as string,
     color: preset.swatch,
@@ -240,10 +242,7 @@ export function PickersBoard() {
       <BoardGroup title={t.switches}>
         <div className="lib-stack">
           <label className="ui-field flex items-center justify-between gap-4">
-            <span>
-              <span className="block">{t.switchLabel}</span>
-              <span className="lib-caption">{t.switchHint}</span>
-            </span>
+            <span>{t.switchLabel}</span>
             <Switch checked={notify} onChange={setNotify} />
           </label>
           <label className="ui-field flex items-center justify-between gap-4">
@@ -264,10 +263,11 @@ export function PickersBoard() {
             />
             <ToggleRow label={t.switchOff} checked={shortNames} onChange={setShortNames} />
           </div>
+          {/* A status line is the switch's current condition; what it means is behind the "?". */}
           <ToggleRow
             variant="plain"
             label={t.togglePlainLabel}
-            hint={t.togglePlainHint}
+            status={t.togglePlainStatus}
             checked={proxy}
             onChange={setProxy}
           />
@@ -277,6 +277,16 @@ export function PickersBoard() {
             checked={memory}
             onChange={setMemory}
           />
+          {/* The fourth frame: a setting in a menu panel's footer, as the composer's "+" menu holds. */}
+          <div className={`${menuPanelClass} w-72`}>
+            <MenuToggleRow
+              glyph={ICONS.image}
+              label={t.menuToggleLabel}
+              info={t.menuToggleInfo}
+              checked={originals}
+              onChange={setOriginals}
+            />
+          </div>
         </div>
       </BoardGroup>
       <BoardGroup title={t.swatches}>

@@ -12,11 +12,11 @@
  * platform: keys follow where the user sits, not the machine being browsed.
  */
 import type {
-  DesktopPrivacyPane,
   DirEntryInfo,
   DirListResponse,
   DirLocation,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-machine/contract";
+import type { DesktopPrivacyPane } from "@prismshadow/penguin-library-setting/types";
 import {
   TEMP_WORKSPACE_GROUP_KEY,
   isTempWorkspace,

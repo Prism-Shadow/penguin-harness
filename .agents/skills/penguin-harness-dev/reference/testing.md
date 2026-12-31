@@ -57,7 +57,7 @@ Delete these on sight, and do not write new ones:
 - **Source-grep "contracts"** (`expect(readFileSync(src)).toContain("…")`). They pass on dead code
   and fail on renames. The exception is a repo-wide invariant with no other way to hold it, kept in
   one guard file per rule (`deslop.test.ts`, `no-native-title.test.ts`, `shortcut-guard.test.ts`,
-  the plugin-version check). A new one needs the same justification.
+  `toggle-explanation.test.ts`, the plugin-version check). A new one needs the same justification.
 - **Type-level facts** the compiler already enforces.
 - **Sync checks between a hand-kept list and its source.** "Every `rsi` plugin has an entry in the
   landing's list", "the list names exactly the Benchmarks the catalogue ships", an id list or a
@@ -109,13 +109,16 @@ own, and the real integration goes unchecked (see the seam-fakes note in `verifi
 - Share expensive setup across a `describe` (`beforeAll`) when the scenarios read but do not
   mutate; reset only what they mutate.
 - Parameterize instead of copying: `it.each` over the table of cases for one behaviour.
-- CI runs every suite on Linux, macOS and Windows. A slow or flaky test costs three times.
+- Every suite runs on Linux, macOS and Windows: Linux on every pull request and push, all three
+  every night and at every release. A slow or flaky test costs three times.
 
 ## 6. CI time is a cost
 
-Every minute a suite takes is paid on Linux, macOS and Windows, on every pull request and every
-push to `main`, and a slow suite is a flaky one: the Windows runner has four vCPUs, scans every
-file a test creates, and runs a file several times slower than a dev box.
+Every minute a suite takes is paid on Linux on every pull request and every push to `main`, and
+on macOS and Windows in the nightly run and every release, and a slow suite is a flaky one: the
+Windows runner has four vCPUs, scans every file a test creates, and runs a file several times
+slower than a dev box. A Windows-only slowdown no longer shows on the pull request that caused
+it; it lands on the next nightly run.
 
 - Keep a test well under 1 s. Nothing may come near its per-test timeout on a loaded Windows
   runner (5 s, and the server's and core's larger Windows budgets are not headroom to spend).

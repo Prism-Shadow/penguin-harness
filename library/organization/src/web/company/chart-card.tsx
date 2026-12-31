@@ -39,7 +39,10 @@
  */
 import { useEffect, type ReactNode } from "react";
 
-import type { OrgEmployeeItem, OrgEmployeeState } from "@prismshadow/penguin-server/api";
+import type {
+  OrgEmployeeItem,
+  OrgEmployeeState,
+} from "@prismshadow/penguin-library-organization/types";
 import {
   Dot,
   Dropdown,
@@ -115,6 +118,8 @@ export function ChartCard({
   employee,
   state,
   currency,
+  warnRatio,
+  pauseRatio,
   x,
   y,
   detached = false,
@@ -122,6 +127,8 @@ export function ChartCard({
   menu,
 }: {
   employee: OrgEmployeeItem;
+  warnRatio: number;
+  pauseRatio: number;
   /** The state the dot draws — the live one, which the chart's own `state` cannot be. */
   state: OrgEmployeeState;
   currency: Currency;
@@ -148,7 +155,7 @@ export function ChartCard({
   useEffect(() => {
     close();
   }, [viewEpoch, close]);
-  const tone = budgetTone(employee.spend.ratio);
+  const tone = budgetTone(employee.spend.ratio, warnRatio, pauseRatio);
   const spent = formatMoney(employee.spend.cumulative, currency);
   const spend =
     employee.budget === undefined
@@ -184,7 +191,8 @@ export function ChartCard({
         data-tooltip={
           flag !== undefined ? `${employee.name} · ${flag}` : `${employee.name} · ${employee.title}`
         }
-        data-tooltip-extra={flag !== undefined}
+        // A deleted Agent's flag is already written on the card's third line: not marked then.
+        data-tooltip-extra={flag !== undefined && !missing}
         className={`absolute inset-0 flex flex-col rounded-lg border bg-white px-3 py-2.5 shadow-sm dark:bg-gray-900 ${
           flagged ? "border-red-300 dark:border-red-800" : "border-gray-200 dark:border-gray-700"
         }`}
@@ -204,7 +212,8 @@ export function ChartCard({
           <span
             className={`flex min-w-0 flex-1 items-center gap-1 text-fg-subtle${missing ? "" : " font-mono"}`}
             data-tooltip={flag ?? employee.resolvedWorkspace ?? employee.workspace}
-            data-tooltip-extra
+            // "Agent deleted" is the line's own text when the Agent is missing: no hint repeats it.
+            data-tooltip-extra={!missing || undefined}
           >
             {flag !== undefined ? (
               <span className={toneInk.danger}>
@@ -227,7 +236,7 @@ export function ChartCard({
             {spend}
           </span>
         </span>
-        {/* The ratio bar: emerald under 80%, amber from 80%, red from 100%; an empty track without a budget. */}
+        {/* The ratio bar uses the organization's configured budget thresholds. */}
         <span
           className="mt-1.5 block h-[3px] w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800"
           aria-hidden

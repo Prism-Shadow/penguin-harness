@@ -27,7 +27,8 @@ export function SessionSubagentChip({
   agentId = null,
 }: {
   sessionId: string;
-  model: StreamModel;
+  /** The child's records as loaded here; null when the history page named it only by its pointer. */
+  model: StreamModel | null;
   running: boolean;
   ctx: StreamRenderContext;
   /** Agent id from the spawning call's arguments (bound tool-card site); the child's own session_meta capture takes priority. */
@@ -36,7 +37,7 @@ export function SessionSubagentChip({
   const { agents } = useProject();
   const { sessions } = useSessions();
   const avatarSrc = useAgentAvatarSrc();
-  const resolvedAgentId = model.meta?.agentId ?? agentId;
+  const resolvedAgentId = model?.meta?.agentId ?? agentId;
   const label =
     resolveAgentLabel({ sessionId, agentId: resolvedAgentId }, agents, sessions) ?? S.chat.subagent;
   const pending = hasPendingWithinOrigin(ctx.pendingApprovals.keys(), [...ctx.origin, sessionId]);

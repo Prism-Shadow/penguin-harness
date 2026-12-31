@@ -19,7 +19,7 @@ import type {
   AppCenterLayout,
   AppCenterLayoutItem,
   AppCenterShortcut,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-workbench";
 
 import {
   sessionWorkbenchAppKey,
@@ -71,6 +71,12 @@ export function appKeyOf(shortcut: {
   machineId?: string;
 }): string {
   return locatedAppKey(shortcut.agentId, shortcut.workbenchId, shortcut.machineId);
+}
+
+/** Whether a layout key names an app of a machine (`<machineId>:…`) rather than this server's. */
+export function isRemoteAppKey(key: string): boolean {
+  const slash = key.indexOf("/");
+  return slash > 0 && key.slice(0, slash).includes(":");
 }
 
 export interface GridApp {
@@ -183,7 +189,7 @@ export function appAwaited(
     // Files is a conversation shortcut, including in builds that can still open its direct URL.
     return key !== SYSTEM_AGENT_ID + "/" + sessionWorkbenchAppKey("workspace");
   }
-  if (!key.slice(0, key.indexOf("/")).includes(":")) return false;
+  if (!isRemoteAppKey(key)) return false;
   if (machines === null) return true;
   return machines.some((m) => !m.answered && key.startsWith(`${m.machineId}:`));
 }

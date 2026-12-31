@@ -18,25 +18,13 @@ import type {
   AgentApiKeyInfo,
   AgentApiResponse,
   AgentApiSettings,
-  AgentConfigResponse,
   AgentCreateResponse,
-  AgentDeleteResponse,
-  AgentDeletionInfo,
   AgentHooksResponse,
-  AgentMcpServerItem,
   AgentMcpServersResponse,
-  AgentKernelUpdateResponse,
-  AgentPluginsInstallResponse,
-  PluginUninstallResponse,
-  AgentSchedulesConfigDto,
-  AgentSkillsConfigDto,
   AgentSkillsResponse,
   AgentsResponse,
-  AgentVaultConfigDto,
-  AppCenterLayout,
   AppCenterLayoutResponse,
   AppCenterResponse,
-  AppCenterShortcut,
   ApprovalMode,
   ArchivedSessionGroup,
   ArchivedSessionGroupsResponse,
@@ -46,6 +34,7 @@ import type {
   BrowserBackendResponse,
   BrowserExtensionPairingResponse,
   BrowserExtensionsResponse,
+  BrowserUserInputResponse,
   BuiltinBrowserHistoryResponse,
   BuiltinBrowserImportSourcesResponse,
   BuiltinBrowserSettings,
@@ -54,33 +43,17 @@ import type {
   ContributionsResponse,
   CommandPolicyDto,
   DefaultModelResponse,
-  DesktopTrayStatusResponse,
-  DesktopUpdateStatusResponse,
-  HostCommandsResponse,
   DirectorySkillsResponse,
-  DirListResponse,
   EndpointModelListResponse,
-  FilesStatResponse,
   GoalResponse,
   InstallResponse,
-  InstalledPluginsResponse,
-  PluginModuleAskResponse,
-  PluginModuleRequestsResponse,
-  PluginHoldersResponse,
-  MachinesResponse,
-  MachinesUseResponse,
   McpServerTestResponse,
   MemberAddResponse,
   MembersResponse,
-  MemoryFileResponse,
-  MemoryFilesResponse,
-  MemoryImportResponse,
-  MemoryOverviewResponse,
   MeResponse,
   LanguageIndexResponse,
   MessagesResponse,
-  MessagingAccountHoldersResponse,
-  MessagingBindingsResponse,
+  ModelAudioDetectResponse,
   ModelBalanceResponse,
   ModelProtocolDetectResponse,
   ModelsResponse,
@@ -89,28 +62,17 @@ import type {
   ProviderConnectionUpdate,
   ModelTestResponse,
   ModelVisionDetectResponse,
-  OrganizationsResponse,
-  PluginConfigActionResponse,
   PluginConfigResponse,
-  PluginFilesResponse,
-  PluginIndexResponse,
-  PluginLibraryResponse,
-  PluginMarketResponse,
-  PluginReadmeResponse,
   PrefsResponse,
   BackgroundImagePutResponse,
   BackgroundImageResponse,
   DraftsResponse,
-  ProjectSchedulesResponse,
   ProjectsResponse,
   ProjectUpdateResponse,
   ProxyProbeResponse,
   ProxyProbeTargetsResponse,
   RestartResponse,
   RetryNowResponse,
-  ScheduleItem,
-  SchedulesResponse,
-  SemanticIdSuggestResponse,
   ServerSettingsResponse,
   SessionBatchResult,
   SessionCategory,
@@ -125,12 +87,8 @@ import type {
   SessionsBatchResponse,
   SessionsResponse,
   SessionTracesResponse,
-  SshHostResponse,
-  SshHostsResponse,
   SubagentMessageResponse,
   TaskCreateResponse,
-  ThemePackDto,
-  ThemePacksResponse,
   TraceAnalysisResponse,
   TraceEventsResponse,
   TraceImportResponse,
@@ -142,17 +100,79 @@ import type {
   UsageGranularity,
   UsageGroupBy,
   UsageModelTotals,
+  UsageSessionResponse,
   UsageResponse,
   UserInfo,
-  VaultResponse,
   VersionHistoryResponse,
   VersionResponse,
   WorkbenchesResponse,
   WorkbenchSidebarResponse,
+} from "@prismshadow/penguin-server/api";
+import type {
+  AgentConfigResponse,
+  AgentDeleteResponse,
+  AgentDeletionInfo,
+  AgentKernelUpdateResponse,
+  AgentSchedulesConfigDto,
+  AgentSkillsConfigDto,
+  AgentVaultConfigDto,
+  MemoryFileResponse,
+  MemoryFilesResponse,
+  MemoryImportResponse,
+  MemoryOverviewResponse,
+  VaultResponse,
+} from "@prismshadow/penguin-library-agent/types";
+import type {
+  DirListResponse,
+  InstalledPluginsResponse,
+  MachinesResponse,
+  MachinesUseResponse,
+  SshHostResponse,
+  SshHostsResponse,
+} from "@prismshadow/penguin-library-machine/contract";
+import type {
+  MessagingAccountHoldersResponse,
+  MessagingBindingsResponse,
+} from "@prismshadow/penguin-library-messaging/vocabulary";
+import type {
+  OrganizationsResponse,
+  SemanticIdSuggestResponse,
+} from "@prismshadow/penguin-library-organization/types";
+import type {
+  AgentMcpServerItem,
+  AgentPluginsInstallResponse,
+  PluginUninstallResponse,
+  PluginDataResponse,
+  PluginModuleAskResponse,
+  PluginModuleRequestsResponse,
+  PluginHoldersResponse,
+  PluginConfigActionResponse,
+  PluginFilesResponse,
+  PluginIndexResponse,
+  PluginLibraryResponse,
+  PluginMarketResponse,
+  PluginReadmeResponse,
+} from "@prismshadow/penguin-library-plugin/types";
+import type {
+  ProjectSchedulesResponse,
+  ScheduleItem,
+  SchedulesResponse,
+} from "@prismshadow/penguin-library-session/schedules";
+import type {
+  DesktopTrayStatusResponse,
+  DesktopUpdateStatusResponse,
+  HostCommandsResponse,
+  ThemePackDto,
+  ThemePacksResponse,
+} from "@prismshadow/penguin-library-setting/types";
+import type { AppCenterLayout, AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
+import type {
+  FilesStatResponse,
   WorkspaceFilesResponse,
   WorkspaceSearchResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-workspace/types";
 import { isThemeId } from "@prismshadow/penguin-ui";
+import { taskRunState } from "@prismshadow/amsp/records";
 // The catalog decides which groups publish a balance, as it does on the server.
 import { catalogEntryFor, providerInfo } from "../../../../server/dist/model-catalog.js";
 import { agentPluginGroups } from "@prismshadow/penguin-library-plugin/web/agent-plugin-groups";
@@ -188,6 +208,7 @@ import type {
 import { payloadOf } from "./types";
 import { taskTree } from "./tasks-demo";
 import type { TaskTreeResponse } from "@penguinharness/task-manager/types";
+import { restorePlan, restoredAgent, restoredProject, restoredTraces } from "./backup-demo";
 import type {
   StorageCleanupResult,
   StorageCleanupReview,
@@ -329,6 +350,8 @@ router
         projectName: store.f.project.name ?? IDS.project,
         agentId: a.agentId,
         agentName: a.name ?? a.agentId,
+        // The demo's plugins keep no workbench data.
+        data: [],
       }));
     return {
       package: pkg,
@@ -664,6 +687,9 @@ router
   .post("/api/projects/:projectId/models/detect-vision", (): ModelVisionDetectResponse => ({
     outcome: "unsupported",
   }))
+  .post("/api/projects/:projectId/models/detect-audio", (): ModelAudioDetectResponse => ({
+    outcome: "unsupported",
+  }))
   .post("/api/projects/:projectId/model-oauth/start", () =>
     readOnly("open a provider authorization flow"),
   )
@@ -793,6 +819,14 @@ const memoryOf = (ctx: Ctx) => {
   return memory;
 };
 
+const memoryFiles = (ctx: Ctx, scopeKey: string): MemoryFilesResponse => ({
+  scopeKey,
+  files: memoryOf(ctx)
+    .files.filter((f) => f.scopeKey === scopeKey)
+    .map((f) => f.file),
+  orphanFiles: [],
+});
+
 router
   .get(
     "/api/projects/:projectId/agents/:agentId/memory",
@@ -806,15 +840,21 @@ router
       return memory.overview;
     },
   )
-  .get(
-    "/api/projects/:projectId/agents/:agentId/memory/scopes/:scopeKey/files",
-    (ctx): MemoryFilesResponse => ({
-      scopeKey: ctx.params.scopeKey!,
-      files: memoryOf(ctx)
-        .files.filter((f) => f.scopeKey === ctx.params.scopeKey)
-        .map((f) => f.file),
-      orphanFiles: [],
-    }),
+  .get("/api/projects/:projectId/agents/:agentId/memory/sessions/:sessionId", (ctx) => {
+    const session = ctx.store.session(ctx.params.sessionId!);
+    if (!session || session.agentId !== ctx.params.agentId) notFound("Session");
+    const changed = ctx.query.getAll("scope");
+    return memoryOf(ctx)
+      .overview.scopes.filter(
+        (info) =>
+          info.kind === "user" ||
+          info.workspacePath === session.workspace ||
+          changed.includes(info.scopeKey),
+      )
+      .map((info) => ({ info, ...memoryFiles(ctx, info.scopeKey) }));
+  })
+  .get("/api/projects/:projectId/agents/:agentId/memory/scopes/:scopeKey/files", (ctx) =>
+    memoryFiles(ctx, ctx.params.scopeKey!),
   )
   .get(
     "/api/projects/:projectId/agents/:agentId/memory/scopes/:scopeKey/files/:name",
@@ -1326,10 +1366,21 @@ router
       ],
     };
   })
-  .get("/api/projects/:projectId/machines/:machineId/dirs", ({ store, query }): DirListResponse => {
-    const path = query.get("path") || "/home/demo";
-    return store.f.dirs[path] ?? { path, parent: "/home/demo", entries: [] };
-  })
+  .get(
+    "/api/projects/:projectId/machines/:machineId/dirs",
+    ({ store, params, query }): DirListResponse => {
+      // Listed over ssh, as the server does: a machine ssh cannot reach answers as its route does.
+      if (store.sshDown(params.machineId!)) {
+        fail(
+          404,
+          "dir_not_found",
+          "That machine could not be reached, or that directory does not exist on it.",
+        );
+      }
+      const path = query.get("path") || "/home/demo";
+      return store.f.dirs[path] ?? { path, parent: "/home/demo", entries: [] };
+    },
+  )
   // Only the desktop app's own window may ask macOS for a folder, and the gallery is not one.
   .post("/api/projects/:projectId/dirs/access", () =>
     fail(
@@ -1505,6 +1556,19 @@ router
   .post("/api/me/storage/reveal", () =>
     fail(404, "not_desktop", "Only the desktop shell can show a folder."),
   );
+
+// ---------------------------------------------------------------------------------------------
+// Backup & move (Settings › Server): a restore's plan and calls against the demo's store, all
+// under the backup plugin's `/api/admin/backup` (backup-demo.ts); a backup's download needs a data
+// root, which the demo does not have
+// ---------------------------------------------------------------------------------------------
+
+router
+  .get("/api/admin/backup/:part", () => notFound("Backup file"))
+  .post("/api/admin/backup/restore/plan", ({ store, body }) => restorePlan(store, record(body)))
+  .post("/api/admin/backup/restore/projects", ({ body }) => restoredProject(record(body)))
+  .post("/api/admin/backup/restore/agent-state", ({ body }) => restoredAgent(record(body)))
+  .post("/api/admin/backup/restore/traces", ({ body }) => restoredTraces(record(body)));
 
 // ---------------------------------------------------------------------------------------------
 // Task Manager (a plugin's page, `GET /api/me/tasks`): the tree of what runs right now, as the
@@ -1721,7 +1785,15 @@ router
     const limit = Math.max(1, Number(ctx.query.get("limit")) || 32);
     const page = ordered.slice(start, start + limit);
     return {
-      items: page.map(({ position: _, ...item }) => item),
+      // Each child's running state from its own records, as the server derives it.
+      items: page.map(({ position: _, ...item }) => ({
+        ...item,
+        ...taskRunState(
+          history
+            .filter((entry) => entry.origin?.length === 1 && entry.origin[0] === item.sessionId)
+            .map(({ origin: _origin, ...entry }) => entry),
+        ),
+      })),
       nextCursor: start + page.length < ordered.length ? page.at(-1)!.position : null,
     };
   })
@@ -2099,6 +2171,33 @@ router
     }
     return { totals: [...totals.values()] };
   })
+  .get(
+    "/api/projects/:projectId/usage/sessions/:sessionId",
+    ({ store, params }): UsageSessionResponse => {
+      const sessionId = params.sessionId ?? "";
+      const days = store.f.usage.filter((day) => day.sessionId === sessionId);
+      if (days.length === 0) return { usage: null };
+      const usage: NonNullable<UsageSessionResponse["usage"]> = {
+        key: sessionId,
+        cacheRead: 0,
+        cacheWrite: 0,
+        output: 0,
+        total: 0,
+        requests: 0,
+        cost: 0,
+        hasUncosted: false,
+      };
+      for (const d of days) {
+        usage.cacheRead += d.cacheRead;
+        usage.cacheWrite += d.cacheWrite;
+        usage.output += d.output;
+        usage.total += d.cacheRead + d.cacheWrite + d.output;
+        usage.requests += d.requests;
+        usage.cost = (usage.cost ?? 0) + costOf(d);
+      }
+      return { usage };
+    },
+  )
   .get("/api/projects/:projectId/usage", ({ store, query }): UsageResponse => {
     const groupBy = (query.get("groupBy") ?? "date") as UsageGroupBy;
     const granularity = (query.get("granularity") ?? "day") as UsageGranularity;
@@ -2671,6 +2770,10 @@ router
       "content-disposition": `attachment; filename="${params.name}.zip"`,
     }),
   )
+  // The data a plugin's workbenches keep on the Agent: none in the demo, which has no workbenches.
+  .get("/api/projects/:projectId/agents/:agentId/plugins/:name/data", (): PluginDataResponse => ({
+    folders: [],
+  }))
   // A whole plugin at once, as the server does it: the Skills its library entry contributes, its
   // hook package and the MCP entries it installed (the demo has no workbenches).
   .delete(
@@ -2971,6 +3074,13 @@ router
     choices: ["chrome"],
   }))
   .put("/api/builtin-browser/backend", () => readOnly("switch the agent browser"))
+  .get("/api/builtin-browser/user-input", (): BrowserUserInputResponse => ({
+    allowWhileDriving: false,
+  }))
+  .put("/api/builtin-browser/user-input", () =>
+    readOnly("change whether you may use the browser while an agent drives"),
+  )
+  .put("/api/builtin-browser/links", () => readOnly("choose where links open"))
   .post("/api/builtin-browser/extension/pairings", (): BrowserExtensionPairingResponse => ({
     code: DEMO_PAIRING_CODE.slice(0, 43),
     expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
@@ -2991,6 +3101,8 @@ router
   .post("/api/builtin-browser/tabs/claim", browserUnavailable)
   .post("/api/builtin-browser/tabs/on-screen", browserUnavailable)
   .post("/api/builtin-browser/tabs/:tab/activate", browserUnavailable)
+  .post("/api/builtin-browser/tabs/:tab/control", browserUnavailable)
+  .post("/api/builtin-browser/tabs/:tab/viewport", browserUnavailable)
   .delete("/api/builtin-browser/tabs/:tab", browserUnavailable)
   .get("/api/builtin-browser/import/sources", (): BuiltinBrowserImportSourcesResponse => ({
     sources: [],
@@ -3000,6 +3112,10 @@ router
   .put("/api/builtin-browser/settings", () => readOnly("change the built-in browser's settings"))
   .get("/api/builtin-browser/history", (): BuiltinBrowserHistoryResponse => ({ entries: [] }))
   .delete("/api/builtin-browser/history", () => empty())
+  // The demo reaches no site, so no start page icon: the page draws each site's glyph instead.
+  .get("/api/builtin-browser/site-icons/:site", () =>
+    fail(404, "no_icon", "The demo does not fetch site icons."),
+  )
   .post("/api/builtin-browser/clear-data", browserUnavailable);
 
 // ---------------------------------------------------------------------------------------------
@@ -3038,6 +3154,7 @@ router
   .post("/api/projects/:projectId/organizations/:orgId/employees/:agentId/desk", companyOff)
   .get("/api/projects/:projectId/organizations/:orgId/handbook", companyOff)
   .put("/api/projects/:projectId/organizations/:orgId/handbook", companyOff)
+  .get("/api/projects/:projectId/organizations/:orgId/file", companyOff)
   .get("/api/projects/:projectId/organizations/:orgId/handbook/files", companyOff)
   .get("/api/projects/:projectId/organizations/:orgId/handbook/files/*", companyOff)
   .put("/api/projects/:projectId/organizations/:orgId/handbook/files/*", companyOff)
@@ -3239,6 +3356,10 @@ router
   )
   .post("/api/projects/:projectId/plugins/installed/archive", () =>
     readOnly("install a plugin archive"),
+  )
+  // The demo's installs answer at once, so there is never one under way to cancel.
+  .delete("/api/projects/:projectId/plugins/installed/runs/:run", () =>
+    fail(404, "install_not_found", "No install is under way in the gallery's demo."),
   )
   .delete(
     "/api/projects/:projectId/plugins/installed",

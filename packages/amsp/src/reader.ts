@@ -24,6 +24,7 @@
  * There is no approvals table: pending approvals are a resource (`…/approvals`), not on the
  * stream. A record whose `payload.type` the caller does not know is delivered like any other.
  */
+import { isImageFileReference } from "./records/image-reference.js";
 import { AmspHttpError } from "./errors.js";
 import type { StreamEnd, Transport } from "./transport.js";
 import type { AmspControl, AmspRecord, HistoryRecord, MessagesResponse } from "./types.js";
@@ -70,12 +71,15 @@ const isPartial = (rec: AmspRecord): boolean =>
   ((rec.payload as { type?: string }).type ?? "").startsWith("partial_");
 
 /**
- * An image slot as the duplicate check sees it: the bytes (`data:`) and a history page's
- * reference to the same Trace record (`…/sessions/<id>/trace-image?…`, either door) are one image.
+ * An image slot as the duplicate check sees it: the bytes (`data:`), the scratchpad file a
+ * Session records for an input image (`penguin-file:`), and a history page's reference to the
+ * same Trace record (`…/sessions/<id>/trace-image?…`, either door) are one image.
  */
 function imageInKey(value: unknown): unknown {
   if (typeof value !== "string") return value;
-  return value.startsWith("data:") || /\/sessions\/[^/?#]+\/trace-image\?/.test(value)
+  return value.startsWith("data:") ||
+    isImageFileReference(value) ||
+    /\/sessions\/[^/?#]+\/trace-image\?/.test(value)
     ? "<image>"
     : value;
 }

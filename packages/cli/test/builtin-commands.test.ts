@@ -23,8 +23,8 @@ import { cli } from "../src/index.js";
 /** The commands in the generated table's order (source-file path order), which help follows. */
 const KEYS = [
   "agent",
-  "config",
   "cost",
+  "config",
   "project",
   "schedule",
   "auth",

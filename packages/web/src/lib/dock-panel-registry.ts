@@ -15,7 +15,9 @@
  * An id doubles as the tab's stored key, so a stored tab whose definition is not registered (a
  * plugin's panel before the plugin loads, or after it was removed) still has a name and a mark
  * through `panelLabel` / `panelGlyphPath` — the id itself and the puzzle piece. The dock keeps
- * such a tab and shows a placeholder body until the definition arrives.
+ * such a tab and shows a placeholder body until the definition arrives. A docked page's tab key
+ * (`:` and the page's id) is an address, never a name: one whose page record is not at hand reads
+ * as the Session tool it opens (`:app:session-tool/<kind>/…`), or as an app.
  *
  * `offered` is a live question — the built-in browser is offered only in the desktop app's own
  * window, which the shell answers a moment after startup — so a definition brings its own change
@@ -32,7 +34,9 @@ import type {
 } from "@prismshadow/penguin-web-plugin";
 import { useAuth } from "../state/auth";
 import { contributionShown, subscribeModuleGates } from "./module-gate";
+import { sessionWorkbenchKindOfPage } from "./session-workbenches";
 import type { CommandId } from "./shortcuts/types";
+import { S } from "./strings";
 
 /** A panel kind's id, also its tab's stored key. Built-ins keep their existing ids. */
 export type PanelId = string;
@@ -158,17 +162,24 @@ export function useDockPanels(): DockPanelDefinition[] {
   return useMemo(() => dockPanels(), [current]);
 }
 
+/** The definition an id stands for: its own, or a docked Session tool page's tool's. */
+function standsFor(id: PanelId): Entry | undefined {
+  const tool = id.startsWith(":") ? sessionWorkbenchKindOfPage(id.slice(1)) : null;
+  return live(id) ?? (tool === null ? undefined : live(tool));
+}
+
 /**
  * A tab label for an id that may not be registered (yet): the definition's name, or the id
- * itself — a plugin's tab stored before the plugin loads still needs a strip label.
+ * itself — a plugin's tab stored before the plugin loads still needs a strip label. A docked
+ * page's key is never shown: it reads as its tool, or as an app.
  */
 export function panelLabel(id: PanelId): string {
-  return live(id)?.definition.label() ?? id;
+  return standsFor(id)?.definition.label() ?? (id.startsWith(":") ? S.dock.appTab : id);
 }
 
 /** The mark for an id that may not be registered (yet): its glyph, or the puzzle piece. */
 export function panelGlyphPath(id: PanelId): string {
-  return live(id)?.definition.glyph ?? ICONS.puzzle;
+  return standsFor(id)?.definition.glyph ?? ICONS.puzzle;
 }
 
 /** A scoped tool or its directory can be opened before a chat dock has mounted. */

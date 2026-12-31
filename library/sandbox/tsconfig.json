@@ -1,11 +1,8 @@
 {
-  "extends": "../../tsconfig.base.json",
+  "extends": "../../tsconfig.workspace.json",
   "compilerOptions": {
-    "jsx": "react-jsx",
-    "paths": {
-      "@prismshadow/penguin-library-session": ["../session/src/index.ts"]
-    }
+    "jsx": "react-jsx"
   },
-  "include": ["src"],
+  "include": ["src", "test"],
   "exclude": ["src/web"]
 }

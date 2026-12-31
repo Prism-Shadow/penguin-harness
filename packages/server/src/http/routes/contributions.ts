@@ -21,7 +21,7 @@ import type {
 } from "../../api/types.js";
 import type { WorkbenchTabRenderer } from "@prismshadow/penguin-library-workbench";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import type { StartPage } from "./start-page.js";
+import type { StartPage } from "@prismshadow/penguin-library-setting/start-page";
 
 export interface ContributionsRouteDeps {
   web: WebShell;

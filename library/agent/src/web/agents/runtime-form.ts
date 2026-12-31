@@ -22,7 +22,7 @@ import type {
   AgentConfigDto,
   AgentConfigUpdateRequest,
   AgentModelConfigDto,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-agent/types";
 
 /** The six number boxes, in the order the tab shows them. */
 export const RUNTIME_NUMBER_FIELDS = [

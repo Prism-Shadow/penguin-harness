@@ -25,13 +25,13 @@
  * On an Agent's own plugin list, such a plugin's module gets a mark of its own while it does not
  * run there, with the action the viewer can take (`agentModuleMark`).
  */
+import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
   AgentMcpServerItem,
-  AgentSummary,
   PluginItem,
   PluginMcpServerItem,
   PluginModuleStatus,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
 
 /**
  * What one Agent has installed, the three lists a plugin is spread over: its skills and its

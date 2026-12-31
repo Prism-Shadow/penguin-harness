@@ -3,7 +3,8 @@
  * packages/server/test/helpers/fake-shell-port.ts), and a fake shell behind it that speaks the
  * desktop-browser protocol the way the desktop shell's builtin-browser.ts does — one reply per
  * command, tab events pushed as its guests change. Its CDP answers come from a handler each test
- * supplies. The host's App-booting browser suites hand its port to a test app through
+ * supplies, except the two the driver makes its isolated world with (`worldAnswer`), which every
+ * page gives alike. The host's App-booting browser suites hand its port to a test app through
  * `browserPlugin(port)` (packages/server/test/builtin-browser/plugin.ts).
  */
 import type {
@@ -50,6 +51,8 @@ export class FakeShell {
   throttles = true;
   /** Answers `cdp`; throw to make the shell refuse the command with that message. */
   cdp: CdpHandler = () => ({});
+  /** False hands the isolated world's commands (`worldAnswer`) to `cdp` too. */
+  answersWorlds = true;
 
   constructor() {
     this.port.onPost = (message) => void this.handle(message);
@@ -125,7 +128,8 @@ export class FakeShell {
           return;
         }
         try {
-          const result = await this.cdp(command.tabId, command.method, command.params);
+          const world = this.answersWorlds ? worldAnswer(command.method) : undefined;
+          const result = world ?? (await this.cdp(command.tabId, command.method, command.params));
           this.reply(msg.id, { ok: true, result });
         } catch (err) {
           this.reply(msg.id, {
@@ -157,6 +161,20 @@ export class FakeShell {
   }
 }
 
+let lastContextId = 100;
+
+/**
+ * A page's answer to the two commands the driver makes its isolated world with: its main frame,
+ * and a new world in it. Undefined for any other command.
+ */
+export function worldAnswer(method: string): unknown {
+  if (method === "Page.getFrameTree") {
+    return { frameTree: { frame: { id: "main-frame", loaderId: "loader", url: "" } } };
+  }
+  if (method === "Page.createIsolatedWorld") return { executionContextId: ++lastContextId };
+  return undefined;
+}
+
 /** A Runtime.evaluate answer carrying `value`, as CDP returns one by value. */
 export function evaluated(value: unknown): unknown {
   return value === undefined
@@ -167,4 +185,66 @@ export function evaluated(value: unknown): unknown {
 /** The expression a Runtime.evaluate command carries. */
 export function expressionOf(params: Record<string, unknown> | undefined): string {
   return typeof params?.expression === "string" ? params.expression : "";
+}
+
+/**
+ * A page for the fake shell: answers readyState, the monitor's begin and end, the wait for the
+ * page to go quiet, and hands the exec script (and anything else) to `rest`.
+ */
+export function page(
+  rest: CdpHandler,
+  monitor: { transients?: string[]; changed?: number; topChange?: string; lost?: boolean } = {},
+): CdpHandler {
+  return (tabId, method, params) => {
+    const expression = expressionOf(params);
+    if (method === "Runtime.evaluate") {
+      if (expression.includes("return document.readyState;")) return evaluated("complete");
+      if (expression.includes("return { quiet: true")) return evaluated({ quiet: true });
+      if (expression.includes("startStrMonitor(450);")) return evaluated(true);
+      if (expression.includes("findChangedElements(snap,")) {
+        return evaluated(
+          monitor.lost
+            ? { lost: true }
+            : {
+                transients: monitor.transients ?? [],
+                changed: monitor.changed ?? 0,
+                ...(monitor.topChange ? { topChange: monitor.topChange } : {}),
+              },
+        );
+      }
+    }
+    return rest(tabId, method, params);
+  };
+}
+
+/** The page scripts a click runs before pressing (page-scripts/actionability.ts). */
+export const isLocate = (expression: string) => expression.includes("__penguinScrollPlan(m.el");
+export const isHitCheck = (expression: string) => expression.includes("return { moved: true }");
+/** The page scripts typing runs: focusing the field, and reading it back. */
+export const isFocus = (expression: string) =>
+  expression.includes("const before = __penguinFieldValue");
+export const isFieldRead = (expression: string) =>
+  expression.includes("return { value: __penguinFieldValue(field)");
+
+/**
+ * The page's answers to a click's checks: the element is actionable around (x, y) and still under
+ * the pointer before the press. Undefined for any other command.
+ */
+export function clickable(
+  params: Record<string, unknown> | undefined,
+  at: { x: number; y: number; tag: string; text: string },
+): unknown {
+  const expression = expressionOf(params);
+  if (isLocate(expression)) {
+    return evaluated({
+      ok: true,
+      point: { x: at.x, y: at.y },
+      box: { x: at.x - 40, y: at.y - 12, width: 80, height: 24 },
+      viewport: { width: 1280, height: 800 },
+      tag: at.tag,
+      text: at.text,
+    });
+  }
+  if (isHitCheck(expression)) return evaluated({ ok: true, tag: at.tag, text: at.text });
+  return undefined;
 }

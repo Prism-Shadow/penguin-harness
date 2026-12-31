@@ -18,7 +18,12 @@
  * - A member is refused every install path; the local API token an Agent's `penguin plugin
  *   install` carries installs as the admin.
  * - A zip holding another version of an installed package asks before replacing it; the same
- *   version is left as it is.
+ *   version is left as it is, unless an overwrite asks for it and the package carries no server
+ *   modules.
+ * - A package tarball as npm packs it (a `.tgz`, every path under `package/`) installs from the
+ *   same upload route as a zip; one with a path climbing out of the package, a node_modules or no
+ *   package.json at its top is refused before anything is installed, and one that inflates past
+ *   the caps is refused as too large.
  * - A malicious or malformed zip is refused before anything is installed: a path leaving the
  *   package, node_modules, a .npmrc (npm would read it while packing), no package.json at the
  *   top, a name that is not a package name, a package never built (no ifaces.json), one whose
@@ -57,6 +62,7 @@ import { fakeNpm, type Files } from "./fake-npm.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser, tokenClient } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { peakRssGrowth, zeroDirectoryZip } from "./zip-bomb-fixtures.js";
+import { packageTarball, tarball } from "./fixtures/npm-tarball.js";
 
 const bytes = (value: string | Uint8Array) => (typeof value === "string" ? strToU8(value) : value);
 
@@ -336,6 +342,86 @@ describe("plugin import and export", () => {
     expect((await importZip(admin, notesPackage("1.1.0"), true)).status).toBe(201);
     expect((await library(admin)).find((p) => p.name === "notes")?.version).toBe("1.1.0");
     expect(npm.calls).toEqual(["<zip>", "<zip>"]);
+  });
+
+  it("replaces the same version of a package of content when asked to overwrite, and never a package of server modules", async () => {
+    const admin = await boot();
+    expect((await importZip(admin, notesPackage())).status).toBe(201);
+    const edited = { ...notesPackage(), "skills/notes/SKILL.md": `${skill("notes")}Edited.\n` };
+    const again = await importZip(admin, edited, true);
+    expect(again.status).toBe(201);
+    expect(((await again.json()) as InstalledPluginsResponse).installed).not.toHaveProperty(
+      "unchanged",
+    );
+    const files = (await (await admin.get("/api/plugins/notes/files")).json()) as {
+      files: Record<string, string>;
+    };
+    expect(files.files["skills/notes/SKILL.md"]).toContain("Edited.");
+
+    const modules = await modulePackage();
+    expect((await importZip(admin, modules)).status).toBe(201);
+    const same = await importZip(admin, modules, true);
+    expect(same.status).toBe(200);
+    expect(((await same.json()) as InstalledPluginsResponse).installed).toMatchObject({
+      unchanged: true,
+    });
+    expect(npm.calls).toEqual(["<zip>", "<zip>", "<zip>"]);
+  });
+
+  it("installs a package tarball as npm packs it, and refuses a hostile or oversized one", async () => {
+    const admin = await boot();
+    const upload = (archive: Uint8Array) =>
+      admin.post("/api/projects/default_project/plugins/installed/archive", {
+        dataBase64: Buffer.from(archive).toString("base64"),
+      });
+    const refused = async (archive: Uint8Array, status: number, code: string, why: RegExp) => {
+      const res = await upload(archive);
+      expect(res.status, why.source).toBe(status);
+      const body = (await res.json()) as { error: { code: string; message: string } };
+      expect(body.error.code, why.source).toBe(code);
+      expect(body.error.message).toMatch(why);
+    };
+    await refused(
+      tarball([
+        ...Object.entries(notesPackage()).map(([rel, data]) => ({ path: `package/${rel}`, data })),
+        { path: "package/../../evil.js", data: "boom" },
+      ]),
+      400,
+      "plugin_archive_invalid",
+      /climbs out of the package/,
+    );
+    await refused(
+      packageTarball({ ...notesPackage(), "node_modules/dep/index.js": "boom" }),
+      400,
+      "plugin_archive_invalid",
+      /node_modules/,
+    );
+    await refused(
+      packageTarball({ "README.md": "# Notes\n" }),
+      400,
+      "plugin_archive_invalid",
+      /package\.json inside its one top-level directory/,
+    );
+    // 60 MB of zeros gzips to some 60 KB: refused while it inflates, never inflated whole.
+    await refused(
+      packageTarball({ ...notesPackage(), "zeros.bin": new Uint8Array(60 * 1024 * 1024) }),
+      413,
+      "plugin_too_large",
+      /archive limits/,
+    );
+    expect(npm.calls).toEqual([]);
+
+    const res = await upload(packageTarball(notesPackage()));
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as InstalledPluginsResponse).installed).toMatchObject({
+      name: "@acme/notes",
+      version: "1.0.0",
+      library: true,
+    });
+    expect(npm.calls).toEqual(["<zip>"]);
+    expect((await library(admin)).find((p) => p.name === "notes")?.skills).toMatchObject([
+      { name: "notes" },
+    ]);
   });
 
   it("refuses a malicious or malformed zip before anything is installed", async () => {

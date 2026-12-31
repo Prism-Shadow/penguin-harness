@@ -28,6 +28,7 @@ export {
   subscribeTerminals,
   terminalApiSupported,
   terminalListComplete,
+  terminalSourceAnswered,
   terminalsOf,
   watchTerminals,
 } from "./terminal-list";

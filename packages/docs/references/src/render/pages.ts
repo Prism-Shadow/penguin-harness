@@ -39,17 +39,8 @@ const AREA_TO_IFACE_FILTER: Record<AreaKind, string> = {
   package: "plugin",
 };
 
-/** Exact Hono `mergePath` route-join semantics (`("/", "*")` -> `"/*"`, `("api", "/")` -> `"/api"`, `("/api/", "/")` -> `"/api/"`). */
-function mergeHonoPath(prefix: string | undefined, epPath: string): string {
-  const normEp = epPath.startsWith("/") ? epPath : `/${epPath}`;
-  if (!prefix || prefix === "/") return normEp;
-  const normPrefix = prefix.startsWith("/") ? prefix : `/${prefix}`;
-  const endsWithSlash = normPrefix.endsWith("/");
-  const cleanPrefix = endsWithSlash ? normPrefix.slice(0, -1) : normPrefix;
-  if (epPath === "/") return endsWithSlash ? `${cleanPrefix}/` : cleanPrefix;
-  if (epPath === "*") return `${cleanPrefix}/*`;
-  return `${cleanPrefix}${normEp}`;
-}
+import { mergeHonoPath } from "@prismshadow/penguin-library-toolchain/gen-docs";
+export { mergeHonoPath };
 
 function renderContributesSection(
   ctx: RenderContext,

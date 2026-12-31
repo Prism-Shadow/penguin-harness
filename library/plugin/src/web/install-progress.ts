@@ -9,12 +9,16 @@
  * another machine (which fetches the package itself, later), only start; a plugin with nothing
  * for Agents has no `agents`; a package known to carry no server part has no `start`.
  *
- * The server reports a stage and, for a release channel's download alone, an amount. The bar
+ * The server reports a stage and, for downloads the server can measure, an amount. The bar
  * shows the amount where there is one and a live mark where there is not; it never invents one.
  * Within one attempt it only moves forward (`furthest`): a report that would put it behind where
  * it stands is not drawn.
  */
-import type { ProgressStage, StagedProgressStatus } from "@prismshadow/penguin-ui";
+import {
+  progressPercent,
+  type ProgressStage,
+  type StagedProgressStatus,
+} from "@prismshadow/penguin-ui";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
 import { formatBytes, S } from "@prismshadow/penguin-web/internal";
 
@@ -72,7 +76,10 @@ export function installReading(
     const { received, total } = progress;
     return {
       step: "fetch",
-      value: total !== null && total > 0 ? Math.min(1, Math.max(0, received / total)) : null,
+      value:
+        total !== null && Number.isFinite(total) && total > 0 && Number.isFinite(received)
+          ? Math.min(1, Math.max(0, received / total))
+          : null,
     };
   }
   if (stage == null) return null;
@@ -162,10 +169,8 @@ export function installStepWords(
   const words = S.plugins.installModel;
   if (progress != null) {
     if (!short) return words.downloadingNow;
-    const total = progress.total;
-    return S.plugins.downloading(
-      total !== null && total > 0 ? Math.floor((progress.received / total) * 100) : null,
-    );
+    const value = installReading(stage, progress)?.value;
+    return S.plugins.downloading(value == null ? null : progressPercent(value));
   }
   const said = short ? words.stepShort : words;
   if (stage?.stage === "checking") return said.checking;
@@ -181,7 +186,8 @@ export function installStepWords(
 /** The amount beside the sentence: the percent of a known total, else the bytes so far. */
 export function installAmount(progress: DownloadProgress | null | undefined): string | null {
   if (progress == null) return null;
-  const { received, total } = progress;
-  if (total !== null && total > 0) return `${Math.floor((received / total) * 100)}%`;
-  return received > 0 ? formatBytes(received) : null;
+  const value = installReading(null, progress)?.value;
+  if (value != null) return `${progressPercent(value)}%`;
+  const { received } = progress;
+  return Number.isFinite(received) && received > 0 ? formatBytes(received) : null;
 }

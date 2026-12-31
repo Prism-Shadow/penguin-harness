@@ -18,6 +18,7 @@ import type {
   UniMessage,
   UsageMetadata,
 } from "@prismshadow/mmsp";
+import { textCounts } from "@prismshadow/mmsp";
 import type { GenerativeModelConfig } from "../../../src/interfaces/index.js";
 import { GenerativeModel } from "../../../src/llm/index.js";
 
@@ -181,8 +182,8 @@ async function* replyEvents(reply: ScriptedReply, signal?: AbortSignal): AsyncGe
   }
   yield usage(
     {
-      cached_tokens: SCRIPTED_CACHED_TOKENS,
-      prompt_tokens: promptTokens,
+      cached_tokens: textCounts(SCRIPTED_CACHED_TOKENS),
+      prompt_tokens: textCounts(promptTokens),
       thoughts_tokens: null,
       response_tokens: null,
     },
@@ -237,7 +238,7 @@ async function* replyEvents(reply: ScriptedReply, signal?: AbortSignal): AsyncGe
       cached_tokens: null,
       prompt_tokens: null,
       thoughts_tokens: null,
-      response_tokens: SCRIPTED_RESPONSE_TOKENS,
+      response_tokens: textCounts(SCRIPTED_RESPONSE_TOKENS),
     },
     (reply.toolCalls?.length ?? 0) > 0 ? "tool_call" : "stop",
   );

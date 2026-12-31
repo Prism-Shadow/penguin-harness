@@ -1,0 +1,22 @@
+/**
+ * Sora SemiBold (600), the public sites' brand-name face: the header of the landing page, the
+ * docs and the gallery sets "PenguinHarness" in it, as the logo kit does. `site.css` imports this
+ * sheet; the Web App's `fonts/index.css` does not, and no theme names the family.
+ *
+ * The file holds only the glyphs of "PenguinHarness" (1.7 KB; `README.md` beside it has the
+ * source, the build and the checksum), so the family is named "Sora Brand" rather than "Sora":
+ * a stack that asked for Sora elsewhere would get a face with ten letters. The `url()` is relative
+ * to this file; Tailwind rebases it into the consumer's stylesheet, and Vite inlines a file this
+ * small as a data URI (the landing page and the docs keep Vite's default `assetsInlineLimit`), so
+ * those sites carry the face inside their CSS and load it with no request of its own.
+ *
+ * `block`, not `swap`: the name never shows in one face and then turns into another. Its width is
+ * reserved in `site.css` (`.site-ui-brand-name`), so nothing beside it moves while it loads.
+ */
+@font-face {
+  font-family: "Sora Brand";
+  font-style: normal;
+  font-weight: 600;
+  font-display: block;
+  src: url("./sora-600-brand.woff2") format("woff2");
+}

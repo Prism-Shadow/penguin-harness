@@ -1,15 +1,12 @@
 {
   "name": "@prismshadow/penguin-web",
-  "version": "0.2.20",
+  "version": "0.2.23",
   "private": true,
   "type": "module",
   "exports": {
     "./internal": "./src/internal.ts"
   },
   "description": "PenguinHarness web frontend SPA: React + Vite + Tailwind CSS, rendering conversations streamed as AMSP records, plus Agent configuration, model configuration, usage stats, and Traces.",
-  "exports": {
-    "./internal": "./src/internal.ts"
-  },
   "scripts": {
     "dev": "pnpm gen:ifaces && vite",
     "build": "pnpm gen:ifaces && vite build",
@@ -20,11 +17,13 @@
     "test:e2e": "bash e2e/run.sh"
   },
   "dependencies": {
+    "@penguinharness/backup": "workspace:*",
     "@penguinharness/browser-automation": "workspace:*",
     "@penguinharness/storage": "workspace:*",
     "@penguinharness/task-manager": "workspace:*",
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-messaging": "workspace:*",
     "@prismshadow/penguin-library-observability": "workspace:*",
     "@prismshadow/penguin-library-plugin": "workspace:*",
@@ -38,7 +37,7 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "uqr": "^0.1.3",
     "zustand": "^5.0.15"
   },
@@ -50,6 +49,8 @@
     "@prismshadow/penguin-library-terminal": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "@prismshadow/penguin-server": "workspace:*",
+    "@tailwindcss/node": "^4.1.0",
+    "@tailwindcss/oxide": "^4.1.0",
     "@tailwindcss/vite": "^4.1.0",
     "@types/node": "^24.0.0",
     "@types/react": "^19.1.0",

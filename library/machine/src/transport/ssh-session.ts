@@ -43,6 +43,7 @@ import type { RemoteTarget } from "../commands.js";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { Resources } from "@prismshadow/penguin-core/kernel";
 import { sshFailureText } from "../ssh-failure.js";
+import { stopProcessTree, stopTreeOnExit } from "../process-tree.js";
 import { noteSignIn, signInFor } from "./login.js";
 import type { SignIn } from "./login.js";
 
@@ -50,7 +51,6 @@ import type { SignIn } from "./login.js";
  * What a command in the session produced. `output` is stdout and stderr merged, with the
  * command's own trailing newline kept — the same shape execFile hands back, so a caller
  * parses one channel identically whichever way the command reached the machine.
- * @pinnedKey "@prismshadow/penguin-server#ShellResult"
  */
 export interface ShellResult {
   code: number;
@@ -58,7 +58,6 @@ export interface ShellResult {
 }
 
 /**
- * @pinnedKey "@prismshadow/penguin-server#ShellRunOptions"
  */
 export interface ShellRunOptions {
   /** Bytes the command reads from its stdin, carried as a heredoc. */
@@ -80,7 +79,6 @@ export const STOPPED: ShellResult = { code: 255, output: "stopped before it fini
 
 /**
  * The held session: the ssh child, and the loopback port its SOCKS listener is on.
- * @pinnedKey "@prismshadow/penguin-server#ShellSession"
  */
 export interface ShellSession {
   pid: number;
@@ -164,7 +162,7 @@ function tell(machineAddress: string, up: boolean): void {
  * it the successor's host, so its drops reach the listeners of the generation that keeps the
  * machine connected, and a password saved there (forgetRefusal) is one it may sign in with again.
  */
-@Interface("@prismshadow/penguin-server#ShellHost")
+@Interface()
 export abstract class ShellHost {
   abstract changed(machineAddress: string, up: boolean): void;
   abstract signInFor(
@@ -190,7 +188,7 @@ export const SESSION_SHAPE_ID = `${SESSION_GROUP}:shape`;
  * the sessions a leaving build handed over — so the moved class carries the key the
  * server-published tables already wrote.
  */
-export const MACHINE_SESSION_IFACE = "@prismshadow/penguin-server#MachineSession";
+export const MACHINE_SESSION_IFACE = "penguin#MachineSession";
 const sessionResourceId = (address: string): string => `${SESSION_GROUP}:${address}`;
 
 /**
@@ -199,7 +197,7 @@ const sessionResourceId = (address: string): string => `${SESSION_GROUP}:${addre
  * a build whose sessions cannot be told a new password or a new host has a different shape and is
  * never adopted — its sessions are closed with their group and the machines held afresh.
  */
-@Interface("@prismshadow/penguin-server#MachineSession")
+@Interface()
 export abstract class MachineSession {
   abstract hold(): void;
   abstract held(): boolean;
@@ -326,7 +324,9 @@ class MachineShell implements MachineSession {
   #reset(): void {
     if (this.#idle !== null) clearTimeout(this.#idle);
     this.#idle = null;
-    this.#child?.kill();
+    if (this.#child !== null) {
+      stopProcessTree(this.#child, { group: this.#signIn?.detached === true });
+    }
     this.#drop();
   }
 
@@ -396,11 +396,14 @@ class MachineShell implements MachineSession {
     const port = await freeLocalPort();
     if (port === null) throw new Error("no free local port for the session's SOCKS listener");
     this.#mark = `--penguin-${randomBytes(9).toString("hex")}--`;
+    const detached = login.signIn.detached;
     const child = spawn("ssh", sessionArgs(target, port), {
       stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
       ...(login.signIn.env === undefined ? {} : { env: login.signIn.env }),
-      ...(login.signIn.detached ? { detached: true } : {}),
+      ...(detached ? { detached: true } : {}),
     });
+    const disarmExit = stopTreeOnExit(child, { group: detached });
     this.#signIn = login.signIn;
     this.#cameUp = false;
     // setEncoding, not String(chunk): a multibyte character whose bytes land in two `data`
@@ -427,9 +430,11 @@ class MachineShell implements MachineSession {
     // the kill's own close lands afterwards. Unguarded, that stale event would drop the
     // replacement and answer ITS command as a connection that ended.
     child.on("close", () => {
+      disarmExit();
       if (this.#child === child) this.#drop();
     });
     child.on("error", () => {
+      disarmExit();
       if (this.#child === child) this.#drop();
     });
     this.#child = child;

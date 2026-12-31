@@ -2,7 +2,8 @@
  * Rows other modules add to the stream's menu for a web link (`ChatModule.linkActions`), recorded
  * by the chat module at boot in their order and read by the menu (stream-selection-menu.tsx). A
  * row is drawn while its contributor's server half runs (lib/module-gate.ts) and while the
- * contributor offers one for that link; `subscribeLinkActions` follows both.
+ * contributor offers one for that link; `subscribeLinkActions` follows both. The same
+ * contributors may take a plain click on the link (`openLinkByContributor`, the stream's links).
  */
 import { useMemo, useSyncExternalStore } from "react";
 import type { LinkAction, LinkRow } from "@prismshadow/penguin-web-plugin";
@@ -50,6 +51,18 @@ export function linkActionRows(href: string): readonly LinkRow[] {
     rows.push(row);
   }
   return rows;
+}
+
+/**
+ * A plain click on the web link `href`: the first contributor in order that takes it opens it its
+ * own way (`LinkAction.open`), and true says so; false leaves the click to the link's new tab.
+ */
+export function openLinkByContributor(href: string): boolean {
+  for (const { action, from } of actions) {
+    if (action.open === undefined || !contributionShown(from)) continue;
+    if (action.open(href)) return true;
+  }
+  return false;
 }
 
 /** Fires when any contributor's offer, or any server-module gate, changes. */

@@ -148,6 +148,11 @@ export function startDesktopLog(file: string): string {
   return file;
 }
 
+/** The log file's path while the log is being written; null before startDesktopLog and after the stop. */
+export function desktopLogFile(): string | null {
+  return sink?.file ?? null;
+}
+
 /** One line of the shell's own (`[shell] …`, `[updater] …`), to the console and the log file. */
 export function logLine(line: string): void {
   mirrorStdout(`${line}\n`);

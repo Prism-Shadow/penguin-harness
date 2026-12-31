@@ -26,7 +26,7 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
-import type { RuntimeSession } from "../src/runtime/session-manager.js";
+import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -261,6 +261,19 @@ describe("steer route", () => {
 
     t.deps.manager.decideApproval(SID, "tc-steer", "allow");
     await waitFor(() => t.deps.manager.statusOf(SID) === "idle");
+  });
+
+  it("counts an audio-only steer and restores its exact clip on recall", async () => {
+    await t.deps.manager.startTask(SID, [userText("go")]);
+    await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);
+    const audio = ["data:audio/mpeg;base64,SUQz"];
+    const posted = await api.post(`/api/sessions/${SID}/steer`, { audio });
+    expect(posted.status).toBe(202);
+    const [info] = t.deps.manager.pendingSteeringOf(SID);
+    expect(info).toMatchObject({ text: "", audio: 1, images: 0, files: 0 });
+    const recalled = await api.delete(`/api/sessions/${SID}/steer/${info!.id}`);
+    expect(await recalled.json()).toEqual({ text: "", audio, images: [], files: [] });
+    expect(steered).toHaveLength(0);
   });
 
   it("recall (#287): DELETE withdraws the queued entry, returns its original content, and cleans the scratchpad", async () => {

@@ -8,6 +8,9 @@
  * - A PUT replaces the whole block: an omitted key clears it, an empty body removes it.
  * - The write is read-modify-write: models, credentials and the name survive, and a config
  *   carrying the block still parses back whole.
+ * - An approval mode the file misspells is served as `always-ask` with the setting as written, for
+ *   the settings page to name, and the server's log says once which file and value it is; the next
+ *   PUT writes the block anew.
  * - agentId must name an Agent of the Project; enum values are validated (thinkingLevel
  *   `none` included).
  * - The default-model switch writes the same top-level `default_model` the models page keeps:
@@ -16,7 +19,7 @@
  *
  * One app for the file; every case works in a Project of its own.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type {
@@ -112,6 +115,25 @@ describe("project chat defaults", () => {
     expect(toml).toContain('thinking_level = "high"');
   });
 
+  it("serves a misspelled approval mode as always-ask, quoted as written, until a PUT replaces it", async () => {
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await owner.put(url, { approvalMode: "read-only" })).status).toBe(200);
+    const file = path.join(t.root, "projects", projectId, ".project_config.toml");
+    const text = await fs.readFile(file, "utf8");
+    await fs.writeFile(file, text.replace('"read-only"', '"readonly"'));
+    expect(await (await member.get(url)).json()).toEqual({
+      approvalMode: "always-ask",
+      approvalModeUnread: 'approval_mode = "readonly"',
+      ...SERVED,
+    });
+    expect((await owner.get(url)).status).toBe(200);
+    const lines = said.mock.calls.map(([line]) => String(line)).filter((l) => l.includes(file));
+    expect(lines).toEqual([expect.stringMatching(/approval_mode = "readonly".*always-ask/)]);
+    // What the settings page sends once a person picks the mode they meant.
+    const put = await owner.put(url, { approvalMode: "read-only" });
+    expect(await put.json()).toEqual({ approvalMode: "read-only" });
+  });
+
   it("PUT is whole-block replace: an omitted key clears it; an empty body removes the block", async () => {
     expect(
       (await owner.put(url, { agentId: "default_agent", approvalMode: "read-only" })).status,
@@ -144,12 +166,17 @@ describe("project chat defaults", () => {
     expect(await (await owner.get(url)).json()).toEqual({ ...{}, ...SERVED });
   });
 
-  it("rejects invalid enum values with 400 — including thinkingLevel 'none'", async () => {
+  it("rejects invalid enum values with 400", async () => {
     expect((await owner.put(url, { approvalMode: "yolo" })).status).toBe(400);
-    // "none" is a valid per-turn wire value but never a project default.
-    expect((await owner.put(url, { thinkingLevel: "none" })).status).toBe(400);
+    expect((await owner.put(url, { thinkingLevel: "extreme" })).status).toBe(400);
     expect((await owner.put(url, { thinkingLevel: 3 })).status).toBe(400);
     expect(await (await owner.get(url)).json()).toEqual({ ...{}, ...SERVED });
+  });
+
+  it("stores thinkingLevel 'none' as the default for a model that can turn thinking off", async () => {
+    const res = await owner.put(url, { thinkingLevel: "none" });
+    expect(res.status).toBe(200);
+    expect(await (await owner.get(url)).json()).toMatchObject({ thinkingLevel: "none" });
   });
 
   it("keeps models, credentials and the name — the write is read-modify-write", async () => {

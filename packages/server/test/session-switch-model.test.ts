@@ -52,9 +52,12 @@ import type {
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ORG_CONFIG_DEFAULTS } from "@prismshadow/penguin-library-organization/files";
 import { OrgStore } from "@prismshadow/penguin-library-organization/store";
-import type { RuntimeSession, SessionLoader } from "../src/runtime/session-manager.js";
-import { HttpError } from "../src/http/errors.js";
-import { compactionThresholdFor } from "../src/services/context-breakdown.js";
+import type {
+  RuntimeSession,
+  SessionLoader,
+} from "@prismshadow/penguin-library-platform/session-manager";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { compactionThresholdFor } from "@prismshadow/penguin-library-trace/context-breakdown";
 import { apiClient, createTestApp, provisionUser, waitFor, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -960,6 +963,11 @@ describe("POST /switch-model", () => {
   });
 
   describe("a Session not in memory, loaded for the switch by the real loader", () => {
+    // A real Session was created on an opened Agent. This fixture skips the create request.
+    beforeEach(async () => {
+      await t.deps.agentConfigService.requireExists(PROJECT, "default_agent");
+    });
+
     /** Indexes the Session's row on A without a runtime, its Workspace an existing directory. */
     const index = (): void => {
       t.deps.sessionsRepo.insert({

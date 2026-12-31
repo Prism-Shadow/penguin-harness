@@ -20,7 +20,8 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hmr } from "../hmr/capabilities.js";
 import type { Machines } from "../machines/service.js";
 import { pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
-import { toolModelBindingRoutes } from "../http/routes/tool-model-bindings.js";
+import type { ToolBindingsChangedEvent } from "@prismshadow/penguin-library-model";
+import { toolModelBindingRoutes } from "@prismshadow/penguin-library-model/tool-model-bindings-routes";
 import {
   ToolModelBindings,
   toolModelBindingsOver,
@@ -101,14 +102,18 @@ export class ToolModelBindingsProvider {
       );
     };
     this.toolModelBindings = toolModelBindingsOver(this.projectConfig, declared);
+    const changed = (projectId: string) => {
+      this.projectEvents.notifyProjectUsers(projectId, {
+        type: "tool_bindings_changed",
+        projectId,
+      } satisfies ToolBindingsChangedEvent);
+    };
+    this.projectConfig.setConnectToolBindings({ declared, changed });
     this.routes = toolModelBindingRoutes({
       bindings: this.toolModelBindings,
       access: this.access,
       changed: (projectId) => {
-        this.projectEvents.notifyProjectUsers(projectId, {
-          type: "tool_bindings_changed",
-          projectId,
-        });
+        changed(projectId);
         // The machines this Project uses run its tools against their own copy of the table.
         void this.machines.syncConfigEverywhere(projectId);
       },

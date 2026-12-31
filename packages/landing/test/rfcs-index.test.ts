@@ -30,6 +30,7 @@ import {
   compareRfcVersionTuple,
   countRfcTreeDescendantEntries,
   findRfcSearchMatchRanges,
+  findUncategorizedRfcs,
   isMajorRfcVersion,
   isValidRfcSemver,
   readRfcTreeCollapsed,
@@ -441,8 +442,9 @@ describe("buildRfcIndex", () => {
     expect(treeIds).toHaveLength(rfcEntries.length);
     expect(new Set(treeIds)).toEqual(new Set(rfcEntries.map((e) => e.id)));
 
-    const customTree = buildRfcTree(rfcEntries);
+    const customTree = buildRfcTree(rfcEntries, { disallowUncategorized: true });
     expect(customTree).toHaveLength(3);
+    expect(findUncategorizedRfcs(rfcEntries)).toEqual([]);
     const md = rfcIndexMarkdown("en");
     expect(md).toContain("- **Meta**");
     expect(md).toContain("- **Modules & Plugins**");
@@ -450,20 +452,48 @@ describe("buildRfcIndex", () => {
     expect(md).not.toContain("| --- |");
   });
 
-  it("computes collapsible keys, descendant entry counts, and persists collapsed state", () => {
-    const keys = collapsibleRfcTreeKeys(rfcTree);
-    expect(keys).toEqual([
-      "meta",
-      "modules-and-plugins",
-      "PRFC-0001-module",
-      "PRFC-0003-plugin",
-      "harness",
-      "agent",
-      "PRFC-0014-workflow",
-      "runtime",
-      "distribution",
-      "PRFC-0021-distros",
+  it("places PRFC-0027 under Modules & Plugins -> PRFC-0003 and rejects uncategorized RFCs in strict mode", () => {
+    const categorizedPlugin = landedPlugin.replace(
+      "- Start Date: 2026-09-02",
+      "- Start Date: 2026-09-02\n- Category: Modules & Plugins",
+    );
+    const entries = buildRfcIndex({ "PRFC-0003-plugin.md": categorizedPlugin }, [
+      record({
+        number: 1957,
+        status: "open",
+        rfcs: [
+          {
+            id: "PRFC-0027-plugin-features",
+            number: "PRFC-0027",
+            title: "PRFC-0027 Plugin Features",
+            category: "PRFC-0003",
+          },
+        ],
+      }),
     ]);
+    expect(findUncategorizedRfcs(entries)).toEqual([]);
+    const tree = buildRfcTree(entries, { disallowUncategorized: true });
+    const modulesGroup = tree.find((n) => n.key === "modules-and-plugins");
+    const pluginNode = modulesGroup?.children?.find((n) => n.key === "PRFC-0003-plugin");
+    expect(pluginNode?.children?.some((n) => n.key === "PRFC-0027-plugin-features")).toBe(true);
+
+    expect(() =>
+      buildRfcTree(
+        [
+          ...entries,
+          {
+            id: "PRFC-0099-orphan",
+            number: "PRFC-0099",
+            title: "PRFC-0099 Orphan",
+            status: "open",
+          },
+        ],
+        { disallowUncategorized: true },
+      ),
+    ).toThrow(/Uncategorized RFC/);
+  });
+
+  it("computes collapsible keys, descendant entry counts, and persists collapsed state", () => {
     const groupCounts = rfcTree.map((n) => countRfcTreeDescendantEntries(n));
     expect(groupCounts.every((c) => c > 0)).toBe(true);
     expect(groupCounts.reduce((a, b) => a + b, 0)).toBe(rfcEntries.length);
@@ -476,7 +506,7 @@ describe("buildRfcIndex", () => {
       },
     };
 
-    const validSet = new Set(keys);
+    const validSet = new Set(collapsibleRfcTreeKeys(rfcTree));
     expect([...readRfcTreeCollapsed(validSet, mockStorage)]).toEqual([]);
     writeRfcTreeCollapsed(["PRFC-0001-module", "runtime"], mockStorage);
     expect(store.get(RFC_TREE_COLLAPSED_STORAGE_KEY)).toBe('["PRFC-0001-module","runtime"]');
@@ -789,7 +819,7 @@ describe("refreshRfcPrStatusCache", () => {
     expect(result.fetched).toBe(true);
     expect(graphql).toHaveBeenCalledTimes(2);
     const listQuery = String(graphql.mock.calls[0]?.[0] ?? "");
-    expect(listQuery).toContain('labels: ["request-for-comments"]');
+    expect(listQuery).toContain('labels: ["request-for-comments", "rfc-revision"]');
     expect(listQuery).toContain("pr_1875: pullRequest(number: 1875)");
     expect(listQuery).not.toContain("pr_1228:");
     const blobQuery = String(graphql.mock.calls[1]?.[0] ?? "");

@@ -1,7 +1,7 @@
 /**
  * Drag-and-drop upload logic (lib/file-drop.ts): what counts as a file drag, what the chat
  * area's drop zone does with one drag event, how a dropped batch splits across the composer's
- * two intakes, and the app-shell guard that cancels the browser's navigate-to-file default.
+ * two intakes (and which files picked as files are really photos), and the app-shell guard that cancels the browser's navigate-to-file default.
  *
  * The region decision is the part that earns the tests, because it is where the feature's
  * scope lives: the overlay and the attachment happen only while the drag is over the chat
@@ -16,6 +16,7 @@ import {
   guardWindowDragOver,
   guardWindowDrop,
   isFileDrag,
+  isPhotoFile,
   splitDroppedFiles,
   type DragGuardEvent,
   type DragSignal,
@@ -144,11 +145,26 @@ describe("splitDroppedFiles", () => {
     expect(files).toEqual([pdf, none]);
   });
 
+  it("sends a HEIC photo the browser gave no type to the image intake, where its tile can say why", () => {
+    const heic = { type: "", name: "IMG_2041.HEIC" };
+    expect(splitDroppedFiles([heic]).images).toEqual([heic]);
+  });
+
   it("keeps drop order within each intake and handles an empty batch", () => {
     const a = { type: "text/plain" };
     const b = { type: "application/zip" };
     expect(splitDroppedFiles([a, b]).files).toEqual([a, b]);
     expect(splitDroppedFiles([])).toEqual({ images: [], files: [] });
+  });
+});
+
+describe("isPhotoFile", () => {
+  it("takes a camera photo picked as a file for the images, and leaves drawings and documents as files", () => {
+    expect(isPhotoFile({ type: "image/jpeg", name: "IMG_2041.jpg" })).toBe(true);
+    expect(isPhotoFile({ type: "image/heic", name: "IMG_2042.heic" })).toBe(true);
+    expect(isPhotoFile({ type: "", name: "IMG_2043.HEIF" })).toBe(true);
+    expect(isPhotoFile({ type: "image/svg+xml", name: "logo.svg" })).toBe(false);
+    expect(isPhotoFile({ type: "application/pdf", name: "scan.pdf" })).toBe(false);
   });
 });
 

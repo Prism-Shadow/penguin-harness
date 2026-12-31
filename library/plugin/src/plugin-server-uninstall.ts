@@ -11,15 +11,16 @@
  *    table travels to every machine of the Project and is edited in the Project's config, not
  *    here).
  * 2. Every Agent of every Project here that carries any part of it loses it, as the Agent's own
- *    uninstall removes it (services/plugin-uninstall.ts) — workbenches with their data and history,
- *    locally edited Skills and hooks included. This runs while the package is still on disk: a
- *    Skill is known to be the plugin's by the library's list of its Skills. A part that fails is
- *    reported and the others still go.
+ *    uninstall removes it (plugin-uninstall.ts) — workbenches with their history, locally edited
+ *    Skills and hooks included; the workbenches' data folders stay unless `deleteData`. This runs
+ *    while the package is still on disk: a Skill is known to be the plugin's by the library's list
+ *    of its Skills. A part that fails is reported and the others still go.
  * 3. It leaves this server's own table (`[plugins.<machineId>]`) of every Project, in one change:
  *    re-assembled when that changes what this server runs, undone when the new tree fails to boot.
  * 4. npm uninstalls it from the prefix.
  *
- * `holders` answers who would lose it, for the confirm, without changing anything.
+ * `holders` answers who would lose it, and the workbench data each of them keeps, for the
+ * confirm, without changing anything.
  */
 import fs from "node:fs/promises";
 import { agentsDir, systemConfigPath, type PluginTables } from "@prismshadow/penguin-core";
@@ -27,10 +28,12 @@ import type {
   PluginHolder,
   PluginHoldersResponse,
   PluginServerUninstallResponse,
+  PluginUninstallResponse,
 } from "./types.js";
 import type { ReassemblyChange } from "./ports.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
+  isBuiltinStagedInPrefix,
   linkedPackages,
   PluginInstallError,
   pluginsPrefix,
@@ -39,6 +42,7 @@ import {
 import type { PluginLibrary } from "./library-module.js";
 import { discoverBuiltinPlugins, listProjectIds, type PluginBase } from "./loader.js";
 import { pluginPartsOn, uninstallAgentPlugin } from "./plugin-uninstall.js";
+import { pluginDataOn } from "./plugin-data.js";
 import type { PluginUninstallDeps } from "./plugin-uninstall.js";
 
 export interface PluginServerUninstallDeps {
@@ -99,9 +103,10 @@ export class PluginServerUninstall {
     }
   }
 
-  /** Whether the package is in this server's prefix, installed or linked. */
+  /** Whether the package is in this server's prefix, installed or linked by an operator. */
   private async onServer(pkg: string): Promise<boolean> {
     const prefix = pluginsPrefix(this.deps.root);
+    if (await isBuiltinStagedInPrefix(prefix, pkg)) return false;
     if ((await readInstalledVersion(prefix, pkg)) !== null) return true;
     return (await linkedPackages(prefix)).has(pkg);
   }
@@ -134,8 +139,11 @@ export class PluginServerUninstall {
     return (await this.deps.projectConfig.getName(projectId).catch(() => undefined)) ?? projectId;
   }
 
-  /** Every Agent here carrying any part of library plugin `plugin`, all Projects. */
-  private async holdersOf(plugin: string): Promise<PluginHolder[]> {
+  /**
+   * Every Agent here carrying any part of library plugin `plugin`, all Projects; with `measure`,
+   * the data folders of its workbenches there.
+   */
+  private async holdersOf(plugin: string, measure = false): Promise<PluginHolder[]> {
     const out: PluginHolder[] = [];
     for (const projectId of await listProjectIds(this.deps.root)) {
       const projectName = await this.projectName(projectId);
@@ -148,7 +156,10 @@ export class PluginServerUninstall {
         if (!holds) continue;
         const agentName =
           (await this.deps.agentName(projectId, agentId).catch(() => undefined)) ?? agentId;
-        out.push({ projectId, projectName, agentId, agentName });
+        const data = measure
+          ? await pluginDataOn(this.deps.root, projectId, agentId, parts.workbenches)
+          : undefined;
+        out.push({ projectId, projectName, agentId, agentName, ...(data ? { data } : {}) });
       }
     }
     return out;
@@ -168,12 +179,16 @@ export class PluginServerUninstall {
       onServer,
       shipped,
       shared,
-      agents: plugin === null || !onServer ? [] : await this.holdersOf(plugin),
+      agents: plugin === null || !onServer ? [] : await this.holdersOf(plugin, true),
     };
   }
 
-  /** Runs the uninstall (see the header). */
-  async uninstall(pkg: string, actor: string): Promise<PluginServerUninstallResponse> {
+  /** Runs the uninstall (see the header); each Agent's workbench data stays unless `deleteData`. */
+  async uninstall(
+    pkg: string,
+    actor: string,
+    options: { deleteData?: boolean } = {},
+  ): Promise<PluginServerUninstallResponse> {
     const plugin = this.pluginOf(pkg);
     if (!(await this.onServer(pkg))) {
       if (await this.shipped(pkg, plugin)) {
@@ -202,7 +217,8 @@ export class PluginServerUninstall {
           holder.projectId,
           holder.agentId,
           plugin,
-        ).catch((err: unknown) => ({
+          options,
+        ).catch((err: unknown): PluginUninstallResponse => ({
           removed: { skills: [], hooks: [], mcpServers: [], workbenches: [] },
           failed: [
             {
@@ -216,6 +232,7 @@ export class PluginServerUninstall {
         agents.push({
           ...holder,
           ...(result?.failed !== undefined ? { failed: result.failed } : {}),
+          ...(result?.keptData !== undefined ? { keptData: result.keptData } : {}),
         });
       }
     }

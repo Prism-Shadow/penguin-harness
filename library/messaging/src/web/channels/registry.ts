@@ -6,7 +6,10 @@
  * in, and a `Record` keyed by `MessagingChannel` makes a channel added to the wire vocabulary
  * without a form a typecheck failure rather than a blank section.
  */
-import type { MessagingBindingInfo, MessagingChannel } from "@prismshadow/penguin-server/api";
+import type {
+  MessagingBindingInfo,
+  MessagingChannel,
+} from "@prismshadow/penguin-library-messaging/vocabulary";
 import type { MessagingChannelForm, MessagingDeliveryFields } from "./channel-form";
 import { feishuForm } from "./feishu";
 import { qqForm } from "./qq";

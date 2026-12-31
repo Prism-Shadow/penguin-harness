@@ -6,7 +6,7 @@ import type {
   TelegramBindingInfo,
   TelegramBindingPutRequest,
   TelegramTestRequest,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-messaging/vocabulary";
 import type { MessagingDeliveryFields, MessagingFormErrors } from "../channel-form";
 
 /** The token shape @BotFather issues — mirrors the server's identity rule, for immediate feedback. */

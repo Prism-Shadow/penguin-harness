@@ -7,7 +7,7 @@ import type {
   QQBindingInfo,
   QQBindingPutRequest,
   QQTestRequest,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-messaging/vocabulary";
 import type { MessagingDeliveryFields, MessagingFormErrors } from "../channel-form";
 
 export interface QQFormFields extends MessagingDeliveryFields {

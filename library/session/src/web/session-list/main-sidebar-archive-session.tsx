@@ -5,6 +5,7 @@ import {
   forgetSession,
   removeFromSessionOrder,
   saveSessionOrder,
+  showDeletionLeftovers,
   toastApiError,
   usePageWorkspace,
 } from "@prismshadow/penguin-web/internal";
@@ -89,7 +90,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
     setDeletingBusy(true);
     const target = deletingSession;
     try {
-      await api.deleteSession(target.sessionId);
+      const answer = await api.deleteSession(target.sessionId);
       // remove() also tombstones the id (see the store's isDeleted), which is what keeps the
       // chat page from re-fetching the Session it is still routed at during the frames before
       // the navigate() below lands. Ordering the two is deliberately NOT the mechanism: the
@@ -112,6 +113,8 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
         saveSessionOrder(currentProjectId, groupMode, prunedOrder);
       }
       setDeletingSession(null);
+      // Deleted, and what it left on disk (if anything) is named for a person to remove.
+      showDeletionLeftovers("session", answer);
       // The deleted session was the one open: jump to this Agent's next conversation, otherwise
       // fall back to the chat home page. Only a conversation of this list is auto-opened —
       // never an archived one (filed away — landing there would look like the chat vanished

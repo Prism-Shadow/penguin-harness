@@ -39,8 +39,6 @@ export interface StorageRouteDeps {
   sessions: StorageSessionsService;
   access: Pick<Access, "requireProjectAccess">;
   layout: DataLayout;
-  /** Whether the server runs under the desktop shell (the reveal's first condition). */
-  desktopMode: boolean;
   fileReveal: FileReveal;
 }
 
@@ -97,23 +95,11 @@ function parseSessionsQuery(raw: Record<string, string>): StorageSessionsQuery {
 export function storageRoutes(deps: StorageRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
-  /**
-   * Whether the caller may show a folder (the reveal below): outside desktop mode there is no
-   * window on this machine to open it beside, and a browser session is refused because the server
-   * cannot tell one signed in on this machine from one signed in from elsewhere.
-   */
-  const reveals = (c: Context<AppEnv>) => deps.desktopMode && c.var.sessionVia === "desktop";
-
   app.get("/", async (c) =>
-    c.json({
-      ...(await deps.usage.usage(callerOf(c), { wait: c.req.query("wait") === "1" })),
-      reveal: reveals(c),
-    }),
+    c.json(await deps.usage.usage(callerOf(c), { wait: c.req.query("wait") === "1" })),
   );
 
-  app.post("/refresh", async (c) =>
-    c.json({ ...(await deps.usage.usage(callerOf(c), { refresh: true })), reveal: reveals(c) }),
-  );
+  app.post("/refresh", async (c) => c.json(await deps.usage.usage(callerOf(c), { refresh: true })));
 
   app.get("/cleanup", async (c) => {
     const days = parseIdleDays(c.req.query("olderThanDays"));
@@ -153,12 +139,15 @@ export function storageRoutes(deps: StorageRouteDeps): Hono<AppEnv> {
   );
 
   /**
-   * Shows a folder in the machine's own file manager. Gated as the Workspace files' reveal is
-   * (`reveals` above). The data root is an admin's; a Project's folder is its members'.
+   * Shows a folder in the machine's own file manager: only from the desktop app's own window,
+   * whoever started the server, as the Workspace files' reveal. A browser session is refused
+   * because the server cannot tell one signed in on this machine from one signed in from
+   * elsewhere. The page learns its window's kind from `/api/me`, which is answered over HTTP:
+   * the API socket that carries its other reads enters every request as a password session.
+   * The data root is an admin's; a Project's folder is its members'.
    */
   app.post("/reveal", async (c) => {
     const body = await readJson(c);
-    if (!deps.desktopMode) throw new HttpError(404, "not_found", "Desktop mode is not enabled.");
     if (c.var.sessionVia !== "desktop") {
       throw new HttpError(
         403,

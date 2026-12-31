@@ -1,31 +1,28 @@
 /**
- * The server's SQLite database as a library package: the connection, the table-creation
- * SQL, the named migrations, and the `Db` capability the runtime publishes for the
- * booting platform to claim. One package, no server dependencies — packages/server
- * imports these; nothing here imports the server (and nothing here imports its repos:
- * they implement their own domains' contracts and move with those domains, L02+).
- *
- * Three subpaths:
- * - `.` — the connection: openDatabase (creating, migrating), openExistingDatabase
- *   (a narrow write against a live server), openDatabaseReadOnly (a reader that cannot
- *   reshape a server's schema), the per-column guard, and the Db capability class.
- * - `./schema` — the table-creation SQL (SCHEMA_SQL), importable without opening anything.
- * - `./migrations` — the ledger: MIGRATIONS, migrate, rollbackTo, the Migration shape.
+ * The server's SQLite database as a library package: the connection, typed expand-only
+ * schema primitives, nested savepoints, the forward-only named migration ledger, and the `Db`
+ * capability. One package, no server or upper-domain dependencies — each L1+ domain library
+ * owns its own tables and contributes them through `DbModule.schemas`.
  */
-import type { DatabaseSync } from "node:sqlite";
-import { Interface, Opaque } from "@prismshadow/penguin-core/kernel";
-
 export {
+  openBareDatabase,
   openDatabase,
   openDatabaseReadOnly,
   openExistingDatabase,
-  ensureColumn,
 } from "./database.js";
-
-/** The SQLite handle (single-writer, one per process). Statements are host objects. */
-@Interface()
-export abstract class Db {
-  abstract prepare(sql: string): Opaque<"StatementSync", ReturnType<DatabaseSync["prepare"]>>;
-  abstract exec(sql: string): void;
-  abstract close(): void;
-}
+export { appliedMigrations, migrate } from "./migrations.js";
+export type { MigrateResult, Migration } from "./migrations.js";
+export { withSavepoint } from "./savepoint.js";
+export {
+  AddColumn,
+  CreateIndex,
+  CreateTable,
+  DropIndex,
+  ExpandStep,
+  SqlStatement,
+  applySchemas,
+} from "./schema-sql.js";
+export type { DbSchema, SchemaStatement } from "./schema-sql.js";
+export { Db, DbModule, PLATFORM_DB_RESOURCE_ID } from "./module.js";
+export type { DbSlots } from "./module.js";
+export { default } from "./plugin.js";

@@ -44,11 +44,9 @@ export interface ModuleMeta {
 
 /**
  * What a @Component declares: a module's meta minus children — a component exports itself.
- * `name` (an explicit node name) and `key` (an explicit manifest key, `pkg#Name`, for a
- * component whose declaration moved packages) are read by the generator; at boot only the
- * name takes effect.
+ * `name` (an explicit node name) is read by the generator and takes effect at boot.
  */
-export type ComponentMeta = Omit<ModuleMeta, "children"> & { readonly key?: string };
+export type ComponentMeta = Omit<ModuleMeta, "children">;
 export type Meta = ModuleMeta & { readonly name: string; readonly kind: "module" | "component" };
 
 export interface ClassFields {

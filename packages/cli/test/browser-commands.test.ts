@@ -320,6 +320,48 @@ describe("status and tabs", () => {
     expect(await cli(["browser", "tabs", "--json"])).toBe(0);
     expect(JSON.parse(out())).toEqual({ tabs: [ORDERS, GOOGLE], activeTabId: 15 });
   });
+
+  it("marks a page the user opened from the conversation, in the table and the status line", async () => {
+    const docs = { ...GOOGLE, id: 16, title: "Docs", userPage: true as const };
+    routes["GET /tabs"] = () => ({ body: { tabs: [ORDERS, docs], activeTabId: 12 } });
+    expect(await cli(["browser", "tabs"])).toBe(0);
+    expect(out().split("\n").slice(1, 3)).toEqual([
+      `*12        Your Orders  ${ORDERS.url}`,
+      `16 [user]  Docs         ${GOOGLE.url}`,
+    ]);
+    routes["GET /status"] = () => ({
+      body: {
+        available: true,
+        backend: "builtin",
+        backends: [{ backend: "builtin", available: true }],
+        tabs: [ORDERS, docs],
+        activeTabId: 12,
+      },
+    });
+    stdout.length = 0;
+    expect(await cli(["browser", "status"])).toBe(0);
+    expect(out()).toBe(
+      "status: available · backend: builtin\ntabs: *12 Your Orders | 16 [user] Docs\n",
+    );
+  });
+
+  it("tabs cuts a zh title to the same 60 columns as an English one", async () => {
+    const zh = { ...ORDERS, id: 21, title: "我的订单".repeat(10) };
+    const en = { ...GOOGLE, id: 22, title: "y".repeat(70) };
+    routes["GET /tabs"] = () => ({ body: { tabs: [zh, en], activeTabId: null } });
+    expect(await cli(["browser", "tabs"])).toBe(0);
+    const [, zhRow, enRow] = out().split("\n");
+    // 29 zh characters (58 columns) and the ellipsis, padded to the 60-column title.
+    expect(zhRow).toBe(`21  ${"我的订单".repeat(7)}我…   ${ORDERS.url}`);
+    expect(enRow).toBe(`22  ${"y".repeat(59)}…  ${GOOGLE.url}`);
+
+    // A title of exactly 60 columns fits whole, with no ellipsis.
+    const exact = { ...ORDERS, id: 23, title: "我的订单".repeat(7) + "我的" };
+    routes["GET /tabs"] = () => ({ body: { tabs: [exact], activeTabId: null } });
+    stdout.length = 0;
+    expect(await cli(["browser", "tabs"])).toBe(0);
+    expect(out().split("\n")[1]).toBe(`23  ${exact.title}  ${ORDERS.url}`);
+  });
 });
 
 describe("open, switch, close", () => {
@@ -384,6 +426,31 @@ describe("scan", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  it("reads the viewport and counts what lies beyond it; --full and --within widen or narrow it", async () => {
+    routes["POST /tabs/active/scan"] = () => ({
+      body: {
+        tab: ORDERS,
+        tabs: [ORDERS],
+        activeTabId: 12,
+        content: "<main><button>[@3]Search</button></main>",
+        offscreen: { above: 4, below: 37 },
+      },
+    });
+    expect(await cli(["browser", "scan"])).toBe(0);
+    expect(lastBody()).toEqual({});
+    expect(out().split("\n").slice(-3)).toEqual([
+      "<main><button>[@3]Search</button></main>",
+      "… 37 more interactive elements below the viewport, 4 above: scroll to them, or scan --full",
+      "",
+    ]);
+    await cli(["browser", "scan", "--full"]);
+    expect(lastBody()).toEqual({ full: true });
+    await cli(["browser", "scan", "--within", "@7"]);
+    expect(lastBody()).toEqual({ within: "@7" });
+    expect(await cli(["browser", "scan", "--full", "--within", "@7"])).toBe(1);
+    expect(err()).toBe(`error: invalid_argument: ${t.browser.scanScope()}\n`);
   });
 
   it("refuses a bad --max-chars or --tab without a request", async () => {
@@ -629,6 +696,71 @@ describe("click, type, screenshot, cdp", () => {
     expect(out()).toBe("status: success   tab: 12\ndiff: 1 element changed\n");
   });
 
+  it("type takes the element's ref before the text, and only a ref there", async () => {
+    routes["POST /tabs/active/type"] = () => ({ body: execResult({}) });
+    expect(await cli(["browser", "type", "@13", "usb c hub", "--submit"])).toBe(0);
+    expect(lastBody()).toEqual({ text: "usb c hub", selector: "@13", submit: true });
+    expect(await cli(["browser", "type", "#q", "usb c hub"])).toBe(1);
+    expect(await cli(["browser", "type", "@13", "usb c hub", "--selector", "#q"])).toBe(1);
+    expect(err().split("\n")).toEqual([
+      `error: invalid_argument: ${t.browser.typeTarget()}`,
+      `error: invalid_argument: ${t.browser.typeTarget()}`,
+      "",
+    ]);
+  });
+
+  it("type says what the field holds when the page changed the text, never a password", async () => {
+    routes["POST /tabs/active/type"] = () => ({
+      body: execResult({ typed: { match: "changed", value: "(555) 010-2030" } }),
+    });
+    expect(await cli(["browser", "type", "5550102030", "--selector", "#phone"])).toBe(0);
+    expect(out()).toBe(
+      'status: success   tab: 12\nfield: holds "(555) 010-2030", not exactly what was typed (the page changed it)\n',
+    );
+    routes["POST /tabs/active/type"] = () => ({ body: execResult({ typed: { match: "exact" } }) });
+    stdout.length = 0;
+    await cli(["browser", "type", "hello", "--selector", "#q"]);
+    expect(out()).toBe("status: success   tab: 12\n");
+  });
+
+  it("wait sends an element, a text or a disappearance, and prints what appeared", async () => {
+    routes["POST /tabs/active/wait"] = () => ({
+      body: {
+        status: "success",
+        tabId: 12,
+        waitedMs: 1240,
+        matched: { tag: "div", text: "Results" },
+      },
+    });
+    expect(await cli(["browser", "wait", ".results", "--index", "1", "--timeout", "30s"])).toBe(0);
+    expect(lastBody()).toEqual({ selector: ".results", index: 1, timeoutMs: 30_000 });
+    expect(out()).toBe('status: success   tab: 12\nwaited: div "Results" after 1.2s\n');
+    await cli(["browser", "wait", "--text", "Order placed"]);
+    expect(lastBody()).toEqual({ text: "Order placed" });
+    await cli(["browser", "wait", "--gone", ".spinner"]);
+    expect(lastBody()).toEqual({ selector: ".spinner", gone: true });
+  });
+
+  it("wait that runs out prints the error and exits 1; it needs exactly one thing to wait for", async () => {
+    routes["POST /tabs/active/wait"] = () => ({
+      body: {
+        status: "failed",
+        tabId: 12,
+        waitedMs: 10_000,
+        error: ".results did not appear within 10s.",
+      },
+    });
+    expect(await cli(["browser", "wait", ".results"])).toBe(1);
+    expect(out()).toBe("status: failed   tab: 12\nerror: .results did not appear within 10s.\n");
+    expect(await cli(["browser", "wait"])).toBe(1);
+    expect(await cli(["browser", "wait", "#a", "--text", "b"])).toBe(1);
+    expect(err().split("\n")).toEqual([
+      `error: invalid_argument: ${t.browser.waitTarget()}`,
+      `error: invalid_argument: ${t.browser.waitTarget()}`,
+      "",
+    ]);
+  });
+
   it("screenshot writes the PNG and prints its path, size and weight", async () => {
     const png = Buffer.concat([
       Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"),
@@ -659,6 +791,85 @@ describe("click, type, screenshot, cdp", () => {
     expect(err().split("\n")).toEqual([
       `error: invalid_argument: ${t.browser.methodInvalid("navigate")}`,
       `error: invalid_argument: ${t.browser.paramsInvalid()}`,
+      "",
+    ]);
+  });
+});
+
+describe("resize", () => {
+  const sized = { ...ORDERS, viewport: { width: 1200, height: 660, scale: 2 } };
+
+  it("fixes the page size with its pixel ratio and prints the size the page reports", async () => {
+    routes["POST /tabs/active/viewport"] = () => ({
+      body: { tab: sized, width: 1200, height: 660, scale: 2 },
+    });
+    expect(await cli(["browser", "resize", "1200x660", "--scale", "2"])).toBe(0);
+    expect(lastBody()).toEqual({ width: 1200, height: 660, scale: 2 });
+    expect(out()).toBe(
+      `tab 12 · Your Orders · ${ORDERS.url}\nsize: 1200x660 · 2x pixels · fixed\n`,
+    );
+  });
+
+  it("fits the panel again with --fit, and with no size reads the page's size", async () => {
+    routes["POST /tabs/15/viewport"] = () => ({
+      body: { tab: GOOGLE, width: 576, height: 702, scale: 1 },
+    });
+    expect(await cli(["browser", "resize", "--fit", "--tab", "15"])).toBe(0);
+    expect(lastBody()).toEqual({ fit: true });
+    expect(await cli(["browser", "resize", "--tab", "15"])).toBe(0);
+    expect(lastBody()).toEqual({});
+    expect(
+      out()
+        .split("\n")
+        .filter((line) => line.startsWith("size:")),
+    ).toEqual([
+      "size: 576x702 · 1x pixels · fits the Browser panel",
+      "size: 576x702 · 1x pixels · fits the Browser panel",
+    ]);
+  });
+
+  it("says when the size is emulated in the user's Chrome, and when the page did not take it", async () => {
+    routes["POST /tabs/active/viewport"] = (body) =>
+      body?.width === 1920
+        ? {
+            body: {
+              tab: { ...ORDERS, viewport: { width: 1920, height: 1080, emulated: true } },
+              width: 1920,
+              height: 1080,
+              scale: 1,
+            },
+          }
+        : {
+            body: {
+              tab: { ...ORDERS, viewport: { width: 1280, height: 800 } },
+              width: 576,
+              height: 702,
+              scale: 1,
+            },
+          };
+    expect(await cli(["browser", "resize", "1920x1080"])).toBe(0);
+    expect(out()).toContain(`size: ${t.browser.sizeValue(1920, 1080, 1, "emulated")}\n`);
+    expect(await cli(["browser", "resize", "1280x800"])).toBe(0);
+    expect(out()).toContain(`note: ${t.browser.sizeNotTaken(1280, 800)}\n`);
+  });
+
+  it("refuses a malformed size, a ratio out of range, a size with --fit and --scale alone, without a request", async () => {
+    for (const args of [
+      ["resize", "1200"],
+      ["resize", "100x660"],
+      ["resize", "1200x660", "--scale", "9"],
+      ["resize", "1200x660", "--fit"],
+      ["resize", "--scale", "2"],
+    ]) {
+      expect(await cli(["browser", ...args]), args.join(" ")).toBe(1);
+    }
+    expect(browserRequests()).toEqual([]);
+    expect(err().split("\n")).toEqual([
+      `error: invalid_argument: ${t.browser.sizeInvalid("1200")}`,
+      `error: invalid_argument: ${t.browser.sizeInvalid("100x660")}`,
+      `error: invalid_argument: ${t.browser.scaleInvalid("9")}`,
+      `error: invalid_argument: ${t.browser.sizeAndFit()}`,
+      `error: invalid_argument: ${t.browser.scaleWithoutSize()}`,
       "",
     ]);
   });
@@ -949,6 +1160,34 @@ describe("errors", () => {
     });
     expect(await cli(["browser", "scan"])).toBe(1);
     expect(err()).toBe(`error: browser_unavailable: ${paused}\n`);
+  });
+
+  it("status inside a session says who operates its pages; a command while the user holds them says to wait", async () => {
+    process.env.PENGUIN_SESSION_ID = SESSION;
+    const leased = (control: "agent" | "user") => ({
+      body: {
+        available: true,
+        backend: "builtin",
+        tabs: [ORDERS],
+        activeTabId: 12,
+        leases: [{ sessionId: SESSION, tabIds: [12], control, allowWhileDriving: false }],
+      },
+    });
+    routes["GET /status"] = () => leased("agent");
+    expect(await cli(["browser", "status"])).toBe(0);
+    expect(out().split("\n")[1]).toBe(`control: ${t.browser.controlValue("agent")}`);
+
+    stdout.length = 0;
+    routes["GET /status"] = () => leased("user");
+    expect(await cli(["browser", "status"])).toBe(0);
+    expect(out().split("\n")[1]).toBe(`control: ${t.browser.controlValue("user")}`);
+
+    routes["POST /tabs/active/scan"] = () => ({
+      status: 409,
+      body: { error: { code: "user_in_control", message: "The user took control." } },
+    });
+    expect(await cli(["browser", "scan"])).toBe(1);
+    expect(err()).toBe(`error: user_in_control: ${t.browser.userInControl()}\n`);
   });
 
   it("import or history asked of the user's Chrome says to sign in there instead", async () => {

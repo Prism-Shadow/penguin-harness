@@ -12,7 +12,7 @@ import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ProjectRow } from "./repos/projects.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 
-@Component({ key: "@prismshadow/penguin-server#ProjectAccess" })
+@Component()
 export class ProjectAccess implements Access {
   @Use() private readonly projects!: Projects;
   @Use() private readonly members!: Members;

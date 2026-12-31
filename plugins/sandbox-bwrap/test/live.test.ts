@@ -13,7 +13,15 @@
  * package depends on core alone), which creates the scratchpad bwrap binds.
  */
 import { afterAll, describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -151,6 +159,32 @@ describe.skipIf(!usable)("penguin-bwrap live enforcement (host-gated)", () => {
     } finally {
       rmSync(secretDir, { recursive: true, force: true });
     }
+  });
+
+  it("processes: a confined command neither sees nor signals the host's, and its exit status still arrives", async () => {
+    // A process of the same user outside any sandbox, which the confined command names by pid.
+    const host = spawn("sleep", ["30"], { stdio: "ignore" });
+    const pid = host.pid!;
+    try {
+      policy = { mode: "workspace-write" };
+      const r = await run(
+        `test -d /proc/${pid} && echo SEEN || echo UNSEEN; kill -TERM ${pid} 2>/dev/null; echo kill=$?; exit 3`,
+      );
+      expect(r.out).toContain("UNSEEN");
+      expect(r.out).toMatch(/kill=[^0]/);
+      expect(r.code).toBe(3);
+      // Still running: signal 0 throws once the process is gone.
+      expect(() => process.kill(pid, 0)).not.toThrow();
+    } finally {
+      host.kill("SIGKILL");
+    }
+  });
+
+  it("ipc: a confined command has an IPC namespace of its own", async () => {
+    policy = { mode: "read-only" };
+    const inside = (await run("readlink /proc/self/ns/ipc")).out.trim();
+    expect(inside).toMatch(/^ipc:\[\d+\]$/);
+    expect(inside).not.toBe(readlinkSync("/proc/self/ns/ipc"));
   });
 
   it("the policy is read per spawn: dropping it lifts confinement on the next command", async () => {

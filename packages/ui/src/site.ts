@@ -32,6 +32,12 @@ export { SITE_REMARK_PLUGINS } from "./components/content/prose/site-markdown-pl
 export { Fold } from "./components/layout/fold/fold";
 export { ImageIcon } from "./components/icons/image-icon/image-icon";
 export type { ImageIconSource } from "./components/icons/image-icon/image-icon";
+// The app icons: the same drawings as the Web App's, in their own fixed colours, for a page that
+// draws an app or a plugin as the product does.
+export { AppTileIcon, appTileArtPx } from "./components/icons/app-tile-icon/app-tile-icon";
+export { appArtOf, pluginArtOf } from "./components/icons/app-tile-icon/app-art-registry";
+export { DEFAULT_APP_ART } from "./components/icons/app-tile-icon/default-app-icon";
+export type { AppArt } from "./components/icons/app-tile-icon/app-art";
 // The showcase family: the plugin market's covers, cards, carousel and product page, the
 // same modules as the Web App's; site.css carries their sheet and maps it onto the sites' palette.
 export * from "./components/showcase/cover";

@@ -26,7 +26,7 @@ import type {
   PluginConfigField,
   PluginStatusReport,
   PluginStatusSummary,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
 import {
   Button,
   Checklist,

@@ -34,6 +34,7 @@ import { openFullPage, returnToHostEntry } from "./host-history";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { getSession } from "../api/endpoints";
 import { focusSessionMachine, machineForSession } from "./session-machines";
+import { readsSession } from "./session-page";
 import { toastApiError } from "./toast-api-error";
 import { PageWorkspaceContext as Context, type SessionLocation } from "./page-workspace-context";
 
@@ -42,10 +43,12 @@ interface DockOperations {
   closeDockPage(key: string): void;
   dockActiveKey(position: "right"): string | null;
   openPanel(key: string, position: "right"): void;
+  /** The user asked for this page: its pairing brings the dock forward even if put away. */
+  revealDockPage(key: string): void;
 }
 
 export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: DockOperations }) {
-  const { clearDockPages, closeDockPage, dockActiveKey, openPanel } = dock;
+  const { clearDockPages, closeDockPage, dockActiveKey, openPanel, revealDockPage } = dock;
   const userId = useAuth().user?.userId ?? null;
   const projectId = useProject().currentProject?.projectId ?? null;
   const location = useLocation();
@@ -331,7 +334,12 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     if (owner) return focusSessionMachine(owner.session.sessionId, owner.machineId);
   }, [owner]);
 
-  function openBesideSession(id: string, page: OpenPage, source?: SessionLocation) {
+  function openBesideSession(
+    id: string,
+    page: OpenPage,
+    source?: SessionLocation,
+    { returning = false }: { returning?: boolean } = {},
+  ) {
     const target = sessionToolTarget(page.path);
     if (target === null && !page.catalogDock) {
       go(visitPage(ref.current, page));
@@ -369,6 +377,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       };
       resourceOwners.current.set(page.id, resource);
       hosts.current.set(page.id, catalogSession);
+      revealDockPage(dockPageKey(page.id));
       go(
         paired(ref.current, catalogSession, { ...page, catalogDock: true, resourceHost: resource }),
         currentId === page.id,
@@ -377,11 +386,12 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     }
     const sequence = ++readNumber.current;
     function attach(session: OpenPage) {
+      if (!returning) revealDockPage(dockPageKey(page.id));
       if (source || session.sessionHost) {
         hosts.current.set(page.id, session);
         hosts.current.set(session.id, session);
       }
-      if (pair?.app.id === page.id && pair.session.id === session.id)
+      if (!returning && pair?.app.id === page.id && pair.session.id === session.id)
         openPanel(dockPageKey(page.id), "right");
       go(paired(ref.current, session, page), target === id && currentId === page.id);
     }
@@ -389,6 +399,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     const path = "/chat/" + encodeURIComponent(id);
     if (!source) {
       if (target && !hosts.current.has(page.id)) {
+        revealDockPage(dockPageKey(page.id));
         go(visitPage(ref.current, page));
         return;
       }
@@ -416,17 +427,30 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
         session.projectId !== requested.projectId
       )
         return;
-      const existing = ref.current.pages.find(
+      // A conversation on screen asked for the tool (its dock's "+", its launcher, its
+      // Shortcuts), so the tool docks beside that very page. Another page of the same Session,
+      // such as the machine-qualified one a reload on a tool's address leaves behind, would
+      // otherwise take the tool and come on screen in its place, with a dock of its own.
+      const shown = ref.current.pages.find(
         (p) =>
-          p.sessionHost?.session.sessionId === id &&
-          p.sessionHost.machineId === requested.machineId,
+          ref.current.visible.includes(p.id) &&
+          readsSession(p, id, requested.projectId, requested.machineId),
       );
+      const existing =
+        shown ??
+        ref.current.pages.find(
+          (p) =>
+            p.sessionHost?.session.sessionId === id &&
+            p.sessionHost.machineId === requested.machineId,
+        );
       const ordinaryInView =
         ordinary &&
         currentId === ordinary.id &&
         ref.current.visible.includes(ordinary.id) &&
         machineForSession(id) === requested.machineId;
-      const isolatedDraft = existing?.sessionHost?.isolatedDraft ?? !ordinaryInView;
+      const isolatedDraft = existing
+        ? (existing.sessionHost?.isolatedDraft ?? existing.id !== "chat:" + id)
+        : !ordinaryInView;
       attach({
         id:
           existing?.id ??
@@ -590,13 +614,13 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       });
     } else dismiss(id, page.kind === "session");
   };
-  const minimize = (id: string) => dismiss(id, true);
   const openPage = (page: OpenPage) => {
     const docked = byApp.current.get(page.id);
     if (docked) {
       const session =
         ref.current.pages.find((entry) => entry.id === docked.session.id) ?? docked.session;
       const app = { ...docked.app, path: page.path, title: page.title };
+      revealDockPage(dockPageKey(page.id));
       if (pair?.app.id === page.id && pair.session.id === session.id)
         openPanel(dockPageKey(page.id), "right");
       go(paired(ref.current, session, app));
@@ -604,7 +628,9 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     }
     // A bound tool renders in its authorized Session's dock. Its canonical address
     // resolves that scope even when another Session or resource currently has focus.
-    if (contextualDockPage(page.path)) {
+    const tool = contextualDockPage(page.path);
+    if (tool) {
+      revealDockPage(dockPageKey(tool.id));
       void navigate(page.path);
       return;
     }
@@ -616,6 +642,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   function openFromAppCenter(page: OpenPage, replace = false) {
     if (pair?.app.kind !== "catalog" || !pair.app.catalogDock) return false;
     hosts.current.set(page.id, pair.session);
+    revealDockPage(dockPageKey(page.id));
     go(paired(ref.current, pair.session, { ...page, catalogDock: true }), replace);
     return true;
   }
@@ -655,6 +682,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
             hosts.current.set(app.id, session);
             hosts.current.set(session.id, session);
           }
+          revealDockPage(dockPageKey(app.id));
           // The pair outlives its tab going out of sight: the dock hidden, or another tab
           // chosen. Docking the same app again changes no address, so show its tab here.
           if (pair?.app.id === app.id && pair.session.id === session.id)
@@ -662,7 +690,6 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
           go(paired(ref.current, session, app));
         },
         close,
-        minimize,
         fullScreen,
         ...(dockedFullScreen || nativeFullScreen
           ? {

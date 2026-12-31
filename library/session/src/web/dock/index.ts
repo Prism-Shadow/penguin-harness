@@ -6,6 +6,7 @@ export {
   detachDockPage,
   dockActiveKey,
   openPanel,
+  revealDockPage,
   setSessionPanelOpener,
 } from "./dock-state";
 
@@ -87,5 +88,8 @@ export {
   ownTerminals,
   selectTerminal,
   shownTerminalId,
+  terminalMachineOf,
   useDockSessionId,
 } from "./dock-terminal";
+
+export { DockCoverProvider, useDockCovered } from "./dock-cover";

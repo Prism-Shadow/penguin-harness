@@ -36,12 +36,17 @@ profile is assembled in this sequence:
 
 | Stage | Flags |
 | --- | --- |
-| The read-only world | `--ro-bind / /`, `--dev /dev`, `--proc /proc`, `--die-with-parent` |
+| The read-only world | `--ro-bind / /`, `--dev /dev`, `--unshare-pid`, `--unshare-ipc`, `--proc /proc`, `--die-with-parent` |
 | writable temp (either mode) | `--tmpfs /tmp`, `--bind <tmpdir> <same>` when `$TMPDIR` is elsewhere |
 | `workspace-write` | `--bind <workspaceRoot> <same>`, then `--bind <root> <same>` for each of the policy's `writableRoots` (the Session's scratchpad) |
 | `network: none` | `--unshare-net` |
 | `network: local` | not supported: an empty network namespace loses the host's loopback too |
 | `mask-paths` | `--tmpfs <dir>` or `--ro-bind /dev/null <file>` |
+
+The PID and IPC namespaces are the sandbox's own: a confined command sees and signals only
+its own processes (`ps` lists nothing of the host's), and reaches none of the host's System V
+IPC objects or POSIX message queues. It stays in the launcher's process group, so stopping the
+command still stops everything it started, and whatever it leaves running ends when it exits.
 
 Masking comes last on purpose: the entries have to shadow the read-only bind of `/` that
 would otherwise expose them. A path that does not exist is skipped — there is nothing to

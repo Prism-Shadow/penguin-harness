@@ -89,15 +89,17 @@ export function useModelSwitches({
   }, [runCompaction]);
 
   // Session picker pick: pinned directly while it cannot hurt (empty transcript, a re-pick
-  // of the displayed level, or right after a successful compaction), staged behind the
+  // of the displayed level, a pick that sends what was sent before, or right after a
+  // successful compaction), staged behind the
   // confirm dialog otherwise — switching the level mid-chat costs prompt-cache hits over
   // the whole history (issue #310), so the dialog offers compact-then-switch (recommended),
   // switch anyway, or cancel. The transcript is always loaded when the picker is clickable
   // (the composer only mounts once history load settles), so the live tail items are
   // authoritative here.
   const onPickTurnThinkingLevel = useCallback(
-    (level: string) => {
+    (level: string, sameUpstream = false) => {
       if (
+        !sameUpstream &&
         needsThinkingSwitchConfirm(
           stream.model.items,
           sessionThinkingLevel(turnThinkingLevel, agentThinkingLevel),

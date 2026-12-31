@@ -6,6 +6,7 @@ import {
   S,
   PageSlot,
   useRunningAppRecords,
+  usePageReloads,
   usePageWorkspace,
 } from "@prismshadow/penguin-web/internal";
 import { WorkbenchExitBall } from "@prismshadow/penguin-library-workbench/web";
@@ -53,6 +54,7 @@ export function PageArea({
   const location = useLocation();
   const apps = useRunningAppRecords();
   const appDrop = useAppDockDrop();
+  const reloads = usePageReloads();
   const { current, layout } = workspace;
   // A pointer landing inside a live frame transfers focus to its browsing context, so
   // its pointer event never reaches the wrapper in this document.
@@ -95,7 +97,11 @@ export function PageArea({
           ])}
           id={page.id}
         >
-          <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
+          {/* Keyed on its reloads: a reload mounts the page afresh in the slot it keeps. */}
+          <ErrorBoundary
+            key={reloads.get(page.id) ?? 0}
+            fallback={(error) => <RescuePanel error={error} />}
+          >
             {page.kind === "workbenches" ? (
               <WorkbenchDirectory path={page.path} />
             ) : (

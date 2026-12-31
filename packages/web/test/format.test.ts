@@ -101,33 +101,36 @@ describe("formatMoney", () => {
     expect(formatMoney(undefined)).toBe("—");
   });
 
-  it("defaults to USD, decimal places scale with magnitude", () => {
+  it("defaults to USD, decimal places scale with magnitude and never exceed three", () => {
     expect(formatMoney(0)).toBe("$0");
-    expect(formatMoney(0.1234)).toBe("$0.1234");
+    expect(formatMoney(0.1234)).toBe("$0.123");
+    expect(formatMoney(0.0012)).toBe("$0.001");
+    expect(formatMoney(0.0015)).toBe("$0.002");
+    expect(formatMoney(1.234)).toBe("$1.23");
     expect(formatMoney(1.5)).toBe("$1.50");
     expect(formatMoney(150)).toBe("$150");
   });
 
-  it("a cost below a tenth of a cent keeps four significant digits instead of rounding to zero", () => {
-    expect(formatMoney(0.0000123)).toBe("$0.0000123");
-    expect(formatMoney(0.00045678)).toBe("$0.0004568");
-    expect(formatMoney(0.0001, "CNY")).toBe("¥0.0007");
+  it("a nonzero cost below a tenth of a cent reads <$0.001, never zero", () => {
+    expect(formatMoney(0.0009428)).toBe("<$0.001");
+    expect(formatMoney(0.0000123)).toBe("<$0.001");
+    expect(formatMoney(-0.0004)).toBe(">-$0.001");
   });
 
-  it("CNY converted at 1:7", () => {
+  it("a figure that rounds up to the next tier takes that tier's places", () => {
+    expect(formatMoney(0.9996)).toBe("$1.00");
+    expect(formatMoney(99.996)).toBe("$100");
+  });
+
+  it("CNY converted at 1:7, the tenth-of-a-cent bound applied after conversion", () => {
     expect(formatMoney(0, "CNY")).toBe("¥0");
     expect(formatMoney(1, "CNY")).toBe("¥7.00");
-    expect(formatMoney(0.01, "CNY")).toBe("¥0.0700");
-  });
-
-  it("compact (narrow screens): sub-unit costs keep 2 significant digits, never rounding a nonzero cost to zero", () => {
-    expect(formatMoney(0.1234, "USD", { compact: true })).toBe("$0.12");
-    expect(formatMoney(0.0012, "USD", { compact: true })).toBe("$0.0012");
-    expect(formatMoney(0.00047, "USD", { compact: true })).toBe("$0.00047");
-    expect(formatMoney(1.5, "USD", { compact: true })).toBe("$1.50");
-    expect(formatMoney(150, "USD", { compact: true })).toBe("$150");
-    expect(formatMoney(0, "USD", { compact: true })).toBe("$0");
-    expect(formatMoney(0.01, "CNY", { compact: true })).toBe("¥0.07");
+    expect(formatMoney(0.01, "CNY")).toBe("¥0.070");
+    // $0.00014 is below the bound in dollars but ¥0.00098 is still below it in yuan…
+    expect(formatMoney(0.00014, "CNY")).toBe("<¥0.001");
+    // …while $0.0002 (<$0.001) is ¥0.0014, above it.
+    expect(formatMoney(0.0002)).toBe("<$0.001");
+    expect(formatMoney(0.0002, "CNY")).toBe("¥0.001");
   });
 });
 

@@ -10,8 +10,9 @@
  * - "Restore defaults" clears every binding.
  * - A binding judges a model by the MMSP client it is routed to and the modalities MMSP's registry
  *   lists for it there, as well as by its pair and vision mark.
- * - Declarations a package cannot stand behind are dropped: no plugin behind the module, a key
- *   that is not a binding key, a key an earlier package already declared.
+ *
+ * Which declarations stand (the attribution and the drops) and the store-facing set/get flow are
+ * the model domain package's suite.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
@@ -20,7 +21,6 @@ import { projectConfigPath } from "@prismshadow/penguin-core";
 import type { ToolModelBindingsResponse } from "@prismshadow/penguin-library-model";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { ToolModelCandidate } from "../src/services/tool-model-bindings.js";
-import { validBindings } from "../src/services/tool-model-bindings.js";
 import type { ModelsResponse } from "../src/api/types.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser, type TestApp } from "./helpers.js";
 
@@ -195,27 +195,5 @@ describe("what a binding judges a model by", () => {
     expect(configured.status, await configured.clone().text()).toBe(200);
     const { bindings } = (await (await owner.get(BINDINGS)).json()) as ToolModelBindingsResponse;
     expect(bindings[0]?.candidates).toEqual([routedToImages, listedAsImages]);
-  });
-});
-
-describe("which declarations stand", () => {
-  const code = { accepts: () => true };
-  const title = { en: "", zh: "" };
-  it("drops a module no plugin is behind, a bad key, and a key declared earlier", () => {
-    const warnings: string[] = [];
-    const kept = validBindings(
-      [
-        { id: "a.t2i", from: "A", key: "t2i", title, code },
-        { id: "x.t2i", from: "Orphan", key: "t2s", title, code },
-        { id: "a.bad", from: "A", key: "Not A Key", title, code },
-        { id: "b.t2i", from: "B", key: "t2i", title, code },
-        { id: "b.s2t", from: "B", key: "s2t", title, code },
-      ],
-      (module) => ({ A: "@a/tools", B: "@b/tools" })[module],
-      (line) => warnings.push(line),
-    );
-    expect(kept.map((b) => `${b.package} ${b.key}`)).toEqual(["@a/tools t2i", "@b/tools s2t"]);
-    expect(warnings).toHaveLength(3);
-    expect(warnings.find((w) => w.includes("b.t2i"))).toContain("'@a/tools' already declares");
   });
 });

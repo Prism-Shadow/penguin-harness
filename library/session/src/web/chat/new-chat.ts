@@ -11,8 +11,11 @@
  * stand in for the Project's defaults on every later "New chat".
  */
 import type { AgentSummary, ChatDefaultsDto } from "@prismshadow/penguin-server/api";
-import { hasDraftUploads, isConversationAgent } from "@prismshadow/penguin-web/internal";
-import { pickDefaultAgent } from "@prismshadow/penguin-web/internal-hub";
+import {
+  hasDraftUploads,
+  isConversationAgent,
+  pickDefaultAgent,
+} from "@prismshadow/penguin-web/internal";
 
 import {
   clearDraft,

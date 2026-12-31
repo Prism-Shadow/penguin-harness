@@ -22,6 +22,8 @@ const FAST_POLL_MS = 1_500;
 const SLOW_POLL_MS = 8_000;
 
 let statusCache: DesktopUpdateStatus | null = null;
+/** Whether the server last said a desktop app is linked to it; assumed until it says otherwise. */
+let linkedCache = true;
 let inflight: Promise<void> | null = null;
 /** The armed row-initiated check; null = none. Module-level so it survives the modal closing. */
 let watch: { atClickSeq: number | null; armedAt: number } | null = null;
@@ -36,6 +38,16 @@ function notifyAll(): void {
 /** The latest snapshot, for callers outside React (the flow's actions). */
 export function getDesktopUpdateStatus(): DesktopUpdateStatus | null {
   return statusCache;
+}
+
+/** Whether a desktop app is linked to the server, as its last answer said. */
+export function isDesktopLinked(): boolean {
+  return linkedCache;
+}
+
+/** Whether a read of the snapshot is on the wire (the not-connected line's Retry spins on it). */
+export function isDesktopUpdatePolling(): boolean {
+  return inflight !== null;
 }
 
 /** Whether a row-initiated check is armed and unsettled (the shell's `checking` frame may not have landed yet). */
@@ -64,6 +76,7 @@ function poll(): Promise<void> {
     try {
       const res = await api.getDesktopUpdate();
       statusCache = res.status;
+      linkedCache = res.linked !== false;
     } catch {
       // The page can outlive a server restart by a beat; the next poll self-corrects.
       // An armed watch still ages toward its timeout through the settle below.
@@ -73,6 +86,7 @@ function poll(): Promise<void> {
       notifyAll();
     }
   })();
+  notifyAll();
   return inflight;
 }
 

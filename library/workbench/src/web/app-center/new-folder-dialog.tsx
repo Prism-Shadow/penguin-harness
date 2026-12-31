@@ -14,7 +14,7 @@
  * was opened for already picked when it came from a tile's menu.
  */
 import { useRef } from "react";
-import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
+import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
   Button,
   Checkbox,
@@ -151,7 +151,7 @@ function NewFolderForm({
                     onChange={(on) => toggle(app.id, on)}
                     label={
                       <span className="flex min-w-0 items-center gap-2">
-                        <TileIcon shortcut={app.shortcut} title={title} size={ICON_SIZE.navRow} />
+                        <TileIcon shortcut={app.shortcut} size={ICON_SIZE.navRow} />
                         <span className="truncate">{title}</span>
                       </span>
                     }

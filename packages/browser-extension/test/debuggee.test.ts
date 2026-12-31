@@ -5,16 +5,18 @@
  *   sent at the same moment share that one attach.
  * - Given `events` on a command, only those CDP events of the tab are relayed, until a later
  *   command names others; a command without `events` keeps the list; out-of-process frames'
- *   events are never relayed.
+ *   events are never relayed, and neither is a network or audit event, even one the server
+ *   names (their headers carry the user's cookies).
  * - Given a minute without commands, the tab is detached (the infobar can go); the next command
  *   attaches again, and a command still running is never detached under.
  * - Given a command that arrives while the idle detach runs, it waits for it and attaches again.
+ * - Given a tab an agent's turn lease holds, it is not detached for idleness until let go.
  * - Given the infobar's Cancel, every driven tab is released to its server, and nothing attaches
  *   again on its own.
  * - Given a page Chrome does not let extensions debug, the tab is released as `restricted` and
  *   never attached.
- * - Given a cookie, storage, browser or file method, or a navigation to a local page, nothing
- *   reaches Chrome.
+ * - Given a cookie, cache, storage, browser or file method (files dropped on the page among
+ *   them), or a navigation to a local page, nothing reaches Chrome; a drag without files does.
  * - Given a tab that navigated to a restricted page under the debugger, it is released; a
  *   closed tab is left to the tab events.
  * - Given a session left attached by a previous worker, the command runs on it.
@@ -106,6 +108,36 @@ describe("relayed events", () => {
       { tabId: tab, method: "Page.javascriptDialogOpening", params: { message: "Again" } },
     ]);
   });
+
+  it("never relays a network or audit event, even one the server names", async () => {
+    const tab = webTab();
+    const { debuggee: d, relayed } = debuggee();
+    await d.send(tab, "Network.enable", {}, [
+      "Network.requestWillBeSentExtraInfo",
+      "Network.responseReceivedExtraInfo",
+      "Audits.issueAdded",
+      "Page.javascriptDialogOpening",
+    ]);
+    // The command itself is allowed: only what it would let the server hear is not.
+    expect(fake.commands.map((c) => c.method)).toEqual(["Network.enable"]);
+    fake.events.debuggerEvent.fire({ tabId: tab }, "Network.requestWillBeSentExtraInfo", {
+      headers: { Cookie: "sid=secret" },
+    });
+    fake.events.debuggerEvent.fire({ tabId: tab }, "Network.responseReceivedExtraInfo", {
+      headers: { "Set-Cookie": "sid=secret" },
+      headersText: "HTTP/1.1 200 OK\r\nSet-Cookie: sid=secret\r\n",
+    });
+    fake.events.debuggerEvent.fire({ tabId: tab }, "Audits.issueAdded", {
+      issue: { details: { cookieIssueDetails: { rawCookieLine: "sid=secret" } } },
+    });
+    fake.events.debuggerEvent.fire({ tabId: tab }, "Page.javascriptDialogOpening", {
+      message: "Sure?",
+    });
+
+    expect(relayed).toEqual([
+      { tabId: tab, method: "Page.javascriptDialogOpening", params: { message: "Sure?" } },
+    ]);
+  });
 });
 
 describe("detaching when idle", () => {
@@ -155,6 +187,22 @@ describe("detaching when idle", () => {
   });
 });
 
+describe("a tab an agent's turn holds", () => {
+  it("stays attached while held, so the block on the user's input stays, and detaches a minute after", async () => {
+    const tab = webTab();
+    const { debuggee: d } = debuggee();
+    await d.send(tab, "Runtime.evaluate", { expression: "1" });
+    d.hold(tab, true);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(fake.attached.has(tab)).toBe(true);
+    d.hold(tab, false);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(fake.attached.has(tab)).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fake.attached.has(tab)).toBe(false);
+  });
+});
+
 describe("the user's Cancel on the infobar", () => {
   it("releases every driven tab and attaches nothing again by itself", async () => {
     const one = webTab();
@@ -192,12 +240,36 @@ describe("pages the extension may not drive", () => {
     ["another target", "Target.attachToTarget", { targetId: "x" }],
     ["the browser", "Browser.close", {}],
     ["local files on an input", "DOM.setFileInputFiles", { files: ["/etc/passwd"] }],
+    [
+      "local files dropped on the page",
+      "Input.dispatchDragEvent",
+      {
+        type: "drop",
+        x: 1,
+        y: 1,
+        data: { items: [], files: ["/etc/passwd"], dragOperationsMask: 1 },
+      },
+    ],
+    ["the browser cache", "Network.clearBrowserCache", {}],
+    [
+      "a fetch answered with the response's headers",
+      "Network.loadNetworkResource",
+      { url: "https://example.com/", options: { disableCache: false, includeCredentials: true } },
+    ],
   ])("refuses %s before it reaches Chrome", async (_name, method, params) => {
     const tab = webTab();
     const { debuggee: d } = debuggee();
     await expect(d.send(tab, method, params)).rejects.toThrow("cdp_refused");
     expect(fake.attaches).toEqual([]);
     expect(fake.commands).toEqual([]);
+  });
+
+  it("lets a drag through that carries no files", async () => {
+    const tab = webTab();
+    const { debuggee: d } = debuggee();
+    const drag = { type: "dragEnter", x: 1, y: 1, data: { items: [], dragOperationsMask: 1 } };
+    await d.send(tab, "Input.dispatchDragEvent", drag);
+    expect(fake.commands.map((c) => c.params)).toEqual([drag]);
   });
 
   it("refuses a navigation to a local page", async () => {

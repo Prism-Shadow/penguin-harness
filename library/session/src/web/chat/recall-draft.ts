@@ -14,6 +14,9 @@
  *   a Send that can never enable — and by the time the composer sees them, their scratchpad
  *   copies are already deleted server-side, making the chips the only copy left. Images
  *   never release the chip: a goal carries them on its round-1 message.
+ *
+ * A stopped run's message put back by 「[修改]」 merges the same way, and brings the Skills it
+ * was sent with into the selection (mergeRestoredSkills).
  */
 export interface RecalledDraftMerge {
   /** The new draft body: recalled text in front, the current draft behind. */
@@ -39,4 +42,26 @@ export function mergeRecalledDraft(args: {
       : current
     : args.recalledText;
   return { text, dropGoal: args.goalOn && args.recalledFiles > 0 };
+}
+
+/**
+ * The Skill selection once a message sent with Skills comes back to the composer (「[修改]」 on
+ * a stopped run): the current picks stay, and the message's Skills join them — only those the
+ * Agent still has installed, each once, in the order the message named them.
+ */
+export function mergeRestoredSkills(args: {
+  /** The composer's current selection. */
+  selected: readonly string[];
+  /** The Skills the message was sent with. */
+  restored: readonly string[];
+  /** The Skills the current Agent has installed. */
+  installed: readonly string[];
+}): string[] {
+  const added = args.restored.filter(
+    (name, i) =>
+      args.installed.includes(name) &&
+      !args.selected.includes(name) &&
+      args.restored.indexOf(name) === i,
+  );
+  return [...args.selected, ...added];
 }

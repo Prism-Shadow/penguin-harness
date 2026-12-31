@@ -1,3 +1,11 @@
+/**
+ * Subagent addressing and revival across parent sessions and cold server restarts.
+ *
+ * - Given child sessions spawned by a parent, when addressed by eight-character suffix,
+ *   `subagent-`-prefixed handle, longer suffix, or full Session ID before and after a cold
+ *   restart, then `input_subagent` and the panel routes reach the original child session,
+ *   enforce project/ownership boundaries, and reject ambiguous suffixes.
+ */
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { expect, it } from "vitest";
 import {
@@ -18,8 +26,17 @@ function payloads(records: readonly AmspRecord[]) {
     );
 }
 const project = "default_project";
+/** An input_subagent wait longer than any child round here takes, even on a loaded machine. */
+const ROUND_WINDOW_MS = 30000;
 const agent = "default_agent";
-const usage = { prompt_tokens: 4, cached_tokens: 0, response_tokens: 4, thoughts_tokens: 0 };
+/** One MMSP usage bucket of `n` text Tokens (MMSP 0.6.0 splits every bucket by modality). */
+const text = (n: number) => ({ text: n, image: 0, video: 0, audio: 0, tool: 0 });
+const usage = {
+  prompt_tokens: text(4),
+  cached_tokens: text(0),
+  response_tokens: text(4),
+  thoughts_tokens: text(0),
+};
 
 it("addresses and stops original child Sessions by true ID across authorized parents and a cold restart", async () => {
   const pending = new Map<string, { name: string; args: Record<string, unknown> }>();
@@ -98,11 +115,40 @@ it("addresses and stops original child Sessions by true ID across authorized par
     async function roster() {
       const response = await client.get(url + "/subagents");
       expect(response.status).toBe(200);
-      return ((await response.json()) as { items: Array<{ sessionId: string; turnKey: string }> })
-        .items;
+      // Which children the parent owns: their run state (`running` and its times) moves with
+      // every round and is not part of the roster.
+      const { items } = (await response.json()) as {
+        items: Array<{
+          sessionId: string;
+          turnKey: string;
+          running?: boolean;
+          taskBeganAt?: string;
+          lastTaskEnd?: string;
+        }>;
+      };
+      return items.map(({ running: _r, taskBeganAt: _b, lastTaskEnd: _e, ...child }) => child);
     }
     async function trace(sid: string) {
       return host.deps.traceService.readMessages(project, agent, sid);
+    }
+    /**
+     * Waits until the parent owes no subagent report and runs no Task. After a restart, the
+     * parent's load recovers the reports a stopped runtime still owed it, and delivering them
+     * starts a parent turn (a post meanwhile is refused with task_in_progress, as designed):
+     * the report is owed until its notice is in the parent's Trace, and the turn is over once
+     * the parent is idle again.
+     */
+    async function parentSettled() {
+      const row = host.deps.sessionsRepo.findById(parent)!;
+      await expect
+        .poll(
+          async () => ({
+            owed: (await host.deps.traceService.unsettledSubagents(row)).length,
+            status: host.deps.manager.statusOf(parent),
+          }),
+          { timeout: 15000 },
+        )
+        .toEqual({ owed: 0, status: "idle" });
     }
     for (const key of ["SPAWN_ONE", "SPAWN_TWO"])
       await task(key, "run_subagent", { prompt: "Check the notes", run_in_background: true });
@@ -122,7 +168,10 @@ it("addresses and stops original child Sessions by true ID across authorized par
       await task("PARENT_" + step, "input_subagent", {
         subagent_id: step === "FULL_ID" ? ids[index] : handles[index],
         prompt: marker,
-        yield_time_ms: 1000,
+        // The window outlasts the child's whole round, so the round always ends inside the
+        // call: a round that outlived it would report back later and start a parent turn
+        // that races the next post.
+        yield_time_ms: ROUND_WINDOW_MS,
       });
       const actual = await trace(ids[index]!);
       expect(payloads(actual).some((r) => r.role === "user" && r.text?.includes(marker))).toBe(
@@ -145,7 +194,7 @@ it("addresses and stops original child Sessions by true ID across authorized par
         {
           subagent_id: address,
           prompt: marker,
-          yield_time_ms: 1000,
+          yield_time_ms: ROUND_WINDOW_MS,
         },
         "/api/sessions/" + otherId,
       );
@@ -198,6 +247,9 @@ it("addresses and stops original child Sessions by true ID across authorized par
     await deliver("RECONNECT", 1);
     host = await restartTestApp(host);
     client = apiClient(host.app, (await loginAdmin(host.app)).cookie);
+    // The parent loads, and whatever report the restart left owed is delivered and answered.
+    await host.deps.manager.preload(parent);
+    await parentSettled();
     const direct = "/api/sessions/" + ids[0];
     expect(
       (
@@ -227,6 +279,17 @@ it("addresses and stops original child Sessions by true ID across authorized par
     await deliver("AFTER_RESTART", 0);
     await deliver("SECOND_CHILD", 1);
     await deliver("FULL_ID", 0);
+    // A model passing the legacy `subagent-<suffix>` form resolves the owned child after restart too.
+    await task("PARENT_PREFIXED", "input_subagent", {
+      subagent_id: "subagent-" + handles[0],
+      prompt: "DELIVERY_PREFIXED_HANDLE",
+      yield_time_ms: ROUND_WINDOW_MS,
+    });
+    expect(
+      payloads(await trace(ids[0]!)).some(
+        (r) => r.role === "assistant" && r.text?.includes("DELIVERY_PREFIXED_HANDLE"),
+      ),
+    ).toBe(true);
     await fromOtherParent(ids[0]!, "DELIVERY_AFTER_COLD_REOPEN");
     expect(await roster()).toEqual(initial);
 

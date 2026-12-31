@@ -42,6 +42,8 @@ export function filesScopeKey(scope: FilesScope): string {
 
 /** The panel's operations over one scope. */
 export interface FilesApi {
+  /** The machine every operation goes to; null for this server. */
+  machineId: string | null;
   list(path: string): Promise<WorkspaceFilesResponse>;
   /** A URL an <img>, an <a> or a fetch can use: inline, or as a download. */
   fileUrl(path: string, download?: boolean): string;
@@ -64,6 +66,7 @@ export function filesApi(scope: FilesScope): FilesApi {
     const id = scope.sessionId;
     const machine = scope.machineId === undefined ? machineForSession(id) : scope.machineId;
     return {
+      machineId: machine,
       list: (path) => api.listWorkspaceFiles(id, path, machine),
       fileUrl: (path, download) => api.workspaceFileUrl(id, path, download, machine),
       previewUrl: (path) => api.workspaceFilePreviewUrl(id, path, machine),
@@ -82,6 +85,7 @@ export function filesApi(scope: FilesScope): FilesApi {
     machineId: scope.machineId,
   };
   return {
+    machineId: dir.machineId,
     list: (path) => api.listWorkspaceDirFiles(dir, path),
     fileUrl: (path, download) => api.workspaceDirFileUrl(dir, path, download),
     previewUrl: (path) => api.workspaceDirPreviewUrl(dir, path),

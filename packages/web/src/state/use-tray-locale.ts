@@ -31,8 +31,8 @@ void _localesAgree;
 
 export function useTrayLocale(): void {
   const { locale } = useLocale();
-  const { desktopMode, sessionVia } = useAuth();
-  const shell = isDesktopShellWindow({ desktopMode, sessionVia });
+  const { sessionVia } = useAuth();
+  const shell = isDesktopShellWindow({ sessionVia });
   useEffect(() => {
     if (!shell) return;
     void api.setDesktopTray({ locale }).catch(() => {});

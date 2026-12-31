@@ -6,7 +6,7 @@
  * The draft holds the entries as a string array (empty rows included while being typed);
  * on save the server receives the trimmed, de-duplicated string array.
  */
-import type { PluginConfigField } from "@prismshadow/penguin-server/api";
+import type { PluginConfigField } from "@prismshadow/penguin-library-plugin/types";
 import {
   Button,
   FieldError,

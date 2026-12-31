@@ -30,7 +30,10 @@ import type { WebSocket } from "ws";
 import { ADMIN_USER_ID } from "../src/auth/service.js";
 import type { Http } from "../src/http/app.js";
 import { machineApi } from "@prismshadow/penguin-library-machine/machine-api";
-import { StreamAnswer, carryStreamAnswer } from "../src/socket/stream-answer.js";
+import {
+  StreamAnswer,
+  carryStreamAnswer,
+} from "@prismshadow/penguin-library-http/socket-stream-answer";
 import { apiClient, createTestApp, loginAdmin, provisionUser, tokenClient } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { fakeMachinesNode } from "./fixtures/machines.js";
@@ -340,7 +343,7 @@ describe("a Session-level request for a machine's Session", () => {
       () => false,
     );
     // The platform's entry for a call the API socket carried (hmr/platform.ts), as that user.
-    const platform = t.boot.tree.api<Http>("ApiModule", "Http");
+    const platform = t.boot.tree.api<Http>("HttpCoreModule", "Http");
     const request = new Request(`http://localhost/api/sessions/${id}/stream`, {
       headers: { accept: "text/event-stream" },
     });

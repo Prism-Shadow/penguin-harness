@@ -2,7 +2,7 @@
  * A failed app's error: what its last load recorded, as the compiler or the loader wrote it. The
  * Agent that owns the app reads the same message from its folder, so the user can hand it over as
  * it is: "Fix with AI" in the footer does that, through the default Agent
- * (features/ai-create/workbench-repair.tsx). 「[报告问题]」 follows the error, since it may come
+ * (library/agent/src/web/ai-create/workbench-repair.tsx). 「[报告问题]」 follows the error, since it may come
  * from what the platform provides rather than from the app's code.
  */
 import { useMemo } from "react";
@@ -15,7 +15,7 @@ import {
   toldReport,
 } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
-import { useWorkbenchRepair } from "@prismshadow/penguin-web/features/ai-create";
+import { useWorkbenchRepair } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { workbenchLoadFailure } from "../workbenches";
 
 /** The app whose error the dialog shows, and that error. */

@@ -224,8 +224,8 @@ While a Task is running, the host can queue a user message with `session.steer(i
 ### Text and images in a steering message
 
 - The input's user text becomes the body of the `[user_steering]` block.
-- Its images follow it as ordinary user image messages, so an image with no caption is a complete steering message.
-- On a model without vision, images fold into `[attached image: <path>]` lines **inside** the block, exactly as a Prompt's images do. The block must stay the whole text; otherwise the message would lose its steering identity and read as a new Task.
+- Its images fold into `[attached image: <path>]` lines **inside** the block, exactly as a Prompt's images do, so an image with no caption is a complete steering message. The block must stay the whole text; otherwise the message would lose its steering identity and read as a new Task.
+- On a model with vision, the image messages follow the block as references to the saved files.
 
 ### Delivery guarantees
 
@@ -243,12 +243,16 @@ While a Task is running, the host can queue a user message with `session.steer(i
 
 ## Input images
 
-An input image either rides the request as an image message or becomes an `[attached image: <path>]` line pointing at a file in the Session scratchpad. The model then views the file with `read_file`, and the Web App restores the thumbnail from the path. The conversion is one function, bound once per Session; it is the only layer that knows both the scratchpad and the model's capability. Each input path decides for itself whether to apply it:
+Every input image is written to the Session scratchpad as `upload-<8hex>.<ext>` and named by an `[attached image: <path>]` line at the end of the user text, whatever the model. The Agent can find it again by path: read it with `read_file`, crop it, or hand it to a subagent. The Web App restores the thumbnail from the path.
 
-| Input | Folds when | Applied at |
-| --- | --- | --- |
-| Prompt (`run`) | the model has no vision | run entry, before Trace and title material |
-| Steering (`steer`) | the model has no vision | delivery, at the turn boundary — queuing must stay synchronous, and a queue discarded on abort would otherwise leave orphan files |
+On a model without vision that line is all the model gets, and it views the file with `read_file`. On a model with vision the image message stays too, right after the text that carries the line, but its `image_url` becomes `penguin-file:<file name>`: a reference to the file, not a second copy of the bytes. `GenerativeModel` reads and encodes the file when it assembles the request, memoized per file (path, mtime and size), so the same image goes out as the same bytes on every request and the prompt cache holds. A file that is gone by then is sent as one line saying so, and the run continues. The Trace records only the reference; a Trace written before this keeps its inline `data:` images, which still render and still send.
+
+The conversion is one function, bound once per Session; it is the only layer that knows both the scratchpad and the model's capability:
+
+| Input | Applied at |
+| --- | --- |
+| Prompt (`run`) | run entry, before Trace and title material |
+| Steering (`steer`) | delivery, at the turn boundary — queuing must stay synchronous, and a queue discarded on abort would otherwise leave orphan files |
 
 Goal mode adds no rule of its own. Images attached to a goal ride round 1 with the user's message and fold like a Prompt's images; later rounds re-inject the objective text only. See [Goal mode](/goal-mode).
 

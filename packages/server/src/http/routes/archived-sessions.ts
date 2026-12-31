@@ -29,8 +29,8 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type {
   ArchiveCaller,
   ArchivedSessionsService,
-} from "../../services/archived-sessions-service.js";
-import { HttpError } from "../errors.js";
+} from "@prismshadow/penguin-library-session/archived-sessions-service";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   badRequest,
   listingViewOfRequest,

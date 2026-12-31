@@ -47,12 +47,9 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-export { checkoutRoot };
+import { cliShimDir } from "@prismshadow/penguin-library-platform/agent-env";
 
-/** `<root>/bin`, the directory the shim is written to and the Session puts on PATH. */
-export function cliShimDir(root: string): string {
-  return path.join(root, "bin");
-}
+export { checkoutRoot, cliShimDir };
 
 /**
  * Where an offered CLI comes from:

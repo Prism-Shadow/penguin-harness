@@ -11,7 +11,7 @@
  * issue — and 「[报告问题]」 after it, since each is a failure the app was told about.
  */
 import { useId, useMemo, useState } from "react";
-import type { PluginIndexResponse } from "@prismshadow/penguin-server/api";
+import type { PluginIndexResponse } from "@prismshadow/penguin-library-plugin/types";
 import { Notice, ReportIssueAction, TextAction, toldReport } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 

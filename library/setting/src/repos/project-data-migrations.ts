@@ -4,7 +4,7 @@
  * is the server's; this only stores and reads the rows. Built outside a tree too (`wire`): the
  * migrations run while a generation boots, before its module tree exists.
  */
-import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import { Component, Use } from "@prismshadow/penguin-core/plugin";
 import type { Db } from "@prismshadow/penguin-library-db";
 import type { ProjectDataMigrationRow, ProjectDataMigrations } from "../project-data-migrations.js";
 

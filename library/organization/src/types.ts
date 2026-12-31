@@ -5,20 +5,89 @@
  * S20). One package, no server dependencies — the server imports these; nothing here imports
  * the server.
  */
+import type { OrgTriggerKind } from "@prismshadow/penguin-core";
 import type { AgentDeletionInfo } from "@prismshadow/penguin-library-agent/types";
 import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
-import type { ScheduleStatus } from "@prismshadow/penguin-library-session/schedules";
-import type { SessionStatus } from "@prismshadow/penguin-library-session/session";
-import type { OrgCalendarOutcome, OrgChannelMessage } from "./organization.js";
+import type { ScheduleStatus, SessionStatus } from "@prismshadow/penguin-library-session/contract";
 
-export type {
-  OrgCalendarOutcome,
-  OrgChannelMessage,
-  OrgChannelNotice,
-  OrgChannelNoticeKind,
-  OrgTicketChange,
-  OrgTriggerKind,
-} from "./organization.js";
+export type { OrgTriggerKind };
+
+/** From packages/server (api/types.ts): the org runtime's calendar/ticket outcomes -
+ * the org cache rows carry them. */
+export type OrgCalendarOutcome = "fired" | "queued" | "paused" | "missed" | "error";
+
+export type OrgTicketChange = "assigned" | "blocked" | "blocker_closed" | "done" | "rejected";
+
+export type OrgChannelNoticeKind =
+  | "employee_joined"
+  | "employee_left"
+  | "channel_created"
+  | "channel_archived"
+  | "channel_unarchived"
+  | "channel_joined"
+  | "channel_invited"
+  | "channel_left"
+  | "channel_removed"
+  | "budget_warned"
+  | "budget_paused"
+  /**
+   * Legacy, read-only: ticket changes no longer write into a channel — the board is read from
+   * the board and the overview's inbox. These three kinds stay so the lines already in an
+   * organization's message files keep rendering; nothing writes them any more.
+   */
+  | "ticket_blocked"
+  | "ticket_done"
+  | "ticket_rejected";
+
+export interface OrgChannelNotice {
+  kind: OrgChannelNoticeKind;
+  params: Record<string, string>;
+}
+
+export interface OrgChannelMessage {
+  id: string;
+  /** ISO 8601 UTC. */
+  time: string;
+  /** `agent:<id>` / `user:<id>` / `system`. */
+  sender: string;
+  hop: number;
+  text: string;
+  /** Principals mentioned, `all` included. */
+  mentions: string[];
+  refs?: { ticket?: string; session?: string; replyTo?: string };
+  /** Present on `system` lines the server wrote with a structured notice; absent on lines from before the field existed. */
+  notice?: OrgChannelNotice;
+}
+
+export type CompanyServerEvent =
+  /** A work run (desk session) or ticket session was started by the organization scheduler or a ticket start. */
+  | {
+      type: "org_run";
+      projectId: string;
+      orgId: string;
+      agentId: string;
+      sessionId: string;
+      kind: OrgTriggerKind;
+    }
+  /** A new channel message (mentions included, so the client can tell whether it is addressed). */
+  | {
+      type: "org_channel";
+      projectId: string;
+      orgId: string;
+      channelId: string;
+      message: OrgChannelMessage;
+    }
+  /** A ticket's status, owner, blocked state or contributing sessions changed. */
+  | { type: "org_ticket"; projectId: string; orgId: string; ticketId: string; change: string }
+  /** Budget warning, pause or resume for an employee. */
+  | {
+      type: "org_budget";
+      projectId: string;
+      orgId: string;
+      agentId: string;
+      state: "warned" | "paused" | "resumed";
+      ratio: number;
+    };
 
 // ---------------------------------------------------------------------------
 // Company mode: organizations (files are the truth; every DTO here is a projection)
@@ -143,7 +212,7 @@ export interface OrgEmployeeItem {
   /**
    * Present when the employee has an avatar: the content revision of the image served at
    * `GET …/employees/:agentId/avatar` (append it as `?rev=` — the image is cached for good).
-   * Absent, surfaces draw the letter tile.
+   * Absent, surfaces draw the employee's default avatar (the Agent mascot).
    */
   avatarRev?: string;
   title: string;
@@ -179,6 +248,10 @@ export interface OrgEmployeeItem {
 export interface OrgChartResponse {
   ceoAgentId: string;
   employees: OrgEmployeeItem[];
+  /** The organization's `budget_warn_ratio`: the spend ratio an employee's meter turns attention at. */
+  budgetWarnRatio: number;
+  /** The organization's `budget_pause_ratio`: the spend ratio an employee's meter turns danger at. */
+  budgetPauseRatio: number;
 }
 
 export interface OrgCalendarItem {
@@ -408,6 +481,10 @@ export interface OrgFinanceResponse {
   total: number;
   /** Some usage ran on a model without pricing: tokens were counted, cost is a lower bound. */
   unpriced: boolean;
+  /** The organization's `budget_warn_ratio`, as the finance page states it. */
+  budgetWarnRatio: number;
+  /** The organization's `budget_pause_ratio`, as the finance page states it. */
+  budgetPauseRatio: number;
 }
 
 export interface OrgDeskItem {

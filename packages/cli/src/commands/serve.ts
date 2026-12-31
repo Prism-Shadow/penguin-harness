@@ -32,10 +32,10 @@ import {
   DEFAULT_SERVER_PORT,
   SERVER_RESTART_EXIT_CODE,
   resolveRoot,
-} from "@prismshadow/penguin-core";
-import { liveServerLock } from "@prismshadow/penguin-server/lock";
+} from "@prismshadow/penguin-core/runtime-env";
+import { isRootOwned, liveServerLock } from "@prismshadow/penguin-server/lock";
 import type { Command } from "commander";
-import type { Messages, WebProbeFailureKind } from "@prismshadow/penguin-server/cli";
+import type { CliMessages, WebProbeFailureKind } from "../messages/index.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 import { registerResetPasswordCommand } from "./reset-password.js";
@@ -119,22 +119,16 @@ export function cliEntryFor(argv1: string | undefined): string | null {
 }
 
 /**
- * Sets PORT / HOST then starts the service: the server entry point only reads
- * process.env, and its dotenv loading never overrides existing environment variables,
- * so the values written here are the ones that take effect (options take priority over
- * .env and any pre-existing env vars).
+ * Prefer a reachable instance so `web` can open it and `server` can print its URL.
+ * Failing that, check ownership before spawning a child. The server still claims
+ * the root itself, including when several launchers reach a free root together.
  */
-/**
- * Pre-start lock check: the App URL of a live server already owning the data root this
- * process would use (same resolution as the server: PENGUIN_HOME or the default root),
- * or null. The server itself re-checks on startup (the in-process backstop); checking
- * here keeps the friendly path — `penguin server` refuses with the URL, `penguin web`
- * simply opens the existing instance. Locks live per data root, so a second server on a
- * DIFFERENT root is untouched. See @prismshadow/penguin-server/lock.
- */
-async function existingInstanceUrl(): Promise<string | null> {
-  const lock = await liveServerLock(resolveRoot());
-  return lock === null ? null : `http://localhost:${lock.port}/`;
+async function existingInstanceUrl(t: CliMessages): Promise<string | null> {
+  const root = resolveRoot();
+  const lock = await liveServerLock(root);
+  if (lock !== null) return `http://localhost:${lock.port}/`;
+  if (isRootOwned(root)) throw new Error(t.serve.rootBusy);
+  return null;
 }
 
 /** Marks the service child a supervising `penguin server|web` spawned: it runs the server in-process. */
@@ -157,7 +151,7 @@ export function supervisorDecision(
  * requests. Returns once the first child is spawned; the process then lives as long as
  * the child does (the handle keeps the event loop alive) and takes its exit code.
  */
-function supervise(cliEntry: string, host: string, port: number, t: Messages): void {
+function supervise(cliEntry: string, host: string, port: number, t: CliMessages): void {
   let stopping = false;
   let child: ChildProcess | null = null;
   const spawnChild = (): void => {
@@ -192,7 +186,7 @@ function supervise(cliEntry: string, host: string, port: number, t: Messages): v
 
 async function startServer(
   opts: { port?: string; host?: string },
-  t: Messages,
+  t: CliMessages,
 ): Promise<{ host: string; port: number }> {
   const port = resolvePort(opts.port, process.env.PORT);
   const host = opts.host ?? process.env.HOST ?? DEFAULT_HOST;
@@ -354,12 +348,12 @@ function openBrowser(url: string): void {
  * named); `status`, `stop` and `reset-admin-password` are commands of their own whose keys
  * sit under this one, and only dispatch on an exact name match.
  */
-export function registerServerCommand(server: Command, t: Messages): void {
+export function registerServerCommand(server: Command, t: CliMessages): void {
   server
     .option("--port <port>", t.serve.port)
     .option("--host <host>", t.serve.host)
     .action(async (opts: { port?: string; host?: string }) => {
-      const existing = await existingInstanceUrl();
+      const existing = await existingInstanceUrl(t);
       if (existing !== null) {
         process.stderr.write(t.serverAlreadyRunning(existing) + "\n");
         process.exitCode = 1;
@@ -370,7 +364,7 @@ export function registerServerCommand(server: Command, t: Messages): void {
 }
 
 /** Fills in `penguin web`, on the node the host located by the command's key. */
-export function registerWebCommand(web: Command, t: Messages): void {
+export function registerWebCommand(web: Command, t: CliMessages): void {
   web
     .option("--port <port>", t.serve.port)
     .option("--host <host>", t.serve.host)
@@ -379,7 +373,7 @@ export function registerWebCommand(web: Command, t: Messages): void {
     .action(async (opts: { port?: string; host?: string; open: boolean; app?: string }) => {
       // Resolved first so a malformed spec fails before anything starts.
       const page = opts.app === undefined ? "" : appPagePath(opts.app);
-      const existing = await existingInstanceUrl();
+      const existing = await existingInstanceUrl(t);
       if (existing !== null) {
         process.stdout.write(t.webAlreadyRunning(existing) + "\n");
         // Nothing is printed when attaching to a server that is already up: a server with
@@ -419,7 +413,7 @@ export function registerWebCommand(web: Command, t: Messages): void {
   },
 })
 export class ServerCommand {
-  @Bind("cli.server") command!: CliCommandCode<Messages>;
+  @Bind("cli.server") command!: CliCommandCode<CliMessages>;
   setup() {
     this.command = {
       register: (command, ctx) => {
@@ -445,7 +439,7 @@ export class ServerCommand {
   },
 })
 export class ServerResetAdminPasswordCommand {
-  @Bind("cli.server.reset-admin-password") command!: CliCommandCode<Messages>;
+  @Bind("cli.server.reset-admin-password") command!: CliCommandCode<CliMessages>;
   setup() {
     this.command = {
       register: (command, ctx) => {
@@ -471,7 +465,7 @@ export class ServerResetAdminPasswordCommand {
   },
 })
 export class WebCommand {
-  @Bind("cli.web") command!: CliCommandCode<Messages>;
+  @Bind("cli.web") command!: CliCommandCode<CliMessages>;
   setup() {
     this.command = {
       register: (command, ctx) => {

@@ -34,8 +34,8 @@ const DEMO = `${BASE}/demo`;
 /** The seeded admin's own project, for the cold anonymous-read app (its workbench is pre-seeded). */
 const DEFAULT_PROJECT = "default_project";
 const COLD_BASE = `/api/projects/${DEFAULT_PROJECT}/agents/${AGENT}/workbenches`;
-const HOST_KEY = "@prismshadow/penguin-server#WorkbenchHost";
-const MAIN_KEY = "@prismshadow/penguin-server#WorkbenchMain";
+const HOST_KEY = "penguin#WorkbenchHost";
+const MAIN_KEY = "penguin#WorkbenchMain";
 
 const TAB = {
   id: "demo.board",

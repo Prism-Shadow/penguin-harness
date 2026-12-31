@@ -6,7 +6,7 @@
  * - Given no arrangement of the viewer's, the system apps come first, in their order, then the
  *   workbenches; Machines is visible only to administrators.
  * - A system tile of the Web App's own opens its page at its own address, not a window, and its
- *   hint says it is a system app (a server module's iframe one opens in the window:
+ *   accessible name says it is a system app (a server module's iframe one opens in the window:
  *   app-center-frame-apps.test.ts).
  * - Its menu only opens and arranges it: no full screen, no Agent settings, no removal. "Move to…"
  *   puts it into a folder, and the stored arrangement names it `system_agent/<page key>`.
@@ -127,7 +127,7 @@ it("shows a member the system apps without Machines", async () => {
 
 it("opens a system app as its own page, and says it is a system app", async () => {
   const { router } = await open();
-  expect(tile(system("models")).dataset["tooltip"]).toBe(
+  expect(tile(system("models")).getAttribute("aria-label")).toBe(
     en.appCenter.systemTileName("Models", null),
   );
   await click(tile(system("models")));
@@ -202,8 +202,14 @@ it("lists a server module's titled app page as a tile, and not one without a tit
 
 it("never takes a system app from a machine's tiles", async () => {
   await open({ machines: [{ machineId: "gpu1", alias: "gpu-box", agents: [AGENT_ID] }] });
-  await waitFor(() => order().includes(`gpu1:${BOARD}`), 40);
-  expect(order()).toEqual([...ADMIN_SYSTEM, BOARD, `gpu1:${BOARD}`]);
+  // The machine's apps wait in the remote folder, the grid's last tile.
+  expect(order()).toEqual([...ADMIN_SYSTEM, BOARD, "folder"]);
+  await click(document.querySelector<HTMLButtonElement>('li[data-folder="~remote"] > button')!);
+  const machine = () => document.querySelector<HTMLElement>('section[data-machine="gpu1"]');
+  await waitFor(() => machine()?.dataset["state"] === "ready", 40);
+  expect(
+    [...machine()!.querySelectorAll<HTMLElement>("li[data-app]")].map((li) => li.dataset["app"]),
+  ).toEqual([`gpu1:${BOARD}`]);
 });
 
 it("explains workbenches under the system apps while no Agent has one here", async () => {

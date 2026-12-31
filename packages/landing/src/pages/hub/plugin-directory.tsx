@@ -1,16 +1,14 @@
-/** Search, sort and filter the complete directory after the featured carousel opens. */
+/**
+ * The complete directory under the featured carousel, in card mode: a row of category tabs and a
+ * search box, nothing more, over a grid of cover cards (cover, title, one line, at most two tags,
+ * then the publisher and a quiet line of facts).
+ */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigationType } from "react-router";
-import {
-  CoverCard,
-  ShowcaseGrid,
-  ShowcaseLayoutToggle,
-  useShowcaseLayout,
-  useSiteLocale,
-} from "@prismshadow/penguin-ui/site";
+import { CoverCard, ShowcaseGrid, useSiteLocale } from "@prismshadow/penguin-ui/site";
 import { HubTag } from "../../components/hub/hub-icon";
 import { HubList } from "../../components/hub/hub-list";
-import type { HubFacet } from "../../components/hub/hub-list";
+import type { HubTabs } from "../../components/hub/hub-list";
 import { PluginCover, useEntryLink } from "../../components/hub/market";
 import { recallScroll } from "../../lib/hub/back";
 import { pick, plainText, titleOf } from "../../lib/hub/text";
@@ -49,40 +47,18 @@ export function PluginDirectory({
     return index === -1 ? selected.length : index;
   };
   const { locale } = useSiteLocale();
-  const [layout, chooseLayout] = useShowcaseLayout("penguin.pluginsLayout");
   const t = S.hub.plugins;
   const byTitle = (a: PluginSummary, b: PluginSummary) =>
     titleOf(locale, a).localeCompare(titleOf(locale, b), locale);
 
-  const facets: HubFacet<PluginSummary>[] = [
-    {
-      id: "category",
-      label: t.facetCategory,
-      values: (plugin) => [CATEGORY_ORDER.includes(plugin.category) ? plugin.category : "other"],
-      valueLabel: categoryLabel,
-      order: CATEGORY_ORDER,
-    },
-    {
-      id: "contents",
-      label: t.facetContents,
-      // A plugin that is not bundled says what it carries in its index keywords instead.
-      values: (plugin) =>
-        plugin.contents ??
-        [
-          plugin.skillCount > 0 && "skills",
-          plugin.hookCount > 0 && "hooks",
-          plugin.workbenchCount > 0 && "workbenches",
-        ].filter((value): value is string => Boolean(value)),
-      valueLabel: (value) => t.contents[value as keyof typeof t.contents] ?? value,
-      order: ["skills", "hooks", "workbenches"],
-    },
-    {
-      id: "author",
-      label: t.facetAuthor,
-      values: (plugin) => (plugin.author ? [plugin.author.name] : []),
-      valueLabel: (value) => value,
-    },
-  ];
+  const tabs: HubTabs<PluginSummary> = {
+    id: "category",
+    label: t.facetCategory,
+    allLabel: t.allCategories,
+    value: (plugin) => (CATEGORY_ORDER.includes(plugin.category) ? plugin.category : "other"),
+    valueLabel: categoryLabel,
+    order: CATEGORY_ORDER,
+  };
 
   return (
     <HubList
@@ -98,7 +74,8 @@ export function PluginDirectory({
         plugin.shortZh,
         plugin.author?.name,
       ]}
-      facets={facets}
+      facets={[]}
+      tabs={tabs}
       sorts={[
         {
           id: "selected",
@@ -106,38 +83,14 @@ export function PluginDirectory({
           compare: (a, b) =>
             curated(a) - curated(b) || rank(a.category) - rank(b.category) || byTitle(a, b),
         },
-        {
-          id: "updated",
-          label: S.hub.sortLatest,
-          // Newest first; a plugin with no update day (none of its parts dated) goes last.
-          compare: (a, b) =>
-            a.updated === b.updated
-              ? byTitle(a, b)
-              : a.updated === undefined
-                ? 1
-                : b.updated === undefined
-                  ? -1
-                  : b.updated.localeCompare(a.updated),
-        },
-        { id: "name", label: S.hub.sortName, compare: byTitle },
       ]}
-      controls={
-        // The site mounts no tooltip layer: the icons' names show as native titles.
-        <ShowcaseLayoutToggle
-          className="site-ui"
-          nativeTooltips
-          value={layout}
-          onChange={chooseLayout}
-          labels={{ group: t.layoutLabel, cards: t.cardsLayout, list: t.listLayout }}
-        />
-      }
-      wrapList={(cards) => <PluginGrid layout={layout} cards={cards} />}
+      wrapList={(cards) => <PluginGrid cards={cards} />}
       renderItem={(plugin) => <PluginCard plugin={plugin} />}
     />
   );
 }
 
-/** One plugin in the grid: its cover, name and one line, its tags, and its package facts. */
+/** One plugin in the grid: its cover, name and one line, at most two tags, and its facts. */
 function PluginCard({ plugin }: { plugin: PluginSummary }) {
   const { locale } = useSiteLocale();
   const entryLink = useEntryLink();
@@ -165,13 +118,7 @@ function PluginCard({ plugin }: { plugin: PluginSummary }) {
 const CARD_BATCH = 6;
 
 /** Mount covers as readers approach them. Queries and facets always see every record. */
-function PluginGrid({
-  layout,
-  cards,
-}: {
-  layout: ReturnType<typeof useShowcaseLayout>[0];
-  cards: ReactNode[];
-}) {
+function PluginGrid({ cards }: { cards: ReactNode[] }) {
   const location = useLocation();
   const arrival = useNavigationType();
   const [limit, setLimit] = useState(() =>
@@ -197,7 +144,7 @@ function PluginGrid({
   }, [limit, hasMore]);
   return (
     <>
-      <ShowcaseGrid layout={layout} className="site-ui">
+      <ShowcaseGrid layout="cards" className="site-ui">
         {cards.slice(0, limit)}
       </ShowcaseGrid>
       {hasMore && (

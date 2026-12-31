@@ -5,15 +5,15 @@
  * landed, newest first — and whether an organization is still fresh enough that a three-step
  * guide serves it better than an empty dashboard.
  */
+import type { OrgCalendarOutcome } from "@prismshadow/penguin-server/api";
 import type {
   OrgCalendarItem,
-  OrgCalendarOutcome,
   OrgEmployeeItem,
   OrgEmployeeState,
   OrgInbox,
   OrgTicketItem,
   OrgTicketStatus,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-organization/types";
 import type { Tone } from "@prismshadow/penguin-web/internal";
 import { DEFAULT_CHANNEL_ID } from "./channel-list";
 import { TICKET_COLUMNS, ticketCreatedDate } from "./ticket-board";
