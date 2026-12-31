@@ -86,13 +86,13 @@ describe("where the official plugins take effect", () => {
     });
   });
 
-  it("names a plugin once, under the default Agent, when it is also a module or an app", () => {
+  it("names a plugin under the default Agent and not as a module, and its app under the system Agent", () => {
     serverLists({ "@penguinharness/both": "workspace:*", "@penguinharness/helper": "workspace:*" });
     plugin("both", { preinstall: true }, ["hooks"], CODE);
     page("plugins/both", { title: "Both", app: { order: 1 } });
     expect(groups()).toMatchObject({
       "default-agent": ["both"],
-      "system-agent": [],
+      "system-agent": ["both"],
       "every-project": [],
     });
   });
@@ -179,8 +179,10 @@ describe("the official plugins of this repository", () => {
 
     const { shipped, errors, omissions } = readShipped(ROOT, extractAll(ROOT));
     expect([...errors, ...omissions]).toEqual([]);
-    const listed = Object.values(shipped).flatMap((items) => items.map(({ id }) => id));
+    const { "system-agent": apps, ...plugins } = shipped;
+    const listed = Object.values(plugins).flatMap((items) => items.map(({ id }) => id));
     expect(listed).toEqual(expect.arrayContaining(built));
     expect(new Set(listed).size).toBe(listed.length);
+    expect(apps.map(({ id }) => id)).toContain("task-manager");
   }, 60_000);
 });

@@ -5,7 +5,8 @@
  *   library), and every public package of `plugins/` with a code entry (scripts/build-plugins.mjs)
  * - the default Agent: a plugin of the library with something to install into an Agent, unless its
  *   card says `preinstall: false` (`loadPreinstalledPlugins`)
- * - the system Agent: the pages with `app`, named by the page
+ * - the system Agent: the pages with `app`, named by the page; all of them, so a plugin with one
+ *   may stand under the default Agent as well
  * - the support Agent: the plugin its preset names (`builtinProjectAgentPresets`)
  * - every Project: a server module whose card says `preinstall: true` (library/plugin/src/preinstall.ts)
  *
@@ -183,18 +184,17 @@ export function readShipped(
       installs && preinstall !== false
         ? "default-agent"
         : apps.has(`plugins/${short}`)
-          ? "system-agent"
+          ? null
           : support.includes(short)
             ? "support-agent"
             : module && preinstall === true
               ? "every-project"
               : "on-demand";
-    shipped[group].push(named(short, card.title, card.titleZh, href));
+    if (group) shipped[group].push(named(short, card.title, card.titleZh, href));
   }
   for (const [dir, { page, href }] of [...apps].sort(([, a], [, b]) => a.order - b.order))
-    if (dir.startsWith("library/"))
-      shipped["system-agent"].push(
-        named(dir.slice("library/".length), page.title, page.titleZh, href),
-      );
+    shipped["system-agent"].push(
+      named(dir.slice(dir.indexOf("/") + 1), page.title, page.titleZh, href),
+    );
   return { shipped, errors, omissions };
 }

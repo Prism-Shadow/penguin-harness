@@ -261,7 +261,10 @@ export interface CheckedDownload extends Pick<Download, "id" | "title" | "origin
   fallback: string | null;
 }
 
-/** Where an official plugin takes effect after an installation; each stands in one group only, the first that fits. */
+/**
+ * Where an official plugin takes effect after an installation: each stands in the first group that
+ * fits, and the system Agent lists all its apps, a plugin of another group among them.
+ */
 export const SHIPPED_GROUPS = [
   "default-agent",
   "system-agent",

@@ -737,6 +737,7 @@ export const fixtureAtlas: Atlas = {
       shipped("plugin", "插件市场", "Plugins"),
       shipped("machine", "机器管理", "Machines"),
       shipped("observability", "成本中心", "Cost Center"),
+      shipped("task-manager", "任务管理器", "Task Manager"),
     ],
     "support-agent": [
       shipped("penguin-support", "PenguinHarness 问答助手", "PenguinHarness Q&A Assistant"),

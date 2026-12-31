@@ -54,7 +54,7 @@ const WORDS = {
     downloadsHead: ["下载", "原始来源", "默认带镜像", "自动切换"],
     shipped: "官方插件",
     shippedIntro:
-      "以下插件随安装一起提供，按生效的位置分组；适合多组的只列在第一组，例如任务管理器也是系统 Agent 的应用。其他插件都从插件市场下载。",
+      "以下插件随安装一起提供，按生效的位置分组；每个插件列在适合的第一组；系统 Agent 列出它的全部应用，因此任务管理器出现两次。其他插件都从插件市场下载。",
     shippedGroups: {
       "default-agent": [
         "默认 Agent",
@@ -131,7 +131,7 @@ const WORDS = {
     downloadsHead: ["Download", "Original source", "Mirror by default", "Switches by itself"],
     shipped: "Official plugins",
     shippedIntro:
-      "These come with an installation, by where they take effect. One that fits several groups stands in the first: Task Manager is also an app of the system Agent. All others are downloaded from the plugin market.",
+      "These come with an installation, by where they take effect. Each stands in the first group it fits; the system Agent lists all its apps, so Task Manager appears twice. All others are downloaded from the plugin market.",
     shippedGroups: {
       "default-agent": [
         "Default Agent",
