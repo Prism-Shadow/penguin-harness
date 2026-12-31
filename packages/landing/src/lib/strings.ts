@@ -50,20 +50,8 @@ export const zh = {
   },
 
   hero: {
-    /**
-     * The headline, in reading order. All but `tail` never part, so the first break a line can
-     * take is before it; the two emphasized words are `first` and `second`, with one plane flying
-     * under both. A part a language does not need is empty.
-     */
-    // The product owner's words (2026-12-31), 「开放的 RSI 自部署平台」: only his explicit words change them.
-    positioning: {
-      lead: "开放的\u00a0",
-      first: "RSI",
-      joiner: "",
-      second: "",
-      secondTail: "",
-      tail: "自部署平台",
-    },
+    // The headline changes only on the product owner's explicit words.
+    positioning: "开放的 RSI\u00a0自部署平台",
     /** One short line under the positioning, in plain text. */
     tagline: "一句话研发 AI 智能体，数据自主可控，部署成本更低",
     downloadCta: "下载桌面版",
