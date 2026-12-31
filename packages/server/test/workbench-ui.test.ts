@@ -13,7 +13,6 @@
  *   by name.
  * - Without a runtime, a TSX workbench fails saying where it looked, and a plain one loads.
  *
- * Loads go through `reload` rather than the listing, so no folder watcher reloads beside them.
  */
 import fs from "node:fs/promises";
 import path from "node:path";

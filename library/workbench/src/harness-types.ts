@@ -21,7 +21,7 @@
  * WITH them rather than overwriting them, which is what lets a removed host method be named
  * before the first call instead of failing at it. Deleting the directory is how a workbench
  * is moved onto the harness that runs it now. A dot-directory: no part of the revision or
- * the recorded versions, nothing the watcher reacts to, nothing `npm install` prunes.
+ * the recorded versions, nothing `npm install` prunes.
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -397,7 +397,7 @@ it; delete \`.harness/\` to take it.
 
 ## Did it load
 
-Every save reloads the workbench. If loading fails, the previous version keeps serving.
+After editing, run check.mjs from the penguin-plugin skill to request a reload. If loading fails, the previous version keeps serving.
 Check the current load error in the App Center.
 `;
 

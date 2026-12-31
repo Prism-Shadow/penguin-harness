@@ -375,7 +375,7 @@ describe("workbench manifest route", { timeout: 30_000 }, () => {
 
   it("runs no lifecycle on the manifest path — an anonymous read touches nothing", async () => {
     // The anonymous gate answers from the folder's package.json alone: no directory
-    // migration, no watcher, no compile (no .build directory written), no module booted
+    // migration, no compile (no .build directory written), no module booted
     // (the workbench has never been listed in this fresh app). The compile side of this
     // suite's own setup ran because a session-gated request listed the workbenches; what
     // this asserts is that the ANONYMOUS manifest read does none of that by itself.

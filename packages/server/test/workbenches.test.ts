@@ -74,8 +74,7 @@
  * Keep independent edits in separate cases: six or seven compiler runs under one deadline
  * raced the coverage runner even though each individual operation completed normally.
  */
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
@@ -447,9 +446,7 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
 
   it("does not treat its own state write as an edit: the revision holds and nothing is staged", async () => {
     const before = await demoOf(owner);
-    // Writing state used to leave a `state.json.tmp` behind, which the watcher read as an
-    // edit (recompiling the workbench and tearing down the tree that had just written it) and
-    // the revision hash read as content.
+    // State writes must not change the source revision.
     await count();
     const after = await demoOf(owner);
     expect(after.revision).toBe(before.revision);
@@ -490,8 +487,6 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
       notes: "from the Agent",
     });
 
-    // Past the watcher's settle time, the same load still serves: no reload, no new version.
-    await new Promise((resolve) => setTimeout(resolve, 1000));
     const after = await demoOf(owner);
     expect(after.revision).toBe(before.revision);
     expect(after.loadedAt).toBe(before.loadedAt);
@@ -880,54 +875,6 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     },
   );
 
-  it("notices an Agent's FIRST workbench, made with nothing but its file tools", async () => {
-    // Each retry owns its app: beforeAll's shared Project retains a created Agent after
-    // a failed assertion, otherwise a retry fails with agent_exists before checking discovery.
-    const fresh = await createTestApp();
-    try {
-      const owner = apiClient(fresh.app, (await provisionUser(fresh.app, "owner")).cookie);
-      const project = await owner.post("/api/projects", { projectId: PROJECT, name: "wf" });
-      expect(project.status, await project.text()).toBe(201);
-      // No workbenches/ folder when its list is first read.
-      const made = await owner.post(`/api/projects/${PROJECT}/agents`, { agentId: "builder" });
-      expect(made.status, await made.text()).toBe(201);
-      const base = `/api/projects/${PROJECT}/agents/builder/workbenches`;
-      expect(
-        ((await (await owner.get(base)).json()) as { workbenches: unknown[] }).workbenches,
-      ).toEqual([]);
-      const workbenches = path.join(agentStateDir(fresh.root, PROJECT, "builder"), "workbenches");
-      await expect(fs.stat(workbenches)).rejects.toMatchObject({ code: "ENOENT" });
-
-      const updates: unknown[] = [];
-      const unsubscribe = fresh.deps.channels.get(userChannelKey("owner")).subscribe((evt) => {
-        if (evt.event === "server_event") updates.push(JSON.parse(evt.data));
-      });
-      const first = path.join(workbenches, "first");
-      await fs.mkdir(path.join(first, "ui"), { recursive: true });
-      await fs.writeFile(path.join(first, "package.json"), packageJson());
-      await fs.writeFile(path.join(first, "index.ts"), indexSource("first"));
-      await fs.writeFile(path.join(first, "ui", "index.html"), "<h1>first</h1>");
-
-      // Nobody lists again: the server has to see the folder appear and load it on its own.
-      try {
-        await vi.waitFor(
-          () =>
-            expect(updates).toContainEqual(
-              expect.objectContaining({
-                type: "workbench_updated",
-                workbench: expect.objectContaining({ id: "first", error: null }),
-              }),
-            ),
-          { timeout: 20_000 },
-        );
-      } finally {
-        unsubscribe();
-      }
-    } finally {
-      await fresh.cleanup();
-    }
-  });
-
   it("loads an existing Workflow through the new route without losing state", async () => {
     const made = await owner.post(`/api/projects/${PROJECT}/agents`, { agentId: "legacy" });
     expect(made.status).toBe(201);
@@ -990,9 +937,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   afterAll(async () => {
     await t.cleanup();
   });
-  // A plain Agent per case, so each has a demo of its own to break. The Agents stay until the
-  // app goes: a loaded workbench's folder is watched, and a watched folder can refuse removal
-  // on Windows.
+  // A plain Agent per case, so each has a demo of its own to break.
   beforeEach(async () => {
     editors += 1;
     agentId = `editor_${editors}`;
@@ -1018,17 +963,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   it("lists one workbench by id and loads that one alone", async () => {
     const other = path.join(path.dirname(dir), "other");
     await writeDemo(other);
-    // Only the HTTP read is under test. A native watcher can separately build a sibling
-    // when the fixture's creation events arrive during the requested compile.
-    const watcher = vi.spyOn(nodeFs, "watch").mockImplementationOnce(() => {
-      throw new Error("Native notifications are unavailable for this query");
-    });
-    let res: Response;
-    try {
-      res = await owner.get(`${base}?id=demo`);
-    } finally {
-      watcher.mockRestore();
-    }
+    const res = await owner.get(`${base}?id=demo`);
     expect(res.status).toBe(200);
     const body = (await res.json()) as { workbenches: WorkbenchInfo[]; enabled: boolean };
     expect(body.workbenches.map((w) => [w.id, w.error])).toEqual([["demo", null]]);
@@ -1046,6 +981,16 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     expect(res.status).toBe(200);
     return ((await res.json()) as { workbench: WorkbenchInfo }).workbench;
   }
+
+  it("serves the current handler until the Agent requests a reload", async () => {
+    const [first] = await list();
+    const read = async () => (await owner.get(`${base}/demo/api/`)).json();
+    await fs.writeFile(path.join(dir, "index.ts"), indexSource("bonjour"));
+    expect((await list())[0]?.revision).toBe(first!.revision);
+    expect(await read()).toMatchObject({ greeting: "hello" });
+    await reload();
+    expect(await read()).toMatchObject({ greeting: "bonjour" });
+  });
 
   async function reloadError(): Promise<string> {
     const workbench = await reload();

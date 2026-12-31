@@ -442,7 +442,7 @@ export async function agentShortcuts(
  * Sets `penguin.appCenter.show` in the folder's package.json and changes nothing else: the other
  * keys keep their values and order, an `appCenter` object keeps its other fields, and a missing
  * or malformed one becomes `{ "show": … }`. Written as 2-space JSON with a final newline, through
- * a staged file the watcher does not read as an edit, so the rename is the one change it sees.
+ * a staged file so readers never see partial JSON.
  */
 export async function writeAppCenterShow(dir: string, show: boolean): Promise<void> {
   const file = path.join(dir, "package.json");

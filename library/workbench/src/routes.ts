@@ -13,7 +13,7 @@
  *   POST   /archive {dataBase64, overwrite?}  import one workbench's source from a zip, then load it
  *   GET    /:id/archive            the workbench's source as a zip, which imports back unchanged
  *   PUT    /:id/enabled {enabled}  one workbench's own switch (owner only): off unloads it
- *   POST   /:id/reload             re-import the folder now (the watcher does this on change too)
+ *   POST   /:id/reload             re-import the folder now
  *   GET    /:id/history            the versions that loaded, newest first
  *   POST   /:id/rollback {revision} restore that version's files and reload
  *   PATCH  /:id/sidebar {show}     write or remove this installation's `.hidden-from-sidebar`
@@ -369,7 +369,7 @@ export const withMachineInStartUrl = async (
  * The install manifest on its own, auth-less gate: a browser fetching a manifest for
  * install carries no session for another host than the page's. It answers from the
  * workbench's own folder — its name, version, tabs and icon — nothing per-user, and it runs
- * no lifecycle: the read is `describe` (no migrate, no watcher, no compile/boot), so an
+ * no lifecycle: the read is `describe` (no migrate, no compile/boot), so an
  * anonymous request can only look at a package.json, and its 404 for a missing workbench
  * says no more than the session-gated routes do.
  *

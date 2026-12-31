@@ -382,7 +382,7 @@ async function removeSource(dir: string, rel: string): Promise<void> {
 
 /**
  * Where an import stages its archive: `.archive.penguin-tmp-<id>-<12 hex>` beside the folders. A
- * dot entry, so never a workbench id: neither the listing nor the watcher sees it.
+ * dot entry, so never a workbench id: the listing skips it.
  */
 const STAGING_PREFIX = `.archive${TMP_SUFFIX}-`;
 

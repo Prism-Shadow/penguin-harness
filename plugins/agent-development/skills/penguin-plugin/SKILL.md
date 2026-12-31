@@ -6,7 +6,7 @@ version: 2026.12.22.2
 
 # Penguin Plugins
 
-Inside PenguinHarness an app is a *plugin package with a workbench*: an npm package whose `workbenches/<id>/` holds a small module tree written in TypeScript, pages under `ui/` and a handler behind them. Installed on an Agent, the workbench is copied into that Agent's State, where the server boots it as a module tree, shows it as a tab beside the chat and as a tile on the App Center, reloads it on every change, and versions it so any change can be undone. This is the same module mechanism the server itself is built from — manifests as data, everything checked before any code runs — so a workbench that does not type-check, that was written against an interface version this server no longer fits, or whose manifests do not hold together fails to load with the problem named, while the previous version keeps serving.
+Inside PenguinHarness an app is a *plugin package with a workbench*: an npm package whose `workbenches/<id>/` holds a small module tree written in TypeScript, pages under `ui/` and a handler behind them. Installed on an Agent, the workbench is copied into that Agent's State, where the server boots it as a module tree, shows it as a tab beside the chat and as a tile on the App Center, reloads it on request, and versions it so any change can be undone. This is the same module mechanism the server itself is built from — manifests as data, everything checked before any code runs — so a workbench that does not type-check, that was written against an interface version this server no longer fits, or whose manifests do not hold together fails to load with the problem named, while the previous version keeps serving.
 
 The package is the source and the Agent's copy is its installation: you edit the package, and one run of the check helper brings the edit onto the Agent. A workbench can also live in one Agent's State alone, with no package, when the user asks for only that (*Just a workbench on one Agent*). The same skill covers plugin packages of every other kind — Skills, hooks, MCP servers, server modules — and how to test and share one. A workbench is not a program that reaches an agent from outside, so it takes neither of the penguin-sdk skill's two ways, and that skill's question does not apply to it.
 
@@ -76,7 +76,7 @@ If `penguin plugin build` says this PenguinHarness carries no generator (a harne
 When the user asks for a workbench on one Agent only — no plugin, nothing on the Plugins page — write it straight into that Agent's State, where the folder itself is the source:
 
 1. Under `<App Data Dir>/agents/<target_agent_id>/agent_state/workbenches/<workbench_id>/`, write the three-file scaffold below.
-2. Check it, and again after every edit; the server reloads the folder on every change by itself:
+2. After finishing a batch of edits, request a reload of this Workbench and check the result. Saving files alone does not reload it:
    ```bash
    node "<this skill directory>/scripts/check.mjs" <target_agent_id> <workbench_id>
    ```
@@ -96,7 +96,7 @@ Use this pattern for uploads, research and support tickets:
 - Let the page poll GET every few seconds while visible; to show the answer as it is written, follow the Session too (*Follow the Agent live*). Reopening the tab or reloading code resumes from persisted session ids. Do not keep the only job state in a detached promise or a timer that disappears on reload.
 - For text reports, ask the Agent to put the complete report in its **final answer**; store that returned text and serve it with a download content type and `Content-Disposition: attachment`. Link directly to the same-origin report route with an `<a download>`; avoid fetching a Blob and clicking an object URL, which did not download in the embedded browser. Verify the saved file, not a toast saying it started. No Trace parsing or cross-workspace report-file probe is needed.
 - `host.getState()` is synchronous, `unknown`, initially `null`. Serialize only the shared state update. Read the latest state, clone it, apply the change and await `host.setState`. Keep Session creation, dispatch and result polling outside this lock so a slow Session cannot block another.
-- Store large upload bytes and persistent artifacts in the workbench's `dataDir` with `node:fs` (see *Data and storage*), outside the watched source folder. Keep metadata in host state. Source changes trigger reloads; runtime files in `workbenches/<id>/` trigger needless rebuilds and enter version history. `import.meta.url` points into `.build/<revision>/`, not the source root.
+- Store large upload bytes and persistent artifacts in the workbench's `dataDir` with `node:fs` (see *Data and storage*), outside the source folder. Keep metadata in host state. Runtime files in `workbenches/<id>/` can enter source history on reload. `import.meta.url` points into `.build/<revision>/`, not the source root.
 
 ### Follow the Agent live (AMSP)
 

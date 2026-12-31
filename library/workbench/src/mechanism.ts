@@ -165,7 +165,8 @@ export abstract class WorkbenchHost {
 @Interface()
 export abstract class Workbenches {
   /**
-   * Lists every workbench of the Agent, loading enabled workbenches that are stale.
+   * Lists every workbench of the Agent, booting enabled workbenches on first use.
+   * A live handler keeps serving until an explicit reload or source replacement.
    *
    * Enabled workbenches boot as live Pages and publish a server-allocated `pageId` after their
    * load succeeds. Disabled workbenches are unloaded if live and returned as folder descriptors
@@ -192,7 +193,7 @@ export abstract class Workbenches {
   /**
    * Reads one workbench's folder descriptor without loading it or reserving a `pageId`.
    *
-   * Performs no migration, watching, or compilation, and throws 404 `WorkbenchNotFound` for an
+   * Performs no migration or compilation, and throws 404 `WorkbenchNotFound` for an
    * unknown or unloadable folder. Used by the auth-less install-manifest gate so anonymous
    * requests inspect `package.json` without running the boot lifecycle. Includes `pageId` only
    * while this process holds a live Page binding; disabled and never-booted descriptors omit
@@ -203,6 +204,9 @@ export abstract class Workbenches {
     agentId: string,
     workbenchId: string,
   ): Promise<WorkbenchInfo>;
+  /** A plugin update refreshes running code without booting an unopened Workbench. */
+  abstract reloadIfLive(projectId: string, agentId: string, workbenchId: string): Promise<void>;
+  /** Apply the finished edit to this Workbench only. A failed build leaves the last working handler live. */
   abstract reload(
     projectId: string,
     agentId: string,
@@ -314,7 +318,7 @@ export abstract class Workbenches {
    * The App Center of a Project: a shortcut for every workbench of its Agents on this server
    * whose manifest asks to be shown (or explicitly hidden when requested), in Agent list order and by title within an Agent. Read from
    * the manifests, each one's last load status and the loads under way — nothing is loaded or
-   * compiled. From then on the Agents' folders are watched, so an edit loads and is announced.
+   * compiled.
    */
   abstract appCenter(
     projectId: string,
@@ -342,7 +346,7 @@ export abstract class Workbenches {
   /**
    * The rows of one Agent's sidebar list: the App Center's reading with the sidebar's filter, a
    * shortcut for every workbench that runs, has a tab and carries no `.hidden-from-sidebar`
-   * marker, by title. Nothing is loaded or compiled; the Agent's folder is watched from then on.
+   * marker, by title. Nothing is loaded or compiled.
    */
   abstract sidebar(projectId: string, agentId: string): Promise<AppCenterShortcut[]>;
   /**
@@ -369,20 +373,19 @@ export abstract class Workbenches {
   ): Promise<WorkbenchInfo>;
   /**
    * Lets go of everything held for one Agent before its folder is deleted or its State is
-   * replaced: the folder watcher, pending reloads, loads in flight and the loaded instances. A
+   * replaced: loads in flight and the loaded instances. A
    * later listing takes them up again, so an Agent whose deletion is then refused loses nothing.
    */
   abstract releaseAgent(projectId: string, agentId: string): Promise<void>;
   /**
    * Runs `work` (an Agent State import) with the Agent's workbenches released as by
    * `releaseAgent` and kept so until it settles: a request for them meanwhile waits for the end
-   * instead of watching or loading the directory being replaced.
+   * instead of loading the directory being replaced.
    */
   abstract whileReleased<T>(projectId: string, agentId: string, work: () => Promise<T>): Promise<T>;
   /**
-   * Serializes a single workbench's source replacement (`write`) against its in-flight loads and
-   * pending debounced reloads, then reloads it if enabled — leaving the Agent's watcher and all
-   * other workbenches undisturbed.
+   * Serializes a single Workbench source replacement against its in-flight loads, then
+   * reloads it if enabled. Other Workbenches stay live.
    */
   abstract replaceSource(
     projectId: string,

@@ -37,7 +37,7 @@ export const UI_DIR = "ui";
 /**
  * An empty file that switches workbenches off: in a workbench's folder, that one; beside the
  * folders, all of the Agent's. A dot entry, so it is no part of the source, a version or an
- * export, the watcher does not react to it, and a plugin update or an archive import (which
+ * export, and a plugin update or an archive import (which
  * replace source only) leaves it where it is.
  */
 export const DISABLED_MARKER = ".disabled";
@@ -150,7 +150,7 @@ async function readFiles(dir: string, files: string[]): Promise<SourceFile[]> {
   for (const rel of files) {
     // A file listed a moment ago can be gone by now — an editor's own scratch file, the
     // Agent deleting one mid-write. That is a folder that has changed, not a broken read:
-    // what is still there is read, and the watcher brings the next one round.
+    // what is still there is read.
     try {
       out.push({ rel, body: await fs.readFile(path.join(dir, rel)) });
     } catch {
@@ -274,7 +274,7 @@ export async function readState(dir: string): Promise<unknown> {
 }
 
 /**
- * The suffix every staged write of ours carries. It is what tells the watcher and the
+ * The suffix every staged write of ours carries. It is what tells the
  * revision hash that a file is the server's own scratch and not an edit: a fixed
  * `state.json.tmp` was neither — it reloaded the workbench on every `setState`, and entered
  * the hash it was supposed to be outside of. The random middle keeps two concurrent writes

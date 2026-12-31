@@ -3,7 +3,7 @@
  *
  * Separates opening one precompiled workbench folder and managing its `pageId` lifecycle from
  * multi-tenant Project/Agent routing, HTTP URL projection (`uiBase`), static file serving,
- * App Center catalogs, watchers, and Git history:
+ * App Center catalogs and Git history:
  *
  * - `describe(dir)` reads `<dir>/package.json` statically without compiling, booting, or reserving
  *   a `pageId`.
