@@ -36,6 +36,7 @@ import { IDS } from "./mock/ids";
 import { isDemoLink } from "./mock/remote-machine";
 import { rsiPrompt } from "./mock/rsi-transcript";
 import { installEvolutionAutoplay } from "./evolution-autoplay";
+import { stageFilm } from "./film";
 
 /** The dialog's own pages, as `open=settings.<page>` may name them. */
 const SETTINGS_PAGES = [
@@ -75,6 +76,8 @@ if (params.remote) {
     store.setMachineLink(link);
   };
 }
+// A scene the film script named (scripts/films) takes the place of the demo's conversations.
+stageFilm(store);
 // Each homepage frame has its own storage. A stopped run returns to a usable new chat.
 if (params.freshProject) dismissOnboarding(store.f.project.projectId);
 installFetchShim();

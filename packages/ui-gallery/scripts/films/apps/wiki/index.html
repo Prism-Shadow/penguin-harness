@@ -1,0 +1,242 @@
+<!doctype html>
+<!-- The docs site an agent built from a company's files: a tree of pages, a search, and on every
+     page the file it came from. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/demo-workbenches/workbench-ui.css" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        display: grid;
+        grid-template: auto 1fr / 136px 1fr;
+        margin: 0;
+        padding: 0;
+        color: var(--ui-fg);
+        font-size: 14px;
+      }
+      header {
+        display: flex;
+        grid-column: 1 / -1;
+        align-items: center;
+        gap: 16px;
+        padding: 13px 18px;
+        border-bottom: 1px solid var(--ui-line);
+      }
+      header b {
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .search {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        gap: 8px;
+        max-width: 230px;
+        margin-left: auto;
+        padding: 6px 11px;
+        border: 1px solid var(--ui-line);
+        border-radius: 8px;
+        color: var(--ui-fg-muted);
+        font-size: 13px;
+      }
+      .search svg {
+        width: 14px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+      }
+      nav {
+        display: grid;
+        gap: 2px;
+        align-content: start;
+        padding: 14px 8px;
+        border-right: 1px solid var(--ui-line);
+      }
+      nav button {
+        padding: 7px 10px;
+        border: 0;
+        background: none;
+        color: var(--ui-fg-muted);
+        font-size: 14px;
+        font-weight: 400;
+        text-align: left;
+      }
+      nav button[aria-current] {
+        background: var(--ui-fill-neutral);
+        color: var(--ui-fg);
+        font-weight: 500;
+      }
+      main {
+        padding: 20px 22px;
+      }
+      article {
+        animation: come 220ms ease both;
+      }
+      @keyframes come {
+        from {
+          opacity: 0;
+          transform: translateY(4px);
+        }
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 21px;
+        font-weight: 650;
+      }
+      .from {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0 0 14px;
+        color: var(--ui-fg-muted);
+        font-size: 13px;
+      }
+      .from svg {
+        width: 14px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linejoin: round;
+      }
+      h2 {
+        margin: 16px 0 5px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      p {
+        margin: 0;
+        line-height: 1.65;
+      }
+      mark {
+        padding: 2px 3px;
+        border-radius: 4px;
+        background: var(--wb-tone-attention-bg);
+        color: inherit;
+        box-decoration-break: clone;
+      }
+      @media (max-width: 430px) {
+        body {
+          grid-template-columns: 104px 1fr;
+        }
+        nav button {
+          padding-inline: 8px;
+          font-size: 13.5px;
+        }
+        main {
+          padding: 14px 16px;
+        }
+        .search {
+          max-width: 150px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b></b>
+      <span class="search">
+        <svg viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="6.5" />
+          <path d="m16 16 4.5 4.5" />
+        </svg>
+        <span></span>
+      </span>
+    </header>
+    <nav></nav>
+    <main></main>
+    <script>
+      const zh = new URLSearchParams(location.search).get("lang") === "zh";
+      const T = zh
+        ? {
+            title: "公司文档",
+            search: "搜索文档",
+            from: "来源：",
+            pages: [
+              [
+                "请假流程",
+                "请假流程.pdf",
+                [
+                  ["申请", "在系统中提交请假申请，由直属主管审批。"],
+                  ["病假", "返岗后补交相关证明。"],
+                  ["工作交接", "请假前将进行中的事项交接给同事。"],
+                ],
+              ],
+              [
+                "差旅报销",
+                "差旅制度.docx",
+                [
+                  ["出差前", "先提交出差申请，审批通过后再预订行程。"],
+                  ["住宿", "=住宿费凭发票报销，返回后提交报销单，由主管审批后转财务。"],
+                  ["交通", "选择公共交通，保留行程凭证。"],
+                ],
+              ],
+              ["入职指南", "入职手册.docx", []],
+              ["办公设备", "设备清单.xlsx", []],
+            ],
+          }
+        : {
+            title: "Company docs",
+            search: "Search docs",
+            from: "Source: ",
+            pages: [
+              [
+                "Time off",
+                "Time off.pdf",
+                [
+                  ["Requests", "Submit your request in the HR system. Your manager approves it."],
+                  ["Sick leave", "Send a note once you're back."],
+                  ["Handoff", "Hand open work to a teammate before you leave."],
+                ],
+              ],
+              [
+                "Travel",
+                "Travel policy.docx",
+                [
+                  ["Before the trip", "Get the trip approved before you book anything."],
+                  [
+                    "Hotels",
+                    "=Keep the hotel receipt and file an expense report when you're back. Your manager approves it, then finance.",
+                  ],
+                  ["Getting around", "Take public transit where you can and keep the receipts."],
+                ],
+              ],
+              ["Onboarding", "Onboarding.docx", []],
+              ["Equipment", "Equipment.xlsx", []],
+            ],
+          };
+      document.querySelector("header b").textContent = T.title;
+      document.querySelector(".search span").textContent = T.search;
+      const nav = document.querySelector("nav");
+      function show(index) {
+        const [title, source, parts] = T.pages[index];
+        [...nav.children].forEach((button, i) =>
+          button.toggleAttribute("aria-current", i === index),
+        );
+        document.querySelector("main").innerHTML =
+          `<article><h1>${title}</h1><p class="from"><svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5" /></svg>${T.from}${source}</p>` +
+          parts
+            .map(
+              ([head, text]) =>
+                `<h2>${head}</h2><p>${text.startsWith("=") ? `<mark>${text.slice(1)}</mark>` : text}</p>`,
+            )
+            .join("") +
+          "</article>";
+      }
+      T.pages.forEach(([title], i) => {
+        const button = document.createElement("button");
+        button.textContent = title;
+        button.addEventListener("click", () => show(i));
+        nav.append(button);
+      });
+      show(0);
+    </script>
+  </body>
+</html>

@@ -1822,14 +1822,16 @@ router
   // In-session model switch. The demo answers the way the server does for a Session that
   // never ran: the row moves inside the request (200 with the Session), so the picker works
   // without a compaction to stream.
-  .post("/api/sessions/:sessionId/switch-model", ({ store, params, body }): SessionResponse => {
+  .post("/api/sessions/:sessionId/switch-model", ({ store, params, body }) => {
+    // A film's conversation has content: the switch compacts it first, which its scene tells.
+    if (store.film) return json({ sessionId: params.sessionId }, 202);
     const to = record(body);
     const session = store.patchSession(params.sessionId!, {
       ...(typeof to.provider === "string" ? { provider: to.provider } : {}),
       ...(typeof to.modelId === "string" ? { modelId: to.modelId } : {}),
     });
     if (!session) notFound("Session");
-    return { session };
+    return { session } satisfies SessionResponse;
   })
   .get("/api/sessions/:sessionId/context", ({ store }): SessionContextResponse => store.f.context);
 
@@ -3047,6 +3049,11 @@ function browserUnavailable(): never {
   );
 }
 
+/** A film's stage has the desktop's browser, and takes what its window reports. */
+function filmedBrowser({ store }: Ctx) {
+  return store.film?.browser ? empty() : browserUnavailable();
+}
+
 const managedSessionTabs =
   "/api/builtin-browser/projects/:projectId/session-resources/:sessionId/tabs";
 
@@ -3061,14 +3068,18 @@ function managedBrowserUnavailable({ store, params }: Ctx): never {
 const DEMO_PAIRING_CODE = "demo-pairing-code-for-the-gallery-0123456789";
 
 router
-  .get("/api/builtin-browser/status", (): BuiltinBrowserStatus => ({
-    available: false,
-    reason: "extension_not_paired",
-    backend: "chrome",
-    backends: [{ backend: "chrome", available: false, reason: "extension_not_paired" }],
-    tabs: [],
-    activeTabId: null,
-  }))
+  .get(
+    "/api/builtin-browser/status",
+    ({ store }): BuiltinBrowserStatus =>
+      store.film?.browser ?? {
+        available: false,
+        reason: "extension_not_paired",
+        backend: "chrome",
+        backends: [{ backend: "chrome", available: false, reason: "extension_not_paired" }],
+        tabs: [],
+        activeTabId: null,
+      },
+  )
   .get("/api/builtin-browser/backend", (): BrowserBackendResponse => ({
     backend: "chrome",
     choices: ["chrome"],
@@ -3098,9 +3109,9 @@ router
   .post("/api/builtin-browser/tabs/:tab/navigate", browserUnavailable)
   .post("/api/builtin-browser/tabs", browserUnavailable)
   .post("/api/builtin-browser/tabs/session", browserUnavailable)
-  .post("/api/builtin-browser/tabs/claim", browserUnavailable)
-  .post("/api/builtin-browser/tabs/on-screen", browserUnavailable)
-  .post("/api/builtin-browser/tabs/:tab/activate", browserUnavailable)
+  .post("/api/builtin-browser/tabs/claim", filmedBrowser)
+  .post("/api/builtin-browser/tabs/on-screen", filmedBrowser)
+  .post("/api/builtin-browser/tabs/:tab/activate", filmedBrowser)
   .post("/api/builtin-browser/tabs/:tab/control", browserUnavailable)
   .post("/api/builtin-browser/tabs/:tab/viewport", browserUnavailable)
   .delete("/api/builtin-browser/tabs/:tab", browserUnavailable)
