@@ -22,7 +22,7 @@
       "peak_hbm_gb": 106.66,
       "comm_stall_pct": null,
       "loss_first": 12.945194,
-      "loss_last": 12.653270,
+      "loss_last": 12.65327,
       "status": "ok",
       "decision": "kept"
     },

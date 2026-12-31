@@ -30,13 +30,20 @@ module global `torch_chunk_gated_delta_rule`.
 ```bash
 # run root already contains the fixed train_eval.sh and train_step.py
 bash patches/apply.sh /opt/ascend-train-rsi          # all three
-bash patches/apply.sh /opt/ascend-train-rsi 10 20    # a partial surface
 bash patches/restore.sh /opt/ascend-train-rsi        # back to baseline
+bash patches/apply.sh /opt/ascend-train-rsi 10       # R1 only
+
+# to switch from one partial surface to another, restore first
+bash patches/restore.sh /opt/ascend-train-rsi
+bash patches/apply.sh /opt/ascend-train-rsi 10 20
 ```
 
 `train_eval.sh` sets `PYTHONPATH=$ROOT`, which is why the loader at
 `<run-root>/sitecustomize.py` is imported automatically. If the run root already
 has an unrelated `sitecustomize.py`, `apply.sh` refuses to overwrite it.
+`apply.sh` also refuses to install a subset while modules outside that selection
+remain in `rsi_patches`; run `restore.sh` first so unselected modules cannot be
+loaded together.
 
 ## What the modules do, and what they do not change
 

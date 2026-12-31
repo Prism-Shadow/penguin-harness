@@ -144,9 +144,11 @@ bash examples/ascend-train-rsi/patches/restore.sh "$RUN_ROOT"
 bash "$RUN_ROOT/train_eval.sh" baseline_check
 ```
 
-A partial surface is supported, e.g. `apply.sh "$RUN_ROOT" 10` for R1 only. The
-same evaluator accepts `--mode comm` (collective stall instrumentation; slower
-and synchronising) and `--profile <dir>` (raw torch_npu trace). The raw profiler
+A partial surface is supported after `restore.sh`, e.g.
+`apply.sh "$RUN_ROOT" 10` for R1 only; `apply.sh` refuses to leave unselected
+modules loaded. The same evaluator accepts `--mode comm` (collective stall
+instrumentation; slower and synchronising) and `--profile <dir>` (raw torch_npu
+trace). The raw profiler
 traces behind the profile statements (more than 15 GB) are **not** shipped; the
 short run logs under `logs/` are.
 

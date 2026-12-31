@@ -34,7 +34,7 @@
       "mfu": 0.6109,
       "peak_hbm_gb": 106.38,
       "comm_stall_pct": null,
-      "loss_first": 12.944780,
+      "loss_first": 12.94478,
       "loss_last": 12.652525,
       "status": "ok",
       "decision": "confirmed"
