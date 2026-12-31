@@ -63,6 +63,7 @@ import type { Context } from "hono";
 import type {
   BrowserBackend,
   BrowserBackendResponse,
+  BrowserExtensionDownloadResponse,
   BrowserExtensionPairingResponse,
   BrowserExtensionPairResponse,
   BrowserExtensionsResponse,
@@ -90,6 +91,7 @@ import {
   publicOriginOf,
   requireHuman,
 } from "@prismshadow/penguin-server/plugin";
+import { mirroredExtensionZip } from "./extension-download.js";
 import { isPenguinExtensionOrigin } from "./extension-origin.js";
 import type { ExtensionPairing } from "./extension-pairing.js";
 import { BrowserUnavailableError } from "./service.js";
@@ -385,6 +387,10 @@ export function builtinBrowserRoutes(
       origin: publicOriginOf(c, deps.trustProxy ?? false),
     } satisfies BrowserExtensionPairingResponse);
   });
+
+  app.get("/extension/download", async (c) =>
+    c.json({ mirror: await mirroredExtensionZip() } satisfies BrowserExtensionDownloadResponse),
+  );
 
   app.get("/extension", (c) =>
     c.json(hub().extensions.list(c.var.user.userId) satisfies BrowserExtensionsResponse),

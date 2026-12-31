@@ -132,6 +132,13 @@ PRESENT_DESKTOP_UPDATE_BLOCKMAPS="$(
   done | LC_ALL=C sort
 )"
 
+# The Chrome extension's version-less copy, which the Web App's pairing dialog links to. Releases
+# from before the extension have none and are mirrored without it.
+BROWSER_EXTENSION=""
+if [ -f "$RELEASE_DIR/penguin-browser-extension.zip" ]; then
+  BROWSER_EXTENSION="penguin-browser-extension.zip"
+fi
+
 FILES="$BUNDLES
 penguin-linux-x64.tar.gz.sha256
 penguin-linux-arm64.tar.gz.sha256
@@ -145,6 +152,7 @@ $PRESENT_DESKTOP_UPDATE_METADATA
 $PRESENT_DESKTOP_UPDATE_BLOCKMAPS
 SHA256SUMS.desktop
 $RELEASE_PROBES_AND_MANIFEST
+$BROWSER_EXTENSION
 install.sh
 install.ps1
 "
