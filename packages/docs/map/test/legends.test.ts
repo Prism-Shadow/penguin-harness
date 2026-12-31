@@ -121,6 +121,10 @@ const sources: LegendSources = {
     ["skills/a", skill(20)],
     ["skills/b", skill(30)],
   ]),
+  prompt: [
+    { id: "prompt/template", title: { zh: "基础", en: "Base" }, size: 60 },
+    { id: "prompt/files", title: { zh: "文件", en: "Files" }, size: 9, capability: "files" },
+  ],
 };
 
 const { legends, reach, omissions } = buildLegends(sources);
@@ -179,6 +183,16 @@ describe("the four trees", () => {
   it("put a plugin and its only Skill on one line, and leave out a plugin without", () => {
     expect(legend("skills").entries).toEqual([
       {
+        id: "prompt",
+        name: "system_prompt",
+        title: { zh: "默认系统提示词", en: "Default system prompt" },
+        size: 69,
+        children: [
+          { id: "prompt/template", name: "Base", title: { zh: "基础", en: "Base" }, size: 60 },
+          { id: "prompt/files", name: "Files", title: { zh: "文件", en: "Files" }, size: 9 },
+        ],
+      },
+      {
         id: "plugins/two",
         name: "two",
         size: 50,
@@ -216,6 +230,7 @@ describe("what a component lights", () => {
     expect(reach.files).toMatchObject({
       files: { size: 20, entries: ["libraries/session"] },
       cli: { size: 7, entries: ["cli/agent/file"] },
+      skills: { size: 9, entries: ["prompt/files"] },
     });
   });
 });

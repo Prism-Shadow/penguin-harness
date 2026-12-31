@@ -655,10 +655,10 @@ chat.links = [
   { label: t("代码页", "Code pages"), href: "/map/code/modules/" },
 ];
 
-const shipped = (id: string, zh: string, en: string) => ({
+const shipped = (id: string, zh: string, en: string, ...entries: string[]) => ({
   id,
   title: t(zh, en),
-  href: t(`https://example.com/${id}/zh`, `https://example.com/${id}/en`),
+  entries,
 });
 
 export const fixtureAtlas: Atlas = {
@@ -715,29 +715,46 @@ export const fixtureAtlas: Atlas = {
     "default-agent": [
       shipped("a2ui", "A2UI 交互式回答", "A2UI Interactive Answers"),
       shipped("agent-company", "智能体公司", "Agent Company"),
-      shipped("agent-development", "智能体开发", "Agent Development"),
-      shipped("browser-automation", "浏览器自动化", "Browser Automation"),
+      shipped(
+        "agent-development",
+        "智能体开发",
+        "Agent Development",
+        "extensions/plugins/agent-development",
+      ),
+      shipped(
+        "browser-automation",
+        "浏览器自动化",
+        "Browser Automation",
+        "extensions/plugins/browser-automation",
+        "entrances/cli/browser",
+      ),
       shipped("computer-use", "电脑操作", "Computer Use"),
       shipped("data-analysis", "数据分析", "Data Analysis"),
       shipped("default-rsi-toolkit", "默认自进化工具包", "Default RSI Toolkit"),
-      shipped("goal", "目标模式", "Goal Mode"),
+      shipped("goal", "目标模式", "Goal Mode", "extensions/plugins/goal"),
       shipped("model-development", "模型开发", "Model Development"),
-      shipped("multimodal-tools", "多模态工具", "Multimodal tools"),
+      shipped(
+        "multimodal-tools",
+        "多模态工具",
+        "Multimodal tools",
+        "extensions/plugins/multimodal-tools",
+        "entrances/cli/tools",
+      ),
       shipped("plan", "计划模式", "Plan mode"),
       shipped("rsi-workbench", "自进化工作台", "Self-Evolution Workbench"),
       shipped("skill-porting", "外部插件移植", "External Plugin Porting"),
       shipped("software-development", "软件开发", "Software Development"),
       shipped("storage", "存储空间", "Storage"),
-      shipped("task-manager", "任务管理器", "Task Manager"),
+      shipped("task-manager", "任务管理器", "Task Manager", "extensions/plugins/task-manager"),
       shipped("trace-lookup", "Trace 查询", "Trace Lookup"),
       shipped("use-bento-slides", "Bento 幻灯片", "Bento Slides"),
     ],
     "system-agent": [
-      shipped("model", "模型库", "Models"),
-      shipped("plugin", "插件市场", "Plugins"),
-      shipped("machine", "机器管理", "Machines"),
-      shipped("observability", "成本中心", "Cost Center"),
-      shipped("task-manager", "任务管理器", "Task Manager"),
+      shipped("model", "模型库", "Models", "libraries/model"),
+      shipped("plugin", "插件市场", "Plugins", "libraries/plugin"),
+      shipped("machine", "机器管理", "Machines", "libraries/machine"),
+      shipped("observability", "成本中心", "Cost Center", "libraries/observability"),
+      shipped("task-manager", "任务管理器", "Task Manager", "extensions/plugins/task-manager"),
     ],
     "support-agent": [
       shipped("penguin-support", "PenguinHarness 问答助手", "PenguinHarness Q&A Assistant"),

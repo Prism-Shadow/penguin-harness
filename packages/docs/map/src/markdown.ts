@@ -35,7 +35,7 @@ const WORDS = {
     disk: (day: string) =>
       `数据文件：\`~/.penguin/data\` 占用的磁盘空间，在 ${day} 用一份只聊过一次的新安装量出；0 表示用到才会有`,
     cli: "CLI：每条命令的 `--help` 输出多少字符，含下级命令",
-    skills: "Skill：每份 `SKILL.md` 正文多少字符",
+    skills: "Skill：每份 `SKILL.md` 正文与默认系统提示词各多少字符",
     principles: "原则",
     components: "组件",
     componentsIntro: "「代码」的行数只算归这个组件所有的部分，不算测试；路径从大到小，只列前几个。",
@@ -105,7 +105,8 @@ const WORDS = {
     disk: (day: string) =>
       `Data files: disk space of \`~/.penguin/data\`, measured on ${day} in a new installation after one conversation; 0 fills with use`,
     cli: "CLI: characters each command's `--help` prints, its subcommands included",
-    skills: "Skills: characters of each `SKILL.md`, without its head",
+    skills:
+      "Skills: characters of each `SKILL.md`, without its head, and of the default system prompt",
     principles: "Principles",
     components: "Components",
     componentsIntro:
@@ -248,18 +249,19 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
           `${name} ${grouped(size)}${children ? words.behind(inline(children)) : ""}`,
       )
       .join(words.comma);
+  const named = ({ title }: LegendEntry, name: string) => (title ? say(title) : `\`${name}\``);
   const listed = (id: LegendId, name: (entry: LegendEntry) => string, open = false) => {
     for (const entry of legend(id).entries) {
       const place = byId.get(entry.id);
       const note = place ? words.behind(brief(place)) : "";
       const { children = [] } = entry;
       const inside = children.length > 0 && !open ? words.colon + inline(children) : "";
-      out.push(`- \`${name(entry)}\` ${grouped(entry.size)}${note}${inside}`);
+      out.push(`- ${named(entry, name(entry))} ${grouped(entry.size)}${note}${inside}`);
       if (!open) continue;
       for (const child of children) {
         const about = byId.get(child.id);
         out.push(
-          `  - \`${child.name}\` ${grouped(child.size)}${about ? words.behind(brief(about)) : ""}`,
+          `  - ${named(child, child.name)} ${grouped(child.size)}${about ? words.behind(brief(about)) : ""}`,
         );
       }
     }
