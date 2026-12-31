@@ -2,6 +2,10 @@
  * The canvas: chat apps on one side, models on the other, the agent between them, and messages
  * travelling along the wires (run.ts says what is played, layout.ts where everything stands).
  *
+ * It opens once: the penguin glides in and lands in the middle (lib/flight), its tile and the wires
+ * appear, drawn outwards from it, and then the first message comes in. The logos are there all
+ * along, and without a flight the penguin is too.
+ *
  * Nothing on it moves but the messages: they are HTML elements carried along a wire by
  * `transform`, beneath the logos, so they leave from behind one and arrive behind another. A wire,
  * a logo's ring, the model in the agent's slot and an unread mark only fade. Off screen the canvas
@@ -11,10 +15,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
+import { FlyingPenguin, useFlightAnchor } from "../../lib/flight";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { useWidth } from "../../lib/use-width";
 import { useVisibleActivity } from "../../lib/visible-activity";
-import { layoutFor, pointsAlong, travelAlong, wirePath, wireTo } from "./layout";
+import { layoutFor, pointsAlong, travelAlong, wireLengths, wirePath, wireTo } from "./layout";
 import type { Layout, Point } from "./layout";
 import { ChatAppMark, ModelMark } from "./logos";
 import { CHAT_APPS, MODEL_VENDORS, exchangeAt, modelInUse, nextMoment } from "./run";
@@ -37,6 +42,11 @@ const DOTS = 5;
 const DOT_GAP_MS = 110;
 const DOT_TRAVEL_MS = 1100;
 const EASING = "cubic-bezier(0.45, 0, 0.3, 1)";
+
+/** The opening: how many lengths a wire is drawn in, one after another, and when it is done. */
+const LENGTHS = 14;
+const LENGTH_MS = 45;
+const OPENING_MS = LENGTHS * LENGTH_MS + 350;
 
 /** Where the still picture holds its message and its dots, as shares of their wires. */
 const STILL_MESSAGE = 0.6;
@@ -78,8 +88,29 @@ export function AdaptersCanvas({ locale }: { locale: SiteLocale }) {
   );
   const { ref: stage, active } = useVisibleActivity<HTMLDivElement>();
   const reduced = usePrefersReducedMotion();
-  const running = active && !reduced;
   const layout = layoutFor(width);
+
+  // Complete until it is known that the penguin is still to come: the canvas is below the screen
+  // and the page has a layer for it to fly in.
+  const [phase, setPhase] = useState<"open" | "waiting" | "opening">("open");
+  useEffect(() => {
+    const below = (stage.current?.getBoundingClientRect().top ?? 0) > window.innerHeight * 0.8;
+    if (reduced || !below || !document.querySelector(".flight-layer")) return;
+    setPhase("waiting");
+    return () => setPhase("open");
+  }, [reduced, stage]);
+  useEffect(() => {
+    if (phase !== "opening") return;
+    const timer = window.setTimeout(() => setPhase("open"), OPENING_MS);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
+  const penguin = useFlightAnchor<HTMLSpanElement>("canvas", {
+    from: "left",
+    // Level with the canvas's upper edge: under the heading, over the first logos.
+    rise: (layout.agent.y * Math.min(width, 1104)) / layout.width,
+    onLand: () => setPhase((now) => (now === "waiting" ? "opening" : now)),
+  });
+  const running = active && !reduced && phase === "open";
 
   const [moment, setMoment] = useState<Moment>({ index: 0, beat: "ask" });
   const { index, beat } = moment;
@@ -131,6 +162,7 @@ export function AdaptersCanvas({ locale }: { locale: SiteLocale }) {
         className="adapters-canvas"
         data-axis={layout.axis}
         data-running={running}
+        data-phase={phase}
         style={
           {
             "--w": layout.width,
@@ -146,12 +178,19 @@ export function AdaptersCanvas({ locale }: { locale: SiteLocale }) {
             viewBox={`0 0 ${layout.width} ${layout.height}`}
             fill="none"
           >
-            {CHAT_APPS.map((id) => (
-              <path key={id} d={wirePath(wireTo(layout, layout.apps[id]))} />
-            ))}
-            {MODEL_VENDORS.map((id) => (
-              <path key={id} d={wirePath(wireTo(layout, layout.models[id]))} />
-            ))}
+            {[...Object.values(layout.apps), ...Object.values(layout.models)].map((logo) => {
+              const wire = wireTo(layout, logo);
+              const key = `${logo.x} ${logo.y}`;
+              if (phase === "open") return <path key={key} d={wirePath(wire)} />;
+              return wireLengths(wire, LENGTHS).map((d, i) => (
+                <path
+                  key={`${key} ${i}`}
+                  className="adapters-length"
+                  style={{ transitionDelay: `${i * LENGTH_MS}ms` }}
+                  d={d}
+                />
+              ));
+            })}
             {CHAT_APPS.map((id) => (
               <path
                 key={`${id}-lit`}
@@ -234,7 +273,11 @@ export function AdaptersCanvas({ locale }: { locale: SiteLocale }) {
           ))}
 
           <span className="adapters-node adapters-agent" style={place(layout.agent)}>
-            <img src={`${import.meta.env.BASE_URL}penguin-logo.svg`} alt="" />
+            <span className="adapters-agent-tile">
+              <span ref={penguin} className="adapters-penguin">
+                <FlyingPenguin onTile />
+              </span>
+            </span>
             <span className="adapters-name">{s.agent}</span>
           </span>
           <span className="adapters-slot" style={place(layout.slot)}>

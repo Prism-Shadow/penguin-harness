@@ -119,16 +119,62 @@
 }
 
 /* The agent, larger than any logo; its name in the page's ink. */
-.adapters-agent img {
+.adapters-agent-tile {
   position: absolute;
-  max-width: none;
   width: calc(var(--u) * var(--agent-tile));
   height: calc(var(--u) * var(--agent-tile));
   transform: translate(-50%, -50%);
+}
+/* The tile itself comes with the penguin: until it has landed there is none. */
+.adapters-agent-tile::before {
+  content: "";
+  position: absolute;
+  inset: 0;
   border-radius: 24.1%;
+  background: white;
   box-shadow:
     0 0 0 1px var(--adapters-tile-ring),
     var(--adapters-tile-shadow);
+}
+.adapters-agent:has([data-perched="false"]) .adapters-agent-tile::before,
+.adapters-agent:has([data-perched="false"]) .adapters-name {
+  opacity: 0;
+}
+.adapters-agent-tile::before,
+.adapters-agent .adapters-name {
+  transition: opacity 200ms ease;
+}
+/* The logo's drawing, where the logo has it on its tile. */
+.adapters-penguin {
+  position: absolute;
+  top: 19.08%;
+  left: 0.73%;
+  width: 98.53%;
+}
+.adapters-penguin svg {
+  display: block;
+}
+
+/* The opening: no wires until the penguin has landed, then each is drawn outwards. */
+.adapters-length {
+  transition: opacity 200ms ease;
+}
+.adapters-canvas[data-phase="waiting"] .adapters-length,
+.adapters-canvas:not([data-phase="open"]) .adapters-lit,
+.adapters-canvas[data-phase="waiting"] .adapters-slot,
+.adapters-canvas:not([data-phase="open"]) .adapters-tile::after {
+  opacity: 0;
+}
+.adapters-slot {
+  transition: opacity 300ms ease;
+}
+@media print {
+  .adapters-canvas .adapters-length,
+  .adapters-canvas .adapters-slot,
+  .adapters-agent .adapters-agent-tile::before,
+  .adapters-agent .adapters-name {
+    opacity: 1 !important;
+  }
 }
 .adapters-agent .adapters-name {
   top: calc(var(--u) * var(--agent-tile) / 2 + 8px);
