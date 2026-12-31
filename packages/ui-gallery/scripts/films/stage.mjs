@@ -202,6 +202,14 @@ export class Stage {
     const query = new URLSearchParams({ route, theme: "modern", mode, lang });
     await page.goto(`${base}/app.html?${query}`, { waitUntil: "load" });
     await page.waitForSelector('[data-gallery-ready="1"]', { timeout: 120_000 });
+    // A staged conversation has used no tokens and no time: its header keeps the narrow form,
+    // where one icon stands for the readings. A preview's white ground shows as a line beside a
+    // dark page when the panel's width is a fraction of a pixel.
+    await page.addStyleTag({
+      content: `[data-session-toolbar] button > span[class*="session-toolbar:flex"] { display: none !important }
+        [data-session-toolbar] button > span[class*="session-toolbar:hidden"] { display: flex !important }
+        iframe { background: transparent !important }`,
+    });
     return new Stage(page, { onFrame, touch });
   }
 
