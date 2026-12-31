@@ -130,8 +130,8 @@ test("the modules, the four trees and the repositories stand on one canvas", asy
   await expect(canvas.locator(".bd-tree > h3")).toHaveText([
     /^Project code.*lines/,
     /^Data files.*MB/,
-    /^CLI.*characters/,
-    /^Skills.*characters/,
+    /^CLI.*tokens/,
+    /^Skills.*tokens/,
   ]);
   await expect(canvas.locator("[data-repository]")).toHaveCount(7);
   // Every row can be seen: only the page scrolls.
@@ -298,7 +298,7 @@ test("a click on an official plugin holds what belongs to it lit, and leads nowh
 test("the default system prompt stands among the Skills, by its parts", async ({ page }) => {
   await open(page);
   const prompt = entry(page, "skills", "Default system prompt");
-  await expect(prompt.locator("b")).toHaveText(/^\d{2},\d{3}$/);
+  await expect(prompt.locator("b")).toHaveText(/^\d+,\d{3}$/);
   await prompt.locator(".bd-fold").click();
   for (const part of ["Base prompt", "List of Skills", "Memory", "Schedules", "Vault"])
     await expect(entry(page, "skills", part)).toBeVisible();

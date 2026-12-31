@@ -32,3 +32,30 @@
 .mk-foot a:hover {
   text-decoration: underline;
 }
+
+/* A project has less to show than PenguinHarness: no part keeps room for more. */
+.map .sc {
+  min-height: 30rem;
+}
+.ck:only-child {
+  grid-column: 1 / -1;
+}
+.bd-core > .cv-group {
+  display: grid;
+  flex: 1;
+  align-content: center;
+}
+/* Two cards to a row on a phone, for names that nobody here has chosen. */
+@container (max-width: 599px) {
+  .bd .bd-cards .cv-name {
+    gap: 6px;
+
+    strong {
+      font-size: 0.875rem;
+    }
+    .cv-tile {
+      width: 20px;
+      height: 20px;
+    }
+  }
+}

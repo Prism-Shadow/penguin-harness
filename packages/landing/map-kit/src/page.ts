@@ -3,6 +3,7 @@ import type { Legend, LegendId, Reach, ShippedPlugin, Text } from "../../../docs
 import type { IconName } from "../../../ui/src/components/icons/icons";
 import type { Row } from "../../src/lib/map/folded";
 import type { CanvasNode, CanvasSource, PartsSource } from "../../src/lib/map/source";
+import { ENCODING } from "../../../docs/map/src/tokens";
 import { isIn, modulesOf, ownerOf, plain, READERS } from "./input";
 import type { Language, MapInput, Owned, Place, Words } from "./input";
 import { typed } from "./measure";
@@ -134,6 +135,7 @@ export function pageOf(input: MapInput, measured: Measured): PageData {
     id,
     total: sum(entries.map(({ size }) => size)),
     entries,
+    ...((id === "cli" || id === "skills") && { encoding: ENCODING }),
   });
   const legends = [
     legend("files", files.entries),
@@ -163,9 +165,10 @@ export function pageOf(input: MapInput, measured: Measured): PageData {
       (module.commands ?? []).map((one) => [commandOf(one), moduleId(module.id)] as const),
     ),
   ]);
+  // The name of a CLI is its own help alone, any other command also what is below it.
   const ownerOfCommand = (command: string): string | undefined => {
     for (let at = command; ; at = at.slice(0, at.lastIndexOf(" "))) {
-      const owner = ownedCommands.get(at);
+      const owner = at === command || !names.includes(at) ? ownedCommands.get(at) : undefined;
       if (owner !== undefined || !at.includes(" ")) return owner;
     }
   };
