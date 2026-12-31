@@ -43,7 +43,7 @@ describe("promptApproval", () => {
     });
     expect(decision).toBe("allow");
     // Output is exactly the approval prompt itself — no input echo, no repeated tool-call rendering.
-    expect(text()).toBe("? Approve this tool call? [y/n] ");
+    expect(text()).toBe("? Approve this tool call? [y/N] ");
   });
 
   it('returns "allow" for "yes" (case-insensitive, trimmed)', async () => {
@@ -66,16 +66,16 @@ describe("promptApproval", () => {
     expect(decision).toBe("deny");
   });
 
-  it("asks again on a bare Enter and on unrelated input, until y or n", async () => {
-    const { stream, text } = collector();
-    const decision = await promptApproval({
-      input: Readable.from(["\nmaybe\ny\n"]),
-      output: stream,
-      t,
-    });
-    expect(decision).toBe("allow");
-    expect(text()).toBe(t.approvePrompt().repeat(3));
-  });
+  it.each(["\n", "maybe\ny\n"])(
+    "denies on %j from a pipe, where nobody reads it",
+    async (lines) => {
+      const { stream, text } = collector();
+      expect(await promptApproval({ input: Readable.from([lines]), output: stream, t })).toBe(
+        "deny",
+      );
+      expect(text()).toBe(t.approvePrompt(false));
+    },
+  );
 
   it("closes without a decision once nobody waits for the answer", async () => {
     const closed = new AbortController();
@@ -89,27 +89,52 @@ describe("promptApproval", () => {
     expect(await decision).toBeUndefined();
   });
 
+  /** A terminal on both sides. */
   const terminal = () => {
     const input = Object.assign(new PassThrough(), { isTTY: true, setRawMode: () => input });
-    return input;
+    const { stream, text } = collector();
+    return { input, output: Object.assign(stream, { isTTY: true }), text };
   };
 
-  it("takes no answer from a terminal before the call could be read", async () => {
-    const input = terminal();
+  it.each(["\r", "y\r"])("allows on %j only once the question could be read", async (answer) => {
+    const { input, output, text } = terminal();
+    input.write(answer); // typed before the question
+    const decided = vi.fn();
+    void promptApproval({ input, output, t }).then(decided);
+    await vi.waitFor(() => expect(text()).toContain("[Y/n]"));
+    for (let i = 1; i <= 3; i++) {
+      input.write(answer);
+      await vi.waitFor(() => expect(text().split(t.approveTooSoon())).toHaveLength(i + 1));
+      await new Promise((resolve) => setTimeout(resolve, 300)); // a held key: each time anew
+    }
+    expect(decided).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    input.write(answer);
+    await vi.waitFor(() => expect(decided).toHaveBeenCalledWith("allow"));
+  });
+
+  it("asks again on other text at a terminal, and denies on n at once", async () => {
+    const { input, output, text } = terminal();
+    const decision = promptApproval({ input, output, t });
+    await vi.waitFor(() => expect(text()).toContain(t.approvePrompt()));
+    input.write("maybe\rn\r");
+    expect(await decision).toBe("deny");
+    expect(text()).not.toContain(t.approveTooSoon());
+  });
+
+  it("denies on Enter where the question can't be seen: the output goes to a file", async () => {
+    const { input } = terminal();
     const { stream, text } = collector();
     const decision = promptApproval({ input, output: stream, t });
-    await new Promise((resolve) => setTimeout(resolve, 70));
-    input.write("y\n");
-    await vi.waitFor(() => expect(text()).toBe(t.approvePrompt()));
-    input.write("n\n");
+    await vi.waitFor(() => expect(text()).toBe(t.approvePrompt(false)));
+    input.write("\r");
     expect(await decision).toBe("deny");
   });
 
   it("denies on a Ctrl-C pressed while a terminal's earlier input is thrown away", async () => {
-    const input = terminal();
+    const { input, output, text } = terminal();
     input.write("y\n\x03");
-    const { stream, text } = collector();
-    expect(await promptApproval({ input, output: stream, t })).toBe("deny");
+    expect(await promptApproval({ input, output, t })).toBe("deny");
     expect(text()).toBe("");
   });
 

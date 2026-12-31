@@ -10,9 +10,11 @@
  *   submission, preserves cursor edits, and keeps streamed output out of the draft.
  * - Given a line begun before an approval opened, then its Enter sends it and never answers,
  *   whatever it reads by then; the question is asked after it, and Ctrl-C denies and keeps it.
- * - Given two approvals in a row, then the answer typed twice does not answer the second.
- * - Given an open approval, then only y and n answer it: any other line or a paste goes to the
- *   Task as a message, a bare Enter does nothing, and the question is asked again.
+ * - Given two approvals in a row, or one that takes the place of a withdrawn one, then the answer
+ *   to the first does not answer the second; an Enter once it could be read does.
+ * - Given an open approval, then y, n and Enter alone answer it: any other line or a paste goes to
+ *   the Task as a message, and the question is asked again. From a pipe an empty line or its end
+ *   denies.
  * - Given an open approval, when the run ends or the call is answered elsewhere, then the
  *   question closes and what is being typed stays; a subagent's question outlives the run.
  * - Given a draft across goal rounds, the round announcement redraws it before more input.
@@ -92,6 +94,8 @@ afterEach(() => {
 interface Chat {
   /** Writes to the chat's stdin. */
   type(text: string): void;
+  /** Ends its stdin. */
+  end(): void;
   /** Everything the chat has printed so far. */
   printed(): string;
   /** Resolves once the chat has printed `text` after everything it had printed when called. */
@@ -134,6 +138,7 @@ function startChat(argv: string[], tty = false, language: "en" | "zh" = "en"): C
   });
   return {
     type: (text) => stdin.write(text),
+    end: () => stdin.end(),
     printed: () => printed,
     next: (text) => {
       const from = printed.length;
@@ -185,6 +190,8 @@ async function resumeRunning(tty = false): Promise<Chat> {
 const steerTexts = (s: FakeSessionState): string[] => s.steers.map((b) => String(b.text));
 const taskTexts = (s: FakeSessionState): string[] =>
   s.tasks.map((b) => (b.input as Array<{ text: string }>)[0]!.text);
+/** A question allows nothing before it could be read. */
+const read = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 750));
 const occurrences = (text: string, part: string): number => text.split(part).length - 1;
 
 describe("chat --resume on a Session that is still running", () => {
@@ -272,33 +279,61 @@ describe("chat --resume on a Session that is still running", () => {
       chat.type(`${rest}\r`);
       await question();
       await vi.waitFor(() => expect(steerTexts(session)).toEqual(sent));
+      // The next Enter comes by reflex, or the key is held.
+      const again = chat.next(t.approveTooSoon());
+      chat.type("\r");
+      await again();
       expect(decisions()).toEqual([]);
-      chat.type("y\r");
+      await read();
+      chat.type("\r");
       await vi.waitFor(() => expect(decisions()).toEqual([{ decision: "allow" }]));
       await endAndExit(chat, session, "\r");
     });
 
-    it("is not answered by the answer to the call before it, typed twice", async () => {
+    const second = (): unknown =>
+      server.requests.find((r) => r.path.endsWith("/approvals/c2"))?.body;
+    const askSecond = (): void => {
+      const next = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c2" });
+      server.emitServerEvent(SESSION_ID, { type: "approval_request", toolCall: next });
+    };
+
+    it.each(["y\r", "\r"])(
+      "is not answered by %j typed twice for the call before it",
+      async (answer) => {
+        const session = runningSession();
+        const chat = await resumeRunning(true);
+        await requestApproval(chat, t.approvePrompt());
+        askSecond();
+        await read();
+        const tooSoon = chat.next(t.approveTooSoon());
+        chat.type(answer);
+        await new Promise((resolve) => setTimeout(resolve, 70));
+        chat.type(answer);
+        await tooSoon();
+        expect(decisions()).toEqual([{ decision: "allow" }]);
+        expect([second(), steerTexts(session)]).toEqual([undefined, []]);
+        await read();
+        chat.type(answer);
+        await vi.waitFor(() => expect(second()).toEqual({ decision: "allow" }));
+        await endAndExit(chat, session, "\r");
+      },
+    );
+
+    it("is not answered by the Enter meant for a question that was withdrawn", async () => {
       const session = runningSession();
       const chat = await resumeRunning(true);
       await requestApproval(chat, t.approvePrompt());
-      const next = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c2" });
-      server.emitServerEvent(SESSION_ID, { type: "approval_request", toolCall: next });
-      const question = chat.next(t.approvePrompt());
-      for (let i = 0; i < 2; i++) {
-        chat.type("y\r");
-        await new Promise((resolve) => setTimeout(resolve, 70));
-      }
-      await question();
-      expect(decisions()).toEqual([{ decision: "allow" }]);
-      expect(steerTexts(session)).toEqual(["y"]);
-      expect(server.requests.some((r) => r.path.endsWith("/approvals/c2"))).toBe(false);
+      askSecond();
+      await read();
+      const replaced = chat.next(t.approvePrompt());
+      server.emit(SESSION_ID, approvalDecision("deny", "c1"));
+      await replaced();
+      const tooSoon = chat.next(t.approveTooSoon());
+      chat.type("\r");
+      await tooSoon();
+      expect([decisions(), second()]).toEqual([[], undefined]);
       chat.type("n\r");
-      await vi.waitFor(() =>
-        expect(server.requests.find((r) => r.path.endsWith("/approvals/c2"))?.body).toEqual({
-          decision: "deny",
-        }),
-      );
+      await vi.waitFor(() => expect(second()).toEqual({ decision: "deny" }));
       await endAndExit(chat, session, "\r");
     });
 
@@ -355,7 +390,7 @@ describe("chat --resume on a Session that is still running", () => {
       await requestApproval(chat, t.approvePrompt(), ["session-child"]);
       const prompt = chat.next("> ");
       endRun(session);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await read();
       chat.type("y\r");
       await vi.waitFor(() => expect(decisions()).toEqual([{ decision: "allow" }]));
       await prompt();
@@ -363,13 +398,14 @@ describe("chat --resume on a Session that is still running", () => {
       await chat.done;
     });
 
-    it("is answered by y or n only; other text is sent as a message", async () => {
+    it("is not answered by other text or a paste, which are sent as messages", async () => {
       const session = runningSession();
       const chat = await resumeRunning(true);
       await requestApproval(chat, t.approvePrompt());
-      for (const typed of ["\r", "next message\r", "\x1b[200~y\x1b[201~\r"]) {
-        const again = chat.next(t.approvePrompt());
-        chat.type(typed);
+      await read();
+      for (const typed of ["next message\r", "\x1b[200~y\x1b[201~\r"]) {
+        const again = chat.next(t.approveTooSoon());
+        chat.type(`${typed}\r`); // and a second Enter by reflex
         await again();
       }
       await vi.waitFor(() => expect(steerTexts(session)).toEqual(["next message", "y"]));
@@ -469,7 +505,12 @@ describe("chat --resume on a Session that is still running", () => {
     expect(chat.printed()).toContain(`penguin chat --resume ${SESSION_ID}`);
   });
 
-  it("asks the approval the Task waits on and sends the answer back", async () => {
+  it.each([
+    ["y\n", "allow"],
+    ["n\n", "deny"],
+    ["\n", "deny"],
+    [null, "deny"], // the pipe ends
+  ])("asks the approval the Task waits on, and %j from a pipe is %s", async (line, decision) => {
     const call = toolCall({
       name: "exec_command",
       arguments: '{"cmd":"rm -rf dist"}',
@@ -478,14 +519,16 @@ describe("chat --resume on a Session that is still running", () => {
     const session = runningSession([call]);
     server.pendingApprovals = [{ type: "approval_request", toolCall: call }];
     const chat = startChat(["--resume", "cec67b17"]);
-    await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt()));
-    chat.type("n\n");
+    await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt(false)));
+    if (line === null) chat.end();
+    else chat.type(line);
     await vi.waitFor(() =>
       expect(
         server.requests.find((r) => r.method === "POST" && r.path.endsWith("/approvals/c1"))?.body,
-      ).toEqual({ decision: "deny" }),
+      ).toEqual({ decision }),
     );
-    await endAndExit(chat, session);
+    if (line === null) await chat.done;
+    else await endAndExit(chat, session);
   });
 
   it("shows once what the stream published before the history was read", async () => {
@@ -747,7 +790,7 @@ describe("chat while its server is away", () => {
       },
     }));
     const chat = await resumeRunning(tty);
-    await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt()));
+    await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt(tty)));
     return chat;
   };
   const decisions = (): unknown[] =>
@@ -789,6 +832,7 @@ describe("chat while its server is away", () => {
     await vi.waitFor(() => expect(steerTexts(session)).toEqual(["n"]));
     expect(decisions()).toEqual([]);
     question = chat.next(t.approvePrompt());
+    await read();
     chat.type("y\r");
     await question();
     chat.type("n\r");
