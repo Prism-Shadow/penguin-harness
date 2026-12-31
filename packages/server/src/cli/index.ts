@@ -179,7 +179,7 @@ export async function prepareKitPreview(
     build,
     compiler,
     async open() {
-      const { serveWorkbench } = await import("../workbenches/standalone.js");
+      const { serveWorkbench } = await import("./kit-run.js");
       return serveWorkbench(dir, paths, build);
     },
   };
