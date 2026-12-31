@@ -2,8 +2,9 @@
 /**
  * `/agent` and `/model` open lists that the page is still reading when it appears. Run that early,
  * a command is not sent to the model as a message: its row says that the list is loading, and the
- * command opens it once it is there. After a read that failed the row says so, and choosing it
- * reads the list again. Words that only look like a command are a message.
+ * list opens when it comes, unless the person has gone on to something else. After a read that
+ * failed the row says so, and choosing it reads the list again. Words that only look like a command
+ * are a message.
  */
 import { act, createElement as h, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
@@ -63,6 +64,7 @@ const agentList = () =>
 async function entered(words: string, extra: Partial<Props>) {
   const box = await mount(composer(extra));
   await waitFor(() => document.querySelector("textarea") !== null);
+  text().focus();
   await type(text(), words);
   await press("Enter");
   return box;
@@ -92,26 +94,44 @@ afterEach(async () => {
 it.each([
   ["/agent", { agentsRead: LOADING }, { agents: AGENTS }],
   ["/model", { modelsRead: LOADING }, { models: MODELS }],
-])(
-  "%s says that its list is loading, and opens it once it is there",
-  async (cmd, before, after) => {
-    const box = await entered(cmd, before);
-    expect(rows()).toEqual([`${cmd}${S.common.loading}`]);
-    expect(text().value).toBe(cmd);
+])("%s says that its list is loading, and opens it when it comes", async (cmd, before, after) => {
+  const box = await entered(cmd, before);
+  expect(rows()).toEqual([`${cmd}${S.common.loading}`]);
+  expect(text().value).toBe(cmd);
 
-    await box.rerender(composer(after));
-    await press("Enter");
-    await waitFor(() => agentList() !== null || document.querySelector('[role="dialog"]') !== null);
-    expect(text().value).toBe("");
-    expect(onSend).not.toHaveBeenCalled();
-  },
-);
+  await box.rerender(composer(after));
+  await waitFor(() => agentList() !== null || document.querySelector('[role="dialog"]') !== null);
+  expect(text().value).toBe("");
+  expect(onSend).not.toHaveBeenCalled();
+});
 
-it("a read that failed says so in the row, and choosing it reads again", async () => {
-  await entered("/agent", { agentsRead: { state: "failed", again } });
+it.each([
+  ["other words are in the box", () => type(text(), "/agent or not")],
+  ["Escape closed the menu", () => press("Escape")],
+  ["the focus is elsewhere", async () => text().blur()],
+])("a list that comes when %s stays closed", async (_, goOn) => {
+  const box = await entered("/agent", { agentsRead: LOADING });
+  await goOn();
+  const left = text().value;
+  await box.rerender(composer({ agents: AGENTS }));
+  expect(agentList()).toBeNull();
+  expect(text().value).toBe(left);
+  // Typed again later, the command waits for a new Enter.
+  text().focus();
+  await type(text(), "/agent");
+  expect(agentList()).toBeNull();
+  expect(onSend).not.toHaveBeenCalled();
+});
+
+it("a read that failed says so in the row, and choosing it reads again and opens the list", async () => {
+  const box = await entered("/agent", { agentsRead: { state: "failed", again } });
   expect(rows()).toEqual([`/agent${S.chat.commandListFailed}`]);
   expect(again).toHaveBeenCalledTimes(1);
   expect(text().value).toBe("/agent");
+
+  await box.rerender(composer({ agentsRead: LOADING }));
+  await box.rerender(composer({ agents: AGENTS }));
+  await waitFor(() => agentList() !== null);
   expect(onSend).not.toHaveBeenCalled();
 });
 

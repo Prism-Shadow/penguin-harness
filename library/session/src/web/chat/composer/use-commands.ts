@@ -2,7 +2,7 @@
  * The box's slash commands. A slash opens their list wherever the caret is; running one takes only
  * its own word out of the text, and Escape closes the list for that word alone.
  */
-import { useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { AgentSummary, ModelInfo } from "@prismshadow/penguin-server/api";
 import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
 import { S, skillSlashItems, useLocale } from "@prismshadow/penguin-web/internal";
@@ -16,7 +16,10 @@ export interface SlashCommand {
   desc: string;
   /** The mode it turns on: written before a message, it does so and leaves the rest. */
   modeName?: string;
-  /** Its list is not there: it is being read, or that failed and `run` reads it again. */
+  /**
+   * Its list is not there: it is being read, or that failed and `run` reads it again. Run
+   * meanwhile, the command opens it on arrival.
+   */
   list?: ListRead["state"];
   run: () => void;
 }
@@ -69,6 +72,8 @@ export function useCommands({
   /** Where the word begins whose list Escape closed. */
   const [dismissed, setDismissed] = useState<number | null>(null);
   const token = isOff ? null : matchSlash(text, caret);
+  /** The command run before its list was there, with the words and the focus it was run in. */
+  const early = useRef<{ cmd: string; text: string; focus: Element | null } | null>(null);
 
   /** A command that takes its word out of the text, then acts. */
   const command = (cmd: string, desc: string, act: () => void): SlashCommand => ({
@@ -92,7 +97,10 @@ export function useCommands({
   ): SlashCommand[] => {
     if (!open || (!hasList && !read)) return [];
     if (hasList) return [command(cmd, desc, open)];
-    const run = read!.state === "failed" ? read!.again : () => {};
+    const run = () => {
+      early.current = { cmd, text: textRef.current, focus: document.activeElement };
+      if (read!.state === "failed") read!.again();
+    };
     return [{ cmd, desc, list: read!.state, run }];
   };
   const all: SlashCommand[] = running
@@ -122,6 +130,19 @@ export function useCommands({
       ? all.filter(({ cmd }) => cmd.startsWith(`/${token.query}`))
       : [];
   const active = Math.min(index, matches.length - 1);
+
+  // The list has come for a command that waited for it. It opens only for someone who is still
+  // there: not over other words, a closed menu, or a place the focus has gone to since.
+  useEffect(() => {
+    const waited = early.current;
+    if (waited === null) return;
+    const row = matches.find(({ cmd }) => cmd === waited.cmd);
+    const isThere = text === waited.text && document.activeElement === waited.focus;
+    if (row?.list !== undefined && isThere) return;
+    early.current = null;
+    if (row !== undefined && isThere) row.run();
+  });
+  useEffect(() => () => void (early.current = null), []);
 
   return {
     all,
