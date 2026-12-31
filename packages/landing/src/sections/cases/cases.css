@@ -83,6 +83,10 @@
   flex-direction: column;
   padding: 1.25rem;
 }
+/* The column is narrow; the sentence takes all of it. */
+.cases-words .pw-user {
+  max-width: 100%;
+}
 .cases-beats {
   display: grid;
   gap: 0.625rem;
