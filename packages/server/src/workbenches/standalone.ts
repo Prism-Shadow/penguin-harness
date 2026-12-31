@@ -17,7 +17,7 @@ import {
   workbenchUiEntryPath,
   workbenchApiRouter,
 } from "@prismshadow/penguin-library-workbench/routes";
-import { WorkbenchPlatformTableProvider } from "./host.js";
+import { WorkbenchPlatformTableProvider } from "../plugin/platform-ports.js";
 import { serverPackageDir } from "../plugin/library-host.js";
 import { defaultWebDist } from "../config.js";
 import { once } from "node:events";

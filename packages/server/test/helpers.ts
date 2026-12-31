@@ -96,7 +96,11 @@ import { WeChatTransportProvider } from "@prismshadow/penguin-library-messaging/
 import type { WeChatTransport } from "@prismshadow/penguin-library-messaging/wechat-api";
 import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import type { WeChatScanTransport } from "@prismshadow/penguin-library-messaging/wechat-scan";
-import { MachinesModule, machinesServerProxyRoutes } from "../src/machines/service.js";
+import {
+  MachinesModule,
+  machinesServerProxyRoutes,
+  machineManifestForward,
+} from "../src/machines/service.js";
 import type { GitEngine } from "@prismshadow/penguin-core/plugin";
 import { gitclGitEngine, probeGit } from "@penguinharness/agent-state-gitcl";
 import { OrganizationModule } from "../src/runtime/organization/module.js";
@@ -567,6 +571,7 @@ export function replacementsFor(
         machines,
         routes: machinesRoutes({ machines, access: accessDouble(), events }),
         serverProxyRoutes: machinesServerProxyRoutes(machines, { sockets, events, history }),
+        manifestForward: machineManifestForward(machines, sockets, events),
         sessionForward: machineSessionForward(machines, { sockets, events, history }),
         reconnect: () => {
           void machines.start().catch(() => {});

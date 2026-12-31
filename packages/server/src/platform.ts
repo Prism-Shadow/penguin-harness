@@ -195,7 +195,7 @@ import {
 import { WorkbenchesModule } from "@prismshadow/penguin-library-workbench/full";
 import { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
 import { AgentStateHistorySettingsModule } from "@prismshadow/penguin-library-agent-state/settings";
-import { WorkbenchPlatformTableProvider, MachineManifestForwarder } from "./workbenches/host.js";
+import { WorkbenchPlatformTableProvider } from "./plugin/platform-ports.js";
 import { ThemeRoutes } from "./http/routes/themes.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { TraceIndex, Traces } from "@prismshadow/penguin-library-trace/trace";
@@ -681,7 +681,6 @@ export class CorePlatformModule {}
     SchedulerRoutes,
     HistoryRoutes,
     HistoryLinesRoutes,
-    MachineManifestForwarder,
     WorkbenchesModule,
     ModelToolsModule,
     ThemesModule,
