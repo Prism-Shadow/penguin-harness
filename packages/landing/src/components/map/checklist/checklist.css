@@ -42,6 +42,9 @@
   text-wrap: balance;
   vertical-align: bottom;
   white-space: normal;
+}
+/* "Agent" and what it reads, in two lines on a phone; the heads of the other table are too long. */
+.ck-both > :first-child thead th {
   word-break: keep-all;
 }
 .ck thead b {
