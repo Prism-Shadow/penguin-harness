@@ -23,7 +23,6 @@
  * - No answer holds a token, a code, a verifier or a client secret.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CreateTable } from "@prismshadow/penguin-library-db";
 import { FakeAuthorizationServer, FakeMcpServer } from "./fakes.js";
 import { McpWorld, ORIGIN } from "./world.js";
 
@@ -60,18 +59,6 @@ describe("which servers are listed", () => {
       },
     ]);
     expect(as.valid.has((await world.token())!)).toBe(true);
-  });
-
-  it("one can be signed in to on a database that this feature's first version made", async () => {
-    world.close();
-    const first = `CREATE TABLE IF NOT EXISTS mcp_credentials (
-      project_id TEXT NOT NULL, agent_id TEXT NOT NULL, server_name TEXT NOT NULL,
-      server_url TEXT NOT NULL, server_reach TEXT NOT NULL, issuer TEXT NOT NULL,
-      PRIMARY KEY (project_id, agent_id, server_name)
-    );`;
-    world = new McpWorld([new CreateTable(first)]);
-    use({});
-    expect(await world.signInTo(as)).toEqual({ status: "done" });
   });
 
   it("one that asks for nothing, is away, has its own header or lacks a vault key isn't", async () => {

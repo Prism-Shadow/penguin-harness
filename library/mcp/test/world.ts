@@ -5,7 +5,7 @@ import type { MCPServerConfig, McpServerAuth } from "@prismshadow/penguin-core";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
 import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
 import type { SessionVia } from "@prismshadow/penguin-library-auth";
-import { openDatabase, type DbSchema } from "@prismshadow/penguin-library-db";
+import { openDatabase } from "@prismshadow/penguin-library-db";
 import { PROJECTS_SCHEMA } from "../../project/src/schema.js";
 import { McpCredentialsService } from "../src/credentials-service.js";
 import { readMcpEntries } from "../src/entry.js";
@@ -33,9 +33,8 @@ export class McpWorld {
   /** The body of every answer of the routes. */
   readonly answers: string[] = [];
 
-  /** `before`: what another version left in the database. */
-  constructor(before: DbSchema = []) {
-    this.db = openDatabase(":memory:", [AUTH_SCHEMA, PROJECTS_SCHEMA, before, MCP_SCHEMA]);
+  constructor() {
+    this.db = openDatabase(":memory:", [AUTH_SCHEMA, PROJECTS_SCHEMA, MCP_SCHEMA]);
     this.repo = new McpCredentialsRepo(this.db);
     this.credentials = this.generation();
     this.db.exec(

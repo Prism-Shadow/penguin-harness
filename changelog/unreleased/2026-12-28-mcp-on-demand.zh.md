@@ -3,7 +3,7 @@
 - **Date:** 2026-12-28
 - **Type:** feature
 - **Scope:** `packages/core`, `library/session`, `library/agent`, `packages/cli`, `plugins/task-manager`, `packages/docs`
-- **PR:** [#2573](https://github.com/Prism-Shadow/penguin-harness/pull/2573), [#2572](https://github.com/Prism-Shadow/penguin-harness/pull/2572)
+- **PR:** [#2573](https://github.com/Prism-Shadow/penguin-harness/pull/2573)
 
 [English](2026-12-28-mcp-on-demand.md)
 
