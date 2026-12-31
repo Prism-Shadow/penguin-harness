@@ -287,6 +287,42 @@ test("the wheel takes the keys, and Escape gives them back to the page", async (
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(from);
 });
 
+test("the use cases go by one card at a time, by arrow and by key", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await speak(page, "en");
+  await page.goto("/");
+  const cases = page.locator("section:has(#cases)");
+  const row = cases.getByRole("list");
+  const cards = cases.getByRole("article");
+  const left = (card) =>
+    card.evaluate((element) => Math.round(element.getBoundingClientRect().left));
+  await row.scrollIntoViewIfNeeded();
+  const start = await left(cards.first());
+
+  const back = cases.getByRole("button", { name: "Previous" });
+  const on = cases.getByRole("button", { name: "Next" });
+  await expect(back).toHaveAttribute("aria-disabled", "true");
+  await on.click();
+  await expect.poll(() => left(cards.nth(1))).toBe(start);
+  await row.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(() => left(cards.first())).toBe(start);
+  for (let next = 1; next < (await cards.count()); next++) {
+    if ((await on.getAttribute("aria-disabled")) === "true") break;
+    await on.click();
+    await expect
+      .poll(
+        async () =>
+          (await left(cards.nth(next))) <= start ||
+          (await on.getAttribute("aria-disabled")) === "true",
+      )
+      .toBe(true);
+  }
+  await expect(cards.last()).toBeInViewport({ ratio: 0.99 });
+  await expect(on).toHaveAttribute("aria-disabled", "true");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+});
+
 /** Anchors other pages, posts and docs have linked to, and what now stands there. */
 for (const [anchor, landing] of [
   ["self-evolution", "#rsi-loop"],

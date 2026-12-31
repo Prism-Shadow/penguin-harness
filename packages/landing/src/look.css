@@ -74,6 +74,13 @@
   }
 }
 
+/* A low window: a section's title and its picture come closer, to be seen together. */
+@media (min-width: 768px) and (max-height: 940px) {
+  .look {
+    --look-gap: 1.75rem;
+  }
+}
+
 /* A stage whose frames come late (director.ts). */
 [data-thrift] {
   --look-glass: #1a2030;

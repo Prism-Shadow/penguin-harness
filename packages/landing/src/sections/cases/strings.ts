@@ -7,7 +7,7 @@ import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 
 const zh = {
   title: "典型应用场景",
-  subtitle: "从应用开发、模型训练到流程自动化，覆盖完整交付过程。",
+  subtitle: "覆盖应用开发、模型训练与流程自动化。",
   demo: "演示",
   play: "播放：",
   pause: "暂停：",
@@ -43,7 +43,7 @@ export type CasesCopy = typeof zh;
 
 const en: CasesCopy = {
   title: "Typical use cases",
-  subtitle: "App development, model training and workflow automation, from request to delivery.",
+  subtitle: "App development, model training and workflow automation.",
   demo: "Demo",
   play: "Play: ",
   pause: "Pause: ",

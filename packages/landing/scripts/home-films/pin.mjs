@@ -14,7 +14,7 @@ const commit = process.argv[2];
 if (!commit) throw new Error("name the commit of penguin-harness-community that has the films");
 const films = Object.fromEntries(
   readdirSync(dir)
-    .filter((name) => name.endsWith(".mp4"))
+    .filter((name) => name.endsWith(".mp4") || name.endsWith(".webp"))
     .sort()
     .map((name) => [name, sha256(readFileSync(path.join(dir, name)))]),
 );
@@ -22,4 +22,4 @@ writeFileSync(
   path.join(landing, "src/lib/home-films.json"),
   `${JSON.stringify({ commit, films }, null, 2)}\n`,
 );
-console.log(`${Object.keys(films).length} films pinned at ${commit}`);
+console.log(`${Object.keys(films).length} files pinned at ${commit}`);
