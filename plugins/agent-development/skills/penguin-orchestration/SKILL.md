@@ -46,6 +46,7 @@ For anything else read the one reference below before you try commands.
 | have something done later or regularly, pause or change it | `reference/trigger.md` |
 | know what was spent | `reference/cost.md` |
 | write to a chat from WeChat, Telegram, QQ or Feishu | `reference/world.md` |
+| back up, restore or move to another computer | `reference/backup.md` |
 | find, hide or remove an app | `reference/app-center.md` |
 | work on another computer | `reference/machines.md` |
 | change a Project, its members or rules; company mode | `reference/project.md` |
