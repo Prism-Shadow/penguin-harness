@@ -5,6 +5,7 @@ import { DOCS_URL, INSTALL_CMD, INSTALL_CMD_WINDOWS } from "../lib/links";
 import { detectPlatform } from "../lib/platform";
 import { CodeCard } from "../components/code-card";
 import { DownloadIcon } from "../components/icons";
+import { ListingBadges } from "../components/listing-badges";
 import { Section } from "../components/section";
 import medicalPhoto from "../assets/case-medical-qc.webp";
 import linePhoto from "../assets/case-line-inspection.webp";
@@ -78,6 +79,7 @@ export function Close() {
           label={windows ? "PowerShell" : "Linux / macOS"}
           className="mx-auto mt-8 max-w-xl"
         />
+        <ListingBadges className="mt-8" />
       </Section>
       {/* Older links to the community block: its links are in the footer, right below. */}
       <div id="community" />
