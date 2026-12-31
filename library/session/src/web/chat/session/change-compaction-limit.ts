@@ -1,0 +1,53 @@
+/**
+ * Changes an Agent's compaction threshold from its conversation: the context panel's menu, and
+ * the button of the notice about a model that can't hold it. The setting is the Agent's and holds
+ * in all its conversations: the line says so, with Undo to put the old value back.
+ */
+import { toast } from "@prismshadow/penguin-kit";
+import {
+  S,
+  api,
+  humanizeTokens,
+  offerUndo,
+  toastApiError,
+} from "@prismshadow/penguin-web/internal";
+
+export async function changeCompactionLimit({
+  projectId,
+  agentId,
+  machineId,
+  from,
+  to,
+  onSaved,
+}: {
+  projectId: string;
+  agentId: string;
+  machineId: string | null;
+  from: number;
+  to: number;
+  /** Runs after the change, and again after Undo. */
+  onSaved: (tokens: number) => void;
+}): Promise<void> {
+  /** A failure is said here, and thrown on: the confirmation and the notice then stay. */
+  const save = async (maxContextLength: number) => {
+    try {
+      await api.putAgentConfig(
+        projectId,
+        agentId,
+        { config: { compaction: { maxContextLength } } },
+        machineId,
+      );
+    } catch (e) {
+      toastApiError(e);
+      throw e;
+    }
+    onSaved(maxContextLength);
+  };
+  await save(to);
+  offerUndo(S.chat.contextThresholdChanged(humanizeTokens(from), humanizeTokens(to)), () =>
+    save(from).then(
+      () => toast.success(S.chat.contextThresholdRestored(humanizeTokens(from))),
+      () => {},
+    ),
+  );
+}

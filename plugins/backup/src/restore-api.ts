@@ -6,7 +6,6 @@
  * plugin into one.
  */
 import type {
-  BackupScope,
   RestoreAgentRequest,
   RestoreOutcome,
   RestorePlan,
@@ -32,8 +31,8 @@ export interface RestoreApi {
 
 const BASE = "/api/admin/backup";
 
-/** Where one part's backup (or all four's) downloads from. */
-export const backupPath = (scope: BackupScope): string => `${BASE}/${scope}`;
+/** Where a backup of one part, of several (`projects,traces`) or of `all` downloads from. */
+export const backupPath = (choice: string): string => `${BASE}/${choice}`;
 
 export function restoreApi(request: RequestFn): RestoreApi {
   return {

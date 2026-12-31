@@ -59,7 +59,8 @@ export async function pastStarting(
 /** The same API, every call of which waits out a server that is starting. */
 export function waitingOutStarting(api: MachineApi, opts: StartingWait = {}): MachineApi {
   return {
-    request: (method, path, body) => pastStarting(() => api.request(method, path, body), opts),
+    request: (method, path, body, timeoutMs) =>
+      pastStarting(() => api.request(method, path, body, timeoutMs), opts),
     postBytes: (path, contentType, body, timeoutMs, headers) =>
       pastStarting(() => api.postBytes(path, contentType, body, timeoutMs, headers), opts),
   };

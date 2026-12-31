@@ -1,6 +1,6 @@
 /**
  * The live badges, read by every anchor on the five trails: the mobile menu button, the
- * Agents and App Center nav entries in both the pinned sidebar and the rail, the system apps' App Center tiles (system-app-notes.ts carries the
+ * Agents and App Center nav entries in the sidebar, the system apps' App Center tiles (system-app-notes.ts carries the
  * Plugins, Models and Cost Center trails there), and the pages that clear each trail.
  *
  * One owner activates the fetches. The sidebar badges' module (the models feature's
@@ -20,12 +20,14 @@
  * for them either; syncing presets is owner-only, so a member never sees the Models trail (and
  * `use-project-todos.ts` does not even make that request).
  */
-import { useMemo } from "react";
 import { S } from "./strings";
+import { joinedNote, type NavNote } from "./nav-note";
 import { useUpdateFlow } from "./use-update-flow";
 import { useVersionInfo } from "./use-version-info";
 import {
+  badgeCount,
   badgeNote,
+  onlyUpdates,
   softwareUpdate,
   type BadgeSource,
   type SoftwareUpdate,
@@ -35,7 +37,6 @@ import {
 import {
   kernelUpdateTodo,
   pluginUpdateTodo,
-  presetUpdateTodo,
   raisedTodo,
   unexpectedErrorTodo,
   type Todo,
@@ -44,13 +45,13 @@ import {
 
 import { useTodoDismissals } from "./todo-dismissals";
 import { useProjectTodos } from "./use-project-todos";
-import { catalogDelta } from "./model-catalog-sync";
+import { presetTodoOf } from "./preset-todo";
 import { usePluginModuleRequests } from "./plugin-modules";
 import { useProject } from "../state/project";
 
 /**
- * The routes whose page clears a trail: the Agents page, whose nav entry carries its dot, and
- * three system apps' pages (lib/system-apps.ts), whose dots ride on the App Center's entry and on
+ * The routes whose page clears a trail: the Agents page, whose nav entry carries its count, and
+ * three system apps' pages (lib/system-apps.ts), whose counts ride on the App Center's entry and on
  * each app's tile (system-app-notes.ts).
  */
 export type BadgedRoute = "/agents" | "/plugins" | "/models" | "/usage";
@@ -58,8 +59,8 @@ export type BadgedRoute = "/agents" | "/plugins" | "/models" | "/usage";
 export interface UpdateBadges {
   /** A software update this mode can act on, or null. It has no anchor of its own (the update button beside the account is that); it counts toward `any` and `note`. */
   software: SoftwareUpdate | null;
-  /** What each trail's route says (see {@link BadgedRoute}); a route absent from the map carries no dot. */
-  navNotes: Partial<Record<BadgedRoute, string>>;
+  /** What waits on each trail's route (see {@link BadgedRoute}); a route absent from the map has nothing. */
+  navNotes: Partial<Record<BadgedRoute, NavNote>>;
   /** The raised to-do of each dismissible trail, for the page that clears it; absent when down. */
   todos: Partial<Record<TodoKey, Todo>>;
   /**
@@ -68,10 +69,8 @@ export interface UpdateBadges {
    * notice down. Null when there are none, or before the saved table has been read.
    */
   presetDelta: Todo | null;
-  /** Whether the outermost chrome shows a dot at all. */
-  any: boolean;
   /** What an anchor covering everything says — a combined case names none of them. Null when there is nothing. */
-  note: string | null;
+  note: NavNote | null;
 }
 
 /**
@@ -96,12 +95,7 @@ export function useUpdateBadges(eager = false, admin = false): UpdateBadges {
 
   const software = softwareUpdate(flow);
 
-  // Memoized on the cached response's identity: this walks the whole built-in catalog, and the
-  // hook re-runs on every render of the pages that read it (a keystroke in the model search box).
-  const presetTodo = useMemo(
-    () => (probes.models === null ? null : presetUpdateTodo(catalogDelta(probes.models.models))),
-    [probes.models],
-  );
+  const presetTodo = probes.models === null ? null : presetTodoOf(probes.models);
   // Markers still in flight (`null`) close every gate: raising a dot and putting it down a
   // moment later, on a trail the user had already dealt with, is worse than a late dot.
   const raise = (todo: Todo | null, key: TodoKey): Todo | null =>
@@ -121,21 +115,28 @@ export function useUpdateBadges(eager = false, admin = false): UpdateBadges {
   // the per-route map below is what each individual anchor says.
   const sources: BadgeSource[] = [];
   if (software !== null) sources.push(software);
-  if (kernelTodo !== null) sources.push({ kind: "kernel" });
+  if (kernelTodo !== null) sources.push({ kind: "kernel", count: kernelTodo.count });
   if (plugins !== null) sources.push({ kind: "plugins", count: plugins.count });
   if (models !== null) sources.push({ kind: "models", count: models.count });
   if (errors !== null) sources.push({ kind: "errors", count: errors.count });
   if (waitingModules > 0) sources.push({ kind: "moduleRequests", count: waitingModules });
 
-  const navNotes: Partial<Record<BadgedRoute, string>> = {};
-  if (kernelTodo !== null) navNotes["/agents"] = S.agent.kernelOutdatedHint;
-  const pluginNotes = [
-    ...(plugins !== null ? [S.todo.pluginUpdates(plugins.count)] : []),
-    ...(waitingModules > 0 ? [S.plugins.moduleRequestsNotice(waitingModules)] : []),
-  ];
-  if (pluginNotes.length > 0) navNotes["/plugins"] = pluginNotes.join(S.todo.listSeparator);
-  if (models !== null) navNotes["/models"] = S.todo.presetUpdates(models.count);
-  if (errors !== null) navNotes["/usage"] = S.todo.unexpectedErrors(errors.count);
+  const update = (text: string, count: number): NavNote => ({ text, count, updates: true });
+  const waiting = (text: string, count: number): NavNote => ({ text, count, updates: false });
+  const navNotes: Partial<Record<BadgedRoute, NavNote>> = {};
+  if (kernelTodo !== null)
+    navNotes["/agents"] = update(S.agent.kernelOutdatedHint, kernelTodo.count);
+  const pluginsNote = joinedNote([
+    ...(plugins !== null ? [update(S.todo.pluginUpdates(plugins.count), plugins.count)] : []),
+    ...(waitingModules > 0
+      ? [waiting(S.plugins.moduleRequestsNotice(waitingModules), waitingModules)]
+      : []),
+  ]);
+  if (pluginsNote !== null) navNotes["/plugins"] = pluginsNote;
+  // One button adds them all (badgeCount).
+  if (models !== null) navNotes["/models"] = update(S.todo.presetUpdates(models.count), 1);
+  if (errors !== null)
+    navNotes["/usage"] = waiting(S.todo.unexpectedErrors(errors.count), errors.count);
 
   return {
     software,
@@ -147,8 +148,7 @@ export function useUpdateBadges(eager = false, admin = false): UpdateBadges {
       ...(errors !== null ? { errors } : {}),
     },
     presetDelta: presetTodo,
-    any: sources.length > 0,
-    note: noteText(badgeNote(sources)),
+    note: combinedNote(sources),
   };
 }
 
@@ -158,8 +158,15 @@ export function useUpdateBadges(eager = false, admin = false): UpdateBadges {
  * into {@link BadgedRoute} — the nav rows and the system apps are built from the page table and
  * only ever hold strings.
  */
-export function navNoteFor(badges: UpdateBadges, route: string): string | null {
-  return (badges.navNotes as Partial<Record<string, string>>)[route] ?? null;
+export function navNoteFor(badges: UpdateBadges, route: string): NavNote | null {
+  return (badges.navNotes as Partial<Record<string, NavNote>>)[route] ?? null;
+}
+
+/** The note over every source, or null when none is raised. */
+function combinedNote(sources: readonly BadgeSource[]): NavNote | null {
+  const text = noteText(badgeNote(sources));
+  if (text === null) return null;
+  return { text, count: badgeCount(sources), updates: onlyUpdates(sources) };
 }
 
 /**

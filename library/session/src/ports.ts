@@ -6,14 +6,17 @@
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { ModelRef } from "@prismshadow/penguin-core";
 import type {
+  ApprovalMode,
   ModelRefDto,
   RuntimeSession,
   SessionBackgroundTasks,
+  SessionUnsaved,
   SessionStatus,
 } from "./session.js";
 import type { SessionRow } from "./repos/sessions.js";
 export type {
   GoalServerEvent,
+  ProjectConfigFault,
   ProjectRole,
   ProjectSummary,
   SessionApprovalsEvent,
@@ -25,6 +28,7 @@ export type {
   SessionServiceEvent,
   SessionStateEvent,
   SessionTitleEvent,
+  SessionUnsavedEvent,
 } from "./contract.js";
 
 /**
@@ -41,6 +45,7 @@ export abstract class SessionRuntimes {
   abstract pendingApprovalCount(sessionId: string): number;
   abstract pendingFollowUpCount(sessionId: string): number;
   abstract backgroundTasksOf(sessionId: string): SessionBackgroundTasks | undefined;
+  abstract unsavedOf(sessionId: string): SessionUnsaved | undefined;
   abstract pendingModel(sessionId: string): ModelRefDto | undefined;
   abstract noticeModelConfigEdit(projectId: string): Promise<void>;
 }
@@ -53,6 +58,16 @@ export abstract class SessionRuntimes {
 export abstract class SessionDefaultModel {
   /** The Project's current default model reference; undefined when it has none (400 `no_default_model`). */
   abstract getDefaultModelRef(projectId: string): Promise<ModelRef | undefined>;
+}
+
+/**
+ * What a Project pins for its new chats, as far as creating a Session needs it. The server's
+ * `ProjectConfigStore` satisfies this structurally, like the default model above.
+ */
+@Interface()
+export abstract class SessionChatDefaults {
+  /** The Project's `[default_chat]` block; rejects when the Project's config cannot be read. */
+  abstract getChatDefaults(projectId: string): Promise<{ approvalMode?: ApprovalMode }>;
 }
 
 /**

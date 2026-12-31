@@ -109,9 +109,18 @@ async function openOutput(page, theme, { mode = null, background = false } = {})
   await toolRow.click();
   await expect(toolRow).toHaveAttribute("aria-expanded", "true");
   // Both folds have finished opening: nothing moves between the readings below.
-  await page.waitForFunction(
-    () => document.querySelectorAll('[data-fold]:not([data-fold="settled"])').length === 0,
-  );
+  await expect
+    .poll(() =>
+      page
+        .locator("[data-slot=activity-card]")
+        .evaluateAll(
+          (cards) =>
+            cards
+              .flatMap((card) => card.getAnimations({ subtree: true }))
+              .filter((motion) => motion.playState === "running").length,
+        ),
+    )
+    .toBe(0);
   // The pointer rests away from the transcript, so no row shows its hover state.
   await page.mouse.move(0, 0);
   return toolRow;
@@ -123,7 +132,7 @@ async function openOutput(page, theme, { mode = null, background = false } = {})
  */
 function scrollInto(page, toolRow, into) {
   return toolRow.evaluate(async (button, into) => {
-    const row = button.closest(".ui-activity");
+    const row = button.closest("[data-sticky-head]");
     const head = document.querySelector("[data-group-header]");
     let scroller = head.parentElement;
     while (!/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) {
@@ -247,6 +256,12 @@ for (const [theme, name] of Object.entries(THEMES)) {
       const toolRow = await openOutput(page, theme, { mode, background: true });
       await expect(page.locator(".ui-shell[data-wallpaper]")).toHaveCount(1);
       const pinned = await expectPinnedAndOpaque(page, toolRow);
+      // What a pinned row paints past its own box gives the transcript no width to scroll to.
+      const sideways = await page.locator("[data-group-header]").evaluate((head) => {
+        const scroller = head.closest(".pk-message-scroller-viewport");
+        return scroller.scrollWidth - scroller.clientWidth;
+      });
+      expect(sideways).toBe(0);
       // The pinned rows' stretch as it is, then the same stretch with the transcript hidden,
       // which leaves only what the window's background paints there: the rows show the
       // background itself, not a strip of their own and not the image shifted or rescaled.

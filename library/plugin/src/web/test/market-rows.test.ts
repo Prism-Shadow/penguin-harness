@@ -46,7 +46,7 @@ import {
   rowTargets,
   type MachineMarketData,
 } from "@prismshadow/penguin-library-plugin/web/market-rows";
-import type { InstallTarget } from "@prismshadow/penguin-library-plugin/web/plugin-card";
+import type { InstallTarget } from "../install-target";
 import type { PluginRow } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
 import { setActiveStrings, en } from "@prismshadow/penguin-web/internal";
 

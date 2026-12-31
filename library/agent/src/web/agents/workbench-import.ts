@@ -1,12 +1,7 @@
 /**
- * The prompt behind the Import workbench dialog's chat import (pure logic, unit tested): a lead
- * sentence chosen by the kind of the pasted source (classifyImportSource, the Import skill
- * dialog's buckets), and the fixed instruction tail joined after it. The tail carries what the
- * agent cannot guess — reading every file and stopping on anything suspect before installing,
- * since a workbench's page runs inside the app and its handlers run on this server; the package
- * layout of the penguin-plugin Skill; and where to install and reload it — and names the
- * destination by Project and Agent id. Reads S at call time (live binding), so both follow
- * language switches like every other string consumer.
+ * The prompt of the workbench import by chat: what to import, then what the Agent can't guess. It
+ * reads every file first and stops at anything suspect, since a workbench's page runs inside the
+ * app and its handlers on the server.
  */
 import { S } from "@prismshadow/penguin-web/internal";
 import { composeAiPrompt } from "@prismshadow/penguin-web/internal-hub";

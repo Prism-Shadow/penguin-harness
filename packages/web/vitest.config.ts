@@ -77,10 +77,6 @@ const testOnlyAliases = [
     replacement: fileURLToPath(new URL("./src/state/machines.tsx", import.meta.url)),
   },
   {
-    find: /^@prismshadow\/penguin-web\/test\/ui-strings$/,
-    replacement: fileURLToPath(new URL("./src/lib/ui-strings.ts", import.meta.url)),
-  },
-  {
     find: /^@prismshadow\/penguin-web\/test\/plugin-host$/,
     replacement: fileURLToPath(new URL("./src/web-app/plugin-host.ts", import.meta.url)),
   },
@@ -99,6 +95,17 @@ export default defineConfig({
   plugins: [socketStandInPlugin],
   test: {
     environment: "node",
+    // Kubai, Lucide and Base UI, some 13,000 modules, are read from bundles that the global setup
+    // makes before the first suite (test/package-bundles.mjs); the hook in each worker finds them.
+    globalSetup: [fileURLToPath(new URL("./test/package-bundles.mjs", import.meta.url))],
+    // Node 25 and later define a `localStorage` of their own, which is `undefined` without
+    // `--localstorage-file`, and vitest's jsdom leaves a global alone that Node has. Turned off, the
+    // name is jsdom's again. Node 24 knows the flag too.
+    execArgv: [
+      "--no-experimental-webstorage",
+      "--import",
+      fileURLToPath(new URL("./test/module-hooks-register.mjs", import.meta.url)),
+    ],
     // Vitest leaves one CPU to itself. On CI's four, a quarter of the suite took 93 s with four
     // workers against 133 with three (2026-12-30). A person's machine keeps the default.
     ...(process.env.CI && process.platform === "linux" ? { maxWorkers: "100%" } : {}),
@@ -110,11 +117,11 @@ export default defineConfig({
     // cold-import load on hosted Windows runners, where the default 10 s hook deadline flakes.
     hookTimeout: 30_000,
     include: [
-      "test/**/*.test.ts",
-      "src/features/*/test/**/*.test.ts",
-      "../../library/terminal/src/web/test/**/*.test.ts",
-      "../../library/*/src/web/test/**/*.test.ts",
-      "../../plugins/*/test/web/**/*.test.ts",
+      "test/**/*.test.{ts,tsx}",
+      "src/features/*/test/**/*.test.{ts,tsx}",
+      "../../library/terminal/src/web/test/**/*.test.{ts,tsx}",
+      "../../library/*/src/web/test/**/*.test.{ts,tsx}",
+      "../../plugins/*/test/web/**/*.test.{ts,tsx}",
     ],
     // Every vi.stubGlobal (fetch, localStorage, …) is undone before the next test starts.
     unstubGlobals: true,

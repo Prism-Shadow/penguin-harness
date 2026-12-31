@@ -394,6 +394,11 @@ describe("the rule checks, on known shapes", () => {
     expect(
       tsx('<i className="transition-colors transition-opacity transition-[color,opacity]" />'),
     ).toEqual([]);
+    // What is hidden once it has faded out: the switch rides with the fade, and is nothing alone.
+    expect(tsx('<i className="transition-[opacity,visibility]" />')).toEqual([]);
+    expect(tsx('<i className="transition-[color,visibility]" />')).toEqual([
+      "1:transition-[color,visibility]",
+    ]);
     expect(
       found(
         "x.css",

@@ -7,15 +7,15 @@
  * fix, the key includes userId (penguin.chatDraft.<userId>.<projectId>), so each account only sees its own draft.
  */
 import { test, expect } from "@playwright/test";
-import { provisionAndLogin, provisionUser } from "./auth.mjs";
+import { provisionAndLogin, provisionUser, userFor } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const P = "password123";
-const UA = "draftowner";
-const UB = "draftguest";
 
 test("switching accounts: B does not restore A's draft; both drafts coexist", async ({ page }) => {
+  const UA = userFor("draftowner");
+  const UB = userFor("draftguest");
   // A is provisioned and logged in (page's cookie belongs to A); B is only provisioned, logging in via the UI later. userId is the username.
   const userA = (await provisionAndLogin(page.request, UA, P)).userId;
   await provisionUser(UB, P);
@@ -63,14 +63,15 @@ test("switching accounts: B does not restore A's draft; both drafts coexist", as
   // the dialog's own button, scoped to the dialog because both carry the same label, ends the session.
   await page.getByRole("button", { name: UA }).last().click();
   await page.getByRole("menuitem", { name: "登出" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "登出" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "登出" }).click();
   await page.waitForURL(/\/login/);
 
   // B logs in on the same browser, landing on the draft page for the shared Project.
   await page.getByLabel("用户名").fill(UB);
   // exact: without it, a substring match would also hit the "show password" toggle button (aria-label) next to the password field.
   await page.getByLabel("密码", { exact: true }).fill(P);
-  await page.locator('button[type="submit"]').click();
+  // By name: while the page that was left fades out, its message box still has a submit button.
+  await page.getByRole("button", { name: "登录", exact: true }).click();
   await page.waitForURL(/\/chat/);
   await expect(page.getByRole("heading", { name: "PenguinHarness" })).toBeVisible();
 

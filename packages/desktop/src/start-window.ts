@@ -17,12 +17,14 @@ import type { StartStep } from "@prismshadow/penguin-server/start-progress";
 import type { ServerStartFailure } from "./start-failure.js";
 import {
   failedView,
+  htmlUrl,
   parseStartWindowCommand,
   startingView,
   startWindowHtml,
 } from "./start-window-page.js";
 import type { StartWindowView } from "./start-window-page.js";
 import type { TrayLocale } from "./tray-menu.js";
+import { WINDOW_FILL } from "./window-material.js";
 
 export interface StartWindow {
   /** The server reported another step. */
@@ -51,10 +53,14 @@ export interface StartWindowOptions {
   showAfterMs: number;
 }
 
-const STARTING_SIZE = { width: 460, height: 300 };
-/** The failure has output to read: larger, and resizable down to the minimum. */
-const FAILED_SIZE = { width: 680, height: 540 };
-const FAILED_MIN = { width: 520, height: 400 };
+const STARTING_SIZE = { width: 460, height: 320 };
+/**
+ * A failure is as high as what it says, up to `FAILED_MAX_HEIGHT`; one with log lines to read is wider. It
+ * can be resized down to the minimum.
+ */
+const FAILED_WIDTH = { lines: 680, bare: 520 };
+const FAILED_MAX_HEIGHT = 512;
+const FAILED_MIN = { width: 420, height: 180 };
 
 function iconDataUrl(iconPath: string | null): string | null {
   if (iconPath === null) return null;
@@ -74,7 +80,7 @@ export function openStartWindow(opts: StartWindowOptions): StartWindow {
     maximizable: false,
     fullscreenable: false,
     // The page's own background, so the window does not flash white in a dark theme.
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#151b23" : "#ffffff",
+    backgroundColor: WINDOW_FILL[nativeTheme.shouldUseDarkColors ? "dark" : "light"],
     ...(opts.iconPath !== null ? { icon: opts.iconPath } : {}),
     webPreferences: {
       contextIsolation: true,
@@ -95,11 +101,22 @@ export function openStartWindow(opts: StartWindowOptions): StartWindow {
   let answer: ((choice: "retry" | "quit") => void) | null = null;
   let closed = false;
 
-  const render = () => {
+  const render = async () => {
     if (!loaded || win.isDestroyed()) return;
-    void win.webContents
+    await win.webContents
       .executeJavaScript(`window.render(${JSON.stringify(view)})`)
       .catch(() => {});
+    if (view.view === "failed") await fit(view.output.length > 0);
+  };
+  /** The window takes the height its failure needs at that width. */
+  const fit = async (lines: boolean) => {
+    const width = lines ? FAILED_WIDTH.lines : FAILED_WIDTH.bare;
+    const height: unknown = await win.webContents
+      .executeJavaScript(`window.failedHeight(${width})`)
+      .catch(() => null);
+    if (typeof height !== "number" || win.isDestroyed() || view.view !== "failed") return;
+    win.setContentSize(width, Math.min(Math.ceil(height), FAILED_MAX_HEIGHT));
+    win.center();
   };
   const show = () => {
     if (closed || win.isDestroyed() || win.isVisible()) return;
@@ -114,7 +131,7 @@ export function openStartWindow(opts: StartWindowOptions): StartWindow {
 
   win.webContents.on("did-finish-load", () => {
     loaded = true;
-    render();
+    void render();
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (event, url) => {
@@ -136,9 +153,7 @@ export function openStartWindow(opts: StartWindowOptions): StartWindow {
   });
 
   void win.loadURL(
-    `data:text/html;base64,${Buffer.from(
-      startWindowHtml({ locale: opts.locale, iconDataUrl: iconDataUrl(opts.pageIconPath) }),
-    ).toString("base64")}`,
+    htmlUrl(startWindowHtml({ locale: opts.locale, iconDataUrl: iconDataUrl(opts.pageIconPath) })),
   );
   const timer = setTimeout(show, opts.showAfterMs);
 
@@ -151,7 +166,7 @@ export function openStartWindow(opts: StartWindowOptions): StartWindow {
         step,
         startedAt: view.startedAt,
       });
-      render();
+      void render();
     },
     fail(failure) {
       view = failedView({
@@ -164,13 +179,12 @@ export function openStartWindow(opts: StartWindowOptions): StartWindow {
       if (!win.isDestroyed()) {
         win.setResizable(true);
         win.setMinimumSize(FAILED_MIN.width, FAILED_MIN.height);
-        win.setSize(FAILED_SIZE.width, FAILED_SIZE.height);
-        win.center();
       }
-      render();
       clearTimeout(timer);
-      show();
-      if (!win.isDestroyed()) win.focus();
+      void render().then(() => {
+        show();
+        if (!win.isDestroyed()) win.focus();
+      });
       return new Promise<"retry" | "quit">((resolve) => {
         answer = (choice) => {
           if (choice === "retry" && !win.isDestroyed()) {
@@ -184,7 +198,7 @@ export function openStartWindow(opts: StartWindowOptions): StartWindow {
             win.setSize(STARTING_SIZE.width, STARTING_SIZE.height);
             win.setResizable(false);
             win.center();
-            render();
+            void render();
           }
           resolve(choice);
         };

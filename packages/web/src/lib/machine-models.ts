@@ -14,7 +14,7 @@
  * the page lives, so going back and forth between a local and a machine workspace does not blank
  * the picker. Nothing is written to storage: the answer carries the groups' masked keys.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ModelsResponse } from "@prismshadow/penguin-server/api";
 import * as api from "../api/endpoints";
 import { machineLink } from "./machine-link";
@@ -27,16 +27,19 @@ const keyOf = (projectId: string, machineId: string) => `${projectId}\0${machine
 
 /**
  * The machine's models: its last answer while it is asked again, null while it has never
- * answered. Null for `machineId` null — the caller holds this server's own.
+ * answered. Null for `machineId` null — the caller holds this server's own. `readAgain` asks a
+ * connected machine once more, for someone who is waiting for its answer.
  */
 export function useMachineModels(
   projectId: string | null,
   machineId: string | null,
-): ModelsResponse | null {
+): { models: ModelsResponse | null; readAgain: () => void } {
   const machines = useMachines();
   const link = machineId === null ? null : machineLink(machines.state, machines.settled, machineId);
   const key = projectId === null || machineId === null ? null : keyOf(projectId, machineId);
   const [latest, setLatest] = useState<{ key: string; models: ModelsResponse } | null>(null);
+  const [asked, setAsked] = useState(0);
+  const readAgain = useCallback(() => setAsked((times) => times + 1), []);
 
   useEffect(() => {
     if (key === null || projectId === null || machineId === null || link !== "connected") return;
@@ -53,8 +56,9 @@ export function useMachineModels(
     return () => {
       cancelled = true;
     };
-  }, [key, projectId, machineId, link]);
+  }, [key, projectId, machineId, link, asked]);
 
-  if (key === null) return null;
-  return latest?.key === key ? latest.models : (answered.get(key) ?? null);
+  const models =
+    key === null ? null : latest?.key === key ? latest.models : (answered.get(key) ?? null);
+  return { models, readAgain };
 }

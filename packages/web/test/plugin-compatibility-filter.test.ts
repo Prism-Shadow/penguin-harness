@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  filterCompatibleRows,
   isRowCompatible,
   rowCompatible,
   type PluginRow,
@@ -40,17 +39,9 @@ describe("Plugins page compatibility filter (display-only)", () => {
     makeRow("future-only", [">=v0.3.0"]),
   ];
 
-  it("hides incompatible plugins when compatibleOnly is true and counts them", () => {
-    const filtered = filterCompatibleRows(rows, "0.2.22-rc.1", true);
-    expect(filtered.rows.map((r) => r.name)).toEqual(["always-ok", "matches-rc"]);
-    expect(filtered.hiddenCount).toBe(1);
-  });
-
-  it("reveals all plugins when the user removes the compatibility filter", () => {
-    const unfiltered = filterCompatibleRows(rows, "0.2.22-rc.1", false);
-    expect(unfiltered.rows.map((r) => r.name)).toEqual(["always-ok", "matches-rc", "future-only"]);
-    expect(unfiltered.hiddenCount).toBe(1);
-    expect(isRowCompatible(rows[2]!, "0.2.22-rc.1")).toBe(false);
+  it("keeps what names no version or names this one", () => {
+    const kept = rows.filter((row) => isRowCompatible(row, "0.2.22-rc.1"));
+    expect(kept.map((row) => row.name)).toEqual(["always-ok", "matches-rc"]);
     expect(rowCompatible(rows[1]!)).toEqual({
       penguin: [">v0.2.20,<v0.2.21", ">=v0.2.22-rc.1,<v0.2.24"],
     });

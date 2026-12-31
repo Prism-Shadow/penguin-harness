@@ -3,6 +3,10 @@
  *
  * - Resume source is the Trace file with the latest index; config carries over from session_meta
  *   (Workspace / Model cannot be swapped).
+ * - A Trace file a process created and never got a record into is passed over, also when a server
+ *   has since closed the open Task there: the Session resumes from the file before it, and one that
+ *   has no other file has no Trace. So is a file whose session_meta the disk refused, until one is
+ *   in it.
  * - Pairing-fallback placeholders, once constructed, are written into the original trace file;
  *   session_meta is never written twice.
  * - Errors when the session doesn't exist / the workspace is missing / the model is no longer in the project config
@@ -41,6 +45,7 @@ import {
   userText,
 } from "@prismshadow/amsp/records";
 import type { AmspRecord, TokenCounts } from "@prismshadow/amsp/records";
+import { RECORD_UNSAVED } from "../src/interfaces/record-unsaved.js";
 import { GenerativeModel, groupHistoryToUniMessages } from "../src/llm/index.js";
 import { findLatestTraceFile, readTrace } from "../src/trace/index.js";
 import { agentsMdPath, systemConfigPath, tracesDir } from "../src/state/paths.js";
@@ -245,6 +250,55 @@ describe("agent.resumeSession", () => {
       (m) => (m.payload as { text?: string }).text ?? "",
     );
     expect(texts).toEqual(["[context_summary]gist[/context_summary]", "resumed context"]);
+  });
+
+  const late = userText("written behind it");
+  const unsaved = `${JSON.stringify({ ...late, type: "event_msg", payload: { type: RECORD_UNSAVED } })}\n`;
+  const close = [abortEvent("server_shutdown"), taskEnd()]
+    .map((record) => `${JSON.stringify(record)}\n`)
+    .join("");
+  it.each([
+    ["empty", ""],
+    ["cut off in its first line", '{"type":"session_me'],
+    ["closed though nothing was in it", close],
+    ["cut off in its first line and then closed", `{"type":"session_me\n${close}`],
+    ["without its session_meta, which the disk refused", `${unsaved}${JSON.stringify(late)}\n`],
+    ["without its session_meta, with no room for a mark", `${JSON.stringify(late)}\n`],
+    [
+      "cut off in its first line, with more behind it",
+      `{"type":"session_me\n${JSON.stringify(late)}\n`,
+    ],
+  ])("passes over a file that is %s", async (_, content) => {
+    const agent = await createAgent({});
+    const first = await writeTraceFile(tmpRoot, SID, [
+      metaFor(SID, workspace),
+      userText("q1"),
+      requestBegin(),
+      assistantText("a1"),
+      requestEnd("completed"),
+      tokenUsage(usage(150), usage(150)),
+      compactionBegin({ reason: "context", mode: "summarize", context: 150, turns: 1 }),
+      userText("COMPACT NOW"),
+      requestBegin(),
+      assistantText("[summary]the story so far[/summary]"),
+      requestEnd("completed"),
+      compactionEnd({ reason: "context", mode: "summarize", status: "completed" }),
+    ]);
+    // The compaction rotated, and the process ended as the next file was opened.
+    await fs.writeFile(first.replace("_001.", "_002."), content);
+
+    const session = await agent.resumeSession({ sessionId: SID });
+    expect(session.compactability()).toBe("just_compacted");
+    expect(session.hasPendingInput()).toBe(true);
+    session.dispose();
+
+    // The same with nothing before it: there is no Trace, so the Session can be created again.
+    const dir = tracesDir(tmpRoot, "default_project", "default_agent");
+    await fs.writeFile(first, content);
+    expect(await findLatestTraceFile(dir, SID)).toBeNull();
+    // Created again, it goes on in that file.
+    await fs.appendFile(first, `\n${JSON.stringify(metaFor(SID, workspace))}\n`);
+    expect(await findLatestTraceFile(dir, SID)).toMatchObject({ path: first });
   });
 
   it("errors when the session does not exist", async () => {

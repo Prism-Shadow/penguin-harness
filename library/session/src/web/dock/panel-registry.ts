@@ -2,7 +2,7 @@ export {
   dockPanelDefinition,
   dockPanels,
   dockPanelsVersion,
-  panelGlyphPath,
+  panelIcon,
   panelLabel,
   registerDockPanel,
   subscribeDockPanels,

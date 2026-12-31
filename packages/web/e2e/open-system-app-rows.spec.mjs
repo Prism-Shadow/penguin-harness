@@ -12,12 +12,18 @@ const tile = (page, title) =>
     .getByRole("button", { name: new RegExp("^" + title + ",") });
 const appRow = (page, key) => apps(page).locator(`[data-app-row="system_agent/${key}"]`);
 
+/** The sidebar with its Apps rows: always there on a desktop, a drawer to open on a phone. */
 async function sidebar(page) {
-  if (await apps(page).isVisible()) return;
-  await page
-    .getByRole("banner")
-    .getByRole("button", { name: /^Sessions/ })
-    .click();
+  const drawer = page.locator('[data-slot="sidebar"][data-mobile="true"]');
+  const phone = page.viewportSize().width < 768;
+  // A choice in the drawer closes it, and its rows are still there while it slides out.
+  if (phone && (await drawer.and(page.locator("[data-open]")).count()) === 0) {
+    await expect(drawer).toHaveCount(0);
+    await page
+      .getByRole("banner")
+      .getByRole("button", { name: /^Chats/ })
+      .click();
+  }
   await expect(apps(page)).toBeVisible();
 }
 

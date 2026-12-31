@@ -12,7 +12,7 @@ import { Interface } from "@prismshadow/penguin-core/kernel";
 export interface WorkInProgress {
   /** Sessions answering or compacting, or with a subagent still working in the background. */
   chats: number;
-  /** Messages waiting for a run to end before they are sent. */
+  /** Messages a person sent that wait for a run to end; not what the server sends for itself. */
   messages: number;
   /** Commands Sessions left running in the background. */
   commands: number;
@@ -24,9 +24,9 @@ export abstract class SessionActivity {
   /**
    * A Task or a compaction under way, input queued behind one, a background process or subagent
    * still running, or the Session being deleted. A subagent child runs inside its root's runtime,
-   * so it is in use while its root is. A Session that is not loaded is not in use, and nothing
-   * loads it without a Task starting through the Session's lock — so a caller that asks this and
-   * acts in the same synchronous step cannot be overtaken by a Task.
+   * so it is in use while its root is. A Task that waits at the Session's lock, or loads the
+   * Session behind it, counts already — so a caller that asks this and acts in the same
+   * synchronous step cannot be overtaken by a Task.
    */
   abstract sessionInUse(sessionId: string): boolean;
   /**

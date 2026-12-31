@@ -28,10 +28,8 @@ export type { DockPanelData };
 export abstract class Dock {}
 
 /**
- * A panel body. It stays mounted while its tab is in a strip; `active` is whether it is on screen
- * (its tab in front and its dock open), which is what a body gates its polling on. A body offered
- * only in some places (the built-in browser) carries the registry's live question on itself as
- * `PanelOffering`, which the dock registers with it (module.ts).
+ * A panel body. It stays mounted while its tab is in a strip; `active` is whether it is on screen.
+ * One offered only in some places carries the registry's question on itself as `PanelOffering`.
  */
 export type DockPanel = DockPanelBody;
 

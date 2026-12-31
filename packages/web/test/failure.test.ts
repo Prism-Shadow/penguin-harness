@@ -7,7 +7,7 @@
  * - Given a refusal, there is no report to open: the words stand alone.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { UNKNOWN_ENVIRONMENT, buildReport, setReportRoute } from "@prismshadow/penguin-ui";
+import { UNKNOWN_ENVIRONMENT, buildReport, setReportRoute } from "../src/lib/report";
 import { ApiError } from "../src/api/client";
 import { failureOf } from "../src/lib/failure";
 

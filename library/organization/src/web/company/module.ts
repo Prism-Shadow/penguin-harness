@@ -11,7 +11,13 @@ import { Bind, Module } from "@prismshadow/penguin-core/kernel";
 import { OrgRoutes } from "./org-routes";
 import { HomeRedirect } from "./home-redirect";
 import { CompanyProvider, companyUserEvents } from "./company-state";
-import { companyChannels, companyDesks, companyMode, companySwitcher } from "./sidebar-mode";
+import {
+  companyChannels,
+  companyDesks,
+  companyMode,
+  companySwitcher,
+  companyUnread,
+} from "./sidebar-mode";
 import { citedFilePanelDefinition } from "./cited-file-dock";
 
 @Module({
@@ -55,6 +61,7 @@ import { citedFilePanelDefinition } from "./cited-file-dock";
       { id: "company.channels", mode: "company", place: "body", order: 20 },
       { id: "company.desks", mode: "company", place: "body", order: 30 },
     ],
+    "SidebarModule.navBadges": [{ id: "company.unread", anchor: "sidebar", order: 10 }],
     "DockModule.panels": [
       {
         id: "company.cited-file-panel",
@@ -73,6 +80,7 @@ export class CompanyModule {
   @Bind("company.provider") provider = CompanyProvider;
   @Bind("company.events") events = companyUserEvents;
   @Bind("company.mode") mode = companyMode;
+  @Bind("company.unread") unread = companyUnread;
   @Bind("company.switcher") switcher = companySwitcher;
   @Bind("company.channels") channels = companyChannels;
   @Bind("company.desks") desks = companyDesks;

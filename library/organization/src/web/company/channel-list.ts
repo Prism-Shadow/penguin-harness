@@ -2,7 +2,7 @@
  * Channels as the sidebar and the dialogs need them (pure, unit tested): the all-hands
  * channel pinned above the channels the caller is in, the channels it is not in and the
  * archived ones folded away; the id a new channel may take; who is left to invite; and the
- * two numbers the sidebar's and the rail's badges sum.
+ * two numbers the sidebar's badges sum.
  *
  * The all-hands channel is `default_channel` — created with the organization, holding every
  * employee and every Project member implicitly. Its stored name is never displayed: the list,
@@ -34,19 +34,20 @@ export function channelLabel(
 }
 
 /** Why an id the user typed cannot be created; null when it can. */
-export type ChannelIdProblem = "required" | "invalid" | "reserved" | "taken";
+export type ChannelIdProblem = "invalid" | "reserved" | "taken";
 
 /**
  * The new-channel dialog's check, run before the request so the failure lands under the
  * field: the grammar the server enforces, `default_channel` refused because the all-hands
- * channel owns it, and an id the listing already holds refused before it collides.
+ * channel owns it, and an id the listing already holds refused before it collides. None typed is no
+ * problem: it is made from the name.
  */
 export function channelIdProblem(
   raw: string,
   taken: Iterable<string> = [],
 ): ChannelIdProblem | null {
   const id = raw.trim();
-  if (id === "") return "required";
+  if (id === "") return null;
   if (!CHANNEL_ID_PATTERN.test(id)) return "invalid";
   if (isAllHands(id)) return "reserved";
   for (const other of taken) if (other === id) return "taken";

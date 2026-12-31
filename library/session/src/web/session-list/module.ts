@@ -2,12 +2,14 @@
  * The session list: the sidebar's development-mode section (section.tsx), on the chat module's
  * drafts, with the row extensions other modules contribute to its `rowActions` slot (iface.ts);
  * and above it, the group of the Agent's apps (main-sidebar-apps.tsx), drawn as the list's groups
- * are.
+ * are. The title above an open conversation has its row's menu, so it comes from here too.
  */
 import { Bind, Module, Provide, Use, type ClassCtx } from "@prismshadow/penguin-core/kernel";
 
 import type { SidebarSection } from "@prismshadow/penguin-web/internal";
 import type { ChatDrafts } from "../chat";
+import { setTitleWithMenu } from "../lib/conversation-title";
+import { TitleWithMenu } from "./conversation-title";
 import type { SessionList } from "./iface";
 import { sessionListDeps } from "./deps";
 import { composeMarks, gatedRowActions, rowExtensionsOf } from "./row-actions";
@@ -25,7 +27,7 @@ import { MainSidebarApps } from "./main-sidebar-apps";
 export class SessionListModule {
   @Provide() sessionList!: SessionList;
   @Use() drafts!: ChatDrafts;
-  @Bind("session-list.apps") apps: SidebarSection = { Full: MainSidebarApps };
+  @Bind("session-list.apps") apps: SidebarSection = { Full: MainSidebarApps, foldsInPlace: true };
   @Bind("session-list.section") section!: SidebarSection;
   setup({ contributions }: ClassCtx) {
     const rows = rowExtensionsOf(gatedRowActions(contributions.rowActions ?? []));
@@ -34,6 +36,7 @@ export class SessionListModule {
       // main sidebar owns evolved list state; the slot carries its live renderer.
       Full: sessionListDeps.provide(deps, MainSessionListSection),
     };
+    setTitleWithMenu(TitleWithMenu);
     this.sessionList = {};
   }
 }

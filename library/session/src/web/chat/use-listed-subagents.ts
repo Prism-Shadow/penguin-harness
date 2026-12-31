@@ -3,11 +3,8 @@ import { getChildSessions } from "@prismshadow/penguin-web/internal";
 import type { StreamModel } from "@prismshadow/penguin-web/internal";
 
 /**
- * The server's running state for the children whose records this page does not hold: a
- * `run_subagent` card the history page left as a bare pointer (the child's subtree passed the
- * page's byte cap). Read from the subagent listing, which derives it from each child's Trace by
- * the rule the page applies to the records it does hold (agent-topology.ts childRunning). Fetched
- * only while such a card is on the page, again whenever `change` moves (the Session's state).
+ * The server's running state for children whose records this page doesn't hold, as they were too
+ * large for it. Read only while such a card is there, and again when `change` moves.
  */
 export function useListedSubagents(
   sessionId: string | null,

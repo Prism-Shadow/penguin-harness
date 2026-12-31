@@ -13,10 +13,16 @@
  * tickets — renders without it and keeps a new tab for every link. The resolver is memoized on
  * its inputs: a context change re-renders every link in the transcript, memoized message
  * bodies included, so the callbacks have to be stable.
+ *
  */
 import { useMemo, type ReactNode } from "react";
-
-import { ProseLinksProvider, type ProseLinkResolver } from "@prismshadow/penguin-ui";
+import type { Components } from "react-markdown";
+import {
+  MarkdownProvider,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 
 import { replyLinkBehavior, useAppRouteTest } from "@prismshadow/penguin-web/internal";
 
@@ -38,7 +44,7 @@ export function WorkspaceLinksProvider({
   children: ReactNode;
 }) {
   const isRoute = useAppRouteTest();
-  const resolve = useMemo<ProseLinkResolver | null>(
+  const resolve = useMemo<(href: string | undefined) => ReturnType<typeof replyLinkBehavior>>(
     () => (href) =>
       replyLinkBehavior(href, {
         workspace,
@@ -52,5 +58,26 @@ export function WorkspaceLinksProvider({
       }),
     [workspace, onOpenFile, onOpenWeb, navigate, isRoute],
   );
-  return <ProseLinksProvider resolve={resolve}>{children}</ProseLinksProvider>;
+  // The kit's Markdown link, with the conversation's behaviour laid over its own new-tab rule.
+  const components = useMemo<Components>(
+    () => ({
+      a: ({ node: _node, href, title, children: label, ...props }) => {
+        const behavior = resolve(href);
+        const anchor = (
+          <a href={href} {...props} {...behavior}>
+            {label}
+          </a>
+        );
+        if (!title) return anchor;
+        return (
+          <Tooltip>
+            <TooltipTrigger render={anchor} />
+            <TooltipContent>{title}</TooltipContent>
+          </Tooltip>
+        );
+      },
+    }),
+    [resolve],
+  );
+  return <MarkdownProvider components={components}>{children}</MarkdownProvider>;
 }

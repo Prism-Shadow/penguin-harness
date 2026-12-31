@@ -28,10 +28,22 @@ export * from "@prismshadow/penguin-library-auth/web";
 export {
   AgentSelect,
   CreateAgentDialog,
+  MemoryDetail,
+  MemoryFileCode,
+  MemoryRow,
   defaultPicks,
-  pluginPickItems,
+  memoryDate,
+  memoryDateInFull,
+  memorySentence,
+  useMemoryActions,
 } from "@prismshadow/penguin-library-agent/web";
-export type { CreateAgentDraft, PluginPickItem } from "@prismshadow/penguin-library-agent/web";
+export type {
+  CreateAgentDraft,
+  MemoryActions,
+  MemoryPlace,
+  MemoryThing,
+  PluginPickItem,
+} from "@prismshadow/penguin-library-agent/web";
 export {
   dropsEmployeeGroup,
   employeesLast,
@@ -40,8 +52,15 @@ export {
 } from "./lib/agent-employment";
 export {
   ModelCatalogSelect,
+  ModelMark,
+  ModelName,
+  ModelWords,
   ModelPickerModal,
+  ProviderMark,
+  modelMarkData,
+  type ModelMarkData,
   SELECTABLE_THINKING_LEVELS,
+  ThinkingLevelChoices,
   ThinkingLevelSelect,
   appliedLevel,
   compactionTally,
@@ -57,6 +76,7 @@ export {
   sessionThinkingLevel,
   thinkingLevelLabel,
   thinkingLevelName,
+  thinkingLevelSuffix,
   thinkingOnOffNames,
   trailingCompaction,
 } from "@prismshadow/penguin-library-model/web";
@@ -99,5 +119,4 @@ export type { TerminalInfo } from "@prismshadow/penguin-library-terminal/web";
 // Moved in S20-S22 (messaging, observability, plugin, setting):
 export * from "@prismshadow/penguin-library-plugin/web";
 export { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/web";
-export { SettingsDialog } from "@prismshadow/penguin-library-setting/web";
 export * from "@prismshadow/penguin-library-workbench/web";

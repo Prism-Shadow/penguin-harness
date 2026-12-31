@@ -1,13 +1,8 @@
 /**
- * When the Sandbox card offers to install sandbox backends: the admin turned the switch on,
- * the machine reports no backend for its OS, it names packages to suggest, and nobody ticked
- * "Don't ask again" for that machine in this browser.
- *
- * The OS and the packages come from the server (`PluginConfigEntry.backend`); this module never
- * guesses either. "Don't ask again" is remembered per machine in this browser only — it is a
- * question about this person's prompts, not a setting of the machine — so it is never sent to
- * a server. Storage that is unavailable or throws (a private window, blocked site data) reads
- * as "never dismissed" and drops the write: the prompt then asks again, which is the safe side.
+ * When the Sandbox card offers to install sandbox backends: the switch was turned on, the machine
+ * reports none for its OS and names packages, and nobody ticked "Don't ask again" for it in this
+ * browser. That tick is about this person's prompts, so no server hears of it; storage that throws
+ * reads as never ticked.
  */
 import type { PluginConfigEntry } from "@prismshadow/penguin-library-plugin/types";
 
@@ -73,10 +68,15 @@ export function backendToOffer(
   machine: string,
   storage: PromptStorage | null = defaultStorage(),
 ): string[] | null {
+  const missing = missingBackend(entry);
+  return missing === null || backendPromptDismissed(machine, storage) ? null : missing;
+}
+
+/** The packages this system takes and has none of, or null: what a button that installs offers. */
+export function missingBackend(entry: Pick<PluginConfigEntry, "backend">): string[] | null {
   const report = entry.backend;
   const recommended = recommendedOf(report?.recommended);
-  if (report === undefined || report.installed || recommended.length === 0) return null;
-  return backendPromptDismissed(machine, storage) ? null : recommended;
+  return report === undefined || report.installed || recommended.length === 0 ? null : recommended;
 }
 
 /**
@@ -87,37 +87,4 @@ export function backendToOffer(
 function recommendedOf(recommended: readonly string[] | string | undefined): string[] {
   if (recommended === undefined) return [];
   return typeof recommended === "string" ? [recommended] : [...recommended];
-}
-
-/** How a run of installs is reported, package by package. */
-export interface InstallReport {
-  installed(pkg: string): void;
-  /** The server installed the package but it failed to load, with why. */
-  failed(pkg: string, error: string): void;
-  /** A request threw: the run stops there. */
-  threw(error: unknown): void;
-}
-
-/**
- * Installs the offered packages one after another (`install` answers a package's load error, or
- * undefined). A request that throws ends the run — the packages after it are not tried — and
- * resolves rather than rejects, so the caller always gets to close the prompt and read the
- * card again, showing what did install.
- */
-export async function installInOrder(
-  pkgs: readonly string[],
-  install: (pkg: string) => Promise<string | undefined>,
-  report: InstallReport,
-): Promise<void> {
-  for (const pkg of pkgs) {
-    let error: string | undefined;
-    try {
-      error = await install(pkg);
-    } catch (e) {
-      report.threw(e);
-      return;
-    }
-    if (error !== undefined) report.failed(pkg, error);
-    else report.installed(pkg);
-  }
 }

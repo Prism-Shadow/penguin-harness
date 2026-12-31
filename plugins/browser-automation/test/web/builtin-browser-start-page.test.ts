@@ -134,18 +134,22 @@ describe("the panel", () => {
 
 type Tile = ReactElement<{ onClick: () => void; children?: ReactNode }>;
 
-/** The page's buttons, in order, to reach their handlers. */
+/**
+ * The page's buttons, in order, to reach their handlers: every element with a click handler,
+ * found through children and through a trigger's `render` element.
+ */
 function tiles(node: ReactNode): Tile[] {
   return ([] as ReactNode[])
     .concat(node)
     .filter(isValidElement)
     .flatMap((el) => {
-      const element = el as ReactElement<{ children?: ReactNode; onClick?: () => void }>;
-      if (element.type === "button") return [element as Tile];
-      if (typeof element.type === "function") {
-        return tiles((element.type as (p: unknown) => ReactNode)(element.props));
-      }
-      return tiles(element.props.children);
+      const element = el as ReactElement<{
+        children?: ReactNode;
+        render?: ReactNode;
+        onClick?: () => void;
+      }>;
+      if (typeof element.props.onClick === "function") return [element as Tile];
+      return [...tiles(element.props.render), ...tiles(element.props.children)];
     });
 }
 

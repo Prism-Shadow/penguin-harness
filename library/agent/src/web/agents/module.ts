@@ -16,7 +16,7 @@ import { AgentSettingsPage } from "./agent-settings-page";
         released: true,
         order: 20,
         title: "Agents",
-        titleZh: "智能体",
+        titleZh: "Agent",
         icon: "robot",
       },
       {

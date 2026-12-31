@@ -28,6 +28,7 @@ import {
   toAttachmentLimits,
 } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
+import { FONT_MAX_BYTES, isFontUpload } from "@prismshadow/penguin-library-auth/font-facts";
 import type { DatabaseSync } from "node:sqlite";
 import type { Instance, ModuleTree } from "@prismshadow/penguin-core/kernel";
 import type { ServerConfig } from "./config.js";
@@ -551,10 +552,12 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   app.use(`${AMSP_PREFIX}/*`, amspAllowOrigin);
   let capped: { size: number; mw: MiddlewareHandler } | null = null;
   app.use("/api/*", (c, next) => {
-    // An Agent package is uploaded raw, under the package cap rather than the attachment budget.
+    // An Agent package and a font are uploaded raw, under their own caps rather than the attachment budget.
     const size = isAgentImport(c.req.method, c.req.path)
       ? MAX_PACKAGE_BYTES
-      : bodyLimitBytes(settings().getAttachmentLimitsMb());
+      : isFontUpload(c.req.method, c.req.path)
+        ? FONT_MAX_BYTES
+        : bodyLimitBytes(settings().getAttachmentLimitsMb());
     if (capped === null || capped.size !== size) {
       capped = {
         size,
@@ -621,6 +624,7 @@ const CONTENT_TYPES: Record<string, string> = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".jpg": "image/jpeg",
+  ".webp": "image/webp",
   ".ico": "image/x-icon",
   ".map": "application/json",
   ".txt": "text/plain; charset=utf-8",
@@ -644,6 +648,17 @@ export type WebSource = { kind: "mem"; files: Map<string, Buffer> } | { kind: "d
 function cacheControlFor(servedPath: string): string {
   if (servedPath === "assets/modules.json") return "no-cache";
   return servedPath.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache";
+}
+
+/**
+ * A file of the build that isn't there is no page of the app: 404, and never the page. A window that runs
+ * the build before this one asks for such files, and learns from the answer that it is outdated.
+ */
+const isAsset = (rel: string): boolean => rel.startsWith("assets/");
+
+function missingAsset(c: Context): Response {
+  c.header("Cache-Control", "no-store");
+  return c.json(errorBody("not_found", "Resource does not exist."), 404);
 }
 
 /** Content ETags for the in-memory dist, computed once per Buffer (pushes swap the Buffers). */
@@ -916,6 +931,7 @@ function registerStaticRoutes(
     if (source.kind === "mem") {
       // No filesystem involved, so no traversal guard is needed: an unknown
       // key simply isn't in the map, same as a missing file on disk.
+      if (!source.files.has(rel) && isAsset(rel)) return missingAsset(c);
       const servedPath = source.files.has(rel) ? rel : "index.html"; // SPA fallback
       const content = source.files.get(servedPath);
       if (content === undefined) {
@@ -945,6 +961,7 @@ function registerStaticRoutes(
       if (stat.isDirectory()) file = path.join(file, "index.html");
       await fsp.access(file);
     } catch {
+      if (isAsset(rel)) return missingAsset(c);
       file = path.join(base, "index.html"); // SPA fallback
     }
     let content: Buffer;

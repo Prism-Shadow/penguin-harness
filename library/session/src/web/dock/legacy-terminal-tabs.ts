@@ -1,14 +1,8 @@
 /**
- * Dock arrangements stored before the terminal became one panel (2026-10-19) hold a tab per
- * shell, keyed `terminal:<id>`. Read back, each dock's first such tab becomes the terminal
- * panel's tab in its place and the others are dropped; a dock that showed one of them shows the
- * panel, and the shell it showed stays the shown one (the right dock's first, as duplicate panel
- * tabs resolve). An arrangement with no conversation behind it — a draft's (`<project>:new`) or
- * none at all (`~…`) — has no terminal, and simply loses them.
- *
- * The only reader of the old form, applied to the raw stored scope before dock-state.ts sanitizes
- * it. Remove this file and its one call once `penguin.dock.layout` next changes shape (the
- * 2026-10-18 terminal-scope changelog entry says so).
+ * Dock arrangements stored before the terminal became one panel hold a tab per shell,
+ * `terminal:<id>`. Read back, each dock's first one becomes the terminal panel's tab, showing that
+ * shell, and the others go; an arrangement with no conversation behind it loses them. Remove this
+ * file and its one call once `penguin.dock.layout` next changes shape.
  */
 
 const LEGACY_PREFIX = "terminal:";

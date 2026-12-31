@@ -7,15 +7,25 @@
  *   Agent's app/data/ with the Agents and the total, and its box to delete the data too is
  *   unticked; ticking it asks to delete.
  * - Given the box ticked, it says the data goes with the copies.
+ * - The market's uninstall from one Agent keeps the data unless the box was ticked.
  * - Given holders with no data figures (a server older than the keep rule), it says the data goes,
  *   as such a server's uninstall does, and offers no box.
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginHolder } from "@prismshadow/penguin-server/api";
+import { AgentUninstallDialog } from "../agent-uninstall";
 import { ServerKeptPluginData } from "@prismshadow/penguin-library-plugin/web/plugin-kept-data";
 import { en, formatBytes, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
-import { click, field, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  button,
+  click,
+  field,
+  mount,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
+import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 const words = en.plugins.installModel;
 
@@ -80,4 +90,42 @@ describe("the server uninstall's account of the workbench data", () => {
     expect(view.container.textContent).toBe(words.uninstallCopies);
     expect(view.container.querySelector('input[type="checkbox"]')).toBeNull();
   });
+});
+
+it("deletes an Agent's app data only when the box was ticked", async () => {
+  const folders = [run("helper", 3072)];
+  stubFetch(() => json({ folders }));
+  const onToggleInstall = vi.fn(() => Promise.resolve(true));
+  const card = {
+    projectId: "p",
+    row: { key: "library:charts", name: "charts", category: "other" },
+    targets: [{ key: "helper", agent: { agentId: "helper", name: "Helper" }, machine: null }],
+    onToggleInstall,
+  };
+  const plugin = { name: "charts", mcpServers: [], workbenches: [{ id: "llamaboard" }] };
+  for (const deleteData of [false, true]) {
+    await mount(
+      h(AgentUninstallDialog, {
+        card: card as never,
+        plugin: plugin as never,
+        targetKey: "helper",
+        title: "Charts",
+        onClose: vi.fn(),
+      }),
+    );
+    const box = () =>
+      document.querySelector<HTMLElement>('[role="checkbox"], input[type="checkbox"]');
+    await waitFor(() => box() !== null, 40);
+    if (deleteData) await click(box()!);
+    await click(button(en.plugins.uninstallRun.fromAgent));
+    await waitFor(() => onToggleInstall.mock.calls.length > 0, 40);
+    expect(onToggleInstall.mock.calls[0]).toEqual([
+      "helper",
+      plugin,
+      false,
+      expect.objectContaining({ deleteData }),
+    ]);
+    onToggleInstall.mockClear();
+    await unmountAll();
+  }
 });

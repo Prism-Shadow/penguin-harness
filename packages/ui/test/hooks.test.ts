@@ -158,17 +158,14 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   // The page tab bar, and a dock's tab strip (W7).
   "ui-underline-nav": ["Tabs", "TabsList", "DockTabs"],
   // The app window (W7: the package's shell; the web's layout route renders it).
-  "ui-shell": ["AppShell"],
+  "ui-shell": ["AppShell", "FoldingShell"],
   "ui-icon-decor": [
     "GlyphIcon",
     "NavRow",
-    "SettingsDialog",
     "MenuItem",
     "GroupHeader",
     "Tabs",
     "EmptyState",
-    // A Machine dialog fact's label (2026-10-10): its glyph says what the label's words say.
-    "FactLabel",
     // A machine card's line saying why Use waits (2026-10-11; the Machine dialog's verb lines it
     // replaces said their reasons the same way): its mark says the line is a reason, which the
     // words say.
@@ -248,9 +245,9 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   // The section hooks (2026-11-05): the start page, the model library, a ledger of figures (the
   // usage summary card, the company KPI tile), an empty state and the chat toolbar's run
   // indicator.
-  "ui-start": ["StartDashboard"],
+  "ui-start": ["StartDashboard", "EmptyChatBrand"],
   "ui-library": ["ModelsPage"],
-  "ui-ledger": ["SummaryCard", "StatTile"],
+  "ui-ledger": ["StatTile"],
   "ui-empty": ["EmptyState"],
   "ui-run": ["RunStatus"],
   // An Agent's default avatar in every theme's style (2026-11-04): the one avatar component.

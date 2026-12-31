@@ -54,12 +54,17 @@ export interface CommandPolicyDto {
   rules: CommandPolicyRuleDto[];
   /** The factory set, served for the settings UI's "restore defaults". */
   defaultRules: CommandPolicyRuleDto[];
+  /** Changes with the stored block. A PUT that hands it back is refused once the block is another. */
+  revision: string;
   /**
    * What the file holds that could not be read, absent when all of it could: the switch as
    * written (the policy is on), a `rules` that is no list (the factory set applies), and the
-   * rules without a pattern (they guard nothing). The next PUT writes the block anew.
+   * rules without a pattern (they guard nothing). The next PUT replaces the first two; the rules
+   * without a pattern stay in the file, each until a rule of its name is written.
    */
   unread?: { enabled?: string; rules?: string; noPattern?: string[] };
+  /** Read-only: the block's keys this version does not know. They have no effect; a PUT drops them. */
+  unknownKeys?: string[];
 }
 
 /** Per-Project new-chat defaults: prefill for the chat draft page. */
@@ -68,7 +73,10 @@ export interface ChatDefaultsDto {
   agentId?: string;
   /** Prefilled Workspace directory; absent/empty = a temporary workspace. */
   workspace?: string;
-  /** Prefilled approval mode; absent = the built-in "allow-all". */
+  /**
+   * Prefilled approval mode, and the one a Session created without a mode starts with; absent =
+   * the default sandbox preset's, else "allow-all".
+   */
   approvalMode?: ApprovalMode;
   /**
    * Read-only: the file's approval mode as written (`approval_mode = "alway-ask"`), when it could
@@ -76,6 +84,8 @@ export interface ChatDefaultsDto {
    * block anew.
    */
   approvalModeUnread?: string;
+  /** Read-only: the block's keys this version does not know. They have no effect; a PUT drops them. */
+  unknownKeys?: string[];
   /**
    * Fallback thinking level for Agents whose config has no explicit `model.thinking_level`
    * (resolution chain: Agent explicit > this project default > built-in "medium").

@@ -19,10 +19,20 @@
  * The other thing a transcript withholds, history beyond the loaded window, is not hidden but
  * absent; the region says so with `data-find-more` (lib/find-dom.ts).
  */
-import { createContext, useSyncExternalStore, type RefObject } from "react";
+import {
+  createContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type RefObject,
+} from "react";
 
-let revealed: ReadonlySet<Element> = new Set();
+let revealed: ReadonlySet<HTMLElement> = new Set();
+/** How often the set was written: a region knows by it whether it came after the last time. */
+let writes = 0;
 const listeners = new Set<() => void>();
+const beforeListeners = new Set<(at: Element | null) => void>();
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
@@ -31,20 +41,56 @@ function subscribe(listener: () => void): () => void {
 
 /**
  * Opens the collapsed groups inside exactly these regions; an empty list folds every one back.
- * Only the find bar writes this. Writing the set it already holds notifies nobody.
+ * Only the find bar writes this. Writing the set it already holds notifies nobody. `at` is where
+ * the reader is, when the bar has taken them to a hit: its region keeps that in place.
  */
-export function revealCollapsedIn(regions: readonly Element[]): void {
+export function revealCollapsedIn(
+  regions: readonly HTMLElement[],
+  at: Element | null = null,
+): void {
   if (regions.length === revealed.size && regions.every((region) => revealed.has(region))) return;
+  for (const before of beforeListeners) before(at);
   revealed = new Set(regions);
+  writes += 1;
   for (const listener of listeners) listener();
 }
 
-/** Whether the find bar has the collapsed groups inside `region` open. */
-export function useRegionRevealed(region: RefObject<Element | null>): boolean {
+/** Whether every row of these regions is open to the search: a count before that is not the whole. */
+export function isRevealed(regions: readonly HTMLElement[]): boolean {
+  return regions.every((region) => revealed.has(region));
+}
+
+/**
+ * What the find bar has open in a region: nothing, every collapsed group ("all"), or the groups
+ * of what is drawn ("drawn"). The last is for a region that comes on screen while the bar searches
+ * one of its kind, another conversation: the bar goes over to it a moment later, and its groups
+ * are open from its first frame, so nothing in it moves then.
+ *
+ * `before` runs ahead of every change, while the region still stands as it was.
+ */
+export function useRegionRevealed(
+  region: RefObject<HTMLElement | null>,
+  kind: string,
+  before: (at: Element | null) => void,
+): "all" | "drawn" | null {
+  const cameAt = useRef(writes);
+  const beforeRef = useRef(before);
+  useLayoutEffect(() => {
+    beforeRef.current = before;
+  });
+  useEffect(() => {
+    const listener = (at: Element | null) => beforeRef.current(at);
+    beforeListeners.add(listener);
+    return () => void beforeListeners.delete(listener);
+  }, []);
   return useSyncExternalStore(
     subscribe,
-    () => region.current !== null && revealed.has(region.current),
-    () => false,
+    () => {
+      if (region.current !== null && revealed.has(region.current)) return "all";
+      const searched = [...revealed].some((other) => other.dataset["findRegion"] === kind);
+      return searched && cameAt.current === writes ? "drawn" : null;
+    },
+    () => null,
   );
 }
 

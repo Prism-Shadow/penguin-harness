@@ -292,17 +292,19 @@
    lip on the butter-biscuit sidebar pad. */
 :root[data-theme="doodle"]
   :is(.ui-shell, .ui-glass[role="dialog"])
-  :is(a, button)[aria-current="page"]:not([data-session-id]),
-:root[data-theme="doodle"] .ui-shell div:has(> [data-session-id][aria-current="page"]) {
+  :is(a, button)[aria-current="page"]:not([data-session-id], .pk-sidebar-menu-button),
+:root[data-theme="doodle"]
+  .ui-shell
+  div:has(> [data-session-id][aria-current="page"]:not(.pk-sidebar-menu-button)) {
   color: var(--ui-fg-emphasis);
   font-weight: 700;
 }
 :root[data-theme="doodle"]
   .ui-shell:not([data-wallpaper])
-  :is(a, button)[aria-current="page"]:not([data-session-id], .ui-action),
+  :is(a, button)[aria-current="page"]:not([data-session-id], .ui-action, .pk-sidebar-menu-button),
 :root[data-theme="doodle"]
   .ui-shell:not([data-wallpaper])
-  div:has(> [data-session-id][aria-current="page"]) {
+  div:has(> [data-session-id][aria-current="page"]:not(.pk-sidebar-menu-button)) {
   background-color: var(--_nav-active);
 }
 

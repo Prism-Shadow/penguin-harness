@@ -87,7 +87,7 @@ import type {
 import { DEFAULT_MAX_TURN_ATTEMPTS, isInterruptedToolCall } from "../interfaces/llm.js";
 import { MergeQueue } from "../internal/merge-queue.js";
 import { abortCodeOf } from "../internal/server-lifecycle.js";
-import { reconnectDelayMs, startWait } from "./backoff.js";
+import { MAX_ASKED_WAIT_MS, reconnectDelayMs, startWait } from "./backoff.js";
 import type { Wait } from "./backoff.js";
 import {
   buildCarryOver,
@@ -491,7 +491,7 @@ export class ContextEngine {
    * it. `input` has the shape of a Prompt. Returns false when no Task is running: the host
    * should then submit the message as a Task of its own.
    *
-   * An input with neither text nor images queues nothing and still returns true: `false`
+   * An input with no text, image or audio clip queues nothing and still returns true: `false`
    * means "send this as a normal Task", the wrong advice for an empty one.
    */
   steer(input: AmspRecord[]): boolean {
@@ -795,8 +795,7 @@ export class ContextEngine {
         if (answer === "hand_off") return { outcome, next: { step: "hand_off" } };
         if (answer === "replace_images") return { outcome, next: { step: "resend" } };
         const rung = (received ? 0 : turn.consecutive) + 1;
-        if (rung > this.maxReconnects) return { outcome, next: { step: "give_up" } };
-        return { outcome, next: { step: "wait", rung, ms: this.reconnectDelay(rung) } };
+        return { outcome, next: this.nextOnLadder(outcome, rung, this.maxReconnects) };
       }
     }
   }
@@ -927,7 +926,7 @@ export class ContextEngine {
 
   /**
    * Drains the steering queue into `[user_steering]` user messages, one per queued input in
-   * arrival order, each followed by its images. Steering is real user input the consumer never
+   * arrival order, each followed by its images and clips. Steering is real user input the consumer never
    * saw, so every message goes out on the stream and into the Trace, and replay attributes it
    * to the next turn's input like any user message.
    */
@@ -944,9 +943,16 @@ export class ContextEngine {
 
   // -- The reconnect ladder ---------------------------------------------------
 
-  /** The wait before reconnect attempt `rung` (1-based) on the configured ladder. */
-  private reconnectDelay(rung: number): number {
-    return reconnectDelayMs(this.reconnectBackoffMs, this.reconnectBackoffMaxMs, rung);
+  /**
+   * Reconnect attempt `rung` (1-based) after `outcome`: the wait the configured ladder has for it,
+   * or the longer one the provider asks for. Gives up past the last rung, and when the provider
+   * asks for more than a run sits out (MAX_ASKED_WAIT_MS).
+   */
+  private nextOnLadder(outcome: LLMOutcome, rung: number, last: number): Next {
+    const asked = outcome.retryAfterMs ?? 0;
+    if (rung > last || asked > MAX_ASKED_WAIT_MS) return { step: "give_up" };
+    const ladder = reconnectDelayMs(this.reconnectBackoffMs, this.reconnectBackoffMaxMs, rung);
+    return { step: "wait", rung, ms: Math.max(ladder, asked) };
   }
 
   /**
@@ -1481,11 +1487,9 @@ export class ContextEngine {
       case "fatal":
         return { outcome: raw, next: { step: "give_up" } };
       case "retryable": {
-        const rung = transport + 1;
-        if (!isTransient(raw) || rung > this.compactionMaxReconnects) {
-          return { outcome: raw, next: { step: "give_up" } };
-        }
-        return { outcome: raw, next: { step: "wait", rung, ms: this.reconnectDelay(rung) } };
+        if (!isTransient(raw)) return { outcome: raw, next: { step: "give_up" } };
+        const next = this.nextOnLadder(raw, transport + 1, this.compactionMaxReconnects);
+        return { outcome: raw, next };
       }
     }
   }

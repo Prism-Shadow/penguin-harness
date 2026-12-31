@@ -1,9 +1,9 @@
 /**
  * The report a failed model request hands the person (features/chat/request-failure-report.ts),
- * as the UI package's report kit builds it in the app's environment, and the bug form it opens.
+ * as the app's problem report builds it in the app's environment, and the bug form it opens.
  *
- * - Given a failure and where it ran, the report says what happened (the attempts so far, of how
- *   many), the error code and the request's status, the HTTP status and the request id the
+ * - Given a failure and where it ran, the report says what happened (the attempts made), the
+ *   error code and the request's status, the HTTP status and the request id the
  *   provider's message names, the provider and the model, when it happened in UTC, the version,
  *   how it is installed and the OS — then the provider's message itself.
  * - Given a provider's message holding a key, a bearer token or the Workspace's path, the report
@@ -30,9 +30,14 @@ import {
   userText,
 } from "@prismshadow/amsp";
 import type { AmspRecord } from "@prismshadow/amsp";
-import { ISSUE_FORM_URL, ISSUE_URL_CAP, buildReport } from "@prismshadow/penguin-ui";
-import type { ReportEnvironment } from "@prismshadow/penguin-ui";
-import { refusalHandoff, createStreamModel, pushMessages } from "@prismshadow/penguin-web/internal";
+import {
+  ISSUE_FORM_URL,
+  ISSUE_URL_CAP,
+  buildReport,
+  refusalHandoff,
+  createStreamModel,
+  pushMessages,
+} from "@prismshadow/penguin-web/internal";
 import { handoffFailure } from "@prismshadow/penguin-library-session/web/chat/request-notice";
 import { requestFailureReport } from "@prismshadow/penguin-library-session/web/chat/request-failure-report";
 import type {
@@ -47,7 +52,6 @@ const MESSAGE = `503 {"type":"error","error":{"type":"overloaded_error","message
 const failure = (over: Partial<RequestFailure> = {}): RequestFailure => ({
   phase: "gaveUp",
   attempt: 6,
-  maxAttempts: 10,
   status: "retryable",
   errorCode: "network",
   message: MESSAGE,
@@ -56,6 +60,7 @@ const failure = (over: Partial<RequestFailure> = {}): RequestFailure => ({
   ...over,
 });
 
+type ReportEnvironment = Parameters<typeof buildReport>[1];
 const ENV: ReportEnvironment = { version: "v0.2.18", install: "desktop", os: "macOS (arm64)" };
 
 /** The failure's report as the app builds it: in the app's environment, its Workspace kept out. */
@@ -71,9 +76,7 @@ const fieldsOf = (url: string) => Object.fromEntries(new URL(url).searchParams);
 describe("a failed request's report", () => {
   it("says what happened, where and on what, then the provider's own message", () => {
     const { markdown } = reportOf(failure());
-    expect(markdown).toContain(
-      "- What happened: 6 attempts failed (at most 10), and the run ended",
-    );
+    expect(markdown).toContain("- What happened: 6 attempts failed, and the run ended");
     expect(markdown).toContain("- Error code: network (status retryable)");
     expect(markdown).toContain("- HTTP status: 503");
     expect(markdown).toContain("- Provider: custom");
@@ -85,9 +88,7 @@ describe("a failed request's report", () => {
     expect(markdown).toContain("- OS: macOS (arm64)");
     expect(markdown).toContain(`\`\`\`text\n${MESSAGE}\n\`\`\``);
     const waiting = reportOf(failure({ phase: "waiting", attempt: 2 })).markdown;
-    expect(waiting).toContain(
-      "- What happened: attempt 2 of at most 10 failed, waiting to send attempt 3",
-    );
+    expect(waiting).toContain("- What happened: attempt 2 failed, waiting to send attempt 3");
   });
 
   it("holds no key, token or Workspace path from the provider's message, and keeps its request id", () => {
@@ -134,7 +135,7 @@ describe("a failed request's report", () => {
       "system-info": "Version: v0.2.18\nInstalled as: Desktop app\nOS: macOS (arm64)",
       output: MESSAGE,
     });
-    expect(fields.summary).toContain("- What happened: 6 attempts failed (at most 10)");
+    expect(fields.summary).toContain("- What happened: 6 attempts failed");
     expect(fields.summary).toContain("- Model: claude-4-8");
     expect(fields.summary).not.toContain("Installed as");
   });

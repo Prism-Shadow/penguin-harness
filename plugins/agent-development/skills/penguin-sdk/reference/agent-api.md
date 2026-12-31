@@ -129,10 +129,10 @@ curl -N "$BASE/agents/demo/coder/runs" \
 curl "$BASE/sessions/<session_id>/approvals?wait=30" \
   -H "Authorization: Bearer $PENGUIN_AGENT_KEY"
 
-# Answer one while its run is still streaming.
+# Answer one while its run is still streaming. The id is the one the list gives it.
 curl -X POST "$BASE/sessions/<session_id>/approvals/<tool_call_id>" \
   -H "Authorization: Bearer $PENGUIN_AGENT_KEY" -H "Content-Type: application/json" \
-  -d '{"decision":"allow"}'
+  -d '{"decision":"allow","id":"<approval_id>"}'
 ```
 
 To read the stream in your own code:

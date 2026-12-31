@@ -16,7 +16,7 @@
  */
 import { useSyncExternalStore } from "react";
 import type { ThemePackDto } from "@prismshadow/penguin-server/api";
-import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
+import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-kit/boot";
 import * as api from "../../api/endpoints";
 import { subscribeUserEvents } from "../amsp/user-events";
 import { createReadStore, useRead, type ReadState, type ReadStorage } from "../read-store";

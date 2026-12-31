@@ -3,22 +3,24 @@
  * a conversation for its "Open in a new window".
  *
  * New Window is the macOS menu bar's, or the command palette's, whose request arrives over the
- * server's message port (relayed from POST /api/desktop/window). A conversation arrives as a
+ * server's message port (relayed from POST /api/desktop/window). A page of the App arrives as a
  * window-open request from the page, of which the shell takes the address alone: it cannot tell
  * which frame asked, so it refuses the page a window of its own and opens this one instead (see
- * classifyWindowOpen in util.ts). A conversation has one such window; asked for again, that one
- * comes forward.
+ * classifyWindowOpen in util.ts). A page has one such window; asked for again, that one comes
+ * forward.
  *
- * The window is a subordinate one, like a detached terminal: the same options a page-opened
- * window gets, the same guard, and no `<webview>` — the built-in browser's tabs are guests of
- * the main window alone, and the page does not offer the built-in browser where the tag is
- * missing. Its one preload carries the application menu's bridge and the notifications'
- * (second-window-preload.ts), so an entry of the menu bar acts on this window while it is in front. The main window stays the one that hides to
- * the tray, reloads after a crash and signs back in.
+ * The window looks like the main one: no system title bar, the macOS material behind it and the
+ * window bridge its page drives both with, the application menu's end of it included. It stays a
+ * subordinate one, like a detached terminal: the hardening and the guard of a page-opened window,
+ * and no `<webview>` — the built-in browser's tabs are guests of the main window alone, and the
+ * page does not offer the built-in browser where the tag is missing. The main window stays the one
+ * that lists the shell's downloads, hides to the tray, reloads after a crash and signs back in.
  */
 import type { BrowserWindowConstructorOptions } from "electron";
 import type { DesktopOpenWindowMessage } from "@prismshadow/penguin-library-setting/types";
+import { SECOND_WINDOW_ARGUMENT, titleBarWindowOptions } from "./title-bar.js";
 import { APP_MIN_SIZE, APP_WINDOW_OPTIONS } from "./util.js";
+import { materialWindowOptions } from "./window-material.js";
 
 /** Whether a frame off the port is the request to open a window. */
 export function parseOpenWindowRequest(data: unknown): boolean {
@@ -26,49 +28,65 @@ export function parseOpenWindowRequest(data: unknown): boolean {
   return (data as Partial<DesktopOpenWindowMessage>).type === "desktop-open-window";
 }
 
+export interface AppWindowLook {
+  iconPath: string | null;
+  /** The preload's path: the window bridge (preload.ts). */
+  preload: string;
+  platform: NodeJS.Platform;
+  /** The app's mode, in which the window is filled until its page paints. */
+  dark: boolean;
+  /** Where a page last had the centre of the top row (window-appearance.ts). */
+  rowCenter?: number | undefined;
+}
+
 /**
- * The options of a window the shell opens on the App. The hardening is the page-opened
- * window's (openWindowFor in main.ts): no Node, no `<webview>`, and nothing that hides it. It
- * starts out of sight, and the shell shows it once its page has something to show (openAppWindow):
- * until then it would be an empty white sheet, in a dark theme too.
+ * The options of a window the shell opens on the App. The hardening is the page-opened window's
+ * (openWindowFor in main.ts): no Node, no `<webview>`, and nothing that hides it for good. It is
+ * hidden until its page has painted, as the main window is, or it would open as bare material.
  */
-export function appWindowOptions(
-  iconPath: string | null,
-  preload: string,
-): BrowserWindowConstructorOptions {
+export function appWindowOptions(look: AppWindowLook): BrowserWindowConstructorOptions {
   return {
-    ...(iconPath !== null ? { icon: iconPath } : {}),
+    ...(look.iconPath !== null ? { icon: look.iconPath } : {}),
+    ...APP_WINDOW_OPTIONS,
+    minWidth: APP_MIN_SIZE.width,
+    minHeight: APP_MIN_SIZE.height,
+    show: false,
+    ...titleBarWindowOptions(look.platform, look.rowCenter),
+    ...materialWindowOptions(look.platform, look.dark),
     webPreferences: {
-      preload,
+      preload: look.preload,
+      additionalArguments: [SECOND_WINDOW_ARGUMENT],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
       webviewTag: false,
     },
-    ...APP_WINDOW_OPTIONS,
-    minWidth: APP_MIN_SIZE.width,
-    minHeight: APP_MIN_SIZE.height,
-    show: false,
   };
 }
 
 export interface AppWindowDeps<W> {
   /** The App's origin; null before the embedded server has one. */
   origin: string | null;
-  iconPath: string | null;
-  /** The preload of the window, by its absolute path. */
-  preload: string;
+  options: BrowserWindowConstructorOptions;
   create(options: BrowserWindowConstructorOptions): W;
   /** The rules every window this app opens lives under (guardOpenedWindow in main.ts). */
   guard(window: W): void;
   /** Puts it where it opens, a step on from the last one opened. */
   place(window: W): void;
-  /** Calls back once the page has painted for the first time. */
-  painted(window: W, show: () => void): void;
-  show(window: W): void;
   load(window: W, url: string): Promise<void>;
+  /** Calls back each time the window's page fails to load, with the network's reason. */
+  whenFailed(window: W, then: (reason: string) => void): void;
+  /** What the window shows then: a page that says so and loads the App again on Retry. */
+  failedPage: string;
+  /** Calls back at the page's first paint. */
+  whenPainted(window: W, then: () => void): void;
+  /** Puts the window on screen, unless it is there or gone. */
+  show(window: W): void;
   log(line: string): void;
 }
+
+/** How long a window waits for its page to paint before it is shown as it is. */
+export const SHOW_ANYWAY_MS = 5000;
 
 /**
  * Opens the window on a page of the App, its front page by default. Before boot has an origin
@@ -79,19 +97,28 @@ export function openAppWindow<W>(deps: AppWindowDeps<W>, page = "/"): W | null {
     deps.log("[shell] a window was asked for before the server was up");
     return null;
   }
-  const window = deps.create(appWindowOptions(deps.iconPath, deps.preload));
+  const window = deps.create(deps.options);
   deps.guard(window);
   deps.place(window);
-  let shown = false;
+  // It waits hidden for its page's first paint, which may never come: the page fails, or nothing
+  // answers. Shown once, so that no late event brings back a window that was put away.
+  let waiting = true;
   const show = () => {
-    if (!shown) deps.show(window);
-    shown = true;
+    if (!waiting) return;
+    waiting = false;
+    clearTimeout(patience);
+    deps.show(window);
   };
-  deps.painted(window, show);
-  deps.load(window, `${deps.origin}${page}`).catch((err: unknown) => {
-    deps.log(`[shell] the new window did not load: ${String(err)}`);
-    // Somebody asked for a window: an empty one says more than none.
-    show();
+  const patience = setTimeout(show, SHOW_ANYWAY_MS);
+  deps.whenPainted(window, show);
+  deps.whenFailed(window, (reason) => {
+    deps.log(`[shell] the new window did not load: ${reason}`);
+    void deps
+      .load(window, deps.failedPage)
+      .catch(() => {})
+      .then(show);
   });
+  // A failure has been told above by the time this rejects.
+  deps.load(window, `${deps.origin}${page}`).catch(() => {});
   return window;
 }

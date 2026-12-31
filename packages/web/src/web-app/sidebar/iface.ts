@@ -1,24 +1,16 @@
 import type { ComponentType } from "react";
 import { Interface, type Slot } from "@prismshadow/penguin-core/kernel";
 
+import type { NavNote } from "../../lib/nav-note";
 import type { NavBadge, SidebarMode, SidebarSection } from "../../lib/sidebar-contributions";
 
-/** The pinned column's props (the app layout mounts it beside the page and in the phone's drawer). */
+/**
+ * The column's props: the app layout mounts it beside the page, open and folded alike (it reads
+ * which from the kit's `useSidebar`, fold-row.tsx), and in the phone's drawer.
+ */
 export interface SidebarColumnProps {
   /** Called after a navigation from inside the column: the drawer closes on it. */
   onNavigate?: () => void;
-  /**
-   * Present on the pinned column outside the desktop window: the fold button that swaps it for the
-   * rail (in the window the title band's toggle does).
-   */
-  onCollapse?: () => void;
-  /** Mount with the session search open and focused: the search shortcut pressed on the rail. */
-  initialSearchOpen?: boolean;
-}
-
-export interface SidebarRailProps {
-  /** The unfold button on top; absent in the desktop window, whose title band carries the toggle. */
-  onExpand?: () => void;
 }
 
 /** What the layout around the column reads: the phone's drawer button, and which commands apply. */
@@ -27,14 +19,15 @@ export interface SidebarColumnState {
   inDefaultMode: boolean;
   /** What the column lists, the drawer button's name: conversations, or the current mode's list. */
   listName: string;
-  /** What a badge anywhere inside says, for the drawer button that covers them all; null = none. */
-  menuNote: string | null;
+  /** What waits anywhere inside, for the drawer button that covers it all; null = nothing. */
+  menuNote: NavNote | null;
+  /** The same for the button of a hidden sidebar, with what waits in the current mode's list. */
+  hiddenNote: NavNote | null;
 }
 
 @Interface()
 export abstract class Sidebar {
   abstract readonly Column: ComponentType<SidebarColumnProps>;
-  abstract readonly Rail: ComponentType<SidebarRailProps>;
   /** A React hook: the column's state for the layout around it. */
   abstract useColumnState(): SidebarColumnState;
 }

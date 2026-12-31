@@ -52,6 +52,18 @@ export function isHttpError(err: unknown): err is HttpError {
   );
 }
 
+/**
+ * The HttpError an error is answered as, if there is one: itself, or the refusal inside core's
+ * `ProjectConfigReadError` (matched by its code, like every error of a plugin's own copy of core).
+ * The host's reader refuses a config file it cannot read with the file and the line, and core, which
+ * asked for the config, wraps what the reader threw.
+ */
+export function httpErrorOf(err: unknown): HttpError | undefined {
+  if (isHttpError(err)) return err;
+  const { code, cause } = (err ?? {}) as { code?: unknown; cause?: unknown };
+  return code === "project_config_read_failed" && isHttpError(cause) ? cause : undefined;
+}
+
 /** A 400 for a request the route cannot take as it is; validate.ts re-exports it beside its checks. */
 export function badRequest(message: string): HttpError {
   return new HttpError(400, "bad_request", message);
@@ -81,6 +93,23 @@ export function modelCredentialMissing(modelId: string): HttpError {
   );
 }
 
+/** Whether a write failed because the disk is full: a file's error, or SQLite's code for it. */
+export function isDiskFull(err: unknown): boolean {
+  const { code, errcode } = (err ?? {}) as { code?: unknown; errcode?: unknown };
+  return (
+    code === "ENOSPC" || code === "EDQUOT" || (typeof errcode === "number" && errcode % 256 === 13)
+  );
+}
+
+/** SQLite's codes for a disk that takes nothing: read-only, an I/O error, full, not to be opened. */
+const DISK_REFUSALS = new Set([8, 10, 13, 14]);
+
+/** Whether the database refused a write for its disk's sake, so that the same write can go through later. */
+export function refusedByDisk(err: unknown): boolean {
+  const code = (err as { errcode?: unknown } | null)?.errcode;
+  return typeof code === "number" && DISK_REFUSALS.has(code & 0xff);
+}
+
 /**
  * The one question the HTTP core's error handling asks of the error store — where a failed
  * request goes. A contribution to `HttpModule.errorSink` binds it so HTTP core does not
@@ -90,15 +119,23 @@ export interface HttpErrorSink {
   record(args: { source: "http"; err: unknown; ctx?: { projectId?: string } }): void;
 }
 
-/** app.onError handler: maps HttpError (any copy, see isHttpError) through as-is; everything else is logged and converged to 500. */
+/**
+ * app.onError handler: maps HttpError (any copy, see httpErrorOf) through as-is; a full disk is
+ * answered as one (507 `disk_full`), everything else is logged and converged to 500.
+ */
 export function handleError(err: Error, c: Context): Response {
-  if (isHttpError(err)) {
-    if (err.retryAfterSeconds !== undefined) {
-      c.header("Retry-After", String(err.retryAfterSeconds));
+  const http = httpErrorOf(err);
+  if (http) {
+    if (http.retryAfterSeconds !== undefined) {
+      c.header("Retry-After", String(http.retryAfterSeconds));
     }
-    return c.json(errorBody(err.code, err.message, err.details), err.status as 400);
+    return c.json(errorBody(http.code, http.message, http.details), http.status as 400);
   }
   // Unknown error: print the stack for diagnosis, but never expose details externally.
   console.error(`[server] Unhandled exception: ${err.stack ?? err.message}`);
+  if (isDiskFull(err)) {
+    const message = "The disk is full on the computer PenguinHarness runs on. Free some space.";
+    return c.json(errorBody("disk_full", message), 507);
+  }
   return c.json(errorBody("internal", "Internal server error."), 500);
 }

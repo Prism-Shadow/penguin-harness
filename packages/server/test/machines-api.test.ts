@@ -88,6 +88,7 @@
  *   the image's suffix, laid down beside — never in — the server's own hmr store; the image is
  *   laid down once and outlives a restart, an upgrade's image replaces the old one, an image
  *   that cannot be read ends the job before any install, and a pushed server's own state wins.
+ *   A server with no other machine lays none, and its start removes those of older releases.
  */
 import fs from "node:fs";
 import http from "node:http";
@@ -4534,7 +4535,34 @@ describe("machines API", () => {
       for (const svc of [reborn, upgraded]) svc.stop();
     });
 
-    it("an image that cannot be read ends the install before anything is installed, in words, offering nothing", async () => {
+    it("is not laid down before the first install, and a start removes older releases' images", async () => {
+      let inUse: boolean | null = null;
+      await release({
+        install: async () => {
+          inUse = t.deps.machines.installImageInUse();
+          return { kind: "installed", output: "done", identity: IDENTITY };
+        },
+      });
+      for (const left of ["0123456789abcdef", ".staging-1-0123456789abcdef"]) {
+        fs.mkdirSync(path.join(imageRoot(), left, "hmr"), { recursive: true });
+      }
+      await t.deps.machines.syncOutOfDate();
+      expect(fs.readdirSync(imageRoot())).toEqual([]);
+      expect((await listed()).imageVersion).toBe("9.9.9");
+      expect(t.deps.machines.installImageInUse()).toBe(false);
+
+      expect((await installNas()).result).toMatchObject({ ok: true });
+      const version = (await listed()).imageVersion;
+      expect(version).toMatch(/^9\.9\.9\+hmr\./);
+      await t.deps.machines.syncOutOfDate();
+      expect(fs.readdirSync(imageRoot())).toHaveLength(1);
+      expect((await listed()).imageVersion).toBe(version);
+      expect(inUse).toBe(true);
+      // It stays: every start brings that machine forward.
+      expect(t.deps.machines.installImageInUse()).toBe(true);
+    });
+
+    it("an image that cannot be read ends the install before anything is installed, in words", async () => {
       const shippedImage = shipping(CHECKOUT_BUILD);
       fs.writeFileSync(shippedImage.body, "not a gzip");
       let installs = 0;
@@ -4554,7 +4582,6 @@ describe("machines API", () => {
         canReplaceProgram: false,
       });
       expect(installs).toBe(0);
-      expect((await listed()).imageVersion).toBeNull();
     });
 
     it("a pushed server's own state wins over the image its release ships", async () => {

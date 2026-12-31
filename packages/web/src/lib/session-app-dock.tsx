@@ -1,15 +1,19 @@
 import {
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useSyncExternalStore,
   type ComponentType,
+  type MouseEvent,
   type ReactNode,
 } from "react";
+import { matchPath, useLocation } from "react-router";
 import { ChatSessionContext } from "./chat-session";
 import { PageIdentity } from "./page-focus";
-import type { OpenPage, PageLayout } from "./page-layout";
+import { pageSessionId, type OpenPage, type PageLayout } from "./page-layout";
+import { usePageWorkspace } from "./page-workspace-context";
 
 /** Undefined is an ordinary page. A Session workbench with no target opens its Session directory. */
 export function sessionToolTarget(path: string): string | null | undefined {
@@ -31,6 +35,23 @@ export function sessionAppPair(layout: PageLayout) {
         (app.kind === "window" || app.kind === "system" || app.kind === "workbenches")))
     ? { session, app }
     : null;
+}
+
+/** The conversation on screen, whose panels' pages are drawn over them: one in each, if need be. */
+export function panelHost(layout: PageLayout): OpenPage | null {
+  const pair = sessionAppPair(layout);
+  if (pair) return pair.session;
+  const alone = layout.visible.length === 1 && layout.pages.find((p) => p.id === layout.focus);
+  return alone && alone.kind === "session" ? alone : null;
+}
+
+/** The conversation on screen as the address has it: its own page, or a page in one of its panels. */
+export function useConversationId(): string | null {
+  const { pathname, search } = useLocation();
+  const own = matchPath("/chat/:sessionId", pathname)?.params.sessionId;
+  return (
+    own ?? new URLSearchParams(search).get("beside") ?? sessionToolTarget(pathname + search) ?? null
+  );
 }
 
 /** Docked pages live in this browser window. A panel ID can never start with a colon. */
@@ -85,8 +106,20 @@ interface DockBounds {
   top: number;
   width: number;
   height: number;
+  /** The app stands on the edge the dock is resized by, and covers the inside of its handle. */
+  onEdge: boolean;
+  /** The dock is the right one, over the whole page or not. */
+  inRight: boolean;
+  /** The conversation page whose panel this is. */
+  host: string;
 }
 const bounds = new Map<string, DockBounds>();
+/**
+ * The docks an app is anchored in, by their `measure`. There are two while one conversation gives
+ * way to another with the same app beside it; the newest places the app, and when it goes, the
+ * one still there does.
+ */
+const anchors = new Map<string, Array<() => void>>();
 const listeners = new Set<() => void>();
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -104,34 +137,98 @@ export function useDockBounds(id: string) {
     () => null,
   );
 }
+/** How far the sidebar's fold still carries this inside its page (web-app/fold-carry.ts), in px. */
+function carried(element: HTMLElement, page: HTMLElement): number {
+  let by = 0;
+  for (let at: HTMLElement | null = element; at !== null && at !== page; at = at.parentElement)
+    by += Number.parseFloat(getComputedStyle(at).translate) || 0;
+  return by;
+}
+/** Where a page stands over a panel of the conversation on screen, null while it does not. */
+export function usePanelPlace(id: string) {
+  const place = useDockBounds(id);
+  const workspace = usePageWorkspace();
+  if (!place || !workspace || workspace.exitFullScreen) return null;
+  return panelHost(workspace.layout)?.id === place.host ? place : null;
+}
 export const slotDomId = (id: string) => "workspace-page-" + encodeURIComponent(id);
 
-function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
+/**
+ * The inside of the dock's resize handle, over an app laid on the dock: the handle is in the Chat
+ * window, a layer of its own under the app's. What the pointer does here is the handle's.
+ */
+export function DockAppEdge({ id }: { id: string }) {
+  const handle = () =>
+    document
+      .querySelector(`[aria-owns="${CSS.escape(slotDomId(id))}"]`)
+      ?.closest('[data-slot="dock"]')
+      ?.querySelector('[data-slot="dock-resize-handle"]');
+  const pass = ({ nativeEvent }: MouseEvent) => {
+    const Kind = nativeEvent.constructor as typeof globalThis.MouseEvent;
+    if (handle()?.dispatchEvent(new Kind(nativeEvent.type, nativeEvent)) === false)
+      nativeEvent.preventDefault();
+  };
+  const lit = useRef<Element>(null);
+  const hover = (on: boolean) => () => {
+    lit.current = handle() ?? null;
+    lit.current?.toggleAttribute("data-hover", on);
+  };
+  // Closed under a resting pointer, the app takes the line's light with it.
+  useEffect(() => () => lit.current?.removeAttribute("data-hover"), []);
+  return (
+    <div
+      aria-hidden
+      data-dock-edge
+      className="absolute inset-y-0 start-0 z-handle w-1.5 cursor-col-resize touch-none"
+      onPointerDown={pass}
+      onDoubleClick={pass}
+      onPointerEnter={hover(true)}
+      onPointerLeave={hover(false)}
+    />
+  );
+}
+
+const sizesPanel = (animation: Animation) =>
+  ["width", "height"].includes((animation as CSSTransition).transitionProperty);
+
+function DockAppAnchor({ id, host: owner, active }: { id: string; host: string; active: boolean }) {
   const anchor = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = anchor.current;
     const host = element?.closest<HTMLElement>("[data-page-viewport]");
     const content = element?.closest<HTMLElement>("[data-dock-content]");
+    const dock = element?.closest<HTMLElement>('[data-slot="dock"]');
     if (!element || !host || !active) return;
+    const docks = anchors.get(id) ?? [];
+    anchors.set(id, docks);
+    docks.push(measure);
+    /** The page may stand in the next conversation's panel by the time this one's goes. */
+    function leave() {
+      if (bounds.get(id)?.host === owner && bounds.delete(id)) changed();
+    }
     function measure() {
+      if (docks.at(-1) !== measure) return;
       const rect = element!.getBoundingClientRect();
       const frame = content?.getBoundingClientRect();
       if (frame && (frame.width < 1 || frame.height < 1)) {
-        if (bounds.delete(id)) changed();
+        leave();
         return;
       }
       if (
         frame &&
-        !bounds.has(id) &&
+        bounds.get(id)?.host !== owner &&
         (frame.width < rect.width - 2 || frame.height < rect.height - 2)
       )
         return;
       const root = host!.getBoundingClientRect();
       const next = {
-        left: rect.left - root.left,
+        left: rect.left - carried(element!, host!) - root.left,
         top: rect.top - root.top,
         width: rect.width,
         height: rect.height,
+        onEdge: dock?.dataset.side === "right" && !dock.hasAttribute("data-fullscreen"),
+        inRight: dock?.dataset.side === "right",
+        host: owner,
       };
       const before = bounds.get(id);
       if (
@@ -139,7 +236,10 @@ function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
         next.left === before.left &&
         next.top === before.top &&
         next.width === before.width &&
-        next.height === before.height
+        next.height === before.height &&
+        next.onEdge === before.onEdge &&
+        next.inRight === before.inRight &&
+        next.host === before.host
       )
         return;
       bounds.set(id, next);
@@ -150,16 +250,36 @@ function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
     observer.observe(element);
     observer.observe(host);
     if (content) observer.observe(content);
+    // Grown over the page and back, it may end at the size it had.
+    const grown = new MutationObserver(measure);
+    if (dock) grown.observe(dock, { attributes: true, attributeFilter: ["data-fullscreen"] });
+    // The panel grows and shrinks around contents that have their last size already: till it is
+    // there the place only moves, which no observer tells.
+    let frame = 0;
+    function follow() {
+      cancelAnimationFrame(frame);
+      measure();
+      const moving = dock?.getAnimations?.().some(sizesPanel);
+      if (moving) frame = requestAnimationFrame(follow);
+    }
+    dock?.addEventListener("transitionrun", follow);
     content?.addEventListener("transitionend", measure);
     window.addEventListener("resize", measure);
     return () => {
       observer.disconnect();
+      grown.disconnect();
+      cancelAnimationFrame(frame);
+      dock?.removeEventListener("transitionrun", follow);
       content?.removeEventListener("transitionend", measure);
       window.removeEventListener("resize", measure);
-      bounds.delete(id);
-      changed();
+      const placed = docks.at(-1) === measure;
+      docks.splice(docks.indexOf(measure), 1);
+      if (!placed) return;
+      if (docks.length > 0) return docks.at(-1)!();
+      anchors.delete(id);
+      leave();
     };
-  }, [id, active]);
+  }, [id, owner, active]);
   return (
     <div
       ref={anchor}
@@ -171,13 +291,18 @@ function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
 
 export function SessionAppDockBody({
   page,
-  sessionId,
+  host,
   active,
+  covered = false,
 }: {
   page: OpenPage;
-  sessionId: string;
+  /** The conversation page whose panel this is. */
+  host: OpenPage;
   active: boolean;
+  /** Something lies over the whole panel, so nothing may be drawn over its body. */
+  covered?: boolean;
 }) {
+  const sessionId = pageSessionId(host);
   const chat = useContext(ChatSessionContext);
   const resource = page.resourceHost;
   if (resource && chat && contextual?.resolve(page.path)) {
@@ -193,5 +318,5 @@ export function SessionAppDockBody({
     return <contextual.Body page={page} sessionId={sessionId} active={active} />;
   // Reparenting a running iframe reloads its document. Its original shell slot follows
   // the actual dock body, leaving tab navigation, scrolling and resizing to the dock.
-  return <DockAppAnchor id={page.id} active={active} />;
+  return <DockAppAnchor id={page.id} host={host.id} active={active && !covered} />;
 }

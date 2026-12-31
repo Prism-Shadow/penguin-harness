@@ -8,17 +8,17 @@
  * thing that ever asks it to is a wheel. So a phone, which has no wheel, could reach none of
  * it — the surface opened at the newest line and stayed there.
  *
- * The drag therefore becomes wheel reports at the finger's position (the wiring in
- * terminal-view.tsx dispatches them through xterm, so they are encoded in whatever mouse
- * protocol the program actually turned on). This module is the part with no DOM in it: how
- * far a finger has travelled, whether that is a scroll or a tap yet, and how many lines the
- * travel is worth.
+ * The drag therefore becomes wheel reports at the finger's position (`scrollByTouch` dispatches
+ * them through xterm, so they are encoded in whatever mouse protocol the program actually turned
+ * on). `TouchScroll` is the part with no DOM in it: how far a finger has travelled, whether that
+ * is a scroll or a tap yet, and how many lines the travel is worth.
  *
  * ONE LINE PER LINE OF TRAVEL, which is what makes it feel like the transcript is stuck to
  * the finger rather than flung by it: the cell height is the unit, the remainder is carried
  * to the next move, and the direction is the one every touch surface uses — a finger moving
  * up pulls later content into view, the same as a wheel rolled down.
  */
+import type { Terminal } from "@xterm/xterm";
 
 /**
  * How far a finger may travel before the gesture stops being a tap. Small enough that a
@@ -82,4 +82,78 @@ export class TouchScroll {
     this.pending = 0;
     this.scrolling = false;
   }
+}
+
+/**
+ * A finger dragging while a program owns the mouse: the wheel it does not have.
+ *
+ * xterm turns its own touch scrolling off for exactly these programs, and they are the
+ * ones that need it most — a TUI on the alternate screen (Claude Code) leaves the
+ * terminal no scrollback to scroll, draws its transcript itself, and pages it only when
+ * a wheel reports. So the travel becomes wheel events (terminal-touch.ts for the
+ * arithmetic), dispatched at xterm's own element so IT encodes them in whatever
+ * protocol the program asked for — hand-rolled SGR here would be a second encoder to
+ * keep in step with the first.
+ *
+ * A tap is left alone: nothing scrolls until the travel passes the slop, so the
+ * browser's tap-to-click still reaches a program that answers clicks. Where the mouse
+ * is free, xterm's own touch handling runs first (on its element, below this one) and
+ * this stays out of the way entirely.
+ */
+export function scrollByTouch(
+  term: Terminal,
+  container: HTMLElement,
+  ownsMouse: () => boolean,
+  signal: AbortSignal,
+): void {
+  const touchScroll = new TouchScroll();
+  /** The height of one row, in pixels: the screen element is exactly rows cells tall. */
+  const cellHeight = (): number => {
+    const screen = term.element?.querySelector(".xterm-screen");
+    if (!screen || term.rows <= 0) return 0;
+    return screen.getBoundingClientRect().height / term.rows;
+  };
+  const wheelLine = (x: number, y: number, down: boolean): void => {
+    term.element?.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaY: down ? 1 : -1,
+        // Lines, not pixels: one event is one line, whatever this device's cells measure.
+        deltaMode: 1,
+        clientX: x,
+        clientY: y,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  };
+  container.addEventListener(
+    "touchstart",
+    (event) => {
+      if (!ownsMouse() || event.touches.length !== 1) {
+        touchScroll.end(); // a second finger (pinch) is not a scroll
+        return;
+      }
+      touchScroll.start(event.touches[0]!.clientY);
+    },
+    { signal, passive: true },
+  );
+  container.addEventListener(
+    "touchmove",
+    (event) => {
+      const touch = event.touches[0];
+      if (!touchScroll.started || event.touches.length !== 1 || touch === undefined) return;
+      const lines = touchScroll.move(touch.clientY, cellHeight());
+      if (!touchScroll.engaged) return;
+      // The host carries `touch-none` on a touch device, so there is normally nothing
+      // left to cancel; this is for the device that reports a fine pointer and is one
+      // anyway, where the page would otherwise scroll out from under the gesture.
+      if (event.cancelable) event.preventDefault();
+      for (let i = Math.abs(lines); i > 0; i--) {
+        wheelLine(touch.clientX, touch.clientY, lines > 0);
+      }
+    },
+    { signal, passive: false },
+  );
+  container.addEventListener("touchend", () => touchScroll.end(), { signal, passive: true });
+  container.addEventListener("touchcancel", () => touchScroll.end(), { signal, passive: true });
 }

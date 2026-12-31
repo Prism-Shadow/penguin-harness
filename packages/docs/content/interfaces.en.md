@@ -130,8 +130,8 @@ interface LLMOutcome {
 | status | Meaning | Engine reaction |
 | --- | --- | --- |
 | `completed` | Finished normally (`token_usage` already emitted) | Proceed |
-| `retryable` | A failure worth retrying: transport drops, idle timeouts, 408/429/5xx, malformed responses, and anything unclassifiable. A response that arrived whole but stopped at its output cap is one too, coded `output_truncated`: the implementation removes the turn from its stateful history, and still emits its `token_usage` (it was billed) | Reconnect within the run on the backoff ladder |
-| `fatal` | A failure no retry can fix: a definitive provider 4xx — `rejected` when it refuses the request as sent (400, 413, 415, 422), `denied` for any other (402, 403, 404, …; 408 and 429 are retried) — rejected credentials (`auth`, 401 included), or a deterministic client-side rejection before any network I/O (for example, fast mode on a model without a fast tier) | Stop the run and surface `errorMessage` |
+| `retryable` | A failure worth retrying: transport drops, idle timeouts, 408/409/429/5xx, malformed responses, and anything unclassifiable. A response that arrived whole but stopped at its output cap is one too, coded `output_truncated`: the implementation removes the turn from its stateful history, and still emits its `token_usage` (it was billed) | Reconnect within the run on the backoff ladder |
+| `fatal` | A failure no retry can fix: a definitive provider 4xx — `rejected` when it refuses the request as sent (400, 413, 415, 422), `denied` for any other (402, 403, 404, …; 408, 409 and 429 are retried) — rejected credentials (`auth`, 401 included), or a deterministic client-side rejection before any network I/O (for example, fast mode on a model without a fast tier) | Stop the run and surface `errorMessage` |
 | `aborted` | User interrupt | Stop and hand back to the user |
 
 The status answers one question: should this request be retried? `errorCode` says what kind of failure it was. Unclassifiable errors are `retryable` on purpose: the fatal detector is an allowlist, so a gateway that words a transient fault its own way keeps its retries.

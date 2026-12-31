@@ -6,6 +6,8 @@
  *
  * - Given a task bound to the conversation on the machine, the panel lists it; a task of this
  *   server bound to the same conversation id is not the machine's and is not listed.
+ * - Given a task that ran, its row says when, on screen and not only on hover; one that never ran
+ *   says nothing of it.
  * - Given the switch on that task, the change is written on the machine, and this server's tasks
  *   are left as they were.
  * - Given an edit from the row menu, the saved task lands on the machine.
@@ -15,7 +17,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import type { ScheduleItem, SessionInfo } from "@prismshadow/penguin-server/api";
 import { SchedulePanel } from "@prismshadow/penguin-library-session/web/schedules/schedule-panel";
-import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { describeInstant, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import {
   AGENT_ID,
   PROJECT_ID,
@@ -30,13 +32,25 @@ import {
   button,
   click,
   dialogs,
+  menuItem,
   type,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const MACHINE = "QS7J4YVgSovi-Z2c";
+
+/** The switch named `label` (the kit's switch is a `role="switch"` element, not a `<button>`). */
+function switchOf(label: string): HTMLElement {
+  const found = document.querySelector<HTMLElement>(`[role="switch"][aria-label="${label}"]`);
+  if (found === null) throw new Error(`no switch named ${JSON.stringify(label)}`);
+  return found;
+}
+
 const SESSION = "session-2026-10-15-21-07-10-1ecd53be";
+
+/** What the list calls the machine's task: what it does. */
+const TITLE = "Summarise yesterday on the box.";
 
 const task = (name: string, prompt: string): ScheduleItem => ({
   name,
@@ -68,11 +82,12 @@ const session = {
   archived: false,
 } as SessionInfo;
 
-async function openPanel() {
+async function openPanel(more: ScheduleItem[] = []) {
   const server = agentServer(agentConfig(), {
     machines: [{ machineId: MACHINE, alias: "box", agents: [AGENT_ID] }],
     schedules: [
-      { machineId: MACHINE, item: task("standup", "Summarise yesterday on the box.") },
+      { machineId: MACHINE, item: task("standup", TITLE) },
+      ...more.map((item) => ({ machineId: MACHINE, item })),
       // This server's task under the same conversation id: another server's file entirely.
       { item: task("local-only", "Not this conversation's.") },
     ],
@@ -84,7 +99,7 @@ async function openPanel() {
       at: `/chat/${SESSION}`,
     },
   );
-  await waitFor(() => document.body.textContent?.includes("standup") === true);
+  await waitFor(() => document.body.textContent?.includes("Summarise yesterday") === true);
   return server;
 }
 
@@ -100,12 +115,26 @@ describe("the scheduled-tasks panel of a conversation on a machine", () => {
 
   it("lists the machine's task for the conversation, and not this server's", async () => {
     await openPanel();
-    expect(document.body.textContent).not.toContain("local-only");
+    expect(document.body.textContent).not.toContain("Not this conversation");
+  });
+
+  it("says on the row when a task last ran", async () => {
+    await openPanel([
+      { ...task("report", "Write the report."), lastFiredAt: "2026-10-16T01:00:00.000Z" },
+    ]);
+    const lines = [...document.querySelectorAll('[data-slot="item"]')].map(
+      (row) => row.textContent,
+    );
+    const when = describeInstant("2026-10-16T01:00:00.000Z", "en", new Date());
+    expect(lines.filter((line) => line?.includes(en.agent.scheduleLastFired(when)))).toEqual([
+      expect.stringContaining("Write the report."),
+    ]);
+    expect(lines.filter((line) => line?.includes(en.agent.scheduleLastFired("")))).toHaveLength(1);
   });
 
   it("writes the switch on the machine, leaving this server's tasks as they were", async () => {
     const server = await openPanel();
-    await click(button(en.schedule.disable));
+    await click(switchOf(en.agent.scheduleSwitch(TITLE)));
     await waitFor(() => toMachine("/schedules/standup", server).length === 1);
     expect(server.writes("/schedules/standup").every((r) => r.machine === MACHINE)).toBe(true);
     expect(server.machineSchedules(MACHINE).find((s) => s.name === "standup")?.enabled).toBe(false);
@@ -114,8 +143,8 @@ describe("the scheduled-tasks panel of a conversation on a machine", () => {
 
   it("saves an edit from the row menu on the machine", async () => {
     const server = await openPanel();
-    await click(button(en.schedule.rowActions));
-    await click(button(en.common.edit));
+    await click(button(en.agent.scheduleRowActions(TITLE)));
+    await click(menuItem(en.common.edit));
     await waitFor(() => dialogs().length === 1);
     await type(fieldIn(topDialog(), en.schedule.prompt), "Summarise the week on the box.");
     await click(buttonIn(topDialog(), en.common.save));
@@ -126,10 +155,24 @@ describe("the scheduled-tasks panel of a conversation on a machine", () => {
     );
   });
 
+  it("edits a task that opens a new chat each time without tying it to this one", async () => {
+    const { sessionId: _, ...unbound } = task("nightly", "Sweep the logs.");
+    const server = await openPanel([unbound]);
+    await click(button(en.agent.scheduleRowActions("Sweep the logs.")));
+    await click(menuItem(en.common.edit));
+    await waitFor(() => dialogs().length === 1);
+    await type(fieldIn(topDialog(), en.schedule.prompt), "Sweep the old logs.");
+    await click(buttonIn(topDialog(), en.common.save));
+    await waitFor(() => dialogs().length === 0);
+    const saved = server.machineSchedules(MACHINE).find((s) => s.name === "nightly");
+    expect(saved?.prompt).toBe("Sweep the old logs.");
+    expect(saved?.sessionId).toBeUndefined();
+  });
+
   it("deletes a task from the row menu on the machine, once confirmed", async () => {
     const server = await openPanel();
-    await click(button(en.schedule.rowActions));
-    await click(button(en.common.delete));
+    await click(button(en.agent.scheduleRowActions(TITLE)));
+    await click(menuItem(en.common.delete));
     await waitFor(() => dialogs().length === 1);
     await click(buttonIn(topDialog(), en.common.delete));
     await waitFor(() => server.machineSchedules(MACHINE).length === 0);

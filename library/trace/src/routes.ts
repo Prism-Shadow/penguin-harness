@@ -52,6 +52,7 @@ import {
 import type { HistoryOut, HistoryQuery, SseRevocation } from "./history-stream.js";
 import { captureHistoryEnvelope, historyResponse, messagesPageInfo } from "./session-history.js";
 import type { SessionHistoryDeps } from "./session-history.js";
+import { lookAtNamedFiles, type WorkspaceLook } from "./named-files.js";
 import { SESSION_ROUTES_BASE } from "./trace-images.js";
 import {
   HISTORY_LINES_BEAT_MS,
@@ -233,6 +234,8 @@ async function serveHistory(
       row.sessionId,
       query.read,
     );
+    const readAt = (deps.clock ?? systemClock).now().getTime();
+    const namedFiles = await lookAtNamedFiles(deps.workspaceFiles, row.workspace, read.messages);
     const response = historyResponse(
       {
         messages: read.messages,
@@ -242,11 +245,7 @@ async function serveHistory(
       row.sessionId,
       SESSION_ROUTES_BASE,
     );
-    window = serializeWindow(
-      response,
-      (_m, i) => read.sources[i] ?? null,
-      (deps.clock ?? systemClock).now().getTime(),
-    );
+    window = serializeWindow(response, (_m, i) => read.sources[i] ?? null, readAt, namedFiles);
     windows.hold(window, owner);
   }
   await sendWindow(out, window, held !== null ? resume!.offset : null);
@@ -259,6 +258,8 @@ export interface HistoryRouteDeps {
   traces: Pick<Traces, "readHistoryWindow"> & Partial<Pick<Traces, "sealInterruptedTasks">>;
   manager: SessionHistoryDeps["manager"];
   channels: SessionHistoryDeps["channels"];
+  /** Looks for the files the replies name; without it the page asks for them itself. */
+  workspaceFiles?: WorkspaceLook;
   /** The windows sent lately, for a re-issued stream to continue (one per route group otherwise). */
   windows?: HeldWindows;
   /**

@@ -9,7 +9,6 @@
  * serves it at.
  */
 import fs from "node:fs";
-import fsp from "node:fs/promises";
 import path from "node:path";
 import {
   ICON_EXTENSIONS_TEXT,
@@ -20,6 +19,7 @@ import {
 } from "./icon-format.js";
 import type { IconFormat } from "./icon-format.js";
 import { isSafeIconSvg, isTintableSvg } from "./icon-svg.js";
+import { noteUnread } from "./kept-read.js";
 
 /** An icon that reads clean: its format (from its bytes), its bytes, and whether it takes the text colour. */
 export interface IconImage {
@@ -63,12 +63,16 @@ export function iconImage(
   return { icon: { format, bytes, tint: isTintableSvg(text) } };
 }
 
-/** A plain file's bytes when it is one (a symlink is not followed) within the size cap; why not otherwise. */
+/**
+ * A plain file's bytes when it is one (a symlink is not followed) within the size cap; why not
+ * otherwise, and null when there is no such file.
+ */
 function readPlainFile(file: string): { bytes: Uint8Array } | { problem: string } | null {
   let stat: fs.Stats;
   try {
     stat = fs.lstatSync(file);
-  } catch {
+  } catch (err) {
+    noteUnread(err);
     return null;
   }
   if (!stat.isFile()) return { problem: "is not a plain file" };
@@ -141,26 +145,26 @@ export function readPluginColorIcon(
  * The icon an installed Skill or hook package carries in its directory: the first of
  * ICON_FILE_NAMES there that is a plain file (a symlink is not followed) and reads clean. An
  * `icon.svg` written by an install before icons came in other formats is one of them, read the
- * same way. Undefined when there is none: the UI then draws the kind's glyph.
+ * same way. Undefined when there is none: the UI then draws the kind's glyph. Read at once: it is
+ * a small file, and a list reads one per package.
  */
-export async function readInstalledIcon(dir: string): Promise<IconImage | undefined> {
+export function readInstalledIconNow(dir: string): IconImage | undefined {
   for (const name of ICON_FILE_NAMES) {
-    const file = path.join(dir, name);
-    let stat: fs.Stats;
+    let read: ReturnType<typeof readPlainFile>;
     try {
-      stat = await fsp.lstat(file);
-    } catch {
+      read = readPlainFile(path.join(dir, name));
+    } catch (err) {
+      noteUnread(err);
       continue;
     }
-    if (!stat.isFile() || stat.size > MAX_ICON_BYTES) continue;
-    let bytes: Uint8Array;
-    try {
-      bytes = new Uint8Array(await fsp.readFile(file));
-    } catch {
-      continue;
-    }
-    const checked = iconImage(bytes, name);
+    if (read === null || "problem" in read) continue;
+    const checked = iconImage(read.bytes, name);
     if ("icon" in checked) return checked.icon;
   }
   return undefined;
+}
+
+/** {@link readInstalledIconNow}, for a caller that awaits it. */
+export async function readInstalledIcon(dir: string): Promise<IconImage | undefined> {
+  return readInstalledIconNow(dir);
 }

@@ -76,7 +76,9 @@ function resolveImport(
   isFile: (rel: string) => boolean,
 ): string | null | undefined {
   if (!spec.startsWith(".")) return null;
-  const base = posix.normalize(posix.join(posix.dirname(from), spec));
+  // Vite reads what follows the "?" (`./sheet.css?url`): the file is what stands before it.
+  const path = spec.replace(/\?(?:url|raw|inline)$/, "");
+  const base = posix.normalize(posix.join(posix.dirname(from), path));
   if (base.startsWith("../")) return null;
   const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`];
   return candidates.find(isFile);

@@ -1,6 +1,6 @@
 /**
- * The backup file: one gzip stream over a POSIX tar, holding one part or all four. Its entries
- * come in a fixed order, which is also the order a restore replays them in:
+ * The backup file: one gzip stream over a POSIX tar, holding one part, several or all four. Its
+ * entries come in a fixed order, which is also the order a restore replays them in:
  *
  *   backup.json                                              the manifest, first
  *   projects/<projectId>/project.json                        then the Project's config.toml
@@ -17,7 +17,7 @@
  *
  * `format` is the version of this layout, not of the app: a reader refuses a newer one.
  */
-import type { BackupManifest, BackupPart, BackupScope } from "../types.js";
+import type { BackupManifest, BackupPart } from "../types.js";
 import { BACKUP_PARTS } from "../types.js";
 
 /** The newest backup file format this build reads and writes. */
@@ -171,11 +171,11 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 /**
  * A backup's file name, begun at `at` (local time): `PenguinHarness-projects-2026-12-15-0930.tar.gz`,
- * or `PenguinHarness-backup-…` for all four parts.
+ * or `PenguinHarness-backup-…` for more parts than one. `choice` is a name of `choiceName`.
  */
-export function backupFileName(scope: BackupScope, at: Date): string {
+export function backupFileName(choice: string, at: Date): string {
   const day = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
-  const what = scope === "all" ? "backup" : scope;
+  const what = (BACKUP_PARTS as readonly string[]).includes(choice) ? choice : "backup";
   return `PenguinHarness-${what}-${day}-${pad(at.getHours())}${pad(at.getMinutes())}.tar.gz`;
 }
 

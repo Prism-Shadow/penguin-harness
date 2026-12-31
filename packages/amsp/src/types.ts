@@ -90,8 +90,22 @@ export interface SessionResponse {
 
 /** One tool call the server holds for a decision: the `tool_call` record's payload, and the child Session chain for a subagent's call. */
 export interface PendingApproval {
+  /** What the answer names; absent from a server older than it. */
+  id?: string;
   tool_call: ToolCallPayload;
   origin?: MessageOrigin[];
+  /** The path arguments that lead outside the Session's workspace; absent when none does. */
+  outside?: OutsidePath[];
+}
+
+/** Where a path argument really leads. */
+export interface OutsidePath {
+  /** The argument that names it. */
+  argument: string;
+  /** The absolute path it leads to, links followed. */
+  path: string;
+  /** The call was allowed before the path led here, so it is asked again. */
+  moved?: true;
 }
 
 /** `GET …/sessions/:id/approvals[?wait=<1–60>]`: the calls waiting for a decision now. */
@@ -102,6 +116,12 @@ export interface ApprovalsResponse {
 /** `POST …/sessions/:id/approvals/:toolCallId`. */
 export interface ApprovalRequest {
   decision: "allow" | "deny";
+  /**
+   * The {@link PendingApproval} that is answered. A `tool_call_id` comes from the provider and can
+   * repeat, so without this an answer is refused once there was a second question under it (409
+   * `approval_ambiguous`).
+   */
+  id?: string;
 }
 
 /** A history record: a record as the Trace holds it, with where it sits there (absent on a child's expanded records and on input not yet written). */

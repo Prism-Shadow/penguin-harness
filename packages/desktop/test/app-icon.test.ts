@@ -39,9 +39,10 @@ describe("resolveWindowIcon", () => {
     expect(resolveWindowIcon(tmp, "darwin")).toBeNull();
   });
 
-  it("has a committed master for scripts/build-assets.mjs to copy into the app dir", () => {
+  it("has the committed masters for scripts/build-assets.mjs to copy into the app dir", () => {
     const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
     expect(fs.existsSync(path.join(pkgDir, "build", "icon.png"))).toBe(true);
+    expect(fs.existsSync(path.join(pkgDir, "build", "icons", "256x256.png"))).toBe(true);
   });
 });
 

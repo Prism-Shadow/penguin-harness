@@ -10,6 +10,7 @@
  * The per-user bound is enforced by the repo on every write (oldest out first): a draft is a
  * convenience, and a browser that saves one must never be refused because older ones piled up.
  */
+import { randomUUID } from "node:crypto";
 import { badRequest } from "@prismshadow/penguin-library-http";
 import type { DraftWrite } from "@prismshadow/penguin-library-auth";
 import {
@@ -86,4 +87,52 @@ export function parseDraftsPatch(body: Record<string, unknown>): DraftWrite[] {
     }
     return { key, valueJson, ...owner };
   });
+}
+
+/** A stored New chat draft: its words ("" for none), the browser they are from and their revision. */
+function chatDraft(valueJson: string | null | undefined) {
+  const value = JSON.parse(valueJson ?? "null") as Record<string, unknown> | null;
+  const text = typeof value?.text === "string" && value.text.trim() !== "" ? value.text : "";
+  return { value, text, browser: value?.browser, rev: value?.rev };
+}
+
+/**
+ * A Project has one New chat for every device, so its words are stored with the browser that wrote
+ * them and a revision, and a browser that has not read another's words does not write over them:
+ * those drafts are `kept` and leave the writes. Words that begin with those stored lose nothing.
+ * Writing the same words again (a page that opens does) does not make them another's.
+ */
+export function newChatWrites(
+  body: Record<string, unknown>,
+  writes: readonly DraftWrite[],
+  held: () => ReadonlyArray<{ key: string; valueJson: string }>,
+): { writes: readonly DraftWrite[]; kept: string[] } {
+  const { browser, read = {} } = body;
+  const isChat = ({ key }: { key: string }) => key.startsWith("chat:");
+  if (!writes.some(isChat)) return { writes, kept: [] };
+  if (!["string", "undefined"].includes(typeof browser) || typeof read !== "object" || !read) {
+    throw badRequest("browser must be a string, and read an object of draft key to revision.");
+  }
+  const account = new Map(held().map(({ key, valueJson }) => [key, valueJson]));
+  const kept: string[] = [];
+  const written = writes.flatMap((write) => {
+    if (!isChat(write)) return [write];
+    const there = chatDraft(account.get(write.key));
+    const next = chatDraft(write.valueJson);
+    const same = next.text === there.text && there.rev !== undefined;
+    // A page from before drafts had revisions names no browser and writes every draft, as it did
+    // then; its words get a revision too, for the pages that have to read them.
+    const known =
+      browser === undefined ||
+      there.browser === browser ||
+      there.rev === (read as typeof body)[write.key];
+    if (!next.text.startsWith(there.text) && !known) {
+      kept.push(write.key);
+      return [];
+    }
+    if (next.value === null) return [write];
+    const mark = same ? { browser: there.browser, rev: there.rev } : { browser, rev: randomUUID() };
+    return [{ ...write, valueJson: JSON.stringify({ ...next.value, ...mark }) }];
+  });
+  return { writes: written, kept };
 }

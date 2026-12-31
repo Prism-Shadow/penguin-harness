@@ -18,7 +18,7 @@ CLI 和服务器启动时会从工作目录加载 `.env` 文件。
 | `PENGUIN_WEB_DB` | 服务器 SQLite 数据库路径 | `<root>/web.db` |
 | `PENGUIN_WEB_DIST` | 前端静态资源目录 | 服务器包自带的 `web-dist`（源码检出中为 `packages/web/dist`） |
 | `PENGUIN_PREVIEW_ORIGIN` | 提供 Workspace HTML 预览的源，例如 `https://preview.example.com` | 未设置：每次请求推导对应的回环地址 |
-| `PENGUIN_GO_ORIGIN` | 服务端发起 Penguin Go Key 授权和余额查询时调用的可信源 | `https://go.penguin.ooo` |
+| `PENGUIN_GO_ORIGIN` | 服务端发起 Penguin Go Key 授权时调用的可信源；分组的 base URL 位于该源时，也在此查询余额 | `https://go.penguin.ooo` |
 | `MODELSCOPE_BRIDGE_URL` | 服务端发起 ModelScope Key 授权时调用的授权中转层地址 | `https://go.penguin.ooo/modelscope` |
 | `PENGUIN_TRUST_PROXY` | 设为 `1` 时信任 `x-forwarded-proto` 与 `x-forwarded-host` 请求头 | 未设置：两者都忽略。桌面应用的服务端会设置它 |
 | `PENGUIN_SEED_ADMIN_PASSWORD` | 预置内置管理员的固定初始密码（自动化测试 / e2e） | 未设置：生成随机密码 |
@@ -220,7 +220,7 @@ output = 30
 | --- | --- | --- | --- |
 | `agent_id` | 字符串 | — | 新对话预选的 Agent；必须是已存在的 Agent |
 | `workspace` | 字符串 | 临时 Workspace | 预填的 Workspace 目录 |
-| `approval_mode` | 字符串 | `allow-all` | 预填的审批模式：`allow-all`、`deny-all`、`read-only` 或 `always-ask` |
+| `approval_mode` | 字符串 | `allow-all` | 预填的审批模式：`allow-all`、`deny-all`、`read-only` 或 `always-ask`。创建时未指定模式的新 Session（包括 `penguin run` 与 `penguin chat`）也以它开始 |
 | `thinking_level` | 字符串 | 默认模型自身的默认等级 | 新对话思考等级（`none` / `low` / `medium` / `high` / `xhigh` / `max`）：新建 Agent 写入的等级，也是配置里没有 `model.thinking_level` 的 Agent 的回退值 |
 
 默认模型不在这个块里：它仍然是顶层的 `default_model`。
@@ -287,11 +287,11 @@ pattern = "git push [^;|&]*--force"
 enabled = false
 ```
 
-打开 Web App 的 **Project 设置**，在 **安全策略** 标签页管理这套策略，打开那里的 **启用策略**，规则才会生效。只有 Project 所有者能编辑；成员看到的是当前生效的策略。
+打开 Web App 的 **Project 设置**，在 **安全策略** 标签页管理这套策略，打开那里的 **先拦下危险命令**，规则才会生效。只有 Project 所有者能编辑；成员看到的是当前生效的策略。
 
 ### 无法识别的值
 
-拼错或类型不对的值按更严格的一侧处理。**安全策略**标签页会指出是哪一个、实际按什么处理，服务器日志记一次文件与该值；下次保存时，写入的就是标签页上显示的策略。
+拼错或类型不对的值按更严格的一侧处理。**安全策略**标签页会指出是哪一个、实际按什么处理，服务器日志记一次文件与该值；下次保存时，写入的就是标签页上显示的策略。没有 `pattern` 的规则会原样留在文件里，直到在文件中改正或删除，或在标签页上添加同名规则。
 
 | 文件里的内容 | 实际生效 |
 | --- | --- |

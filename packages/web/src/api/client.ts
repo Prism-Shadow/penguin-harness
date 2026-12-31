@@ -30,6 +30,8 @@ export class ApiError extends Error {
   readonly code: string;
   readonly retryAfterSeconds?: number;
   readonly details?: ErrorDetails;
+  /** The request that got no answer was to change something, and whether it did is not known. */
+  unansweredWrite = false;
 
   constructor(
     status: number,
@@ -45,6 +47,13 @@ export class ApiError extends Error {
     this.retryAfterSeconds = retryAfterSeconds;
     this.details = details;
   }
+}
+
+/** A request that found no server, or waited for its answer in vain. */
+function unreached(method: string, message = S.errors.networkError): ApiError {
+  const err = new ApiError(0, "network_error", message);
+  err.unansweredWrite = !isReadMethod(method);
+  return err;
 }
 
 /** The error body's `details` when it is an object of strings, the shape the server sends; undefined otherwise. */
@@ -98,6 +107,11 @@ export interface ApiFetchOptions {
    * a machine for ITS Agents, are the calls that need it.
    */
   server?: string | null;
+  /**
+   * How long the answer may take over the socket, for a call whose work takes long (a batch
+   * delete). Omitted, the socket's own limit holds (socket.ts ANSWER_TIMEOUT_MS).
+   */
+  answerTimeoutMs?: number;
 }
 
 /** Response metadata a caller may need alongside the parsed body. */
@@ -261,7 +275,7 @@ export async function apiFetchWithMeta<T>(
     // fell back per call queued on its own fallbacks — the stall a reconnecting socket left
     // behind. What the call awaits is the answer, as before; nothing here waits on a handshake
     // of its own.
-    answer = await callOverSocket(method, url, options.body, target);
+    answer = await callOverSocket(method, url, options, target);
     // What the socket does not carry still goes by fetch: a download it declines (415), a
     // route it answers 421 for, and a read the server never answered — callOverSocket's own
     // retry rule, for a frame that was sent on a live socket that then went quiet.
@@ -352,12 +366,15 @@ function retriesOverHttp(err: SocketTimeoutError, method: string, onMachine: boo
 async function callOverSocket(
   method: string,
   url: string,
-  body: unknown,
+  { body, answerTimeoutMs }: Pick<ApiFetchOptions, "body" | "answerTimeoutMs">,
   target: string | null,
 ): Promise<Answer | null> {
   let res: SocketCallResult;
   try {
-    res = await apiSocket.call(method, url, body !== undefined ? { body } : {});
+    res = await apiSocket.call(method, url, {
+      ...(body !== undefined ? { body } : {}),
+      ...(answerTimeoutMs !== undefined ? { answerTimeoutMs } : {}),
+    });
   } catch (err) {
     // A read the server never answered (socket.ts ANSWER_TIMEOUT_MS, warned about there) is
     // asked again over HTTP: nothing was changed by asking, and a page waiting on it would
@@ -366,7 +383,8 @@ async function callOverSocket(
     // repeated — it may have landed.
     if (err instanceof SocketTimeoutError) {
       if (retriesOverHttp(err, method, target !== null)) return null;
-      if (isReadMethod(method)) throw new ApiError(0, "machine_no_answer", S.errors.networkError);
+      if (isReadMethod(method)) throw new ApiError(0, "machine_no_answer", S.errors.noAnswer);
+      throw unreached(method, S.errors.noAnswer);
     }
     // For other failures, only a closed or unavailable socket permits local read fallback.
     // A call refused on identity change or session revocation must not be reissued over HTTP.
@@ -383,7 +401,7 @@ async function callOverSocket(
       }
       if (err.message === "socket_closed" && target === null && isReadMethod(method)) return null;
     }
-    throw new ApiError(0, "network_error", S.errors.networkError);
+    throw unreached(method);
   }
   // The socket frames a `text/*` answer as its text (server/src/socket/serve.ts answerOnce), so
   // a page — or whatever else in front of a machine answered — arrives here as a string body
@@ -419,7 +437,7 @@ async function callOverHttp(method: string, url: string, body: unknown): Promise
         : {}),
     });
   } catch {
-    throw new ApiError(0, "network_error", S.errors.networkError);
+    throw unreached(method);
   }
   const date = response.headers.get("date");
   const retryAfterSeconds = retryAfterOf(response.headers.get("retry-after"));
@@ -453,7 +471,7 @@ export async function apiUpload<T>(path: string, file: Blob, server: string | nu
       body: file,
     });
   } catch {
-    throw new ApiError(0, "network_error", S.errors.networkError);
+    throw unreached("POST");
   }
   if (!response.ok) throw await failureOf(response, path, server);
   return (await response.json()) as T;
@@ -523,7 +541,7 @@ export async function apiFetchStream(
     response = await fetch(apiUrl(path, target), requestInit(options));
   } catch (err) {
     if (options.signal?.aborted) throw err;
-    throw new ApiError(0, "network_error", S.errors.networkError);
+    throw unreached(options.method ?? "GET");
   }
   if (!response.ok) throw await failureOf(response, path, target);
   return response;

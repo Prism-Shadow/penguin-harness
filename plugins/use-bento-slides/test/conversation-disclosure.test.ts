@@ -54,11 +54,11 @@ it("keeps an opened step beneath its original prompt across the optimistic-to-sa
 it("puts pending decisions inside the status and leaves a failed turn's retry beside its error", () => {
   const { list, messages, emit, options, render } = scenario();
   messages.push({ role: "user", text: "Check the next page", at: "10:00:00.150" });
-  render({
-    approvals: [
-      { tool_call: { tool_call_id: "file", name: "read_file", arguments: { path: "notes" } } },
-    ],
-  });
+  const approval = {
+    id: "question-1",
+    tool_call: { tool_call_id: "file", name: "read_file", arguments: { path: "notes" } },
+  };
+  render({ approvals: [approval] });
   const group = list.querySelector("details")!;
   expect(group.open).toBe(false);
   expect(group.firstElementChild?.textContent).toBe("Approval needed");
@@ -66,7 +66,7 @@ it("puts pending decisions inside the status and leaves a failed turn's retry be
   group.open = true;
   expect(group.querySelector("pre")?.textContent).toContain("notes");
   group.querySelector("button")!.click();
-  expect(options.decide).toHaveBeenCalledWith("file", "allow");
+  expect(options.decide).toHaveBeenCalledWith(approval, "allow");
   emit({ type: "request_end", status: "failed", error_message: "Disconnected" });
   emit({ type: "task_end" });
   render({ running: false });

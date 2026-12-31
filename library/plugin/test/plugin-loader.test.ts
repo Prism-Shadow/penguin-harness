@@ -114,6 +114,16 @@ describe("plugin list", () => {
     expect(await readPluginClosure(root)).toEqual(["a"]);
   });
 
+  it("the log names the place where a config stops being TOML, and not the line", async () => {
+    await writeProject("broken", 'note = "half a word" oops\n');
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await readPluginClosure(root)).toEqual([]);
+    const log = said.mock.calls.flat().join("\n");
+    said.mockRestore();
+    expect(log).toContain("line 1");
+    expect(log).not.toContain("half a word");
+  });
+
   it("a config that exists but cannot be read is skipped like one that will not parse", async () => {
     // A directory in its place stands in for every non-ENOENT read failure (EACCES,
     // EPERM, EISDIR, an I/O fault). It is that Project's fault to report (its list view
@@ -246,6 +256,21 @@ describe("plugin loading", () => {
     // The good one still loads: failure is per entry.
     expect(result.loaded.map((entry) => entry.specifier)).toEqual([good]);
     expect(result.failed.get("@nope/definitely-not-installed")).toBeTruthy();
+  });
+
+  it("a plugin that only earlier builds shipped is not asked for, unless it is installed", async () => {
+    const former = "@penguinharness/agent-state-git";
+    await writeConfig({ plugins: [former] });
+    expect(await readPluginClosure(root)).toEqual([]);
+
+    const prefix = path.join(root, "plugins");
+    await writeClassPackage(path.join(prefix, "node_modules", ...former.split("/")), {
+      name: former,
+      module: "Kept",
+    });
+    await writeFile(path.join(prefix, "package.json"), '{"private":true}');
+    expect(await readPluginClosure(root)).toEqual([former]);
+    expect((await loadPlugins(root)).loaded.map((p) => p.specifier)).toEqual([former]);
   });
 
   it("a default export that is not a list of classes is a load failure that says so", async () => {

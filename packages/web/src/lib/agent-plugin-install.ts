@@ -19,7 +19,7 @@
  * what became of the module.
  */
 import type { AgentPluginsInstallResponse } from "@prismshadow/penguin-server/api";
-import { toastAttention, toastSuccess } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import * as api from "../api/endpoints";
 import { apiErrorText } from "./api-error";
 import { S } from "./strings";
@@ -106,24 +106,24 @@ export function toastInstall(
   const outcome = outcomes.find((o) => o.plugin === plugin);
   const words = S.plugins.moduleInstall;
   if (outcome === undefined) {
-    toastSuccess(said);
+    toast.success(said);
     return;
   }
   switch (outcome.action) {
     case "enabled":
-      toastSuccess(words.enabled(said));
+      toast.success(words.enabled(said));
       return;
     case "requested":
-      toastAttention(words.requested(said));
+      toast.warning(words.requested(said));
       return;
     case "blocked":
-      toastAttention(words.blocked(said));
+      toast.warning(words.blocked(said));
       return;
     case "failed":
-      toastAttention(words.failed(said, outcome.reason));
+      toast.warning(words.failed(said, outcome.reason));
       return;
     case "install-on-machine":
-      toastAttention(words.onMachine(said, machine ?? ""));
+      toast.warning(words.onMachine(said, machine ?? ""));
       return;
   }
 }

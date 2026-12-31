@@ -8,9 +8,11 @@
  * for passing tests. Linux CI also boots packaged libraries under coverage; repeated boots
  * cross five seconds in different suites from run to run. Local POSIX keeps the defaults. The
  * hook timeout matters here specifically: `cleanup()` removes the whole test root, and on
- * win32 that rm can legitimately take retries (see helpers.ts). POSIX is deliberately left
- * at the default: a hook that blows this deadline on macOS has so far meant a test leaking
- * an open connection into `server.close()`, which a larger number only delays.
+ * win32 that rm can legitimately take retries (see helpers.ts). On Linux CI every worker boots
+ * its first app, often in a `beforeAll`, at the same moment as the others and with nothing
+ * loaded yet: with a worker on each vCPU that boot can pass 10 s. macOS is deliberately left
+ * at the default, as is local Linux: a hook that blows this deadline on macOS has so far meant a
+ * test leaking an open connection into `server.close()`, which a larger number only delays.
  *
  * `isolate: false` lets a worker reuse its module registry across the files it runs instead
  * of discarding it after each one. Every file here imports the whole app graph, core's
@@ -119,12 +121,6 @@ export default defineConfig({
         find: "@prismshadow/penguin-ui/chat-markdown",
         replacement: fileURLToPath(
           new URL("../../packages/ui/src/markdown/index.ts", import.meta.url),
-        ),
-      },
-      {
-        find: "@prismshadow/penguin-ui/pack-rules",
-        replacement: fileURLToPath(
-          new URL("../../packages/ui/src/testing/pack-rules.ts", import.meta.url),
         ),
       },
       {
@@ -273,7 +269,10 @@ export default defineConfig({
         : process.platform === "linux" && process.env.CI
           ? 10_000
           : 5_000,
-    hookTimeout: process.platform === "win32" ? 30_000 : 10_000,
+    hookTimeout:
+      process.platform === "win32" || (process.platform === "linux" && process.env.CI)
+        ? 30_000
+        : 10_000,
     retry: process.platform === "win32" ? 2 : process.platform === "darwin" ? 1 : 0,
     // Everything a run writes under the OS temp directory stays in one directory of its own,
     // which teardown reports on and removes; every file sweeps the temp roots it was handed.

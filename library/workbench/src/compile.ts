@@ -21,12 +21,13 @@
  * `<workbench>/.build/<revision>/` — inside the folder, so the emitted code resolves the
  * workbench's own dependencies the way its source does; a dot-directory, so it is no part
  * of the revision, the recorded versions or what the watcher reacts to. Pages written in TSX
- * are a second program of the same load, emitted beside it into `ui/` (./compile-ui.ts).
+ * are a second program of the same load, emitted beside it into `ui/` (./compile-ui.ts). A later
+ * start loads this output again for as long as it is current (./build-stamp.ts).
  */
 import fs from "node:fs";
 import path from "node:path";
 import { keepDeclarationFiles } from "@prismshadow/penguin-library-http/declaration-files";
-import { UI_DIR } from "./store.js";
+import { UI_DIR, type WorkbenchFolder } from "./store.js";
 
 /** The compiler handle this module drives: the `typescript` package as the host loads it. */
 type TypeScript = typeof import("typescript");
@@ -56,16 +57,16 @@ const MAX_DIAGNOSTICS = 12;
 export class WorkbenchCompileError extends Error {}
 
 /**
- * Type-checks the workbench in `dir` and emits it; resolves to the emitted entry file.
+ * Type-checks the workbench and emits it; answers {@link readsSourceOnly}.
  * `nodeTypes` is the `@types` folder holding `@types/node`, or null when this installation
  * carries none (a `node:` import then fails the load).
  */
 export function compileWorkbench(
   ts: TypeScript,
-  dir: string,
-  revision: string,
+  folder: WorkbenchFolder,
   nodeTypes: string | null,
-): string {
+): boolean {
+  const { dir, revision } = folder;
   const entry = path.join(dir, ENTRY);
   if (!fs.existsSync(entry)) {
     const js = ["index.mjs", "index.js"].find((f) => fs.existsSync(path.join(dir, f)));
@@ -144,12 +145,52 @@ export function compileWorkbench(
   for (const source of program.getSourceFiles()) {
     if (source.isDeclarationFile || same(source.fileName)) continue;
     if (program.isSourceFileFromExternalLibrary(source)) continue;
-    const result = program.emit(source);
-    if (result.emitSkipped) {
-      throw new WorkbenchCompileError(describe(ts, dir, result.diagnostics));
-    }
+    emitWhole(ts, program, source, dir);
   }
-  return path.join(outDir, "index.js");
+  return readsSourceOnly(ts, program, folder);
+}
+
+/** Emits one file whole or throws: on a full disk the compiler's own writer leaves it cut short. */
+export function emitWhole(
+  ts: TypeScript,
+  program: import("typescript").Program,
+  source: import("typescript").SourceFile,
+  dir: string,
+): void {
+  const result = program.emit(source, (file, text) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, Buffer.from(text));
+  });
+  if (result.emitSkipped) throw new WorkbenchCompileError(describe(ts, dir, result.diagnostics));
+}
+
+/**
+ * Whether the revision and this server cover all that `program` read. They don't with a package
+ * the author installed, a linked file, `state.json` or a file beside the folder: those change
+ * under the same revision, so such output is made anew at each start.
+ */
+export function readsSourceOnly(
+  ts: TypeScript,
+  program: import("typescript").Program,
+  { dir, files }: WorkbenchFolder,
+): boolean {
+  if (fs.existsSync(path.join(dir, "node_modules"))) return false;
+  const slashed = (file: string) => file.split(path.sep).join("/");
+  const covered = new Set([...files, CHECK_FILE]);
+  // The compiler names a file it found in a `node_modules`, the pages' types too, by its real path.
+  const folders = [dir, fs.realpathSync(dir)];
+  // The server's own declarations: installed where the compiler's and Node's are.
+  const installation = (file: string) => slashed(file).split("/node_modules/")[0]!;
+  const options = program.getCompilerOptions();
+  const own = [ts.getDefaultLibFilePath(options), ...(options.typeRoots ?? [])].map(installation);
+  return program.getSourceFiles().every(
+    ({ fileName }) =>
+      own.includes(installation(fileName)) ||
+      folders.some((folder) => {
+        const rel = slashed(path.relative(folder, fileName));
+        return covered.has(rel) || rel.startsWith(`${HARNESS_DIR}/`);
+      }),
+  );
 }
 
 /** What the last load came to, beside the emitted code: see {@link writeLoadStatus}. */

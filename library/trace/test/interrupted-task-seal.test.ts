@@ -7,6 +7,9 @@
  * - Given a child whose Task a process exit left open (begun before this server started, the
  *   last line torn), when the Session is sealed, then the child's Trace gets one abort with
  *   `server_shutdown` and a task_end on lines of their own, and reads stopped.
+ * - Given the exit came as the next Trace file was opened, before its first record was in, then the
+ *   close goes to the last file the Task wrote to and the Session goes on from there; also when a server
+ *   before this one had closed the Task in that empty file.
  * - Given the seal ran once, when it runs again — in this process or the next — then nothing
  *   more is written.
  * - Given a finished child, then it reads stopped with when its Task began and closed.
@@ -16,11 +19,14 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
+  abortEvent,
   assistantText,
+  findLatestTraceFile,
   sessionMeta,
   subagentEvent,
   taskBegin,
   taskEnd,
+  tracesDir,
   userText,
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
@@ -54,7 +60,7 @@ function at<M extends AmspRecord>(record: M, timestamp: string): M {
   return { ...record, timestamp };
 }
 
-function tracePath(root: string, sessionId: string): string {
+function tracePath(root: string, sessionId: string, index = 1): string {
   return path.join(
     root,
     "projects",
@@ -63,7 +69,7 @@ function tracePath(root: string, sessionId: string): string {
     AGENT,
     "traces",
     "2026-07-09",
-    `${sessionId}_001.jsonl`,
+    `${sessionId}_00${index}.jsonl`,
   );
 }
 
@@ -166,6 +172,31 @@ describe("a Session's running state from its Trace, and the close a crash-left T
     } finally {
       next.close();
     }
+  });
+
+  it.each([
+    ["empty", ""],
+    ["cut off in its first line", '{"type":"session_me'],
+  ])("closes the Task where it began when the next file is %s", async (_, content) => {
+    const records = [meta(CHILD), at(taskBegin(), "2026-07-09T10:00:01.500Z"), userText("survey")];
+    await writeTrace(root, CHILD, lines(records));
+    const next = tracePath(root, CHILD, 2);
+    await fs.writeFile(next, content);
+    const goesOnFrom = async () =>
+      (await findLatestTraceFile(tracesDir(root, PROJECT, AGENT), CHILD))?.path;
+
+    await harness.service.sealInterruptedTasks(PARENT_ROW);
+
+    expect((await harness.service.taskRunState(PROJECT, AGENT, CHILD)).running).toBe(false);
+    const closed = ["session_meta", "task_begin", "text", "abort:server_shutdown", "task_end"];
+    expect(await readTypes(root, CHILD)).toEqual(closed);
+    expect(await fs.readFile(next, "utf8")).toBe(content);
+    expect(await goesOnFrom()).toBe(tracePath(root, CHILD));
+
+    // As a server from before this left it.
+    await writeTrace(root, CHILD, lines(records));
+    await fs.writeFile(next, `${content}\n${lines([abortEvent("server_shutdown"), taskEnd()])}`);
+    expect(await goesOnFrom()).toBe(tracePath(root, CHILD));
   });
 
   it("reads a finished child as stopped, with when its Task began and closed", async () => {

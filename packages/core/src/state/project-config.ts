@@ -28,7 +28,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
+import { parse as parseToml, stringify as stringifyToml, TomlError } from "smol-toml";
 import type {
   CommandPolicyConfig,
   CommandPolicyRule,
@@ -40,7 +40,7 @@ import { DEFAULT_COMMAND_POLICY_RULES } from "./command-policy-defaults.js";
 import { canonicalClientType, sameClientType } from "./client-type.js";
 import { groupKeyReaches, sameEndpoint } from "./model-connection.js";
 import { projectConfigPath } from "./paths.js";
-import { reportUnreadSetting, settingAsWritten } from "./unread-setting.js";
+import { reportUnreadSetting, settingAsWritten, unknownKeysOf } from "./unread-setting.js";
 import {
   PLUGIN_MACHINE_ID,
   effectivePluginTable,
@@ -685,12 +685,43 @@ export function readChatApprovalMode(block: unknown): {
   return { mode: "always-ask", unread: settingAsWritten("approval_mode", value) };
 }
 
-/** Says in the log that a Project's approval mode could not be read, and what stands in for it. */
-export function reportUnreadApprovalMode(file: string, unread: string | undefined): void {
+/** The keys of `[default_chat]` and of `[command_policy]` that this version reads. */
+const BLOCK_KEYS = {
+  default_chat: ["agent_id", "workspace", "approval_mode", "thinking_level"],
+  command_policy: ["enabled", "rules"],
+} as const;
+
+/**
+ * The keys a block's file holds that this version does not know, for the settings page and the
+ * log: a misspelled key has no effect, and nothing else would say so. It is no reason for a
+ * stricter reading, since a newer version may know the key.
+ */
+export function unknownBlockKeys(block: keyof typeof BLOCK_KEYS, value: unknown): string[] {
+  return isTable(value) ? unknownKeysOf(value, BLOCK_KEYS[block]) : [];
+}
+
+/** Says in the log which of a block's keys this version does not know. */
+export function reportUnknownBlockKeys(
+  file: string,
+  block: keyof typeof BLOCK_KEYS,
+  keys: readonly string[],
+): void {
+  if (keys.length === 0) return;
+  reportUnreadSetting(
+    file,
+    `[${block}] holds keys this version does not know, which have no effect: ${keys.join(", ")}`,
+  );
+}
+
+/** Says in the log that a Project's `[default_chat]` holds no approval mode anyone can read, and what stands in for it. */
+export function reportUnreadApprovalMode(file: string, block: unknown): void {
+  const { unread } = readChatApprovalMode(block);
   if (unread === undefined) return;
   reportUnreadSetting(
     file,
-    `${unread} names no approval mode (${CHAT_APPROVAL_MODES.join(", ")}); it counts as always-ask.`,
+    isTable(block)
+      ? `${unread} is none of ${CHAT_APPROVAL_MODES.join(", ")}; always-ask is used instead.`
+      : `${unread} is not a [default_chat] table, so nothing is read from it; always-ask is used until approval_mode is set in one.`,
   );
 }
 
@@ -708,7 +739,8 @@ function parseDefaultChat(file: string, value: unknown): ProjectChatDefaults | u
   if (typeof t.agent_id === "string" && t.agent_id !== "") out.agent_id = t.agent_id;
   if (typeof t.workspace === "string" && t.workspace !== "") out.workspace = t.workspace;
   const approval = readChatApprovalMode(value);
-  reportUnreadApprovalMode(file, approval.unread);
+  reportUnreadApprovalMode(file, value);
+  reportUnknownBlockKeys(file, "default_chat", unknownBlockKeys("default_chat", value));
   if (approval.mode !== undefined) out.approval_mode = approval.mode;
   if (
     typeof t.thinking_level === "string" &&
@@ -767,7 +799,7 @@ export function readCommandPolicy(value: unknown): {
     const noPattern: string[] = [];
     for (const [index, entry] of value.rules.entries()) {
       const r = isTable(entry) ? entry : {};
-      const name = typeof r.name === "string" && r.name !== "" ? r.name : `rule ${index + 1}`;
+      const name = storedRuleName(entry, index);
       if (typeof r.pattern !== "string" || r.pattern === "") {
         noPattern.push(name);
         continue;
@@ -790,9 +822,46 @@ export function readCommandPolicy(value: unknown): {
   return { ...(Object.keys(out).length > 0 ? { policy: out } : {}), unread };
 }
 
+/** The name a stored rule goes by: its own, or its place in the list. */
+function storedRuleName(rule: unknown, index: number): string {
+  return isTable(rule) && typeof rule.name === "string" && rule.name !== ""
+    ? rule.name
+    : `rule ${index + 1}`;
+}
+
+/** A rule that has something to match. */
+function hasPattern(rule: unknown): boolean {
+  return isTable(rule) && typeof rule.pattern === "string" && rule.pattern !== "";
+}
+
+/**
+ * The rule list to store in place of a block's: `rules`, and with them every stored rule without a
+ * pattern, as the file holds it and under its number in the list. Whoever writes the list never
+ * had such a rule to give back (readCommandPolicy leaves it out), and a person wrote it for their
+ * safety, so a write must not delete it. It goes once `rules` brings in a rule of its name: one the
+ * block did not hold with a pattern yet, since that one is in every list written back.
+ */
+export function withRulesLackingPattern(
+  stored: unknown,
+  rules: readonly { name: string }[],
+): unknown[] {
+  const out: unknown[] = [...rules];
+  const held: unknown[] = isTable(stored) && Array.isArray(stored.rules) ? stored.rules : [];
+  const broughtIn = new Set<unknown>(rules.map((r) => r.name));
+  for (const [index, entry] of held.entries()) {
+    if (hasPattern(entry)) broughtIn.delete(storedRuleName(entry, index));
+  }
+  for (const [index, entry] of held.entries()) {
+    if (hasPattern(entry) || (isTable(entry) && broughtIn.has(entry.name))) continue;
+    out.splice(Math.min(index, out.length), 0, entry);
+  }
+  return out;
+}
+
 /** The block for enforcement, with what could not be read said in the log. */
 function parseCommandPolicy(file: string, value: unknown): CommandPolicyConfig | undefined {
   const { policy, unread } = readCommandPolicy(value);
+  reportUnknownBlockKeys(file, "command_policy", unknownBlockKeys("command_policy", value));
   if (unread.enabled !== undefined) {
     reportUnreadSetting(
       file,
@@ -849,14 +918,41 @@ export function projectConfigFromTable(
 }
 
 /**
+ * A Project config file that is not TOML: which file, where in it, and why. The parser's own
+ * message also prints the lines around the place; this one leaves them out, since the file holds
+ * the API keys and the message reaches logs and every page.
+ */
+export class ProjectConfigSyntaxError extends Error {
+  constructor(
+    readonly file: string,
+    readonly line: number,
+    readonly column: number,
+    readonly reason: string,
+  ) {
+    super(`${file} is not valid TOML: line ${line}, column ${column}: ${reason}`);
+    this.name = "ProjectConfigSyntaxError";
+  }
+}
+
+/**
  * Parses the whole `.project_config.toml` text into its raw table — unknown fields included,
  * which core's typed loader (loadProjectConfig) drops. Consumers that read and rewrite the
  * complete file (the server's project config store) parse through this so every reader of the
- * file shares one TOML parser without each declaring its own.
+ * file shares one TOML parser without each declaring its own. Text that is not TOML throws a
+ * {@link ProjectConfigSyntaxError} naming `file`.
  */
-export function parseProjectConfigToml(text: string): Record<string, unknown> {
-  // Defensive: parseToml may return null/undefined for an empty file, and destructuring it would throw a TypeError.
-  return (parseToml(text) ?? {}) as Record<string, unknown>;
+export function parseProjectConfigToml(
+  text: string,
+  file = ".project_config.toml",
+): Record<string, unknown> {
+  try {
+    // Defensive: parseToml may return null/undefined for an empty file, and destructuring it would throw a TypeError.
+    return (parseToml(text) ?? {}) as Record<string, unknown>;
+  } catch (err) {
+    if (!(err instanceof TomlError)) throw err;
+    const reason = err.message.split("\n", 1)[0]!.replace(/^Invalid TOML document: /, "");
+    throw new ProjectConfigSyntaxError(file, err.line, err.column, reason);
+  }
 }
 
 /**
@@ -874,7 +970,7 @@ export async function loadProjectConfig(root: string, projectId: string): Promis
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return defaultProjectConfig();
     throw err;
   }
-  const table = parseProjectConfigToml(raw);
+  const table = parseProjectConfigToml(raw, file);
   // The raw table is written back, not the typed config, so every key the file carries
   // survives the rewrite (this loader keeps known keys only).
   if (migrateProjectConfigTable(table)) {

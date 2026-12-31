@@ -10,11 +10,12 @@
  * share of the estimate, applied to `now` — the parts add up to the occupancy in the panel
  * header, and the estimate's absolute error never reaches the display.
  *
+ * Every per cent has one scale, the header's: the room up to where compaction starts. The parts
+ * add up to the header's figure, and with the free room to 100.
+ *
  * Pure, no React: unit-tested in test/context-parts.test.ts, rendered by context-gauge.tsx.
  */
 import type { SessionContextResponse } from "@prismshadow/penguin-server/api";
-import { CONTEXT_PART_COLORS } from "@prismshadow/penguin-web/internal";
-
 /** The six parts, by the DTO field each reads. Callers resolve a key to its label at render time — `S` is a live binding and must not be captured in a module constant. */
 export type ContextPartKey =
   | "systemPrompt"
@@ -25,9 +26,24 @@ export type ContextPartKey =
   | "toolResults";
 
 /**
+ * Each part's fill, in the kit's palette for kinds (DESIGN.md Color: `kind-1`…`kind-7`, never the
+ * `chart` ramp, which says how much). A part keeps its colour whatever its size and whoever its
+ * neighbours are: any two of these six can stand side by side. The Trace timeline paints the
+ * model's text and the tools' work in the same two colours; its tool requests cannot be olive,
+ * which reads as the warning that marks an approval there.
+ */
+const CONTEXT_PART_COLORS: Readonly<Record<ContextPartKey, string>> = {
+  systemPrompt: "bg-kind-4",
+  toolDefs: "bg-kind-2",
+  userMessages: "bg-kind-3",
+  assistantMessages: "bg-kind-6",
+  toolRequests: "bg-kind-5",
+  toolResults: "bg-kind-1",
+};
+
+/**
  * Display order of the parts, from the fixed prefix every request carries to the traffic that
- * accumulates during a conversation. It is also the order CONTEXT_PART_COLORS was validated in —
- * the two are zipped below, so reordering either without the other silently repaints the legend.
+ * accumulates during a conversation.
  */
 export const CONTEXT_PART_KEYS: readonly ContextPartKey[] = [
   "systemPrompt",
@@ -41,7 +57,7 @@ export const CONTEXT_PART_KEYS: readonly ContextPartKey[] = [
 export interface ContextShare {
   /** Estimated tokens re-expressed on the measured scale. */
   tokens: number;
-  /** Whole-percent share of the whole context. */
+  /** Per cent of the room up to compaction, to one decimal. */
   percent: number;
 }
 
@@ -66,42 +82,66 @@ export interface ContextFileShare extends ContextShare {
 
 export interface ContextComposition {
   parts: ContextPartShare[];
-  /** Tools ranked by the context their calls and results occupy; their shares are of the whole context, so they do not sum to 100. */
+  /** The room left before compaction starts. */
+  free: ContextShare;
+  /** Tools ranked by the context their calls and results occupy: a selection, so they add up to less than the parts. */
   tools: ContextToolShare[];
   /** Files ranked the same way, over the three file tools' calls and results. */
   files: ContextFileShare[];
 }
 
 /**
- * Composition rows for a measured occupancy of `now` tokens, or **null** when there is nothing
- * to break down — an estimate of zero (a Session whose context holds no recorded message yet),
- * or a context a completed compaction has closed, whose composition describes what was
- * compacted away rather than what the model now carries.
+ * How full the context is, in per cent to one decimal: the figure the panel leads with, and the
+ * one its parts add up to. It says 100 when the room is gone, not a rounding before, and more
+ * than that once the context has grown past the point where compaction starts.
+ */
+export function contextFill(now: number, basis: number): number {
+  return tenths(now, basis) / 10;
+}
+
+function tenths(now: number, basis: number): number {
+  if (basis <= 0) return 0;
+  const used = Math.round((now / basis) * 1000);
+  return now < basis ? Math.min(used, 999) : used;
+}
+
+/** Prints a share: `9.5%`, `100%`, and `<0.1%` for something too small to count but there. */
+export function formatShare({ tokens, percent }: ContextShare): string {
+  if (tokens > 0 && percent < 0.1) return "<0.1%";
+  return percent === 0 || percent === 100 ? `${percent}%` : `${percent.toFixed(1)}%`;
+}
+
+/**
+ * Composition rows for a measured occupancy of `now` tokens in a context that compacts at
+ * `basis`, or **null** when there is nothing to break down — an estimate of zero (a Session whose
+ * context holds no recorded message yet), or a context a completed compaction has closed, whose
+ * composition describes what was compacted away rather than what the model now carries.
  */
 export function contextComposition(
   data: SessionContextResponse,
   now: number,
+  basis: number,
 ): ContextComposition | null {
   if (data.contextClosed || data.total <= 0) return null;
   const estimates = CONTEXT_PART_KEYS.map((key) => data[key]);
-  // Apportioned rather than rounded independently: a panel whose parts read 50/40/9/1/1/1 does
-  // not describe one context, and its own header would contradict it. Both columns are laid out
-  // so they land on exactly the measured occupancy and exactly 100%.
+  // Apportioned rather than rounded independently, so both columns land on exactly the figures
+  // in the panel's header.
+  const used = tenths(now, basis);
   const tokens = apportion(estimates, now);
-  const percents = apportion(estimates, 100);
+  const percents = apportion(estimates, used);
   const share = (estimate: number): ContextShare => ({
     tokens: Math.round((estimate / data.total) * now),
-    percent: Math.round((estimate / data.total) * 100),
+    percent: Math.round((estimate / data.total) * used) / 10,
   });
   return {
     parts: CONTEXT_PART_KEYS.map((key, i) => ({
       key,
-      color: CONTEXT_PART_COLORS[i] ?? "",
+      color: CONTEXT_PART_COLORS[key],
       tokens: tokens[i] ?? 0,
-      percent: percents[i] ?? 0,
+      percent: (percents[i] ?? 0) / 10,
     })),
-    // Rankings, not partitions: these are shares of the whole context and sum to less than it,
-    // so there is nothing to apportion against — each is simply rounded.
+    free: { tokens: Math.max(0, basis - now), percent: Math.max(0, 1000 - used) / 10 },
+    // Rankings, not partitions: there is nothing to apportion against, so each is simply rounded.
     tools: data.topTools.map((t) => ({ name: t.name, ...share(t.tokens) })),
     files: data.topFiles.map((f) => ({
       path: f.path,

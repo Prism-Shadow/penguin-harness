@@ -30,6 +30,7 @@ import { answerOf } from "@prismshadow/penguin-library-http/socket-stream-answer
 import type { StreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
 import type {
   HistoryMessage,
+  HistoryNamedFiles,
   HistoryPage,
   HistoryProgress,
   HistoryRecords,
@@ -342,6 +343,7 @@ export function serializeWindow(
   response: MessagesResponse,
   sourceOf: (record: HistoryMessage, index: number) => BodySource | null,
   serverNowMs: number | null,
+  namedFiles?: HistoryNamedFiles,
 ): HistoryWindow {
   let text = "";
   response.messages.forEach((message, i) => {
@@ -364,6 +366,7 @@ export function serializeWindow(
       bytes: Buffer.byteLength(text, "utf8"),
       ...(response.page !== undefined ? { page: response.page } : {}),
       ...(response.live !== undefined ? { live: response.live } : {}),
+      ...(namedFiles !== undefined ? { namedFiles } : {}),
       serverNowMs,
     },
   };

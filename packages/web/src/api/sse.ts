@@ -31,6 +31,9 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import { apiUrl } from "../lib/server-context";
 import { machineForSession } from "../lib/session-machines";
+import { S } from "../lib/strings";
+import { openAhead, takeAhead } from "./ahead";
+import type { AheadConnection } from "./ahead";
 import { apiSocket } from "./socket";
 import type { StreamOptions } from "./socket";
 
@@ -69,6 +72,21 @@ export interface StreamHandlers {
    * which is this module's own doing: the caller needs no reconnection of its own.
    */
   onError?: (closed: boolean) => void;
+  /**
+   * The endpoint answered without opening the stream. `onError` follows: true for a fatal status;
+   * false for one that may pass (a 500, a 503), which is asked again as after any interruption.
+   * Whoever reads something with an end decides here how long to go on waiting for it.
+   */
+  onRefused?: (refusal: StreamRefusal) => void;
+}
+
+/** An answer in a stream's place: its status, and the code and words of the server's error body. */
+export interface StreamRefusal {
+  status: number;
+  code: string | null;
+  message: string | null;
+  /** Fatal: it is not asked again. */
+  final: boolean;
 }
 
 export interface StreamConnection {
@@ -78,21 +96,53 @@ export interface StreamConnection {
 /**
  * A stream is a call on the page's one API socket, which owns the reconnection and the
  * per-stream heartbeat watchdog: each stream is re-issued from its last event id after any
- * interruption, and traffic on another stream is never read as this one's beat.
+ * interruption, and traffic on another stream is never read as this one's beat. A stream
+ * already opened for this path (openVisitAhead) is taken over instead of opening another, unless
+ * the caller resumes from an event of its own.
  */
 function subscribe(
   url: string,
   handlers: StreamHandlers,
   options: StreamOptions = {},
 ): StreamConnection {
-  return apiSocket.stream(url, handlers, options);
+  const opened = options.lastEventId ? null : takeAhead(url, handlers);
+  return opened ?? apiSocket.stream(url, handlers, options);
 }
 
+/** A Session's output stream, routed like every other Session call: it comes from the machine running it. */
+const sessionStreamUrl = (sessionId: string): string =>
+  apiUrl(`/api/sessions/${encodeURIComponent(sessionId)}/stream`, machineForSession(sessionId));
+
 /** Subscribes to a Session's output stream (GET /api/sessions/:sessionId/stream). */
-export function openSessionStream(sessionId: string, handlers: StreamHandlers): StreamConnection {
-  // Routed like every other Session call: the stream comes from the machine running it.
-  const path = `/api/sessions/${encodeURIComponent(sessionId)}/stream`;
-  return subscribe(apiUrl(path, machineForSession(sessionId)), handlers);
+export function openSessionStream(
+  sessionId: string,
+  handlers: StreamHandlers,
+  options?: Pick<StreamOptions, "lastEventId">,
+): StreamConnection {
+  return subscribe(sessionStreamUrl(sessionId), handlers, options);
+}
+
+/**
+ * Opens what a visit of a conversation opens, before the visit: its output stream, then the
+ * history read `query`. The visit's own openSessionStream and openHistoryStream take both over
+ * (ahead.ts); `close` ends whichever was not taken.
+ */
+export function openVisitAhead(sessionId: string, query: HistoryStreamQuery): AheadConnection {
+  // The output first, as a visit does: nothing said while the history is read is lost.
+  const output = openAhead(sessionStreamUrl(sessionId));
+  const history = openAhead(
+    historyUrl(sessionId, query, machineForSession(sessionId)),
+    HISTORY_STREAM,
+    query.kind === "tail" && query.fill === true ? "filled" : "done",
+  );
+  return {
+    waiting: history.waiting,
+    hold: history.hold,
+    close: () => {
+      output.close();
+      history.close();
+    },
+  };
 }
 
 /**
@@ -171,6 +221,9 @@ export function openMachineEvents(
  */
 export const HISTORY_STREAM_BEAT_MS = 5_000;
 
+/** How a history or trace-body stream is opened: acknowledged flow, watched by its beat. */
+const HISTORY_STREAM: StreamOptions = { flow: true, heartbeatMs: HISTORY_STREAM_BEAT_MS };
+
 /**
  * One read of a Session's history over the `history` stream: the newest `limit` Tasks (`tail`,
  * cut at `budget` bytes of records when given, and with `fill` the stream stays open after the
@@ -185,6 +238,13 @@ export type HistoryStreamQuery =
   | { kind: "cached" }
   | { kind: "full" }
   | { kind: "fill"; file: number; agent?: string };
+
+/**
+ * After this many answers in a row that were not the stream (a 500 each time) the read has failed.
+ * The socket asks after 1 s and 2 s, so it says so after about 3 s: a passing fault goes unseen, a
+ * lasting one doesn't leave the reader waiting without a word.
+ */
+export const REFUSED_READS = 3;
 
 /** What a history or trace-body stream says, event by event. */
 export interface HistoryStreamHandlers {
@@ -201,10 +261,14 @@ export interface HistoryStreamHandlers {
   /**
    * The read is over and failed: the server's `error` event, or the stream refused for good (it
    * answered 401, 403 or 404 — reported as `not_found`). A stream that dropped is not an error:
-   * the socket re-issues it from its last event id by itself.
+   * the socket re-issues it from its last event id by itself. One answered {@link REFUSED_READS}
+   * times in a row with something other than a stream has failed too.
    */
-  onError: (error: HistoryStreamError) => void;
+  onError: (error: HistoryReadError) => void;
 }
+
+/** Why a read failed. `status`: the answer's that came in the stream's place; an event has none. */
+export type HistoryReadError = HistoryStreamError & { status?: number };
 
 /**
  * A history or trace-body stream on the page's one socket, with acknowledged flow: the server
@@ -213,6 +277,8 @@ export interface HistoryStreamHandlers {
  * is the socket's own business.
  */
 function subscribeHistory(path: string, handlers: HistoryStreamHandlers): StreamConnection {
+  let refused = 0;
+  let refusal: StreamRefusal | null = null;
   return subscribe(
     path,
     {
@@ -242,11 +308,26 @@ function subscribeHistory(path: string, handlers: HistoryStreamHandlers): Stream
             return;
         }
       },
+      onOpen: () => {
+        refused = 0;
+      },
+      onRefused: (answer) => {
+        refusal = answer;
+        refused += 1;
+        if (answer.final || refused !== REFUSED_READS) return;
+        handlers.onError({
+          code: answer.code ?? "http_error",
+          message: answer.message ?? S.common.unknownError,
+          status: answer.status,
+        });
+      },
       onError: (closed) => {
-        if (closed) handlers.onError({ code: "not_found", message: "the stream was refused" });
+        if (!closed) return;
+        const status = refusal?.final === true ? { status: refusal.status } : {};
+        handlers.onError({ code: "not_found", message: "the stream was refused", ...status });
       },
     },
-    { flow: true, heartbeatMs: HISTORY_STREAM_BEAT_MS },
+    HISTORY_STREAM,
   );
 }
 
@@ -290,9 +371,15 @@ export function openHistoryStream(
   handlers: HistoryStreamHandlers,
   machineId = machineForSession(sessionId),
 ): StreamConnection {
-  const path = `/api/sessions/${encodeURIComponent(sessionId)}/history${historyQuery(query)}`;
-  return subscribeHistory(apiUrl(path, machineId), handlers);
+  return subscribeHistory(historyUrl(sessionId, query, machineId), handlers);
 }
+
+const historyUrl = (
+  sessionId: string,
+  query: HistoryStreamQuery,
+  machineId: string | null,
+): string =>
+  apiUrl(`/api/sessions/${encodeURIComponent(sessionId)}/history${historyQuery(query)}`, machineId);
 
 /**
  * Reads the whole of one value a history record carried as a preview (GET

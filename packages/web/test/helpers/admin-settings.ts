@@ -1,12 +1,18 @@
 /**
- * A server behind the package's fetch fake ({@link stubFetch}) for the Settings dialog's suites:
+ * A server behind the package's fetch fake ({@link stubFetch}) for the suites of Settings:
  * the signed-in admin (`/api/me`) and the server-global settings (`/api/admin/settings`), which
  * a PUT merges into and echoes, the way the real route does. A test can refuse the next PUT
  * with {@link AdminSettingsServer.refuseNext}, or keep writes in flight with
  * {@link AdminSettingsServer.hold}.
  */
-import type { MeResponse, ServerSettings } from "@prismshadow/penguin-server/api";
+import type {
+  MeResponse,
+  ProxyProbeDto,
+  ProxyProbeTargetDto,
+  ServerSettings,
+} from "@prismshadow/penguin-server/api";
 import { apiError, json, stubFetch, type FakeFetch, type FetchRequest } from "./fetch";
+import { adminGetSettings } from "../../src/api/endpoints";
 
 export const ADMIN_ME: MeResponse = {
   user: {
@@ -42,6 +48,9 @@ export const STORED_SETTINGS: ServerSettings = {
   agentApiEnabled: true,
 };
 
+/** What a page hands to its cards: the settings, asked for (server-settings.tsx). */
+export const readSettings = () => adminGetSettings().then(({ settings }) => settings);
+
 export interface AdminSettingsServer {
   fetch: FakeFetch;
   /** What the server holds now. */
@@ -57,13 +66,24 @@ export interface AdminSettingsServer {
 
 export function adminSettingsServer(
   initial: ServerSettings = STORED_SETTINGS,
+  /** The proxy's test: whom it asks, and what each of them answers. Without it there is nobody. */
+  probe: {
+    targets: readonly ProxyProbeTargetDto[];
+    answer: (provider: string) => ProxyProbeDto | Promise<ProxyProbeDto>;
+  } | null = null,
 ): AdminSettingsServer {
   let settings = { ...initial };
   let refusal: { status: number; code: string } | null = null;
   let held: Array<() => void> | null = null;
-  const answer = (request: FetchRequest): Response => {
+  const answer = (request: FetchRequest): Response | Promise<Response> => {
     if (request.path === "/api/me") return json(ADMIN_ME);
-    if (request.path === "/api/admin/settings/proxy-probe") return json({ targets: [] });
+    if (request.path === "/api/admin/settings/proxy-probe") {
+      return json({ targets: probe?.targets ?? [] });
+    }
+    const probed = /^\/api\/admin\/settings\/proxy-probe\/(.+)$/.exec(request.path)?.[1];
+    if (probed !== undefined && probe !== null) {
+      return Promise.resolve(probe.answer(probed)).then((result) => json({ probe: result }));
+    }
     if (request.path === "/api/admin/settings" && request.method === "GET") {
       return json({ settings });
     }

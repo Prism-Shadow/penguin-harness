@@ -262,8 +262,6 @@
     "./web/lib/link-segments": "./src/web/lib/link-segments.ts",
     "./web/lib/plugin-source-assist": "./src/web/lib/plugin-source-assist.ts",
     "./web/market-action": "./src/web/market-action.ts",
-    "./web/market-notice": "./src/web/market-notice.tsx",
-    "./web/market-overflow-menu": "./src/web/market-overflow-menu.tsx",
     "./web/market-rows": "./src/web/market-rows.ts",
     "./web/plugin-card": "./src/web/plugin-card.tsx",
     "./web/plugin-detail": "./src/web/plugin-detail.tsx",
@@ -347,7 +345,6 @@
     "which": "^5.0.0"
   },
   "devDependencies": {
-    "@prismshadow/penguin-ui": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@types/which": "^3.0.4",

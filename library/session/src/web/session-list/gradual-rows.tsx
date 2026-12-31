@@ -1,0 +1,101 @@
+/**
+ * What keeps a sidebar of many long lists light. A long list opens at once, a few rows drawn and
+ * the others a few per frame, each in a place of its own height until then; folding back, more than
+ * a few rows leave without a fade. The browser skips a list out of view (`content-visibility`) and
+ * keeps its known height; its rows change without motion, or it would still be moving when a jump
+ * brings it into view. The group's own row stays outside: it sticks.
+ */
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { MotionList, SidebarMenuItem } from "@prismshadow/penguin-kit";
+
+import { drawQueue } from "../draw-later";
+import { GlidingRows } from "./glide";
+
+/** How many rows one change draws at once: more than an ordinary insert or a list's first page. */
+const AT_ONCE = 12;
+
+/** The rows that wait, of every list in the sidebar: four per frame. */
+const queue = drawQueue(4);
+
+/** For a list that a search filters: nothing glides, neither then nor as the search ends. */
+const NO_ORDER: readonly string[] = [];
+
+/** What is left of a list's `AT_ONCE` in the render under way; the rows mounting in it draw on it. */
+const Allowance = createContext<{ left: number } | null>(null);
+
+/**
+ * One list's rows, `order` being their keys. `MotionList` fades them in and out, `GlidingRows`
+ * moves them; `instant` does both without motion.
+ */
+export function GradualRows({
+  order,
+  instant,
+  children,
+}: {
+  order: readonly string[];
+  instant: boolean;
+  children: ReactNode;
+}) {
+  const allowance = useRef({ left: AT_ONCE });
+  // Every render of the list is a change of its own. The rows it mounts render after this.
+  allowance.current.left = AT_ONCE;
+  const before = useRef(order.length);
+  // Many rows fading at once would hang over the lists that close up under them.
+  const manyLeave = before.current - order.length > AT_ONCE;
+  const manyCome = order.length - before.current > AT_ONCE;
+  useEffect(() => {
+    before.current = order.length;
+  }, [order.length]);
+  const box = useRef<HTMLDivElement>(null);
+  const skipped = useRef(false);
+  useEffect(() => {
+    const list = box.current!;
+    const note = (e: Event) => {
+      skipped.current = (e as ContentVisibilityAutoStateChangeEvent).skipped;
+    };
+    list.addEventListener("contentvisibilityautostatechange", note);
+    return () => list.removeEventListener("contentvisibilityautostatechange", note);
+  }, []);
+  const unseen = skipped.current;
+  const still = instant || unseen;
+  return (
+    <div
+      ref={box}
+      data-session-rows
+      // The rows and the half unit between two of them. Not an intrinsic size: Chromium does not
+      // lay a skipped box out again when only that changes.
+      style={{
+        minBlockSize: `calc(var(--sidebar-row) * ${order.length} + var(--spacing) * ${(order.length - 1) / 2})`,
+      }}
+      // The margin leaves room for a focused row's ring.
+      className="[content-visibility:auto] [overflow-clip-margin:--spacing(1)]"
+    >
+      <Allowance.Provider value={allowance.current}>
+        <GlidingRows
+          order={instant ? NO_ORDER : order}
+          still={unseen}
+          push={!manyLeave && !manyCome}
+        >
+          <MotionList animate={!still && !manyLeave}>{children}</MotionList>
+        </GlidingRows>
+      </Allowance.Provider>
+    </div>
+  );
+}
+
+/**
+ * Whether this row is drawn yet, and whether it had to wait: then its place was there already, and
+ * it does not fade in.
+ */
+export function useDrawn(): { drawn: boolean; waited: boolean } {
+  const allowance = useContext(Allowance);
+  const [waited] = useState(() => allowance !== null && allowance.left-- <= 0);
+  const [drawn, setDrawn] = useState(!waited);
+  useEffect(() => (drawn ? undefined : queue.later(() => setDrawn(true))), [drawn]);
+  return { drawn, waited };
+}
+
+/** The place of a row that is not drawn yet: a compact row's height. */
+export function WaitingRow() {
+  return <SidebarMenuItem aria-hidden data-row-waiting className="h-(--sidebar-row)" />;
+}

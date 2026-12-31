@@ -1,0 +1,7 @@
+/* Doodle (`doodle`, 卡通). It builds on Frost (`base: "modern"`): Frost's values for every name it
+   leaves out, and Frost's recipes. A pack's files carry no `@layer`; this file serves each in
+   its layer. `fonts.css` is imported by `fonts/index.css`, so the faces stay out of the
+   published `styles.css`. */
+@import "./tokens.css" layer(ui-theme);
+@import "./recipes.css" layer(ui-theme);
+@import "./accents.css" layer(ui-accent);

@@ -9,9 +9,7 @@
  *   built-in browser open like any other. Closing a tab removes it, and closing the last one
  *   leaves the dock open on its start page, which the dock's own × still puts away.
  * - An open dock with no tabs is visible (its start page); toggling a dock closed keeps its tabs.
- * - A panel with no tab yet lands in the dock asked for, else at its own default edge (the
- *   terminal's is the bottom), and stays one tab; the shell the terminal panel shows is kept per
- *   conversation.
+ * - The shell the terminal panel shows is kept per conversation.
  * - The whole arrangement switches with the Session and comes back on return; a placeholder
  *   scope's arrangement passes to the first Session chosen (a draft's to the Session it becomes,
  *   never clobbering, and only the draft's own even when the send finishes after the user moved
@@ -25,6 +23,17 @@
  *   covers it.
  * - A Session tool docked in a panel's place counts as that panel open in its own conversation
  *   (not in another) until it is detached, exactly as the panel's own tab does.
+ * - Given Files, an app and the App Center docked in a conversation, a reload shows the same tabs
+ *   by their names, the same one in front, each with the address its page was left at; a tool
+ *   still stands for its panel. A tab closed before the reload stays closed, and a page nothing
+ *   was kept of leaves the arrangement as it was before it came.
+ * - Given two conversations with pages, each gets its own back, a machine-qualified window's
+ *   too, and coming back a page says so to nobody but the conversation that holds it.
+ * - Given a page that moves to another window's conversation, it goes from the arrangement as that
+ *   window saved it, and nothing else does. An account finds its docks again, another one none of
+ *   the pages in them, also with a window open that still shows the first one's.
+ * - Given a stored page that is not one of this app's (another address, kind or key), its tab is
+ *   dropped, not the dock.
  * - Each scope's arrangement round-trips across a reload, the terminal's shown shell included
  *   (sizes are one preference); a stored tab key that is no well-formed id is dropped, not the
  *   dock, while a well-formed id nothing has registered (a plugin's panel not loaded yet) is kept;
@@ -44,20 +53,25 @@
  * - An app page closed in its dock leaves the dock open, on its start page when it was the last
  *   tab; one moved away, or one that stood in for a panel the conversation already had, puts the
  *   dock back as it was before the page came.
+ * - A page opens where it was moved to, however it is shown again.
  * - A dock the user put away (toolbar toggle, its ×, Ctrl+`) stays away while its Session tool
  *   only comes back with the conversation — switching back, a reload, the tool's definition
  *   arriving — and through the tool leaving again; the user asking for the tool, or opening the
  *   dock, brings it forward, after which a switch back shows the tool as before. A conversation
  *   and its machine-qualified window share which docks are put away, not their tabs.
+ * - Where the shell has no room for the right dock beside its sidebar, a dock that nobody pressed is
+ *   kept back: open in the record, off screen until its toggle brings it. A sidebar opened by hand
+ *   takes its place, and gives it back.
  * - Given Sessions with different fullscreen docks, switching away and back restores each one's
  *   fullscreen without applying it to a new Session; explicitly exiting stays exited on return.
  * - Given a fullscreen draft, its first send hands fullscreen to the new Session, but never
  *   overwrites an existing Session's fullscreen. A new draft starts at normal size.
  * - Given fullscreen docks, reloading restores their tabs and sizes at normal size.
  * - Given fullscreen docks in several Sessions, crossing the narrow breakpoint clears all of
- *   them; fullscreen chosen in the merged view still survives switching Sessions.
+ *   them; fullscreen chosen in the merged view still survives switching Sessions. The docks land
+ *   at once there, as after any other move of a tab to the other edge.
  */
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 let dock: typeof import("@prismshadow/penguin-library-session/web/dock/dock-state");
@@ -119,11 +133,11 @@ describe("panel tabs", () => {
   it("closing a panel tab removes it; the last one leaves the dock open on its start page", () => {
     dock.openPanel("workspace", "right");
     dock.openPanel("memory", "right");
-    dock.closePanel("memory");
+    dock.removeTab("memory");
     expect(dock.panelDock("memory")).toBeNull();
     expect(dock.dockActiveKey("right")).toBe("workspace");
     expect(dock.isDockVisible("right")).toBe(true);
-    dock.closePanel("workspace");
+    dock.removeTab("workspace");
     expect(dock.isDockVisible("right")).toBe(true);
     expect(dock.dockViews()).toEqual([
       { position: "right", merged: false, tabs: [], activeKey: null },
@@ -158,21 +172,10 @@ describe("the toolbar's dock toggles and the picker", () => {
 });
 
 describe("the terminal panel", () => {
-  it("lands where it is asked, else at its own default edge, and stays one tab", () => {
-    dock.openPanel("terminal", undefined, "bottom");
-    expect(dock.panelDock("terminal")).toBe("bottom");
-    dock.openPanel("workspace", "bottom");
-    dock.openPanel("terminal", undefined, "bottom"); // reopening shows it where it lives
-    expect(dock.dockTabs("bottom").map(dock.tabKey)).toEqual(["terminal", "workspace"]);
-    expect(dock.dockActiveKey("bottom")).toBe("terminal");
-    dock.openPanel("terminal", "right"); // a dock asking for it moves it there
-    expect(dock.panelDock("terminal")).toBe("right");
-  });
-
   it("keeps the shell it shows per conversation", () => {
     const a = `scope-shell-a-${scopeSeq}`;
     dock.setDockScope(a);
-    dock.openPanel("terminal", undefined, "bottom");
+    dock.openPanel("terminal");
     dock.setShownShell("t2");
     dock.setDockScope(`scope-shell-b-${scopeSeq}`);
     expect(dock.shownShell()).toBeNull();
@@ -314,7 +317,7 @@ describe("moving", () => {
 describe("the panel toggle (Ctrl+`)", () => {
   it("reports a missing tab so the caller opens the panel, then hides and restores", () => {
     expect(dock.togglePanelShown("terminal")).toBe(false);
-    dock.openPanel("terminal", undefined, "bottom");
+    dock.openPanel("terminal", "bottom");
     expect(dock.togglePanelShown("terminal")).toBe(true); // shown → hidden
     expect(dock.isDockVisible("bottom")).toBe(false);
     expect(dock.togglePanelShown("terminal")).toBe(true); // hidden → shown again
@@ -348,6 +351,90 @@ describe("persistence", () => {
     expect(dock.dockActiveKey("right")).toBe("memory");
     expect(dock.dockTabs("right").map(dock.tabKey)).toEqual(["memory", "agents"]);
   });
+  describe("the pages in the docks", () => {
+    const files = {
+      id: "app:session-tool/workspace/p//s",
+      kind: "system",
+      title: "Files",
+      path: "/session-tools/workspace?project=p&session=s",
+    } as const;
+    const board = {
+      id: "app:lead/board",
+      kind: "window",
+      title: "Board",
+      path: "/apps?app=lead/board",
+    } as const;
+    const catalog = {
+      id: "catalog",
+      kind: "catalog",
+      title: "App Center",
+      path: "/apps",
+      catalogDock: true,
+    } as const;
+    const key = (page: { id: string }) => ":" + page.id;
+    async function reload(owner: string, windowKey?: string) {
+      vi.resetModules();
+      dock = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+      dock.setDockScope(owner, windowKey);
+    }
+    function dockPages() {
+      dock.openDockPage(key(files), "workspace");
+      dock.keepDockPage(files, "p");
+      for (const page of [board, catalog]) {
+        dock.openDockPage(key(page), null);
+        dock.keepDockPage(page, "p");
+      }
+    }
+
+    it("come back after a reload with what they showed, and one closed before it does not", async () => {
+      const owner = dock.currentDockScope();
+      dockPages();
+      dock.activateTab(key(board));
+      const moved = { ...board, title: "Board: today", path: "/apps?app=lead/board&at=today" };
+      dock.keepDockPage(moved, "p");
+      dock.closeDockPage(key(catalog));
+      await reload(owner);
+      expect(dock.dockTabs("right").map(dock.tabKey)).toEqual([key(files), key(board)]);
+      expect(dock.isTabShown(key(board))).toBe(true);
+      expect(dock.keptDockPage(key(board))).toEqual({ ...moved, projectId: "p" });
+      expect(dock.keptDockPage(key(files))).toEqual({ ...files, projectId: "p" });
+      expect(dock.isPanelOpen("workspace")).toBe(true);
+    });
+
+    it("come back to their own conversation and to its window, and to no other", async () => {
+      const owner = dock.currentDockScope();
+      dockPages();
+      dock.setDockScope(owner, "a-window");
+      const there = { ...files, id: files.id + "/there" };
+      dock.openDockPage(key(there), "workspace");
+      dock.keepDockPage(there, "p");
+      await reload(owner);
+      expect(dock.dockTabs("right").map(dock.tabKey)).toEqual([files, board, catalog].map(key));
+      expect(dock.keptDockPage(key(there), "a-window")?.path).toBe(there.path);
+      expect(dock.keptDockPage(key(there), owner)).toBeNull();
+      dock.setDockScope(owner, "a-window");
+      expect(dock.dockTabs("right").map(dock.tabKey)).toEqual([key(there)]);
+      dock.setDockScope("some-other-conversation");
+      expect(dock.dockTabs("right")).toEqual([]);
+      expect(dock.keptDockPage(key(files))).toBeNull();
+    });
+
+    it("are dropped when what is stored is no page of this app", async () => {
+      const owner = dock.currentDockScope();
+      dock.openPanel("memory");
+      dockPages();
+      const stored = JSON.parse(localStorage.getItem("penguin.dock.layout")!);
+      const { pages } = stored.scopes[owner];
+      pages[key(files)].page.path = "//elsewhere.example/session-tools/workspace";
+      pages[key(board)].page.kind = "session";
+      pages[key(catalog)].page.id = "another";
+      localStorage.setItem("penguin.dock.layout", JSON.stringify(stored));
+      await reload(owner);
+      expect(dock.dockTabs("right").map(dock.tabKey)).toEqual(["memory"]);
+      expect(dock.isTabShown("memory")).toBe(true);
+    });
+  });
+
   it("round-trips each scope's arrangement — tabs, active, open flags — across a reload", async () => {
     const a = `scope-persist-a-${scopeSeq}`;
     const b = `scope-persist-b-${scopeSeq}`;
@@ -372,6 +459,145 @@ describe("persistence", () => {
     expect(reloaded.bottomRatio()).toBe(0.5); // sizes are one preference, not per scope
     reloaded.setDockScope(b);
     expect(reloaded.dockActiveKey("bottom")).toBe("memory");
+  });
+
+  it("leaves what another window arranged meanwhile, writing only what it changed itself", async () => {
+    const [a, b] = [`two-windows-a-${scopeSeq}`, `two-windows-b-${scopeSeq}`];
+    // Both windows are open before either arranges anything.
+    vi.resetModules();
+    const other = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    dock.setDockScope(a);
+    dock.openPanel("workspace", "right");
+    dock.openPanel("memory", "right");
+    dock.setBottomRatio(0.5);
+    other.setDockScope(b);
+    other.openPanel("trace", "bottom");
+    // Opened there too, the conversation is as the first window left it, and changes from there.
+    other.setDockScope(a);
+    expect(other.dockTabs("right").map(other.tabKey)).toEqual(["workspace", "memory"]);
+    other.openPanel("messaging", "right");
+    other.setDockScope(b);
+
+    vi.resetModules();
+    const reloaded = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    reloaded.setDockScope(a);
+    expect(reloaded.dockTabs("right").map(reloaded.tabKey)).toEqual([
+      "workspace",
+      "memory",
+      "messaging",
+    ]);
+    expect(reloaded.bottomRatio()).toBe(0.5);
+    reloaded.setDockScope(b);
+    expect(reloaded.dockTabs("bottom").map(reloaded.tabKey)).toEqual(["trace"]);
+  });
+
+  type Dock = typeof dock;
+  type Page = Parameters<Dock["keepDockPage"]>[0];
+  const board: Page = { id: "app:a/board", kind: "window", title: "Board", path: "/apps?app=a" };
+  const center: Page = {
+    id: "catalog",
+    kind: "catalog",
+    title: "App Center",
+    path: "/apps",
+    catalogDock: true,
+  };
+  /** What DockScope does when a page pairs with a conversation. */
+  function pair(d: Dock, conversation: string, page: Page) {
+    d.setDockScope(conversation);
+    d.detachDockPage(":" + page.id, conversation);
+    d.attachDockPage(":" + page.id, null, true);
+    d.keepDockPage(page, "p");
+  }
+  const anotherWindow = (): Promise<Dock> => {
+    vi.resetModules();
+    return import("@prismshadow/penguin-library-session/web/dock/dock-state");
+  };
+  const stored = () => JSON.parse(localStorage.getItem("penguin.dock.layout")!);
+  const right = (d: Dock) => d.dockTabs("right").map(d.tabKey);
+
+  it.each([center, board])(
+    "takes a page out of the arrangement another window saved, and nothing else: $title",
+    async (page) => {
+      localStorage.clear();
+      const one = await anotherWindow();
+      pair(one, "conv-1", page);
+      const two = await anotherWindow();
+      one.openNativePanel("trace", "right");
+      one.openNativePanel("workspace", "right");
+      // A conversation the second window has never read, and a machine's window of it.
+      pair(one, "conv-3", page);
+      one.openNativePanel("memory", "right");
+      one.setDockScope("conv-3", "scoped-chat:conv-3");
+      one.openNativePanel("agents", "right");
+      one.attachDockPage(":" + page.id, null, true);
+      one.keepDockPage(page, "p");
+      one.setDockScope("conv-1");
+      one.attachDockPage(":" + page.id, null, true);
+      one.keepDockPage(page, "p");
+      expect(right(one)).toContain(":" + page.id);
+
+      pair(two, "conv-2", page);
+      const again = await anotherWindow();
+      again.setDockScope("conv-1");
+      expect(right(again)).toEqual(["trace", "workspace"]);
+      again.setDockScope("conv-2");
+      expect(right(again)).toEqual([":" + page.id]);
+      again.setDockScope("conv-3");
+      expect(right(again)).toEqual(["memory"]);
+      expect(stored().scopes["scoped-chat:conv-3"]).toMatchObject({
+        window: "conv-3",
+        right: { tabs: ["agents"] },
+      });
+    },
+  );
+
+  it("gives an account its pages back, and another account none of them", async () => {
+    localStorage.clear();
+    const pages = () => JSON.stringify(stored()).includes("Board");
+    const one = await anotherWindow();
+    one.setDockUser("ana");
+    pair(one, "conv-1", board);
+    one.openNativePanel("trace", "right");
+    const two = await anotherWindow();
+    // Signed out and in again, with or without a reload.
+    one.setDockUser("ana");
+    const reloaded = await anotherWindow();
+    reloaded.setDockUser("ana");
+    for (const d of [one, reloaded]) {
+      d.setDockScope("conv-1");
+      expect(right(d)).toEqual([":" + board.id, "trace"]);
+    }
+
+    two.setDockScope("conv-1");
+    one.setDockUser("bo");
+    expect(pages()).toBe(false);
+    expect(right(one)).toEqual(["trace"]);
+    // A window that still shows the first account's docks brings none of them back.
+    two.openNativePanel("memory", "right");
+    expect(pages()).toBe(false);
+    // What the second account opens is its own, also there.
+    pair(one, "conv-1", { ...board, title: "Bo's own" });
+    two.setDockUser("bo");
+    expect(two.keptDockPage(":" + board.id)?.title).toBe("Bo's own");
+    expect(right(two)).toEqual(["trace", ":" + board.id]);
+    localStorage.clear();
+  });
+
+  it("keeps nothing of a deleted conversation, on screen as it was deleted or not", () => {
+    const kept = `kept-${scopeSeq}`;
+    const saved = () =>
+      Object.keys(JSON.parse(localStorage.getItem("penguin.dock.layout")!).scopes);
+    for (const id of [kept, `gone-off-${scopeSeq}`, `gone-on-${scopeSeq}`]) {
+      dock.setDockScope(id, `scoped-chat:${id}`);
+      dock.openPanel("memory", "right");
+      dock.setDockScope(id);
+      dock.openPanel("workspace", "right");
+    }
+    dock.forgetDockScope(`gone-off-${scopeSeq}`);
+    dock.forgetDockScope(`gone-on-${scopeSeq}`);
+    dock.setDockScope(kept); // the page moves on from the one that was on screen
+    expect(saved().filter((key) => key.includes("gone-"))).toEqual([]);
+    expect(saved()).toEqual(expect.arrayContaining([kept, `scoped-chat:${kept}`]));
   });
 
   it("keeps a well-formed stored tab id, a plugin's namespaced one too, and drops the rest", async () => {
@@ -492,8 +718,8 @@ describe("view models", () => {
       activeKey: "memory",
     });
     // A hidden dock emptied of its tabs has no body left to keep.
-    dock.closePanel("workspace");
-    dock.closePanel("memory");
+    dock.removeTab("workspace");
+    dock.removeTab("memory");
     expect(dock.closedDockView("right")).toBeNull();
   });
 });
@@ -532,9 +758,9 @@ describe("fullscreen", () => {
     dock.openPanel("workspace", "bottom");
     dock.openPanel("memory", "bottom");
     dock.setDockFullscreen("bottom");
-    dock.closePanel("memory");
+    dock.removeTab("memory");
     expect(dock.fullscreenDock()).toBe("bottom");
-    dock.closePanel("workspace");
+    dock.removeTab("workspace");
     expect(dock.fullscreenDock()).toBe("bottom");
     dock.toggleDock("bottom");
     expect(dock.fullscreenDock()).toBeNull();
@@ -648,7 +874,9 @@ describe("fullscreen", () => {
     responsive.openPanel("memory", "bottom");
     responsive.setDockFullscreen("bottom");
 
+    const before = responsive.instantVersion();
     change({ matches: true });
+    expect(responsive.instantVersion()).toBe(before + 1);
     expect(responsive.fullscreenDock()).toBeNull();
     responsive.setDockScope(a);
     expect(responsive.fullscreenDock()).toBeNull();
@@ -672,7 +900,7 @@ it("offers only explicit registered panel opens to the Session workbench adapter
     dock.openPanel("memory");
     dock.openPanel(":app:custom");
     dock.activateTab("memory");
-    expect(take.mock.calls).toEqual([["workspace"], ["memory"]]);
+    expect(take.mock.calls.map(([id]) => id)).toEqual(["workspace", "memory"]);
     expect(dock.isTabShown("memory")).toBe(true);
   } finally {
     dock.setSessionPanelOpener(null);
@@ -704,7 +932,7 @@ it("removing app tabs restores the user's last active ordinary panel", () => {
   expect(dock.dockActiveKey("right")).toBe("memory");
 });
 
-it("separates same-ID machine workbench docks without writing new saved layouts", () => {
+it("separates same-ID machine workbench docks, also as saved", () => {
   const session = "session-shared-id";
   dock.setDockScope(session);
   dock.openPanel("agents");
@@ -723,9 +951,8 @@ it("separates same-ID machine workbench docks without writing new saved layouts"
   dock.setDockScope(session);
   expect(dock.isTabShown("agents")).toBe(true);
   const saved = JSON.parse(localStorage.getItem("penguin.dock.layout")!).scopes;
-  expect(saved[session]).toBeDefined();
-  expect(saved["office-window"]).toBeUndefined();
-  expect(saved["studio-window"]).toBeUndefined();
+  expect(saved[session].right.tabs).toEqual(["agents"]);
+  expect(saved["office-window"]).toMatchObject({ window: session, right: { tabs: ["memory"] } });
 });
 
 it.each([
@@ -734,7 +961,7 @@ it.each([
   ["right", "closeDockPage"],
   ["bottom", "closeDockPage"],
 ] as const)(
-  "temporarily presents a saved %s panel in the right dock and restores its arrangement (%s)",
+  "temporarily presents a saved %s panel where it stands and restores its arrangement (%s)",
   (edge, leave) => {
     dock.openPanel("memory", edge);
     dock.toggleDock(edge);
@@ -744,7 +971,7 @@ it.each([
     const key = ":app:session-tool/memory";
     dock.openDockPage(key, "memory");
     expect(dock.dockViews().map(({ position, tabs }) => [position, tabs.map(dock.tabKey)])).toEqual(
-      [["right", [key]]],
+      [[edge, [key]]],
     );
     expect(dock.borrowedDockPanel(key)).toBe("memory");
     expect(saved()).toEqual(original);
@@ -783,6 +1010,30 @@ it("counts a Session tool standing in for a panel as that panel open, in its con
   expect(dock.isPanelOpen("memory")).toBe(false);
   dock.openPanel("memory");
   expect(dock.isPanelOpen("memory")).toBe(true);
+});
+
+describe("the dock a page opens in", () => {
+  const center = ":catalog";
+  const board = ":app:board";
+  const files = ":app:session-tool/workspace/placed";
+  const shown = () =>
+    dock.dockViews().map(({ position, activeKey }) => [position, activeKey] as const);
+  /** The page pairs with the conversation on screen, as DockScope attaches it. */
+  const ask = (key: string, place?: Parameters<typeof dock.revealDockPage>[1]) => {
+    dock.revealDockPage(key, place);
+    dock.attachDockPage(key, null, true);
+  };
+
+  it("is the one it was moved to, however it is shown again", () => {
+    ask(center);
+    dock.moveDock("right", "bottom");
+    ask(center);
+    expect(shown()).toEqual([["bottom", center]]);
+    dock.showDockPage(center);
+    expect(shown()).toEqual([["bottom", center]]);
+    dock.attachDockPage(center, null, true); // its definition arrives
+    expect(shown()).toEqual([["bottom", center]]);
+  });
 });
 
 describe("a dock the user put away", () => {
@@ -873,5 +1124,91 @@ describe("a dock the user put away", () => {
     dock.detachDockPage(files);
     expect(dock.isDockVisible("right")).toBe(false);
     expect(dock.closedDockView("right")?.tabs.map(dock.tabKey)).toEqual(["memory"]);
+  });
+});
+
+describe("a right dock with no room beside the sidebar", () => {
+  const app = ":app:tasks";
+  let room: boolean;
+  let end: () => void;
+  const stored = (scope: string) =>
+    JSON.parse(localStorage.getItem("penguin.dock.layout")!).scopes[scope]?.right.open;
+  /** Away from a conversation with its right dock open, and back to it. */
+  const comeBack = (owner = `kept-back-${scopeSeq}`) => {
+    dock.setDockScope(owner);
+    dock.openPanel("memory", "right");
+    dock.setDockScope(`kept-back-elsewhere-${scopeSeq}`);
+    dock.setDockScope(owner);
+    return owner;
+  };
+  beforeEach(() => {
+    room = false;
+    vi.stubGlobal("window", new EventTarget());
+    end = dock.keepDockBack(() => ({ folds: !room && dock.isDockVisible("right"), fits: room }));
+  });
+  afterEach(() => end());
+
+  it("is kept back, open in the record, until its toggle or a wider window brings it", () => {
+    dock.leaveStart();
+    const owner = comeBack();
+    expect(dock.isDockVisible("right")).toBe(false);
+    expect(dock.isDockKeptBack()).toBe(true);
+    expect(dock.dockViews()).toEqual([]);
+    expect(dock.closedDockView("right")?.activeKey).toBe("memory");
+    expect(stored(owner)).toBe(true);
+
+    dock.toggleDock("right");
+    expect(dock.isDockVisible("right")).toBe(true);
+    expect(dock.isDockKeptBack()).toBe(false);
+    dock.toggleDock("right");
+    expect(dock.isDockKeptBack()).toBe(false);
+    expect(stored(owner)).toBe(false);
+
+    comeBack(`${owner}-wider`);
+    window.dispatchEvent(new Event("resize"));
+    expect(dock.isDockKeptBack()).toBe(true);
+    room = true;
+    window.dispatchEvent(new Event("resize"));
+    expect(dock.isTabShown("memory")).toBe(true);
+  });
+
+  it("is kept back when the app opens it by itself, and a dock on screen stays there", () => {
+    dock.setDockScope(`kept-back-offer-${scopeSeq}`);
+    dock.offerPanel("agents");
+    expect([dock.isDockKeptBack(), dock.isTabShown("agents")]).toEqual([true, false]);
+    // Again, while it is kept back: at the next Task.
+    dock.offerPanel("agents");
+    expect(dock.isDockKeptBack()).toBe(true);
+
+    dock.toggleDock("right");
+    expect(dock.isTabShown("agents")).toBe(true);
+    dock.offerPanel("memory");
+    expect(dock.isTabShown("memory")).toBe(true);
+
+    room = true;
+    dock.setDockScope(`kept-back-offer-room-${scopeSeq}`);
+    dock.offerPanel("agents");
+    expect(dock.isTabShown("agents")).toBe(true);
+  });
+
+  it("goes for a sidebar opened by hand, with its tabs, and comes back as that one goes", () => {
+    const owner = `sidebar-first-${scopeSeq}`;
+    dock.setDockScope(owner);
+    dock.openPanel("memory", "right");
+    dock.openPanel("workspace", "right");
+    dock.giveSidebarRoom();
+    const seen = () => [dock.isDockVisible("right"), dock.isDockKeptBack(), stored(owner)];
+    expect(seen()).toEqual([false, true, true]);
+    dock.sidebarPutAway();
+    expect(seen()).toEqual([true, false, true]);
+    expect(dock.dockActiveKey("right")).toBe("workspace");
+
+    // Its own press brings it too, and the sidebar going after that is nothing to it.
+    dock.giveSidebarRoom();
+    dock.toggleDock("right");
+    expect(seen()).toEqual([true, false, true]);
+    dock.toggleDock("right");
+    dock.sidebarPutAway();
+    expect(seen()).toEqual([false, false, false]);
   });
 });

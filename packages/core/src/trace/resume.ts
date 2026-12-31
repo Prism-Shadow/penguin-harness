@@ -30,6 +30,7 @@
  * turn by turn first, and its result is then turned into a closed one.
  * Docs: /docs/sessions-and-traces § "Session recovery".
  */
+import { createReadStream } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -104,6 +105,12 @@ export interface ResumeResult {
    * writes it at the head of the next file (see ContextEngine's `openingSummary`).
    */
   openingSummary?: AmspRecord;
+  /**
+   * The id of every tool call this file holds, the ones `history` leaves out included: a call that
+   * was open, or stopped at its approval question, when the Session ended. A later call must not
+   * get its id (see ToolCallIdAllocator), or an answer to the old question would reach the new one.
+   */
+  toolCallIds: string[];
   /** Session-level cumulative Token carry-over (the session value from the last token_usage). */
   sessionTokens: TokenCounts;
   /** The request.total from the last token_usage (context usage figure). */
@@ -190,11 +197,20 @@ const SKIPPED_LINES_SHOWN = 20;
  * Read and parse a Trace file, best-effort: tolerates a truncated last line, and skips
  * malformed middle lines (files damaged by the pre-fix concurrent-append bug, #215) while
  * keeping every parseable record. Skipped lines are diagnosed once per read on stderr, with
- * the spelled-out line-number list capped (a heavily damaged file can skip thousands).
+ * the spelled-out line-number list capped (a heavily damaged file can skip thousands). `text`
+ * stands in for the file's own where the caller knows more of it (`Writer.contents`).
  */
-export async function readTraceTolerant(path: string): Promise<AmspRecord[]> {
+export async function readTraceTolerant(
+  path: string,
+  text: Promise<string> = readFile(path, "utf8"),
+): Promise<AmspRecord[]> {
+  return parseTraceTolerant(await text, path);
+}
+
+/** `readTraceTolerant` for a Trace file already read: `path` only names it in the diagnostic. */
+export function parseTraceTolerant(content: string, path: string): AmspRecord[] {
   const skipped: number[] = [];
-  const messages = parseTraceLines(await readFile(path, "utf8"), {
+  const messages = parseTraceLines(content, {
     onSkip: (lineNumber) => skipped.push(lineNumber),
   });
   if (skipped.length > 0) {
@@ -219,22 +235,63 @@ export interface LocatedTraceFile {
  * complete model context). Scans `<tracesDir>/<yyyy-mm-dd>/<sessionId>_<index>.jsonl` (where
  * `<index>` is zero-padded to at least 3 digits: `001`..`999`, `1000`, …); returns null if no
  * match is found.
+ *
+ * A file in which no context has begun is passed over ({@link holdsContext}): the Session goes on
+ * from the file before it, or as one that has no Trace yet.
  */
 export async function findLatestTraceFile(
   tracesDir: string,
   sessionId: string,
 ): Promise<LocatedTraceFile | null> {
-  let best: LocatedTraceFile | null = null;
+  for (const file of await listTraceFiles(tracesDir, sessionId)) {
+    if (await holdsContext(file.path)) return file;
+  }
+  return null;
+}
+
+/** A Session's Trace files, the highest index first, those in which no context has begun included. */
+export async function listTraceFiles(
+  tracesDir: string,
+  sessionId: string,
+): Promise<LocatedTraceFile[]> {
+  const found: LocatedTraceFile[] = [];
   for (const dateDir of await listDirs(tracesDir)) {
     for (const file of await listFiles(join(tracesDir, dateDir))) {
       const parsed = parseTraceFileName(file);
       if (!parsed || parsed.sessionId !== sessionId) continue;
-      if (!best || parsed.index > best.index) {
-        best = { path: join(tracesDir, dateDir, file), dateDir, index: parsed.index };
-      }
+      found.push({ path: join(tracesDir, dateDir, file), dateDir, index: parsed.index });
     }
   }
-  return best;
+  return found.sort((a, b) => b.index - a.index);
+}
+
+/**
+ * Whether a context has begun in a Trace file, which its `session_meta` says. That is not there when
+ * the process that created the file ended before the first record was in (the file is empty or ends
+ * within its first line), or when the disk refused it. What else the file holds is shown, and no
+ * context can go on from it: the close of the Task that was open then, which older servers wrote
+ * there, or records behind the gap. A file that cannot be read counts as one that has a context:
+ * its reader says why.
+ */
+export async function holdsContext(path: string): Promise<boolean> {
+  let rest = "";
+  const begins = (line: string): boolean => {
+    try {
+      return isSessionMeta(JSON.parse(line) as AmspRecord);
+    } catch {
+      return false;
+    }
+  };
+  try {
+    for await (const chunk of createReadStream(path, "utf8")) {
+      const lines = (rest + (chunk as string)).split("\n");
+      rest = lines.pop()!;
+      if (lines.some(begins)) return true;
+    }
+    return begins(rest);
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -340,6 +397,10 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
   const meta = (messages.find(isSessionMeta) as SessionMetaMessage | undefined) ?? null;
   const sessionTokens = lastSessionTokens(messages);
   const lastRequestTotal = lastRequestTotalOf(messages);
+  const toolCallIds = messages.flatMap(({ payload }) => {
+    const { type, tool_call_id: id } = payload as Partial<ToolCallPayload>;
+    return type === "tool_call" && id ? [id] : [];
+  });
 
   // —— First check the file-level case: the context is closed (spec replay rule 1) — by a
   // completed compaction (its last compaction_end is `completed` and no request_begin follows),
@@ -365,6 +426,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     contextClosed: true,
     ...(opening !== undefined ? { pendingSummary: opening } : {}),
     ...(switched !== undefined ? { pendingModel: switched } : {}),
+    toolCallIds,
     sessionTokens,
     lastRequestTotal: 0, // new context has no usage yet
     sessionTurns: 0, // turn count resets when a context closes
@@ -617,6 +679,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     carryOver: orderTurnInput(pending, pairingBackfill, committedCallRanks),
     contextClosed: false,
     ...(opensWith ? { openingSummary: opening } : {}),
+    toolCallIds,
     sessionTokens,
     lastRequestTotal,
     sessionTurns,

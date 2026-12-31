@@ -34,20 +34,20 @@ export const qqForm: MessagingChannelForm<
   secretMasked: (info) => info.appSecretMasked,
   put: (sessionId, body) => api.putQQBinding(sessionId, body),
   test: async (sessionId, body) => plainTestOutcome(await api.testQQBinding(sessionId, body)),
-  // The typed fields are the fallback below the QR, so the scan is where a missing credential
-  // starts too.
-  enableFocus: "scan",
   Fields: QQFields,
   copy: () => S.qq,
+  scanFirst: true,
+  // The trailing slash is load-bearing: /qqbot/dashboard answers 404, and /qqbot/ alone lands only
+  // through a retired app's redirect.
+  source: { href: "https://q.qq.com/qqbot/dashboard/", label: () => S.messaging.console },
+  // QQ delivers only replies to messages sent from QQ: whoever types in the web app and sees nothing
+  // arrive would take the binding for broken.
+  rule: () => S.qq.repliesOnly,
   renderMarkdownHelp: () => S.messaging.renderMarkdownHelpQQ,
   // On QQ every send is a passive reply anchored to an inbound message, and that anchor
   // expires, so holding the reply to the run's end loses a long run's output entirely instead
   // of merely delaying it: a different outcome, not a nuance of the same one.
   finalReplyOnlyNote: () => S.messaging.finalReplyOnlyQQWarning,
-  // What the QR button spares the reader: the last two setup steps. Disclosed beside them
-  // rather than parked beside the button, which is a control and so cannot be the title a
-  // standing sentence would need.
-  setupNote: () => S.qq.scanHint,
   // The reply budget belongs to "what binding does" rather than troubleshooting: it is not a
   // fault, it is how the channel delivers a long answer.
   whatNote: () => S.qq.replyBudget,

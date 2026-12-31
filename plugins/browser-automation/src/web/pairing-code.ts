@@ -8,7 +8,7 @@
  * minute left; "New code" replaces it outright. The Chrome connecting uses it up, and the next
  * surface to show asks again.
  */
-import type { Failure } from "@prismshadow/penguin-ui";
+import type { Failure } from "@prismshadow/penguin-web-plugin";
 import * as api from "./api";
 import { failureOf } from "@prismshadow/penguin-web-plugin";
 

@@ -1,24 +1,11 @@
 /**
- * A settings group's `table` field (the Sandbox card's presets), drawn inside a rounded,
- * hairline-bordered box. The layout is fixed: every `enum` column gets the same width, the
- * small columns (a pin, the handle, the "…" menu) get just their control, and the text column
- * takes the rest and wraps. On a screen too narrow for that the box scrolls sideways.
+ * A settings group's `table` field (the Sandbox card's presets). The layout is fixed: every `enum`
+ * column gets the same width, a pin, the handle and the "…" menu get just their control, and the
+ * name takes the rest and wraps. On a screen too narrow for that the box scrolls sideways. The
+ * settings row above names the table; a header's "?" says what its column means.
  *
- * The table's title, every column header and a column group's header carry a "?" disclosing
- * what they mean (the schema's `description`s), never a paragraph on screen.
- *
- * Cells by column type are plugin-config-field-cell.tsx's. The row's name (its `name` column)
- * is followed by the chosen row's marker ("(Default)", the `rowChoice`'s title) and a "?" saying
- * what the row is for: its declared `description` while its choices are the declared ones, else
- * each choice's value and what that option does.
- *
- * An `extensible` table ends every row with a drag handle (the arrow keys move a focused one),
- * and has an add button under it. A drag lifts the row and moves it with the pointer, shows a
- * line where it will land, and reorders once, on the drop; Esc puts it back. A row's "…" menu
- * (plugin-config-row-menu.tsx) holds what is used less often: Set as default, and Delete on an
- * added row. The handle and the menu join the column group when it ends the columns. Every
- * control is named "<row> · <column>" (or after its action) for a screen reader, the row's name
- * in the page's language.
+ * In an `extensible` table a row is moved by its handle: a drag lifts it, shows a line where it will
+ * land and reorders once, on the drop; Esc puts it back, and the arrow keys move a focused one.
  */
 import { useEffect, useRef, useState } from "react";
 import type {
@@ -26,60 +13,64 @@ import type {
   PluginConfigField,
   PluginConfigTableColumn,
 } from "@prismshadow/penguin-library-plugin/types";
-import { Button, InfoPopover, layer } from "@prismshadow/penguin-ui";
-import { S, toneInk, localizedText, type Locale } from "@prismshadow/penguin-web/internal";
+import {
+  Button,
+  FieldError,
+  InfoPopover,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { PlusIcon } from "lucide-react";
+import { S, type Locale } from "@prismshadow/penguin-web/internal";
 import type { TableDraft } from "./plugin-config-draft";
 import { Cell, rowHelp, type DrawnRow } from "./plugin-config-field-cell";
-
+import { pluginWords } from "./plugin-config-parts";
 import { RowMenu, rowActions } from "./plugin-config-row-menu";
 import { RowGrip } from "./plugin-config-table-cells";
 
 /** The column a row is named by: its text is the row's name, followed by the row's marks. */
 const NAME_COLUMN = "name";
 
-/**
- * Column widths, in the table's fixed layout. Equal for every choice column so none reads wider
- * than its siblings, one width for every icon column (the action group), and a floor under the
- * name (and its marks): below the table's minimum width its box scrolls sideways rather than
- * crushing names.
- */
 const WIDTH = {
-  enum: "w-[6.25rem]",
+  enum: "w-25",
   icon: "w-7",
-  boolean: "w-[3.25rem]",
+  boolean: "w-13",
 } as const;
 /** Name floor (7.75rem) + three choice columns + three icon columns. */
-const TABLE_MIN = "min-w-[31.75rem]";
+const TABLE_MIN = "min-w-127";
 
-const TH = "px-1 py-2 text-left text-xs font-medium text-fg-muted";
+const TH =
+  "h-auto px-1 py-2 text-start text-xs font-medium whitespace-normal text-muted-foreground";
 
 /** A header's title and its "?" — the title is the "?"'s anchor, so they share one element. */
 function HeaderTitle({ title, info }: { title: string; info: string | undefined }) {
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap">
       {title}
-      {info !== undefined && <InfoPopover label={title}>{info}</InfoPopover>}
+      {info !== undefined && <InfoPopover subject={title}>{info}</InfoPopover>}
     </span>
   );
 }
 
 /** One drawn column: a field column, an extensible table's handle, or the row's "…" menu. */
-type Slot =
-  { kind: "column"; column: PluginConfigTableColumn } | { kind: "move" } | { kind: "more" };
+type Slot = PluginConfigTableColumn | "move" | "more";
 
-/**
- * A drag in progress: the row, how far the pointer has moved, and where the row would land
- * among the others (an index into the order without it). Nothing is reordered until the drop,
- * so the handle holding the pointer capture never moves in the DOM.
- */
+/** A drag in progress. Nothing is reordered until the drop. */
 interface Drag {
   id: string;
   startY: number;
+  /** How far the pointer has moved. */
   dy: number;
   /** The other rows' vertical midpoints, measured once when the drag starts. */
   mids: number[];
   /** The dragged row's own midpoint at the start. */
   mid: number;
+  /** Where it would land: an index into the order without it. */
   target: number;
 }
 
@@ -111,41 +102,27 @@ export function ConfigTable({
   disabled: boolean;
   locale: Locale;
 }) {
-  const localized = (en: string, zh: string | undefined) => localizedText(locale, en, zh);
+  const say = pluginWords(locale);
   const described = (d: { description?: string; descriptionZh?: string }) =>
-    d.description !== undefined ? localized(d.description, d.descriptionZh) : undefined;
-  const label = localized(field.title, field.titleZh);
-  const info = described(field);
+    say(d.description, d.descriptionZh);
   const { rowChoice, pin, columnGroup, extensible } = field;
 
-  // The columns in drawing order: an extensible table's handle and the "…" menu come last —
-  // inside the column group when it ends there.
-  const slots = (field.columns ?? []).map((column): Slot => ({ kind: "column", column }));
-  const lastField = slots.length - 1;
-  if (extensible !== undefined) slots.push({ kind: "move" });
-  if (extensible !== undefined || rowChoice !== undefined) slots.push({ kind: "more" });
-  const slotKey = (slot: Slot) => (slot.kind === "column" ? slot.column.name : slot.kind);
-  const isIcon = (slot: Slot) => slot.kind !== "column" || pin?.column === slot.column.name;
-  const grouped = (slot: Slot, i: number) => {
-    if (columnGroup === undefined) return false;
-    if (slot.kind !== "column") {
-      // The row controls join the group when the group is what the field columns end with.
-      const last = slots[lastField];
-      return last !== undefined && columnGroup.columns.includes(slotKey(last)) && i > lastField;
-    }
-    return columnGroup.columns.includes(slotKey(slot));
-  };
+  // The handle and the "…" menu come last, inside the column group when it ends the columns.
+  const fields = field.columns ?? [];
+  const slots: Slot[] = [...fields];
+  if (extensible !== undefined) slots.push("move");
+  if (extensible !== undefined || rowChoice !== undefined) slots.push("more");
+  const slotKey = (slot: Slot) => (typeof slot === "string" ? slot : slot.name);
+  const isIcon = (slot: Slot) => typeof slot === "string" || pin?.column === slot.name;
+  const inGroup = (column: PluginConfigTableColumn | undefined) =>
+    column !== undefined && columnGroup?.columns.includes(column.name) === true;
+  const grouped = (slot: Slot) => inGroup(typeof slot === "string" ? fields.at(-1) : slot);
   const widthOf = (slot: Slot) =>
-    isIcon(slot)
+    typeof slot === "string" || isIcon(slot)
       ? WIDTH.icon
-      : slot.kind === "column" && slot.column.type === "enum"
-        ? WIDTH.enum
-        : slot.kind === "column" && slot.column.type === "boolean"
-          ? WIDTH.boolean
-          : "";
-  const slotTitle = (slot: Slot) =>
-    slot.kind === "column" ? localized(slot.column.title, slot.column.titleZh) : "";
-  const slotInfo = (slot: Slot) => (slot.kind === "column" ? described(slot.column) : undefined);
+      : slot.type === "string"
+        ? ""
+        : WIDTH[slot.type];
 
   const declared = new Map((field.rows ?? []).map((r) => [r.id, r]));
   const rows: DrawnRow[] = table.order.flatMap((id): DrawnRow[] => {
@@ -158,7 +135,7 @@ export function ConfigTable({
     const typed = row.cells[NAME_COLUMN];
     if (typeof typed === "string" && typed !== "") return typed;
     return row.declared !== undefined
-      ? localized(
+      ? say(
           String(row.declared.values[NAME_COLUMN] ?? row.id),
           row.declared.valuesZh?.[NAME_COLUMN],
         )
@@ -166,7 +143,7 @@ export function ConfigTable({
   };
   /** What a row is for, behind the "?" after its name: one line, or a line per choice. */
   const helpOf = (row: DrawnRow) => {
-    const help = rowHelp(field.columns ?? [], row, localized);
+    const help = rowHelp(fields, row, say);
     return Array.isArray(help)
       ? help.map((line, i) => (
           <span key={i} className="block">
@@ -198,18 +175,17 @@ export function ConfigTable({
     if (extensible === undefined) return;
     const id = newRowId();
     const values = Object.fromEntries(
-      (field.columns ?? []).map((c) => [
+      fields.map((c) => [
         c.name,
         c.type === "string"
-          ? localized(String(extensible.values[c.name] ?? ""), extensible.valuesZh?.[c.name])
+          ? say(String(extensible.values[c.name] ?? ""), extensible.valuesZh?.[c.name])
           : extensible.values[c.name]!,
       ]),
     );
     onChange({ ...table, added: { ...table.added, [id]: values }, order: [...table.order, id] });
   };
 
-  // Rows by id, to measure them when a drag starts; a handle that moved its row by keyboard
-  // keeps the focus after the rows re-render in their new order.
+  // A handle that moved its row by keyboard keeps the focus after the rows are drawn anew.
   const rowEls = useRef(new Map<string, HTMLTableRowElement>());
   const grips = useRef(new Map<string, HTMLButtonElement>());
   const refocus = useRef<string | null>(null);
@@ -227,21 +203,19 @@ export function ConfigTable({
   };
   const startDrag = (id: string, clientY: number) => {
     const others = table.order.filter((x) => x !== id);
-    const next: Drag = {
+    setDrag({
       id,
       startY: clientY,
       dy: 0,
       mids: others.map(midOf),
       mid: midOf(id),
       target: table.order.indexOf(id),
-    };
-    setDrag(next);
+    });
   };
   const moveDrag = (clientY: number) => {
     const d = dragRef.current;
     if (d === null) return;
     const dy = clientY - d.startY;
-    // Where the dragged row's middle now sits among the others' middles.
     const target = d.mids.filter((m) => m < d.mid + dy).length;
     setDrag({ ...d, dy, target });
   };
@@ -250,7 +224,6 @@ export function ConfigTable({
     setDrag(null);
     if (commit && d !== null) placeAt(d.id, d.target);
   };
-  // Esc puts a dragged row back where it was.
   useEffect(() => {
     if (drag === null) return;
     const onKey = (e: KeyboardEvent) => {
@@ -264,173 +237,159 @@ export function ConfigTable({
   });
   // The drop line: on top of the row the dragged one would land before, or under the last.
   const others = drag === null ? [] : table.order.filter((x) => x !== drag.id);
-  const dropBefore = drag === null ? null : (others[drag.target] ?? null);
-  const dropAfterLast = drag !== null && drag.target >= others.length;
-
-  const groupSlots = slots.filter(grouped);
-  const groupTitle =
-    columnGroup !== undefined ? localized(columnGroup.title, columnGroup.titleZh) : "";
+  const dropBefore = drag === null ? null : others[drag.target];
 
   return (
-    <div className="space-y-1.5">
-      <p className="inline-flex items-center gap-1 text-sm font-medium">
-        {label}
-        {info !== undefined && <InfoPopover label={label}>{info}</InfoPopover>}
-      </p>
-      {field.hint !== undefined && (
-        <p className="text-xs text-fg-muted">{localized(field.hint, field.hintZh)}</p>
-      )}
-      <div className="overflow-x-auto rounded-lg border border-line">
-        <table className={`w-full ${TABLE_MIN} table-fixed border-collapse text-sm`}>
-          <colgroup>
-            {slots.map((slot) => (
-              <col key={slotKey(slot)} className={widthOf(slot)} />
-            ))}
-          </colgroup>
-          <thead className="bg-surface-muted">
-            <tr>
-              {slots.map((slot, i) => {
-                if (grouped(slot, i)) {
-                  // The group's header stands once, over its first column, spanning them all:
-                  // its "?" says what each icon in it does.
-                  if (slots.findIndex(grouped) !== i) return null;
-                  return (
-                    <th
-                      key="group"
-                      scope="colgroup"
-                      colSpan={groupSlots.length}
-                      className={`${TH} text-center`}
-                    >
-                      <HeaderTitle title={groupTitle} info={described(columnGroup!)} />
-                    </th>
-                  );
-                }
-                if (slot.kind !== "column") return <th key={slot.kind} aria-hidden />;
+    <div className="flex flex-col gap-1.5">
+      <Table className={`w-full ${TABLE_MIN} table-fixed border-collapse text-sm`}>
+        <colgroup>
+          {slots.map((slot) => (
+            <col key={slotKey(slot)} className={widthOf(slot)} />
+          ))}
+        </colgroup>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            {slots.map((slot, i) => {
+              if (columnGroup !== undefined && grouped(slot)) {
+                // The group's header stands once, over its first column, spanning them all.
+                if (slots.findIndex(grouped) !== i) return null;
                 return (
-                  <th
-                    key={slotKey(slot)}
-                    scope="col"
-                    className={`${TH} ${isIcon(slot) ? "text-center" : ""}`}
+                  <TableHead
+                    key="group"
+                    scope="colgroup"
+                    colSpan={slots.filter(grouped).length}
+                    className={`${TH} text-center`}
                   >
-                    <HeaderTitle title={slotTitle(slot)} info={slotInfo(slot)} />
-                  </th>
+                    <HeaderTitle
+                      title={say(columnGroup.title, columnGroup.titleZh)}
+                      info={described(columnGroup)}
+                    />
+                  </TableHead>
                 );
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const rowLabel = rowName(row);
-              const dy = drag !== null && drag.id === row.id ? drag.dy : null;
-              const dragging = dy !== null;
-              const lineAbove = dropBefore === row.id;
-              const lineBelow = dropAfterLast && row.id === others[others.length - 1];
-              const chosen = choice === row.id;
+              }
+              if (typeof slot === "string")
+                return <TableHead key={slot} aria-hidden className={TH} />;
               return (
-                <tr
-                  key={row.id}
-                  ref={(el) => {
-                    if (el === null) rowEls.current.delete(row.id);
-                    else rowEls.current.set(row.id, el);
-                  }}
-                  // Lifted while dragged: it follows the pointer by transform, above the rest.
-                  style={
-                    dragging
-                      ? {
-                          transform: `translateY(${dy}px)`,
-                          position: "relative",
-                          zIndex: layer("raised"),
-                        }
-                      : undefined
-                  }
-                  className={`border-t border-line-muted ${dragging ? "bg-surface shadow-lg" : "transition-colors duration-150 hover:bg-surface-muted/60"} ${lineAbove ? "[&>td]:border-t-2 [&>td]:border-t-accent" : ""} ${lineBelow ? "[&>td]:border-b-2 [&>td]:border-b-accent" : ""}`}
+                <TableHead
+                  key={slot.name}
+                  scope="col"
+                  className={cn(TH, isIcon(slot) && "text-center")}
                 >
-                  {slots.map((slot) => {
-                    if (slot.kind === "move") {
-                      return (
-                        <td key="move" className="px-0.5 py-1.5 text-center align-middle">
-                          <RowGrip
-                            row={rowLabel}
-                            disabled={disabled}
-                            gripRef={(el) => {
-                              if (el === null) grips.current.delete(row.id);
-                              else grips.current.set(row.id, el);
-                            }}
-                            onStep={(by) => {
-                              refocus.current = row.id;
-                              placeAt(row.id, table.order.indexOf(row.id) + by);
-                            }}
-                            onDragStart={(y) => startDrag(row.id, y)}
-                            onDragMove={moveDrag}
-                            onDragEnd={endDrag}
-                          />
-                        </td>
-                      );
-                    }
-                    if (slot.kind === "more") {
-                      // The cell stays on a row with nothing to offer, empty, so the icons line up.
-                      return (
-                        <td key="more" className="px-0.5 py-1.5 text-center align-middle">
-                          <RowMenu
-                            row={rowLabel}
-                            disabled={disabled}
-                            actions={rowActions({
-                              chosen,
-                              canChoose: rowChoice !== undefined,
-                              added: extensible !== undefined && row.declared === undefined,
-                              onChoose: () => onChoice?.(row.id),
-                              onDelete: () => remove(row),
-                            })}
-                          />
-                        </td>
-                      );
-                    }
-                    return (
-                      <Cell
-                        key={slot.column.name}
-                        entry={entry}
-                        name={name}
-                        column={slot.column}
-                        row={row}
-                        rowName={rowLabel}
-                        pinned={pin?.column === slot.column.name ? pin : undefined}
-                        {...(slot.column.name === NAME_COLUMN
-                          ? {
-                              marks: {
-                                ...(chosen && rowChoice !== undefined
-                                  ? {
-                                      marker: S.settings.pluginTableChosenMarker(
-                                        localized(rowChoice.title, rowChoice.titleZh),
-                                      ),
-                                    }
-                                  : {}),
-                                help: helpOf(row),
-                              },
-                            }
-                          : {})}
-                        localized={localized}
-                        disabled={disabled}
-                        onCell={(value) => setCell(row, slot.column.name, value)}
-                      />
-                    );
-                  })}
-                </tr>
+                  <HeaderTitle title={say(slot.title, slot.titleZh)} info={described(slot)} />
+                </TableHead>
               );
             })}
-          </tbody>
-        </table>
-      </div>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => {
+            const rowLabel = rowName(row);
+            const chosen = choice === row.id;
+            return (
+              <TableRow
+                key={row.id}
+                ref={(el) => {
+                  if (el === null) rowEls.current.delete(row.id);
+                  else rowEls.current.set(row.id, el);
+                }}
+                dragBy={drag?.id === row.id ? drag.dy : undefined}
+                drop={
+                  row.id === dropBefore
+                    ? "before"
+                    : dropBefore === undefined && row.id === others.at(-1)
+                      ? "after"
+                      : undefined
+                }
+              >
+                {slots.map((slot) => {
+                  if (slot === "move") {
+                    return (
+                      <TableCell key="move" className="px-0.5 py-1.5 text-center align-middle">
+                        <RowGrip
+                          row={rowLabel}
+                          disabled={disabled}
+                          gripRef={(el) => {
+                            if (el === null) grips.current.delete(row.id);
+                            else grips.current.set(row.id, el);
+                          }}
+                          onStep={(by) => {
+                            refocus.current = row.id;
+                            placeAt(row.id, table.order.indexOf(row.id) + by);
+                          }}
+                          onDragStart={(y) => startDrag(row.id, y)}
+                          onDragMove={moveDrag}
+                          onDragEnd={endDrag}
+                        />
+                      </TableCell>
+                    );
+                  }
+                  if (slot === "more") {
+                    // The cell stays on a row with nothing to offer, empty, so the icons line up.
+                    return (
+                      <TableCell key="more" className="px-0.5 py-1.5 text-center align-middle">
+                        <RowMenu
+                          row={rowLabel}
+                          disabled={disabled}
+                          actions={rowActions({
+                            chosen,
+                            canChoose: rowChoice !== undefined,
+                            added: extensible !== undefined && row.declared === undefined,
+                            onChoose: () => onChoice?.(row.id),
+                            onDelete: () => remove(row),
+                          })}
+                        />
+                      </TableCell>
+                    );
+                  }
+                  return (
+                    <Cell
+                      key={slot.name}
+                      entry={entry}
+                      name={name}
+                      column={slot}
+                      row={row}
+                      rowName={rowLabel}
+                      pinned={pin?.column === slot.name ? pin : undefined}
+                      marks={
+                        slot.name === NAME_COLUMN
+                          ? {
+                              marker:
+                                chosen && rowChoice !== undefined
+                                  ? S.settings.pluginTableChosenMarker(
+                                      say(rowChoice.title, rowChoice.titleZh),
+                                    )
+                                  : undefined,
+                              help: helpOf(row),
+                            }
+                          : undefined
+                      }
+                      localized={say}
+                      disabled={disabled}
+                      onCell={(value) => setCell(row, slot.name, value)}
+                    />
+                  );
+                })}
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
       {extensible !== undefined && (
-        <Button size="sm" variant="secondary" disabled={disabled} onClick={add}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={add}
+          className="self-start"
+        >
+          <PlusIcon />
           {extensible.add !== undefined
-            ? localized(extensible.add, extensible.addZh)
+            ? say(extensible.add, extensible.addZh)
             : S.settings.pluginTableAdd}
         </Button>
       )}
       {errors.map((text, i) => (
-        <p key={i} className={`text-xs ${toneInk.danger}`}>
-          {text}
-        </p>
+        <FieldError key={i}>{text}</FieldError>
       ))}
     </div>
   );

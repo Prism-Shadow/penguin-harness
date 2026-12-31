@@ -27,6 +27,7 @@ import type {
 import { pendingScheduleSessions } from "@prismshadow/penguin-library-session/web/schedules/schedule-panel-state";
 import {
   noteScheduleEvent,
+  noteSavedSchedule,
   refreshSchedules,
   retainSchedules,
   scheduleError,
@@ -149,6 +150,26 @@ describe("refreshSchedules", () => {
     await refreshSchedules("p3");
     expect(asked()).toEqual(["p3", "p3"]);
     expect(names("p3")).toEqual(["nightly", "weekly"]);
+  });
+
+  it("shows a saved task at once, and drops a read that began before the save", async () => {
+    answers.push(json(response("nightly")));
+    await refreshSchedules("p5");
+    const before = deferred();
+    answers.push(before.promise);
+    const stale = refreshSchedules("p5");
+
+    noteSavedSchedule("p5", task("nightly", { prompt: "Saved" }));
+    noteSavedSchedule("p5", task("weekly"));
+    before.resolve(response("nightly"));
+    await stale;
+    expect(names("p5")).toEqual(["nightly", "weekly"]);
+    expect(scheduleItems("p5")![0]!.prompt).toBe("Saved");
+
+    // The read after the save is a new one, and its answer is the list.
+    answers.push(json(response("nightly", "weekly", "hourly")));
+    await refreshSchedules("p5");
+    expect(names("p5")).toEqual(["nightly", "weekly", "hourly"]);
   });
 
   it("confines a failure to the Project that failed", async () => {

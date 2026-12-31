@@ -12,8 +12,8 @@
  * - `penguin:navigate` takes the viewer to a path of this app, leaving the window out of sight and
  *   running; another origin's path, the API, another frame's message and a hidden window's page
  *   are ignored.
- * - Full screen opens at the page's place, keeps the page's moves in its own address, and its exit
- *   comes back to the window there.
+ * - Full screen keeps the running frame, shows the full page's address at the page's place, keeps
+ *   the page's moves there, and its exit comes back to the window there.
  * - Switching to another page of the workbench starts that page at its root.
  * - The frame's root carries the interface language and the current Project, and follows a
  *   language switch.
@@ -33,10 +33,11 @@ import {
   agentServer,
   buttonIn,
   mountAgentApp,
+  shownAddress,
   whereIs,
 } from "./helpers/agent-app";
 import { button, click, run, settle, unmountAll, waitFor } from "./helpers/dom";
-import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
+import { WorkspaceWindows, leaveFullScreen, pageAction } from "./helpers/workspace-windows";
 
 const ORIGIN = "http://localhost:3000";
 const UI_REV = "0123456789ab";
@@ -106,9 +107,6 @@ async function until(ready: () => boolean): Promise<void> {
 const tile = () => document.querySelector<HTMLButtonElement>(`li[data-app="${KEY}"] > button`);
 const windowOf = () => document.querySelector<HTMLElement>('section[aria-label="Board"]');
 const frame = () => windowOf()?.querySelector("iframe") ?? null;
-/** The frame drawn outside any window: the full page's. */
-const bareFrame = () =>
-  [...document.querySelectorAll("iframe")].find((f) => f.closest("[data-window]") === null) ?? null;
 const reachable = (el: Element) => el.closest("[data-window]")?.hasAttribute("inert") === false;
 const windowAt = (at?: string) =>
   `/apps?${new URLSearchParams({ app: KEY, ...(at !== undefined ? { at } : {}) }).toString()}`;
@@ -227,30 +225,32 @@ it("takes the viewer where the page asks, within this app, and leaves the window
   expect(reachable(app)).toBe(true);
 });
 
-it("opens full screen at the page's place, keeps its moves there, and comes back to the window at that place", async () => {
+it("goes full screen in the same frame, keeps the page's moves in the address shown, and comes back to the window at that place", async () => {
   const router = await open();
   const app = await openWindow();
   await post(app, { type: "penguin:location", at: "/r1?tab=a" });
 
   await pageAction("Board", en.sidebarApps.fullScreen);
-  expect(whereIs(router)).toBe(fullPageAt("/r1?tab=a"));
-  await until(() => bareFrame() !== null);
-  expect(bareFrame()!.getAttribute("src")).toBe(`${srcOf("main")}#/r1?tab=a`);
+  expect(shownAddress(router)).toBe(fullPageAt("/r1?tab=a"));
+  expect(frame()).toBe(app);
+  expect(reachable(app)).toBe(true);
 
   // The page moves on, full screen, and the exit returns to the window at that place.
-  await post(bareFrame(), { type: "penguin:location", at: "/r2" });
-  expect(whereIs(router)).toBe(fullPageAt("/r2"));
-  await click(button(en.workbenches.exitFullPageButton));
-  expect(whereIs(router)).toBe(windowAt("/r2"));
-  await until(() => frame() !== null && reachable(frame()!));
+  await post(app, { type: "penguin:location", at: "/r2" });
+  expect(shownAddress(router)).toBe(fullPageAt("/r2"));
+  await leaveFullScreen();
+  expect(shownAddress(router)).toBe(windowAt("/r2"));
+  expect(frame()).toBe(app);
+  expect(reachable(app)).toBe(true);
 });
 
-it("asked by its page to fill the app, opens the full page at the page's place", async () => {
+it("asked by its page to fill the app, goes full screen at the page's place", async () => {
   const router = await open();
   const app = await openWindow();
   await post(app, { type: "penguin:location", at: "/r1" });
   await post(app, { type: "penguin:fill-app" });
-  expect(whereIs(router)).toBe(fullPageAt("/r1"));
+  expect(shownAddress(router)).toBe(fullPageAt("/r1"));
+  expect(frame()).toBe(app);
 });
 
 it("starts another page of the workbench at its root, and the address forgets the page before's place", async () => {

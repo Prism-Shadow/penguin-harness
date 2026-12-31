@@ -11,7 +11,15 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import { Button, Modal } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@prismshadow/penguin-kit";
 import * as api from "../../api/endpoints";
 import { S } from "../../lib/strings";
 import { updateModeFor } from "../../lib/update-flow";
@@ -49,21 +57,27 @@ export function UpdateNotice() {
       .catch(() => undefined);
   }, [current]);
 
+  // The title keeps its version while the dialog closes, so it never empties mid-fade.
+  const lastShown = useRef<string | null>(null);
+  if (shown !== null) lastShown.current = shown;
   const close = () => setShown(null);
   return (
-    <Modal
+    <Dialog
       open={shown !== null}
-      title={shown !== null ? S.update.noticeTitle(shown) : ""}
-      onClose={close}
-      widthClass="sm:max-w-sm"
-      footer={
-        <>
-          <Button size="sm" onClick={close}>
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{S.update.noticeTitle(shown ?? lastShown.current ?? "")}</DialogTitle>
+          <DialogDescription>{S.update.noticeBody}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={close}>
             {S.update.noticeDismiss}
           </Button>
           <Button
-            size="sm"
-            variant="primary"
             onClick={() => {
               close();
               openAppInfo("notes");
@@ -71,10 +85,8 @@ export function UpdateNotice() {
           >
             {S.update.noticeNotes}
           </Button>
-        </>
-      }
-    >
-      <p className="text-sm text-fg-muted">{S.update.noticeBody}</p>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

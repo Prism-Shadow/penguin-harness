@@ -1,4 +1,4 @@
-/** The usage page, a system app (an App Center tile, lib/system-apps.ts). */
+/** The usage page, a system app: an App Center tile (lib/system-apps.ts). */
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
 import { UsagePage } from "./usage-page";
 

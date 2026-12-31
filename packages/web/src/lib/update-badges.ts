@@ -7,7 +7,7 @@
  * four trails are all dismissible and live in `todo-badges.ts` — the Agent kernel one moved
  * there when its page grew a notice with a way down, since a gate that can be waved away has to
  * produce a signature and not just a boolean. The outermost chrome (the mobile menu button)
- * shows one dot for any of the five; `badgeNote` at the bottom is what every anchor covering
+ * shows one count of all five; `badgeNote` at the bottom is what every anchor covering
  * more than one of them speaks through.
  *
  * Every gate here is written as "is there a control the user can reach": a badge over a path
@@ -43,14 +43,12 @@ export function softwareUpdate(flow: UpdateFlow): SoftwareUpdate | null {
 }
 
 /**
- * One thing a dot can stand for. The first is the self-clearing trail above; the rest are the
- * dismissible ones in `todo-badges.ts`. Three of those carry a count because the anchors that
- * name them have room to say how many; `kernel` does not, because the Agents nav entry says
- * "kernel update available" without a number and always has.
+ * One thing a badge can stand for. The first is the self-clearing trail above, one update; the rest
+ * are the dismissible ones in `todo-badges.ts`, each with how many.
  */
 export type BadgeSource =
   | SoftwareUpdate
-  | { kind: "kernel" }
+  | { kind: "kernel"; count: number }
   | { kind: "plugins"; count: number }
   | { kind: "models"; count: number }
   | { kind: "errors"; count: number }
@@ -70,12 +68,23 @@ export type BadgeSource =
 export type UpdateBadgeNote =
   { kind: "none" } | BadgeSource | { kind: "mixed"; updatesOnly: boolean };
 
+/** Whether every source is an update: what the count over them is called follows it. */
+export function onlyUpdates(sources: readonly BadgeSource[]): boolean {
+  return sources.every((s) => s.kind !== "errors" && s.kind !== "moduleRequests");
+}
+
+/**
+ * How many things there are to do behind one anchor over `sources`. A software update is one, and
+ * so are the new models, which one button adds: counted each, their hundreds would hide the rest.
+ * How many there are is in the sentence.
+ */
+export function badgeCount(sources: readonly BadgeSource[]): number {
+  return sources.reduce((sum, s) => sum + ("count" in s && s.kind !== "models" ? s.count : 1), 0);
+}
+
 /** Classifies what one anchor over `sources` should say (see {@link UpdateBadgeNote}). */
 export function badgeNote(sources: readonly BadgeSource[]): UpdateBadgeNote {
   if (sources.length === 0) return { kind: "none" };
   if (sources.length === 1) return sources[0]!;
-  return {
-    kind: "mixed",
-    updatesOnly: sources.every((s) => s.kind !== "errors" && s.kind !== "moduleRequests"),
-  };
+  return { kind: "mixed", updatesOnly: onlyUpdates(sources) };
 }

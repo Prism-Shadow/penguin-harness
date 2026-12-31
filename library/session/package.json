@@ -57,6 +57,10 @@
       "types": "./dist/runtime-port.d.ts",
       "import": "./dist/runtime-port.js"
     },
+    "./approval-order": {
+      "types": "./dist/approval-order.d.ts",
+      "import": "./dist/approval-order.js"
+    },
     "./access": {
       "types": "./dist/access.d.ts",
       "import": "./dist/access.js"
@@ -64,6 +68,10 @@
     "./resources": {
       "types": "./dist/resources.d.ts",
       "import": "./dist/resources.js"
+    },
+    "./repos/queued-messages": {
+      "types": "./dist/repos/queued-messages.d.ts",
+      "import": "./dist/repos/queued-messages.js"
     },
     "./repos/schedules": {
       "types": "./dist/repos/schedules.d.ts",
@@ -202,6 +210,7 @@
     "./web/chat/approval-mode": "./src/web/chat/approval-mode.ts",
     "./web/chat/audio-clips": "./src/web/chat/audio-clips.ts",
     "./web/chat/body/draft-view": "./src/web/chat/body/draft-view.tsx",
+    "./web/chat/body/folder-gone-line": "./src/web/chat/body/folder-gone-line.tsx",
     "./web/chat/chat-defaults-event": "./src/web/chat/chat-defaults-event.ts",
     "./web/chat/chat-input": "./src/web/chat/chat-input.tsx",
     "./web/chat/chat-page": "./src/web/chat/chat-page.tsx",
@@ -247,6 +256,7 @@
     "./web/chat/recall-draft": "./src/web/chat/recall-draft.ts",
     "./web/chat/reference-chip": "./src/web/chat/reference-chip.tsx",
     "./web/chat/refused-handoff-notice": "./src/web/chat/refused-handoff-notice.tsx",
+    "./web/chat/failure-help": "./src/web/chat/failure-help.ts",
     "./web/chat/request-failure-dialog": "./src/web/chat/request-failure-dialog.tsx",
     "./web/chat/request-failure-report": "./src/web/chat/request-failure-report.ts",
     "./web/chat/request-notice": "./src/web/chat/request-notice.ts",
@@ -259,6 +269,7 @@
     "./web/chat/session-handover": "./src/web/chat/session-handover.ts",
     "./web/chat/session-project": "./src/web/chat/session-project.ts",
     "./web/chat/session-stats": "./src/web/chat/session-stats.tsx",
+    "./web/chat/session/use-resend-on-switch": "./src/web/chat/session/use-resend-on-switch.ts",
     "./web/chat/skill-use": "./src/web/chat/skill-use.ts",
     "./web/chat/slash-token": "./src/web/chat/slash-token.ts",
     "./web/chat/start-dashboard": "./src/web/chat/start-dashboard.tsx",
@@ -269,9 +280,11 @@
     "./web/chat/use-agent-skills": "./src/web/chat/use-agent-skills.ts",
     "./web/chat/use-memory-listing": "./src/web/chat/use-memory-listing.ts",
     "./web/chat/use-route-lookup": "./src/web/chat/use-route-lookup.ts",
+    "./web/chat/use-session-draft": "./src/web/chat/use-session-draft.ts",
     "./web/chat/use-session-stream": "./src/web/chat/use-session-stream.ts",
     "./web/chat/user-message-body": "./src/web/chat/user-message-body.ts",
     "./web/chat/user-shortcuts": "./src/web/chat/user-shortcuts.ts",
+    "./web/chat/waiting-row": "./src/web/chat/waiting-row.tsx",
     "./web/chat/work-group": "./src/web/chat/work-group.tsx",
     "./web/chat/work-summary": "./src/web/chat/work-summary.ts",
     "./web/dock": "./src/web/dock/index.ts",
@@ -288,6 +301,7 @@
     "./web/dock/panel-context": "./src/web/dock/panel-context.tsx",
     "./web/dock/panel-registry": "./src/web/dock/panel-registry.ts",
     "./web/dock/session-workbench-page": "./src/web/dock/session-workbench-page.tsx",
+    "./web/lib/waiting-subagents": "./src/web/lib/waiting-subagents.ts",
     "./web/session-list": "./src/web/session-list/index.ts",
     "./web/session-list/delete-workspace": "./src/web/session-list/delete-workspace.ts",
     "./web/session-list/deps": "./src/web/session-list/deps.ts",
@@ -302,11 +316,12 @@
     "./web/schedules/main-dock-panel": "./src/web/schedules/main-dock-panel.tsx",
     "./web/schedules/module": "./src/web/schedules/module.ts",
     "./web/schedules/schedule-ai-modal": "./src/web/schedules/schedule-ai-modal.tsx",
+    "./web/schedules/schedule-create": "./src/web/schedules/schedule-create.tsx",
     "./web/schedules/schedule-describe": "./src/web/schedules/schedule-describe.ts",
-    "./web/schedules/schedule-dock-panel": "./src/web/schedules/schedule-dock-panel.tsx",
     "./web/schedules/schedule-form-modal": "./src/web/schedules/schedule-form-modal.tsx",
     "./web/schedules/schedule-panel": "./src/web/schedules/schedule-panel.tsx",
     "./web/schedules/schedule-panel-state": "./src/web/schedules/schedule-panel-state.ts",
+    "./web/schedules/schedule-row": "./src/web/schedules/schedule-row.tsx",
     "./web/schedules/schedule-store": "./src/web/schedules/schedule-store.ts",
     "./web/schedules/schedule-suggestions": "./src/web/schedules/schedule-suggestions.tsx",
     "./web/schedules/schedule-upsert": "./src/web/schedules/schedule-upsert.ts",
@@ -335,7 +350,6 @@
     "smol-toml": "^1.9.1"
   },
   "devDependencies": {
-    "@prismshadow/penguin-ui": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

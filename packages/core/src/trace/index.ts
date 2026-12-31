@@ -1,11 +1,15 @@
-export { formatTraceFileName, parseTraceFileName } from "./file-name.js";
+export { formatTraceFileName, parseTraceFileName, traceCopyFileName } from "./file-name.js";
 export type { ParsedTraceFileName } from "./file-name.js";
-export { Writer, readTrace } from "./writer.js";
+export { Writer, forgetTraces, readTrace, settleTrace } from "./writer.js";
 export type { WriterOptions } from "./writer.js";
+export type { UnsavedReason, UnsavedTrace } from "./unsaved.js";
 export {
   findLatestTraceFile,
+  holdsContext,
   latestSessionId,
+  listTraceFiles,
   parseTraceLines,
+  parseTraceTolerant,
   readTraceTolerant,
   resumeTrace,
 } from "./resume.js";

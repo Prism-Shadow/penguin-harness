@@ -24,8 +24,8 @@ import {
 const DATE_DIR = "2026-11-29";
 const SID = "session-2026-11-29-12-00-00-abcd1000";
 
-function shardContent(sessionId: string, prompt: string): string {
-  const meta = sessionMeta({
+function metaOf(sessionId: string) {
+  return sessionMeta({
     session_id: sessionId,
     workspace: "/tmp/ws",
     provider: "custom",
@@ -35,7 +35,10 @@ function shardContent(sessionId: string, prompt: string): string {
     source: "user",
     system_prompt: "sp",
   });
-  return `${JSON.stringify(meta)}\n${JSON.stringify(userText(prompt))}\n`;
+}
+
+function shardContent(sessionId: string, prompt: string): string {
+  return `${JSON.stringify(metaOf(sessionId))}\n${JSON.stringify(userText(prompt))}\n`;
 }
 
 describe("Trace shards past 999", () => {
@@ -65,6 +68,7 @@ describe("Trace shards past 999", () => {
     const writer = new Writer({ tracesDir, sessionId: SID, dateDir: DATE_DIR, startIndex: 999 });
     await writer.write(userText("closing 999"));
     await writer.rotate();
+    await writer.write(metaOf(SID));
     await writer.write(userText("opening 1000"));
 
     expect(basename(writer.currentPath())).toBe(`${SID}_1000.jsonl`);

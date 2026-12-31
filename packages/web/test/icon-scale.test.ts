@@ -15,7 +15,11 @@
 import { describe, expect, it } from "vitest";
 import { ICON_SIZE } from "@prismshadow/penguin-ui";
 import { INITIAL_THEME_ID, THEME_MODES } from "../../ui/src/tokens";
-import { analyzePack, packFolders, resolveThemeValue } from "../../ui/src/testing/theme-tokens";
+import {
+  analyzePack,
+  packFolders,
+  resolveThemeValue,
+} from "../../theme-pack/src/testing/theme-tokens";
 import { expectEveryRootScanned, expectSingleHome, scanSources } from "./helpers/roots";
 
 const SCAN = scanSources();

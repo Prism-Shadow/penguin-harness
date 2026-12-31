@@ -221,11 +221,12 @@ While a Task is running, the host can queue a user message with `session.steer(i
 - The engine wraps the input's user text in a **standalone user text message** delimited by `[user_steering]…[/user_steering]`.
 - The message is sent alongside that turn's tool outputs. When the turn produced no tool calls, the steering message is sent alone as the continuation input; the Task keeps going instead of ending.
 
-### Text and images in a steering message
+### Text, images and audio in a steering message
 
 - The input's user text becomes the body of the `[user_steering]` block.
 - Its images fold into `[attached image: <path>]` lines **inside** the block, exactly as a Prompt's images do, so an image with no caption is a complete steering message. The block must stay the whole text; otherwise the message would lose its steering identity and read as a new Task.
-- On a model with vision, the image messages follow the block as references to the saved files.
+- Its audio clips are saved the same way and named by `[attached file: <path>]` lines inside the block.
+- On a model that takes images or audio, the image or audio messages follow the block as references to the saved files. Any other model gets only the paths.
 
 ### Delivery guarantees
 
@@ -265,7 +266,7 @@ Only a `retryable` LLM failure triggers an in-run reconnect; a `fatal` one ends 
 The `retryable` class is deliberately wide. It covers:
 
 - transport drops and idle timeouts;
-- `408`, `429` and `5xx` responses;
+- `408`, `409`, `429` and `5xx` responses, and any response with `x-should-retry: true` (a `409` with `x-should-retry: false` is not retried);
 - malformed or truncated responses, such as a response JSON parse failure or a cleanly truncated stream;
 - every error the classifier cannot place.
 
@@ -274,7 +275,7 @@ The fatal detector is a deterministic allowlist. A gateway that phrases a transi
 A `fatal` failure stops the run at once, without retrying. It covers:
 
 - the provider refusing the request as sent, HTTP `400`, `413`, `415` or `422` (`rejected`), for instance invalid parameters or a prompt longer than the model takes; on a context that has already completed a turn this one hands off instead (see [A refused request hands off](#a-refused-request-hands-off));
-- any other definitive provider `4xx`, such as `402` (balance), `403` (permission) or `404` (no such model) (`denied`): the provider will not serve this account or model. `401` is `auth`, and `408` and `429` are retried;
+- any other definitive provider `4xx`, such as `402` (balance), `403` (permission) or `404` (no such model) (`denied`): the provider will not serve this account or model. `401` is `auth`, and `408`, `409` and `429` are retried;
 - a credential failure (`auth`);
 - a deterministic client-side rejection, such as fast mode on a model without a fast tier (`unsupported`);
 - input that cannot be assembled into a request (`invalid_input`).

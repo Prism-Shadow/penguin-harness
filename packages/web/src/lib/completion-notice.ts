@@ -20,6 +20,10 @@ export interface FinishedNotice {
 interface NoticeBridge {
   finished(notice: FinishedNotice): void;
   onOpen(listener: (sessionId: string) => void): () => void;
+  /** Shows one now; false when the system did not. Absent in an older desktop app. */
+  tryNotice?(text: { title: string; body: string }): Promise<boolean>;
+  /** Absent in an older desktop app, and where the system has no address for them. */
+  openSettings?(): void;
 }
 
 function noticeBridge(): NoticeBridge | null {
@@ -53,6 +57,23 @@ export function announceFinished(notice: FinishedNotice, open: () => void): void
     // Notification construction is best-effort; a platform refusing it must not
     // break the app.
   }
+}
+
+/**
+ * Whether the desktop shell shows the notifications here. It hears of a refusal only when it tries:
+ * the page's own permission reads as given in the desktop app, whatever the system does.
+ */
+export const shellShowsNotices = (): boolean => noticeBridge() !== null;
+
+/** Shows one through the desktop shell; null where there is none that can. */
+export function tryShellNotice(title: string, body: string): Promise<boolean> | null {
+  return noticeBridge()?.tryNotice?.({ title, body }) ?? null;
+}
+
+/** Opens the system's notification settings; null where this window can't. */
+export function notificationSettingsOpener(): (() => void) | null {
+  const shell = noticeBridge();
+  return shell?.openSettings === undefined ? null : () => shell.openSettings?.();
 }
 
 /** Calls `open` with each conversation the shell has this window show; returns its unsubscribe. */

@@ -19,6 +19,11 @@ export function settingAsWritten(key: string, value: unknown): string {
   return text === null || text.length > MAX_QUOTED ? key : `${key} = ${text}`;
 }
 
+/** `table`'s keys that are not in `known`, in the file's order. */
+export function unknownKeysOf(table: Record<string, unknown>, known: readonly string[]): string[] {
+  return Object.keys(table).filter((key) => !known.includes(key));
+}
+
 const reported = new Set<string>();
 
 /** Logs one line about a file's setting, once per process: these files are read on every request. */

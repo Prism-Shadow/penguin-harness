@@ -13,7 +13,8 @@
  * was held, the machine's API socket coming up again.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ComposerCard, EmptyState, Skeleton, WallpaperSurface } from "@prismshadow/penguin-ui";
+import { Card, CardContent } from "@prismshadow/penguin-kit";
+import { HistoryIcon } from "lucide-react";
 import {
   ApiError,
   S,
@@ -26,10 +27,13 @@ import {
   useMachines,
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
+import { HistoryBars } from "./history-loading";
 import { listedAway, machineAway, stoppedWaiting, type StoppedReason } from "./machine-away";
 import { MachineCover, type MachineCoverReading } from "./machine-cover";
 import { MessageStream, type StreamRenderContext } from "./message-stream";
 import type { SessionStreamState } from "./use-session-stream";
+import { ComposerFooter } from "./body/composer-footer";
+import { PaneState } from "./body/transcript-parts";
 
 type Copy = { items: ChatItem[] } | "miss" | "failed";
 interface Reading {
@@ -268,16 +272,10 @@ export function dockMachineCover(view: OfflineSessionView | null, live: boolean)
  */
 export function OfflineHistoryNote({ copy }: { copy: OfflineSessionView["copy"] }) {
   const words = S.chat.offlineHistory;
-  if (copy === null) {
-    return (
-      <div className="space-y-3 p-6">
-        <Skeleton className="h-5 w-1/3" />
-        <Skeleton className="h-5 w-2/3" />
-      </div>
-    );
-  }
+  if (copy === null) return <HistoryBars />;
   return (
-    <EmptyState
+    <PaneState
+      icon={<HistoryIcon />}
       title={copy === "miss" ? words.miss : copy === "failed" ? words.failed : words.empty}
     />
   );
@@ -299,20 +297,14 @@ export function OfflineSessionHistory(view: OfflineSessionView) {
           <OfflineHistoryNote copy={items !== null ? { items } : view.copy} />
         )}
       </div>
-      <WallpaperSurface className="shrink-0 border-t border-gray-200 bg-canvas px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 md:pb-3 dark:border-gray-800">
-        <div className="mx-auto max-w-3xl">
-          <ComposerCard
-            textarea={{ value: "", readOnly: true, tabIndex: -1, "aria-hidden": true }}
-            cover={
-              <MachineCover
-                projectId={view.projectId}
-                reading={offlineCover(view)}
-                drafted={false}
-              />
-            }
-          />
-        </div>
-      </WallpaperSurface>
+      {/* The input box's place, holding nothing but the cover. */}
+      <ComposerFooter>
+        <Card role="status">
+          <CardContent>
+            <MachineCover projectId={view.projectId} reading={offlineCover(view)} drafted={false} />
+          </CardContent>
+        </Card>
+      </ComposerFooter>
     </>
   );
 }

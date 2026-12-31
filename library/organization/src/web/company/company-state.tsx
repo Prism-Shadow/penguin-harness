@@ -18,9 +18,7 @@
  * whatever page is open (the new-chat page, say) instead of the company landing. Company mode is
  * entered only by the user: the mode switch, or an `/org` route.
  *
- * Entering company mode is also where the shell says the mode is a beta: the first switch
- * into it in a browser raises the notice once (company-beta.tsx keeps the
- * flag), which is why `setWorkMode` is the single handler both mode switches call.
+ * `setWorkMode` is the single handler both mode switches call.
  *
  * The chosen mode and the organization last opened are user preferences (`workMode`,
  * `lastOrgKey` in ui_prefs) mirrored into localStorage (lib/work-mode.ts) so a reload stands
@@ -57,7 +55,6 @@ import type {
 } from "@prismshadow/penguin-library-organization/types";
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
-import { toastAttention } from "@prismshadow/penguin-ui";
 import {
   api,
   isCurrentProject,
@@ -75,13 +72,15 @@ import {
   useProject,
   CompanyContext,
   type CompanyContextValue,
+  type NamedOrganization,
+  catalogScope,
+  createCatalogStore,
   type CompanyVersions,
   type TicketDialogTarget,
   type UserEventHandler,
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 
-import { markBetaNoticeShown, shouldShowBetaNotice } from "./company-beta";
 import { channelBadgeCounts } from "./channel-list";
 
 import { withDeskMessagingChannel } from "./org-sessions";
@@ -154,6 +153,27 @@ export function useCompanyEvents(handler: CompanyEventListener): void {
   useEffect(() => subscribeCompanyEvents((ev) => ref.current(ev)), []);
 }
 
+/**
+ * The organizations of one account in one Project as they were last listed, by name and state only.
+ * They are kept over a restart: the sidebar names the open one from its first frame, and not once
+ * the server has read every ticket of every organization.
+ */
+export const organizationNames = createCatalogStore<NamedOrganization[]>(
+  "organizations.v1",
+  (list) =>
+    list.map(({ projectId, orgId, name, status, invalid }) => ({
+      projectId,
+      orgId,
+      name,
+      status,
+      ...(invalid !== undefined ? { invalid } : {}),
+    })),
+  (list) =>
+    Array.isArray(list) &&
+    list.every((org) => typeof org?.orgId === "string" && typeof org.name === "string"),
+  { lasting: true },
+);
+
 interface CompanyStoreState {
   /** The server's master switch (`MeResponse.companyMode`), as the auth context last read it. */
   serverEnabled: boolean;
@@ -177,7 +197,7 @@ interface CompanyStoreState {
   orgsPartial: boolean;
   /**
    * The open organization's channels, as `GET /channels` last answered them — the sidebar's
-   * list, the rail's rows and the channel view all read this one copy. Null before the first
+   * list and the channel view all read this one copy. Null before the first
    * listing of the organization now open.
    */
   channels: OrgChannelItem[] | null;
@@ -219,7 +239,8 @@ interface CompanyStoreState {
   adoptLastOrg: () => void;
   reloadChannels: (projectId: string, orgId: string) => Promise<void>;
   markChannelRead: (channelId: string) => void;
-  reloadOrganizations: (projectIds: readonly string[]) => Promise<void>;
+  /** `userId` is the account the names are kept for; without one they are not. */
+  reloadOrganizations: (projectIds: readonly string[], userId?: string | null) => Promise<void>;
   forgetMissingOrganizations: () => void;
   reloadOrgSessions: (projectId: string) => Promise<void>;
   /** A desk was bound to a messaging bot here (or unbound: null): its row's mark follows without a re-read. */
@@ -315,14 +336,6 @@ export function createCompanyStore(options: { serverEnabled?: boolean } = {}) {
       if (mode === "company" && !companyModeAvailable(get())) return;
       storeWorkMode(mode);
       set({ workMode: mode });
-      // The mode is a beta, and this is the one place a person enters it: both switches and
-      // the `/org` landing come through here, and hydrating the stored preference does not
-      // (it sets the field directly), so the notice follows a deliberate move and never a
-      // reload. Once per browser — the flag is the only state it keeps.
-      if (mode === "company" && shouldShowBetaNotice()) {
-        markBetaNoticeShown();
-        toastAttention(S.company.betaNotice);
-      }
       // Leaving company mode is what drops the open organization — not leaving its routes.
       // A desk or ticket conversation renders at `/chat/:sessionId` with the company sidebar
       // around it, and that sidebar lists this organization's channels and desks.
@@ -451,19 +464,36 @@ export function createCompanyStore(options: { serverEnabled?: boolean } = {}) {
       });
     },
 
-    reloadOrganizations: async (projectIds) => {
+    reloadOrganizations: async (projectIds, userId = null) => {
       set({ orgsLoading: true });
+      const lists: Array<OrganizationSummary[] | null> = projectIds.map(() => null);
       try {
-        const lists = await Promise.all(
-          projectIds.map((projectId) =>
-            api
-              .listOrganizations(projectId)
-              .then((res) => res.organizations)
-              // One Project's failure (lost access, a transient error) must not hide the
-              // rest — but it is recorded, since the shortened list is not evidence that
-              // anything was deleted (forgetMissingOrganizations).
-              .catch(() => null),
-          ),
+        await Promise.all(
+          projectIds.map((projectId, i) => {
+            const ask = async () => {
+              const { organizations } = await api.listOrganizations(projectId);
+              lists[i] = organizations;
+              // The first time, each Project's own as soon as they are there: the open one has a
+              // name before the slowest Project answers. Later the list changes as a whole.
+              if (!get().orgsLoaded)
+                set((state) => ({
+                  organizations: [
+                    ...state.organizations.filter((o) => o.projectId !== projectId),
+                    ...organizations,
+                  ],
+                }));
+              return organizations;
+            };
+            // One Project's failure (lost access, a transient error) must not hide the
+            // rest — but it is recorded, since the shortened list is not evidence that
+            // anything was deleted (forgetMissingOrganizations).
+            if (userId === null) return ask().catch(() => undefined);
+            // Through the names' own store: an answer that lands after a sign-out is not kept, and
+            // a refusal takes the names with it.
+            const names = catalogScope(projectId, userId);
+            organizationNames.invalidate(names);
+            return organizationNames.read(names, ask);
+          }),
         );
         set({
           organizations: lists.filter((list) => list !== null).flat(),
@@ -717,8 +747,8 @@ export function CompanyProvider({ children }: { children: ReactNode }) {
       });
       return;
     }
-    void store.getState().reloadOrganizations(projectIdsKey.split(","));
-  }, [store, serverEnabled, projectIdsKey, orgsVersion]);
+    void store.getState().reloadOrganizations(projectIdsKey.split(","), userId);
+  }, [store, serverEnabled, projectIdsKey, orgsVersion, userId]);
 
   const { orgsLoaded, orgsPartial } = state;
   const orgListKey = state.organizations.map((o) => orgKey(o.projectId, o.orgId)).join(",");
@@ -791,6 +821,12 @@ export function CompanyProvider({ children }: { children: ReactNode }) {
         : (state.organizations.find(
             (o) => o.projectId === shown.projectId && o.orgId === shown.orgId,
           ) ?? null);
+    const named =
+      shown === null || userId === null
+        ? undefined
+        : organizationNames
+            .get(catalogScope(shown.projectId, userId))
+            .value?.find((o) => o.orgId === shown.orgId);
     return {
       serverEnabled: state.serverEnabled,
       personalEnabled: state.personalEnabled,
@@ -804,6 +840,7 @@ export function CompanyProvider({ children }: { children: ReactNode }) {
       orgsLoaded: state.orgsLoaded,
       currentOrgKey: state.currentOrgKey,
       currentOrg,
+      currentOrgNamed: currentOrg ?? named ?? null,
       lastOrgKey: state.lastOrgKey,
       setCurrentOrg: state.setCurrentOrg,
       channels: state.channels,
@@ -831,11 +868,11 @@ export function CompanyProvider({ children }: { children: ReactNode }) {
       ticketsChanged: state.ticketsChanged,
       versions: state.versions,
       reloadOrganizations: () =>
-        state.reloadOrganizations(projectIdsKey === "" ? [] : projectIdsKey.split(",")),
+        state.reloadOrganizations(projectIdsKey === "" ? [] : projectIdsKey.split(","), userId),
       reloadOrgSessions: () =>
         currentProjectId === null ? Promise.resolve() : state.reloadOrgSessions(currentProjectId),
     };
-  }, [state, projectIdsKey, currentProjectId]);
+  }, [state, projectIdsKey, currentProjectId, userId]);
 
   return <CompanyContext.Provider value={value}>{children}</CompanyContext.Provider>;
 }

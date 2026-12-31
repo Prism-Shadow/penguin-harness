@@ -15,6 +15,7 @@ import type {
   SessionCategoryCounts,
   SessionInfo,
 } from "@prismshadow/penguin-server/api";
+import type { LaidOutSession } from "./still-rows";
 
 /** Group key of the merged temporary-workspace group ("\0" can never appear in a filesystem path, so it never collides with a real Workspace). */
 export const TEMP_WORKSPACE_GROUP_KEY = "\0temp-workspaces";
@@ -102,9 +103,8 @@ export function workspaceLabel(workspace: string): string {
 }
 
 /**
- * Sidebar page size: sessions fetched per (Agent, category) per page, and the display cap
- * step of every list — 10 conversations show by default and every click on the list's
- * "Show N more chats" row reveals 10 more. Fetches use limit = SIDEBAR_PAGE_SIZE + 1 (see splitPage)
+ * Sidebar page size: sessions fetched per (Agent, category) per page, and how many every list
+ * shows until it is opened (revealPlan). Fetches use limit = SIDEBAR_PAGE_SIZE + 1 (see splitPage)
  * so one request both fills a page and answers "is there more" without a
  * response-envelope change. Pages run in activity order (compareActivityDesc), cut at the
  * watermark (cutAtWatermark) wherever several streams merge.
@@ -112,50 +112,7 @@ export function workspaceLabel(workspace: string): string {
 export const SIDEBAR_PAGE_SIZE = 10;
 
 /**
- * Groups (Agents / Workspace groups) rendered per sidebar page. With dozens of groups the
- * full list renders too tall to scan (#139), so the sidebar paginates them: one page at a
- * time, stepped by the pager below the list. A pure display window — every group's data
- * loading is unchanged, and the manual group order is committed over the whole sequence,
- * not the page on screen.
- */
-export const SIDEBAR_GROUP_PAGE_SIZE = 10;
-
-/** Pages `total` groups take (always at least one, so an empty list still has a page 1). */
-export function groupPageCount(total: number, pageSize = SIDEBAR_GROUP_PAGE_SIZE): number {
-  return Math.max(1, Math.ceil(total / pageSize));
-}
-
-/**
- * A stored page number pinned inside the pages that currently exist. Groups come and go
- * (a Workspace is removed, an Agent is deleted, a Project switch swaps the whole list),
- * and a page that outlived its groups must land on the last real one rather than render
- * an empty sidebar.
- */
-export function clampGroupPage(
-  page: number,
-  total: number,
-  pageSize = SIDEBAR_GROUP_PAGE_SIZE,
-): number {
-  return Math.min(Math.max(page, 0), groupPageCount(total, pageSize) - 1);
-}
-
-/** The page a group at `index` of the ordered sequence renders on (0-based both ends). */
-export function groupPageOf(index: number, pageSize = SIDEBAR_GROUP_PAGE_SIZE): number {
-  return Math.floor(Math.max(index, 0) / pageSize);
-}
-
-/** The groups of one page, in the order given (the caller has already sorted them). */
-export function groupPageSlice<T>(
-  groups: readonly T[],
-  page: number,
-  pageSize = SIDEBAR_GROUP_PAGE_SIZE,
-): T[] {
-  const start = clampGroupPage(page, groups.length, pageSize) * pageSize;
-  return groups.slice(start, start + pageSize);
-}
-
-/**
- * Conversations of one group that its reveal row still hides — what "Show N more chats"
+ * Conversations of one group that its reveal row still hides — what "Show the other N chats"
  * counts. Computed from the group's OWN numbers only: `loaded` rows are in memory,
  * `shown` of them are past the display cap, and `total` is the group's exact server share
  * — except once every Agent that could hold its rows is fully fetched (`fullyLoaded`),
@@ -177,124 +134,104 @@ export function hiddenRowCount({
 }
 
 /**
- * The display window of one list — a sidebar group's rows, or a group of the archive page;
- * both obey the same rule and both read it from here (time mode's list spreads it over its
- * buckets: sectionWindow). The list shows
- * `SIDEBAR_PAGE_SIZE` rows, every click on its one reveal row ("Show N more chats", N =
- * `hidden`) reveals one page more (revealStep), and a "show less" stands beside the reveal
- * row (not after it) from the moment the list is revealed past its first page, folding it
- * back to exactly that page. Rows beyond the cap stay in memory — a fetch that returned far
- * more than a page (a group fans out over every contributing Agent) is revealed a page at a
- * time instead of all at once.
+ * The display window of one sidebar list (time mode's list spreads it over its buckets:
+ * sectionWindow). The list shows `SIDEBAR_PAGE_SIZE` rows until its one reveal row ("Show the
+ * other N chats", N = `hidden`) is pressed, and then all of them: the row names the whole rest,
+ * so one press shows the whole rest. A "show less" stands beside it from then on and folds the
+ * list back to exactly its first page.
  *
- * `cap` is the list's current display cap, `loaded` the rows in memory, `total` its
+ * `open` says the reveal row was pressed, `loaded` is the rows in memory, `total` the list's
  * exact server share and `fullyLoaded` whether every Agent that could hold one of its
- * rows is fetched out (see hiddenRowCount for why that last one decides the count).
- * "Show less" needs both a raised cap and more loaded rows than a page — otherwise there
- * is nothing for it to fold away.
+ * rows is fetched out (see hiddenRowCount for why that last one decides the count). An open list
+ * whose rest is still being fetched keeps a `hidden` count, which its reveal row says it is
+ * loading. "Show less" needs both an open list and more loaded rows than a page — otherwise
+ * there is nothing for it to fold away.
  */
 export function revealPlan({
-  cap,
+  open,
   loaded,
   total,
   fullyLoaded,
 }: {
-  cap: number;
+  open: boolean;
   loaded: number;
   total: number;
   fullyLoaded: boolean;
 }): { shown: number; hidden: number; canCollapse: boolean } {
-  const shown = Math.min(Math.max(cap, 0), loaded);
+  const shown = open ? loaded : Math.min(SIDEBAR_PAGE_SIZE, loaded);
   return {
     shown,
     hidden: hiddenRowCount({ shown, loaded, total, fullyLoaded }),
-    canCollapse: cap > SIDEBAR_PAGE_SIZE && loaded > SIDEBAR_PAGE_SIZE,
+    canCollapse: open && loaded > SIDEBAR_PAGE_SIZE,
   };
 }
 
 /**
- * One click on a list's reveal row: the cap becomes one page more than the rows on screen,
- * and the click asks the server for the next page only when that cap runs past the rows
- * already in memory and some stream behind the list still has more (`canFetch`). Rows a
- * previous fetch over-returned are revealed without a request. Counting from what is shown
- * rather than from the old cap keeps a click to one page even after a fetch that came back
- * short or failed: the next click asks for the same page again instead of promising two. The
- * cap never drops below where it was, though — a window whose rows sit behind a folded time
- * bucket shows fewer than its cap, and a reveal must not shrink what that bucket opens onto.
+ * A list's first `count` rows and, past them, the ones it keeps: the open conversation has its row
+ * however far down its list it stands, or the sidebar would not say where the reader is.
  */
-export function revealStep({
-  cap,
-  shown,
-  loaded,
-  canFetch,
-}: {
-  cap: number;
-  shown: number;
-  loaded: number;
-  canFetch: boolean;
-}): { cap: number; fetch: boolean } {
-  const next = Math.max(cap, Math.max(shown, 0) + SIDEBAR_PAGE_SIZE);
-  return { cap: next, fetch: canFetch && loaded < next };
+export function firstRows<T>(rows: readonly T[], count: number, keep?: (row: T) => boolean): T[] {
+  const first = rows.slice(0, count);
+  return keep === undefined ? first : [...first, ...rows.slice(count).filter(keep)];
 }
 
 /**
  * The display window of one list drawn as consecutive sections that fold — time mode's
  * buckets, which are stretches of a single activity-ordered list rather than lists of their
- * own, so the cap, the count and the reveal row belong to the list: revealPlan's rule, spread
+ * own, so the window, the count and the reveal row belong to the list: revealPlan's rule, spread
  * over the sections.
  *
- * `cap` counts rows on screen and is spent section by section, in order, so the newest bucket
- * fills first. A folded section spends none of it: its rows are behind the reader's own fold,
+ * The window counts rows on screen and is spent section by section, in order, so the newest
+ * bucket fills first. A folded section spends none of it: its rows are behind the reader's own fold,
  * not behind the reveal row, so folding a bucket lets the next rows into view instead of
  * leaving the window spent on rows nobody can see. A section is drawn only while some of the
- * cap is left when the walk reaches it; every section after that is past the window's edge and
- * not drawn at all — which also means a drawn folded section, once opened, always gets a row.
+ * window is left when the walk reaches it; every section after that is past the window's edge and
+ * not drawn at all — which also means a drawn folded section, once opened, always gets a row. A
+ * row the list keeps (firstRows) is drawn past the edge too, under its own section.
  *
  * Per section, `rows` is null when it is not drawn, otherwise the rows it shows open; a folded
  * one gets the rows it would show if opened, which is what its fold opens onto and closes
  * from. `shown` counts the rows on screen and `hidden` what the reveal row still hides — the
- * rows the window has not reached, counted as hiddenRowCount counts them. `reachable` is the
- * loaded rows the cap could ever be spent on (those of open sections), which is what decides
- * whether a reveal needs the next server page (revealStep).
+ * rows the window has not reached, counted as hiddenRowCount counts them.
  */
 export function sectionWindow<T>({
   sections,
-  cap,
+  open,
   total,
   fullyLoaded,
+  keep,
 }: {
   sections: readonly { rows: readonly T[]; folded: boolean }[];
-  cap: number;
+  open: boolean;
   total: number;
   fullyLoaded: boolean;
+  keep?: (row: T) => boolean;
 }): {
   rows: (T[] | null)[];
   shown: number;
   hidden: number;
-  reachable: number;
   canCollapse: boolean;
 } {
-  const budget = Math.max(cap, 0);
-  let left = budget;
+  let left = open ? Infinity : SIDEBAR_PAGE_SIZE;
+  let shown = 0;
   let folded = 0;
   let loaded = 0;
-  let reachable = 0;
   const rows = sections.map((section) => {
     loaded += section.rows.length;
-    if (!section.folded) reachable += section.rows.length;
-    if (left === 0) return null;
-    const taken = section.rows.slice(0, left);
+    const taken = firstRows(section.rows, left, keep);
+    if (left === 0 && taken.length === 0) return null;
     if (section.folded) folded += section.rows.length;
-    else left -= taken.length;
+    else {
+      left -= Math.min(left, section.rows.length);
+      shown += taken.length;
+    }
     return taken;
   });
-  const shown = budget - left;
   return {
     rows,
     shown,
     hidden: hiddenRowCount({ shown: shown + folded, loaded, total, fullyLoaded }),
-    reachable,
-    canCollapse: shown > SIDEBAR_PAGE_SIZE,
+    canCollapse: open && shown > SIDEBAR_PAGE_SIZE,
   };
 }
 
@@ -358,9 +295,9 @@ export function activityWatermark(streams: readonly StreamPosition[]): ActivityK
 }
 
 /**
- * The rows a merged list shows: those at or above `watermark`, in activity order. `keep` (the
- * open conversation) stays wherever it falls — a reader is never left looking at a chat its
- * own list does not show. A null watermark keeps every row.
+ * The rows a merged list shows: those at or above `watermark`, in activity order. What `keep`
+ * names (the open conversation) stays wherever it falls — a reader is never left looking at a
+ * chat its own list does not show. A null watermark keeps every row.
  *
  * The rows below are fetched but held back: showing them now would let a later page insert
  * rows above them, and a list that grows anywhere but at its bottom reads as rows jumping.
@@ -368,12 +305,12 @@ export function activityWatermark(streams: readonly StreamPosition[]): ActivityK
 export function cutAtWatermark<T extends ActivityKey>(
   rows: readonly T[],
   watermark: ActivityKey | null,
-  keep?: string | null,
+  keep?: (row: T) => boolean,
 ): T[] {
   const kept =
     watermark === null
       ? [...rows]
-      : rows.filter((r) => r.sessionId === keep || compareActivityDesc(r, watermark) <= 0);
+      : rows.filter((r) => compareActivityDesc(r, watermark) <= 0 || keep?.(r) === true);
   return kept.sort(compareActivityDesc);
 }
 
@@ -396,7 +333,7 @@ export function splitPage<T>(fetched: T[], pageSize: number): { items: T[]; hasM
  * already — the user archived the Session, or a program opened it and nobody kept it — so the
  * archive page lists it, and every other row is the sidebar's.
  */
-export function sessionCategory(s: SessionInfo): SessionCategory | null {
+export function sessionCategory(s: LaidOutSession): SessionCategory | null {
   if (s.source === "company" || s.source === "subagent") return null;
   return s.archived ? "archived" : "active";
 }
@@ -407,8 +344,22 @@ export function sessionCategory(s: SessionInfo): SessionCategory | null {
  * draws — the archived, subagent or organization Session the chat page is showing — so the
  * page's writes keep reaching it; the sidebar draws only these.
  */
-export function isSidebarRow(s: SessionInfo): boolean {
+export function isSidebarRow(s: LaidOutSession): boolean {
   return sessionCategory(s) === "active" && !isOrgSession(s);
+}
+
+/** Whether the person opened this conversation and archived it; a program's own Session is not theirs. */
+export function isOwnArchived(s: LaidOutSession): boolean {
+  return s.archived && s.source === "user" && !isOrgSession(s);
+}
+
+/**
+ * Whether a conversation waits for the person: an approval is pending in one the sidebar lists, or
+ * in one they archived while it worked. Archiving stops no work, so what it asks still has to
+ * reach them.
+ */
+export function waitsForPerson(s: SessionInfo): boolean {
+  return s.pendingApprovalCount > 0 && (isSidebarRow(s) || isOwnArchived(s));
 }
 
 /**
@@ -416,7 +367,7 @@ export function isSidebarRow(s: SessionInfo): boolean {
  * over the stored title (untitled Sessions have none and never match a non-empty
  * query); a blank/whitespace query matches everything (search inactive).
  */
-export function matchesSessionQuery(s: SessionInfo, query: string): boolean {
+export function matchesSessionQuery(s: LaidOutSession, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (q === "") return true;
   return (s.title ?? "").toLowerCase().includes(q);
@@ -468,8 +419,7 @@ export function aggregateWorkspaceCounts(
 }
 
 /**
- * The Session the UI opens as "the last conversation" (the chat home's auto-select and
- * the collapsed rail's entry): the loaded row the user was last IN — not the one created
+ * The Session the UI opens as "the last conversation" (the chat home's auto-select): the loaded row the user was last IN — not the one created
  * last, which on a revisited conversation is a different row. Only a conversation of the
  * sidebar (an active row) qualifies: an archived Session — one the user filed away, or one a
  * program opened that nobody kept — and a subagent or company Session are not conversations of
@@ -477,8 +427,8 @@ export function aggregateWorkspaceCounts(
  * uniform ISO-8601 UTC like createdAt and comparable as a string), ties broken by sessionId —
  * the list's ordering convention. Input order doesn't matter.
  */
-export function latestConversation(sessions: readonly SessionInfo[]): SessionInfo | null {
-  let best: SessionInfo | null = null;
+export function latestConversation<T extends LaidOutSession>(sessions: readonly T[]): T | null {
+  let best: T | null = null;
   for (const s of sessions) {
     if (sessionCategory(s) !== "active") continue;
     if (
@@ -668,7 +618,7 @@ export interface TimeGroup<T = SessionInfo> {
 
 /**
  * Buckets Sessions by their last activity into the three time groups, in TIME_BUCKETS
- * order. Empty buckets are dropped — a "Last day" header over nothing states an absence
+ * order; `usedAt` is a row's last activity where the list knows better than the row. Empty buckets are dropped — a "Last day" header over nothing states an absence
  * the list is not asked to report. Members are sorted in activity order (compareActivityDesc;
  * the flat store list merges per-Agent responses, so its order is not one to rely on); the
  * sidebar re-orders them again for pins and manual sort. The caller has already cut the rows at
@@ -677,10 +627,11 @@ export interface TimeGroup<T = SessionInfo> {
 export function groupSessionsByTime<T extends ActivityKey>(
   sessions: readonly T[],
   nowMs: number,
+  usedAt: (row: T) => string = (row) => row.lastActiveAt,
 ): TimeGroup<T>[] {
   const byBucket = new Map<TimeBucket, T[]>();
   for (const s of sessions) {
-    const bucket = timeBucketOf(s.lastActiveAt, nowMs);
+    const bucket = timeBucketOf(usedAt(s), nowMs);
     const list = byBucket.get(bucket);
     if (list) list.push(s);
     else byBucket.set(bucket, [s]);

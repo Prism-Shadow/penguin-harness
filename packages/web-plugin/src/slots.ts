@@ -6,7 +6,7 @@
  * A contribution's data half is written out in the manifest literal and checked at boot; its code
  * half is the contributor's `@Bind("<id>")` field.
  */
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 
 /** The data half of every slot whose contributions only need a place: ascending `order`. */
 export interface Ordered {
@@ -34,7 +34,7 @@ export interface DockPanelData {
   /** The panel's name on its tab and in the docks' menus, in English and in Chinese. */
   title: string;
   titleZh: string;
-  /** Its mark: a key of the UI package's icon registry (`ICONS`). */
+  /** Its icon, by name (`packages/web/src/lib/named-icons.ts`). */
   icon: string;
   /** Its place in the docks' menus, ascending. */
   order: number;
@@ -66,8 +66,8 @@ export interface DockPanelDefinition {
   id: string;
   /** Its name, read at call time (the language on screen). */
   label: () => string;
-  /** Its glyph's path (an `ICONS` value). */
-  glyph: string;
+  /** Its mark: an icon component sized by the slot it sits in. */
+  icon: ComponentType<{ className?: string }>;
   order: number;
   /** @deprecated As `DockPanelData.lead`: read by nothing. */
   lead?: boolean;
@@ -103,14 +103,14 @@ export type DockLayoutListener = () => void;
 
 // ------------------------------------------------------------------ SettingsModule
 
-/** `SettingsModule.sections`, data half: one page of the Settings dialog. */
+/** `SettingsModule.sections`, data half: one part of Settings, on a page of its own or a plugin's. */
 export interface SettingsSectionData {
   /** The page's key: what `requestSettings({ section })` names. */
   key: string;
   /**
-   * The rail heading it sits under: the viewer's own preferences, the whole server's, or a
-   * plugin's — `plugin` joins the page of the plugin `plugin` names instead of taking a rail entry
-   * of its own, in its personal part (`visibility: "everyone"`) or its server part (`"admin"`).
+   * Whose settings they are: the viewer's own, the whole server's, or a plugin's — `plugin` joins
+   * the page of the plugin `plugin` names, in its personal part (`visibility: "everyone"`) or its
+   * server part (`"admin"`). The App Center opens that page.
    */
   group: "personal" | "server" | "plugin";
   /** With `group: "plugin"`: the npm package of the plugin whose page it joins. */
@@ -118,32 +118,94 @@ export interface SettingsSectionData {
   /** Who sees it: every signed-in viewer, or admins alone. */
   visibility: "everyone" | "admin";
   /**
-   * Its rail glyph: a key of the UI package's icon registry (`ICONS`). In a plugin's page, the
+   * Its icon, by name (`packages/web/src/lib/named-icons.ts`). In a plugin's page, the
    * page's glyph when the plugin library has no icon for the plugin.
    */
   icon: string;
-  /** Its place in the rail among every page, the Web App's own included, ascending; in a plugin's page, its place there. */
+  /** Its place among the parts of the page it is on, ascending. */
   order: number;
+  /**
+   * The Settings page it joins, drawn after that page's own cards: `appearance`, `chat`,
+   * `keyboard`, `account`, `access` (Agent access), `storage`, `server` or `general`. The
+   * names of the pages before those still work and mean the page that has their settings now
+   * (`conversations` and `backup` are `storage`, `sandbox` is `access`). Without one, a `personal`
+   * or `server` part is a page of its own, which a row of General & updates opens, and a `plugin`
+   * part joins its plugin's page.
+   */
+  category?: string;
 }
 
-/** What the Settings dialog hands a contributed page. */
+/** What Settings hands a contributed page. */
 export interface SettingsPageProps {
   /**
-   * Goes to another page of the same dialog — by key, the app's own (`archived`) or a contributed
-   * one — through the dialog's leave guard, as the rail does. A page the viewer may not open
-   * falls back to their first.
+   * Goes to another Settings page — by key, the app's own (`archived`) or a contributed one —
+   * through the leave guard, as the sidebar does. A page the viewer may not open falls back to
+   * their first.
    */
   openPage: (key: string) => void;
+  /**
+   * Goes to one of this page's own sub-pages (`SettingsSectionCode.pages`, by its name), through
+   * the leave guard: a history entry like any other. With null, ends a sub-page whose task is done:
+   * the page itself takes its place in the history. On a page that names no `category` it does
+   * nothing.
+   */
+  openSubPage: (name: string | null) => void;
+  /**
+   * What the page and its sub-pages keep while the reader is on another page (a selection, a
+   * filter), under names of their own. It lives until the app is loaded again or someone else
+   * signs in; writing to it draws nothing.
+   */
+  kept: Map<string, unknown>;
+  /**
+   * Draws `content` under the page, outside what scrolls: what must stay in reach however long the
+   * page is (how much is selected, and its Delete). Call it once in the page's render, with null
+   * while there is nothing to show.
+   */
+  foot: (content: ReactNode) => ReactNode;
+}
+
+/**
+ * A page under a contributed page, for a task that needs a page of its own (a review before a
+ * delete): it has its own address, so back, forward and a link work, and Settings draws its top
+ * (the icon, `label`, `info`) and the trail back. Its body is unmounted as the reader leaves it:
+ * what must survive going back and forward (a selection) goes in `SettingsPageProps.kept`.
+ */
+export interface SettingsSubPageCode {
+  /** Its name, read at render time. */
+  label: () => string;
+  /** What it is for, one line under the name. */
+  info?: () => string;
+  /** Its icon at the top, a key of the icon registry as `SettingsSectionData.icon`; the page's own when omitted. */
+  icon?: string;
+  Body: ComponentType<SettingsPageProps>;
+}
+
+/** One setting of a contributed page, as the Settings search and the search palette find it. */
+export interface SettingsSearchEntry {
+  /** Its name in each language: a query in either one finds it. */
+  label: { en: string; zh: string };
+  /** The row's `data-settings-anchor` on the page, which opening the result scrolls to and lights. */
+  anchor?: string;
+  /** The sub-page (`SettingsSectionCode.pages`) it opens, instead of a row of the page. */
+  page?: string;
+  /** Other words people look for it by, in either language. */
+  also?: readonly string[];
+  /** Whether the row is on the page now; asked at each search. Always there when omitted. */
+  shown?: () => boolean;
 }
 
 /** `SettingsModule.sections`, code half. */
 export interface SettingsSectionCode {
-  /** The page's name on the rail and over the pane, read at render time. */
+  /** The page's name in the lists and over the page, read at render time. */
   label: () => string;
-  /** The page's explanation behind the "?" beside its heading, when it has one. */
+  /** The page's explanation, one line under its name, when it has one. */
   info?: () => string;
   /** The page. */
   Body: ComponentType<SettingsPageProps>;
+  /** Its sub-pages, by the name their address carries. Only for a page that joins a `category`. */
+  pages?: Readonly<Record<string, SettingsSubPageCode>>;
+  /** Its settings, for the search. */
+  search?: readonly SettingsSearchEntry[];
 }
 
 // ------------------------------------------------------------------ ChatModule
@@ -157,8 +219,10 @@ export type SessionHandover = (fromScope: string, toSessionId: string) => Promis
 
 /** One row of a web link's context menu. */
 export interface LinkRow {
-  /** Its glyph's path (an `ICONS` value). */
-  glyph: string;
+  /** Its icon's name, as a page names its own (`PageData.icon`). */
+  icon?: string;
+  /** Older plugins hand over the path data of a 24×24 line drawing instead. */
+  glyph?: string;
   label: string;
   onSelect: () => void;
 }

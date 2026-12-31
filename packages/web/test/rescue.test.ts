@@ -22,7 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErrorBoundary } from "../src/rescue/error-boundary";
 import { bootFailedRoot, RescuePanel } from "../src/rescue/rescue-panel";
 import { adoptSafeModeParam, isSafeMode, setSafeMode } from "../src/rescue/safe-mode";
-import { SafeModeMarker } from "../src/rescue/safe-mode-marker";
+import { SafeModeNotice } from "../src/rescue/safe-mode-notice";
 import { setHostForTests, setPlatformForTests } from "../src/lib/shortcuts/platform";
 import { configureKeybindingsStoreForTests } from "../src/lib/shortcuts/store";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -135,10 +135,10 @@ describe("safe mode", () => {
     expect(isSafeMode()).toBe(false);
   });
 
-  it("the marker shows only while it is on, with its way out", () => {
-    expect(renderToStaticMarkup(createElement(SafeModeMarker))).toBe("");
+  it("the notice shows only while it is on, with its way out", () => {
+    expect(renderToStaticMarkup(createElement(SafeModeNotice))).toBe("");
     setSafeMode(true);
-    const html = renderToStaticMarkup(createElement(SafeModeMarker));
+    const html = renderToStaticMarkup(createElement(SafeModeNotice));
     expect(html).toContain(zh.rescue.marker);
     expect(html).toContain(zh.rescue.leave);
   });

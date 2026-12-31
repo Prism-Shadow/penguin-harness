@@ -1,5 +1,5 @@
 /**
- * `penguin backup` — Settings › Backup & move in the shell, a thin client of the server's
+ * `penguin backup` — Settings › Storage & backup in the shell, a thin client of the server's
  * `/api/admin/backup` routes (it needs a running server, as `penguin storage` does):
  *
  *   penguin backup projects|plugins|agent-state|traces|all [--out <folder or file>]

@@ -11,7 +11,6 @@ import {
   INITIAL_DAYS_MAX,
   INITIAL_MESSAGES,
   appendMessage,
-  bubbleShape,
   buildStream,
   dayKind,
   earlierDay,
@@ -231,31 +230,5 @@ describe("isOwnRun", () => {
     // start reading as the reader's own message.
     expect(isOwnRun("user:", "")).toBe(false);
     expect(isOwnRun("user:alice", "")).toBe(false);
-  });
-});
-
-describe("bubbleShape", () => {
-  const run = (sender: string, n: number) => ({
-    sender,
-    messages: Array.from({ length: n }, (_, i) => msg(sender, `2026-09-02T10:0${i}:00Z`)),
-  });
-
-  it("marks the first and the last bubble of a run, on the side that wrote it", () => {
-    const others = run("agent:ceo", 3);
-    expect(bubbleShape(others, 0, "alice")).toEqual({ own: false, first: true, last: false });
-    expect(bubbleShape(others, 1, "alice")).toEqual({ own: false, first: false, last: false });
-    expect(bubbleShape(others, 2, "alice")).toEqual({ own: false, first: false, last: true });
-    const mine = run("user:alice", 2);
-    expect(bubbleShape(mine, 0, "alice")).toEqual({ own: true, first: true, last: false });
-    expect(bubbleShape(mine, 1, "alice")).toEqual({ own: true, first: false, last: true });
-  });
-
-  it("makes a run of one both its first and its last bubble", () => {
-    // The lone bubble carries the name, the avatar and the squared corner all at once.
-    expect(bubbleShape(run("user:bob", 1), 0, "alice")).toEqual({
-      own: false,
-      first: true,
-      last: true,
-    });
   });
 });

@@ -9,12 +9,14 @@
  * - Given a file that is not gzip, it is refused as not a backup.
  * - Given a backup of a newer format, it is refused with the update message.
  * - Given an entry this format does not know, it is passed over.
+ * - Given the version that made a backup and the one that runs, only a higher number is newer: the
+ *   parts count as numbers, and a pre-release tail or a missing part changes nothing.
  */
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BackupFormatError } from "../src/format/format.js";
+import { BackupFormatError, isNewerVersion } from "../src/format/format.js";
 import { readTarGz } from "../src/format/tar-read.js";
 import { scanBackup } from "../src/restore-driver.js";
 import { backupEntries, opener, tempDir, writeBackupFile } from "./helpers/backup-file.js";
@@ -127,5 +129,21 @@ describe("the backup file", () => {
     );
     const scanned = await scanBackup(opener(file), "all");
     expect(scanned.request.projects).toEqual([{ id: "alpha", name: "alpha", ownerId: "admin" }]);
+  });
+});
+
+describe("the version that made a backup", () => {
+  it("is newer only by a higher number", () => {
+    const newer = [
+      ["0.2.22", "0.2.13"],
+      ["0.2.10", "0.2.9"],
+      ["1.0", "0.9.9"],
+    ] as const;
+    for (const [made, runs] of newer) {
+      expect(isNewerVersion(made, runs), `${made} over ${runs}`).toBe(true);
+      expect(isNewerVersion(runs, made), `${runs} over ${made}`).toBe(false);
+    }
+    for (const same of ["0.2.23", "0.2.23-beta.1", "0.2.23.0"])
+      expect(isNewerVersion(same, "0.2.23"), same).toBe(false);
   });
 });

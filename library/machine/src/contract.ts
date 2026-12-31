@@ -410,9 +410,10 @@ export interface MachinesResponse {
   machines: MachineInfo[];
   /**
    * The version an install would leave on the remote — the base release, plus a `+hmr.<sha>`
-   * suffix when this server carries a pushed version to replicate. A source checkout answers
-   * with the image it last built, and null before its first build (see `checkoutImage`).
-   * Null otherwise only for a server that carries no image and builds none.
+   * suffix when this server carries a pushed version to replicate, or has unpacked the image its
+   * release ships (at the first install). A source checkout answers with the image it last
+   * built, and null before its first build (see `checkoutImage`). Null otherwise only for a
+   * server that carries no image and builds none.
    */
   imageVersion: string | null;
   /**
@@ -643,6 +644,7 @@ export type {
   HistoryHave,
   HistoryLinesFrame,
   HistoryLinesWindow,
+  HistoryNamedFiles,
   HistoryPartFrame,
   HistoryProgress,
   HistoryWindowPart,

@@ -21,7 +21,12 @@
 import { describe, expect, it } from "vitest";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import { machineRestartNeeded } from "@prismshadow/penguin-library-session/web/chat/machine-away";
-import { machineLink, remoteAgentsEmpty, S } from "@prismshadow/penguin-web/internal";
+import {
+  machineLink,
+  machineLinkWord,
+  remoteAgentsEmpty,
+  S,
+} from "@prismshadow/penguin-web/internal";
 
 const machine = (machineId: string, over: Partial<MachineInfo> = {}): MachineInfo => ({
   id: `ssh:${machineId}`,
@@ -131,5 +136,23 @@ describe("a conversation's restart notice", () => {
     });
     expect(machineRestartNeeded(list(away), "a")).toBeNull();
     expect(machineRestartNeeded(null, "a")).toBeNull();
+  });
+});
+
+describe("a machine's state beside its name", () => {
+  it("says every state it is out of reach in, in the Machines page's words", () => {
+    const words = S.machines.state;
+    expect(machineLinkWord("reconnecting")).toBe(words.reconnecting);
+    expect(machineLinkWord("reconnectStopped")).toBe(words.reconnectStopped);
+    expect(machineLinkWord("signInRefused")).toBe(words.signInRefused);
+    expect(machineLinkWord("stopped")).toBe(words.stopped);
+    expect(machineLinkWord("notConnected")).toBe(words.notConnected);
+    expect(machineLinkWord("missing")).toBe(words.unreachable);
+  });
+
+  it("says nothing while the machine answers, or before the list has", () => {
+    expect(machineLinkWord("connected")).toBeNull();
+    expect(machineLinkWord("unknown")).toBeNull();
+    expect(machineLinkWord(null)).toBeNull();
   });
 });

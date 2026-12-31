@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { mainPanelDefinition as mainAgents } from "@prismshadow/penguin-library-session/web/chat/main-agents-panel";
 import { mainPanelDefinition as mainMemory } from "@prismshadow/penguin-library-session/web/chat/main-memory-panel";
 import { mainPanelDefinition as mainWorkspace } from "@prismshadow/penguin-library-workspace/web/main-dock-panel";
@@ -83,7 +85,7 @@ import {
 
 import { zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { glyphOf } from "../src/lib/nav-icons";
+import { isIconName } from "../src/components/ui/group-list";
 import { systemAppsOf } from "../src/lib/system-apps";
 import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
 import { OrgRoutes } from "@prismshadow/penguin-library-organization/web/company/org-routes";
@@ -97,13 +99,14 @@ import { ShortcutRuntime } from "@prismshadow/penguin-library-setting/web/shortc
 import { BuiltinBrowserLayer } from "../../../plugins/browser-automation/src/web/browser-layer";
 import { builtinBrowserUserEvents } from "../../../plugins/browser-automation/src/web/browser-events";
 import { scheduleUserEvents } from "@prismshadow/penguin-library-session/web/schedules/schedule-store";
-import { SettingsLayer } from "@prismshadow/penguin-library-setting/web/settings-layer";
+import { SettingsRuntime } from "@prismshadow/penguin-library-setting/web/settings-runtime";
 import { DockScope } from "@prismshadow/penguin-library-session/web/dock/dock-scope";
 import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
 import { PinnedBalanceBadge } from "@prismshadow/penguin-library-model/web/models/group-balance";
 import { ProjectCreateLayer } from "@prismshadow/penguin-library-project/web/projects/project-create-layer";
 import { ProjectSettingsLayer } from "@prismshadow/penguin-library-project/web/projects/project-settings-layer";
 import { DefaultModelsLayer } from "@prismshadow/penguin-library-model/web/models/default-models-layer";
+import { ModelKeyLayer } from "@prismshadow/penguin-library-model/web/models/model-key-layer";
 import { ProjectSwitcher } from "@prismshadow/penguin-library-project/web/projects/project-switcher";
 import {
   companyChannels,
@@ -151,8 +154,12 @@ beforeAll(async () => {
       sidebarSlots = contributions;
       sidebar.sidebar = {
         Column: () => null,
-        Rail: () => null,
-        useColumnState: () => ({ inDefaultMode: true, listName: "", menuNote: null }),
+        useColumnState: () => ({
+          inDefaultMode: true,
+          listName: "",
+          menuNote: null,
+          hiddenNote: null,
+        }),
       };
     },
   });
@@ -227,7 +234,7 @@ describe("the booted page table", () => {
       { key: "agents", title: en.nav.agents, titleZh: zh.nav.agents, icon: "robot" },
       { key: "apps", title: en.appCenter.title, titleZh: zh.appCenter.title, icon: "tiles" },
     ]);
-    for (const page of nav) expect(glyphOf(page.icon)).not.toBe("");
+    for (const page of nav) expect(isIconName(page.icon)).toBe(true);
   });
 
   it("names the system apps in their order, with their titles in both languages and a glyph", () => {
@@ -245,7 +252,7 @@ describe("the booted page table", () => {
       // The Task Manager plugin's page: a system app of the system Agent, after the others.
       { key: "tasks", title: "Task Manager", titleZh: "任务管理器", icon: "pulse" },
     ]);
-    for (const app of apps) expect(glyphOf(app.icon)).not.toBe("");
+    for (const app of apps) expect(isIconName(app.icon)).toBe(true);
     for (const app of apps) expect(navPagesOf(pages).some((p) => p.key === app.key)).toBe(false);
   });
 
@@ -326,10 +333,11 @@ describe("the booted shell slots", () => {
     expect(codeByOrder(layers.filter((layer) => layer.data.area !== "page"))).toEqual([
       TerminalDockRuntime,
       ShortcutRuntime,
-      SettingsLayer,
+      SettingsRuntime,
       ProjectSettingsLayer,
       DefaultModelsLayer,
       ProjectCreateLayer,
+      ModelKeyLayer,
       BuiltinBrowserLayer,
       DockScope,
     ]);
@@ -347,10 +355,10 @@ describe("the booted shell slots", () => {
 });
 
 describe("the booted sidebar slots", () => {
-  it("development mode: the Project switcher above, the Agent's apps then the session list below", () => {
+  it("development mode: the Project switcher at the head, the Agent's apps then the session list below", () => {
     const sections = sectionsOf(sidebarSlots.sections ?? []);
-    expect(sectionsIn(sections, "dev", "header").map((s) => s.section.Full)).toEqual([
-      ProjectSwitcher,
+    expect(sectionsIn(sections, "dev", "header").map((s) => s.section)).toEqual([
+      { Full: ProjectSwitcher },
     ]);
     const body = sectionsIn(sections, "dev", "body").map((s) => s.section);
     expect(body.map((section) => section.Full)).toEqual([MainSidebarApps, expect.any(Function)]);
@@ -431,7 +439,7 @@ describe("the booted dock slot", () => {
     for (const definition of expected) {
       expect(dockPanelDefinition(definition.id)).toBe(definition);
       expect(typeof definition.Body).toBe("function");
-      expect(definition.glyph).not.toBe("");
+      expect(renderToStaticMarkup(createElement(definition.icon))).toContain("<svg");
       expect(definition.label()).not.toBe("");
     }
     expect(Object.fromEntries(dockPanels.map((c) => [c.data.kind as string, c.from]))).toEqual({

@@ -245,7 +245,7 @@ type ErrorCode =
   | "auth"                    // the provider rejected the credentials
   | "rejected"                // the provider refused this request as sent: HTTP 400, 413, 415 or 422
   | "denied"                  // the provider will not serve this account or model: any other
-                              // definitive 4xx (402, 403, 404, …; 401 is auth; 408/429 retried)
+                              // definitive 4xx (402, 403, 404, …; 401 is auth; 408/409/429 retried)
   | "image_rejected"          // a rejected request whose input held images, retried with them replaced
   | "unsupported"             // a deterministic client-side rejection (fast mode without a fast tier)
   | "invalid_input"           // the input failed to assemble into a request
@@ -468,7 +468,7 @@ A status answers one question: should this be retried? The kind of failure rides
 | --- | --- | --- |
 | `completed` | finished normally; the turn is committed | continue |
 | `aborted` | user interruption or cancellation | stop, emit an `abort` event, hand back to the user |
-| `retryable` | a failure worth retrying: transport drops, idle timeouts, 408/429/5xx, malformed responses, a response that arrived whole but stopped at its output cap (`error_code: "output_truncated"`), and anything unclassifiable | reconnect within the run on the backoff ladder; an attempt stopped at its cap is not committed. When the retries run out, the last `request_end` (no `retry_in_ms`) is the terminal record |
+| `retryable` | a failure worth retrying: transport drops, idle timeouts, 408/409/429/5xx, malformed responses, a response that arrived whole but stopped at its output cap (`error_code: "output_truncated"`), and anything unclassifiable | reconnect within the run on the backoff ladder; an attempt stopped at its cap is not committed. When the retries run out, the last `request_end` (no `retry_in_ms`) is the terminal record |
 | `fatal` | a failure no retry can fix: the provider refusing the request as sent (`rejected`: 400, 413, 415, 422) or declining the account or model (`denied`: any other definitive 4xx), rejected credentials, or a deterministic client-side rejection | stop the run and hand back to the user; no `abort` event follows, and the `request_end` is the terminal record. A `rejected` request on a context with a completed turn is recorded `retryable` instead and answered by a hand-off |
 
 A tool result's `status` says what the result is:

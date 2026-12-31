@@ -9,10 +9,15 @@
  * new id, so nothing half-assembled survives into the next attempt. A stream that merely dropped
  * is the socket's business — it is re-issued from its last event id and continues where it was.
  */
-import type { HistoryProgress, HistoryStreamError } from "@prismshadow/penguin-server/api";
+import type { HistoryProgress } from "@prismshadow/penguin-server/api";
 import { ApiError } from "../../api/client";
-import type { HistoryStreamHandlers, HistoryStreamQuery, StreamConnection } from "../../api/sse";
-import { apiErrorText } from "../api-error";
+import type {
+  HistoryReadError,
+  HistoryStreamHandlers,
+  HistoryStreamQuery,
+  StreamConnection,
+} from "../../api/sse";
+import { apiErrorText, hasErrorText } from "../api-error";
 import { S } from "../strings";
 import { HistoryStreamBroken, WindowAssembler } from "./window-assembler";
 import type { HistoryWindow } from "./window-assembler";
@@ -29,14 +34,24 @@ export type OpenBody = (ref: string, handlers: HistoryStreamHandlers) => StreamC
 /** How many times a broken stream is read again from scratch before its read fails. */
 const FRESH_READS = 2;
 
-/** The server's error event, in the page's words. */
 /**
  * The server's error event as the page's API error: its code kept (so whether it offers a report is
- * judged as any answer is — `isReportable`), its words the app's own for that code.
+ * judged as any answer is — `isReportable`), its words the app's own for that code. An event has no
+ * status (0); an answer in the stream's place has its own, and what the page has no words for is
+ * said by it: the server's are English only.
  */
-function streamFailure(error: HistoryStreamError): ApiError {
-  const answer = new ApiError(0, error.code, error.message, undefined, error.details);
-  return new ApiError(0, error.code, apiErrorText(answer), undefined, error.details);
+function streamFailure(error: HistoryReadError): ApiError {
+  const status = error.status ?? 0;
+  const answer = new ApiError(status, error.code, error.message, undefined, error.details);
+  const words =
+    status === 0 || hasErrorText(error.code)
+      ? apiErrorText(answer)
+      : status === 429
+        ? S.chat.historyTooOften
+        : status < 500
+          ? S.chat.historyRefused
+          : S.errors.byCode.internal;
+  return new ApiError(status, error.code, words, undefined, error.details);
 }
 
 /**

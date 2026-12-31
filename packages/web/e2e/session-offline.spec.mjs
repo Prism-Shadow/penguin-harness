@@ -335,12 +335,14 @@ test("cached remote history opens in another tab while disconnected and catches 
   const warmId = await create(old);
   const coldId = await create(cold);
   const hub = await fixture(context, [warmId, coldId]);
-  // The input box's cover, on the conversation on screen (one left behind stays mounted, hidden).
+  // The cover in the input box's place, on the conversation on screen (one left behind stays
+  // mounted, hidden). A page that never read the conversation live has no input box under it.
   const offline = (p) =>
     p
-      .locator('[data-slot="composer"] [data-slot="cover"]')
+      .locator('[role="status"], [data-slot="cover"]')
       .filter({ visible: true })
-      .filter({ hasText: /The server on Office is stopped/i });
+      .filter({ hasText: /The server on Office is stopped/i })
+      .last();
   try {
     // /chat would first open the most recent Session and already warm the cold fixture.
     await page.goto("/chat/new");
@@ -452,12 +454,13 @@ test("the dock wears the machine's cover over its panels while it is away, and d
     await hub.setConnected(false);
     await expect(dockCover).toContainText("The panels resume once it's back.");
     await expect(dockCover).toContainText("Office");
-    const title = (await dockCover.locator("p").first().textContent()) ?? "";
+    const title = await dockCover.locator('[data-slot="empty-title"]').textContent();
+    expect(title).toContain("Office");
     await expect(boxCover).toContainText(title);
     await expect(pane.locator(":scope > div[inert]")).toHaveCount(1);
     await expect(tab).not.toContainText("app:");
     expect(
-      await dock.getByTestId("dock-close").evaluate((button) => button.closest("[inert]") === null),
+      await dock.getByTestId("dock-add").evaluate((button) => button.closest("[inert]") === null),
     ).toBe(true);
 
     await hub.setConnected(true);
@@ -478,9 +481,10 @@ test("the retry row follows the hub's attempts when a push was missed: on the re
   const text = "A conversation on a machine that went away";
   const sid = await create(text);
   const hub = await fixture(context, [sid]);
-  const cover = page
-    .locator('[data-slot="composer"] [data-slot="cover"]')
-    .filter({ visible: true });
+  // The new conversation's page it was opened from is still leaving, with a composer of its own.
+  const cover = page.locator(
+    '[data-workspace-page="chat:' + sid + '"] [data-slot="composer"] [data-slot="cover"]',
+  );
   const streak = (attempts, inMs) => ({
     since: new Date(Date.now() - 60_000).toISOString(),
     attempts,

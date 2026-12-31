@@ -19,6 +19,9 @@ holds, so a seeded `penguin.themeId` or `penguin.lang` gives way to what an earl
 same user left there. Keys that stay in the browser, such as `penguin.sidebarGroupMode`, are
 still seeded with `addInitScript`.
 
+A question for approval is answered with `answer(button)` from `approvals.mjs`: a press that comes
+as the question appears decides nothing, for a person either.
+
 PR CI runs `smoke.spec.mjs`, three browser scenarios against the real HTTP server and core:
 sign-in and its cookie across reload; a pending approval that must not write until allowed;
 and completed history plus a working follow-up after reload. The last scenario covers the
@@ -33,14 +36,20 @@ run with the renderer CPU throttled and every API answer delayed from a fixed se
 anything of one Project shown under the other, on any request that pairs a Project with an Agent
 it does not have, and on any `agent_not_found` answer.
 
+PR CI also runs `page-switch.spec.mjs`: a change of conversation read on every painted frame, never
+empty, never two pages through each other, and what is typed or sent on the way in the new one.
+
+PR CI also runs `sidebar-fold.spec.mjs`: the sidebar's slide to its icons and back read on every
+frame, with nothing that jumps, and a reader who is on their line after it.
+
 PR CI also runs `dock.spec.mjs` and `terminal.spec.mjs`, the only browser tests that run a real
 shell through the server: each conversation keeps its own dock tabs (nothing of one shows in
 another), a new shell starts in the conversation's Workspace, a failed shell create surfaces as
 a toast and a later attempt recovers, and a shell keeps its screen across a reload.
 
 ```sh
-pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
-SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
+pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs sidebar-fold.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
+SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs sidebar-fold.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
 ```
 
 `copy-style.spec.mjs` is run on demand, not in CI: copying selected text in the dark theme —
@@ -63,3 +72,18 @@ The runner (`run.sh`) is POSIX-only and deliberately stays that way: `pnpm test`
 invokes it (only the separate `test:e2e` script does), so a Windows checkout builds and
 tests fine without it. To run the browser e2e on Windows, use Git-Bash
 (`bash e2e/run.sh` from `packages/web`).
+
+## Calls to the server
+
+Most API calls of a page ride its API socket, not plain HTTP. `page.on("request")` and
+`page.route` see only what stays on HTTP (`/api/me`, `/api/terminals/**`, uploads, downloads,
+file contents, frames of apps). A check that a call was **not** made can't fail with them.
+Use `api-socket.mjs`:
+
+- `watchApi(page)` records every call, whichever way it travels: `api`, `sent(method, path)`.
+- `watchSocket(page)` holds back, answers or silences calls on the socket.
+
+## What a spec looks for
+
+Find controls by role and name first, then by `data-slot` or a test id. A hook that the source no
+longer has makes a check for its absence pass for ever.

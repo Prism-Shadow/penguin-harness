@@ -714,6 +714,58 @@ describe("messages windowed reads", () => {
     expect(tail.prior.elapsedMs).toBe(13_000);
   });
 
+  it("counts side-by-side tools of a Task once, also when the Task runs on into the next file", async () => {
+    const t = (sec: number) => `2026-07-20T10:00:${String(sec).padStart(2, "0")}.000Z`;
+    const call = (sec: number, id: string) =>
+      at(t(sec), toolCall({ name: "exec", arguments: "{}", toolCallId: id }));
+    const settled = (sec: number, id: string) =>
+      at(t(sec), toolCallOutput({ output: "o", toolCallId: id, status: "completed" }));
+    await writeTraceFile(root, P, A, "2026-07-20", S, 1, [
+      sessionMeta(metaPayload()),
+      at(t(0), userText("q1")),
+      ...[call(2, "long"), call(3, "a"), settled(5, "a"), call(6, "b"), settled(8, "b")],
+      settled(9, "long"),
+    ]);
+    await writeTraceFile(root, P, A, "2026-07-20", S, 2, [
+      sessionMeta(metaPayload()),
+      ...[call(12, "c"), settled(14, "c"), call(14, "d"), settled(15, "d")],
+      ...turn(1, 2, 2000),
+    ]);
+    await writeTraceFile(root, P, A, "2026-07-20", S, 3, [
+      sessionMeta(metaPayload()),
+      ...turn(2, 3, 3000),
+    ]);
+    const tail = await service.readMessagesPage(P, A, S, { kind: "tail", limit: 2 });
+    expect(userTexts(tail.messages)).toEqual(["q2", "q3"]);
+    // [02,09] holds both short runs; [12,14] and [14,15] touch.
+    expect(tail.prior.toolMs).toBe(7_000 + 3_000);
+  });
+
+  it("a page that starts inside a Task counts only the tools before it, at the first visit too", async () => {
+    const t = (sec: number) => `2026-07-20T10:00:${String(sec).padStart(2, "0")}.000Z`;
+    const step = (sec: number, id: string) => [
+      at(t(sec), requestBegin()),
+      at(t(sec), toolCall({ name: "exec", arguments: "{}", toolCallId: id })),
+      at(t(sec), requestEnd("completed")),
+      at(t(sec + 4), toolCallOutput({ output: "o", toolCallId: id, status: "completed" })),
+    ];
+    const files = [
+      [at(t(0), userText("q1")), ...step(1, "a")],
+      [...step(10, "b"), ...step(20, "c")],
+      [at(t(30), assistantText("done"))],
+    ];
+    for (const [i, records] of files.entries()) {
+      const file = [sessionMeta(metaPayload()), ...records];
+      await writeTraceFile(root, P, A, "2026-07-20", S, i + 1, file);
+    }
+    // The page holds the newest step alone: it begins in the second file, behind two runs of 4 s.
+    const page = () => service.readMessagesPage(P, A, S, { kind: "tail", limit: 1, budget: 1 });
+    const first = await page();
+    expect(decodeCursor(first.before!)).toEqual({ fileIndex: 2, ordinal: 5 });
+    expect(first.prior.toolMs).toBe(8_000);
+    expect((await page()).prior).toEqual(first.prior);
+  });
+
   it("cursor edge cases: unknown shard yields an empty end-of-history page; empty sessions page cleanly", async () => {
     expect(await service.readMessagesPage(P, A, S, { kind: "tail", limit: 5 })).toEqual({
       messages: [],

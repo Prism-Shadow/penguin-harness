@@ -30,7 +30,7 @@ import { BackupModule } from "./server/module.js";
         title: "Backup",
         titleZh: "备份",
         descriptionZh:
-          "分别备份 Project 的模型与设置、插件列表、Agent State 和对话记录，或一次备份全部，并在本机或另一台电脑上逐项恢复。备份中不含任何密钥。见 设置 › 备份与迁移 与 penguin backup。",
+          "分别备份 Project 的模型与设置、插件列表、Agent State 和对话记录，或一次备份全部，并在本机或另一台电脑上逐项恢复。备份中不含任何密钥。见 设置 › 存储与备份 与 penguin backup。",
         shortDescription:
           "Back up Projects, the plugin list, Agents and conversations, and restore them elsewhere.",
         shortDescriptionZh: "备份 Project、插件列表、Agent 与对话，并在别处恢复。",

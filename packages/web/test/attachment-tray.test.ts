@@ -16,6 +16,12 @@
  * Given images that upload, when the message is built for the server they were uploaded to, then
  *   it names them by upload id; for another server (a hand-off, a moved draft), it carries them
  *   inline.
+ * Given a message on its way, when more is staged before it is accepted, then only what the message
+ *   carried leaves the tray, and a copy it sent inline is dropped on the server.
+ * Given an upload that waited until the server is about to drop it, when it is renewed, then it is
+ *   uploaded again and the message names the new copy; before that, the first one is kept.
+ * Given an upload the server has lost, then it is uploaded again from the tray's own bytes, and only
+ *   that one; one the tray has no bytes for is not.
  * Given an upload the server refuses as too large, then the tile stops on that reason at once.
  * Given an upload that loses its connection, then it is tried again by itself — the tile still
  *   uploading meanwhile — and lands when the link comes back; only after every automatic try
@@ -27,7 +33,7 @@
  *   photo says it is one, so the tile can say how to get a JPEG instead.
  * Given a tile removed after its upload, then its staged copy is dropped on the server.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AttachmentTray, StageError } from "../src/lib/attachment-tray";
 import { UnreadableImage } from "../src/lib/attachment-tray/image-process";
 import type {
@@ -120,6 +126,7 @@ function fakePorts() {
     unstage(uploadId) {
       unstaged.push(uploadId);
     },
+    objectUrl: (blob) => URL.createObjectURL(blob),
     revoke() {},
     async readDataUrl() {
       return "data:image/jpeg;base64,bm9ybWFsaXplZA==";
@@ -251,6 +258,72 @@ describe("attachment tray", () => {
       { imageUrl: "data:image/jpeg;base64,bm9ybWFsaXplZA==" },
       { imageUrl: "data:image/jpeg;base64,bm9ybWFsaXplZA==" },
     ]);
+  });
+
+  it("uploads again what waited until the server is about to drop it", async () => {
+    const fake = fakePorts();
+    const tray = new AttachmentTray(fake.ports);
+    tray.addFiles([new File(["notes"], "notes.txt")], context().ctx);
+    fake.stages[0]!.done.resolve({ uploadId: "up-old" });
+    await flush();
+    const uploaded = Date.now();
+
+    const clock = vi.spyOn(Date, "now").mockReturnValue(uploaded + 22 * 60 * 60 * 1000);
+    tray.renew();
+    expect(tray.busy).toBe(0);
+    expect(await tray.fileParts(null)).toEqual([{ fileName: "notes.txt", uploadId: "up-old" }]);
+
+    clock.mockReturnValue(uploaded + 25 * 60 * 60 * 1000);
+    tray.renew();
+    tray.renew();
+    expect(tray.busy).toBe(1);
+    expect(fake.stages).toHaveLength(2);
+    expect(fake.unstaged).toEqual(["up-old"]);
+    fake.stages[1]!.done.resolve({ uploadId: "up-new" });
+    await flush();
+    expect(await tray.fileParts(null)).toEqual([{ fileName: "notes.txt", uploadId: "up-new" }]);
+  });
+
+  it("gives up only what an accepted message carried", async () => {
+    const fake = fakePorts();
+    const tray = new AttachmentTray(fake.ports);
+    const stage = async (name: string, uploadId: string) => {
+      tray.addImages([photo(name)], context().ctx);
+      await decodeAll(fake);
+      await flush();
+      fake.stages.at(-1)!.done.resolve({ uploadId });
+      await flush();
+    };
+    await stage("sent.jpg", "up-sent");
+    const sent = tray.ids;
+    await stage("next.jpg", "up-next");
+
+    tray.clearSent(sent, null);
+    expect(tray.getSnapshot().images.map((i) => i.name)).toEqual(["next.jpg"]);
+    expect(fake.unstaged).toEqual([]);
+
+    // Sent to another server than the one that staged it: it went inline, so its copy is dropped.
+    tray.clearSent(tray.ids, "elsewhere");
+    expect(tray.isEmpty).toBe(true);
+    expect(fake.unstaged).toEqual(["up-next"]);
+  });
+
+  it("uploads again from its own copy what the server has lost", async () => {
+    const fake = fakePorts();
+    const tray = new AttachmentTray(fake.ports);
+    tray.addFiles([new File(["notes"], "notes.txt"), new File(["b"], "other.txt")], context().ctx);
+    fake.stages.forEach(({ done }, i) => done.resolve({ uploadId: `up-${i}` }));
+    await flush();
+    const again = tray.uploadAgain(["up-0", "somebody else's"]);
+    fake.stages[2]!.done.resolve({ uploadId: "up-new" });
+    expect(await again).toEqual(new Map([["up-0", "up-new"]]));
+    expect(await tray.fileParts(null)).toEqual([
+      { fileName: "notes.txt", uploadId: "up-new" },
+      { fileName: "other.txt", uploadId: "up-1" },
+    ]);
+    // Nothing here is a copy of it.
+    expect(await tray.uploadAgain(["up-0"])).toBeNull();
+    expect(fake.stages).toHaveLength(3);
   });
 
   it("stops a refused upload on its reason at once", async () => {
@@ -461,7 +534,7 @@ describe("audio in the attachment tray", () => {
     ]);
     expect(await tray.audioParts()).toEqual([earlier, "data:audio/wav;base64,UklGRg=="]);
     const src = tray.getSnapshot().audio[1]!.src;
-    tray.clear({ consumedOn: null });
+    tray.clearSent(tray.ids, null);
     expect(released).toEqual([src]);
     expect(tray.isEmpty).toBe(true);
   });

@@ -58,7 +58,7 @@ const header = () => panel()?.querySelector("h2")?.textContent;
 /** The shell's columns, as the window lays them out: which slots, and what each holds. */
 const columns = () =>
   Array.from(
-    document.querySelector('[data-slot="main"]')?.parentElement?.children ?? [],
+    document.querySelector('[data-slot="sidebar-inset"]')?.parentElement?.children ?? [],
     (child) => `${child.getAttribute("data-slot") ?? child.tagName}:${child.children.length}`,
   );
 
@@ -66,14 +66,21 @@ const columns = () =>
 async function load() {
   await unmountAll();
   await mountAppWindow();
-  await waitFor(() => document.querySelector('[data-slot="main"]') !== null);
+  await waitFor(() => document.querySelector('[data-slot="sidebar-inset"]') !== null);
 }
 
 /** Opens the account menu from the sidebar's account row; resolves to its rows' names. */
 async function openAccountMenu(): Promise<string[]> {
+  // The footer's account row: the menu button that names the account (after the Project).
   const trigger = Array.from(
-    document.querySelectorAll<HTMLButtonElement>('[data-slot="nav"] button[aria-haspopup="menu"]'),
-  ).find((button) => button.textContent?.includes(ADMIN_ME.user.userId));
+    document.querySelectorAll<HTMLButtonElement>(
+      '[data-slot="sidebar"] [data-sidebar="footer"] button[aria-haspopup="menu"]',
+    ),
+  ).find((button) =>
+    (button.getAttribute("aria-label") ?? button.textContent ?? "").includes(
+      ADMIN_ME.user.displayName ?? ADMIN_ME.user.userId,
+    ),
+  );
   if (trigger === undefined) throw new Error("no account row in the sidebar");
   await click(trigger);
   await waitFor(() => document.querySelector('[role="menuitem"]') !== null);
@@ -101,7 +108,7 @@ describe("the download panel in the app window", () => {
     const column = panel()!.closest<HTMLElement>("[data-corner-column]");
     expect(column).not.toBeNull();
     expect(column!.parentElement).toBe(document.body);
-    expect(panel()!.closest('[data-slot="main"]')).toBeNull();
+    expect(panel()!.closest('[data-slot="sidebar-inset"]')).toBeNull();
     expect(document.querySelector('[data-slot="dock"]')).toBeNull();
     expect(columns()).toEqual(closed);
   });

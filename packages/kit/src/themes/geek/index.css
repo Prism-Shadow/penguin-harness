@@ -1,0 +1,7 @@
+/* Console (`geek`, 极客). `base: "foundation"`: complete in both modes, and none of Frost's
+   recipes apply. A pack's files carry no `@layer`; this file serves each in its layer.
+   `fonts.css` is imported by `fonts/index.css`, so the faces stay out of the published
+   `styles.css`. */
+@import "./tokens.css" layer(ui-theme);
+@import "./recipes.css" layer(ui-theme);
+@import "./accents.css" layer(ui-accent);

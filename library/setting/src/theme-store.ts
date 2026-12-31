@@ -18,17 +18,18 @@
  *
  * Nothing stored holds a fact of the build. `index.css` is served with the served app sheet's
  * cascade layer order in front (read once per build), so it may load before the app's sheet, as
- * the pre-paint script loads it after a reload; and the version a pack is listed and served at
- * mixes that order into the content's `v` (`servedVersion`), so a build that changes the order
- * moves every pack's address and no browser keeps a sheet cached under the old one. A URL's bytes
+ * the pre-paint script loads it after a reload, and with its floating layers solid and unblurred
+ * (`solidLayers`), whenever the pack was imported. The version a pack is listed and served at
+ * mixes both into the content's `v` (`servedVersion`), so a build that changes either moves every
+ * pack's address and no browser keeps a sheet cached under the old one. A URL's bytes
  * change only with the build, and the list hands out the new URL with it, which is why the files
  * stay `immutable` under their version.
  *
  * The built-in packs are the build's: their sources travel inside the Web App's files (the UI
  * package's Vite plugin writes `themes/<id>/` and each pack's `fonts.json`), so a built-in exports
  * from the very build this server serves, offline, and the base pack among them says which theme
- * API and which token names an import is checked against. The clean baseline's rules (R1, R2,
- * R5–R11) come from the UI package's own table, and an import may hit none of them.
+ * API and which token names an import is checked against. The clean baseline's rules
+ * (theme-pack's pack-rules.ts) may not be hit by an import at all.
  */
 import type { Clock } from "@prismshadow/penguin-library-sys";
 import { createHash, randomBytes } from "node:crypto";
@@ -47,6 +48,7 @@ import {
   layerOrder,
   layerStatement,
   servedVersion,
+  solidLayers,
   parseFontsMap,
   parseManifest,
   readPackArchive,
@@ -57,8 +59,8 @@ import {
   type ThemeContract,
   type ThemePackManifest,
 } from "@prismshadow/penguin-theme-pack";
-// The clean baseline's rule table is a port: the assembler passes the UI package's table (the one
-// its de-slop suite runs over the built-in packs), so the library carries no dependency on the
+// The clean baseline's rule table is a port: the assembler passes theme-pack's table (the one the
+// suite over the built-in packs runs), so the library carries no dependency on the
 // app's UI bundle — an injected copy of it is not guaranteed to sit beside this package's own
 // node_modules on every install layout.
 import { HttpError } from "@prismshadow/penguin-library-http";
@@ -347,7 +349,7 @@ export class ThemeStore {
 
   /**
    * A file an imported pack serves, or null: only what its `installed.json` lists. `index.css` is
-   * served with the served build's layer order in front of what is stored.
+   * served with the served build's layer order in front, and with solid layers.
    */
   async served(id: string, rel: string): Promise<Uint8Array | null> {
     const pack = await this.installed(id);
@@ -363,7 +365,7 @@ export class ThemeStore {
     }
     if (rel !== INDEX_FILE) return bytes;
     const statement = layerStatement(this.servedLayers(this.deps.webFiles()));
-    return Buffer.concat([Buffer.from(statement), bytes]);
+    return Buffer.from(statement + solidLayers(new TextDecoder().decode(bytes)));
   }
 
   /**

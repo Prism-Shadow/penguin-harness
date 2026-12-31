@@ -15,12 +15,22 @@
  * never as markup. The buttons are links to `penguin-start:<command>`, which the shell catches
  * on `will-navigate` and cancels: the one way back from a page that has no bridge.
  *
+ * A window of the app whose own page did not load shows a page of the same look
+ * (`windowFailedHtml`): what happened, and Retry, a plain link to the app.
+ *
  * The words are written here rather than read from the Web App's catalogs for the reason the
  * tray menu's are (tray-menu.ts).
  */
-import type { StartStep } from "@prismshadow/penguin-server/start-progress";
+import { START_STEPS, type StartStep } from "@prismshadow/penguin-server/start-progress";
 import type { StartFailureDetail, StartFailureKind } from "./start-failure.js";
 import type { TrayLocale } from "./tray-menu.js";
+import {
+  STAGE_LOOKS,
+  START_WINDOW_BODY,
+  START_WINDOW_STYLE,
+  WINDOW_FAILED_BODY,
+  WINDOW_FAILED_STYLE,
+} from "./start-window-page.generated.js";
 
 export type StartWindowCommand = "retry" | "open-log" | "quit";
 
@@ -40,72 +50,90 @@ interface StartWords {
   steps: Record<StartStep, string>;
   /** `{n}`: whole seconds. */
   elapsed: string;
+  /** From a minute on; `{m}`: whole minutes, `{n}`: the seconds over them. */
+  elapsedLong: string;
   slow: string;
   failed: (appName: string) => string;
   stalled: (seconds: number) => string;
   stopped: string;
   exited: string;
   unanswered: string;
+  /** What to do when the server gave no reason, after the sentence that says what happened. */
+  advice: string;
+  /** The same where there is no log to open. */
+  adviceNoLog: string;
   lastStep: string;
   output: string;
   log: string;
   retry: string;
   openLog: string;
   quit: string;
+  windowFailed: string;
+  noAnswer: string;
 }
 
 const WORDS: Record<TrayLocale, StartWords> = {
   en: {
     starting: (appName) => `Starting ${appName}…`,
-    loading: "Starting the server",
+    loading: "Getting ready",
     steps: {
-      "check-lock": "Checking the data folder",
-      "migrate-data-root": "Updating the data folder's layout",
-      "sync-harness-image": "Copying the bundled program into the data folder",
+      "check-lock": "Checking your data",
+      "migrate-data-root": "Updating your data",
+      "sync-harness-image": "Copying program files",
       "load-plugins": "Loading plugins",
       "build-platform": "Preparing Projects and Agents",
-      "seed-admin": "Setting up the default Project",
+      "seed-admin": "Setting up the first Project",
       "build-app": "Almost ready",
     },
-    elapsed: "{n} s elapsed",
-    slow: "The first start after installing or updating can take a few minutes.",
-    failed: (appName) => `${appName} couldn't start`,
-    stalled: (seconds) => `The server stopped responding: it printed nothing for ${seconds} s.`,
-    stopped: "The server stopped while starting:",
-    exited: "The server exited before it was ready.",
-    unanswered: "The server started but did not respond.",
-    lastStep: "Last step",
-    output: "Last lines of the server's output",
+    elapsed: "{n} s so far",
+    elapsedLong: "{m} min {n} s so far",
+    slow: "The first start after an update can take a few minutes.",
+    failed: (appName) => `${appName} couldn’t start`,
+    stalled: (seconds) => `Nothing has happened for ${seconds} s.`,
+    stopped: "It stopped while starting, for this reason:",
+    exited: "It stopped before it was ready.",
+    unanswered: "It started, but doesn’t answer.",
+    advice: " Try again. If it happens again, open the log.",
+    adviceNoLog: " Try again.",
+    lastStep: "Stopped at",
+    output: "Last lines of the log",
     log: "Log file",
     retry: "Retry",
-    openLog: "Open Log",
+    openLog: "Open log",
     quit: "Quit",
+    windowFailed: "This window couldn’t load",
+    noAnswer: "PenguinHarness isn’t answering.",
   },
   zh: {
     starting: (appName) => `正在启动 ${appName}…`,
-    loading: "正在启动服务端",
+    loading: "正在准备",
     steps: {
-      "check-lock": "检查数据目录",
-      "migrate-data-root": "更新数据目录结构",
-      "sync-harness-image": "将随附程序复制到数据目录",
+      "check-lock": "检查数据",
+      "migrate-data-root": "更新数据",
+      "sync-harness-image": "复制程序文件",
       "load-plugins": "加载插件",
       "build-platform": "准备 Project 与 Agent",
-      "seed-admin": "初始化默认 Project",
+      "seed-admin": "创建第一个 Project",
       "build-app": "即将就绪",
     },
     elapsed: "已用时 {n} 秒",
-    slow: "安装或更新后的首次启动可能需要几分钟。",
+    elapsedLong: "已用时 {m} 分 {n} 秒",
+    slow: "更新后的首次启动可能需要几分钟。",
     failed: (appName) => `${appName} 未能启动`,
-    stalled: (seconds) => `服务端无响应：已有 ${seconds} 秒没有任何输出。`,
-    stopped: "服务端在启动过程中退出：",
-    exited: "服务端在就绪前退出。",
-    unanswered: "服务端已启动，但没有响应。",
-    lastStep: "最后一步",
-    output: "服务端输出的最后几行",
+    stalled: (seconds) => `已有 ${seconds} 秒没有任何进展。`,
+    stopped: "启动过程中停止了，原因是：",
+    exited: "还没准备好就停止了。",
+    unanswered: "已经启动，但没有回应。",
+    advice: "请重试；如果再次发生，请打开日志。",
+    adviceNoLog: "请重试。",
+    lastStep: "停在",
+    output: "日志的最后几行",
     log: "日志文件",
     retry: "重试",
     openLog: "打开日志",
     quit: "退出",
+    windowFailed: "此窗口未能加载",
+    noAnswer: "PenguinHarness 没有回应。",
   },
 };
 
@@ -116,8 +144,12 @@ export interface StartingView {
   step: string;
   /** Epoch ms the start began; the page counts from it. */
   startedAt: number;
+  /** The step's place among the server's, which the bar shows. */
+  stage: number;
   /** `{n}`: whole seconds; shown from 10 s. */
   elapsed: string;
+  /** From a minute on; `{m}`: whole minutes, `{n}`: the seconds over them. */
+  elapsedLong: string;
   /** Shown, with the two actions, from 30 s. */
   slow: string;
   openLog: string;
@@ -162,8 +194,10 @@ export function startingView(opts: {
     view: "starting",
     heading: words.starting(opts.appName),
     step: startStepLabel(opts.locale, opts.step),
+    stage: opts.step === null ? 0 : START_STEPS.indexOf(opts.step),
     startedAt: opts.startedAt,
     elapsed: words.elapsed,
+    elapsedLong: words.elapsedLong,
     slow: words.slow,
     openLog: words.openLog,
     quit: words.quit,
@@ -179,19 +213,23 @@ export function failedView(opts: {
 }): FailedView {
   const words = WORDS[opts.locale];
   const { kind, detail } = opts;
-  const summary =
+  const reason = kind === "exited" ? detail.reason : null;
+  const happened =
     kind === "stalled"
       ? words.stalled(Math.round((detail.silentMs ?? 0) / 1000))
       : kind === "unanswered"
         ? words.unanswered
-        : detail.reason !== null
+        : reason !== null
           ? words.stopped
           : words.exited;
   return {
     view: "failed",
     heading: words.failed(opts.appName),
-    summary,
-    reason: kind === "exited" ? detail.reason : null,
+    summary:
+      reason !== null
+        ? happened
+        : happened + (opts.logFile === null ? words.adviceNoLog : words.advice),
+    reason,
     lastStepLabel: words.lastStep,
     lastStep: detail.step === null ? null : words.steps[detail.step],
     outputLabel: words.output,
@@ -204,160 +242,140 @@ export function failedView(opts: {
   };
 }
 
-const STYLE = `
-:root {
-  color-scheme: light dark;
-  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --panel: #f6f8fa;
-  --accent: #0969da; --accent-fg: #ffffff; --danger: #d1242f;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #151b23; --fg: #f0f6fc; --muted: #9198a1; --line: #3d444d; --panel: #0d1117;
-    --accent: #4493f8; --accent-fg: #0d1117; --danger: #f85149;
-  }
-}
-* { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; }
-body {
-  background: var(--bg); color: var(--fg);
-  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
-  -webkit-font-smoothing: antialiased; user-select: none; cursor: default;
-}
-[hidden] { display: none !important; }
-#starting { height: 100%; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; padding: 24px 32px; text-align: center; }
-#starting img { width: 56px; height: 56px; margin-bottom: 14px; }
-h1 { font-size: 15px; font-weight: 600; margin: 0; }
-.step { color: var(--muted); margin-top: 6px; min-height: 1.5em; }
-.bar { position: relative; width: 180px; height: 2px; margin-top: 16px; overflow: hidden;
-  background: var(--line); border-radius: 1px; }
-.bar::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%;
-  background: var(--accent); border-radius: 1px; animation: slide 1.4s ease-in-out infinite; }
-@keyframes slide { from { left: -40%; } to { left: 100%; } }
-@media (prefers-reduced-motion: reduce) { .bar::after { animation: none; left: 30%; } }
-.elapsed { color: var(--muted); font-size: 12px; margin-top: 10px; min-height: 1.5em;
-  font-variant-numeric: tabular-nums; }
-.slow { color: var(--muted); font-size: 12px; margin-top: 2px; }
-.links { margin-top: 6px; font-size: 12px; }
-.links a { color: var(--accent); text-decoration: none; }
-.links a:hover { text-decoration: underline; }
-.links .sep { color: var(--muted); margin: 0 6px; }
-#failed { height: 100%; display: flex; flex-direction: column; padding: 20px 24px 16px; }
-#failed h1 { font-size: 15px; }
-.summary { margin-top: 6px; }
-.reason { margin-top: 6px; color: var(--danger); white-space: pre-wrap; user-select: text;
-  cursor: text; overflow-wrap: anywhere; }
-.facts { margin-top: 12px; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
-.facts dt { color: var(--muted); }
-.facts dd { margin: 0; user-select: text; cursor: text; overflow-wrap: anywhere; }
-.label { color: var(--muted); margin-top: 14px; margin-bottom: 6px; }
-pre { flex: 1 1 auto; min-height: 60px; margin: 0; padding: 8px 10px; overflow: auto;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
-  font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; cursor: text; }
-.spacer { flex: 1 1 auto; }
-.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-.actions a { display: inline-block; padding: 5px 14px; border-radius: 6px; text-decoration: none;
-  color: var(--fg); border: 1px solid var(--line); background: transparent; }
-.actions a:hover { background: var(--panel); }
-.actions a.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-.actions a.primary:hover { filter: brightness(1.08); }
-`;
-
-/* The page's own script: render(view) fills the view in, as text; a timer keeps the starting
- * view's elapsed time and its slow-start line current. */
+/* The page's own script: render(view) fills the words in, as text, and moves the bar; a timer keeps
+ * the starting view's elapsed time and its slow-start line current. failedHeight(width) is the height
+ * a failure needs in a window of that width. A stage of the bar is dressed as
+ * the kit draws it finished, under way or still to come (STAGE_LOOKS), so nothing of its look is
+ * written here. */
 const SCRIPT = `
 (() => {
   const $ = (id) => document.getElementById(id);
+  const say = (id, text) => { $(id).textContent = text ?? ""; };
+  const looks = $("looks").content.querySelectorAll("[data-slot=staged-progress-stage]");
+  const dress = (el, as) => {
+    for (const { name, value } of as.attributes) el.setAttribute(name, value);
+    if (el.firstElementChild) dress(el.firstElementChild, as.firstElementChild);
+  };
   let current = null;
   const tick = () => {
     if (current === null || current.view !== "starting") return;
     const seconds = Math.floor((Date.now() - current.startedAt) / 1000);
-    $("elapsed").textContent = seconds >= 10 ? current.elapsed.replace("{n}", String(seconds)) : "";
+    say("elapsed", seconds < 10 ? "" : seconds < 60
+      ? current.elapsed.replace("{n}", String(seconds))
+      : current.elapsedLong.replace("{m}", String(Math.floor(seconds / 60)))
+          .replace("{n}", String(seconds % 60)));
     $("slow-row").hidden = seconds < 30;
   };
   setInterval(tick, 1000);
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-command]");
+    if (button) location.href = "${COMMAND_SCHEME}" + button.dataset.command;
+  });
+  const toLastLine = () => { $("f-output").scrollTop = $("f-output").scrollHeight; };
   window.render = (view) => {
     current = view;
     $("starting").hidden = view.view !== "starting";
     $("failed").hidden = view.view !== "failed";
     if (view.view === "starting") {
-      $("heading").textContent = view.heading;
-      $("step").textContent = view.step;
-      $("slow").textContent = view.slow;
-      $("slow-log").textContent = view.openLog;
-      $("slow-quit").textContent = view.quit;
+      say("heading", view.heading);
+      say("step", view.step);
+      say("slow", view.slow);
+      say("slow-log", view.openLog);
+      say("slow-quit", view.quit);
+      [...$("bar").children].forEach((stage, i) =>
+        dress(stage, looks[i < view.stage ? 0 : i === view.stage ? 1 : 2]));
       tick();
       return;
     }
-    $("f-heading").textContent = view.heading;
-    $("f-summary").textContent = view.summary;
-    $("f-reason").textContent = view.reason ?? "";
+    say("f-heading", view.heading);
+    say("f-summary", view.summary);
+    say("f-reason", view.reason);
     $("f-reason").hidden = view.reason === null;
-    $("f-step-label").textContent = view.lastStepLabel;
-    $("f-step").textContent = view.lastStep ?? "";
-    $("f-step-label").hidden = $("f-step").hidden = view.lastStep === null;
-    $("f-log-label").textContent = view.logLabel;
-    $("f-log").textContent = view.logFile ?? "";
-    $("f-log-label").hidden = $("f-log").hidden = view.logFile === null;
-    $("f-output-label").textContent = view.outputLabel;
-    $("f-output").textContent = view.output.join("\\n");
-    $("f-output-label").hidden = $("f-output").hidden = view.output.length === 0;
-    $("f-spacer").hidden = view.output.length > 0;
-    $("f-retry").textContent = view.retry;
-    $("f-open-log").textContent = view.openLog;
-    $("f-open-log").hidden = view.logFile === null;
-    $("f-quit").textContent = view.quit;
-    const pre = $("f-output");
-    pre.scrollTop = pre.scrollHeight;
+    say("f-step-label", view.lastStepLabel);
+    say("f-step", view.lastStep);
+    $("f-step-row").hidden = view.lastStep === null;
+    say("f-log-label", view.logLabel);
+    say("f-log", view.logFile);
+    $("f-log-row").hidden = $("f-open-log").hidden = view.logFile === null;
+    say("f-output-label", view.outputLabel);
+    $("f-output").firstElementChild.textContent = view.output.join("\\n");
+    $("f-output-block").hidden = view.output.length === 0;
+    say("f-retry", view.retry);
+    say("f-open-log", view.openLog);
+    say("f-quit", view.quit);
+    toLastLine();
+  };
+  window.failedHeight = (width) => {
+    const box = $("failed").firstElementChild;
+    box.style.width = width + "px";
+    box.style.height = "auto";
+    const height = box.offsetHeight;
+    box.style.width = box.style.height = "";
+    // Laid out in full, the log lost its place.
+    toLastLine();
+    return height;
   };
 })();
 `;
+
+/** The document around a page's body: Frost, light or dark as the shell or the system says. */
+function documentOf(opts: {
+  locale: TrayLocale;
+  csp: string;
+  style: string;
+  body: string;
+}): string {
+  return `<!doctype html>
+<html class="h-full" lang="${opts.locale === "zh" ? "zh-CN" : "en"}" data-theme="modern" data-theme-base="modern">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="${opts.csp}">
+<style>${opts.style}</style>
+</head>
+<body class="style-penguin h-full cursor-default select-none">${opts.body}</body>
+</html>`;
+}
 
 /** The page, as a whole document. `iconDataUrl` is the app icon as a data: URL, when there is one. */
 export function startWindowHtml(opts: { locale: TrayLocale; iconDataUrl: string | null }): string {
   const icon =
     opts.iconDataUrl !== null && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(opts.iconDataUrl)
-      ? `<img alt="" src="${opts.iconDataUrl}">`
-      : "";
-  return `<!doctype html>
-<html lang="${opts.locale === "zh" ? "zh-CN" : "en"}">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<style>${STYLE}</style>
-</head>
-<body>
-<main id="starting">
-  ${icon}
-  <h1 id="heading"></h1>
-  <div class="step" id="step"></div>
-  <div class="bar" role="progressbar"></div>
-  <div class="elapsed" id="elapsed"></div>
-  <div id="slow-row" hidden>
-    <div class="slow" id="slow"></div>
-    <div class="links"><a id="slow-log" href="${COMMAND_SCHEME}open-log"></a><span class="sep">·</span><a id="slow-quit" href="${COMMAND_SCHEME}quit"></a></div>
-  </div>
-</main>
-<main id="failed" hidden>
-  <h1 id="f-heading"></h1>
-  <div class="summary" id="f-summary"></div>
-  <div class="reason" id="f-reason"></div>
-  <dl class="facts">
-    <dt id="f-step-label"></dt><dd id="f-step"></dd>
-    <dt id="f-log-label"></dt><dd id="f-log"></dd>
-  </dl>
-  <div class="label" id="f-output-label"></div>
-  <pre id="f-output"></pre>
-  <div class="spacer" id="f-spacer"></div>
-  <div class="actions">
-    <a id="f-open-log" href="${COMMAND_SCHEME}open-log"></a>
-    <a id="f-quit" href="${COMMAND_SCHEME}quit"></a>
-    <a id="f-retry" class="primary" href="${COMMAND_SCHEME}retry"></a>
-  </div>
-</main>
-<script>${SCRIPT}</script>
-</body>
-</html>`;
+      ? opts.iconDataUrl
+      : null;
+  const body = START_WINDOW_BODY.replace(/<img id="icon"[^>]*>/, (img) =>
+    icon === null ? "" : img.replace("<img", `<img src="${icon}"`),
+  );
+  return documentOf({
+    locale: opts.locale,
+    csp: "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
+    style: START_WINDOW_STYLE,
+    body: `${body}<template id="looks">${STAGE_LOOKS}</template><script>${SCRIPT}</script>`,
+  });
+}
+
+/** A page of the shell's own as an address a window loads. */
+export function htmlUrl(html: string): string {
+  return `data:text/html;base64,${Buffer.from(html).toString("base64")}`;
+}
+
+/** The page of an app window whose own did not load; `retryUrl` is the app's address. */
+export function windowFailedHtml(opts: { locale: TrayLocale; retryUrl: string }): string {
+  const words = WORDS[opts.locale];
+  const escaped = (text: string) =>
+    text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+  const say: Record<string, string> = {
+    title: words.windowFailed,
+    text: words.noAnswer,
+    retry: words.retry,
+    href: opts.retryUrl,
+  };
+  return documentOf({
+    locale: opts.locale,
+    csp: "default-src 'none'; style-src 'unsafe-inline'",
+    // A window of the app has no title bar of the system's: this page moves it.
+    style: `${WINDOW_FAILED_STYLE}
+body{-webkit-app-region:drag}a{-webkit-app-region:no-drag}`,
+    body: WINDOW_FAILED_BODY.replace(/\{\{(\w+)\}\}/g, (_, name: string) => escaped(say[name]!)),
+  });
 }
