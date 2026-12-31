@@ -309,7 +309,7 @@ html[data-on-stage] .announcement-bar a {
     padding: calc(57px + 1.375rem) var(--look-side) 5rem;
   }
   .opening h1:lang(en) {
-    font-size: min(2.125rem, 9.2vw);
+    font-size: min(2.125rem, 8.7vw);
   }
   .opening-line {
     margin-top: 0.75rem;
@@ -339,6 +339,12 @@ html[data-on-stage] .announcement-bar a {
   }
   .opening-facts {
     margin-bottom: 1.75rem;
+  }
+}
+
+@media (max-width: 379px) {
+  .opening .stage-button {
+    padding: 0 0.5rem;
   }
 }
 
