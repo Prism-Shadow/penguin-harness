@@ -39,7 +39,7 @@ import type {
   WorkbenchTab,
   WorkbenchTabIcon,
   WorkbenchTabRenderer,
-  WorkbenchSite,
+  WorkbenchFs,
   WorkbenchVersion,
   WorkbenchInput,
   WorkbenchAppCenter,
@@ -247,11 +247,11 @@ export abstract class Workbenches {
     request: WorkbenchRequest,
   ): Promise<WorkbenchResponse>;
   /** The read-only page files of an installed workbench. No API, source archive or private data. */
-  abstract site(
+  abstract fs(
     projectId: string,
     agentId: string,
     workbenchId: string,
-  ): Promise<WorkbenchSite | null>;
+  ): Promise<WorkbenchFs | null>;
   /**
    * The workbench's plugin icon (`.svg` markup or `.png` bytes base64-encoded), from its
    * `package.json#penguin.icon`; null when it ships none or the read refuses it. The PWA

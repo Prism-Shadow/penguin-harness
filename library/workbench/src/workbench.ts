@@ -211,7 +211,7 @@ export interface WorkbenchUiRuntime {
 }
 
 /** Paths relative to the Workbench, including its shared browser assets. */
-export interface WorkbenchSite {
+export interface WorkbenchFs {
   read(name: string): Promise<{ body: Uint8Array; etag?: string } | null>;
   paths(): Promise<string[]>;
 }

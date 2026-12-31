@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { serve } from "@hono/node-server";
-import { workbenchSite } from "@prismshadow/penguin-library-workbench/site";
+import { workbenchFs } from "@prismshadow/penguin-library-workbench/fs";
 import { Hono } from "hono";
 import type { WorkbenchDataPaths } from "@prismshadow/penguin-library-http/data-dirs";
 import { wire } from "@prismshadow/penguin-core/kernel";
@@ -16,7 +16,7 @@ import { DirectoryWorkbench } from "@prismshadow/penguin-library-workbench/page"
 import {
   workbenchUiEntryPath,
   workbenchApiRouter,
-  siteResponse,
+  fileResponse,
 } from "@prismshadow/penguin-library-workbench/routes";
 import { WorkbenchPlatformTableProvider } from "../plugin/platform-ports.js";
 import { serverPackageDir } from "../plugin/library-host.js";
@@ -68,14 +68,14 @@ export async function serveWorkbench(
   const pkg = serverPackageDir();
   const styles =
     pkg && !existsSync(path.join(web, "workbench-ui.css")) ? path.join(pkg, "dist") : web;
-  const site = workbenchSite(dir, { kind: "dir", dir: styles });
+  const files = workbenchFs(dir, { kind: "dir", dir: styles });
   app.get(
     "/ui/:path{.+}",
-    async (c) => (await siteResponse(site, "ui/" + c.req.param("path"))) ?? c.notFound(),
+    async (c) => (await fileResponse(files, "ui/" + c.req.param("path"))) ?? c.notFound(),
   );
   app.get(
     "/workbench-ui.css",
-    async (c) => (await siteResponse(site, "workbench-ui.css")) ?? c.notFound(),
+    async (c) => (await fileResponse(files, "workbench-ui.css")) ?? c.notFound(),
   );
   app.route("/api", workbenchApiRouter(page, "/api"));
   const server = serve({ hostname: "127.0.0.1", port: 0, fetch: app.fetch });

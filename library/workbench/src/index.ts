@@ -8,7 +8,7 @@
  * - `.` - the vocabulary.
  * - `./workbench` - the vocabulary module on its own.
  * - one subpath per module: `./api-types`, `./app-center`, `./app-center-layout`, `./archive`,
- *   `./site`, `./data-dirs`, `./errors`, `./full`, `./harness-types`,
+ *   `./fs`, `./data-dirs`, `./errors`, `./full`, `./harness-types`,
  *   `./legacy-evaluation-skills`, `./mechanism`, `./manifest`, `./migrate`,
  *   `./migrate-state`, `./page-html`, `./page-sdk`, `./ports`, `./result`, `./routes`,
  *   `./rsi-workbench-migration`, `./service`, `./store`, `./subscribe`, `./ui-runtime`.

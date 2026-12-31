@@ -95,7 +95,7 @@ import {
 } from "./archive.js";
 import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
 import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
-import type { WorkbenchSite } from "./workbench.js";
+import type { WorkbenchFs } from "./workbench.js";
 import { etagMatches } from "./page-sdk.js";
 import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
 import { workbenchManifest } from "./manifest.js";
@@ -123,13 +123,13 @@ const MIME: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-/** Resolve a single URL without enumerating the site. */
-export async function siteResponse(
-  site: WorkbenchSite,
+/** Resolve a single URL without listing all files. */
+export async function fileResponse(
+  files: WorkbenchFs,
   name: string,
   validator?: string,
 ): Promise<Response | null> {
-  const file = await site.read(name);
+  const file = await files.read(name);
   if (!file) return null;
   const headers = new Headers({
     "content-type":
@@ -714,8 +714,8 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
 
   const serve = async (c: Context<AppEnv>, name: string) => {
     const { projectId, agentId } = scope(c);
-    const site = await deps.workbenches.site(projectId, agentId, c.req.param("id")!);
-    const response = site && (await siteResponse(site, name, c.req.header("if-none-match")));
+    const files = await deps.workbenches.fs(projectId, agentId, c.req.param("id")!);
+    const response = files && (await fileResponse(files, name, c.req.header("if-none-match")));
     if (!response) throw new HttpError(404, "not_found", "No such Workbench file.");
     return response;
   };

@@ -137,9 +137,9 @@
       "types": "./dist/workbench.d.ts",
       "import": "./dist/workbench.js"
     },
-    "./site": {
-      "types": "./dist/site.d.ts",
-      "import": "./dist/site.js"
+    "./fs": {
+      "types": "./dist/fs.d.ts",
+      "import": "./dist/fs.js"
     }
   },
   "scripts": {

@@ -5,7 +5,7 @@ import { isHtmlFile, withPageAudio } from "@prismshadow/penguin-library-http/pag
 import { withUiRuntime } from "./page-html.js";
 import { isPageSdkName, pageSdkFile } from "./page-sdk.js";
 import { servable, UI_RUNTIME_DIR, type WebFiles, type UiRuntime } from "./ui-runtime.js";
-import type { WorkbenchSite } from "./workbench.js";
+import type { WorkbenchFs } from "./workbench.js";
 
 const css = "workbench-ui.css";
 
@@ -19,11 +19,11 @@ async function files(root: string, prefix: string): Promise<string[]> {
 }
 
 /** Kit supplies only the package and stylesheet. An installed page can also use the Harness SDK and TSX output. */
-export function workbenchSite(
+export function workbenchFs(
   dir: string,
   web: WebFiles,
   host?: { build(): Promise<string | null>; runtime(): UiRuntime | null },
-): WorkbenchSite {
+): WorkbenchFs {
   const styles = async () =>
     web.kind === "mem" ? web.files.get(css) : await containedFile(web.dir, css);
   return {
