@@ -270,26 +270,21 @@ async function targetRunsThisBuild(auth, build) {
   return committedBuildMatches(report, buildPointers(build));
 }
 
-/**
- * Compiles one entry to a self-contained ESM file, every npm dependency inlined (see
- * push-bundle.mjs, which holds the options).
- */
-async function compileEntry(entry, outfile) {
-  if (!fs.existsSync(entry)) throw new Error(`compile entry missing: ${entry}`);
+/** Writes the tables the bundles inline, once for both: each bundle reads the same. */
+function writeTables() {
   // The platform and the CLI each import their generated interface table; make sure both
   // are current.
-  const { execFileSync } = await import("node:child_process");
   // So are the tables the CLI's shipped modules boot against (a plugin's `cli-ifaces.json`,
   // which the CLI bundle inlines): each is written by its plugin's own build, rerun here so a
   // push never carries the one an earlier build left.
   const windows = process.platform === "win32";
-  for (const name of shippedCliPackages(path.join(ROOT, "packages", "cli"))) {
-    execFileSync(windows ? "pnpm.cmd" : "pnpm", ["--filter", name, "run", "build"], {
-      cwd: ROOT,
-      stdio: "inherit",
-      shell: windows,
-    });
-  }
+  const shipped = shippedCliPackages(path.join(ROOT, "packages", "cli"));
+  const filters = shipped.flatMap((name) => ["--filter", name]);
+  execFileSync(windows ? "pnpm.cmd" : "pnpm", [...filters, "run", "build"], {
+    cwd: ROOT,
+    stdio: "inherit",
+    shell: windows,
+  });
   for (const pkg of ["server", "cli"]) {
     // The same projects and sources the packages' own `gen:ifaces` lines scan, merged into one
     // compiler graph per table. The CLI's generated table also names the server's command
@@ -332,6 +327,14 @@ async function compileEntry(entry, outfile) {
       args.push("--components-out", path.join(ROOT, "packages/cli/src/cli-commands.gen.ts"));
     execFileSync(process.execPath, args, { stdio: "inherit" });
   }
+}
+
+/**
+ * Compiles one entry to a self-contained ESM file, every npm dependency inlined (see
+ * push-bundle.mjs, which holds the options).
+ */
+async function compileEntry(entry, outfile) {
+  if (!fs.existsSync(entry)) throw new Error(`compile entry missing: ${entry}`);
   const options = pushBundleOptions(entry, outfile);
   Object.assign(options.define, buildAppPluginsDefine(ROOT));
   await compilePushBundle(options);
@@ -511,7 +514,8 @@ async function standaloneAppPluginArchives() {
   execFileSync(
     process.execPath,
     [path.join(ROOT, "scripts", "ci-build.mjs"), "@prismshadow/penguin-library-*..."],
-    { cwd: ROOT, stdio: "inherit" },
+    // An archive holds no declarations.
+    { cwd: ROOT, stdio: "inherit", env: { ...process.env, PENGUIN_BUILD_JS_ONLY: "1" } },
   );
   return packAppPluginArchives(libraryPluginPackages(ROOT));
 }
@@ -548,6 +552,7 @@ export async function buildImage(webDist = WEB_DIST, extraFiles = {}) {
   let platform, cli;
   try {
     log("compiling platform + cli…");
+    writeTables();
     await compileEntry(PLATFORM_ENTRY, PLATFORM_BUNDLE);
     await compileEntry(CLI_ENTRY, CLI_BUNDLE);
 

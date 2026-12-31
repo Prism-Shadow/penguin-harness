@@ -106,6 +106,9 @@ export default defineConfig({
       "--import",
       fileURLToPath(new URL("./test/module-hooks-register.mjs", import.meta.url)),
     ],
+    // Vitest leaves one CPU to itself. On CI's four, a quarter of the suite took 93 s with four
+    // workers against 133 with three (2026-12-30). A person's machine keeps the default.
+    ...(process.env.CI && process.platform === "linux" ? { maxWorkers: "100%" } : {}),
     // The scroll-driven component tests simulate a run of animation frames over a tall trace;
     // under a loaded CI runner (the import pass alone can take minutes) the default 5 s has let
     // a passing test time out. A larger deadline changes nothing for passing tests.
