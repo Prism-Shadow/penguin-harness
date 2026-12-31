@@ -11,33 +11,31 @@ import type { AuthSessions } from "../auth.js";
 /** Legacy single-value session origins (still valid AMR tags). */
 export type SessionViaValue = "password" | "desktop" | "setup" | "cli" | "remote";
 
-const AMR_TAG_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
+function isAmrTag(tag: unknown): tag is string {
+  return typeof tag === "string" && /^[a-z0-9][a-z0-9._-]*$/.test(tag);
+}
 
-/** Validates a single RFC 8176 AMR identifier (lowercase ASCII, no commas or whitespace). */
 export function assertValidAmrTag(tag: unknown): string {
-  if (typeof tag !== "string" || !AMR_TAG_PATTERN.test(tag)) {
-    throw new Error(`Invalid AMR tag: ${JSON.stringify(tag)}`);
-  }
+  if (!isAmrTag(tag)) throw new Error("Invalid AMR identifier.");
   return tag;
 }
 
-/** Encodes an AMR factor list into the `via` column (`["password", "totp"]` -> `"password,totp"`). */
-export function encodeSessionAmr(amr: readonly string[]): string {
-  const unique: string[] = [];
-  for (const raw of amr) {
-    const tag = assertValidAmrTag(raw);
-    if (!unique.includes(tag)) unique.push(tag);
-  }
-  if (unique.length === 0) throw new Error("Session AMR must be non-empty.");
-  return unique.join(",");
+// Keep single tags in the old format for desktop/CLI and existing Home databases.
+function encodeSessionAmr(amr: readonly string[]): string {
+  const tags = [...new Set(amr.map(assertValidAmrTag))];
+  if (tags.length === 0) throw new Error("Session AMR must be non-empty.");
+  return tags.length === 1 ? tags[0]! : JSON.stringify(tags);
 }
 
-/** Decodes the `via` column into an ordered AMR list; legacy `NULL` rows read as `["password"]`. */
-export function decodeSessionAmr(via: string | null): readonly string[] {
+function decodeSessionAmr(via: string | null): readonly string[] {
   if (via === null) return ["password"];
-  if (via === "") return [];
-  const parts = via.split(",");
-  return parts.every((p) => AMR_TAG_PATTERN.test(p)) ? parts : [];
+  if (isAmrTag(via)) return [via];
+  try {
+    const tags: unknown = JSON.parse(via);
+    return Array.isArray(tags) && tags.every(isAmrTag) ? tags : [];
+  } catch {
+    return [];
+  }
 }
 
 export interface AuthSessionRow {
@@ -73,7 +71,7 @@ export class AuthSessionsRepo implements AuthSessions {
     const token = randomBytes(32).toString("base64url");
     const createdAt = opts.now.toISOString();
     const expiresAt = new Date(opts.now.getTime() + ttlMs).toISOString();
-    this.deleteExpired(opts.now);
+    this.deleteExpired(createdAt);
     this.insert({
       tokenHash: sessionTokenHash(token),
       userId: opts.userId,
@@ -94,7 +92,9 @@ export class AuthSessionsRepo implements AuthSessions {
 
   findByTokenHash(tokenHash: string): AuthSessionRow | null {
     const r = this.db
-      .prepare("SELECT token_hash, user_id, created_at, expires_at, via FROM auth_sessions WHERE token_hash = ?")
+      .prepare(
+        "SELECT token_hash, user_id, created_at, expires_at, via FROM auth_sessions WHERE token_hash = ?",
+      )
       .get(tokenHash);
     if (!r) return null;
     return {
@@ -118,8 +118,8 @@ export class AuthSessionsRepo implements AuthSessions {
   }
 
   /** Opportunistically clean up expired sessions (called during boot and issue). */
-  deleteExpired(now: Date): void {
-    this.db.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").run(now.toISOString());
+  deleteExpired(nowIso: string): void {
+    this.db.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").run(nowIso);
   }
 
   /** Clear all sessions for a user (forces re-login after an admin resets the password). */
@@ -129,12 +129,15 @@ export class AuthSessionsRepo implements AuthSessions {
 
   /** Clear a user's sessions containing an exact AMR tag (including legacy NULL -> "password"). */
   deleteByUserAndAmr(userId: string, factor: string): void {
-    const tag = assertValidAmrTag(factor);
-    const match = "instr(',' || via || ',', ',' || ? || ',') > 0";
-    const sql =
-      tag === "password"
-        ? `DELETE FROM auth_sessions WHERE user_id = ? AND (via IS NULL OR ${match})`
-        : `DELETE FROM auth_sessions WHERE user_id = ? AND ${match}`;
-    this.db.prepare(sql).run(userId, tag);
+    this.db
+      .prepare(
+        `DELETE FROM auth_sessions WHERE user_id = ? AND EXISTS (
+          SELECT 1 FROM json_each(
+            CASE WHEN substr(via, 1, 1) = '[' AND json_valid(via) THEN via
+                 ELSE json_array(COALESCE(via, 'password')) END
+          ) WHERE value = ?
+        )`,
+      )
+      .run(userId, assertValidAmrTag(factor));
   }
 }

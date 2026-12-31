@@ -114,7 +114,10 @@ describe("the Session → machine index", () => {
 
   it("remembers an id every machine denied as a miss, and asks again once the miss expires", async () => {
     let now = 1_000;
-    const index = new SessionMachineIndex({ now: () => now, missTtlMs: 10_000 });
+    const index = new SessionMachineIndex({
+      clock: { now: () => new Date(now) },
+      missTtlMs: 10_000,
+    });
     const a = machine("a", absent);
 
     expect((await index.resolve(ID, fleet(a))).place).toBeNull();

@@ -19,20 +19,30 @@
     "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
     "directory": "plugins/onboarding"
   },
+  "main": "./dist/index.js",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js"
+    },
+    "./runtime": "./dist/runtime.js",
+    "./package.json": "./package.json"
+  },
   "files": [
+    "dist",
     "icon.svg",
     "workbenches",
-    "workbenches/onboarding/dist",
     "ifaces.json",
+    "LICENSE",
     "docs"
   ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --out ifaces.json && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --sources src --out docs"
+    "build": "pek build --project tsconfig.json --sources src --out ifaces.json && tsup"
   },
   "devDependencies": {
-    "@prismshadow/penguin-core": "workspace:*"
+    "@prismshadow/penguin-core": "workspace:*",
+    "tsup": "^8.3.0"
   }
 }

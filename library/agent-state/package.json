@@ -38,6 +38,8 @@
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-agent": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*"
   },
   "devDependencies": {

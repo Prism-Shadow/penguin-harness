@@ -181,6 +181,11 @@ export interface AppCenterShortcut {
    * plugin in the market.
    */
   plugin?: string;
+  /**
+   * That plugin is linked from its author's directory on this server, not downloaded: the app is
+   * still its author's to publish. Absent otherwise.
+   */
+  pluginLinked?: true;
   /** The full page the tile opens: /app/<projectId>/<agentId>/<workbenchId>[/<tab>]. */
   path: string;
   /** The tab the shortcut opens when the declaration names one; else the workbench's first. */
@@ -193,6 +198,13 @@ export interface AppCenterShortcut {
   build: "ready" | "building" | "failed";
   /** With build "failed": the last load error. */
   error?: string;
+  /**
+   * Server-allocated ID of this workbench's live Page (`WorkbenchInfo.pageId`), when one is
+   * already running in this process; omitted for unopened workbenches and failed initial boots.
+   * With `build: "failed"`, its presence distinguishes a failed reload whose prior Page is still
+   * serving from a failure with no live Page.
+   */
+  pageId?: string;
   /**
    * Whether the installation is listed in its Agent's sidebar (`WorkbenchInfo.showInSidebar`):
    * what a tile's checkable "Show in the sidebar" reads. Absent from a server that predates the

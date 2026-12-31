@@ -38,7 +38,7 @@ import {
   STARTING_TEXT,
   STARTING_WAIT_MS,
 } from "@prismshadow/penguin-server/cli";
-import { liveServerLock } from "@prismshadow/penguin-server/lock";
+import { isRootOwned, liveServerLock } from "@prismshadow/penguin-server/lock";
 import type { Command } from "commander";
 import type { CliMessages, WebProbeFailureKind } from "../messages/index.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
@@ -111,26 +111,17 @@ export function appPagePath(spec: string): string {
   return `app/${parts.map(encodeURIComponent).join("/")}`;
 }
 
-/** Re-exported from `@prismshadow/penguin-library-cli/connection` so server and CLI share one entry rule. */
-export { autoStartEntry as cliEntryFor };
-
 /**
- * Sets PORT / HOST then starts the service: the server entry point only reads
- * process.env, and its dotenv loading never overrides existing environment variables,
- * so the values written here are the ones that take effect (options take priority over
- * .env and any pre-existing env vars).
+ * Prefer a reachable instance so `web` can open it and `server` can print its URL.
+ * Failing that, check ownership before spawning a child. The server still claims
+ * the root itself, including when several launchers reach a free root together.
  */
-/**
- * Pre-start lock check: the App URL of a live server already owning the data root this
- * process would use (same resolution as the server: PENGUIN_HOME or the default root),
- * or null. The server itself re-checks on startup (the in-process backstop); checking
- * here keeps the friendly path — `penguin server` refuses with the URL, `penguin web`
- * simply opens the existing instance. Locks live per data root, so a second server on a
- * DIFFERENT root is untouched. See @prismshadow/penguin-server/lock.
- */
-async function existingInstanceUrl(): Promise<string | null> {
-  const lock = await liveServerLock(resolveRoot());
-  return lock === null ? null : `http://localhost:${lock.port}/`;
+async function existingInstanceUrl(t: CliMessages): Promise<string | null> {
+  const root = resolveRoot();
+  const lock = await liveServerLock(root);
+  if (lock !== null) return `http://localhost:${lock.port}/`;
+  if (isRootOwned(root)) throw new Error(t.serve.rootBusy);
+  return null;
 }
 
 /** Marks the service child a supervising `penguin server|web` spawned: it runs the server in-process. */
@@ -153,13 +144,7 @@ export function supervisorDecision(
  * requests. Returns once the first child is spawned; the process then lives as long as
  * the child does (the handle keeps the event loop alive) and takes its exit code.
  */
-function supervise(
-  cliEntry: string,
-  host: string,
-  port: number,
-  t: CliMessages,
-  onExit?: (code: number) => void,
-): void {
+function supervise(cliEntry: string, host: string, port: number, t: CliMessages): void {
   let stopping = false;
   let child: ChildProcess | null = null;
   const spawnChild = (): void => {
@@ -174,13 +159,7 @@ function supervise(
         spawnChild();
         return;
       }
-      // Exit 3 means another server won the root lock; when `penguin web` is probing (`onExit`
-      // supplied), let `awaitWebReady` decide the final exit code so a late exit-3 callback cannot
-      // overwrite `0` after attaching to the winning server.
-      if (decision.code !== 3 || onExit === undefined) {
-        process.exitCode = decision.code;
-      }
-      if (decision.code !== 3) onExit?.(decision.code);
+      process.exitCode = decision.code;
     });
   };
   // A signal aimed at the supervisor alone (`kill <pid>`) must reach the service; one from
@@ -201,7 +180,7 @@ function supervise(
 async function startServer(
   opts: { port?: string; host?: string },
   t: CliMessages,
-): Promise<{ host: string; port: number; exitSignal?: AbortSignal }> {
+): Promise<{ host: string; port: number }> {
   const port = resolvePort(opts.port, process.env.PORT);
   const host = opts.host ?? process.env.HOST ?? DEFAULT_HOST;
   process.env.PORT = String(port);
@@ -218,11 +197,8 @@ async function startServer(
   // The same re-runnable entry is what makes supervision possible: the child is exactly
   // this command again, marked as the child so it does not supervise in turn.
   if (cliEntry !== null && process.env[SERVE_CHILD_ENV] !== "1") {
-    const exit = new AbortController();
-    supervise(cliEntry, host, port, t, (code) => {
-      exit.abort(new Error(`Server process exited with code ${code}`));
-    });
-    return { host, port, exitSignal: exit.signal };
+    supervise(cliEntry, host, port, t);
+    return { host, port };
   }
   await import("@prismshadow/penguin-server");
   return { host, port };
@@ -317,39 +293,16 @@ export function describeReadinessFailure(error: unknown): ReadinessFailure {
   return { kind, detail };
 }
 
-/** Prefix of `noPlatformResponse()` (the server's hmr/starting.ts): a 503 that will not end by itself. */
-const NO_PLATFORM_TEXT = "penguin-server has no running platform";
-
-/** Options controlling how `waitForReady` handles a server answering the starting 503. */
-export interface WaitForReadyOptions {
-  /** Total budget while the listener keeps answering the starting 503. Defaults to `timeoutMs`. */
-  startingTimeoutMs?: number;
-  /** Called once when the first starting 503 response is observed. */
-  onStarting?: () => void;
-  /** Aborts polling immediately (for example, when the supervised child exits permanently). */
-  signal?: AbortSignal;
-}
-
-/**
- * Polls the service root path until it answers something other than the entry's starting 503
- * (any other HTTP response counts as ready except `noPlatformResponse()`, which fails at once).
- * Retains the last probe failure for diagnostics on timeout. Exported for unit tests.
- */
+/** Polls the service root path until it responds (503 means unavailable); retains the last connection failure for diagnostics on timeout. Exported for unit tests. */
 export async function waitForReady(
   url: string,
   timeoutMs = 15_000,
   intervalMs = 300,
-  opts?: WaitForReadyOptions,
 ): Promise<ReadinessResult> {
-  let errorDeadline = Date.now() + timeoutMs;
-  const startingDeadline = Date.now() + (opts?.startingTimeoutMs ?? timeoutMs);
-  let announcedStarting = false;
+  const started = Date.now();
+  let deadline = started + timeoutMs;
   let lastError: unknown;
-  const signal = opts?.signal;
   for (;;) {
-    if (signal?.aborted) {
-      return { ready: false, failure: describeReadinessFailure(signal.reason ?? lastError) };
-    }
     try {
       // Each probe is capped at 1s: if the port is held by a non-HTTP program, the
       // connection can succeed while the response hangs forever; without a timeout this
@@ -357,80 +310,23 @@ export async function waitForReady(
       // `redirect: "manual"`: on a loopback bind the root path 302s to the canonical host
       // (127.0.0.1 is reserved for previews); the probe only needs to know the port answers,
       // so treat that 302 as ready rather than chasing it to a name that may resolve to ::1.
-      const probeSignal = signal
-        ? AbortSignal.any([AbortSignal.timeout(1000), signal])
-        : AbortSignal.timeout(1000);
-      const res = await fetch(url, { redirect: "manual", signal: probeSignal });
-      if (res.status !== 503) {
-        void res.body?.cancel();
-        return { ready: true };
+      const res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(1000) });
+      void res.body?.cancel();
+      if (res.status !== 503) return { ready: true };
+      lastError = new Error("HTTP 503");
+      if (!res.headers.has("retry-after")) {
+        return { ready: false, failure: describeReadinessFailure(lastError) };
       }
-      const body = (await res.text()).trim();
-      if (body.startsWith(STARTING_TEXT)) {
-        if (signal?.aborted) {
-          return { ready: false, failure: describeReadinessFailure(signal.reason ?? lastError) };
-        }
-        if (!announcedStarting) {
-          announcedStarting = true;
-          opts?.onStarting?.();
-        }
-        if (Date.now() >= startingDeadline) {
-          return { ready: false, failure: { kind: "unknown", detail: `HTTP 503: ${body}` } };
-        }
-        // The listener answered, so refresh the connection-error window (capped at
-        // startingDeadline) without letting a later crash hang for the full starting budget.
-        errorDeadline = Math.min(Date.now() + timeoutMs, startingDeadline);
-        await pause(intervalMs, signal);
-        continue;
-      }
-      if (body.startsWith(NO_PLATFORM_TEXT)) {
-        return { ready: false, failure: { kind: "unknown", detail: `HTTP 503: ${body}` } };
-      }
-      return { ready: true };
+      deadline = Math.max(deadline, started + STARTING_WAIT_MS);
     } catch (error) {
-      if (signal?.aborted) {
-        return { ready: false, failure: describeReadinessFailure(signal.reason ?? error) };
-      }
       // The service isn't listening yet (or this probe timed out): retain the reason and keep polling.
       lastError = error;
     }
-    if (Date.now() >= Math.min(errorDeadline, startingDeadline)) {
+    if (Date.now() >= deadline) {
       return { ready: false, failure: describeReadinessFailure(lastError) };
     }
-    await pause(intervalMs, signal);
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
-}
-
-function pause(ms: number, signal?: AbortSignal): Promise<void> {
-  if (ms <= 0 || signal?.aborted) return Promise.resolve();
-  return new Promise((resolve) => {
-    const done = () => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", done);
-      resolve();
-    };
-    const timer = setTimeout(done, ms);
-    signal?.addEventListener("abort", done, { once: true });
-  });
-}
-
-async function awaitWebReady(
-  url: string,
-  port: number,
-  t: CliMessages,
-  signal?: AbortSignal,
-): Promise<boolean> {
-  const readiness = await waitForReady(url, undefined, undefined, {
-    startingTimeoutMs: STARTING_WAIT_MS,
-    onStarting: () => process.stderr.write(`${t.client.serverStarting(url)}\n`),
-    ...(signal !== undefined ? { signal } : {}),
-  });
-  if (readiness.ready) return true;
-  process.stderr.write(
-    `${t.webProbeFailed(url, readiness.failure.detail, readiness.failure.kind, port)}\n`,
-  );
-  process.exitCode = process.exitCode || 1;
-  return false;
 }
 
 /** Opens the browser: spawn detached with output ignored; any failure is silently swallowed (failing to open doesn't affect the running service). */
@@ -456,7 +352,7 @@ export function registerServerCommand(server: Command, t: CliMessages): void {
     .option("--port <port>", t.serve.port)
     .option("--host <host>", t.serve.host)
     .action(async (opts: { port?: string; host?: string }) => {
-      const existing = await existingInstanceUrl();
+      const existing = await existingInstanceUrl(t);
       if (existing !== null) {
         process.stderr.write(t.serverAlreadyRunning(existing) + "\n");
         process.exitCode = 1;
@@ -476,10 +372,8 @@ export function registerWebCommand(web: Command, t: CliMessages): void {
     .action(async (opts: { port?: string; host?: string; open: boolean; app?: string }) => {
       // Resolved first so a malformed spec fails before anything starts.
       const page = opts.app === undefined ? "" : appPagePath(opts.app);
-      const existing = await existingInstanceUrl();
+      const existing = await existingInstanceUrl(t);
       if (existing !== null) {
-        const existingPort = Number(new URL(existing).port) || DEFAULT_PORT;
-        if (!(await awaitWebReady(existing, existingPort, t))) return;
         process.stdout.write(t.webAlreadyRunning(existing) + "\n");
         // Nothing is printed when attaching to a server that is already up: a server with
         // no admin password yet prints a first-login LINK, and that link's token lives only
@@ -488,10 +382,15 @@ export function registerWebCommand(web: Command, t: CliMessages): void {
         if (opts.open) openBrowser(existing + page);
         return;
       }
-      const { host, port, exitSignal } = await startServer(opts, t);
+      const { host, port } = await startServer(opts, t);
       const url = browserUrl(host, port);
-      if (!(await awaitWebReady(url, port, t, exitSignal))) return;
-      process.exitCode = 0;
+      const readiness = await waitForReady(url);
+      if (!readiness.ready) {
+        process.stderr.write(
+          `${t.webProbeFailed(url, readiness.failure.detail, readiness.failure.kind, port)}\n`,
+        );
+        return;
+      }
       process.stdout.write(`${t.webReady(url + page)}\n`);
       if (opts.open) openBrowser(url + page);
     });

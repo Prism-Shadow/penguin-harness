@@ -12,6 +12,7 @@
  * through `syncApprovalMode` (reconcile.ts).
  */
 import { buildOrgTriggerMessage, userText } from "@prismshadow/penguin-core";
+import { systemClock } from "@prismshadow/penguin-library-sys";
 import type { OrgTriggerOrigin } from "@prismshadow/penguin-core";
 import type { TicketDoc } from "../files.js";
 import { orgLanguage, serializeTicket } from "../files.js";
@@ -108,7 +109,7 @@ export async function ensureDesk(
   const name = (await orgEmployeeNames(deps, org)).get(agentId) ?? agentId;
   // A manual title: the auto-title pass only fills empty titles, so the desk keeps its name.
   deps.sessions.updateTitle(created.sessionId, deskTitle(org, name));
-  const openedAt = new Date(deps.now?.() ?? Date.now()).toISOString();
+  const openedAt = (deps.clock ?? systemClock).now().toISOString();
   const previous = existing ? [...existing.previous, existing.sessionId] : [];
   org.desks[agentId] = {
     sessionId: created.sessionId,
@@ -261,7 +262,7 @@ export async function openTicketSession(
   ticket.doc.history = [
     ...ticket.doc.history,
     {
-      at: new Date(deps.now?.() ?? Date.now()).toISOString(),
+      at: (deps.clock ?? systemClock).now().toISOString(),
       by: opts.by ?? agentPrincipal(agentId),
       action: "session_started",
       note: created.sessionId,
