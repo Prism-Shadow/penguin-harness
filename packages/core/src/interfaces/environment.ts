@@ -510,6 +510,8 @@ export interface BackgroundSubagentInfo {
   sessionId: string;
   subagentId: string | null;
   running: boolean;
+  /** A child of one of this Session's children: its `subagentId` is a handle of that child's. */
+  nested?: true;
 }
 
 /**

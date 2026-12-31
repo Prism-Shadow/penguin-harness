@@ -36,7 +36,7 @@
  *   refusal.ts           which provider refusals the engine answers itself
  *   backoff.ts           the reconnect ladder's arithmetic and one wait on it
  *   compaction-rules.ts  when a compaction is due, what counts as a summary, what streams
- *   compaction-carry.ts  the hand-off note, built from a closed Trace file
+ *   compaction-carry.ts  the hand-off note, built from a closed Trace file, and the work still running
  *   rejected-images.ts   an input's images replaced by a note
  *   steering.ts          a steering input as request input
  *   tool-calls.ts        the outputs the engine writes itself; outputs paired with calls
@@ -96,7 +96,7 @@ import {
   withRetriedBlock,
 } from "./carry-over.js";
 import type { Attempt } from "./carry-over.js";
-import { buildCompactionHandoff } from "./compaction-carry.js";
+import { buildCompactionHandoff, runningWork } from "./compaction-carry.js";
 import {
   compactAvailability,
   compactionSummary,
@@ -1622,7 +1622,9 @@ export class ContextEngine {
   ): Promise<AmspRecord | null> {
     switch (closing.as) {
       case "summary":
-        return userText(buildContextSummaryText(closing.summary, tracePath));
+        return userText(
+          buildContextSummaryText(closing.summary + runningWork(this.deps.environment), tracePath),
+        );
       case "handoff":
         return closing.note ?? (await this.inPlaceHandoff(tracePath, end));
       case "switch":

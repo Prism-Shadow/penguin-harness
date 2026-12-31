@@ -50,6 +50,8 @@ export interface ScriptedReply {
    * provider before anything streams (an HTTP 400).
    */
   outcome?: "completed" | "retryable-after-text" | "abort-after-text" | "rejected";
+  /** What the provider says to a `rejected` request. */
+  refusal?: string;
 }
 
 // ---- What a recording holds -----------------------------------------------
@@ -178,7 +180,9 @@ async function* replyEvents(reply: ScriptedReply, signal?: AbortSignal): AsyncGe
   if (signal?.aborted) return;
   if (reply.outcome === "rejected") {
     // A definitive client error: nothing streams, nothing is committed or billed.
-    throw Object.assign(new Error("400 the request was rejected"), { status: 400 });
+    throw Object.assign(new Error(`400 ${reply.refusal ?? "the request was rejected"}`), {
+      status: 400,
+    });
   }
   yield usage(
     {
