@@ -51,7 +51,7 @@ export function Race({
   version: number;
   features: Features;
   /** A photograph of this version: stands until the game does, and where it cannot. */
-  photo: string;
+  photo?: string;
   /** Close enough to the screen to be loaded. */
   near: boolean;
   /** On the screen, and to be played. */
@@ -237,7 +237,7 @@ export function Race({
         if (yours && event.pointerType === "mouse") steer({ aim: null, turbo: false });
       }}
     >
-      {near && <img src={photo} alt="" decoding="async" />}
+      {photo && <img src={photo} alt="" decoding="sync" />}
       {!over && <canvas ref={canvas} data-ready={state === "ready"} aria-hidden="true" />}
       <span className="race-version">
         {rival && state === "ready" && <b>{rank}/2</b>}

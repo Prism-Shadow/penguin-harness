@@ -3,7 +3,6 @@ import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 
 const zh = {
   title: "Harness\u00a0OS：Vibe\u00a0Coding，所见即所得",
-  lead: "应用生成后立即可用，支持持续修改与热更新。",
   demo: "演示",
   replay: "重新播放",
   /** The film of the app, in words. */
@@ -46,7 +45,6 @@ export type HarnessOsCopy = typeof zh;
 
 const en: HarnessOsCopy = {
   title: "Harness\u00a0OS: vibe\u00a0coding, what you see is what you get",
-  lead: "Generated apps run at once and take further changes by hot reload.",
   demo: "Demo",
   replay: "Replay",
   film: "A conversation in PenguinHarness: one sentence generates a night racing game, three more add rain, a rival car and a turbo, while the game keeps running on the right.",

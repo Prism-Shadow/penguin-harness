@@ -30,6 +30,11 @@
   opacity: 0.999;
 }
 
+/* The page is still on its way: its ground is the stage's already. */
+html[data-arriving] {
+  background: #06070a;
+}
+
 /* The bar above lies on the stage and takes its dark, whatever the page's theme. */
 html[data-on-stage]:not(.dark) .site-ui-header {
   --site-canvas: #06070a;
@@ -153,17 +158,10 @@ html[data-on-stage] .announcement-bar a {
   opacity: 0.86;
 }
 
-/* It comes in once, and is done 0.8 s after the first paint. The words and the buttons are there
-   from the first frame and only move up a little; a slow machine must not hold them back. */
+/* The words are there with the first paint. Only the sky and the window come in, in 0.8 s. */
 @media (prefers-reduced-motion: no-preference) {
   .stage-sky {
     animation: stage-appear 800ms ease-out both;
-  }
-  .opening [data-in] {
-    animation: stage-lift 480ms var(--look-out) backwards;
-  }
-  .opening [data-in="after"] {
-    animation: stage-appear 400ms 160ms ease-out both;
   }
   .opening .opening-window > .app-film {
     animation: stage-rise 760ms var(--look-out) backwards;
@@ -172,11 +170,6 @@ html[data-on-stage] .announcement-bar a {
 @keyframes stage-appear {
   from {
     opacity: 0;
-  }
-}
-@keyframes stage-lift {
-  from {
-    transform: translateY(12px);
   }
 }
 @keyframes stage-rise {
@@ -207,6 +200,15 @@ html[data-on-stage] .announcement-bar a {
   width: 100%;
   height: 100%;
 }
+/* Its box has the film's shape: a film whose size is not known yet is not squeezed into another. */
+.app-film > video {
+  object-fit: fill;
+}
+/* Safari starts a film by itself only where it is not `visibility: hidden`, and lays a play button
+   over one it will not start. */
+.app-film[data-playing="false"] > video {
+  opacity: 0;
+}
 @media (min-width: 768px) {
   .app-film[data-glass] {
     --frame: 7px;
@@ -227,8 +229,7 @@ html[data-on-stage] .announcement-bar a {
     display: block;
     height: auto;
   }
-  .app-film[data-playing="true"] > img,
-  .app-film[data-playing="false"] > video {
+  .app-film[data-playing="true"] > img {
     visibility: hidden;
   }
   .app-film[data-glass] > video {
@@ -330,17 +331,17 @@ html[data-on-stage] .announcement-bar a {
 }
 @media (max-width: 767px) {
   .opening {
-    padding: calc(57px + 1.375rem) var(--look-side) 5rem;
+    padding: calc(57px + 0.75rem) var(--look-side) 5rem;
   }
   .opening h1:lang(en) {
     font-size: min(2.125rem, 8.7vw);
   }
   .opening-line {
-    margin-top: 0.75rem;
+    margin-top: 0.625rem;
   }
   .opening dl {
-    margin-top: 1.125rem;
-    row-gap: 0.625rem;
+    margin-top: 0.875rem;
+    row-gap: 0.375rem;
   }
   .opening-badges {
     width: 100%;
@@ -351,7 +352,7 @@ html[data-on-stage] .announcement-bar a {
     display: none;
   }
   .opening-name {
-    margin-bottom: 0.625rem;
+    margin-bottom: 0.375rem;
   }
   .opening .stage-button {
     flex: 1 1 auto;

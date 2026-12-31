@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSiteLocale, useSiteTheme } from "@prismshadow/penguin-ui/site";
-import { Section } from "../../components/section";
+import { HomeSection } from "../../components/section";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { useMedia } from "../../lib/use-media";
 import { useVisibleActivity } from "../../lib/visible-activity";
@@ -50,13 +50,17 @@ export function HarnessOs() {
   const { ref, active } = useVisibleActivity<HTMLDivElement>();
   const video = useRef<HTMLVideoElement>(null);
   const [near, setNear] = useState(false);
+  /** The pictures come first and early: nobody arrives at an empty box. */
+  const [soon, setSoon] = useState(false);
   /** Half of the game has been on the screen: from then on the film goes on. */
   const stage = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(false);
   /** The part that plays or has played, and whether it is done. */
   const [part, setPart] = useState(0);
   const [done, setDone] = useState(false);
-  const [version, setVersion] = useState(0);
+  const [reached, setVersion] = useState(0);
+  // The phone's film opens on the finished app: the game is there before the film moves.
+  const version = Math.max(reached, versionAt(0, layout));
   /** The visitor has the demo. */
   const [yours, setYours] = useState(false);
   /** The film cannot play, or the page is on paper: its last picture beside the finished game. */
@@ -72,6 +76,13 @@ export function HarnessOs() {
       { rootMargin: "900px 0px" },
     );
     observer.observe(ref.current!);
+    const early = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) setSoon(true);
+      },
+      { rootMargin: "2400px 0px" },
+    );
+    early.observe(ref.current!);
     const half = new IntersectionObserver(
       ([entry]) => {
         if (entry?.isIntersecting) setSeen(true);
@@ -81,6 +92,7 @@ export function HarnessOs() {
     half.observe(stage.current!);
     return () => {
       observer.disconnect();
+      early.disconnect();
       half.disconnect();
     };
   }, [ref]);
@@ -152,7 +164,7 @@ export function HarnessOs() {
   });
 
   return (
-    <Section id="harness-os" title={T.title} lead={T.lead}>
+    <HomeSection id="harness-os" title={T.title}>
       <div
         ref={ref}
         className="os look-panel"
@@ -164,7 +176,8 @@ export function HarnessOs() {
           alt={T.film}
           width={frame.width}
           height={frame.height}
-          loading="lazy"
+          loading={soon ? "eager" : "lazy"}
+          decoding="sync"
         />
         {near && !broken && (
           <video ref={video} muted playsInline preload="auto" aria-hidden="true">
@@ -184,7 +197,7 @@ export function HarnessOs() {
           <Race
             version={version}
             features={features}
-            photo={STILLS[Math.max(0, version - 1)]!}
+            photo={soon || paper ? STILLS[Math.max(0, version - 1)] : undefined}
             near={near || paper}
             active={active}
             still={reduced}
@@ -230,6 +243,6 @@ export function HarnessOs() {
         </p>
         <Recreate copy={T.recreate} />
       </div>
-    </Section>
+    </HomeSection>
   );
 }

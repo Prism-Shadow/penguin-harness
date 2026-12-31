@@ -1,6 +1,6 @@
 /**
- * The home page's figures: what counts as a download, what a build shows when a source is silent,
- * and how a figure is counted up.
+ * The home page's figures: what counts as a download, and what a build shows when a source is
+ * silent.
  *
  * - Given a release with everything a release carries, when its downloads are counted, then only
  *   the installable packages of the app and the CLI add up: not the update feeds, block maps,
@@ -9,12 +9,9 @@
  *   are read, then every page and every range is counted, and the token goes to GitHub alone.
  * - Given one source that fails, or answers something that is not a count, when the figures are
  *   read, then that figure is the committed one, with a warning, and the others are fresh.
- * - Given a figure, when it is counted up, then it starts at 1, never goes back, and ends on the
- *   exact figure.
  */
 import { describe, expect, it, vi } from "vitest";
 import { countPackageDownloads, readFigures } from "../scripts/figures/figures.mjs";
-import { readingAt } from "../src/sections/numbers/count";
 
 const COMMITTED = {
   asOf: "2026-01-01",
@@ -111,20 +108,5 @@ describe("reading the figures", () => {
       warn: () => {},
     });
     expect(figures.stars).toBe(33);
-  });
-});
-
-describe("counting up", () => {
-  it("runs from 1 to the exact figure and never goes back", () => {
-    const seen = Array.from({ length: 121 }, (_, frame) => readingAt({ to: 28463 }, frame / 120));
-    const values = seen.map((reading) => Number(reading.replaceAll(",", "")));
-    expect(seen[0]).toBe("1");
-    expect(seen.at(-1)).toBe("28,463");
-    expect(values).toEqual([...values].sort((a, b) => a - b));
-  });
-
-  it("marks a floor only once it has got there", () => {
-    expect(readingAt({ to: 1000, atLeast: true }, 0.5)).toMatch(/^\d+$/);
-    expect(readingAt({ to: 1000, atLeast: true }, 1)).toBe("1000+");
   });
 });

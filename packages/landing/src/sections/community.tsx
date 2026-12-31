@@ -2,7 +2,7 @@
 import { S } from "../lib/strings";
 import { DISCORD_URL, REPO_URL, WECHAT_GROUP_URL, X_URL } from "../lib/links";
 import { ArrowUpRightIcon } from "../components/icons";
-import { Section } from "../components/section";
+import { HomeSection } from "../components/section";
 
 const HREFS = {
   discord: DISCORD_URL,
@@ -14,7 +14,7 @@ const HREFS = {
 export function Community() {
   const T = S.community;
   return (
-    <Section id="community" title={T.title} lead={T.lead}>
+    <HomeSection id="community" title={T.title}>
       <ul className="grid border-t border-(--look-line) sm:grid-cols-2 lg:grid-cols-4">
         {(Object.keys(HREFS) as (keyof typeof HREFS)[]).map((key) => (
           <li key={key} className="border-b border-(--look-line)">
@@ -33,6 +33,6 @@ export function Community() {
           </li>
         ))}
       </ul>
-    </Section>
+    </HomeSection>
   );
 }

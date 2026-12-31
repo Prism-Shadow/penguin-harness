@@ -116,16 +116,13 @@ export const zh = {
 
   /** RSI Loop: its heading; the words in its figure are in sections/trace-loop/strings.ts. */
   rsiLoop: {
-    /** The heading in two tones: the point, then the rest of the sentence. */
     title: "RSI\u00a0Loop：让你的\u00a0Agent\u00a0越用越强",
-    lead: "RSI 即递归自我改进：多个评估 Agent 同时读 Trace 打分，优化 Agent 找出失分原因，分数提高才升级。",
   },
 
   /** What the same tasks cost (sections/results); the figures are lib/benchmark-data.ts. */
   results: {
     title: (least: number, most: number) =>
-      `效果对比：成本为同类产品的\u00a01/${most}\u00a0至\u00a01/${least}`,
-    lead: "相同任务，各用常用模型，按官方价格计费。",
+      `效果对比：成本为同类产品的\u00a0\u200b1\u2060/\u2060${most}\u00a0至\u00a01\u2060/\u2060${least}`,
     product: "产品与模型",
     cost: "成本",
     accuracy: "准确率",
@@ -146,7 +143,6 @@ export const zh = {
 
   scenarios: {
     title: "行业应用：已在企业生产环境中运行",
-    lead: "体检报告质控，产线设备巡检。",
     items: [
       {
         title: "体检报告质控",
@@ -171,7 +167,6 @@ export const zh = {
 
   quickstart: {
     title: "安装方式",
-    lead: "桌面版开箱即用，服务器一行命令。",
     chooseInstall: "选择安装方式",
     tabs: { desktop: "桌面版", install: "命令行" },
     desktop: {
@@ -188,7 +183,6 @@ export const zh = {
   /** User voices (sections/voices); the posts themselves are in posts.ts. */
   voices: {
     title: "用户评价",
-    lead: "来自公开平台的真实反馈。",
     original: "查看原文",
     translated: "译文：",
   },
@@ -196,7 +190,6 @@ export const zh = {
   /** Every answer is taken from the page of the docs it links to: change them together. */
   faq: {
     title: "常见问题",
-    lead: "部署、模型、数据与费用。",
     items: [
       {
         question: "PenguinHarness 是什么？",
@@ -262,13 +255,11 @@ export const zh = {
 
   updates: {
     title: "最新动态",
-    lead: "产品发布与实践文章。",
     all: "全部文章",
   },
 
   community: {
     title: "加入社区",
-    lead: "交流使用经验，参与项目开发。",
     items: {
       discord: { name: "Discord", desc: "与团队及其他开发者交流" },
       x: { name: "X（Twitter）", desc: "产品更新与发布消息" },
@@ -280,7 +271,6 @@ export const zh = {
   /** The command line's part of the download page (sections/command-line.tsx). */
   commandLine: {
     title: "命令行安装",
-    lead: "适用于开发机、服务器与私有化环境。",
     chooseLaunch: "选择启动方式",
     tabs: {
       web: "Web 界面",
