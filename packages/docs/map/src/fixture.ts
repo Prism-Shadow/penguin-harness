@@ -172,6 +172,7 @@ const CAPABILITY_GROUPS: [string, Text, Text, [string, Text, Text][]][] = [
         t("任务管理器", "Resources"),
         t("看 CPU、内存和进程", "CPU, memory and processes"),
       ],
+      ["backup", t("备份", "Backup"), t("导出与恢复数据", "Save and restore data")],
       [
         "file-browser",
         t("文件浏览", "File Browser"),
@@ -379,7 +380,7 @@ const nodes: MapNode[] = [
   ),
 
   node("capabilities", "region", t("能力", "Capabilities"), t("它能做的事。", "What it can do."), {
-    stat: count(25, "能力", "capabilities"),
+    stat: count(26, "能力", "capabilities"),
   }),
   ...CAPABILITY_GROUPS.flatMap(([group, title, line, items]) => [
     node(`capabilities/${group}`, "group", title, line),
@@ -654,6 +655,12 @@ chat.links = [
   { label: t("代码页", "Code pages"), href: "/map/code/modules/" },
 ];
 
+const shipped = (id: string, zh: string, en: string) => ({
+  id,
+  title: t(zh, en),
+  href: t(`https://example.com/${id}/zh`, `https://example.com/${id}/en`),
+});
+
 export const fixtureAtlas: Atlas = {
   commit: "0000000000000000000000000000000000000000",
   date: "2026-12-22T00:00:00+08:00",
@@ -704,6 +711,51 @@ export const fixtureAtlas: Atlas = {
       fallback: null,
     },
   ],
+  shipped: {
+    "default-agent": [
+      shipped("a2ui", "A2UI 交互式回答", "A2UI Interactive Answers"),
+      shipped("agent-company", "智能体公司", "Agent Company"),
+      shipped("agent-development", "智能体开发", "Agent Development"),
+      shipped("browser-automation", "浏览器自动化", "Browser Automation"),
+      shipped("computer-use", "电脑操作", "Computer Use"),
+      shipped("data-analysis", "数据分析", "Data Analysis"),
+      shipped("default-rsi-toolkit", "默认自进化工具包", "Default RSI Toolkit"),
+      shipped("goal", "目标模式", "Goal Mode"),
+      shipped("model-development", "模型开发", "Model Development"),
+      shipped("multimodal-tools", "多模态工具", "Multimodal tools"),
+      shipped("plan", "计划模式", "Plan mode"),
+      shipped("rsi-workbench", "自进化工作台", "Self-Evolution Workbench"),
+      shipped("skill-porting", "外部插件移植", "External Plugin Porting"),
+      shipped("software-development", "软件开发", "Software Development"),
+      shipped("storage", "存储空间", "Storage"),
+      shipped("task-manager", "任务管理器", "Task Manager"),
+      shipped("trace-lookup", "Trace 查询", "Trace Lookup"),
+      shipped("use-bento-slides", "Bento 幻灯片", "Bento Slides"),
+    ],
+    "system-agent": [
+      shipped("model", "模型库", "Models"),
+      shipped("plugin", "插件市场", "Plugins"),
+      shipped("machine", "机器管理", "Machines"),
+      shipped("observability", "成本中心", "Cost Center"),
+    ],
+    "support-agent": [
+      shipped("penguin-support", "PenguinHarness 问答助手", "PenguinHarness Q&A Assistant"),
+    ],
+    "every-project": [
+      shipped("agent-state-gix", "Agent State 的 gitoxide 引擎", "gitoxide for Agent State"),
+      shipped("backup", "备份", "Backup"),
+    ],
+    "on-demand": [
+      shipped("agent-state-gitcl", "Agent State Git 命令行", "Git CLI for Agent State"),
+      shipped("continual-learning", "持续学习", "Continual Learning"),
+      shipped("penguin-testing-electron", "Penguin Electron 测试", "Penguin Testing Electron"),
+      shipped("sandbox-bwrap", "Linux 沙箱", "Linux Sandbox"),
+      shipped("sandbox-dsh", "DSH 沙箱", "DSH Sandbox"),
+      shipped("sandbox-seatbelt", "macOS 沙箱", "macOS Sandbox"),
+      shipped("sandbox-wsl", "Windows 沙箱", "Windows Sandbox"),
+      shipped("use-firecrawl", "Firecrawl 搜索", "Firecrawl Search"),
+    ],
+  },
   measurement: { model: "example-model" },
   repositories: {
     guides: Object.entries(REPOSITORIES).map(([name, { accepts }]) => ({
