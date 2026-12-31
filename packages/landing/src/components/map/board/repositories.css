@@ -11,6 +11,7 @@ a.rp-card:hover {
 }
 .rp-card .cv-tile {
   background: color-mix(in srgb, var(--g) 22%, transparent);
+  color: color-mix(in srgb, var(--g) 72%, var(--map-ink));
 }
 /* After a hyphen, never within a word. */
 .rp-card .cv-name strong {
