@@ -4,7 +4,7 @@
  * grey. Without one the header is centred (eyebrow / title / subtitle), as on the other pages.
  */
 import type { ReactNode } from "react";
-import { FocusHeading } from "../lib/flight";
+import { FocusHeading } from "../lib/scroll";
 import "./section.css";
 
 export function Section({

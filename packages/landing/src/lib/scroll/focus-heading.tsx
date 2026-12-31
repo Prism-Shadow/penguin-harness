@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { CSSProperties } from "react";
 import { usePrefersReducedMotion } from "../reduced-motion";
-import "./flight.css";
+import "./focus-heading.css";
 
 /** The words of a text with whatever follows each, in order: joined, they are the text. */
 export function wordsOf(text: string): string[] {

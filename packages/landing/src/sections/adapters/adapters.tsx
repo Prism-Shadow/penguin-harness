@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import { Section } from "../../components/section";
-import { FocusHeading } from "../../lib/flight";
+import { FocusHeading } from "../../lib/scroll";
 import { RSI_TOOLKITS } from "./algorithms";
 import { AlgorithmsScene } from "./algorithms-scene";
 import { AdaptersCanvas } from "./canvas";

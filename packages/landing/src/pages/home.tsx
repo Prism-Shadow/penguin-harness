@@ -17,7 +17,6 @@ import { Quickstart } from "../sections/install/quickstart";
 import { Faq } from "../sections/faq/faq";
 import { Updates } from "../sections/updates";
 import { Community } from "../sections/community";
-import { FlightLayer } from "../lib/flight";
 import { SiteScrollTop } from "@prismshadow/penguin-ui/site";
 import { S } from "../lib/strings";
 import { useHashLanding } from "../lib/use-hash-landing";
@@ -26,7 +25,6 @@ export function HomePage() {
   useHashLanding();
   return (
     <div className="look">
-      <FlightLayer />
       <Stage>
         <Opening />
         <TraceLoop />
