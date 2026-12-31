@@ -16,9 +16,9 @@ The home page went from thirteen sections to seven, each with one title, at most
 - **RSI Loop**: “your agent gets stronger the more you use it”. On a large screen the picture stays in place while scrolling takes the job once round: the agent tries, is scored, improves and is tested again on a new case, and it is upgraded only if it did better. On a phone it plays by itself. Exploration mode and Self-evolution mode stand below it.
 - **Harness OS**: on the app's desktop, a small game made by one sentence, which visitors can play and change in place with the next sentence.
 - **Models and chat apps**: a moving canvas of nine model sources and four chat apps around one agent.
-- **Cases**: five to switch between in the same product window, each a sentence, the steps of the work and a drawing of what comes out: a holiday raffle, a legacy code upgrade, a license plate reader, a company wiki and a Lark approval.
-- **Open code, your data, lower cost**: three facts, with the measured cost of 15 data-analysis tasks and a link to the full results.
-- **Install**: two deployments in one row, then the download, the docs, one install command, and the Product Hunt and Watcha badges, which left the first screen.
+- **Typical use cases**: five to switch between in the same product window, each a sentence, the steps of the work and a drawing of what comes out: a holiday raffle, a legacy code upgrade, a license plate reader, a company wiki and a Lark approval.
+- **Open source, data you control, lower cost**: three facts, with the measured cost of 15 data-analysis tasks and a link to the full results.
+- **Get started**: two deployments in one row, then the download, the docs, one install command, and the Product Hunt and Watcha badges, which left the first screen.
 
 ## Details
 

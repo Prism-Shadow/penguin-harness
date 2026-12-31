@@ -124,26 +124,26 @@ export const en: Strings = {
   },
 
   rsiLoop: {
-    title: "RSI\u00a0Loop: your agent gets stronger the more you use it.",
-    lead: "RSI is recursive self-improvement: it scores its own work, improves, and upgrades only when it did better.",
+    title: "RSI\u00a0Loop: your agent gets stronger the more you use it",
+    lead: "Recursive self-improvement: agents score, fix and retest their work before every upgrade.",
     steps: {
-      try: { name: "First try", note: "As it works today" },
-      score: { name: "Score", note: "Standard set first" },
-      improve: { name: "Improve", note: "Where it lost points" },
+      try: { name: "First version", note: "A first working build" },
+      score: { name: "Score", note: "Against preset rules" },
+      improve: { name: "Improve", note: "Targets lost points" },
       retest: { name: "Retest", note: "On unseen cases" },
-      better: { name: "Better?", note: "Only then an upgrade" },
+      better: { name: "Upgrade", note: "Only on a better score" },
     },
     demo: {
       label: "Demo",
       picture:
-        "The refund bot's first answer is wrong: it passes two of four rules. It writes down one lesson, is tested on a customer it has never seen, passes all four, and becomes v2.",
+        "The refund bot's first version answers incorrectly and passes two of four scoring rules. The agent records a lesson and retests on a new customer's question. All four rules pass, and the bot is upgraded to v2.",
       rules: "Rules",
       checks: ["Answer first", "Check the show date", "Stay polite", "Use the latest rules"],
-      wrong: "Wrong: the rules changed",
-      right: "Right",
+      wrong: "Incorrect: rules updated",
+      right: "Correct",
       lesson: { name: "Lesson", text: "Refunds within a day of the show carry a fee" },
       candidate: "On retest",
-      same: "No better? It stays v1",
+      same: "Without a gain, v1 stays",
       bot: {
         name: "Refund support",
         field: "Ask a question",
@@ -156,20 +156,20 @@ export const en: Strings = {
     },
     explore: {
       name: "Exploration mode",
-      desc: "Learns how you work and researches the task on the web.",
-      habit: "Noted: you like the answer first",
-      research: "Found: the latest refund rules",
+      desc: "Learns your working habits and finds sources relevant to the current task.",
+      habit: "Saved: give the answer first",
+      research: "Found: latest refund rules",
     },
     evolve: {
       name: "Self-evolution mode",
-      desc: "Switch it on, and the loop runs in your conversation. Best for work with many rules that comes back.",
+      desc: "Runs the RSI\u00a0Loop inside a conversation. Suited to recurring tasks with clear rules.",
       ask: "Write a refund support bot",
     },
   },
 
   harnessOs: {
-    title: "Harness\u00a0OS: vibe\u00a0coding, what you see is what you get.",
-    lead: "The app opens, ready to play. Ask for a change, and it hot-reloads on the spot, better every time.",
+    title: "Harness\u00a0OS: vibe\u00a0coding, what you see is what you get",
+    lead: "Generated apps run at once and take further changes by hot reload.",
     demo: {
       label: "Demo",
       game: "Catch the Fish",
@@ -179,8 +179,8 @@ export const en: Strings = {
         night: "Turn it into night",
         day: "Back to daytime",
       },
-      building: { first: "Making the app…", next: "Changing it…" },
-      built: "Done. Have a go",
+      building: { first: "Generating the app…", next: "Updating the app…" },
+      built: "App generated",
       reloaded: (version) => `Hot-reloaded to v${version}`,
       send: "Send",
       empty: "The app appears here",
@@ -192,28 +192,28 @@ export const en: Strings = {
   },
 
   open: {
-    title: "Open\u00a0code. Your\u00a0data. Lower\u00a0cost.",
+    title: "Open\u00a0source. Data\u00a0you\u00a0control. Lower\u00a0cost.",
     code: {
       name: "Open source",
-      desc: "Apache\u00a02.0: read it, change it, use it commercially.",
+      desc: "Apache\u00a02.0 licensed for reading, modification and commercial use.",
       link: "License",
     },
     data: {
-      name: "Your data stays with you",
-      desc: "Agents, conversations and settings are stored on your own machine.",
-      link: "Where it is stored",
+      name: "Data you control",
+      desc: "Agents, conversations and settings are stored on your own machines.",
+      link: "Storage locations",
     },
     cost: {
       name: "Lower cost",
       desc: (ours, codex, claude) =>
-        `The same 15 data-analysis tasks cost ${ours}, against ${codex} for OpenAI Codex and ${claude} for Claude Code, each on its usual model.`,
+        `15 data-analysis tasks cost ${ours} in total, against ${codex} for OpenAI Codex and ${claude} for Claude Code, each on its usual model.`,
       link: "Full results",
     },
   },
 
   close: {
-    title: "Install it and start",
-    subtitle: "The desktop app is ready when it opens. On a server, one command installs it.",
+    title: "Get started with PenguinHarness",
+    subtitle: "The desktop app works out of the box. Servers install with one command.",
     customers: [
       {
         name: "Screening-report QC",
