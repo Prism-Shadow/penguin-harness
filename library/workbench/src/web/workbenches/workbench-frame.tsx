@@ -74,15 +74,33 @@ export function WorkbenchFrame({
   // effect runs after this one's.
   const context = useRef({ lang, projectId });
   context.current = { lang, projectId };
+  // Activity can hide the frame across a reload. Its load event and the first paint
+  // on return must agree on which document has already received its context.
+  const notified = useRef(new WeakSet<Document>());
+  const ready = useRef(onDocumentReady);
+  ready.current = onDocumentReady;
+  const notifyDocument = useCallback(() => {
+    const frame = frameRef.current;
+    const doc = frame?.contentDocument;
+    if (!ready.current || !doc || doc.readyState !== "complete" || notified.current.has(doc))
+      return;
+    if (doc.URL.split("#", 1)[0] !== frame?.src.split("#", 1)[0]) return;
+    notified.current.add(doc);
+    ready.current(doc);
+  }, []);
   const applyTheme = useCallback(() => {
     themeWorkbenchFrame(frameRef.current, readDocumentTheme(document));
     stampFrameContext(frameRef.current, context.current);
   }, []);
   useEffect(() => {
-    const id = requestAnimationFrame(applyTheme);
+    const id = requestAnimationFrame(() => {
+      applyTheme();
+      notifyDocument();
+    });
     return () => cancelAnimationFrame(id);
   }, [
     applyTheme,
+    notifyDocument,
     dark,
     appliedTheme,
     accent,
@@ -107,11 +125,9 @@ export function WorkbenchFrame({
     // The page's keys reach the app too, so the palette still answers after focus moves into it.
     detachKeys.current();
     detachKeys.current = forwardFrameKeys(frameRef.current);
-    const frame = frameRef.current;
-    const doc = frame?.contentDocument;
-    if (doc && doc.URL.split("#", 1)[0] === frame?.src.split("#", 1)[0]) onDocumentReady?.(doc);
+    notifyDocument();
     setShownKey(frameKey);
-  }, [applyTheme, frameKey, onDocumentReady]);
+  }, [applyTheme, frameKey, notifyDocument]);
   useEffect(() => {
     const id = setTimeout(() => setShownKey(frameKey), FRAME_REVEAL_TIMEOUT_MS);
     return () => clearTimeout(id);

@@ -178,6 +178,11 @@ import {
   extOf,
   workbenchTabsOf,
   type WorkbenchTab,
+  type FilesScope,
+  type DragSignal,
+  type ComposerReference,
+  type EditorState,
+  type Listings,
 } from "@prismshadow/penguin-web/internal";
 import {
   MachineCover,
@@ -190,13 +195,6 @@ import {
   type WorkbenchPagesHandle,
 } from "@prismshadow/penguin-library-workbench/web";
 import { useAgentWorkbenches } from "./use-agent-workbenches";
-import type {
-  FilesScope,
-  DragSignal,
-  ComposerReference,
-  EditorState,
-  Listings,
-} from "@prismshadow/penguin-web/internal";
 
 import { WorkspaceTreeView } from "./workspace-tree-view";
 
