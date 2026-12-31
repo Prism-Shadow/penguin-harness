@@ -3,7 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** feat
 - **Scope:** `packages/server`, `packages/cli`, `packages/desktop`, `packages/landing`, `library/plugin`
-- **PR:** [#NNNN](https://github.com/Prism-Shadow/penguin-harness/pull/NNNN)
+- **PR:** [#2611](https://github.com/Prism-Shadow/penguin-harness/pull/2611)
 
 [中文版](2026-12-30-agent-canvas-preinstalled.zh.md)
 
