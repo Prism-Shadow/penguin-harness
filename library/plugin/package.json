@@ -113,6 +113,10 @@
       "types": "./dist/mechanisms.d.ts",
       "import": "./dist/mechanisms.js"
     },
+    "./mirror-fetch": {
+      "types": "./dist/mirror-fetch.d.ts",
+      "import": "./dist/mirror-fetch.js"
+    },
     "./mirror-settings": {
       "types": "./dist/mirror-settings.d.ts",
       "import": "./dist/mirror-settings.js"

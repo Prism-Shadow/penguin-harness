@@ -1,4 +1,4 @@
-﻿/* Catalog filter toolbar, 3-column API index grid, landing hero, callout cards, and search modal. */
+﻿/* Catalog filter toolbar, 3-column API index grid, index page, callout cards, and search modal. */
 
 /* ---------- API Index Filter & Section Grid ---------- */
 .adev-reference-list-filter {
@@ -163,199 +163,14 @@
   white-space: nowrap;
 }
 
-/* ---------- Landing Hero & Callout Cards ---------- */
-.docs-decorative-header {
-  background: linear-gradient(135deg, #0d1624 0%, #101f36 58%, #0a2548 100%);
-  border: 1px solid rgba(1, 93, 252, 0.25);
-  border-radius: 12px;
-  box-shadow: 0 10px 30px rgba(9, 20, 35, 0.14);
-  color: #fff;
-  padding: 2.25rem 2.5rem;
-  margin-bottom: 1.75rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 2rem;
-  position: relative;
-  overflow: hidden;
-  min-height: 220px;
+/* ---------- Index page ---------- */
+.docs-code-index-header h1 {
+  margin: 0 0 0.6rem;
+  font-size: 2rem;
 }
-html[data-brand="console"] .docs-decorative-header {
-  background: #131010;
-  border-color: #3c3737;
-  border-radius: 0px;
-  box-shadow: none;
-}
-html.docs-dark-mode[data-brand="console"] .docs-decorative-header {
-  background: #1c1717;
-}
-.docs-decorative-header .docs-header-content {
-  max-width: 56%;
-  z-index: 2;
-}
-.penguin-hero-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  white-space: nowrap;
-  font-family: var(--code-font);
-  font-size: 0.7rem;
-  letter-spacing: 0.03em;
-  color: #7ab3ff;
-  background: rgba(1, 93, 252, 0.16);
-  border: 1px solid rgba(122, 179, 255, 0.26);
-  padding: 0.22rem 0.6rem;
-  border-radius: var(--card-radius);
-  margin-bottom: 0.75rem;
-}
-html[data-brand="console"] .penguin-hero-kicker {
-  color: #ff6900;
-  background: transparent;
-  border-color: #ff6900;
-  border-radius: 0px;
-}
-.penguin-hero-kicker-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #015dfc;
-  box-shadow: 0 0 8px #015dfc;
-}
-html[data-brand="console"] .penguin-hero-kicker-dot {
-  border-radius: 0;
-  background: #ff6900;
-  box-shadow: none;
-}
-.docs-decorative-header h1 {
-  font-size: 2.35rem;
-  font-weight: 400;
-  margin: 0 0 0.7rem;
-  color: #fff;
-  letter-spacing: -0.03em;
-}
-.docs-decorative-header p {
-  color: rgba(255, 255, 255, 0.88);
-  font-size: 0.915rem;
-  line-height: 1.55;
-  margin: 0;
-}
-.penguin-hero-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 1.15rem;
-}
-.penguin-stat-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.28rem 0.68rem;
-  font-size: 0.78rem;
-  color: rgba(255, 255, 255, 0.9);
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: var(--card-radius);
-  transition:
-    background 0.2s ease,
-    border-color 0.2s ease;
-}
-.penguin-stat-chip strong {
-  font-family: var(--code-font);
-  color: #7ab3ff;
-  font-weight: 600;
-}
-html[data-brand="console"] .penguin-stat-chip strong {
-  color: #ff6900;
-}
-.penguin-stat-chip:hover {
-  background: rgba(255, 255, 255, 0.15);
-  border-color: rgba(255, 255, 255, 0.34);
-  color: #fff;
-}
-.penguin-blueprint-card {
-  z-index: 2;
-  flex-shrink: 0;
-  width: 320px;
-  background: rgba(12, 20, 33, 0.84);
-  border: 1px solid rgba(122, 179, 255, 0.28);
-  border-radius: var(--card-radius);
-  padding: 0.85rem 0.9rem;
-  backdrop-filter: blur(8px);
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-html[data-brand="console"] .penguin-blueprint-card {
-  background: #1a1616;
-  border-color: #4f4949;
-  border-radius: 0;
-}
-.penguin-blueprint-head {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-family: var(--code-font);
-  font-size: 0.72rem;
-  color: #dbe8ff;
-  padding-bottom: 0.42rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-}
-.penguin-blueprint-layer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.35rem;
-  white-space: nowrap;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: calc(var(--card-radius) * 0.75);
-  padding: 0.38rem 0.55rem;
-  font-size: 0.68rem;
-  color: rgba(255, 255, 255, 0.72);
-}
-.penguin-blueprint-label {
-  font-family: var(--code-font);
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: #fff;
-}
-.penguin-blueprint-layer code {
-  background: rgba(1, 93, 252, 0.22);
-  border: 1px solid rgba(122, 179, 255, 0.3);
-  padding: 0.08rem 0.38rem;
-  color: #9ec5ff;
-  font-size: 0.72rem;
-}
-html[data-brand="console"] .penguin-blueprint-layer code {
-  background: transparent;
-  border-color: #ff6900;
-  color: #ff9c59;
-}
-.penguin-blueprint-arrow {
-  text-align: center;
-  font-family: var(--code-font);
-  font-size: 0.68rem;
-  color: rgba(255, 255, 255, 0.58);
-}
-.adev-callout-box {
-  border: 1px solid var(--senary-contrast);
-  background: var(--octonary-contrast);
-  border-radius: 12px;
-  padding: 1.5rem 1.75rem;
-  margin-block: 1.75rem 2.25rem;
-}
-html[data-brand="console"] .adev-callout-box {
-  background: transparent;
-  border-radius: 0px;
-}
-.adev-callout-title {
-  color: var(--vivid-pink);
-  font-size: 0.875rem;
-  font-weight: 500;
-  margin: 0 0 1rem;
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
+.docs-code-index-header p {
+  margin: 0 0 1.75rem;
+  color: var(--tertiary-contrast);
 }
 .adev-callout-cards {
   display: flex;
@@ -470,14 +285,4 @@ html[data-brand="console"] .adev-callout-box {
   font-size: 0.75rem;
   color: var(--quaternary-contrast);
   font-family: var(--code-font);
-}
-
-@media (max-width: 920px) {
-  .docs-decorative-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .docs-decorative-header .docs-header-content {
-    max-width: 100%;
-  }
 }

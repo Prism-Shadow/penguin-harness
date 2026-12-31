@@ -20,6 +20,7 @@ export { hostTargetTriple, loadNative, TARGET_PACKAGES, tryLoadNative } from "./
 
 @Component({
   contributes: {
+    "DocsModule.entries": [{ id: "agent-state-gix.docs", path: "docs" }],
     // How the Plugins page shows this module (read from ifaces.json, never by booting it).
     "PluginLibraryModule.cards": [
       {

@@ -1,0 +1,332 @@
+/* A canvas: a framed ground with a grid of dots, cards in groups, and lines between them. */
+.cv {
+  --cv-ground: #fbfbfc;
+  --cv-dot: rgb(17 24 39 / 0.13);
+  --cv-card: #fff;
+  --cv-line: #e3e5e9;
+  --cv-edge: #cfd3da;
+  --cv-wire: #aeb4be;
+  --cv-shadow: 0 1px 2px rgb(17 24 39 / 0.05);
+  --cv-lift: 0 2px 4px rgb(17 24 39 / 0.05), 0 8px 24px rgb(17 24 39 / 0.09);
+  position: relative;
+  overflow: clip;
+  border: 1px solid var(--map-line);
+  border-radius: 16px;
+  background: var(--cv-ground);
+  container-type: inline-size;
+}
+/* The ground lies below the page, the cards above it. */
+:root.dark .cv {
+  --cv-ground: #0f0f10;
+  --cv-dot: rgb(255 255 255 / 0.13);
+  --cv-card: #19191b;
+  --cv-line: #2a2a2d;
+  --cv-edge: #434348;
+  --cv-wire: #55555c;
+  --cv-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  --cv-lift: 0 2px 4px rgb(0 0 0 / 0.4), 0 10px 28px rgb(0 0 0 / 0.5);
+}
+.cv {
+  display: flex;
+}
+.cv[data-full] {
+  position: fixed;
+  /* Over the site's own bar. */
+  z-index: calc(var(--layer-window-overlay) + 1);
+  overflow: auto;
+  height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  inset: 0;
+}
+/* The view: moving it is scrolling, by hand, keys or the bars. */
+.cv-frame {
+  position: relative;
+  display: grid;
+  overflow: auto;
+  flex: 1;
+  /* With its border, the window below the site's bar, 12px clear of it and of the end. */
+  height: calc(100dvh - 57px - 24px - 2px);
+  /* FOOT in use-view.ts: the end of the sheet can be brought clear of the buttons. */
+  padding-bottom: 48px;
+  background-attachment: local;
+  background-image: radial-gradient(var(--cv-dot) 1px, transparent 1px);
+  background-size: max(16px, 24px * var(--scale, 1)) max(16px, 24px * var(--scale, 1));
+  scroll-padding: 24px;
+  /* What the bars take is free from the start, so nothing moves when they come. */
+  scrollbar-gutter: stable;
+  touch-action: pan-x pan-y;
+  user-select: none;
+}
+.cv-frame:focus-visible {
+  outline: 3px solid var(--map-line-strong);
+  outline-offset: -3px;
+}
+.cv-frame[data-moves],
+.cv-frame[data-moves] :is(a, button) {
+  cursor: grab;
+}
+.cv-frame[data-dragging],
+.cv-frame[data-dragging] :is(a, button) {
+  cursor: grabbing;
+}
+.cv[data-full] .cv-frame {
+  height: auto;
+  overscroll-behavior: contain;
+}
+/* In sight for as long as there is something to scroll, on every system. BAR in use-view.ts. */
+@supports selector(::-webkit-scrollbar) {
+  .cv-frame {
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+  }
+  .cv-frame::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  .cv-frame::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 5px;
+    background: var(--cv-wire) content-box;
+  }
+  .cv-frame::-webkit-scrollbar-thumb:hover {
+    background-color: var(--map-muted);
+  }
+  .cv-frame::-webkit-scrollbar-corner {
+    background: none;
+  }
+}
+/* As large as the sheet is drawn. */
+.cv-space {
+  position: relative;
+  overflow: clip;
+  margin: auto;
+}
+.cv-sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+/* ---------- Groups and cards ---------- */
+/* Its name stands on its frame and takes no line of its own. */
+.cv-group {
+  position: relative;
+  padding: 14px 12px 12px;
+  border: 1px solid color-mix(in srgb, var(--g) 22%, var(--cv-line));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--g) 4%, var(--cv-ground));
+}
+.cv-group > h3 {
+  position: absolute;
+  top: -10px;
+  left: 14px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--cv-ground);
+  color: color-mix(in srgb, var(--g) 72%, var(--map-ink));
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.125rem;
+}
+.cv-card {
+  --lit: color-mix(in srgb, var(--g) 80%, var(--cv-card));
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 12px;
+  border: 1px solid var(--cv-line);
+  border-radius: 10px;
+  background: var(--cv-card);
+  box-shadow: var(--cv-shadow);
+  color: var(--map-ink);
+  text-align: left;
+  transition:
+    border-color 180ms ease-out,
+    box-shadow 180ms ease-out,
+    opacity 180ms ease-out;
+}
+button.cv-card,
+a.cv-card {
+  cursor: pointer;
+}
+button.cv-card:hover,
+a.cv-card:hover {
+  border-color: var(--cv-edge);
+  box-shadow: var(--cv-lift);
+}
+.cv-name {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+.cv-name strong {
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.cv-tile {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--g) 13%, transparent);
+  color: var(--g);
+}
+.cv-tile svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ---------- Lines ---------- */
+.cv-lines {
+  position: absolute;
+  overflow: visible;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  pointer-events: none;
+}
+.cv-lines > path {
+  fill: none;
+  stroke: var(--cv-wire);
+  stroke-width: 1.25;
+  transition: opacity 180ms ease-out;
+}
+/* The word on a line. */
+.cv-word {
+  position: absolute;
+  padding: 1px 6px;
+  background: var(--cv-ground);
+  color: var(--map-muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+/* What a lit line carries moves along it. */
+.cv-lines > path[data-lit] {
+  animation: cv-flow 900ms linear infinite;
+  stroke: var(--g);
+  stroke-dasharray: 5 4;
+  stroke-width: 1.5;
+}
+@keyframes cv-flow {
+  to {
+    stroke-dashoffset: -9;
+  }
+}
+
+/* ---------- Over the sheet, at one size ---------- */
+.cv-hint,
+.cv-says {
+  position: absolute;
+  bottom: 13px;
+  left: 14px;
+  max-width: min(100% - 270px, 40rem);
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  pointer-events: none;
+}
+.cv-frame[data-moves] ~ .cv-hint {
+  display: none;
+}
+.cv-says {
+  border-color: var(--cv-edge);
+  background: var(--cv-card);
+}
+.cv-says strong {
+  margin-right: 6px;
+  color: var(--map-ink);
+  font-weight: 600;
+}
+.cv-tools {
+  position: absolute;
+  right: 20px;
+  bottom: 13px;
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--cv-edge);
+  border-radius: 9px;
+  background: var(--cv-card);
+  box-shadow: var(--cv-lift);
+}
+.cv-tools button {
+  display: grid;
+  min-width: 34px;
+  height: 34px;
+  place-items: center;
+  color: var(--map-ink);
+  transition: background-color 150ms ease-out;
+}
+.cv-tools button:focus-visible {
+  outline-offset: -3px;
+}
+.cv-tools button:hover:not(:disabled) {
+  background: var(--map-hover);
+}
+.cv-tools button:disabled svg {
+  opacity: 0.4;
+}
+.cv-tools svg {
+  width: 15px;
+  height: 15px;
+}
+.cv-tools .cv-percent {
+  width: 52px;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.cv-tools .cv-fit {
+  padding: 0 12px;
+  border: 1px solid var(--cv-line);
+  border-width: 0 1px;
+  font-size: 0.8125rem;
+}
+.cv-tools .cv-fit:disabled {
+  color: var(--map-muted);
+}
+
+/* As NARROW in use-view.ts: the areas are stacked, and the page alone scrolls. */
+@container (max-width: 859px) {
+  .cv-frame {
+    overflow: visible;
+    height: auto;
+    padding: 0;
+    background-image: none;
+    scrollbar-gutter: auto;
+    touch-action: auto;
+  }
+  .cv-space,
+  .cv-sheet {
+    position: static;
+    width: auto !important;
+    height: auto !important;
+    margin: 0;
+    transform: none !important;
+  }
+  .cv-hint,
+  .cv-says,
+  .cv-tools,
+  .cv-word,
+  .cv-lines {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cv-lines > path[data-lit] {
+    animation: none;
+  }
+}

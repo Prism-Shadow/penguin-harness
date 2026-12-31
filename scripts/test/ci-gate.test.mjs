@@ -13,6 +13,7 @@ function run(selected = true) {
   const flags = [
     "plugins",
     "packaging",
+    "shared",
     "typecheck",
     "tests",
     "macos_tests",
@@ -27,6 +28,7 @@ function run(selected = true) {
     "plugin-versions",
     "linux-pty",
     "npm-packaging",
+    "build",
     "typecheck",
     "test",
     "test-macos",
