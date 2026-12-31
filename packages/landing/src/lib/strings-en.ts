@@ -52,15 +52,8 @@ export const en: Strings = {
 
   hero: {
     // The headline changes only on the product owner's explicit words.
-    positioning: {
-      lead: "A ",
-      first: "more efficient",
-      joiner: ", ",
-      second: "safer",
-      secondTail: "",
-      tail: "self-hosted platform for AI\u00a0agents",
-    },
-    tagline: "Open RSI infrastructure. Your data stays in your hands, at a lower cost.",
+    positioning: "The open, self-hosted RSI\u00a0platform",
+    tagline: "Build AI agents from a sentence. Keep control of your data. Deploy at a lower cost.",
     downloadCta: "Download desktop",
     productHuntBadge: "PenguinHarness on Product Hunt",
     watcha: "Watcha",

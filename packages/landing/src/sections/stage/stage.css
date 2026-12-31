@@ -1,0 +1,502 @@
+/* The dark stage (stage.tsx). */
+.stage {
+  position: relative;
+  /* It begins under the navigation bar, whose glass then lies on the stage and not on the page. */
+  margin-top: -57px;
+  isolation: isolate;
+  background: var(--look-ground);
+  color: var(--look-ink);
+  color-scheme: dark;
+}
+/* As long as the stage, so that the view held in it ends where the stage does. */
+.stage-sky {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+}
+.stage-view {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100lvh;
+  overflow: hidden;
+}
+.stage-view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The bar above lies on the stage and takes its dark, whatever the page's theme. */
+html[data-on-stage]:not(.dark) .site-ui-header {
+  --site-canvas: #06070a;
+  --site-surface: #14161a;
+  --site-hover: #14161a;
+  --site-pill: #1d2026;
+  --site-line: #1c1f25;
+  --site-ink: #f0f0f0;
+  --site-muted: #a9adb5;
+  --site-active-line: #575757;
+  --site-accent: #8ab4f8;
+  --site-brand-ink: #f0f0f0;
+  color-scheme: dark;
+}
+/* In the dark theme the whole home page has the stage's ground. */
+html.dark:has(.look) {
+  background: #06070a;
+}
+html.dark:has(.look) .site-ui-header {
+  --site-canvas: #06070a;
+  --site-line: #1c1f25;
+}
+html[data-on-stage] .announcement-bar {
+  background: #0d1420;
+}
+html[data-on-stage] .announcement-bar a {
+  color: var(--color-brand-200);
+}
+
+/* ---------- The first screen ---------- */
+.opening {
+  position: relative;
+  padding: calc(57px + 2.75rem) 1.5rem 7rem;
+}
+.opening-words {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  text-align: center;
+}
+.opening-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  margin-bottom: 1rem;
+}
+.opening-name .site-ui-brand-name {
+  color: var(--look-ink);
+  font-size: 1.375rem;
+  line-height: 2rem;
+}
+.opening-name img {
+  width: 2rem;
+  height: 2rem;
+}
+.opening h1 {
+  font-size: clamp(2.375rem, 4vw, 3.75rem);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  word-break: keep-all;
+}
+.opening-line {
+  margin-top: 0.875rem;
+  color: var(--look-soft);
+  font-size: clamp(1rem, 1.3vw, 1.1875rem);
+  line-height: 1.5;
+  text-wrap: balance;
+  word-break: keep-all;
+}
+.opening-window {
+  max-width: min(77vw, 74rem);
+  margin: 1.5rem auto 0;
+}
+
+/* Only the headline is loud. The figures and facts step back on the stage. */
+.opening dl {
+  color: #d5d9e0;
+}
+.opening dl dd {
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+}
+.opening dl dt {
+  margin-top: 0.125rem;
+  color: var(--look-faint);
+  font-size: 0.8125rem;
+}
+.opening-facts,
+.opening-facts li > span {
+  color: var(--look-soft);
+  font-weight: 400;
+}
+.opening-facts li > span + span {
+  color: var(--look-faint);
+}
+.opening-facts svg {
+  opacity: 0.86;
+}
+
+/* It comes in once, in reading order, within a second. Words only appear, the window also rises. */
+@media (prefers-reduced-motion: no-preference) {
+  .stage-sky {
+    animation: stage-appear 1400ms 200ms ease-out both;
+  }
+  .opening [data-in] {
+    animation: stage-appear 500ms calc(var(--in) * 90ms) ease-out both;
+  }
+  .opening .opening-window > .app-film {
+    animation: stage-rise 900ms 420ms var(--look-out) backwards;
+  }
+}
+@keyframes stage-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes stage-rise {
+  from {
+    /* Not a transform: that would cut the glass off from the field behind it. */
+    top: 36px;
+  }
+}
+
+/* The app's window: its own picture, one hairline and the light that falls on its upper edge. */
+.app-film {
+  position: relative;
+  aspect-ratio: 8 / 5;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: #1b1c1e;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.1),
+    0 -1px 0 0 rgb(170 200 255 / 0.28),
+    0 2px 6px rgb(0 0 0 / 0.5),
+    0 30px 60px -20px rgb(0 0 0 / 0.85),
+    0 70px 140px -40px rgb(0 0 0 / 0.9);
+}
+.app-film > img,
+.app-film > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+@media (min-width: 768px) {
+  .app-film[data-glass] {
+    --frame: 7px;
+    overflow: visible;
+    margin: 0 calc(var(--frame) * -1);
+    padding: var(--frame);
+    border-radius: 1.25rem;
+    background: none;
+    aspect-ratio: auto !important;
+  }
+  .app-film[data-glass] > img,
+  .app-film[data-glass] > video {
+    border-radius: 0.8125rem;
+    mix-blend-mode: screen;
+  }
+  .app-film[data-glass] > img {
+    position: relative;
+    display: block;
+    height: auto;
+  }
+  .app-film[data-playing="true"] > img,
+  .app-film[data-playing="false"] > video {
+    visibility: hidden;
+  }
+  .app-film[data-glass] > video {
+    inset: var(--frame);
+    width: calc(100% - 2 * var(--frame));
+    height: calc(100% - 2 * var(--frame));
+  }
+}
+.app-film-glass,
+.app-film-calm {
+  position: absolute;
+  inset: 0;
+  display: none;
+  border-radius: inherit;
+}
+.app-film-calm {
+  /* Right of the app's side bar and under its header. */
+  inset: calc(var(--frame) + 6.2%) var(--frame) var(--frame) calc(20% + var(--frame) * 0.6);
+  border-radius: 0 0 0.8125rem;
+  background: #000;
+}
+@media (min-width: 768px) {
+  .app-film-glass,
+  .app-film-calm {
+    display: block;
+  }
+}
+.app-film-note {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.875rem;
+  color: var(--look-faint);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.app-film-note a:hover {
+  color: var(--color-gray-100);
+}
+
+.stage-button {
+  display: inline-flex;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0 1.25rem;
+  border-radius: 0.5rem;
+  color: #f0f0f0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 150ms;
+}
+.stage-button:hover {
+  background: rgb(150 180 230 / 0.18);
+}
+.stage-button[data-main] {
+  background: #f4f6f9;
+  box-shadow: none;
+  color: #0a0c10;
+}
+.stage-button[data-main]:hover {
+  background: #fff;
+}
+.stage-button-note {
+  color: #6b7280;
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.opening-facts {
+  margin-bottom: 0.75rem;
+}
+@media (min-width: 1024px) {
+  .opening-facts {
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 1100px) {
+  .opening-window {
+    max-width: 100%;
+  }
+}
+@media (max-width: 767px) {
+  .opening {
+    padding: calc(57px + 1.375rem) var(--look-side) 5rem;
+  }
+  .opening h1:lang(en) {
+    font-size: min(2.125rem, 9.2vw);
+  }
+  .opening-line {
+    margin-top: 0.75rem;
+  }
+  .opening dl {
+    margin-top: 1.125rem;
+    row-gap: 0.625rem;
+  }
+  .opening .stage-button svg,
+  .opening .stage-button-note {
+    display: none;
+  }
+  .opening-name {
+    margin-bottom: 0.625rem;
+  }
+  .opening .stage-button {
+    flex: 1 1 auto;
+    padding: 0 0.75rem;
+  }
+  /* The light of the ring stands between the words and the app. */
+  .opening-window {
+    margin-top: 1rem;
+  }
+  .opening-facts {
+    margin-bottom: 3.5rem;
+  }
+}
+
+/* ---------- The RSI Loop ---------- */
+.loop {
+  position: relative;
+  padding: 1rem 1.5rem 6rem;
+}
+.loop-track {
+  max-width: min(77vw, 74rem);
+  margin: 0 auto;
+  scroll-margin-top: 57px;
+}
+.loop-track[data-held="true"] {
+  height: 250vh;
+}
+.loop-track[data-held="true"] .loop-held {
+  position: sticky;
+  top: 57px;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 57px);
+}
+.loop-head {
+  padding: 2.5rem 0 1.75rem;
+}
+.loop-head .loop-heading {
+  max-width: none;
+  margin: 0;
+  font-size: clamp(1.5rem, 2.05vw, 1.875rem);
+}
+.loop-picture {
+  position: relative;
+}
+.step-film {
+  position: relative;
+}
+[data-held="true"] .step-film {
+  width: min(70%, calc((100vh - 57px - 12.5rem) * 1.37));
+}
+.step-film video {
+  opacity: 0;
+}
+.step-film video[data-ready="true"] {
+  opacity: 1;
+}
+
+/* A step: its mark stands on the ring, its words beside it. */
+.loop-steps {
+  margin-top: 2rem;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+.loop-steps li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.5rem 1fr;
+  padding: 0.625rem 0;
+}
+.loop-steps li > * {
+  grid-column: 2;
+}
+.loop-steps i {
+  position: relative;
+  grid-row: 1;
+  grid-column: 1;
+  width: 9px;
+  height: 9px;
+  margin-top: 6px;
+  border-radius: 9px;
+  background: #06070a;
+  box-shadow: 0 0 0 1.5px #59606c;
+  transition:
+    background-color 300ms,
+    box-shadow 300ms;
+}
+.loop-steps strong {
+  color: #8c929c;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  transition: color 300ms;
+}
+.loop-steps span {
+  color: #8c929c;
+  transition: color 300ms;
+}
+.loop-steps [data-state="done"] strong {
+  color: #c9ced6;
+}
+.loop-steps [data-state="done"] i {
+  background: #5b8dee;
+  box-shadow: 0 0 0 1.5px #5b8dee;
+}
+.loop-steps [data-state="now"] strong {
+  color: #fff;
+}
+.loop-steps [data-state="now"] span {
+  color: #c9ced6;
+}
+.loop-steps [data-state="now"] i {
+  background: #fff;
+  box-shadow:
+    0 0 0 1.5px #fff,
+    0 0 0 6px rgb(91 141 238 / 0.4);
+}
+.loop-steps[data-placed="true"] {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  pointer-events: none;
+}
+.loop-steps[data-placed="true"] li {
+  position: absolute;
+  top: calc(var(--y) - 0.6875rem);
+  left: var(--x);
+  display: block;
+  width: calc(100% - var(--x) + 1rem);
+  padding: 0 0 0 1.75rem;
+}
+.loop-steps[data-placed="true"] li > * {
+  display: block;
+}
+.loop-steps[data-placed="true"] i {
+  position: absolute;
+  top: 0.6875rem;
+  left: 0;
+  margin: -4.5px 0 0 -4.5px;
+}
+
+/* The line from the ring to the row that decides. */
+.loop-leader {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: #7aa7ff;
+  stroke-width: 1.25;
+}
+.loop-leader[data-tone="fail"] {
+  stroke: #ff7d6e;
+}
+.loop-leader path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.loop-leader[data-lit="true"] path {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 620ms cubic-bezier(0.3, 0, 0.1, 1);
+}
+.loop-leader circle {
+  opacity: 0;
+}
+
+.loop-modes {
+  display: grid;
+  max-width: min(77vw, 74rem);
+  margin: 3rem auto 0;
+  gap: 0 3rem;
+}
+.loop-modes > div {
+  padding: 1.25rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+}
+.loop-modes dt {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.loop-modes dd {
+  margin-top: 0.375rem;
+  color: var(--look-soft);
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+@media (min-width: 768px) {
+  .loop-modes {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 1100px) {
+  .loop-track,
+  .loop-modes {
+    max-width: 100%;
+  }
+}

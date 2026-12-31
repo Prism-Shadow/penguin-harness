@@ -1,0 +1,97 @@
+/**
+ * The real app in its window: a photograph of it first, and over that its film once it can play.
+ * The film tells the stage what the agent does at each moment.
+ */
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode, Ref } from "react";
+import type { Signal } from "./director";
+import { usePrefersReducedMotion } from "../../lib/reduced-motion";
+import { useStage } from "./stage";
+
+export interface Film {
+  /** Its size in the app's own px. */
+  size: { width: number; height: number };
+  /** The first frame, until the film plays. */
+  still: string;
+  /** The last frame: the picture of a page without motion. */
+  end?: string;
+  /** What to play, best first. */
+  sources?: readonly { src: string; type: string }[];
+  /** What the agent does, in seconds of the film. */
+  cues?: readonly { at: number; signal: Signal }[];
+}
+
+export function AppFilm({
+  film,
+  alt,
+  once = false,
+  ref,
+  children,
+}: {
+  film: Film;
+  /** Plays through once and stays at its end. */
+  once?: boolean;
+  alt: string;
+  ref?: Ref<HTMLDivElement>;
+  children?: ReactNode;
+}) {
+  const stage = useStage();
+  const reduced = usePrefersReducedMotion();
+  const video = useRef<HTMLVideoElement>(null);
+  // Both are laid on as light, so only one of them may be there.
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    const cues = film.cues ?? [];
+    if (!stage || reduced || cues.length === 0) return;
+    const from = performance.now();
+    let last = 0;
+    const length = cues.at(-1)!.at + 4;
+    const timer = window.setInterval(() => {
+      // Without a film the same story is told by the clock.
+      const now = video.current?.duration
+        ? video.current.currentTime
+        : ((performance.now() - from) / 1000) % length;
+      if (now < last) last = 0;
+      for (const { at, signal } of cues) if (at > last && at <= now) stage.signal(signal);
+      last = now;
+    }, 60);
+    return () => window.clearInterval(timer);
+  }, [stage, film, reduced]);
+  return (
+    <div
+      ref={ref}
+      className="app-film"
+      data-glass
+      data-playing={playing}
+      style={{ aspectRatio: `${film.size.width} / ${film.size.height}` }}
+    >
+      {/* The film is dark and is laid on as light: over the glass its side bar and header are
+          panes, over the black content it is as it was filmed. */}
+      <i className="app-film-glass look-glass" aria-hidden="true" />
+      <i className="app-film-calm" aria-hidden="true" />
+      <img
+        src={reduced ? (film.end ?? film.still) : film.still}
+        alt={alt}
+        {...film.size}
+        decoding="async"
+      />
+      {film.sources && !reduced && (
+        <video
+          ref={video}
+          muted
+          loop={!once}
+          playsInline
+          autoPlay
+          preload="auto"
+          aria-hidden="true"
+          onPlaying={() => setPlaying(true)}
+        >
+          {film.sources.map((source) => (
+            <source key={source.src} {...source} />
+          ))}
+        </video>
+      )}
+      {children}
+    </div>
+  );
+}

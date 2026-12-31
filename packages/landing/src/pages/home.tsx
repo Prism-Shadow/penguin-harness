@@ -1,10 +1,10 @@
 /**
- * Home, seven sections: the headline over the live app; the RSI Loop with the two modes that lead
- * into it; the Harness OS and its apps made by a sentence; the models and messaging apps it is
- * adapted to; five cases; what "open" means; and the close, with one install call.
+ * Home. The first screen and the RSI Loop share one dark stage; the sections under it follow the
+ * visitor's theme in the same look (look.css).
  */
-import { Hero } from "../sections/hero";
-import { RsiLoop } from "../sections/rsi-loop";
+import { LoopSection } from "../sections/stage/loop";
+import { Opening } from "../sections/stage/opening";
+import { Stage } from "../sections/stage/stage";
 import { HarnessOs } from "../sections/harness-os";
 import { Adapters } from "../sections/adapters/adapters";
 import { Cases } from "../sections/cases";
@@ -18,16 +18,18 @@ import { useHashLanding } from "../lib/use-hash-landing";
 export function HomePage() {
   useHashLanding();
   return (
-    <>
+    <div className="look">
       <FlightLayer />
-      <Hero />
-      <RsiLoop />
+      <Stage>
+        <Opening />
+        <LoopSection />
+      </Stage>
       <HarnessOs />
       <Adapters />
       <Cases />
       <Open />
       <Close />
       <SiteScrollTop label={S.backToTop} targetId="home-top" />
-    </>
+    </div>
   );
 }
