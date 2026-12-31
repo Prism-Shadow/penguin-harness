@@ -1,3 +1,4 @@
+import { siteHost, siteOrigin } from "../published-host.js";
 /**
  * Physical HTTP listener binding and root-ownership lifecycle for the server process.
  *
@@ -71,6 +72,10 @@ function listenOnAddress(
   const tracked = new Set<Duplex>();
   upgradedSockets.set(server, tracked);
   server.on("upgrade", (_req, socket) => {
+    if (siteHost(_req.headers.host ?? "") || siteOrigin(_req.headers.origin)) {
+      socket.destroy();
+      return;
+    }
     tracked.add(socket);
     socket.once("close", () => tracked.delete(socket));
   });

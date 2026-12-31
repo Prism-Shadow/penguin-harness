@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
+import { useLocation } from "react-router";
 import { Segmented } from "@prismshadow/penguin-ui";
 import type { LocatedShortcut } from "./arrangement";
 import {
@@ -13,6 +13,7 @@ import {
   setSelectedAppPath,
   pathWithAt,
   useWindowFrameAddress,
+  windowInFront,
 } from "@prismshadow/penguin-web/internal";
 
 import {
@@ -59,33 +60,6 @@ function SystemFullScreenActions({ title, exit }: { title: string; exit: () => v
   return null;
 }
 
-/**
- * A workbench's full screen hides the sidebar row that carries its menu, so the palette also
- * offers its reload, version history and download while it is shown.
- */
-function FullScreenActions({
-  title,
-  exit,
-  projectId,
-  shortcut,
-  workbench,
-  running,
-}: Pick<WindowProps, "title" | "projectId" | "shortcut"> & {
-  exit: () => void;
-  workbench: WorkbenchInfo | null;
-  running: boolean;
-}) {
-  // Registered ahead of the exit, which the palette therefore lists first.
-  const modals = useWorkbenchPaletteActions(
-    { projectId, agentId: shortcut.agentId, machineId: shortcut.machineId ?? null },
-    workbench,
-    title,
-    running,
-  );
-  useFullScreenExit(title, exit);
-  return modals;
-}
-
 function InstallManifest({
   projectId,
   shortcut,
@@ -123,7 +97,7 @@ function AgentWorkbenchWindow(props: WindowProps) {
   const { projectId, shortcut, onFullScreen, onGone } = props;
   const { locale } = useLocale();
   const machineId = shortcut.machineId ?? null;
-  const { tab, workbench, pages, off, gone, failure } = useAppPageTab({
+  const { tab, workbench, canManagePublications, pages, off, gone, failure } = useAppPageTab({
     projectId,
     agentId: shortcut.agentId,
     workbenchId: shortcut.workbenchId,
@@ -145,21 +119,25 @@ function AgentWorkbenchWindow(props: WindowProps) {
   useEffect(() => setSelectedAppPath(props.appKey, path), [props.appKey, path]);
   // The window's address keeps where the page is, per page of the workbench.
   const { at, onLocation, onNavigate, place } = useWindowFrameAddress(props.appKey, shown?.key);
+  const front = windowInFront(useLocation());
+  const actions = useWorkbenchPaletteActions(
+    { projectId, agentId: shortcut.agentId, machineId, place, canManagePublications },
+    props.exitFullScreen || front === props.appKey ? workbench : null,
+    shown?.title ?? props.title,
+    !off && !!shown,
+  );
   return (
     <section aria-label={props.title} className="flex h-full min-h-0 flex-col">
       {props.exitFullScreen && (
         <>
-          <FullScreenActions
+          <SystemFullScreenActions
             title={shown?.title ?? props.title}
             exit={props.exitFullScreen}
-            projectId={projectId}
-            shortcut={shortcut}
-            workbench={workbench}
-            running={!off}
           />
           <InstallManifest projectId={projectId} shortcut={shortcut} tab={shown?.key} />
         </>
       )}
+      {actions}
       {/* Only a workbench of several pages draws anything above its content: the switch between
           them. The app's own actions are in its sidebar row's menu. */}
       {!props.exitFullScreen && pages.length >= 2 && shown && (

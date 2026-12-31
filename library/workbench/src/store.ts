@@ -87,7 +87,7 @@ export interface WorkbenchFolder {
   refused: string[];
   revision: string;
   uiRev: string | null;
-  pkg: { name: string; version: string | null };
+  pkg: { name: string; version: string | null; staticSite?: boolean };
   /**
    * The plugin icon (from `package.json#penguin.icon`, `icon.svg` at the root by default),
    * read through core's own reader: an SVG's markup or a PNG's bytes base64-encoded — safe
@@ -160,6 +160,18 @@ function revisionOf(files: readonly SourceFile[]): string {
   return treeId(files.map((f) => ({ rel: f.rel, oid: blobOid(f.body) })));
 }
 
+/** Relative file names under a mounted directory, whether on disk or from a hot push. */
+export async function filesIn(
+  source: { dir: string } | { files: Map<string, Buffer> },
+  dir: string,
+) {
+  if ("dir" in source) return walk(path.join(source.dir, dir), []);
+  const prefix = dir + "/";
+  return Array.from(source.files.keys())
+    .filter((name) => name.startsWith(prefix))
+    .map((name) => name.slice(prefix.length));
+}
+
 /** Reads one workbench folder; null when it is not a workbench (no package.json). */
 export async function readFolder(dir: string, id: string): Promise<WorkbenchFolder | null> {
   let raw: string;
@@ -168,7 +180,11 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
   } catch {
     return null;
   }
-  let pkg: { name?: unknown; version?: unknown; penguin?: { icon?: unknown } } = {};
+  let pkg: {
+    name?: unknown;
+    version?: unknown;
+    penguin?: { icon?: unknown; staticSite?: unknown };
+  } = {};
   try {
     pkg = JSON.parse(raw) as typeof pkg;
   } catch {
@@ -189,6 +205,7 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
     revision: revisionOf(source),
     uiRev: ui.length === 0 ? null : revisionOf(ui),
     pkg: {
+      ...(pkg.penguin?.staticSite === true ? { staticSite: true } : {}),
       name: typeof pkg.name === "string" && pkg.name !== "" ? pkg.name : id,
       version: typeof pkg.version === "string" ? pkg.version : null,
     },

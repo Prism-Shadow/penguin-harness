@@ -240,6 +240,23 @@ export abstract class Workbenches {
     agentId: string,
     enabled: boolean,
   ): Promise<{ workbenches: WorkbenchInfo[]; enabled: boolean }>;
+  /** The installation's stable key, including when its editor is off. */
+  abstract installationKey(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+  ): Promise<string>;
+  abstract publicPage(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+    at: string,
+  ): Promise<
+    Opaque<
+      "WorkbenchPageAssets",
+      { title: string; entry: string; assets: ReadonlyMap<string, Blob> }
+    >
+  >;
   abstract dispatch(
     projectId: string,
     agentId: string,

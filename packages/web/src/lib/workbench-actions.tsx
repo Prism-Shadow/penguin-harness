@@ -4,11 +4,16 @@
  * Agent settings' rows, the sidebar's running apps): the vocabulary both consume, so it lives
  * here, below the domains, and the half reads it through the host seam.
  */
-import { useMemo, useRef, useState } from "react";
-import type { WorkbenchInfo, WorkbenchVersion } from "@prismshadow/penguin-server/api";
+import { Fragment, useMemo, useRef, useState } from "react";
+import type {
+  WorkbenchInfo,
+  WorkbenchPublication,
+  WorkbenchVersion,
+} from "@prismshadow/penguin-server/api";
 import {
   Button,
   ConfirmModal,
+  CopyButton,
   Dropdown,
   GlyphIcon,
   IconButton,
@@ -29,12 +34,14 @@ import { S } from "./strings";
 import { toastApiError } from "./toast-api-error";
 
 interface WorkbenchScope {
+  place?: () => string;
+  canManagePublications?: boolean;
   projectId: string | null;
   agentId: string;
   machineId: string | null;
 }
 /** What an action needs of its workbench: a settings row has the whole record, a running app's row only the id. */
-type WorkbenchRef = Pick<WorkbenchInfo, "id"> & {
+type WorkbenchRef = Pick<WorkbenchInfo, "id" | "publishable"> & {
   revision?: WorkbenchInfo["revision"] | undefined;
 };
 interface History {
@@ -52,10 +59,19 @@ function currentVersionAt(history: History) {
  * exists (a running app's row in the sidebar), and `modals` the dialogs both open.
  */
 export function useWorkbenchActions(
-  { projectId, agentId, machineId }: WorkbenchScope,
+  { projectId, agentId, machineId, place, canManagePublications }: WorkbenchScope,
   onChanged?: () => void | Promise<void>,
 ) {
   const [busy, setBusy] = useState(false);
+  const [sites, setSites] = useState<{
+    id: string;
+    items: WorkbenchPublication[];
+    url?: string;
+  } | null>(null);
+  const [release, setRelease] = useState<
+    { id: string; at: string } | { id: string; withdraw: WorkbenchPublication } | null
+  >(null);
+  const withdraw = release && "withdraw" in release ? release.withdraw : null;
   const [history, setHistory] = useState<History | null>(null);
   const [confirm, setConfirm] = useState<{
     workbench: WorkbenchRef;
@@ -106,6 +122,11 @@ export function useWorkbenchActions(
     });
   };
 
+  async function showPublications(id: string) {
+    if (!projectId) return;
+    const { publications } = await api.listWorkbenchSites(projectId, agentId, id, machineId);
+    setSites({ id, items: publications });
+  }
   function menu(
     workbench: WorkbenchInfo,
     title: string,
@@ -119,18 +140,39 @@ export function useWorkbenchActions(
         title={title}
         disabled={busy}
         failed={failed}
-        onReload={running ? () => reload(workbench) : undefined}
-        onHistory={() => showHistory(workbench)}
-        onExport={() => void exportWorkbench(workbench)}
-        onRemove={() => setConfirm({ workbench, sourceTitle })}
+        rows={actions(workbench, running, sourceTitle)}
       />
     );
   }
 
   /** Reload is absent while the workbench does not run: there is nothing to reload. */
-  function actions(workbench: WorkbenchRef, running: boolean): RowActionItem[] {
+  function actions(
+    workbench: WorkbenchRef,
+    running: boolean,
+    sourceTitle?: string,
+  ): RowActionItem[] {
     if (projectId === null) return [];
     return [
+      ...(canManagePublications && running && workbench.publishable && place
+        ? [
+            {
+              id: "publish",
+              label: S.workbenches.publishSite,
+              glyph: ICONS.externalLink,
+              onSelect: () => setRelease({ id: workbench.id, at: place() }),
+            },
+          ]
+        : []),
+      ...(canManagePublications
+        ? [
+            {
+              id: "publications",
+              label: S.workbenches.publications,
+              glyph: ICONS.history,
+              onSelect: () => void act(() => showPublications(workbench.id)),
+            },
+          ]
+        : []),
       ...(running
         ? [
             {
@@ -155,16 +197,88 @@ export function useWorkbenchActions(
       },
       {
         id: "remove",
-        label: S.workbenches.removeWorkbench,
+        label: S.workbenches.remove,
         glyph: ICONS.trash,
         danger: true,
-        onSelect: () => setConfirm({ workbench }),
+        onSelect: () => setConfirm({ workbench, sourceTitle }),
       },
     ];
   }
 
   const modals = projectId !== null && (
     <>
+      <Modal
+        open={!!sites}
+        title={sites?.url ? S.workbenches.siteReady : S.workbenches.publications}
+        onClose={() => setSites(null)}
+      >
+        {sites && <p className="mb-3 text-sm text-fg-muted">{S.workbenches.localSite}</p>}
+        {sites?.url && (
+          <div className="grid justify-items-start gap-3">
+            <SiteLink url={sites.url} />
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => void act(() => showPublications(sites.id))}
+            >
+              {S.workbenches.publications}
+            </Button>
+          </div>
+        )}
+        {sites?.items.length === 0 && !sites.url && <p>{S.workbenches.noPublications}</p>}
+        {sites && !sites.url && (
+          <ul className="grid max-h-[60vh] gap-3 overflow-auto">
+            {sites.items.map((site) => (
+              <li key={site.id}>
+                <SiteLink url={site.url} />
+                <div className="flex items-center justify-between">
+                  <time className="text-xs">{formatDateTime(site.publishedAt)}</time>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => setRelease({ id: sites.id, withdraw: site })}
+                  >
+                    {S.workbenches.withdrawSite}
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Modal>
+      <ConfirmModal
+        open={!!release}
+        title={withdraw ? S.workbenches.withdrawSite : S.workbenches.publishSite}
+        confirmLabel={withdraw ? S.workbenches.confirmWithdraw : S.workbenches.publishSite}
+        cancelLabel={S.common.cancel}
+        tone={withdraw ? "danger" : "primary"}
+        busy={busy}
+        onClose={() => setRelease(null)}
+        onConfirm={() =>
+          void act(async () => {
+            if (!release) return;
+            const scope = [projectId, agentId, release.id, machineId] as const;
+            if ("at" in release) {
+              const { url } = await api.publishWorkbench(...scope, release.at);
+              setSites({ id: release.id, url, items: [] });
+            } else {
+              await api.withdrawWorkbenchSite(...scope, release.withdraw.id);
+              setRelease(null);
+              return showPublications(release.id);
+            }
+            setRelease(null);
+          })
+        }
+      >
+        {withdraw ? (
+          <p className="break-all">
+            {S.workbenches.withdrawSite}: {withdraw.url}
+          </p>
+        ) : (
+          S.workbenches.siteHint
+        )}
+      </ConfirmModal>
       <Modal
         open={history !== null}
         title={S.workbenches.history}
@@ -247,8 +361,8 @@ export function useWorkbenchActions(
 }
 
 /**
- * A full page has no sidebar row to carry the app's menu, so the command palette offers reload,
- * version history and the download while the page is shown. Returns the dialogs they open.
+ * A page without a sidebar row exposes the same actions in the palette. Publishable pages
+ * also need the menu in reach of the document the person is publishing.
  */
 export function useWorkbenchPaletteActions(
   scope: WorkbenchScope,
@@ -256,7 +370,7 @@ export function useWorkbenchPaletteActions(
   title: string,
   running: boolean,
 ) {
-  const { actions, modals } = useWorkbenchActions(scope);
+  const { actions, modals, busy } = useWorkbenchActions(scope);
   // Removal stays with the Agent's settings: the palette lists no destructive command.
   const rows = (workbench === null ? [] : actions(workbench, running)).filter(
     (action) => action.danger !== true,
@@ -276,7 +390,32 @@ export function useWorkbenchPaletteActions(
     [listed, title],
   );
   usePaletteActions(palette);
-  return modals;
+  return (
+    <>
+      {rows.some((row) => row.id === "publish") && (
+        <div className="absolute bottom-3 left-3 z-window-overlay rounded-full bg-canvas">
+          <WorkbenchRowMenu title={title} disabled={busy} rows={rows} />
+        </div>
+      )}
+      {modals}
+    </>
+  );
+}
+
+function SiteLink({ url }: { url: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <a
+        className="min-w-0 select-all break-words underline"
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {url}
+      </a>
+      <CopyButton text={url} label={S.workbenches.copySite} />
+    </div>
+  );
 }
 
 /**
@@ -293,22 +432,14 @@ function WorkbenchRowMenu({
   title,
   disabled,
   failed,
-  onReload,
-  onHistory,
-  onExport,
-  onRemove,
+  rows,
 }: {
+  rows: RowActionItem[];
   /** The row's title, for the button's and the menu's accessible name. */
   title: string;
   disabled: boolean;
   /** Present while the workbench's files do not load. */
   failed?: LoadFailedActions | undefined;
-  /** Absent while the workbench does not run: there is nothing to reload. */
-  onReload?: (() => void) | undefined;
-  onHistory: () => void;
-  onExport: () => void;
-  /** Asks first: the tab's remove confirmation. */
-  onRemove: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const label = `${S.workbenches.more} ${title}`;
@@ -339,9 +470,6 @@ function WorkbenchRowMenu({
       }
     >
       <Menu label={label} density="sm" className="py-1">
-        {onReload !== undefined && (
-          <MenuItem glyph={ICONS.refresh} label={S.workbenches.reload} onSelect={pick(onReload)} />
-        )}
         {failed !== undefined && (
           <>
             <MenuItem
@@ -356,23 +484,17 @@ function WorkbenchRowMenu({
             />
           </>
         )}
-        <MenuItem
-          glyph={ICONS.history}
-          label={S.workbenches.historyAction}
-          onSelect={pick(onHistory)}
-        />
-        <MenuItem
-          glyph={ICONS.download}
-          label={S.workbenches.exportWorkbench}
-          onSelect={pick(onExport)}
-        />
-        <MenuSeparator />
-        <MenuItem
-          glyph={ICONS.trash}
-          label={S.workbenches.remove}
-          danger
-          onSelect={pick(onRemove)}
-        />
+        {rows.map((row) => (
+          <Fragment key={row.id}>
+            {row.danger && <MenuSeparator />}
+            <MenuItem
+              glyph={row.glyph}
+              label={row.label}
+              danger={!!row.danger}
+              onSelect={pick(row.onSelect)}
+            />
+          </Fragment>
+        ))}
       </Menu>
     </Dropdown>
   );

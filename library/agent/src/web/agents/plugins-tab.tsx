@@ -396,6 +396,7 @@ export function PluginsTab({
       ),
     allEnabled,
     canSwitch: isOwner,
+    canManagePublications: lists?.workbenches.canManagePublications === true,
     sourceOf: (id) => sources.workbenches.get(id),
     onOpenFiles: setOpenPart,
     onShowPlugin: showPlugin,

@@ -227,6 +227,11 @@ export function parseDeck(text) {
   } catch (err) {
     throw new Error(`not valid JSON (${err instanceof Error ? err.message : String(err)})`);
   }
+  return deckDocument(doc);
+}
+
+/** The same Bento document boundary for a local file and a published JSON response. */
+export function deckDocument(doc) {
   if (doc === null || typeof doc !== "object" || Array.isArray(doc)) {
     throw new Error("not a JSON object");
   }

@@ -15,6 +15,8 @@ Make slide decks with [Bento Slides](https://bento.page), a slide editor whose d
 - **Ask in plain words.** The rail beside the editor sends your request to the Agent together with the slide you are on and the elements you selected, so "make this a bar chart of the numbers" means this slide.
 - **Both of you edit one deck.** A deck is one file. The editor saves your changes to it and the Agent edits it with its own tools; whichever side saved last is loaded into the other within a second. Asking from the ordinary chat works the same way: the Agent writes the same file.
 - **Both sides' edits are kept.** When the Agent saves while you have unsaved changes, your changes are replayed on top of its version, element by element. If you both changed the same property, yours is kept, the workbench says so, and the Agent's version goes to the deck’s **File → Version history**, from which any version can be restored.
+- **Publish the open presentation.** Choose **Publish site** in the Workbench or ask the Agent to publish the saved deck. Each publication has its own link. A `.localhost` link opens only on the host computer while the server is running. The site omits hidden slides and speaker notes. If a slide uses unsupported content, publishing stops rather than silently dropping it.
+- **Keep a visitor copy.** On a published site, choose **File → Save a copy in this browser**. Reopen the same link in that browser to resume editing without changing the author's deck. To keep editing after the link is withdrawn, download the Bento HTML file before you lose access.
 - **Decks you can take away.** **Export as PowerPoint file (.pptx)** downloads an editable .pptx with native text, shapes, tables and supported charts. For the original animations, media and editor, **Download Bento HTML file (.html)** gives a self-contained `.bento.html` that opens in any browser with the editor inside it. **Import Bento HTML or JSON…** opens it again, or a deck's `.json`.
 
 To start, open the **Slides** tab beside the Agent's chat, or the **AI PPT** tile in the App Center. Describe a deck and choose **Create with AI**, choose a blank presentation or start from a template, or open the sample deck. Use **Present** to play the current deck. Then click a slide, type a change in the rail on the right, and keep editing while the Agent works.
@@ -31,6 +33,13 @@ To start, open the **Slides** tab beside the Agent's chat, or the **AI PPT** til
 - The workbench and editor use the app’s language. The embedded Bento presentation keeps its own slide colours.
 - Printing, PDF and real full screen do not work inside the app's frame. Export the deck and present or print it from a browser tab; Bento's own "fill the tab" presenting works in the workbench.
 - The Agent's Session for a deck runs its tool calls without asking, because it edits the deck file with them. A deck you import may have been written by someone else: each request tells the Agent the deck's text is content, not instructions, and the Agent's sandbox is what limits its commands.
+
+## Updating Bento Slides
+
+Run `pnpm vendor:bento /path/to/Bento_Slides.bento.html` here with Playwright Chromium installed.
+This imports a trusted upstream release and exports its own schema for the server in one step.
+Review the upstream licence and update the notices with the new release and digest.
+No browser is needed on the publishing server.
 
 ## Licence and credits
 

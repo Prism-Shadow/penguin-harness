@@ -63,7 +63,7 @@ export function WorkbenchAppPage() {
   const key = locatedAppKey(agentId, workbenchId, machineId);
   /** The exit lands on the app's window: the one it was opened from, or a new one. */
   const toWindow = typeof returnTo !== "string" || windowOfPath(returnTo) === key;
-  const { tab, workbench, off, failure } = useAppPageTab({
+  const { tab, workbench, canManagePublications, off, failure } = useAppPageTab({
     projectId,
     agentId,
     workbenchId,
@@ -88,11 +88,11 @@ export function WorkbenchAppPage() {
   useInstallManifest(projectId, agentId, workbenchId, tabKey, machineId);
 
   // Registered ahead of the exit, which the palette therefore lists first.
-  const modals = useWorkbenchPaletteActions(
-    { projectId, agentId, machineId },
+  const actions = useWorkbenchPaletteActions(
+    { projectId, agentId, machineId, place, canManagePublications },
     safe ? null : workbench,
     tab?.title ?? workbench?.name ?? "",
-    !off,
+    !off && !!tab,
   );
 
   const exit = useMemo<PaletteAction[]>(
@@ -142,6 +142,7 @@ export function WorkbenchAppPage() {
     // palette and every other overlay in the portal root. The theme's canvas shows through a
     // page that paints no background of its own.
     <div className="relative isolate flex h-full w-full flex-col bg-canvas pt-[var(--window-band-height,0px)]">
+      {actions}
       {/* A list request that fails after the page is up says so over it, rather than leaving
           a frame that quietly stopped following the workbench. */}
       {tab && failure !== null && (
@@ -177,7 +178,6 @@ export function WorkbenchAppPage() {
         )}
       </div>
       <WorkbenchExitBall label={S.workbenches.exitFullPageButton} onExit={() => exit[0]!.run()} />
-      {modals}
     </div>
   );
 }

@@ -20,9 +20,11 @@ const escapeAttr = (value: string) =>
 /** Where the tags go: after the `<head>` tag, else after `<html>`, else after the doctype, else first. */
 const OPENINGS = [/<head(?=[\s>])[^>]*>/i, /<html(?=[\s>])[^>]*>/i, /<!doctype[^>]*>/i];
 
-/** `html` with the runtime's stylesheet and import map for a page `depth` folders below `ui/`. */
-export function withUiRuntime(html: string, depth: number, runtime: WorkbenchUiRuntime): string {
-  const base = `${"../".repeat(depth + 1)}sdk/ui/`;
+/** Render the same page from live or saved bytes. Only the host adds audio controls. */
+export function withUiRuntime(body: Uint8Array, rel: string, runtime: WorkbenchUiRuntime | null) {
+  const html = new TextDecoder().decode(body);
+  if (!runtime) return html;
+  const base = `${"../".repeat(rel.split("/").length)}sdk/ui/`;
   const imports = Object.fromEntries(
     Object.entries(runtime.imports).map(([specifier, file]) => [specifier, base + file]),
   );

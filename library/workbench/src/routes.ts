@@ -63,7 +63,12 @@ import type {
   WorkbenchSidebarResponse,
   WorkbenchSidebarSetResponse,
 } from "./api-types.js";
-import type { AppCenterUnavailable, WorkbenchRequest, WorkbenchResponse } from "./workbench.js";
+import type {
+  WorkbenchPublication,
+  AppCenterUnavailable,
+  WorkbenchRequest,
+  WorkbenchResponse,
+} from "./workbench.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
@@ -313,6 +318,11 @@ async function readWorkbenchRequest(c: Context, subPath: string): Promise<Workbe
 }
 
 export interface WorkbenchRouteDeps {
+  sites?: (owner: string) => {
+    list(): WorkbenchPublication[];
+    withdraw(id: string): Promise<boolean>;
+    deploy(assets: ReadonlyMap<string, Blob>, title: string, entry: string): Promise<URL>;
+  };
   access: WorkbenchAccess;
   workbenches: Workbenches;
   /** The archive routes write and read the folders themselves, under this data root. */
@@ -473,8 +483,9 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
   }) => {
     const projectId = requireValidId(c as never, "projectId");
     const agentId = requireValidId(c as never, "agentId");
-    deps.access.requireProjectAccess(c.var.user.userId, projectId);
-    return { projectId, agentId };
+    const project = deps.access.requireProjectAccess(c.var.user.userId, projectId);
+    const canManagePublications = !!deps.sites && (project?.role === "owner" || c.var.user.isAdmin);
+    return { projectId, agentId, canManagePublications };
   };
   /**
    * The member a version a request records is by: their display name, when they set one.
@@ -485,23 +496,55 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     return name ? { name } : undefined;
   };
   app.get("/", async (c) => {
-    const { projectId, agentId } = scope(c);
+    const { projectId, agentId, canManagePublications } = scope(c);
     if (c.req.query("view") === "sidebar") {
       const apps = await deps.workbenches.sidebar(projectId, agentId);
       return c.json({ apps } satisfies WorkbenchSidebarResponse);
     }
     const only = c.req.query("id");
-    if (only !== undefined) {
-      const workbench = await deps.workbenches.one(projectId, agentId, only);
-      const enabled = await deps.workbenches.agentEnabled(projectId, agentId);
-      return c.json({
-        workbenches: workbench === null ? [] : [workbench],
-        enabled,
-      } satisfies WorkbenchesResponse);
-    }
-    const workbenches = await deps.workbenches.list(projectId, agentId);
+    const items =
+      only === undefined
+        ? await deps.workbenches.list(projectId, agentId)
+        : [await deps.workbenches.one(projectId, agentId, only)];
     const enabled = await deps.workbenches.agentEnabled(projectId, agentId);
-    return c.json({ workbenches, enabled } satisfies WorkbenchesResponse);
+    return c.json({
+      workbenches: items.filter((item) => item !== null),
+      enabled,
+      canManagePublications,
+    } satisfies WorkbenchesResponse);
+  });
+
+  const publication = async (c: Context<AppEnv>) => {
+    const { projectId, agentId, canManagePublications } = scope(c);
+    const id = c.req.param("id");
+    if (!id || !isWorkbenchId(id) || !deps.sites)
+      throw new HttpError(404, "not_found", "No site host.");
+    if (!canManagePublications)
+      throw new HttpError(
+        403,
+        "publication_forbidden",
+        "Only the project owner or an administrator can manage published sites.",
+      );
+    const key = await deps.workbenches.installationKey(projectId, agentId, id);
+    return { projectId, agentId, id, sites: deps.sites(key) };
+  };
+  app.get("/:id/publications", async (c) =>
+    c.json({ publications: (await publication(c)).sites.list() }),
+  );
+  app.delete("/:id/publications/:site", async (c) => {
+    const { sites } = await publication(c);
+    if (!(await sites.withdraw(c.req.param("site"))))
+      throw new HttpError(404, "not_found", "No such publication.");
+    return c.json({ ok: true });
+  });
+  app.post("/:id/publish", async (c) => {
+    const { projectId, agentId, id, sites } = await publication(c);
+    const { at = "/" } = await readJson(c);
+    if (typeof at !== "string" || !at.startsWith("/")) throw badRequest("Invalid page location");
+    const { title, entry, assets } = await deps.workbenches
+      .publicPage(projectId, agentId, id, at)
+      .catch(notFound);
+    return c.json({ url: (await sites.deploy(assets, title, entry)).href });
   });
 
   /** A switch is the owner's, like the Agent's other settings switches. */
@@ -517,7 +560,10 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
   app.put("/enabled", async (c) => {
     const { projectId, agentId, enabled } = await switchRequest(c);
     const listing = await deps.workbenches.setAgentEnabled(projectId, agentId, enabled);
-    return c.json(listing satisfies WorkbenchesResponse);
+    return c.json({
+      ...listing,
+      canManagePublications: !!deps.sites,
+    } satisfies WorkbenchesResponse);
   });
 
   app.put("/:id/enabled", async (c) => {
@@ -714,13 +760,8 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       "cache-control": "no-cache",
     };
     if (!isHtmlFile(file.path)) return c.body(body, 200, headers);
-    // Every page, and every frame inside one, carries the audio script first, ahead of the
-    // page's own scripts: what lets the app show its sound and mute it (page-audio.ts).
-    let html = body.toString("utf8");
-    // The page's own folder depth as the browser sees it: the path segments it was asked by.
-    const depth = rel.split("/").length - 1;
-    if (file.compiled !== null) html = withUiRuntime(html, depth, file.compiled);
-    return c.body(withPageAudio(html), 200, headers);
+    // The host frame needs the audio script ahead of the page's own scripts.
+    return c.body(withPageAudio(withUiRuntime(body, rel, file.compiled)), 200, headers);
   });
 
   // This server's page runtime, under a workbench that exists — what a compiled page's import

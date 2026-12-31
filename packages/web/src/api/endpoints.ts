@@ -266,6 +266,7 @@ import type {
   WorkbenchSidebarRequest,
   WorkbenchSidebarResponse,
   WorkbenchSidebarSetResponse,
+  WorkbenchPublication,
   WorkbenchVersion,
   VersionRollbackResponse,
   VersionResponse,
@@ -3190,6 +3191,41 @@ export const setWorkbenchEnabled = (
     `${workbenchesBase(projectId, agentId)}/${encodeURIComponent(workbenchId)}/enabled`,
     { method: "PUT", body: { enabled } satisfies WorkbenchEnabledRequest, server: machineId },
   );
+export const listWorkbenchSites = (
+  projectId: string,
+  agentId: string,
+  workbenchId: string,
+  machineId: string | null,
+) =>
+  apiFetch<{ publications: WorkbenchPublication[] }>(
+    `${workbenchesBase(projectId, agentId)}/${encodeURIComponent(workbenchId)}/publications`,
+    { server: machineId },
+  );
+
+export const withdrawWorkbenchSite = (
+  projectId: string,
+  agentId: string,
+  workbenchId: string,
+  machineId: string | null,
+  id: string,
+) =>
+  apiFetch<{ ok: true }>(
+    `${workbenchesBase(projectId, agentId)}/${encodeURIComponent(workbenchId)}/publications/${encodeURIComponent(id)}`,
+    { method: "DELETE", server: machineId },
+  );
+
+export const publishWorkbench = (
+  projectId: string,
+  agentId: string,
+  workbenchId: string,
+  machineId: string | null,
+  at: string,
+) =>
+  apiFetch<{ url: string }>(
+    `${workbenchesBase(projectId, agentId)}/${encodeURIComponent(workbenchId)}/publish`,
+    { method: "POST", body: { at }, server: machineId },
+  );
+
 /** Re-import the folder now (the server also does this whenever a file changes). */
 export const reloadWorkbench = (
   projectId: string,
