@@ -113,7 +113,9 @@ export function Opening() {
         <AppFilm ref={app} key={film.still} film={film} once={phone} alt={copy.picture} />
         <p className="app-film-note">
           <span>{copy.demo}</span>
-          <a href={gallerySurfaceUrl("chat-new", locale, true)}>{copy.live}</a>
+          <a data-quiet href={gallerySurfaceUrl("chat-new", locale, true)}>
+            {copy.live}
+          </a>
         </p>
       </div>
     </section>

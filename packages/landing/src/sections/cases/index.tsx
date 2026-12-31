@@ -11,11 +11,11 @@ import { SitePlaybackButton, useSiteLocale, useSiteTheme } from "@prismshadow/pe
 import { Card } from "../../components/card";
 import { Section } from "../../components/section";
 import { Slider } from "../../components/slider/slider";
-import { homeFilm } from "../../lib/home-films";
-import type { HomeFilm } from "../../lib/home-films";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { useMedia } from "../../lib/use-media";
 import { CaseFilm } from "./case-film";
+import { takeOf } from "./films";
+import type { CaseTake } from "./films";
 import { useCasesCopy } from "./strings";
 import { whoseTurn } from "./turn";
 import type { CaseState } from "./turn";
@@ -40,8 +40,8 @@ export function Cases() {
   const [states, setStates] = useState<Partial<Record<CaseId, CaseState>>>({});
   const [started, setStarted] = useState<CaseId | null>(null);
   const films = Object.fromEntries(
-    CASES.map((id) => [id, homeFilm(`${id}-${layout}-${locale}-${dark ? "dark" : "light"}`)]),
-  ) as Record<CaseId, HomeFilm>;
+    CASES.map((id) => [id, takeOf(`${id}-${layout}-${locale}-${dark ? "dark" : "light"}`)]),
+  ) as Record<CaseId, CaseTake>;
   const filmed = CASES.filter((id) => films[id].sources.length > 0);
   const turn = whoseTurn(filmed, states, started, !still);
 

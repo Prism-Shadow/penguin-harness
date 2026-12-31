@@ -17,6 +17,9 @@
  * npm and that plugin list (`figures`, scripts/figures-plugin.ts); the dev server and a build with
  * PENGUIN_FIGURES_OFFLINE=1 use the committed ones.
  *
+ * The home page's films are fetched by a build from the community repository at a pinned commit
+ * (`homeFilms`, scripts/home-films-plugin.ts); without them the page shows their stills.
+ *
  * The home page frames the component gallery at `/gallery/`, which only the assembled site
  * serves. In dev, `/gallery/` is passed through to the gallery's own dev server, run under that
  * base beside this one (`BASE_PATH=/gallery/ pnpm dev:gallery`; see README).
@@ -26,12 +29,13 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 import { blogFrontmatter } from "./scripts/frontmatter-plugin";
 import { figures } from "./scripts/figures-plugin";
+import { homeFilms } from "./scripts/home-films-plugin";
 import { hubData } from "./scripts/hub-plugin";
 import { rfcPrStatus } from "./scripts/rfc-plugin";
 
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
-  plugins: [blogFrontmatter(), hubData(), figures(), rfcPrStatus(), react(), tailwindcss()],
+  plugins: [blogFrontmatter(), hubData(), figures(), homeFilms(), rfcPrStatus(), react(), tailwindcss()],
   // Fixed PenguinHarness dev ports (stand alone — only the main server default is
   // shared, as DEFAULT_SERVER_PORT in core; vite configs cannot import core TS): this
   // server's, and the gallery's, whose frames the home page shows.

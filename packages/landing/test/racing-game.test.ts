@@ -117,9 +117,25 @@ describe("the pace", () => {
   it("leaves a fast machine its best picture", () => expect(run(() => 16.7)).toBe(0));
   it("gives a slower machine the first picture that is fluent", () =>
     expect(run((level) => [34, 24, 16.7, 16.7][level]!)).toBe(2));
-  it("stops where even the plainest picture crawls", () =>
-    expect(run((level) => [400, 280, 180, 120][level]!)).toBe("stopped"));
+  it("stops within a few seconds where even the plainest picture crawls", () =>
+    expect(run((level) => [400, 280, 180, 120][level]!, 8)).toBe("stopped"));
   it("takes nothing from a browser that saves its battery", () => expect(run(() => 33.3)).toBe(0));
+  it("gets its best picture back after a page that was slow to start", () => {
+    const pace = new Pace();
+    for (let ms = 0; ms < 2500; ms += 90) expect(pace.frame(90)).not.toBe("stop");
+    expect(pace.level).toBeGreaterThan(0);
+    for (let ms = 0; ms < 15_000; ms += 16.7) pace.frame(16.7);
+    expect(pace.level).toBe(0);
+  });
+  it("tries a picture that is too slow twice, and no more", () => {
+    const pace = new Pace();
+    let changes = 0;
+    for (let ms = 0; ms < 120_000; ms += pace.level ? 16.7 : 30) {
+      if (pace.frame(pace.level ? 16.7 : 30) === "change") changes += 1;
+    }
+    expect(pace.level).toBe(1);
+    expect(changes).toBe(3);
+  });
   it("does not mind a single long pause", () => {
     const pace = new Pace();
     for (let i = 0; i < 200; i += 1) pace.frame(i % 40 === 0 ? 5000 : 16.7);

@@ -25,7 +25,7 @@
   --look-wide: 74rem;
   --look-side: 1.25rem;
   /* Above and below a section, and between its heading and its picture. */
-  --look-air: 5rem;
+  --look-air: 4.5rem;
   --look-gap: 2rem;
 
   --look-out: cubic-bezier(0.2, 0, 0, 1);
@@ -51,7 +51,7 @@
 @media (min-width: 768px) {
   .look {
     --look-side: 1.5rem;
-    --look-air: 8rem;
+    --look-air: 6.5rem;
     --look-gap: 3rem;
   }
 }
@@ -74,6 +74,13 @@
   }
 }
 
+/* A low window: a section's title and its picture come closer, to be seen together. */
+@media (min-width: 768px) and (max-height: 940px) {
+  .look {
+    --look-gap: 1.75rem;
+  }
+}
+
 /* A stage whose frames come late (director.ts). */
 [data-thrift] {
   --look-glass: #1a2030;
@@ -90,19 +97,6 @@
   .look-wrap {
     max-width: min(100%, var(--look-wide));
     margin: 0 auto;
-  }
-  /* Two sections of the same ground are parted by a line as wide as the column. */
-  .look-section + .look-section > .look-wrap {
-    position: relative;
-  }
-  .look-section + .look-section > .look-wrap::before {
-    position: absolute;
-    top: calc(var(--look-air) * -1);
-    right: 0;
-    left: 0;
-    height: 1px;
-    background: var(--look-line);
-    content: "";
   }
 
   /* One size of heading for every section: the point in ink, the rest of the sentence in grey. */

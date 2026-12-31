@@ -18,8 +18,8 @@ import { whoseTurn } from "../src/sections/cases/turn";
 
 /** The films there are: all of them, or none in a build that did not fetch them. */
 const fetched = vi.hoisted(() => ({ films: true }));
-vi.mock("../src/lib/home-films", () => ({
-  homeFilm: (name: string) => ({
+vi.mock("../src/sections/cases/films", () => ({
+  takeOf: (name: string) => ({
     name,
     still: `/${name}.webp`,
     end: `/${name}-end.webp`,

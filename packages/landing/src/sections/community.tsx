@@ -1,8 +1,7 @@
-/** The last section: where to talk, follow and contribute, and the two listings of the product. */
+/** The last section: where to talk, follow and contribute. */
 import { S } from "../lib/strings";
 import { DISCORD_URL, REPO_URL, WECHAT_GROUP_URL, X_URL } from "../lib/links";
 import { ArrowUpRightIcon } from "../components/icons";
-import { ListingBadges } from "../components/listing-badges";
 import { Section } from "../components/section";
 
 const HREFS = {
@@ -34,7 +33,6 @@ export function Community() {
           </li>
         ))}
       </ul>
-      <ListingBadges className="mx-auto mt-10 max-w-[360px] sm:mx-0" />
     </Section>
   );
 }

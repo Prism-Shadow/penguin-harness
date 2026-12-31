@@ -257,9 +257,11 @@ test("the next sentence changes the game in place", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await speak(page, "en");
   await page.goto("/");
-  await race(page).scrollIntoViewIfNeeded();
+  await page.locator("#harness-os .os").scrollIntoViewIfNeeded();
   // The films are not in Git: a checkout without them shows the finished game and nothing to send.
-  test.skip((await page.locator("#harness-os video").count()) === 0, "built without the films");
+  const finished = race(page).getByText("v4");
+  await expect(send(page).or(finished)).toBeVisible();
+  test.skip(await finished.isVisible(), "built without the films");
   for (const version of ["v2", "v3", "v4"]) {
     await send(page).click();
     await expect(race(page).getByText(version)).toBeVisible();
@@ -271,8 +273,8 @@ test("the wheel takes the keys, and Escape gives them back to the page", async (
   await page.emulateMedia({ reducedMotion: "reduce" });
   await speak(page, "en");
   await page.goto("/");
+  await page.locator("#harness-os .os").scrollIntoViewIfNeeded();
   const take = race(page).getByRole("button", { name: "Take the wheel" });
-  await take.scrollIntoViewIfNeeded();
   await take.click();
   await expect(race(page)).toBeFocused();
   const from = await page.evaluate(() => scrollY);
@@ -282,6 +284,42 @@ test("the wheel takes the keys, and Escape gives them back to the page", async (
   await expect(race(page)).toHaveAttribute("data-yours", "false");
   await page.keyboard.press("Space");
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(from);
+});
+
+test("the use cases go by one card at a time, by arrow and by key", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await speak(page, "en");
+  await page.goto("/");
+  const cases = page.locator("section:has(#cases)");
+  const row = cases.getByRole("list");
+  const cards = cases.getByRole("article");
+  const left = (card) =>
+    card.evaluate((element) => Math.round(element.getBoundingClientRect().left));
+  await row.scrollIntoViewIfNeeded();
+  const start = await left(cards.first());
+
+  const back = cases.getByRole("button", { name: "Previous" });
+  const on = cases.getByRole("button", { name: "Next" });
+  await expect(back).toHaveAttribute("aria-disabled", "true");
+  await on.click();
+  await expect.poll(() => left(cards.nth(1))).toBe(start);
+  await row.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(() => left(cards.first())).toBe(start);
+  for (let next = 1; next < (await cards.count()); next++) {
+    if ((await on.getAttribute("aria-disabled")) === "true") break;
+    await on.click();
+    await expect
+      .poll(
+        async () =>
+          (await left(cards.nth(next))) <= start ||
+          (await on.getAttribute("aria-disabled")) === "true",
+      )
+      .toBe(true);
+  }
+  await expect(cards.last()).toBeInViewport({ ratio: 0.99 });
+  await expect(on).toHaveAttribute("aria-disabled", "true");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });
 
 /** Anchors other pages, posts and docs have linked to, and what now stands there. */

@@ -3,8 +3,8 @@
  * last frame. Nothing but the picture is loaded before that turn.
  */
 import { useEffect, useRef, useState } from "react";
-import type { HomeFilm } from "../../lib/home-films";
 import { useVisibleActivity } from "../../lib/visible-activity";
+import type { CaseTake } from "./films";
 
 export function CaseFilm({
   film,
@@ -15,7 +15,7 @@ export function CaseFilm({
   onInView,
   onRest,
 }: {
-  film: HomeFilm;
+  film: CaseTake;
   /** In the app's own px. */
   size: { width: number; height: number };
   alt: string;

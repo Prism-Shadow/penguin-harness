@@ -104,7 +104,8 @@ html[data-on-stage] .announcement-bar a {
   word-break: keep-all;
 }
 .opening-window {
-  max-width: min(77vw, 74rem);
+  /* The column of every section (look.css), a little less where it would leave the ring no room. */
+  max-width: min(82.3vw, var(--look-wide));
   margin: 1.5rem auto 0;
 }
 
@@ -234,6 +235,15 @@ html[data-on-stage] .announcement-bar a {
   display: none;
   border-radius: inherit;
 }
+.app-film-glass::before {
+  /* Denser behind the side bar, whose smallest labels must be read while the ring passes. */
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(20% + var(--frame) * 0.6);
+  border-radius: 1.25rem 0 0 1.25rem;
+  background: rgb(24 31 47 / 0.86);
+  content: "";
+}
 .app-film-calm {
   /* The app's own ground, right of its side bar (240 of 1200) and under its header (46 of 750). */
   inset: calc(6.13% + var(--frame) * 0.877) var(--frame) var(--frame) calc(20% + var(--frame) * 0.6);
@@ -246,7 +256,9 @@ html[data-on-stage] .announcement-bar a {
     display: block;
   }
 }
+/* Positioned, so that the window's shadow lies under the words and not on them. */
 .app-film-note {
+  position: relative;
   display: flex;
   justify-content: space-between;
   gap: 1rem;
@@ -254,6 +266,9 @@ html[data-on-stage] .announcement-bar a {
   color: var(--look-faint);
   font-size: 0.8125rem;
   line-height: 1.25rem;
+}
+.app-film-note a {
+  color: var(--look-soft);
 }
 .app-film-note a:hover {
   color: var(--color-gray-100);

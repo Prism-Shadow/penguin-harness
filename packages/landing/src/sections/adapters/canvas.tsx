@@ -23,7 +23,7 @@ import { adaptersStrings } from "./strings";
 import "./adapters.css";
 
 /** Below this the figure stands on its end: chat, app, models. */
-const ACROSS_FROM = 940;
+const ACROSS_FROM = 976;
 
 export function AdaptersCanvas({ locale, held }: { locale: SiteLocale; held: boolean }) {
   const s = adaptersStrings(locale);

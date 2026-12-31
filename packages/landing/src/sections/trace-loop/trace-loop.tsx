@@ -91,7 +91,11 @@ export function TraceLoop() {
       >
         <div className="tl-hold">
           <div className="tl-words" data-quiet>
-            <FocusHeading point={S.rsiLoop.title} rest={S.rsiLoop.lead} className="look-title" />
+            <FocusHeading
+              point={S.rsiLoop.title}
+              rest={S.rsiLoop.lead}
+              className="look-title look-title-lines"
+            />
           </div>
           {room ? (
             <div ref={picture} className="tl-picture">
