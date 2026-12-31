@@ -3,6 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** feature
 - **Scope:** `server`, `plugins`, `landing`, `ci`, `skills`
+- **PR:** [#2607](https://github.com/Prism-Shadow/penguin-harness/pull/2607)
 
 [English](2026-12-30-default-download-mirrors.md)
 
