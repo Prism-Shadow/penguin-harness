@@ -50,13 +50,18 @@ export const zh = {
   },
 
   hero: {
-    /** Two clauses keep the emphasized phrases and punctuation in each locale's reading order. */
+    /**
+     * The headline, in reading order. `first`, `joiner`, `second` and `secondTail` never part, so
+     * a line can only break after `lead` or before `tail`; the two emphasized words are `first`
+     * and `second`, with one plane flying under both. A part a language does not need is empty.
+     */
     positioning: {
-      growthLead: "从 ",
-      growth: "许愿式编程",
-      separator: " ",
-      reachLead: "到 ",
-      reach: "许愿式调优",
+      lead: "RSI\u00a0赋能",
+      first: "更高效",
+      joiner: "、",
+      second: "更安全",
+      secondTail: "的",
+      tail: "AI\u00a0智能体",
     },
     /** One short line under the positioning, in plain text. */
     tagline: "Agent 应用的统一自进化底座，成本降低几十倍",
