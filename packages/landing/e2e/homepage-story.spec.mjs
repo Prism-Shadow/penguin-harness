@@ -5,7 +5,7 @@
  *   scrolls sideways, and the two listings stand side by side.
  * - Given styles that arrive late, so that the first layout is a sliver, the page still comes out
  *   whole and nothing throws.
- * - Given a laptop's first screen, the product's window begins in its upper half or so.
+ * - Given a first screen, the figures stand right under the buttons and the product shows below.
  * - Given the RSI Loop on a large screen, its picture stays while the scroll takes the job round,
  *   forward and back; on a phone it plays by itself; under reduced motion it is finished and the
  *   page scrolls past it like any other.
@@ -139,14 +139,18 @@ test("listing badges reserve their bounds through slow and failed artwork", asyn
 
 for (const [width, height, most] of [
   [1440, 900, 0.58],
-  [1024, 768, 0.58],
-  [390, 844, 0.67],
+  [1024, 768, 0.64],
+  [390, 844, 0.7],
 ]) {
   test(`the product shows in the first screen (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await speak(page, "zh");
     await page.goto("/");
     const app = await page.locator(".hero-stage .pw").boundingBox();
+    const figures = await page.locator("dl").first().boundingBox();
+    const install = await page.getByRole("link", { name: "命令行安装" }).boundingBox();
+    expect(figures.y).toBeGreaterThan(install.y + install.height);
+    expect(figures.y - install.y - install.height).toBeLessThan(48);
     expect(app.y / height).toBeLessThanOrEqual(most);
   });
 }

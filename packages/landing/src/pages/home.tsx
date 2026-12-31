@@ -11,7 +11,6 @@ import { Cases } from "../sections/cases";
 import { Open } from "../sections/open";
 import { Close } from "../sections/close";
 import { FlightLayer } from "../lib/flight";
-import { Numbers } from "../sections/numbers/numbers";
 import { SiteScrollTop } from "@prismshadow/penguin-ui/site";
 import { S } from "../lib/strings";
 import { useHashLanding } from "../lib/use-hash-landing";
@@ -22,7 +21,6 @@ export function HomePage() {
     <>
       <FlightLayer />
       <Hero />
-      <Numbers />
       <RsiLoop />
       <HarnessOs />
       <Adapters />

@@ -1,6 +1,6 @@
-/** Words of the figures' band, in both languages. */
+/** Words of the figures, in both languages. */
 export interface NumbersStrings {
-  /** What the band is, for assistive technology: it has no heading of its own. */
+  /** What the row is, for assistive technology: it has no heading of its own. */
   region: string;
   downloads: string;
   downloadsNote: string;
@@ -10,7 +10,7 @@ export interface NumbersStrings {
 }
 
 const zh: NumbersStrings = {
-  region: "PenguinHarness 的数字",
+  region: "PenguinHarness 数据概览",
   downloads: "累计下载",
   downloadsNote: "GitHub Releases 与 npm 合计，含更新",
   plugins: "插件和应用",

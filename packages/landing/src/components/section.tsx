@@ -32,11 +32,7 @@ export function Section({
           <div key={alias} id={alias} className="section-anchor" />
         ))}
         {title && lead && (
-          <FocusHeading
-            point={title}
-            rest={lead}
-            className="section-heading mb-8 max-w-4xl sm:mb-10"
-          />
+          <FocusHeading point={title} rest={lead} className="section-heading mb-8 sm:mb-10" />
         )}
         {!lead && (title || subtitle) && (
           <div className="mx-auto mb-10 max-w-4xl text-center sm:mb-14">

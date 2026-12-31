@@ -1,7 +1,7 @@
 /**
- * What the opening says besides the headline, in two lines: three facts about the product, and the
- * vendors and gateways whose models it runs (how many is a figure above them, sections/numbers). A
- * vendor also in the adapters picture is drawn by the same mark.
+ * What the opening says besides the headline and the figures: three facts about the product, and
+ * the vendors and gateways whose models it runs. One line on a laptop. A vendor also in the
+ * adapters picture is drawn by the same mark.
  */
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import { ProviderLogo } from "../../../../ui/src/components/icons/logos/provider-logo";
@@ -32,26 +32,27 @@ export function HeroFacts({ className = "" }: { className?: string }) {
   const { locale } = useSiteLocale();
   const s = heroFactsStrings(locale);
   return (
-    <div className={`text-sm leading-5 text-gray-500 dark:text-gray-400 ${className}`}>
-      <ul className="flex flex-wrap items-baseline justify-center gap-x-4 gap-y-1 sm:gap-x-8">
+    <div
+      className={`flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-sm leading-5 text-gray-500 dark:text-gray-400 ${className}`}
+    >
+      <ul className="flex flex-wrap items-baseline justify-center gap-x-4 gap-y-1 sm:gap-x-6">
         {[s.platforms, s.license, s.first].map(({ value, label }) => (
           <li key={value} className="whitespace-nowrap">
             <span className="font-medium text-gray-900 dark:text-gray-100">{value}</span>
-            <span className="ml-2 hidden lg:inline">{label}</span>
+            <span className="ml-1.5 hidden xl:inline">{label}</span>
           </li>
         ))}
       </ul>
       <ExternalLinkScope>
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5">
-          <p className="whitespace-nowrap">{s.models}</p>
-          <ul className="flex items-center gap-x-0.5 sm:gap-x-1">
+        <div className="flex items-center justify-center gap-x-3">
+          <ul aria-label={s.models} className="flex items-center gap-x-0.5">
             {PROVIDERS.map((provider) => (
               <li key={provider.name}>
                 <ExternalLink
                   href={provider.href}
                   aria-label={provider.name}
                   title={provider.name}
-                  className="inline-flex rounded-md p-1 text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800 [&>svg]:h-5 [&>svg]:w-5 sm:[&>svg]:h-6 sm:[&>svg]:w-6"
+                  className="inline-flex rounded-md p-1 text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800 [&>svg]:h-5 [&>svg]:w-5"
                 >
                   {"model" in provider ? (
                     <ModelMark model={provider.model} />

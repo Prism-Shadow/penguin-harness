@@ -7,10 +7,10 @@ import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 const zh = {
   /** The picture in words, for a screen reader. */
   picture:
-    "PenguinHarness 的窗口：你说“写一个退票客服机器人”，Agent 做好应用，在对话旁边打开。机器人第一版答错了退票费，Agent 打分、改进、重考，考得更好之后升级到 v2，顾客按新规则提交了退票。",
+    "PenguinHarness 窗口：用户输入“写一个退票客服机器人”，Agent 生成应用并在对话旁打开。初版的退票手续费回答错误，Agent 评分、改进并复测，成绩提升后升级到 v2，顾客按新规则提交退票。",
   demo: "演示",
   replay: "重播",
-  live: "打开可操作的应用",
+  live: "打开可交互的应用",
   project: "我的项目",
   nav: { chat: "新建对话", agents: "智能体", apps: "应用中心" },
   workspaces: "工作区",
@@ -21,13 +21,13 @@ const zh = {
   done: "已完成",
   say: "写一个退票客服机器人，按最新的退票规则回答",
   work: { tool: "写代码", did: "退票客服机器人" },
-  built: "做好了，在右边，你可以直接用。我接着考它、改进它。",
+  built: "应用已生成，可直接使用。正在测试并改进。",
   loop: {
     name: "RSI Loop",
     steps: [
-      ["打分", "退票费答错了"],
-      ["改进", "开场前一天内退票，要收手续费"],
-      ["重考", "考得更好，升级到 v2"],
+      ["评分", "手续费回答错误"],
+      ["改进", "开场前一天内退票，收取手续费"],
+      ["复测", "成绩提升，升级到 v2"],
     ],
   },
   placeholder: "输入消息",
@@ -36,7 +36,7 @@ const zh = {
   shortcuts: ["明天的演出能退吗？", "怎么改期？"],
   ask: "明天的演出能退吗？",
   first: "可以，全额退款。",
-  second: "可以，开场前一天内退票要收手续费。",
+  second: "可以，开场前一天内退票需收取手续费。",
   slip: {
     title: "退票单",
     show: ["场次", "明天的演出"],
@@ -53,10 +53,10 @@ export type HeroStageCopy = typeof zh;
 
 const en: HeroStageCopy = {
   picture:
-    "The PenguinHarness window. You say “Write a refund support bot”; the agent builds the app and opens it beside the chat. The bot's first version gets the refund fee wrong. The agent scores it, improves it and retests it, and once it does better it becomes v2. The customer submits the refund with the right fee.",
+    "The PenguinHarness window. The prompt reads “Write a refund support bot”; the agent builds the app and opens it beside the chat. The first version gets the refund fee wrong. The agent scores, improves and retests it, and upgrades it to v2 on a better score. The customer submits the refund with the correct fee.",
   demo: "Demo",
   replay: "Replay",
-  live: "Open the app and try it",
+  live: "Open the interactive app",
   project: "My project",
   nav: { chat: "New chat", agents: "Agents", apps: "App Center" },
   workspaces: "Workspaces",
@@ -67,13 +67,13 @@ const en: HeroStageCopy = {
   done: "Done",
   say: "Write a refund support bot that follows the latest refund rules",
   work: { tool: "write", did: "Refund support bot" },
-  built: "It's ready, right beside this chat. Now I'll test it and improve it.",
+  built: "The app is ready to use. Testing and improving it now.",
   loop: {
     name: "RSI Loop",
     steps: [
-      ["Score", "It got the refund fee wrong"],
+      ["Score", "Refund fee is incorrect"],
       ["Improve", "Refunds within a day of the show carry a fee"],
-      ["Retest", "It did better. Upgraded to v2"],
+      ["Retest", "Better score, upgraded to v2"],
     ],
   },
   placeholder: "Type a message",

@@ -131,27 +131,27 @@ export const zh = {
    */
   rsiLoop: {
     /** The heading in two tones: the point, then the rest of the sentence. */
-    title: "RSI\u00a0Loop：让你的 Agent 越用越强。",
-    lead: "RSI 就是递归自我改进：给自己的工作打分、改进，考得更好才升级。",
+    title: "RSI\u00a0Loop：让你的 Agent 越用越强",
+    lead: "RSI（递归自我改进）：Agent 自动评分、定位失分原因、改进并复测，成绩提升后才升级版本。",
     steps: {
-      try: { name: "初版", note: "按现在的水平做" },
-      score: { name: "打分", note: "标准事先定好" },
-      improve: { name: "改进", note: "从丢分处改起" },
-      retest: { name: "重考", note: "换没见过的案例" },
-      better: { name: "更好了吗？", note: "更好，才升级" },
+      try: { name: "初版", note: "生成第一个版本" },
+      score: { name: "评分", note: "按预设标准打分" },
+      improve: { name: "改进", note: "针对失分项优化" },
+      retest: { name: "复测", note: "用新案例验证" },
+      better: { name: "升级", note: "成绩提升才发布新版本" },
     },
     /** The job beside the loop, as the app shows it. */
     demo: {
       label: "演示",
       picture:
-        "退票客服的初版答错了：四条评分标准只过两条。它记下一条经验，换一位没见过的顾客重考，四条全过，于是升级为 v2。",
+        "退票客服的初版回答错误，四项评分标准仅通过两项。Agent 记录一条经验，用新顾客的提问复测，四项全部通过，升级为 v2。",
       rules: "评分标准",
-      checks: ["先说结论", "先核对演出时间", "语气客气", "按最新规则答复"],
-      wrong: "答错了，规则已变",
-      right: "答对了",
-      lesson: { name: "记下经验", text: "开场前一天内退票，要收手续费" },
-      candidate: "重考中",
-      same: "没有更好，就保持 v1",
+      checks: ["先给出结论", "核对演出时间", "语气礼貌", "符合最新规则"],
+      wrong: "回答错误，规则已更新",
+      right: "回答正确",
+      lesson: { name: "经验记录", text: "开场前一天内退票，收取手续费" },
+      candidate: "复测中",
+      same: "成绩未提升则保留 v1",
       bot: {
         name: "退票客服",
         field: "输入你的问题",
@@ -161,21 +161,21 @@ export const zh = {
     },
     explore: {
       name: "探索模式",
-      desc: "记下你的习惯，为手头的任务上网查资料。",
-      habit: "记住：回答先说结论",
-      research: "查到：最新的退票规则",
+      desc: "总结使用习惯，主动检索与当前任务相关的资料。",
+      habit: "已记录：回答先给出结论",
+      research: "已检索：最新退票规则",
     },
     evolve: {
       name: "自进化模式",
-      desc: "打开它，对话里就跑这一圈。最适合规则多、会反复做的工作。",
+      desc: "在对话中运行 RSI\u00a0Loop，适合规则明确、反复执行的任务。",
       ask: "写一个退票客服机器人",
     },
   },
 
   /** Harness OS (sections/harness-os.tsx): an app made and changed by a sentence at a time. */
   harnessOs: {
-    title: "Harness\u00a0OS：Vibe\u00a0Coding，所见即所得。",
-    lead: "应用做好就能玩。想改哪里接着说，它当场热更新，越改越好。",
+    title: "Harness\u00a0OS：Vibe\u00a0Coding，所见即所得",
+    lead: "应用生成后立即可用，支持持续修改与热更新。",
     demo: {
       label: "演示",
       game: "抓小鱼",
@@ -185,11 +185,11 @@ export const zh = {
         night: "把天色换成夜里",
         day: "再换回白天",
       },
-      building: { first: "正在生成应用…", next: "正在修改…" },
-      built: "做好了，可以玩了",
+      building: { first: "正在生成应用…", next: "正在修改应用…" },
+      built: "应用已生成",
       reloaded: (version: number) => `已热更新到 v${version}`,
       send: "发送",
-      empty: "应用会出现在这里",
+      empty: "应用将在此处显示",
       score: "得分",
       hole: (n: number) => `冰洞 ${n}`,
       fish: "小鱼",
@@ -199,35 +199,35 @@ export const zh = {
 
   /** The three facts behind "open" (sections/open.tsx), each with a link to where it can be checked. */
   open: {
-    title: "代码开放，数据归你，成本更低",
+    title: "代码开源，数据自主可控，成本更低",
     code: {
       name: "开源",
-      desc: "Apache\u00a02.0 许可证，可以阅读、修改和商用。",
+      desc: "Apache\u00a02.0 许可证，允许阅读、修改与商业使用。",
       link: "许可证",
     },
     data: {
       name: "数据自主可控",
-      desc: "Agent、对话和设置都存在你自己的机器上。",
-      link: "数据存在哪里",
+      desc: "Agent、对话记录与设置均保存在自有设备上。",
+      link: "数据存储位置",
     },
     cost: {
       name: "成本更低",
       /** The three costs are measured totals of one suite. */
       desc: (ours: string, codex: string, claude: string) =>
-        `同样 15 道数据分析任务，花费 ${ours}；OpenAI Codex ${codex}，Claude Code ${claude}。各用自己常用的模型。`,
+        `15 道数据分析任务合计花费 ${ours}，OpenAI Codex 为 ${codex}，Claude Code 为 ${claude}，均使用各自的常用模型。`,
       link: "完整测试结果",
     },
   },
 
   /** The close (sections/close.tsx): the customers in one row, then the one install call. */
   close: {
-    title: "装好就能开始",
-    subtitle: "桌面版打开即用；服务器上，一行命令装好。",
+    title: "开始使用 PenguinHarness",
+    subtitle: "桌面版开箱即用，服务器支持一行命令安装。",
     customers: [
       {
         name: "体检报告质控",
         alt: "体检中心的 CT 检查室",
-        fact: "一家体检机构：每分钟过 30 份报告，数据不出机房。",
+        fact: "一家体检机构：每分钟完成 30 份报告质控，数据不出机房。",
       },
       {
         name: "产线设备巡检",

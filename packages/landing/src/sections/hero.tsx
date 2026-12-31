@@ -1,5 +1,5 @@
 /**
- * The headline, the two ways to install, and the product at work. The copy is short so that the
+ * The headline, the two ways to install, the figures, and the product at work. The copy is short so that the
  * window already stands in the first screen.
  */
 import { Link } from "react-router";
@@ -8,6 +8,7 @@ import { RELEASE_VERSION } from "../lib/version";
 import { AirplaneIcon, DownloadIcon, TerminalIcon } from "../components/icons";
 import { HeroFacts } from "./hero-facts/hero-facts";
 import { HeroStage } from "./hero-stage/hero-stage";
+import { Numbers } from "./numbers/numbers";
 import { useVisibleActivity } from "../lib/visible-activity";
 
 /**
@@ -86,7 +87,8 @@ export function Hero() {
             {S.hero.cliInstall}
           </Link>
         </div>
-        <HeroFacts className="anim-rise mt-5" />
+        <Numbers className="anim-rise mt-6" />
+        <HeroFacts className="anim-rise mt-4" />
       </div>
       <HeroStage />
     </section>
