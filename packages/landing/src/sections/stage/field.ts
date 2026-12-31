@@ -81,8 +81,8 @@ void main() {
               + sin(angle * 7.0 + uTime * 0.33 + off * 4.0) * 0.005;
   float wake = tail * sin(off * 9.0 - uTime * 3.0 + angle * 24.0) * 0.022;
   float loose = uDisorder * (seed - 0.5);
-  float rise = swell * (0.6 + uEnergy) + wake + loose * 0.34 * sin(uTime * 0.9 + seed * 60.0);
-  float r = 1.0 + out_ * width * (1.0 - 0.5 * head) + loose * 0.22;
+  float rise = swell * (0.6 + uEnergy) + wake + loose * 0.15 * sin(uTime * 0.9 + seed * 60.0);
+  float r = 1.0 + out_ * width * (1.0 - 0.5 * head) + loose * 0.1;
 
   vec3 p = uTilt * vec3(cos(angle) * r, sin(angle) * r, rise) * uRadius;
   float near = uFocal / (uFocal + p.z);

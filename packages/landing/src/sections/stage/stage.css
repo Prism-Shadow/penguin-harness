@@ -104,7 +104,8 @@ html[data-on-stage] .announcement-bar a {
   word-break: keep-all;
 }
 .opening-window {
-  max-width: min(77vw, 74rem);
+  /* The column of every section (look.css), a little less where it would leave the ring no room. */
+  max-width: min(82.3vw, var(--look-wide));
   margin: 1.5rem auto 0;
 }
 
