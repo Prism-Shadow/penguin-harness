@@ -18,11 +18,12 @@ import ts from "typescript";
 import type { ExtractedData } from "../../references/src/types";
 import { pluginSlots } from "./extract/found";
 import { readPinnedPlugins } from "./extract/workspaces";
-import type { ShippedPlugin, ShippedPlugins } from "./types";
+import type { Legend, LegendEntry, MapEdge, ShippedPlugin, ShippedPlugins } from "./types";
 
 const SCOPE = "@penguinharness/";
-const GITHUB = "https://github.com/";
-const REPOSITORY = `${GITHUB}Prism-Shadow/penguin-harness/tree/main`;
+/** Where the map has them. */
+const PLUGINS = "extensions/plugins";
+const COMMANDS = "entrances/cli/";
 const PRESETS = "packages/core/src/state/builtin-agents.ts";
 /** What an install writes into an Agent (packages/core/src/plugin/kinds.ts). */
 const INSTALLED = ["skills", "hooks", "mcpServers", "workbenches"].map(
@@ -105,17 +106,17 @@ export function readShipped(
     "every-project": [],
     "on-demand": [],
   };
-  const named = (id: string, title: unknown, titleZh: unknown, href: string): ShippedPlugin => {
+  const named = (id: string, title: unknown, titleZh: unknown, place: string): ShippedPlugin => {
     if (typeof title !== "string") errors.push(`the official plugins: ${id} has no title`);
     const en = String(title);
     return {
       id,
       title: { zh: typeof titleZh === "string" ? titleZh : en, en },
-      href: { zh: href, en: href },
+      entries: [place],
     };
   };
 
-  const apps = new Map<string, { page: Contribution; order: number; href: string }>();
+  const apps = new Map<string, { page: Contribution; order: number }>();
   for (const { contributes, file } of [...data.modules, ...data.components])
     for (const page of PAGES.flatMap((slot) => (contributes[slot] ?? []) as Contribution[])) {
       const { app, released } = page as { app?: { order: number }; released?: boolean };
@@ -123,11 +124,7 @@ export function readShipped(
       if (app === undefined || released === false) continue;
       if (apps.has(`${root}/${short}`))
         errors.push(`the official plugins: ${root}/${short} has two system apps, one name`);
-      apps.set(`${root}/${short}`, {
-        page,
-        order: app.order,
-        href: `${REPOSITORY}/${root}/${short}`,
-      });
+      apps.set(`${root}/${short}`, { page, order: app.order });
     }
 
   const support = readPresets(repo, errors);
@@ -139,7 +136,7 @@ export function readShipped(
       .map((name) => name.slice(SCOPE.length)),
   );
   const slotsOf = pluginSlots(data as ExtractedData);
-  const plugins = new Map<string, { slots: Slots; module: boolean; href: string }>();
+  const plugins = new Map<string, { slots: Slots; module: boolean }>();
   for (const short of fs.readdirSync(path.join(repo, "plugins")).sort()) {
     const manifest = path.join(repo, "plugins", short, "package.json");
     if (!fs.existsSync(manifest)) continue;
@@ -149,18 +146,17 @@ export function readShipped(
       if (!pkg.private) omissions.push(`plugins/${short} comes with no installation`);
       continue;
     }
-    const href = `${REPOSITORY}/plugins/${short}`;
-    plugins.set(short, { slots: slotsOf.get(short) ?? new Map(), module, href });
+    plugins.set(short, { slots: slotsOf.get(short) ?? new Map(), module });
   }
   for (const short of library)
     if (!plugins.has(short)) errors.push(`the official plugins: there is no plugins/${short}`);
-  for (const { short, repository } of readPinnedPlugins(repo)) {
+  for (const { short } of readPinnedPlugins(repo)) {
     library.add(short);
     const dir = path.join(server, "node_modules", SCOPE, short);
     try {
       const pkg = readJson<Manifest>(path.join(dir, "package.json"));
       const module = pkg.main !== undefined || pkg.exports !== undefined;
-      plugins.set(short, { slots: slotsOfPackage(dir), module, href: GITHUB + repository });
+      plugins.set(short, { slots: slotsOfPackage(dir), module });
     } catch (error) {
       errors.push(`the official plugins: cannot read ${short}, is it installed? ${String(error)}`);
     }
@@ -170,7 +166,7 @@ export function readShipped(
       errors.push(`the official plugins: the support Agent's ${short} is not shipped`);
 
   for (const short of [...plugins.keys()].sort()) {
-    const { slots, module, href } = plugins.get(short)!;
+    const { slots, module } = plugins.get(short)!;
     const card = slots.get("PluginLibraryModule.cards")?.[0];
     if (card === undefined) {
       errors.push(`the official plugins: ${short} has no card to read`);
@@ -190,11 +186,41 @@ export function readShipped(
             : module && preinstall === true
               ? "every-project"
               : "on-demand";
-    if (group) shipped[group].push(named(short, card.title, card.titleZh, href));
+    if (group) shipped[group].push(named(short, card.title, card.titleZh, `${PLUGINS}/${short}`));
   }
-  for (const [dir, { page, href }] of [...apps].sort(([, a], [, b]) => a.order - b.order))
-    shipped["system-agent"].push(
-      named(dir.slice(dir.indexOf("/") + 1), page.title, page.titleZh, href),
-    );
+  for (const [dir, { page }] of [...apps].sort(([, a], [, b]) => a.order - b.order)) {
+    const [root, short] = dir.split("/") as [string, string];
+    const place = `${root === "plugins" ? PLUGINS : "libraries"}/${short}`;
+    shipped["system-agent"].push(named(short, page.title, page.titleZh, place));
+  }
   return { shipped, errors, omissions };
+}
+
+/** Each plugin with what it has in the trees: its own place, and the commands it brings. */
+export function withEntries(
+  shipped: ShippedPlugins,
+  legends: readonly Legend[],
+  edges: readonly MapEdge[],
+): ShippedPlugins {
+  const shown = new Set<string>();
+  const add = (entries: readonly LegendEntry[]) => {
+    for (const { id, children = [] } of entries) {
+      shown.add(id);
+      add(children);
+    }
+  };
+  for (const { entries } of legends) add(entries);
+  const commands = edges.filter(({ from, kind }) => kind === "uses" && from.startsWith(COMMANDS));
+  const complete = (plugin: ShippedPlugin): ShippedPlugin => ({
+    ...plugin,
+    entries: plugin.entries
+      .flatMap((place) => [
+        place,
+        ...commands.filter(({ to }) => to === place).map(({ from }) => from),
+      ])
+      .filter((id) => shown.has(id)),
+  });
+  return Object.fromEntries(
+    Object.entries(shipped).map(([group, plugins]) => [group, plugins.map(complete)]),
+  ) as ShippedPlugins;
 }

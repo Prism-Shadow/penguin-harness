@@ -5,7 +5,8 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { extractAll } from "../../references/src/extract/index";
 import type { ExtractedData } from "../../references/src/types";
-import { readShipped } from "../src/shipped";
+import { readShipped, withEntries } from "../src/shipped";
+import type { Legend, MapEdge } from "../src/types";
 
 const ROOT = path.resolve(import.meta.dirname, "../../../..");
 const PRESETS = "packages/core/src/state/builtin-agents.ts";
@@ -128,8 +129,33 @@ describe("where the official plugins take effect", () => {
     expect(shipped["default-agent"]).toContainEqual({
       id: "guide",
       title: { zh: "指南", en: "Guide" },
-      href: { zh: "https://github.com/Some/apps", en: "https://github.com/Some/apps" },
+      entries: ["extensions/plugins/guide"],
     });
+  });
+
+  it("gives each what it has in the trees: its folder, its Skills and the commands it brings", () => {
+    page("library/till", { title: "Till", app: { order: 1 } });
+    const entry = (id: string) => ({ id, name: id, size: 1 });
+    const commands = {
+      ...entry("entrances/cli/write"),
+      children: [entry("entrances/cli/write/a")],
+    };
+    const legends = [
+      { id: "files", total: 1, entries: [entry("extensions/plugins/writer")] },
+      { id: "cli", total: 1, entries: [commands, entry("entrances/cli/other")] },
+    ] as Legend[];
+    const { shipped } = read();
+    const uses = (from: string, to: string) => ({ from, to, kind: "uses" }) as MapEdge;
+    const { "default-agent": writer, "system-agent": till } = withEntries(shipped, legends, [
+      uses("entrances/cli/write", "extensions/plugins/writer"),
+      uses("entrances/cli/other", "libraries/other"),
+      uses("engine/server", "extensions/plugins/writer"),
+    ]);
+    expect(writer!.map(({ entries }) => entries)).toEqual([
+      ["extensions/plugins/writer", "entrances/cli/write"],
+    ]);
+    // It is not in these trees.
+    expect(till!.map(({ entries }) => entries)).toEqual([[]]);
   });
 
   it("says so when a public plugin comes with no installation", () => {
