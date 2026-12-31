@@ -167,30 +167,6 @@ export const en: Strings = {
     },
   },
 
-  harnessOs: {
-    title: "Harness\u00a0OS: vibe\u00a0coding, what you see is what you get",
-    lead: "Generated apps run at once and take further changes by hot reload.",
-    demo: {
-      label: "Demo",
-      game: "Catch the Fish",
-      asks: {
-        make: "Make a little fish-catching game",
-        gold: "Add a golden fish worth 5 points",
-        night: "Turn it into night",
-        day: "Back to daytime",
-      },
-      building: { first: "Generating the app…", next: "Updating the app…" },
-      built: "App generated",
-      reloaded: (version) => `Hot-reloaded to v${version}`,
-      send: "Send",
-      empty: "The app appears here",
-      score: "Score",
-      hole: (n) => `Ice hole ${n}`,
-      fish: "a fish",
-      goldFish: "a golden fish",
-    },
-  },
-
   open: {
     title: "Open\u00a0source. Data\u00a0you\u00a0control. Lower\u00a0cost.",
     code: {

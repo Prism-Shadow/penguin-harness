@@ -9,8 +9,8 @@
  * - Given the RSI Loop on a large screen, its picture stays while the scroll takes the job round,
  *   forward and back; on a phone it plays by itself; under reduced motion it is finished and the
  *   page scrolls past it like any other.
- * - Given the Harness OS demo, it makes a game by itself; the visitor can take it over, play, and
- *   send the next sentence, which changes the running game and keeps its score.
+ * - Given the Harness OS demo, each sentence that is sent brings the next version of the game.
+ * - Given the racing game, it holds the arrow keys and Space only while somebody drives.
  * - Given a link from elsewhere to a section that has moved, it lands on the place that now says
  *   the same thing.
  * - Given the cost claim, its link leads to the measured figures.
@@ -167,6 +167,8 @@ const job = (page) =>
   });
 const NOTHING = { ticks: 0, crosses: 0, upgraded: false };
 const SCORED = { ticks: 2, crosses: 2, upgraded: false };
+/** The racing game of the Harness OS section. */
+const race = (page) => page.getByRole("group", { name: "Night racer" });
 const DONE = { ticks: 4, crosses: 0, upgraded: true };
 
 test("the loop's picture stays while the scroll takes the job round, and back", async ({
@@ -231,46 +233,40 @@ test("a page printed from the top has every picture finished", async ({ page }) 
   await expect(page.locator("#install")).toBeAttached();
   await page.emulateMedia({ media: "print" });
   await expect.poll(() => job(page)).toEqual(DONE);
-  await expect(
-    page.getByRole("group", { name: /Catch the Fish/ }).locator(".os-window-bar"),
-  ).toBeVisible();
+  await expect(race(page).getByText("v4")).toBeVisible();
 });
 
-const version = (demo) => demo.locator(".os-version");
-const score = async (demo) => Number(await demo.locator(".os-window-bar strong").textContent());
+const send = (page) => page.locator("#harness-os").getByRole("button", { name: /^Send: / });
 
-test("the visitor plays the game a sentence made, and the next one changes it in place", async ({
-  page,
-}) => {
+test("the next sentence changes the game in place", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await speak(page, "en");
   await page.goto("/");
-  const demo = page.getByRole("group", { name: /Catch the Fish/ });
-  const fish = demo.getByRole("button", { name: /fish/ });
-  const before = await score(demo);
-  await fish.press("Enter");
-  await expect.poll(() => score(demo)).toBeGreaterThan(before);
-  const [played, running] = [await score(demo), await version(demo).textContent()];
-  await demo.getByRole("button", { name: "Send" }).click();
-  await expect(version(demo)).not.toHaveText(running);
-  expect(await score(demo)).toBe(played);
-  await fish.click();
-  await expect.poll(() => score(demo)).toBeGreaterThan(played);
+  await race(page).scrollIntoViewIfNeeded();
+  // The films are not in Git: a checkout without them shows the finished game and nothing to send.
+  test.skip((await page.locator("#harness-os video").count()) === 0, "built without the films");
+  for (const version of ["v2", "v3", "v4"]) {
+    await send(page).click();
+    await expect(race(page).getByText(version)).toBeVisible();
+  }
+  await expect(send(page)).toHaveCount(0);
 });
 
-test("the demo makes the game by itself and lets go at the visitor's first catch", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
+test("the wheel takes the keys, and Escape gives them back to the page", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await speak(page, "en");
   await page.goto("/");
-  const demo = page.getByRole("group", { name: /Catch the Fish/ });
-  await demo.scrollIntoViewIfNeeded();
-  await expect.poll(() => demo.locator(".os-window-bar").count()).toBe(1);
-  await expect.poll(() => score(demo)).toBeGreaterThan(0);
-  await expect(demo.locator(".ice-pointer")).toHaveCount(1);
-  await demo.locator(".ice-board button").first().click();
-  await expect(demo.locator(".ice-pointer")).toHaveCount(0);
+  const take = race(page).getByRole("button", { name: "Take the wheel" });
+  await take.scrollIntoViewIfNeeded();
+  await take.click();
+  await expect(race(page)).toBeFocused();
+  const from = await page.evaluate(() => scrollY);
+  for (const key of ["ArrowUp", "Space", "ArrowLeft"]) await page.keyboard.press(key);
+  expect(await page.evaluate(() => scrollY)).toBe(from);
+  await page.keyboard.press("Escape");
+  await expect(race(page)).toHaveAttribute("data-yours", "false");
+  await page.keyboard.press("Space");
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(from);
 });
 
 /** Anchors other pages, posts and docs have linked to, and what now stands there. */

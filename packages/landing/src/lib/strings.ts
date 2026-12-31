@@ -172,31 +172,6 @@ export const zh = {
     },
   },
 
-  /** Harness OS (sections/harness-os.tsx): an app made and changed by a sentence at a time. */
-  harnessOs: {
-    title: "Harness\u00a0OS：Vibe\u00a0Coding，所见即所得",
-    lead: "应用生成后立即可用，支持持续修改与热更新。",
-    demo: {
-      label: "演示",
-      game: "抓小鱼",
-      asks: {
-        make: "做一个抓小鱼的小游戏",
-        gold: "加一条金色的鱼，抓到得 5 分",
-        night: "把天色换成夜里",
-        day: "再换回白天",
-      },
-      building: { first: "正在生成应用…", next: "正在修改应用…" },
-      built: "应用已生成",
-      reloaded: (version: number) => `已热更新到 v${version}`,
-      send: "发送",
-      empty: "应用将在此处显示",
-      score: "得分",
-      hole: (n: number) => `冰洞 ${n}`,
-      fish: "小鱼",
-      goldFish: "金色的鱼",
-    },
-  },
-
   /** The three facts behind "open" (sections/open.tsx), each with a link to where it can be checked. */
   open: {
     title: "代码开源，数据自主可控，成本更低",
