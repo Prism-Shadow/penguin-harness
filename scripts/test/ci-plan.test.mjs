@@ -32,6 +32,9 @@
  *   plugin's program reads.
  * - Given the gallery among the tested packages, when planning CI, then the Linux jobs that
  *   test it also run its browser layout checks, together all of them; without it, no job does.
+ * - Given a change to the landing's code, the UI package or the map's content, when planning CI,
+ *   then the one Linux job that tests the landing also runs the Harness Map's browser checks;
+ *   given a post, the docs or the web alone, no job does.
  * - Given the web's inline boot script changes, when planning CI, then UI's copy guard runs.
  * - Given a plugin's source or build change, when planning CI, then the plugin and the server
  *   suite run; a plugin that ships a web half checks the Web App's suite from that half alone;
@@ -677,6 +680,29 @@ describe("affected CI", { concurrency: false }, () => {
     assert.ok(!withoutGallery.linux.include.some((shard) => shard.gallery));
   });
 
+  it("runs the map's browser checks where the landing is tested, for what draws the map", () => {
+    const jobs = (path) => {
+      const shards = changed(path).linux.include.filter((shard) => shard.map);
+      git("reset", "--hard", "--quiet", base);
+      return shards;
+    };
+    for (const path of [
+      "packages/landing/src/index.js",
+      "packages/ui/src/index.js",
+      "packages/docs/map/content/fixture.ts",
+    ]) {
+      const [job, ...others] = jobs(path);
+      assert.ok(job?.packages.includes(name("landing")), path);
+      assert.deepEqual(others, [], path);
+    }
+    for (const path of [
+      "packages/landing/content/blog/fixture.md",
+      "packages/docs/src/index.js",
+      "packages/web/src/index.js",
+    ])
+      assert.deepEqual(jobs(path), [], path);
+  });
+
   it("without the web among them, ui and cli run whole in one Linux job", () => {
     const plan = changed("packages/cli/src/index.js");
     const shard = plan.linux.include.find((entry) => entry.packages.includes(name("cli")));
@@ -780,6 +806,14 @@ describe("affected CI", { concurrency: false }, () => {
       members(plan.linux).has(name("server")),
       "the server runs its registry and library suites",
     );
+  });
+
+  it("a plugin's agent guide checks that plugin alone, never the whole workspace", () => {
+    const plan = changed("plugins/sandbox-example/docs/guide.md");
+    assert.equal(plan.full, false);
+    assert.deepEqual(plan.packages, ["@penguinharness/sandbox-example"]);
+    assert.equal(plan.plugins, true);
+    assert.equal(plan.e2e, false);
   });
 
   it("a plugin's web half checks the Web App's suite without the server", () => {

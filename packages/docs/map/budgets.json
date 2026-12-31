@@ -1,0 +1,27 @@
+[
+  {
+    "key": "libraries",
+    "limit": 27,
+    "reason": "24 when the limits began on 2026-12-22. 27 since 2026-12-28: log, principal and sys were split out of server, auth and the libraries that each kept their own clock."
+  },
+  {
+    "key": "packages",
+    "limit": 16,
+    "reason": "What exists on 2026-12-22, when the limits began."
+  },
+  {
+    "key": "commands",
+    "limit": 121,
+    "reason": "What exists on 2026-12-22, when the limits began."
+  },
+  {
+    "key": "dependencies",
+    "limit": 69,
+    "reason": "68 on 2026-12-22, when the limits began. 69 since 2026-12-31: @earendil-works/pi-tui draws the full screen of `penguin chat --tui`; nothing that was there draws or edits text in a terminal."
+  },
+  {
+    "key": "skills",
+    "limit": 37,
+    "reason": "What exists on 2026-12-24, when this limit began: the Skills of the plugins that ship with the product."
+  }
+]

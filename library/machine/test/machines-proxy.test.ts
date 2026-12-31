@@ -245,6 +245,39 @@ describe("a caller that gives up", () => {
     expect(seen).toEqual([]);
   });
 
+  it("ends the forward of an upload that stops halfway, and does not call the machine unreachable", async () => {
+    const { port, closed } = await silentMachine();
+    const seen: unknown[] = [];
+    const proxy = machinesProxy(
+      async () => ({
+        agent: new http.Agent(),
+        port,
+        cookie: "penguin_session=x",
+        adoptedAt: null,
+        session: 1,
+      }),
+      (machineId, outcome) => seen.push([machineId, outcome]),
+    );
+    let upload!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start: (controller) => void (upload = controller),
+    });
+    upload.enqueue(new Uint8Array(1024));
+    const pending = proxy(
+      new Request(`http://app.local${SERVER_PROXY_PREFIX}${A}/api/uploads`, {
+        method: "POST",
+        body,
+        duplex: "half",
+      } as RequestInit),
+    );
+    // Let the first part reach the machine before the upload stops.
+    await new Promise((r) => setTimeout(r, 50));
+    upload.error(new Error("the upload stopped"));
+    expect((await pending)?.status).toBe(499);
+    await closed;
+    expect(seen).toEqual([]);
+  });
+
   it("does not dial at all for a request that was aborted already", async () => {
     let dialed = false;
     upstream = http.createServer(() => (dialed = true));

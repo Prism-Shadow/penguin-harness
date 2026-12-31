@@ -27,13 +27,24 @@ them when the task reaches them:
 | The `artspec-rfcs` skill (`.agents/skills/artspec-rfcs/SKILL.md`) | **Drafting, revising, versioning, or validating any design RFC under `rfcs/` (`PRFC-NNNN-*.md`)**: invariant-focused design (not plans or full interface dumps), no code permalinks, single SemVer per PR, and the required PR description checkbox |
 | The `artspec-changelog` skill (`.agents/skills/artspec-changelog/SKILL.md`) + `reference/changelog.md` | **Writing or auditing any changelog entry** under `changelog/unreleased/` or cutting `RELEASE.md` |
 | `reference/verification.md` | A test fails oddly, CI reads green when it should not, or the user asks you to run the suite on another machine |
+| `reference/components/<component>.md` | **Before changing a component**: where its code is, its rules, the traps, its tests. One of `chat`, `a2ui`, `machines`, `project`, `agent`, `workspace`, `session`, `model`, `plugins`, `app-center`, `cost`, `resources`, `backup`, `file-browser`, `terminal`, `mcp`, `skill`, `sandbox`, `memory`, `vault`, `agent-api`, `trigger`, `browser`, `world`, `search`, `multimodal` |
 | `reference/model-catalog.md` | Touching the server's model catalog, pricing, provider groups, which environment variable a keyless row reads, or glyphs |
 | `reference/authoring.md` | Writing a blog post, auditing prose, or proposing a simplification |
 | [`penguin-harness-writing`](../penguin-harness-writing/SKILL.md) | **Every time** you draft, revise, translate or review a PR title or description, documentation, a blog post or landing copy. Write and check it yourself. |
+| `reference/principles.md` | **Choosing between options**, or before changing a component: the principles, the one rule that decides most for each component, and what checks it |
+| `reference/scenarios.md` | **Trying an idea, or claiming that something got better**: the scenarios to measure with, their three numbers, and the steps from an idea to keep, change or drop |
 | `reference/release.md` | Preparing a release: the branch order, what changes, the announcement, the blog post and its screenshots |
 | `reference/testing.md` | **Writing or changing any test**: scenarios first, behaviour only, one fake per boundary, branch coverage, speed, CI time as a cost |
 | `reference/ai-slop.md` | **Every** change a user sees or reads: UI, styles, UI strings, docs, landing, blog, changelog — the rules, the scanner, the catalogue of tells |
 | `penguin-harness-frontend/reference/ui-review.md` | **Every** UI change, after the PR is pushed and before you report: the real-browser review, its checklist and the failures that made it mandatory |
+
+## Decide alone, or ask
+
+Decide alone when the principles leave one answer and the change can be undone. Name the principle in
+the PR. Ask the owner when two principles disagree or none applies, and always before you spend money
+beyond the agreed limit, delete data, publish or merge, or change what happens to data and settings
+people already have. Ask one question that a word can answer: two to four options, what each costs, and
+the one you would take. Meanwhile go on with everything that does not depend on it.
 
 ## No AI slop — every time something is rendered or written
 
@@ -107,7 +118,8 @@ the rules and the checklist.
 
 ## Verify what you changed
 
-Node must be >= 24. In each worktree, `pnpm install --frozen-lockfile` first.
+A checkout or worktree that is not installed and built yet:
+[`penguin-harness-setup`](../penguin-harness-setup/SKILL.md) first.
 
 The full chain CI runs is `pnpm build`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`,
 `pnpm test`, `sh scripts/test-installer.sh`; the style job also runs `actionlint` over
@@ -136,7 +148,7 @@ pnpm --filter @prismshadow/penguin-web test                                     
 | `changelog/**` | Follow the `artspec-changelog` skill (+ `reference/changelog.md`) and run `pnpm --filter @prismshadow/penguin-landing exec artspec check-changelog --base origin/main` |
 | Markdown only — `.github/CONTRIBUTING.md`, `.agents/`, README | `git diff --check`, then read it: prettier ignores `*.md` repo-wide, so `format:check` proves nothing here |
 | `packages/docs/content/**`, blog posts under `packages/landing/content/**` | the `docs` and `landing` package tests (search index, blog fixtures) + the [site publishing checks](../penguin-harness-writing/reference/publishing.md) for the page type; prettier does not see the Markdown |
-| `plugins/**` (repo root) | that plugin's `build` (a change to `src/index.ts` reaches the library only through the `ifaces.json` it writes) and its own `test` where it has one, the server's `plugin-library.test.ts` (every shipped package reads clean), core's `goal-hooks.test.ts` / `hook-packages.test.ts` / `plugin-porting.test.ts` when those scripts changed, and `node scripts/check-plugin-versions.mjs origin/main` |
+| `plugins/**` (repo root) | that plugin's `build` (a change to `src/index.ts` reaches the library only through the `ifaces.json` it writes) and its own `test` where it has one, the server's `plugin-library.test.ts` (every shipped package reads clean), core's `goal-hooks.test.ts` / `hook-packages.test.ts` / `plugin-porting.test.ts` when those scripts changed, `node scripts/check-plugin-versions.mjs origin/main` and `node scripts/check-plugin-docs.mjs` (a new plugin, Skill or limit goes into its `docs/guide.md`) |
 | The model catalog | server `model-catalog.test.ts` and `models.test.ts`, web `model-grouping.test.ts` and `protocol-path.test.ts` |
 | The credential rule or a row's effective connection | core `model-connection.test.ts`, server `models.test.ts` and `models-balance.test.ts` |
 | Request assembly, history rebuild, compaction, the system prompt, a tool's description or schema | core's three `prompt-cache-*` suites — read the section below before you touch what they report |
