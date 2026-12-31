@@ -3,7 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** feature
 - **Scope:** `web`, `ui`, `session`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2614](https://github.com/Prism-Shadow/penguin-harness/pull/2614)
 
 [English](2026-12-30-app-brand-name.md)
 
