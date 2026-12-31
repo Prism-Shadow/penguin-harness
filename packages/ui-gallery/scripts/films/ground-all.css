@@ -1,0 +1,7 @@
+/* As ground-chrome.css, and the conversation and the app's page on black too. */
+:root[data-theme-base="modern"].dark {
+  --ui-canvas: #000 !important;
+  --ui-shell-field: #000 !important;
+  --ui-shell-nav-bg: #000 !important;
+  --ui-shell-main-bg: #000 !important;
+}
