@@ -33,7 +33,10 @@ export interface LoopRun {
   disorder: number;
 }
 
-/** What a slow device gives up, in this order: sharpness, points, every second frame. */
+/**
+ * What a slow device gives up, in this order: sharpness, points, every second frame and with it
+ * the blur of the glass (`data-thrift`).
+ */
 const LEVELS: readonly { dpr: number; share: number; half: boolean }[] = [
   { dpr: 2, share: 1, half: false },
   { dpr: 1.5, share: 0.7, half: false },
@@ -83,6 +86,8 @@ export class Director {
   #broken = 0;
   #wave = 1;
   #angle: number | null = null;
+  /** How long it has run, and how much of the last second came late. */
+  #ran = 0;
   #slow = 0;
 
   constructor(host: HTMLElement, canvas: HTMLCanvasElement, still: boolean) {
@@ -154,10 +159,15 @@ export class Director {
 
   /** Where frames come late the field gives way, step by step, before the film has to. */
   #pace(ms: number) {
-    this.#slow = ease(this.#slow, ms > 22 && ms < 250 ? 1 : 0, ms / 1000, 0.35);
-    if (this.#slow < 0.75 || this.#level === LEVELS.length - 1) return;
+    this.#ran += ms;
+    // Everything is late while the page is still loading; that says nothing about the device.
+    if (this.#ran < 2500 || this.#level === LEVELS.length - 1) return;
+    this.#slow = ease(this.#slow, ms > 22 && ms < 250 ? 1 : 0, ms / 1000, 0.8);
+    if (this.#slow < 0.45) return;
     this.#slow = 0;
     this.#level += 1;
+    if (this.#level === LEVELS.length - 1)
+      this.#host.closest(".stage")?.toggleAttribute("data-thrift", true);
     this.#resize();
   }
 
