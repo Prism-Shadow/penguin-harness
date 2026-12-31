@@ -49,6 +49,7 @@ const ROUTES: Record<string, string> = {
   trigger: "/api/projects/:projectId/schedules",
   cost: "/api/projects/:projectId/usage",
   resources: "/api/me/tasks",
+  backup: "/api/admin/backup",
 };
 
 const routeOf = (id: string): FactRef[] =>
@@ -2261,12 +2262,12 @@ const extensions: MapNodeInput[] = [
     t("任务与磁盘占用", "Tasks and disk usage"),
     {
       more: t(
-        "电脑变慢了，或者磁盘快满了，来这里看。「任务管理器」列出正在跑的对话和它们启动的程序，不需要的可以停掉。「存储空间」告诉你什么最占地方，哪些能放心删。\n\n换电脑前，先在「备份与迁移」里存一份。",
-        "Come here when the computer is slow or the disk is filling up. Task Manager lists the chats that are running and the programs they started, and lets you stop one. Storage shows what takes the most space and what is safe to delete.\n\nBefore you change computers, save a copy under Backup & move.",
+        "电脑变慢了，或者磁盘快满了，来这里看。「任务管理器」列出正在跑的对话和它们启动的程序，不需要的可以停掉。「存储空间」告诉你什么最占地方，哪些能放心删。",
+        "Come here when the computer is slow or the disk is filling up. Task Manager lists the chats that are running and the programs they started, and lets you stop one. Storage shows what takes the most space and what is safe to delete.",
       ),
       caution: t(
-        "删掉的对话找不回来。备份里没有密钥，也没有你工作文件夹里的文件，要自己另存。",
-        "A deleted chat cannot be brought back. A backup holds no keys and no files of your own folders: keep those yourself.",
+        "删掉的对话找不回来，需要的话先备份。",
+        "A deleted chat cannot be brought back. If you may need it, make a backup first.",
       ),
       begin: [
         t(
@@ -2276,10 +2277,6 @@ const extensions: MapNodeInput[] = [
         t(
           "腾空间：打开「设置」里的「存储空间」，点「清理临时文件」，勾选后再删。",
           "To free space, open Settings, then Storage, and use Clean up temporary files. You tick what goes.",
-        ),
-        t(
-          "备份：打开「设置」里的「备份与迁移」，下载「全部」。",
-          "To back up, open Settings, then Backup & move, and download All.",
         ),
       ],
       code: [
@@ -2325,24 +2322,6 @@ const extensions: MapNodeInput[] = [
     },
   ),
   part(
-    "resources/backup",
-    t("备份与搬家", "Backup and move"),
-    t(
-      "设置、Agent 和对话存成一个文件，不含密钥。",
-      "Settings, Agents and chats in one file, without the keys.",
-    ),
-    {
-      more: t(
-        "工作文件夹里的文件、账号和用量记录也不在里面。",
-        "Files in working folders, accounts and usage records are not in it either.",
-      ),
-      code: [
-        at("plugins/backup/src/server", "按部分备份与恢复", "Backs up and restores part by part"),
-        at("plugins/backup/src/cli/index.ts", "CLI：penguin backup", "CLI: penguin backup"),
-      ],
-    },
-  ),
-  part(
     "resources/cpu-and-memory",
     t("CPU 与内存", "CPU and memory"),
     t(
@@ -2359,6 +2338,108 @@ const extensions: MapNodeInput[] = [
           "plugins/task-manager/src/server/proc.ts",
           "按系统选择采样方式",
           "Picks how to sample on each system",
+        ),
+      ],
+    },
+  ),
+
+  capability(
+    "backup",
+    "extensions",
+    t("备份", "Backup"),
+    t("导出与恢复数据", "Save and restore data"),
+    {
+      more: t(
+        "把 Project 的模型与设置、插件列表、Agent 和对话记录存成一个文件，也可以只存其中一部分。重装或换电脑后，用它恢复。\n\n恢复前会列出每一项怎样处理。本机已有的内容默认保留；新安装自带默认的 Project 和 Agent，要换成备份里的，请选「用备份替换」。恢复的定时任务处于关闭状态，恢复的对话在「已归档对话」中。",
+        "Saves each Project's models and settings, the plugin list, the Agents and the conversations in one file, or only one of these parts. Restore it after a new installation or on another computer.\n\nBefore anything is restored you see what happens to each item. What is already here is kept. A new installation has a default Project and Agents of its own: choose Replace with the backup to get yours. Scheduled tasks arrive switched off, and conversations go to Archived chats.",
+      ),
+      caution: t(
+        "不含密钥和工作文件夹里的文件，需另行保存；文件里有对话内容，请妥善保管。",
+        "It holds no keys and no files of your folders: keep those yourself. It does hold your chats, so store it safely.",
+      ),
+      begin: [
+        t(
+          "用管理员账号打开「设置」里的「备份与迁移」。",
+          "With an admin account, open Settings, then Backup & move.",
+        ),
+        t(
+          "在「全部」一行点「备份」，保存文件。",
+          "In the row Everything, select Back up and save the file.",
+        ),
+        t(
+          "需要恢复时，在同一页点「恢复…」并选择文件，看过列表后确认。",
+          "To restore, select Restore… on the same page, pick the file, read the list and confirm.",
+        ),
+      ],
+      code: [
+        at(
+          "plugins/backup/src/server/module.ts",
+          "注册备份与恢复的 HTTP 接口",
+          "Registers the HTTP routes to back up and restore",
+        ),
+        at("plugins/backup/src/cli/index.ts", "CLI：penguin backup", "CLI: penguin backup"),
+        at("plugins/backup/src/web", "「备份与迁移」设置页", "The Backup & move page"),
+      ],
+      links: [doc("cli", "CLI：penguin backup", "CLI: penguin backup")],
+    },
+  ),
+  part(
+    "backup/parts",
+    t("四个部分", "Four parts"),
+    t("可以分别备份，也可以放进一个文件。", "Saved one by one, or all in one file."),
+    {
+      more: t(
+        "Project 的模型与设置、插件列表、Agent、对话记录。账号、消息机器人、工作文件夹和用量记录不在其中。",
+        "Each Project's models and settings, the plugin list, the Agents and the conversations. Accounts, messaging bots, working folders and usage records are not among them.",
+      ),
+      code: [
+        at("plugins/backup/src/parts", "各部分的读取与写回", "Reads and writes back each part"),
+      ],
+    },
+  ),
+  part(
+    "backup/without-keys",
+    t("不含密钥", "No keys"),
+    t(
+      "API key 和 Vault 的值都会去掉，只记下名称。",
+      "API keys and Vault values are taken out; only their names stay.",
+    ),
+    {
+      more: t(
+        "恢复之后会列出要重新填写的几项。",
+        "A restore ends with the list of what to enter again.",
+      ),
+      code: [
+        at(
+          "plugins/backup/src/parts/strip-config.ts",
+          "从 Project 配置中去掉密钥",
+          "Takes the keys out of a Project's settings",
+        ),
+      ],
+    },
+  ),
+  part(
+    "backup/restore",
+    t("逐项恢复", "Restored item by item"),
+    t(
+      "先列出计划，确认后逐项写入，失败的单独列出。",
+      "Shows the plan, writes item by item, and names what failed.",
+    ),
+    {
+      more: t(
+        "损坏或不完整的文件会被拒绝。选择替换时，本机已填的 API key 保留，Agent 先存一个快照。",
+        "A damaged or incomplete file is refused. If you choose to replace, API keys entered here stay and an Agent is saved as a snapshot first.",
+      ),
+      code: [
+        at(
+          "plugins/backup/src/restore-driver.ts",
+          "网页与 CLI 共用的恢复过程",
+          "The restore that the page and the CLI share",
+        ),
+        at(
+          "plugins/backup/src/format/format.ts",
+          "备份文件的格式与检查",
+          "The format of the file and its checks",
         ),
       ],
     },
