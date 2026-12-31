@@ -5,6 +5,7 @@
  */
 import { normalizeSessionSource } from "@prismshadow/amsp/records";
 import type { SessionSource } from "@prismshadow/amsp";
+import type { SQLInputValue } from "node:sqlite";
 
 import type { RecordedSource } from "@prismshadow/penguin-library-session/listing";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
@@ -70,112 +71,58 @@ function mapSession(r: Record<string, unknown>): TraceSessionRow {
   };
 }
 
-type FileKey = Pick<TraceFileRow, "projectId" | "agentId" | "sessionId" | "fileIndex">;
-const keyOf = (f: FileKey): string =>
-  `${f.projectId}\0${f.agentId}\0${f.sessionId}\0${f.fileIndex}`;
-
-/**
- * A reader writes what it found before it answers. On a full disk that write is refused, and
- * the conversation is there all the same: the row is kept in memory, every answer counts it in,
- * and a later read writes it. After a restart the files are read again.
- */
 @Component()
 export class TraceIndexRepo implements TraceIndexStore {
   @Use() private readonly db!: Db;
-  private readonly refusedFiles = new Map<string, TraceFileRow>();
-  private readonly refusedRemovals = new Map<string, FileKey>();
-  private readonly refusedSessions = new Map<string, TraceSessionRow>();
+  private inMemory = false;
 
-  private refusing = false;
+  /**
+   * `db` for the writes. A reader writes what it found before it answers, so a write the disk
+   * refused would hide Sessions that are there. From the first of those on both tables are in
+   * memory, as temporary ones that stand in for them under the same names. The next start finds
+   * in the files what the disk's own lack.
+   */
+  private readonly writing = {
+    prepare: (sql: string) => ({
+      run: (...values: SQLInputValue[]): void => {
+        try {
+          this.db.prepare(sql).run(...values);
+        } catch (err) {
+          if (this.inMemory) throw err;
+          this.moveToMemory();
+          console.warn(`[trace] the index is in memory until the next start: ${String(err)}`);
+          this.db.prepare(sql).run(...values);
+        }
+      },
+    }),
+  };
 
-  /** Runs one write; whether the disk took it. Says once that it does not. */
-  private taken(write: () => void): boolean {
-    try {
-      write();
-      this.refusing = false;
-      return true;
-    } catch (err) {
-      if (!this.refusing) {
-        console.warn(
-          `[trace] the index is kept in memory: ${err instanceof Error ? err.message : String(err)}`,
-        );
-      }
-      this.refusing = true;
-      return false;
+  private moveToMemory(): void {
+    this.db.exec("PRAGMA temp_store = MEMORY");
+    for (const table of ["trace_files", "trace_sessions"]) {
+      const created = this.db
+        .prepare("SELECT sql FROM main.sqlite_schema WHERE type = 'table' AND name = ?")
+        .get(table)!.sql as string;
+      this.db.exec(created.replace("CREATE TABLE", "CREATE TEMP TABLE IF NOT EXISTS"));
+      this.db.exec(`INSERT OR IGNORE INTO temp.${table} SELECT * FROM main.${table}`);
     }
-  }
-
-  /** Writes what was refused, up to the first row that is refused again. */
-  private retry(): void {
-    for (const [key, row] of this.refusedFiles) {
-      this.upsertFile(row);
-      if (this.refusedFiles.has(key)) return;
-    }
-    for (const [key, f] of this.refusedRemovals) {
-      this.deleteFile(f.projectId, f.agentId, f.sessionId, f.fileIndex);
-      if (this.refusedRemovals.has(key)) return;
-    }
-    for (const [key, row] of this.refusedSessions) {
-      this.upsertSession(row);
-      if (this.refusedSessions.has(key)) return;
-    }
-  }
-
-  /** The rows read, without those a refused write replaces or removes, and with the refused ones that belong. */
-  private withRefused(
-    rows: TraceFileRow[],
-    belongs: (row: TraceFileRow) => boolean,
-  ): TraceFileRow[] {
-    if (this.refusedFiles.size + this.refusedRemovals.size === 0) return rows;
-    return [
-      ...rows.filter(
-        (r) => ![this.refusedFiles, this.refusedRemovals].some((m) => m.has(keyOf(r))),
-      ),
-      ...[...this.refusedFiles.values()].filter(belongs),
-    ].sort((a, b) =>
-      a.sessionId === b.sessionId ? a.fileIndex - b.fileIndex : a.sessionId < b.sessionId ? 1 : -1,
-    );
-  }
-
-  private forget(belongs: (row: FileKey | TraceSessionRow) => boolean): void {
-    for (const refused of [this.refusedFiles, this.refusedRemovals, this.refusedSessions]) {
-      for (const [key, row] of refused) if (belongs(row)) refused.delete(key);
-    }
+    this.inMemory = true;
   }
 
   upsertFile(row: TraceFileRow): void {
     // page_stats is a derivation of the shard's CONTENT: any observed size change voids
     // it (an unchanged size keeps the cached scan — reconcile passes re-upsert rows).
-    const taken = this.taken(() =>
-      this.db
-        .prepare(
-          `INSERT INTO trace_files (project_id, agent_id, session_id, file_index, date, size_bytes)
-           VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT(project_id, agent_id, session_id, file_index)
-           DO UPDATE SET date = excluded.date,
-             page_stats = CASE WHEN excluded.size_bytes = trace_files.size_bytes
-               THEN trace_files.page_stats ELSE NULL END,
-             size_bytes = excluded.size_bytes`,
-        )
-        .run(row.projectId, row.agentId, row.sessionId, row.fileIndex, row.date, row.sizeBytes),
-    );
-    this.refusedRemovals.delete(keyOf(row));
-    const stored = taken ? row : this.storedFile(row);
-    if (stored?.date === row.date && stored.sizeBytes === row.sizeBytes) {
-      this.refusedFiles.delete(keyOf(row));
-    } else {
-      this.refusedFiles.set(keyOf(row), row);
-    }
-  }
-
-  private storedFile(file: FileKey): TraceFileRow | null {
-    const r = this.db
+    this.writing
       .prepare(
-        `SELECT * FROM trace_files
-         WHERE project_id = ? AND agent_id = ? AND session_id = ? AND file_index = ?`,
+        `INSERT INTO trace_files (project_id, agent_id, session_id, file_index, date, size_bytes)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(project_id, agent_id, session_id, file_index)
+         DO UPDATE SET date = excluded.date,
+           page_stats = CASE WHEN excluded.size_bytes = trace_files.size_bytes
+             THEN trace_files.page_stats ELSE NULL END,
+           size_bytes = excluded.size_bytes`,
       )
-      .get(file.projectId, file.agentId, file.sessionId, file.fileIndex);
-    return r ? mapFile(r) : null;
+      .run(row.projectId, row.agentId, row.sessionId, row.fileIndex, row.date, row.sizeBytes);
   }
 
   /** Refreshes one shard's last-observed size (listings write back their page stats); a changed size voids the cached window scan. */
@@ -186,9 +133,14 @@ export class TraceIndexRepo implements TraceIndexStore {
     fileIndex: number,
     sizeBytes: number,
   ): void {
-    const file = { projectId, agentId, sessionId, fileIndex };
-    const row = this.refusedFiles.get(keyOf(file)) ?? this.storedFile(file);
-    if (row !== null) this.upsertFile({ ...row, sizeBytes });
+    this.writing
+      .prepare(
+        `UPDATE trace_files SET
+           page_stats = CASE WHEN size_bytes = ? THEN page_stats ELSE NULL END,
+           size_bytes = ?
+         WHERE project_id = ? AND agent_id = ? AND session_id = ? AND file_index = ?`,
+      )
+      .run(sizeBytes, sizeBytes, projectId, agentId, sessionId, fileIndex);
   }
 
   /** Cached message-window prefix record of one shard (see services/message-window.ts); null = none. */
@@ -198,8 +150,6 @@ export class TraceIndexRepo implements TraceIndexStore {
     sessionId: string,
     fileIndex: number,
   ): string | null {
-    // The scan on disk is of the size the refused row replaces.
-    if (this.refusedFiles.has(keyOf({ projectId, agentId, sessionId, fileIndex }))) return null;
     const r = this.db
       .prepare(
         `SELECT page_stats FROM trace_files
@@ -218,51 +168,36 @@ export class TraceIndexRepo implements TraceIndexStore {
     sizeBytes: number,
     pageStats: string,
   ): void {
-    // The row on disk is of another size. Refused itself, the next read scans the shard again.
-    if (this.refusedFiles.has(keyOf({ projectId, agentId, sessionId, fileIndex }))) return;
-    this.taken(() =>
-      this.db
-        .prepare(
-          `UPDATE trace_files SET page_stats = ?
-           WHERE project_id = ? AND agent_id = ? AND session_id = ? AND file_index = ? AND size_bytes = ?`,
-        )
-        .run(pageStats, projectId, agentId, sessionId, fileIndex, sizeBytes),
-    );
+    this.writing
+      .prepare(
+        `UPDATE trace_files SET page_stats = ?
+         WHERE project_id = ? AND agent_id = ? AND session_id = ? AND file_index = ? AND size_bytes = ?`,
+      )
+      .run(pageStats, projectId, agentId, sessionId, fileIndex, sizeBytes);
   }
 
   deleteFile(projectId: string, agentId: string, sessionId: string, fileIndex: number): void {
-    const file = { projectId, agentId, sessionId, fileIndex };
-    this.refusedFiles.delete(keyOf(file));
-    const taken = this.taken(() =>
-      this.db
-        .prepare(
-          `DELETE FROM trace_files
-           WHERE project_id = ? AND agent_id = ? AND session_id = ? AND file_index = ?`,
-        )
-        .run(projectId, agentId, sessionId, fileIndex),
-    );
-    if (taken) this.refusedRemovals.delete(keyOf(file));
-    else this.refusedRemovals.set(keyOf(file), file);
+    this.writing
+      .prepare(
+        `DELETE FROM trace_files
+         WHERE project_id = ? AND agent_id = ? AND session_id = ? AND file_index = ?`,
+      )
+      .run(projectId, agentId, sessionId, fileIndex);
   }
 
   /** All indexed shards of one Agent (date desc, session desc, index asc — the listing's canonical order). */
   listFilesByAgent(projectId: string, agentId: string): TraceFileRow[] {
-    this.retry();
     const rows = this.db
       .prepare(
         `SELECT * FROM trace_files WHERE project_id = ? AND agent_id = ?
          ORDER BY session_id DESC, file_index ASC`,
       )
       .all(projectId, agentId);
-    return this.withRefused(
-      rows.map(mapFile),
-      (f) => f.projectId === projectId && f.agentId === agentId,
-    );
+    return rows.map(mapFile);
   }
 
   /** One Session's shards, index ascending. */
   listFilesBySession(projectId: string, agentId: string, sessionId: string): TraceFileRow[] {
-    this.retry();
     const rows = this.db
       .prepare(
         `SELECT * FROM trace_files
@@ -270,10 +205,7 @@ export class TraceIndexRepo implements TraceIndexStore {
          ORDER BY file_index ASC`,
       )
       .all(projectId, agentId, sessionId);
-    return this.withRefused(
-      rows.map(mapFile),
-      (f) => f.projectId === projectId && f.agentId === agentId && f.sessionId === sessionId,
-    );
+    return rows.map(mapFile);
   }
 
   /** Owning Agent of a Session's Trace within a Project (the subagent-pointer resolver); null when unindexed. */
@@ -281,45 +213,35 @@ export class TraceIndexRepo implements TraceIndexStore {
     const r = this.db
       .prepare(`SELECT agent_id FROM trace_files WHERE project_id = ? AND session_id = ? LIMIT 1`)
       .get(projectId, sessionId);
-    if (r) return r.agent_id as string;
-    for (const f of this.refusedFiles.values()) {
-      if (f.projectId === projectId && f.sessionId === sessionId) return f.agentId;
-    }
-    return null;
+    return r ? (r.agent_id as string) : null;
   }
 
   upsertSession(row: TraceSessionRow): void {
-    const taken = this.taken(() =>
-      this.db
-        .prepare(
-          `INSERT INTO trace_sessions (session_id, project_id, agent_id, source, workspace, title, provider, model_id, first_ts, meta_read)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(session_id) DO UPDATE SET
-             project_id = excluded.project_id, agent_id = excluded.agent_id,
-             source = excluded.source, workspace = excluded.workspace, title = excluded.title,
-             provider = excluded.provider, model_id = excluded.model_id,
-             first_ts = excluded.first_ts, meta_read = excluded.meta_read`,
-        )
-        .run(
-          row.sessionId,
-          row.projectId,
-          row.agentId,
-          row.source,
-          row.workspace,
-          row.title,
-          row.provider,
-          row.modelId,
-          row.firstTs,
-          row.metaRead ? 1 : 0,
-        ),
-    );
-    if (taken) this.refusedSessions.delete(row.sessionId);
-    else this.refusedSessions.set(row.sessionId, row);
+    this.writing
+      .prepare(
+        `INSERT INTO trace_sessions (session_id, project_id, agent_id, source, workspace, title, provider, model_id, first_ts, meta_read)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(session_id) DO UPDATE SET
+           project_id = excluded.project_id, agent_id = excluded.agent_id,
+           source = excluded.source, workspace = excluded.workspace, title = excluded.title,
+           provider = excluded.provider, model_id = excluded.model_id,
+           first_ts = excluded.first_ts, meta_read = excluded.meta_read`,
+      )
+      .run(
+        row.sessionId,
+        row.projectId,
+        row.agentId,
+        row.source,
+        row.workspace,
+        row.title,
+        row.provider,
+        row.modelId,
+        row.firstTs,
+        row.metaRead ? 1 : 0,
+      );
   }
 
   getSession(sessionId: string): TraceSessionRow | null {
-    const refused = this.refusedSessions.get(sessionId);
-    if (refused !== undefined) return refused;
     const r = this.db.prepare("SELECT * FROM trace_sessions WHERE session_id = ?").get(sessionId);
     return r ? mapSession(r) : null;
   }
@@ -328,34 +250,26 @@ export class TraceIndexRepo implements TraceIndexStore {
     const rows = this.db
       .prepare("SELECT * FROM trace_sessions WHERE project_id = ? AND agent_id = ?")
       .all(projectId, agentId);
-    return [
-      ...rows.map(mapSession).filter((r) => !this.refusedSessions.has(r.sessionId)),
-      ...[...this.refusedSessions.values()].filter(
-        (r) => r.projectId === projectId && r.agentId === agentId,
-      ),
-    ];
+    return rows.map(mapSession);
   }
 
   /** Removes one Session's rows from both tables (Session delete keeps the cache coherent). */
   deleteBySession(sessionId: string): void {
-    this.forget((r) => r.sessionId === sessionId);
-    this.db.prepare("DELETE FROM trace_files WHERE session_id = ?").run(sessionId);
-    this.db.prepare("DELETE FROM trace_sessions WHERE session_id = ?").run(sessionId);
+    this.writing.prepare("DELETE FROM trace_files WHERE session_id = ?").run(sessionId);
+    this.writing.prepare("DELETE FROM trace_sessions WHERE session_id = ?").run(sessionId);
   }
 
   deleteByAgent(projectId: string, agentId: string): void {
-    this.forget((r) => r.projectId === projectId && r.agentId === agentId);
-    this.db
+    this.writing
       .prepare("DELETE FROM trace_files WHERE project_id = ? AND agent_id = ?")
       .run(projectId, agentId);
-    this.db
+    this.writing
       .prepare("DELETE FROM trace_sessions WHERE project_id = ? AND agent_id = ?")
       .run(projectId, agentId);
   }
 
   deleteByProject(projectId: string): void {
-    this.forget((r) => r.projectId === projectId);
-    this.db.prepare("DELETE FROM trace_files WHERE project_id = ?").run(projectId);
-    this.db.prepare("DELETE FROM trace_sessions WHERE project_id = ?").run(projectId);
+    this.writing.prepare("DELETE FROM trace_files WHERE project_id = ?").run(projectId);
+    this.writing.prepare("DELETE FROM trace_sessions WHERE project_id = ?").run(projectId);
   }
 }

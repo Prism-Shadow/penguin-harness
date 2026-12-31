@@ -5,15 +5,14 @@
  *
  * - While a record waits, the single GET and the list row say so, the Project's users are told
  *   once, and a stranger hears nothing.
- * - Once the folder can be made, the record lands, the row and an event say it is over, and the
- *   Session's own channel is told to read all of the history again.
+ * - Once the folder can be made, the record lands, and the row and an event say it is over.
  */
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { assistantText } from "@prismshadow/amsp/records";
-import { Writer } from "@prismshadow/penguin-core";
+import { UnsavedTraces, Writer } from "@prismshadow/penguin-core";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import type { ServerEvent, SessionResponse, SessionsResponse } from "../src/api/types.js";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
@@ -49,14 +48,19 @@ function heard(channel: string): ServerEvent[] {
 it("says that a Session is not being saved, and that it is again", async () => {
   vi.spyOn(process.stderr, "write").mockImplementation(() => true);
   const sessionId = uniqueSessionId();
-  const writer = new Writer({ tracesDir, sessionId, date: new Date(2026, 0, 9) });
+  const traces = new UnsavedTraces();
+  const writer = new Writer({
+    tracesDir,
+    sessionId,
+    date: new Date(2026, 0, 9),
+    unsaved: traces,
+  });
   const runtime = fakeSession(sessionId, {
-    unsavedTrace: () => writer.unsaved(),
-    onUnsavedTrace: (listener) => writer.onUnsavedChange(listener),
+    unsavedTrace: () => traces.current,
+    onUnsavedTrace: (listener) => (traces.onChange = listener),
   });
   adoptSession(t.deps, runtime, { projectId: PROJECT });
   const [owner, stranger] = [heard(userChannelKey("owner")), heard(userChannelKey("stranger"))];
-  const own = heard(sessionId);
   const notices = () => owner.filter((e) => e.type === "session_unsaved");
   const single = async () =>
     ((await (await api.get(`/api/sessions/${sessionId}`)).json()) as SessionResponse).session;
@@ -65,19 +69,17 @@ it("says that a Session is not being saved, and that it is again", async () => {
   await writeFile(folder, "a file where the date folder goes");
   await writer.write(assistantText("the answer"));
   await writer.write(assistantText("and its end"));
-  const unsaved = { reason: "other", since: writer.unsaved()!.since };
+  const unsaved = { reason: "other", since: traces.current!.since };
   expect((await single()).unsaved).toEqual(unsaved);
   const list = await api.get(`/api/projects/${PROJECT}/agents/default_agent/sessions`);
   const rows = ((await list.json()) as SessionsResponse).sessions;
   expect(rows.find((row) => row.sessionId === sessionId)?.unsaved).toEqual(unsaved);
   expect(notices()).toEqual([{ type: "session_unsaved", sessionId, unsaved }]);
-  expect(own).toEqual([]);
 
   await rm(folder);
-  expect(await writer.saveUnsaved()).toBe(true);
+  expect(await traces.settle(sessionId)).toBe(true);
   expect(await readFile(writer.currentPath(), "utf8")).toMatch(/the answer.*\n.*and its end.*\n$/);
   expect("unsaved" in (await single())).toBe(false);
   expect(notices().at(-1)).toEqual({ type: "session_unsaved", sessionId, unsaved: null });
-  expect(own).toEqual([{ type: "resync_required", filled: true }]);
   expect(stranger).toEqual([]);
 });

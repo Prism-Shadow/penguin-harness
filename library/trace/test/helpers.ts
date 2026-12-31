@@ -91,8 +91,8 @@ export function makeTraceHarness(
   sources: SessionSources;
   /** Paths of every Trace shard the service read from disk (windowed-read IO assertions); reset freely between calls. */
   shardReads: string[];
-  /** Has the database refuse every write, as it does on a full disk; false allows them again. */
-  refuseIndexWrites: (refuse: boolean) => void;
+  /** The database grows no more, as on a full disk. */
+  fillDisk: () => void;
   close: () => void;
 } {
   const db = opts.db ?? openDatabase(":memory:", [TRACE_SCHEMA]);
@@ -109,15 +109,14 @@ export function makeTraceHarness(
     sources,
     observeShardRead: (p: string) => shardReads.push(p),
   });
-  const refuseIndexWrites = (refuse: boolean): void =>
-    db.exec(`PRAGMA query_only = ${refuse ? "ON" : "OFF"}`);
+  const fillDisk = (): void => db.exec("PRAGMA max_page_count = 1");
   return {
     db,
     traceIndex,
     service,
     sources,
     shardReads,
-    refuseIndexWrites,
+    fillDisk,
     close: () => db.close(),
   };
 }

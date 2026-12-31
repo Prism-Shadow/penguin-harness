@@ -80,16 +80,15 @@ import {
   latestSessionId as latestTraceSessionId,
   readTraceTolerant,
   resumeTrace,
-  settleTrace,
 } from "./trace/index.js";
 import type { LocatedTraceFile } from "./trace/index.js";
+import { UnsavedTraces } from "./trace/unsaved.js";
 import { ModelSwitchRefusedError, Session } from "./session.js";
 import { scriptPreToolUseHook, scriptStopHook, scriptUserPromptHook } from "./hooks/script-hook.js";
 import type { ScriptHookOptions } from "./hooks/script-hook.js";
 import type { HookSubagentRequest, SessionHooks } from "./hooks/stop-hook.js";
 import { predatesEveryPromptHooks, userPromptTrigger } from "./plugin/versions.js";
 import type {
-  ChildTraces,
   ModelSwitchSupport,
   SessionConfig,
   SessionOpenContextOptions,
@@ -341,6 +340,11 @@ export interface ResumeSessionOptions {
   allowUnreachableModel?: boolean;
 }
 
+/** What a subagent is opened with besides: what the disk refuses of its parent's Trace, for its own to join. */
+interface JoinedTrace {
+  unsaved?: UnsavedTraces;
+}
+
 /**
  * The facts fixed for a Session's lifetime — every model context of the Session is opened
  * against them. Everything else a context runs with — the model included — comes from the
@@ -370,6 +374,8 @@ interface SessionSpec {
   thinkingLevel: ThinkingLevelName | null | undefined;
   subagentDepth: number;
   source: SessionSource;
+  /** What the disk refuses of this Session's Trace and its subagents'. A subagent has its parent's. */
+  unsaved: UnsavedTraces;
 }
 
 /**
@@ -405,8 +411,6 @@ interface SessionRuntime {
   createBareLLM: () => GenerativeModel;
   /** The child-session runner the run_subagent tool uses; sessionHooks' subagent spawner shares it. */
   subagentRunner: SubagentRunner;
-  /** What the disk refuses of the children's Traces (see SessionConfig.childTraces). */
-  childTraces: ChildTraces;
 }
 
 /**
@@ -978,7 +982,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
    * Create a Session in the specified (or a temporary) Workspace.
    * Docs: /docs/sessions-and-traces § "Run model".
    */
-  async createSession(opts: CreateSessionOptions = {}): Promise<Session> {
+  async createSession(opts: CreateSessionOptions & JoinedTrace = {}): Promise<Session> {
     // Model is validated first (before creating the Workspace, so failure leaves no
     // temporary workspace behind): the reference must be the complete (provider, model_id)
     // pair — the config's unique key — and must name an entry in the Project config; a
@@ -1057,6 +1061,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       thinkingLevel: opts.thinkingLevel,
       subagentDepth: opts.subagentDepth ?? 0,
       source: opts.source ?? "user",
+      unsaved: opts.unsaved ?? new UnsavedTraces(),
     };
     // The first context: assembled from the Agent State on disk now (never from this Agent
     // object's load-time snapshot — a long-lived Agent, a self-spawned subagent's for
@@ -1091,10 +1096,18 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     const trace = new Writer({
       tracesDir: tracesDirFrom(this.dir),
       sessionId,
+      unsaved: spec.unsaved,
       ...(left !== undefined ? { dateDir: left.dateDir, startIndex: left.index } : {}),
     });
 
-    const session = this.newSession(spec, context, rt, trace);
+    // A subagent's is its parent's to end.
+    const session = this.newSession(
+      spec,
+      context,
+      rt,
+      trace,
+      opts.unsaved ? {} : { unsaved: spec.unsaved },
+    );
     if (pinned !== undefined) session.thinkingLevel = pinned;
     return session;
   }
@@ -1103,8 +1116,8 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
    * The id a host recreates a Session under (CreateSessionOptions.sessionId) must name Trace
    * files inside the Trace directory, and must have none yet: a second Writer under the id of a
    * Session that has a Trace would write a new opening into a history it never read. Returns the
-   * first file a process left there without a record: the Session begins in it, since a second file
-   * of the same number in another day's directory would stand in for it, or it for that one.
+   * file a process left there without a record: the Session begins in it, not in a second one of
+   * the same number in another day's folder.
    */
   private async checkRecreatedSessionId(sessionId: string): Promise<LocatedTraceFile | undefined> {
     if (!isSessionIdToken(sessionId)) {
@@ -1140,12 +1153,11 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
    * values.
    * Docs: /docs/sessions-and-traces § "Session recovery".
    */
-  async resumeSession(opts: ResumeSessionOptions): Promise<Session> {
+  async resumeSession(opts: ResumeSessionOptions & JoinedTrace): Promise<Session> {
     const { sessionId } = opts;
     const dir = tracesDirFrom(this.dir);
-    // The history is read from the Trace, which must be whole: a subagent released while the disk
-    // refused some of it is still being saved.
-    if (!(await settleTrace(dir, sessionId))) {
+    // A subagent released while the disk refused some of its Trace: the history would lack that.
+    if ((await opts.unsaved?.settle(sessionId)) === false) {
       throw new Error(`Session ${sessionId} cannot continue until the disk takes its Trace.`);
     }
     const located = await findLatestTraceFile(dir, sessionId);
@@ -1242,6 +1254,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       thinkingLevel: undefined,
       subagentDepth: 0,
       source: normalizeSessionSource(meta.source),
+      unsaved: opts.unsaved ?? new UnsavedTraces(),
     };
     // The context follows the Trace. A closed context (a completed compaction, or a switch
     // whose session_update is pending) is opened here for the first time — nothing was produced under any configuration yet — so it is
@@ -1300,6 +1313,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       sessionId,
       dateDir: located.dateDir,
       startIndex: located.index,
+      unsaved: spec.unsaved,
     });
 
     // A compaction the user quit out of (a compaction_begin with no end — the process died
@@ -1432,7 +1446,6 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       hooks: this.sessionHooks(rt.subagentRunner, context.hookPackages, spec),
 
       createBareLLM: rt.createBareLLM,
-      childTraces: rt.childTraces,
       compaction: context.compaction,
       // Live tier: the baseline above is what this context opened on, and this is how every
       // checkpoint after it asks the disk again.
@@ -1533,29 +1546,6 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     const parentAgent = this;
     const parentAgentId = this.identity?.agentId;
     const legacyScope = this.legacyHostScope();
-    /**
-     * Children whose Trace the disk refuses in part, by Session id. A child is released as soon as
-     * its answer is in, but goes on trying to be saved until it is, or this Session ends.
-     */
-    const unsavedChildren = new Map<string, Session>();
-    let childTracesListener: ((filled: boolean) => void) | null = null;
-    const childTraces: ChildTraces = {
-      unsaved() {
-        for (const child of unsavedChildren.values()) {
-          const unsaved = child.unsavedTrace();
-          if (unsaved !== null) return unsaved;
-        }
-        return null;
-      },
-      onChange(listener) {
-        childTracesListener = listener;
-      },
-      async end() {
-        const children = [...unsavedChildren.values()];
-        unsavedChildren.clear();
-        await Promise.all(children.map((child) => child.dispose()));
-      },
-    };
     const subagentRunner: SubagentRunner = {
       // Spawn and run are separate: the same child Session can run for multiple turns
       // (continuing via input_subagent appending a prompt); resource cleanup is
@@ -1626,6 +1616,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
           thinkingLevel: spawnThinkingLevel ?? parentLevel ?? null,
           subagentDepth: subagentDepth + 1,
           source: "subagent",
+          unsaved: spec.unsaved,
         });
         return subagentHandleFor(childSession);
       },
@@ -1654,7 +1645,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
               });
-        const childSession = await childAgent.resumeSession({ sessionId });
+        const childSession = await childAgent.resumeSession({ sessionId, unsaved: spec.unsaved });
         return subagentHandleFor(childSession, true);
       },
     };
@@ -1673,11 +1664,6 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     function subagentHandleFor(childSession: Session, resumed = false): SubagentHandle {
       const hop: MessageOrigin = childSession.sessionId;
       let metaSent = resumed;
-      childSession.onUnsavedTrace((filled) => {
-        if (childSession.unsavedTrace() === null) unsavedChildren.delete(hop);
-        else unsavedChildren.set(hop, childSession);
-        childTracesListener?.(filled);
-      });
       return {
         sessionId: hop,
         // One-shot upfront meta for background launches (see SubagentHandle.takeMeta):
@@ -1787,7 +1773,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
           return childSession.disposeSubagents(reason);
         },
         dispose() {
-          return childSession.dispose({ keepSaving: true });
+          return childSession.dispose();
         },
       };
     }
@@ -2125,7 +2111,6 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
 
       createBareLLM,
       subagentRunner,
-      childTraces,
     };
   }
 

@@ -13,7 +13,7 @@ The types are in `@prismshadow/amsp`, which `@prismshadow/penguin-core` re-expor
 
 - A stream is `text/event-stream; charset=utf-8`, sent with `Cache-Control: no-cache` and `X-Accel-Buffering: no`. Each event is a few SSE fields followed by a blank line.
 - Every event is one of two kinds, told apart by its `event:` name:
-  - a **record** has no name. It has an `id:`, `<epoch>-<seq>`, and its `data:` is one record envelope as single-line JSON, `{timestamp, type, payload, origin?}`;
+  - a **record** has no name. It has an `id:`, `<epoch>-<seq>`, and its `data:` is one record envelope as single-line JSON, `{timestamp, type, payload, origin?, message_id?}`;
   - a **control frame** has a name and no `id:`, so it moves no resume position and is never buffered or replayed.
 - Ids increase within a stream but need not be consecutive: the server's channel also numbers events AMSP does not carry. The epoch changes when the server restarts or recreates the Session's channel.
 - Payloads are snake_case, exactly as the Trace stores them, provider `fidelity` included. Bytes travel as base64 text: `inline_data.data`, `inline_thinking.data`, a tool output's `images`, and `data:` URLs.
@@ -38,7 +38,6 @@ The rules a reader can rely on:
 5. **Usage closes each Request.** `token_usage` comes before its Request's `request_end`: `request` is that Request's count, `session` the Session's running total, both `{cache_read, cache_write, output, total}`, with an optional `modalities` split when something is not text (see [`token_usage`](/amsp-records)).
 6. **The stream is the Trace, plus fragments.** Every record the main Session writes to its Trace streams exactly once, when it is written, in Trace order. The exceptions:
    - two kinds of record are written to the Trace and never streamed: the `request_begin` / `request_end` pair of a compaction's own request, and `subagent` pointers;
-   - a `record_unsaved` event takes the place in the Trace of a record the disk refused, and is never streamed: the record itself was, when it was refused;
    - a subagent's records carry `origin`, stream on the parent's stream only, and are kept in the child's own Trace;
    - when a new context opens, its `mcp_connect_begin` / `mcp_connect_end` pair and `tool_list_ready` stream as the context opens, and are written once its file opens; so does the `[model_switch_from]` hand-off a model switch opens the next context with.
 7. **What falls between `compaction_begin` and `compaction_end` belongs to the compaction.** A text there is the summary, not an answer.

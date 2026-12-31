@@ -11,15 +11,10 @@ A message to a conversation is on disk before the server says it has it. When th
 
 ## Details
 
-- Steering, follow-ups and the message a run begins with were kept in memory until the run recorded them. A run that waits for a slow MCP server could take seconds to do so. Each message a person sends to a conversation now has a row in the new `queued_messages` table, until a run has recorded it or it is recalled. While the disk refuses part of the conversation, the row stays until all of it is saved.
-- After a restart nothing is sent by itself: the run the messages were for is over. All of them come back at once, in the order they were sent, with images, audio clips and files, also into a page that stayed open. A goal's message comes back as plain words.
-- A message that a run was given just before the stop is looked up in the Trace, however many runs were stopped before it. It comes back only when the Trace does not hold it, so it is never sent twice. While the Trace can't be read, the message is not offered; it comes back, also into an open page, once the Trace can be read.
-- A message comes back to the person who sent it. Nobody else of the Project gets it or is told of it. This includes steering that a stopped run never delivered, which used to go to whoever had the conversation open. A message sent with the local API token has no such person: it is offered to every member who opens the conversation.
-- A message whose run fails before recording it, for example because its picture could not be saved, comes back in the same way and leaves the conversation.
-- The composer reads a returned message first (`GET /api/sessions/:id/steer/:steerId`) and has it deleted once its draft holds it. A page that closes in between used to lose it. A request that did not get through is repeated. With the conversation open on several devices or in several windows, only one message box gets the message.
-- Attachments that came back are in the composer only: a reload before sending drops them, as it drops any attachment.
-- Known limit: with the same conversation open in two windows of one browser, only one box shows a returned message, and both windows store one draft. If you type in the other window, its text replaces the stored draft. The message is then only in the box that shows it, and is lost if that window closes or reloads before you send it.
-- On a full disk a message is refused, and stays in the composer. It used to be taken and to live in memory only.
-- If the answer to a message is lost and the server stops as well, the words can stand in the composer twice: they never left it, and they come back.
-- The desktop app's question before it quits says that waiting messages will be back in their message boxes. It counts a person's messages only.
-- Messages to a subagent that works in a conversation are not kept: when the server stops before the subagent has taken one, it is gone, as before. Inputs the server sends for itself, such as a schedule's, are not kept either. `penguin` in the terminal does not show returned messages; they wait for the Web App.
+- Each message a person sends has a row in the new `queued_messages` table until its records are in the Trace, which carry its id as `message_id`. A message the Trace holds never comes back, so none is sent twice.
+- Nothing is sent by itself after a restart. The messages come back in the order they were sent, with images, audio clips and files. A message whose run failed before recording it, for example because its picture could not be saved, comes back too and leaves the conversation.
+- Only its sender gets a message back. One sent with the local API token is offered to every member.
+- The composer reads returned messages with `GET /api/sessions/:id/returned` and has them deleted once its draft holds them. With the conversation open on several devices, one box gets them.
+- On a full disk a message is refused and stays in the composer, and a waiting one can't be taken back.
+- The desktop app's question before it quits says that waiting messages will be back in their message boxes, and counts a person's messages only.
+- Not kept: messages to a subagent that works in a conversation, and inputs the server sends for itself. Attachments that came back are gone after a reload, like any that were not sent.

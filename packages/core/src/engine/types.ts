@@ -3,7 +3,6 @@
  * embedder): what the engine is given, what it is asked, and what it answers. Types only —
  * the algorithm that uses them is `context-engine.ts`.
  */
-import type { UnsavedTrace } from "../trace/unsaved.js";
 import type {
   AmspRecord,
   CompactionEndPayload,
@@ -26,18 +25,8 @@ export interface TraceSink {
   rotate?(): Promise<void>;
   /** Optional: absolute path of the file the next `write` lands in (what stop hooks read the conversation from). */
   currentPath?(): string;
-  /** Optional: the current file's text, with the records the disk refuses in their places. */
-  contents?(): Promise<string>;
-  /** Optional: what the sink holds in memory because the disk refused it, null when nothing (see trace/writer.ts). */
-  unsaved?(): UnsavedTrace | null;
-  /** Optional: the records behind `unsaved`, oldest first. */
-  held?(): AmspRecord[];
-  /** Optional: attaches the single listener for the moments `unsaved` begins, changes its reason and ends; `filled`: some of what was missing is in its place now. */
-  onUnsavedChange?(listener: (filled: boolean) => void): void;
-  /** Optional: tries once more to write what is held; true when nothing is left waiting. */
-  saveUnsaved?(): Promise<boolean>;
-  /** Optional: tries once more to write what is held and ends the retries; true when nothing is left waiting. */
-  close?(): Promise<boolean>;
+  /** Optional: the records the disk refused so far, oldest first; `current`: those of the current file only. */
+  unsavedRecords?(current?: boolean): AmspRecord[];
 }
 
 /**

@@ -5,6 +5,7 @@
 import { userSteeringText } from "@prismshadow/amsp/markers";
 import { isUserAudioRecord, parseAudioFileReference, userText } from "@prismshadow/amsp/records";
 import type { AmspRecord, TextSender } from "@prismshadow/amsp/records";
+import { withMessageId } from "../internal/session-support.js";
 import { isImage } from "./payloads.js";
 import type { ContextEngineDeps } from "./types.js";
 
@@ -72,5 +73,6 @@ export async function steeringMessages(
       "foldInputImages must return the input's images and audio clips folded into a user text.",
     );
   }
-  return [userText(userSteeringText(texts.join("\n\n")), sender), ...rest];
+  const text = userText(userSteeringText(texts.join("\n\n")), sender);
+  return [withMessageId(text, input), ...rest];
 }

@@ -4,9 +4,8 @@
  * whose Agent is working.
  *
  * - Given a message sent as steering, or into the queue, and more typed before the server has
- *   answered, only the sent words leave the box. The rest stays and is stored as the draft.
+ *   answered, only the sent words leave the box. The rest stays.
  * - Given steering that came too late and goes into the queue instead, what was typed since stays.
- * - Given nothing typed meanwhile, the box is empty and no draft is stored.
  * - Given a message the server refused, the box keeps everything.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -40,7 +39,6 @@ async function besideARun(mode: "steer" | "followup") {
   const onItsWay = new Promise<boolean | "too late">((resolve) => (answer = resolve));
   const queued = vi.fn(async (_input: unknown) => (await onItsWay) !== false);
   localStorage.setItem(STEER_MODE_KEY, mode);
-  const onTextChange = vi.fn();
   const props = {
     status: "running",
     onSend: () => onItsWay,
@@ -61,7 +59,6 @@ async function besideARun(mode: "steer" | "followup") {
     agents: [],
     machineId: null,
     skills: [],
-    onTextChange,
   } as unknown as ComponentProps<typeof ChatInput>;
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
@@ -79,8 +76,6 @@ async function besideARun(mode: "steer" | "followup") {
   await waitFor(() => document.querySelector("textarea") !== null);
   return {
     queued,
-    stored: () => onTextChange.mock.lastCall?.[0] as string | undefined,
-    forget: () => onTextChange.mockClear(),
     settleWith: async (went: boolean | "too late") => {
       await act(async () => answer(went));
       await settle();
@@ -99,7 +94,6 @@ describe("what is typed while a message is on its way", () => {
       await type(box(), "the first words and more");
       await run.settleWith(true);
       expect(box().value).toBe("and more");
-      expect(run.stored()).toBe("and more");
     });
   }
 
@@ -112,17 +106,6 @@ describe("what is typed while a message is on its way", () => {
     expect(run.queued).toHaveBeenCalledTimes(1);
     expect(run.queued.mock.calls[0]![0]).toEqual([{ type: "text", text: "the first words" }]);
     expect(box().value).toBe("and more");
-    expect(run.stored()).toBe("and more");
-  });
-
-  it("leaves an empty box and no draft when there is none", async () => {
-    const run = await besideARun("steer");
-    await type(box(), "the first words");
-    await click(button(S.chat.steerSend));
-    run.forget();
-    await run.settleWith(true);
-    expect(box().value).toBe("");
-    expect(run.stored()).toBeUndefined();
   });
 
   it("stays behind a message that was refused", async () => {

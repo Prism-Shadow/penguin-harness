@@ -817,26 +817,20 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
       return handle.sessionId;
     };
     try {
-      const heard: [boolean, boolean][] = [];
-      parent.onUnsavedTrace((filled) => heard.push([parent.unsavedTrace() !== null, filled]));
       const saved = await releasedUnsaved();
       // The parent answers for it: nothing else does, once the child is released.
       expect(parent.unsavedTrace()).not.toBeNull();
-      expect(heard).toEqual([[true, false]]);
       await expect(runner.resume!({ sessionId: saved })).rejects.toThrow(
         "cannot continue until the disk takes its Trace",
       );
       await fs.rm(traces);
       await (await runner.resume!({ sessionId: saved })).dispose();
       expect(parent.unsavedTrace()).toBeNull();
-      expect(heard.at(-1)).toEqual([false, true]);
       expect((await childTypes(saved)).filter((type) => type === "task_end")).toHaveLength(1);
 
       const lost = await releasedUnsaved();
       await parent.dispose();
-      expect(stderr.mock.calls.join("")).toMatch(
-        new RegExp(`${lost}: ended with \\d+ records not written`),
-      );
+      expect(stderr.mock.calls.join("")).toContain(`${lost}: ended with records not saved`);
     } finally {
       await parent.dispose();
       stderr.mockRestore();

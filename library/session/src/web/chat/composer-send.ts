@@ -122,11 +122,3 @@ export function isStopAction(
   if (status === "compacting") return true;
   return status === "running" && midRun === "stop";
 }
-
-/**
- * `text` without the message sent from it: what was written after it, or all of it when the sent
- * part itself has been edited since, for nobody can say then which words are new.
- */
-export function textAfterSend(text: string, sent: string): string {
-  return text.startsWith(sent) ? text.slice(sent.length).trimStart() : text;
-}

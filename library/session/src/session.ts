@@ -141,8 +141,6 @@ export abstract class AgentState {
   abstract readonly deletingAgents: Set<string>;
   abstract readonly deletingSessions: Set<string>;
   abstract readonly agentGenerations: Map<string, number>;
-  /** Changes to kept messages' rows that are still to be written, by message id. */
-  abstract readonly owedRows: Map<string, OwedRow>;
   /** The live fragment log. */
   abstract readonly liveTail: LiveTail;
   /** The generation working on this state right now; every generation points it at itself when it takes the state over. */
@@ -188,44 +186,24 @@ export interface RecallStore {
 
 /** A message a person sent, as the database keeps it until a run has recorded it. */
 export interface QueuedMessage {
-  /** The recall handle: PendingSteeringInfo.id / PendingFollowUpInfo.id. */
+  /** The handle a recall names it by, and the `message_id` of its records in the Trace. */
   id: string;
   /** The signed-in person who sent it, who alone gets it back; null when nobody signed in did. */
   sender: string | null;
   recall: RecallStore;
-  /** The timestamp of the message's own record: a Task's input keeps it in the Trace. */
-  sentAt: string;
-  /**
-   * When a run was given the message; null while it waits. A row left behind with a time set
-   * belongs to a run the process did not outlive: whether the message counts as sent is the
-   * Trace's to say (SessionManager.settleQueued).
-   */
-  takenAt: string | null;
 }
 
 /**
- * QueuedMessages: the mechanism QueuedMessagesRepo implements. The queues themselves live on the
- * runtime (RuntimeEntry.followUps, .pendingSteering, .returnedSteering); this is what is left of
- * them once that runtime is gone, whether the process stopped, died or let go of an idle Session.
+ * QueuedMessages: the mechanism QueuedMessagesRepo implements, what is left of a Session's queues
+ * once its runtime is gone. A message is added before its sender is told that it was taken.
  */
 @Interface()
 export abstract class QueuedMessages {
-  /** Written before the sender is told the message was taken. */
-  abstract add(message: {
-    id: string;
-    sessionId: string;
-    sender: string | null;
-    recall: RecallStore;
-    sentAt: string;
-  }): void;
+  abstract add(sessionId: string, message: QueuedMessage): void;
   /** Oldest first. */
   abstract listBySession(sessionId: string): QueuedMessage[];
-  abstract setTaken(id: string, takenAt: string | null): void;
   abstract remove(id: string): void;
 }
-
-/** What the row of a kept message should be: gone, or given to a run at that time (null: waiting). */
-export type OwedRow = "gone" | { takenAt: string | null };
 
 /** One queued follow-up task (`queueIfBusy`): the task input, held until the session is idle. */
 export interface QueuedFollowUp {
@@ -417,13 +395,13 @@ export interface RuntimeSession {
   onSubagentState?(listener: () => void): void;
   /** Subscribes background-task state changes (core `Session.onBackgroundState`): the manager re-counts the live registries and publishes `session_background` when the counts moved. Optional. */
   onBackgroundState?(listener: () => void): void;
-  /** Trace records the disk refused, held in memory (core `Session.unsavedTrace`); null when all of it is saved. Pins the entry: they go with the runtime. Optional: test fakes may omit it. */
+  /** Why some Trace records are in this runtime's memory alone, which pins the entry; null when all are saved (core `Session.unsavedTrace`). Optional: test fakes may omit it. */
   unsavedTrace?(): UnsavedTrace | null;
   /** The Session's own records among those (core `Session.unsavedRecords`). Optional, like unsavedTrace. */
   unsavedRecords?(): AmspRecord[];
-  /** Subscribes the moments `unsavedTrace` begins, changes its reason and ends; `filled`: missing records are in the Trace now (core `Session.onUnsavedTrace`). Optional, like unsavedTrace. */
-  onUnsavedTrace?(listener: (filled: boolean) => void): void;
-  /** Releases environment resources — kills the remaining background processes — and tries unsaved Trace records one last time (core `Session.dispose`). Optional, idempotent. */
+  /** Subscribes the changes of `unsavedTrace` (core `Session.onUnsavedTrace`). Optional, like unsavedTrace. */
+  onUnsavedTrace?(listener: () => void): void;
+  /** Releases environment resources — kills the remaining background processes (core `Session.dispose`). Optional, idempotent. */
   dispose?(): void | Promise<void>;
 }
 
@@ -568,18 +546,14 @@ export interface RuntimeEntry {
    * the message was never delivered whatever happens later, and dropping it there would
    * reintroduce exactly the loss this list exists to prevent. Only a recall removes one.
    *
-   * A Session whose queues a stopped server left behind loads with those messages here, queued
-   * follow-ups included: the run they waited for is over, and none of them is sent by itself.
-   * So does any message given to a run that threw before it had recorded it.
+   * With them are the messages an earlier runtime left behind (QueuedMessages), and those given to
+   * a run that threw before it had recorded them.
    */
-  returnedSteering: PendingSteeringEntry[];
-  /**
-   * Ids of the messages (QueuedMessages rows) given to a run that has not recorded them yet, or
-   * whose records the disk refuses; the rows go once they are in the Trace. A run cut off before
-   * its first request leaves them here, its input carried into the next one. One that threw does
-   * not: what it had not recorded is in `returnedSteering`.
-   */
-  takenMessages: string[];
+  returnedSteering: QueuedMessage[];
+  /** Ids of the messages given to a run and not known to be in the Trace yet: their rows are still kept. */
+  given: string[];
+  /** The follow-up the run has just taken, shown as waiting until its record is on the stream. */
+  starting?: QueuedFollowUp;
   /** Timestamp of last activity (refreshed on load / status flip / drive completion / background-task change), used for idle-eviction checks. */
   lastActivityMs: number;
   /**

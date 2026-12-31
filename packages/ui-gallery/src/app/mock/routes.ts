@@ -73,6 +73,7 @@ import type {
   ProxyProbeTargetsResponse,
   RestartResponse,
   RetryNowResponse,
+  ReturnedMessagesResponse,
   ServerSettingsResponse,
   SessionBatchResult,
   SessionCategory,
@@ -1805,9 +1806,7 @@ router
   )
   .post("/api/sessions/:sessionId/subagents/:childSessionId/abort", () => empty())
   // No demo run hands a message back, so there is none to read.
-  .get("/api/sessions/:sessionId/steer/:steerId", () =>
-    fail(409, "not_pending", "This message is no longer waiting for the composer."),
-  )
+  .get("/api/sessions/:sessionId/returned", (): ReturnedMessagesResponse => ({ messages: [] }))
   .delete("/api/sessions/:sessionId/steer/:steerId", () =>
     fail(409, "not_pending", "Already delivered."),
   )

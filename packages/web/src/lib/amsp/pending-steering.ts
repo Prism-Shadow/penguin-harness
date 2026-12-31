@@ -16,7 +16,7 @@
  * the head off the shown list itself, and the mirror that follows matches it. A head that left
  * for another reason (a recall in another tab) leaves at the next record, or the next
  * `task_state`; one this page took back itself leaves at once (`forget`), and so does one that
- * interrupts the run, whose row is then the follow-ups' (pending-follow-ups.ts).
+ * interrupts the run, whose row is then the follow-ups'.
  */
 import type { PendingFollowUpInfo, PendingSteeringInfo } from "@prismshadow/penguin-server/api";
 

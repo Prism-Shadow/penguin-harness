@@ -261,6 +261,12 @@ export async function imagesToScratchpadPaths(
   return [...withLines.slice(0, at), ...kept, ...withLines.slice(at)];
 }
 
+/** `record`, made from `input`, as a record of the same message. */
+export function withMessageId(record: AmspRecord, input: readonly AmspRecord[]): AmspRecord {
+  const id = input.find((m) => m.message_id !== undefined)?.message_id;
+  return id === undefined ? record : { ...record, message_id: id };
+}
+
 /**
  * Where attachment lines go (see appendAttachmentLines): the index of the last user text that is
  * not a whole-message origin block, or -1 when there is none and the lines become a message of

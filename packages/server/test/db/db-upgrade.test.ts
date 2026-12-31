@@ -1213,7 +1213,7 @@ describe("a database from before the queues' rows", () => {
           " VALUES (?, 'p1', 'a1', 'custom', 'm1', '/w', 'always-ask', '2026-12-22T00:00:00.000Z')",
       );
       const message = db.prepare(
-        "INSERT INTO queued_messages (id, session_id, sender, recall, sent_at) VALUES (?, ?, ?, '{}', '2026-12-22T00:00:00.000Z')",
+        "INSERT INTO queued_messages (id, session_id, sender, recall) VALUES (?, ?, ?, '{}')",
       );
       db.exec(
         "INSERT INTO users (user_id, password_hash, created_at) VALUES ('ben', 'x', '2026-12-22T00:00:00.000Z')",

@@ -138,7 +138,7 @@ import {
   useTargetDefaults,
 } from "../draft-permission";
 import { useAgentSkills } from "../use-agent-skills";
-import { sentWords, takeAll, type ComposerBox } from "../on-its-way";
+import { textAfterSend, type Sending } from "../on-its-way";
 
 import { FilesPanelToggle } from "../dock-toggles";
 
@@ -169,16 +169,6 @@ function saveAppliedRouteKey(field: RouteStateField, key: string): void {
   } catch {
     /* best-effort: the dedup marker falls back to the per-mount ref */
   }
-}
-
-/** A stored draft whose message has gone: `text`, typed since, and the choices it was typed under. */
-function withoutMessage(stored: DraftCache, text: string): DraftCache {
-  const kept = { ...stored, text };
-  delete kept.skills;
-  delete kept.goal;
-  delete kept.promptHooks;
-  delete kept.aiPrefill;
-  return kept;
 }
 
 export function DraftView({
@@ -234,9 +224,6 @@ export function DraftView({
   // the user unmounts the whole route tree), so logging back in is likewise a fresh
   // mount. A parked draft reads its own entry instead of the active slot.
   const [uploads] = useState(() => (userId ? draftUploads(userId, projectId, draftId) : undefined));
-  const [box] = useState<ComposerBox | null>(() =>
-    userId ? { draft: draftId ?? draftKey(userId, projectId) } : null,
-  );
   const parked = useDraftSessions(userId, projectId);
   const parkedMissing = draftId !== undefined && !parked.some((entry) => entry.id === draftId);
   const [cached] = useState<DraftCache>(() => {
@@ -245,9 +232,9 @@ export function DraftView({
     return loadDraft(draftKey(userId, projectId));
   });
 
-  // A parked id that no longer exists (deleted in the sidebar, stale bookmark, its message gone
-  // while the page was closed and opened again): fall back to the plain new-chat draft instead of
-  // editing into a void. A draft sent from here goes to its Session instead.
+  // A parked id that no longer exists (deleted in the sidebar, stale bookmark, or its message has
+  // gone since the page was opened): fall back to the plain new-chat draft instead of editing into
+  // a void. A draft sent from here goes to its Session instead.
   const goesToSession = useRef(false);
   useEffect(() => {
     if (parkedMissing && !goesToSession.current) navigate("/chat/new", { replace: true });
@@ -789,52 +776,47 @@ export function DraftView({
   }, []);
 
   /**
-   * Takes the message out of the stored draft after a successful send. The **model selection
-   * carries over** as the next conversation's default (review: switching the model, like switching
-   * the thinking level, makes the switched-to value the new default — the level persists on the
-   * Agent config, the model here in the per-user draft cache); everything else clears. Words typed
-   * since Enter go along to the Session this page turns into (`sessionId`), or stay in the draft
-   * when the person has left.
-   *
-   * It works on what is stored, not on this page, which may be gone by now: New chat can have
-   * moved the words to a draft in the sidebar, and a page opened since can have stored others.
+   * Takes the message out of the stored draft after a successful send. The **model selection carries
+   * over** as the next conversation's default (review: switching the model, like switching the
+   * thinking level, makes the switched-to value the new default — the level persists on the Agent
+   * config, the model here in the per-user draft cache); everything else clears. Words typed since
+   * go along to the Session this page turns into (`sessionId`), or stay in the draft when the
+   * person has left it, which New chat may have moved to the sidebar (`message.draft`).
    */
   const discardDraft = useCallback(
-    (sessionId: string | null) => {
-      if (saveTimer.current !== null) persistNow();
+    (message: Sending, sessionId: string | null) => {
+      // What was typed in the last moment, here or on a page opened since.
+      window.dispatchEvent(new Event(DRAFT_FLUSH_EVENT));
       // Clear the preselected skills too: any subsequent write (e.g. the unmount flush) must not resurrect a selection that's already been sent.
       skillsRef.current = [];
       // A sent prefill has done its job; the unmount that follows has nothing left to drop.
       aiPrefillRef.current = false;
+      // The unmount flush routes through persistNow, which must not write the just-sent content back.
+      textRef.current = textAfterSend(textRef.current, message);
+      if (!userId || message.draft === null) return;
       // The server consumed what the message named on its machine; anything sent inline is dropped.
       if (draftId === undefined) uploads?.tray.clear({ consumedOn: workspaceMachine });
-      if (sessionId !== null && userId) {
-        const typedSince = takeAll(box, textRef.current);
-        if (typedSince) saveDraft(sessionDraftKey(userId, sessionId), { text: typedSince });
-      }
-      // A page opened since may hold words it has not stored yet.
-      window.dispatchEvent(new Event(DRAFT_FLUSH_EVENT));
-      const sent = sentWords(box);
-      if (sent === null || !userId) return;
-      // The unmount flush routes through persistNow, which must not write the just-sent content back.
-      textRef.current = sent.left(textRef.current);
       const key = draftKey(userId, projectId);
-      if (sent.draft === key) {
-        const stored = loadDraft(key);
-        const text = sent.left(stored.text ?? "");
-        if (text) saveDraft(key, withoutMessage(stored, text));
-        else if (stored.modelRef) saveDraft(key, { modelRef: stored.modelRef });
-        else clearDraft(key);
+      const active = message.draft === key;
+      const stored = active
+        ? loadDraft(key)
+        : (getDraftSession(userId, projectId, message.draft)?.draft ?? {});
+      const { skills, goal, promptHooks, aiPrefill, ...choices } = stored;
+      const text = textAfterSend(stored.text ?? "", message);
+      if (text !== "" && sessionId === null) {
+        if (active) saveDraft(key, { ...choices, text });
+        else saveDraftSession(userId, projectId, message.draft, { ...choices, text });
         return;
       }
-      // A sent parked draft disappears from the list; the ACTIVE slot is not touched — it may hold
-      // a different conversation-in-the-making.
-      const stored = getDraftSession(userId, projectId, sent.draft)?.draft ?? {};
-      const text = sent.left(stored.text ?? "");
-      if (text) saveDraftSession(userId, projectId, sent.draft, withoutMessage(stored, text));
-      else removeDraftSession(userId, projectId, sent.draft);
+      if (text !== "" && sessionId !== null)
+        saveDraft(sessionDraftKey(userId, sessionId), { text });
+      // A sent parked draft simply disappears from the list; the ACTIVE slot is not
+      // touched — it may hold a different conversation-in-the-making.
+      if (!active) removeDraftSession(userId, projectId, message.draft);
+      else if (stored.modelRef) saveDraft(key, { modelRef: stored.modelRef });
+      else clearDraft(key);
     },
-    [persistNow, userId, projectId, draftId, box, uploads, workspaceMachine],
+    [userId, projectId, draftId, uploads, workspaceMachine],
   );
 
   const selectAgent = (a: AgentSummary) => {
@@ -912,7 +894,11 @@ export function DraftView({
   // mode are all locked in together), then the route jumps once sent; returns false on any
   // failure, so the input area keeps the draft and can resend.
   const onSend = useCallback(
-    async (input: TaskInputPart[], goal: { budget: number } | null = null): Promise<boolean> => {
+    async (
+      input: TaskInputPart[],
+      goal: { budget: number } | null,
+      message: Sending,
+    ): Promise<boolean> => {
       if (!agentId || !modelInfo || sendingRef.current) return false;
       sendingRef.current = true;
       // The draft's own docks, named now: the send takes round trips, and the user may be on
@@ -964,7 +950,7 @@ export function DraftView({
         // in the sidebar.
         const goes = adoptDockScope(dockScope, res.sessionId, openRef.current);
         goesToSession.current = goes;
-        discardDraft(goes ? res.sessionId : null);
+        discardDraft(message, goes ? res.sessionId : null);
         if (goes) navigate(`/chat/${res.sessionId}`, { replace: true });
         return true;
       } catch (e) {
@@ -1003,9 +989,9 @@ export function DraftView({
   );
 
   // The approval mode and the Workspace of the first message come from the Project's defaults, and
-  // it needs its Agent and its model, so it never goes out before all of them are known; it is
-  // never dropped without a word either. Sending after a failed read reads the defaults once more;
-  // the models are read until they come (main-chat-lifecycle.tsx).
+  // it needs its Agent and its model, so it never goes out before all of them are known. Sending
+  // after a failed read reads the defaults once more; the models are read until they come
+  // (main-chat-lifecycle.tsx).
   const ready = defaultsApplied && !!agentId && modelInfo !== undefined;
   /** The models are in, and none is one a new chat starts with: a person has to pick. */
   const noModel =
@@ -1132,7 +1118,6 @@ export function DraftView({
         controlRef={composerRef}
         onSend={onSend}
         modelsPending={models === null}
-        box={box}
         beforeSend={beforeSend}
         onStop={async () => undefined}
         modelRef={modelRef}
@@ -1163,6 +1148,7 @@ export function DraftView({
         switches={switches}
         {...(banner ? { banner } : {})}
         onSkillsChange={onSkillsChange}
+        draft={userId ? (draftId ?? draftKey(userId, projectId)) : null}
         initialText={cached.text ?? ""}
         onTextChange={onTextChange}
       />

@@ -57,16 +57,11 @@ describe("deleting a Session whose rows the database keeps", () => {
     ]);
     // Read once, so that the index has its rows too.
     expect((await owner.get(`/api/sessions/${SID}/messages`)).status).toBe(200);
-    const { sessionsRepo, traceIndex } = t.deps;
+    const { sessionsRepo } = t.deps;
     const removeRow = sessionsRepo.deleteById.bind(sessionsRepo);
     vi.spyOn(sessionsRepo, "deleteById").mockImplementation((id) => {
       if (refusal !== null) throw refusal;
       return removeRow(id);
-    });
-    const removeIndexed = traceIndex.repo.deleteBySession.bind(traceIndex.repo);
-    vi.spyOn(traceIndex.repo, "deleteBySession").mockImplementation((id) => {
-      if (refusal !== null) throw refusal;
-      return removeIndexed(id);
     });
   });
   afterEach(async () => {

@@ -46,7 +46,6 @@ export type {
   PendingSteeringEntry,
   QueuedFollowUp,
   QueuedMessage,
-  OwedRow,
   QueuedMessages,
   RecallStore,
   RecallableFile,

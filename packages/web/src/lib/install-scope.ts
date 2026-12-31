@@ -92,7 +92,7 @@ interface KeyRuleScope {
  * rather than asked for: install-scope.test.ts scans `packages/web/src` for key literals and
  * fails on any this table does not cover.
  *
- * Three `penguin.*` strings in the source are NOT here on purpose:
+ * Two `penguin.*` strings in the source are NOT here on purpose:
  *   - `penguin.chatRouteApplied.<field>` (features/chat/body/draft-view.tsx) is `sessionStorage`,
  *     not `localStorage`: it is scoped to one tab's history and dies with the tab, so it
  *     cannot outlive a data root.
@@ -121,9 +121,9 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
-    key: "penguin.takesBackAs",
-    scope: "browser",
-    why: "A random name this browser takes returned messages under, so that two devices do not take the same one; it says nothing about a server.",
+    key: "penguin.takenBack",
+    scope: "install",
+    why: "Ids of returned messages whose words a box already has, on the server that offers them.",
   },
   {
     kind: "exact",

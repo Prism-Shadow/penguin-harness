@@ -368,6 +368,13 @@ export abstract class Traces {
     agentId: string,
     sessionId: string,
   ): Promise<TaskRunState>;
+  /** Which of these messages the Session's Trace holds (AmspRecord.message_id). */
+  abstract recordedMessages(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    ids: readonly string[],
+  ): Promise<Set<string>>;
   /** Closes, once per process, the Task a process exit left open in a Session's Trace and its direct children's. */
   abstract sealInterruptedTasks(session: {
     projectId: string;
@@ -414,7 +421,6 @@ export abstract class Traces {
     agentId: string,
     sourceSessionId: string,
     position: TracePosition,
-    atMs?: number,
   ): Promise<ForkTraceResult>;
   abstract contextBreakdown(
     projectId: string,

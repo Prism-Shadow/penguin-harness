@@ -7,9 +7,8 @@
  * / as `cli`, without being rewritten.
  * Four-digit shard filenames (`_1000.jsonl` and above) are indexed in numeric order while
  * non-canonical `_0001.jsonl` files are ignored.
- * While the database takes no writes, as on a full disk, every Session is still found and read,
- * with files that grew, new files and new Sessions, and without files that are gone, also after a
- * restart. Once writes work again, a read brings the index up to date.
+ * While the disk is full, every Session is still found and read, with files that grew, new files
+ * and new Sessions, and without files that are gone, also after a restart.
  *
  * The first pass after a restart compares every file with the disk:
  * - It writes only the rows that differ, reads no head again, and lets the event loop turn on
@@ -18,14 +17,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  Writer,
-  formatTraceFileName,
-  sessionMeta,
-  traceCopyFileName,
-  userText,
-} from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
+import { sessionMeta, userText } from "@prismshadow/penguin-core";
 import type { SessionMetaPayload, SessionSource } from "@prismshadow/penguin-core";
 import { TraceIndexService } from "../src/trace-index.js";
 import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
@@ -265,24 +258,7 @@ describe("trace-index", () => {
     expect(facts?.workspace).toBe("/ws/imp");
     expect(facts?.title).toBe("imported prompt");
 
-    // Its text goes with it, also in a copy that never took the file's place.
-    const folder = path.join(tracesRoot(root), "2026-07-03");
-    await fs.writeFile(path.join(folder, traceCopyFileName(IMP)), "half of the file");
-    // So does what the disk refused of it (a folder stands where the next file goes).
-    const writer = new Writer({
-      tracesDir: tracesRoot(root),
-      sessionId: IMP,
-      dateDir: "2026-07-03",
-      startIndex: 2,
-    });
-    const inTheWay = path.join(folder, formatTraceFileName(IMP, 2));
-    await fs.mkdir(inTheWay);
-    await writer.write(userText("late"));
-    expect(writer.unsaved()?.records).toBe(1);
-    await fs.rmdir(inTheWay);
     await h.service.deleteSessionTraces(P, A, IMP);
-    expect(await writer.saveUnsaved()).toBe(true);
-    expect((await fs.readdir(folder)).filter((name) => name.includes(IMP))).toEqual([]);
     expect(h.traceIndex.repo.listFilesBySession(P, A, IMP)).toEqual([]);
     expect(h.traceIndex.repo.getSession(IMP)).toBeNull();
     // The files are gone from disk too, and a fresh reconcile does not resurrect rows.
@@ -334,43 +310,32 @@ describe("trace-index", () => {
     const grown = await writeTraceFile(root, P, A, DAY, S1, 1, [sessionMeta(meta(S1))]);
     const removed = await writeTraceFile(root, P, A, DAY, OLD, 1, [sessionMeta(meta(OLD))]);
     await h.traceIndex.reconcileAgent(P, A);
-    const repo = h.traceIndex.repo;
-    const files = () => repo.listFilesByAgent(P, A).map((f) => [f.sessionId, f.fileIndex]);
     const texts = async (id: string, from = h) =>
       (await from.service.readMessages(P, A, id)).flatMap((m) =>
         "text" in m.payload ? [m.payload.text] : [],
       );
 
-    h.refuseIndexWrites(true);
+    h.fillDisk();
     await fs.appendFile(grown, `${JSON.stringify(userText("first"))}\n`);
     await writeTraceFile(root, P, A, DAY, S1, 2, [userText("second")]);
-    await writeTraceFile(root, P, A, DAY, S2, 1, [sessionMeta(meta(S2)), userText("a new chat")]);
+    // Its folder's name is longer than the room left in the database's own pages.
+    const long = meta(S2, { workspace: `/ws/${"w".repeat(20_000)}` });
+    await writeTraceFile(root, P, A, DAY, S2, 1, [sessionMeta(long), userText("a new chat")]);
     await fs.rm(removed);
     expect(await texts(S1)).toEqual(["first", "second"]);
     expect(await texts(S2)).toEqual(["a new chat"]);
-    const now = [
+    expect(warned).toHaveBeenCalledTimes(1);
+    const repo = h.traceIndex.repo;
+    expect(repo.listFilesByAgent(P, A).map((f) => [f.sessionId, f.fileIndex])).toEqual([
       [S2, 1],
       [S1, 1],
       [S1, 2],
-    ];
-    expect(files()).toEqual(now);
-    const { size } = await fs.stat(grown);
-    expect(repo.listFilesBySession(P, A, S1)[0]?.sizeBytes).toBe(size);
-    expect(repo.listFilesBySession(P, A, OLD)).toEqual([]);
-    expect(repo.findAgentBySession(P, S2)).toBe(A);
-    expect(repo.getSession(S2)?.metaRead).toBe(true);
+    ]);
+    expect(repo.listFilesBySession(P, A, S1)[0]?.sizeBytes).toBe((await fs.stat(grown)).size);
     expect(repo.listSessionsByAgent(P, A).map((s) => s.sessionId)).toContain(S2);
-    expect(warned).toHaveBeenCalledTimes(1);
 
-    // A restart forgets what was held; the files say it again.
+    // A restart reads the files again.
     expect(await texts(S2, makeTraceHarness(root, { db: h.db }))).toEqual(["a new chat"]);
-
-    h.refuseIndexWrites(false);
-    expect(files()).toEqual(now);
-    const stored = makeTraceHarness(root, { db: h.db }).traceIndex.repo;
-    expect(stored.listFilesByAgent(P, A).map((f) => [f.sessionId, f.fileIndex])).toEqual(now);
-    expect(stored.listFilesBySession(P, A, S1)[0]?.sizeBytes).toBe(size);
-    expect(stored.getSession(S2)?.metaRead).toBe(true);
     warned.mockRestore();
   });
 

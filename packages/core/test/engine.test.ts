@@ -3205,7 +3205,7 @@ describe("ContextEngine mid-run steering ([user_steering])", () => {
             if (inputs.length === 1) {
               const clip = () => inlineData("user", "UklGRg==", "audio/wav");
               // A recording alone, then words alone, then both: the host counts one block an entry.
-              expect(engineRef!.steer([clip()])).toBe(true);
+              expect(engineRef!.steer([{ ...clip(), message_id: "m1" }])).toBe(true);
               expect(engineRef!.steer([userText("and quickly")])).toBe(true);
               expect(engineRef!.steer([userText("listen"), clip()])).toBe(true);
             }
@@ -3229,6 +3229,9 @@ describe("ContextEngine mid-run steering ([user_steering])", () => {
           .filter((m) => (m.payload as { type: string }).type === "text")
           .map((m) => parseUserSteeringText((m.payload as { text: string }).text));
         expect(blocks[0]).toMatch(/^\[attached file: .+\.wav\]$/);
+        expect(inputs[1]!.map((m) => m.message_id === "m1")).toEqual(
+          types.map((_, i) => i < (hears ? 2 : 1)),
+        );
         expect(blocks[1]).toBe("and quickly");
         expect(blocks[2]).toMatch(/^listen\n\n\[attached file: .+\.wav\]$/);
         expect(JSON.stringify(inputs[1])).not.toContain("UklGRg==");

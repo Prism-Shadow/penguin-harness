@@ -77,9 +77,9 @@ describe("audio clips sent as steering", () => {
     const file = path.join(scratchpadDir(t.root, PROJECT, "default_agent"), sid);
     expect(await readFile(path.join(file, SAVED.exec(text)![1]!))).toEqual(BYTES);
   };
-  const waiting = () => [
+  const waiting = async () => [
     ...t.deps.manager.pendingSteeringOf(sid),
-    ...t.deps.manager.returnedSteeringOf(sid, "admin"),
+    ...(await t.deps.manager.returnedSteeringOf(sid)),
   ];
 
   it("a clip with text is saved and named, as in an ordinary message", async () => {
@@ -89,7 +89,7 @@ describe("audio clips sent as steering", () => {
     expect(more).toEqual([]);
     await expectSaved(text!);
     expect(JSON.stringify(mock.requests[1])).toMatch(SAVED);
-    expect(waiting()).toEqual([]);
+    expect(await waiting()).toEqual([]);
   });
 
   it("a clip alone reaches the run", async () => {
@@ -99,7 +99,7 @@ describe("audio clips sent as steering", () => {
     expect(more).toEqual([]);
     await expectSaved(text!);
     expect(mock.requests).toHaveLength(2);
-    expect(waiting()).toEqual([]);
+    expect(await waiting()).toEqual([]);
   });
 
   it("a clip and then a text both reach the run, once and in order", async () => {
@@ -107,7 +107,7 @@ describe("audio clips sent as steering", () => {
     await steer({ text: "and then this" });
     const texts = await steered();
     // What comes back is offered to the composer, to be sent again.
-    expect(waiting()).toEqual([]);
+    expect(await waiting()).toEqual([]);
     expect(texts).toEqual([
       expect.stringMatching(SAVED),
       "[user_steering]\nand then this\n[/user_steering]",

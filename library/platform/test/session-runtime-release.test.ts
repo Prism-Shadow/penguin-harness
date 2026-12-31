@@ -127,8 +127,7 @@ describe("a runtime dropped from the active table", () => {
     manager.adopt(
       row,
       fakeSession(row.sessionId, {
-        unsavedTrace: () =>
-          saved ? null : { reason: "disk_full", since: "2026-12-23T00:00:00Z", records: 2 },
+        unsavedTrace: () => (saved ? null : { reason: "disk_full", since: "2026-12-23T00:00:00Z" }),
         dispose: () => {
           disposed.push("unsaved");
         },

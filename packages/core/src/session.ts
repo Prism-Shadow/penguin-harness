@@ -40,7 +40,7 @@ import type {
 } from "@prismshadow/amsp/records";
 import type { ModelRef } from "./state/project-config.js";
 import { sameModelRef } from "./state/project-config.js";
-import { imagesToScratchpadPaths } from "./internal/session-support.js";
+import { imagesToScratchpadPaths, withMessageId } from "./internal/session-support.js";
 import { audioToScratchpadPaths } from "./internal/audio-input.js";
 import { subagentReuseHint } from "./internal/subagent-reuse-hint.js";
 import { runStopHooks } from "./hooks/stop-hook.js";
@@ -73,7 +73,7 @@ import type { CommandPolicySource } from "./internal/command-policy.js";
 import { generateTitleWithLLM } from "./internal/session-title.js";
 import type { SessionTitleResult } from "./internal/session-title.js";
 import { readTraceTolerant } from "./trace/resume.js";
-import type { UnsavedTrace } from "./trace/unsaved.js";
+import type { UnsavedTrace, UnsavedTraces } from "./trace/unsaved.js";
 import { reportLabel, tailForReport } from "./environment/tools/background/limits.js";
 import { buildCompactionHandoff } from "./engine/compaction-carry.js";
 import { compactAvailability, ContextEngine } from "./engine/context-engine.js";
@@ -114,16 +114,6 @@ export interface SessionOpenContextOptions extends OpenContextOptions {
   modelRef?: ModelRef;
 }
 
-/** The Traces of a Session's subagents, as far as the disk refuses them. */
-export interface ChildTraces {
-  /** What it refuses of one of them; null when all are saved. */
-  unsaved(): UnsavedTrace | null;
-  /** Attaches the single listener; `filled` as for Session.onUnsavedTrace. */
-  onChange(listener: (filled: boolean) => void): void;
-  /** Ends the released ones that are still being saved, after a last attempt. */
-  end(): Promise<void>;
-}
-
 export interface SessionConfig {
   /** Session metadata: the first context's runtime configuration (session_id / provider / model_id / model_context_window / system_prompt / agent_state / workspace / source) — a context a compaction or a model switch opens brings its own through `openNextContext`; the toolset travels separately as the first run's tool_list_ready event. */
   meta: SessionMetaPayload;
@@ -144,8 +134,8 @@ export interface SessionConfig {
   cancelBootstrap?: () => void;
   environment: EnvironmentInterface;
   trace?: TraceSink;
-  /** What the disk refuses of the Traces of the subagents this Session runs or ran. */
-  childTraces?: ChildTraces;
+  /** What the disk refuses of this Session's Trace and its subagents', for the Session that answers for them: absent on a subagent. */
+  unsaved?: UnsavedTraces;
   /** Maximum LLM turns per Task in the first context; -1 removes the cap. Omitted means -1 too — the agent-config default and the SDK fallback agree (unlimited). A context `openNextContext` opens brings its own. */
   maxTurns?: number;
   /**
@@ -445,7 +435,7 @@ export class Session {
   >;
   private readonly environment: EnvironmentInterface;
   private readonly trace?: TraceSink;
-  private readonly childTraces?: ChildTraces;
+  private readonly unsaved?: UnsavedTraces;
   /** session_meta of the context that is running: the first context's at construction, re-stamped by each context `openNextContext` opens (see `metaMessage`); `provider` / `modelId` read from it. */
   private meta: SessionMetaMessage;
   private readonly createBareLLM?: () => LLMInterface;
@@ -480,12 +470,16 @@ export class Session {
    * record too, as a `penguin-file:` reference rather than the bytes. The body reads its fields
    * at call time, so field ordering in the constructor doesn't matter.
    */
-  private readonly foldImages = async (messages: AmspRecord[]): Promise<AmspRecord[]> =>
-    audioToScratchpadPaths(
+  private readonly foldImages = async (messages: AmspRecord[]): Promise<AmspRecord[]> => {
+    const folded = await audioToScratchpadPaths(
       await imagesToScratchpadPaths(messages, this.imagesDir, this.modelHasVision),
       this.imagesDir,
       this.modelHasAudio,
     );
+    // Of attachments alone, a text that names them can be all that is left.
+    const named = folded.some((m) => m.message_id !== undefined);
+    return named ? folded : folded.map((m) => withMessageId(m, messages));
+  };
   /** Title material (used by `generateTitle` as the default): the user input and model body text of the first Task that contains user text. */
   private titleUserText = "";
   private titleAssistantText = "";
@@ -516,7 +510,7 @@ export class Session {
     this.workspaceDir = config.meta.workspace;
     this.environment = config.environment;
     this.trace = config.trace;
-    this.childTraces = config.childTraces;
+    this.unsaved = config.unsaved;
     this.meta = sessionMeta(config.meta);
     this.metaWritten = config.metaAlreadyWritten ?? false;
     if (config.resumedHistory) this.resumedHistory = config.resumedHistory;
@@ -1368,20 +1362,19 @@ export class Session {
    * The hand-off note (see ContextEngineDeps.buildHandoff), built from the running Trace file —
    * the one being closed, since the rotation comes after it — with `closing`, the
    * `compaction_end` the engine writes next, behind its records: the note reads the file as a
-   * restart will find it. Records the disk keeps out of the file are read from memory. An
-   * unreadable file gives the note without its digest.
+   * restart will find it. Records the disk refused are read from memory. An unreadable file
+   * gives the note without its digest.
    */
   private async compactionHandoff(
     template: string | undefined,
     closing: AmspRecord,
   ): Promise<AmspRecord> {
     const tracePath = this.trace?.currentPath?.();
+    const unsaved = this.trace?.unsavedRecords?.(true) ?? [];
     const written =
-      tracePath !== undefined
-        ? await readTraceTolerant(tracePath, this.trace?.contents?.()).catch(() => [])
-        : [];
+      tracePath !== undefined ? await readTraceTolerant(tracePath).catch(() => []) : [];
     return userText(
-      buildCompactionHandoff([...written, closing], {
+      buildCompactionHandoff([...written, ...unsaved, closing], {
         ...(tracePath !== undefined ? { tracePath } : {}),
         ...(template !== undefined ? { template } : {}),
       }),
@@ -1699,35 +1692,23 @@ export class Session {
   }
 
   /**
-   * The Trace records the disk refused so far, held in memory and tried again until it takes them;
-   * null when all of the Session, its subagents included, is saved. They are gone if the Session
-   * is disposed or the process ends before that, so a host keeps the Session loaded and tells
+   * Why part of this Session's Trace, or of a subagent's, is not on disk; null when all of it is.
+   * What is missing is held in memory and tried again until the disk takes it, and is gone if the
+   * Session is disposed or the process ends before that: a host keeps the Session loaded, and tells
    * whoever is about to quit.
    */
   unsavedTrace(): UnsavedTrace | null {
-    return this.trace?.unsaved?.() ?? this.childTraces?.unsaved() ?? null;
+    return this.unsaved?.current ?? null;
   }
 
-  /**
-   * The Session's own records behind {@link unsavedTrace}, oldest first: a host that looks for a
-   * record in the Trace files finds it here while the disk refuses it.
-   *
-   * @internal Not SDK surface: the platform's session manager reads it through its own runtime
-   * port (`RuntimeSession.unsavedRecords`), and the method is stripped from the published
-   * declarations.
-   */
+  /** The Session's own records among those, oldest first. */
   unsavedRecords(): AmspRecord[] {
-    return this.trace?.held?.() ?? [];
+    return this.trace?.unsavedRecords?.() ?? [];
   }
 
-  /**
-   * Attaches the single listener for the moments {@link unsavedTrace} begins, changes its reason
-   * and ends. `filled`: records that were missing are in their places now, so a history read
-   * before is out of date.
-   */
-  onUnsavedTrace(listener: (filled: boolean) => void): void {
-    this.trace?.onUnsavedChange?.(listener);
-    this.childTraces?.onChange(listener);
+  /** Attaches the single listener for the moments `unsavedTrace` begins, changes its reason and ends. */
+  onUnsavedTrace(listener: () => void): void {
+    if (this.unsaved) this.unsaved.onChange = listener;
   }
 
   /** Queues a background completion event; a running Task delivers it at the next boundary, otherwise the host is signaled (see pendingNotices). */
@@ -1819,17 +1800,13 @@ export class Session {
    * session close) to avoid leaking background processes into the host process's lifetime.
    * Idempotent. Await the result before deleting the Session's files: background children
    * may still be writing their cancellation records after receiving the abort signal.
-   * Trace records the disk refused are tried one last time; with `keepSaving` they go on being
-   * tried until they are written or a `dispose` without it (a subagent's release, whose parent
-   * Session stays).
+   * Trace records the disk refused are tried one last time.
    */
-  async dispose(opts: { keepSaving?: boolean } = {}): Promise<void> {
+  async dispose(): Promise<void> {
     try {
       await this.environment.dispose?.();
-      await this.childTraces?.end();
     } finally {
-      // Last, so that what the environment's end still recorded is tried once more too.
-      await (opts.keepSaving ? this.trace?.saveUnsaved?.() : this.trace?.close?.());
+      await this.unsaved?.close();
     }
   }
 }

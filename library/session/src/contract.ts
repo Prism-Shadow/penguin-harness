@@ -60,10 +60,7 @@ export interface SessionContextParts {
   contextClosed: boolean;
 }
 
-/**
- * Location of one record in a Session's append-only Trace. It never changes, but for one case: a
- * record that a nearly full disk refused is written later, ahead of those already there.
- */
+/** Immutable location of one record in a Session's append-only Trace. */
 export interface TracePosition {
   /** Trace shard index (`001` on disk becomes `1`). */
   fileIndex: number;
@@ -185,8 +182,6 @@ export interface SessionCreateResponse {
 export interface SessionForkRequest {
   /** The final root assistant text record of the completed Task to keep. */
   position: TracePosition;
-  /** When that record was written (its `timestamp`, ms): a position that has another record by now is refused. */
-  atMs?: number;
 }
 
 export interface SessionForkResponse {
@@ -347,9 +342,6 @@ export interface SubagentMessageResponse {
  * longer queued, with a code per endpoint because the reasons read differently to the user:
  * `not_pending` — the steering message already reached the model; `follow_up_started` — the
  * follow-up already auto-started as a task of its own (unknown ids land on the same code).
- *
- * GET /api/sessions/:id/steer/:steerId answers the same about a message no run delivered
- * (`returnedSteering`), and leaves it and its files where they are.
  */
 export interface RecalledMessageResponse {
   text: string;
@@ -359,6 +351,17 @@ export interface RecalledMessageResponse {
   audio?: string[];
   /** The file attachments, re-encoded as base64 data URLs (the shape the composer submits them in). */
   files: { fileName: string; dataUrl: string }[];
+}
+
+/**
+ * Response of GET /api/sessions/:id/returned: what no run delivered (`returnedSteering`) of the
+ * caller's own messages, oldest first, for the composer to take in. Each stays on the server until
+ * the composer, which has it by then, recalls it, and for a minute no other request is given it.
+ */
+export interface ReturnedMessagesResponse {
+  messages: (RecalledMessageResponse & { id: string })[];
+  /** Others are in another page's hands: ask again in a minute. */
+  later?: true;
 }
 
 export interface ApprovalDecisionRequest {
@@ -491,6 +494,8 @@ export interface PendingFollowUpInfo {
   files: number;
   /** An interrupt waiting for the run it aborted to settle: it starts first, and no other interrupt can move it. */
   interrupt?: true;
+  /** A run has taken it and has not recorded it yet: it can no longer be recalled. */
+  starting?: true;
 }
 
 export interface SubagentRuntimeInfo {
@@ -743,9 +748,9 @@ export interface SessionInfo {
    */
   backgroundTasks?: SessionBackgroundTasks;
   /**
-   * Present while the disk refuses some of this Session's Trace (full, or not writable): those
-   * records are in the server's memory alone, are tried again every few seconds, and are gone if
-   * the server ends before they land. Changes are pushed as `session_unsaved` on the user channel.
+   * Present while the disk refuses some of this Session's Trace: those records are in the
+   * server's memory alone, are tried again every few seconds, and are gone if the server ends
+   * before they land. Changes are pushed as `session_unsaved` on the user channel.
    */
   unsaved?: SessionUnsaved;
 }
@@ -1122,9 +1127,8 @@ export type SessionBackgroundEvent = {
 };
 
 /**
- * The disk began to refuse a Session's Trace, refuses it for another reason, or took all of it
- * again (`unsaved` null). Published to the user channels of the Project's owner and members, like
- * `session_state`: the list and the open conversation read the row's `unsaved`.
+ * The disk began to refuse a Session's Trace, refuses it for another reason, or has all of it
+ * again (`unsaved` null). Published like `session_state`.
  */
 export type SessionUnsavedEvent = {
   type: "session_unsaved";
