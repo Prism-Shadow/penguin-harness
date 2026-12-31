@@ -42,6 +42,7 @@
   text-wrap: balance;
   vertical-align: bottom;
   white-space: normal;
+  word-break: keep-all;
 }
 .ck thead b {
   display: block;
