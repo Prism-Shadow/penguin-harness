@@ -30,6 +30,10 @@
   --site-muted: #4b5563;
   --site-active-line: transparent;
   --site-accent: #1a73e8;
+  --ui-overlay-backdrop: rgb(17 24 39 / 0.4);
+  --ui-chart-1: var(--site-accent);
+  --ui-chart-grid: #eceef1;
+  --ui-chart-axis: #5b6472;
   --site-dur-fast: 150ms;
   --site-dur-layout: 200ms;
   --spacing: 4px;
@@ -78,6 +82,22 @@
   --site-muted: #ababab;
   --site-active-line: #575757;
   --site-accent: #8ab4f8;
+  --ui-overlay-backdrop: rgb(0 0 0 / 0.6);
+  --ui-chart-grid: #2e2e2e;
+  --ui-chart-axis: #ababab;
+}
+
+/* A chart's marks, as theme.css fills them in the app, and its words at a size a page is read at. */
+.site-ui .ui-chart :is(rect, path)[data-part="bar"],
+.site-ui .ui-chart path[data-part="area"],
+.site-ui .ui-chart rect[data-part="point"] {
+  fill: var(--_paint);
+}
+.site-ui [data-part="swatch"] {
+  background-color: var(--_paint);
+}
+.site-ui .ui-chart text {
+  font-size: 12px;
 }
 
 @layer components {
@@ -239,6 +259,12 @@
     background: var(--site-surface);
     font-size: 12px;
     font-weight: 500;
+  }
+  /* Room for the count that is on its way, so that nothing beside the link moves when it comes. */
+  @media (min-width: 360px) {
+    .site-ui-github-link[data-pending] {
+      min-width: 78px;
+    }
   }
   .site-ui-icon-button:hover,
   .site-ui-language-trigger:hover,

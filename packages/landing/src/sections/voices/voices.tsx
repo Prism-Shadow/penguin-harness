@@ -7,7 +7,7 @@ import { Card } from "../../components/card";
 import { ExternalLink } from "../../components/external-link";
 import { ArrowUpRightIcon } from "../../components/icons";
 import { ListingBadges } from "../../components/listing-badges";
-import { Section } from "../../components/section";
+import { HomeSection } from "../../components/section";
 import { Slider } from "../../components/slider/slider";
 import { VOICES } from "./posts";
 import type { Voice } from "./posts";
@@ -58,13 +58,13 @@ export function Voices({ voices = VOICES }: { voices?: readonly Voice[] }) {
   const T = S.voices;
   if (voices.length === 0) return null;
   return (
-    <Section id="voices" title={T.title} lead={T.lead}>
+    <HomeSection id="voices" title={T.title}>
       <ListingBadges className="mb-8 max-w-[360px]" />
       <Slider label={T.title} style={{ "--slider-card": "min(86vw, 22rem)" } as CSSProperties}>
         {voices.map((voice) => (
           <VoiceCard key={voice.url} voice={voice} />
         ))}
       </Slider>
-    </Section>
+    </HomeSection>
   );
 }

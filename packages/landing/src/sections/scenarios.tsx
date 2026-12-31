@@ -1,6 +1,6 @@
 /** The two companies that run agents built with PenguinHarness in production, side by side. */
 import { S } from "../lib/strings";
-import { Section } from "../components/section";
+import { HomeSection } from "../components/section";
 import medicalPhoto from "../assets/case-medical-qc.webp";
 import linePhoto from "../assets/case-line-inspection.webp";
 
@@ -10,7 +10,7 @@ const PHOTOS = [medicalPhoto, linePhoto];
 export function Scenarios() {
   const T = S.scenarios;
   return (
-    <Section id="scenarios" title={T.title} lead={T.lead}>
+    <HomeSection id="scenarios" title={T.title}>
       <ul className="grid gap-12 md:grid-cols-2 md:gap-8">
         {T.items.map((item, index) => (
           <li key={item.title} className="flex flex-col">
@@ -35,6 +35,6 @@ export function Scenarios() {
           </li>
         ))}
       </ul>
-    </Section>
+    </HomeSection>
   );
 }

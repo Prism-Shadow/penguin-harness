@@ -27,6 +27,7 @@ export const en: Strings = {
     benchmarks: "Benchmarks",
     leaderboards: "Leaderboards",
     rfcs: "RFCs",
+    map: "Harness Map",
     amsp: "AMSP",
     docs: "Docs",
     gallery: "Theme Packs",
@@ -118,12 +119,10 @@ export const en: Strings = {
 
   rsiLoop: {
     title: "RSI\u00a0Loop: your agent gets stronger the more you use it",
-    lead: "Recursive self-improvement: evaluators read every Trace at once, an optimizer finds the cause, and only a higher score ships.",
   },
 
   results: {
-    title: (least, most) => `Results: 1/${most} to 1/${least} of the cost`,
-    lead: "Same tasks, usual models, official prices.",
+    title: (least, most) => `Results: 1\u2060/\u2060${most} to 1\u2060/\u2060${least} of the cost`,
     product: "Product and model",
     cost: "Cost",
     accuracy: "Accuracy",
@@ -145,7 +144,6 @@ export const en: Strings = {
 
   scenarios: {
     title: "In industry: running in production",
-    lead: "Report quality checks and line inspection.",
     items: [
       {
         title: "Screening-report QC",
@@ -170,7 +168,6 @@ export const en: Strings = {
 
   quickstart: {
     title: "Installation",
-    lead: "A desktop app, or one command on a server.",
     chooseInstall: "Choose how to install",
     tabs: { desktop: "Desktop app", install: "Command line" },
     desktop: {
@@ -189,14 +186,12 @@ export const en: Strings = {
 
   voices: {
     title: "What people say",
-    lead: "From their public posts, word for word.",
     original: "Show original",
     translated: "Translation: ",
   },
 
   faq: {
     title: "Questions and answers",
-    lead: "Setup, models, data and cost.",
     items: [
       {
         question: "What is PenguinHarness?",
@@ -263,13 +258,11 @@ export const en: Strings = {
 
   updates: {
     title: "Latest updates",
-    lead: "Product releases and engineering posts.",
     all: "All posts",
   },
 
   community: {
     title: "Join the community",
-    lead: "Talk to the team and contribute.",
     items: {
       discord: { name: "Discord", desc: "The team and other developers" },
       x: { name: "X (Twitter)", desc: "Product updates and releases" },
@@ -280,7 +273,6 @@ export const en: Strings = {
 
   commandLine: {
     title: "Command-line install",
-    lead: "For developer machines, servers and private environments.",
     chooseLaunch: "Choose how to start",
     tabs: {
       web: "Web interface",
@@ -656,6 +648,124 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       close: "Close search",
       keyboardHint: "Use the arrow keys to select, then press Enter to open",
     },
+  },
+
+  map: {
+    title: "Harness Map",
+    comma: ", ",
+    description:
+      "The technical map of PenguinHarness: its modules, the code, data, commands and Skills each of them has, and what belongs in which repository. Let your Agent know the whole project in minutes.",
+    lead: "The technical map of PenguinHarness. Let your Agent know the whole project in minutes",
+    prompt: {
+      title: "Have your Agent explain how to maintain this project",
+      copy: "Copy for your Agent",
+      text: (url: string) =>
+        `Read all of ${url} . It is the technical overview of PenguinHarness: its modules, the project code, data files, CLI commands and Skills each of them has, the principle each follows, and what belongs in which repository. Then tell me:\n1. What each repository is for, and which repository and folder a change belongs in.\n2. Which Skill to read and which principle to keep before changing a module, and which scenario to check quality, cost and speed with afterwards.\n3. What takes the most of an Agent's context today, and what is best trimmed first.\nThen ask me what I want to change. To start work, follow its section "Set up for development".`,
+    },
+    canvas: {
+      label: "Architecture canvas",
+      in: "Zoom in (+)",
+      out: "Zoom out (-)",
+      actual: "Zoom to 100%",
+      fit: "Show all (0)",
+      fitShort: "Fit",
+      full: "Full screen (F)",
+      leave: "Leave full screen (F)",
+    },
+    board: {
+      title: "PenguinHarness architecture",
+      how: "Point at a module or a plugin, or click it, to see its code, data, commands and Skills",
+      engine: {
+        title: "Agent engine",
+        loop: ["Reason", "Call tools", "Return results"],
+      },
+      links: { talk: "tasks", extensions: "extend", manage: "reads and writes", tools: "calls" },
+      shipped: {
+        title: "Official plugins",
+        from: "included in the installation",
+        others: "All others come from the plugin market",
+        groups: {
+          "default-agent": "On the default Agent",
+          "system-agent": "System Agent",
+          "on-demand": "On demand",
+        },
+      },
+      trees: {
+        files: { title: "Project code", of: "", unit: "lines" },
+        data: { title: "Data files", of: "when new", unit: "" },
+        cli: { title: "CLI", of: "prints", unit: "characters" },
+        skills: { title: "Skills", of: "", unit: "characters" },
+      },
+      rest: (count) => `${count} more`,
+      inside: (name) => `Inside ${name}`,
+      usedBy: (modules) => `Used by ${modules}`,
+      usedByMany: (count: number) => `Used by ${count} modules`,
+      and: ", ",
+      unowned: "Belongs to no single module",
+      noModule: "Has no module of its own",
+      outside: "Its code is in another repository",
+      shared: "shared with others",
+      later: "created in use",
+      none: "none",
+      repositories: "Repositories",
+      to: (label, name) => `${label} → ${name}`,
+      from: (label, name) => `${name} → ${label}`,
+    },
+    checklist: {
+      title: "Documents and mirrors",
+      covered: (done, of) => `${done} of ${of} in place`,
+      documents: "Documents",
+      module: "Module",
+      readers: {
+        person: "User docs",
+        developer: "Agent development docs",
+        agent: "Agent usage docs",
+      },
+      none: "Missing",
+      downloads: "Downloads from outside",
+      download: "Download",
+      mirror: "Mirror in China",
+      fallback: "Automatic switch",
+      proof: (download: string, check: string) => `${download}: ${check}, see the code`,
+    },
+    scenarios: {
+      title: "Every scenario aims for",
+      goal: "better quality, lower cost, higher speed",
+      needs: "Before you start",
+      see: "Expected",
+      cleanUp: "Clean up",
+      and: ", ",
+      change: (by, version) => `${by} vs ${version ?? "previous"}`,
+      points: (n) => `${n} ${/^.1$/.test(n) ? "point" : "points"}`,
+      same: "no change",
+      clear: { better: "better", worse: "worse", unclear: "within the spread of single runs" },
+      copy: "Copy for your Agent",
+      metrics: {
+        quality: {
+          title: "Quality",
+          means: "Share of steps that pass; higher is better",
+        },
+        cost: { title: "Cost", means: "Cost of one run; lower is better" },
+        speed: { title: "Speed", means: "Duration of one run; shorter is better" },
+      },
+      seconds: (n) => `${n} s`,
+      unmeasured: "Not measured",
+      next: "Next",
+      history: (metric, points) => `${metric}: ${points}`,
+      open: (what) => `${what}, see every version`,
+      metric: "Metric",
+      close: "Close",
+      runs: {
+        version: "Version",
+        date: "Date",
+        steps: "Steps passed",
+        cost: "Cost",
+        time: "Time",
+      },
+      how: (model) =>
+        `A script performs these steps in a real browser; the Agent runs on ${model}. Cost is at list price. For each version the chart shows quality over all runs, and the median cost and time.`,
+    },
+    copied: "Copied",
   },
 
   amsp: {

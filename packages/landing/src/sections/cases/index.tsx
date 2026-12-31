@@ -9,7 +9,7 @@
 import { useCallback, useState } from "react";
 import { SitePlaybackButton, useSiteLocale, useSiteTheme } from "@prismshadow/penguin-ui/site";
 import { Card } from "../../components/card";
-import { Section } from "../../components/section";
+import { HomeSection } from "../../components/section";
 import { Slider } from "../../components/slider/slider";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { useMedia } from "../../lib/use-media";
@@ -57,17 +57,15 @@ export function Cases() {
   );
 
   return (
-    <Section id="cases" title={copy.title} lead={copy.subtitle}>
+    <HomeSection id="cases" title={copy.title}>
       <Slider label={copy.title} className="cases">
-        {CASES.map((id) => {
+        {/* A case nobody has filmed yet has no card. */}
+        {CASES.filter((id) => films[id].still).map((id) => {
           const film = films[id];
           return (
             <Card key={id} className="case">
               <div className="case-words">
-                <div>
-                  <h3>{copy[id].name}</h3>
-                  <p>{copy[id].line}</p>
-                </div>
+                <h3>{copy[id].name}</h3>
                 {film.sources.length > 0 && (
                   <SitePlaybackButton
                     paused={turn !== id}
@@ -97,7 +95,7 @@ export function Cases() {
         })}
       </Slider>
       <p className="cases-demo">{copy.demo}</p>
-    </Section>
+    </HomeSection>
   );
 }
 

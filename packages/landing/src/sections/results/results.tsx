@@ -20,7 +20,7 @@ import type { BenchResult } from "../../lib/benchmark-data";
 import { useArrival } from "../../lib/use-arrival";
 import { HarnessLogo } from "../../components/harness-logo";
 import { ArrowRightIcon } from "../../components/icons";
-import { Section } from "../../components/section";
+import { HomeSection } from "../../components/section";
 import "./results.css";
 
 const oursOf = (rows: readonly BenchResult[]) => rows.find((row) => row.emphasized) ?? rows[0]!;
@@ -122,11 +122,10 @@ export function Results() {
   const T = S.results;
   const { locale } = useSiteLocale();
   return (
-    <Section
+    <HomeSection
       id="benchmark"
       aliases={["compare"]}
       title={T.title(Math.min(...multiples), Math.max(...multiples))}
-      lead={T.lead}
     >
       <div className="grid gap-10">
         <Suite {...T.data} rows={DATA_BENCH} />
@@ -142,6 +141,6 @@ export function Results() {
           <ArrowRightIcon className="h-3.5 w-3.5" />
         </Link>
       </p>
-    </Section>
+    </HomeSection>
   );
 }

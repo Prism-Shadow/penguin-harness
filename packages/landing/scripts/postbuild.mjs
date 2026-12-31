@@ -18,11 +18,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { notFoundShell, shellFor, withDirectoryLinks } from "./route-shell.mjs";
+import { firstScreenTags } from "./first-screen.mjs";
 import {
   absoluteUrl,
   BASE_PATH,
   blogRoutes,
   hubRoutes,
+  mapRoutes,
   pageRoutes,
   rfcRoutes,
 } from "./site-routes.mjs";
@@ -40,7 +42,7 @@ const routeEntries = new Map([
   ["/plugins/", "plugins"],
 ]);
 function shellForRoute(route) {
-  const name = routeEntries.get(route);
+  const name = route.startsWith("/map/") ? "map-page" : routeEntries.get(route);
   if (!name) return shell;
   const chunk = Object.values(manifest).find((item) => item.isDynamicEntry && item.name === name);
   if (!chunk) throw new Error(`[postbuild] missing ${name} page in the Vite manifest`);
@@ -51,7 +53,11 @@ function shellForRoute(route) {
     for (const imported of item.imports ?? []) preload(manifest[imported]);
   }
   preload(chunk);
-  return shell.replace(
+  const page =
+    route === "/"
+      ? shell.replace("<title>", () => `${firstScreenTags(manifest, chunk, BASE_PATH)}<title>`)
+      : shell;
+  return page.replace(
     "</head>",
     () =>
       [...files]
@@ -60,7 +66,7 @@ function shellForRoute(route) {
   );
 }
 writeFileSync(join(dist, "index.html"), shellFor(shellForRoute("/"), absoluteUrl("/")));
-const routes = [...pageRoutes(), ...blogRoutes(), ...rfcRoutes(), ...hubRoutes()];
+const routes = [...pageRoutes(), ...blogRoutes(), ...rfcRoutes(), ...hubRoutes(), ...mapRoutes()];
 for (const { route, meta } of routes) {
   // A page's own share card must ship with it: unfurlers fetch it by absolute URL, so a missing
   // file would only show up as a broken preview after the deploy.
@@ -76,7 +82,7 @@ for (const { route, meta } of routes) {
     absoluteUrl(route),
     meta === undefined ? undefined : { ...meta, image: absoluteUrl(meta.image) },
   );
-  if (["/plugins/", "/benchmarks/", "/blog/"].includes(route)) {
+  if (["/plugins/", "/benchmarks/", "/blog/", "/map/"].includes(route)) {
     const links = routes
       .filter((entry) => entry.route.startsWith(route) && entry.route !== route)
       .map((entry) => ({ href: BASE_PATH + entry.route, label: entry.meta.title }));

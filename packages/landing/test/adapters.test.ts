@@ -123,9 +123,12 @@ describe("the algorithms on their one interface", () => {
     const html = renderToStaticMarkup(
       createElement(AlgorithmsScene, { locale, onPlaying: () => {} }),
     );
-    for (const { name, arxiv } of RSI_TOOLKITS) {
+    for (const { name, paper } of RSI_TOOLKITS) {
       expect(html).toContain(`<strong>${name}</strong>`);
-      if (arxiv) expect(html).toContain(`href="https://arxiv.org/abs/${arxiv}"`);
+      if (!paper) continue;
+      expect(html).toContain(`href="https://arxiv.org/abs/${paper.arxiv}"`);
+      // It names where the paper was published, never its number.
+      expect(html).not.toContain(`>${paper.arxiv}<`);
     }
     expect(html.match(/>v3</g)).toHaveLength(EVOLVING_APPS.length);
   });

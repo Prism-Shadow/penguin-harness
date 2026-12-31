@@ -1,51 +1,31 @@
 /**
- * Shared section shell: anchor id, header, content. With a `lead` it is a section of the home
- * page's look (look.css): the heading on the left in two lines, the title in ink and the lead in
- * grey. Without one the header is centred (eyebrow / title / subtitle), as on the other pages.
+ * Shared section shells: anchor id, header, content. `HomeSection` is a section of the home page's
+ * look (look.css), with its title alone on the left; `Section` is one of the other pages', with a
+ * centred header (eyebrow / title / subtitle).
  */
 import type { ReactNode } from "react";
-import { FocusHeading } from "../lib/scroll";
-import "./section.css";
+import { Phrases } from "./phrases";
 
 export function Section({
   id,
-  aliases = [],
   eyebrow,
   title,
   subtitle,
-  lead,
   children,
   className = "",
 }: {
   id?: string;
-  /** Older anchors that links elsewhere still name: they land here too. */
-  aliases?: readonly string[];
   /** A short line above the title. */
   eyebrow?: string;
   title?: string;
   /** A list renders one line per entry (deliberate breaks, e.g. the 1×/100× pair); a string wraps naturally. */
   subtitle?: string | readonly string[];
-  /** The heading's second line, in grey. */
-  lead?: string;
   children: ReactNode;
   className?: string;
 }) {
-  const anchors = aliases.map((alias) => <div key={alias} id={alias} className="section-anchor" />);
-  if (title && lead) {
-    return (
-      <section className={`look-section ${className}`}>
-        <div id={id} className={`look-wrap ${id ? "section-anchor" : ""}`}>
-          {anchors}
-          <FocusHeading point={title} rest={lead} className="look-title look-title-lines" />
-          {children}
-        </div>
-      </section>
-    );
-  }
   return (
     <section className={`px-4 py-16 sm:px-6 sm:py-24 ${className}`}>
       <div id={id} className={`mx-auto max-w-6xl ${id ? "section-anchor" : ""}`}>
-        {anchors}
         {(title || subtitle) && (
           <div className="mx-auto mb-10 max-w-4xl text-center sm:mb-14">
             {eyebrow && (
@@ -77,6 +57,33 @@ export function Section({
             )}
           </div>
         )}
+        {children}
+      </div>
+    </section>
+  );
+}
+
+export function HomeSection({
+  id,
+  aliases = [],
+  title,
+  children,
+}: {
+  id: string;
+  /** Older anchors that links elsewhere still name: they land here too. */
+  aliases?: readonly string[];
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="look-section">
+      <div id={id} className="look-wrap section-anchor">
+        {aliases.map((alias) => (
+          <div key={alias} id={alias} className="section-anchor" />
+        ))}
+        <h2 className="look-title">
+          <Phrases>{title}</Phrases>
+        </h2>
         {children}
       </div>
     </section>

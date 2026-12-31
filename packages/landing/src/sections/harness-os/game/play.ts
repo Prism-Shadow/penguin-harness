@@ -76,6 +76,9 @@ export class Game {
     this.renderer.dispose();
   }
 
+  /** The quality is another one from the next frame on. */
+  private changed = false;
+
   private lost = () => {
     this.pause();
     this.page.onGiveUp();
@@ -84,6 +87,7 @@ export class Game {
   private fit() {
     const { clientWidth, clientHeight } = this.canvas;
     if (!clientWidth || !clientHeight) return;
+    this.changed = false;
     const quality = QUALITIES[this.pace.level]!;
     const [width, height] = sizeOf(quality, clientWidth, clientHeight, window.devicePixelRatio);
     this.renderer.resize(width, height, quality);
@@ -94,6 +98,8 @@ export class Game {
   private frame = (now: number) => {
     this.request = requestAnimationFrame(this.frame);
     if (!this.renderer.ready()) return;
+    // Before this frame is drawn, not after it: WebKit shows a canvas resized after its drawing black.
+    if (this.changed) this.fit();
     const passed = this.last ? now - this.last : 16;
     this.last = now;
     this.frames += 1;
@@ -118,7 +124,7 @@ export class Game {
     }
     if (this.frames < WARM_UP) return;
     const verdict = this.pace.frame(passed);
-    if (verdict === "change") this.fit();
+    if (verdict === "change") this.changed = true;
     if (verdict === "stop") this.lost();
   };
 }
