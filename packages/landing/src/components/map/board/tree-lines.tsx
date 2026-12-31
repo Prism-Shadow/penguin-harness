@@ -103,18 +103,21 @@ function draw(sheet: HTMLElement, module: string): string {
     .join("");
 }
 
-/** `ends` are the entries a line leads to: when they change, the lines do. */
+/** They are drawn anew when other entries are lit, or others are open. */
 export function TreeLines({
   module,
-  ends,
+  lit,
+  open,
 }: {
   module: string | null;
-  ends: ReadonlySet<string> | null;
+  lit: ReadonlySet<string> | undefined;
+  open: ReadonlySet<string>;
 }) {
   const [svg, path] = useDrawn(
     useCallback(
-      (sheet: HTMLElement) => (module && ends?.size ? draw(sheet, module) : ""),
-      [module, ends],
+      (sheet: HTMLElement) => (module && lit?.size ? draw(sheet, module) : ""),
+      // `open` moves the entries the lines are drawn to.
+      [module, lit, open],
     ),
     "",
   );

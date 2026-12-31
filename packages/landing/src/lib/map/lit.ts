@@ -14,8 +14,8 @@ export interface Lit {
 }
 
 export interface Links {
-  /** What holds an entry, by the entry's id; null at the top. */
-  parents: ReadonlyMap<string, string | null>;
+  /** What holds an entry, by the entry's id. One that is in two trees is held in both. */
+  holders: ReadonlyMap<string, readonly string[]>;
   lit(id: string): Lit | null;
 }
 
@@ -36,26 +36,41 @@ export function reachOf(legends: readonly Legend[], entry: string): Reach {
   ) as Reach;
 }
 
-export function linksOf(legends: readonly Legend[], reach: Readonly<Record<string, Reach>>): Links {
-  const parents = new Map<string, string | null>();
-  const add = (entries: readonly LegendEntry[], parent: string | null) => {
-    for (const { id, children } of entries) {
-      parents.set(id, parent);
-      add(children ?? [], id);
+/** `plugins`: what each has in the trees, by its id. */
+export function linksOf(
+  legends: readonly Legend[],
+  reach: Readonly<Record<string, Reach>>,
+  plugins: Readonly<Record<string, readonly string[]>> = {},
+): Links {
+  const holders = new Map<string, string[]>();
+  const inside = new Map<string, string[]>();
+  const add = (entries: readonly LegendEntry[], holder?: string) => {
+    for (const { id, children = [] } of entries) {
+      holders.set(id, [...(holders.get(id) ?? []), ...(holder === undefined ? [] : [holder])]);
+      inside.set(id, [...(inside.get(id) ?? []), ...children.map((child) => child.id)]);
+      add(children, id);
     }
   };
-  for (const { entries } of legends) add(entries, null);
+  for (const { entries } of legends) add(entries);
+  /** The entry and all that `next` leads to from it. */
+  const along = (next: ReadonlyMap<string, readonly string[]>, id: string): string[] => [
+    id,
+    ...(next.get(id) ?? []).flatMap((other) => along(next, other)),
+  ];
   const entriesOf = new Map(
     Object.entries(reach).map(([module, trees]) => {
       const entries = new Set<string>();
       for (const own of Object.values(trees))
-        for (const id of own.entries)
-          for (let at: string | null = id; at; at = parents.get(at) ?? null) entries.add(at);
+        for (const id of own.entries) for (const at of along(holders, id)) entries.add(at);
       return [module, entries];
     }),
   );
+  const usersOf = (ids: readonly string[]) =>
+    new Set(
+      [...entriesOf].filter(([, own]) => ids.some((id) => own.has(id))).map(([module]) => module),
+    );
   return {
-    parents,
+    holders,
     lit(id) {
       const entries = entriesOf.get(id);
       if (entries) {
@@ -64,9 +79,12 @@ export function linksOf(legends: readonly Legend[], reach: Readonly<Record<strin
         ) as Record<LegendId, number>;
         return { modules: new Set([id]), entries, share };
       }
-      if (!parents.has(id)) return null;
-      const users = [...entriesOf].filter(([, own]) => own.has(id));
-      return { modules: new Set(users.map(([module]) => module)), entries: new Set([id]) };
+      const own = plugins[id];
+      if (own) {
+        const lit = own.flatMap((entry) => [...along(holders, entry), ...along(inside, entry)]);
+        return { modules: usersOf(own), entries: new Set(lit) };
+      }
+      return holders.has(id) ? { modules: usersOf([id]), entries: new Set([id]) } : null;
     },
   };
 }

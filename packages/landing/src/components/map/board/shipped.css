@@ -63,11 +63,11 @@
     opacity 180ms ease-out;
   white-space: nowrap;
 }
-.sp dd > a {
-  cursor: pointer;
-}
-.sp dd > a:hover {
+.sp dd > button:hover {
   background: color-mix(in srgb, var(--g) 22%, var(--cv-card));
+}
+.sp dd > [aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--g);
 }
 .bd[data-lit] .sp dd > :not([data-lit]) {
   opacity: 0.45;

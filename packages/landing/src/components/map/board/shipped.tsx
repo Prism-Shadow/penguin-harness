@@ -1,20 +1,28 @@
 /**
- * The official plugins that come with an installation, by where each takes effect. By name alone;
- * one that has something in what is lit is lit with it.
+ * The official plugins that come with an installation, by where each takes effect. By name alone:
+ * pointing at one lights its modules, code, commands and Skills, and it is lit with any of them.
  */
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import { SHIPPED_GROUPS } from "../../../../../docs/map/src/types";
-import { siteHref } from "../../../lib/map/address";
 import { world } from "../../../lib/map/data";
 import type { Lit } from "../../../lib/map/lit";
+import { keyOf } from "../../../lib/map/plugins";
 import { S } from "../../../lib/strings";
+import type { Pointing } from "./tree";
 import "./shipped.css";
 
-/** By its folder in the tree of the code. */
-const isLit = (id: string, lit: Lit | null) =>
-  ["extensions/plugins", "libraries"].some((folder) => lit?.entries.has(`${folder}/${id}`));
-
-export function Shipped({ lit }: { lit: Lit | null }) {
+export function Shipped({
+  lit,
+  active,
+  chosen,
+  onPoint,
+  onChoose,
+}: Pointing & {
+  lit: Lit | null;
+  /** What is lit, and whether it is held. */
+  active: string | null;
+  chosen: string | null;
+}) {
   const { locale } = useSiteLocale();
   const words = S.map.board.shipped;
   return (
@@ -27,22 +35,25 @@ export function Shipped({ lit }: { lit: Lit | null }) {
           <div key={group} data-group={group}>
             <dt>{words.groups[group]}</dt>
             <dd>
-              {world.shipped[group].map(({ id, title, href }) => {
-                const shown = {
-                  "data-plugin": id,
-                  "data-lit": isLit(id, lit) ? "" : undefined,
-                  children: title[locale],
-                };
-                return href ? (
-                  <a
-                    key={id}
-                    {...shown}
-                    href={href[locale].startsWith("/") ? siteHref(href[locale]) : href[locale]}
-                    target="_blank"
-                    rel="noreferrer"
-                  />
-                ) : (
-                  <span key={id} {...shown} />
+              {world.shipped[group].map((plugin) => {
+                const key = keyOf(plugin);
+                const shown = active === key || plugin.entries.some((id) => lit?.entries.has(id));
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    data-plugin={plugin.id}
+                    data-lit={shown ? "" : undefined}
+                    aria-pressed={chosen === key}
+                    aria-describedby={active === key ? "bd-used" : undefined}
+                    onPointerEnter={() => onPoint(key)}
+                    onPointerLeave={() => onPoint(null)}
+                    onFocus={() => onPoint(key)}
+                    onBlur={() => onPoint(null)}
+                    onClick={() => onChoose(key)}
+                  >
+                    {plugin.title[locale]}
+                  </button>
                 );
               })}
             </dd>
