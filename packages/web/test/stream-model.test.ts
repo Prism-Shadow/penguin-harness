@@ -182,6 +182,37 @@ function items(model: StreamModel) {
   return model.items;
 }
 
+describe("what a stop hook tells the reader", () => {
+  it("stands below the round's footer, live and after a reload, and only when it says something", () => {
+    const output = { notice: "**Better** by 4 points", score: 82 };
+    const messages = [
+      userText("Which Node.js should I use?"),
+      requestBegin(),
+      assistantText("Version 24."),
+      requestEnd("completed"),
+      taskEnd(),
+      hookEvent({ hook: "stop", name: "goal", output: { round: 1 } }),
+      hookEvent({ hook: "stop", name: "tune", output }),
+    ];
+    const live = createStreamModel();
+    messages.slice(0, 5).forEach((message) => pushMessage(live, message));
+    notifyTaskIdle(live);
+    messages.slice(5).forEach((message) => pushMessage(live, message));
+    const reloaded = createStreamModel();
+    pushMessages(reloaded, messages);
+    finalizeHistory(reloaded);
+    for (const model of [live, reloaded]) {
+      expect(model.items.map((item) => item.kind)).toEqual([
+        "user_text",
+        "assistant_text",
+        "task_stats",
+        "hook_note",
+      ]);
+      expect(model.items.at(-1)).toMatchObject({ hook: "tune", said: output.notice, output });
+    }
+  });
+});
+
 describe("read-aloud text on the selected Task footer", () => {
   const footer = (model: StreamModel) =>
     model.items.filter((item) => item.kind === "task_stats").at(-1);

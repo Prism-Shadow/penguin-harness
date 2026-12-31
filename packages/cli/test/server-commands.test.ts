@@ -173,6 +173,21 @@ describe("penguin run", () => {
     expect([1, 2, 3].map(printed)).toEqual([1, 1, 0]);
   });
 
+  it("prints what a stop hook tells the reader below the reply", async () => {
+    server.onTask = () => [
+      userText("Which Node.js?"),
+      ...streamedText("Version 24."),
+      hookEvent({
+        hook: "stop",
+        name: "tune",
+        output: { notice: "Better by 4 points", score: 82 },
+      }),
+    ];
+    await cli(["run", "-m", "Which Node.js?"]);
+    expect(out()).toMatch(/Version 24\.[^]*\nBetter by 4 points\n/);
+    expect(out()).not.toContain("82");
+  });
+
   it("--thinking pins the Session before the task (a PATCH); the task body carries no level", async () => {
     await cli(["run", "-m", "q", "--thinking", "high"]);
     const session = [...server.sessions.values()][0]!;

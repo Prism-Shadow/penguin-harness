@@ -232,13 +232,20 @@ describe("bootRuntimeWebPlugins (real @prismshadow/penguin-core/kernel)", () => 
     booted.dispose();
   });
 
-  it("takes a plugin's reply renderer to the chat's slot", async () => {
-    const contributes = { "ChatModule.replyRenderers": [{ id: "ok.replies", order: 10 }] };
+  it("takes what a plugin draws of the conversation to the chat's slots", async () => {
+    const contributes = {
+      "ChatModule.replyRenderers": [{ id: "ok.replies", order: 10 }],
+      "ChatModule.hookViews": [{ id: "ok.tuned", order: 20, hook: "tune" }],
+    };
     @Module({
-      contributes: { "ChatModule.replyRenderers": [{ id: "ok.replies", order: 10 }] },
+      contributes: {
+        "ChatModule.replyRenderers": [{ id: "ok.replies", order: 10 }],
+        "ChatModule.hookViews": [{ id: "ok.tuned", order: 20, hook: "tune" }],
+      },
     })
     class RepliesWebModule {
       @Bind("ok.replies") replies = { Body: () => null, plain: (text: string) => text };
+      @Bind("ok.tuned") tuned = () => null;
     }
     const booted = await bootRuntimeWebPlugins([
       {
@@ -264,6 +271,7 @@ describe("bootRuntimeWebPlugins (real @prismshadow/penguin-core/kernel)", () => 
     expect(
       booted.replyRenderers.map((r) => [r.from, r.order, r.renderer.plain("a", "en")]),
     ).toEqual([["RepliesWebModule", 10, "a"]]);
+    expect(booted.hookViews).toMatchObject([{ from: "RepliesWebModule", order: 20, hook: "tune" }]);
     booted.dispose();
   });
 

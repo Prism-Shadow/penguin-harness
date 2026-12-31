@@ -6,60 +6,24 @@
  * (plain-reply.ts), and says so when something is missing. Copy, read aloud and the outline read
  * a reply through `plainReply`.
  */
-import { Component, createContext, useContext, useMemo, useSyncExternalStore } from "react";
+import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import type { ReplyBodyProps, ReplyRenderer } from "@prismshadow/penguin-web-plugin";
 import { withoutUndrawnTags } from "@prismshadow/penguin-library-session/plain-reply";
 import { AssistantText, Md } from "@prismshadow/penguin-ui";
-import {
-  S,
-  contributionShown,
-  subscribeModuleGates,
-  useLocale,
-} from "@prismshadow/penguin-web/internal";
+import { S, useLocale } from "@prismshadow/penguin-web/internal";
+import { Guard, contributedStore } from "./contributed";
+import type { Contributed } from "./contributed";
 
-export interface ReplyRendererEntry {
+export interface ReplyRendererEntry extends Contributed {
   renderer: ReplyRenderer;
-  /** The contributing module. */
-  from: string;
-  order: number;
 }
 
-let builtIn: readonly ReplyRendererEntry[] = [];
-/** Null until the plugins loaded at run time are known. */
-let atRunTime: readonly ReplyRendererEntry[] | null = null;
-let entries: readonly ReplyRendererEntry[] = [];
-const listeners = new Set<() => void>();
+const renderers = contributedStore<ReplyRendererEntry>();
+export const setReplyRenderers = renderers.setBuiltIn;
+export const setRuntimeReplyRenderers = renderers.setAtRunTime;
 
-function changed(): void {
-  entries = [...builtIn, ...(atRunTime ?? [])].sort((a, b) => a.order - b.order);
-  for (const listener of [...listeners]) listener();
-}
-
-/** The chat module's side: what the modules built into the app contribute. */
-export function setReplyRenderers(next: readonly ReplyRendererEntry[]): void {
-  builtIn = next;
-  changed();
-}
-
-/** The runtime loader's side: what the plugins it loaded contribute; null while it loads them. */
-export function setRuntimeReplyRenderers(next: readonly ReplyRendererEntry[] | null): void {
-  atRunTime = next;
-  changed();
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  const stop = subscribeModuleGates(listener);
-  return () => {
-    listeners.delete(listener);
-    stop();
-  };
-}
-
-const drawing = (): ReplyRenderer | null =>
-  entries.find((entry) => contributionShown(entry.from))?.renderer ?? null;
-const loaded = (): boolean => atRunTime !== null;
+const drawing = (): ReplyRenderer | null => renderers.first()?.renderer ?? null;
 
 /** What a reply says, as Markdown without a tag. `whole` false: `text` is only its beginning. */
 export function plainReply(text: string, lang: string, whole = true): string {
@@ -78,19 +42,6 @@ type Reply = Omit<ReplyBodyProps, "text" | "streaming" | "arrivals" | "lang"> & 
 };
 const DrawnReply = createContext<Reply | null>(null);
 
-class Guard extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
-  static getDerivedStateFromError(): { failed: boolean } {
-    return { failed: true };
-  }
-  override componentDidCatch(err: unknown): void {
-    console.error("A reply could not be drawn by its plugin:", err);
-  }
-  override render(): ReactNode {
-    return this.state.failed ? this.props.fallback : this.props.children;
-  }
-}
-
 /** One component whatever changes about a reply, so that it is never mounted anew. */
 function DrawnBody(props: StreamBody): ReactElement | null {
   const drawn = useContext(DrawnReply);
@@ -106,7 +57,7 @@ function DrawnBody(props: StreamBody): ReactElement | null {
     </div>
   );
   return (
-    <Guard fallback={plain}>
+    <Guard what="A reply" fallback={plain}>
       <Body {...props} {...reply} lang={locale} />
     </Guard>
   );
@@ -129,8 +80,8 @@ export function ReplyText({
   children?: ReactNode;
 } & Pick<ReplyBodyProps, "replyKey" | "canAnswer"> &
   Partial<Pick<ReplyBodyProps, "fill">>): ReactElement {
-  const renderer = useSyncExternalStore(subscribe, drawing, drawing);
-  const settled = useSyncExternalStore(subscribe, loaded, loaded);
+  const renderer = useSyncExternalStore(renderers.subscribe, drawing, drawing);
+  const settled = useSyncExternalStore(renderers.subscribe, renderers.loaded, renderers.loaded);
   const Body = renderer?.Body;
   const own = useMemo(
     () => (Body === undefined ? withoutUndrawnTags(text, !streaming) : null),

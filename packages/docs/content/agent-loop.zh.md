@@ -156,6 +156,7 @@ exit    non-zero = failure (stderr's tail becomes the reason); a timeout (defaul
 
 - 每个 Task 结束后，钩子按注册顺序逐个执行。
 - 每条非空回答都会记录为一条 [`hook` 事件](/amsp-records#eventmsg)，字段包括 `hook`、`name`（包名）、`decision`、`reason` 和 `output`。事件推到流上并写入 Trace。注入的输入不在事件里，它是紧随其后的那条 user 消息。
+- `output` 里的字符串字段 `notice` 是写给读者的 Markdown：Web App 单独显示一行，命令行打印它，消息渠道把它作为单独一条消息发出。模型看不到它。插件可以通过插槽 `ChatModule.hookViews`，用整个 `output` 在 Web App 里绘制这一行。
 - 第一个 `continue` 生效。它的输入带上 [`sender: "harness"`](/amsp-records#modelmsg完整消息) 标记先推到流上，再在同一次 `run` 调用内驱动下一个 Task。普通运行从不产出自己的输入，宿主据流渲染这条注入的输入；说明它来自 harness 的是这一标记，而不是文本内容。无人 `continue` 时调用返回。
 - Task 被掐断之后，或 signal 已中止时，`continue` 只记录、不执行：用户的中断压过一切钩子。
 - `subagent` 回答让 Session 派生一个游离的后台子 Session（同一 Agent，或 `agent_id` 指定的 Agent），以该 prompt 为第一条 user 消息。它继承本次运行的审批回调，输出流被丢弃（它自己的 Trace 才是记录），其 Session id 以 `output.session_id` 记在事件上。

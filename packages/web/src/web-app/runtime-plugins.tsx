@@ -9,7 +9,7 @@
  * - Loaded plugin `{ modules }` are booted through the REAL `@prismshadow/penguin-core/kernel`
  *   (`defineModule`, `moduleDefOf`, `bootModules`, `tree.dispose()`) against host
  *   bridges of `WebAppModule` and `ChatModule` carrying their slots' contracts from
- *   `src/ifaces.json`; the chat's bridge takes `replyRenderers` alone.
+ *   `src/ifaces.json`; the chat's bridge takes `replyRenderers` and `hookViews`.
  * - Any plugin whose manifest, `@Use`, or slot contribution fails kernel validation is cleanly
  *   rejected and reported in `unsatisfied` without taking down valid plugins or the host SPA.
  */
@@ -31,7 +31,9 @@ import {
 import hostTable from "../ifaces.json";
 import { setRuntimeReplyRenderers } from "@prismshadow/penguin-library-session/web/chat/reply-renderers";
 import type { ReplyRendererEntry } from "@prismshadow/penguin-library-session/web/chat/reply-renderers";
-import type { ReplyRenderer } from "@prismshadow/penguin-web-plugin";
+import { setRuntimeHookViews } from "@prismshadow/penguin-library-session/web/chat/hook-views";
+import type { HookViewEntry } from "@prismshadow/penguin-library-session/web/chat/hook-views";
+import type { HookView, HookViewData, ReplyRenderer } from "@prismshadow/penguin-web-plugin";
 import { setRuntimeServerModuleGates } from "../lib/module-gate";
 import type { WebAppLayer } from "./deps";
 import { gatedPagesOf, gatesOf, layersOf } from "./gated-slots";
@@ -73,6 +75,7 @@ export interface RuntimeWebPluginsState {
   readonly pages: readonly WebAppPage[];
   readonly gates: ReadonlyMap<string, readonly string[]>;
   readonly replyRenderers: readonly ReplyRendererEntry[];
+  readonly hookViews: readonly HookViewEntry[];
   readonly unsatisfied: ReadonlyArray<{ readonly specifier: string; readonly error: string }>;
 }
 
@@ -85,6 +88,7 @@ const EMPTY_STATE: RuntimeWebPluginsState = {
   pages: [],
   gates: new Map(),
   replyRenderers: [],
+  hookViews: [],
   unsatisfied: [],
 };
 
@@ -92,6 +96,7 @@ const EMPTY_STATE: RuntimeWebPluginsState = {
 function publish(state: RuntimeWebPluginsState): void {
   setRuntimeServerModuleGates(state.gates);
   setRuntimeReplyRenderers(state.replyRenderers);
+  setRuntimeHookViews(state.hookViews);
 }
 
 const NO_RESOURCES: Resources = {
@@ -272,6 +277,11 @@ function buildExternalWebRoot(
               from: c.from,
               order: (c.data as { order: number }).order,
             })),
+            hookViews: (contributions.hookViews ?? []).map((c): HookViewEntry => ({
+              ...(c.data as unknown as HookViewData),
+              view: c.code as HookView,
+              from: c.from,
+            })),
           },
         },
       }),
@@ -358,10 +368,13 @@ export async function bootRuntimeWebPlugins(
     }
 
     const result = tree.api<BridgeResult>("WebAppModule", "webApp");
-    const chat = tree.api<Pick<RuntimeWebPluginsState, "replyRenderers">>("ChatModule", "chat");
+    const chat = tree.api<Pick<RuntimeWebPluginsState, "replyRenderers" | "hookViews">>(
+      "ChatModule",
+      "chat",
+    );
     return {
       ...result,
-      replyRenderers: chat.replyRenderers,
+      ...chat,
       unsatisfied,
       dispose: () => tree.dispose(),
     };
@@ -496,6 +509,7 @@ export function useRuntimeWebPlugins(
           pages: nextBooted.pages,
           gates: nextBooted.gates,
           replyRenderers: nextBooted.replyRenderers,
+          hookViews: nextBooted.hookViews,
           unsatisfied: [...loadFailures, ...nextBooted.unsatisfied],
         },
       });

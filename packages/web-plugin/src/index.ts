@@ -61,6 +61,8 @@ export type {
   LinkAction,
   LinkRow,
   Ordered,
+  HookView,
+  HookViewData,
   ReplyBodyProps,
   ReplyRenderer,
   ServerModuleData,
