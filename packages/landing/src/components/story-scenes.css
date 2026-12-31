@@ -458,7 +458,7 @@
   gap: 0.5rem;
   font-size: var(--text-lg);
 }
-.rsi-card span {
+.rsi-card > span {
   color: var(--scene-muted);
 }
 .rsi-card img {
