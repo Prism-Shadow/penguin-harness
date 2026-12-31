@@ -366,15 +366,21 @@ export async function bootAppDeps(
       unregisters.push(activeHmr.resources.register(HMR_TEST_PLUGINS_RESOURCE_ID, testPlugins));
     }
     const hostAppPluginsDir = defaultAppPluginsDir();
-    const appPlugins: AppPluginsRoot = {
-      ...appPluginsOptions,
-      dir: appPluginsDir ?? hostAppPluginsDir,
-      required:
-        appPluginsOptions?.required ??
-        (fs.existsSync(path.join(hostAppPluginsDir, "package.json"))
-          ? readAppPluginNames(hostAppPluginsDir)
-          : []),
-    };
+    const dir = appPluginsDir ?? hostAppPluginsDir;
+    const appPlugins: AppPluginsRoot = appPluginsOptions
+      ? {
+          dir,
+          ...appPluginsOptions,
+          get required() {
+            return appPluginsOptions.required;
+          },
+        }
+      : {
+          dir,
+          required: fs.existsSync(path.join(hostAppPluginsDir, "package.json"))
+            ? readAppPluginNames(hostAppPluginsDir)
+            : [],
+        };
     unregisters.push(activeHmr.resources.register(APP_PLUGINS_DIR_RESOURCE_ID, appPlugins));
 
     // Boot the platform now rather than on the first request: the business surface —
@@ -455,34 +461,18 @@ export function platformLog(hmr: ServerHmrHost): (line: string) => void {
 
 /** Assembles the Hono app (does not listen on a port). */
 export function createApp(boot: ServerBoot): Hono<AppEnv> {
-  // Resolved on use, from the CURRENT generation's tree — the entry's replace hook points
-  // `boot.tree` at each new one — so a node is never the first generation's for the life
-  // of the process. A generation that has no tree to resolve from (a pushed fixture, a
-  // bare kernel, a tree mid-dispose) keeps the last one resolved, as a captured node did.
-  const current = <T>(resolve: () => T): (() => T) => {
-    let last = resolve();
-    return () => {
-      try {
-        last = resolve();
-      } catch {
-        // The tree is mid-swap or belongs to a generation without one: the last node stands.
-      }
-      return last;
-    };
-  };
   const errors = () => tryTreeApi<Errors>(boot.tree, "ObservabilityModule", "Errors");
   const log = platformLog(boot.hmr);
   const settings = () => tryTreeApi<Settings>(boot.tree, "SettingsModule", "Settings");
-  const http = current(() => {
-    const surface = lookupHttpSurface<Partial<Pick<Http, "ownOrigin">>>(boot.tree);
-    if (surface === null) throw new Error("no Http surface on HttpCoreModule or ApiModule");
-    return surface;
-  });
+  // Keep the origin rule across swaps, not the HTTP surface and all its routes.
+  const surface = () => lookupHttpSurface<Partial<Pick<Http, "ownOrigin">>>(boot.tree);
+  const initial = surface();
+  if (!initial) throw new Error("no Http surface on HttpCoreModule or ApiModule");
+  let rule = initial.ownOrigin ?? legacyOwnOrigin;
   const ownOrigin = (path: string): boolean => {
-    const surface = http();
-    return typeof surface.ownOrigin === "function"
-      ? surface.ownOrigin(path)
-      : legacyOwnOrigin(path);
+    const http = surface();
+    if (http) rule = http.ownOrigin ?? legacyOwnOrigin;
+    return rule(path);
   };
   const app = new Hono<AppEnv>();
 

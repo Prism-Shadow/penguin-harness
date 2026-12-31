@@ -24,7 +24,16 @@ import { carriedBody, syncCarriedImage } from "./carried-image.js";
 import { resolveServerConfig, type ServerConfig } from "./config.js";
 import type { BoundServer } from "./hmr/listener.js";
 import { liveNode } from "./hmr/live-node.js";
-import { packagedPlatform, type PlatformApi, type ServerHmrHost } from "./hmr/platform.js";
+import {
+  CORE_APP_PLUGIN,
+  packagedPlatform,
+  platformImpl,
+  readAppPluginNames,
+  type PlatformApi,
+  type ServerHmrHost,
+} from "./hmr/platform.js";
+import type { ReassemblyChange } from "./hmr/capabilities.js";
+import { openRelease, type HomeRelease } from "@prismshadow/penguin-library-plugin/release";
 import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
@@ -72,6 +81,7 @@ class PenguinProduct {
   private host: ServerHmrHost | undefined;
   private deps: ServerBoot | undefined;
   private auth: (() => Auth) | undefined;
+  private release?: HomeRelease;
   private activeStartup: Promise<void> | undefined;
 
   constructor(
@@ -91,6 +101,16 @@ class PenguinProduct {
     try {
       if (this.signals.isShuttingDown()) return;
       await this.migrateDataRoot();
+      if (this.signals.isShuttingDown()) return;
+      await this.runTracked(async () => {
+        this.release = await openRelease(
+          this.config.root,
+          CORE_APP_PLUGIN,
+          fs.existsSync(path.join(this.config.root, "hmr", "harness.json")),
+        );
+        if (this.release) this.config.webDist = this.release.webDist;
+      });
+      this.reportWebDist();
       if (this.signals.isShuttingDown()) return;
       await this.syncCarriedImage();
       if (this.signals.isShuttingDown()) return;
@@ -124,8 +144,23 @@ class PenguinProduct {
     if (this.signals.isShuttingDown()) throw SHUTTING_DOWN;
   }
 
+  private async closeRelease(): Promise<void> {
+    await this.release?.update?.close().catch((err) => logTeardownError("release", err));
+  }
+
   private async startPlatform(): Promise<void> {
-    const host = new HmrHost<PlatformApi>(this.config.root, packagedPlatform);
+    const update = this.release?.update;
+    let reassemble: ((change?: ReassemblyChange) => Promise<boolean>) | undefined;
+    const impl: typeof platformImpl = {
+      create: (ctx, context, children) =>
+        platformImpl.create(ctx, context, children, (reload) => {
+          reassemble = reload;
+        }),
+    };
+    const host = new HmrHost<PlatformApi>(
+      this.config.root,
+      update ? { ...packagedPlatform, impl } : packagedPlatform,
+    );
     this.host = host;
     try {
       await this.runTracked(async () => {
@@ -142,6 +177,11 @@ class PenguinProduct {
           },
         );
         this.checkOpen();
+        if (update) {
+          if (!reassemble) throw new Error("Missing platform reassembly");
+          await update.start(reassemble);
+          this.checkOpen();
+        }
         this.server.serve(this.buildApp());
       });
     } catch (err) {
@@ -166,8 +206,11 @@ class PenguinProduct {
     console.log(`penguin-server started: http://${this.appHost()}:${this.server.port}`);
     console.log(`Data root: ${this.config.root}`);
     console.log(`SQLite: ${this.config.dbPath}`);
+  }
+
+  private reportWebDist(): void {
     console.log(`Web dist: ${this.config.webDist}`);
-    if (!fs.existsSync(path.join(this.config.webDist, "index.html"))) {
+    if (!this.release?.update && !fs.existsSync(path.join(this.config.webDist, "index.html"))) {
       console.warn(
         `[server] Web dist has no index.html; the Web App answers 404 unless a pushed web ` +
           `version is restored. Build packages/web or point PENGUIN_WEB_DIST at a build.`,
@@ -176,6 +219,7 @@ class PenguinProduct {
   }
 
   private async syncCarriedImage(): Promise<void> {
+    if (this.release) return;
     this.progress.step("sync-harness-image");
     await this.runTracked(async () => {
       const outcome = await syncCarriedImage(this.config.root, carriedBody());
@@ -217,7 +261,25 @@ class PenguinProduct {
 
   private async buildDeps(hmr: Hmr<PlatformApi>): Promise<void> {
     this.progress.step("build-platform");
-    this.deps = await bootAppDeps(this.config, [], undefined, this.host, hmr);
+    const dir = this.release?.dir;
+    this.deps = await bootAppDeps(
+      this.config,
+      [],
+      undefined,
+      this.host,
+      hmr,
+      dir,
+      dir
+        ? {
+            coreOnly: this.release?.update?.coreOnly,
+            onboardingPlugins: this.release?.update?.onboardingPlugins,
+            // Cold boot and reassembly both select the manifest currently installed by Plugin.
+            get required() {
+              return readAppPluginNames(dir);
+            },
+          }
+        : undefined,
+    );
     this.auth = liveNode<Auth>(this.deps, "IdentityModule", "Auth");
   }
 
@@ -311,6 +373,7 @@ class PenguinProduct {
    * channels, docs sync, and the SQLite DB.
    */
   private async teardown(): Promise<void> {
+    await this.closeRelease();
     const host = this.host;
     this.host = undefined;
     if (host !== undefined) {
@@ -354,6 +417,7 @@ class PenguinProduct {
   private async shutdown(signal: string, exitCode?: number): Promise<void> {
     this.progress.done();
     console.log(`Received ${signal}, shutting down…`);
+    await this.closeRelease();
     if (this.activeStartup !== undefined) {
       await this.activeStartup.catch(() => {});
     }
