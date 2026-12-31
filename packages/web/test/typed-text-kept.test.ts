@@ -2,8 +2,8 @@
 /**
  * Every message box stores its text with each key, so a window that closes right after one loses
  * nothing: on the new-chat page, in an open conversation and in a company's channel. A message that
- * has gone leaves no text behind. A parked draft, stored with all the others, waits for a pause or
- * for the page to go, and the sidebar draws its row again only when the title changes.
+ * has gone leaves no text behind. The same in a parked draft, whose row in the sidebar is drawn
+ * again only when its title changes.
  */
 import { afterEach, expect, it, vi } from "vitest";
 import { act, createElement as h } from "react";
@@ -88,7 +88,7 @@ it("stores each key of a company's channel, and nothing of a message that has go
   expect(loadChannelDraft(CHANNEL)).toBe("");
 });
 
-it("stores a parked draft when the page goes, and leaves the sidebar alone until its title changes", async () => {
+it("stores each key of a parked draft, and leaves the sidebar alone until its title changes", async () => {
   const user = ADMIN_ME.user.userId;
   let drawn: unknown[] = [];
   function Sidebar() {
@@ -99,18 +99,13 @@ it("stores a parked draft when the page goes, and leaves the sidebar alone until
   const id = parkActiveDraft(user, PROJECT_ID)!;
   await open(Sidebar);
   drawn = [];
-  const stored = () => localStorage.getItem(draftSessionsKey(user, PROJECT_ID));
-  const before = stored();
-  const leave = () => act(async () => void window.dispatchEvent(new Event("pagehide")));
+  const save = (text: string) => act(async () => saveDraftSession(user, PROJECT_ID, id, { text }));
 
-  saveDraftSession(user, PROJECT_ID, id, { text: "Title\nThe last words" });
+  await save("Title\nThe last words");
   expect(getDraftSession(user, PROJECT_ID, id)?.draft.text).toBe("Title\nThe last words");
-  expect(stored()).toBe(before);
-  await leave();
-  expect(stored()).toContain("The last words");
+  expect(localStorage.getItem(draftSessionsKey(user, PROJECT_ID))).toContain("The last words");
   expect(drawn).toEqual([]);
 
-  saveDraftSession(user, PROJECT_ID, id, { text: "Another title" });
-  await leave();
+  await save("Another title");
   expect(drawn).toHaveLength(1);
 });

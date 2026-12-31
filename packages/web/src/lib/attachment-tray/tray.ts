@@ -28,7 +28,7 @@ import { IMAGE_SOURCE_MAX_MB } from "./image-plan";
 import type { ImageQuality } from "./image-plan";
 import { UnreadableImage } from "./image-process";
 import { prepareImage, type PreparedImage } from "./prepare-image";
-import { StageError, unstage, uploadQueue, type UploadKind } from "./stage-upload";
+import { StageError, stageUpload, unstage, uploadQueue, type UploadKind } from "./stage-upload";
 import { UPLOAD_ATTEMPTS, waitToRetry } from "./upload-retry";
 
 export type TrayItemState = "processing" | "uploading" | "ready" | "error";
@@ -83,7 +83,7 @@ export interface TrayFile extends TrayItemBase {
 export type TrayItem = TrayImage | TrayFile;
 
 /** Local preview until send, or an already encoded clip restored from a queued message. */
-interface TrayAudio {
+export interface TrayAudio {
   readonly id: string;
   readonly name: string;
   readonly size: number;
@@ -101,7 +101,7 @@ export interface TraySnapshot {
 export interface IntakeContext {
   /** The server the conversation runs on (null: this one). */
   server: string | null;
-  limits: Pick<UploadLimits, "imageMaxCount" | "attachmentMaxCount" | "attachmentMaxMb">;
+  limits: UploadLimits;
   /** Says why some of a batch was not taken; called once per kind of refusal. */
   refuse: (refusal: IntakeRefusal) => void;
   /**
@@ -110,8 +110,6 @@ export interface IntakeContext {
    * changes only what is picked next.
    */
   quality?: ImageQuality;
-  /** The id of the one item that comes back. */
-  id?: string;
 }
 
 /** A batch the tray did not take all of, and why. */
@@ -159,16 +157,16 @@ function readDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-const browserPorts = (): TrayPorts => ({
+const BROWSER_PORTS: TrayPorts = {
   prepare: prepareImage,
-  stage: uploadQueue(),
+  stage: stageUpload,
   unstage,
   revoke: (url) => {
     if (url.startsWith("blob:")) URL.revokeObjectURL(url);
   },
   readDataUrl,
   waitToRetry,
-});
+};
 
 /** Approximate decoded size of a base64 data URL (a restored file's tile; display only). */
 function dataUrlBytes(dataUrl: string): number {
@@ -182,7 +180,9 @@ function dataUrlType(dataUrl: string): string {
   return m?.[1] ?? "";
 }
 
-const nextId = () => `att-${randomHex(12)}`;
+let lastId = 0;
+/** Ids sort in the order the items were attached, which is how kept ones come back. */
+const nextId = () => `att-${(lastId = Math.max(lastId + 1, Date.now()))}-${randomHex(8)}`;
 
 /** An hour less than the server keeps an unused upload for (STAGED_UPLOAD_TTL_MS in upload-staging.ts). */
 const UPLOAD_KEPT_MS = 23 * 60 * 60 * 1000;
@@ -198,7 +198,7 @@ export class AttachmentTray {
   readonly #listeners = new Set<() => void>();
   readonly #aborts = new Map<string, AbortController>();
 
-  constructor(private readonly ports: TrayPorts = browserPorts()) {}
+  constructor(private readonly ports: TrayPorts = { ...BROWSER_PORTS, stage: uploadQueue() }) {}
 
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
@@ -268,7 +268,7 @@ export class AttachmentTray {
     const quality = ctx.quality ?? "normalized";
     const added: TrayImage[] = taken.map((file) => ({
       kind: "image",
-      id: ctx.id ?? nextId(),
+      id: nextId(),
       name: file.name || "image",
       state: "processing",
       progress: 0,
@@ -317,7 +317,7 @@ export class AttachmentTray {
     if (taken.length === 0) return;
     const added: TrayFile[] = taken.map((file) => ({
       kind: "file",
-      id: ctx.id ?? nextId(),
+      id: nextId(),
       name: file.name,
       size: file.size,
       type: file.type,
@@ -335,12 +335,12 @@ export class AttachmentTray {
   }
 
   /** Clips travel inline. Keep bytes local and encode them only when the user sends. */
-  addAudio(file: File, mime: "audio/wav" | "audio/mpeg", id = nextId()): void {
+  addAudio(file: File, mime: "audio/wav" | "audio/mpeg"): void {
     const blob = file.slice(0, file.size, mime);
     this.#audio = [
       ...this.#audio,
       {
-        id,
+        id: nextId(),
         name: file.name,
         size: file.size,
         src: URL.createObjectURL(blob),
@@ -359,19 +359,15 @@ export class AttachmentTray {
   /**
    * Puts a recalled message's attachments back, in front of what is staged: they were composed
    * first. They come back as URLs, already whole, so they are ready at once and go inline.
-   * `id` is asked for the images, the files and the clips, in that order.
    */
-  restore(
-    recalled: {
-      images: readonly string[];
-      audio?: readonly string[];
-      files: readonly { fileName: string; dataUrl: string }[];
-    },
-    id = nextId,
-  ): void {
+  restore(recalled: {
+    images: readonly string[];
+    audio?: readonly string[];
+    files: readonly { fileName: string; dataUrl: string }[];
+  }): void {
     const images: TrayImage[] = recalled.images.map((url) => ({
       kind: "image",
-      id: id(),
+      id: nextId(),
       name: "image",
       state: "ready",
       progress: 1,
@@ -385,7 +381,7 @@ export class AttachmentTray {
     }));
     const files: TrayFile[] = recalled.files.map((f) => ({
       kind: "file",
-      id: id(),
+      id: nextId(),
       name: f.fileName,
       size: dataUrlBytes(f.dataUrl),
       type: dataUrlType(f.dataUrl),
@@ -398,7 +394,7 @@ export class AttachmentTray {
       server: null,
     }));
     const audio = (recalled.audio ?? []).map((src, i) => ({
-      id: id(),
+      id: nextId(),
       name: `audio-${i + 1}.${/^data:audio\/(mpeg|mp3);/i.test(src) ? "mp3" : "wav"}`,
       size: dataUrlBytes(src),
       src,
@@ -409,6 +405,34 @@ export class AttachmentTray {
     this.#images = [...images, ...this.#images];
     this.#files = [...files, ...this.#files];
     this.#emit();
+  }
+
+  /**
+   * Puts back what a reload took (draft-uploads.ts), in front of what is staged: bytes are uploaded
+   * again and pictures made again; what came as a URL is ready as it is.
+   */
+  bringBack(items: readonly (TrayItem | TrayAudio)[]): void {
+    const back = { images: [] as TrayImage[], files: [] as TrayFile[], audio: [] as TrayAudio[] };
+    const again = { progress: 0, error: null, upload: null };
+    for (const item of items) {
+      if ("src" in item)
+        back.audio.push(item.blob ? { ...item, src: URL.createObjectURL(item.blob) } : item);
+      else if (item.kind === "file")
+        back.files.push(item.blob ? { ...item, ...again, state: "uploading" } : item);
+      else
+        back.images.push(
+          item.blob
+            ? { ...item, ...again, state: "processing", thumbUrl: null, fullUrl: null }
+            : item,
+        );
+    }
+    this.#audio = [...back.audio, ...this.#audio];
+    this.#images = [...back.images, ...this.#images];
+    this.#files = [...back.files, ...this.#files];
+    this.#emit();
+    for (const { id, blob, quality } of back.images)
+      if (blob) void this.#prepareThenUpload(id, blob, quality);
+    for (const { id } of back.files) void this.#upload(id);
   }
 
   /** Takes one item back: its work stops, its staged copy is dropped, its pictures released. */
@@ -489,19 +513,19 @@ export class AttachmentTray {
 
   async #prepareThenUpload(
     id: string,
-    source: File,
-    quality: ImageQuality,
+    source: Blob,
+    /** None: `source` is the copy to send already, and only its pictures are missing. */
+    quality: ImageQuality | undefined,
     unreadable?: (heic: boolean) => void,
   ): Promise<void> {
     let prepared: PreparedImage;
     try {
-      prepared = await this.ports.prepare(source, quality);
+      prepared = await this.ports.prepare(source, quality ?? "original");
     } catch (err) {
       const heic = err instanceof UnreadableImage && err.heif;
       if (this.#find(id)) {
-        const none = { blob: null, quality: undefined };
         const reason = heic ? "heic" : "unreadable";
-        this.#patch(id, { ...none, state: "error", error: { reason } });
+        this.#patch(id, { blob: null, state: "error", error: { reason } });
         unreadable?.(heic);
       }
       return;
@@ -513,7 +537,7 @@ export class AttachmentTray {
       return;
     }
     this.#patch(id, {
-      blob: prepared.blob,
+      blob: quality ? prepared.blob : source,
       quality: undefined,
       thumbUrl: prepared.thumbUrl,
       fullUrl: prepared.fullUrl,

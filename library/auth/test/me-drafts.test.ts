@@ -13,7 +13,8 @@
  *   when it is sent, then it is refused whole and nothing in it is stored.
  * - Given a New chat draft with another browser's words, when a browser that has not read them, or
  *   only an older revision, writes there, then they stay, the answer names the key, and the rest of
- *   the patch is written. Without words nothing is in the way.
+ *   the patch is written; an emptied draft leaves them too, and has nothing to wait for. Without
+ *   words, or with the beginning of the new ones, nothing is in the way.
  * - Given an account at its draft bound, when a patch writes one more, then the least recently
  *   written draft outside that patch goes and the new one stays.
  */
@@ -114,11 +115,11 @@ describe("/api/me/drafts", () => {
     expect(await write("laptop", { text: "half" })).toEqual([]);
     const { rev } = await held();
     expect(await write("phone", { text: "other words" })).toEqual([chat]);
-    expect(await write("phone", null)).toEqual([chat]);
+    expect(await write("phone", null)).toEqual([]);
     expect((await draftsOf(ann))["session:session-1"]).toEqual({ text: "from phone" });
 
     expect(await write("laptop", { text: "half a sentence" })).toEqual([]);
-    expect(await write("phone", null, { [chat]: rev })).toEqual([chat]);
+    expect(await write("phone", { text: "read" }, { [chat]: rev })).toEqual([chat]);
     expect((await held()).text).toBe("half a sentence");
 
     expect(await write("phone", { text: "read" }, { [chat]: (await held()).rev })).toEqual([]);
@@ -131,28 +132,16 @@ describe("/api/me/drafts", () => {
     expect(res.status).toBe(400);
   });
 
-  it("keeps the words of a page from before drafts had revisions until they have been read", async () => {
+  it("keeps the words of a page from before drafts had revisions, unless they only go on", async () => {
     const chat = "chat:ann-default_project";
     const write = (text: string, from = {}) =>
       ann.patch("/api/me/drafts", { drafts: { [chat]: { text } }, ...from });
     const held = async () => (await draftsOf(ann))[chat] as { text: string; rev: string };
     await write("typed on the old page");
-    await write("other words", { browser: "laptop", read: {} });
+    await write("other words", { browser: "laptop" });
     expect((await held()).text).toBe("typed on the old page");
-    await write("read", { browser: "laptop", read: { [chat]: (await held()).rev } });
-    expect((await held()).text).toBe("read");
-  });
-
-  it("takes words that begin with those stored: nothing of them is lost", async () => {
-    const key = "chat:ann-default_project";
-    // A page from before the update stored half a sentence, and the new one has all of it.
-    await ann.patch("/api/me/drafts", { drafts: { [key]: { text: "half a" } } });
-    const res = await ann.patch("/api/me/drafts", {
-      browser: "laptop",
-      drafts: { [key]: { text: "half a sentence" } },
-    });
-    expect(((await res.json()) as DraftsPatchResponse).kept ?? []).toEqual([]);
-    expect(await draftsOf(ann)).toMatchObject({ [key]: { text: "half a sentence" } });
+    await write("typed on the old page, and the new", { browser: "laptop" });
+    expect((await held()).text).toBe("typed on the old page, and the new");
   });
 
   it("keeps an account within its bound by dropping its least recently written drafts", async () => {

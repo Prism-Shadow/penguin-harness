@@ -357,12 +357,6 @@ export const KEY_RULES: readonly KeyRule[] = [
   // --------------------------------------------------------------- install-scoped state
   {
     kind: "exact",
-    key: "penguin.goneFiles",
-    scope: "install",
-    why: "Attachments of unsent messages still to be deleted from this browser (draft-uploads.ts); they belong to this data root's messages.",
-  },
-  {
-    kind: "exact",
     key: "penguin.downloads",
     scope: "install",
     why: "The download panel's list (lib/downloads/download-store.ts): each row's URL names a Session, a Workspace path or an Agent of this data root, so its Retry against another root would fetch nothing that exists.",

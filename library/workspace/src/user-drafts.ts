@@ -60,8 +60,17 @@ export function draftOwnerOf(key: string): DraftOwner | null {
  * The writes a PATCH body asks for, validated whole before anything is stored: an unknown key, a
  * value that is not JSON-serializable or is too large, or too many entries reject the patch with
  * nothing written.
+ *
+ * A Project has one New chat for every device, so its words are stored with the browser that wrote
+ * them and a revision, and a browser that has not read another's words, which the account has in
+ * `held`, does not write over them: `kept` names the drafts whose words had to wait. Words that
+ * begin with those stored lose nothing. Writing the same words again (a page that opens does) does
+ * not make them another's.
  */
-export function parseDraftsPatch(body: Record<string, unknown>): DraftWrite[] {
+export function parseDraftsPatch(
+  body: Record<string, unknown>,
+  held: () => ReadonlyArray<{ key: string; valueJson: string }>,
+): { writes: DraftWrite[]; kept: string[] } {
   const drafts = body.drafts;
   if (typeof drafts !== "object" || drafts === null || Array.isArray(drafts)) {
     throw badRequest("drafts must be an object of draft key to value (null removes it).");
@@ -71,7 +80,11 @@ export function parseDraftsPatch(body: Record<string, unknown>): DraftWrite[] {
   if (entries.length > DRAFTS_PATCH_MAX_ENTRIES) {
     throw badRequest(`drafts may carry at most ${DRAFTS_PATCH_MAX_ENTRIES} entries per request.`);
   }
-  return entries.map(([key, value]) => {
+  const { browser, read = {} } = body;
+  if (!["string", "undefined"].includes(typeof browser) || typeof read !== "object" || !read) {
+    throw badRequest("browser must be a string, and read an object of draft key to revision.");
+  }
+  const writes = entries.map(([key, value]) => {
     const owner = draftOwnerOf(key);
     if (owner === null) {
       throw badRequest(
@@ -87,6 +100,30 @@ export function parseDraftsPatch(body: Record<string, unknown>): DraftWrite[] {
     }
     return { key, valueJson, ...owner };
   });
+  if (!writes.some(({ key }) => key.startsWith("chat:"))) return { writes, kept: [] };
+  const account = new Map(held().map(({ key, valueJson }) => [key, valueJson]));
+  const kept: string[] = [];
+  const taken = writes.flatMap((write) => {
+    const { key, valueJson } = write;
+    if (!key.startsWith("chat:")) return [write];
+    const there = chatDraft(account.get(key));
+    const next = chatDraft(valueJson);
+    // A page from before drafts had revisions names no browser and writes every draft, as it did
+    // then; its words get a revision too, for the pages that have to read them.
+    const known =
+      browser === undefined ||
+      there.browser === browser ||
+      there.rev === (read as typeof body)[key];
+    if (!known && !next.text.startsWith(there.text)) {
+      if (next.text) kept.push(key);
+      return [];
+    }
+    if (next.value === null) return [write];
+    const same = next.text === there.text && there.rev !== undefined;
+    const mark = same ? { browser: there.browser, rev: there.rev } : { browser, rev: randomUUID() };
+    return [{ ...write, valueJson: JSON.stringify({ ...next.value, ...mark }) }];
+  });
+  return { writes: taken, kept };
 }
 
 /** A stored New chat draft: its words ("" for none), the browser they are from and their revision. */
@@ -94,45 +131,4 @@ function chatDraft(valueJson: string | null | undefined) {
   const value = JSON.parse(valueJson ?? "null") as Record<string, unknown> | null;
   const text = typeof value?.text === "string" && value.text.trim() !== "" ? value.text : "";
   return { value, text, browser: value?.browser, rev: value?.rev };
-}
-
-/**
- * A Project has one New chat for every device, so its words are stored with the browser that wrote
- * them and a revision, and a browser that has not read another's words does not write over them:
- * those drafts are `kept` and leave the writes. Words that begin with those stored lose nothing.
- * Writing the same words again (a page that opens does) does not make them another's.
- */
-export function newChatWrites(
-  body: Record<string, unknown>,
-  writes: readonly DraftWrite[],
-  held: () => ReadonlyArray<{ key: string; valueJson: string }>,
-): { writes: readonly DraftWrite[]; kept: string[] } {
-  const { browser, read = {} } = body;
-  const isChat = ({ key }: { key: string }) => key.startsWith("chat:");
-  if (!writes.some(isChat)) return { writes, kept: [] };
-  if (!["string", "undefined"].includes(typeof browser) || typeof read !== "object" || !read) {
-    throw badRequest("browser must be a string, and read an object of draft key to revision.");
-  }
-  const account = new Map(held().map(({ key, valueJson }) => [key, valueJson]));
-  const kept: string[] = [];
-  const written = writes.flatMap((write) => {
-    if (!isChat(write)) return [write];
-    const there = chatDraft(account.get(write.key));
-    const next = chatDraft(write.valueJson);
-    const same = next.text === there.text && there.rev !== undefined;
-    // A page from before drafts had revisions names no browser and writes every draft, as it did
-    // then; its words get a revision too, for the pages that have to read them.
-    const known =
-      browser === undefined ||
-      there.browser === browser ||
-      there.rev === (read as typeof body)[write.key];
-    if (!next.text.startsWith(there.text) && !known) {
-      kept.push(write.key);
-      return [];
-    }
-    if (next.value === null) return [write];
-    const mark = same ? { browser: there.browser, rev: there.rev } : { browser, rev: randomUUID() };
-    return [{ ...write, valueJson: JSON.stringify({ ...next.value, ...mark }) }];
-  });
-  return { writes: written, kept };
 }

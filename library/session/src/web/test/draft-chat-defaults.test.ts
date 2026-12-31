@@ -132,7 +132,7 @@ describe("a new conversation and its Project's defaults", () => {
     await settle();
     expect(creates(world)).toEqual([]);
     expect(composer().value).toBe(TEXT);
-    expect(page()).toContain(S.chat.newChatDefaultsWaiting);
+    expect(page()).toContain(S.chat.newChatWaiting);
 
     await run(arrive);
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
@@ -161,7 +161,7 @@ describe("a new conversation and its Project's defaults", () => {
     await draftReady();
     await click(button(S.chat.send));
     await click(button(S.chat.workspace));
-    expect(page()).not.toContain(S.chat.newChatDefaultsWaiting);
+    expect(page()).not.toContain(S.chat.newChatWaiting);
 
     await run(arrive);
     await settle();
@@ -175,7 +175,7 @@ describe("a new conversation and its Project's defaults", () => {
     const router = await draftReady();
     await click(button(S.chat.send));
     await type(composer(), `${TEXT}, then`);
-    expect(page()).not.toContain(S.chat.newChatDefaultsWaiting);
+    expect(page()).not.toContain(S.chat.newChatWaiting);
 
     await run(arrive);
     await settle();
@@ -215,12 +215,12 @@ describe("a new conversation and its Project's defaults", () => {
     expect(creates(world)).toEqual([]);
     expect(whereIs(router)).toBe("/chat/new");
     expect(composer().value).toBe(TEXT);
-    expect(page()).toContain(S.chat.newChatDefaultsFailed);
+    expect(page()).toContain(S.chat.newChatReadFailed);
 
     down = false;
     await click(button(S.common.retry));
     await pass(1);
-    expect(page()).not.toContain(S.chat.newChatDefaultsFailed);
+    expect(page()).not.toContain(S.chat.newChatReadFailed);
     expect(creates(world)).toEqual([]);
     await click(button(S.chat.send));
     await pass(1_000);
@@ -240,16 +240,6 @@ describe("a new conversation and its Project's defaults", () => {
       return { world: draftWorld({ beforeAgents }), ...late };
     },
   };
-  /** A press on Send, or Enter in the box. */
-  const presses = {
-    Send: () => click(button(S.chat.send)),
-    Enter: () =>
-      run(() =>
-        composer().dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
-        ),
-      ),
-  };
   const mountTyped = async () => {
     saveDraft(DRAFT_KEY, { text: TEXT });
     const router = await mountDraft();
@@ -258,52 +248,34 @@ describe("a new conversation and its Project's defaults", () => {
     return router;
   };
 
-  it.each([
-    ["models", "Send"],
-    ["agents", "Enter"],
-  ] as const)("holds the message until the %s are known when sent by %s", async (list, how) => {
-    const { world, arrive } = lists[list]();
-    const router = await mountTyped();
-    expect(button(S.chat.send).disabled).toBe(false);
-    await presses[how]();
-    await settle();
-    expect(creates(world)).toHaveLength(0);
-    expect(composer().value).toBe(TEXT);
-    expect(page()).toContain(S.chat.newChatListsWaiting);
-
-    await run(arrive);
-    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toHaveLength(1);
-  });
-
   it.each(["models", "agents"] as const)(
-    "keeps the message when the %s cannot be read, and reads them again when asked",
+    "holds the message until the %s are known",
     async (list) => {
-      const { world, fail } = lists[list]();
+      const { world, arrive } = lists[list]();
       const router = await mountTyped();
       await click(button(S.chat.send));
-      await run(fail);
-      await waitFor(() => page()!.includes(S.chat.newChatListsFailed), 40);
-      expect(creates(world)).toHaveLength(0);
-      expect(composer().value).toBe(TEXT);
-
-      await click(button(S.common.retry));
-      await waitFor(() => !page()!.includes(S.chat.newChatListsFailed), 40);
       await settle();
       expect(creates(world)).toHaveLength(0);
-      await click(button(S.chat.send));
+      expect(composer().value).toBe(TEXT);
+      expect(page()).toContain(S.chat.newChatWaiting);
+
+      await run(arrive);
       await waitFor(() => whereIs(router) === "/chat/session-1", 40);
       expect(creates(world)).toHaveLength(1);
     },
   );
 
   it.each(["models", "agents"] as const)(
-    "reads the %s again for a message sent after they could not be read",
+    "keeps the message when the %s cannot be read, and reads them again when it is sent again",
     async (list) => {
       const { world, fail } = lists[list]();
       const router = await mountTyped();
+      await click(button(S.chat.send));
       await run(fail);
-      await waitFor(() => page()!.includes(S.chat.newChatListsFailed), 40);
+      await waitFor(() => page()!.includes(S.chat.newChatReadFailed), 40);
+      expect(creates(world)).toHaveLength(0);
+      expect(composer().value).toBe(TEXT);
+
       await click(button(S.chat.send));
       await waitFor(() => whereIs(router) === "/chat/session-1", 40);
       expect(creates(world)).toHaveLength(1);
@@ -317,7 +289,7 @@ describe("a new conversation and its Project's defaults", () => {
     await click(button(S.chat.send));
     await run(arrive);
     await waitFor(() => page()!.includes(S.defaultModels.composerNone), 40);
-    expect(page()).not.toContain(S.chat.newChatListsWaiting);
+    expect(page()).not.toContain(S.chat.newChatWaiting);
     expect(button(S.chat.send).disabled).toBe(true);
     expect(creates(world)).toHaveLength(0);
     expect(composer().value).toBe(TEXT);

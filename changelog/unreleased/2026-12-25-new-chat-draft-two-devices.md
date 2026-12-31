@@ -12,4 +12,4 @@ With New chat open on two devices of one account, unsent words on one of them no
 ## Details
 
 - While the account holds another device's unsent words, what you type in New chat stays in this browser, also after a reload. It reaches your other devices within half a minute after those words are sent or removed.
-- `PATCH /api/me/drafts` takes an optional `browser`, a name for the browser that writes, and `read`, the revisions of other browsers' New chat drafts it has read. It answers `200` with `{kept}`, the drafts it left as they were; it answered `204` before. A request without `browser` writes every draft as before.
+- `PATCH /api/me/drafts` takes an optional `browser`, a name for the browser that writes, and `read`, the revisions of other browsers' New chat drafts it has read. It answers `200` with `{kept}`, the drafts whose words it didn't write; it answered `204` before. A request without `browser` writes every draft as before.

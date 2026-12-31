@@ -26,7 +26,6 @@ import { validateKeybindings } from "@prismshadow/penguin-library-setting/keybin
 import {
   DRAFTS_MAX_COUNT,
   DRAFTS_MAX_TOTAL_CHARS,
-  newChatWrites,
   parseDraftsPatch,
 } from "@prismshadow/penguin-library-workspace/user-drafts";
 import { validateDraftShortcuts } from "@prismshadow/penguin-library-workspace/draft-shortcuts";
@@ -102,7 +101,6 @@ export class MeRoutes {
       validateDraftShortcuts,
       validateKeybindings,
       parseDraftsPatch,
-      newChatWrites,
       draftsMaxCount: DRAFTS_MAX_COUNT,
       draftsMaxTotalChars: DRAFTS_MAX_TOTAL_CHARS,
       fixedUploadLimits: {

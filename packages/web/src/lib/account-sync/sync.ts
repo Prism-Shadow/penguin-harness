@@ -20,16 +20,14 @@
  * account (which stays pending, and so stays in the one browser it was typed in).
  *
  * NEW CHAT IS ONE DRAFT FOR EVERY DEVICE, and another device's unsent words in it are never written
- * over unread: each write says which browser this is ({@link newChatBrowserKey}) and which revisions
- * of the others' this window has read, and the server keeps a newer one. Words typed here then stay pending, in
- * this browser, and are offered again every {@link KEPT_RETRY_MS}; sending them empties only this
- * browser's copy.
+ * over unread: each write says which browser this is and which revisions of the others' this window
+ * has read, and the server keeps a newer one. Words typed here then stay pending and are offered
+ * again every {@link KEPT_RETRY_MS}.
  *
- * SEVERAL WINDOWS SHARE ONE CACHE AND ONE JOURNAL, and each has its own state. So when the
- * account's answer arrives, a window leaves alone what the journal names by then (not sent yet)
- * and what the cache holds differently from when it asked (perhaps sent already): both can be
- * newer than the answer. It takes off the journal only what it sent itself, and only while the
- * cache still holds that: another window's newer edit has the same name there.
+ * SEVERAL WINDOWS SHARE ONE CACHE AND ONE JOURNAL. When the account's answer arrives, a window
+ * leaves alone what the cache holds differently from when it asked: another window has changed it
+ * since. It takes off the journal only what it sent itself, and only while the cache still holds
+ * that.
  *
  * THE ONE-TIME IMPORT. Before this, preferences and drafts lived only in the browser. The first
  * sign-in on a browser after the upgrade hands them to the account: its preferences when the
@@ -162,18 +160,11 @@ function readJournal(userId: string): { prefs: PendingPref[]; drafts: string[] }
   }
 }
 
-/** Every unsent edit of this browser: this window's, and those its other windows noted. */
-function unsentEdits(s: SyncState): { prefs: Set<PendingPref>; drafts: Set<string> } {
-  const journal = readJournal(s.userId);
-  return {
-    prefs: new Set([...journal.prefs, ...s.prefs]),
-    drafts: new Set([...journal.drafts, ...s.drafts]),
-  };
-}
-
 /** Notes this window's pending edits and drops the `done` ones; other windows' entries stay. */
 function writeJournal(s: SyncState, done: readonly string[] = []): void {
-  const { prefs, drafts } = unsentEdits(s);
+  const journal = readJournal(s.userId);
+  const prefs = new Set([...journal.prefs, ...s.prefs]);
+  const drafts = new Set([...journal.drafts, ...s.drafts]);
   for (const name of done) {
     if (name.startsWith("p:")) prefs.delete(name.slice(2) as PendingPref);
     else drafts.delete(name.slice(2));
@@ -332,13 +323,9 @@ async function sendDrafts(s: SyncState): Promise<void> {
         browser: newChatBrowser(s.userId),
         read: s.read,
       });
-      for (const [key, value] of chunk) {
-        // Another device's words stand there. Words typed here wait; an emptied draft has none.
-        const { text } = (value ?? {}) as { text?: unknown };
-        if (!kept.includes(key) || typeof text !== "string" || text.trim() === "") continue;
-        sent.delete(`d:${key}`);
-        if (state === s) schedule(s, KEPT_RETRY_MS);
-      }
+      // Another device's words stand there: these wait.
+      for (const key of kept) sent.delete(`d:${key}`);
+      if (kept.length > 0 && state === s) schedule(s, KEPT_RETRY_MS);
     } catch (err) {
       if (!refusedForGood(err)) throw err;
     }
@@ -397,13 +384,12 @@ function adopt(
  * the image (the caller's wait bounds this like the reads).
  */
 function applyPrefs(s: SyncState, account: UiPrefs, asked: AskedCache): Promise<void> {
-  const unsent = unsentEdits(s).prefs;
   const plan = planPrefs(
     account,
     { getItem: rawGet },
     {
       importing: !asked.has(PREFS_IMPORTED_KEY),
-      pending: unsent,
+      pending: s.prefs,
     },
   );
   adopt(asked, plan.cache);
@@ -412,8 +398,6 @@ function applyPrefs(s: SyncState, account: UiPrefs, asked: AskedCache): Promise<
     rawSet(BACKGROUND_IMAGE_ID_KEY, null);
   }
   for (const field of plan.upload) {
-    // Another window's edit: that window sends it.
-    if (unsent.has(field) && !s.prefs.has(field)) continue;
     s.prefs.add(field);
     markEdit(s, `p:${field}`);
   }
@@ -430,7 +414,7 @@ async function fetchImage(s: SyncState, asked: AskedCache): Promise<void> {
     // Signed out meanwhile, or an image picked since, here or in another window: neither may be
     // overwritten. This window shows whichever image the cache now holds.
     if (state !== s) return;
-    if (!unsentEdits(s).prefs.has(BACKGROUND_IMAGE) && !changedSince(asked, BACKGROUND_IMAGE_KEY)) {
+    if (!s.prefs.has(BACKGROUND_IMAGE) && !changedSince(asked, BACKGROUND_IMAGE_KEY)) {
       rawSet(BACKGROUND_IMAGE_KEY, image);
       rawSet(BACKGROUND_IMAGE_ID_KEY, image === null ? null : imageId);
     }
@@ -441,23 +425,20 @@ async function fetchImage(s: SyncState, asked: AskedCache): Promise<void> {
 }
 
 function applyDrafts(s: SyncState, account: Record<string, unknown>, asked: AskedCache): void {
-  const unsent = unsentEdits(s).drafts;
   const plan = planDrafts(account, cachedEntries(), {
     userId: s.userId,
     importing: !asked.has(draftsImportedKey(s.userId)),
-    pending: unsent,
+    pending: s.drafts,
   });
   adopt(asked, plan.cache);
   for (const [key, value] of Object.entries(account)) {
     // Words that newer ones here kept out were never read here, and may not be written over.
-    const { rev } = (value ?? {}) as { rev?: unknown };
+    const { rev } = value as { rev?: string };
     const cacheKey = cacheKeyOf(key, s.userId);
-    if (typeof rev !== "string" || unsent.has(key) || cacheKey === null) continue;
-    if (rawGet(cacheKey) === JSON.stringify(value)) s.read[key] = rev;
+    if (!rev || cacheKey === null || rawGet(cacheKey) !== JSON.stringify(value)) continue;
+    s.read[key] = rev;
   }
   for (const key of plan.upload) {
-    // Another window's edit: that window sends it.
-    if (unsent.has(key) && !s.drafts.has(key)) continue;
     s.drafts.add(key);
     markEdit(s, `d:${key}`);
   }

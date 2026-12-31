@@ -141,9 +141,6 @@ export const TAIL_UNITS = 20;
  */
 export const FIRST_PAINT_BYTES = 64 * 1024;
 
-/** How many of a window's last records are compared with what the stream brings after it. */
-const OVERLAP_RECORDS = 100;
-
 /** Scroll-up backfill window size: each scroll to the top adds 20 more Q&A pairs. */
 export const OLDER_UNITS = 20;
 
@@ -314,9 +311,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
    * The newest window's last records, which the stream may still bring: the server writes a record
    * before it publishes it, and the window can be read in between. They are kept until the next
    * window, since newer records can come first: a message held for its run is announced after the
-   * run's own `task_begin`. A record newer than all of them (`until`) can't be one of them.
+   * run's own `task_begin`.
    */
-  let overlap: { index: Set<string>; until: string } | null = null;
+  let overlap = new Set<string>();
 
   // —— Windowed-history state (tail-first load + scroll-up backfill) ——
   /** Items of backfilled older windows, oldest first (frozen; rendered before model.items). */
@@ -719,7 +716,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     if (dropped) deps.onPendingChange();
   };
 
-  const feedRecord = (msg: AmspRecord, dedup: Set<string> | null): void => {
+  const feedRecord = (msg: AmspRecord): void => {
     // Before the dedup below: a delivery already in the history window still settles the
     // queued row it replaces, it just draws nothing new.
     const delivered = isDeliveredSteering(msg);
@@ -731,7 +728,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         deps.onPendingChange();
       }
     }
-    if (dedup && !isPartialPayload(msg.payload) && isDuplicate(dedup, msg)) {
+    if (!isPartialPayload(msg.payload) && isDuplicate(overlap, msg)) {
       // Overlap dedup: when a complete message matches, also discard the corresponding in-flight fragment.
       discardFragmentFor(model, msg);
       return;
@@ -1001,14 +998,14 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       liveOnlyChildren.clear();
       if (res.page !== undefined) seedHistoryWindow(target, res.page, deps.sessionId);
       pushMessages(target, messages, now(), serverNowMs ?? null);
-      const dedup = buildDedupIndex(messages, OVERLAP_RECORDS);
+      overlap = buildDedupIndex(messages, 100);
       // Replay the buffer (events that arrived while fetching history), with dedup; while a
       // Task runs, the live tail is woven in so the in-progress message is seeded too.
       const replay = live !== undefined ? weaveLiveTail(buffer, live) : buffer;
       buffer = [];
       for (let i = 0; i < replay.length; i += 1) {
         const e = replay[i]!;
-        if (e.kind === "record") feedRecord(e.msg, dedup);
+        if (e.kind === "record") feedRecord(e.msg);
         else handleServer(e.ev);
         if (disposed) return;
         if (currentEpoch !== epoch) {
@@ -1022,12 +1019,6 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         }
       }
       phase = "live";
-      overlap = {
-        index: dedup,
-        until: messages
-          .slice(-OVERLAP_RECORDS)
-          .reduce((newest, { timestamp }) => (timestamp > newest ? timestamp : newest), ""),
-      };
       // Values fetched before a rebuild go back into the items it built folded again.
       putHeldBodies();
       // History finalization trusts only the in-stream authoritative state:
@@ -1346,7 +1337,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         buffer.push({ kind: "record", msg, id: eventId });
         return;
       }
-      feedRecord(msg, overlap && msg.timestamp <= overlap.until ? overlap.index : null);
+      feedRecord(msg);
       deps.onModelChange();
     },
     handleServer: (ev, eventId = null) => {

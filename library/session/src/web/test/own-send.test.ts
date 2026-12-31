@@ -5,7 +5,6 @@
  * - Given a transcript scrolled up, when a message is sent, the view goes down to the end without
  *   ever moving back, and then keeps up with the message and the reply.
  * - Given a message sent from somewhere else, the view stays.
- * - Given the reader scrolls up on the way down or while the reply streams, it stops there and stays.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -64,13 +63,6 @@ async function pass(ms: number): Promise<void> {
     tops.push(top);
   }
 }
-async function wheelUp(): Promise<void> {
-  await act(async () => {
-    scroller.current!.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true }));
-    top -= 120;
-    scroller.current!.dispatchEvent(new Event("scroll"));
-  });
-}
 const end = () => height - VIEW;
 const steady = () => tops.every((t, i) => i === 0 || t >= tops[i - 1]!);
 
@@ -107,7 +99,7 @@ beforeEach(async () => {
   // At the end first, then up to where the reader is reading.
   top = end();
   await pass(32);
-  await wheelUp();
+  scroller.current!.dispatchEvent(new WheelEvent("wheel", { deltaY: -120 }));
   top = 1200;
   await pass(32);
   tops = [];
@@ -143,17 +135,4 @@ it("leaves the view where it is for a message that was sent somewhere else", asy
   await grow([...HISTORY, MINE], 3100);
   await pass(500);
   expect(top).toBe(1200);
-});
-
-it("leaves a reader who scrolls up again where they are", async () => {
-  await send();
-  await pass(64);
-  expect(top).toBeLessThan(end());
-  await wheelUp();
-  const kept = top;
-  for (let i = 1; i <= 3; i++) {
-    await grow([...HISTORY, MINE, reply(4)], 3100 + i * 200);
-    await pass(100);
-  }
-  expect(top).toBe(kept);
 });

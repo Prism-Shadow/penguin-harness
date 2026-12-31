@@ -636,7 +636,7 @@ export function DraftView({
 
   // —— Auto-cache ——
   // Every change is written at once, a key as well as an option: the window may close, or the
-  // draft be parked, right after it. (A parked draft's text waits in memory: draft-sessions.ts.)
+  // draft be parked, right after it.
   const persistNow = useCallback(() => {
     if (!userId) return;
     const data: DraftCache = { text: textRef.current };
@@ -930,16 +930,16 @@ export function DraftView({
   // The approval mode and the Workspace of the first message come from the Project's defaults, and
   // the Session is created for an Agent and a model: it never goes out without them. Sending after
   // a failed read reads them once more.
-  const readDefaultsAgain = useCallback(() => {
-    setDefaultsFailed(false);
-    setDefaultsRound((n) => n + 1);
-    reloadTarget();
-  }, [reloadTarget]);
+  const defaultsMissing = defaultsFailed && !defaultsApplied;
   const agentsFailed = workspaceMachine === null && localAgents.length === 0 && !agentsLoading;
-  const modelsFailed = models === null && modelsRead?.state === "failed";
-  const listsFailed = agentsFailed || modelsFailed;
+  const modelsFailed = modelsRead?.state === "failed";
+  const readFailed = defaultsMissing || agentsFailed || modelsFailed;
   const readAgain = () => {
-    if (defaultsFailed) readDefaultsAgain();
+    if (defaultsMissing) {
+      setDefaultsFailed(false);
+      setDefaultsRound((n) => n + 1);
+      reloadTarget();
+    }
     if (agentsFailed) reloadAgents().catch(() => undefined);
     if (modelsFailed) modelsRead.again();
   };
@@ -977,10 +977,10 @@ export function DraftView({
   const readComposerText = useCallback(() => textRef.current, []);
   useEffect(() => {
     if (!sendWaiting) return;
-    if (!sendReady && !defaultsFailed && !listsFailed && !noModel) return;
+    if (!sendReady && !readFailed && !noModel) return;
     setSendWaiting(false);
     if (sendReady) composerRef.current?.send();
-  }, [sendWaiting, sendReady, defaultsFailed, listsFailed, noModel, composerRef]);
+  }, [sendWaiting, sendReady, readFailed, noModel, composerRef]);
 
   useEffect(() => {
     onAgentChange?.(resolvedAgentId, workspaceMachine);
@@ -1019,17 +1019,12 @@ export function DraftView({
       : remoteLink === "connected"
         ? remoteAgentsFailure
         : remoteAgentsEmpty(remoteLink, null);
-  const defaultsMissing = defaultsFailed && !defaultsApplied;
   const readBanner = sendWaiting ? (
-    <ComposerBanner tone="info">
-      {!defaultsApplied
-        ? S.chat.newChatDefaultsWaiting
-        : (machineReason ?? S.chat.newChatListsWaiting)}
-    </ComposerBanner>
+    <ComposerBanner tone="info">{machineReason ?? S.chat.newChatWaiting}</ComposerBanner>
   ) : (
-    (defaultsMissing || listsFailed) && (
+    readFailed && (
       <ComposerBanner action={{ label: S.common.retry, onClick: readAgain }}>
-        {defaultsMissing ? S.chat.newChatDefaultsFailed : S.chat.newChatListsFailed}
+        {S.chat.newChatReadFailed}
       </ComposerBanner>
     )
   );

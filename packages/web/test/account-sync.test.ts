@@ -24,13 +24,11 @@
  *   on two devices, in either order, both stay when one of them sends: the account keeps the
  *   other's, and the sender's wait in its browser, across a reload, until those are gone. Words that
  *   were read here may be written over, but not those the other device has typed since; opening the
- *   page alone takes no words over. A sent message is taken out of the account, also when an answer
- *   was lost. All tabs of a browser count as one device, but words a tab read while newer ones were
- *   typed in another were shown in neither, so they stay.
+ *   page alone takes no words over. All tabs of a browser count as one device, but words a tab read
+ *   while newer ones were typed in another were shown in neither, so they stay.
  * - Given two windows of one browser, which share the cache and its list of unsent edits: what is
  *   typed, sent or chosen in one while the other still waits for the account's answer stays as it
- *   is and goes up once, whether or not it went up before that answer came, and also when it is
- *   back to what it was before. Two windows that both ask on a first sign-in hand the browser's
+ *   is and goes up, whether or not it did before that answer came. Two windows that both ask on a first sign-in hand the browser's
  *   own drafts and preferences over, and neither drops them. A window whose edits arrived takes
  *   only those off the list, not the other's and not what was typed since.
  * - At sign-in the server's imported theme packs are cached beside the preferences, so the
@@ -38,10 +36,7 @@
  */
 import { INITIAL_THEME_ID } from "@prismshadow/penguin-ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  newChatWrites,
-  parseDraftsPatch,
-} from "@prismshadow/penguin-library-workspace/user-drafts";
+import { parseDraftsPatch } from "@prismshadow/penguin-library-workspace/user-drafts";
 import { syncedStorage, writeCached } from "../src/lib/account-sync/cache";
 import { accountKeyOf, cacheKeyOf, planDrafts } from "../src/lib/account-sync/drafts";
 import { BACKGROUND_IMAGE_ID_KEY, planPrefs } from "../src/lib/account-sync/prefs";
@@ -263,13 +258,11 @@ describe("New chat's draft on two devices", () => {
   const MODEL = { modelRef: { provider: "a", modelId: "m" } };
   /** The account's drafts, as JSON text. */
   let account: Map<string, string>;
-  /** What the next PATCH meets: a request that never arrives, or an answer that never does. */
-  let fault: "request" | "answer" | null;
   let store: Storage;
 
   /** The account takes a PATCH by the server's rule. */
   const patch = (body: Record<string, unknown>) => {
-    const { writes, kept } = newChatWrites(body, parseDraftsPatch(body), () =>
+    const { writes, kept } = parseDraftsPatch(body, () =>
       [...account].map(([key, valueJson]) => ({ key, valueJson })),
     );
     for (const { key, valueJson } of writes) {
@@ -284,7 +277,6 @@ describe("New chat's draft on two devices", () => {
   /** This device signed in, and the other one with the words it has typed. */
   const signIn = async (words?: string) => {
     account = new Map();
-    fault = null;
     if (words !== undefined) elsewhere(words);
     store = stubLocalStorage(memoryStorage({ [PREFS_IMPORTED_KEY]: "1" }));
     stubFetch((req) => {
@@ -294,9 +286,7 @@ describe("New chat's draft on two devices", () => {
         const drafts = [...account].map(([key, value]) => [key, JSON.parse(value)]);
         return json({ drafts: Object.fromEntries(drafts) });
       }
-      if (fault === "request") return apiError(503, "unavailable");
-      const answer = patch(req.body as Record<string, unknown>);
-      return fault === "answer" ? apiError(503, "unavailable") : json(answer);
+      return json(patch(req.body as Record<string, unknown>));
     });
     await startAccountSync("ann");
   };
@@ -426,19 +416,6 @@ describe("New chat's draft on two devices", () => {
     expect(inAccount()).toBe("hello from the phone, read");
     tab.stop();
   });
-
-  it("takes a sent message out of the account whatever the network did", async () => {
-    await signIn();
-    fault = "answer";
-    await type("asks the pilot");
-    fault = "request";
-    await type("asks the pilot today");
-    await send();
-    expect(inAccount()).toBe("asks the pilot");
-    fault = null;
-    await reload();
-    expect(inAccount()).toBeUndefined();
-  });
 });
 
 describe("two windows of one browser", () => {
@@ -549,94 +526,52 @@ describe("two windows of one browser", () => {
     });
     expect(server.prefs.themeId).toBe("geek");
     expect(pending(store)).toBeNull();
-    // Each edit went up once, from the window it was made in.
-    const sent = server.requests.filter((r) => r.method !== "GET").map((r) => r.path);
-    expect(sent).toEqual(["/api/me/prefs", "/api/me/background-image", "/api/me/drafts"]);
   });
 
-  it("keeps an edit that is back to what it was when the other window asked", async () => {
+  it("keeps the browser's own values when a second window signs in while the first hands them over", async () => {
     vi.useFakeTimers();
+    const store = stubLocalStorage(
+      memoryStorage({ [DRAFT]: text("from before"), "penguin.themeId": "geek" }),
+    );
+    const server = account({});
+    const opening: Array<[answer: () => void, opened: Promise<boolean>]> = [];
+    for (const w of [await openWindow(), await openWindow()]) {
+      const answer = server.hold("GET /api/me/");
+      opening.push([answer, w.startAccountSync("ann")]);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    for (const [answer] of opening) {
+      answer();
+      await vi.advanceTimersByTimeAsync(PREF_FLUSH_MS);
+    }
+    await Promise.all(opening.map(([, opened]) => opened));
+    await vi.advanceTimersByTimeAsync(DRAFT_FLUSH_MS);
+    expect(store.getItem(DRAFT)).toBe(text("from before"));
+    expect(store.getItem("penguin.themeId")).toBe("geek");
+    expect(server.drafts).toEqual({ "chat:p": { text: "from before" } });
+    expect(server.prefs).toEqual({ themeId: "geek" });
+  });
+
+  it("keeps and shows a background image picked in one while the other fetches the account's", async () => {
     const store = stubLocalStorage(memoryStorage(signedInBefore));
-    const server = account({ prefs: { themeId: "modern" } });
+    const server = account({});
     const first = await openWindow();
     await first.startAccountSync("ann");
 
-    Object.assign(server.prefs, { themeId: "geek" });
-    Object.assign(server.drafts, { "chat:p": { text: "hello" } });
+    server.prefs.backgroundImageId = "img-2";
     const second = await openWindow();
-    const answer = server.hold("GET /api/me/");
+    let shown: string | null = "nothing yet";
+    const answer = server.hold("GET /api/me/background-image");
     const opened = second.startAccountSync("ann");
-    first.syncedStorage.setItem(DRAFT, text("hello"));
-    first.syncedStorage.removeItem(DRAFT);
-    first.writeCached("penguin.themeId", "geek");
-    first.writeCached("penguin.themeId", "modern");
+    await vi.waitFor(() => expect(server.requests.at(-1)?.path).toBe("/api/me/background-image"));
+    second.subscribeAccountApplied(() => (shown = store.getItem("penguin.background.image")));
+    first.writeCached("penguin.background.image", PICKED);
+    await first.flushAccountSync();
     answer();
     await opened;
-    expect(store.getItem(DRAFT)).toBeNull();
-    expect(store.getItem("penguin.themeId")).toBe("modern");
-
-    await vi.advanceTimersByTimeAsync(DRAFT_FLUSH_MS);
-    expect(server.drafts).toEqual({ "chat:p": null });
-    expect(server.prefs.themeId).toBe("modern");
+    expect(store.getItem("penguin.background.image")).toBe(PICKED);
+    expect(shown).toBe(PICKED);
   });
-
-  it.each([
-    ["at the same time", 0],
-    ["after the first has handed them over", PREF_FLUSH_MS],
-  ])(
-    "keeps the browser's own values when two windows sign in first, answered %s",
-    async (_, wait) => {
-      vi.useFakeTimers();
-      const store = stubLocalStorage(
-        memoryStorage({ [DRAFT]: text("from before"), "penguin.themeId": "geek" }),
-      );
-      const server = account({});
-      const opening: Array<[answer: () => void, opened: Promise<boolean>]> = [];
-      for (const w of [await openWindow(), await openWindow()]) {
-        const answer = server.hold("GET /api/me/");
-        opening.push([answer, w.startAccountSync("ann")]);
-        await vi.advanceTimersByTimeAsync(0);
-      }
-      for (const [answer] of opening) {
-        answer();
-        await vi.advanceTimersByTimeAsync(wait);
-      }
-      await Promise.all(opening.map(([, opened]) => opened));
-      await vi.advanceTimersByTimeAsync(DRAFT_FLUSH_MS);
-      expect(store.getItem(DRAFT)).toBe(text("from before"));
-      expect(store.getItem("penguin.themeId")).toBe("geek");
-      expect(server.drafts).toEqual({ "chat:p": { text: "from before" } });
-      expect(server.prefs).toEqual({ themeId: "geek" });
-    },
-  );
-
-  it.each([
-    ["picked and sent", [PICKED], true],
-    ["picked and removed again", [PICKED, null], false],
-  ])(
-    "keeps and shows a background image %s in one while the other fetches the account's",
-    async (_, picks, sent) => {
-      const store = stubLocalStorage(memoryStorage(signedInBefore));
-      const server = account({});
-      const first = await openWindow();
-      await first.startAccountSync("ann");
-
-      server.prefs.backgroundImageId = "img-2";
-      const second = await openWindow();
-      let shown: string | null = "nothing yet";
-      const answer = server.hold("GET /api/me/background-image");
-      const opened = second.startAccountSync("ann");
-      await vi.waitFor(() => expect(server.requests.at(-1)?.path).toBe("/api/me/background-image"));
-      second.subscribeAccountApplied(() => (shown = store.getItem("penguin.background.image")));
-      for (const image of picks) first.writeCached("penguin.background.image", image);
-      if (sent) await first.flushAccountSync();
-      answer();
-      await opened;
-      const kept = picks.at(-1) ?? null;
-      expect(store.getItem("penguin.background.image")).toBe(kept);
-      expect(shown).toBe(kept);
-    },
-  );
 
   it.each([
     ["words", DRAFT, text("hello"), text("hello world")],

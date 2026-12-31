@@ -268,13 +268,10 @@ export interface MeRouteDeps {
   /** The setting domain's keybinding validator. */
   validateKeybindings: (value: unknown) => StoredKeybindings;
   /** The workspace domain's drafts parser and the account's bounds on them. */
-  parseDraftsPatch: (body: Record<string, unknown>) => readonly DraftWrite[];
-  /** Which of a PATCH's writes go through, and the keys that keep another browser's words. */
-  newChatWrites: (
+  parseDraftsPatch: (
     body: Record<string, unknown>,
-    writes: readonly DraftWrite[],
     held: () => StoredDraft[],
-  ) => { writes: readonly DraftWrite[]; kept: string[] };
+  ) => { writes: readonly DraftWrite[] } & DraftsPatchResponse;
   draftsMaxCount: number;
   draftsMaxTotalChars: number;
   /** The fixed upload-limit constants (the setting domain's attachment-limits file owns the numbers). */
@@ -561,9 +558,7 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
     const body = await readJson(c);
     const { userId } = c.var.user;
     // Read and written without a pause, so no other request comes in between.
-    const { writes, kept } = deps.newChatWrites(body, deps.parseDraftsPatch(body), () =>
-      deps.draftsRepo.list(userId),
-    );
+    const { writes, kept } = deps.parseDraftsPatch(body, () => deps.draftsRepo.list(userId));
     deps.draftsRepo.apply(userId, writes, {
       maxCount: deps.draftsMaxCount,
       maxChars: deps.draftsMaxTotalChars,

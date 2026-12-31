@@ -56,7 +56,7 @@ export interface DraftsPatchRequest {
 
 /** PATCH /api/me/drafts's answer. */
 export interface DraftsPatchResponse {
-  /** The drafts not written, since another browser's words stand there. */
+  /** The drafts whose words were not written, since another browser's stand there. */
   kept: string[];
 }
 
