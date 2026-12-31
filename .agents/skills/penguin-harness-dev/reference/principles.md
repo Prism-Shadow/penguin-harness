@@ -88,8 +88,8 @@ The one rule that decides most when you change a component, what must never happ
 | `a2ui` | A click fills the message box; the person presses Send | A broken block breaks the reply around it | `library/session/src/web/test/a2ui-reply.test.ts`, `packages/ui/test/a2ui.dom.test.ts` |
 | `machines` | A chat stays on its machine and runs on while you are away | A machine's refusal signs the person out here | `packages/server/test/machines-session-forward.test.ts`, `packages/web/e2e/session-offline.spec.mjs` (nightly) |
 | `project` | To anyone who is not a member, a Project does not exist | An answer or a log shows a key | `packages/server/test/authz.test.ts` |
-| `agent` | An update replaces only the defaults nobody changed | A value from its vault reaches a prompt or an export | `packages/core/test/kernel-version.test.ts`, `library/agent/test/agent-transfer.test.ts` |
-| `workspace` | With the sandbox on, what it cannot confine does not run | A member widens a sandbox past the server's settings | `library/sandbox/test/sandbox-floor.test.ts`, `packages/server/test/session-sandbox-api.test.ts` |
+| `agent` | An update replaces only the defaults nobody changed | An import replaces an Agent without a backup | `packages/core/test/kernel-version.test.ts`, `packages/server/test/agent-archive.test.ts` |
+| `workspace` | A folder someone names must exist; none is made for it | A page from a Workspace runs with the person's sign-in | `library/workspace/test/workspace-guard.test.ts`, `packages/server/test/workspace-preview.test.ts` |
 | `session` | The record is only added to, never rewritten | Prompt or tools change inside a running context | `packages/core/test/trace.test.ts`, `packages/core/test/prompt-cache-invariants.test.ts` |
 | `model` | Requests follow the settings file, not the built-in list | A key goes to a server it was not entered for | `packages/core/test/model-connection.test.ts` |
 | `plugins` | An install finishes whole or leaves nothing behind | Removing a plugin deletes people's data unasked | `library/plugin/test/install-rollback.test.ts`, `packages/server/test/plugin-uninstall.test.ts` |
@@ -98,6 +98,12 @@ The one rule that decides most when you change a component, what must never happ
 | `resources` | Each item is checked again right before it is removed | A clean-up removes something still in use | `packages/server/test/storage/storage.test.ts` |
 | `file-browser` | A save never overwrites what changed since you opened it | A path leads outside the Workspace | `packages/server/test/workspace-files.test.ts` |
 | `terminal` | A person's shell is closed to Agents and to other people | A reload ends a running shell | `packages/server/test/terminal-stream.test.ts`, `packages/web/e2e/terminal.spec.mjs` |
+| `mcp` | A server that fails is reported and never stops the chat | A vault value shows in an error or a Trace | `packages/core/test/mcp-tools.test.ts`, `packages/core/test/mcp-config.test.ts` |
+| `skill` | The prompt holds one line per Skill; its text is read on use | An install leaves a mix of two versions | `packages/core/test/agent-skills.test.ts` |
+| `sandbox` | With the sandbox on, what it cannot confine does not run | A member widens a sandbox past the server's settings | `library/sandbox/test/sandbox.test.ts`, `packages/server/test/session-sandbox-api.test.ts` |
+| `memory` | Only the index enters a chat; a memory is read when needed | An import overwrites a memory without a yes | `packages/core/test/memory.test.ts`, `library/agent/test/memory.test.ts` |
+| `vault` | A prompt names the keys and never carries a value | A value leaves in an export or an API answer | `packages/core/test/agent.test.ts`, `packages/server/test/vault.test.ts`, `packages/server/test/agent-archive.test.ts` |
+| `agent-api` | Only a signed-in person opens an Agent or makes a key | A refusal tells that a closed Agent exists | `packages/server/test/agent-api-settings.test.ts`, `packages/server/test/amsp-routes.test.ts` |
 | `trigger` | A run missed while the server was off is not made up | One time slot fires twice | `library/platform/test/scheduler.test.ts` |
 | `browser` | The moment you take over, the Agent's input stops | One browser stands in for the other, which has other accounts | `plugins/browser-automation/test/server/takeover.test.ts`; success on real websites: not measured yet |
 | `world` | A part that fails is reported; the rest still goes through | Messages that piled up while it was off start Tasks | `packages/server/test/messaging.test.ts`, `packages/server/test/messaging-telegram.test.ts` |
