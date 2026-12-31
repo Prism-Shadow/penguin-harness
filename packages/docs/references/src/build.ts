@@ -334,11 +334,18 @@ const STYLE_PARTS = [
   "styles/catalog.css",
 ] as const;
 
+/** The sites' brand face, inlined: the sidebar sets the product name in it beside the icon. */
+function brandFaceCss(): string {
+  const file = path.join(HERE, "../../../ui/src/fonts/aleo/aleo-brand.woff2");
+  const data = fs.readFileSync(file).toString("base64");
+  return `@font-face{font-family:"Aleo Brand";font-display:block;src:url(data:font/woff2;base64,${data}) format("woff2")}`;
+}
+
 function buildStyleBundle(): string {
   const parts = STYLE_PARTS.map((rel) => fs.readFileSync(path.join(HERE, rel), "utf8"));
   const twoslashCss = loadTwoslashCss();
   const codeCss = fs.readFileSync(path.join(HERE, "styles/code.css"), "utf8");
-  return [...parts, twoslashCss, codeCss].filter(Boolean).join("\n");
+  return [brandFaceCss(), ...parts, twoslashCss, codeCss].filter(Boolean).join("\n");
 }
 
 export async function buildSite(

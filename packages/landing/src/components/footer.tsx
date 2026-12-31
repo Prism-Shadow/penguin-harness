@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { SiteFooter, useSiteLocale } from "@prismshadow/penguin-ui/site";
 import type { SiteLinkProps } from "@prismshadow/penguin-ui/site";
 import { S } from "../lib/strings";
+import logoOnLight from "../../../../assets/logo/penguinharness-icon-on-light.svg";
 import { DOCS_URL, galleryUrl, LICENSE_URL, RELEASES_URL, REPO_URL } from "../lib/links";
 
 function routeLink({ href, ...props }: SiteLinkProps) {
@@ -16,6 +17,7 @@ export function Footer() {
       brand={{
         name: S.siteName,
         logo: `${import.meta.env.BASE_URL}penguin-logo.svg`,
+        logoOnLight,
         tagline: S.footer.tagline,
       }}
       columns={[

@@ -34,8 +34,9 @@ export function SiteFooter({
   links = [],
 }: {
   copyright: string;
-  /** The brand block of the full footer: logo, name and a one-line tagline. */
-  brand?: { name: string; logo: string; tagline: string };
+  /** The brand block of the full footer: logo, name and a one-line tagline. `logoOnLight` is the
+   *  logo without its tile, for a light page that is not plain white. */
+  brand?: { name: string; logo: string; logoOnLight?: string; tagline: string };
   /** The full footer's link columns; without brand or columns the footer is one line of `links`. */
   columns?: readonly SiteFooterColumn[];
   links?: readonly SiteFooterLink[];
@@ -65,8 +66,15 @@ export function SiteFooter({
           {brand && (
             <div className="max-w-xs">
               <div className="flex items-center gap-2">
-                <img src={brand.logo} alt="" className="h-7 w-7" />
-                <span className="site-footer-name">{brand.name}</span>
+                {brand.logoOnLight && (
+                  <img src={brand.logoOnLight} alt="" className="site-ui-mark-light h-7 w-7" />
+                )}
+                <img
+                  src={brand.logo}
+                  alt=""
+                  className={`h-7 w-7 ${brand.logoOnLight ? "site-ui-mark-dark" : ""}`}
+                />
+                <span className="site-ui-brand-name">{brand.name}</span>
               </div>
               <p className="site-footer-tagline mt-3 text-sm">{brand.tagline}</p>
             </div>
