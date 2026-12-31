@@ -15,6 +15,7 @@
  * - tabs of different kinds mix in one strip with always-visible per-tab ×s: a panel
  *   tab's × closes the panel, and the last tab closing leaves the dock open on its start page,
  *   which the toolbar's toggle still puts away;
+ * - at large text sizes the right dock keeps its active tab and close button visible beside chat;
  * - a whole dock moves to the other edge via its header button, a single tab via drag
  *   onto the drop targets;
  * - after configuring a model and sending the first message, Files can move to the bottom
@@ -359,6 +360,22 @@ test("two toolbar toggles: an opened empty dock shows its start page; hiding kee
   await page.getByTestId("dock-toggle-right").click();
   await expect(dockAt(page, "right")).toHaveCount(0);
   await expect(page.getByTestId("dock-toggle-right")).toHaveAttribute("aria-expanded", "false");
+});
+
+test("the right dock keeps its active tab visible at large text sizes", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 880 });
+  await provisionAndLogin(page.request, "docklarge", P);
+  await setAccountPrefs(page.request, { lang: "en", themeId: "modern", textSize: "xl" });
+  const projectId = await configureProjectModel(page.request);
+  const sessionId = await createSession(page.request, projectId);
+  await page.goto(`${BASE}/chat/${sessionId}`);
+  await openViaPicker(page, "right", "app-center");
+  const right = dockAt(page, "right");
+  const tab = right.getByTestId("dock-tab");
+  await expect(tab).toBeInViewport({ ratio: 0.99 });
+  await expect(right.getByTestId("dock-move")).toBeInViewport({ ratio: 0.99 });
+  await tab.getByTestId("dock-tab-close").click();
+  await expect(right.getByTestId("dock-pick-app-center")).toBeVisible();
 });
 
 test("the bottom dock spans the conversation and right dock while resizing", async ({ page }) => {

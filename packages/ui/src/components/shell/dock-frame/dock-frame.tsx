@@ -438,17 +438,19 @@ export function DockFrame({
   fullscreenHost,
   onFullscreenPhase,
 }: DockFrameProps) {
+  // In a narrow right dock the fixed buttons can consume the entire tab strip.
+  // Let the actions take a second row when they no longer fit beside the tabs.
   const header = (
     <header
       data-testid="dock-header"
       {...headerProps}
-      className={`flex min-h-10 shrink-0 items-center gap-2 border-b border-line px-2.5 py-1.5 text-xs ${
+      className={`flex min-h-10 shrink-0 items-center gap-2 border-b border-line px-2.5 py-1.5 text-xs @max-[18rem]/dock:flex-wrap @max-[18rem]/dock:gap-y-1 ${
         movable ? "cursor-grab select-none" : ""
       }`}
     >
       {tabs}
       <span className="min-w-0 flex-1" />
-      <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">{actions}</div>
     </header>
   );
 
@@ -519,7 +521,10 @@ export function DockFrame({
       className={boxClass}
     >
       {lifted && <WallpaperLayer />}
-      <div style={insideStyle} className={insideClass}>
+      <div
+        style={insideStyle}
+        className={position === "right" ? `@container/dock ${insideClass}` : insideClass}
+      >
         {header}
         {children}
       </div>
