@@ -4,8 +4,8 @@
 @import "./site-content.css";
 @import "./site-prose.css";
 @import "./components/content/prose/markdown-table.css";
-@import "./components/icons/logos/penguin-logo.css";
 @import "./brand.css";
+@import "./brand-mark.css";
 /* The showcase family's sheet, in Tailwind's `components` layer so a page's utilities beat it; the
    map onto the sites' palette is below. */
 @import "./components/showcase/showcase.css" layer(components);

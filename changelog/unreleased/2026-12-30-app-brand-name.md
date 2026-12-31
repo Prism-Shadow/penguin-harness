@@ -13,5 +13,5 @@ Where the penguin and the name "PenguinHarness" stand together as the logo, the 
 
 - **Places**: the page of a new chat, the sign-in page and the About dialog. The name in running text, window titles and the phone's top bar kept the theme's face.
 - **Penguin in light mode**: in the same three places the penguin lost its white tile, which stood out on the themes' tinted pages. Dark mode kept it. The Doodle theme still draws its own penguin on the page of a new chat.
-- **Phones**: at the largest text size the name moves below the penguin as a whole when the two do not fit on one line. Before, it broke in the middle.
+- **Narrow pages**: where penguin and name do not fit on one line, the name moves below the penguin whole. It breaks between "Penguin" and "Harness" only in a pane narrower than the name itself.
 - **Offline**: the app uses the font file of the public sites (2,132 bytes, only the letters of the name) and serves it with its own build. The shared rules moved from `site.css` to `packages/ui/src/brand.css`, which the sites and the app both import.

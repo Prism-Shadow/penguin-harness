@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 
@@ -61,7 +61,7 @@ export function StartDashboard({
       <div className="mx-auto my-auto w-full min-w-0 max-w-3xl shrink-0 py-4">
         <div data-slot="brand" className="mb-5 flex flex-col items-center gap-1 text-center">
           {/* The name is the logo's, not the theme's display title: one face, size and ink in every
-              theme. Too wide for a phone at the largest text size, it moves under the mark whole. */}
+              theme. Where the two do not fit on one line, the name moves under the mark. */}
           <div className="flex max-w-full flex-wrap items-center justify-center gap-3">
             <div data-slot="brand-mark" className="size-12 shrink-0">
               <PenguinLogo
@@ -70,8 +70,11 @@ export function StartDashboard({
                 className="h-full w-full rounded-[24%]"
               />
             </div>
-            <h1 data-slot="title" className="site-ui-brand-name text-3xl">
-              {S.appName}
+            <h1
+              data-slot="title"
+              className="site-ui-brand-name min-w-0 max-w-full whitespace-normal text-3xl"
+            >
+              <AppName />
             </h1>
           </div>
           <p className="text-sm text-fg-muted">{S.chat.start.tagline}</p>
@@ -89,6 +92,21 @@ export function StartDashboard({
       <StartVersionLine />
     </div>
   );
+}
+
+/**
+ * The product's name with a break opportunity between its words ("Penguin" / "Harness"): one
+ * word to a reader, but in a pane narrower than the name it breaks there instead of pushing the
+ * page sideways.
+ */
+function AppName() {
+  const words = S.appName.split(/(?=[A-Z])/);
+  return words.map((word, i) => (
+    <Fragment key={i}>
+      {i > 0 && <wbr />}
+      {word}
+    </Fragment>
+  ));
 }
 
 /** The release footer: the running version and its build date, as the App info dialog shows them. */

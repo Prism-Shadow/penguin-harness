@@ -1,4 +1,5 @@
-/* Shared by the app (theme.css) and the public sites (site.css). */
+/* The switch between the mark's two files (`PenguinLogo`, `SiteFooter`, the landing page's hero),
+   shared by the app (theme.css) and the public sites (site.css). */
 @layer components {
   /* The mark in its two files, where the page behind it is not plain white: without its tile on
      light, with it on dark, where the penguin's dark body needs it. */
