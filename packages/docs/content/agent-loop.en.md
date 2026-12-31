@@ -436,7 +436,7 @@ Runtime parameters fall into three tiers:
 The Environment is re-equipped at a rotation:
 
 - The vault's values go straight into the command environment of every command spawned from then on. Processes already running keep the environment they were started with.
-- MCP Servers are cached by config. An entry that did not change keeps its live connection and discovered tools; a removed or changed one is closed. Only new, changed, or previously failed ones connect, and the wait streams as the same `mcp_connect_begin` / `mcp_connect_end` pair the first run brackets it with, followed by the new `tool_list_ready`.
+- MCP Servers are cached by config, [on-demand ones](/tools#on-demand-servers) aside, which no context waits for. An entry that did not change keeps its live connection and discovered tools; a removed or changed one is closed. Only new, changed, or previously failed ones connect, and the wait streams as the same `mcp_connect_begin` / `mcp_connect_end` pair the first run brackets it with, followed by the new `tool_list_ready`.
 
 The rotated Trace file opens with the `session_meta` recording the prompt this context runs with, then the connect pair (if any) and the toolset record.
 

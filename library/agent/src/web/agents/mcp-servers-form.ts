@@ -11,6 +11,7 @@
  * localized messages.
  */
 import type { MCPServerConfig, ToolPermission } from "@prismshadow/penguin-core/interfaces";
+import { humanizeTokens } from "@prismshadow/penguin-web/internal";
 
 export type McpTransportKind = "stdio" | "http" | "sse";
 
@@ -22,6 +23,12 @@ export type McpPermissionMode = "auto" | ToolPermission;
 
 /** Permission mode of an entry that does not set one (core's DEFAULT_MCP_PERMISSION). */
 export const MCP_PERMISSION_DEFAULT: McpPermissionMode = "auto";
+
+/**
+ * How the model gets at one server's tools: `"direct"` puts each into its tool list, `"on-demand"`
+ * has it search for them when the task calls for one.
+ */
+export type McpExposure = "direct" | "on-demand";
 
 /** Editable string state backing the Add/Edit modal (multiline fields stay raw text). */
 export interface McpServerFormState {
@@ -40,6 +47,12 @@ export interface McpServerFormState {
   timeoutMs: string;
   maxOutputLength: string;
   permission: McpPermissionMode;
+  /** Undefined for an entry that doesn't say, which is direct; saving it writes nothing either. */
+  exposure: McpExposure | undefined;
+  /** What the server is for, in the model's words; the model reads it for an on-demand server only. */
+  description: string;
+  /** One tool name per line: those there are not for the Agent. */
+  disabledToolsText: string;
   /** Unrecognized config keys of the entry being edited; merged back verbatim on save. */
   extras: Record<string, unknown>;
   /** The plugin that installed the entry being edited (absent for the user's own); written back on save. */
@@ -105,6 +118,9 @@ const KNOWN_CONFIG_KEYS = new Set([
   "timeoutMs",
   "maxOutputLength",
   "permission",
+  "exposure",
+  "description",
+  "disabledTools",
 ]);
 
 export function emptyMcpForm(): McpServerFormState {
@@ -123,6 +139,9 @@ export function emptyMcpForm(): McpServerFormState {
     timeoutMs: String(MCP_BUDGET_DEFAULTS.timeoutMs),
     maxOutputLength: String(MCP_BUDGET_DEFAULTS.maxOutputLength),
     permission: MCP_PERMISSION_DEFAULT,
+    exposure: undefined,
+    description: "",
+    disabledToolsText: "",
     extras: {},
   };
 }
@@ -148,6 +167,16 @@ export function transportOf(entry: MCPServerConfig): McpTransportKind {
 export function permissionOf(entry: MCPServerConfig): McpPermissionMode {
   const p = entry.config["permission"];
   return p === "r" || p === "rw" || p === "auto" ? p : MCP_PERMISSION_DEFAULT;
+}
+
+/** Effective exposure of a stored entry. */
+export function exposureOf(entry: MCPServerConfig): McpExposure {
+  return entry.config["exposure"] === "on-demand" ? "on-demand" : "direct";
+}
+
+/** About how many tokens a server's tool definitions take: four bytes of JSON to one. */
+export function definitionTokens(bytes: number): string {
+  return humanizeTokens(Math.round(bytes / 4));
 }
 
 /** Loads a stored entry into form state (tolerates loosely-shaped configs). */
@@ -183,6 +212,9 @@ export function serverToForm(entry: MCPServerConfig): McpServerFormState {
         : MCP_BUDGET_DEFAULTS.maxOutputLength,
     ),
     permission: permissionOf(entry),
+    exposure: c["exposure"] === undefined ? undefined : exposureOf(entry),
+    description: typeof c["description"] === "string" ? c["description"] : "",
+    disabledToolsText: Array.isArray(c["disabledTools"]) ? c["disabledTools"].join("\n") : "",
     extras,
     ...(entry.plugin !== undefined ? { plugin: entry.plugin } : {}),
   };
@@ -271,6 +303,13 @@ export function formToServer(form: McpServerFormState): McpFormResult {
   // Same normalization as the budgets: the default is not written, so the entry keeps
   // following the default rather than pinning today's value.
   if (form.permission !== MCP_PERMISSION_DEFAULT) config["permission"] = form.permission;
+
+  if (form.exposure !== undefined) config["exposure"] = form.exposure;
+  const description = form.description.trim();
+  if (description !== "") config["description"] = description;
+  // Line breaks alone: a tool's name may have a comma in it.
+  const disabled = form.disabledToolsText.split("\n").flatMap((name) => name.trim() || []);
+  if (disabled.length > 0) config["disabledTools"] = [...new Set(disabled)];
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {

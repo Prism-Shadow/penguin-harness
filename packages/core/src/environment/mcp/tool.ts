@@ -31,7 +31,7 @@ const LLM_TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
  * server; without one, `readOnlyHint` is an untrusted hint and only an explicit true relaxes
  * to "r".
  */
-function mcpToolPermission(
+export function mcpToolPermission(
   server: Pick<ResolvedMCPServer, "permission">,
   tool: Tool,
 ): ToolPermission {
@@ -82,14 +82,15 @@ export function directTools(
   return [...out.values()];
 }
 
-/** Runs one call and streams its result the way Environment expects a tool to. */
-async function* runMcpTool(
+/** Runs one call and streams its result the way Environment expects a tool to; `accept` as in {@link McpServerClient.call}. */
+export async function* runMcpTool(
   server: McpServerClient,
   toolName: string,
   args: Record<string, unknown>,
   ctx: Pick<ToolExecutionContext, "toolCallId" | "signal">,
+  accept?: (tool: Tool | undefined) => void,
 ): AsyncGenerator<AmspRecord, ToolResult> {
-  const result = await server.call(toolName, args, ctx.signal);
+  const result = await server.call(toolName, args, ctx.signal, accept);
   const { text, images, failed } = projectToolResult(result, server.given);
   if (text !== "") {
     yield partialToolCallOutput({

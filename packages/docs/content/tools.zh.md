@@ -418,6 +418,9 @@ tools:
 | `timeoutMs` | 这个 Server 每个工具的执行超时；未设置时使用 Environment 默认值 |
 | `maxOutputLength` | 这个 Server 每个工具的输出上限；未设置时使用 Environment 默认值 |
 | `permission` | `auto` / `r` / `rw`，默认 `auto`；见[权限映射](#权限映射) |
+| `exposure` | `direct` / `on-demand`，默认 `direct`；见[按需 Server](#按需-server) |
+| `description` | 一句话说明 Server 的用途；只有按需 Server 的说明会给模型看 |
+| `disabledTools` | Agent 看不到也不能调用的工具，写 Server 自己的工具名，不带 `mcp__` 前缀 |
 
 这里的 `connectTimeoutMs`、`timeoutMs` 和 `maxOutputLength` 必须是正数，取值小于等于 0 的条目无效。`headers` 会附加到发往这个 Server 的每一个 HTTP 请求上，SSE 流也不例外，因此可以携带 `Authorization` 这类认证头。
 
@@ -434,7 +437,34 @@ tools:
         url: https://mcp.linear.app/mcp
         headers: { Authorization: "Bearer ${LINEAR_API_KEY}" }   # read from the agent's Vault
         permission: r        # auto (default) | r | rw
+    - name: github
+      config:
+        url: https://api.githubcopilot.com/mcp/
+        headers: { Authorization: "Bearer ${GITHUB_TOKEN}" }
+        exposure: on-demand  # direct (default) | on-demand
+        description: GitHub issues, pull requests and code search
+        disabledTools: [delete_repository]
 ```
+
+### 按需 Server
+
+直接提供的 Server 会把每个工具的定义放进每一次请求，工具一多，还没开始做事就占掉大量上下文。设为 `exposure: on-demand` 后，无论有多少个这样的 Server，模型只多出两个工具：
+
+- `mcp_search {query?, server?, limit?}` 查找工具，返回说明和参数 schema。只给 `server`、不给 `query` 时，列出该 Server 的工具。
+- `mcp_call {server, tool, arguments}` 运行其中一个工具。
+
+模型通过名称和 `description` 认识按需 Server，它们写在 `mcp_search` 的工具说明里。请在这里写清 Server 擅长什么，模型据此决定是否搜索。说明过长（一行超过 250 个字符）或 Server 很多时会被缩短。
+
+与直接提供的 Server 相比，有这些不同：
+
+- **连接。** 任何上下文都不会等待按需 Server。它在一个 Session 中第一次被搜索或调用时连接，此后保持连接；中途断开的，下一次搜索或调用会重新连接。搜索全部 Server 时，每个最多等 10 秒，并写明哪些没有答复；指定了 `server` 的搜索则按该 Server 的 `connectTimeoutMs` 等待。
+- **工具列表。** 两个工具的定义只取决于配置。Server 连接、断开或工具有变时，它们都保持不变，提供商的提示词缓存因此一直有效。
+- **审批与钩子。** 调用按它指名的工具判断：看该 Server 的 `permission` 和该工具的标注。`mcp_search` 为 `r`。`mcp_call` 会在审批之前连接 Server，因为只有实时列表能说明工具会做什么。以 `r` 放行的调用，如果在发出时 Server 已把该工具标为可写，就会被拒绝；再次调用时重新判断。钩子看到的名称是 `mcp__<server>__<tool>`，参数是该工具自己的参数，与直接提供的 Server 相同。
+- **限制。** Server 的 `timeoutMs` 和 `maxOutputLength` 对它的调用生效。
+
+调用的参数由 Server 检查，它返回的错误会交给模型，与直接提供的 Server 相同。超过 5,000 个字符的 schema 在搜索结果里会缩短；用工具名搜索并设 `limit: 1`，可以看到更多内容。
+
+没有写 `exposure` 的条目就是直接提供。重新安装插件时，它的条目会保留 Agent 上的 `exposure`、较严的 `permission`、插件没有提供时的 `description`，以及两边停用的全部工具；其余内容以插件为准。
 
 ### Vault 引用
 
@@ -457,7 +487,7 @@ tools:
 - 连接期间中断会结束等待，下一次 `run()` 会连接尚未连上的 Server。正在建立的连接会在各自的 `connectTimeoutMs` 内继续，由下一次运行接手。
 - 两种建立连接的方式都支持：先尝试 `initialize` 握手；Server 拒绝握手时，改用 2026-07-28 版协议。
 - 发现的工具是模型上下文的一份快照。Server 通知工具列表有变（`tools/list_changed`）时，当前上下文不受影响，下一个上下文采用新列表。
-- 压缩开启下一个上下文时，连接方式未变的 Server 保留现有连接。是否改变只看传输字段和它们引用的 Vault 值：修改 `permission`、`timeoutMs` 或 `maxOutputLength` 会直接生效，不会重启 Server。已移除或连接方式改变的 Server 会断开，所有没有连接的 Server 都会连接。连接事件对只在有 Server 需要连接时才出现，而 `tool_list_ready` 总是会发出（见[上下文压缩](/agent-loop)）。
+- 压缩开启下一个上下文时，连接方式未变的 Server 保留现有连接。是否改变只看传输字段和它们引用的 Vault 值：修改 `permission`、`timeoutMs`、`maxOutputLength` 或描述会直接生效，不会重启 Server。已移除或连接方式改变的 Server 会断开，所有没有连接的 Server 都会连接。连接事件对只在有 Server 需要连接时才出现，而 `tool_list_ready` 总是会发出（见[上下文压缩](/agent-loop)）。
 - Server 中途断开（进程退出，或不再认得这个会话）后，会在下一次调用它的工具时或下一个上下文重新连接。断开时正在执行的调用会立即失败，并且**不会重新发送**，因为它可能已经生效。只有 Server 的回答表明调用没有执行时（例如会话已过期）才会再发一次。
 - Server 连不上或条目无效时，只会在 stderr 上输出一条警告并跳过。**Session 绝不会因此阻塞。** 按「待设置」或「需登录」跳过的 Server 从不会被连接，它的连接结果是一次失败，错误码为 `mcp_needs_setup` 或 `mcp_sign_in_required`。条目没有 `Authorization` 请求头而 Server 返回 401 时，错误码也是 `mcp_sign_in_required`。
 - 发现的工具以 `mcp__<server>__<tool>` 的形式加入扁平的工具命名空间。全名不符合 LLM 工具名规范（字母、数字、`_` 和 `-`，最多 128 个字符），或者 Server 重复列出的工具，会跳过并给出警告。其余工具与内置工具一样，走相同的[执行契约](#执行契约)（超时、截断、中断）和[审批](#审批)流程。

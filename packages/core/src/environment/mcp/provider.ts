@@ -6,7 +6,7 @@
  * flat tool namespace collision-free (builtin names never carry the prefix, and the server
  * name — validated to a safe alphabet — separates servers from each other).
  *
- * The servers connect in a phase that `listTools()` runs: in parallel, each within its own
+ * Direct servers connect in a phase that `listTools()` runs: in parallel, each within its own
  * `connectTimeoutMs`. One that fails, or whose entry is invalid, is a warning and a failed result,
  * never the end of the Session. One that cannot connect yet (a vault key is missing, it needs an
  * OAuth sign-in) is reported the same way and never contacted.
@@ -16,12 +16,17 @@
  * next context: it keeps the connection of every server whose transport — vault values included —
  * is unchanged and closes the others; the next phase connects the rest.
  *
+ * On-demand servers stand apart: no phase connects or reports them, and their tools never join the
+ * list. While there is one, the list starts with the two tools of gateway.ts that lead to them.
+ *
  * Docs: /docs/tools § "MCP servers".
  */
-import type { McpServerConnectResult } from "@prismshadow/amsp/records";
+import type { McpServerConnectResult, ToolCallPayload } from "@prismshadow/amsp/records";
 import type { MCPServerConfig, ToolDefinition, ToolPermission } from "../../interfaces/index.js";
+import { MCP_CALL_NAME } from "../../interfaces/index.js";
 import type { BuiltinTool } from "../tools/types.js";
-import { mcpSkipMessage, resolveMCPServers, type SkippedMCPServer } from "./config.js";
+import { isOnDemand, mcpSkipMessage, resolveMCPServers, type SkippedMCPServer } from "./config.js";
+import { McpGateway } from "./gateway.js";
 import { describeError } from "./redaction.js";
 import { McpConnectError, McpServerClient, type McpServerHost } from "./server.js";
 import { MCP_TOOL_PREFIX, directTools } from "./tool.js";
@@ -40,10 +45,12 @@ export interface McpToolProviderOptions extends McpSpawnOptions {
 export class McpToolProvider {
   /** The servers of the current model context, by name, in config order; the connected ones outlive a `reconfigure`. */
   private servers = new Map<string, McpServerClient>();
-  /** The valid servers of the current model context that cannot connect yet (needs setup, sign-in): reported at every phase, never contacted. */
+  /** The valid direct servers of the current model context that cannot connect yet (needs setup, sign-in): reported at every phase, never contacted. */
   private skipped: SkippedMCPServer[] = [];
-  /** Every configured server's name, connectable or skipped, in config order: the order the phase results follow. */
+  /** Every direct server's name, connectable or skipped, in config order: the order the phase results follow. */
   private order: string[] = [];
+  /** The way to the on-demand servers of the current model context; null when it has none. */
+  private gateway: McpGateway | null = null;
   private configWarnings: string[] = [];
   private readonly host: McpServerHost;
   private closed = false;
@@ -68,16 +75,19 @@ export class McpToolProvider {
     this.configure(entries, vault ?? {});
   }
 
-  /** Connects the pending servers (once per phase) and returns the LLM-facing definitions of every discovered MCP tool. */
+  /**
+   * Connects the pending servers (once per phase) and returns the LLM-facing definitions: the
+   * two gateway tools while a server is on demand, then every discovered MCP tool.
+   */
   async listTools(): Promise<ToolDefinition[]> {
     await this.ensure();
-    return this.defs;
+    return [...(this.gateway?.definitions ?? []), ...this.defs];
   }
 
   /**
-   * Configured servers without a live connection — never connected yet, failed on their
+   * Direct servers without a live connection — never connected yet, failed on their
    * last phase, gone since, changed by `reconfigure`, or skipped (needs setup, sign-in): the
-   * ones the next context's phase will contact or report. Empty while every configured server
+   * ones the next context's phase will contact or report. Empty while every direct server
    * is connected.
    */
   pendingServerNames(): string[] {
@@ -119,28 +129,49 @@ export class McpToolProvider {
       this.servers.set(server.name, client);
     }
     for (const gone of before.values()) void gone.close().catch(() => {});
-    this.skipped = resolved.skipped;
+    this.skipped = resolved.skipped.filter((server) => !isOnDemand(server));
     this.configWarnings = resolved.warnings;
     const known = new Map([...this.servers.values(), ...resolved.skipped].map((s) => [s.name, s]));
     const names = [...new Set(entries.map((entry) => entry?.name))];
     const all = names.flatMap((name) => known.get(name) ?? []);
-    this.order = all.map((s) => s.name);
+    const onDemand = all.filter((s) => isOnDemand(s instanceof McpServerClient ? s.settings : s));
+    this.order = all.filter((s) => !onDemand.includes(s)).map((s) => s.name);
+    this.gateway = onDemand.length > 0 ? new McpGateway(onDemand, this.order) : null;
   }
 
   /**
-   * Resolves an executable wrapper by full tool name; connects first if discovery has not
+   * Resolves an executable wrapper by tool name; connects first if discovery has not
    * run yet (executeTool can arrive without a prior listTools on embedder-driven runs).
-   * Non-MCP names resolve to undefined without triggering a connect.
+   * Non-MCP names resolve to undefined without triggering a connect. The arguments are read
+   * for `mcp_call` alone, which runs under the limits of the server they name.
    */
-  async resolveTool(name: string): Promise<BuiltinTool | undefined> {
+  async resolveTool(name: string, argumentsJson = ""): Promise<BuiltinTool | undefined> {
+    const gateway = this.gateway?.tool(name, argumentsJson);
+    if (gateway !== undefined) return gateway;
     if (!name.startsWith(MCP_TOOL_PREFIX)) return undefined;
     await this.ensure();
     return this.byName.get(name);
   }
 
-  /** Permission of a discovered MCP tool (undefined before discovery or for unknown names). */
+  /** What to tell the model about a tool name nothing answers to; undefined when there is nothing to add. */
+  unknownToolHint(name: string): string | undefined {
+    return this.gateway?.directNameHint(name);
+  }
+
+  /** Permission of a discovered MCP tool or a gateway tool (undefined before discovery or for unknown names). */
   toolPermission(name: string): ToolPermission | undefined {
-    return this.byName.get(name)?.definition.permission;
+    return (this.byName.get(name) ?? this.gateway?.tool(name, ""))?.definition.permission;
+  }
+
+  /** The permission of what an `mcp_call` runs (see McpGateway.permissionOf); undefined for any other call. */
+  callPermission(call: ToolCallPayload): Promise<ToolPermission> | undefined {
+    if (call.name !== MCP_CALL_NAME) return undefined;
+    return this.gateway?.permissionOf(call.arguments, call.tool_call_id);
+  }
+
+  /** An `mcp_call` under the name and arguments of the tool it runs; undefined for any other call, and for one that names no tool. */
+  asDirectCall(call: ToolCallPayload): { name: string; arguments: string } | undefined {
+    return call.name === MCP_CALL_NAME ? this.gateway?.asDirectCall(call.arguments) : undefined;
   }
 
   /** Closes every client (stdio child processes included), for good. Idempotent. */
@@ -177,7 +208,7 @@ export class McpToolProvider {
 
   private async connectAll(signal: AbortSignal): Promise<void> {
     for (const warning of this.configWarnings) this.host.warn(warning);
-    const pending = [...this.servers.values()].filter((server) => !server.connected);
+    const pending = this.directServers().filter((server) => !server.connected);
     const outcomes = await Promise.all(pending.map((server) => this.connectOne(server, signal)));
     this.connecting = null;
     const counts = this.publish();
@@ -239,7 +270,7 @@ export class McpToolProvider {
     this.byName.clear();
     this.defs = [];
     const counts = new Map<string, number>();
-    for (const server of this.servers.values()) {
+    for (const server of this.directServers()) {
       const tools = directTools(server, (message) => this.warnOnce(message));
       counts.set(server.name, tools.length);
       for (const tool of tools) {
@@ -253,6 +284,10 @@ export class McpToolProvider {
       }
     }
     return counts;
+  }
+
+  private directServers(): McpServerClient[] {
+    return [...this.servers.values()].filter((server) => !isOnDemand(server.settings));
   }
 
   /** The list is built at every context; what is wrong with a server's tools is said once. */

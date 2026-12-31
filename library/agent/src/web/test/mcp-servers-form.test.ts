@@ -175,6 +175,46 @@ describe("formToServer", () => {
   });
 });
 
+describe("how the model gets at the tools", () => {
+  const base = { transport: "http", url: "https://x/mcp" };
+  const saved = (config: Record<string, unknown>) => {
+    const built = formToServer(serverToForm({ name: "a", config: { ...base, ...config } }));
+    return built.ok ? built.server.config : null;
+  };
+
+  it("keeps an entry as it is, whether it says so or not", () => {
+    for (const config of [
+      {},
+      { exposure: "direct" },
+      { exposure: "on-demand", description: "Issues", oauth: { scopes: ["read"] } },
+      { disabledTools: ["a,b", "c"] },
+    ]) {
+      expect(saved(config)).toEqual({ ...base, ...config });
+    }
+  });
+
+  it("writes what was chosen and typed", () => {
+    const built = formToServer({
+      ...serverToForm({ name: "a", config: base }),
+      exposure: "on-demand",
+      description: "  Issues ",
+      disabledToolsText: "list\n\n get \nlist",
+    });
+    expect(built).toEqual({
+      ok: true,
+      server: {
+        name: "a",
+        config: {
+          ...base,
+          exposure: "on-demand",
+          description: "Issues",
+          disabledTools: ["list", "get"],
+        },
+      },
+    });
+  });
+});
+
 describe("entryToTest", () => {
   // Saved without an explicit transport and with the default permission spelled out: the
   // form's own rebuild of it names the transport and leaves the default out.

@@ -29,7 +29,12 @@
  */
 import path from "node:path";
 import { partialToolCallOutput, toolCallOutput, userText } from "@prismshadow/amsp/records";
-import type { McpServerConnectResult, AmspRecord, ToolStatus } from "@prismshadow/amsp/records";
+import type {
+  AmspRecord,
+  McpServerConnectResult,
+  ToolCallPayload,
+  ToolStatus,
+} from "@prismshadow/amsp/records";
 import type {
   ApproveFn,
   BackgroundCommandInfo,
@@ -56,6 +61,7 @@ import { BUILTIN_TOOL_FACTORIES } from "./tools/registry.js";
 import { SandboxedFsHost, fsWorkerArgv } from "./tools/fs-worker.js";
 import { lazyToolFs, localFsPort } from "./tools/fs-port.js";
 import type { ToolFs } from "./tools/fs-port.js";
+import { MCP_CALL_NAME, readMcpCall } from "../interfaces/index.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
@@ -91,7 +97,10 @@ const DETAIL_ARG_KEYS = [
   "query",
 ] as const;
 
-function extractToolCallMeta(args: Record<string, unknown>): {
+function extractToolCallMeta(
+  name: string,
+  args: Record<string, unknown>,
+): {
   detail?: string;
   description?: string;
 } {
@@ -103,6 +112,7 @@ function extractToolCallMeta(args: Record<string, unknown>): {
       break;
     }
   }
+  if (name === MCP_CALL_NAME) detail = readMcpCall(JSON.stringify(args))?.target;
   const rawDesc = args["description"];
   const description =
     typeof rawDesc === "string" && rawDesc.trim().length > 0 ? rawDesc.trim() : undefined;
@@ -654,7 +664,7 @@ export class Environment implements EnvironmentInterface {
       toolCallId,
       name: entry.name,
       startedAtMs: entry.startedAtMs,
-      ...extractToolCallMeta(entry.args),
+      ...extractToolCallMeta(entry.name, entry.args),
       ...(entry.pid !== undefined ? { pid: entry.pid } : {}),
       ...(entry.subagentSessionId !== undefined
         ? { subagentSessionId: entry.subagentSessionId }
@@ -674,7 +684,8 @@ export class Environment implements EnvironmentInterface {
    * Only exposes `{name, description, parameters}`, dropping permission/maxOutputLength.
    * MCP Server tools follow the builtin list: the first call connects the configured
    * servers and appends their discovered tools as `mcp__<server>__<tool>` entries
-   * (unreachable servers are skipped with a stderr warning; see environment/mcp/).
+   * (unreachable servers are skipped with a stderr warning; see environment/mcp/). A server
+   * exposed on demand is neither connected nor listed: `mcp_search` and `mcp_call` lead to it.
    */
   async listTools(): Promise<ToolDefinition[]> {
     const builtin = this.toolConfig.customTools
@@ -706,6 +717,16 @@ export class Environment implements EnvironmentInterface {
     );
   }
 
+  /** See EnvironmentInterface.callPermission. */
+  callPermission(call: ToolCallPayload): ToolPermission | Promise<ToolPermission> {
+    return this.mcp?.callPermission(call) ?? this.toolPermission(call.name) ?? "rw";
+  }
+
+  /** See EnvironmentInterface.judgedCall. */
+  judgedCall(call: ToolCallPayload): { name: string; arguments: string } {
+    return this.mcp?.asDirectCall(call) ?? call;
+  }
+
   /**
    * Executes an approved tool call, streaming `partial_tool_call_output` and a final
    * `tool_call_output`; nested messages carrying origin pass through unchanged. Dispatches by
@@ -731,9 +752,9 @@ export class Environment implements EnvironmentInterface {
 
     // Builtin lookup first; an MCP-prefixed name resolves through the provider (which
     // connects on demand — resolution failures fall through to the unknown-tool reply).
-    const tool = this.tools.get(name) ?? (await this.mcp?.resolveTool(name));
+    const tool = this.tools.get(name) ?? (await this.mcp?.resolveTool(name, payload.arguments));
     if (!tool) {
-      yield* emitFailure(toolCallId, `Unknown tool: ${name}`);
+      yield* emitFailure(toolCallId, this.mcp?.unknownToolHint(name) ?? `Unknown tool: ${name}`);
       return;
     }
 

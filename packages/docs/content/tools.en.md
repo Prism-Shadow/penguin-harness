@@ -418,6 +418,9 @@ All three transports share these optional fields:
 | `timeoutMs` | Execution timeout for every tool of that Server; the Environment default when unset |
 | `maxOutputLength` | Output cap for every tool of that Server; the Environment default when unset |
 | `permission` | `auto` / `r` / `rw`, default `auto`; see [Permission mapping](#permission-mapping) |
+| `exposure` | `direct` / `on-demand`, default `direct`; see [On-demand servers](#on-demand-servers) |
+| `description` | What the Server is for, in a sentence. The model reads it for an on-demand Server only |
+| `disabledTools` | Tools the agent can neither see nor call, by the Server's own names, without the `mcp__` prefix |
 
 `connectTimeoutMs`, `timeoutMs` and `maxOutputLength` must be positive numbers here; an entry with a value of 0 or less is invalid. `headers` are attached to every HTTP request to that Server, SSE stream included, so they can carry auth headers such as `Authorization`.
 
@@ -434,7 +437,34 @@ tools:
         url: https://mcp.linear.app/mcp
         headers: { Authorization: "Bearer ${LINEAR_API_KEY}" }   # read from the agent's Vault
         permission: r        # auto (default) | r | rw
+    - name: github
+      config:
+        url: https://api.githubcopilot.com/mcp/
+        headers: { Authorization: "Bearer ${GITHUB_TOKEN}" }
+        exposure: on-demand  # direct (default) | on-demand
+        description: GitHub issues, pull requests and code search
+        disabledTools: [delete_repository]
 ```
+
+### On-demand servers
+
+A direct Server puts the definition of each of its tools into every request, so a Server with many tools fills the context before anything is asked of it. With `exposure: on-demand` the model gets two tools instead, however many such Servers there are:
+
+- `mcp_search {query?, server?, limit?}` finds tools and returns their descriptions and argument schemas. With a `server` and no `query` it lists that Server's tools.
+- `mcp_call {server, tool, arguments}` runs one of them.
+
+The model knows an on-demand Server by its name and `description`, which stand in the description of `mcp_search`. Write there what the Server is good for: the model decides by it whether to search. A line longer than 250 characters is shortened, and more so when there are many Servers.
+
+What differs from a direct Server:
+
+- **Connecting.** No context waits for an on-demand Server. It connects at its first search or call in a Session and stays connected; one that went away is connected again by the next. A search of all Servers waits up to 10 seconds for each and names those that didn't answer; one that names a `server` waits for its `connectTimeoutMs`.
+- **The tool list.** The two definitions depend on the configuration alone. A Server that connects, goes away or changes its tools leaves them as they are, so the provider's prompt cache stays valid.
+- **Approval and hooks.** A call is judged as the tool it names: by that Server's `permission` and that tool's annotation. `mcp_search` is `r`. `mcp_call` connects the Server before the approval, because only the live list says what a tool may do. A call allowed as `r` is refused if the Server says that its tool writes by the time the call is sent; made again, it is judged anew. Hooks see the call under the name `mcp__<server>__<tool>` with the tool's own arguments, as for a direct Server.
+- **Limits.** `timeoutMs` and `maxOutputLength` of the Server apply to its calls.
+
+The Server checks the arguments of a call and its own error goes to the model, as for a direct Server. A schema longer than 5,000 characters is shortened in search results; searching for the tool's name with `limit: 1` shows more of it.
+
+An entry without `exposure` is direct. When a plugin is reinstalled, its entries keep the agent's `exposure`, the stricter `permission`, a `description` the plugin has none for, and the disabled tools of both; everything else is the plugin's.
 
 ### Vault references
 
@@ -457,7 +487,7 @@ An existing entry that holds a literal `${…}` in a value reads it as a referen
 - Aborting during the connect ends the wait, and the next `run()` connects the Servers still missing. A connection already being opened goes on within its `connectTimeoutMs`, and that run takes it over.
 - Both ways of opening a connection work: the `initialize` handshake, which is tried first, and protocol revision 2026-07-28, for a Server that refuses the handshake.
 - The discovered tools are a snapshot for the model context. A Server that announces another tool list (`tools/list_changed`) changes nothing in the running context; the next one takes the new list.
-- When a compaction opens the next context, a Server that is reached the same way keeps its live connection. Its transport fields and the Vault values they reference decide that: a new `permission`, `timeoutMs` or `maxOutputLength` applies without starting the Server again. Removed Servers and those reached another way are closed, and every Server without a connection connects. The connect event pair appears only when some Server needs connecting, while `tool_list_ready` is always emitted (see [Compaction](/agent-loop)).
+- When a compaction opens the next context, a Server that is reached the same way keeps its live connection. Its transport fields and the Vault values they reference decide that: a new `permission`, `timeoutMs`, `maxOutputLength` or description applies without starting the Server again. Removed Servers and those reached another way are closed, and every Server without a connection connects. The connect event pair appears only when some Server needs connecting, while `tool_list_ready` is always emitted (see [Compaction](/agent-loop)).
 - A Server that goes away, because its process ended or it forgot the session, is connected again at its next tool call or at the next context. The call it went away in fails at once and is **not sent again**, since it may have taken effect. A call is sent a second time only after an answer that says it was not run, such as an expired session.
 - An unreachable Server or an invalid entry only produces a warning on stderr and is skipped. **The Session is never blocked.** A Server skipped as needs setup or sign-in required is never contacted, and its connect result is a failure with the `mcp_needs_setup` or `mcp_sign_in_required` code. A Server that answers 401 to an entry without an `Authorization` header also gets `mcp_sign_in_required`.
 - Discovered tools join the flat tool namespace as `mcp__<server>__<tool>`. A tool whose full name is not a valid LLM tool name (letters, digits, `_` and `-`, at most 128 characters) or that the Server lists twice is skipped with a warning. The rest go through the same [execution contract](#execution-contract) (timeout, truncation, interruption) and [approval](#approval) flow as built-in tools.

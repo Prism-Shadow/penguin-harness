@@ -5,7 +5,7 @@
  *   next call starts the server anew and is answered, and the tool list stays as it was.
  * - Given a server that died between two contexts, the next context reports it as pending and
  *   connects it again.
- * - Given an entry whose permission or limits changed, the next context keeps the
+ * - Given an entry whose permission, limits or description changed, the next context keeps the
  *   process and applies the new values.
  * - Given a server that announces another tool list, the running context keeps the list it was
  *   given and the next one takes the new list, without a new process.
@@ -118,14 +118,14 @@ describe("MCP servers over the life of a Session", () => {
     expect((await call("mcp__odd__pid")).status).toBe("completed");
   });
 
-  it("keeps the process when only the entry's permission or limits change, and applies them", async () => {
+  it("keeps the process when only the entry's permission, limits or description change, and applies them", async () => {
     open([odd()]);
     await env!.listTools();
     const first = await call("mcp__odd__pid");
     env!.reconfigure({
       toolConfig: {
         customTools: [],
-        mcpServers: [odd({ permission: "r", maxOutputLength: 4 })],
+        mcpServers: [odd({ permission: "r", maxOutputLength: 4, description: "An odd server." })],
       },
       vault: {},
     });

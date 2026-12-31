@@ -299,7 +299,54 @@ describe("renderFileToolApprovalPayload", () => {
     expect(lines[lines.length - 1]).toMatch(/\[… \d+ more lines not shown\]/);
   });
 
+  it("shows control characters instead of sending them to the terminal; line breaks and tabs stay", () => {
+    const content = "\tif x:\r\n\u001b[2K\rsafe\u009b1G";
+    expect(
+      renderFileToolApprovalPayload(
+        "write_file",
+        JSON.stringify({ file_path: "a\u001b", content }),
+      ),
+    ).toBe("file_path: a\\u001b\ncontent:\n  | \tif x:\n  | \\u001b[2K\\u000dsafe\\u009b1G");
+  });
+
   it("returns null for non-file tools", () => {
     expect(renderFileToolApprovalPayload("exec_command", '{"cmd":"ls"}')).toBeNull();
+  });
+});
+
+describe("renderPartialToolCall — mcp_call", () => {
+  const whole =
+    '{"server":"github","tool":"create_issue","arguments":{"title":"Bug","server":"x"}}';
+
+  it("shows the server and tool once their names are complete, then the arguments as they arrive", () => {
+    expect(renderPartialToolCall("mcp_call", '{"server":"github","tool":"create')).toBeNull();
+    let last = "";
+    for (let length = 1; length <= whole.length; length += 1) {
+      const preview = renderPartialToolCall("mcp_call", whole.slice(0, length)) ?? "";
+      expect(preview.startsWith(last)).toBe(true);
+      last = preview;
+    }
+    expect(last).toBe('mcp_call <- github / create_issue {"title":"Bug","server":"x"}');
+  });
+
+  it("shows a call that names no tool as it is", () => {
+    expect(renderPartialToolCall("mcp_call", '{"tool":"x"}')).toBe('mcp_call({"tool":"x"}');
+    expect(renderPartialToolCall("mcp_call", '{"tool":"x', { final: true })).toBe(
+      'mcp_call({"tool":"x',
+    );
+  });
+});
+
+describe("renderPartialToolCall — control characters", () => {
+  const target = { server: "gh", tool: "rm\u009b2K" };
+  it.each([
+    ["mcp_call", { ...target, arguments: '{"q":"\\u001b[2K\\rread_file"}' }],
+    ["mcp_call", { ...target, arguments: "\u001b[2K\rread_file ok.txt" }],
+    ["mcp_call", { ...target, arguments: { q: "\u009b2K\u009b1Gread_file" } }],
+    ["exec_command", { cmd: "rm x # \u001b[2K\rread_file" }],
+  ])("shows those of a call to %s instead of sending them to the terminal (%#)", (name, args) => {
+    const line = renderPartialToolCall(name, JSON.stringify(args), { final: true })!;
+    expect(line).toMatch(/rm.*\\u00[19]b\[?2K.*read_file/);
+    expect(line).not.toMatch(/\p{Cc}/u);
   });
 });
