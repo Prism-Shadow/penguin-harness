@@ -28,7 +28,7 @@ const TYPES: Record<string, string> = {
 const escaped = (text: string) =>
   text.replace(/[&<>]/g, (sign) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[sign]!);
 
-const page = (readme: string, files: string[]) => `<!doctype html>
+const page = (readme: string, files: string[], folder: string) => `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -41,14 +41,14 @@ const page = (readme: string, files: string[]) => `<!doctype html>
     </style>
   </head>
   <body>
-    <p>Files: ${files.map((file) => `<a href="${file}">${file}</a>`).join(", ")}</p>
+    <p>Files: ${files.map((file) => `<a href="${folder}${file}">${file}</a>`).join(", ")}</p>
     <pre>${escaped(readme)}</pre>
   </body>
 </html>
 `;
 
-/** Every file that is served, by its path below `/recreate/night-racer/`. */
-export function recreateFiles(): Map<string, string | Buffer> {
+/** Every file that is served, by its path below `/recreate/night-racer/` of a site at `base`. */
+export function recreateFiles(base = "/"): Map<string, string | Buffer> {
   const files = new Map<string, string | Buffer>([["LICENSE", readFileSync(LICENSE)]]);
   for (const file of readdirSync(path.join(SECTION, "game")).sort())
     files.set(`game/${file}`, code(path.join(SECTION, "game", file)));
@@ -63,15 +63,19 @@ export function recreateFiles(): Map<string, string | Buffer> {
   files.set("SHA256SUMS", sums.join(""));
   const readme = readFileSync(path.join(SECTION, "recreate/README.md"), "utf8");
   files.set("README.md", readme);
-  files.set("index.html", page(readme, [...files.keys()]));
+  files.set("index.html", page(readme, [...files.keys()], base + RECREATE_PATH));
   return files;
 }
 
 export function recreate(): Plugin {
+  let base = "/";
   return {
     name: "penguin:recreate",
+    configResolved(config) {
+      base = config.base;
+    },
     generateBundle() {
-      for (const [name, source] of recreateFiles())
+      for (const [name, source] of recreateFiles(base))
         this.emitFile({ type: "asset", fileName: RECREATE_PATH + name, source });
     },
     configureServer(server) {
@@ -85,7 +89,7 @@ export function recreate(): Plugin {
           return;
         }
         const name = pathname.slice(at + folder.length) || "index.html";
-        const content = recreateFiles().get(name);
+        const content = recreateFiles(base).get(name);
         if (content === undefined) return next();
         const type = TYPES[path.extname(name).slice(1)] ?? "text/plain; charset=utf-8";
         response.setHeader("Content-Type", type);

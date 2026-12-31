@@ -56,5 +56,8 @@ describe("the files to rebuild the game from", () => {
   it("show the README to who opens the folder", () => {
     expect(text("index.html")).toContain("racing game through a city at night");
     expect(text("index.html")).not.toContain("<current Agent id>");
+    // Wherever the site is served, the links name whole paths in it.
+    const page = String(recreateFiles("/preview/").get("index.html"));
+    expect(page).toContain('href="/preview/recreate/night-racer/race.tsx"');
   });
 });
