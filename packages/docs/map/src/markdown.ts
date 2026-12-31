@@ -7,7 +7,7 @@
 import { diskSpace } from "./disk-space";
 import { PRINCIPLE_GROUP } from "./decisions";
 import { THIS_REPOSITORY } from "./extract/repositories";
-import { COMPONENT_GROUPS, READERS } from "./types";
+import { COMPONENT_GROUPS, READERS, SHIPPED_GROUPS } from "./types";
 import type { Atlas, LegendEntry, LegendId, MapNode, Measure, Text, Tree } from "./types";
 import { walkPrompt } from "./walk-prompt";
 
@@ -53,6 +53,19 @@ const WORDS = {
     downloadsIntro:
       "每一项都应默认带国内镜像，原始地址不可用时自动切换。新增下载时照此实现，并登记到 `packages/docs/map/content/downloads.ts`。",
     downloadsHead: ["下载", "原始来源", "默认带镜像", "自动切换"],
+    shipped: "官方插件",
+    shippedIntro:
+      "以下插件随安装一起提供，按生效的位置分组；每个插件列在适合的第一组；系统 Agent 列出它的全部应用，因此任务管理器出现两次。其他插件都从插件市场下载。",
+    shippedGroups: {
+      "default-agent": [
+        "默认 Agent",
+        "创建时自动安装；卡片写明 `preinstall: true` 的，也在每个 Project 中运行",
+      ],
+      "system-agent": ["系统 Agent", "它的应用，在应用中心打开"],
+      "support-agent": ["问答助手", "只安装在回答产品问题的 Agent 上"],
+      "every-project": ["每个 Project", "创建时自动启用，不安装到 Agent"],
+      "on-demand": ["按需启用", "已在本机，由用户安装或选用"],
+    },
     yes: "有",
     none: "没有",
     noScenario: "没有，跑上一列文件里写的测试",
@@ -117,6 +130,22 @@ const WORDS = {
     downloadsIntro:
       "Each should have a mirror in China by default and go there by itself when the original address does not answer. Build a new one that way, and list it in `packages/docs/map/content/downloads.ts`.",
     downloadsHead: ["Download", "Original source", "Mirror by default", "Switches by itself"],
+    shipped: "Official plugins",
+    shippedIntro:
+      "These come with an installation, by where they take effect. Each stands in the first group it fits; the system Agent lists all its apps, so Task Manager appears twice. All others are downloaded from the plugin market.",
+    shippedGroups: {
+      "default-agent": [
+        "Default Agent",
+        "installed when it is created; one whose card says `preinstall: true` also runs in every Project",
+      ],
+      "system-agent": ["System Agent", "its apps, opened from the App Center"],
+      "support-agent": [
+        "Support Agent",
+        "only on the Agent that answers questions about the product",
+      ],
+      "every-project": ["Every Project", "switched on when it is created, installed on no Agent"],
+      "on-demand": ["On demand", "on the computer already, installed or chosen by a person"],
+    },
     yes: "yes",
     none: "none",
     noScenario: "none, run the tests that file names",
@@ -331,6 +360,13 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
     const proof = (href: string | null) => (href ? `[${words.yes}](${href})` : words.none);
     for (const { title, origin, mirror, fallback } of atlas.downloads)
       out.push(row([say(title), say(origin), proof(mirror), proof(fallback)]));
+  }
+
+  section(2, words.shipped, words.shippedIntro, "");
+  for (const group of SHIPPED_GROUPS) {
+    const [name, meaning] = words.shippedGroups[group];
+    const titles = atlas.shipped[group].map(({ title }) => say(title));
+    out.push(`- **${name}**${words.behind(meaning)}${words.colon}${titles.join(words.comma)}`);
   }
 
   const { measurement } = atlas;

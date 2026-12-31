@@ -81,6 +81,19 @@ describe("the map as text for an Agent that explains these repositories", () => 
     expect(english).toContain("Numbers by version: not measured");
   });
 
+  it("says of every official plugin where it takes effect", () => {
+    const own = english.slice(english.indexOf("## Official plugins"));
+    const lines = own.split("\n").filter((line) => line.startsWith("- "));
+    for (const [group, start] of [
+      ["default-agent", "- **Default Agent**"],
+      ["system-agent", "- **System Agent**"],
+      ["on-demand", "- **On demand**"],
+    ] as const) {
+      const line = lines.find((item) => item.startsWith(start))!;
+      for (const { title } of fixtureAtlas.shipped[group]) expect(line).toContain(title.en);
+    }
+  });
+
   it("says what to put in which repository, and how they hang together", () => {
     expect(english).toContain("  - Put here: Self-Evolution Workbench, Methods");
     expect(english).toContain("model-message-stream-protocol → penguin-harness (calls the models)");

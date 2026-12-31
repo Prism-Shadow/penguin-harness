@@ -221,6 +221,24 @@ const ROWS: Record<string, Row> = {
       agent: [file("plugins/task-manager/skills/task-manager/SKILL.md", "task-manager", 3_923)],
     },
   },
+  backup: {
+    code: { "plugins/backup": 2_600 },
+    commands: ["backup all", "backup restore"],
+    usage: {
+      person: t("设置 → 备份与迁移", "Settings → Backup & move"),
+      agent: null,
+    },
+    documents: {
+      person: [
+        section(
+          "cli",
+          t("CLI：penguin backup", "CLI: penguin backup"),
+          t("penguin-backup", "penguin-backup"),
+          2_700,
+        ),
+      ],
+    },
+  },
   "file-browser": {
     code: { "library/workspace/src/web/files": 8_300 },
     usage: { person: t("右侧栏 → 文件", "Side panel → Files"), agent: null },
