@@ -92,6 +92,8 @@ const WEB_SIDE = new Set([`${prefix}web`, `${prefix}ui-gallery`]);
  */
 const PLUGIN_METADATA =
   /^(?:package\.json|README(?:\.zh)?\.md|icon\.[a-z]+|skills\/|workbench(?:es)?\/|THIRD-PARTY-NOTICES\.md)/;
+/** What draws the Harness Map (`/map` of the landing): its page, the UI package, its content. */
+const DRAWS_MAP = /^packages\/(?:landing\/(?!content\/)|ui\/|docs\/map\/)/;
 /** A plugin's build configuration: it changes what the server's suites load from the plugin. */
 const PLUGIN_BUILD_CONFIG = /^(?:tsup\.config\.|vitest\.config\.|tsconfig)/;
 /** Import specifiers of a module's text: static, type-only, dynamic, side-effect, and require. */
@@ -1099,6 +1101,8 @@ export function planCI({
   const gallery = linuxRest.filter((name) => name === `${prefix}ui-gallery`);
   const desktop = linuxRest.filter((name) => name === `${prefix}desktop`);
   const others = linuxRest.filter((name) => !gallery.includes(name) && !desktop.includes(name));
+  const drawsMap =
+    others.includes(`${prefix}landing`) && (full || files.some((f) => DRAWS_MAP.test(f)));
   const linux = [
     shard("core", core),
     ...parts(LINUX_SERVER_SHARDS, "server", server, { build: serverBuild }),
@@ -1114,9 +1118,12 @@ export function planCI({
     // else waits for it.
     shard("desktop", desktop),
     // browser-automation runs its page scripts in a real Chromium, and skips them without one.
+    // `map`: the Harness Map's browser checks run in the job that tests the landing, but only for
+    // a change to what draws the map: a plugin's readme or a post selects the landing without them.
     shard("rest", others, {
       must_run: "sandbox-bwrap,sandbox-dsh,browser-automation",
-      chromium: others.includes("@penguinharness/browser-automation"),
+      chromium: drawsMap || others.includes("@penguinharness/browser-automation"),
+      map: drawsMap,
     }),
   ].filter((s) => s.packages.length);
   // Collect coverage during the existing Linux run, never in a duplicate test job.

@@ -189,6 +189,11 @@ jobs:
       # so nothing caught a module being imported twice in one file until now.
       - name: Lint (oxlint)
         run: pnpm lint
+      # Every library, package, plugin and CLI command has a place on the site's Harness Map, what
+      # the map points at exists, and the counts stay within packages/docs/map/budgets.json. Reads
+      # sources only, so it needs no build, and runs here because any package can break it.
+      - name: Harness Map (everything placed, within limits)
+        run: pnpm --filter @prismshadow/penguin-docs exec vitest run --passWithNoTests map
 
       # A workflow that does not parse produces a run with zero jobs and no annotation
       # anywhere useful -- the failure this very file shipped once, over a double-quoted
@@ -470,8 +475,8 @@ jobs:
         with:
           build: ${{ matrix.build }}
           cache: ${{ needs.plan.outputs.shared == 'true' && 'run' || github.event_name == 'pull_request' && inputs.ref == '' && 'main' || 'none' }}
-          # The gallery's layout checks below and browser-automation's page scripts need Chromium: it
-          # downloads while the build runs.
+          # The gallery's and the map's browser checks below and browser-automation's page scripts need
+          # Chromium: it downloads while the build runs. All resolve the one Playwright.
           alongside: ${{ matrix.chromium && 'bash scripts/install-playwright-browsers.sh @prismshadow/penguin-ui-gallery chromium' || '' }}
       # Ubuntu 23.10 and later let only AppArmor-profiled programs create an unprivileged
       # user namespace, and some tests here need one. Changing it takes root and changes the
@@ -513,6 +518,20 @@ jobs:
         with:
           name: gallery-layout-failure-${{ strategy.job-index }}
           path: packages/ui-gallery/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+      # The Harness Map in a real engine: text that is cut, covered or crossed by a line, lines
+      # that miss their entry, the keyboard, the addresses, the phone. Run by the job that tests
+      # the landing (the plan's `map`) when the landing, the UI package or the map's content changed.
+      - name: Harness Map browser checks (landing)
+        if: matrix.map
+        run: pnpm --filter @prismshadow/penguin-landing test:e2e:map
+      - name: Harness Map failure diagnostics
+        if: failure() && matrix.map
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-map-failure
+          path: packages/landing/test-results/
           if-no-files-found: ignore
           retention-days: 7
 
