@@ -40,6 +40,7 @@
  *   DELETE /history                    forget it (built-in)
  *   POST   /clear-data                 clear the browser's cookies, cache or site storage (built-in)
  *   POST   /extension/pairings         a one-time pairing code for the signed-in user
+ *   GET    /extension/download         the extension's zip on the release mirror, or null
  *   GET    /extension                  the caller's paired Chromes, the connected one, the switch
  *   DELETE /extension/:id              revoke one (its socket is closed 4003)
  *
