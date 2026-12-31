@@ -19,8 +19,8 @@ const scenarios: Scenario[] = [
     id: "self-improving-agent",
     title: { zh: "自我改进的 Agent", en: "An Agent that improves itself" },
     line: {
-      zh: "你出题，它考试、改进、再考，分数更高。",
-      en: "You write the test. It takes it, improves, and scores higher.",
+      zh: "用自建题目评测，自动改进并复测，提高分数。",
+      en: "Evaluated on your own cases, it improves itself and scores higher.",
     },
     needs: {
       zh: "已经接好一个模型：在「新建对话」里发一句话，有回复。",
@@ -116,8 +116,8 @@ const scenarios: Scenario[] = [
     id: "plugin-app",
     title: { zh: "一句话做出财务应用", en: "One sentence, one finance app" },
     line: {
-      zh: "一句话做出记账应用，再一句话改它。",
-      en: "One sentence makes a finance app. Another one changes it.",
+      zh: "一句话生成记账应用，再用一句话修改。",
+      en: "One sentence builds a finance app, another changes it.",
     },
     needs: {
       zh: "用安装时的第一个账户登录。已经接好一个模型：在「新建对话」里发一句话，有回复。",
@@ -190,8 +190,8 @@ const scenarios: Scenario[] = [
     id: "robots",
     title: { zh: "多模态机器人", en: "Multimodal robot" },
     line: {
-      zh: "在飞书里看图、画图，还会主动找你。",
-      en: "It sees pictures, draws, and writes to you first, all in Feishu.",
+      zh: "在飞书中识图、作图，并按计划主动推送。",
+      en: "Reads and draws pictures in Feishu, and posts on a schedule.",
     },
     needs: {
       zh: "照 penguin.ooo/docs/remote-control 的「连接飞书」建好机器人，备好 App ID 和 App Secret。应用中心「模型库」的「默认模型设置」里选好「图像生成」。",
@@ -261,8 +261,8 @@ const scenarios: Scenario[] = [
     id: "browser-operations",
     title: { zh: "浏览器自动化", en: "Browser automation" },
     line: {
-      zh: "在你登录好的 Chrome 里，每天替你填表。",
-      en: "It fills in a daily form for you, in the Chrome you are signed in with.",
+      zh: "在已登录的 Chrome 中，每日自动填报。",
+      en: "Files a daily report in the Chrome you are signed in to.",
     },
     needs: {
       zh: "用 Chrome 打开 PenguinHarness，并在同一个 Chrome 里装好应用商店的扩展 PenguinHarness Browser，固定到工具栏，还没有连接过服务器。",
@@ -355,8 +355,8 @@ const scenarios: Scenario[] = [
     id: "support-agent",
     title: { zh: "全自动搭成客服 Agent", en: "A support Agent that builds itself" },
     line: {
-      zh: "一份资料、一句话，它自己出题，自己提高分数。",
-      en: "One guide, one sentence. It writes its own test and raises its own score.",
+      zh: "由一份资料搭建，自行出题评测，持续提高分数。",
+      en: "Built from one guide, it writes its own test and raises its score.",
     },
     needs: {
       zh: "把 penguin.ooo/practice/shop-guide.zh.md 存到电脑上。用安装时的第一个账户登录，已经接好一个模型。",
