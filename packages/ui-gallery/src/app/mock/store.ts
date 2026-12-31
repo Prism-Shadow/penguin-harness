@@ -444,7 +444,7 @@ export class DemoStore {
   stageRecord(sessionId: string, record: AmspRecord): void {
     const live = this.live.get(sessionId);
     // A film's steps took no time worth telling: one that does not say when it began shows none.
-    const type: string | undefined = record.payload.type;
+    const type = "type" in record.payload ? record.payload.type : undefined;
     if (live) this.emit(live, record, type !== "tool_call" && type !== "compaction_begin");
   }
 
