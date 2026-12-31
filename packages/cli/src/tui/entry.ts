@@ -239,9 +239,10 @@ function shown(item: ChatItem | Notice): string {
   const values = Object.values(item)
     .filter((value) => typeof value !== "object")
     .map((value) => (typeof value === "string" && value.length > 99 ? value.length : value));
-  const child = item.kind === "subagent" ? item.model : undefined;
-  if (item.kind !== "tool_call") return `${values.join(" ")} ${shownChild(child)}`;
-  return `${values.join(" ")} ${elapsed(item)} ${shownChild(item.subagent)}`;
+  const child =
+    item.kind === "subagent" ? item.model : item.kind === "tool_call" ? item.subagent : undefined;
+  const time = item.kind === "tool_call" ? elapsed(item) : "";
+  return [...values, time, shownChild(child)].join(" ");
 }
 
 const shownChild = (child: StreamModel | undefined): string =>
