@@ -28,6 +28,7 @@ export const ATTACHED_WAIT_MS = 240_000;
 /** The part of commander's Command a code half uses (the host's commander builds the node). */
 interface CommandNode {
   argument(name: string, description?: string): CommandNode;
+  addHelpText(position: "after", text: string): CommandNode;
   option(
     flags: string,
     description?: string,
@@ -232,7 +233,7 @@ function declareOperation(node: CommandNode, op: Operation, s: Strings): Command
     case "t2i":
       node
         .argument("<prompt...>", s.prompt)
-        .option("--aspect-ratio <ratio>", s.aspectRatio)
+        .option("--aspect-ratio <ratio>", s.imageAspectRatio)
         .option("--resolution <size>", s.imageResolution)
         .option("--ref <file>", s.ref, collect, [])
         .option("--ref-url <url>", s.refUrl, collect, [])
@@ -241,12 +242,13 @@ function declareOperation(node: CommandNode, op: Operation, s: Strings): Command
     case "t2v":
       node
         .argument("<prompt...>", s.prompt)
-        .option("--aspect-ratio <ratio>", s.aspectRatio)
+        .option("--aspect-ratio <ratio>", s.videoAspectRatio)
         .option("--resolution <size>", s.videoResolution)
         .option("--duration <seconds>", s.duration)
         .option("--ref <file>", s.ref, collect, [])
         .option("--ref-url <url>", s.refUrl, collect, [])
-        .option("--out <dir>", s.out);
+        .option("--out <dir>", s.out)
+        .addHelpText("after", s.videoLimits);
       break;
     case "t2s":
       node
@@ -299,7 +301,20 @@ export function listCommand(tools: () => Tools): CliCommandCode {
                 o.model === undefined
                   ? s.noModel
                   : `${o.model.provider} / ${o.model.modelId}${o.via === "default" ? ` ${s.followsDefault}` : ""}`;
-              return `${o.operation.padEnd(7)} ${(zh ? o.title.zh : o.title.en).padEnd(28)} ${model}`;
+              const line = `${o.operation.padEnd(7)} ${(zh ? o.title.zh : o.title.en).padEnd(28)} ${model}`;
+              if (!o.videoOptions) return line;
+              const { aspectRatios, resolutions, durationSeconds } = o.videoOptions;
+              const details = [
+                line,
+                `        --aspect-ratio  ${aspectRatios.join(", ")}`,
+                `        --resolution    ${resolutions.join(", ")}`,
+              ];
+              if (durationSeconds) {
+                details.push(
+                  `        --duration      ${durationSeconds.min}–${durationSeconds.max} s`,
+                );
+              }
+              return details.join("\n");
             });
             ctx.stdout.write(`${lines.join("\n")}\n`);
           });

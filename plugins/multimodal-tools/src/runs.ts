@@ -262,7 +262,7 @@ export class Runs {
       files = [];
       record.files = [];
       record.status = signal.aborted ? "cancelled" : "failed";
-      record.error = signal.aborted ? "The run was cancelled." : failureReason(err);
+      record.error = signal.aborted ? "The run was cancelled." : failureReason(err, task.operation);
     }
     try {
       await this.store.writeRun(task.projectId, record);

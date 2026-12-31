@@ -1,7 +1,7 @@
 ---
 name: multimodal-tools
 description: "Search the web and read web pages with the Project's models: `penguin tools search '<query>' --json`, then `penguin tools fetch '<url>' --json` on the best results. Use it before answering from memory whenever the answer depends on the web: anything recent or past your training data (news, prices, release versions, docs, APIs), checking a fact, finding sources or comparing options, or reading a URL the user gave. Cite the sources it returns. The same `penguin tools` also writes text, reads an image, generates images and video (also from reference images) and speech, and transcribes recordings. Reading the web needs no browser: browser-automation is for operating a site."
-version: 2026.12.11.2
+version: 2026.12.16.1
 ---
 
 # Project multimodal tools
@@ -10,7 +10,9 @@ version: 2026.12.11.2
 
 If the request only names this skill, ask what the person wants to find or make. Otherwise run the tool that matches the request, and answer in the person's language. The Project's model settings choose each tool's model and supply its credentials; you never pass a key.
 
-Run `penguin tools list` to see which tools have a model in this Project. A tool without one cannot run: ask the person to bind a model to it in the model settings (image understanding uses the Project's vision model).
+Run `penguin tools list --json` to see which tools have a model in this Project. A tool without one cannot run: ask the person to bind a model to it in the model settings (image understanding uses the Project's vision model).
+
+For video, check the `t2v` entry's `videoOptions` for known aspect ratios, resolutions and durations. Omit unspecified options to use the model's defaults. When supported, prefer `9:16` for portrait and `16:9` for landscape. Never infer the output ratio from a reference image or the `t2i` options. If the model cannot meet an explicit request, offer supported alternatives and wait for the person's choice.
 
 ## Run the tool
 
@@ -24,8 +26,8 @@ Pass the person's text as data: one argument in your process API's argument list
 | Fetch a page | `penguin tools fetch 'https://example.org/article' --json` |
 | Generate an image | `penguin tools t2i 'a penguin reading under a desk lamp' --aspect-ratio 1:1 --out ./images --json` |
 | Generate from reference images | `penguin tools t2i 'the same penguin, now on skis' --ref ./penguin.png --out ./images --json` |
-| Generate a video | `penguin tools t2v 'a kite lifting off a beach' --duration 6 --out ./video --json` |
-| Generate a video from a reference image | `penguin tools t2v 'this penguin waddling to the sea' --ref ./penguin.png --out ./video --json` |
+| Generate a six-second video | `penguin tools t2v 'a kite lifting off a beach' --duration 6 --out ./video --json` |
+| Generate a portrait video from a reference image | `penguin tools t2v 'this penguin waddling to the sea' --ref ./penguin.png --aspect-ratio 9:16 --out ./video --json` |
 | Synthesize speech | `penguin tools t2s 'Welcome to the workshop.' --out ./audio --json` |
 | Transcribe a recording | `penguin tools s2t --audio ./interview.wav --json` |
 
@@ -50,3 +52,5 @@ When the answer depends on the web, look it up before you answer, even when you 
 For search and fetch, cite the returned `sources` as above. For a transcript, use the returned text. For an image, a video or speech, report a run only when its status is `completed` and a saved file exists and is not empty; give its path. A prompt, a file name you made up, the model's prose about an image or an earlier Session's file is not a result.
 
 If the provider refuses the request, returns nothing, or the run fails or is cancelled, say so with the reason the command printed. Never switch to another model, reuse an old file or report a success that did not happen.
+
+An HTTP 400 alone does not identify a bad parameter. Check the video model's options and retry only if you can correct a specific error. Do not generate test clips or vary parameters to guess the cause.
