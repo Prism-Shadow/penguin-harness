@@ -32,8 +32,9 @@ const COPY = {
 
 export default function approval({ lang, phone, now }) {
   const T = COPY[lang];
-  const site = lang === "zh" ? "https://www.feishu.cn" : "https://www.larksuite.com";
-  const url = `${site}/approval/admin/new`;
+  // The page is of our own making, so it stands under an address nobody has.
+  const site = "https://approval.example.com";
+  const url = `${site}/${lang}/new`;
   const tab = {
     id: 1,
     sessionId: SESSION,
