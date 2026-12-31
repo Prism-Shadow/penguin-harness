@@ -79,7 +79,9 @@ export function Opening() {
           </h1>
         </div>
         <div data-quiet className="mx-auto w-fit max-w-full">
-          <p className="opening-line"><Phrases>{S.hero.tagline}</Phrases></p>
+          <p className="opening-line">
+            <Phrases>{S.hero.tagline}</Phrases>
+          </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-3 md:mt-6">
             <Link to="/download" className="stage-button" data-main>
               <DownloadIcon className="h-4 w-4" />
