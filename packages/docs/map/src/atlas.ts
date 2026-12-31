@@ -31,6 +31,7 @@ import type { DownloadsContent } from "./downloads";
 import { buildFootprints, columns, measureSkills } from "./footprints";
 import { buildLegends } from "./legends";
 import { checkScenarios, RESULTS_FILE, withResults } from "./scenarios";
+import { readShipped } from "./shipped";
 import { buildTrees } from "./trees";
 import { COMPONENT_GROUPS, REGION_IDS } from "./types";
 import type {
@@ -348,6 +349,10 @@ export function buildAtlas(
   errors.push(...(downloads?.errors ?? []));
   omissions.push(...(downloads?.omissions ?? []));
 
+  const { shipped, ...unshipped } = readShipped(repo, data);
+  errors.push(...unshipped.errors);
+  omissions.push(...unshipped.omissions);
+
   checkDecisions(repo, nodes, footprints, errors);
   for (const id of content.repositories?.guides
     .flatMap((guide) => [guide.id, ...(guide.via ? [guide.via] : [])])
@@ -374,14 +379,7 @@ export function buildAtlas(
       footprints,
       checklist: buildChecklist(footprints),
       downloads: downloads?.checked ?? [],
-      // Read from the code in `shipped.ts`, which follows.
-      shipped: {
-        "default-agent": [],
-        "system-agent": [],
-        "support-agent": [],
-        "every-project": [],
-        "on-demand": [],
-      },
+      shipped,
       ...(content.results && {
         measurement: { model: content.results.model },
       }),
