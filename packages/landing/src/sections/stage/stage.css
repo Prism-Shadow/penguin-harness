@@ -195,6 +195,15 @@ html[data-on-stage] .announcement-bar a {
   width: 100%;
   height: 100%;
 }
+/* Its box has the film's shape: a film whose size is not known yet is not squeezed into another. */
+.app-film > video {
+  object-fit: fill;
+}
+/* Safari starts a film by itself only where it is not `visibility: hidden`, and lays a play button
+   over one it will not start. */
+.app-film[data-playing="false"] > video {
+  opacity: 0;
+}
 @media (min-width: 768px) {
   .app-film[data-glass] {
     --frame: 7px;
@@ -215,8 +224,7 @@ html[data-on-stage] .announcement-bar a {
     display: block;
     height: auto;
   }
-  .app-film[data-playing="true"] > img,
-  .app-film[data-playing="false"] > video {
+  .app-film[data-playing="true"] > img {
     visibility: hidden;
   }
   .app-film[data-glass] > video {
