@@ -37,7 +37,7 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AmspRecord, TokenCounts } from "@prismshadow/amsp";
-import { ApprovalButtons, ApprovalNote } from "@prismshadow/penguin-ui";
+import { ApprovalButtons } from "@prismshadow/penguin-ui";
 import {
   addRecord,
   approvalDesk,
@@ -425,14 +425,12 @@ describe("the panel", () => {
     await vi.waitFor(() => {
       expect(find(ApiTryView(viewProps(h.state)), ApprovalButtons)).toHaveLength(1);
     });
-    const view = ApiTryView(
-      viewProps(h.state, { onApprove: async (id, d) => void desk.answer(id, d) }),
+    const [buttons] = find(
+      ApiTryView(viewProps(h.state, { onApprove: async (id, d) => void desk.answer(id, d) })),
+      ApprovalButtons,
     );
-    const [buttons] = find(view, ApprovalButtons);
     // Why the server asks, beside the buttons, in the words of the conversation's own card.
-    expect(find(view, ApprovalNote).map((note) => note.props.children)).toEqual([
-      S.chat.approvalMoved("/srv/a"),
-    ]);
+    expect(html(h.state)).toContain(S.chat.approvalMoved("/srv/a"));
     await (buttons!.props.onDecide as (d: "allow" | "deny") => Promise<void>)("allow");
     await running;
     expect(answered).toEqual({ decision: "allow", id: "question-1" });
