@@ -115,11 +115,6 @@ export async function runTui(
   editor.question = question;
   let contextWindow = 0;
   let leaving = false;
-  /** A line sent, or a run started elsewhere, has the chat (ChatScreen). */
-  let turn = false;
-  /** A line was handed over; its turn begins a moment later, if it is one. */
-  let submitting = false;
-  let chat: ChatSession | null = null;
 
   const renderer: ReturnType<ChatScreen["renderer"]> = {
     handle: (record) => {
@@ -141,28 +136,15 @@ export async function runTui(
     expectInput: () => {},
     endCompact: () => {},
   };
-  /** A run that no line of this chat started is followed too, so that it can be stopped. */
-  const followOn = (): void => {
-    if (!turn && chat?.busy) void chat.follow();
-    draw();
-  };
-  const opened = await ChatSession.open({
+  const session = await ChatSession.open({
     ...options,
     tui: true,
     screen: {
       out: { write: (text) => say(text) },
       renderer: () => renderer,
       approvalPrompt: question.ask,
-      onBusy: followOn,
+      onBusy: () => followOn(),
       whileIdle: true,
-      turnBegan: () => {
-        turn = true;
-        draw();
-      },
-      turnEnded: () => {
-        turn = false;
-        followOn();
-      },
       cleared: () => transcript.reset(),
       unsent: (text) => {
         // Another message is being written: the one that failed is in the box's history.
@@ -172,11 +154,23 @@ export async function runTui(
       },
     },
   });
-  if (opened === null) return false;
-  chat = opened;
-  const session = opened;
+  if (session === null) return false;
+  /** The lines sent and the runs followed that are not over yet. */
+  let turns = 0;
+  const take = (turn: Promise<void>): void => {
+    turns += 1;
+    void turn.finally(() => {
+      turns -= 1;
+      followOn();
+    });
+  };
+  /** A run that no line of this chat started is followed too, so that it can be stopped. */
+  const followOn = (): void => {
+    if (turns === 0 && session.busy) take(session.follow());
+    draw();
+  };
   /** A line is on its way and no run has begun: a second one could overtake it. */
-  const sending = (): boolean => (turn || submitting) && !session.busy;
+  const sending = (): boolean => turns > 0 && !session.busy;
 
   const status: Component = {
     invalidate: () => {},
@@ -226,13 +220,6 @@ export async function runTui(
   /** The key before was an arrow: Enter takes what is selected in the list of commands. */
   let picked = false;
 
-  const submit = (text: string): void => {
-    submitting = true;
-    void session.submit(text).finally(() => {
-      submitting = false;
-      draw();
-    });
-  };
   editor.onSubmit = (line) => {
     const decision = question.decision(line);
     if (decision !== undefined) return question.answer(decision);
@@ -243,7 +230,7 @@ export async function runTui(
     if (text === "/exit" || text === "/quit") return leave();
     if (text === "/verbose") return toggleAll();
     const name = /^\/([\w-]+)/.exec(text)?.[1];
-    if (!session.busy || name === "thinking") return submit(text);
+    if (!session.busy || name === "thinking") return take(session.submit(text));
     if (name === undefined || !Object.hasOwn(words.commands, name)) return session.steer(text);
     say(words.afterRun(`/${name}`), dim);
     question.giveBack(text);
@@ -268,7 +255,7 @@ export async function runTui(
     question.beforeKey();
     const enter = matchesKey(data, "enter");
     const text = editor.getText().trim();
-    if (enter && (sending() || question.tooEarly || text === "/")) return { consume: true };
+    if (enter && (sending() || text === "/")) return { consume: true };
     // The library's list comes a moment after the keys, and Enter completes with whatever it had
     // selected then: `/exi` typed fast would become `/compact`. So the text alone says which.
     if (enter && !picked && /^\/[\w-]+$/.test(text)) {

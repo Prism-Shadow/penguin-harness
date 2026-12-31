@@ -5,7 +5,7 @@
  *   message creates the Session. A line sent meanwhile stays in the message box.
  * - Given an answer streams, when a person types, then the draft stays whole.
  * - Given a question, when `y` and Enter are typed, then the call is allowed. A draft begun before,
- *   another text, and a key sent before the question was drawn are messages and allow nothing.
+ *   another text, and a line begun before the call could be read are messages and allow nothing.
  * - Given two questions in a row, when the answer is typed twice at once or a key every 70 ms, then
  *   the second waits.
  * - Given a window with no room for the question, then it says so and takes no `y`, also after a
@@ -294,7 +294,7 @@ describe("questions", () => {
   });
 
   it("the answer typed twice, a key every 70 ms, does not either", async () => {
-    const { ask, decided } = await running();
+    const { session, ask, decided } = await running();
     ask(call("c1", { cmd: "one" }));
     ask(call("c2", { cmd: "two" }));
     await ui.shows("cmd: one");
@@ -304,6 +304,7 @@ describe("questions", () => {
       await new Promise((resolve) => setTimeout(resolve, 70));
     }
     await ui.shows("cmd: two");
+    await vi.waitFor(() => expect(steers(session)).toEqual(["y"]));
     expect(decided).toEqual(["c1 allow"]);
   });
 
@@ -316,14 +317,14 @@ describe("questions", () => {
     await read();
     ui.type("y\r");
     ui.resize(8);
-    await ui.shows("Allow exec_command?", "cmd:", words.finishFirst);
-    ui.type("\x7f");
+    await ui.shows("Allow exec_command?", "cmd:", words.answer.slice(0, 20));
     await read();
+    ui.type("y");
     ui.resize(6);
     await ui.shows(words.enlarge.slice(0, 40));
-    ui.type("y\r");
-    ui.type("\x7f");
-    expect([decided, steers(session)]).toEqual([[], []]);
+    ui.type("\r");
+    await vi.waitFor(() => expect(steers(session)).toEqual(["y", "y"]));
+    expect(decided).toEqual([]);
     ui.resize(8);
     await ui.shows(words.answer.slice(0, 20));
     await read();

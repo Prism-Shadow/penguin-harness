@@ -1,6 +1,6 @@
 /**
  * One entry of the conversation on the screen. The reducer changes its items in place, so an entry
- * is drawn again when the few values it shows have changed, and gives the same lines otherwise:
+ * is drawn again when one of their values has changed, and gives the same lines otherwise:
  * a long conversation costs one comparison per entry and frame.
  */
 import {
@@ -234,25 +234,14 @@ function elapsed(item: ToolCallItem): string {
   return seconds > 0 ? humanizeDuration(seconds * 1000) : "";
 }
 
-/** The values of an item that `draw` reads, as short as they can tell a change. */
+/** An item's values, as short as they can tell a change. */
 function shown(item: ChatItem | Notice): string {
-  switch (item.kind) {
-    case "assistant_text":
-      return `${item.text.length} ${item.streaming}`;
-    case "thinking":
-      return `${item.thinking.length} ${item.streaming}`;
-    case "tool_call":
-      return `${item.name} ${item.argumentsText.length} ${item.callComplete} ${item.output.length} ${item.outputComplete} ${item.outputStatus} ${item.decision} ${elapsed(item)} ${shownChild(item.subagent)}`;
-    case "subagent":
-      return shownChild(item.model);
-    case "compaction":
-    case "mcp_connect":
-      return `${item.running}`;
-    case "reconnect":
-      return `${item.status} ${item.attempt} ${item.gaveUp}`;
-    default:
-      return "";
-  }
+  const values = Object.values(item)
+    .filter((value) => typeof value !== "object")
+    .map((value) => (typeof value === "string" && value.length > 99 ? value.length : value));
+  const child = item.kind === "subagent" ? item.model : undefined;
+  if (item.kind !== "tool_call") return `${values.join(" ")} ${shownChild(child)}`;
+  return `${values.join(" ")} ${elapsed(item)} ${shownChild(item.subagent)}`;
 }
 
 const shownChild = (child: StreamModel | undefined): string =>

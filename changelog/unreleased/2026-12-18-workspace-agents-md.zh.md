@@ -7,9 +7,4 @@
 
 [English](2026-12-18-workspace-agents-md.md)
 
-在 Agent State 提示词后追加工作区指令文件，使子目录中的 Session 读取仓库指令，并更新了智能体文档。
-
-## 细节
-
-- 从最近的 Git 根目录（含 worktree）逐级查找到当前 Session 的 Workspace，不在 Git 仓库中时仅检查 Workspace 本身；每个目录最多载入一个文件，按 `AGENTS.override.md`、`AGENTS.md`、`CLAUDE.md` 的顺序取首个非空文件。
-- 开启新的模型上下文时将载入的工作区指令累计上限设为 32 KiB，恢复未关闭的上下文时沿用 Trace 中已记录的提示词。
+新对话会在 Agent 的提示词之后加上仓库自己的指令。从最近的 Git 根目录（worktree 也算）逐级到 Session 的 Workspace，每个目录取 `AGENTS.override.md`、`AGENTS.md`、`CLAUDE.md` 中第一个非空文件；不在 Git 仓库中时只看 Workspace。合计上限 32 KiB。恢复未关闭的上下文时，沿用 Trace 中记录的提示词。

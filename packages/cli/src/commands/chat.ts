@@ -41,6 +41,7 @@ import { buildInfo } from "@prismshadow/penguin-core";
 
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import {
+  APPROVAL_READING_MS,
   parseApprovalAnswer,
   resolveApprovalMode,
   connectionLabel,
@@ -192,6 +193,11 @@ export function registerChatCommand(command: Command, t: Messages): void {
           cleared: () => {
             renderer = newRenderer();
           },
+          unsent: (text, first) => {
+            if (!first) return;
+            kept = text;
+            out.write(`${dim(t.chatMessageKept())}\n`);
+          },
         },
       });
       if (chat === null) {
@@ -317,6 +323,14 @@ export function registerChatCommand(command: Command, t: Messages): void {
       };
       let pendingLine: ((line: string | null | typeof BUSY) => void) | null = null;
       let pendingApproval: ((decision: ApprovalDecision | undefined) => void) | null = null;
+      /** The call that waits has been on the screen long enough to be read. */
+      let approvalReadable = false;
+      /**
+       * A message that was not sent because its Session could not be created: offered again at
+       * the next prompt — back in the input line on a terminal (a multi-line one waiting in the
+       * composer, like a paste), else sent by the next empty line.
+       */
+      let kept: string | null = null;
 
       const cleanup = () => {
         if (!isTTY) return;
@@ -455,7 +469,7 @@ export function registerChatCommand(command: Command, t: Messages): void {
             return;
           }
           if (text.length > 0) chat.steer(text);
-          if (pendingApproval) askApproval();
+          if (pendingApproval && approvalReadable) askApproval();
         }
       });
 
@@ -514,10 +528,10 @@ export function registerChatCommand(command: Command, t: Messages): void {
           // A message whose Session could not be created comes back on a terminal: a multi-line
           // one waits in the composer like a paste (shown again, under the continuation prompt),
           // a one-line one goes back into the input line below.
-          if (chat.kept !== null && isTTY && chat.kept.includes("\n")) {
-            composer.pushPaste(chat.kept);
-            out.write(`\n${chat.kept}`);
-            chat.kept = null;
+          if (kept !== null && isTTY && kept.includes("\n")) {
+            composer.pushPaste(kept);
+            out.write(`\n${kept}`);
+            kept = null;
           }
           // A paste made while the Task ran and not sent yet stays, under the continuation
           // prompt: the next Enter sends it as this prompt.
@@ -533,14 +547,15 @@ export function registerChatCommand(command: Command, t: Messages): void {
           rl.setPrompt(MAIN_PROMPT);
           rl.prompt(true);
           mark("B");
-          if (chat.kept !== null && isTTY) {
-            const message = chat.kept;
-            chat.kept = null;
+          if (kept !== null && isTTY) {
+            const message = kept;
+            kept = null;
             rl.write(message);
           }
         });
 
       const askApproval = (): void => {
+        if (closed) return;
         state = "approving";
         rl.setPrompt(t.approvePrompt());
         rl.prompt();
@@ -559,20 +574,28 @@ export function registerChatCommand(command: Command, t: Messages): void {
       };
 
       // Interactive approval prompt: reuses the persistent readline; the tool call is
-      // already rendered above via streaming, so it is not re-rendered here. A line begun
-      // before it opened is a message, whatever it reads once entered: it stays in place and
-      // the question waits for its Enter (the line handler asks then).
+      // already rendered above via streaming, so it is not re-rendered here. A line begun before the
+      // call could be read is a message, whatever it reads once entered: it stays in place and the
+      // question waits for its Enter (the line handler asks then).
       const interactivePrompt: ApprovalPrompt = (_tc, closed) =>
         new Promise((resolve) => {
           pendingApproval = resolve;
-          closed.addEventListener("abort", () => closeApproval());
-          if (rli.line.length === 0 && !composer.hasPending()) {
-            askApproval();
-            return;
-          }
+          approvalReadable = false;
           state = "running";
-          out.write(`${dim(t.approvalAfterLine())}\n`);
-          showSteeringPrompt();
+          closed.addEventListener("abort", () => closeApproval());
+          const draft = (): boolean => rli.line.length > 0 || composer.hasPending();
+          if (draft()) {
+            out.write(`${dim(t.approvalAfterLine())}\n`);
+            showSteeringPrompt();
+          }
+          const open = (): void => {
+            if (pendingApproval !== resolve) return;
+            approvalReadable = true;
+            if (!draft()) askApproval();
+          };
+          // The lines of a pipe are its answers, however early they came.
+          if (isTTY) setTimeout(open, APPROVAL_READING_MS);
+          else open();
         });
 
       try {
@@ -588,8 +611,8 @@ export function registerChatCommand(command: Command, t: Messages): void {
           let text = line.trim();
           // A message that was not sent goes again on an empty line where it could not be put
           // back into the input line (a pipe); a non-empty line replaces it.
-          if (text.length === 0 && chat.kept !== null) text = chat.kept;
-          chat.kept = null;
+          if (text.length === 0 && kept !== null) text = kept;
+          kept = null;
           if (text === "/exit" || text === "/quit") break;
           if (text.length === 0) continue;
 

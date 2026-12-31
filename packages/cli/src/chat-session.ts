@@ -64,16 +64,13 @@ export interface ChatScreen {
   approvalPrompt: ApprovalPrompt;
   /** The Session left idle, whoever started the run, before anything of it is drawn. */
   onBusy: () => void;
-  /** A line sent, or a run started elsewhere, has the chat until `turnEnded`. */
-  turnBegan: () => void;
-  turnEnded: (failed: boolean) => void;
+  /** A line that takes a turn, or a run started elsewhere, has the chat until `turnEnded`. */
+  turnBegan?: () => void;
+  turnEnded?: (failed: boolean) => void;
   /** `/clear`: the next run belongs to another Session. */
   cleared: () => void;
-  /**
-   * A message or command whose request failed. A screen without it gets `kept`, and that only
-   * where the first message found no Session.
-   */
-  unsent?: (text: string) => void;
+  /** A message or command whose request failed; `first` where it left the chat with no Session. */
+  unsent: (text: string, first: boolean) => void;
   /** See SessionViewOptions. */
   whileIdle?: boolean;
 }
@@ -112,11 +109,6 @@ interface PendingSession {
 export class ChatSession {
   /** Null until the first message of a new chat. */
   session: SessionInfo | null = null;
-  /**
-   * A message that was not sent because its Session could not be created: the screen offers it
-   * again.
-   */
-  kept: string | null = null;
   readonly projectId: string;
   /** What the Session is created with, while there is none. */
   private pending: PendingSession = { workspace: "" };
@@ -341,12 +333,12 @@ export class ChatSession {
         // or a 5xx keeps the Session: the request may have reached it, and a resend goes there.
         const refused = err instanceof ApiError && err.status >= 400 && err.status < 500;
         if (!first || this.session === null || !refused) {
-          this.screen.unsent?.(message);
+          this.screen.unsent(message, false);
           throw err;
         }
         this.writeError(err);
         await this.discard(this.session);
-        this.keep(message);
+        this.screen.unsent(message, true);
         return false;
       }
     });
@@ -366,7 +358,7 @@ export class ChatSession {
   steer(text: string): void {
     this.postMessage(text).catch((err: unknown) => {
       for (const line of this.errorLines(err)) this.screen.renderer().printSubmissionResult(line);
-      this.screen.unsent?.(text);
+      this.screen.unsent(text, false);
     });
   }
 
@@ -570,12 +562,6 @@ export class ChatSession {
     this.forget();
   }
 
-  private keep(message: string): void {
-    if (this.screen.unsent) return this.screen.unsent(message);
-    this.kept = message;
-    this.say(dim(this.t.chatMessageKept()));
-  }
-
   /**
    * A message, sent as one request whatever the Session is doing (`steerIfBusy`): idle, it
    * starts a Task; running, the server hands it to the run as steering; compacting, it waits
@@ -634,14 +620,14 @@ export class ChatSession {
 
   /** Runs `body` with the screen told; false is a turn that failed and said why itself. */
   private async turn(body: () => Promise<boolean>): Promise<void> {
-    this.screen.turnBegan();
+    this.screen.turnBegan?.();
     let failed = true;
     try {
       failed = !(await body());
     } catch (err) {
       this.writeError(err);
     } finally {
-      this.screen.turnEnded(failed);
+      this.screen.turnEnded?.(failed);
     }
   }
 
@@ -838,7 +824,7 @@ export class ChatSession {
       return await this.ensureSession();
     } catch (err) {
       this.say(`\n${this.t.error(errorText(err))}`);
-      this.keep(message);
+      this.screen.unsent(message, true);
       return null;
     }
   }

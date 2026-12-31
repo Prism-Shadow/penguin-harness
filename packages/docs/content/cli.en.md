@@ -121,7 +121,7 @@ On a terminal, the REPL marks its prompts with OSC 133 semantic prompt sequences
 | Ctrl+D | Leaves when the message box is empty. A run goes on. |
 | Ctrl+Z | Gives the terminal to the shell; `fg` brings the chat back. Not on Windows. |
 
-An approval opens above the message box and shows the whole call. It is answered as in the plain chat, with `y` or `n` and Enter, and only by a line begun at least half a second after the question appeared. In a window too low to show the question, the chat asks you to enlarge it and takes no answer except Ctrl+C. The full screen also asks for a subagent that works on after its run has ended.
+An approval opens above the message box and shows the whole call. It is answered as in the plain chat, with `y` or `n` and Enter. In a window too low to show the question, the chat asks you to enlarge it and takes no answer except Ctrl+C. The full screen also asks for a subagent that works on after its run has ended.
 
 A message that could not be sent, for example because the server is away, comes back into the message box. If you have begun another one, that one stays, and ↑ in the empty box brings the first one back.
 
@@ -827,7 +827,7 @@ penguin backup restore <part>|all <file> [--replace] [--yes]                    
 | `read-only` | Approves read-only tools automatically and asks about the rest |
 | `always-ask` | Asks about every tool call |
 
-At an approval prompt, `y` or `yes` approves the call and `n` or `no` denies it. Any other line, a bare Enter included, decides nothing, and the question is asked again. In `penguin chat` such a line goes to the running Task as a message. A message you were already typing when the approval opened is sent by its Enter first, whatever it says; then the chat asks. `penguin run` and `penguin session input` ignore what was typed in the terminal before the question. The question closes by itself when the run ends or the call is answered elsewhere; a subagent's question stays open after the run, because the subagent still waits for it.
+At an approval prompt, `y` or `yes` approves the call and `n` or `no` denies it. Any other line, a bare Enter included, decides nothing, and the question is asked again. In a terminal, a line answers only if you began it at least half a second after the call was shown, so the answer to one call never answers the next. In `penguin chat`, a line begun earlier, like any other text, goes to the running Task as a message, whatever it says; then the chat asks. `penguin run` and `penguin session input` ignore what was typed earlier. The question closes by itself when the run ends or the call is answered elsewhere; a subagent's question stays open after the run, because the subagent still waits for it.
 
 ## penguin config
 

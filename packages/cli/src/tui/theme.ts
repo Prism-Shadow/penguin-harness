@@ -18,7 +18,7 @@ export const green = sgr(32, 39);
 export const yellow = sgr(33, 39);
 export const cyan = sgr(36, 39);
 
-export const selectTheme: SelectListTheme = {
+const selectTheme: SelectListTheme = {
   selectedPrefix: cyan,
   selectedText: bold,
   description: dim,

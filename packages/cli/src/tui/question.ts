@@ -1,18 +1,19 @@
 /**
  * The open approval, between the conversation and the message box. It takes no focus and no key:
  * the answer is a line of the message box, by the rule plain `penguin chat` has: `y` or `n` and
- * Enter answers, anything else is a message. Only a line begun after the question could be read
- * can answer it, so neither a key on its way nor the answer to the question before runs a command.
+ * Enter answers, anything else is a message, and so is a line begun before the call could be read.
  */
 import { truncateToWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import type { ApprovalDecision } from "@prismshadow/penguin-core";
-import { parseApprovalAnswer, type Messages } from "@prismshadow/penguin-server/cli";
+import {
+  APPROVAL_READING_MS,
+  parseApprovalAnswer,
+  type Messages,
+} from "@prismshadow/penguin-server/cli";
 import type { ApprovalPrompt } from "../server-task.js";
 import { spellOut, spellOutLine } from "./text.js";
 import { bold, dim, yellow } from "./theme.js";
 
-/** From the first frame of a question to the first key that may answer it. */
-const READING_MS = 500;
 /** What a long call leaves of the conversation, where the window has the room. */
 const CONVERSATION = 3;
 
@@ -63,18 +64,12 @@ export class Question implements Component {
     });
 
   private get readable(): boolean {
-    return this.shownAt !== null && performance.now() - this.shownAt >= READING_MS;
+    return this.shownAt !== null && performance.now() - this.shownAt >= APPROVAL_READING_MS;
   }
 
   /** Before each key: the first one of a line says whether the line may be an answer. */
   beforeKey(): void {
     if (this.draft.getText() === "") this.mayAnswer = this.open && this.readable;
-  }
-
-  /** An Enter that comes before the question could be read: a `y` or `n` stays where it is. */
-  get tooEarly(): boolean {
-    const answers = parseApprovalAnswer(this.draft.getText()) !== undefined;
-    return this.open && !this.readable && answers;
   }
 
   /** Puts `text` into the message box as a message to send, never as an answer. */

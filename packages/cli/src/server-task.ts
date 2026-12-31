@@ -412,10 +412,7 @@ export async function watchTask(
   };
 
   for (;;) {
-    const frame = await nextFrameOrDeadline(stream, opts.deadlineMs).catch((err: unknown) => {
-      closeQuestions(true); // the stream is lost
-      throw err;
-    });
+    const frame = await nextFrameOrDeadline(stream, opts.deadlineMs);
     if (frame === "timeout") {
       timedOut = true;
       break;

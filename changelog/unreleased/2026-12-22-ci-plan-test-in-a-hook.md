@@ -7,4 +7,4 @@
 
 [中文版](2026-12-22-ci-plan-test-in-a-hook.zh.md)
 
-`scripts/test/ci-plan.test.mjs` makes a Git repository as its fixture. Run where Git names a repository in the environment, as in a hook, it wrote to that one instead: a "CI test" identity and another work tree in its configuration, and commits named "fixture" on its branch. The suite now drops Git's repository variables before it starts, and a scenario runs it as a hook would.
+`scripts/test/ci-plan.test.mjs` makes a Git repository as its fixture. Run from a Git hook, it changed the configuration and the branch of the repository the hook ran for instead. It now drops Git's repository variables first.

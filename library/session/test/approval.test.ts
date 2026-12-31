@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PassThrough, Readable, Writable } from "node:stream";
 import { toolCall } from "@prismshadow/penguin-core";
 import type { AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
@@ -89,8 +89,24 @@ describe("promptApproval", () => {
     expect(await decision).toBeUndefined();
   });
 
-  it("denies on a Ctrl-C pressed while a terminal's earlier input is thrown away", async () => {
+  const terminal = () => {
     const input = Object.assign(new PassThrough(), { isTTY: true, setRawMode: () => input });
+    return input;
+  };
+
+  it("takes no answer from a terminal before the call could be read", async () => {
+    const input = terminal();
+    const { stream, text } = collector();
+    const decision = promptApproval({ input, output: stream, t });
+    await new Promise((resolve) => setTimeout(resolve, 70));
+    input.write("y\n");
+    await vi.waitFor(() => expect(text()).toBe(t.approvePrompt()));
+    input.write("n\n");
+    expect(await decision).toBe("deny");
+  });
+
+  it("denies on a Ctrl-C pressed while a terminal's earlier input is thrown away", async () => {
+    const input = terminal();
     input.write("y\n\x03");
     const { stream, text } = collector();
     expect(await promptApproval({ input, output: stream, t })).toBe("deny");

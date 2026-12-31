@@ -10,6 +10,7 @@
  *   submission, preserves cursor edits, and keeps streamed output out of the draft.
  * - Given a line begun before an approval opened, then its Enter sends it and never answers,
  *   whatever it reads by then; the question is asked after it, and Ctrl-C denies and keeps it.
+ * - Given two approvals in a row, then the answer typed twice does not answer the second.
  * - Given an open approval, then only y and n answer it: any other line or a paste goes to the
  *   Task as a message, a bare Enter does nothing, and the question is asked again.
  * - Given an open approval, when the run ends or the call is answered elsewhere, then the
@@ -59,8 +60,7 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import { registerChatCommand } from "../src/commands/chat.js";
-import { watchTask, type SessionStream } from "../src/server-task.js";
-import { getMessages, type ServerClient } from "@prismshadow/penguin-server/cli";
+import { getMessages } from "@prismshadow/penguin-server/cli";
 import { FakeServer, type FakeSessionState } from "./fake-server.js";
 
 // The pauses between two tries, cut short.
@@ -260,7 +260,6 @@ describe("chat --resume on a Session that is still running", () => {
 
     it.each([
       { begun: "run the", rest: " tests too", sent: ["run the tests too"] },
-      { begun: "they", rest: "", sent: ["they"] },
       { begun: "y", rest: "", sent: ["y"] },
       { begun: "m", rest: "\x7fy", sent: ["y"] },
       { begun: "m", rest: "\x7f", sent: [] },
@@ -276,6 +275,30 @@ describe("chat --resume on a Session that is still running", () => {
       expect(decisions()).toEqual([]);
       chat.type("y\r");
       await vi.waitFor(() => expect(decisions()).toEqual([{ decision: "allow" }]));
+      await endAndExit(chat, session, "\r");
+    });
+
+    it("is not answered by the answer to the call before it, typed twice", async () => {
+      const session = runningSession();
+      const chat = await resumeRunning(true);
+      await requestApproval(chat, t.approvePrompt());
+      const next = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c2" });
+      server.emitServerEvent(SESSION_ID, { type: "approval_request", toolCall: next });
+      const question = chat.next(t.approvePrompt());
+      for (let i = 0; i < 2; i++) {
+        chat.type("y\r");
+        await new Promise((resolve) => setTimeout(resolve, 70));
+      }
+      await question();
+      expect(decisions()).toEqual([{ decision: "allow" }]);
+      expect(steerTexts(session)).toEqual(["y"]);
+      expect(server.requests.some((r) => r.path.endsWith("/approvals/c2"))).toBe(false);
+      chat.type("n\r");
+      await vi.waitFor(() =>
+        expect(server.requests.find((r) => r.path.endsWith("/approvals/c2"))?.body).toEqual({
+          decision: "deny",
+        }),
+      );
       await endAndExit(chat, session, "\r");
     });
 
@@ -324,35 +347,6 @@ describe("chat --resume on a Session that is still running", () => {
       await vi.waitFor(() => expect(steerTexts(session)).toEqual(["y"]));
       expect(decisions()).toEqual([]);
       await endAndExit(chat, session, "\r");
-    });
-
-    it("closes when the stream is lost", async () => {
-      const frames = [
-        {
-          event: "server_event",
-          data: JSON.stringify({
-            type: "approval_request",
-            toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
-          }),
-        },
-      ];
-      const next = async (): Promise<unknown> => {
-        await new Promise((resolve) => setImmediate(resolve));
-        if (frames.length === 0) throw new Error("stream lost");
-        return frames.shift();
-      };
-      let question: AbortSignal | undefined;
-      const watched = watchTask({ next } as unknown as SessionStream, {
-        client: {} as ServerClient,
-        sessionId: SESSION_ID,
-        t,
-        approvalPrompt: (_tc, closed) => {
-          question = closed;
-          return new Promise(() => {});
-        },
-      });
-      await expect(watched).rejects.toThrow("stream lost");
-      expect(question?.aborted).toBe(true);
     });
 
     it("stays open for a subagent's call when the run ends: the subagent goes on", async () => {
