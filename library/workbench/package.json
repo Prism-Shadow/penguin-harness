@@ -121,6 +121,10 @@
       "types": "./dist/routes.d.ts",
       "import": "./dist/routes.js"
     },
+    "./full": {
+      "types": "./dist/full.d.ts",
+      "import": "./dist/full.js"
+    },
     "./rsi-workbench-migration": {
       "types": "./dist/rsi-workbench-migration.d.ts",
       "import": "./dist/rsi-workbench-migration.js"

@@ -41,7 +41,6 @@ import {
   ResourceGroups,
 } from "./hmr/capabilities.js";
 import { AppInitializersHostModule } from "./runtime/app-initializers.js";
-import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import { LiveStreamRegistry } from "@prismshadow/penguin-library-auth/live-streams";
 import { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
@@ -193,21 +192,18 @@ import {
   SessionIndex,
   SessionOrigins,
 } from "@prismshadow/penguin-library-session/session";
-import { Workbenches } from "@prismshadow/penguin-library-workbench/mechanism";
+import { WorkbenchesModule } from "@prismshadow/penguin-library-workbench/full";
 import { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
-import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
-import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
 import {
   AgentStateHistorySettings,
   AgentStateHistorySettingsStatus,
 } from "./workbenches/settings.js";
-import { WorkbenchPlatformTableProvider, WorkbenchRoutes } from "./workbenches/routes.js";
+import { WorkbenchPlatformTableProvider, MachineManifestForwarder } from "./workbenches/host.js";
 import { ThemeRoutes } from "./http/routes/themes.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { TraceIndex, Traces } from "@prismshadow/penguin-library-trace/trace";
 import { AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import { FileReveal } from "./mechanisms/workspace.js";
-import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import {
   Admin,
   Auth,
@@ -593,38 +589,6 @@ export class DesktopBridgeModule {}
 export class PluginMarketModule {}
 
 /**
- * Runs the one-time RSI workbench migration once `DbModule` initializes schema and before
- * post-boot workbenches load.
- */
-@Component({
-  contributes: {
-    "AppInitializersModule.init": [{ id: "workbenches.rsi-migration" }],
-  },
-})
-export class RsiWorkbenchMigrationInitializer {
-  @Use() private readonly paths!: Paths;
-  @Use() private readonly dataMigrations!: ProjectDataMigrations;
-  @Bind("workbenches.rsi-migration") migrate!: AppInitializerFn;
-
-  setup(): void {
-    this.migrate = () =>
-      migrateToRsiWorkbench({
-        ledger: this.dataMigrations,
-        root: this.paths.root,
-        now: () => new Date().toISOString(),
-        log: (line) => console.log(line),
-      });
-  }
-}
-
-/** Agent-owned Workbenches runtime and workbench HTTP routes over the Workbench plugin's AgentStateHistoryModule engines. */
-@Module({
-  children: [RsiWorkbenchMigrationInitializer, WorkbenchService, WorkbenchRoutes],
-  exports: [Workbenches],
-})
-export class WorkbenchesModule {}
-
-/**
  * What a plugin's model tools stand on: the bindings plugins declare, and requests to a Project
  * model outside a chat turn. A group of its own, above the Projects, Sessions and usage it reads
  * and the machines its bindings travel to; no operation is named here — those are the plugins'.
@@ -727,6 +691,7 @@ export class CorePlatformModule {}
     SchedulerRoutes,
     HistoryRoutes,
     HistoryLinesRoutes,
+    MachineManifestForwarder,
     WorkbenchesModule,
     ModelToolsModule,
     ThemesModule,
