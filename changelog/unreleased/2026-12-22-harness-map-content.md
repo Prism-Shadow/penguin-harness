@@ -11,7 +11,8 @@ The Harness Map has its text, written separately in Chinese and in English.
 
 ## Details
 
-- The 19 components, in four groups (manage, conversation, tools, plugins), in words that need no knowledge of programming: what each one does, what to know before relying on it and how to begin, step by step. Each lists its parts, with the code kept apart.
+- The 25 components, in five groups (manage, conversation, Agent abilities, tools, plugins), in words that need no knowledge of programming: what each one does, what to know before relying on it and how to begin, step by step. Each lists its parts, with the code kept apart.
+- What every Agent comes with is a group of its own: MCP, Skills, the sandbox, memory, the Vault, the Agent API and scheduled tasks.
 - What each component consists of: the folders and files written for it, how a person and an Agent use it, its guides for the Agent that uses it and the coding agent that changes it, the other public repositories that carry part of it, and the one rule that decides most when it is changed.
 - Every library, package, built-in plugin and top-level command, with one line on what it is for.
 - How one Task runs, how the server is updated while it works, and what is in the data folder.
