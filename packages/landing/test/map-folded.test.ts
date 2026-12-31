@@ -35,6 +35,15 @@ describe("the rows of a tree", () => {
     expect(entries.map(({ name }) => name)).toEqual(["a", "b", "c"]);
   });
 
+  it("show every part that has a title", () => {
+    const parts = ["a", "b", "c"].map((name) => ({
+      ...entry(name, 1),
+      title: { zh: name, en: name },
+    }));
+    const { entries } = folded(tree("skills", [entry("big", 997), entry("prompt", 3, parts)]));
+    expect(entries[1]!.children).toMatchObject([{ name: "a" }, { name: "b" }, { name: "c" }]);
+  });
+
   it("put away only what is empty in the data folder", () => {
     const { entries } = folded(
       tree("data", [entry("a", 5000), entry("b", 1), entry("c", 0), entry("d", 0)]),

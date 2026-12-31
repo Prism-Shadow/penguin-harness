@@ -282,6 +282,8 @@ test("a click on an official plugin holds what belongs to it lit, and leads nowh
   ])
     await expect(entry(page, tree, name)).toHaveAttribute("data-lit", "");
   await expect(part(page).getByText(/^Browser Automation\s*Used by Browser/)).toBeVisible();
+  await plugin(page, "Agent Development").click();
+  await expect(part(page).getByText(/^Agent Development\s*Used by \d+ modules$/)).toBeVisible();
   // One that is in two groups is lit in both.
   await plugin(page, "Task Manager").first().click();
   await expect(plugins(page).locator("[aria-pressed=true]")).toHaveText([
@@ -299,7 +301,8 @@ test("the default system prompt stands among the Skills, by its parts", async ({
   const prompt = entry(page, "skills", "Default system prompt");
   await expect(prompt.locator("b")).toHaveText(/^\d{2},\d{3}$/);
   await prompt.locator(".bd-fold").click();
-  await expect(entry(page, "skills", "Base prompt")).toBeVisible();
+  for (const part of ["Base prompt", "List of Skills", "Memory", "Schedules", "Vault"])
+    await expect(entry(page, "skills", part)).toBeVisible();
   await card(page, "Memory").hover();
   await expect(prompt).toHaveAttribute("data-lit", "");
 });

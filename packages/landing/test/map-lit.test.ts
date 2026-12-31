@@ -1,6 +1,6 @@
 /** What lights up together on the Harness Map: modules on one side, tree entries on the other. */
 import { describe, expect, it } from "vitest";
-import type { Legend, Reach } from "../../docs/map/src/types";
+import type { Legend, LegendEntry, Reach } from "../../docs/map/src/types";
 import { linksOf, reachOf } from "../src/lib/map/lit";
 
 const cli: Legend = {
@@ -48,7 +48,7 @@ describe("what lights up", () => {
   });
 
   it("lights all of a plugin: what holds it in every tree, what is inside it, and its modules", () => {
-    const entry = (id: string, children: string[] = []) => ({
+    const entry = (id: string, children: string[] = []): LegendEntry => ({
       id,
       name: id,
       size: 1,

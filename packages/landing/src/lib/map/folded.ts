@@ -19,7 +19,8 @@ function level(entries: readonly LegendEntry[], id: string, isTiny: (size: numbe
   const rows = entries.map((entry): Row =>
     entry.children ? { ...entry, children: level(entry.children, entry.id, isTiny) } : entry,
   );
-  const tiny = rows.filter(({ size }) => isTiny(size));
+  // The parts of the system prompt, which have titles, are few and all of interest.
+  const tiny = rows.filter(({ size, title }) => !title && isTiny(size));
   if (tiny.length < 2 || tiny.length === rows.length) return rows;
   const size = tiny.reduce((sum, row) => sum + row.size, 0);
   return [

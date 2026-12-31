@@ -876,6 +876,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       inside: (name: string) => `展开 ${name}`,
       /** Of an entry of a tree: the modules that have something in it. */
       usedBy: (modules: string) => `相关模块：${modules}`,
+      usedByMany: (count: number) => `相关模块 ${count} 个`,
       and: "、",
       unowned: "不属于单一模块",
       /** Of a plugin. */
