@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef } from "react";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
+import { filmSources } from "../../lib/home-films";
 
 /** The app's window in the film, in px of the app: beside the chat, and on a phone. */
 export const FILM_SIZE = {
@@ -14,7 +15,7 @@ export const FILM_SIZE = {
 } as const;
 export type FilmLayout = keyof typeof FILM_SIZE;
 
-const files = import.meta.glob<string>("./film/*.{webp,mp4}", {
+const files = import.meta.glob<string>("./film/*.webp", {
   eager: true,
   query: "?url",
   import: "default",
@@ -42,11 +43,8 @@ export function ConversationFilm({
   onEnd: () => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
-  const name = `./film/adaptation-${layout}-${locale}-${dark ? "dark" : "light"}`;
-  const sources = [
-    { src: files[`${name}.av1.mp4`], type: 'video/mp4; codecs="av01.0.12M.08"' },
-    { src: files[`${name}.h264.mp4`], type: "video/mp4" },
-  ].filter((source) => source.src);
+  const name = `adaptation-${layout}-${locale}-${dark ? "dark" : "light"}`;
+  const sources = filmSources(name);
   const films = sources.length > 0;
 
   useEffect(() => {
@@ -69,7 +67,7 @@ export function ConversationFilm({
   return (
     <div className="look-panel film" style={{ aspectRatio: `${size.width} / ${size.height}` }}>
       <img
-        src={files[`${name}${state === "finished" ? "-end" : ""}.webp`]}
+        src={files[`./film/${name}${state === "finished" ? "-end" : ""}.webp`]}
         alt={alt}
         {...size}
         loading={state === "waiting" ? "eager" : "lazy"}

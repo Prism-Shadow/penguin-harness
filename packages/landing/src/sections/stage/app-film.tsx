@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
+import type { FilmSource } from "../../lib/home-films";
 import type { Signal } from "./director";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { useStage } from "./stage";
@@ -15,8 +16,8 @@ export interface Film {
   still: string;
   /** The last frame: the picture of a page without motion. */
   end?: string;
-  /** What to play, best first. */
-  sources?: readonly { src: string; type: string }[];
+  /** What to play, best first; without any its stills are shown. */
+  sources: readonly FilmSource[];
   /** What the agent does, in seconds of the film. */
   cues?: readonly { at: number; signal: Signal }[];
 }
@@ -75,7 +76,7 @@ export function AppFilm({
         {...film.size}
         decoding="async"
       />
-      {film.sources && !reduced && (
+      {film.sources.length > 0 && !reduced && (
         <video
           ref={video}
           muted

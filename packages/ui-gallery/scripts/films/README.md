@@ -18,8 +18,12 @@ A film comes out as `<scene>-<layout>-<lang>-<mode>` in AV1 and H.264, with its 
 (`.webp`) and its last (`-end.webp`). It needs an ffmpeg with x264, SVT-AV1 and libwebp. The files
 do not go into this repository: see "Blog media" in the `penguin-harness-dev` skill.
 
-Look at stills first (`--still`, about 15 s per variant). Do not save files under `src/` while a film
-runs: the dev server reloads the page.
+Look at stills first (`--still`, about 15 s per variant). `desktop` is the whole window, `card` the
+conversation with what is beside it, `phone` and `phone-card` the app's phone layout.
+
+The dev server reloads its pages whenever a file of this package is saved, this folder included,
+and that ends a film. To work on a scene while another one is filmed, run the scripts from a copy the
+server does not watch, such as `node_modules/.films/<name>/`.
 
 ## Write a scene
 
@@ -40,6 +44,7 @@ In `play`:
 | `stage.send(ms, "status", session, "idle")`            | the turn ends                                                                                                                                 |
 | `stage.send(ms, "app", app(...))`                      | a new version of an app: the open frame reloads                                                                                               |
 | `stage.point(ms, target, options)`                     | the hand goes to `target` and clicks it                                                                                                       |
+| `stage.watch(ms, target)`                              | the hand plays the video in `target`                                                                                                          |
 | `stage.type(ms, text, length)`, `stage.press(ms, key)` | the keyboard                                                                                                                                  |
 | `stage.agent(...)`, `stage.agentTypes(...)`            | the Agent's own pointer in the built-in browser                                                                                               |
 | `stage.at(ms, run)`                                    | anything else                                                                                                                                 |

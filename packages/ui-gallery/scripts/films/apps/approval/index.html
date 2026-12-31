@@ -9,6 +9,9 @@
         box-sizing: border-box;
       }
       body {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        height: 100vh;
         margin: 0;
         background: #f5f6f7;
         color: #1f2329;
@@ -19,13 +22,19 @@
           system-ui,
           sans-serif;
       }
-      header {
+      header,
+      footer {
         display: flex;
         align-items: center;
-        justify-content: space-between;
         padding: 12px 18px;
-        border-bottom: 1px solid #dee0e3;
         background: #fff;
+      }
+      header {
+        border-bottom: 1px solid #dee0e3;
+      }
+      footer {
+        justify-content: flex-end;
+        border-top: 1px solid #dee0e3;
       }
       header b {
         font-size: 16px;
@@ -46,8 +55,10 @@
       }
       main {
         display: grid;
+        align-content: start;
         gap: 12px;
         padding: 14px 18px;
+        overflow: hidden;
       }
       section {
         padding: 14px 16px 16px;
@@ -101,7 +112,6 @@
         min-width: 92px;
         padding: 8px 12px;
         border: 1px solid #d0d3d6;
-        border-left: 3px solid #3370ff;
         border-radius: 6px;
         animation: come 220ms ease both;
       }
@@ -122,17 +132,27 @@
       }
       @media (max-width: 560px) {
         header {
-          padding: 9px 14px;
+          height: 48px;
+          padding: 0 14px;
+        }
+        footer {
+          padding: 7px 12px;
         }
         main {
-          gap: 8px;
-          padding: 8px 10px;
+          gap: 6px;
+          padding: 7px 8px;
         }
         section {
-          padding: 10px 12px 12px;
+          padding: 7px 11px 9px;
         }
         h2 {
-          margin-bottom: 7px;
+          margin-bottom: 5px;
+        }
+        .input {
+          height: 33px;
+        }
+        .chip {
+          padding-block: 4px;
         }
         .flow {
           flex-direction: column;
@@ -141,23 +161,24 @@
         }
         .flow i {
           width: 1px;
-          height: 8px;
+          height: 7px;
           margin-left: 18px;
         }
         .node {
           display: flex;
+          align-items: center;
           justify-content: space-between;
-          padding: 7px 12px;
+          padding: 4px 11px;
         }
         .add {
-          padding: 6px 12px;
+          padding: 4px 11px;
           text-align: left;
         }
       }
     </style>
   </head>
   <body>
-    <header><b></b><button id="publish"></button></header>
+    <header><b></b></header>
     <main>
       <section>
         <h2></h2>
@@ -172,6 +193,7 @@
         <div class="flow" id="flow"></div>
       </section>
     </main>
+    <footer><button id="publish"></button></footer>
     <script>
       const zh = location.hostname.endsWith("feishu.cn");
       const T = zh

@@ -81,10 +81,7 @@ for (const width of [390, 1440]) {
     for (const section of await page.locator("main section").all())
       await expect(section.locator("h1, h2").filter({ visible: true })).toHaveCount(1);
     await expect(page.locator("#rsi-loop ol > li")).toHaveCount(5);
-    for (const tab of await page.locator("#cases").getByRole("tab").all()) {
-      await tab.click();
-      await expect(page.locator("#cases").getByRole("tabpanel")).toBeVisible();
-    }
+    await expect(page.locator("#cases article")).toHaveCount(5);
     expect(await fits(page)).toBe(true);
     expect(errors).toEqual([]);
   });
@@ -260,7 +257,8 @@ test("the next sentence changes the game in place", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await speak(page, "en");
   await page.goto("/");
-  await race(page).scrollIntoViewIfNeeded();
+  await page.locator("#harness-os .os").scrollIntoViewIfNeeded();
+  await expect(race(page)).toBeVisible();
   // The films are not in Git: a checkout without them shows the finished game and nothing to send.
   test.skip((await page.locator("#harness-os video").count()) === 0, "built without the films");
   for (const version of ["v2", "v3", "v4"]) {
@@ -275,6 +273,8 @@ test("the wheel takes the keys, and Escape gives them back to the page", async (
   await speak(page, "en");
   await page.goto("/");
   const take = race(page).getByRole("button", { name: "Take the wheel" });
+  // The game stands once its section is near.
+  await page.locator("#harness-os .os").scrollIntoViewIfNeeded();
   await take.scrollIntoViewIfNeeded();
   await take.click();
   await expect(race(page)).toBeFocused();

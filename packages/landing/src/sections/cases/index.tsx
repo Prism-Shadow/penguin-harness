@@ -1,137 +1,118 @@
 /**
- * Five things people hand to PenguinHarness, one at a time: the sentence they say, the beats of
- * the work, and what comes out, as a drawing.
+ * Five things people hand to PenguinHarness, in a row of cards: what it is, and the real app doing
+ * it, as a film. A film plays once when its card is in view, one at a time, and rests on what came
+ * of it; the button stops it or plays it again. Reduced motion shows the last frame, and the
+ * button still plays it. A phone gets the app's own phone layout.
  *
- * The chosen case plays once when it comes into view and each time it is chosen, then its finished
- * picture stays; nothing moves on by itself. Every case is laid out in the same grid cell, so the
- * section is as tall as its tallest case whichever is chosen. Reduced motion shows the finished
- * picture at once.
+ * A further case is a scene in packages/ui-gallery/scripts/films/scenes and its words here.
  */
-import { useId, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
-import { SiteGlyph } from "@prismshadow/penguin-ui/site";
-import { usePlayback } from "../../components/product-window/playback";
-import { UserMessage } from "../../components/product-window/product-window";
+import { useCallback, useState } from "react";
+import { SitePlaybackButton, useSiteLocale, useSiteTheme } from "@prismshadow/penguin-ui/site";
+import { Card } from "../../components/card";
 import { Section } from "../../components/section";
-import { useVisibleActivity } from "../../lib/visible-activity";
-import { CASES } from "./cases";
-import type { CaseEntry } from "./cases";
-import { beatState, tabForKey } from "./play";
+import { Slider } from "../../components/slider/slider";
+import { usePrefersReducedMotion } from "../../lib/reduced-motion";
+import { useMedia } from "../../lib/use-media";
+import { CaseFilm } from "./case-film";
+import { takeOf } from "./films";
+import type { CaseTake } from "./films";
 import { useCasesCopy } from "./strings";
+import { whoseTurn } from "./turn";
+import type { CaseState } from "./turn";
 import "./cases.css";
+
+/** The scenes, in the order of the cards; the copy names each by the same id. */
+export const CASES = ["raffle", "orders", "plates", "wiki", "approval"] as const;
+type CaseId = (typeof CASES)[number];
+
+/** What the script films (LAYOUTS in film.mjs), in the app's own px. */
+const SIZES = {
+  card: { width: 784, height: 560 },
+  "phone-card": { width: 360, height: 699 },
+};
 
 export function Cases() {
   const copy = useCasesCopy();
-  const base = useId();
-  const tabs = useRef<HTMLDivElement>(null);
-  const [index, setIndex] = useState(0);
-  // Each choice is a new run, the chosen tab clicked again included.
-  const [run, setRun] = useState(0);
-  // The middle of the picture decides: a case starts once a visitor can see what it does.
-  const { ref: middle, active } = useVisibleActivity<HTMLSpanElement>();
+  const { locale } = useSiteLocale();
+  const { dark } = useSiteTheme();
+  const still = usePrefersReducedMotion();
+  const layout = useMedia("(max-width: 767px)") ? "phone-card" : "card";
+  const [states, setStates] = useState<Partial<Record<CaseId, CaseState>>>({});
+  const [started, setStarted] = useState<CaseId | null>(null);
+  const films = Object.fromEntries(
+    CASES.map((id) => [id, takeOf(`${id}-${layout}-${locale}-${dark ? "dark" : "light"}`)]),
+  ) as Record<CaseId, CaseTake>;
+  const filmed = CASES.filter((id) => films[id].sources.length > 0);
+  const turn = whoseTurn(filmed, states, started, !still);
 
-  const choose = (next: number) => {
-    setIndex(next);
-    setRun(run + 1);
-  };
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const next = tabForKey(event.key, index, CASES.length);
-    if (next === null) return;
-    event.preventDefault();
-    choose(next);
-    tabs.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-  };
+  const change = useCallback((id: CaseId, state: CaseState) => {
+    setStates((now) => ({ ...now, [id]: { ...now[id], ...state } }));
+  }, []);
+  const rest = useCallback(
+    (id: CaseId) => {
+      change(id, { rested: true });
+      setStarted((now) => (now === id ? null : now));
+    },
+    [change],
+  );
 
   return (
     <Section id="cases" title={copy.title} lead={copy.subtitle}>
-      <div className="cases pw-scope">
-        <div
-          ref={tabs}
-          role="tablist"
-          aria-label={copy.tabs}
-          className="cases-tabs"
-          onKeyDown={onKeyDown}
-        >
-          {CASES.map((entry, i) => (
-            <button
-              key={entry.id}
-              type="button"
-              role="tab"
-              id={`${base}-tab-${entry.id}`}
-              aria-controls={`${base}-panel-${entry.id}`}
-              aria-selected={i === index}
-              tabIndex={i === index ? 0 : -1}
-              className="cases-tab"
-              onClick={() => choose(i)}
-            >
-              <SiteGlyph name={entry.icon} />
-              <span>{copy[entry.id].name}</span>
-            </button>
-          ))}
-        </div>
-        <div className="cases-panels">
-          <span ref={middle} className="cases-middle" aria-hidden />
-          {CASES.map((entry, i) => (
-            <div
-              key={entry.id}
-              role="tabpanel"
-              id={`${base}-panel-${entry.id}`}
-              aria-labelledby={`${base}-tab-${entry.id}`}
-              tabIndex={i === index ? 0 : -1}
-              className="cases-panel"
-              data-chosen={i === index}
-            >
-              <CaseView
-                key={i === index ? run : "rest"}
-                entry={entry}
-                chosen={i === index}
-                active={active}
+      <Slider label={copy.title} className="cases">
+        {CASES.map((id) => {
+          const film = films[id];
+          return (
+            <Card key={id} className="case">
+              <div className="case-words">
+                <div>
+                  <h3>{copy[id].name}</h3>
+                  <p>{copy[id].line}</p>
+                </div>
+                {film.sources.length > 0 && (
+                  <SitePlaybackButton
+                    paused={turn !== id}
+                    onPausedChange={(paused) => (paused ? rest(id) : setStarted(id))}
+                    labels={{
+                      pause: `${copy.pause}${copy[id].name}`,
+                      play: `${copy.play}${copy[id].name}`,
+                    }}
+                  />
+                )}
+              </div>
+              <OneFilm
+                // Another language, theme or layout is another film.
+                key={film.name}
+                id={id}
+                film={film}
+                size={SIZES[layout]}
+                alt={copy[id].shows}
+                playing={turn === id}
+                // Without a film its last frame tells the case.
+                rested={still || film.sources.length === 0 || states[id]?.rested === true}
+                change={change}
+                rest={rest}
               />
-            </div>
-          ))}
-        </div>
-      </div>
+            </Card>
+          );
+        })}
+      </Slider>
+      <p className="cases-demo">{copy.demo}</p>
     </Section>
   );
 }
 
-/** One case: its sentence and beats, and its picture. */
-function CaseView({
-  entry,
-  chosen,
-  active,
+/** Ties a film's news to its case, with handlers that stay the same between two renders. */
+function OneFilm({
+  id,
+  change,
+  rest,
+  ...film
 }: {
-  entry: CaseEntry;
-  chosen: boolean;
-  active: boolean;
-}) {
-  const copy = useCasesCopy();
-  const words = copy[entry.id];
-  const step = usePlayback(entry.steps, { active, still: !chosen });
-  const { Picture } = entry;
-  return (
-    <>
-      <div className="cases-words">
-        <UserMessage>
-          <span className="sr-only">{copy.youSay}</span>
-          {words.say}
-        </UserMessage>
-        <ol className="cases-beats">
-          {words.beats.map((beat, i) => (
-            <li key={beat} data-state={beatState(entry.steps, step, i)}>
-              <span className="cases-beat-mark" aria-hidden>
-                <SiteGlyph name="check" strokeWidth={3} />
-              </span>
-              {beat}
-            </li>
-          ))}
-        </ol>
-        <p className="cases-demo">{copy.demo}</p>
-      </div>
-      <div className="cases-picture" role="img" aria-label={words.result}>
-        <Picture step={step} />
-      </div>
-    </>
-  );
+  id: CaseId;
+  change: (id: CaseId, state: CaseState) => void;
+  rest: (id: CaseId) => void;
+} & Omit<Parameters<typeof CaseFilm>[0], "onInView" | "onRest">) {
+  const onInView = useCallback((inView: boolean) => change(id, { inView }), [change, id]);
+  const onRest = useCallback(() => rest(id), [rest, id]);
+  return <CaseFilm {...film} onInView={onInView} onRest={onRest} />;
 }

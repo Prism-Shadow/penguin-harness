@@ -54,14 +54,17 @@ export const appTile = (id) => (page) => page.locator(`li[data-app="${AGENT}/${i
 export const inApp = (id, selector) => (page) =>
   page.frameLocator(`iframe[src*="/workbenches/${id}/"]`).locator(selector).first();
 
-/** The app is already open beside the conversation when the film begins. */
+/** The side panel's switch in the conversation's header. */
+export const panel = (page) => page.getByTestId("dock-toggle-right");
+const startTile = (page) => page.locator('[data-launch-key="app-center"]').first();
+
+/** The app is already open beside the conversation when the film begins: by the panel's own page. */
 export async function openApp(stage, id) {
-  // The composer takes the focus once the conversation has loaded, which closes the launcher.
-  for (let i = 0; i < 4 && !(await launcherApps(stage.page).isVisible()); i += 1) {
-    await stage.click(launcher);
+  for (let i = 0; i < 4 && !(await startTile(stage.page).isVisible()); i += 1) {
+    await stage.click(panel);
     await stage.page.waitForTimeout(600);
   }
-  await stage.click(launcherApps);
+  await stage.click(startTile);
   await stage.click(appTile(id));
   await stage
     .click((page) => page.locator('[data-testid^="dock-tab-close"]').first())
