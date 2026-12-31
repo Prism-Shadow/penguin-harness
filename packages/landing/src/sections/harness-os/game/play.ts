@@ -33,7 +33,7 @@ export class Game {
   features: Features = { rain: false, rival: false, turbo: false };
   private race = newRace();
   private renderer: Renderer;
-  private pace: Pace;
+  private pace = new Pace();
   private request = 0;
   private last = 0;
   private told = 0;
@@ -46,9 +46,6 @@ export class Game {
     private page: Page,
   ) {
     this.renderer = new Renderer(canvas);
-    // A phone, or a machine with few cores, begins one quality lower.
-    const modest = matchMedia("(pointer: coarse)").matches || navigator.hardwareConcurrency <= 4;
-    this.pace = new Pace(modest ? 1 : 0);
     this.size = new ResizeObserver(() => this.fit());
     this.size.observe(canvas);
     canvas.addEventListener("webglcontextlost", this.lost);

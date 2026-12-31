@@ -82,9 +82,7 @@ export function HarnessOs() {
     const element = video.current;
     if (!element || !near) return;
     element.load();
-    element.currentTime = done
-      ? endOf(part, layout)
-      : Math.min(since.current, endOf(part, layout));
+    element.currentTime = done ? endOf(part, layout) : Math.min(since.current, endOf(part, layout));
   }, [source, near]);
 
   useEffect(() => {
