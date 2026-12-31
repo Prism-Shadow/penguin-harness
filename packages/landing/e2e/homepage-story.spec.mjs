@@ -13,7 +13,8 @@
  *   send the next sentence, which changes the running game and keeps its score.
  * - Given a link from elsewhere to a section that has moved, it lands on the place that now says
  *   the same thing.
- * - Given the cost claim, its link leads to the measured figures.
+ * - Given the comparison of costs, its link leads to the same measured figures in full.
+ * - Given a link to one way to install, that way is open when it lands.
  */
 import { expect, test } from "@playwright/test";
 
@@ -75,7 +76,7 @@ for (const width of [390, 1440]) {
     await page.goto("/");
     await expect(page.locator("#install")).toBeAttached();
     await page.evaluate(() => document.getElementById("sliver").remove());
-    await expect(page.locator("main section h2:visible")).toHaveCount(6);
+    await expect(page.locator("main section h2:visible")).toHaveCount(9);
     await expect(page.locator("#rsi-loop ol li")).toHaveCount(5);
     for (const tab of await page.locator("#cases").getByRole("tab").all()) {
       await tab.click();
@@ -279,10 +280,12 @@ for (const [anchor, landing] of [
   ["rsi", "#rsi-loop"],
   ["harness-os", "#harness-os"],
   ["cases", "#cases"],
-  ["benchmark", "#open"],
+  ["benchmark", "#benchmark"],
+  ["compare", "#benchmark"],
   ["scenarios", "#scenarios"],
-  ["quickstart", "#install"],
-  ["quickstart-install", "#install"],
+  ["quickstart", "#quickstart"],
+  ["install", "#quickstart"],
+  ["community", "#community"],
 ]) {
   test(`a link to #${anchor} still lands`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -297,11 +300,23 @@ for (const [anchor, landing] of [
   });
 }
 
-test("a link to the community lands at the footer that holds its links", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/#community");
-  await expect(page.getByRole("link", { name: "Discord" })).toBeInViewport();
-});
+for (const [anchor, tab, shown] of [
+  ["quickstart-desktop", "Desktop app", /Download the installer/],
+  ["quickstart-install", "Command line", /^curl .*install\.sh/],
+  ["quickstart-cli", "Terminal", /^penguin run/],
+]) {
+  test(`a link to #${anchor} opens that way to install`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await speak(page, "en");
+    await page.goto(`/#${anchor}`);
+    const install = page.locator("#quickstart");
+    await expect(install.getByRole("tab", { name: tab, exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(install.getByText(shown).first()).toBeVisible();
+  });
+}
 
 test("the command-line install is one link from the hero", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -313,16 +328,18 @@ test("the command-line install is one link from the hero", async ({ page }) => {
 });
 
 for (const lang of ["zh", "en"]) {
-  test(`the cost claim links to the figures it states (${lang})`, async ({ page }) => {
+  test(`the comparison's costs are those of the full results it links to (${lang})`, async ({
+    page,
+  }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await speak(page, lang);
     await page.goto("/");
-    const claim = page.locator("#open li").last();
-    const figures = (await claim.textContent()).match(/\$[\d.]+/g).map((cost) => cost.slice(1));
-    expect(figures.length).toBeGreaterThan(1);
-    await claim.getByRole("link").click();
-    const table = page.locator("article table, main table").first();
-    await expect(table).toBeInViewport();
-    for (const figure of figures) await expect(table).toContainText(figure.replace(/\.$/, ""));
+    const results = page.locator("#benchmark");
+    const costs = (await results.textContent()).match(/\$\d+\.\d\d/g).map((cost) => cost.slice(1));
+    expect(costs).toHaveLength(6);
+    await results.getByRole("link").click();
+    const article = page.locator("article").first();
+    await expect(article.locator("table").first()).toBeInViewport();
+    for (const cost of costs) await expect(article).toContainText(cost);
   });
 }
