@@ -159,7 +159,7 @@ describe("the API socket across a swap", () => {
       await waitFor(() => ws.sent.length > 0);
     };
     expect(await t.reload()).toBe(true);
-    expect(ws.sent[0]?.status).toBe(500);
+    expect(ws.sent[0]?.status).toBe(503);
     ws.call(2, "/api/projects");
     await waitFor(() => ws.sent.length > 1);
     expect(ws.sent[1]?.status).toBe(200);

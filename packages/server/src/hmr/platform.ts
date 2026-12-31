@@ -1164,26 +1164,34 @@ export const platformImpl = {
         const userId = ref.ownerUserId;
         apiSockets.add(ws);
         ws.once("close", () => apiSockets.delete(ws));
+        // Between Apps no call can enter. Bound the wait in case a starting plugin calls us.
+        const waitForSwitch = async () => {
+          let timer: NodeJS.Timeout | undefined;
+          let late = false;
+          const limit = new Promise<void>((resolve) => {
+            timer = setTimeout(() => {
+              late = true;
+              resolve();
+            }, SWITCH_WAIT_MS).unref();
+          });
+          try {
+            while (swapping && !late) await Promise.race([op, limit]);
+          } finally {
+            clearTimeout(timer);
+          }
+        };
         // One entry per call into the App of the moment; a stream call's answer rides its
         // Request in (socket/stream-answer.ts), so its route answers it directly.
         const entered = async (request: Request): Promise<Response> => {
-          // Between the two Apps there is none to enter; `op` never rejects.
-          if (swapping) {
-            let late = false;
-            const limit = new Promise<void>((go) => {
-              setTimeout(() => {
-                late = true;
-                go();
-              }, SWITCH_WAIT_MS).unref();
-            });
-            while (swapping && !late) await Promise.race([op, limit]);
-          }
-          const http = inner.api
-            .business()
-            ?.api<{ fetchAs(userId: string, request: Request): Promise<Response> }>(
-              "HttpModule",
-              "http",
-            );
+          const http =
+            swapping || closed
+              ? undefined
+              : inner.api
+                  .business()
+                  ?.api<{ fetchAs(userId: string, request: Request): Promise<Response> }>(
+                    "HttpModule",
+                    "http",
+                  );
           if (http === undefined) {
             return Response.json(
               { error: { code: "unavailable", message: "The App is being replaced." } },
@@ -1194,6 +1202,7 @@ export const platformImpl = {
         };
         serveApiSocket(ws, {
           sessionIsLive: ref.sessionIsLive,
+          waitForApp: () => (swapping ? waitForSwitch() : undefined),
           fetch: entered,
           fetchStream: (request, answer) => entered(carryStreamAnswer(request, answer)),
           origin: `${url.protocol}//${url.host}`,
