@@ -333,12 +333,14 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
         staged.push({ pin, dir });
         log(`plugin ${pin.name}@${pin.version}: ${source}, sha512 verified`);
       }
+      // Each package's own build, all in one pnpm call: it runs several at once.
+      const filters = plugins.flatMap(({ name }) => ["--filter", name]);
+      if (plugins.length > 0) await run("pnpm", [...filters, "run", "build"], root, env);
       const packedByDirectory = new Map();
       const tarballs = [];
       for (const plugin of plugins) {
-        // The package's own build, then the package as npm would publish it (`files` honored,
-        // `workspace:` ranges rewritten) — nothing this script decides.
-        await run("pnpm", ["--filter", plugin.name, "run", "build"], root, env);
+        // The package as npm would publish it (`files` honored, `workspace:` ranges rewritten) —
+        // nothing this script decides.
         await run("pnpm", ["pack", "--pack-destination", packed], plugin.dir, env);
         const tarball = (await fsp.readdir(packed)).find(
           (f) => f.endsWith(".tgz") && !tarballs.some((t) => path.basename(t) === f),
