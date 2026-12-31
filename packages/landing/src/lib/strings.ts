@@ -116,7 +116,7 @@ export const zh = {
   /** RSI Loop: its heading; the words in its figure are in sections/trace-loop/strings.ts. */
   rsiLoop: {
     /** The heading in two tones: the point, then the rest of the sentence. */
-    title: "RSI\u00a0Loop：让你的 Agent 越用越强",
+    title: "RSI\u00a0Loop：让你的\u00a0Agent\u00a0越用越强",
     lead: "RSI 即递归自我改进：多个评估 Agent 同时读 Trace 打分，优化 Agent 找出失分原因，分数提高才升级。",
   },
 

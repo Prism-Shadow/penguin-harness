@@ -260,7 +260,8 @@ test("the next sentence changes the game in place", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await speak(page, "en");
   await page.goto("/");
-  await race(page).scrollIntoViewIfNeeded();
+  await page.locator("#harness-os .os").scrollIntoViewIfNeeded();
+  await expect(race(page)).toBeVisible();
   // The films are not in Git: a checkout without them shows the finished game and nothing to send.
   test.skip((await page.locator("#harness-os video").count()) === 0, "built without the films");
   for (const version of ["v2", "v3", "v4"]) {
@@ -275,6 +276,8 @@ test("the wheel takes the keys, and Escape gives them back to the page", async (
   await speak(page, "en");
   await page.goto("/");
   const take = race(page).getByRole("button", { name: "Take the wheel" });
+  // The game stands once its section is near.
+  await page.locator("#harness-os .os").scrollIntoViewIfNeeded();
   await take.scrollIntoViewIfNeeded();
   await take.click();
   await expect(race(page)).toBeFocused();

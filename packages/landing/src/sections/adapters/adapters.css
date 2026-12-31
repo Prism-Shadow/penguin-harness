@@ -29,6 +29,14 @@
   grid-column: 3 / 6;
   justify-self: end;
 }
+@media (max-width: 74.99rem) {
+  /* A narrow page: the app takes the room there is, and the vendors stand closer, so that the
+     three end on one line. */
+  .adapt[data-down="false"] {
+    --row: 1.75rem;
+    grid-template-columns: 13.5rem 1.5rem minmax(0, 1fr) 1.5rem 15.25rem;
+  }
+}
 .adapt[data-down="true"] {
   grid-template-columns: minmax(0, 1fr);
   max-width: 24rem;
@@ -231,6 +239,28 @@
 }
 .chat-reply b {
   font-weight: 600;
+}
+@media (min-width: 64rem) and (max-width: 67.99rem) {
+  /* English takes more lines here than the app beside it is high: they stand closer. */
+  .adapt[data-down="false"] .chat:lang(en) {
+    .chat-head {
+      padding-block: 0.5rem;
+    }
+    .chat-round {
+      gap: 0.5rem;
+      padding-top: 0.5rem;
+      line-height: 1.125rem;
+    }
+    .chat-round:last-child {
+      padding-bottom: 0.5rem;
+    }
+    :is(.chat-mine, .chat-reply) {
+      padding-block: 0.3125rem;
+    }
+    .chat-reply :is(ul, ol) {
+      margin-top: 0.125rem;
+    }
+  }
 }
 /* WeChat shows a bot's reply as plain text. */
 .chat-app[data-app="wechat"] .chat-reply b {
