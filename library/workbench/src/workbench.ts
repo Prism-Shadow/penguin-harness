@@ -5,7 +5,7 @@
  * everything names. Declared apart from what implements them — the server's Workbenches
  * mechanism implements the reads and writes these name.
  */
-import type { DirFs } from "./files.js";
+import type { DirFs } from "@prismshadow/penguin-library-sys/files";
 
 /**
  * Descriptor and runtime status of one workbench as the server holds it.

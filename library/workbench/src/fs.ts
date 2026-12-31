@@ -1,12 +1,9 @@
-import { isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
 import { isHtmlFile, withPageAudio } from "@prismshadow/penguin-library-http/page-audio";
-import { entries, type DirFs } from "./files.js";
+import { entries, isSafeRelPath, type DirFs } from "@prismshadow/penguin-library-sys/files";
 import { withUiRuntime } from "./page-html.js";
 import { isPageSdkName, pageSdkFile } from "./page-sdk.js";
 import { servable, UI_RUNTIME_DIR, type UiRuntime } from "./ui-runtime.js";
 import type { WorkbenchFs } from "./workbench.js";
-
-export { PhysicalFs, MemoryFs, type Fs, type DirFs, type DirEntry, walkDir } from "./files.js";
 
 const css = "workbench-ui.css";
 

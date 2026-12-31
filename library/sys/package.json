@@ -21,6 +21,10 @@
   "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
+    "./files": {
+      "types": "./dist/files.d.ts",
+      "import": "./dist/files.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"

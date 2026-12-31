@@ -124,7 +124,8 @@ import {
 import { watchWorkbenches } from "./watch.js";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
 import { normalizeLegacyHarnessTable } from "./workbench-compat.js";
-import { workbenchFs, MemoryFs, PhysicalFs } from "./fs.js";
+import { MemoryFs, PhysicalFs } from "@prismshadow/penguin-library-sys/files";
+import { workbenchFs } from "./fs.js";
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
 import {

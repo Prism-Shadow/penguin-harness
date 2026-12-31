@@ -20,12 +20,8 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentStateDir } from "@prismshadow/penguin-core";
 import type { WorkbenchInfo } from "../src/api/types.js";
-import {
-  MemoryFs,
-  PhysicalFs,
-  workbenchFs,
-  walkDir,
-} from "@prismshadow/penguin-library-workbench/fs";
+import { MemoryFs, PhysicalFs, walkDir } from "@prismshadow/penguin-library-sys/files";
+import { workbenchFs } from "@prismshadow/penguin-library-workbench/fs";
 import { requireUiRuntime } from "@prismshadow/penguin-library-workbench/ui-runtime";
 import { webDistWithUiRuntime } from "./fixtures/workbench-runtime.js";
 import { apiClient, createTestApp, makeTempRoot, pageAsWritten, provisionUser } from "./helpers.js";
