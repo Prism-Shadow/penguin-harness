@@ -149,8 +149,15 @@ export async function abortSession(sessionId) {
 `;
 
 /** A strong validator of `bytes` (also the page runtime's, ./ui-runtime.ts). */
-export const etagOf = (bytes: Uint8Array): string =>
-  `"${createHash("sha256").update(bytes).digest("base64url").slice(0, 27)}"`;
+const validators = new WeakMap<Uint8Array, string>();
+export function etagOf(bytes: Uint8Array, known?: string): string {
+  const etag =
+    known ??
+    validators.get(bytes) ??
+    `"${createHash("sha256").update(bytes).digest("base64url").slice(0, 27)}"`;
+  validators.set(bytes, etag);
+  return etag;
+}
 
 const fileOf = (text: string): PageSdkFile => {
   const body = new TextEncoder().encode(text);

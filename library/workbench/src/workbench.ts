@@ -5,7 +5,7 @@
  * everything names. Declared apart from what implements them — the server's Workbenches
  * mechanism implements the reads and writes these name.
  */
-import type { Fs } from "./files.js";
+import type { DirFs } from "./files.js";
 
 /**
  * Descriptor and runtime status of one workbench as the server holds it.
@@ -212,9 +212,7 @@ export interface WorkbenchUiRuntime {
 }
 
 /** Paths relative to the Workbench, including its shared browser assets. */
-export interface WorkbenchFs extends Fs {
-  paths(): Promise<string[]>;
-}
+export type WorkbenchFs = DirFs;
 
 /** A version of a workbench: a commit of the Agent State repository that changed its folder. */
 export interface WorkbenchVersion {

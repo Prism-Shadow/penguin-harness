@@ -96,7 +96,7 @@ import {
 import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
 import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
 import type { WorkbenchFs } from "./workbench.js";
-import { etagMatches } from "./page-sdk.js";
+import { etagMatches, etagOf } from "./page-sdk.js";
 import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
 import { workbenchManifest } from "./manifest.js";
 import type { WorkbenchPage } from "./page.js";
@@ -136,11 +136,12 @@ export async function fileResponse(
       MIME[path.extname(name).toLowerCase()] ?? getMimeType(name) ?? "application/octet-stream",
     "cache-control": "no-cache",
   });
-  if (file.etag) {
-    headers.set("etag", file.etag);
-    if (etagMatches(validator, file.etag)) return new Response(null, { status: 304, headers });
+  if (name.startsWith("sdk/")) {
+    const etag = etagOf(file);
+    headers.set("etag", etag);
+    if (etagMatches(validator, etag)) return new Response(null, { status: 304, headers });
   }
-  return new Response(file.body, { headers });
+  return new Response(file, { headers });
 }
 
 /** The largest request body a workbench's handler is handed. */

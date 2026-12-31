@@ -51,8 +51,6 @@ export interface UiRuntime {
 
 /** The validator of each file on disk, kept while its size and mtime hold: hashing a megabyte per request is waste. */
 const diskEtags = new Map<string, { size: number; mtimeMs: number; etag: string }>();
-/** Validators of pushed files; a push brings new buffers, and the old ones go with them. */
-const memEtags = new WeakMap<Buffer, string>();
 
 function parseManifest(text: string): UiRuntimeManifest {
   const raw = JSON.parse(text) as Partial<UiRuntimeManifest>;
@@ -135,9 +133,7 @@ function memRuntime(files: Map<string, Buffer>, manifest: UiRuntimeManifest): Ui
     async file(rel) {
       const body = servable(manifest, rel) ? files.get(prefix + rel) : undefined;
       if (body === undefined) return null;
-      let etag = memEtags.get(body);
-      if (etag === undefined) memEtags.set(body, (etag = etagOf(body)));
-      return { body, etag };
+      return { body, etag: etagOf(body) };
     },
     types() {
       const out = new Map<string, Uint8Array>();
@@ -169,7 +165,8 @@ function dirRuntime(root: string, manifest: UiRuntimeManifest): UiRuntime {
         const { size, mtimeMs } = stat;
         const body = await handle.readFile();
         const known = diskEtags.get(abs);
-        if (known?.size === size && known.mtimeMs === mtimeMs) return { body, etag: known.etag };
+        if (known?.size === size && known.mtimeMs === mtimeMs)
+          return { body, etag: etagOf(body, known.etag) };
         const etag = etagOf(body);
         diskEtags.set(abs, { size, mtimeMs, etag });
         return { body, etag };
