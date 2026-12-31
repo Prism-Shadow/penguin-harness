@@ -1,4 +1,4 @@
-# 技术全览图按 Token 计算上下文
+# Harness Map 按 Token 计算上下文
 
 - **Date:** 2026-12-31
 - **Type:** feature
@@ -6,7 +6,7 @@
 
 [English](2026-12-31-map-tokens.md)
 
-[技术全览图](https://penguin.ooo/map/)上的 CLI 与 Skill 两棵树，连同默认系统提示词和其中的 Skill 列表，改为计算 Token 数，不再计算字符数。
+[Harness Map](https://penguin.ooo/map/) 上的 CLI 与 Skill 两棵树，连同默认系统提示词和其中的 Skill 列表，改为计算 Token 数，不再计算字符数。
 
 ## 细节
 
