@@ -12,7 +12,7 @@ New Agents no longer store a compaction threshold, so the settings stop showing 
 
 ## Details
 
-- Stopped writing `compaction.max_context_length` into a new or reset Agent's `system_config.yaml`. **Update kernel** removes the old default from a Runtime tab that still equals the built-in one. An edited tab keeps its number, and so does an Agent created with a thinking level other than `medium`, as some default models set it: it compacts where it did, and clearing the field makes it automatic.
+- Stopped writing `compaction.max_context_length` into a new or reset Agent's `system_config.yaml`. **Update kernel** removes the old default from a Runtime tab that still equals the built-in one. An edited tab keeps its number, and so does an Agent created with a thinking level other than `medium`; clearing the field makes it automatic.
 - The Agent's Runtime tab takes an empty context threshold and shows it as **Automatic**.
 - The composer's context panel says **Automatic threshold**, or offers **Use automatic** when the Agent has a number of its own.
 - The notice that the model's window is smaller than the threshold appears only for a threshold the owner set.

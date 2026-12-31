@@ -218,10 +218,7 @@ export function ContextGauge({
   // off (no trigger point to draw) or no Agent config reached this composer. A threshold the
   // window cannot reach still draws — pinned to the right edge by `thresholdFraction` — because
   // the cutter is how such a threshold gets lowered.
-  const cutAt =
-    compactionLimit === null || (compactionLimit !== undefined && compactionLimit > 0)
-      ? basis
-      : null;
+  const cutAt = compactionLimit === null || (compactionLimit ?? 0) > 0 ? basis : null;
   const confirmThreshold = async (tokens: number | null): Promise<void> => {
     if (!onChangeCompactionLimit) return;
     setSavingThreshold(true);

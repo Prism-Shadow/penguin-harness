@@ -69,12 +69,9 @@ export interface AgentCompactionConfigDto {
 }
 
 /** The writable half: `maxContextLength: null` removes the stored value, back to automatic. */
-export interface AgentCompactionConfigUpdate extends Omit<
-  AgentCompactionConfigDto,
-  "maxContextLength"
-> {
+export type AgentCompactionConfigUpdate = Omit<AgentCompactionConfigDto, "maxContextLength"> & {
   maxContextLength?: number | null;
-}
+};
 
 /** Memory config. All fields report effective values (a config with no `memory` section reads as enabled with the built-in prompts, matching core); the prompts are edited on the Memory tab. */
 export interface AgentMemoryConfigDto {
