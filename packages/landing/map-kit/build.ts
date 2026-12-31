@@ -23,6 +23,18 @@ const INSTEAD = new Map([
   [join(LANDING, "../docs/map/src/walk-prompt.ts"), join(KIT, "viewer/walk-prompt.ts")],
 ]);
 
+/** The icons of themes that no site has, which the site's stylesheet hides. */
+const WITHOUT = new Map([
+  [
+    join(LANDING, "../ui/src/components/icons/sets/octicons.ts"),
+    "export const OCTICONS = {}, OCTICONS_FILLED = {};",
+  ],
+  [
+    join(LANDING, "../ui/src/components/icons/sets/pixel.ts"),
+    'export const PIXEL_ICONS = {}, PIXEL_ICONS_FILLED = {}, pixelPath = () => "";',
+  ],
+]);
+
 const readersProject = (): Plugin => ({
   name: "map-kit:readers-project",
   enforce: "pre",
@@ -32,6 +44,8 @@ const readersProject = (): Plugin => ({
     return (found && INSTEAD.get(found.id)) ?? found;
   },
   load(id) {
+    const without = WITHOUT.get(id);
+    if (without) return without;
     const part = DATA[id.slice(1) as keyof typeof DATA];
     if (!id.startsWith("\0") || !part) return null;
     const from = JSON.stringify(join(KIT, "viewer/page-data.ts"));
