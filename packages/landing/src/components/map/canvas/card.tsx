@@ -14,6 +14,7 @@ export function CardButton({
   id,
   icon,
   title,
+  line,
   lit,
   className = "",
   children,
@@ -22,6 +23,8 @@ export function CardButton({
   id: string;
   icon: ReactNode;
   title: string;
+  /** Says more about it, on hover and to who hears it. */
+  line?: string;
   lit: boolean;
 } & Omit<ComponentPropsWithoutRef<"button">, "id" | "title">) {
   return (
@@ -31,6 +34,7 @@ export function CardButton({
       data-card={id}
       data-lit={lit ? "" : undefined}
       aria-labelledby={`cv-${id}`}
+      title={line}
       {...rest}
     >
       <CardHead id={`cv-${id}`} icon={icon} title={title} />

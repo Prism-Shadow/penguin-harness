@@ -835,10 +835,20 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       engine: {
         title: "Agent engine",
         loop: ["Reason", "Call tools", "Return results"],
-        principle: "The engine runs only the loop; every ability is built outside it",
       },
       links: { talk: "tasks", extensions: "extend", manage: "reads and writes", tools: "calls" },
-      rules: "Principles",
+      shipped: {
+        title: "Official plugins",
+        from: "included in the installation",
+        others: "All others come from the plugin market",
+        groups: {
+          "default-agent": "On the default Agent",
+          "system-agent": "System Agent apps",
+          "support-agent": "Support Agent",
+          "every-project": "Every Project",
+          "on-demand": "On demand",
+        },
+      },
       trees: {
         files: { title: "Project code", of: "", unit: "lines" },
         data: { title: "Data files", of: "when new", unit: "" },

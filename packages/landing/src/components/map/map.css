@@ -18,6 +18,7 @@
   --map-manage: #c2620c;
   --map-tools: #b8327f;
   --map-builtin: #0c7489;
+  --map-repositories: #5d7a0c;
   --map-engine: #1f2937;
   --map-engine-bar: var(--map-engine);
   --map-data: var(--color-brand-600);
@@ -44,6 +45,7 @@
   --map-manage: #cf7c30;
   --map-tools: #d65fa8;
   --map-builtin: #35a3b8;
+  --map-repositories: #9cba3c;
   --map-engine: #e6e6e6;
   --map-engine-bar: #757575;
   --map-data: var(--color-brand-300);

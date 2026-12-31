@@ -1,6 +1,6 @@
 /**
  * Which repository a thing goes to: the one the trees are of as a bar below them, and under it the
- * others in one row, each with what belongs in it. What works with the hub stands under it, and
+ * others in one row, by name alone. What works with the hub stands under it, and
  * what works with that one beside it, so every line is straight.
  */
 import { useCallback } from "react";
@@ -44,7 +44,7 @@ function linkedWith(to: NodeSummary, unused: Set<RepositoryRelation>): Link[] {
 
 /** The row: what works with the hub, and at its ends what works with those, away from the middle. */
 function rowOf(hub: NodeSummary): Link[] {
-  const unused = new Set(world.repositories?.relations);
+  const unused = new Set(world.relations);
   const all = linkedWith(hub, unused).map((link) => [link, ...linkedWith(link.node, unused)]);
   const [first = [], last = [], ...middle] = all.sort((a, b) => b.length - a.length);
   return [...first.reverse(), ...middle.flat(), ...last];
@@ -122,11 +122,6 @@ function Repository({
       <CardHead icon={<NodeIcon node={node} />} title={node.title[locale]} />
       {/* On a phone, where there are no lines. */}
       {relation && <span className="rp-relation">{relation}</span>}
-      <span className="rp-holds">
-        {world.repositories?.accepts[node.id]?.map((thing) => (
-          <span key={thing.en}>{thing[locale]}</span>
-        ))}
-      </span>
     </a>
   );
 }

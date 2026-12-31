@@ -35,16 +35,11 @@ function wayDown(module: string, sheet: HTMLElement, along: number): Point[] {
     ];
   }
   const card = box(`[data-card="${CSS.escape(module)}"]`);
-  if (layer === "manage")
-    return [
-      [card.x, card.bottom],
-      [card.x, along],
-    ];
   const onRight = card.x > core.x - 1;
   const out = onRight ? right : left;
   if (layer === "builtin") {
-    // Between the cards and the note, and out of the engine beside the group that stands there.
-    const lane = (card.bottom + box(".bd-note").top) / 2;
+    // Below the cards, and out of the engine beside the group that stands there.
+    const lane = (card.bottom + core.bottom) / 2;
     const beside = onRight ? core.right + BESIDE : core.left - BESIDE;
     const under = core.bottom + BESIDE;
     return [
@@ -56,7 +51,7 @@ function wayDown(module: string, sheet: HTMLElement, along: number): Point[] {
       [out, along],
     ];
   }
-  if (layer !== "extensions") {
+  if (layer === "talk" || layer === "tools") {
     const side = layer === "talk" ? left : right;
     return [
       [layer === "talk" ? card.left : card.right, card.y],
@@ -64,9 +59,9 @@ function wayDown(module: string, sheet: HTMLElement, along: number): Point[] {
       [side, along],
     ];
   }
-  // Beside the line to the engine, which starts in the middle and has a word on it.
+  // Beside a line to the engine, which starts in the middle and has a word on it.
   const start = card.x + ((onRight ? 1 : -1) * (card.right - card.left)) / 4;
-  const under = area.bottom + BESIDE;
+  const under = box(`[data-layer="${layer}"]`).bottom + BESIDE;
   return [
     [start, card.bottom],
     [start, under],
@@ -79,10 +74,7 @@ function draw(sheet: HTMLElement, module: string): string {
   const trees = [...sheet.querySelectorAll<HTMLElement>(".bd-tree")];
   const boxes = trees.map((tree) => boxOf(tree, sheet));
   if (new Set(boxes.map(({ top }) => Math.round(top))).size !== 1) return "";
-  const layers = [...sheet.querySelectorAll<HTMLElement>("[data-layer]")].map((at) =>
-    boxOf(at, sheet),
-  );
-  const above = Math.max(...layers.map(({ bottom }) => bottom));
+  const above = boxOf(sheet.querySelector<HTMLElement>(".sp")!, sheet).bottom;
   const along = Math.round((above + boxes[0]!.top) / 2) + 0.5;
   const way = wayDown(module, sheet, along);
   const [from] = way.at(-1)!;

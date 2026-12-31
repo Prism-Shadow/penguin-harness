@@ -28,6 +28,7 @@ const BY_ID: Record<string, IconName> = {
   "capabilities/trigger": "alarmClock",
   "capabilities/cost": "barChart",
   "capabilities/resources": "pulse",
+  "capabilities/backup": "archive",
   "capabilities/search": "search",
   "capabilities/multimodal": "image",
   "repositories/penguin-harness": "cube",
