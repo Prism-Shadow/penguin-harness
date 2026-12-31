@@ -654,6 +654,12 @@ chat.links = [
   { label: t("代码页", "Code pages"), href: "/map/code/modules/" },
 ];
 
+const shipped = (id: string, zh: string, en: string) => ({
+  id,
+  title: t(zh, en),
+  href: t(`https://example.com/${id}/zh`, `https://example.com/${id}/en`),
+});
+
 export const fixtureAtlas: Atlas = {
   commit: "0000000000000000000000000000000000000000",
   date: "2026-12-22T00:00:00+08:00",
@@ -704,6 +710,51 @@ export const fixtureAtlas: Atlas = {
       fallback: null,
     },
   ],
+  shipped: {
+    "default-agent": [
+      shipped("a2ui", "A2UI", "A2UI"),
+      shipped("agent-company", "智能体公司", "Agent Company"),
+      shipped("agent-development", "智能体开发", "Agent Development"),
+      shipped("browser-automation", "浏览器自动化", "Browser Automation"),
+      shipped("computer-use", "电脑操作", "Computer Use"),
+      shipped("data-analysis", "数据分析", "Data Analysis"),
+      shipped("default-rsi-toolkit", "默认 RSI 工具包", "Default RSI Toolkit"),
+      shipped("goal", "目标模式", "Goal Mode"),
+      shipped("model-development", "模型开发", "Model Development"),
+      shipped("multimodal-tools", "多模态工具", "Multimodal tools"),
+      shipped("plan", "计划模式", "Plan mode"),
+      shipped("rsi-workbench", "RSI 工作台", "RSI Workbench"),
+      shipped("skill-porting", "Skill 移植", "Skill Porting"),
+      shipped("software-development", "软件开发", "Software Development"),
+      shipped("storage", "存储空间", "Storage"),
+      shipped("task-manager", "任务管理器", "Task Manager"),
+      shipped("trace-lookup", "Trace 查询", "Trace Lookup"),
+      shipped("use-bento-slides", "Bento 幻灯片", "Bento Slides"),
+      shipped("use-firecrawl", "Firecrawl", "Firecrawl"),
+    ],
+    "system-agent": [
+      shipped("model", "模型库", "Models"),
+      shipped("plugin", "插件市场", "Plugins"),
+      shipped("machine", "机器管理", "Machines"),
+      shipped("observability", "成本中心", "Cost Center"),
+    ],
+    "support-agent": [
+      shipped("penguin-support", "PenguinHarness 问答助手", "PenguinHarness Q&A Assistant"),
+    ],
+    "every-project": [
+      shipped("agent-state-gix", "Agent State 的 gitoxide 引擎", "gitoxide for Agent State"),
+      shipped("backup", "备份", "Backup"),
+    ],
+    "on-demand": [
+      shipped("agent-state-gitcl", "Agent State Git 命令行", "Git CLI for Agent State"),
+      shipped("continual-learning", "持续学习", "Continual Learning"),
+      shipped("penguin-testing-electron", "Penguin Electron 测试", "Penguin Testing Electron"),
+      shipped("sandbox-bwrap", "Linux 沙箱", "Linux Sandbox"),
+      shipped("sandbox-dsh", "DSH 沙箱", "DSH Sandbox"),
+      shipped("sandbox-seatbelt", "macOS 沙箱", "macOS Sandbox"),
+      shipped("sandbox-wsl", "Windows 沙箱", "Windows Sandbox"),
+    ],
+  },
   measurement: { model: "example-model" },
   repositories: {
     guides: Object.entries(REPOSITORIES).map(([name, { accepts }]) => ({

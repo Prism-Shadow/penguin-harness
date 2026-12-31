@@ -374,6 +374,14 @@ export function buildAtlas(
       footprints,
       checklist: buildChecklist(footprints),
       downloads: downloads?.checked ?? [],
+      // Read from the code in `shipped.ts`, which follows.
+      shipped: {
+        "default-agent": [],
+        "system-agent": [],
+        "support-agent": [],
+        "every-project": [],
+        "on-demand": [],
+      },
       ...(content.results && {
         measurement: { model: content.results.model },
       }),
