@@ -104,11 +104,21 @@ html[data-brand="console"] .penguin-logo-img {
 .sb-brand-link:hover {
   color: var(--primary-contrast);
 }
+/* The product name as the logo sets it (.site-ui-brand-name in the shared site.css). */
 .sb-brand-name {
-  font-size: 0.88rem;
+  color: #0b2963;
+  font-family: "Aleo Brand", var(--fallback-font-stack);
+  font-size: 0.94rem;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  text-rendering: geometricPrecision;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+html.docs-dark-mode .sb-brand-name {
+  color: #f0f0f0;
 }
 
 .sb-context-wrap {
