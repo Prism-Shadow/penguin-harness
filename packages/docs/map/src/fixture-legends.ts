@@ -119,6 +119,19 @@ const ENTRIES: Record<LegendId, LegendEntry[]> = {
     plugin("browser-automation", { "browser-automation": 16_943 }),
     plugin("multimodal-tools", { "deep-research": 11_819, "multimodal-tools": 4_727 }),
     plugin("task-manager", { "task-manager": 3_074 }),
+    {
+      ...entry("prompt", "system_prompt", 0, [
+        {
+          ...entry("prompt/template", "Base prompt", 13_000),
+          title: { zh: "基础提示词", en: "Base prompt" },
+        },
+        {
+          ...entry("prompt/skills", "List of Skills", 9_000),
+          title: { zh: "Skill 列表", en: "List of Skills" },
+        },
+      ]),
+      title: { zh: "默认系统提示词", en: "Default system prompt" },
+    },
   ],
 };
 

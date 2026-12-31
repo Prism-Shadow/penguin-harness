@@ -4,6 +4,7 @@
  */
 import type { DataSnapshot } from "./extract/data-folder";
 import { held, owningPath } from "./footprints";
+import type { PromptPart } from "./system-prompt";
 import type {
   Atlas,
   Footprint,
@@ -36,9 +37,12 @@ export interface LegendSources {
   help: Readonly<Record<string, number>>;
   /** By a Skill's place. */
   skills: ReadonlyMap<string, SkillSize>;
+  /** The default Agent's system prompt, which it reads in every request. */
+  prompt: readonly PromptPart[];
 }
 
-const sum = (entries: readonly LegendEntry[]) => entries.reduce((all, { size }) => all + size, 0);
+const sum = (entries: readonly Pick<LegendEntry, "size">[]) =>
+  entries.reduce((all, { size }) => all + size, 0);
 
 const bySize = (entries: readonly LegendEntry[]): LegendEntry[] =>
   [...entries].sort((a, b) => b.size - a.size);
@@ -143,6 +147,15 @@ export function buildLegends(from: LegendSources): {
   const skills = [
     ...treeOf("skills").map(({ id, name }) => skillEntry(id, name.replace(/\/$/, ""))),
     ...(agents === undefined ? [] : [skillEntry(agents, ".agents")]),
+    {
+      ...holding(
+        "prompt",
+        "system_prompt",
+        0,
+        from.prompt.map(({ id, title, size }) => ({ id, name: title.en, title, size })),
+      ),
+      title: { zh: "默认系统提示词", en: "Default system prompt" },
+    },
   ];
 
   const byId = new Map(nodes.map((node) => [node.id, node]));
@@ -187,6 +200,7 @@ export function buildLegends(from: LegendSources): {
     const typedFor = commands.filter(({ features }) => features.includes(id));
     const storedFor = stored.filter(({ features }) => features.includes(id));
     const readFor = listed.filter(({ features }) => features.includes(id));
+    const told = from.prompt.filter(({ capability }) => capability === id);
     return [
       id,
       {
@@ -207,8 +221,8 @@ export function buildLegends(from: LegendSources): {
         ),
         skills: lit(
           "skills",
-          footprint.skills.reduce((all, skill) => all + skill.used, 0),
-          readFor.map(({ entry }) => entry.id),
+          footprint.skills.reduce((all, skill) => all + skill.used, 0) + sum(told),
+          [...readFor.map(({ entry }) => entry.id), ...told.map(({ id }) => id)],
         ),
       },
     ];

@@ -31,7 +31,8 @@ import type { DownloadsContent } from "./downloads";
 import { buildFootprints, columns, measureSkills } from "./footprints";
 import { buildLegends } from "./legends";
 import { checkScenarios, RESULTS_FILE, withResults } from "./scenarios";
-import { readShipped } from "./shipped";
+import { readShipped, withEntries } from "./shipped";
+import { measureSystemPrompt } from "./system-prompt";
 import { buildTrees } from "./trees";
 import { COMPONENT_GROUPS, REGION_IDS } from "./types";
 import type {
@@ -333,6 +334,10 @@ export function buildAtlas(
     errors,
   );
   const tracked = trackedFiles(repo);
+  const { shipped: plugins, ...unshipped } = readShipped(repo, data);
+  errors.push(...unshipped.errors);
+  omissions.push(...unshipped.omissions);
+  const preinstalled = new Set(plugins["default-agent"].flatMap(({ entries }) => entries));
   const { legends, reach, ...unplaced } = buildLegends({
     nodes,
     trees,
@@ -342,16 +347,18 @@ export function buildAtlas(
     source: linesOf(repo, tracked),
     help,
     skills: skillSizes,
+    prompt: measureSystemPrompt(
+      nodes.flatMap(({ id, parent }) => {
+        const skill = preinstalled.has(parent ?? "") && skillSizes.get(id);
+        return skill ? [skill] : [];
+      }),
+    ),
   });
   omissions.push(...unplaced.omissions);
 
   const downloads = content.downloads && checkDownloads(repo, tracked, content.downloads);
   errors.push(...(downloads?.errors ?? []));
   omissions.push(...(downloads?.omissions ?? []));
-
-  const { shipped, ...unshipped } = readShipped(repo, data);
-  errors.push(...unshipped.errors);
-  omissions.push(...unshipped.omissions);
 
   checkDecisions(repo, nodes, footprints, errors);
   for (const id of content.repositories?.guides
@@ -379,7 +386,7 @@ export function buildAtlas(
       footprints,
       checklist: buildChecklist(footprints),
       downloads: downloads?.checked ?? [],
-      shipped,
+      shipped: withEntries(plugins, legends, edges),
       ...(content.results && {
         measurement: { model: content.results.model },
       }),

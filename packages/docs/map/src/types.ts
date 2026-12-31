@@ -276,7 +276,8 @@ export const SHIPPED_GROUPS = [
 export interface ShippedPlugin {
   id: string;
   title: Text;
-  href?: Record<"zh" | "en", string>;
+  /** What it has in the four trees: its folder, its Skills and its commands. */
+  entries: string[];
 }
 
 /** The plugins that come with an installation, by where they take effect. Read from the code. */
@@ -444,6 +445,8 @@ export interface LegendEntry {
   /** Unique in its tree; the id of the place that explains it, where it has one. */
   id: string;
   name: string;
+  /** In place of the name, where it is no name in the code. */
+  title?: Text;
   /** Of an entry with children: all of it, the children included. */
   size: number;
   children?: LegendEntry[];
@@ -452,8 +455,8 @@ export interface LegendEntry {
 /**
  * A tree below the diagram. It shows one number and nothing else: lines of code of a folder, bytes a
  * new installation takes in its data folder after one conversation, characters a command's `--help`
- * prints, characters of a `SKILL.md` without its head. An entry of size 0 is left out, except from
- * the data folder, where it is a folder that fills with use.
+ * prints, characters of a `SKILL.md` without its head and of the default system prompt. An entry of size 0
+ * is left out, except from the data folder, where it is a folder that fills with use.
  */
 export interface Legend {
   id: LegendId;
