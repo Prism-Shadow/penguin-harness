@@ -17,6 +17,8 @@ Everything that has not shipped goes into `unreleased/`, which is named for its 
 
 Released folders are frozen.
 
+A release candidate (`v0.3.0-rc.1`) changes nothing here: `unreleased/` keeps its name and its entries, and there is no numbered folder, `RELEASE.md` or root line for it. The release workflow writes the text of its GitHub pre-release and links `unreleased/` at the tag.
+
 ## Detail file format
 
 Copy this template:

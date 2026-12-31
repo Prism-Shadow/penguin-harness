@@ -1,6 +1,7 @@
 # Release: tag v* -> build the one-line install artifacts and publish a GitHub Release.
 # Releases are immutable: once published, assets can never be replaced. A tiny check-release
-# job therefore gates the release job on the tag's Release not existing yet — dispatching an
+# job therefore gates the release job on the tag's Release not being published yet (a draft an
+# earlier attempt left behind is filled again) — dispatching an
 # already-released tag skips the GitHub build/upload while still retrying the OSS mirror and npm publishing.
 # Release jobs (the release job is gated on the existence check):
 # - release: build the monorepo -> pnpm deploy a production CLI dir -> assemble penguin/ (bin + lib + web)
@@ -42,10 +43,13 @@
 #   npm publishing lives here rather than a separate `on: release: published` workflow: the Release is created
 #   by this workflow's GITHUB_TOKEN, and GitHub won't trigger other workflows' release events from that.
 #   The plugins that carry their own version (scripts/lib/own-version-plugins.mjs) are not in this chain.
-# - publish-own-plugins: the plugins that carry their own version. The release job packs each once
-#   (scripts/pack-own-plugins.mjs: two packs, one set of bytes, the same as the offline archive the
-#   builtin prefix carries) and attaches the tarball to the Release; this job downloads those exact
-#   files and publishes them to npm with provenance, skipping a version npm already has. It runs only
+#   publish-npm publishes them just before it, since the server and the CLI ask for them at an exact
+#   version.
+# - publish-own-plugins: the plugins that carry their own version, once more. The release job packs
+#   each once (scripts/pack-own-plugins.mjs: two packs, one set of bytes, the same as the offline
+#   archive the builtin prefix carries) and attaches the tarball to the Release; this job downloads
+#   those exact files, reports one whose bytes are not what npm serves, and publishes a version npm
+#   does not have. Both jobs publish with provenance, through scripts/publish-own-plugins.sh, and only
 #   when the repository variable NPM_TRUSTED_PUBLISHING is 'true': npm cannot create a name through
 #   trusted publishing, so each plugin's first version is published by hand from the attached tarball
 #   (`npm publish <file> --access public`), its Trusted Publisher is set to this workflow and the
@@ -58,6 +62,14 @@
 #   linux/arm64) from the tag's own source, independently of npm. The build/publish steps live in
 #   docker.yml, which the same PR-time smoke job exercises and which also publishes `latest` from
 #   runtime/build-input changes on main; this workflow decides when release tags are published.
+#
+# A release candidate (tag v0.3.0-rc.1, pushed on its release branch) runs the same jobs. What
+# differs, all of it decided by check-release's `candidate` output
+# (scripts/release-channel.mjs): the GitHub Release is a pre-release, which GitHub never makes
+# "latest", with a text of its own, created as a draft and published once every file is on it
+# (scripts/publish-candidate-release.mjs); npm gets the dist-tag `rc` instead of `latest`, for the
+# plugins that carry their own version too; and the mirror moves releases/rc.json instead of
+# latest.json.
 name: Release
 
 on:
@@ -110,13 +122,27 @@ jobs:
       contents: read
     outputs:
       exists: ${{ steps.check.outputs.exists }}
+      candidate: ${{ steps.channel.outputs.candidate }}
     steps:
+      # The workflow's own ref, not the tag's: a dispatch may name a tag from before the script.
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/release-channel.mjs
+          sparse-checkout-cone-mode: false
+      - id: channel
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          node scripts/release-channel.mjs resolve "$TAG" > channel
+          cat channel
+          cat channel >> "$GITHUB_OUTPUT"
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          # A draft is no Release yet: the release job still has to complete and publish it.
+          if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" = "false" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
@@ -170,6 +196,27 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      # What the Release carries: the files attached, and those a candidate must have to be published.
+      RELEASE_FILES: |
+        dist-artifacts/*.tar.gz
+        dist-artifacts/*.zip
+        dist-artifacts/*.sha256
+        dist-artifacts/SHA256SUMS
+        dist-artifacts/probe-*.bin
+        dist-artifacts/release-download-manifest.tsv
+        desktop-artifacts/penguin-desktop-*.AppImage
+        desktop-artifacts/penguin-desktop-*.deb
+        desktop-artifacts/penguin-desktop-*.dmg
+        desktop-artifacts/penguin-desktop-*.zip
+        desktop-artifacts/penguin-desktop-*.exe
+        desktop-artifacts/latest*.yml
+        desktop-artifacts/*.blockmap
+        desktop-artifacts/SHA256SUMS.desktop
+        extension-artifacts/*.zip
+        plugin-artifacts/*.tgz
+        install.sh
+        install.ps1
     steps:
       # On manual dispatch, check out the tag itself (not the selected branch HEAD): a tag whose Release is
       # missing (e.g. an earlier run failed before publishing) rebuilds from the tag's own source. On tag-push,
@@ -566,13 +613,20 @@ jobs:
       # generates a body from the merged PRs. Either way the Release can never ship an empty body, which
       # is what happened to v0.1.1: the step passed neither body nor generate_release_notes, the action
       # left the body unset, and the omission was only visible once the Release was public.
+      # A candidate freezes no changelog folder: its text comes from scripts/release-channel.mjs, and
+      # GitHub's list follows it (the action puts the body before the generated notes).
       - name: Resolve release notes
         id: notes
         env:
+          CANDIDATE: ${{ needs.check-release.outputs.candidate }}
           TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           NOTES="changelog/${TAG#v}/RELEASE.md"
-          if [ -s "$NOTES" ]; then
+          if [ "$CANDIDATE" = "true" ]; then
+            node scripts/release-channel.mjs notes "$TAG" "$RUNNER_TEMP/candidate-notes.md"
+            echo "body_path=$RUNNER_TEMP/candidate-notes.md" >> "$GITHUB_OUTPUT"
+            echo "generate=true" >> "$GITHUB_OUTPUT"
+          elif [ -s "$NOTES" ]; then
             echo "Publishing curated release notes from $NOTES"
             echo "body_path=$NOTES" >> "$GITHUB_OUTPUT"
             echo "generate=false" >> "$GITHUB_OUTPUT"
@@ -585,31 +639,27 @@ jobs:
       # On tag-push use the ref name; on manual dispatch use the input tag.
       # An empty body_path is falsy for the action and simply ignored (it never tries to read it), so the
       # fallback branch cleanly leaves generate_release_notes to compose the body on its own.
+      # The action uploads to a draft and then publishes it, but a pre-release it publishes first,
+      # and an immutable release takes no files afterwards: a candidate is therefore asked for as a
+      # draft, which the next step publishes.
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          prerelease: ${{ needs.check-release.outputs.candidate == 'true' }}
+          draft: ${{ needs.check-release.outputs.candidate == 'true' }}
           body_path: ${{ steps.notes.outputs.body_path }}
           generate_release_notes: ${{ steps.notes.outputs.generate }}
-          files: |
-            dist-artifacts/*.tar.gz
-            dist-artifacts/*.zip
-            dist-artifacts/*.sha256
-            dist-artifacts/SHA256SUMS
-            dist-artifacts/probe-*.bin
-            dist-artifacts/release-download-manifest.tsv
-            desktop-artifacts/penguin-desktop-*.AppImage
-            desktop-artifacts/penguin-desktop-*.deb
-            desktop-artifacts/penguin-desktop-*.dmg
-            desktop-artifacts/penguin-desktop-*.zip
-            desktop-artifacts/penguin-desktop-*.exe
-            desktop-artifacts/latest*.yml
-            desktop-artifacts/*.blockmap
-            desktop-artifacts/SHA256SUMS.desktop
-            extension-artifacts/*.zip
-            plugin-artifacts/*.tgz
-            install.sh
-            install.ps1
+          files: ${{ env.RELEASE_FILES }}
+
+      # Safe to repeat: re-running the job fills the same draft again, and this step leaves a
+      # candidate that is already public and complete as it is.
+      - name: Publish the candidate once every file is attached
+        if: needs.check-release.outputs.candidate == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: node scripts/publish-candidate-release.mjs "$TAG"
 
   mirror-oss:
     name: Mirror GitHub Release to Alibaba Cloud OSS
@@ -677,12 +727,18 @@ jobs:
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-assets
 
+      # A candidate asks for its own pointer, releases/rc.json; the script moves it only for the newest one.
       - name: Determine whether the tag is the latest Release
         id: latest
         env:
+          CANDIDATE: ${{ needs.check-release.outputs.candidate }}
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
+          if [ "$CANDIDATE" = "true" ]; then
+            echo "update=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           LATEST_TAG="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
           if [ "$TAG" = "$LATEST_TAG" ]; then
             echo "update=true" >> "$GITHUB_OUTPUT"
@@ -852,10 +908,46 @@ jobs:
       - name: Every package this publishes already exists on npm
         run: node scripts/check-publishable.mjs --registry --strict
 
+      # The dist-tag of everything below follows from this. A version that does not fit what
+      # check-release found, or that it found nothing for, publishes nothing.
+      - name: The version is what check-release took it for
+        env:
+          CANDIDATE: ${{ needs.check-release.outputs.candidate }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          case "$TAG:$CANDIDATE" in
+            *-*:true) echo "$TAG is a candidate: npm's rc." ;;
+            *-*:*) echo "error: $TAG names a pre-release, but candidate='$CANDIDATE'." >&2; exit 1 ;;
+            *:false) echo "$TAG is a release: npm's latest." ;;
+            *) echo "error: $TAG names a release, but candidate='$CANDIDATE'." >&2; exit 1 ;;
+          esac
+
+      # The server and the CLI depend on these at the exact version in this tree, so they go
+      # first: publish-own-plugins runs once the Release exists, an hour or more after this job,
+      # in which a new npm install could not resolve. Packed as the release job
+      # packs them, before the LICENSE copies below; the bytes are the same on every machine, and
+      # publish-own-plugins compares them with the file on the Release.
+      - name: Publish the plugins that carry their own version first
+        if: vars.NPM_TRUSTED_PUBLISHING == 'true'
+        env:
+          DIST_TAG: ${{ needs.check-release.outputs.candidate == 'true' && 'rc' || needs.check-release.outputs.candidate == 'false' && 'latest' || '' }}
+        run: |
+          if [ ! -f scripts/publish-own-plugins.sh ]; then echo "Legacy tag: publish-own-plugins publishes them."; exit 0; fi
+          node scripts/pack-own-plugins.mjs --out "$RUNNER_TEMP/own-plugins"
+          bash scripts/publish-own-plugins.sh "$RUNNER_TEMP/own-plugins" "$DIST_TAG"
+
+      # Where trusted publishing is off, or the step above could not publish, nothing else is.
+      - name: npm serves what the packages below ask for at an exact version
+        run: node scripts/check-publishable.mjs --needs
+
       - name: Publish to npm
         run: |
           TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
           V="${TAG#v}"
+          # Without a dist-tag `pnpm publish` moves `latest` to whatever it publishes, a candidate
+          # included, and npm takes it. The version itself decides, whatever check-release said.
+          NPM_TAG=()
+          case "$V" in *-*) NPM_TAG=(--tag rc) ;; esac
           cp LICENSE packages/amsp/LICENSE
           cp LICENSE packages/a2ui/LICENSE
           cp LICENSE packages/core/LICENSE
@@ -869,7 +961,7 @@ jobs:
           cp -r packages/web/dist packages/server/web-dist
           # The @penguinharness/* plugin packages go first: core declares them as workspace:*
           # deps, rewritten to their versions at publish time, so they must exist first. The
-          # plugins that carry their own version are publish-own-plugins' to publish.
+          # plugins that carry their own version were published above.
           OWN="$(node scripts/lib/own-version-plugins.mjs)"
           for dir in plugins/*/; do
             # Read the name and the private flag out of the manifest rather than assuming them:
@@ -884,31 +976,40 @@ jobs:
               continue
             fi
             if printf '%s\n' "$OWN" | grep -qxF -- "$name"; then
-              echo "$name carries its own version: publish-own-plugins publishes it."
+              echo "$name carries its own version, published before this step."
               continue
             fi
             if [ -n "$(npm view "$name@$V" version 2>/dev/null || true)" ]; then
               echo "$name@$V already on the registry, skipping."
               continue
             fi
-            pnpm --filter "$name" publish --access public --no-git-checks
+            pnpm --filter "$name" publish "${NPM_TAG[@]}" --access public --no-git-checks
           done
           # Full names, in dependency order: @prismshadow/amsp and @prismshadow/a2ui
           # are not penguin-* names, and the server and the CLI depend on
           # them, so they go first. penguin-ui depends on none of them at run time (it bundles the
           # A2UI grammar and the chat dialect); it goes before the server, which carries its
           # Workbench runtime inside web-dist/. Only pnpm applies its publishConfig, which points
-          # its exports at dist/ instead of src/.
+          # its exports at dist/ instead of src/. The CLI is what people install, so it waits until
+          # npm serves the server: npm takes some 10 minutes over a package that size, in which the
+          # CLI alone was there and could not be installed. After half an hour it goes out anyway.
           for name in @prismshadow/amsp @prismshadow/a2ui @prismshadow/penguin-core @prismshadow/penguin-ui @prismshadow/penguin-server @prismshadow/penguin-cli; do
             if [ -n "$(npm view "$name@$V" version 2>/dev/null || true)" ]; then
               echo "$name@$V already on the registry, skipping."
               continue
             fi
-            pnpm --filter "$name" publish --access public --no-git-checks
+            if [ "$name" = "@prismshadow/penguin-cli" ]; then
+              for _ in $(seq 60); do
+                if [ -n "$(npm view "@prismshadow/penguin-server@$V" version 2>/dev/null || true)" ]; then break; fi
+                sleep 30
+              done
+            fi
+            pnpm --filter "$name" publish "${NPM_TAG[@]}" --access public --no-git-checks
           done
 
-  # The plugins that carry their own version reach npm as the very tarballs the Release carries, so
-  # npm, the Release and the offline archives serve one set of bytes. Gated like mirror-oss, so a
+  # The plugins that carry their own version, from the tarballs the Release carries: publish-npm has
+  # usually published them, and this compares the bytes, so npm, the Release and the offline
+  # archives serve one set. What npm lacks is published from here. Gated like mirror-oss, so a
   # dispatch of an already-released tag retries the publish from that Release's assets. Skipped
   # entirely until the repository variable NPM_TRUSTED_PUBLISHING is 'true' (see the header).
   publish-own-plugins:
@@ -927,6 +1028,12 @@ jobs:
       name: npm
       url: https://www.npmjs.com/org/penguinharness
     steps:
+      # The workflow's own ref, not the tag's: a dispatch may name a tag from before the script.
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/publish-own-plugins.sh
+          sparse-checkout-cone-mode: false
+
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -948,38 +1055,10 @@ jobs:
           # nothing: the publish step below says so and publishes nothing.
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'penguinharness-*.tgz' --dir plugin-artifacts || true
 
-      # Idempotent, as the chain's publish is: a version npm already has is skipped. Its bytes are
-      # compared with the attached tarball's, and a difference is reported, since the plugin then
-      # changed without its version moving. A name npm has never seen fails here with what to do:
-      # trusted publishing cannot create one.
-      - name: Publish the attached tarballs to npm
-        run: |
-          set -- plugin-artifacts/*.tgz
-          if [ ! -f "$1" ]; then
-            echo "The Release carries no plugin tarball; nothing to publish."
-            exit 0
-          fi
-          for file in "$@"; do
-            manifest="$(tar -xzOf "$file" package/package.json)"
-            name="$(printf '%s' "$manifest" | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).name)')"
-            version="$(printf '%s' "$manifest" | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).version)')"
-            integrity="sha512-$(openssl dgst -sha512 -binary "$file" | base64 -w0)"
-            if [ -z "$(npm view "$name" name 2>/dev/null || true)" ]; then
-              echo "::error::$name has never been published to npm. Publish $(basename "$file") from this Release once by hand (npm publish <file> --access public), set its Trusted Publisher to this workflow and the npm environment, then re-run this job."
-              exit 1
-            fi
-            published="$(npm view "$name@$version" dist.integrity 2>/dev/null || true)"
-            if [ -n "$published" ]; then
-              if [ "$published" != "$integrity" ]; then
-                echo "::warning::$name@$version is on npm as $published, but this Release carries $integrity: the plugin changed without its version moving."
-              fi
-              echo "$name@$version already on the registry, skipping."
-              continue
-            fi
-            # "./" keeps npm from reading `plugin-artifacts/<name>.tgz` as a GitHub `owner/repo`
-            # shorthand: a spec with a slash is a file path only when it starts with ".", "/" or "~/".
-            npm publish "./$file" --provenance --access public
-          done
+      - name: Publish the attached tarballs npm does not have
+        env:
+          DIST_TAG: ${{ needs.check-release.outputs.candidate == 'true' && 'rc' || needs.check-release.outputs.candidate == 'false' && 'latest' || '' }}
+        run: bash scripts/publish-own-plugins.sh plugin-artifacts "$DIST_TAG"
 
   # The image is built from the tag's source and installs nothing from npm, so this no longer waits
   # for publish-npm. It is gated like mirror-oss, because a dispatch of an already-released tag must

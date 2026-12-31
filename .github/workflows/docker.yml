@@ -103,6 +103,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # The image of a release candidate is built from a tree on its version, where a workspace
+      # package named by a range is outside that range (pnpm-workspace.yaml's overrides). The
+      # release's version needs no build of its own here: a push to main makes one.
+      - name: Take a release candidate's version
+        run: |
+          V="$(node -p 'require("./package.json").version')"
+          git ls-files '*package.json' | xargs sed -i "s/^  \"version\": \"$V\"/  \"version\": \"$V-rc.1\"/"
+          [ "$(node -p 'require("./packages/core/package.json").version')" = "$V-rc.1" ]
+
       - uses: docker/setup-buildx-action@v3
 
       - name: Build the image

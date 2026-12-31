@@ -11,6 +11,7 @@ Check which version of PenguinHarness you are running, and update it in the way 
 - **Installed the CLI?** See [Update a CLI install](#update-a-cli-install).
 - **Running in Docker?** See [Update a Docker deployment](#update-a-docker-deployment).
 - **Have remote machines?** See [Update remote machines](#update-remote-machines).
+- **Want to test the next version early?** See [Try a release candidate](#try-a-release-candidate).
 - **Don't want update checks?** See [Turn off the update check](#turn-off-the-update-check).
 
 ## Check the running version
@@ -127,6 +128,23 @@ A remote machine must run the same version as the server it is connected to. Whe
 After updating the server, bring every machine to the same version from the **Machines** page: **Update** on one machine, or **Update all**. Each update reinstalls the program on that machine and restarts its server, so anyone using it is briefly cut off.
 
 If a machine already shows the server's version but still cannot connect, use **Restart server** on it. If it still cannot connect, reinstall the server's version on that machine.
+
+## Try a release candidate
+
+A release candidate is the next version, published for testing before the release. Its version ends in `-rc.N`, such as `v0.3.0-rc.1`. An update never moves a release to a candidate: you get one only by installing it yourself.
+
+| Install | How to get the candidate |
+| --- | --- |
+| Desktop app | Download its installer from the pre-release on the [releases page](https://github.com/Prism-Shadow/penguin-harness/releases) |
+| CLI install | `penguin update --release v0.3.0-rc.1` |
+| npm | `npm install -g @prismshadow/penguin-cli@0.3.0-rc.1` |
+
+Once you run a candidate, updates offer you the next candidates and then the release they lead to. After you install that release, you are offered releases only.
+
+> [!WARNING]
+> A candidate opens the same data directory and may upgrade the data in it. An older version is not guaranteed to read upgraded data. Back up the data directory first, or run the candidate on another one by setting `PENGUIN_HOME`.
+
+To stop early, install a release by its version, for example with `penguin update --release`.
 
 ## Turn off the update check
 

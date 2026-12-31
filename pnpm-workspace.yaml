@@ -15,6 +15,12 @@ packages:
 # "pnpm.overrides" block it used to honour is silently ignored, which resolved a second
 # copy of each of these.
 overrides:
+  # Computer Use names these two by a range (scripts/pack-own-plugins.mjs says why), and pnpm
+  # holds a release candidate's version (0.3.0-rc.1) outside every such range, so an install on
+  # its release branch would fail. Inside the workspace they are always the workspace's own; the
+  # packed manifest keeps the range.
+  "@penguinharness/computer-use>@prismshadow/penguin-core": "workspace:*"
+  "@penguinharness/computer-use>@prismshadow/skills": "workspace:*"
   "@anthropic-ai/sdk": "^0.91.1"
   esbuild: "^0.28.1"
   # GHSA-frvp-7c67-39w9 (< 2.0.5), GHSA-rmxm-3fg6-px4f (< 2.1.3), GHSA-jpvv-r467-5p4w and
