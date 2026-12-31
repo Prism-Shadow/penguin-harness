@@ -2420,6 +2420,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: SILICONFLOW_BASE_URL,
   },
   {
+    // https://www.siliconflow.cn/models/tencent%2FHy4.1-flash (2026-12-31).
+    modelId: "tencent/Hy4.1-flash",
+    displayName: "Hy4.1 Flash",
+    provider: "siliconflow",
+    contextWindow: 1048576,
+    pricing: cny(0.02, 0.5, 2),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: SILICONFLOW_BASE_URL,
+  },
+  {
     // Added 2026-09-16, both ids confirmed in SiliconFlow's /v1/models listing. Hy4 preview is
     // text only at CNY 6 input / 18 output / 0.3 cache hit, the list price as quoted again on
     // 2026-10-10; siliconflow.cn/pricing shows the same input and output figures and no cache
@@ -2547,6 +2558,31 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: 65536,
     pricing: usd(0.248, 0.248, 1.485),
     discount: 0.25,
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: ATLASCLOUD_BASE_URL,
+  },
+  // Atlas Cloud's pricing catalog (https://www.atlascloud.ai/pricing/models, 2026-12-31).
+  // The Chat Completions client carries the text and image inputs on both routes.
+  {
+    // As on the direct row, use the 30-minute cache-write rate for the short-context tier.
+    modelId: "openai/gpt-6.3-astra",
+    displayName: "GPT-6.3 Astra",
+    provider: "atlascloud",
+    contextWindow: 1050000,
+    maxOutputTokens: 131072,
+    pricing: usd(0.4, 10, 40),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: ATLASCLOUD_BASE_URL,
+  },
+  {
+    modelId: "zai-org/glm-5.4",
+    displayName: "GLM-5.4",
+    provider: "atlascloud",
+    contextWindow: 1048576,
+    maxOutputTokens: 131072,
+    pricing: usd(0.26, 1.4, 4.4),
     supportsVision: true,
     clientType: "openai-chat",
     baseUrl: ATLASCLOUD_BASE_URL,
@@ -4025,6 +4061,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: cny(0.2, 2, 8),
     offPeakDiscount: QWEN_OFF_PEAK,
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: QWEN_PAYG_BASE_URL,
+  },
+  {
+    // https://www.qianwenai.com/models/kimi%2Fkimi-k3.2-flash (2026-12-31).
+    modelId: "kimi/kimi-k3.2-flash",
+    displayName: "Kimi K3.2 Flash",
+    provider: "qwen-pay-as-you-go",
+    contextWindow: 1000000,
+    pricing: cny(0.04, 2, 8),
     supportsVision: true,
     clientType: "openai-chat",
     baseUrl: QWEN_PAYG_BASE_URL,

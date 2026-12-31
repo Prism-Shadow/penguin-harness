@@ -820,6 +820,34 @@ describe("model-catalog", () => {
     expect(fastModeProtocol("my-own-finetune", "openai-chat-vllm-adapter")).toBe("openai");
   });
 
+  it.each([
+    ["siliconflow", "tencent/Hy4.1-flash", "https://api.siliconflow.cn/v1"],
+    [
+      "qwen-pay-as-you-go",
+      "kimi/kimi-k3.2-flash",
+      "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    ],
+    ["atlascloud", "openai/gpt-6.3-astra", "https://api.atlascloud.ai/v1"],
+    ["atlascloud", "zai-org/glm-5.4", "https://api.atlascloud.ai/v1"],
+  ])(
+    "keeps %s's vision preset %s on its own Chat Completions endpoint",
+    (provider, id, baseUrl) => {
+      const entry = presetModelEntries().find(
+        (row) => row.provider === provider && row.model_id === id,
+      )!;
+      const providers = presetProviderTable();
+      providers[provider]!.api_key = "gateway-key";
+      expect(storedConnection(entry, providers)).toMatchObject({
+        baseUrl,
+        clientType: "openai-chat",
+        apiKey: "gateway-key",
+      });
+      expect(entry.vision).not.toBe(false);
+      expect(entry.context_window).toBeGreaterThanOrEqual(1_000_000);
+      if (provider === "atlascloud") expect(entry.max_output_tokens).toBe(131072);
+    },
+  );
+
   it("providerInfo matches by id; unknown ids return undefined", () => {
     for (const p of MODEL_PROVIDERS) expect(providerInfo(p.id), p.id).toEqual(p);
     expect(providerInfo("nonexistent")).toBeUndefined();
