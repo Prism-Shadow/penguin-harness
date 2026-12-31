@@ -38,7 +38,7 @@ import type {
   WorkbenchInfo,
   WorkbenchVersion,
 } from "../src/api/types.js";
-import { apiClient, createTestApp, provisionUser } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, testGitEnginePlugins } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { contentTable, writePrefixPackage } from "./plugin-fixtures.js";
 
@@ -117,7 +117,7 @@ describe("uninstalling a plugin from an Agent", { timeout: 30_000 }, () => {
   let agents = 0;
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ plugins: await testGitEnginePlugins() });
     owner = apiClient(t.app, (await provisionUser(t.app, "owner_u")).cookie);
     member = apiClient(t.app, (await provisionUser(t.app, "member_u")).cookie);
     const created = await owner.post("/api/projects", { projectId: PROJECT, name: "uninstall" });
@@ -251,6 +251,16 @@ describe("uninstalling a plugin from an Agent", { timeout: 30_000 }, () => {
     expect(await hookNames(base)).toEqual([]);
     expect(await serverNames(base)).toEqual([]);
     expect(await skillNames(base)).toEqual(["gone-guide"]);
+  });
+
+  it("keeps a disabled workbench document even before its first launch after upgrade", async () => {
+    const { base, agentId } = await agentWith(["kit"]);
+    const dir = path.join(agentStateDir(t.root, PROJECT, agentId), "workbenches", "kitboard");
+    await fs.writeFile(path.join(dir, ".disabled"), "");
+    await fs.writeFile(path.join(dir, "state.json"), '{"count":7}');
+    expect((await owner.delete(`${base}/plugins/kit`)).status).toBe(200);
+    const data = workbenchDataDir(t.root, PROJECT, agentId, "kitboard");
+    expect(await fs.readFile(path.join(data, "state.json"), "utf8")).toBe('{"count":7}');
   });
 
   it("keeps the workbench's data, names it, finds it again on a reinstall, and deletes it only when asked", async () => {

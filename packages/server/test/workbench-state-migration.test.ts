@@ -540,7 +540,7 @@ describe(
       await fs.writeFile(path.join(dir, "workbenches", "support", ".hidden-from-sidebar"), "");
       await install(route, agentId);
       expect((await listOf(route)).find((w) => w.id === "support")?.showInSidebar).toBe(false);
-      expect(await fs.readFile(path.join(support, "state.json"), "utf8")).toBe(STATE);
+      expect(await fs.readFile(path.join(dir, "app/data/support/state.json"), "utf8")).toBe(STATE);
       expect(await fs.stat(path.join(support, "index.ts"))).toBeTruthy();
       await expectLinked(dir);
     });

@@ -419,7 +419,14 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     const before = await count();
     expect((await owner.post(`${BASE}/demo/reload`)).status).toBe(200);
     expect(await count()).toBe(before + 1);
-    expect(JSON.parse(await fs.readFile(path.join(dir, "state.json"), "utf8"))).toEqual({
+    expect(
+      JSON.parse(
+        await fs.readFile(
+          path.join(agentDir(t.root, PROJECT, AGENT), "app/data/demo/state.json"),
+          "utf8",
+        ),
+      ),
+    ).toEqual({
       count: before + 1,
     });
   });
@@ -1119,7 +1126,9 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
       await expect(fs.stat(path.join(dir, "ui", "extra.html"))).rejects.toMatchObject({
         code: "ENOENT",
       });
-      expect(await fs.readFile(path.join(dir, "state.json"), "utf8")).toBe('{"count":5}');
+      expect(await fs.readFile(path.join(agent, "app/data/demo/state.json"), "utf8")).toBe(
+        '{"count":5}',
+      );
       // Only the serving revision keeps its emitted code.
       expect((await fs.readdir(path.join(dir, ".build"))).sort()).toEqual(
         [v1!.revision, "status.json"].sort(),
