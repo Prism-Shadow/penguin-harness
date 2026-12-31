@@ -2,7 +2,14 @@
 // Builds a pnpm selection in dependency order, dependency cycles included: the build step of
 // .github/actions/setup and of the CI jobs that build on their own.
 //
-//   node scripts/ci-build.mjs '<filter>,<filter>,…'
+//   node scripts/ci-build.mjs '<filter>,<filter>,…'             build
+//   node scripts/ci-build.mjs --restore '<filter>,<filter>,…'   take from the cache what it has
+//   node scripts/ci-build.mjs --prune                           drop from it what this checkout cannot use
+//
+// With PENGUIN_BUILD_CACHE set, a package whose build is in that directory is not built again
+// (scripts/ci-build-cache.mjs), and each package built here is added. `--restore` runs before
+// `pnpm install`, which copies the restored files into the packages that import them; a build
+// that follows the install then builds what was missing.
 //
 // The argument is the setup action's `build` input: pnpm --filter selectors, comma separated
 // (`@prismshadow/penguin-web^...,!@prismshadow/penguin-ui`).
@@ -22,9 +29,9 @@
 // packages the selection leaves out too, with at most as many packages building at once as pnpm's
 // own default allows.
 import { spawn } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The workspace packages a manifest depends on, as pnpm's own graph reads it. */
@@ -203,7 +210,18 @@ function listProjects(filters, cwd) {
 
 async function main() {
   const cwd = realpathSync(process.cwd());
-  const filters = (process.argv[2] ?? "")
+  const args = process.argv.slice(2);
+  const restoring = args[0] === "--restore";
+  if (restoring) args.shift();
+  const cache = process.env.PENGUIN_BUILD_CACHE ? resolve(process.env.PENGUIN_BUILD_CACHE) : null;
+  if (restoring && cache === null) {
+    console.log("No build cache.");
+    return;
+  }
+  // `--prune`: the cache keeps what this checkout can use, of any package.
+  const pruning = args[0] === "--prune";
+  if (pruning) args[0] = "*";
+  const filters = (args[0] ?? "")
     .split(",")
     .map((f) => f.trim())
     .filter(Boolean)
@@ -221,7 +239,48 @@ async function main() {
       workspaceDependencies(JSON.parse(readFileSync(`${p.path}/package.json`, "utf8")), names),
     ]),
   );
-  const selected = (await listProjects(filters, cwd)).map((p) => p.name);
+  let selected = (await listProjects(filters, cwd)).map((p) => p.name);
+  const dirs = new Map(
+    workspace.map((p) => [p.name, relative(cwd, realpathSync(p.path)).replaceAll("\\", "/")]),
+  );
+  const built = new Set(
+    workspace
+      .filter((p) => JSON.parse(readFileSync(`${p.path}/package.json`, "utf8")).scripts?.build)
+      .map((p) => p.name),
+  );
+  // Loaded here alone: the planner imports this file from a copy of scripts/ without the packages
+  // the cache's module reads.
+  const store = cache && (await import("./ci-build-cache.mjs"));
+  const keys =
+    store &&
+    store.buildKeys({ graph, dirs, files: store.checkoutFiles(cwd), salt: store.buildSalt() });
+  // The keys whose build is in this checkout, restored or built here: a later build of the same
+  // job leaves those packages alone. Under .git, so no cache or artifact carries it elsewhere.
+  const presentFile = join(cwd, ".git", "penguin-builds.json");
+  const present = new Set(
+    cache && existsSync(presentFile) ? JSON.parse(readFileSync(presentFile, "utf8")) : [],
+  );
+  const nowPresent = (names) => {
+    for (const name of names) present.add(keys.get(name));
+    writeFileSync(presentFile, JSON.stringify([...present]));
+  };
+  if (restoring) {
+    const restored = selected.filter(
+      (name) =>
+        built.has(name) &&
+        store.restoreBuild({ cwd, cache, dir: dirs.get(name), key: keys.get(name) }),
+    );
+    nowPresent(restored);
+    const missing = selected.filter((name) => built.has(name) && !restored.includes(name));
+    console.log(`Restored ${restored.length} builds; ${missing.length} to build.`);
+    for (const name of missing) console.log(`  to build: ${name}`);
+    return;
+  }
+  if (pruning) {
+    if (store) store.pruneBuilds({ cache, keys: new Set(keys.values()) });
+    return;
+  }
+  if (cache) selected = selected.filter((name) => !present.has(keys.get(name)));
   const jobs = buildJobs(graph, selected);
   // pnpm's own default for a recursive run.
   const limit = Math.min(4, availableParallelism());
@@ -248,7 +307,16 @@ async function main() {
           "inherit",
         );
         child.on("error", () => settle(1));
-        child.on("close", (code) => settle(code ?? 1));
+        child.on("close", (code) => {
+          if (code === 0 && cache) {
+            const names = job.packages.filter((name) => built.has(name));
+            for (const name of names) {
+              store.storeBuild({ cwd, cache, dir: dirs.get(name), key: keys.get(name) });
+            }
+            nowPresent(names);
+          }
+          settle(code ?? 1);
+        });
       }),
     limit,
   );
