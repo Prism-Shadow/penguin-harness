@@ -10,6 +10,7 @@
  * names.
  */
 import { ApiKeyRequiredError, AutoLLMClient } from "@prismshadow/mmsp";
+import { withOutputLimitFallback } from "./output-limit-field.js";
 
 /** What AutoLLMClient is built with. */
 export type AutoLLMClientOptions = ConstructorParameters<typeof AutoLLMClient>[0];
@@ -30,6 +31,13 @@ export class ModelCredentialError extends Error {
 /** MMSP's refusal in the Project config's terms; `model` names the model, absent for a listing. */
 function refusalMessage(err: ApiKeyRequiredError, model: string | undefined): string {
   if (model === undefined) return `No API key for ${err.baseUrl}: enter the endpoint's API key.`;
+  // The client's own default endpoint: the variable would do, and it is not set.
+  if (err.baseUrl === null) {
+    return (
+      `Model ${model} has no API key. Set the API key on the model or its group, or set ` +
+      `${err.apiKeyEnv} in the server environment.`
+    );
+  }
   return (
     `Model ${model} has no API key for ${err.baseUrl}: ${err.apiKeyEnv} is used only for the ` +
     `client's default endpoint or the one ${err.baseUrlEnv} names. Set the API key on the model ` +
@@ -42,11 +50,12 @@ function refusalMessage(err: ApiKeyRequiredError, model: string | undefined): st
  * Builds the AutoLLMClient for `options`. MMSP's ApiKeyRequiredError is rethrown as a
  * ModelCredentialError for `model` (absent: an endpoint listing, whose user types the key);
  * anything else the constructor throws, a provider SDK's own missing credential included,
- * passes through unchanged.
+ * passes through unchanged. An endpoint that refuses the output limit's field gets the older one
+ * (output-limit-field.ts).
  */
 export function newAutoLLMClient(options: AutoLLMClientOptions, model?: string): AutoLLMClient {
   try {
-    return new AutoLLMClient(options);
+    return withOutputLimitFallback(new AutoLLMClient(options), options.model);
   } catch (err) {
     if (err instanceof ApiKeyRequiredError) {
       throw new ModelCredentialError(refusalMessage(err, model));

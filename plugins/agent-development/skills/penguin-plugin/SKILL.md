@@ -10,6 +10,8 @@ Inside PenguinHarness an app is a *plugin package with a workbench*: an npm pack
 
 The package is the source and the Agent's copy is its installation: you edit the package, and one run of the check helper brings the edit onto the Agent. A workbench can also live in one Agent's State alone, with no package, when the user asks for only that (*Just a workbench on one Agent*). The same skill covers plugin packages of every other kind — Skills, hooks, MCP servers, server modules — and how to test and share one. A workbench is not a program that reaches an agent from outside, so it takes neither of the penguin-sdk skill's two ways, and that skill's question does not apply to it.
 
+This server also keeps documentation written for you in `<App Data Dir>/../../docs/`: `index.md` is the way in, and `reference/plugins/<name>/guide.md`, where an active plugin has one, says when to use that plugin, how, its limits and how to extend it.
+
 ## References
 
 - [Before you start](#before-you-start)

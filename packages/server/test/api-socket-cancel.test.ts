@@ -1,11 +1,13 @@
 /**
  * A cancel frame for a one-shot call aborts that call's Request (socket/serve.ts).
  *
+ * A write queued during an App switch only runs if its caller is still waiting and signed in.
+ *
  * The web client sends one when it gives up on a call at its answer timeout (api/socket.ts),
  * and this abort is what reaches the route: the machine proxy drops its forward on it
  * (machines/proxy.ts, pinned in machines-proxy.test.ts). Without it a silent machine's route
  * kept every given-up call's forward open. The socket is a stand-in with the `ws` surface
- * serveApiSocket uses; the route is a fetch that never answers and records its Request.
+ * serveApiSocket uses, with a fetch for each route.
  */
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
@@ -73,4 +75,41 @@ describe("a cancel frame for a one-shot call", () => {
     expect(ws.readyState).toBe(1);
     ws.close();
   });
+});
+
+describe("a write waiting for the next App", () => {
+  it.each(["cancel", "close", "revoke", "live"])(
+    "only dispatches a live call after %s",
+    async (action) => {
+      const ws = new StandInSocket();
+      let release!: () => void;
+      const ready = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let live = true;
+      const writes: string[] = [];
+      serveApiSocket(ws as unknown as WebSocket, {
+        sessionIsLive: () => live,
+        waitForApp: () => ready,
+        fetch: async (request) => {
+          writes.push(request.method);
+          return Response.json({ ok: true });
+        },
+        fetchStream: async () => {
+          throw new Error("unexpected stream");
+        },
+        origin: "http://localhost:7364",
+        log: () => undefined,
+      });
+      ws.frame({ id: 1, call: { method: "POST", path: "/api/projects", body: { name: "New" } } });
+      if (action === "cancel") ws.frame({ id: 1, cancel: true });
+      if (action === "close") ws.close();
+      if (action === "revoke") live = false;
+      release();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(writes).toEqual(action === "live" ? ["POST"] : []);
+      expect(ws.sent).toHaveLength(action === "live" ? 1 : 0);
+      ws.close();
+    },
+  );
 });
