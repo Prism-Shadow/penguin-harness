@@ -1,20 +1,22 @@
 ---
 title: Exploration Mode
-description: A background agent looks back over the conversation, remembers your habits, and checks on the web whether what the task relies on has changed.
+description: Background agents look on your machine and on the web for what your task needs, and remember your habits.
 ---
 
-With Exploration Mode on, a background agent now and then looks back over the conversation. It notes how you like things done, checks whether what your task relies on has changed since the model was trained, and hands your agent a short note with its sources. You keep working meanwhile. When it finds something, one line in the conversation says what; when it finds nothing, it says nothing.
+With Exploration Mode on, two background agents help while you work. One looks on your machine: in your other projects and in what you said to Claude Code and Codex. The other looks back over the conversation with the web at hand: it notes how you like things done and checks whether what your task relies on has changed since the model was trained. Each hands your agent a short note with its sources. When one finds something, a line in the conversation says what; when it finds nothing, it says nothing.
 
-The mode helps when an answer depends on a rule, a version or a date that changed recently: it can catch outdated knowledge. Two things to know before you switch it on:
+The mode helps in two cases: when you settled something before, in another project or with another agent, and when an answer depends on a rule, a version or a date that changed recently. Know before you switch it on:
 
-- It works in the background, so a correction can come after the first answer.
-- It costs more: about 0.01 USD instead of 0.004 a conversation in our test with DeepSeek flash.
+- **What it reads goes to the model you use**, parts of your other projects and of your Claude Code and Codex conversations included.
+- It works in the background, so what it finds can come after the first answer.
+- It costs more. In our tests with DeepSeek flash a look on the web took a conversation from about 0.004 to 0.01 USD, and each look on the machine added about 0.007.
 
 Read on:
 
 - To switch it on, see [Switch it on](#switch-it-on).
 - To see or correct what it remembers, see [Your habits](#your-habits).
-- To know where it looks and what leaves your machine, see [What it looks up](#what-it-looks-up).
+- To know what it reads on your machine, see [On your machine](#on-your-machine).
+- To know where it looks on the web and what it sends there, see [What it looks up](#what-it-looks-up).
 - To know when a hook changes without asking you, see [Changes to hooks and Workbench code](#changes-to-hooks-and-workbench-code).
 
 ## Switch it on
@@ -26,15 +28,35 @@ Read on:
 1. Open **Conversation modes**, the button beside `+` in the composer, and switch on **Exploration mode**, or type `/explore`. It stays on in this conversation until you switch it off.
 2. Work as usual.
 
-A look starts after the conversation was [compacted](/agent-loop#compaction). To have one more often, say so in the conversation, for example "look back after every 10 messages": the next look sets it. You can also set it yourself in the file `explore.json` in the agent's state folder, `agent_state/`: `{ "every_rounds": 10 }`. `0` means only after a compaction.
+Both look after the conversation was [compacted](/agent-loop#compaction). The one on your machine also looks once after your first message. To have them look more often, say so in the conversation, for example "look back after every 10 messages": the next look sets it. You can also set it yourself in the file `explore.json` in the agent's state folder, `agent_state/`: `{ "every_rounds": 10 }`. `0` means only after a compaction.
 
-A look costs a subagent's tokens. It ends after ten minutes or 300,000 new tokens at the latest. An agent has one look at a time, and none starts while a [self-evolution](/self-evolution-mode) run is under way.
+A look costs a subagent's tokens. It ends after ten minutes or 300,000 new tokens at the latest. A conversation has one look of each kind at a time, and none starts while a [self-evolution](/self-evolution-mode) run is under way.
 
 ## Your habits
 
 Habits are kept in the agent's Memory, in `memory/user/habits.md`. Each entry names the messages it comes from. One remark is not a habit: an entry needs two of your messages, or one in which you state a rule, such as "always answer in German".
 
 You can read, change and delete the file in the agent's settings under **Memory**. What you say later counts more than what the file says. Keys, health, politics, religion and money are left out.
+
+## On your machine
+
+The agent that looks on your machine finds first and then reads little: it searches names, dates and words, and opens what fits the task. Its note names the file and the day of each finding, because old things are often out of date. What you say now, and what the Workspace has, counts more.
+
+It reads:
+
+- **Your other projects** below your home folder: source code and text files.
+- **Claude Code**: your conversations and the notes it keeps, in `~/.claude/projects`, and your `CLAUDE.md` and rules.
+- **Codex**: your conversations, in `~/.codex/sessions`, and your `AGENTS.md`.
+
+It does not open hidden files such as `.env` and `.ssh`, credential files, browser profiles, mail or databases, nothing outside your home folder, and nothing that belongs to another account of the system. From what it does open, a line that looks like a password, a key or a token is taken out before the model sees it. It changes nothing, and it cannot reach the web.
+
+Good to know:
+
+- **No filter knows every secret.** A password written in plain words, with nothing beside it that says what it is, is not recognized. If your old conversations hold such things, leave the mode off.
+- It looks only where the machine is yours: the server has one account, and you are signed in to it. On a server with several accounts it never looks, because the server cannot tell whose files they are. The same holds for messages from a chat app or through the API.
+- On macOS it leaves Desktop, Documents and Downloads out, unless your Workspace is in one of them.
+- It follows the approval mode of the conversation and stays in the agent's [sandbox](/settings#sandbox). On **Deny everything** it reads nothing.
+- What it finds stays out of the mode's own web searches: the agent with the web sees your messages and never your agent's answers. Your agent itself is told not to search for it, but nothing stops it.
 
 ## What it looks up
 
@@ -73,5 +95,5 @@ Good to know:
 - A hook runs without asking again, and it can use files, programs and the network of your machine. It can also approve tool calls for you. Read one before you allow it.
 - A command you allow can do more than its description says. With the access to the app that every agent has, it can also switch the conversation to **Approve everything**. Read a command before you allow it.
 - Web pages are untrusted. The background agent is told to take no code and no orders from a page, but on **Approve everything** nobody looks at the hook it writes before it runs. If that is a risk for your work, use another mode.
-- On **Ask every time** and **Approve read-only** each of the background agent's look-ups asks you too, because each runs a command. On **Deny everything** a look can do nothing.
+- On **Ask every time** and **Approve read-only** each step of a look asks you too, on your machine and on the web, because each runs a command. On **Deny everything** a look can do nothing.
 - Workbench code runs on the server as soon as it is written.

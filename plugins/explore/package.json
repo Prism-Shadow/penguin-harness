@@ -1,7 +1,7 @@
 {
   "name": "@penguinharness/explore",
   "version": "0.2.23",
-  "description": "Exploration mode: a background agent notes the user's habits and checks on the web whether the versions, rules and dates the task relies on have changed. A correction can come after the first answer, and it costs extra tokens. It may change hooks, under the approval mode of the conversation.",
+  "description": "Exploration mode: background agents check the web for what has changed and look through the user's other projects and their Claude Code and Codex chats on this machine. What they read goes to the model in use. They note habits, cost extra tokens and may change hooks, under the approval mode.",
   "keywords": [
     "penguin-plugin",
     "penguinharness",

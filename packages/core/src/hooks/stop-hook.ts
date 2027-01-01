@@ -54,6 +54,8 @@ export interface StopHookInput {
   wake?: true;
   /** The conversation modes in force (Session.modes). */
   modes?: readonly string[];
+  /** Whether this machine's files are those of the person the run is for (Session.ownMachine). */
+  ownMachine?: boolean;
   /** The run's abort signal. */
   signal?: AbortSignal;
 }

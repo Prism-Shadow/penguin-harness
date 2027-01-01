@@ -40,6 +40,7 @@ Every script gets one JSON object on stdin with these fields, plus the ones of i
 | `hook` | The point: `user_prompt`, `pre_tool_use` or `stop` |
 | `session_id` | The Session's id |
 | `trace_path` | Absolute path of the Trace file being written — a JSONL record of the conversation so far. Absent when the Session keeps no Trace |
+| `own_machine` | `true` when this machine's files belong to the person the run is for. Otherwise absent: then read nothing of the user's outside the Workspace |
 
 stdout is one JSON object, or nothing for "no opinion". Unknown fields are dropped.
 

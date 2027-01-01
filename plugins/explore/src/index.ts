@@ -3,11 +3,14 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
 
 /**
  * Exploration mode: a mode of a conversation (`composerMode`), preinstalled on the Default Agent
- * and on no other. `hooks/stop.mjs` starts a background agent after the conversation was
- * compacted, or every so many messages (`every_rounds`); `hooks/note.mjs` hands what it found to
- * the Agent with the user's next message; `hooks/look.mjs` is the one tool the background agent
- * works through. A hook the background agent writes takes the approval mode of the conversation,
- * as every other tool call does.
+ * and on no other. After the conversation was compacted, or every so many messages
+ * (`every_rounds`), two background agents start, apart from each other: `hooks/stop.mjs` has one
+ * that looks back with the web, `hooks/stop-local.mjs` one that looks through the user's other
+ * projects and their Claude Code and Codex conversations on this machine, where the machine is
+ * theirs. Each works through one command, `hooks/look.mjs` and `hooks/dig.mjs`.
+ * `hooks/note.mjs` hands what they found to the Agent with the user's next message. A hook the
+ * background agent writes takes the approval mode of the conversation, as every other tool call
+ * does.
  * Data only: the class has no body and the package no entry point; `build` writes this literal
  * into `ifaces.json`.
  */
@@ -20,19 +23,19 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         title: "Exploration Mode",
         titleZh: "探索模式",
         descriptionZh:
-          "后台智能体不时回看对话：记下你的习惯，并核对任务依赖的版本、规则和日期最近有没有变化。更正可能晚于第一个回答，也会多用一些 Token。它可以改动钩子，按对话的审批模式处理。搜索网页需要项目绑定联网搜索模型。",
+          "后台智能体记下你的习惯，核对任务依赖的版本和规则有没有变化，并查看本机上的其他项目和你与 Claude Code、Codex 的对话，读到的内容会发给所用的模型。更正可能晚于第一个回答，也会多用 Token。它可以改动钩子，按审批模式处理。搜索网页需要绑定搜索模型。",
         shortDescription:
-          "Notes your habits and checks what your task relies on. Web search needs a search model.",
-        shortDescriptionZh: "记下你的习惯，核对任务依赖的信息。搜索网页需要项目绑定联网搜索模型。",
+          "Looks on this machine and on the web for what your task needs, and notes your habits.",
+        shortDescriptionZh: "在本机和网上查找任务需要的信息，并记下你的习惯。",
         category: "rsi",
         icon: "icon.svg",
         composerMode: true,
         composerTitle: "Exploration mode",
         composerTitleZh: "探索模式",
         composerDescription:
-          "In the background, notes your habits and checks whether what your task relies on is out of date. Uses extra tokens.",
+          "Looks on the web, and on this machine in your other projects and your Claude Code and Codex chats. What it reads goes to the model in use.",
         composerDescriptionZh:
-          "在后台记下你的习惯，并核对任务依赖的信息是否过时。会多用一些 Token。",
+          "在后台上网核对，并查看本机上的其他项目和 Claude Code、Codex 的对话。读到的内容会发给所用的模型。",
         composerCommand: "explore",
         quickStart: {
           prompt:
@@ -45,10 +48,13 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
     "PluginLibraryModule.hooks": [
       {
         id: "explore.hooks",
-        version: "2026.12.30.1",
+        version: "2027.01.01.1",
         path: "hooks",
         user_prompt: [{ command: "note.mjs", timeout: 15 }],
-        stop: [{ command: "stop.mjs", timeout: 60 }],
+        stop: [
+          { command: "stop.mjs", timeout: 60 },
+          { command: "stop-local.mjs", timeout: 60 },
+        ],
       },
     ],
   },

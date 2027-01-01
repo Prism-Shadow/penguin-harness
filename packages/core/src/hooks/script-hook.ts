@@ -13,7 +13,10 @@
  *         JSON string); a user_prompt hook additionally gets `scratchpad_dir` and `prompt`,
  *         plus the host's flow extras when the host started it by name. Every hook gets
  *         `modes`, the conversation modes in force (Session.modes), its own among them or not:
- *         a mode's hooks run while it is off too, and decide for themselves.
+ *         a mode's hooks run while it is off too, and decide for themselves. `own_machine` is true,
+ *         and otherwise absent, when the files of the account the harness runs under are those of
+ *         the person the run is for (Session.ownMachine): a hook that looks at files beyond the
+ *         Workspace and the data root has to ask for it.
  * stdout: empty = no opinion; otherwise the point's result as JSON — a StopHookResult
  *         (`decision` continue/stop, `input`, `calls_only`, `reason`, `output`, `subagent` with its
  *         optional `max_seconds` / `max_tokens`, `subagent_workspace`, `wake_after_s`, `hold_notices`: a list of `{ notices, until }`),
@@ -338,6 +341,7 @@ export function scriptUserPromptHook(
             scratchpad_dir: input.scratchpadDir,
             prompt: input.prompt,
             modes: input.modes ?? [],
+            ...(input.ownMachine ? { own_machine: true } : {}),
             ...input.extras,
           },
           input.signal,
@@ -368,6 +372,7 @@ export function scriptPreToolUseHook(
             tool_call_id: input.toolCallId,
             arguments: input.argumentsJson,
             modes: input.modes ?? [],
+            ...(input.ownMachine ? { own_machine: true } : {}),
           },
           input.signal,
         ),
@@ -394,6 +399,7 @@ export function scriptStopHook(
             session_id: input.sessionId,
             trace_path: input.tracePath,
             modes: input.modes ?? [],
+            ...(input.ownMachine ? { own_machine: true } : {}),
             ...(input.notices ? { notices: true } : {}),
             ...(input.wake ? { wake: true } : {}),
           },

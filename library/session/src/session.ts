@@ -265,6 +265,8 @@ export interface RuntimeSession {
   thinkingLevel?: ThinkingLevelName;
   /** The conversation modes the next run's hooks are told (core `Session.modes`, plain state). Optional: test fakes may omit it. */
   modes?: readonly string[];
+  /** Whether this machine's files are those of the person the run is for (core `Session.ownMachine`, plain state). Optional: test fakes may omit it. */
+  ownMachine?: boolean;
   /** Whether compaction is possible and why; when not ok, compact() yields no messages (see core ContextEngine.compactability). */
   compactability(): CompactAvailability;
   /** Queues a mid-run steering input (core `Session.steer`); false when no Task is running. */

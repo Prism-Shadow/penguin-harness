@@ -225,6 +225,8 @@ exit    non-zero = failure (stderr's tail becomes the reason); a timeout (defaul
 
 三个时机的钩子都会在 stdin 里收到 `modes`，即开着的模式的名称。模式插件的钩子包在模式关闭时同样会被咨询，因此它的 `stop` 和 `pre_tool_use` 命令要先确认列表里有自己的名称再行动。列表在运行开始时确定，一次运行里始终是同一份。子 Agent 收到的是空列表。
 
+stdin 里的 `own_machine` 为 `true` 时，表示运行 harness 的系统账号的文件属于发起这次运行的人；其余情况下没有这个字段。服务端只在自己只有一个账号、且这次运行由登录的人发起时设置它。钩子要读工作目录之外的用户文件时，请先检查它。
+
 [目标模式](/goal-mode)是另一种：goal 插件的 `start.mjs` 标记为 `"trigger": "host"`。服务端收到 `goal: { budget }` 时经 `runUserPromptHook` 运行它，并在 stdin 里附上 `budget`；脚本写下 `GOAL.json`，并以第 1 轮的协议消息作答。启动目标的那条 Prompt 仍是用户提交的 Prompt，因此其他钩子包的 `user_prompt` 钩子照常运行，它们的 context 排在 goal 的协议消息之后。
 
 ## 运行中插话

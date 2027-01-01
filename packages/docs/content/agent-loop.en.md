@@ -225,6 +225,8 @@ Conversation modes are one shipped `host` use. A plugin whose card sets `compose
 
 Every hook's stdin, at all three points, has `modes`: the names of the modes that are on. A package that is a mode is consulted while it is switched off too, so its `stop` and `pre_tool_use` commands check for their own name before they act. The list is fixed when a run starts, so one run is told one list. A subagent is told none.
 
+`own_machine` is `true` on stdin when the files of the OS account the harness runs under belong to the person the run is for; otherwise the field is absent. The server sets it for a run a signed-in person started, and only while it has a single account. Check it in a hook that reads the user's files outside the Workspace.
+
 [Goal mode](/goal-mode) is the other: the goal plugin's `start.mjs` is marked `"trigger": "host"`. The Server runs it through `runUserPromptHook` for `goal: { budget }`, with `budget` added to its stdin; the script writes `GOAL.json` and answers with round 1's protocol message. The prompt that starts a goal is still a prompt the user submitted, so other packages' `user_prompt` hooks run on it as usual, and their contexts follow the goal's protocol message.
 
 ## Mid-run steering

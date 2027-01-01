@@ -9,14 +9,10 @@ import { parseArgs } from "node:util";
 import { everyRounds, setEveryRounds } from "./changes.mjs";
 import { dropHabit, habitsOf, keepHabit, memoryOff } from "./habits.mjs";
 import { readJson, readText, writeJson, writeText } from "./files.mjs";
+import { finish } from "./looks.mjs";
 import { refusal } from "./private.mjs";
 import { releases } from "./releases.mjs";
 import { PAGE_CHARS, asMaterial, passages, read, search } from "./web.mjs";
-
-const HEADLINE_CHARS = 120;
-const NOTE_CHARS = 2000;
-/** Where the background agent writes its note. */
-const OUT = "out";
 
 const [dir, command, ...rest] = process.argv.slice(2);
 const look = readJson(path.join(dir, "look.json"));
@@ -41,13 +37,6 @@ const known = () => new Set((readText(SEEN) ?? "").split("\n"));
 const bare = (url) => url.replace(/#.*$/, "").replace(/\/$/, "");
 const remember = (urls) =>
   fs.appendFileSync(SEEN, `${[...new Set(urls.map(bare))].slice(0, 1000).join("\n")}\n`);
-
-/** A path the agent gave, in the folder it writes to and nowhere else. */
-function written(name) {
-  const file = path.resolve(dir, OUT, name);
-  if (!file.startsWith(path.join(dir, OUT) + path.sep)) throw new Error(`write it into ${OUT}/`);
-  return file;
-}
 
 const COMMANDS = {
   async search() {
@@ -142,32 +131,15 @@ const COMMANDS = {
   },
 
   done() {
-    const headline = (values.headline ?? "").replace(/\s+/g, " ").trim();
-    const note = values.note ? (readText(written(values.note)) ?? "").trim() : "";
-    if (values.note && !note) throw new Error(`there is nothing in ${values.note}`);
-    if (note && !headline)
-      throw new Error("a note needs a --headline: the one line the user reads");
-    if (headline.length > HEADLINE_CHARS) {
-      throw new Error(
-        `the headline has ${headline.length} characters, ${HEADLINE_CHARS} are the most`,
+    return finish(dir, values, (note) => {
+      const cited = [...note.matchAll(/https?:\/\/[^\s"'<>)\]]+/g)].map((m) =>
+        bare(m[0].replace(/[.,;:]+$/, "")),
       );
-    }
-    if (note.length > NOTE_CHARS) {
-      throw new Error(`the note has ${note.length} characters, ${NOTE_CHARS} are the most`);
-    }
-    const cited = [...note.matchAll(/https?:\/\/[^\s"'<>)\]]+/g)].map((m) =>
-      bare(m[0].replace(/[.,;:]+$/, "")),
-    );
-    const unseen = cited.filter((url) => !known().has(url));
-    if (unseen.length > 0) throw new Error(`you have not seen ${unseen[0]}: cite pages you read`);
-    if (note && cited.length === 0)
-      throw new Error("the note names no source: give the address behind each finding");
-    writeJson(path.join(dir, "result.json"), {
-      at: new Date().toISOString(),
-      headline,
-      ...(note ? { note } : {}),
+      const unseen = cited.filter((url) => !known().has(url));
+      if (unseen.length > 0) throw new Error(`you have not seen ${unseen[0]}: cite pages you read`);
+      if (note && cited.length === 0)
+        throw new Error("the note names no source: give the address behind each finding");
     });
-    return "Done. Stop here.";
   },
 };
 

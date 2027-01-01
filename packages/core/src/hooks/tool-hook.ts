@@ -32,6 +32,8 @@ export interface PreToolUseHookInput {
   argumentsJson: string;
   /** The conversation modes in force (Session.modes). */
   modes?: readonly string[];
+  /** Whether this machine's files are those of the person the run is for (Session.ownMachine). */
+  ownMachine?: boolean;
   signal?: AbortSignal;
 }
 

@@ -1,14 +1,14 @@
-// The one command the background agent works with: `<look folder>/look`, which runs look.mjs on
-// that folder. A launcher keeps the command short, and runs on the interpreter this hook runs on:
+// The one command a background agent works with: `<look folder>/look` runs look.mjs on that
+// folder, `<look folder>/dig` runs dig.mjs. A launcher keeps the command short, and runs on the interpreter this hook runs on:
 // in the desktop app that is Electron, and there may be no `node` on PATH.
 import fs from "node:fs";
 import path from "node:path";
 import { visiblePath } from "./files.mjs";
 
-export function writeLauncher(dir) {
-  const argv = [process.execPath, path.join(import.meta.dirname, "look.mjs"), dir];
+export function writeLauncher(dir, name) {
+  const argv = [process.execPath, path.join(import.meta.dirname, `${name}.mjs`), dir];
   const windows = process.platform === "win32";
-  const file = path.join(dir, windows ? "look.cmd" : "look");
+  const file = path.join(dir, windows ? `${name}.cmd` : name);
   fs.writeFileSync(
     file,
     windows
