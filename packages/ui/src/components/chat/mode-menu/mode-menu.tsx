@@ -9,13 +9,15 @@
  * the caller names them in sight (the composer's chips). A mode's `notice` stands under its row
  * while it is on. `note` is a line under the rows, for what
  * holds only now. The words come from plugins, in any length and language: they wrap rather than
- * being cut, in lines of even length, so none leaves a lone character on the last one.
+ * being cut, in lines of even length, so none leaves a lone character on the last one. Chinese
+ * breaks after punctuation or between two words, never inside a word.
  */
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 import { ICONS } from "../../icons/icons";
 import { Dropdown } from "../../overlays/dropdown/dropdown";
 import { menuRowClass, menuRowTone } from "../../overlays/menu-panel/menu-panel";
+import { phrasePieces } from "../../shell/launch-grid/phrase-breaks";
 import { MenuTitle } from "../menu-select/menu-select";
 import { MenuToggleRow } from "../menu-select/menu-toggle-row";
 import { ToolbarTrigger } from "../composer/toolbar-trigger";
@@ -48,8 +50,18 @@ export interface ModeMenuProps {
   direction?: "up" | "down";
 }
 
-/** Lines of even length: see the note on words above. */
-const WORDS = "block text-balance";
+/** How the menu's words wrap: see the note on them above. */
+const WRAP = "text-balance break-keep break-words";
+
+/** Words the platform breaks at spaces and punctuation, and between two Chinese ones. */
+function Words({ text }: { text: string }) {
+  return phrasePieces(text).map((piece, i) => (
+    <Fragment key={i}>
+      {i > 0 && <wbr />}
+      {piece}
+    </Fragment>
+  ));
+}
 
 export function ModeMenu({
   label,
@@ -90,8 +102,14 @@ export function ModeMenu({
             label={mode.label}
             info={
               <>
-                <span className={WORDS}>{mode.description}</span>
-                {mode.limit !== undefined && <span className={`${WORDS} mt-1`}>{mode.limit}</span>}
+                <span className={`block ${WRAP}`}>
+                  <Words text={mode.description} />
+                </span>
+                {mode.limit !== undefined && (
+                  <span className={`block ${WRAP} mt-1`}>
+                    <Words text={mode.limit} />
+                  </span>
+                )}
               </>
             }
             checked={mode.on}
@@ -99,8 +117,8 @@ export function ModeMenu({
             disabled={held}
           />
           {mode.on && !held && mode.notice !== undefined && (
-            <p role="status" className="pb-1 pl-9 pr-3 text-xs text-balance text-fg-muted">
-              {mode.notice}
+            <p role="status" className={`pb-1 pl-9 pr-3 text-xs ${WRAP} text-fg-muted`}>
+              <Words text={mode.notice} />
             </p>
           )}
         </Fragment>
@@ -118,8 +136,8 @@ export function ModeMenu({
               <span className="mt-0.5 shrink-0 text-fg-muted">{offer.glyph}</span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm text-fg">{offer.label}</span>
-                <span className={`${WORDS} text-xs leading-snug text-fg-muted`}>
-                  {offer.description}
+                <span className={`block ${WRAP} text-xs leading-snug text-fg-muted`}>
+                  <Words text={offer.description} />
                 </span>
               </span>
               <span
@@ -134,9 +152,9 @@ export function ModeMenu({
       {note !== undefined && (
         <p
           role="status"
-          className="mt-1 border-t border-line-muted px-3 pb-1 pt-1.5 text-xs text-balance text-fg-muted"
+          className={`mt-1 border-t border-line-muted px-3 pb-1 pt-1.5 text-xs ${WRAP} text-fg-muted`}
         >
-          {note}
+          <Words text={note} />
         </p>
       )}
     </Dropdown>
