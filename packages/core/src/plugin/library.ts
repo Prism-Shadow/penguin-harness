@@ -86,6 +86,9 @@ export interface PluginCard {
   composerTitleZh?: string;
   composerDescription?: string;
   composerDescriptionZh?: string;
+  /** What a person has to know of the mode the moment it is on, such as what it reads: one line, in sight under its switch while it is. */
+  composerNotice?: string;
+  composerNoticeZh?: string;
   /** Optional slash name for this composer mode, without the leading slash. */
   composerCommand?: string;
   /**

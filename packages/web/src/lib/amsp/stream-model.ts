@@ -109,6 +109,7 @@ import {
 } from "./memory-changes";
 import { compactionDegraded } from "./compaction-summary";
 import { contextOpeningOf, type ContextOpening } from "./context-opening";
+import { hookChangeOf, type HookChange } from "./hook-change";
 
 // ---------------------------------------------------------------------------
 // View model types
@@ -332,6 +333,16 @@ export interface SubagentItem {
   id: number;
   sessionId: string;
   model: StreamModel;
+}
+
+/**
+ * One line a stop hook has for the user: what a background agent found (`output.notice`), or
+ * what it changed in the way the Agent works (hook-change.ts).
+ */
+export interface HookNoteItem {
+  kind: "hook_note";
+  id: number;
+  said: string | HookChange;
 }
 
 export interface AbortItem {
@@ -625,6 +636,7 @@ export type ChatItem =
   | ThinkingItem
   | ToolCallItem
   | SubagentItem
+  | HookNoteItem
   | AbortItem
   | LlmErrorItem
   | ReconnectItem
@@ -1382,8 +1394,11 @@ function finalizeOpenTask(model: StreamModel): void {
   // (see isWrapUpCompaction), so this loop is what still places the row correctly in the
   // cases that test declines to judge — a mid-stream join, or a round whose reply never
   // landed as an item.
+  // A hook's note may come long after the round: live it finds the row there already, and a
+  // history rebuild settles the round only behind it.
   let at = model.items.length;
-  while (at > 0 && ["compaction", "model_change"].includes(model.items[at - 1]!.kind)) at--;
+  while (at > 0 && ["compaction", "model_change", "hook_note"].includes(model.items[at - 1]!.kind))
+    at--;
   model.items.splice(at, 0, statsItem);
 }
 
@@ -2033,6 +2048,13 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       // The event names the child before any of the child's records arrive.
       const spawned = p.hook === "stop" ? p.output?.session_id : undefined;
       if (typeof spawned === "string") model.detachedChildren.add(spawned);
+      if (p.hook === "stop") {
+        const notice = p.output?.notice;
+        const found = typeof notice === "string" ? notice.trim() : "";
+        for (const said of [found, hookChangeOf(p.output)]) {
+          if (said) model.items.push({ kind: "hook_note", id: nextId(model), said });
+        }
+      }
       return;
     }
     case "approval_decision": {

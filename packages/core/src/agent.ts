@@ -83,6 +83,7 @@ import {
 import { ModelSwitchRefusedError, Session } from "./session.js";
 import { scriptPreToolUseHook, scriptStopHook, scriptUserPromptHook } from "./hooks/script-hook.js";
 import type { ScriptHookOptions } from "./hooks/script-hook.js";
+import { withSubagentLimits } from "./hooks/confined-subagent.js";
 import type { HookSubagentRequest, SessionHooks } from "./hooks/stop-hook.js";
 import { predatesEveryPromptHooks, userPromptTrigger } from "./plugin/versions.js";
 import type {
@@ -113,6 +114,7 @@ import {
   withOrigin,
 } from "@prismshadow/amsp/records";
 import type {
+  EventPayload,
   MessageOrigin,
   AmspRecord,
   SessionMetaPayload,
@@ -2169,7 +2171,9 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
         // subagent listing) the way it does a tool-spawned one; the detached run then skips
         // its own meta forwarding.
         const meta = handle.takeMeta?.() ?? null;
-        runDetached(handle, [userText(request.prompt, "harness")], approve);
+        const approveChild =
+          approve && request.only ? withSubagentLimits(approve, request.only) : approve;
+        runDetached(handle, [userText(request.prompt, "harness")], request, approveChild);
         return { sessionId: handle.sessionId, meta };
       },
     };
@@ -2196,19 +2200,38 @@ function remindToUpdate(hook: InstalledHook): void {
   );
 }
 
-/** Drives a hook-spawned child to completion in the background, dropping its stream (its own Trace is the record), and releases it. */
-function runDetached(handle: SubagentHandle, messages: AmspRecord[], approve?: ApproveFn): void {
+/**
+ * Drives a hook-spawned child in the background, dropping its stream (its own Trace is the
+ * record), and releases it when it is done or has used up the time or the tokens it was given.
+ */
+function runDetached(
+  handle: SubagentHandle,
+  messages: AmspRecord[],
+  limits: Pick<HookSubagentRequest, "maxSeconds" | "maxTokens">,
+  approve?: ApproveFn,
+): void {
+  const cut = new AbortController();
+  const timer =
+    limits.maxSeconds === undefined
+      ? undefined
+      : setTimeout(() => cut.abort(new Error("time limit reached")), limits.maxSeconds * 1000);
   void (async () => {
+    let spent = 0;
     try {
-      const it = handle.run({ messages, ...(approve ? { approve } : {}) });
+      const it = handle.run({ messages, signal: cut.signal, ...(approve ? { approve } : {}) });
       for (;;) {
         const res = await it.next();
         if (res.done) break;
+        const event = res.value.type === "event_msg" ? (res.value.payload as EventPayload) : null;
+        if (limits.maxTokens === undefined || event?.type !== "token_usage") continue;
+        spent += Math.max(0, event.request.total - event.request.cache_read);
+        if (spent >= limits.maxTokens) cut.abort(new Error("token limit reached"));
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       process.stderr.write(`[hooks] subagent ${handle.sessionId} failed: ${message}\n`);
     } finally {
+      clearTimeout(timer);
       handle.dispose();
     }
   })();

@@ -257,6 +257,8 @@ export function toPluginItem(plugin: LibraryPlugin): PluginItem {
     ...(plugin.composerDescriptionZh !== undefined
       ? { composerDescriptionZh: plugin.composerDescriptionZh }
       : {}),
+    ...(plugin.composerNotice !== undefined ? { composerNotice: plugin.composerNotice } : {}),
+    ...(plugin.composerNoticeZh !== undefined ? { composerNoticeZh: plugin.composerNoticeZh } : {}),
     ...(plugin.composerCommand ? { composerCommand: plugin.composerCommand } : {}),
     ...(plugin.defaultInstall ? { defaultInstall: true as const } : {}),
     mcpServers: plugin.mcpServers.map(toPluginMcpServerItem),

@@ -61,6 +61,7 @@ import type {
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
 import { unreadableConfig } from "@prismshadow/penguin-library-project/config-fault";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type {
   UsageContext,
   Errors,
@@ -500,6 +501,8 @@ export interface SessionManagerDeps {
   traces?: Pick<Traces, "ownedSubagents"> &
     Partial<Pick<Traces, "readMessagesPage" | "unsettledSubagents" | "sealInterruptedTasks">>;
   access?: Pick<Access, "canAccess">;
+  /** The accounts of this server; without them no run is taken to be by the machine's only user. */
+  users?: Pick<Users, "count">;
   /** Read a child origin from its actual registered Trace when this process has not seen it. */
   recordedChild?: (row: SessionRow) => Promise<boolean>;
   /** The in-memory state this manager works on (see agent-state.ts). Optional: a manager built without one — unit tests — gets an empty state of its own. */
@@ -2094,7 +2097,7 @@ export class SessionManager {
     // Every Task starts here — a retry, a queued follow-up, a background notice's delivery.
     assertNotStranded(entry);
     // Set here and nowhere during a run, so all hooks of one run are told the same modes.
-    this.applyModes(entry, modes);
+    if (!woken) this.applyModes(entry, modes, driver);
     const ac = woken?.ac ?? new AbortController();
     entry.runDriver = driver;
     entry.status = "running";
@@ -2127,9 +2130,18 @@ export class SessionManager {
     entry.running = this.drive(entry, gen, { userExcerpt, echo: input });
   }
 
-  /** Tells the runtime which conversation modes the run about to start goes by. */
-  private applyModes(entry: RuntimeEntry, modes?: readonly string[]): void {
+  /**
+   * Tells the runtime which conversation modes the run about to start goes by, and whether the
+   * files of this machine are those of `driver`, the person it is for. This process has one
+   * account of the system, whoever signs in to it, so they are only where nobody else can.
+   */
+  private applyModes(
+    entry: RuntimeEntry,
+    modes?: readonly string[],
+    driver: string | null = null,
+  ): void {
     entry.session.modes = modes ?? this.deps.sessions.findById(entry.sessionId)?.modes ?? [];
+    entry.session.ownMachine = driver !== null && this.deps.users?.count() === 1;
   }
 
   /**
@@ -2528,7 +2540,10 @@ export class SessionManager {
     driver?: string,
   ): boolean {
     if (entry.status !== "running" || !entry.session.steer(input)) return false;
-    if ((driver ?? null) !== (entry.runDriver ?? null)) entry.runDriver = null;
+    if ((driver ?? null) !== (entry.runDriver ?? null)) {
+      entry.runDriver = null;
+      entry.session.ownMachine = false;
+    }
     entry.pendingSteering.push({
       info: {
         id: randomUUID(),
@@ -4888,6 +4903,7 @@ export class SessionsModule {
   @Use() private readonly traces!: Traces;
   @Use() private readonly traceStore!: TraceIndexStore;
   @Use() private readonly access!: Access;
+  @Use() private readonly users!: Users;
   @Use() private readonly sandbox!: Sandbox;
   /** The Sandbox card's presets live in the sandbox's settings group. */
   @Use() private readonly pluginConfig!: PluginConfig;
@@ -5031,6 +5047,7 @@ export class SessionsModule {
       sessions: sessionsRepo,
       traces: this.traces,
       access: this.access,
+      users: this.users,
       recordedChild: async (row) => {
         await this.traceIndex.reconcileAgent(row.projectId, row.agentId);
         const trace = this.traceStore.getSession(row.sessionId);

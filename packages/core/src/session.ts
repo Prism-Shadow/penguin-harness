@@ -450,6 +450,12 @@ export class Session {
    * nothing to the Session itself, and a child Session starts with none.
    */
   modes: readonly string[] = [];
+  /**
+   * Whether the files of the account this process runs under are those of the person the run is
+   * for, so that a hook may look at them beyond the Workspace. Plain state only the host can know
+   * and assigns per run; false until it does, and always in a child Session.
+   */
+  ownMachine = false;
   private readonly imagesDir: string;
   /** Whether the running context's model views images itself (see SessionConfig.modelHasVision); follows each context `openNextContext` opens. */
   private modelHasVision: boolean;
@@ -664,6 +670,7 @@ export class Session {
       // host's framing, the same reading the goal start gives its objective.
       prompt: stripLeadingMarkerBlocks(text).trim() || text,
       modes: this.modes,
+      ...(this.ownMachine ? { ownMachine: true } : {}),
       ...(signal ? { signal } : {}),
     });
   }
@@ -767,6 +774,7 @@ export class Session {
             toolCallId: p.tool_call_id,
             argumentsJson: p.arguments,
             modes: this.modes,
+            ...(this.ownMachine ? { ownMachine: true } : {}),
             ...(signal ? { signal } : {}),
           });
           if (
@@ -1766,6 +1774,7 @@ export class Session {
         sessionId: this.sessionId,
         ...(tracePath !== undefined ? { tracePath } : {}),
         modes: this.modes,
+        ...(this.ownMachine ? { ownMachine: true } : {}),
         ...(wake ? { wake: true } : {}),
         ...(opts?.signal ? { signal: opts.signal } : {}),
       },

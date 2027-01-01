@@ -76,6 +76,14 @@ export function TranscriptNote({
   className = "",
 }: TranscriptNoteProps) {
   const fill = width === "fill";
+  const arrow = action !== undefined && (
+    <span aria-hidden className="shrink-0 text-fg-subtle">
+      →
+    </span>
+  );
+  // A subject that ends the line and may wrap keeps the arrow on its last word.
+  const arrowInSubject =
+    subject !== undefined && !truncate && !fill && !tag && !code && !end && !meta.some(Boolean);
   const parts = (
     <>
       {mark !== undefined && mark !== null && <ActivityMarkSlot mark={mark} />}
@@ -89,6 +97,12 @@ export function TranscriptNote({
           className={`${truncate ? "min-w-0 truncate" : ""}${fill ? " flex-1" : ""}`}
         >
           {subject}
+          {arrowInSubject && arrow && (
+            <>
+              {"\u00a0\u00a0"}
+              {arrow}
+            </>
+          )}
         </span>
       )}
       {tag}
@@ -105,11 +119,7 @@ export function TranscriptNote({
         ) : null,
       )}
       {end}
-      {action !== undefined && (
-        <span aria-hidden className="shrink-0 text-fg-subtle">
-          →
-        </span>
-      )}
+      {!arrowInSubject && arrow}
     </>
   );
   // The fill is the box's and the head's corners follow it, so a hover tints the whole pill; a

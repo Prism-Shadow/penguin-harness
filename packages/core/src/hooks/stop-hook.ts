@@ -22,6 +22,7 @@
  * directly. The loop that consults them is `Session.run`.
  * Docs: /docs/agent-loop § "Stop hooks".
  */
+import type { SubagentLimits } from "./confined-subagent.js";
 import { hookEvent } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ApproveFn } from "../interfaces/index.js";
@@ -45,6 +46,8 @@ export interface StopHookInput {
    * ended, and the model is asked only if the answer is a `continue`.
    */
   wake?: true;
+  /** Whether this machine's files are those of the person the run is for (Session.ownMachine). */
+  ownMachine?: boolean;
   /** The run's abort signal. */
   signal?: AbortSignal;
 }
@@ -54,6 +57,12 @@ export interface HookSubagentRequest {
   prompt: string;
   /** The child Agent's id; omitted = the Session's own Agent. */
   agentId?: string;
+  /** Stops the child after this many seconds, whatever it is doing. Absent = no limit. */
+  maxSeconds?: number;
+  /** Stops the child once it has spent this many tokens (input that missed the cache, plus output). Checked after each request. Absent = no limit. */
+  maxTokens?: number;
+  /** The one command and the folders the child may use (confined-subagent.ts). Absent = what the Session's approval allows. */
+  only?: SubagentLimits;
 }
 
 /** A stop hook's answer; `undefined` (no answer) means "no opinion, nothing to record". */

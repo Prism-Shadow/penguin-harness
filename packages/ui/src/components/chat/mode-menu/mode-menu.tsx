@@ -6,7 +6,8 @@
  * before the press that adds the mode, so each says what the mode does in sight.
  *
  * The button carries the accent's tint while a mode is on and says which to assistive technology;
- * the caller names them in sight (the composer's chips). `note` is a line under the rows, for what
+ * the caller names them in sight (the composer's chips). A mode's `notice` stands under its row
+ * while it is on. `note` is a line under the rows, for what
  * holds only now. The words come from plugins, in any length and language: they wrap rather than
  * being cut, in lines of even length, so none leaves a lone character on the last one. Chinese
  * breaks after punctuation or between two words, never inside a word.
@@ -29,6 +30,8 @@ export interface ModeMenuItem {
   description: string;
   /** What it does not go with, on a line of its own under the description behind the "?". */
   limit?: string | undefined;
+  /** What a person has to know while it is on, such as what it reads: in sight under its row then. */
+  notice?: string | undefined;
 }
 
 export interface ModeMenuProps {
@@ -92,27 +95,33 @@ export function ModeMenu({
     >
       <MenuTitle>{label}</MenuTitle>
       {modes.map((mode) => (
-        <MenuToggleRow
-          key={mode.name}
-          size="row"
-          glyph={mode.glyph}
-          label={mode.label}
-          info={
-            <>
-              <span className={`block ${WRAP}`}>
-                <Words text={mode.description} />
-              </span>
-              {mode.limit !== undefined && (
-                <span className={`block ${WRAP} mt-1`}>
-                  <Words text={mode.limit} />
+        <Fragment key={mode.name}>
+          <MenuToggleRow
+            size="row"
+            glyph={mode.glyph}
+            label={mode.label}
+            info={
+              <>
+                <span className={`block ${WRAP}`}>
+                  <Words text={mode.description} />
                 </span>
-              )}
-            </>
-          }
-          checked={mode.on}
-          onChange={() => onToggle(mode.name)}
-          disabled={held}
-        />
+                {mode.limit !== undefined && (
+                  <span className={`block ${WRAP} mt-1`}>
+                    <Words text={mode.limit} />
+                  </span>
+                )}
+              </>
+            }
+            checked={mode.on}
+            onChange={() => onToggle(mode.name)}
+            disabled={held}
+          />
+          {mode.on && !held && mode.notice !== undefined && (
+            <p role="status" className={`pb-1 pl-9 pr-3 text-xs ${WRAP} text-fg-muted`}>
+              <Words text={mode.notice} />
+            </p>
+          )}
+        </Fragment>
       ))}
       {offers.length > 0 && (
         <div className={modes.length > 0 ? "mt-1 border-t border-line-muted pt-1" : ""}>

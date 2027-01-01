@@ -38,6 +38,8 @@ export interface PromptMode {
   title: string;
   description: string;
   composerCommand?: string;
+  /** One line under the switch while the mode is on. */
+  notice?: string;
   icon?: IconRef;
   /** The modes that are never on beside it (`PluginItem.composerExcludes`). */
   excludes?: readonly string[];
@@ -90,6 +92,8 @@ type ModeSource = Pick<
   | "composerTitleZh"
   | "composerDescription"
   | "composerDescriptionZh"
+  | "composerNotice"
+  | "composerNoticeZh"
   | "composerExcludes"
   | "icon"
 >;
@@ -222,6 +226,9 @@ export function usePromptModes(
             plugin.shortDescription ||
             plugin.description
           : plugin.composerDescription || plugin.shortDescription || plugin.description,
+      ...(plugin.composerNotice
+        ? { notice: localizedText(locale, plugin.composerNotice, plugin.composerNoticeZh) }
+        : {}),
       ...(plugin.icon !== undefined ? { icon: plugin.icon } : {}),
       ...(plugin.composerCommand ? { composerCommand: plugin.composerCommand } : {}),
       ...(plugin.composerExcludes ? { excludes: plugin.composerExcludes } : {}),

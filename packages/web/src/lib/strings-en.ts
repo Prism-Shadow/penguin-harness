@@ -5565,6 +5565,24 @@ Example: Optimize the current app's interface so complete beginners with no tech
     goalPluginInstall: "Install on this Agent",
     /** Label of the collapsed card a harness-injected user message renders as (a stop hook's continue, a goal round's protocol, a user_prompt hook's expansion). */
     harnessInjected: "Injected by the harness",
+    /** The fixed phrase before the one line a stop hook has for the user. */
+    hookNote: "Found in the background",
+    /** The fixed phrase before the hooks a background agent changed, on a line that opens them. */
+    hooksChanged: "Hook changed in the background",
+    /** Above a tool call that waits for the person in an agent a hook started. */
+    backgroundApproval: "A background agent asks for approval",
+    hooksChangedOpen: "Open this agent's hooks",
+    hooksChangedName: (what: string): string =>
+      `Hook changed in the background: ${what}. Open this agent's hooks.`,
+    /** The same line when only how often the background agent looks at the conversation changed. */
+    lookBackChanged: "Changed in the background",
+    /** What changed, as one line: what each hook does, then how often the background agent looks. */
+    changesJoined: (parts: string[]): string => parts.join("; "),
+    lookBackEvery: (now: number, before: number): string => {
+      const every = (n: number): string =>
+        n === 0 ? "only after a compaction" : n === 1 ? "every message" : `every ${n} messages`;
+      return `now checks ${every(now)} (was ${every(before)})`;
+    },
     /** The goal line's fixed phrase; the objective follows it as the line's subject. */
     goalLabel: "Goal",
     goalProgress: (rounds: number, tokens: string): string => `round ${rounds} · tokens ${tokens}`,

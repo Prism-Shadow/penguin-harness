@@ -191,7 +191,7 @@ describe("script hooks", () => {
         input: "next",
         reason: "r",
         output: { a: 1, b: "x", c: true, d: { nested: 1 }, e: null },
-        subagent: { prompt: "p", agent_id: "b", extra: 1 },
+        subagent: { prompt: "p", agent_id: "b", max_seconds: 60, max_tokens: -1, extra: 1 },
         unknown: "dropped",
       }),
     ).toEqual({
@@ -199,7 +199,7 @@ describe("script hooks", () => {
       input: "next",
       reason: "r",
       output: { a: 1, b: "x", c: true },
-      subagent: { prompt: "p", agentId: "b" },
+      subagent: { prompt: "p", agentId: "b", maxSeconds: 60 },
     });
     expect(parseStopHookResult({ decision: "maybe", input: 5, subagent: { prompt: " " } })).toEqual(
       {},
@@ -225,6 +225,34 @@ describe("script hooks", () => {
     expect(
       await hook.run({ sessionId: "s1", tracePath: "/t/s1_001.jsonl", modes: ["demo", "plan"] }),
     ).toEqual({ decision: "stop", reason: 'stop s1 /t/s1_001.jsonl ["demo","plan"]' });
+  });
+
+  it("tells a script of every point that the machine is the user's own, only when the host said so", async () => {
+    await write(
+      "say.mjs",
+      answering(
+        "{ decision: 'deny', reason: String(input.own_machine), context: String(input.own_machine) }",
+      ),
+    );
+    const told = async (ownMachine?: boolean) => {
+      const by = { sessionId: "s1", ...(ownMachine === undefined ? {} : { ownMachine }) };
+      const stop = scriptStopHook("demo", dir, "say.mjs").run(by);
+      const prompt = scriptUserPromptHook("demo", dir, "say.mjs").run({
+        ...by,
+        scratchpadDir: dir,
+        prompt: "go",
+      });
+      const tool = scriptPreToolUseHook("demo", dir, "say.mjs").run({
+        ...by,
+        toolName: "exec_command",
+        toolCallId: "t1",
+        argumentsJson: "{}",
+      });
+      return [(await stop)?.reason, (await prompt)?.context, (await tool)?.reason];
+    };
+    expect(await told(true)).toEqual(["true", "true", "true"]);
+    expect(await told(false)).toEqual(["undefined", "undefined", "undefined"]);
+    expect(await told()).toEqual(["undefined", "undefined", "undefined"]);
   });
 });
 
