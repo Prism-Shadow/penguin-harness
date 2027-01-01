@@ -14,7 +14,7 @@ import { askedWaitOf, httpStatusOf, providerSentenceOf } from "./provider-error"
 type ModelRef = { provider: string; modelId: string };
 
 /** Where the first button leads. */
-export type FailureFix = "key" | "account" | "model" | "settings" | "network" | "again" | "report";
+export type FailureFix = "key" | "account" | "model" | "settings" | "again" | "report";
 export type FailureKind = keyof typeof S.chat.failure.kinds;
 
 /** A failed request, as every record of one tells it. */
@@ -30,10 +30,9 @@ export interface FailedRequest {
   locked?: LockedSettings | undefined;
 }
 
-/** Settings that belong to somebody else: a Project's owner has the models', an admin the proxy's. */
+/** Settings that belong to somebody else: a Project's owner has the models'. */
 export interface LockedSettings {
   models: boolean;
-  network: boolean;
 }
 
 /** What helps with each kind; Retry with the rest. */
@@ -41,11 +40,7 @@ const FIX: { readonly [kind in FailureKind]?: FailureFix } = {
   key: "key",
   credit: "account",
   quota: "account",
-  proxy: "network",
-  webPage: "network",
   fastMode: "settings",
-  turnedAway: "model",
-  permission: "model",
   model: "model",
   tooLong: "model",
   image: "model",
@@ -72,34 +67,26 @@ const KINDS: readonly Row[] = [
   { kind: "image", codes: ["image_rejected"] },
   { kind: "fastMode", codes: ["unsupported"] },
   { kind: "ours", codes: ["invalid_input"] },
-  // What stands between here and the model, whatever code its answer was given.
-  {
-    kind: "proxy",
-    says: /\bproxy\b[^.\n]{0,40}\b407\b|\b407\b[^.\n]{0,40}\bproxy\b|proxy authentication/i,
-  },
+  // Statuses that say it by themselves, whatever code the answer was given.
   { kind: "tooLong", status: (s) => s === 413 },
   { kind: "down", status: (s) => s >= 500 },
-  { kind: "webPage", says: /<(?:!doctype|html)\b/i },
   // Google words a limit that passes like an empty account, and says when to ask again.
   {
     kind: "busy",
     codes: ["rate_limited"],
     says: /\brate\b(?!.*too large)|too many|retry in \d|retry-after: \d|quota exceeded for (?:quota )?metric|频率|频繁|限流/i,
   },
-  // Refusals that carry another cause's code; only the provider's sentence says what to do.
+  // Refusals that carry another cause's code: only the provider's sentence says what to do, and
+  // where a web page answered, no word of it is the provider's.
   {
     kind: "refused",
     codes: REFUSED,
-    says: /must be verified|request too large for|\bIP (?:address|not)|IP ?(?:地址|白名单)|does not exist or you do not have access/i,
+    says: /<(?:!doctype|html)\b|must be verified|request too large for|\bIP (?:address|not)|IP ?(?:地址|白名单)|does not exist or you do not have access/i,
   },
   {
     kind: "key",
     codes: REFUSED,
     says: /\b(?:invalid|incorrect|missing|expired|no) (?:api[ _-]?)?(?:key|token)\b(?! (?:quota|balance|group))|\b(?:key|token)\b(?! (?:quota|balance|group))[^.]{0,60}\b(?:not valid|no longer valid|invalid|expired|revoked|disabled)\b|another api key|无效的?(?:令牌|密钥)|(?:令牌|密钥)(?!额度|分组)[^，。]{0,30}(?:无效|过期|失效|禁用)/i,
-  },
-  {
-    kind: "turnedAway",
-    says: /unsupported_country|country, region,? or territory|location is not supported|not (?:available|supported) in (?:your|this) (?:country|region|location)/i,
   },
   {
     kind: "credit",
@@ -115,18 +102,12 @@ const KINDS: readonly Row[] = [
     says: /context[ _-]?(?:length|window)|(?:prompt|input|request) (?:is )?too (?:long|large)|exceeds? the (?:maximum|max|limit)[^.]{0,40}tokens?|range of input length|上下文(?:长度|超)|输入(?:过长|太长)/i,
   },
   {
-    kind: "permission",
-    codes: REFUSED,
-    says: /permission (?:to|for)\b|not (?:authori[sz]ed|entitled|permitted) to|not have access to|无权|没有权限/i,
-  },
-  {
     kind: "model",
     codes: REFUSED,
     says: /model[ _-]?(?:not[ _-]?(?:found|exist)|does ?n[o'’]t exist)|(?:no such|unknown|invalid) model|\bmodel \S+ (?:does not exist|(?:was )?not found|is not supported$)|"message":"model: \S+"|模型不存在/i,
   },
   // What an error code means when no words say otherwise.
   { kind: "key", codes: ["auth"] },
-  { kind: "garbled", codes: ["malformed"] },
   // A connection that broke, or never came about: Node, the SDKs and the providers in mid-answer.
   { kind: "busy", codes: ["network"], says: /rate[ _-]?limit|too many requests/i },
   {
@@ -140,20 +121,9 @@ const KINDS: readonly Row[] = [
     says: /overloaded|internal (?:server )?error|api_error|server_error|(?:service|temporarily) unavailable|bad gateway|繁忙/i,
   },
   {
-    kind: "garbled",
-    codes: ["network"],
-    says: /^terminated\b|ended without|premature close|unexpected end|incomplete json/i,
-  },
-  {
-    kind: "certificate",
-    codes: ["network"],
-    says: /certificate|self[- ]signed|\bCERT_|\bERR_TLS_/i,
-  },
-  { kind: "notRunning", codes: ["network"], says: /\bECONNREFUSED\b/i },
-  {
     kind: "offline",
     codes: ["network"],
-    says: /^$|fetch failed|connection error|connect timeout|socket hang up|\b(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|E(?:NET|HOST)(?:UNREACH|DOWN)|ETIMEDOUT|EPIPE)\b/i,
+    says: /^$|fetch failed|connection error|connect timeout|socket hang up|\b(?:ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ECONNRESET|E(?:NET|HOST)(?:UNREACH|DOWN)|ETIMEDOUT|EPIPE)\b/i,
   },
 ];
 
@@ -222,7 +192,7 @@ export interface FailureHelp {
 }
 
 /** What an address of one's own may be to blame for. */
-const MAYBE_THE_ADDRESS = ["webPage", "garbled", "offline", "notRunning", "certificate", "refused"];
+const MAYBE_THE_ADDRESS = ["offline", "refused", "unknown"];
 
 /** What happened and what helps. */
 export function failureHelp(failed: FailedRequest): FailureHelp {
@@ -234,7 +204,6 @@ export function failureHelp(failed: FailedRequest): FailureHelp {
   let todo: string = t.kinds[kind].todo;
   if (isOwn && MAYBE_THE_ADDRESS.includes(kind)) [fix, todo] = ["settings", t.checkAddress];
   if (fix === "account" && account === null) fix = "model";
-  if (locked?.network && fix === "network") [fix, todo] = ["again", t.askAdmin];
   if (locked?.models && ["key", "settings", "account"].includes(fix))
     [fix, todo] = ["model", t.askOwner];
   const wait = askedWaitOf(failed.message);

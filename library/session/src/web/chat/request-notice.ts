@@ -57,11 +57,6 @@ export interface RequestNotice {
   text: string;
   /** `waiting`: the line for a number of seconds left; null otherwise. */
   countdown: ((seconds: number) => string) | null;
-  /**
-   * While it goes on: the sentence at its longest, the wait's. Whoever draws the notice keeps room for
-   * it, so that the notice has one height whichever of the two it says.
-   */
-  longest: string | null;
   /** `waiting`: when the next attempt runs (epoch ms); null otherwise. */
   nextAt: number | null;
   /** While it goes on: Retry now, when granted, held while an attempt runs; null otherwise. */
@@ -74,7 +69,6 @@ export interface RequestNotice {
 
 const NO_WAIT = {
   countdown: null,
-  longest: null,
   nextAt: null,
   retryNow: null,
   stop: null,
@@ -122,16 +116,10 @@ export function requestNotice(
   const asked = askedWaitOf(item.errorMessage);
   const theirs = asked !== null && asked * 1000 >= (item.plannedDelayMs ?? 0);
   const asks = theirs ? S.chat.failure.asksToWait(asked) : "";
-  const waiting = (seconds: number) => t.waiting(what, seconds, next, asks);
-  // A long wait is counted in minutes, and its last two in seconds.
-  const planned = Math.max(10, Math.ceil((item.plannedDelayMs ?? 0) / 1000));
   return {
     phase: waits ? "waiting" : "trying",
     text: t.trying(what, next),
-    countdown: waits ? waiting : null,
-    longest: [waiting(planned), waiting(Math.min(planned, 119))].reduce((a, b) =>
-      b.length > a.length ? b : a,
-    ),
+    countdown: waits ? (seconds) => t.waiting(what, seconds, next, asks) : null,
     nextAt: countdownTo,
     retryNow:
       onRetryNow === undefined

@@ -57,9 +57,6 @@ it.each<[kind: FailureKind, fix: FailureFix, errorCode: string, message?: string
   ["model", "model", "denied", '404 {"error":{"message":"model: deepseek-chat"}}'],
   ["model", "model", "rejected", "400 Model Not Exist"],
   ["model", "model", "auth", "401 Model foo is not supported"],
-  ["permission", "model", "denied", "403 Your API key does not have permission to use this."],
-  ["permission", "model", "denied", "403 Project `p` does not have access to model `m`"],
-  ["turnedAway", "model", "denied", "403 Country, region, or territory not supported"],
   ["busy", "again", "rate_limited", "429 Rate limit reached"],
   ["busy", "again", "rate_limited", "429 You exceeded your current quota. Please retry in 37s."],
   ["busy", "again", "rate_limited", "429 Too many requests from this IP address"],
@@ -72,18 +69,17 @@ it.each<[kind: FailureKind, fix: FailureFix, errorCode: string, message?: string
   ["offline", "again", "network"],
   ["offline", "again", "network", "fetch failed: getaddrinfo ENOTFOUND api.deepseek.com"],
   ["offline", "again", "network", "fetch failed: Proxy response (503) !== 200 when Tunneling"],
-  ["notRunning", "again", "network", "fetch failed: connect ECONNREFUSED 127.0.0.1:1"],
-  ["certificate", "again", "network", "fetch failed: certificate has expired (CERT_HAS_EXPIRED)"],
-  ["webPage", "network", "denied", "403 <html>You don't have permission to access this"],
-  ["webPage", "network", "malformed", `Unexpected token '<', "<!DOCTYPE "... is not valid JSON`],
-  ["proxy", "network", "network", "fetch failed: Proxy response (407) !== 200 when Tunneling"],
+  ["offline", "again", "network", "fetch failed: connect ECONNREFUSED 127.0.0.1:1"],
+  ["offline", "again", "network", "fetch failed: certificate has expired (CERT_HAS_EXPIRED)"],
+  ["unknown", "again", "malformed", `Unexpected token '<', "<!DOCTYPE "... is not valid JSON`],
+  ["offline", "again", "network", "fetch failed: Proxy response (407) !== 200 when Tunneling"],
   ["tooLong", "model", "rejected", "400 prompt is too long: 1048610 tokens > 200000 maximum"],
   ["tooLong", "model", "rejected", "413 <html><title>413 Request Entity Too Large</title></html>"],
   ["fastMode", "settings", "unsupported", "fast_mode is not supported"],
   ["image", "model", "image_rejected", "400 Unsupported image"],
   ["cutOff", "again", "output_truncated"],
-  ["garbled", "again", "malformed", "The response stream ended without a stop event."],
-  ["garbled", "again", "network", "terminated: other side closed (UND_ERR_SOCKET)"],
+  ["unknown", "again", "malformed", "The response stream ended without a stop event."],
+  ["unknown", "again", "network", "terminated: other side closed (UND_ERR_SOCKET)"],
   ["ours", "report", "invalid_input", "messages must not be empty"],
   ["unknown", "again", "something_new"],
   ["unknown", "again", "network", "asyncIterable[Symbol.asyncIterator] is not a function"],
@@ -97,6 +93,9 @@ it.each<[kind: FailureKind, fix: FailureFix, errorCode: string, message?: string
 
 it.each<[code: string, status: number, words: string]>([
   ["denied", 403, "Your organization must be verified to use the model `deepseek-chat`."],
+  ["denied", 403, "Your API key does not have permission to use this."],
+  ["denied", 403, "Project `p` does not have access to model `m`"],
+  ["denied", 403, "Country, region, or territory not supported"],
   ["denied", 404, "The model `m` does not exist or you do not have access to it."],
   ["denied", 404, "No allowed providers are available for the selected model."],
   ["denied", 403, "Your IP address is not allowed to access this resource."],
@@ -109,6 +108,12 @@ it.each<[code: string, status: number, words: string]>([
   );
   expect(help).toMatchObject({ kind: "refused", words, issue: true });
   expect(help.what).toBe(`DeepSeek refused this request (HTTP ${status})`);
+});
+
+it("takes no word of a web page that answered instead", () => {
+  const page = "<!DOCTYPE html><title>Your token is invalid</title>";
+  for (const message of [`403 ${page}`, `401 ${page}`])
+    expect(failureHelp(failed("auth", message))).toMatchObject({ kind: "refused", words: null });
 });
 
 it("shows only what the provider said, without a key or a password", () => {
@@ -140,14 +145,11 @@ it.each<[string, FailedRequest, FailureFix, string]>([
   ["a key", failed("auth"), "model", t.askOwner],
   ["credit", failed("denied", "402"), "model", t.askOwner],
   ["an address", { ...failed("malformed"), model: relay }, "model", t.askOwner],
-  ["a proxy", failed("network", "Proxy responded with 407"), "again", t.askAdmin],
   ["nothing that is locked", failed("timeout"), "again", t.kinds.slow.todo],
 ])("offers another way to somebody who may not change %s", (_, request, fix, todo) => {
-  const help = failureHelp({ ...request, locked: { models: true, network: true } });
+  const help = failureHelp({ ...request, locked: { models: true } });
   expect(help).toMatchObject({ fix, todo, label: t.fix[fix as "model"], href: null });
-  expect(failureHelp({ ...request, locked: { models: false, network: false } })).toEqual(
-    failureHelp(request),
-  );
+  expect(failureHelp({ ...request, locked: { models: false } })).toEqual(failureHelp(request));
 });
 
 it("leads an empty account to the provider’s page, or to another model where it has none", () => {

@@ -4921,14 +4921,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
           what: (p: string, m: string) => `${p} doesn’t have ${m}`,
           todo: "Choose another model to go on.",
         },
-        permission: {
-          what: (_p: string, m: string) => `This API key isn’t allowed to use ${m}`,
-          todo: "Choose another model, or a key that is allowed to use it.",
-        },
-        turnedAway: {
-          what: (p: string) => `${p} doesn’t accept requests from here`,
-          todo: "It says that it doesn’t serve this country or region. Choose a model from another provider.",
-        },
         busy: {
           what: (p: string) => `Too many requests to ${p} right now`,
           todo: "Wait a moment, then retry.",
@@ -4944,22 +4936,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
         offline: {
           what: (p: string) => `Can’t connect to ${p}`,
           todo: "Check your internet connection, then retry.",
-        },
-        notRunning: {
-          what: (p: string) => `The connection to ${p} was refused`,
-          todo: "Make sure that the model’s server, or your proxy, is running, then retry.",
-        },
-        certificate: {
-          what: (p: string) => `The connection to ${p} can’t be trusted`,
-          todo: "Its certificate wasn’t accepted. Check this computer’s date, and any proxy or security software, then retry.",
-        },
-        webPage: {
-          what: (p: string) => `A web page answered instead of ${p}`,
-          todo: "Check your network and your proxy, then retry.",
-        },
-        proxy: {
-          what: (p: string) => `The proxy on the way to ${p} asks for a password`,
-          todo: "Put the user name and password into the proxy’s address, then retry.",
         },
         tooLong: {
           what: (_p: string, m: string) => `This is more than ${m} can read at once`,
@@ -4977,10 +4953,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
           what: () => "The answer was too long and got cut off",
           todo: "Retry, or ask for a shorter answer.",
         },
-        garbled: {
-          what: (p: string) => `The answer from ${p} arrived incomplete`,
-          todo: "Retrying usually helps.",
-        },
         refused: {
           what: (p: string) => `${p} refused this request`,
           todo: "Another model may accept it.",
@@ -4997,14 +4969,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
       withStatus: (what, status) => `${what} (HTTP ${status})`,
       checkAddress: "Check the address in the model’s settings, then retry.",
       askOwner: "Only the project’s owner can fix this. Choose another model to go on.",
-      askAdmin: "Ask an admin to check the proxy, then retry.",
       itSays: (words) => `It says: “${words}”`,
       switched: (m: string) => `${m} is chosen now. Retry to go on.`,
       fix: {
         key: "Change key",
         model: "Choose another model",
         settings: "Model settings",
-        network: "Proxy settings",
         again: "Retry",
         report: "Report issue",
       },

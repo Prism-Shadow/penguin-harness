@@ -5131,14 +5131,6 @@ export const zh = {
           todo: "请查看账户的套餐和付款，或换一个模型。",
         },
         model: { what: (p: string, m: string) => `${p} 没有 ${m}`, todo: "换一个模型就能继续。" },
-        permission: {
-          what: (_p: string, m: string) => `这个 API key 无权使用 ${m}`,
-          todo: "换一个模型，或换一个有权限的 key。",
-        },
-        turnedAway: {
-          what: (p: string) => `${p} 不接受从这里发出的请求`,
-          todo: "它表示不向这个国家或地区提供服务。请换一家的模型。",
-        },
         busy: { what: (p: string) => `发给 ${p} 的请求太多了`, todo: "稍等片刻再重试。" },
         slow: { what: (p: string) => `${p} 迟迟没有回应`, todo: "重试一次，还不行就换一个模型。" },
         down: {
@@ -5146,22 +5138,6 @@ export const zh = {
           todo: "通常很快会恢复。过几分钟再重试，或换一个模型。",
         },
         offline: { what: (p: string) => `连不上 ${p}`, todo: "请检查网络连接，再重试。" },
-        notRunning: {
-          what: (p: string) => `到 ${p} 的连接被拒绝了`,
-          todo: "确认模型的服务或你的代理正在运行，再重试。",
-        },
-        certificate: {
-          what: (p: string) => `到 ${p} 的连接不可信`,
-          todo: "对方的证书没有通过验证。检查这台电脑的日期，以及代理或安全软件，再重试。",
-        },
-        webPage: {
-          what: (p: string) => `回应的是一个网页，不是 ${p}`,
-          todo: "请检查网络和代理，再重试。",
-        },
-        proxy: {
-          what: (p: string) => `通往 ${p} 的代理需要密码`,
-          todo: "在代理地址里填上用户名和密码，再重试。",
-        },
         tooLong: {
           what: (_p: string, m: string) => `内容太长，${m} 一次读不完`,
           todo: "换一个能读更长内容的模型，或新开对话并把消息改短。",
@@ -5175,7 +5151,6 @@ export const zh = {
           todo: "换一个能读图片的模型。",
         },
         cutOff: { what: () => "回答太长，被截断了", todo: "可以重试，或让它回答得短一些。" },
-        garbled: { what: (p: string) => `${p} 发来的回答不完整`, todo: "重试通常就好。" },
         refused: { what: (p: string) => `${p} 拒绝了这次请求`, todo: "换一个模型也许可以。" },
         ours: {
           what: () => "PenguinHarness 没能发出这次请求",
@@ -5188,7 +5163,6 @@ export const zh = {
       /** Instead of `todo`: the address is one that a person typed; the settings are somebody else's. */
       checkAddress: "请检查模型设置里的地址，再重试。",
       askOwner: "只有 Project 所有者能处理。换一个模型就能继续。",
-      askAdmin: "请管理员检查代理，再重试。",
       /** Instead of `todo` where nobody can say for certain what happened: the provider's sentence. */
       itSays: (words: string) => `对方的原话：“${words}”`,
       /** Instead of `todo`, once another model has been chosen. */
@@ -5197,7 +5171,6 @@ export const zh = {
         key: "更换 key",
         model: "换个模型",
         settings: "模型设置",
-        network: "代理设置",
         again: "重试",
         report: "报告问题",
       },

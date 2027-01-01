@@ -14,5 +14,5 @@ While a model request is being retried, its line says "Retrying" from the first 
 - Retry now is held while an attempt is running, when there is no wait to skip; Stop retrying works throughout.
 - One layer retries. The provider's SDK sent each failed attempt up to twice more on its own (Gemini's four times); the count is now the number of requests.
 - A provider that says when to come back (`Retry-After`) is not asked sooner, and the line says so. If it asks for more than ten minutes, the run ends at once.
-- A page opened during the wait counts what is left of it. A long wait is counted in minutes, and the next attempt doesn't move the text around the line.
+- A page opened during the wait counts what is left of it. A long wait is counted in minutes.
 - The most attempts a request may get is no longer given as "of 10": when nothing at all comes back, the app gives up after six.

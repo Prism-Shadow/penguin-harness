@@ -164,7 +164,6 @@ describe("a retry ladder's line", () => {
     const { notice } = lineIn("en", asked(480), NEXT_AT);
     expect(notice.countdown!(445)).toMatch(/It asks to wait 8 min\. Attempt 3 starts in 8 min\.$/);
     expect(notice.countdown!(119)).toMatch(/Attempt 3 starts in 119 s\.$/);
-    expect(notice.longest!.length).toBeGreaterThanOrEqual(notice.countdown!(119).length);
     // The attempt runs: the wait is over.
     expect(lineIn("en", asked(90, { retrying: true }), null, {}, true).line).not.toContain("wait");
     // It asked for less than the ladder waits anyway.

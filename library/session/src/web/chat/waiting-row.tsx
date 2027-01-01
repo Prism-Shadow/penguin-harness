@@ -2,13 +2,10 @@
  * The row under a message the model has not answered yet: something stands where the answer will
  * be from the moment the message does, and after a few seconds it says for how long.
  *
- * It is the run's own head without steps (work-group.tsx), in the same place and of the same
- * height, and it leaves in the very update that brings the first step or the first words. A reply
- * is empty until its first word is drawn and its first line is lower than the row, so the
- * transcript keeps the row's room until the answer fills it (useAnswerRoom): nothing above moves.
+ * It is the run's own head without steps (work-group.tsx), in the same place, and it leaves in
+ * the very update that brings the first step or the first words.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { RefObject } from "react";
+import { useEffect, useState } from "react";
 import { ActivityGroup } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
@@ -68,45 +65,6 @@ export function awaitedAnswer(items: readonly ChatItem[], running: boolean): Awa
   const working = items.findLast((item) => item.kind === "tool_call" || item.kind === "user_text");
   if (working?.kind === "tool_call" && !working.outputComplete) return null;
   return { id: last.id, sinceMs };
-}
-
-/**
- * Keeps the transcript at least as tall as it was with the row, from the update that takes the
- * row away until the content is taller by itself: a view that stands at the end would follow a
- * transcript that gets shorter, and pull everything above down with it. `viewport` scrolls, and
- * its only child is the column. Call it before the effect that follows the end.
- */
-export function useAnswerRoom(viewport: RefObject<HTMLElement | null>, waiting: boolean): void {
-  const height = useRef(0);
-  useLayoutEffect(() => {
-    const column = viewport.current?.firstElementChild;
-    if (!(column instanceof HTMLElement) || typeof ResizeObserver === "undefined") return;
-    const sizeOf = (entry: ResizeObserverEntry) => entry.borderBoxSize[0]!;
-    if (waiting) {
-      const seen = new ResizeObserver(([entry]) => {
-        height.current = sizeOf(entry!).blockSize;
-      });
-      seen.observe(column);
-      return () => seen.disconnect();
-    }
-    const room = height.current;
-    height.current = 0;
-    if (room === 0) return;
-    const release = () => {
-      grown.disconnect();
-      column.style.minHeight = "";
-    };
-    let width: number | undefined;
-    const grown = new ResizeObserver(([entry]) => {
-      const now = sizeOf(entry!);
-      width ??= now.inlineSize;
-      // In a column of another width the row would have had another height.
-      if (now.blockSize > room || now.inlineSize !== width) release();
-    });
-    column.style.minHeight = `${room}px`;
-    grown.observe(column);
-    return release;
-  }, [viewport, waiting]);
 }
 
 export function WaitingRow({ awaited }: { awaited: Awaited }) {

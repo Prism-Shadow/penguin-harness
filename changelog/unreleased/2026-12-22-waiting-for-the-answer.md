@@ -11,6 +11,6 @@ As soon as a message is sent, a line stands where the answer will be: "Waiting f
 
 ## Details
 
-- The first of the answer takes the line's place in the same update, so the text above doesn't move.
+- The first of the answer takes the line's place in the same update.
 - A conversation opened in the middle of a long wait shows the whole wait.
 - The line isn't shown where something else says so: a tool that runs, a connection being made, a retry.

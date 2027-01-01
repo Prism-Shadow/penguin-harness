@@ -339,9 +339,6 @@ function ReconnectLine({
     ladderGoesOn(item, last && ctx.taskRunning),
     { ...standing, last, helps: main },
   );
-  // The longest sentence this ladder has had: the next attempt may ask for no wait, and says less.
-  const [room, setRoom] = useState(notice.longest);
-  if ((notice.longest?.length ?? 0) > (room?.length ?? 0)) setRoom(notice.longest);
   const show = ctx.onShowFailure;
   const failure = {
     ...ladderFailure(item, notice.phase),
@@ -372,17 +369,11 @@ function ReconnectLine({
             : lineActions(own, show === undefined ? undefined : () => show(failure, null))
         }
       >
-        {/* As tall as its longest sentence so far, so no attempt moves anything below. */}
-        <span
-          data-room={notice.longest === null ? undefined : (room ?? undefined)}
-          className="grid grid-cols-1 *:[grid-area:1/1] data-room:before:invisible data-room:before:[grid-area:1/1] data-room:before:content-[attr(data-room)]"
-        >
-          {notice.countdown !== null && target !== null && left !== null && left > 0 ? (
-            <CountdownText sentence={notice.countdown} seconds={left} wait={target} />
-          ) : (
-            <span>{notice.text}</span>
-          )}
-        </span>
+        {notice.countdown !== null && target !== null && left !== null && left > 0 ? (
+          <CountdownText sentence={notice.countdown} seconds={left} wait={target} />
+        ) : (
+          <span>{notice.text}</span>
+        )}
       </MessageBubble>
     </div>
   );
