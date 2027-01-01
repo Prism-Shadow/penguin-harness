@@ -1693,6 +1693,7 @@ export class MessagingBridge {
       // the channel's replay of that message a complete no-op. Written here, a throw above
       // skips it and the replay runs the message instead: at-least-once rather than a
       // silent swallow. A message delivered in several parts marks its newest one.
+      if (!this.live(entry)) return;
       const newest = [...parts].reverse().find((p) => p.messageId !== "");
       this.deps.repo.recordInboundWatermark(
         entry.sessionId,
@@ -1965,9 +1966,11 @@ export class MessagingBridge {
     msg: MessagingInboundMessage,
     text: string,
   ): Promise<void> {
+    if (!this.live(entry)) return;
     const row = this.deps.repo.find(entry.sessionId, entry.channel);
     if (!row) return;
     const client = await this.clientFor(entry.sessionId, row);
+    if (!this.live(entry)) return;
     try {
       this.noteSend(
         entry,
@@ -2189,7 +2192,7 @@ export class MessagingBridge {
     if (!this.live(entry)) return;
     const liveInboundMessageId = entry.lastInboundMessageId;
     const target = await this.sendTarget(entry);
-    if (target === null) return;
+    if (!this.live(entry) || target === null) return;
     const { row, client } = target;
     // The caller's target when it named one, the live one otherwise. The ROW is read fresh
     // either way: WHERE a reply goes belongs to the run, HOW it is split to the binding.
@@ -2210,7 +2213,10 @@ export class MessagingBridge {
     for (const [i, chunk] of messages.entries()) {
       // The messages of a per-line reply are a burst; the channel's per-chat allowance is
       // about one a second, so they go out at that pace rather than back to back.
-      if (i > 0 && row.linePerMessage) await this.pace();
+      if (i > 0) {
+        if (row.linePerMessage) await this.pace();
+        if (!this.live(entry)) return;
+      }
       const threadOnto =
         !to.isDirect && to.inboundMessageId !== null && !entry.threadedThisRun
           ? to.inboundMessageId
@@ -2284,6 +2290,7 @@ export class MessagingBridge {
         session.workspace,
         mentions.flatMap((m) => (m.rel === null ? [] : [m.rel])),
       );
+      if (!this.live(entry)) return;
       const mtimeByRel = new Map(stats.map((f) => [f.rel, f.mtimeMs]));
       const produced: string[] = [];
       const missing: string[] = [];
@@ -2297,13 +2304,15 @@ export class MessagingBridge {
       const oversize: OversizeOutboundFile[] = [];
       const refused: RefusedOutboundFile[] = [];
       for (const rel of produced.slice(0, MESSAGING_OUTBOUND_FILE_MAX_COUNT)) {
+        if (!this.live(entry)) return;
         try {
-          const heldBack = await this.deliverOneFile(client, chatId, session.workspace, rel);
+          const heldBack = await this.deliverOneFile(entry, client, chatId, session.workspace, rel);
           if (heldBack !== null) oversize.push(heldBack);
         } catch (err) {
           refused.push({ fileName: baseNameOf(rel), err });
         }
       }
+      if (!this.live(entry)) return;
       // Filed only once the batch is done, and one record per cause rather than per file: the
       // recorder would keep only the first of several same-code records filed this close
       // together (see messagingFilesNotSentRecords).
@@ -2324,6 +2333,7 @@ export class MessagingBridge {
       // messagingFilesMissingLog).
       if (missing.length > 0) this.log(messagingFilesMissingLog(missing));
     } catch (err) {
+      if (!this.live(entry)) return;
       this.recordError(entry.sessionId, err, "messaging_send_failed");
     }
   }
@@ -2335,6 +2345,7 @@ export class MessagingBridge {
    * records both (see messagingFilesNotSentRecords).
    */
   private async deliverOneFile(
+    entry: BridgeEntry,
     client: MessagingClient,
     chatId: string,
     workspace: string,
@@ -2350,6 +2361,7 @@ export class MessagingBridge {
       // of a 2GB log to measure it would be the same mistake in the other direction.
       maxBytes: MESSAGING_OUTBOUND_FILE_MAX_BYTES + 1,
     });
+    if (!this.live(entry)) return null;
     const asImage = isImageFileName(file.fileName);
     const maxBytes = asImage
       ? MESSAGING_OUTBOUND_IMAGE_MAX_BYTES
@@ -2365,7 +2377,7 @@ export class MessagingBridge {
   private async deliverNotice(entry: BridgeEntry, text: string): Promise<void> {
     if (!this.live(entry)) return;
     const target = await this.sendTarget(entry);
-    if (target === null) return;
+    if (!this.live(entry) || target === null) return;
     try {
       this.noteSend(entry, await target.client.sendText(target.chatId, text));
     } catch (err) {
@@ -2389,6 +2401,7 @@ export class MessagingBridge {
       const client = await this.clientFor(entry.sessionId, row);
       return { row, chatId: row.lastChatId, client };
     } catch (err) {
+      if (!this.live(entry)) return null;
       this.recordDeliveryFailure(entry, err, "send", "messaging_send_failed");
       return null;
     }
