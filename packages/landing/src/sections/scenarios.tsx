@@ -1,4 +1,5 @@
 /** The two companies that run agents built with PenguinHarness in production, side by side. */
+import { Still } from "../components/still";
 import { S } from "../lib/strings";
 import { HomeSection } from "../components/section";
 import medicalPhoto from "../assets/case-medical-qc.webp";
@@ -14,7 +15,7 @@ export function Scenarios() {
       <ul className="grid gap-12 md:grid-cols-2 md:gap-8">
         {T.items.map((item, index) => (
           <li key={item.title} className="flex flex-col">
-            <img
+            <Still
               src={PHOTOS[index]}
               alt={item.alt}
               loading="lazy"

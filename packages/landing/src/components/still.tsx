@@ -22,6 +22,8 @@ export function Still({ src, ...rest }: ComponentProps<"img">) {
       src={src}
       data-still={src && ready === src ? "ready" : "waiting"}
       onLoad={() => setReady(src)}
+      // One that never comes says in words what it would have shown.
+      onError={() => setReady(src)}
     />
   );
 }

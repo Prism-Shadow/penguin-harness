@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSiteLocale, useSiteTheme } from "@prismshadow/penguin-ui/site";
+import { Still } from "../../components/still";
 import { HomeSection } from "../../components/section";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { useMedia } from "../../lib/use-media";
@@ -171,7 +172,7 @@ export function HarnessOs() {
         data-layout={layout}
         style={{ aspectRatio: `${frame.width} / ${frame.height}` }}
       >
-        <img
+        <Still
           src={broken ? film.last : film.first}
           alt={T.film}
           width={frame.width}

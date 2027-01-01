@@ -3,6 +3,7 @@
  * last frame. Nothing but the picture is loaded before that turn.
  */
 import { useEffect, useRef, useState } from "react";
+import { Still } from "../../components/still";
 import { useVisibleActivity } from "../../lib/visible-activity";
 import type { CaseTake } from "./films";
 
@@ -46,7 +47,7 @@ export function CaseFilm({
   return (
     <div className="case-film" style={{ aspectRatio: `${size.width} / ${size.height}` }}>
       <span ref={middle} className="case-film-middle" aria-hidden />
-      <img
+      <Still
         src={rested ? film.end : film.still}
         alt={alt}
         {...size}

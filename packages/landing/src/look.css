@@ -96,9 +96,8 @@
   }
 }
 
-/* A picture on its way (components/still.tsx), and the window it will stand in. */
-[data-still="waiting"],
-[data-waiting]::after {
+/* A picture on its way (components/still.tsx). */
+[data-still="waiting"] {
   background: var(--look-wait);
   color: transparent;
   animation: look-wait 2.4s ease-in-out infinite;

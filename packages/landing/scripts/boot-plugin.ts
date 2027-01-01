@@ -8,7 +8,7 @@ import type { Plugin } from "vite";
 
 /** The logo with ids of its own, as another copy of it may stand in the page. */
 const markOf = (svg: string) =>
-  svg.replace(/\bid="/g, 'id="boot-').replace(/#(?=[a-z]+\b["')])/g, "#boot-");
+  svg.replace(/\bid="/g, 'id="boot-').replace(/(url\(|href=")#/g, "$1#boot-");
 
 export function bootMarkup(root: string): string {
   const read = (file: string) => readFileSync(path.join(root, file), "utf8");
