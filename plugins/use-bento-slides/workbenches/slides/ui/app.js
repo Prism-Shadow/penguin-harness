@@ -238,7 +238,10 @@ try {
     const onHostKey = (event) => {
       if (!frameElement?.getClientRects().length) return;
       const win = frameElement.closest('[role="dialog"], section[aria-label]');
-      if (host.location.pathname.startsWith("/app/") || (win && win.contains(event.target)))
+      if (
+        host.location.pathname.startsWith("/app/") ||
+        (win && event.target instanceof host.Node && win.contains(event.target))
+      )
         saveKey(event);
     };
     host.addEventListener("keydown", onHostKey, true);
