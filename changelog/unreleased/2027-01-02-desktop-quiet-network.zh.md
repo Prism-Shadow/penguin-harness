@@ -3,6 +3,7 @@
 - **Date:** 2027-01-02
 - **Type:** feature
 - **Scope:** `desktop`, `web`, `server`
+- **PR:** [#2633](https://github.com/Prism-Shadow/penguin-harness/pull/2633)
 
 [English](2027-01-02-desktop-quiet-network.md)
 
