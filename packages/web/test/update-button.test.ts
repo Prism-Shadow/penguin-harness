@@ -50,13 +50,14 @@ async function load() {
   const { UpdateDialog } = await import("../src/components/account/update-dialog");
   const { UpdateNotice } = await import("../src/components/account/update-notice");
   const { SidebarUpdate } = await import("../src/web-app/sidebar/update-button");
-  const { useVersionInfo } = await import("../src/lib/use-version-info");
+  const { useReleaseCheck, useVersionInfo } = await import("../src/lib/use-version-info");
   const { noteLocalShown } = await import("../src/lib/local-first");
   const actions = await import("../src/lib/use-update-flow");
   const desktop = await import("../src/lib/use-desktop-update");
   /** What the app layout's badge owner does on load: fetch the version and the release check. */
   function VersionOwner() {
     useVersionInfo(true);
+    useReleaseCheck();
     return null;
   }
   return {
