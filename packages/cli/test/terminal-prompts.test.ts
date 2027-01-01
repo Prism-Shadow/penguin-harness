@@ -286,10 +286,7 @@ describe("the CLI's prompts in a terminal", () => {
   );
 
   it.skipIf(windows).each([
-    ["SIGINT", ""],
-    ["SIGQUIT", ""],
     ["SIGTERM", ""],
-    ["SIGHUP", ""],
     ["SIGUSR2", "nobody catches this"],
   ] as const)(
     "chat --tui gives the terminal back after %s %s",

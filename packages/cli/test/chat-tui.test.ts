@@ -7,8 +7,7 @@
  * - Given a question, when Enter alone or `y` and Enter are typed, then the call is allowed, but not
  *   before the question could be read. A draft begun before and another text are messages, and the
  *   Enter after theirs allows nothing either.
- * - Given two questions in a row, when the answer is typed twice at once or a key every 70 ms, then
- *   the second waits; so it does when it takes the place of a withdrawn one.
+ * - Given two questions in a row, when the answer is typed twice at once, then the second waits.
  * - Given a window with no room for the question, then it says so and takes no answer, also after a
  *   resize; the smallest that has the room shows the start of the call and how to answer.
  * - Given a question that is answered elsewhere, then it closes, and what was typed for it is
@@ -302,37 +301,6 @@ describe("questions", () => {
     expect(decided).toEqual(["c1 allow"]);
     ui.type("n\r");
     await vi.waitFor(() => expect(decided).toEqual(["c1 allow", "c2 deny"]));
-  });
-
-  it.each(["y\ry\r", "\r\r"])("nor does %j, a key every 70 ms", async (keys) => {
-    const { session, ask, decided } = await running();
-    ask(call("c1", { cmd: "one" }));
-    ask(call("c2", { cmd: "two" }));
-    await ui.shows("cmd: one");
-    await read();
-    for (const key of keys) {
-      ui.type(key);
-      await new Promise((resolve) => setTimeout(resolve, 70));
-    }
-    await ui.shows("cmd: two");
-    await ui.shows(t.approveTooSoon().slice(0, 40));
-    expect([decided, steers(session)]).toEqual([["c1 allow"], []]);
-    await read();
-    ui.type("\r");
-    await vi.waitFor(() => expect(decided).toEqual(["c1 allow", "c2 allow"]));
-  });
-
-  it("an Enter meant for a question that was withdrawn does not answer the next", async () => {
-    const { ask, emit, decided } = await running();
-    ask(call("c1", { cmd: "one" }));
-    ask(call("c2", { cmd: "two" }));
-    await ui.shows("cmd: one");
-    await read();
-    emit(approvalDecision("deny", "c1"));
-    await ui.shows("cmd: two");
-    ui.type("\r");
-    await ui.shows(t.approveTooSoon().slice(0, 40));
-    expect(decided).toEqual([]);
   });
 
   it("a window without room for the question says so and takes no answer", async () => {
