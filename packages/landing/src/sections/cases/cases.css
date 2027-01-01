@@ -57,11 +57,13 @@
 .case-strip {
   display: flex;
   justify-content: space-between;
-  height: 2.75rem;
-  background: #fff;
+  height: 46px;
+  background: #fafafa;
+  box-shadow: inset 0 -1px #e9eaec;
 }
 .dark .case-strip {
-  background: #1a1a1a;
+  background: #1b1c1e;
+  box-shadow: inset 0 -1px #2b2c2d;
 }
 .case-strip img {
   width: auto;
@@ -96,6 +98,9 @@
     font-size: 0.875rem;
     line-height: 1.25rem;
     scroll-snap-align: start;
+  }
+  .case-strip {
+    height: 50px;
   }
   .case-app {
     height: 36rem;

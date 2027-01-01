@@ -66,6 +66,8 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
   useEffect(() => {
     if (!active || still || own.current) return;
     const timer = window.setTimeout(() => {
+      // The visitor was quicker.
+      if (own.current) return;
       own.current = true;
       open(1);
     }, LOOK_MS);
@@ -192,6 +194,8 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
               quick={still}
               onTake={() => setYours(true)}
               onWrite={write}
+              ready={lacks.length === 0}
+              onSubmit={submit}
             />
           )}
         </div>
@@ -270,8 +274,10 @@ function FormPage({
   target,
   moving,
   quick,
+  ready,
   onTake,
   onWrite,
+  onSubmit,
 }: {
   T: Words;
   form: Form;
@@ -280,8 +286,11 @@ function FormPage({
   target: Field | "submit" | null;
   moving: boolean;
   quick: boolean;
+  /** Nothing is missing. */
+  ready: boolean;
   onTake: () => void;
   onWrite: (field: Field, value: string) => void;
+  onSubmit: () => void;
 }) {
   const page = useRef<HTMLDivElement>(null);
   const [spot, setSpot] = useState<{ x: number; y: number } | null>(null);
@@ -293,7 +302,11 @@ function FormPage({
       const from = box.getBoundingClientRect();
       const to = goal.getBoundingClientRect();
       setSpot({
-        x: to.left - from.left + Math.min(to.width * 0.55, 190),
+        // On a button it leaves the word free.
+        x:
+          to.left -
+          from.left +
+          (target === "submit" ? to.width * 0.86 : Math.min(to.width * 0.55, 190)),
         y: to.top - from.top + box.scrollTop + to.height * 0.66,
       });
     };
@@ -341,7 +354,7 @@ function FormPage({
         {labels.reason}
         <input {...props("reason")} />
       </label>
-      <div className="approval-who" data-wide data-field="submit">
+      <div className="approval-who" data-wide>
         <span>{T.form.approvers}</span>
         {approvers.length ? (
           <p>
@@ -352,6 +365,9 @@ function FormPage({
         ) : (
           <p>{T.form.later}</p>
         )}
+        <button type="button" data-field="submit" disabled={!ready} onClick={onSubmit}>
+          {T.form.send}
+        </button>
       </div>
       {spot && (
         <svg

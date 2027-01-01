@@ -86,7 +86,7 @@
   padding: 0 14px;
   border: 1px solid rgb(255 217 138 / 0.42);
   border-radius: 99px;
-  background: rgb(54 4 8 / 0.72);
+  background: #360408;
   font-size: 14px;
 }
 .raffle-tools button:hover:enabled,

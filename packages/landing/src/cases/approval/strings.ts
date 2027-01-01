@@ -43,6 +43,7 @@ const zh = {
     kinds: { gear: "电子设备", service: "服务", office: "办公用品" },
     approvers: "审批人",
     later: "填写金额后自动设置",
+    send: "提交申请",
     who: { manager: "直属主管", finance: "财务" },
   },
   done: {
@@ -96,6 +97,7 @@ const en: typeof zh = {
     kinds: { gear: "Equipment", service: "Services", office: "Office supplies" },
     approvers: "Approvers",
     later: "Set once there is a budget",
+    send: "Submit",
     who: { manager: "Manager", finance: "Finance" },
   },
   done: {

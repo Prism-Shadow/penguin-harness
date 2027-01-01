@@ -172,6 +172,14 @@
   font: inherit;
   font-size: 15px;
 }
+/* The same in every browser. */
+.approval-form select {
+  appearance: none;
+  padding-right: 30px;
+  background: var(--approval-field)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238a7d74' stroke-width='2'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E")
+    no-repeat right 9px center / 16px;
+}
 .approval-form :is(input, select):focus {
   border-color: var(--approval-ink);
 }
@@ -181,10 +189,25 @@
 }
 .approval-who {
   display: grid;
-  gap: 5px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 16px;
   padding-bottom: 6px;
   color: var(--approval-soft);
   font-size: 13px;
+}
+.approval-who span {
+  grid-column: 1 / -1;
+}
+.approval-who button {
+  padding: 0 22px;
+  border-radius: 6px;
+  background: var(--approval-agent);
+  color: var(--approval-sheet);
+  font-weight: 600;
+}
+.approval-who button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .approval-who p {
   display: flex;
@@ -410,7 +433,7 @@
     font-size: 16px;
   }
   .approval-who {
-    gap: 2px;
+    gap: 2px 10px;
     padding: 0;
   }
   .approval-who b {
