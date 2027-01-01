@@ -105,7 +105,18 @@ export function Cases() {
                   decoding="async"
                 />
               </span>
-              <span className="case-name">{copy[one].name}</span>
+              <span className="case-name">
+                {/* A line does not end in the middle of a word with a hyphen. */}
+                {copy[one].name.split(/(\S+-\S+)/).map((part, i) =>
+                  i % 2 ? (
+                    <span key={i} className="whitespace-nowrap">
+                      {part}
+                    </span>
+                  ) : (
+                    part
+                  ),
+                )}
+              </span>
             </button>
           ))}
         </div>
