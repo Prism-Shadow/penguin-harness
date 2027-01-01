@@ -1,36 +1,30 @@
 /**
- * The words of the cases, in both languages: what each case is called, and what
- * its film shows, for a screen reader. The words inside a film belong to its scene
- * (packages/ui-gallery/scripts/films/scenes).
+ * The words of the cases, in both languages: what each is called, and what its picture shows, for a
+ * screen reader. The words inside a workbench are its own (src/cases/<id>/strings.ts).
  */
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 
 const zh = {
   title: "典型应用场景",
-  demo: "演示",
-  play: "播放：",
-  pause: "暂停：",
   raffle: {
     name: "快速开发小程序",
-    shows: "PenguinHarness 中，抽奖小程序在对话旁打开，转盘停在一等奖，随后播放生成的祝贺视频。",
+    shows: "年会抽奖的大屏：转盘、中奖同事和奖项。数据为示例。",
   },
   orders: {
     name: "企业代码自动化测试",
-    shows:
-      "PenguinHarness 中，Agent 逐项运行批量导出、原有接口和稳定性测试，全部通过后打开测试报告。",
+    shows: "订单系统的测试报告：各项测试在每一轮的运行结果，以及一处失败的原因和修改。数据为示例。",
   },
   plates: {
     name: "自动模型优化与部署",
-    shows:
-      "PenguinHarness 中，v1 将一个车牌样本中的 B 误读为 8，重新训练后 v2 在样本上全部识别正确；模型导出为 CPU 版本并部署后，识别服务返回结果。",
+    shows: "车牌识别工作台：摄像头画面中的识别结果、训练曲线和模型版本。车牌为绘制的样本。",
   },
   wiki: {
     name: "企业知识库自动构建",
-    shows: "PenguinHarness 中，文档站在对话旁打开；Agent 检索知识库后回答问题，并注明来源文件。",
+    shows: "公司文档站：目录、差旅报销页面，以及注明来源文件的回答。内容为示例。",
   },
   approval: {
     name: "网页自动化完成业务",
-    shows: "PenguinHarness 中，Agent 在内置浏览器里填写采购审批，添加两级审批人并发布。",
+    shows: "采购审批工作台：Agent 在浏览器中填写申请表单，提交前由你确认。数据为示例。",
   },
 };
 
@@ -38,33 +32,30 @@ export type CasesCopy = typeof zh;
 
 const en: CasesCopy = {
   title: "Typical use cases",
-  demo: "Demo",
-  play: "Play: ",
-  pause: "Pause: ",
   raffle: {
     name: "Rapid mini-app development",
     shows:
-      "In PenguinHarness, a raffle app opens beside the conversation, its wheel stops on the grand prize, and the generated congratulation video plays.",
+      "The big screen of a holiday raffle: the wheel, the winners, and the prizes. Sample data.",
   },
   orders: {
     name: "Automated testing for enterprise code",
     shows:
-      "In PenguinHarness, the agent runs the tests for bulk export, the existing API, and stability one by one. All pass, and the test report opens.",
+      "A test report for an order system: every test in every round, with one failure and the change that fixed it. Sample data.",
   },
   plates: {
     name: "Automated model optimization and deployment",
     shows:
-      "In PenguinHarness, v1 reads the B on one sample plate as an 8. After retraining, v2 reads every sample correctly. The model is exported for CPU and deployed, and the service answers.",
+      "A license plate workbench: readings in camera pictures, the training curve, and the model versions. The plates are drawn samples.",
   },
   wiki: {
     name: "Automated enterprise knowledge bases",
     shows:
-      "In PenguinHarness, the docs site is open beside the conversation. The agent searches the knowledge base, answers a question, and names the source file.",
+      "A company docs site: the contents, the travel page, and an answer that names its source file. Sample content.",
   },
   approval: {
     name: "Business workflows through web automation",
     shows:
-      "In PenguinHarness, the agent fills in a purchase approval in the built-in browser, adds two approvers, and publishes it.",
+      "A purchasing workbench: the agent fills in a web form in its browser and waits for your confirmation. Sample data.",
   },
 };
 
