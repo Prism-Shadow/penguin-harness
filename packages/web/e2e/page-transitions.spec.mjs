@@ -46,9 +46,9 @@ test("page transitions leave the navigation live and respect reduced motion", as
     data: { initialPasswordBannerDismissed: true },
   });
   // Not a draft: with no model configured, the draft page opens a dialog over the sidebar.
-  await page.goto("/models");
+  await page.goto("/apps");
   const agents = nav(page, "/agents");
-  const models = nav(page, "/models");
+  const apps = nav(page, "/apps");
   await expect(agents).toBeVisible();
   // Hold the transition long enough to interact during it, independent of machine speed.
   await givePagesMotion(page, "1s");
@@ -71,8 +71,8 @@ test("page transitions leave the navigation live and respect reduced motion", as
     )
     .toBe(true);
   // The next real click can reach the sidebar before the currently moving picture finishes.
-  await models.click();
-  await expect(page).toHaveURL(/\/models$/);
+  await apps.click();
+  await expect(page).toHaveURL(/\/apps$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/agents$/);
   await expect(agents).toHaveAttribute("aria-current", "page");
@@ -95,8 +95,8 @@ test("page transitions leave the navigation live and respect reduced motion", as
       return start(...args);
     };
   });
-  await models.click();
-  await expect(models).toHaveAttribute("aria-current", "page");
+  await apps.click();
+  await expect(apps).toHaveAttribute("aria-current", "page");
   expect(await page.evaluate(() => window.startedTransitions)).toBe(0);
 
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -165,10 +165,10 @@ test("no built-in theme transitions a page change, and a pack that moves pages d
     });
     await page.goto("/agents");
     await expect(page.locator("html")).toHaveAttribute("data-theme", themeId);
-    const models = nav(page, "/models");
-    await expect(models).toBeVisible();
-    await models.click();
-    await expect(models).toHaveAttribute("aria-current", "page");
+    const apps = nav(page, "/apps");
+    await expect(apps).toBeVisible();
+    await apps.click();
+    await expect(apps).toHaveAttribute("aria-current", "page");
     // The next page is on screen; a transition would have been asked for on the click.
     await expect(page.locator("[data-page-viewport]")).toBeVisible();
     expect(await started(), themeId).toBe(0);
@@ -219,7 +219,7 @@ test("switching Agent settings tabs and Plugins sub-pages starts no transition",
 
   // Leaving for another page from the same place does start one, so the zero above is not a
   // transition that could never start.
-  await nav(page, "/models").click();
-  await expect(page).toHaveURL(/\/models$/);
+  await nav(page, "/apps").click();
+  await expect(page).toHaveURL(/\/apps$/);
   await expect.poll(started).toBe(1);
 });

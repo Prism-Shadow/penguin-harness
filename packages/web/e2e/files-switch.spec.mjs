@@ -79,7 +79,8 @@ test("switching conversations closes the old session's HTML preview and shows th
   // demo.html. B's own workspace then opens on B's (empty) list.
   await expect(page.locator('[data-testid="dock"]')).toHaveCount(0);
   await expect(page.locator("iframe")).toHaveCount(0);
-  await page.getByTestId("dock-toggle-right").click();
+  // A's page stays open out of sight, with a toolbar of its own: the one in view is B's.
+  await page.getByTestId("dock-toggle-right").filter({ visible: true }).click();
   await page.getByTestId("dock-pick-workspace").click();
   await expect(page.getByRole("button", { name: "返回列表" })).toHaveCount(0);
   await expect(page.getByText("空目录")).toBeVisible();

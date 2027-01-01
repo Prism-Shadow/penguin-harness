@@ -3,6 +3,7 @@ import {
   api,
   failureNode,
   forgetSession,
+  machineForSession,
   removeFromSessionOrder,
   saveSessionOrder,
   showDeletionLeftovers,
@@ -15,6 +16,7 @@ import { removePinnedSession, savePinnedSessions } from "./pinned-sessions";
 import {
   DRAFT_SESSION_ID,
   clearDraft,
+  forgetSessionUploads,
   sessionDraftKey,
   removeDraftSession,
   prepareNewChatDraft,
@@ -89,6 +91,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
     if (!deletingSession) return;
     setDeletingBusy(true);
     const target = deletingSession;
+    const machine = machineForSession(target.sessionId);
     try {
       const answer = await api.deleteSession(target.sessionId);
       // remove() also tombstones the id (see the store's isDeleted), which is what keeps the
@@ -98,7 +101,12 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
       // lanes, so scheduling tricks here cannot be relied on to sequence them.
       remove(target.sessionId);
       // The session is gone, so clear its input draft too (no orphaned keys left in localStorage; keys are scoped per user, #68).
-      if (user) clearDraft(sessionDraftKey(user.userId, target.sessionId));
+      if (user) {
+        clearDraft(sessionDraftKey(user.userId, target.sessionId));
+        if (currentProjectId !== null) {
+          forgetSessionUploads(user.userId, currentProjectId, target.sessionId, machine);
+        }
+      }
       // Prune its pin and manual-order entry as well (both helpers return the same
       // reference when the id wasn't present — the write is skipped then).
       const prunedPins = removePinnedSession(pinnedSessions, target.sessionId);

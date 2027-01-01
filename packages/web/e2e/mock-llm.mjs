@@ -60,8 +60,8 @@ const PORT = Number(process.env.MOCK_PORT || 8931);
 /** Count of non-replay requests seen in the "bad stream" conversation: the 1st is cut off (malformed), later ones are retries that get a full tool call. */
 let malformedTurns = 0;
 
-/** Count of requests seen in the "quota retry" conversation: the first 5 are rejected 403 (insufficient_user_quota), the 6th streams normally. */
-let quotaTurns = 0;
+/** Count of requests seen in the "rate limit retry" conversation: the first 2 are rejected 429, the 3rd streams normally. */
+let rateLimitedTurns = 0;
 
 function sse(res, event, data) {
   res.write(`event: ${event}\n`);
@@ -276,10 +276,9 @@ const server = http.createServer((req, res) => {
     // "Auth dead" test case: KEY-BASED — requests carrying the bad key (`sk-auth-bad`,
     // the Anthropic protocol sends it as the x-api-key header) are rejected with a 401 +
     // OpenAI-compatible body code; any other key succeeds with a plain text answer. This
-    // exercises the recoverable flow end to end: GenerativeModel classifies the 401 as
-    // failed + code "auth" (never retried) and the composer goes dead; once the spec
-    // updates the model's key via PUT /models, the very same conversation continues
-    // (live unlock via credentials_updated + runtime invalidation re-reading the config).
+    // exercises the recovery end to end: the 401 is fatal (never retried) and ends the run;
+    // once the spec updates the model's key via PUT /models, Retry continues the very same
+    // conversation on the new key (runtime invalidation re-reads the config).
     // Gated on !isTitle so a stray title request doesn't hit this branch.
     if (flat.includes("auth dead test") && !isTitle) {
       if (req.headers["x-api-key"] === "sk-auth-bad") {
@@ -320,36 +319,24 @@ const server = http.createServer((req, res) => {
       return;
     }
 
-    // "Quota give-up" test case: EVERY request is rejected 403 with the quota code — the
-    // spec clicks the reconnect countdown's give-up button mid-wait, so the conversation
-    // must never recover on its own (the abort ends it instead).
-    if (flat.includes("quota giveup test") && !isTitle) {
-      res.writeHead(403, { "content-type": "application/json" });
+    // "Rate limit" test cases: a 429 is retryable, so the engine climbs its backoff ladder (2s, 4s,
+    // 8s, ...). In the "retry" conversation the first two requests are rejected and the third
+    // streams a normal answer: the 4s wait before it is the window in which the spec watches the
+    // countdown and presses "retry now". In the "giveup" conversation every request is rejected,
+    // so only the spec's "stop retrying" ends it.
+    const wantsRateLimitRetry = flat.includes("rate limit retry test") && !isTitle;
+    const wantsRateLimitGiveUp = flat.includes("rate limit giveup test") && !isTitle;
+    if (wantsRateLimitRetry) rateLimitedTurns += 1;
+    if (wantsRateLimitGiveUp || (wantsRateLimitRetry && rateLimitedTurns <= 2)) {
+      // The header keeps the provider's own client from retrying inside one attempt, so each
+      // request here is one attempt of the engine's.
+      res.writeHead(429, { "content-type": "application/json", "x-should-retry": "false" });
       res.end(
-        JSON.stringify({
-          error: { code: "insufficient_user_quota", message: "no active subscription" },
-        }),
+        JSON.stringify({ error: { code: "rate_limit_exceeded", message: "slow down, please" } }),
       );
       return;
     }
-
-    // "Quota retry" test case: the first 5 requests of the conversation are rejected 403
-    // with the provider's quota-exhaustion code (as OpenAI-compatible gateways do).
-    // GenerativeModel classifies them retryable (timeout) and the engine reconnects with
-    // exponential backoff (250/500/1000/2000/4000ms) — the 4s wait before retry #5 is the
-    // window the spec uses to observe the live countdown and click "retry now"; the 6th
-    // attempt streams a normal final answer.
-    if (flat.includes("quota retry test") && !isTitle) {
-      quotaTurns += 1;
-      if (quotaTurns <= 5) {
-        res.writeHead(403, { "content-type": "application/json" });
-        res.end(
-          JSON.stringify({
-            error: { code: "insufficient_user_quota", message: "no active subscription" },
-          }),
-        );
-        return;
-      }
+    if (wantsRateLimitRetry) {
       res.writeHead(200, {
         "content-type": "text/event-stream",
         "cache-control": "no-cache",
@@ -357,7 +344,7 @@ const server = http.createServer((req, res) => {
       });
       messageStart(res, msgCount);
       block(res, 0, { type: "text", text: "" }, [
-        { type: "text_delta", text: "Quota recovered; the answer is 42." },
+        { type: "text_delta", text: "The limit has passed; the answer is 42." },
       ]);
       messageStop(res, "end_turn", 10);
       return;
