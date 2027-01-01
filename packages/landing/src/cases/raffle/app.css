@@ -94,8 +94,10 @@
 .raffle-list button:hover:enabled {
   border-color: var(--raffle-gold);
 }
+/* Not see-through: names run behind them. */
 .raffle-tools button:disabled {
-  opacity: 0.55;
+  border-color: rgb(255 217 138 / 0.2);
+  color: rgb(255 217 138 / 0.5);
 }
 .raffle-tools svg {
   width: 13px;
