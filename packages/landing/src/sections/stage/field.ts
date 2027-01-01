@@ -157,7 +157,8 @@ void main() {
   vec2 at = vec2(gl_FragCoord.x, uView.y * uDpr - gl_FragCoord.y) / uDpr;
   vec2 d = (at - uCentre) / uRadius * vec2(0.8, 1.25);
   float pool = exp(-dot(d, d) * 1.6) * (0.55 + 0.45 * uEnergy);
-  float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) / 255.0;
+  // Without a sine: of a large number some renderers have none, and the pixel turns black.
+  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) / 255.0;
   vec3 dark = vec3(0.024, 0.029, 0.038) + pool * vec3(0.012, 0.026, 0.062) + grain;
   vec3 white = vec3(1.0) - pool * vec3(0.125, 0.07, 0.014) - grain * smoothstep(0.0, 0.1, pool);
   gl_FragColor = vec4(mix(dark, white, uPaper), 1.0);
