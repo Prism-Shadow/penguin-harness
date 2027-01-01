@@ -45,7 +45,7 @@ Four things wake a resting goal:
 
 - **Awaited work reports.** The report starts a Task, followed by a message from the goal that restates where things stand and names the work still running. This is a new round. Work that the user stopped reports as well, as stopped, and the goal does not do it again unasked.
 - **Awaited work is lost.** It is gone without a report, with the environment it ran in, for example. A new round starts, and the goal is told that the outcome is unknown.
-- **The user writes.** The message starts a Task, and the model answers it. If the awaited work is all still running when the Task ends, and the model has not withdrawn the rest or ended the goal, the goal returns to rest, and no round is counted. If some of it has ended meanwhile, the next round starts. Any other message to the Session, such as a scheduled prompt, is answered the same way without becoming an update.
+- **The user writes.** The message starts a Task, and the model answers it. If the awaited work is all still running when the Task ends, and the model has not withdrawn the rest or ended the goal, the goal returns to rest, and no round is counted. If some of it has ended meanwhile, the next round starts. A request that fails for good while the goal answers changes nothing about the rest. Any other message to the Session, such as a scheduled prompt, is answered the same way without becoming an update. What is done for it is not the goal's, and the goal's limits do not touch it.
 - **The deadline arrives.** One wrap-up round runs and the goal ends.
 
 Nothing else does. In particular, a resting goal is never woken to check whether it should still be resting.
@@ -79,7 +79,7 @@ A persistent goal ends in one of six ways:
 | `budget_limited` | The token budget was reached. |
 | `time_limited` | The deadline passed. |
 | `cancelled` | The user stopped the goal. |
-| `aborted` | A request failed for good, the round cap or a Task's turn cap was hit, or the server went down while the goal was at work or resting on commands alone. |
+| `aborted` | A request failed for good while the goal was at work, the round cap or a Task's turn cap was hit, or the server went down while the goal was at work or resting on commands alone. |
 
 The page keeps showing how a goal ended, and how long it ran, until the user writes again. What the user writes then is an ordinary message. The model can still go on with the objective if it is asked to, and an answer to a blocked goal does ask, but with no further rounds and outside the goal's limits.
 
@@ -145,7 +145,7 @@ For a persistent goal the stop hook acts on the first case that matches:
 1. The status is `complete` or `blocked`: the goal ends so.
 2. The user stopped the Task: the goal ends as `cancelled`.
 3. The Task was a wrap-up, or became one: the goal ends as `budget_limited` or `time_limited`, whichever limit caused it, and however the Task itself ended.
-4. The Task was cut off in another way, by a server shutdown, a failed request or the per-Task turn cap: `aborted`. The run's record names a shutdown (`server_shutdown`) apart from the user's stop.
+4. The Task was cut off in another way, by a server shutdown, a failed request or the per-Task turn cap: `aborted`. The run's record names a shutdown (`server_shutdown`) apart from the user's stop. Not so when the status is `resting` and the goal has something to wait for: there was nothing else left to do, and the goal goes on resting. What has ended the rest meanwhile, a report, a loss or the deadline, wakes it next.
 5. The round cap is reached: `aborted`.
 6. The deadline has passed or the budget is used up: one wrap-up round runs next.
 7. Work the goal can [await](#background-work-as-the-stop-hook-sees-it) is running, and the status is `resting` or the goal has ended several rounds in a row without acting: the goal rests. The run ends, and the record names the awaited work. Not so after a Task that answered a message at rest, if some of the work the goal was resting on ended meanwhile: that rest is over.
@@ -160,7 +160,9 @@ One Task can run for hours, so a goal that is heard only between Tasks would mee
 - **A limit was reached.** The request in progress finishes, and so do the tool calls that have begun. From then on the host lets [no new work](#no-new-work-after-a-limit) begin. Before the next request the Task is told to wrap up, and what remains of it is the wrap-up. The Task may make a small, fixed number of further requests. After those the host stops it, and the goal still ends by the limit.
 - **The context was compacted.** The message that opened the round, and the messages the user sent during it, are no longer in the context. Before its next request the Task is told the objective, all updates including those it has just received, how the goal works, and what still runs in the background. That holds whatever else happens at the same moment. When a limit is reached, the wrap-up is told all of it. When a message comes in just as the Task is over, so is the Task that goes on for it. When the provider refuses a request and a new context takes over, so is the turn that is sent again.
 
-A Task that is about to end by itself is told nothing, because the stop hook decides at its end. Once a limit is reached, the running Task asks for no approval: a call that would need one is denied. If the deadline arrives while a Task runs, so is every call already waiting for one, a subagent's included, because the Task might wait for the answer forever.
+A Task that is about to end by itself is told nothing, because the stop hook decides at its end. Once a limit is reached, the running Task asks for no approval: a call that would need one is denied. If the deadline arrives while the Task waits for an approval, that call is denied too, because the answer might never come. A subagent's question stays open. It belongs to work that has begun, and a Task that waits for a subagent gives up by itself after a while.
+
+A Task that answers somebody else's message during a rest is told of no limit and runs to its end. If a limit is reached meanwhile, the wrap-up round follows it. Once the Task [acts for the goal as well](#stopping-and-work-that-reports-late), the limits are its own.
 
 ### No new work after a limit
 
@@ -174,7 +176,7 @@ A call that may start work is refused. The tool and its arguments tell which may
 
 The refusal is the call's output. It names the limit and what is still possible, and is recorded like the answer of a pre-tool-use hook. The model is told the same with the wrap-up message, so it need not find out by trying.
 
-The check covers the goal's own Session. A subagent that is running when the limit is reached goes on with what it was asked for, its own commands included. It is one piece of work, and its outcome may be the one the user is waiting for. Under an approval mode that asks, its calls are denied like the goal's own until the goal has ended. The model or the user can stop it.
+The check covers the goal's own Session. A subagent that is running when the limit is reached goes on with what it was asked for, its own commands included. It is one piece of work, and its outcome may be the one the user is waiting for. Under an approval mode that asks, it still asks. The model or the user can stop it.
 
 The core already consults the installed hooks ahead of each tool call. What it gains is that the host can pass a check of its own with a run, which is asked first.
 
@@ -189,21 +191,21 @@ Before a Task starts on a Session whose persistent goal is resting, the host con
 | The user wrote | The user's message, then the goal's message: what the goal is waiting for, the objective, and all updates including this one | Still `resting`; no round counted |
 | The deadline arrived | The wrap-up message | Wrapping up; the last round |
 
-The message is composed when the wake happens, from the record as it is then, and a report that comes meanwhile follows it. If the deadline has passed by the time a report or a user message arrives, the plugin answers with the wrap-up message instead.
+The message is composed when the wake happens, from the record as it is then, and a report that comes meanwhile follows it. If the deadline has passed by the time a report or a user message arrives, the plugin answers with the wrap-up message instead. Somebody else's message is answered all the same, and the wrap-up round follows.
 
 A Task that answers the user during a rest ends at the stop hook like any other. With the status still `resting` and all the awaited work still running, the goal rests again. If some of it ended during the Task, with its report delivered there or without one, the next round starts, as it would have without the message.
 
-A piece of awaited work is lost when it no longer runs, or no longer reports, and no report is queued. The host that watched it notices this at once, and wakes the goal, also when other awaited work is still running. If a message of the user's comes first, it is an update, and the new round answers it. A server that starts anew has watched nothing. It finds a rest on commands alone, whose processes ended with the previous server, or a round whose run is gone. Such a goal reads as `aborted`, and the next re-entry ends it so; the Task that triggered re-entry then runs as an ordinary Task.
+A piece of awaited work is lost when it no longer runs, or no longer reports, and no report is queued. The host that watched it notices this at once, and wakes the goal, also when other awaited work is still running. If a message of the user's comes first, it is an update, and the new round answers it. A report that had reached a Task which then broke off is not lost: it goes out again with that turn, in front of the round. A server that starts anew has watched nothing. It finds a rest on commands alone, whose processes ended with the previous server, or a round whose run is gone. Such a goal reads as `aborted`, and the next re-entry ends it so; the Task that triggered re-entry then runs as an ordinary Task.
 
-An unfinished turn that the user sends again brings no message, and the goal adds none. The turn goes on with a goal at rest that a report can still wake. Any other goal ends as `aborted` first, and the turn runs as an ordinary Task.
+An unfinished turn that the user sends again brings no message of its own. With a goal at rest that a report can still wake, it goes on as it was, whoever's message it answers, and the goal adds nothing. Any other goal is over, or ends as `aborted` first, and the turn runs as an ordinary Task. It may be a round of that goal's, whose model counts on the next one, so the [word that the goal is over](#stopping-and-work-that-reports-late) goes with it and asks for that turn alone.
 
 ### Recording updates
 
 A user's message reaches a live persistent goal in one of three ways:
 
 - Sent while the goal rests, it is recorded during re-entry, before the Task makes its first request.
-- Sent while a Task is running, it is delivered as steering. The goal plugin reads it from the Trace when that Task ends, or earlier, whenever the goal speaks to the Task.
-- Sent between two Tasks of a run, when there is no Task to steer, it is held and handed to the next one as steering. It does not wait behind the whole goal. If the run ends first, it is a message to a goal at rest, or an ordinary message.
+- Sent while a Task is running, it is delivered as steering. The goal plugin reads it from the Trace when that Task ends, or earlier, whenever the goal speaks to the Task. A Task that never came to its end, for the server was killed, is read when the goal is woken next.
+- Sent between two Tasks of a run, when there is no Task to steer, it is held and handed to the next one as steering. It does not wait behind the whole goal. The same goes for a message that a Task took but never delivered, because it was just giving up its context. If the run ends first, it is a message to a goal at rest, or an ordinary message.
 
 A message that the user queues to follow the run, instead of sending it into the run, waits for the run to end, as it does today. It then reaches the goal at rest, or is an ordinary message if the goal is over.
 
@@ -213,7 +215,7 @@ In each case the text is appended to the record's updates verbatim, with leading
 
 The start time and the deadline are absolute instants in the record. Elapsed time is wall-clock time since the start, rest included. Neither a user message nor a compaction changes the deadline.
 
-Usage is counted as goal mode counts it: uncached input plus output Tokens of the main Session. Tasks that answer the user during a rest count toward it, and so does the wrap-up round. Subagents' own usage is not counted, and neither is anything the awaited work itself consumes.
+Usage is counted as goal mode counts it: uncached input plus output Tokens of the main Session. Tasks that answer the user during a rest count toward it, and so does the wrap-up round. A Task that answers somebody else's message counts from where it turns to the goal, if it does. Subagents' own usage is not counted, and neither is anything the awaited work itself consumes.
 
 Limits are checked at every step: between the requests of a running Task, at the end of each Task, at each re-entry, and by a timer at the deadline. Actual use can exceed a limit by the request in progress and the wrap-up, whose length is bounded.
 
@@ -221,11 +223,11 @@ Limits are checked at every step: between the requests of a running Task, at the
 
 The user's stop is an action on the goal. While a Task is running it interrupts the Task, and the stop hook ends the goal as `cancelled`. Between two Tasks of a run, as the goal comes to rest, or while it rests, there is no Task to interrupt: the goal plugin ends the goal as `cancelled` through the host-triggered flow, and no model request is made. The existing stop of a running Task has the same result on a persistent goal. Starting another goal on the Session is a stop of the goal that is live there; a start that is refused leaves that goal as it was.
 
-Ending a persistent goal, in any of the six ways, does not stop background work. It stops the goal's **own work** from reporting: commands and subagent rounds started since the goal began, and commands that report only because the goal was live, become polled-only work, and reports already queued from them are discarded. The work stays in the Session's background work list, where the user can read its output or stop it.
+Ending a persistent goal, in any of the six ways, does not stop background work. It stops the goal's **own work** from reporting: commands and subagent rounds started since the goal began, and commands that report only because the goal was live, become polled-only work, and reports already queued from them are discarded. The work stays in the Session's background work list, where the user can read its output or stop it. A persistent goal that starts while it runs has it report again, and can rest on it.
 
-Work that was to report before the goal began is not the goal's, and neither is work started by a Task that answered somebody else's message meanwhile, such as a schedule's prompt. Once a report reaches that Task, or the user writes into it, it acts for the goal as well, and what it starts from then on is the goal's. While the goal is live, such a report wakes a rest like any other. Once the goal has ended, the report still arrives, and starts an ordinary Task.
+Work that was to report before the goal began is not the goal's, and neither is work started by a Task that answered somebody else's message meanwhile, such as a schedule's prompt. Once a report the goal waits for reaches that Task, or the user writes into it, it acts for the goal as well, and what it starts from then on is the goal's. While the goal is live, such a report wakes a rest like any other. Once the goal has ended, the report still arrives, and starts an ordinary Task.
 
-The model may not know by then that the goal is over. When the user stopped the goal, or its run broke off, no Task was left to say so. When the user answers a blocked goal, or asks for more after a limit, the goal seems to go on. Unless the goal is complete, the next Task that a message or a report starts therefore carries one message from the goal plugin. It says that the goal has ended and no round follows any more, that the objective is to be continued only if the user asks for that, as an answer to a blocked goal does, and that the work the goal started no longer reports. Without it, a model could go on with a goal the user has cancelled, wait for a result that will not come, or end its turn and count on a round that never starts. If the context was compacted or the model switched after the goal last spoke, the message also gives the objective, the updates and the work that still runs, for the model would have nothing to go on with otherwise.
+The model may not know by then that the goal is over. When the user stopped the goal, or its run broke off, no Task was left to say so. When the user answers a blocked goal, or asks for more after a limit, the goal seems to go on. Unless the goal is complete, the next Task therefore carries one message from the goal plugin, whether a message, a report or an unfinished turn sent again starts it. It says that the goal has ended and no round follows any more, that the objective is to be continued only if the user asks for that, as an answer to a blocked goal does, and that the work the goal started no longer reports. Without it, a model could go on with a goal the user has cancelled, wait for a result that will not come, or end its turn and count on a round that never starts. If the context was compacted or the model switched after the goal last spoke, the message also gives the objective, the updates and the work that still runs, for the model would have nothing to go on with otherwise. A Task that breaks off before the model has answered sends the message again with its turn. If the context has been replaced by then, as when the user moves to another model in an outage, it is given once more, with all of that.
 
 An outcome is announced once. The Session's report queue already delivers each report to exactly one Task. One further rule closes the remaining path: a poll that sees the end takes the report's place, and withdraws one that is still queued. A model that polls again later is answered again, because it asked. Nothing is remembered per piece of work, because one piece of work can report more than once: a subagent that is sent a follow-up reports again under the same id, and that report is a new outcome.
 
