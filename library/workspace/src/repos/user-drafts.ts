@@ -1,10 +1,10 @@
 /**
  * user_drafts table repo: each user's unsent drafts, by key. What a key may be and how large a
- * draft may grow is services/user-drafts.ts; this only stores, bounds and forgets rows.
+ * draft may grow is user-drafts.ts; this only stores, bounds and forgets rows.
  */
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { withSavepoint, type Db } from "@prismshadow/penguin-library-db";
-import type { DraftWrite, StoredDraft, UserDraftsStore } from "../account-data.js";
+import type { DraftWrite, StoredDraft, UserDraftsStore } from "../user-drafts-store.js";
 
 @Component()
 export class UserDraftsRepo implements UserDraftsStore {
@@ -74,23 +74,23 @@ export class UserDraftsRepo implements UserDraftsStore {
     this.db.prepare("DELETE FROM user_drafts WHERE session_id = ?").run(sessionId);
   }
 
-  deleteByProject(projectId: string): void {
-    // The Session-keyed drafts are found through the Session index, so this runs before the
-    // Project's index rows go.
-    this.db
-      .prepare(
-        `DELETE FROM user_drafts WHERE project_id = ?
-           OR session_id IN (SELECT session_id FROM sessions WHERE project_id = ?)`,
-      )
-      .run(projectId, projectId);
+  deleteBySessions(sessionIds: readonly string[]): void {
+    if (sessionIds.length === 0) return;
+    withSavepoint(this.db, () => {
+      for (let i = 0; i < sessionIds.length; i += 500) {
+        const chunk = sessionIds.slice(i, i + 500);
+        const placeholders = chunk.map(() => "?").join(", ");
+        this.db
+          .prepare(`DELETE FROM user_drafts WHERE session_id IN (${placeholders})`)
+          .run(...chunk);
+      }
+    });
   }
 
-  deleteByAgent(projectId: string, agentId: string): void {
-    this.db
-      .prepare(
-        `DELETE FROM user_drafts
-         WHERE session_id IN (SELECT session_id FROM sessions WHERE project_id = ? AND agent_id = ?)`,
-      )
-      .run(projectId, agentId);
+  deleteByProject(projectId: string, sessionIds: readonly string[] = []): void {
+    withSavepoint(this.db, () => {
+      this.db.prepare("DELETE FROM user_drafts WHERE project_id = ?").run(projectId);
+      this.deleteBySessions(sessionIds);
+    });
   }
 }

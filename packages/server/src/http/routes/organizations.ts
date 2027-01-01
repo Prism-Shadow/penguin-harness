@@ -11,7 +11,7 @@ import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
 import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { Sessions } from "@prismshadow/penguin-library-platform/session-manager";
-import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { UserDraftsStore } from "@prismshadow/penguin-library-workspace";
 import type { Schedules, SessionIndex } from "@prismshadow/penguin-library-session";
 import type { ErrorLog } from "@prismshadow/penguin-library-observability";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";

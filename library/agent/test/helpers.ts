@@ -395,7 +395,7 @@ export class AgentWorld {
       sessionsRepo: this.sessionsRepo,
       traceIndex: this.traceIndex,
       workbenches,
-      drafts: rows,
+      drafts: { deleteBySessions: () => {} },
     };
     const archiveDeps: AgentArchiveRouteDeps = {
       root: this.root,

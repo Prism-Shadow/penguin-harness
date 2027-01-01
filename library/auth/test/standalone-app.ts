@@ -38,7 +38,6 @@ import { PasswordFactor } from "../src/factors/password.js";
 import { newAuthRuntimeState } from "../src/runtime-state.js";
 import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
-import { UserDraftsRepo } from "../src/repos/user-drafts.js";
 import { BackgroundImagesRepo } from "../src/repos/background-images.js";
 import { hashPassword } from "../src/password.js";
 import { makeTempRoot, removeTempRoot, TEST_PASSWORD_HASH_COST } from "./helpers.js";
@@ -51,11 +50,6 @@ import {
   MAX_ATTACHMENT_MB,
   MIN_ATTACHMENT_MB,
 } from "@prismshadow/penguin-library-setting/attachment-limits";
-import {
-  DRAFTS_MAX_COUNT,
-  DRAFTS_MAX_TOTAL_CHARS,
-  parseDraftsPatch,
-} from "@prismshadow/penguin-library-workspace/user-drafts";
 import { validateDraftShortcuts } from "@prismshadow/penguin-library-workspace/draft-shortcuts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -140,7 +134,6 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   const users = wire(UsersRepo, { db });
   const authSessions = wire(AuthSessionsRepo, { db });
   const prefsRepo = wire(UiPrefsRepo, { db });
-  const draftsRepo = wire(UserDraftsRepo, { db });
   const backgroundImages = wire(BackgroundImagesRepo, { db });
   const serverSettingsRepo = wire(ServerSettingsRepo, { db });
   const clock = { now: options.now ?? (() => new Date()) };
@@ -186,15 +179,11 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
       authService,
       config,
       prefsRepo,
-      draftsRepo,
       backgroundImages,
       serverSettingsRepo,
       usersRepo: users,
       validateDraftShortcuts,
       validateKeybindings,
-      parseDraftsPatch,
-      draftsMaxCount: DRAFTS_MAX_COUNT,
-      draftsMaxTotalChars: DRAFTS_MAX_TOTAL_CHARS,
       fixedUploadLimits: {
         attachmentMaxCount: MAX_ATTACHMENT_COUNT,
         imageMaxMb: INLINE_IMAGE_MAX_MB,

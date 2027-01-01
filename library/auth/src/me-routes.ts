@@ -27,7 +27,7 @@ import type { Auth } from "./auth.js";
 import { projectSessionVia } from "./authenticator.js";
 import { toUserInfo } from "@prismshadow/penguin-library-principal";
 import type { Users } from "@prismshadow/penguin-library-principal";
-import type { BackgroundImageStore, DraftWrite, UserDraftsStore } from "./account-data.js";
+import type { BackgroundImageStore } from "./account-data.js";
 import { Hono } from "hono";
 import { setCookie } from "hono/cookie";
 import { createHash } from "node:crypto";
@@ -46,8 +46,6 @@ import {
   type BackgroundImagePutResponse,
   type BackgroundImageRequest,
   type BackgroundImageResponse,
-  type DraftsPatchRequest,
-  type DraftsResponse,
   type MeResponse,
   type PasswordChangeRequest,
   type PinnedBalance,
@@ -61,8 +59,6 @@ export type {
   BackgroundImagePutResponse,
   BackgroundImageRequest,
   BackgroundImageResponse,
-  DraftsPatchRequest,
-  DraftsResponse,
   MeResponse,
   PasswordChangeRequest,
   PinnedBalance,
@@ -249,7 +245,6 @@ export interface MeRouteDeps {
   authService: Auth;
   config: Pick<Config, "host" | "port" | "previewOrigin" | "trustProxy">;
   prefsRepo: UiPrefsStore;
-  draftsRepo: UserDraftsStore;
   backgroundImages: BackgroundImageStore;
   serverSettingsRepo: Settings;
   /** The `users` table itself, for the one route that writes a column no service owns (PUT /api/me/profile). */
@@ -261,10 +256,6 @@ export interface MeRouteDeps {
   validateDraftShortcuts: (value: unknown) => DraftShortcut[];
   /** The setting domain's keybinding validator. */
   validateKeybindings: (value: unknown) => StoredKeybindings;
-  /** The workspace domain's drafts parser and the account's bounds on them. */
-  parseDraftsPatch: (body: Record<string, unknown>) => readonly DraftWrite[];
-  draftsMaxCount: number;
-  draftsMaxTotalChars: number;
   /** The fixed upload-limit constants (the setting domain's attachment-limits file owns the numbers). */
   fixedUploadLimits: FixedUploadLimits;
   /** The server's preview-target resolver. */
@@ -534,29 +525,6 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
     const prefs = { ...readPrefs(deps.prefsRepo, userId), backgroundImageId: imageId };
     deps.prefsRepo.set(userId, JSON.stringify(prefs));
     return c.json({ imageId } satisfies BackgroundImagePutResponse);
-  });
-
-  /** Every draft the account keeps. A row whose JSON no longer parses is left out, not served broken. */
-  app.get("/drafts", (c) => {
-    const drafts: Record<string, unknown> = {};
-    for (const row of deps.draftsRepo.list(c.var.user.userId)) {
-      try {
-        drafts[row.key] = JSON.parse(row.valueJson) as unknown;
-      } catch {
-        // Never written by this route (it stores JSON.stringify's output): a hand-edited row.
-      }
-    }
-    return c.json({ drafts } satisfies DraftsResponse);
-  });
-
-  /** Writes and removes drafts together; past the account's bound, its oldest other drafts go. */
-  app.patch("/drafts", async (c) => {
-    const writes = deps.parseDraftsPatch(await readJson(c));
-    deps.draftsRepo.apply(c.var.user.userId, writes, {
-      maxCount: deps.draftsMaxCount,
-      maxChars: deps.draftsMaxTotalChars,
-    });
-    return c.body(null, 204);
   });
 
   return app;

@@ -23,21 +23,14 @@ import {
   MIN_ATTACHMENT_MB,
 } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { validateKeybindings } from "@prismshadow/penguin-library-setting/keybindings";
-import {
-  DRAFTS_MAX_COUNT,
-  DRAFTS_MAX_TOTAL_CHARS,
-  parseDraftsPatch,
-} from "@prismshadow/penguin-library-workspace/user-drafts";
+import { draftsRoutes, type UserDraftsStore } from "@prismshadow/penguin-library-workspace";
 import { validateDraftShortcuts } from "@prismshadow/penguin-library-workspace/draft-shortcuts";
 import { resolvePreviewTarget } from "@prismshadow/penguin-library-platform/preview-token";
-import type {
-  Auth,
-  BackgroundImageStore,
-  UserDraftsStore,
-} from "@prismshadow/penguin-library-auth";
+import type { Auth, BackgroundImageStore } from "@prismshadow/penguin-library-auth";
 import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import { meRoutes } from "@prismshadow/penguin-library-auth/me-routes";
+export type { DraftsResponse } from "@prismshadow/penguin-library-workspace/drafts";
 import type { OwnedPref } from "@prismshadow/penguin-library-auth/me-routes";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 
@@ -48,7 +41,6 @@ export {
   type MeRouteDeps,
   type OwnedPref,
   type PrefsResponse,
-  type DraftsResponse,
   type BackgroundImageResponse,
   type BackgroundImagePutResponse,
   type UpdateProfileRequest,
@@ -89,20 +81,16 @@ export class MeRoutes {
       key: c.data.key as string,
       message: c.data.message as string,
     }));
-    this.routes = meRoutes({
+    const app = meRoutes({
       authService: this.auth,
       config: this.config,
       prefsRepo: this.prefs,
-      draftsRepo: this.drafts,
       backgroundImages: this.backgroundImages,
       serverSettingsRepo: this.settings,
       usersRepo: this.users,
       ownedPrefs,
       validateDraftShortcuts,
       validateKeybindings,
-      parseDraftsPatch,
-      draftsMaxCount: DRAFTS_MAX_COUNT,
-      draftsMaxTotalChars: DRAFTS_MAX_TOTAL_CHARS,
       fixedUploadLimits: {
         attachmentMaxCount: MAX_ATTACHMENT_COUNT,
         imageMaxMb: INLINE_IMAGE_MAX_MB,
@@ -112,5 +100,7 @@ export class MeRoutes {
       },
       resolvePreviewTarget,
     });
+    app.route("/drafts", draftsRoutes({ draftsRepo: this.drafts }));
+    this.routes = app;
   }
 }
