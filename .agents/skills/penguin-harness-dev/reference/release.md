@@ -139,6 +139,23 @@ happens to satisfy it. A new native dependency goes through the same check. Rais
 a decision with three places to move together: `GLIBC_FLOOR` in the check, the manylinux image in
 the build script, and `TERMINAL_GLIBC` in `packages/server/src/machines/diagnose.ts`.
 
+## Windows signing
+
+Signed Windows builds use the EVSign CLI pinned in `packages/desktop/build/evsign-client.json`.
+The workflow checks its SHA-256, Authenticode signature and timestamp after download. The
+packaging hook repeats those checks before each invocation. Only packaging receives the key.
+
+To rotate the CLI, verify the vendor's versioned download on Windows without running it.
+Check the publisher, the timestamp and the SHA-256 against the intended release, then update
+the URL and digest together in a reviewed change. A publisher name alone cannot identify the CLI.
+
+When the installer publisher changes, check the signed artifacts, timestamps and update
+metadata. The updater checks SHA-512 on new downloads and when it reuses a file from a
+previous launch. Within the same process, it can reuse the same installer without rehashing
+if the update and file metadata match and the file still exists. Harness verifies Authenticode
+on both fresh downloads and cache hits, then checks the signature again before installation.
+A change in publisher name alone does not block the update.
+
 ## Order
 
 1. Branch `release/<version>` off `main`, in a worktree.
