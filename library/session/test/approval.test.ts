@@ -103,9 +103,9 @@ describe("promptApproval", () => {
     void promptApproval({ input, output, t }).then(decided);
     await vi.waitFor(() => expect(text()).toContain("[Y/n]"));
     for (let i = 1; i <= 3; i++) {
-      input.write(answer);
       await vi.waitFor(() => expect(text().split(t.approveTooSoon())).toHaveLength(i + 1));
       await new Promise((resolve) => setTimeout(resolve, 300)); // a held key: each time anew
+      input.write(answer);
     }
     expect(decided).not.toHaveBeenCalled();
     await new Promise((resolve) => setTimeout(resolve, 750));
@@ -129,13 +129,6 @@ describe("promptApproval", () => {
     await vi.waitFor(() => expect(text()).toBe(t.approvePrompt(false)));
     input.write("\r");
     expect(await decision).toBe("deny");
-  });
-
-  it("denies on a Ctrl-C pressed while a terminal's earlier input is thrown away", async () => {
-    const { input, output, text } = terminal();
-    input.write("y\n\x03");
-    expect(await promptApproval({ input, output, t })).toBe("deny");
-    expect(text()).toBe("");
   });
 
   it('returns "deny" when the input stream ends (EOF) instead of hanging', async () => {

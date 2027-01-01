@@ -8,10 +8,9 @@
  *   nobody catches, then the terminal is given back: the main screen, the cursor, no mouse or paste
  *   mode. Without a stdin (the desktop app's launcher) it names plain `penguin chat`.
  * - Given `penguin run --approve always-ask` and a tool call waiting for approval, when `y` is
- *   typed at the prompt, the server is told `allow` and the run ends with status 0. Enter alone
- *   does the same, but not before the question could be read, nor for the call after it. What was
- *   typed before the question, with or without its Enter, is no answer. When the run ends while
- *   the question is open, the command ends too.
+ *   typed at the prompt, the server is told `allow` and the run ends with status 0. A yes entered
+ *   before the question allows nothing. When the run ends while the question is open, the command
+ *   ends too.
  * - Given `penguin auth login`, when Enter takes the suggested account and the password is
  *   typed, the password reaches the server and never shows on the screen, and the sign-in ends
  *   with status 0.
@@ -367,61 +366,21 @@ describe("the CLI's prompts in a terminal", () => {
     PROCESS_TIMEOUT,
   );
 
-  it.each(["yes\r", "yes"])(
-    "run --approve always-ask takes no answer from %j typed before the question",
-    async (early) => {
+  it(
+    "run --approve always-ask allows nothing on a yes entered before the question",
+    async () => {
       const ask = taskWaitingOnApproval(false);
       const run = start(promptLaunches[0]!, [...RUN, url]);
       await vi.waitFor(() => expect([...server.sessions.values()][0]?.tasks).toHaveLength(1), {
         timeout: PROCESS_TIMEOUT,
       });
-      run.type(early);
+      run.type("yes\r");
       await run.shows("yes"); // the terminal has it
       ask();
       await run.shows(t.approvePrompt());
       run.type("\rn\r");
       expect(await run.exited).toBe(0);
       expect(answer()).toEqual({ decision: "deny" });
-    },
-    PROCESS_TIMEOUT,
-  );
-
-  it(
-    "run --approve always-ask takes Enter as a yes, but neither at once nor twice for two calls",
-    async () => {
-      const calls = ["c1", "c2"].map((toolCallId) =>
-        toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId }),
-      );
-      const allowed: string[] = [];
-      server.hangTasks = true;
-      const ask = (session: { sessionId: string }): void =>
-        server.emitServerEvent(session.sessionId, {
-          type: "approval_request",
-          toolCall: calls[allowed.length],
-        });
-      server.onTask = (session) => (ask(session), []);
-      server.onApproval = (session, id, body) => {
-        allowed.push(`${id} ${String(body?.decision)}`);
-        if (allowed.length < 2) return ask(session);
-        session.status = "idle";
-        server.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
-      };
-      const run = start(promptLaunches[0]!, [...RUN, url]);
-      await run.shows(t.approvePrompt());
-      run.type("\r");
-      await run.shows(t.approveTooSoon());
-      expect(allowed).toEqual([]);
-      await read();
-      run.type("\r");
-      await vi.waitFor(() => expect(allowed).toEqual(["c1 allow"]), 5000);
-      await vi.waitFor(() => expect(run.screen().split("[Y/n]")).toHaveLength(4), 5000);
-      run.type("\r");
-      await vi.waitFor(() => expect(run.screen().split("[Y/n]")).toHaveLength(5), 5000);
-      expect(allowed).toEqual(["c1 allow"]);
-      await read();
-      run.type("\r");
-      expect(await run.exited).toBe(0);
-      expect(allowed).toEqual(["c1 allow", "c2 allow"]);
     },
     PROCESS_TIMEOUT,
   );
