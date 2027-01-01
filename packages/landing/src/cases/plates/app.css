@@ -326,6 +326,7 @@
   color: var(--plates-soft);
   font-size: 12px;
   text-align: right;
+  text-wrap: balance;
 }
 .plates-bars dl > div {
   display: grid;
