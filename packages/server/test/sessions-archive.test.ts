@@ -21,10 +21,6 @@
  * - Given an archived Workspace, unarchiving one of its conversations puts the Workspace back in
  *   the list's per-Workspace counts with one active conversation.
  * - Given `temp`, the conversations of temporary Workspaces are archived and no named one.
- * - Given a count of A (GET), it names how many an archive would take and when; given that time as the archive's `until`, a conversation created or unarchived since
- *   stays, is named in `kept` and is announced to nobody.
- * - Given a server whose clock is a day ahead, the count's time is read from that clock, as the marks
- *   it is compared with are.
  */
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -32,7 +28,6 @@ import { requestBegin, sessionMeta, userText } from "@prismshadow/penguin-core";
 import type {
   ServerEvent,
   SessionSource,
-  SessionsArchiveCount,
   SessionsArchiveResponse,
   SessionsResponse,
 } from "../src/api/types.js";
@@ -77,12 +72,7 @@ describe("POST /api/projects/:projectId/sessions/archive", () => {
    */
   async function seed(
     workspace: string,
-    opts: {
-      agentId?: string;
-      client?: "web" | "api" | "org";
-      source?: SessionSource;
-      createdAt?: string;
-    } = {},
+    opts: { agentId?: string; client?: "web" | "api" | "org"; source?: SessionSource } = {},
   ): Promise<string> {
     const sessionId = uniqueSessionId();
     const agentId = opts.agentId ?? AGENT;
@@ -97,7 +87,7 @@ describe("POST /api/projects/:projectId/sessions/archive", () => {
       title: null,
       client: opts.client ?? "web",
       hasTrace: opts.source !== undefined,
-      createdAt: opts.createdAt ?? STAMP,
+      createdAt: STAMP,
       lastActiveAt: STAMP,
     });
     if (opts.source !== undefined) {
@@ -290,78 +280,5 @@ describe("POST /api/projects/:projectId/sessions/archive", () => {
     expect(marks(auto).archivedAt).not.toBeNull();
     expect(marks(testWorkspace).archivedAt).not.toBeNull();
     expect(marks(named).archivedAt).toBeNull();
-  });
-
-  const count = (client: Client, group: string) =>
-    client.get(
-      `/api/projects/${projectId}/sessions/archive?workspaceGroup=${encodeURIComponent(group)}`,
-    );
-  const counted = async (group: string): Promise<SessionsArchiveCount> => {
-    const res = await count(owner, group);
-    expect(res.status).toBe(200);
-    return (await res.json()) as SessionsArchiveCount;
-  };
-
-  it("counts what it would archive", async () => {
-    const a = "/tmp/wsarch-counted";
-    const there = await seed(a);
-    await seed(a, { agentId: SECOND });
-    await seed(a, { client: "api" });
-    const byHand = await seed(a);
-    t.deps.sessionsRepo.setListing([byHand], "archived", STAMP);
-
-    const before = Date.now();
-    const { asOf, count: said } = await counted(a);
-    expect(said).toBe(2);
-    expect(Date.parse(asOf)).toBeGreaterThanOrEqual(before);
-    expect(marks(there).archivedAt).toBeNull();
-
-    expect((await count(owner, " ")).status).toBe(400);
-    expect((await count(stranger, a)).status).toBe(404);
-  });
-
-  it("leaves alone and names what came in after the count", async () => {
-    const a = "/tmp/wsarch-came-since";
-    const there = await seed(a);
-    const byHand = await seed(a);
-    t.deps.sessionsRepo.setListing([byHand], "archived", STAMP);
-    const { count: said, asOf } = await counted(a);
-    expect(said).toBe(1);
-    const later = new Date(Date.parse(asOf) + 1).toISOString();
-    const created = await seed(a, { createdAt: later });
-    t.deps.sessionsRepo.setListing([byHand], "kept", later);
-    const box = inbox(names.owner);
-
-    const res = await archive(owner, { workspaceGroup: a, until: asOf });
-    const answer = (await res.json()) as SessionsArchiveResponse;
-    expect({ ...answer, kept: answer.kept?.toSorted() }).toEqual({
-      done: said,
-      kept: [created, byHand].sort(),
-    });
-    expect(marks(there).archivedAt).not.toBeNull();
-    expect(await listed(AGENT, "active", a)).toEqual([created, byHand].sort());
-    expect(box.map((e) => e.sessionId)).toEqual([there]);
-
-    expect((await archive(owner, { workspaceGroup: a, until: "soon" })).status).toBe(400);
-    expect(await listed(AGENT, "active", a)).toHaveLength(2);
-  });
-});
-
-describe("GET /api/projects/:projectId/sessions/archive", () => {
-  it("reads the count's time from the server's own clock", async () => {
-    const ahead = () => new Date(Date.now() + 24 * 60 * 60_000);
-    const t = await createTestApp({ now: ahead });
-    try {
-      const { cookie } = await provisionUser(t.app, "wsarch_ahead");
-      const before = ahead().getTime();
-      const res = await apiClient(t.app, cookie).get(
-        "/api/projects/wsarch_ahead-default_project/sessions/archive?workspaceGroup=temp",
-      );
-      expect(res.status).toBe(200);
-      const { asOf } = (await res.json()) as SessionsArchiveCount;
-      expect(Date.parse(asOf)).toBeGreaterThanOrEqual(before);
-    } finally {
-      await t.cleanup();
-    }
   });
 });

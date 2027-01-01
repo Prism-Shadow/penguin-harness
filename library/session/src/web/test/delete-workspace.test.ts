@@ -9,7 +9,6 @@
  *   archived locally, the registry entry goes, and the answer carries the server's count.
  * - Given the server refuses, nothing is removed, nothing is archived locally, and the error
  *   comes back.
- * - Given conversations that came in since the question, the Workspace keeps its entry.
  * - Given a machine's group, the request goes over the wire to that machine's proxy path with
  *   the group's path as `workspaceGroup` (the merged temporary group as `temp`).
  * - Given a 404 for the route from a machine, it reads as a machine too old for it; the same
@@ -18,7 +17,6 @@
 import { describe, expect, it } from "vitest";
 import * as api from "@prismshadow/penguin-web/internal";
 import { ApiError, workspaceGroupKey } from "@prismshadow/penguin-web/internal";
-import type { SessionsArchiveResponse } from "@prismshadow/penguin-server/api";
 import {
   deleteWorkspaceGroup,
   isOutdatedMachine,
@@ -29,27 +27,23 @@ import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers
 
 const MACHINE = "noeSE0FFHhNXl2J5";
 
-const COUNTED = "2026-12-25T08:00:00.000Z";
-
 const target = (over: Partial<DeleteWorkspaceTarget> = {}): DeleteWorkspaceTarget => ({
   key: workspaceGroupKey("/srv/app", MACHINE),
   path: "/srv/app",
   machineId: MACHINE,
-  label: "app",
   count: 3,
-  asOf: COUNTED,
   ...over,
 });
 
 /** Deps that record every call in order; `archive` answers with `answer`. */
-function recorded(answer: () => Promise<SessionsArchiveResponse>) {
+function recorded(answer: () => Promise<number>) {
   const calls: string[] = [];
   const deps: DeleteWorkspaceDeps = {
-    archive: (group, machineId, until) => {
-      calls.push(`archive ${group} on ${machineId ?? "here"} until ${until}`);
+    archive: (group, machineId) => {
+      calls.push(`archive ${group} on ${machineId ?? "here"}`);
       return answer();
     },
-    leaveIfOpenIn: (key, kept) => calls.push(["leave", key, ...kept].join(" ")),
+    leaveIfOpenIn: (key) => calls.push(`leave ${key}`),
     archiveGroup: (key) => calls.push(`archiveGroup ${key}`),
     unregister: (path, machineId) => calls.push(`unregister ${path} on ${machineId ?? "here"}`),
   };
@@ -62,23 +56,18 @@ describe("deleting a Workspace group", () => {
     expect(await deleteWorkspaceGroup(target({ count: 0 }), deps)).toEqual({
       ok: true,
       archived: 0,
-      stayed: 0,
     });
     expect(calls).toEqual([`unregister /srv/app on ${MACHINE}`]);
   });
 
   it("asks the group's server once, then leaves the open conversation, archives the group and drops its entry", async () => {
-    const { calls, deps } = recorded(() => Promise.resolve({ done: 5 }));
+    const { calls, deps } = recorded(() => Promise.resolve(5));
     const key = workspaceGroupKey("/srv/app", MACHINE);
-    expect(await deleteWorkspaceGroup(target(), deps)).toEqual({
-      ok: true,
-      archived: 5,
-      stayed: 0,
-    });
+    expect(await deleteWorkspaceGroup(target(), deps)).toEqual({ ok: true, archived: 5 });
     // Leaving comes before the local archive: the page must not paint the stub of a row it is
     // about to drop.
     expect(calls).toEqual([
-      `archive /srv/app on ${MACHINE} until ${COUNTED}`,
+      `archive /srv/app on ${MACHINE}`,
       `leave ${key}`,
       `archiveGroup ${key}`,
       `unregister /srv/app on ${MACHINE}`,
@@ -89,32 +78,18 @@ describe("deleting a Workspace group", () => {
     const refusal = new ApiError(500, "internal", "boom");
     const { calls, deps } = recorded(() => Promise.reject(refusal));
     expect(await deleteWorkspaceGroup(target(), deps)).toEqual({ ok: false, error: refusal });
-    expect(calls).toEqual([`archive /srv/app on ${MACHINE} until ${COUNTED}`]);
-  });
-
-  it("leaves what came in since the question, and the Workspace with it", async () => {
-    const { calls, deps } = recorded(() => Promise.resolve({ done: 3, kept: ["new"] }));
-    expect(await deleteWorkspaceGroup(target(), deps)).toEqual({
-      ok: true,
-      archived: 3,
-      stayed: 1,
-    });
-    expect(calls.slice(1)).toEqual([`leave ${target().key} new`]);
+    expect(calls).toEqual([`archive /srv/app on ${MACHINE}`]);
   });
 
   it("sends a machine's group to that machine's proxy path, by path or as `temp`", async () => {
     const fetch = stubFetch(() => json({ done: 2 }));
-    const { deps } = recorded(() => Promise.resolve({ done: 0 }));
+    const { deps } = recorded(() => Promise.resolve(0));
     const wired: DeleteWorkspaceDeps = {
       ...deps,
-      archive: (group, machineId, until) =>
-        api.archiveWorkspaceSessions("p", group, machineId, until),
+      archive: (group, machineId) =>
+        api.archiveWorkspaceSessions("p", group, machineId).then((r) => r.done),
     };
-    expect(await deleteWorkspaceGroup(target(), wired)).toEqual({
-      ok: true,
-      archived: 2,
-      stayed: 0,
-    });
+    expect(await deleteWorkspaceGroup(target(), wired)).toEqual({ ok: true, archived: 2 });
     const tempKey = workspaceGroupKey("/x/agents/a/workspaces/tmp-0123abcd", MACHINE);
     await deleteWorkspaceGroup(target({ key: tempKey }), wired);
     expect(
@@ -124,13 +99,13 @@ describe("deleting a Workspace group", () => {
         method: "POST",
         machine: MACHINE,
         path: "/api/projects/p/sessions/archive",
-        body: { workspaceGroup: "/srv/app", until: COUNTED },
+        body: { workspaceGroup: "/srv/app" },
       },
       {
         method: "POST",
         machine: MACHINE,
         path: "/api/projects/p/sessions/archive",
-        body: { workspaceGroup: "temp", until: COUNTED },
+        body: { workspaceGroup: "temp" },
       },
     ]);
   });
@@ -139,8 +114,9 @@ describe("deleting a Workspace group", () => {
     const failure = async (response: Response, machineId: string | null) => {
       stubFetch(() => response);
       const outcome = await deleteWorkspaceGroup(target({ machineId }), {
-        ...recorded(() => Promise.resolve({ done: 0 })).deps,
-        archive: (group, machine) => api.archiveWorkspaceSessions("p", group, machine),
+        ...recorded(() => Promise.resolve(0)).deps,
+        archive: (group, machine) =>
+          api.archiveWorkspaceSessions("p", group, machine).then((r) => r.done),
       });
       if (outcome.ok) throw new Error("the delete should have failed");
       return isOutdatedMachine(outcome.error, machineId);

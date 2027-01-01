@@ -61,7 +61,6 @@ import type {
   SessionProcessesResponse,
   SessionResponse,
   SessionsResponse,
-  SessionsArchiveCount,
   SessionsArchiveResponse,
   SessionsBatchResponse,
   SubagentMessageResponse,
@@ -94,10 +93,7 @@ import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/w
 import { isGoalOutcome } from "@prismshadow/penguin-library-session/runtime/goal-events";
 import { deleteSessionTree } from "@prismshadow/penguin-library-session/session-deletion";
 import type { SessionDeletionDeps } from "@prismshadow/penguin-library-session/session-deletion";
-import {
-  archiveWorkspaceGroup,
-  countWorkspaceGroup,
-} from "@prismshadow/penguin-library-workspace/workspace-archive";
+import { archiveWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-archive";
 import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import { sseEndpoint, streamRevocation } from "../sse.js";
 import {
@@ -207,7 +203,7 @@ import {
   registerWorkspaceFileRoutes,
   workspaceFilesRoutes,
 } from "@prismshadow/penguin-library-workspace/workspace-files-routes";
-import { archivedSessionsRoutes, parseUntil } from "./archived-sessions.js";
+import { archivedSessionsRoutes } from "./archived-sessions.js";
 import { uploadsRoutes } from "./uploads.js";
 import { ArchivedSessionsService } from "@prismshadow/penguin-library-session/archived-sessions-service";
 import { PreviewTokens } from "./preview.js";
@@ -777,51 +773,30 @@ export function sessionsBatchRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
  * workspace". Archives every active Session of one Workspace group (services/workspace-archive.ts),
  * the rows the sidebar has not loaded included, in one request: the sidebar holds ten rows a
  * group, and a group can hold hundreds. A group on a machine is asked of that machine through
- * the proxy, which archives its own Sessions. GET says what it would archive, for the question
- * that asks first; its `asOf` comes back as the archive's `until`.
+ * the proxy, which archives its own Sessions.
  */
 export function sessionsArchiveRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  const rows = {
-    sessions: deps.sessionsRepo,
-    activeRows: deps.sessionService.activeRows.bind(deps.sessionService),
-    // One clock for the count's `asOf` and the marks it is compared with.
-    ...(deps.clock !== undefined ? { clock: deps.clock } : {}),
-  };
-  const groupOf = (raw: unknown): string => {
-    if (typeof raw !== "string" || raw.trim() === "") {
-      throw badRequest("workspaceGroup must be a non-empty string.");
-    }
-    return raw;
-  };
-
-  app.get("/", async (c) => {
-    const projectId = requireValidId(c, "projectId");
-    deps.access.requireProjectAccess(c.var.user.userId, projectId);
-    const counted = await countWorkspaceGroup(
-      rows,
-      projectId,
-      groupOf(c.req.query("workspaceGroup")),
-      listingViewOfRequest(c),
-    );
-    return c.json(counted satisfies SessionsArchiveCount);
-  });
 
   app.post("/", async (c) => {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
-    const { workspaceGroup, until } = await readJson(c);
-    const archived = await archiveWorkspaceGroup(
+    const { workspaceGroup } = await readJson(c);
+    if (typeof workspaceGroup !== "string" || workspaceGroup.trim() === "") {
+      throw badRequest("workspaceGroup must be a non-empty string.");
+    }
+    const done = await archiveWorkspaceGroup(
       {
-        ...rows,
+        sessions: deps.sessionsRepo,
+        activeRows: (p, agentId, view) => deps.sessionService.activeRows(p, agentId, view),
         notifyProjectUsers: (p, event) => deps.projectEvents.notifyProjectUsers(p, event),
+        ...(deps.clock !== undefined ? { clock: deps.clock } : {}),
       },
       projectId,
-      groupOf(workspaceGroup),
+      workspaceGroup,
       listingViewOfRequest(c),
-      until === undefined ? undefined : parseUntil(until),
     );
-    return c.json(archived satisfies SessionsArchiveResponse);
+    return c.json({ done } satisfies SessionsArchiveResponse);
   });
 
   return app;

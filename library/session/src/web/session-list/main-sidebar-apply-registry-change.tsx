@@ -6,14 +6,9 @@ import {
   machineForSession,
   toastApiError,
   workspaceGroupKey,
-  workspaceGroupQuery,
 } from "@prismshadow/penguin-web/internal";
 
-import {
-  deleteWorkspaceGroup,
-  isOutdatedMachine,
-  type DeleteWorkspaceTarget,
-} from "./delete-workspace";
+import { deleteWorkspaceGroup, isOutdatedMachine } from "./delete-workspace";
 import {
   registerWorkspace,
   saveWorkspaceRegistry,
@@ -107,33 +102,10 @@ export function useMainSidebarApplyRegistryChange(
   };
 
   /**
-   * 删除工作区, from the group's menu: the question opens with the list's number, and can be
-   * confirmed once the group's server has given its own. A machine too old to count keeps the
-   * list's, and so does a group with none, which can go without its machine.
-   */
-  const askDeleteWorkspace = async (listed: DeleteWorkspaceTarget) => {
-    if (currentProjectId === null) return;
-    const asked: DeleteWorkspaceTarget = { ...listed, counting: true };
-    const answer = (next: DeleteWorkspaceTarget | null) =>
-      setDeletingWorkspace((now) => (now === asked ? next : now));
-    setDeletingWorkspace(asked);
-    try {
-      const group = workspaceGroupQuery(listed.key);
-      const counted = await api.countWorkspaceSessions(currentProjectId, group, listed.machineId);
-      answer({ ...listed, ...counted });
-    } catch (error) {
-      if (listed.count === 0 || isOutdatedMachine(error, listed.machineId)) return answer(listed);
-      answer(null);
-      toastApiError(error);
-    }
-  };
-
-  /**
    * 删除工作区, once the shared ConfirmModal is confirmed (delete-workspace.ts): the group's
    * active conversations are archived on the server that holds them, then the group leaves the
    * list and its registry entry goes; disk is never touched. A group with none only loses its
-   * entry, and one with conversations that came in since stays with them. A failed request keeps
-   * the dialog open and everything as it was.
+   * entry. A failed request keeps the dialog open and everything as it was.
    */
   const confirmDeleteWorkspace = async () => {
     if (!deletingWorkspace || deletingWorkspaceBusy || currentProjectId === null) return;
@@ -142,13 +114,12 @@ export function useMainSidebarApplyRegistryChange(
     const projectId = currentProjectId;
     try {
       const outcome = await deleteWorkspaceGroup(target, {
-        archive: (group, machineId, until) =>
-          api.archiveWorkspaceSessions(projectId, group, machineId, until),
-        leaveIfOpenIn: (key, kept) => {
+        archive: (group, machineId) =>
+          api.archiveWorkspaceSessions(projectId, group, machineId).then((r) => r.done),
+        leaveIfOpenIn: (key) => {
           const open = sessions.find((s) => s.sessionId === activeSessionId);
           if (
             open &&
-            !kept.includes(open.sessionId) &&
             workspaceGroupKey(open.workspace, machineForSession(open.sessionId)) === key
           ) {
             newChat();
@@ -160,8 +131,7 @@ export function useMainSidebarApplyRegistryChange(
       });
       if (outcome.ok) {
         setDeletingWorkspace(null);
-        const { archived, stayed } = outcome;
-        if (archived + stayed > 0) toastSuccess(S.chat.deleteWorkspaceArchived(archived, stayed));
+        if (outcome.archived > 0) toastSuccess(S.chat.deleteWorkspaceArchived(outcome.archived));
       } else if (isOutdatedMachine(outcome.error, target.machineId)) {
         toastError(S.chat.deleteWorkspaceMachineOutdated(machineNameOf(target.machineId) ?? ""));
       } else {
@@ -178,7 +148,6 @@ export function useMainSidebarApplyRegistryChange(
     machineNameOf,
     openRenameWorkspace,
     confirmRenameWorkspace,
-    askDeleteWorkspace,
     confirmDeleteWorkspace,
   };
 }

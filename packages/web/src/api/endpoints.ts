@@ -209,7 +209,6 @@ import type {
   SessionsResponse,
   SessionSwitchModelRequest,
   SessionBatchPageRequest,
-  SessionsArchiveCount,
   SessionsArchiveRequest,
   SessionsArchiveResponse,
   SessionsBatchRequest,
@@ -285,7 +284,6 @@ import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import { iconsOn } from "./machine-icons";
 import { ApiError, apiFetch, apiFetchStream, apiFetchWithMeta, apiUpload } from "./client";
 import { machineForSession, rememberSessionMachine } from "../lib/session-machines";
-import { askedBy, question } from "../lib/session-news";
 import { apiUrl } from "../lib/server-context";
 import { randomHex } from "../lib/random-id";
 import { activityCursorParam, type ActivityKey } from "../lib/session-grouping";
@@ -1110,38 +1108,19 @@ export const batchSessions = (
   });
 
 /**
- * What `archiveWorkspaceSessions` would archive now, as the server that holds the group counts it:
- * for the question that asks first.
- */
-export const countWorkspaceSessions = (
-  projectId: string,
-  workspaceGroup: string,
-  machineId: string | null,
-) =>
-  apiFetch<SessionsArchiveCount>(
-    `/api/projects/${encodeURIComponent(projectId)}/sessions/archive`,
-    { query: { workspaceGroup }, server: machineId },
-  );
-
-/**
  * Archives every active conversation of one Workspace group (its path, or `temp`) on the server
- * that holds it — the sidebar's "delete workspace", loaded rows or not, in one request. With
- * `until`, the count's `asOf`, one that came in since stays and is named in the answer's `kept`.
+ * that holds it — the sidebar's "delete workspace", loaded rows or not, in one request.
  */
 export const archiveWorkspaceSessions = (
   projectId: string,
   workspaceGroup: string,
   machineId: string | null,
-  until?: string,
 ) =>
   apiFetch<SessionsArchiveResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/sessions/archive`,
     {
       method: "POST",
-      body: {
-        workspaceGroup,
-        ...(until !== undefined ? { until } : {}),
-      } satisfies SessionsArchiveRequest,
+      body: { workspaceGroup } satisfies SessionsArchiveRequest,
       server: machineId,
     },
   );
@@ -1232,12 +1211,9 @@ export const forkSession = (sessionId: string, body: SessionForkRequest) =>
  * stream. Omitted, the id routes itself (lib/session-machines.ts).
  */
 export const getSession = (sessionId: string, machineId?: string | null) =>
-  askedBy(
-    question(),
-    apiFetch<SessionResponse>(
-      `/api/sessions/${encodeURIComponent(sessionId)}`,
-      machineId === undefined ? {} : { server: machineId },
-    ),
+  apiFetch<SessionResponse>(
+    `/api/sessions/${encodeURIComponent(sessionId)}`,
+    machineId === undefined ? {} : { server: machineId },
   );
 
 export const patchSession = (
@@ -1245,14 +1221,11 @@ export const patchSession = (
   body: SessionPatchRequest,
   machineId?: string | null,
 ) =>
-  askedBy(
-    question(Object.keys(body)),
-    apiFetch<SessionResponse>(`/api/sessions/${encodeURIComponent(sessionId)}`, {
-      method: "PATCH",
-      body,
-      ...(machineId !== undefined && { server: machineId }),
-    }),
-  );
+  apiFetch<SessionResponse>(`/api/sessions/${encodeURIComponent(sessionId)}`, {
+    method: "PATCH",
+    body,
+    ...(machineId !== undefined && { server: machineId }),
+  });
 
 /**
  * Deletes a Session and its subagent children. A 204 (read as undefined) left nothing behind; a

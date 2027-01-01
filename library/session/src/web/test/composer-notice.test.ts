@@ -10,8 +10,7 @@
  * - Dismissing it puts that occurrence down: the small-window notice comes through, and the next
  *   refusal is raised again; a later compaction that ends otherwise takes it down by itself.
  * - With no refusal, the small-window notice is raised while the window is below the threshold
- *   the user set, saying where compaction starts instead, until dismissed for that Session and
- *   model; with the setting changed to that size it is gone.
+ *   the user set, until dismissed for that Session and model.
  * - An Agent on the threshold it was created with raises none, whatever the model.
  * - Off session state nothing is raised.
  */
@@ -167,14 +166,6 @@ describe("the composer's attention notice", () => {
       compactionLimit: configuredCompactionLimit(undefined),
     };
     expect(noticeFor(m, new Set(), untouched)).toBeNull();
-  });
-
-  it("names the size compaction starts at, and is gone once the setting is changed to it", () => {
-    const m = createStreamModel();
-    const raised = noticeFor(m, new Set(), SMALL_WINDOW);
-    expect(raised).toMatchObject({ kind: "window", startsAt: 175_000 });
-    const changed = { ...SMALL_WINDOW, compactionLimit: 175_000 };
-    expect(noticeFor(m, new Set(), changed)).toBeNull();
   });
 
   it("is never raised off session state", () => {

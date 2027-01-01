@@ -13,7 +13,7 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState) {
     groupMode,
     collapsedGroups,
     pinnedGroups,
-    askDeleteWorkspace,
+    setDeletingWorkspace,
     workspaceGroupCounts,
     orderedWorkspaceGroups,
     workspaceGroupSequence,
@@ -115,7 +115,7 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState) {
                         host={{ newChat, ...(onNavigate ? { onNavigate } : {}) }}
                         onRename={() => openRenameWorkspace(fullPath, group.machineId)}
                         onDelete={() =>
-                          void askDeleteWorkspace({
+                          setDeletingWorkspace({
                             path: fullPath,
                             machineId: group.machineId,
                             label: group.label,

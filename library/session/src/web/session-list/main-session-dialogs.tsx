@@ -218,7 +218,6 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
         confirmLabel={S.common.delete}
         cancelLabel={S.common.cancel}
         busy={deletingWorkspaceBusy}
-        confirmDisabled={deletingWorkspace?.counting === true}
         onClose={() => (deletingWorkspaceBusy ? undefined : setDeletingWorkspace(null))}
         onConfirm={() => void confirmDeleteWorkspace()}
       >

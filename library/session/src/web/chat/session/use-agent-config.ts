@@ -4,9 +4,15 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
-import { api, configuredCompactionLimit } from "@prismshadow/penguin-web/internal";
+import { toastSuccess } from "@prismshadow/penguin-ui";
+import {
+  S,
+  api,
+  configuredCompactionLimit,
+  humanizeTokens,
+  toastApiError,
+} from "@prismshadow/penguin-web/internal";
 import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-config-refresh";
-import { changeCompactionLimit } from "./change-compaction-limit";
 
 /**
  * The machine the selected Session's Agent lives on (null: this server). A Session on a
@@ -87,28 +93,29 @@ export function useAgentConfig(
    * this page holds so the ring, the cutter and the small-window notice all move together.
    *
    * Compaction settings are re-read by the engine at every compaction checkpoint, so this
-   * applies to the conversation on screen without waiting for a rotation. Rejecting rather than
-   * swallowing the failure is what keeps the dialog open on the value the user typed.
+   * applies to the conversation on screen without waiting for a rotation — which is what the
+   * toast says. Rejecting rather than swallowing the failure is what keeps the dialog open on
+   * the value the user typed.
    */
   const onChangeCompactionLimit = useCallback(
-    async (to: number): Promise<void> => {
-      // Both ways to change it show only once the threshold is known.
-      if (!projectId || !selectedAgentId || compactionLimit === undefined) return;
-      const refresher = agentConfigRefresher.current;
-      await changeCompactionLimit({
-        projectId,
-        agentId: selectedAgentId,
-        machineId: selectedAgentMachine,
-        from: compactionLimit,
-        to,
-        onSaved: (tokens) => {
-          // Undo can come after the page went on to a conversation of another Agent.
-          if (agentConfigRefresher.current === refresher) setCompactionLimit(tokens);
-          agentConfigRefresher.current?.refresh(true);
-        },
-      });
+    async (maxContextLength: number): Promise<void> => {
+      if (!projectId || !selectedAgentId) return;
+      try {
+        await api.putAgentConfig(
+          projectId,
+          selectedAgentId,
+          { config: { compaction: { maxContextLength } } },
+          selectedAgentMachine,
+        );
+      } catch (e) {
+        toastApiError(e);
+        throw e;
+      }
+      setCompactionLimit(configuredCompactionLimit(maxContextLength));
+      agentConfigRefresher.current?.refresh(true);
+      toastSuccess(S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)));
     },
-    [projectId, selectedAgentId, compactionLimit, selectedAgentMachine],
+    [projectId, selectedAgentId, selectedAgentMachine],
   );
   return { agentSkills, agentThinkingLevel, compactionLimit, onChangeCompactionLimit };
 }

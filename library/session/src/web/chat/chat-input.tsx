@@ -2512,25 +2512,14 @@ export function ChatInput({
               setDismissals((n) => n + 1);
             },
           }}
-          {...(attention.kind === "window" && onChangeCompactionLimit
+          {...(onOpenAgentSettings
             ? {
-                title: S.chat.contextWindowUnderThresholdTitle,
                 action: {
-                  label: S.chat.contextWindowUnderThresholdFix(humanizeTokens(attention.startsAt)),
-                  // A failure says so itself, and the notice stays.
-                  onClick: () => {
-                    onChangeCompactionLimit(attention.startsAt).catch(() => {});
-                  },
+                  label: S.chat.contextWindowUnderThresholdAction,
+                  onClick: onOpenAgentSettings,
                 },
               }
-            : onOpenAgentSettings
-              ? {
-                  action: {
-                    label: S.chat.contextWindowUnderThresholdAction,
-                    onClick: onOpenAgentSettings,
-                  },
-                }
-              : {})}
+            : {})}
         >
           {attention.kind === "refused" ? (
             <RefusedHandoffNotice message={attention.message} onDetails={onShowRefusal} />
@@ -2538,7 +2527,6 @@ export function ChatInput({
             S.chat.contextWindowUnderThreshold(
               humanizeTokens(attention.window),
               humanizeTokens(attention.threshold),
-              humanizeTokens(attention.startsAt),
             )
           )}
         </Notice>

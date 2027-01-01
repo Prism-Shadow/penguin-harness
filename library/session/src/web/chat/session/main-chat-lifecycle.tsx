@@ -3,6 +3,7 @@ import {
   S,
   api,
   configuredCompactionLimit,
+  humanizeTokens,
   latestConversation,
   machineForSession,
   noteSessionSeen,
@@ -20,6 +21,7 @@ import { handOverSession } from "../session-handover";
 import { readSessionUsage } from "./session-usage-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 
 import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
@@ -42,7 +44,6 @@ import {
 import { advancePanelTaskScope, createPanelTaskScope } from "../panel-task-scope";
 import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-config-refresh";
 import { exitedProcessIds, reportableProcessFailure } from "../process-list";
-import { changeCompactionLimit } from "./change-compaction-limit";
 import { useListedVisit } from "./listed-visit";
 import { PROCESS_POLL_MS, STAT_PATHS_PER_REQUEST } from "./main-chat-helpers";
 import type { useMainChatTranscript } from "./main-chat-transcript";
@@ -257,28 +258,29 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
    * this page holds so the ring, the cutter and the small-window notice all move together.
    *
    * Compaction settings are re-read by the engine at every compaction checkpoint, so this
-   * applies to the conversation on screen without waiting for a rotation. Rejecting rather than
-   * swallowing the failure is what keeps the dialog open on the value the user typed.
+   * applies to the conversation on screen without waiting for a rotation — which is what the
+   * toast says. Rejecting rather than swallowing the failure is what keeps the dialog open on
+   * the value the user typed.
    */
   const onChangeCompactionLimit = useCallback(
-    async (to: number): Promise<void> => {
-      // Both ways to change it show only once the threshold is known.
-      if (!projectId || !selectedAgentId || compactionLimit === undefined) return;
-      const refresher = agentConfigRefresher.current;
-      await changeCompactionLimit({
-        projectId,
-        agentId: selectedAgentId,
-        machineId: null,
-        from: compactionLimit,
-        to,
-        onSaved: (tokens) => {
-          // Undo can come after the page went on to a conversation of another Agent.
-          if (agentConfigRefresher.current === refresher) setCompactionLimit(tokens);
-          agentConfigRefresher.current?.refresh(true);
-        },
-      });
+    async (maxContextLength: number): Promise<void> => {
+      if (!projectId || !selectedAgentId) return;
+      try {
+        await api.putAgentConfig(
+          projectId,
+          selectedAgentId,
+          { config: { compaction: { maxContextLength } } },
+          null,
+        );
+      } catch (e) {
+        toastApiError(e);
+        throw e;
+      }
+      setCompactionLimit(configuredCompactionLimit(maxContextLength));
+      agentConfigRefresher.current?.refresh(true);
+      toastSuccess(S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)));
     },
-    [projectId, selectedAgentId, compactionLimit],
+    [projectId, selectedAgentId],
   );
 
   // The Session list is paged: a deep-linked Session (old bookmark, cross-page jump) may sit

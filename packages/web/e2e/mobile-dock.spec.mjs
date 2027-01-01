@@ -144,7 +144,7 @@ test.describe("short touch viewport", () => {
     const composer = page.locator('[data-slot="composer"] textarea').first();
     const draft = "Keep my notes while inspecting the workspace.";
     await composer.fill(draft);
-    const notice = page.getByRole("button", { name: "Change to 175k", exact: true });
+    const notice = page.getByRole("button", { name: "Open agent settings", exact: true });
     await expect(notice).toBeVisible();
     const dock = page.locator('[data-testid="dock"][data-position="bottom"][data-open="true"]');
     await page.getByTestId("dock-toggle-right").tap();
@@ -197,7 +197,7 @@ for (const browserName of ["webkit", "chromium"]) {
       await page.setViewportSize({ width: 320, height: 568 });
       await openSessionWithNotes(page, "phonedirectory" + browserName, ["a.md", "b.md", "c.md"]);
       await expect(page.getByText(/using its initial password/)).toBeVisible();
-      await expect(page.getByText(/Compaction starts earlier/).first()).toBeVisible();
+      await expect(page.getByText(/compaction threshold/).first()).toBeVisible();
 
       await page.getByRole("button", { name: "Shortcuts", exact: true }).tap();
       await page.getByTestId("dock-launcher-open-workspace").tap();

@@ -1726,7 +1726,6 @@ export const en: Strings = {
     close: "Close",
     create: "Create",
     delete: "Delete",
-    undo: "Undo",
     edit: "Edit",
     settings: "Settings",
     confirm: "Confirm",
@@ -4602,14 +4601,8 @@ export const en: Strings = {
       count > 0
         ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched. Unarchive any of them under Archived chats and the workspace comes back.`
         : `Delete workspace "${name}"? It leaves the sidebar; files on disk are not touched.`,
-    deleteWorkspaceArchived: (count: number, stayed: number) =>
-      `Archived ${count === 1 ? "1 chat" : `${count} chats`}. ${
-        stayed === 0
-          ? "Unarchive them under Archived chats."
-          : stayed === 1
-            ? "1 new chat came in meanwhile, so it stays and so does the workspace."
-            : `${stayed} new chats came in meanwhile, so they stay and so does the workspace.`
-      }`,
+    deleteWorkspaceArchived: (count: number) =>
+      `Archived ${count === 1 ? "1 chat" : `${count} chats`}. Unarchive them under Archived chats.`,
     deleteWorkspaceMachineOutdated: (machine: string) =>
       `PenguinHarness on ${machine} is too old to delete a workspace. Update it on the Machines page first.`,
     tempWorkspaces: "Temporary workspaces",
@@ -5225,15 +5218,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextThresholdInvalid: "Must be a whole number above 0",
     contextThresholdCapped: (n: string): string =>
       `Above the model window — the threshold in force will be ${n}`,
-    contextThresholdChanged: (from: string, to: string): string =>
-      `This Agent's compaction threshold is now ${to} instead of ${from}, in all its conversations.`,
-    contextThresholdRestored: (n: string): string =>
-      `This Agent's compaction threshold is back to ${n}.`,
-    contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
-      `Compaction shortens older messages when a conversation gets long. You set this Agent to start it at ${set} tokens, but this model can hold only ${window}, so it starts at ${startsAt}.`,
-    /** The notice's title: the cause, ahead of the sentence that says what to change. */
-    contextWindowUnderThresholdTitle: "Compaction starts earlier than you set",
-    contextWindowUnderThresholdFix: (startsAt: string): string => `Change to ${startsAt}`,
+    contextThresholdSaved: (n: string): string =>
+      `Compaction threshold changed to ${n}; it applies immediately`,
+    contextWindowUnderThreshold: (n: string, m: string): string =>
+      `This model's context window (${n}) is smaller than the compaction threshold (${m}), so compaction fires at the window's edge. Drag the dashed mark in the context panel, or lower the threshold in the agent settings; it applies at once.`,
     contextWindowUnderThresholdAction: "Open agent settings",
     contextWindowUnderThresholdDismiss: "Dismiss",
     contextRefusedHandoff: {

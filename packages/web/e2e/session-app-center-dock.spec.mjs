@@ -61,7 +61,9 @@ test("the catalog in a conversation opens a native app beside its original draft
   const openCatalog = chat.getByRole("button", { name: "Open App Center", exact: true });
   await expect(openCatalog).toBeVisible();
   config.resolve();
-  await expect(chat.getByRole("button", { name: "Change to 175k", exact: true })).toBeVisible();
+  await expect(
+    chat.getByRole("button", { name: "Open agent settings", exact: true }),
+  ).toBeVisible();
   await openCatalog.click();
   const catalog = page.locator('[data-workspace-page="catalog"]');
   const modelsTile = catalog.locator('li[data-app="system_agent/models"] > button').first();
@@ -95,7 +97,7 @@ test("the focused Session shortcut follows the available space", async ({ page }
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/chat/" + session.sessionId);
   const chat = page.locator('[data-workspace-page="chat:' + session.sessionId + '"]');
-  await expect(chat.getByRole("button", { name: "Change to 175k" })).toBeVisible();
+  await expect(chat.getByRole("button", { name: "Open agent settings" })).toBeVisible();
   const shortcuts = chat.getByRole("button", { name: "Shortcuts", exact: true });
   await shortcuts.focus();
   await page.keyboard.press("Enter");
@@ -128,7 +130,7 @@ test.describe("Shortcuts in a short Session", () => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto("/chat/" + session.sessionId);
       const chat = page.locator('[data-workspace-page="chat:' + session.sessionId + '"]');
-      const notice = chat.getByRole("button", { name: "Change to 175k" });
+      const notice = chat.getByRole("button", { name: "Open agent settings" });
       await expect(notice).toBeVisible();
       const composer = chat.locator('[data-slot="composer"] textarea').first();
       await composer.fill("Keep this draft");
