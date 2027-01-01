@@ -28,7 +28,7 @@ const zh = {
 export type Words = typeof zh;
 
 const en: Words = {
-  title: "Party raffle 2027",
+  title: "Holiday raffle 2027",
   guests: (n) => `${n} guests`,
   draw: "Start the draw",
   stop: "Stop",

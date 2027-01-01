@@ -1,7 +1,7 @@
 ---
 category: utilities
 props: |
-  | `keep` | `"party-raffle"`: the guest list and the winners stay when the page is loaded anew. With it the raffle begins with nobody drawn |
+  | `keep` | `"holiday-raffle"`: the guest list and the winners stay when the page is loaded anew. With it the raffle begins with nobody drawn |
 still: '`true` where `(prefers-reduced-motion: reduce)` matches: nothing moves then until the user acts'
 look:
 - the guests' names stand on rings round a golden disc, with three prizes below;

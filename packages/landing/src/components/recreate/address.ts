@@ -4,11 +4,11 @@
  */
 export const RECREATABLE = {
   "night-racer": { zh: "夜间赛车", en: "Night racer", app: "night-racer" },
-  raffle: { zh: "年会抽奖", en: "Party raffle", app: "party-raffle" },
-  orders: { zh: "订单系统测试", en: "Order system tests", app: "order-tests" },
+  raffle: { zh: "年会抽奖", en: "Holiday raffle", app: "holiday-raffle" },
+  orders: { zh: "测试报告", en: "Test report", app: "test-report" },
   plates: { zh: "车牌识别", en: "Plate reader", app: "plate-reader" },
   wiki: { zh: "公司文档", en: "Company docs", app: "company-docs" },
-  approval: { zh: "采购审批", en: "Purchase approval", app: "purchase-approval" },
+  approval: { zh: "采购审批", en: "Purchase approvals", app: "purchase-approvals" },
 } as const;
 export type RecreatableId = keyof typeof RECREATABLE;
 
