@@ -5,8 +5,7 @@ import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ToolPermission } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "../tools/types.js";
 import type { ResolvedMCPServer } from "./config.js";
-import { redactResult, redactSchema } from "./redaction.js";
-import { projectToolResult } from "./result.js";
+import { renderCallToolResult } from "./result.js";
 import type { McpServerClient } from "./server.js";
 
 /** Prefix marking a tool as MCP-provided; the full form is `mcp__<server>__<tool>`. */
@@ -62,16 +61,13 @@ export function directTools(
       warn(`MCP server "${server.name}" listed tool "${tool.name}" twice; keeping the first.`);
       continue;
     }
-    const told = tool.description ?? tool.title;
     out.set(name, {
       name,
       definition: {
         name,
         description:
-          told !== undefined
-            ? redactResult(told, server.given)
-            : `MCP tool "${tool.name}" on server "${server.name}".`,
-        parameters: redactSchema(tool.inputSchema, server.given) as Record<string, unknown>,
+          tool.description ?? tool.title ?? `MCP tool "${tool.name}" on server "${server.name}".`,
+        parameters: tool.inputSchema as Record<string, unknown>,
         permission: mcpToolPermission(server.settings, tool),
         ...(timeoutMs !== undefined ? { timeoutMs } : {}),
         ...(maxOutputLength !== undefined ? { maxOutputLength } : {}),
@@ -90,7 +86,12 @@ async function* runMcpTool(
   ctx: Pick<ToolExecutionContext, "toolCallId" | "signal">,
 ): AsyncGenerator<AmspRecord, ToolResult> {
   const result = await server.call(toolName, args, ctx.signal);
-  const { text, images, failed } = projectToolResult(result, server.given);
+  const { text: rendered, images } = renderCallToolResult(result);
+  const failed = result.isError === true;
+  const text =
+    rendered === "" && failed && images.length === 0
+      ? "[tool reported an error with no message]"
+      : rendered;
   if (text !== "") {
     yield partialToolCallOutput({
       eventType: "delta",

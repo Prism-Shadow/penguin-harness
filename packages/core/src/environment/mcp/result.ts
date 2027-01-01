@@ -1,22 +1,5 @@
 /** Turns an MCP tool result into what the model reads: text and images. */
 import type { CallToolResult } from "@modelcontextprotocol/client";
-import { redact, redactResult, type GivenValue } from "./redaction.js";
-
-/**
- * `result` as the model reads it, with the values the server was `given` shown as their references;
- * `failed` when the tool itself reported a failure.
- */
-export function projectToolResult(
-  result: CallToolResult,
-  given: readonly GivenValue[],
-): { text: string; images: string[]; failed: boolean } {
-  const { text, images } = renderCallToolResult(result);
-  const failed = result.isError === true;
-  if (failed && text === "" && images.length === 0) {
-    return { text: "[tool reported an error with no message]", images, failed };
-  }
-  return { text: (failed ? redact : redactResult)(text, given), images, failed };
-}
 
 /**
  * Flattens a CallToolResult into Environment's output shape: joined text plus data-URL
