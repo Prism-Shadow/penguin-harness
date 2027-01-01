@@ -11,6 +11,8 @@
  *   edge, and a reload keeps it tucked. Tucked, the command palette still offers the exit.
  * - The handle brings the ball back, and Enter on the ball leaves the full page for the app's
  *   window.
+ * - On a phone's page it opens tucked away, so that nothing lies on the app's own buttons, also
+ *   after the reader brought it back and opened the page again; the handle and then the ball exit.
  */
 import { test, expect } from "@playwright/test";
 import { WHITE, contrastRatio, parseColor } from "../../ui/src/testing/color.ts";
@@ -94,5 +96,32 @@ test("the exit ball drags to the other edge, tucks away and comes back, and stil
   await expect(handle).toHaveCount(0);
   await ball.focus();
   await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/apps\?app=penguin_support%2Fsupport$/);
+});
+
+test("on a phone the exit ball opens tucked away each time, and still exits", async ({ page }) => {
+  await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  await setAccountPrefs(page.request, { lang: "en" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(FULL_PAGE);
+  await openFullPage(page);
+  const ball = page.getByRole("button", { name: "Exit full screen", exact: true });
+  const handle = page.getByRole("button", { name: "Show the exit button", exact: true });
+
+  await expect(handle).toBeVisible();
+  await expect(ball).toHaveCount(0);
+  const box = await handle.boundingBox();
+  expect(box.x + box.width).toBe(390);
+  expect(box.width).toBe(24);
+  await handle.click();
+  await expect(ball).toBeVisible();
+
+  await page.reload();
+  await openFullPage(page);
+  await expect(handle).toBeVisible();
+  await expect(ball).toHaveCount(0);
+
+  await handle.click();
+  await ball.click();
   await expect(page).toHaveURL(/\/apps\?app=penguin_support%2Fsupport$/);
 });
