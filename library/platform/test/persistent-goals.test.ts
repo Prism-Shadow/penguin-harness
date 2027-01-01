@@ -23,6 +23,8 @@
  *   runtime the awaited work runs on; the Session moves to a new one once the goal has ended.
  * - Given a hot update in the middle of a round, the rest that follows is the new generation's to
  *   end: it wakes the goal at the deadline, once, also when that passed between the two.
+ * - Given a computer that sleeps past the deadline, its timers standing still, the goal wraps up
+ *   within a minute of waking.
  *
  * While a Task runs:
  * - Given a limit reached with another request to come, the Task is told once, before that
@@ -40,7 +42,8 @@
  * - Given a limit reached before such a compaction or by it, one message tells the Task both:
  *   the one that waited to be delivered is taken back, and written anew for the new context.
  * - Given a message that arrives between two Tasks, the next Task gets it as steering; when the
- *   run ends instead, it starts a Task of its own.
+ *   run ends instead, it starts a Task of its own. So it does with one that a Task took at its very
+ *   end and did not deliver.
  *
  * Ending:
  * - Given the user's stop between two Tasks, the goal ends as `cancelled`; a run that breaks off
@@ -595,6 +598,16 @@ describe("persistent goals in the session manager", () => {
       expect(states().at(-1)).toMatchObject({ status: "time_limited" });
     });
 
+    it("a deadline that passed while the computer slept is met within a minute of waking", async () => {
+      await restingGoal();
+      runs.push(() => ends("time_limited"));
+      vi.setSystemTime(Date.now() + 2 * HOUR);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await until(() => inputs.length === 2);
+      await idle();
+      expect(inputs[1]).toEqual(["woken: deadline"]);
+    });
+
     it("after a hot update in the middle of the round, the new generation ends the rest, once", async () => {
       const round = gate();
       runs.push(async function* () {
@@ -901,6 +914,33 @@ describe("persistent goals in the session manager", () => {
       expect(steered).toEqual(goesOn ? [words] : []);
       expect(inputs.slice(1)).toEqual(goesOn ? [] : [[words]]);
       expect(manager.pendingFollowUpCount(sessionId)).toBe(0);
+    });
+
+    it.each([
+      ["the next Task of the run", true],
+      ["the goal at rest", false],
+    ])("a message a Task took and did not deliver reaches %s", async (_case, goesOn) => {
+      const last = gate();
+      runs.push(async function* () {
+        yield* request(0);
+        await last.opened;
+        if (!goesOn) return yield* rests();
+        yield* decides("continue", { round: 2 });
+        taskOpen = true;
+        yield* request(1);
+        yield* ends("complete");
+      });
+      runs.push(() => rests());
+      await start();
+      await until(last.reached);
+      const words = "use fewer tokens";
+      manager.steer(sessionId, [userText(words)], { text: words, images: [], files: [] });
+      expect(steered.splice(0)).toEqual([words]);
+      last.open();
+      await until(() => steered.length + inputs.length === 2);
+      await quiet();
+      expect(steered).toEqual(goesOn ? [words] : []);
+      expect(inputs.slice(1)).toEqual(goesOn ? [] : [[words, "answer the user"]]);
     });
   });
 

@@ -36,8 +36,8 @@ const RECORD_FILE = "GOAL.record.json";
 /** How many more model requests a Task may make once its goal has reached a limit: enough to wrap up, and an end for a model that goes on. */
 const WRAP_UP_REQUESTS = 10;
 
-/** setTimeout holds at most this long (about 24.8 days); a later deadline is armed again when the timer fires. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
+/** A deadline's timer looks at the clock again after this long at most: a timer stands still while the computer sleeps, and holds no more than about 24.8 days. */
+const CLOCK_CHECK_MS = 60_000;
 
 /** How a persistent goal ends (see the plugin's persistent.mjs). */
 const ENDINGS = [
@@ -488,6 +488,7 @@ export class PersistentGoals {
           if (progress) {
             // The stop hook decided: the run goes on with another Task, or the goal is at rest or over.
             await this.follows(entry, progress.decision === "continue" ? { used: 0 } : null);
+            this.keepSteering(entry);
             task = newTask(entry.goal);
           } else if (entry.goalRun) await this.observe(entry, task, msg);
         }
@@ -501,6 +502,15 @@ export class PersistentGoals {
         await this.end(entry, stopped ? "cancel" : "abandon");
       }
     }
+  }
+
+  /** What a Task took as steering and never delivered, for it was giving up its context by then, is the goal's next to take, or the resting goal's. */
+  private keepSteering(entry: RuntimeEntry): void {
+    if (!entry.goal) return;
+    const left = entry.pendingSteering.splice(0);
+    entry.followUps.unshift(
+      ...left.map(({ info, input, recall }) => ({ id: info.id, input, recall, steer: input })),
+    );
   }
 
   /** Whether a message for the run in progress is a persistent goal's to take, now or when its next Task runs. */
@@ -739,7 +749,7 @@ export class PersistentGoals {
     this.timers.delete(sessionId);
     if (this.disposed || !goal?.deadline || (deadlinePassed(goal) && !overdue)) return;
     const left = Math.max(0, Date.parse(goal.deadline) - Date.now());
-    const timer = setTimeout(() => this.onDeadline(sessionId), Math.min(left, MAX_TIMER_MS));
+    const timer = setTimeout(() => this.onDeadline(sessionId), Math.min(left, CLOCK_CHECK_MS));
     timer.unref?.();
     this.timers.set(sessionId, timer);
   }
