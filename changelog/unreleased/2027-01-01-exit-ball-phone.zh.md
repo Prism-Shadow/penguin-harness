@@ -3,7 +3,7 @@
 - **Date:** 2027-01-01
 - **Type:** fix
 - **Scope:** `web`、`library/workbench`
-- **PR:** [#0](https://github.com/Prism-Shadow/penguin-harness/pull/0)
+- **PR:** [#2626](https://github.com/Prism-Shadow/penguin-harness/pull/2626)
 
 [English](2027-01-01-exit-ball-phone.md)
 
