@@ -12,6 +12,10 @@
 - Node >= 24
 - pnpm 11（`corepack enable` 或 `npm install -g pnpm`）
 
+从克隆到一份能运行、测试通过的工作副本，每一步怎么做、各系统需要什么、哪一步失败说明什么，都写在
+[`.agents/skills/penguin-harness-setup/`](../.agents/skills/penguin-harness-setup/SKILL.md)，也可以让编码 Agent
+照着做。
+
 ## 搭建与日常命令
 
 ```bash
@@ -212,6 +216,8 @@ issue：数据根目录以明文保存 Provider 凭据，而 issue 是公开且�
 ## Pull Request
 
 - 从 `main` 拉分支；一个 PR 只聚焦一个主题。
+- 对本仓库没有写权限时，先 fork 仓库，把分支推到自己的 fork，再从那里向 `main` 开 PR；用 GitHub CLI 时，
+  在克隆里运行 `gh repo fork --remote` 即可配置好。
 - 初次参与本仓库？修复 issue 之前先在 issue 下留言，说明你要接手以及打算怎么修。我们不接受没有人工
   监督的自动化 PR。若一个在本仓库没有贡献记录的账号修复了别人提交的 issue、从未在该 issue 下留言，
   并且同一周在许多其他仓库开了 PR，工作流会给这个 PR 打上 `AI generated` 标签并关闭它。如果确有真人

@@ -1,0 +1,266 @@
+/**
+ * The Harness Map's page: its head and its parts. The look of each part is in the css file beside
+ * it. Ink, lines and the accent are the site's.
+ */
+.map {
+  --map-land: var(--site-canvas);
+  --map-tile: #f6f7f9;
+  --map-hover: #eef1f5;
+  --map-line: #e2e5ea;
+  --map-line-strong: #cfd4db;
+  --map-ink: #111827;
+  --map-muted: #5b6472;
+  --map-lit-ink: var(--color-brand-700);
+  --map-raised: #fff;
+  /* A layer has one colour everywhere; numbers are in the accent. */
+  --map-talk: #7c4ddb;
+  --map-extensions: #178a5f;
+  --map-manage: #c2620c;
+  --map-tools: #b8327f;
+  --map-builtin: #0c7489;
+  --map-repositories: #5d7a0c;
+  --map-engine: #1f2937;
+  --map-engine-bar: var(--map-engine);
+  --map-data: var(--color-brand-600);
+  /* How much of its colour a bar behind a text takes. */
+  --map-bar: 42%;
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: 0 1.5rem 6rem;
+  color: var(--map-ink);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+:root.dark .map {
+  --map-tile: #242424;
+  --map-hover: #2c2c2c;
+  --map-line: #2c2c2c;
+  --map-line-strong: #434343;
+  --map-ink: #f0f0f0;
+  --map-muted: #a6a6a6;
+  --map-lit-ink: var(--color-brand-200);
+  --map-raised: #1c1c1c;
+  --map-talk: #9a7bea;
+  --map-extensions: #2fa873;
+  --map-manage: #cf7c30;
+  --map-tools: #d65fa8;
+  --map-builtin: #35a3b8;
+  --map-repositories: #9cba3c;
+  --map-engine: #e6e6e6;
+  --map-engine-bar: #757575;
+  --map-data: var(--color-brand-300);
+  --map-bar: 62%;
+  /* Under light text the accent itself: its lighter step would turn grey here. */
+  --map-bar-data: var(--color-brand-600);
+}
+/* Good and bad, on the page and in its dialog. */
+:is(.map, .sh) {
+  --map-done: #15803d;
+  --map-lack: #b45309;
+}
+:root.dark :is(.map, .sh) {
+  --map-done: #4ade80;
+  --map-lack: #fbbf24;
+}
+.map button {
+  cursor: default;
+}
+
+/* ---------- Title ---------- */
+.map-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2.5rem 0 2.5rem;
+  text-align: center;
+}
+.map-ground {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 36rem;
+  mask-image: linear-gradient(#000 35%, transparent);
+  pointer-events: none;
+}
+.map-ground .neon-bg {
+  position: absolute;
+}
+.map-top h1 {
+  font-size: 2.75rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+.map-top p {
+  margin-top: 0.375rem;
+  color: var(--map-muted);
+  font-size: 1.125rem;
+}
+/* One row, with the canvas in sight below it; the prompt unfolds to be read. */
+.map-prompt {
+  display: grid;
+  align-items: center;
+  width: min(46rem, 100%);
+  margin-top: 1.5rem;
+  border: 1px solid var(--map-line);
+  border-radius: 16px;
+  background: var(--map-raised);
+  box-shadow: 0 8px 24px -16px rgb(17 24 39 / 0.25);
+  grid-template-columns: minmax(0, 1fr) auto;
+  text-align: left;
+}
+.map-prompt-row {
+  display: grid;
+  align-items: center;
+  align-content: center;
+  min-height: 4rem;
+  padding: 0.625rem 1rem 0.625rem 1.25rem;
+  border-radius: 15px;
+  column-gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr) 1rem;
+  text-align: left;
+}
+.map .map-prompt-row {
+  cursor: pointer;
+}
+.map-prompt-row strong {
+  grid-column: 1;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+.map-prompt-row > span {
+  overflow: hidden;
+  color: var(--map-muted);
+  line-height: 1.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Open, the whole text stands below. */
+.map-prompt[data-open] .map-prompt-row > span {
+  display: none;
+}
+.map-prompt-row svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  grid-column: 2;
+  grid-row: 1 / 3;
+  stroke: var(--map-muted);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+  transition: transform 150ms ease-out;
+}
+.map-prompt-row:hover svg {
+  stroke: var(--map-ink);
+}
+.map-prompt[data-open] .map-prompt-row svg {
+  grid-row: 1;
+  transform: rotate(180deg);
+}
+.map-prompt > .map-copy {
+  margin-right: 0.75rem;
+}
+.map-prompt pre {
+  padding: 0.875rem 1.25rem 1rem;
+  border-top: 1px solid var(--map-line);
+  grid-column: 1 / -1;
+  font-family: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.625rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.map-copy {
+  display: inline-flex;
+  height: 2.5rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 1.125rem;
+  border-radius: 8px;
+  background: var(--map-ink);
+  color: var(--map-land);
+  font-weight: 500;
+  transition: background-color 150ms ease-out;
+}
+.map-copy:hover {
+  background: color-mix(in srgb, var(--map-ink) 88%, var(--map-land));
+}
+.map-copy-text {
+  display: inline-grid;
+}
+.map-copy-text > span {
+  grid-area: 1 / 1;
+}
+.map-copy-text > span[aria-hidden="true"] {
+  visibility: hidden;
+}
+.map-copy svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* ---------- The parts ---------- */
+.map-part {
+  scroll-margin-top: 5rem;
+}
+.map-board {
+  scroll-margin-top: 69px;
+}
+.map-part + .map-part {
+  margin-top: 6rem;
+}
+/* Until the parts below the canvas are there. */
+.map-rest {
+  min-height: 100vh;
+}
+.map-part > h2 {
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 3rem;
+  margin-bottom: 1.5rem;
+  text-align: center;
+}
+/* What it is, and what it says about it. Each stays whole where they do not fit on one line. */
+.map-part > h2 > span {
+  display: inline-block;
+}
+.map-part > h2 > span + span {
+  margin-left: 0.25em;
+  color: var(--map-lit-ink);
+}
+
+/* ---------- A phone ---------- */
+@media (max-width: 767px) {
+  .map-prompt {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .map-prompt > .map-copy {
+    margin: 0 0.75rem 0.75rem;
+    justify-content: center;
+  }
+  .map {
+    padding: 0 1rem 4rem;
+  }
+  .map-top {
+    padding: 1.75rem 0 3rem;
+  }
+  .map-part > h2 {
+    margin-bottom: 1.25rem;
+    font-size: 1.5rem;
+    line-height: 2.25rem;
+  }
+  .map-top h1 {
+    font-size: 2.125rem;
+  }
+  .map-top p {
+    font-size: 1rem;
+  }
+  .map-part + .map-part {
+    margin-top: 4rem;
+  }
+}
