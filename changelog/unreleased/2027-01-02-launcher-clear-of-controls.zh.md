@@ -3,7 +3,7 @@
 - **Date:** 2027-01-02
 - **Type:** fix
 - **Scope:** `web`, `session`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2637](https://github.com/Prism-Shadow/penguin-harness/pull/2637)
 
 [English](2027-01-02-launcher-clear-of-controls.md)
 
