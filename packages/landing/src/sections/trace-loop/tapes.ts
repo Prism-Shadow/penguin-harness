@@ -71,7 +71,8 @@ export function paintTapes(
     };
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.globalAlpha = alpha;
+    // A quiet tape dims its text, not its sheet: the ring behind must not run through the lines.
+    ctx.globalAlpha = Math.min(1, alpha * 2.5);
     const light = ctx.createLinearGradient(0, seen(x, -length).y, 0, seen(x, 0).y);
     const edge = ctx.createLinearGradient(0, seen(x, -length).y, 0, seen(x, 0).y);
     light.addColorStop(0.05, `rgb(${sheet} / 0)`);
