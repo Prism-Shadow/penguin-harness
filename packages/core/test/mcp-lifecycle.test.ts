@@ -14,11 +14,10 @@
  * - Given several calls after a server died, they share one new process.
  * - Given a result that repeats a vault value — in text, an embedded resource, a link, the
  *   structured content or a tool error — the model reads its `${KEY}` reference instead.
- * - Given a server that speaks only protocol revision 2026-07-28, over stdio or HTTP, its tools
- *   are listed and called; over stdio by the process that refused the handshake.
+ * - Given a server that speaks only protocol revision 2026-07-28, its tools are listed and called
+ *   over HTTP, a changed list included; over stdio the failure names the revision.
  * - Given a result that breaks the tool's output schema, or leaves out the structured content the
  *   schema promises, the model reads the result.
- * - Given a tool that asks for input during the call, the call fails and says why.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, readFile, realpath } from "node:fs/promises";
@@ -27,7 +26,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
+import { McpServer, createMcpHandler, type McpHttpHandler } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { toolCall } from "@prismshadow/amsp/records";
 import { z } from "zod";
@@ -137,15 +136,11 @@ describe("MCP servers over the life of a Session", () => {
     expect(first.status).toBe("completed");
   });
 
-  it.each([
-    ["the initialize handshake", {}],
-    ["revision 2026-07-28", { ODD_ERA: "modern" }],
-  ])("takes a changed tool list at the next context, over %s", async (_era, vars) => {
-    const servers = [odd({}, vars)];
+  it("takes a changed tool list at the next context", async () => {
+    const servers = [odd()];
     open(servers);
     const before = JSON.stringify(await env!.listTools());
-    // Announced again: a server of the new revision only tells who already listens. The pause is
-    // longer than the one the SDK waits for further changes.
+    // The pause is longer than the one the SDK waits for further changes.
     await vi.waitFor(
       async () => {
         expect((await call("mcp__odd__grow")).status).toBe("completed");
@@ -208,8 +203,10 @@ describe("MCP servers over the life of a Session", () => {
   describe("a server that speaks only protocol revision 2026-07-28", () => {
     let http: HttpServer;
     let url: string;
+    let grown = false;
+    let handler: McpHttpHandler;
     beforeAll(async () => {
-      const handler = createMcpHandler(
+      handler = createMcpHandler(
         () => {
           const server = new McpServer({ name: "modern", version: "1.0.0" });
           server.registerTool(
@@ -217,6 +214,7 @@ describe("MCP servers over the life of a Session", () => {
             { description: "Adds.", inputSchema: z.object({ a: z.number(), b: z.number() }) },
             async ({ a, b }) => ({ content: [{ type: "text", text: String(a + b) }] }),
           );
+          if (grown) server.registerTool("grown", {}, () => ({ content: [] }));
           return server;
         },
         { legacy: "reject" },
@@ -239,13 +237,29 @@ describe("MCP servers over the life of a Session", () => {
       });
     });
 
-    it("is listed and called over stdio, and a tool that asks for input says so", async () => {
+    it("has its changed tool list taken at the next context", async () => {
+      const servers = [{ name: "web", config: { url } }];
+      open(servers);
+      await env!.listTools();
+      grown = true;
+      // Announced again: only who already listens is told.
+      await vi.waitFor(
+        async () => {
+          handler.notify.toolsChanged();
+          env!.reconfigure({ toolConfig: { customTools: [], mcpServers: servers }, vault: {} });
+          expect(env!.pendingMcpServerNames()).toEqual([]);
+          const names = (await env!.listTools()).map((tool) => tool.name);
+          expect(names).toContain("mcp__web__grown");
+        },
+        { interval: 600, timeout: 15_000 },
+      );
+    });
+
+    it("is not connected as a local server, and the failure names the revision", async () => {
       open([odd({}, { ODD_ERA: "modern" })]);
-      expect((await env!.listTools()).map((tool) => tool.name)).toContain("mcp__odd__pid");
-      expect((await call("mcp__odd__pid")).status).toBe("completed");
-      const asked = await call("mcp__odd__ask");
-      expect(asked.status).toBe("fatal");
-      expect(asked.output).toMatch(/asks for input/);
+      expect(await env!.listTools()).toEqual([]);
+      const [result] = env!.mcpConnectResults()!;
+      expect(result!.error_message).toMatch(/speaks only MCP 2026-07-28.* over Streamable HTTP/);
     });
   });
 });

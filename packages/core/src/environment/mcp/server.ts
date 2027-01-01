@@ -205,6 +205,7 @@ export class McpServerClient {
       return await connection.client.callTool(
         { name, arguments: args },
         {
+          // A call whose HTTP answer breaks off waits for it, too: https://github.com/modelcontextprotocol/typescript-sdk/issues/2739
           timeout: MAX_SDK_TIMEOUT_MS,
           ...(signal ? { signal } : {}),
           // Without the output schema the SDK returns every result: it would throw away one that

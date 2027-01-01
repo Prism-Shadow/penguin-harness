@@ -98,7 +98,7 @@ export class ScriptedMcp {
     });
   }
 
-  private usual(method: string, res: ServerResponse): Record<string, unknown> | undefined {
+  private usual(method: string, res: ServerResponse): ScriptedAnswer {
     if (method === "initialize") {
       res.setHeader("mcp-session-id", `s${(this.sessions += 1)}`);
       return {
@@ -107,6 +107,8 @@ export class ScriptedMcp {
         serverInfo: { name: "scripted", version: "1.0.0" },
       };
     }
+    // The question of revision 2026-07-28, which comes before any session.
+    if (method === "server/discover") return refuse(400, {}, "Server not initialized");
     if (method === "tools/list") return { tools: this.tools };
     if (method === "tools/call") return { content: [{ type: "text", text: "acted" }] };
     return undefined;
