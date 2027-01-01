@@ -123,7 +123,7 @@ export const en: Strings = {
   },
 
   results: {
-    title: (least, most) => `Results: 1\u2060/\u2060${most} to 1\u2060/\u2060${least} of the cost`,
+    title: "Results: a small fraction of the cost, with all data stored locally",
     product: "Product and model",
     cost: "Cost",
     accuracy: "Accuracy",
@@ -141,6 +141,22 @@ export const en: Strings = {
     method:
       "Cost and Tokens are suite totals, estimated at official prices. Accuracy covers every run.",
     all: "Full results",
+    place: {
+      name: "Where your data is kept",
+      finding:
+        "PenguinHarness sends conversations and files only to the model and services you choose.",
+      machine: "Your computer or server",
+      kept: ["Conversations and Traces", "Agents and memory", "Model keys", "Project files"],
+      folder: "The folder you choose",
+      sent: "Conversations and files",
+      service: "The model service you choose",
+      local: "With a model on your own machine, this content stays there.",
+      others: "Services you turn on",
+      othersSuch: "Such as chat apps, MCP servers and remote machines.",
+      method:
+        "A key goes only to its own service and to remote machines you add. Update checks and the plugin market send none of your content. Commands the agent runs use the network for their own purpose. Based on the code and on measurements of v0.2.23.",
+      report: "Network report",
+    },
   },
 
   scenarios: {
