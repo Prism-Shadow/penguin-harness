@@ -23,7 +23,8 @@
  * nothing for an install to send. A build prunes the older images, never one a job is still
  * installing (`holding`).
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -35,6 +36,7 @@ import type { MachinesCheckoutImage } from "./contract.js";
 import type { MachineBuildWriter, MachinePushedBuild } from "./ports.js";
 import { planOver } from "./install-server.js";
 import type { PushPlan } from "./install-server.js";
+import { stopProcessTree, stopTreeOnExit } from "./process-tree.js";
 
 /**
  * Packs this checkout's build into `outFile` as a gzipped upgrade body, telling `onLine` what
@@ -73,7 +75,7 @@ export class CheckoutImage {
     /** The release a machine downloads under the image: the checkout's own VERSION. */
     private readonly baseVersion: string,
     private readonly pack: CheckoutPacker,
-    private readonly now: () => Date = () => new Date(),
+    private readonly clock: Clock = systemClock,
     /** The server's own store writer (hmr/pushed-build.ts); null where none runs, and a build then fails. */
     private readonly writeBuild: MachineBuildWriter | null = null,
   ) {}
@@ -154,7 +156,7 @@ export class CheckoutImage {
       if (this.writeBuild === null) {
         return this.#failed("this server cannot lay a build's store down (no push seam).");
       }
-      const harness = await this.writeBuild(path.join(staging, "hmr"), build, this.now());
+      const harness = await this.writeBuild(path.join(staging, "hmr"), build, this.clock.now());
       const id = imageId(harness);
       // Built before, byte for byte: that image stays as it is, its harness.json included,
       // so a machine that already carries it reads as current.
@@ -344,17 +346,16 @@ export function deployPacker(checkoutRoot: string): CheckoutPacker {
       }
       // Ctrl-C in the dev terminal, a tsx-watch restart, the desktop quitting: the build goes
       // with the server.
-      const onExit = () => stopTree(child, "SIGTERM", true);
-      process.once("exit", onExit);
+      const disarmExit = stopTreeOnExit(child, { signal: "SIGTERM", group: PROCESS_GROUPS });
       let timedOut = false;
       const timer = setTimeout(() => {
         timedOut = true;
-        stopTree(child, "SIGKILL", false);
+        stopProcessTree(child, { signal: "SIGKILL", group: PROCESS_GROUPS });
       }, PACK_TIMEOUT_MS);
       timer.unref?.();
       const settled = () => {
         clearTimeout(timer);
-        process.off("exit", onExit);
+        disarmExit();
       };
       read(child.stdout);
       read(child.stderr);
@@ -379,39 +380,6 @@ export function deployPacker(checkoutRoot: string): CheckoutPacker {
         });
       });
     });
-}
-
-/**
- * Stops a build and every process it started: a signal to the process group it leads, or on
- * Windows `taskkill /T` over its tree — through spawnSync while this process is exiting, when
- * nothing asynchronous runs any more — and the build's own process when taskkill cannot.
- */
-function stopTree(child: ChildProcess, signal: NodeJS.Signals, exiting: boolean): void {
-  const pid = child.pid;
-  if (pid === undefined) return;
-  if (PROCESS_GROUPS) {
-    try {
-      process.kill(-pid, signal);
-    } catch {
-      // The group has ended already.
-    }
-    return;
-  }
-  const args = ["/pid", String(pid), "/T", "/F"];
-  if (exiting) {
-    const done = spawnSync("taskkill", args, { stdio: "ignore", windowsHide: true });
-    if (done.error !== undefined || done.status !== 0) child.kill();
-    return;
-  }
-  try {
-    const killer = spawn("taskkill", args, { stdio: "ignore", windowsHide: true });
-    killer.on("error", () => child.kill());
-    killer.on("exit", (code) => {
-      if (code !== 0) child.kill();
-    });
-  } catch {
-    child.kill();
-  }
 }
 
 function message(err: unknown): string {

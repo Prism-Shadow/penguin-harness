@@ -11,6 +11,7 @@
  */
 import type http from "node:http";
 import type { Duplex } from "node:stream";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 
 type CreateConnection = (
   options: unknown,
@@ -25,10 +26,10 @@ export class LinkActivity {
   readonly #heard = new Map<string, number>();
   /** Bytes per whole second of the last RATE_SPAN_MS, oldest first, by machine id. */
   readonly #seconds = new Map<string, Array<{ second: number; bytes: number }>>();
-  readonly #now: () => number;
+  readonly #clock: Clock;
 
-  constructor(now: () => number = Date.now) {
-    this.#now = now;
+  constructor(clock: Clock = systemClock) {
+    this.#clock = clock;
   }
 
   /**
@@ -65,7 +66,7 @@ export class LinkActivity {
 
   /** Marks `machineId` heard now, `bytes` having come in. */
   heard(machineId: string, bytes = 0): void {
-    const now = this.#now();
+    const now = this.#clock.now().getTime();
     this.#heard.set(machineId, now);
     const second = Math.floor(now / 1000);
     const seconds = this.#seconds.get(machineId) ?? [];
@@ -84,7 +85,7 @@ export class LinkActivity {
   rate(machineId: string): number {
     const seconds = this.#seconds.get(machineId);
     if (seconds === undefined || seconds.length === 0) return 0;
-    const now = Math.floor(this.#now() / 1000);
+    const now = Math.floor(this.#clock.now().getTime() / 1000);
     const live = seconds.filter((entry) => entry.second > now - RATE_SPAN_MS / 1000);
     if (live.length === 0) return 0;
     const span = now - live[0]!.second + 1;

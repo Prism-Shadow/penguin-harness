@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
@@ -22,6 +23,7 @@
     "./package.json": "./package.json",
     "./web": "./src/web/index.ts",
     "./web/projects/project-create-layer": "./src/web/projects/project-create-layer.tsx",
+    "./web/projects/project-dialogs/chat-defaults-section": "./src/web/projects/project-dialogs/chat-defaults-section.tsx",
     "./web/projects/project-dialogs/create-project-dialog": "./src/web/projects/project-dialogs/create-project-dialog.tsx",
     "./web/projects/project-dialogs/project-settings-dialog": "./src/web/projects/project-dialogs/project-settings-dialog.tsx",
     "./web/projects/project-dialogs/security-policy-section": "./src/web/projects/project-dialogs/security-policy-section.tsx",
@@ -34,6 +36,10 @@
     "./project": {
       "types": "./dist/project.d.ts",
       "import": "./dist/project.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
     },
     "./ports": {
       "types": "./dist/ports.d.ts",
@@ -74,6 +80,10 @@
     "./suggest-id": {
       "types": "./dist/suggest-id.d.ts",
       "import": "./dist/suggest-id.js"
+    },
+    "./config-fault": {
+      "types": "./dist/config-fault.d.ts",
+      "import": "./dist/config-fault.js"
     },
     "./access": {
       "types": "./dist/access.d.ts",
@@ -151,7 +161,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",
@@ -162,10 +172,13 @@
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
+    "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-library-workbench": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",

@@ -56,12 +56,6 @@ export abstract class ProjectChannels {
   abstract peekUser(userId: string): ProjectChannel | undefined;
 }
 
-/** One line at a time, as the id-suggestion kinds and route log their findings (the server's `Log` satisfies this structurally; the assembly binds it). */
-@Interface()
-export abstract class IdSuggestLog {
-  abstract line(text: string): void;
-}
-
 /**
  * The organization service's suggestion half, as the suggest-id route reaches it: the
  * organization domain sits above this package in the DAG, so the route takes the shape, and

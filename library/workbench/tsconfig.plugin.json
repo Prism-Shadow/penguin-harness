@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.workspace.json",
+  "compilerOptions": {
+    "paths": {
+      "@prismshadow/penguin-core/kernel": ["../../packages/core/src/kernel/index.ts"],
+      "@prismshadow/penguin-core/plugin": ["../../packages/core/src/plugin/index.ts"],
+      "@prismshadow/penguin-hmr": ["../../packages/hmr/src/index.ts"],
+      "@prismshadow/penguin-library-log": ["../../library/log/src/index.ts"],
+      "@prismshadow/penguin-library-db": ["../../library/db/src/index.ts"],
+      "@prismshadow/penguin-library-http/*": ["../../library/http/src/*"],
+      "@prismshadow/penguin-library-session": ["../../library/session/src/index.ts"],
+      "@prismshadow/penguin-library-agent/*": ["../../library/agent/src/*"],
+      "@prismshadow/penguin-library-scope": ["../../library/scope/src/index.ts"],
+      "@prismshadow/penguin-library-setting": ["../../library/setting/src/index.ts"],
+      "@prismshadow/penguin-library-trace": ["../../library/trace/src/index.ts"]
+    }
+  },
+  "files": ["src/plugin.ts"]
+}

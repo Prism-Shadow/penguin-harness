@@ -22,6 +22,7 @@
 @import "@prismshadow/penguin-ui/themes/geek/index.css";
 @import "@prismshadow/penguin-ui/themes/doodle/index.css";
 @import "@prismshadow/penguin-ui/fonts.css";
+@import "@prismshadow/penguin-ui/brand.css";
 
 /* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
 @layer base {

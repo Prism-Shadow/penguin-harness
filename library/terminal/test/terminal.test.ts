@@ -385,7 +385,7 @@ describe("link quality", () => {
 
   it("allows the full byte budget while the stream never waits on the socket", () => {
     let now = 0;
-    const meter = new SocketDrainMeter(() => now);
+    const meter = new SocketDrainMeter({ now: () => new Date(now) });
     for (let i = 0; i < 10; i++) {
       now += 300;
       meter.note(1000, 0); // delivered, with nothing waiting behind it
@@ -397,7 +397,7 @@ describe("link quality", () => {
 
   it("turns a slow delivery rate into a smaller allowance", () => {
     let now = 0;
-    const meter = new SocketDrainMeter(() => now);
+    const meter = new SocketDrainMeter({ now: () => new Date(now) });
     // 25kB leaves every 500ms with a backlog behind it throughout: a 50kB/s link.
     for (let i = 0; i < 40; i++) {
       now += 500;
@@ -412,7 +412,7 @@ describe("link quality", () => {
 
   it("never drops the allowance below the floor the low-water mark needs", () => {
     let now = 0;
-    const meter = new SocketDrainMeter(() => now);
+    const meter = new SocketDrainMeter({ now: () => new Date(now) });
     for (let i = 0; i < 20; i++) {
       now += 500;
       meter.note(10, 400_000); // a trickle, with the viewer far behind

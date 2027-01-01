@@ -41,8 +41,10 @@ import { ExtensionPairing } from "../../src/server/extension-pairing.js";
 import { builtinBrowserRoutes } from "../../src/server/routes.js";
 import { BuiltinBrowser } from "../../src/server/service.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { MACHINE_SCHEMA } from "@prismshadow/penguin-library-machine";
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { handleError } from "./host.js";
 import { FakeChrome } from "./fake-chrome.js";
 import { evaluated, expressionOf } from "./fake-shell.js";
@@ -64,7 +66,7 @@ let db: DatabaseSync;
 const browsers: BuiltinBrowser[] = [];
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-bb-chrome-"));
-  db = openDatabase(":memory:");
+  db = openDatabase(":memory:", [AUTH_SCHEMA, MACHINE_SCHEMA]);
   db.exec(
     "INSERT INTO users (user_id, password_hash, is_admin, created_at) VALUES ('alice', 'h', 0, '2026-10-02T00:00:00.000Z')",
   );
