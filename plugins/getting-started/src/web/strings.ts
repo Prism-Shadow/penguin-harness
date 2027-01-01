@@ -106,7 +106,7 @@ const en: typeof zh = {
     },
     evolve: {
       description:
-        "The Self-Evolution Workbench scores your agent, then improves it. In the example, press Use: Evaluate first, then Optimize.",
+        "Score your agent, then improve it: press Use in the example, first Evaluate, then Optimize.",
       action: "Open the example",
     },
     evolveRunning: {
