@@ -12,7 +12,7 @@ A test report one can work with: every test of a new bulk export against every r
 ## The app
 
 - **The table**: twelve tests in three groups, six rounds. A cell holds twenty runs with different orders, so a test that fails only now and then shows as just that.
-- **A cell** opens the first failure: what was expected, what came out, and the change that corrected it in the next round.
+- **A cell** opens the first failure: what was expected, what came out, and the change that corrected it in a later round.
 - **Undo a change** and the last round runs again without it: one sees which tests hold it in place.
 - **Run again** repeats everything with other random orders.
 
