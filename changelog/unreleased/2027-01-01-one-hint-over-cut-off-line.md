@@ -3,6 +3,7 @@
 - **Date:** 2027-01-01
 - **Type:** fix
 - **Scope:** `ui`
+- **PR:** [#2631](https://github.com/Prism-Shadow/penguin-harness/pull/2631)
 
 [中文版](2027-01-01-one-hint-over-cut-off-line.zh.md)
 

@@ -3,6 +3,7 @@
 - **Date:** 2027-01-01
 - **Type:** fix
 - **Scope:** `session`, `web`
+- **PR:** [#2631](https://github.com/Prism-Shadow/penguin-harness/pull/2631)
 
 [English](2027-01-01-first-message-waits-for-agent.md)
 
