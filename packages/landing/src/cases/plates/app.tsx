@@ -1,5 +1,5 @@
 /**
- * Reads licence plates: a wall of camera pictures, each with the plate the chosen version of the
+ * Reads license plates: a wall of camera pictures, each with the plate the chosen version of the
  * model found and what it read, and beside it how good that version is. The large picture can be
  * changed: another car, another weather, a plate of one's own; the model then reads it right here.
  */

@@ -7,7 +7,7 @@ look:
 - another kind of weather or another plate draws a new large picture, and a few moments later its seven letters and the time it took stand below it;
 - the model files load: no message says that the model did not load;
 ---
-Reads licence plates with a small model that runs in the browser, and shows how good each version of that model is. It was trained and tested on synthetic pictures.
+Reads license plates with a small model that runs in the browser, and shows how good each version of that model is. It was trained and tested on synthetic pictures.
 
 ## The app
 
