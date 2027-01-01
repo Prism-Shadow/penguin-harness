@@ -55,7 +55,7 @@ describe("what the band says", () => {
           { label: "workdir", lines: [["../a/long/way/off"]], code: true },
         ],
         said: { label: "The agent says:", lines: [["Look at the files"]] },
-        warnings: ["Outside the workspace: /srv/off"],
+        warnings: ["1 mark"],
         reason: { text: "A rule asks", hint: "It asks every time." },
       }),
     );
@@ -63,7 +63,7 @@ describe("what the band says", () => {
       "Run commandexec_command" +
         "cmdecho hallo  rm -f note.txtworkdir../a/long/way/off" +
         "The agent says: Look at the files" +
-        "Outside the workspace: /srv/offA rule asksAllowDeny",
+        "1 markA rule asksAllowDeny",
     );
     expect(container.querySelector("[data-tooltip]")?.getAttribute("data-tooltip")).toBe(
       "It asks every time.",
