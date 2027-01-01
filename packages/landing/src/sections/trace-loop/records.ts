@@ -262,43 +262,37 @@ const OTHER_HARNESSES: Record<"zh" | "en", readonly TapeLine[]> = {
 };
 
 /**
- * The places Exploration Mode can dig in; a tape ends with what was found there. `brief` is the
- * place and the finding where there is no room for more.
+ * The places Exploration Mode digs in (plugins/explore), from left to right; a tape ends with what
+ * was found there. `brief` is the place and the finding where there is no room for more.
  */
-const PLACES = {
-  talk: {
+const PLACES = [
+  {
     name: { zh: "长对话", en: "Long conversation" },
     lines: CONVERSATION,
     brief: { zh: ["长对话", "习惯"], en: ["Chat", "Habit"] },
   },
-  projects: {
-    name: { zh: "本机项目", en: "Projects here" },
+  {
+    name: { zh: "本机项目", en: "Your projects" },
     lines: PROJECTS,
     brief: { zh: ["本机项目", "约定"], en: ["Projects", "Rule"] },
   },
-  harnesses: {
+  {
     name: { zh: "Claude Code 与 Codex", en: "Claude Code, Codex" },
     lines: OTHER_HARNESSES,
-    brief: { zh: ["其他 Agent", "决定"], en: ["Other agents", "Decision"] },
+    brief: { zh: ["其他 Agent", "决定"], en: ["Agents", "Decision"] },
   },
-  web: {
+  {
     name: { zh: "互联网", en: "The web" },
     lines: WEB,
     brief: { zh: ["互联网", "新版本"], en: ["Web", "Version"] },
   },
-};
-export type Place = keyof typeof PLACES;
-/**
- * The ones the page shows, from left to right: only what plugins/explore really reads. The
- * words about them (strings.ts) follow this list.
- */
-export const DUG: readonly Place[] = ["talk", "web"];
+];
 
-export const sourcesFor = (locale: "zh" | "en", places = DUG) =>
-  places.map((id) => ({
-    name: PLACES[id].name[locale],
-    lines: PLACES[id].lines[locale],
-    brief: PLACES[id].brief[locale],
+export const sourcesFor = (locale: "zh" | "en") =>
+  PLACES.map(({ name, lines, brief }) => ({
+    name: name[locale],
+    lines: lines[locale],
+    brief: brief[locale],
   }));
 
 /** What a tape on a phone has room for, a word or two. */
