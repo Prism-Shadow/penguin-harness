@@ -31,7 +31,9 @@ rest of the run's plan.
    - the entry, quoted;
    - the surface it is checked through (a UI page, a CLI command, the installer, a server
      response), and the steps to reach it;
-   - what must be seen if the change is there;
+   - what must be seen if the change is there. For a change to saved work or navigation,
+     plan the [state transitions](../../README.md#state-coverage), including a return to the
+     original item and something that must not change;
    - or "not applicable" with the reason, decided now (for example, a Windows-only change on a
      Linux run).
 
@@ -48,7 +50,8 @@ Read `handover.md` first and sign in to the server it names. Keep `oplog.md` fro
      verified** with the reason: it could not be reached, it behaved differently, or it needs
      something this environment lacks. Rows the plan marks "not applicable" stay so.
    - Screenshot: `c<nn>-<nn>-<what>.png`, numbered by row.
-   - Counter-example: a verdict without a screenshot or a quoted line behind it.
+   - Counter-example: a tab reopened but its contents were never checked. If an entry makes
+     several promises, show which were verified and which still lack evidence.
 2. **When a row's steps turn out wrong** (the page moved, the command was renamed), find the
    change another way, record the corrected steps in the report, and give the verdict on what was
    found.

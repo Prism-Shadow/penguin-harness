@@ -1,5 +1,5 @@
 ---
-title: Use the CLI as a new user, along a fixed path and then freely
+title: Check the installed CLI on a fixed path, then explore freely
 starts_from: install/from-ref
 inputs:
   handover: <RUN>/install/from-ref/handover.md
@@ -10,10 +10,9 @@ platforms: [linux, macos, windows]
 
 ## Goal
 
-Use the freshly installed `penguin` command the way a new user would, with nothing but its own
-help text to go on. First walk a fixed path, so that runs on different refs and platforms can be
-compared step by step; then explore freely and look for what a new user would trip over in the
-terminal.
+Check the installed `penguin` command against its own help, then explore beyond the
+fixed path. The fixed path compares refs and platforms. It cannot tell us how a
+newcomer would find a command.
 
 ## Steps
 
@@ -21,7 +20,13 @@ Read `handover.md` first. Run every command with the `HOME` it names and the ins
 never a CLI from a checkout. Keep `oplog.md` from the first command: one line per command, with the
 time, the command line, its exit code, and the first lines of its output. Save each command's full
 output under `evidence/` and screenshot the terminal where the layout matters (tables, colours,
-wrapping).
+wrapping). Omit credentials, authorization headers and sign-in links.
+
+If the plan calls for a first visit, give a separate participant only this job before
+the tour: “Which Project and Agent can I use here? Write down both IDs for the next
+shift. Don't change anything.” Leave them the installed command and its help, not
+the steps below. Keep the first choice, any help requested and their answer separate
+from the fixed results. Compare the IDs with step 4.
 
 The fixed path:
 
@@ -32,14 +37,16 @@ The fixed path:
 3. **Reach the server.** Sign in to the server from `handover.md` with `penguin auth`, as its help
    describes. Record each prompt and message.
 4. **Projects and Agents.** `penguin project` and `penguin agent` listings; the default Project and
-   Agent a new install has.
+   Agent a new install has. Compare `penguin project ls --json` with the planned Project
+   before changing configuration or starting work. Stop those steps on a mismatch.
 5. **Configuration.** `penguin config` as its help describes: read the current configuration, set
    the model credential from the plan (skip with "none" and record what later steps say about the
    missing credential).
-6. **A task.** `penguin run` with a one-line prompt; then `penguin ls`, `penguin logs` and
-   `penguin cost` for the Session it made. A Session `penguin run` opens is archived: `ls` lists
-   it with `-a`, and the Web App shows it under Settings › Archived chats of the same Project,
-   not in the sidebar. Record whether both hold.
+6. **A task.** With `none`, record the missing prerequisite and go to step 7 without sending.
+   Otherwise, use `penguin run` with a one-line prompt. Compare `penguin session ls` with
+   `penguin session ls -a`. A new CLI job should appear only in the latter and under
+   Settings › Archived chats of the same Project in the Web App. Read its history with
+   `penguin session log <id>` and match the ID in `penguin cost --by session`.
 7. **Mistakes.** An unknown command, a missing required argument, a wrong option value. Each
    error must say what was wrong and what to do; quote it.
 

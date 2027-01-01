@@ -1,5 +1,5 @@
 ---
-title: Walk the Web App as a new user, along a fixed path and then freely
+title: Check the Web App on a fixed path, then explore freely
 starts_from: install/from-ref
 inputs:
   handover: <RUN>/install/from-ref/handover.md
@@ -10,9 +10,9 @@ platforms: [linux, macos, windows]
 
 ## Goal
 
-Use the freshly installed product the way a new user would. First walk a fixed path, so that runs
-on different refs and platforms can be compared step by step; then explore freely and look for
-what a new user would trip over.
+Compare the same Web App controls across refs and platforms, then explore what happens
+after using them. This tour gives away the route. For a discovery check, run
+[resume-work](../resume-work/TASK.md) first with a separate participant.
 
 ## Steps
 
@@ -24,19 +24,27 @@ The fixed path. On every page, list the page's title, switches and buttons, each
 absent, and take one screenshot per step (`s<nn>-01-<what>.png`):
 
 1. **First page after sign-in.** Notices shown, the sidebar, the Project switcher.
-2. **Project switcher.** Open it; list the entries and actions.
-3. **New Session.** Start one and look at the composer. Sending needs a model credential; when
-   none is configured, record the message the product gives, then set the one from the plan under
-   Models (an invalid key is enough to get a Session created) and record what happens.
+2. **Project switcher.** Open it; list the entries and actions. Can you tell two Projects
+   with the same role apart before choosing one? Record any label visible only on hover.
+3. **New Session.** Inspect the composer. Type a distinctive draft, switch to another view
+   and return. Record the text and selected Agent before and after. With a model credential
+   authorized in the plan, configure it under Models if necessary. Start a Session with the
+   test draft and record the result. With `none`, record what the app offers without sending.
+   Mark only the checks that need a Session as blocked and continue the other steps.
    When choosing a working directory, confirm the typed path (Enter) before using it, and record
    whether the chosen directory is the one the Session got.
 4. **System settings.** Open every page, in both groups, and record each page's controls.
-5. **Files.** Open the Files panel of the Session from step 3; create a folder and a text file,
-   and check they show up.
+5. **Files.** In the Session from step 3, open Files, create a folder and save a text file
+   inside it with a short test phrase. Leave the panel, then reopen the file and read it back.
+   Without a Session, try Files beside the selected test folder under New chat. Record
+   this separately: it does not check whether a Session received the selected folder.
 6. **Models.** The providers listed and the actions offered for each.
 7. **Sandbox.** Where sandboxing is offered (settings, or a Session's permissions); which backends
    are listed for this platform; whether one that does not apply to this platform reads as "not
    applicable" rather than as missing.
+
+For a separate check with two disposable Projects, see
+[switch-customers](../switch-customers/TASK.md).
 
 Then explore freely for the rest of the budget: menus not on the path, the company mode switch,
 resizing the window to a phone width, switching the interface language. Every finding gets its
@@ -53,8 +61,8 @@ exploration), `shots/`, `oplog.md`, `issues.md`.
 
 ## Done when
 
-Every step of the fixed path has a screenshot and a present/absent list, the free exploration has
-used its share of the budget, and every finding is in `issues.md`.
+Each fixed step has a screenshot and a present/absent list, or a reason it was blocked.
+Free exploration has used its share of the budget and every finding is in `issues.md`.
 
 ## Never
 
