@@ -905,6 +905,14 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     await toolHeader.evaluate((el) => el.clientHeight),
     "tool-card header stays single-line @390",
   ).toBeLessThanOrEqual(40);
+  // Measure the reply once it is whole. While it fades in, each new stretch of text is a box of
+  // its own, and the box of one that wraps spans two lines, over its neighbours' words.
+  await expect(page.getByRole("link", { name: /descriptive-file-name-v3\.html$/ })).toBeVisible();
+  await expect(
+    page.locator(
+      '.ui-stream[data-state="streaming"], .ui-stream[data-settling], .ui-stream [data-arrive]',
+    ),
+  ).toHaveCount(0);
   expect(await textOverlaps(page), "finished @390 no overlapping text").toEqual([]);
 
   // A DENIED call must state its outcome once, not twice: the deny path itself reports
