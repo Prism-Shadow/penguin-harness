@@ -6,8 +6,6 @@
  * Docs: /docs/cli § "Approval modes (--approve)"; /docs/tools § "Approval".
  */
 import { createInterface } from "node:readline";
-import type { ReadStream } from "node:tty";
-import { setTimeout as delay } from "node:timers/promises";
 import type { ApprovalDecision, ApproveFn } from "@prismshadow/penguin-core";
 import type { CliCommandMessages } from "@prismshadow/penguin-core/cli";
 import {
@@ -123,36 +121,14 @@ function defaultApprovalMessages(): ApprovalMessages {
   return { language, ...(language === "zh" ? sessionruntimeZh : sessionruntimeEn) };
 }
 
-/** How long the terminal gets to hand over what was typed while nobody was reading. */
-const TYPE_AHEAD_MS = 30;
-
-/**
- * Throws away what was typed at a terminal before the question: it is no answer to it. Raw mode,
- * or a line without its Enter would stay behind in the terminal. True for a Ctrl-C, which raw mode
- * hands over as a character: it denies.
- */
-async function discardTypeAhead(input: ReadStream): Promise<boolean> {
-  let interrupted = false;
-  const discard = (chunk: Buffer | string): void => {
-    interrupted ||= chunk.toString().includes("\x03");
-  };
-  input.setRawMode(true);
-  input.on("data", discard);
-  await delay(TYPE_AHEAD_MS);
-  input.off("data", discard);
-  input.pause();
-  input.setRawMode(false);
-  return interrupted;
-}
-
 /**
  * One-off interactive approval Q&A (for non-persistent REPL scenarios like `run`). The pending
  * tool call has already been streamed above. Input-stream EOF/close is treated as a deny;
  * Ctrl-C while waiting is collapsed to a deny by the caller (run) via `denyActivePrompt`. The
- * readline instance is closed after reading. What was typed at a terminal before is thrown away; a
- * pipe keeps its lines, of which each answers one call, and any but a yes is a no.
+ * readline instance is closed after reading. From a pipe each line answers one call, and any but a
+ * yes is a no.
  */
-export async function promptApproval(
+export function promptApproval(
   opts: PromptApprovalOptions = {},
 ): Promise<ApprovalDecision | undefined> {
   // The caller's stream, or the terminal's, which this prompt releases once it is answered.
@@ -162,17 +138,10 @@ export async function promptApproval(
     // An already-ended or closed stream never emits `end`/`close` again; attaching readline
     // to it would hang instead of denying.
     terminal?.release();
-    return "deny";
+    return Promise.resolve("deny");
   }
   const output = opts.output ?? process.stdout;
   const t = opts.t ?? defaultApprovalMessages();
-  if (isTerminal(input)) {
-    const interrupted = await discardTypeAhead(input as ReadStream);
-    if (interrupted || !input.readable) {
-      terminal?.release();
-      return "deny";
-    }
-  }
   const rl = createInterface({ input, output });
   return new Promise((resolve) => {
     let resolved = false;
