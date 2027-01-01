@@ -6,6 +6,9 @@
  * - Given styles that arrive late, so that the first layout is a sliver, the page still comes out
  *   whole and nothing throws.
  * - Given a first screen, the figures stand under the buttons and the product begins below them.
+ * - Given any visit, the loading picture makes way for the page, even where the code never comes, and
+ *   the four figures then count from 1 to their values; under reduced motion they stand there.
+ * - Given the visitor's theme, the app is shown in the same one.
  * - Given the RSI Loop on a large screen, its picture stays while the scroll takes the job round,
  *   forward and back; on a phone it plays by itself; under reduced motion it is finished and the
  *   page scrolls past it like any other.
@@ -175,6 +178,74 @@ for (const [width, film] of [
     await expect(app.locator("img")).toBeVisible();
   });
 }
+
+/** What the four figures read, and whether the loading picture is there, whenever it changes. */
+const watchFigures = (page) =>
+  page.addInitScript(() => {
+    window.seen = [];
+    const look = () => {
+      const read = [...document.querySelectorAll("main dl:first-of-type dd [data-count]")].map(
+        (figure) => figure.textContent,
+      );
+      const covered = !!document.querySelector("#boot:not([data-leaving])");
+      if (read.length && read.join() !== window.seen.at(-1)?.read.join())
+        window.seen.push({ read, covered });
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+const number = (reading) => Number(reading.replace(/[,+]/g, ""));
+/** Every figure shows the value that is read aloud. */
+const settled = (page) =>
+  page.waitForFunction(() => {
+    const shown = [...document.querySelectorAll("main dl:first-of-type dd [data-count]")];
+    return (
+      shown.length === 4 && shown.every((f) => f.textContent === f.previousSibling.textContent)
+    );
+  });
+
+test("the four figures count from 1 on every visit", async ({ page }) => {
+  await watchFigures(page);
+  for (const visit of [() => page.goto("/"), () => page.reload()]) {
+    await visit();
+    await settled(page);
+    const seen = await page.evaluate(() => window.seen);
+    expect(seen[0].read.map(number)).toEqual([1, 1, 1, 1]);
+    expect(seen.slice(1).every(({ covered }) => !covered)).toBe(true);
+    expect(seen.length).toBeGreaterThan(20);
+    expect(Math.min(...seen.at(-1).read.map(number))).toBeGreaterThan(1);
+  }
+  const counted = await page.evaluate(() => window.seen.at(-1).read);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await settled(page);
+  expect(await page.evaluate(() => window.seen.map(({ read }) => read))).toEqual([counted]);
+});
+
+test("the loading picture goes by itself when the code never comes", async ({ page }) => {
+  await page.route(/\.(js|tsx?)(\?|$)/, (route) => route.abort());
+  await page.goto("/");
+  const picture = page.locator("#boot");
+  await expect(picture).toBeVisible();
+  await picture.evaluate((element) =>
+    element.getAnimations().forEach((animation) => (animation.currentTime = 15_500)),
+  );
+  await expect(picture).toBeHidden();
+});
+
+test("the app is shown in the visitor's theme", async ({ page }) => {
+  await speak(page, "en");
+  const picture = page.locator(".app-film img").first();
+  for (const [colorScheme, file] of [
+    ["dark", /opening-en(-[\w-]{8})?\.webp/],
+    ["light", /opening-en-light(-[\w-]{8})?\.webp/],
+  ]) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/");
+    await expect(picture).toHaveAttribute("src", file);
+    await expect(picture).toHaveAttribute("data-still", "ready");
+  }
+});
 
 /** The racing game of the Harness OS section. */
 const race = (page) => page.getByRole("group", { name: "Night racer" });
