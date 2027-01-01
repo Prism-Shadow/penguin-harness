@@ -72,8 +72,11 @@ function loadBench() {
   return { DATA_BENCH: pick("DATA_BENCH"), CODE_BENCH: pick("CODE_BENCH") };
 }
 
+// `board` is GitHub's page colour: a picture follows the reader's system, which can differ from the page
+// it stands on, and its text has to stay readable then.
 const THEMES = {
   light: {
+    board: "#ffffff",
     strong: "#1f2328",
     mid: "#52514e",
     muted: "#898781",
@@ -82,6 +85,7 @@ const THEMES = {
     bar: "#898781",
   },
   dark: {
+    board: "#0d1117",
     strong: "#f0f3f6",
     mid: "#c3c2b7",
     muted: "#898781",
@@ -163,6 +167,7 @@ function render(theme, { DATA_BENCH, CODE_BENCH }) {
   const alt =
     "Benchmark: PenguinHarness vs Claude Code vs OpenAI Codex on two suites — comparable accuracy at a small fraction of the cost";
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(alt)}">
+<rect width="${W}" height="${H}" rx="8" fill="${t.board}"/>
 ${text(148, 36, "Accuracy · suite total · higher is better", { fill: t.muted })}
 ${text(596, 36, "Total cost (USD) · lower is better", { fill: t.muted })}
 ${suite(t, 68, "Data analysis — 15 tasks, single run", DATA_BENCH)}

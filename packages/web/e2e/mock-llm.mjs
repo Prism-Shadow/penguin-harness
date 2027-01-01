@@ -1,6 +1,11 @@
 /**
  * Mock Anthropic Messages API (streaming SSE) for E2E.
  * Branches on request body:
+ *  - the journeys (journey-*.spec): what the person writes in walks/*.mjs, and the Self-Evolution
+ *    Workbench's own Evaluate and Optimize prompts -> tool_use(exec_command) running
+ *    journey-agent.mjs, then a one-line reply; a question to an Agent that was taught -> what its
+ *    system prompt says about it;
+ *    "journey held reply" -> a reply held open until GET /journey/release
  *  - title request (prompt contains "concise title") -> short text
  *  - files-card probe ("files card test") -> text with two backtick paths (one real, one missing)
  *  - "files rewrite test <cmd>" -> tool_use(exec_command) running <cmd>, then a short final text
@@ -31,8 +36,15 @@
  *    (sticky-rows.spec scrolls an open output under the pinned group head and tool row)
  *  - last message has tool_result -> final text (turn 2)
  *  - otherwise (first user turn) -> thinking + text + tool_use(exec_command)
+ *
+ * It is the image model too: POST /v1/images/generations and /v1/images/edits, the OpenAI Images
+ * API, answer with the pictures of journey-pictures.mjs, and GET /v1/images says how many it drew.
  */
 import http from "node:http";
+import { fileURLToPath } from "node:url";
+import { NIGHT, SUNRISE, pngSize } from "./journey-pictures.mjs";
+import { CHORE } from "./walks/browser-operations.mjs";
+import { SAY } from "./walks/robots.mjs";
 
 /** The run_subagent prompt; also the marker the mock uses to detect "this is the child session's own request". */
 const SUBAGENT_PROMPT = "Count the TODO items in the repository";
@@ -99,7 +111,114 @@ function block(res, index, start, deltas, extra) {
   sse(res, "content_block_stop", { type: "content_block_stop", index });
 }
 
+let imagesDrawn = 0;
+
+/** Replies a journey spec holds open: each entry finishes one of them. */
+const heldReplies = [];
+
+/** Whether a message carries what the person of walks/robots.mjs writes, in either language. */
+const says = (text, what) => Object.values(SAY).some((say) => text.includes(say[what]));
+
+/**
+ * What the shell of a journey spec's Agent runs for the conversation's newest request, and what
+ * the Agent says once it has run. The home page's examples send the app's own prompts, so a
+ * prompt that stops saying what an Agent needs fails the spec. `cmd` is null once the request's
+ * command has run; what it printed as `reply: …` is then part of what the Agent says.
+ */
+function journeyTurn({ messages, system, model }) {
+  const textOf = (message) =>
+    typeof message.content === "string"
+      ? message.content
+      : (message.content ?? [])
+          .filter((part) => part.type === "text")
+          .map((part) => part.text)
+          .join("\n");
+  // What an Agent was taught stands in its AGENTS.md, which comes with the system prompt.
+  const taught = (pattern) =>
+    pattern
+      .exec(textOf({ content: system ?? "" }))
+      ?.slice(1)
+      .find(Boolean);
+  const field = (text, name) => new RegExp(`- ${name}[:：] ?\`([^\`]+)\``).exec(text)?.[1] ?? "";
+  for (let at = messages.length - 1; at >= 0; at--) {
+    if (messages[at].role !== "user") continue;
+    const text = textOf(messages[at]);
+    const shop = /https?:\/\/[\w.:]+\/practice\/shop\//.exec(text)?.[0] ?? "";
+    let args = null;
+    let reply = "";
+    const lang = /\p{Script=Han}/u.test(text) ? "zh" : "en";
+    const say = (en, zh) => (lang === "zh" ? zh : en);
+    if (/monthly budget|每月预算/.test(text)) {
+      args = ["update-app", lang];
+      reply = say("Money Book has the monthly budget now.", "小账本加上了每月预算。");
+    } else if (/Money Book|小账本/.test(text)) {
+      args = ["build-app", lang];
+      reply = say("Money Book is in the App Center.", "小账本已经在应用中心里了。");
+    } else if (/evaluate the Test Agent on this frozen|已冻结的 Benchmark 上评估/.test(text)) {
+      args = [
+        "evaluate",
+        ...["BENCHMARK_DIR", "model_id", "test_agent_id"].map((n) => field(text, n)),
+      ];
+      reply = say("The evaluation runs in the background.", "评估在后台进行。");
+    } else if (/the Test Agent against its frozen|已冻结的 Benchmark 优化/.test(text)) {
+      // The person's own words, the Focus, come before the workbench's part of the prompt.
+      const rule = text.replace(/^\[use_skills\][^]*?\[\/use_skills\]\s*/, "").split("\n\n")[0];
+      args = [
+        "optimize",
+        ...["BENCHMARK_DIR", "model_id", "test_agent_id"].map((n) => field(text, n)),
+        rule,
+      ];
+      reply = say("The next version is on trial in the background.", "新版本正在后台试跑。");
+    } else if (/Shop Helper|小店客服/.test(text)) {
+      args = ["build-support", /\[attached file: ([^\]]+)\]/.exec(text)?.[1] ?? "", model];
+      reply = say("Shop Helper is in the making, in the background.", "小店客服正在后台搭建。");
+    } else if (/cable is missing|少发了一根线/.test(text)) {
+      const sign = taught(/reply to a customer: (.+)\.$|结尾都署名：(.+)。$/m) ?? "";
+      return { cmd: null, reply: say("The cable is on its way.", "线马上补发。") + ` ${sign}` };
+    } else if (/for 20 days|20 天/.test(text)) {
+      const rule = taught(/^- (.*(?:within 14 days|14 天内).*)$/m);
+      const reply = rule === undefined ? say("I do not know.", "我不知道。") : say("No", "不能退");
+      return { cmd: null, reply: rule === undefined ? reply : `${reply}: ${rule}` };
+    } else if (says(text, "first")) {
+      return { cmd: null, reply: "Hello! I am ready to draw." };
+    } else if (says(text, "daily")) {
+      args = ["draw"];
+    } else if (says(text, "picture")) {
+      // The size is in the picture's own bytes: the Agent can only name it when they reached it.
+      const picture = (Array.isArray(messages[at].content) ? messages[at].content : []).find(
+        (part) => part.type === "image",
+      );
+      const path = /\[attached image: ([^\]]+)\]/.exec(text)?.[1];
+      args = ["draw", path];
+      if (picture !== undefined) {
+        const { width, height } = pngSize(Buffer.from(picture.source.data, "base64"));
+        reply = `Your picture is ${width} by ${height}. `;
+      }
+    } else if (Object.values(CHORE).some((chore) => text.includes(chore(shop)))) {
+      args = ["file-report", shop];
+    }
+    if (args === null) continue;
+    const since = JSON.stringify(messages.slice(at));
+    const ran = since.includes("journey-agent.mjs");
+    // The printed line ends at the end of its JSON-escaped line.
+    reply += /reply: ((?:[^"\\])+)/.exec(since)?.[1] ?? "";
+    const script = fileURLToPath(new URL("./journey-agent.mjs", import.meta.url));
+    const cmd = ["node", script, ...args].map((part) => `'${part}'`).join(" ");
+    return { cmd: ran ? null : cmd, reply };
+  }
+  return null;
+}
+
 const server = http.createServer((req, res) => {
+  if (req.method === "GET" && req.url === "/v1/images") {
+    res.writeHead(200, { "content-type": "application/json" }).end(String(imagesDrawn));
+    return;
+  }
+  if (req.method === "GET" && req.url === "/journey/release") {
+    for (const finish of heldReplies.splice(0)) finish();
+    res.writeHead(204).end();
+    return;
+  }
   if (req.method !== "POST") {
     res.writeHead(404).end();
     return;
@@ -111,6 +230,25 @@ const server = http.createServer((req, res) => {
     try {
       json = JSON.parse(body);
     } catch {}
+    if (req.url.startsWith("/v1/images/")) {
+      const edits = req.url === "/v1/images/edits";
+      if (edits !== (json.images ?? []).length > 0) {
+        res.writeHead(400, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: { message: "edits take images, generations take none" } }));
+        return;
+      }
+      imagesDrawn += 1;
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          created: 1,
+          output_format: "png",
+          data: [{ b64_json: (edits ? NIGHT : SUNRISE).toString("base64") }],
+          usage: { input_tokens: 40, output_tokens: 200, total_tokens: 240 },
+        }),
+      );
+      return;
+    }
     const messages = json.messages || [];
     const flat = JSON.stringify(messages);
     // The title request is one out-of-band one-shot whose material is the run's own user text,
@@ -251,6 +389,47 @@ const server = http.createServer((req, res) => {
         { type: "text_delta", text: "Served by " + json.model },
       ]);
       messageStop(res, "end_turn", 8);
+      return;
+    }
+
+    const journey = journeyTurn({ messages, system: json.system, model: json.model });
+    if (journey?.cmd) {
+      const input = JSON.stringify({ cmd: journey.cmd, yield_time_ms: 60_000 });
+      block(
+        res,
+        0,
+        { type: "tool_use", id: "toolu_journey_" + msgCount, name: "exec_command", input: {} },
+        [{ type: "input_json_delta", partial_json: input }],
+      );
+      messageStop(res, "tool_use", 12);
+      return;
+    }
+    if (journey) {
+      block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text: journey.reply }]);
+      messageStop(res, "end_turn", 8);
+      return;
+    }
+
+    // Two apps at work at once (journey-many-apps.spec): the reply starts and stays open until
+    // the spec asks for GET /journey/release, so "both are running" is a state, not a race.
+    if (flat.includes("journey held reply")) {
+      sse(res, "content_block_start", {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "text", text: "" },
+      });
+      const say = (text) =>
+        sse(res, "content_block_delta", {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "text_delta", text },
+        });
+      say("Looking into it. ");
+      heldReplies.push(() => {
+        say("Here is the finished answer.");
+        sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });
+        messageStop(res, "end_turn", 12);
+      });
       return;
     }
 

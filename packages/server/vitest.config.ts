@@ -8,9 +8,11 @@
  * for passing tests. Linux CI also boots packaged libraries under coverage; repeated boots
  * cross five seconds in different suites from run to run. Local POSIX keeps the defaults. The
  * hook timeout matters here specifically: `cleanup()` removes the whole test root, and on
- * win32 that rm can legitimately take retries (see helpers.ts). POSIX is deliberately left
- * at the default: a hook that blows this deadline on macOS has so far meant a test leaking
- * an open connection into `server.close()`, which a larger number only delays.
+ * win32 that rm can legitimately take retries (see helpers.ts). On Linux CI every worker boots
+ * its first app, often in a `beforeAll`, at the same moment as the others and with nothing
+ * loaded yet: with a worker on each vCPU that boot can pass 10 s. macOS is deliberately left
+ * at the default, as is local Linux: a hook that blows this deadline on macOS has so far meant a
+ * test leaking an open connection into `server.close()`, which a larger number only delays.
  *
  * `isolate: false` lets a worker reuse its module registry across the files it runs instead
  * of discarding it after each one. Every file here imports the whole app graph, core's
@@ -48,20 +50,17 @@ import { coverageConfigDefaults, defineConfig } from "vitest/config";
 import { WeightedShards } from "./test/setup/weighted-shards";
 
 /**
- * Workers: one per core on macOS, at most four; two elsewhere. Each worker boots app trees and
- * runs real TypeScript compilers, so the count that pays is the number of physical cores. The
- * macOS runner's three vCPUs are three cores: three workers ran the suite there in 96 s (two:
- * 114–171 s). The Linux and Windows runners' four vCPUs are two cores with two threads each:
- * four workers on Linux doubled the summed test time (226 → 465 s) for no shorter run, and a
- * third on Windows nearly doubled every file's time for no shorter shard. `availableParallelism`
- * counts threads, not cores, which is why it is consulted only where the two are the same.
+ * Workers: one per CPU on macOS and Linux, at most four; two on Windows. The macOS runner's three
+ * vCPUs are three cores: three workers ran the suite there in 96 s (two: 114–171 s). On the Linux
+ * runner's four vCPUs a quarter of the suite took 230 s with two workers, 155 with three and 123
+ * with four, its summed test time the same (412, 407, 415 s; 2026-12-30): the tests mostly wait.
+ * On Windows a third worker nearly doubled every file's time for no shorter shard.
  *
  * `maxWorkers` is the only worker knob: vitest 4 replaced tinypool with its own pool and dropped
  * `minWorkers`, which under vitest 3 kept tinypool from terminating an idle worker and failing a
  * run after every file had passed.
  */
-const WORKERS =
-  process.platform === "darwin" ? Math.max(1, Math.min(4, availableParallelism())) : 2;
+const WORKERS = process.platform === "win32" ? 2 : Math.max(1, Math.min(4, availableParallelism()));
 
 export default defineConfig({
   // The browser suites that boot the App load the browser-automation plugin from its sources
@@ -276,7 +275,10 @@ export default defineConfig({
         : process.platform === "linux" && process.env.CI
           ? 10_000
           : 5_000,
-    hookTimeout: process.platform === "win32" ? 30_000 : 10_000,
+    hookTimeout:
+      process.platform === "win32" || (process.platform === "linux" && process.env.CI)
+        ? 30_000
+        : 10_000,
     retry: process.platform === "win32" ? 2 : process.platform === "darwin" ? 1 : 0,
     // Everything a run writes under the OS temp directory stays in one directory of its own,
     // which teardown reports on and removes; every file sweeps the temp roots it was handed.

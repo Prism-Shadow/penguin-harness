@@ -1,7 +1,7 @@
 ---
 name: llamafactory
 description: Fine-tune LLMs with LlamaFactory — register datasets, train via YAML configs, merge LoRA adapters and serve the result.
-version: 2026.10.04.1
+version: 2026.12.30.1
 ---
 
 # LlamaFactory Fine-Tuning
@@ -27,6 +27,8 @@ cd LlamaFactory
 pip install -e .
 pip install -r requirements/metrics.txt   # optional: evaluation metrics
 ```
+
+If PyPI cannot be reached, add `-i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple` to `pip install`. If Hugging Face cannot be reached, `export USE_MODELSCOPE_HUB=1` and set `model_name_or_path` to the model's [ModelScope](https://modelscope.cn/models) id.
 
 ## Data
 

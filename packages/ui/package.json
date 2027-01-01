@@ -37,6 +37,10 @@
       "style": "./src/site.css",
       "default": "./src/site.css"
     },
+    "./brand.css": {
+      "style": "./src/brand.css",
+      "default": "./src/brand.css"
+    },
     "./site-page.css": {
       "style": "./src/site-page.css",
       "default": "./src/site-page.css"
@@ -54,7 +58,7 @@
     "sync:font-licenses": "node scripts/sync-font-licenses.mjs",
     "fonts:misans": "uv run scripts/build-misans.py",
     "fonts:wenkai": "node scripts/vendor-wenkai.mjs",
-    "fonts:sora": "uv run scripts/build-sora-brand.py",
+    "fonts:aleo": "uv run scripts/build-aleo-brand.py",
     "draw:doodle": "node scripts/draw-doodle-edges.mjs"
   },
   "peerDependencies": {

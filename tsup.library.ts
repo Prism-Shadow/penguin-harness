@@ -8,6 +8,9 @@ import { ESM_CJS_BANNER } from "./scripts/esm-cjs-banner.mjs";
 /** Private source-only workspace packages with no built JS in node_modules. */
 const PRIVATE_SOURCE_PKG = /^@prismshadow\/penguin-(?:ui|library-toolchain|theme-pack)(?:\/|$)/;
 
+/** A JavaScript-only build: no declarations, and those an earlier full build made stay. */
+const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
+
 /** Keep normal exports on one graph. Only the staged entry consumes the platform's dependencies. */
 export function libraryPluginTsupConfig() {
   const pkgDir = process.cwd();
@@ -46,7 +49,11 @@ export function libraryPluginTsupConfig() {
   );
 
   // Clean dist once up front so the package and slim app-plugin configs never race on cleanup.
-  fs.rmSync(path.join(pkgDir, "dist"), { recursive: true, force: true });
+  const dist = path.join(pkgDir, "dist");
+  if (jsOnly) {
+    for (const file of fs.globSync("**/*.{js,map}", { cwd: dist }))
+      fs.rmSync(path.join(dist, file));
+  } else fs.rmSync(dist, { recursive: true, force: true });
 
   return defineConfig([
     {
@@ -56,7 +63,7 @@ export function libraryPluginTsupConfig() {
       target: "node24",
       splitting: true,
       noExternal: [PRIVATE_SOURCE_PKG],
-      dts: { entry: entries },
+      dts: jsOnly ? false : { entry: entries },
       clean: false,
       sourcemap: true,
       banner: { js: ESM_CJS_BANNER },
