@@ -1,0 +1,516 @@
+/* The raffle on the big screen: deep red and gold in either theme. */
+.case-raffle {
+  --raffle-gold: #ffd98a;
+  --raffle-ink: #6d0d10;
+  --raffle-soft: #f3bfa4;
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  overflow: hidden;
+  background: radial-gradient(circle at var(--x, 50%) var(--y, 44%), #b01a1c 0, #7d0f14 34%, #40060b 78%);
+  color: #fff3dc;
+  font: 400 14px/1.45 "MiSans", "Noto Sans SC", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.case-raffle :is(h3, h4, p, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.case-raffle button {
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.case-raffle button:disabled {
+  cursor: default;
+}
+.case-raffle :is(button, textarea):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.raffle-rings,
+.raffle-paper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.raffle-paper {
+  z-index: 2;
+}
+.raffle-head {
+  position: absolute;
+  top: 20px;
+  left: 24px;
+}
+.raffle-head h3 {
+  color: var(--raffle-gold);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.raffle-head p {
+  color: var(--raffle-soft);
+  font-size: 14px;
+}
+.raffle-tools {
+  display: flex;
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  z-index: 3;
+  gap: 8px;
+}
+.raffle-tools button,
+.raffle-film-tools button,
+.raffle-list button {
+  display: inline-flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgb(255 217 138 / 0.42);
+  border-radius: 99px;
+  background: rgb(54 4 8 / 0.72);
+  font-size: 14px;
+}
+.raffle-tools button:hover:enabled,
+.raffle-film-tools button:hover,
+.raffle-list button:hover:enabled {
+  border-color: var(--raffle-gold);
+}
+.raffle-tools button:disabled {
+  opacity: 0.55;
+}
+.raffle-tools svg {
+  width: 13px;
+  fill: currentColor;
+}
+
+/* The disc grows when it has a winner to show. */
+.raffle-disc {
+  display: grid;
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  z-index: 1;
+  place-items: center;
+  width: calc(var(--disc) * 2);
+  height: calc(var(--disc) * 2);
+  border-radius: 50%;
+  background: #ffe2a0;
+  box-shadow: 0 20px 60px rgb(30 0 2 / 0.55);
+  color: var(--raffle-ink);
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+.case-raffle[data-shown="true"] .raffle-disc {
+  transform: translate(-50%, -50%) scale(1.34);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .raffle-disc {
+    transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+}
+/* Its rim of lamps: every other one is lit, and they change places while the rings race. */
+.raffle-disc svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.raffle-disc circle {
+  fill: none;
+  stroke: #e0932c;
+  stroke-width: 7;
+}
+.raffle-disc circle + circle {
+  stroke: #fff6d8;
+  stroke-dasharray: 0.01 7.99;
+  stroke-linecap: round;
+  stroke-width: 3.6;
+}
+.case-raffle:not([data-state="rest"]) .raffle-disc circle + circle {
+  animation: raffle-lamps 0.24s linear infinite;
+}
+@keyframes raffle-lamps {
+  to {
+    stroke-dashoffset: -8;
+  }
+}
+.raffle-disc > div {
+  display: grid;
+  position: relative;
+  gap: calc(var(--disc) * 0.05);
+  justify-items: center;
+  width: 92%;
+}
+.raffle-disc p {
+  font-size: max(9.5px, calc(var(--disc) * 0.115));
+  font-weight: 500;
+  line-height: 1.3;
+}
+.raffle-disc p span + span {
+  margin-left: 0.5em;
+}
+.raffle-disc ul[data-count="5"] + p {
+  font-size: max(9px, calc(var(--disc) * 0.1));
+}
+.raffle-disc strong {
+  font-size: calc(var(--disc) * 0.4);
+  font-weight: 800;
+  line-height: 1.15;
+}
+:lang(en).case-raffle .raffle-disc strong {
+  font-size: calc(var(--disc) * 0.27);
+}
+.raffle-disc strong + p {
+  font-size: max(12px, calc(var(--disc) * 0.14));
+}
+.raffle-disc ul {
+  display: grid;
+  gap: 0 calc(var(--disc) * 0.1);
+  grid-template-columns: auto;
+  justify-content: center;
+}
+.raffle-disc li {
+  font-size: calc(var(--disc) * 1.72 / max(3, var(--letters)));
+  font-weight: 800;
+  line-height: 1.12;
+  white-space: nowrap;
+}
+.raffle-disc ul[data-count="3"] li {
+  font-size: calc(var(--disc) * 1.25 / max(3.6, var(--letters)));
+  line-height: 1.22;
+}
+.raffle-disc ul[data-count="2"] li {
+  font-size: calc(var(--disc) * 1.35 / max(3.4, var(--letters)));
+}
+.raffle-disc ul[data-count="4"] li,
+.raffle-disc ul[data-count="5"] li {
+  font-size: calc(var(--disc) * 1.25 / max(6, var(--letters)));
+  line-height: 1.2;
+}
+
+.raffle-band {
+  display: flex;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  gap: 12px;
+  align-items: stretch;
+  padding: 14px 24px 20px;
+  background: #2c0407;
+}
+.raffle-prizes {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.raffle-prizes button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 12px;
+  align-items: baseline;
+  padding: 11px 16px 12px;
+  border: 1px solid rgb(255 217 138 / 0.24);
+  border-radius: 12px;
+  text-align: left;
+}
+.raffle-prizes b {
+  color: var(--raffle-gold);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.raffle-prizes span {
+  grid-row: 2;
+  font-size: 14px;
+}
+.raffle-prizes small {
+  grid-column: 2;
+  grid-row: 2;
+  color: var(--raffle-soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.raffle-prizes button[aria-pressed="true"] {
+  border-color: var(--raffle-gold);
+  background: #7d0f14;
+}
+.raffle-prizes button:hover:enabled {
+  border-color: var(--raffle-gold);
+}
+.raffle-prizes button:disabled {
+  opacity: 0.6;
+}
+.case-raffle .raffle-go {
+  min-width: 232px;
+  padding: 0 24px;
+  border-radius: 12px;
+  background: #ffc94d;
+  color: #4a0608;
+  font-size: 22px;
+  font-weight: 800;
+}
+.case-raffle .raffle-go:hover:enabled {
+  background: #ffdb82;
+}
+.case-raffle .raffle-go:disabled {
+  background: #a8793a;
+}
+
+.raffle-over {
+  display: grid;
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  place-items: center;
+  background: rgb(24 2 4 / 0.82);
+}
+.raffle-list {
+  display: grid;
+  gap: 12px;
+  width: min(440px, 100% - 32px);
+  padding: 20px;
+  border: 1px solid rgb(255 217 138 / 0.4);
+  border-radius: 16px;
+  background: #4a080c;
+}
+.raffle-list label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: baseline;
+}
+.raffle-list b {
+  color: var(--raffle-gold);
+  font-size: 18px;
+}
+.raffle-list p,
+.raffle-list span {
+  color: var(--raffle-soft);
+  font-size: 13px;
+}
+.raffle-list textarea {
+  box-sizing: border-box;
+  grid-column: 1 / -1;
+  width: 100%;
+  height: min(300px, 46cqh);
+  padding: 12px;
+  border: 1px solid rgb(255 217 138 / 0.3);
+  border-radius: 10px;
+  background: #2c0407;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  resize: none;
+}
+.raffle-list div {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.raffle-list button:first-child {
+  margin-right: auto;
+}
+.raffle-list button[type="submit"] {
+  border-color: #ffc94d;
+  background: #ffc94d;
+  color: #4a0608;
+  font-weight: 700;
+}
+.raffle-list button:disabled {
+  opacity: 0.5;
+}
+
+/* The film: wide screen between two black bars, one shot a prize. */
+.raffle-film {
+  display: block;
+  background: #000;
+}
+.raffle-reel {
+  position: absolute;
+  inset: 11cqh 0;
+  overflow: hidden;
+  background: #5c0a0f;
+  background: radial-gradient(ellipse at 50% 120%, #e0592a 0, #9d1518 38%, #33040a 82%);
+}
+.raffle-shot {
+  display: grid;
+  position: absolute;
+  inset: 0;
+  gap: 1.5cqh;
+  place-content: center;
+  justify-items: center;
+  padding: 0 6cqw;
+  text-align: center;
+  animation: raffle-shot var(--long) linear var(--at) both;
+}
+.raffle-last {
+  animation-name: raffle-stay;
+}
+.raffle-shot h4 {
+  color: var(--raffle-gold);
+  font-size: clamp(26px, 5.4cqw, 64px);
+  font-weight: 800;
+  line-height: 1.25;
+}
+.raffle-shot p {
+  color: #ffe9bf;
+  font-size: clamp(16px, 2.2cqw, 26px);
+  font-weight: 500;
+}
+.raffle-shot ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4cqw;
+  justify-content: center;
+}
+.raffle-shot li {
+  color: #fff;
+  font-size: clamp(28px, 6cqw, 72px);
+  font-weight: 800;
+  line-height: 1.3;
+  animation: raffle-name 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) calc(var(--at) + 0.25s + var(--i) * 0.13s) both;
+}
+.raffle-shot:is([data-count="4"], [data-count="5"]) ul {
+  max-width: 62cqw;
+}
+.raffle-shot:is([data-count="4"], [data-count="5"]) li {
+  font-size: clamp(26px, 5cqw, 60px);
+}
+.raffle-shot[data-count="1"] li {
+  color: var(--raffle-gold);
+  font-size: clamp(48px, 13cqw, 156px);
+  line-height: 1.2;
+}
+.raffle-time {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--raffle-gold);
+  transform-origin: 0 50%;
+  animation: raffle-time var(--all) linear both;
+}
+.raffle-film[data-moving="false"] .raffle-reel * {
+  animation-play-state: paused;
+}
+.raffle-film[data-still="true"] .raffle-shot {
+  animation: none;
+  opacity: 0;
+}
+.raffle-film[data-still="true"] .raffle-shot:nth-last-child(3) {
+  opacity: 1;
+}
+.raffle-film[data-still="true"] :is(li, .raffle-time) {
+  animation: none;
+}
+.raffle-film-tools {
+  display: flex;
+  position: absolute;
+  right: 24px;
+  bottom: calc((11cqh - 36px) / 2);
+  gap: 8px;
+}
+@keyframes raffle-shot {
+  from {
+    opacity: 0;
+    transform: scale(1);
+  }
+  8%,
+  90% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.07);
+  }
+}
+@keyframes raffle-stay {
+  from {
+    opacity: 0;
+  }
+  15%,
+  to {
+    opacity: 1;
+  }
+}
+@keyframes raffle-name {
+  from {
+    opacity: 0;
+    transform: translateY(0.4em) scale(0.9);
+  }
+}
+@keyframes raffle-time {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@container (max-width: 940px) {
+  .raffle-prizes button {
+    grid-template-columns: 1fr;
+  }
+  .raffle-prizes small {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .case-raffle .raffle-go {
+    min-width: 168px;
+  }
+}
+@container (max-width: 640px) {
+  /* The app's strip above says what it is. */
+  .raffle-head {
+    display: none;
+  }
+  .raffle-tools {
+    top: 12px;
+    right: 12px;
+    gap: 6px;
+  }
+  .raffle-tools button {
+    height: 40px;
+    padding: 0 12px;
+  }
+  .raffle-band {
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 12px 14px;
+  }
+  .raffle-prizes {
+    flex: none;
+    gap: 8px;
+  }
+  .raffle-prizes button {
+    padding: 8px 10px 9px;
+  }
+  .raffle-prizes b {
+    font-size: 16px;
+  }
+  .raffle-prizes span {
+    font-size: 12px;
+  }
+  .raffle-prizes small {
+    font-size: 12px;
+  }
+  .case-raffle .raffle-go {
+    min-height: 52px;
+    font-size: 20px;
+  }
+  .raffle-film-tools {
+    right: 12px;
+  }
+}
