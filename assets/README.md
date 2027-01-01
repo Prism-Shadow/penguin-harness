@@ -58,7 +58,7 @@ Both fonts are licensed under the SIL Open Font License 1.1 ([Aleo](https://gith
 **The name** is set in **Aleo Regular** by the Aleo Project Authors, with a round-joined stroke of 0.0128 em on each side merged into its outlines. The stroke gives the letters their weight and rounds the corners of their serifs. The site header sets the name in the same outlines, as a small web font.
 
 - In the logo the name's size is 16/28 of the icon's height, the gap between them 8/28 and the letter spacing +0.02 em: the proportions of the site header (28 px icon, 8 px gap, 16 px name).
-- In the full logo the icon stands 2.7 times as tall as the name's capitals (on dark backgrounds the tile does), and the letter spacing is +0.025 em. The rule and the line below it are exactly as wide as the name.
+- In the full logo the icon stands 2.7 times as tall as the name's capitals (on dark backgrounds the tile does), and the letter spacing is +0.025 em. The rule is exactly as wide as the name; the line below it starts with the name, set at a font size of half the height of the name's capitals, with +0.04 em of spacing. The repository's README shows copies on a board in GitHub's page colour (`readme/logo-light.svg`, `readme/logo-dark.svg`), which stay readable when the reader's system and the page differ in theme.
 
 **The line** in the full logo is set in **Roboto Medium** (weight 500) by the Roboto Project Authors.
 

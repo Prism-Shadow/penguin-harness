@@ -1,6 +1,7 @@
 "use strict";
 
 const childProcess = require("node:child_process");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -23,12 +24,18 @@ function shouldSign(file) {
 
 function runEvsign(client, file, key) {
   return new Promise((resolve, reject) => {
-    const child = childProcess.spawn(client, [file, "-key", key, "-sha256"], {
-      stdio: ["ignore", "inherit", "inherit"],
-      windowsHide: true,
-    });
-
-    child.on("error", reject);
+    // Both vendor output and native launch errors can include the command arguments.
+    const failed = () => reject(new Error(`EVSign could not start for ${path.basename(file)}.`));
+    let child;
+    try {
+      child = childProcess.spawn(client, [file, "-key", key, "-sha256"], {
+        stdio: "ignore",
+        windowsHide: true,
+      });
+    } catch {
+      return failed();
+    }
+    child.on("error", failed);
     child.on("exit", (code) => {
       if (code === 0) {
         resolve();
@@ -69,6 +76,12 @@ async function evsign(configuration) {
     throw new Error(`EVSign client was not found at ${client}.`);
   }
 
+  verifyWindowsSignature(client);
+  // Check the exact bytes after the PowerShell call, immediately before passing the key.
+  const pin = require("./evsign-client.json");
+  const digest = createHash("sha256").update(fs.readFileSync(client)).digest("hex");
+  if (digest !== pin.sha256)
+    throw new Error("EVSign CLI SHA-256 does not match the reviewed version.");
   console.log(`[evsign] signing ${path.basename(file)}`);
   await runEvsign(client, file, key);
   // Every signed file is verified here, including NSIS's temporary uninstaller: it does not
