@@ -246,6 +246,12 @@ export abstract class Workbenches {
     workbenchId: string,
     request: WorkbenchRequest,
   ): Promise<WorkbenchResponse>;
+  abstract frameEntry(
+    project: string,
+    agent: string,
+    id: string,
+    key: string,
+  ): Promise<{ id: string; path: string } | null>;
   /**
    * A file of the workbench's `ui/`: the one on disk, else — for a `.js` a TSX page compiles
    * to — what the serving instance emitted. Null when absent or unsafe.

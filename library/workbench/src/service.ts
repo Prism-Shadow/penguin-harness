@@ -278,12 +278,8 @@ export function loadHints(
   ];
 }
 
-/**
- * The tabs the manifests contribute to `WebModule.sessionTabs`, with each page's path (in
- * the folder, under `ui/`) turned into the URL it is served from. The slot's shape was
- * checked with the tree; where a page may live is this host's rule.
- */
-function contributedTabs(manifests: readonly Manifest[], uiBase: string): WorkbenchTab[] {
+/** Keep the validated package resource until a particular site serves it. */
+function contributedTabs(manifests: readonly Manifest[]): WorkbenchTab[] {
   const tabs: WorkbenchTab[] = [];
   const keys = new Set<string>();
   for (const m of manifests) {
@@ -314,20 +310,7 @@ function contributedTabs(manifests: readonly Manifest[], uiBase: string): Workbe
           `contribution '${tab.id}': renderer.iframe.src must be a file under ${UI_DIR}/ (got '${src}')`,
         );
       }
-      const rest = src
-        .slice(UI_DIR.length + 1)
-        .split("/")
-        .map(encodeURIComponent)
-        .join("/");
-      tabs.push({
-        ...tab,
-        renderer: {
-          iframe: {
-            src: `${uiBase}/${rest}`,
-            ...(tab.renderer.iframe.pointerLock === true ? { pointerLock: true } : {}),
-          },
-        },
-      });
+      tabs.push(tab);
     }
   }
   return tabs;
@@ -574,7 +557,12 @@ export class WorkbenchService implements Workbenches {
     if (folder === null) throw new WorkbenchNotFound("no such workbench");
     let tabs: WorkbenchTab[];
     try {
-      tabs = contributedTabs(await readManifests(folder), uiBase(projectId, agentId, folder.id));
+      tabs = servedTabs(
+        contributedTabs(await readManifests(folder)),
+        projectId,
+        agentId,
+        folder.id,
+      );
     } catch {
       // A folder that declares nothing loadable is not a workbench the manifest can name:
       // the same 404 the session-gated routes answer for an unknown id.
@@ -722,6 +710,17 @@ export class WorkbenchService implements Workbenches {
     return loaded.main.handle(request);
   }
 
+  async frameEntry(project: string, agent: string, id: string, key: string) {
+    const loaded = await this.current(project, agent, id).catch((err) => {
+      if (err instanceof WorkbenchNotFound || err instanceof WorkbenchDisabled) return null;
+      throw err;
+    });
+    if (!loaded || loaded.error) return null;
+    const page = loaded.tabs.find((t) => t.key === key);
+    if (!page?.isolated) return null;
+    return { id: loaded.folder.id, path: pagePath(page) };
+  }
+
   async uiFile(
     projectId: string,
     agentId: string,
@@ -750,9 +749,8 @@ export class WorkbenchService implements Workbenches {
       if (!isolatedSite && instance.tabs.some((t) => t.isolated)) {
         // Do not give an isolated page a second, signed-in entry point. A mixed
         // workbench can still open its explicitly trusted pages on the app site.
-        const src =
-          uiBase(projectId, agentId, id) + "/" + rel.split("/").map(encodeURIComponent).join("/");
-        if (!instance.tabs.some((t) => !t.isolated && t.renderer.iframe.src === src)) return null;
+        if (!instance.tabs.some((t) => !t.isolated && t.renderer.iframe.src === `${UI_DIR}/${rel}`))
+          return null;
       }
       return {
         path: onDisk,
@@ -1330,7 +1328,7 @@ export class WorkbenchService implements Workbenches {
       ...(pageId !== undefined ? { pageId } : {}),
       revision: l.folder.revision,
       uiRev: l.folder.uiRev,
-      tabs: l.tabs,
+      tabs: servedTabs(l.tabs, projectId, agentId, id),
       loadedAt: l.loadedAt,
       error: l.error,
       hints: hintsOf(l),
@@ -1576,7 +1574,7 @@ export class WorkbenchService implements Workbenches {
     const appCenter = await readAppCenterManifest(folder.dir, folder.id);
     try {
       const manifests = await readManifests(folder);
-      const tabs = contributedTabs(manifests, uiBase(projectId, agentId, folder.id));
+      const tabs = contributedTabs(manifests);
       const ts = await loadTypeScript(this.hmr.assetsDir());
       if (token.retired) throw new WorkbenchNotFound("no such workbench");
       const basePlatform = this.platformTable.table();
@@ -2176,10 +2174,22 @@ export class WorkbenchDisabled extends HttpError {
   }
 }
 
-/** Where a workbench's `ui/` is served from (./routes.ts). */
-function uiBase(projectId: string, agentId: string, workbenchId: string): string {
-  const [p, a, w] = [projectId, agentId, workbenchId].map(encodeURIComponent);
-  return `/api/projects/${p}/agents/${a}/workbenches/${w}/${UI_DIR}`;
+function pagePath(tab: WorkbenchTab): string {
+  return tab.renderer.iframe.src.split("/").map(encodeURIComponent).join("/");
+}
+
+function servedTabs(
+  tabs: WorkbenchTab[],
+  project: string,
+  agent: string,
+  id: string,
+): WorkbenchTab[] {
+  const [p, a, w] = [project, agent, id].map(encodeURIComponent);
+  return tabs.map((tab) => {
+    const { pointerLock } = tab.renderer.iframe;
+    const url = `/api/projects/${p}/agents/${a}/workbenches/${w}/${pagePath(tab)}`;
+    return { ...tab, renderer: { iframe: { src: url, ...(pointerLock ? { pointerLock } : {}) } } };
+  });
 }
 
 /**

@@ -17,29 +17,24 @@ export function isolatedPages(
   const assets = new Hono<AppEnv>();
   const open = async (c: Context<AppEnv>, project: string, agent: string) => {
     const id = c.req.param("id")!;
-    const tab = c.req.param("key");
-    const info = await workbenches.one(project, agent, id);
-    const page = info?.tabs.find((t) => t.key === tab);
-    if (!info || info.error || info.enabled === false || !page?.isolated) return c.notFound();
+    const tab = c.req.param("key")!;
+    const page = await workbenches.frameEntry(project, agent, id, tab);
+    if (!page) return c.notFound();
     // A distinct origin separates storage, not necessarily renderer processes.
     const documentKey = c.req.query("document");
     const partition = createHash("sha256")
-      .update(JSON.stringify([c.var.user.userId, project, agent, info.id, tab, documentKey]))
+      .update(JSON.stringify([c.var.user.userId, project, agent, page.id, tab, documentKey]))
       .digest("hex")
       .slice(0, 32);
     const { origin, parent } = site(c, partition);
     if (!origin) return c.notFound();
-    const entry = page.renderer.iframe.src.split(
-      "/workbenches/" + encodeURIComponent(info.id) + "/ui/",
-    )[1];
-    if (!entry) return c.notFound();
     const token = await sign(
-      { project, agent, id: info.id, origin, parent, exp: Math.floor(Date.now() / 1000) + 3600 },
+      { project, agent, id: page.id, origin, parent, exp: Math.floor(Date.now() / 1000) + 3600 },
       secret,
       "HS256",
     );
     c.header("Cache-Control", "no-store");
-    return c.json({ url: origin + "/workbench-frame/" + token + "/ui/" + entry });
+    return c.json({ url: origin + "/workbench-frame/" + token + "/" + page.path });
   };
   assets.get("/:ticket/*", async (c) => {
     const data = await verify(c.req.param("ticket"), secret, "HS256").catch(() => null);

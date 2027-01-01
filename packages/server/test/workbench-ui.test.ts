@@ -247,11 +247,19 @@ describe("TSX pages", { timeout: 30_000 }, () => {
 
   it("serves an isolated static tab only on the tab site", async () => {
     const page = MANIFEST.contributes["WebModule.sessionTabs"][0]!;
+    const nested = "ui/examples/workbenches/isolated/ui/one #1.html";
     const definition = {
       ...MANIFEST,
       contributes: {
         "WebModule.sessionTabs": [
           { ...page, isolated: true },
+          {
+            ...page,
+            id: "page.example",
+            key: "example",
+            isolated: true,
+            renderer: { iframe: { src: nested } },
+          },
           {
             ...page,
             id: "page.chart",
@@ -270,11 +278,17 @@ describe("TSX pages", { timeout: 30_000 }, () => {
       "ui/index.html": HTML,
       "ui/chart.html": HTML.replace("app.js", "chart.js"),
       "ui/chart.tsx": PAGE,
+      [nested]: HTML,
       "ui/app.js": "document.title = 'Static';",
     });
     expect((await reload(owner, "isolated")).error).toBeNull();
+    const example = await owner.get(`${BASE}/isolated/frame/example`);
+    const entry = new URL(((await example.json()) as { url: string }).url);
+    const response = await t.app.request(entry.href, { headers: { host: entry.host } });
+    expect(await response.text()).toBe(HTML);
     const open = `${BASE}/isolated/frame/main`;
     expect((await t.app.request(open)).status).toBe(401);
+    expect((await owner.get(`${BASE}/missing/frame/main`)).status).toBe(404);
     expect((await owner.get(`${BASE}/board/frame/main`)).status).toBe(404);
     expect((await owner.get(`${BASE}/isolated/ui/index.html`)).status).toBe(404);
     const reply = await owner.get(open);
