@@ -56,6 +56,7 @@ import {
   PackageUpdateDialog,
   PackageUpdate,
 } from "@prismshadow/penguin-web/internal-hub";
+import { usePluginSection, type AgentPluginSection } from "./plugins-subpages";
 import { aheadVersionChange } from "./agent-plugin-version";
 /** What a plugin is called on this page: the library's display name, else its name. */
 export function agentPluginTitle(entry: AgentPluginGroup, locale: "zh" | "en"): string {
@@ -65,13 +66,18 @@ export function agentPluginTitle(entry: AgentPluginGroup, locale: "zh" | "en"): 
 }
 
 /** The parts an uninstall removes, as its confirmation lists them. */
-const partLines = (entry: AgentPluginGroup) => [
+const partLines = (entry: AgentPluginGroup, section: AgentPluginSection | null) => [
   ...entry.parts.skills.map((s) => S.agentPlugins.partSkill(s.name)),
   ...entry.parts.hooks.map((h) => S.agentPlugins.partHook(h.name)),
   ...entry.parts.mcpServers.map((m) => S.agentPlugins.partMcp(m.name)),
-  ...entry.parts.workbenches.map((w) => S.agentPlugins.partWorkbench(w.id)),
+  ...(section
+    ? entry.parts[section.key].map((item) => section.partLabel(item.id))
+    : (entry.parts.unlistedData ?? [])),
 ];
 
+function hasData(entry: AgentPluginGroup, section: AgentPluginSection | null) {
+  return (section ? entry.parts[section.key] : (entry.parts.unlistedData ?? [])).length > 0;
+}
 export interface AgentPluginActions {
   /** The plugin a write is running on; null when idle. */
   running: string | null;
@@ -122,12 +128,13 @@ export function useAgentPluginActions({
    */
   const [keptData, setKeptData] = useState<readonly PluginDataFolder[] | "legacy" | null>(null);
   const [deleteData, setDeleteData] = useState(false);
+  const section = usePluginSection();
   const uninstalling = pending?.verb === "uninstall" ? pending.entry : null;
   useEffect(() => {
     setKeptData(null);
     setDeleteData(false);
     if (uninstalling === null) return;
-    if (uninstalling.parts.workbenches.length === 0) {
+    if (!hasData(uninstalling, section)) {
       setKeptData([]);
       return;
     }
@@ -145,7 +152,7 @@ export function useAgentPluginActions({
     return () => {
       live = false;
     };
-  }, [uninstalling, target.projectId, target.agentId, target.machineId]);
+  }, [uninstalling, section, target.projectId, target.agentId, target.machineId]);
 
   /** Install or update: the library's copy written onto the Agent, which puts a missing part back too. */
   const runInstall = async (entry: AgentPluginGroup, verb: "install" | "update") => {
@@ -328,11 +335,11 @@ export function useAgentPluginActions({
           <div className="space-y-2 text-sm text-fg-muted">
             <p>{S.agentPlugins.uninstallBody(title, agentName)}</p>
             <ul className="space-y-1 text-xs">
-              {partLines(entry).map((line) => (
+              {partLines(entry, section).map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
-            {entry.parts.workbenches.length > 0 && (
+            {hasData(entry, section) && (
               <KeptPluginData
                 folders={keptData === "legacy" ? [] : keptData}
                 legacy={keptData === "legacy"}

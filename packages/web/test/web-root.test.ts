@@ -85,6 +85,7 @@ import { zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { glyphOf } from "../src/lib/nav-icons";
 import { systemAppsOf } from "../src/lib/system-apps";
+import { AgentWorkbenchProvider } from "@prismshadow/penguin-library-workbench/web/workbenches/agent-section";
 import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
 import { OrgRoutes } from "@prismshadow/penguin-library-organization/web/company/org-routes";
 import { HomeRedirect } from "@prismshadow/penguin-library-organization/web/company/home-redirect";
@@ -312,7 +313,7 @@ describe("the booted shell slots", () => {
   it("keeps company and the main eager badges owner mounted once", () => {
     const codes = codeByOrder(sessionProviders);
     expect(codes[0]).toBe(CompanyProvider);
-    expect(codes).toHaveLength(3);
+    expect(codes).toContain(AgentWorkbenchProvider);
     expect(new Set(codes).size).toBe(codes.length);
   });
 

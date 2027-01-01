@@ -58,6 +58,8 @@ export interface AgentParts {
   hooks: HookItem[];
   mcpServers: AgentMcpServerItem[];
   workbenches: WorkbenchInfo[];
+  /** Receipts for parts with data when their management UI isn't loaded. */
+  unlistedData?: string[];
 }
 
 /** What a library plugin ships and the Agent lacks, by name. */
@@ -145,7 +147,7 @@ function recordedVersion(parts: AgentParts, receipts: ReadonlyMap<string, string
       ...parts.skills.map((s) => s.pluginVersion),
       ...parts.hooks.map((h) => h.pluginVersion),
       ...parts.mcpServers.map((m) => m.pluginVersion),
-      ...parts.workbenches.map((w) => receipts.get(w.id)),
+      ...(parts.unlistedData ?? parts.workbenches.map((w) => w.id)).map((id) => receipts.get(id)),
     ].filter((v): v is string => v !== undefined && v !== ""),
   );
   return versions.size === 1 ? [...versions][0]! : null;
@@ -165,7 +167,7 @@ const byName = (a: AgentPluginGroup, b: AgentPluginGroup) =>
 export function agentPluginGroups(
   library: readonly PluginGroupItem[],
   installed: AgentPluginsInstallResponse,
-  workbenches: readonly WorkbenchInfo[],
+  workbenches: readonly WorkbenchInfo[] | undefined,
   updates: readonly PluginUpdateRef[],
   ahead: readonly PluginUpdateRef[] = [],
 ): AgentPluginGroups {
@@ -206,7 +208,13 @@ export function agentPluginGroups(
     // The user's own servers are the Tools tab's alone.
     if (server.plugin !== undefined) into(server.plugin).mcpServers.push(server);
   }
-  for (const workbench of workbenches) into(receipts.get(workbench.id)).workbenches.push(workbench);
+  // No UI inventory is not an empty installation. The server still knows what it installed.
+  if (workbenches === undefined) {
+    for (const [id, owner] of receipts) (into(owner).unlistedData ??= []).push(id);
+  } else {
+    for (const workbench of workbenches)
+      into(receipts.get(workbench.id)).workbenches.push(workbench);
+  }
   // Last: a hook package joins a plugin the records above already named.
   for (const hook of installed.hooks) {
     const known = entries.has(hook.name) || parts.has(hook.name);

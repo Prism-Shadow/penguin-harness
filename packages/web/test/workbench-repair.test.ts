@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 /**
- * A workbench whose files do not load: "Fix with AI" (library/agent/src/web/ai-create/workbench-repair.tsx),
+ * A workbench whose files do not load: "Fix with AI" (library/workbench/src/web/workbenches/workbench-repair.tsx),
  * its report (features/workbenches/workbench-load-failure.ts) and the pane that offers them
  * beside Reload (workbench-page-status.tsx).
  *
@@ -35,7 +35,7 @@ import {
   aiChatRouteState,
   buildAiDraft,
 } from "@prismshadow/penguin-library-agent/web/ai-create/ai-bridge";
-import { workbenchRepairRequest } from "@prismshadow/penguin-library-agent/web/ai-create/workbench-repair";
+import { workbenchRepairRequest } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-repair";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";

@@ -17,8 +17,6 @@ export const workbenchStrings = {
     offByAll: "「启用工作台」已关闭，先打开它",
     /** The full-page route of a switched-off workbench. */
     offPage: "这个工作台已关闭。可以在 Agent 设置的「插件 › 工作台」里打开它。",
-    noMatches: "没有匹配的智能体。",
-    searchAgents: "搜索智能体",
 
     reload: "重新加载",
     /**

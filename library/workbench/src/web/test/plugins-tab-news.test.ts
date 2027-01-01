@@ -51,6 +51,32 @@ describe("workbench news on the Plugins tab", () => {
     await unmountAll();
   });
 
+  it("keeps Skills usable without registering Workbench or requesting its inventory", async () => {
+    const server = agentServer(agentConfig());
+    await mountAgentApp(h(AgentSettingsPage), { at: `${PAGE}?tab=skills`, withWorkbenches: false });
+    await waitFor(() =>
+      Array.from(document.querySelectorAll("button")).some(
+        (b) => b.textContent === en.skills.importSkill && !b.disabled,
+      ),
+    );
+    expect(server.requests().some((r) => WORKBENCHES.test(r.path))).toBe(false);
+    expect(document.querySelector('[role="tablist"]')?.textContent).not.toContain(
+      en.agentPlugins.subPages.workbenches,
+    );
+  });
+
+  it("keeps the loaded Skills list on screen if a background read fails", async () => {
+    const server = agentServer(agentConfig());
+    await mountAgentApp(h(AgentSettingsPage), { at: `${PAGE}?tab=skills` });
+    await waitFor(() => document.querySelector("textarea") !== null);
+    const reads = () => server.requests().filter((r) => WORKBENCHES.test(r.path)).length;
+    const before = reads();
+    server.failNext(null, WORKBENCHES);
+    loaded();
+    await waitFor(() => reads() > before);
+    expect(document.querySelector("textarea")).not.toBeNull();
+  });
+
   it("reads the lists once more after a burst of news that came while a read was out", async () => {
     const server = agentServer(agentConfig());
     const first = server.holdNext(null, WORKBENCHES);

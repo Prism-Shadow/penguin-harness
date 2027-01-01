@@ -25,7 +25,7 @@ export interface WorkbenchLoadError {
   error: string;
 }
 
-/** The same, with what "Fix with AI" names besides (library/agent/src/web/ai-create/workbench-repair.tsx). */
+/** The same, with what "Fix with AI" names besides (library/workbench/src/web/workbenches/workbench-repair.tsx). */
 export interface FailedWorkbench extends WorkbenchLoadError {
   /** What the surface calls it. */
   name: string;

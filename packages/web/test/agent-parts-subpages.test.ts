@@ -276,7 +276,16 @@ describe("the kind sub-pages of the Plugins tab", () => {
       ["PUT", `${AGENT_PATH}/workbenches/board/enabled`, { enabled: false }],
     ]);
 
+    const write = server.holdNext(null, /\/workbenches\/enabled$/);
     await click(switchNamed(en.workbenches.enableAll));
+    try {
+      await click(subPageButton(en.agentPlugins.subPages.skills));
+      await click(subPageButton(en.agentPlugins.subPages.workbenches));
+      expect(switchNamed(en.workbenches.enableAll).disabled).toBe(true);
+    } finally {
+      write.release();
+    }
+    await waitFor(() => !switchNamed(en.workbenches.enableAll).disabled);
     await waitFor(() => switchNamed(en.workbenches.enableOne("Todo")).disabled);
     expect(server.writes().at(-1)).toMatchObject({
       method: "PUT",

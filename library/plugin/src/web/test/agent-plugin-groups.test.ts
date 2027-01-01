@@ -106,6 +106,19 @@ describe("an Agent's parts by plugin", () => {
     expect(own.mcpServers).toEqual([]);
   });
 
+  it("keeps a receipt-only installation when the management UI is absent", () => {
+    const plugin = { ...CHARTS, skills: [], hooks: [], mcpServers: [] };
+    const { groups, available } = agentPluginGroups(
+      lib(["tools", [plugin]]),
+      installed({ skills: [], hooks: [], mcpServers: [] }),
+      undefined,
+      [],
+    );
+    expect(groups).toMatchObject([
+      { name: "charts", status: "installed", parts: { unlistedData: ["board"] } },
+    ]);
+    expect(available).toEqual([]);
+  });
   it("keeps the recorded parts of a plugin gone from the library, and gives its Skills to the user", () => {
     const { groups, own } = agentPluginGroups([], installed(), [workbench("board")], []);
     expect(groups.map((g) => [g.name, g.status, g.plugin])).toEqual([

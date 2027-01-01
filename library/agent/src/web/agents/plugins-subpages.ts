@@ -1,29 +1,33 @@
+import { createContext, useContext, type ComponentType } from "react";
+import type { AgentPluginGroup } from "@prismshadow/penguin-library-plugin/web";
+import type { AgentSummary } from "@prismshadow/penguin-server/api";
+
 /**
- * The Agent settings Plugins tab's sub-pages and the addresses that open them (a pure module,
- * unit tested). Each sub-page is a value of the page's one `?tab=` key: `plugins` opens the
- * tab on its first sub-page, and `skills`, `hooks` and `workbenches` — the tabs it once
+ * The Agent settings Plugins tab's sub-pages and the addresses that open them. Each sub-page is a value of the page's one `?tab=` key: `plugins` opens the
+ * tab on its first sub-page, and `skills`, `hooks` and contributed sub-pages — the tabs it once
  * replaced, still in bookmarks and the docs — open it on their own. Anything else is no
  * sub-page, so the tab shows its first.
  *
- * It also says where a part's own files are: a Skill, a hook package or a workbench is one
+ * It also says where a part's own files are: a Skill, a hook package or another part is one
  * directory of the Agent State, named as the server's lists name the part, and its browser opens
  * on the file that says what the part is.
  */
 import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
 
 /** The Plugins tab's sub-pages, each by the `?tab=` value that opens it; the first is the default. */
-export const PLUGINS_SUBPAGES = ["plugins", "skills", "hooks", "workbenches"] as const;
-export type PluginsSubPage = (typeof PLUGINS_SUBPAGES)[number];
+export const PLUGINS_SUBPAGES = ["plugins", "skills", "hooks"] as const;
+type Extra = Exclude<keyof AgentPluginGroup["missing"], "skills" | "hooks" | "mcpServers">;
+export type PluginsSubPage = (typeof PLUGINS_SUBPAGES)[number] | Extra;
 
 /** `?tab=` values that select the Plugins tab on a sub-page of their own (resolveTabKey's `aliases`). */
 export const SUBPAGE_TABS: Readonly<Record<string, "plugins">> = {
   skills: "plugins",
   hooks: "plugins",
-  workbenches: "plugins",
 };
 
 /** The sub-page a `?tab=` value names; the default for anything else. */
-export function resolvePluginsSubPage(raw: string | null): PluginsSubPage {
+export function resolvePluginsSubPage(raw: string | null, extra?: Extra): PluginsSubPage {
+  if (extra && raw === extra) return extra;
   const found = PLUGINS_SUBPAGES.find((key) => key === raw);
   return found ?? PLUGINS_SUBPAGES[0];
 }
@@ -36,35 +40,50 @@ export interface PartSource {
   name: string;
   title: string;
   icon?: IconRef;
-  /** The plugin's full-colour icon, which a workbench row's tile draws before `icon`. */
+  /** The plugin's full-colour icon, shown before `icon`. */
   colorIcon?: IconRef;
 }
 
-/** The kinds of part whose files a row opens. */
-export type PartKind = "skill" | "hook" | "workbench";
-
-/** A part whose files are open: its kind, its directory's name (a Skill's or hook package's name, a workbench's id) and the dialog's title. */
+/** The contributor supplies its folder and the files that identify a part. */
 export interface PartRef {
-  kind: PartKind;
+  folder: string;
+  lead: readonly string[];
   name: string;
   title: string;
 }
 
-/** Each kind's folder inside an Agent State. */
-const PART_FOLDER: Record<PartKind, string> = {
-  skill: "skills",
-  hook: "hooks",
-  workbench: "workbenches",
-};
-
-/** The part's directory inside the Agent State at `stateDir` (absolute, on the Agent's server; "/" joins on every platform Node runs on). */
-export function partDir(stateDir: string, part: Pick<PartRef, "kind" | "name">): string {
-  return `${stateDir.replace(/[\\/]+$/, "")}/${PART_FOLDER[part.kind]}/${part.name}`;
+export interface SectionProps {
+  agentId: string;
+  projectId: string;
+  machineId: string | null;
+  active: boolean;
+  system: boolean;
+  isOwner: boolean;
+  stateDir: string;
+  importing: boolean;
+  closeImport: () => void;
+  changed: () => Promise<void>;
+  showPlugin: (name: string) => void;
+  data: SectionData;
+  update: (change: (current: SectionData) => SectionData) => void;
+  sources: ReadonlyMap<string, PartSource>;
 }
-
-/** The root-level files a part's browser opens on arrival: the first that exists. */
-export const PART_LEAD: Record<PartKind, readonly string[]> = {
-  skill: ["SKILL.md"],
-  hook: ["README.md", "hooks.json"],
-  workbench: ["README.md", "package.json"],
-};
+export interface SectionData {
+  items: AgentPluginGroup["parts"][Extra];
+  enabled: boolean | undefined;
+}
+export interface AgentPluginSection {
+  key: Extra;
+  Page: ComponentType<SectionProps>;
+  load: (projectId: string, agentId: string, machineId: string | null) => Promise<SectionData>;
+  subscribe: (notify: (projectId: string, agentId: string) => void) => () => void;
+  importTitle: string;
+  systemDescription: string;
+  glyph: string;
+  count: (agent: AgentSummary) => number;
+  countLabel: (n: number) => string;
+  title: (item: AgentPluginGroup["parts"][Extra][number], locale: "zh" | "en") => string;
+  partLabel: (id: string) => string;
+}
+export const PluginSectionContext = createContext<AgentPluginSection | null>(null);
+export const usePluginSection = () => useContext(PluginSectionContext);

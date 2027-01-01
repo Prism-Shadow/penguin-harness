@@ -1,5 +1,5 @@
 /**
- * workbench-import unit tests (library/agent/src/web/agents/workbench-import.ts): each kind of pasted
+ * workbench-import unit tests (library/workbench/src/web/workbenches/workbench-import.ts): each kind of pasted
  * source — a web page, a repository or directory, a local path, an install command, a reference
  * or description — leads the prompt with that kind's sentence, in either language, with the
  * source trimmed; the whole prompt opens with that lead and names the Project and agent it installs
@@ -10,7 +10,7 @@ import type { ImportSourceKind } from "@prismshadow/penguin-library-agent/web/ag
 import {
   buildWorkbenchImportPrompt,
   workbenchImportLead,
-} from "@prismshadow/penguin-library-agent/web/agents/workbench-import";
+} from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-import";
 import { en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 
 describe("workbenchImportLead", () => {
