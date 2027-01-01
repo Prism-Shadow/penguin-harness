@@ -16,7 +16,7 @@ const zh = {
   },
   plates: {
     name: "自动模型优化与部署",
-    shows: "车牌识别工作台：摄像头画面中的识别结果、训练曲线和模型版本。车牌为绘制的样本。",
+    shows: "车牌识别工作台：合成图片中的车牌识别结果、训练曲线和模型版本。",
   },
   wiki: {
     name: "企业知识库自动构建",
@@ -45,7 +45,7 @@ const en: CasesCopy = {
   plates: {
     name: "Automated model optimization and deployment",
     shows:
-      "A license plate workbench: readings in camera pictures, the training curve, and the model versions. The plates are drawn samples.",
+      "A license plate workbench: plates read in synthetic pictures, the training curve, and the model versions.",
   },
   wiki: {
     name: "Automated enterprise knowledge bases",
