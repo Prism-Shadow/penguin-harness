@@ -30,7 +30,9 @@ function socketFrame(message) {
  * - `nextAnswer(test)` — a promise for the next answer frame whose call `test(call)` accepts;
  * - `answer(method, path, { status, body })` — answer every later call to exactly that method
  *   and path here, the way the server would, without forwarding it. Faked answers are not
- *   recorded in `answers`.
+ *   recorded in `answers`. Returns a function that ends it: later calls reach the server again;
+ * - `holdAnswers(fn)` — the server's answers reach the page once `fn(call)` has settled, so a
+ *   page can be made to read something now and learn of it late.
  */
 export async function watchSocket(page, { forwardPath } = {}) {
   const calls = [];
@@ -41,6 +43,7 @@ export async function watchSocket(page, { forwardPath } = {}) {
   const answerWaiters = [];
   const fakes = [];
   let slowdown = null;
+  let hold = null;
   const streams = new Map();
   const callOf = new Map();
 
@@ -95,11 +98,12 @@ export async function watchSocket(page, { forwardPath } = {}) {
         if (delay > 0) setTimeout(() => server.send(forwarded), delay);
         else server.send(forwarded);
       });
-      server.onMessage((message) => {
+      server.onMessage(async (message) => {
         const frame = socketFrame(message);
         if (frame !== null && typeof frame.id === "number") {
           answers.push(frame);
           const call = callOf.get(frame.id);
+          const held = call !== undefined && hold !== null ? hold(call) : undefined;
           if (call !== undefined) for (const hook of answerHooks) hook(frame, call);
           for (let i = answerWaiters.length - 1; i >= 0; i -= 1) {
             const waiter = answerWaiters[i];
@@ -107,6 +111,7 @@ export async function watchSocket(page, { forwardPath } = {}) {
               answerWaiters.splice(i, 1)[0].resolve(frame);
             }
           }
+          if (held !== undefined) await held;
         }
         ws.send(message);
       });
@@ -123,7 +128,14 @@ export async function watchSocket(page, { forwardPath } = {}) {
     },
     nextCall: (test) => new Promise((resolve) => callWaiters.push({ test, resolve })),
     nextAnswer: (test) => new Promise((resolve) => answerWaiters.push({ test, resolve })),
-    answer: (method, path, response) => fakes.push({ method, path, response }),
+    holdAnswers: (fn) => {
+      hold = fn;
+    },
+    answer: (method, path, response) => {
+      const fake = { method, path, response };
+      fakes.push(fake);
+      return () => void fakes.splice(fakes.indexOf(fake), 1);
+    },
     emit(path, event, data) {
       const stream = streams.get(path);
       if (!stream) throw new Error("The page has not subscribed to " + path);
