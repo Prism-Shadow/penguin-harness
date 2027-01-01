@@ -67,6 +67,7 @@ export class Director {
   run: LoopRun | null = null;
 
   #field: Field | null;
+  #paper = false;
   #host: HTMLElement;
   #still: boolean;
   #small: boolean;
@@ -95,6 +96,13 @@ export class Director {
     this.#small = window.innerWidth < 768;
     this.#field = createField(canvas, this.#small);
     this.resize();
+  }
+
+  /** Ink on paper instead of light in the dark. */
+  setPaper(paper: boolean) {
+    this.#paper = paper;
+    this.#away = false;
+    this.redraw();
   }
 
   resize() {
@@ -238,6 +246,7 @@ export class Director {
     if (skip || (away && this.#away)) return;
     this.#away = away;
     field.draw({
+      paper: this.#paper,
       share: LEVELS[this.#level]!.share,
       time: this.#time,
       pose,

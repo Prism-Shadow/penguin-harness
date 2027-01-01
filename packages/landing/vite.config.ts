@@ -30,6 +30,7 @@
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
+import { boot } from "./scripts/boot-plugin";
 import { blogFrontmatter } from "./scripts/frontmatter-plugin";
 import { figures } from "./scripts/figures-plugin";
 import { homeFilms } from "./scripts/home-films-plugin";
@@ -41,6 +42,7 @@ import { rfcPrStatus } from "./scripts/rfc-plugin";
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
   plugins: [
+    boot(),
     blogFrontmatter(),
     hubData(),
     harnessMap(),

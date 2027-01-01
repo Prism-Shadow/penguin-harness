@@ -42,6 +42,9 @@
         if (m === "dark" || (m !== "light" && matchMedia("(prefers-color-scheme: dark)").matches))
           document.documentElement.classList.add("dark");
       } catch {}
+      // The home page has a darker ground than the others: the loading picture takes it too.
+      if (location.pathname === "%BASE_URL%")
+        document.documentElement.setAttribute("data-boot-home", "");
     </script>
   </head>
   <body>

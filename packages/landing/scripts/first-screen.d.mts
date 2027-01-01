@@ -3,3 +3,5 @@ export function firstScreenTags(
   page: { css?: string[] },
   base: string,
 ): string;
+
+export function stylesAfterBoot(html: string): string;
