@@ -59,6 +59,12 @@ for host in $hosts; do
 done
 `;
 
+/** The distro's sed edits in place with a bare `-i`; the one of macOS wants a suffix after it. */
+const MACOS_SED = `#!/bin/sh
+[ "$1" = -i ] && shift && exec /usr/bin/sed -i '' "$@"
+exec /usr/bin/sed "$@"
+`;
+
 let dir: string;
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-provision-"));
@@ -68,6 +74,9 @@ beforeEach(() => {
   }
   for (const name of ["id", "bwrap", "rg"]) {
     fs.writeFileSync(path.join(dir, "bin", name), "#!/bin/sh\n", { mode: 0o755 });
+  }
+  if (process.platform === "darwin") {
+    fs.writeFileSync(path.join(dir, "bin", "sed"), MACOS_SED, { mode: 0o755 });
   }
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
