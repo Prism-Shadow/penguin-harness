@@ -31,7 +31,8 @@ const zh = {
     },
     // 「使用」「评估」「优化」 are the Workbench's own buttons.
     evolve: {
-      description: "自进化工作台先给 Agent 打分，再改进它。在示例里点「使用」，先「评估」，再「优化」。",
+      description:
+        "自进化工作台先给 Agent 打分，再改进它。在示例里点「使用」，先「评估」，再「优化」。",
       action: "打开示例",
     },
     evolveRunning: {

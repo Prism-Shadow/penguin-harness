@@ -144,7 +144,9 @@ describe("the new-user guide", () => {
     });
     await unmountAll();
 
-    const steps: GuideStep[] = [{ id: "evolve", state: "todo", target: { plugin: "rsi-workbench" } }];
+    const steps: GuideStep[] = [
+      { id: "evolve", state: "todo", target: { plugin: "rsi-workbench" } },
+    ];
     await show({ view: "open", steps }, panelShown);
     await click(button(S.steps.evolveInstall.action));
     expect(host.addresses[1]).toBe("/plugins?plugin=rsi-workbench");
