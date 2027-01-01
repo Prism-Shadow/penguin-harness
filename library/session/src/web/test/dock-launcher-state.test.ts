@@ -363,6 +363,14 @@ describe("out of the way of controls", () => {
     expect(controls.some((o) => covers(top, o))).toBe(false);
   });
 
+  it("takes a tight gap rather than stay on a control", () => {
+    const controls = [
+      { top: 0, bottom: 200 },
+      { top: 200 + REACH + 4, bottom: BODY },
+    ];
+    expect(covers(clearLauncherTop(260, 260, BODY, controls), controls[1]!)).toBe(false);
+  });
+
   it("stays with no height free, and never leaves the body", () => {
     expect(clearLauncherTop(250, 250, BODY, [{ top: 20, bottom: BODY - 20 }])).toBe(250);
     expect(clearLauncherTop(20, 20, BODY, [{ top: 60, bottom: BODY - 40 }])).toBe(20);

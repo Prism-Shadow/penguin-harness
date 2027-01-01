@@ -131,12 +131,13 @@ export interface LauncherObstacle {
   bottom: number;
 }
 
-/** Air between the ball (or its caption) and a control it made way for (px). */
+/** Air kept between the ball (or its caption) and the controls it makes way for, where there is room (px). */
 const LAUNCHER_CLEARANCE = 8;
 
 /**
  * Where a ball at `top` goes to cover no obstacle: nowhere while it covers none, otherwise the
- * free height nearest `chosen`, the place the user gave it. With no height free it stays.
+ * free height nearest `chosen`, the place the user gave it; a tight one only for want of a wider.
+ * With no height free it stays.
  */
 export function clearLauncherTop(
   top: number,
@@ -145,22 +146,22 @@ export function clearLauncherTop(
   obstacles: readonly LauncherObstacle[],
 ): number {
   const reach = LAUNCHER_SIZE + LAUNCHER_CAPTION_HEIGHT;
+  const { min, max } = launcherBounds(bodyHeight);
   const free = (at: number, air: number) =>
     obstacles.every((o) => at + reach + air <= o.top || at - air >= o.bottom);
   if (free(top, 0)) return top;
-  const { min, max } = launcherBounds(bodyHeight);
-  const places = [
-    chosen,
-    ...obstacles.flatMap((o) => [
-      o.top - reach - LAUNCHER_CLEARANCE,
-      o.bottom + LAUNCHER_CLEARANCE,
-    ]),
+  for (const air of [LAUNCHER_CLEARANCE, 0]) {
+    const edges = obstacles.flatMap((o) => [o.top - reach - air, o.bottom + air]);
     // Half a pixel less than the air asked for: a sum of fractions may miss its own edge.
-  ].filter((at) => at >= min && at <= max && free(at, LAUNCHER_CLEARANCE - 0.5));
-  return places.reduce(
-    (best, at) => (Math.abs(at - chosen) < Math.abs(best - chosen) ? at : best),
-    places[0] ?? top,
-  );
+    const places = [chosen, ...edges].filter((at) => at >= min && at <= max && free(at, air - 0.5));
+    const [first, ...others] = places;
+    if (first === undefined) continue;
+    return others.reduce(
+      (best, at) => (Math.abs(at - chosen) < Math.abs(best - chosen) ? at : best),
+      first,
+    );
+  }
+  return top;
 }
 
 function clampRatio(ratio: number): number {
