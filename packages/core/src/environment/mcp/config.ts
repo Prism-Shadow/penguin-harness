@@ -21,8 +21,7 @@
  * `exposure` says how the model reaches the server's tools: `"direct"` (the default) puts every
  * tool with its schema in the model's tool list, `"on-demand"` leaves them out and reaches them
  * through `mcp_search` and `mcp_call` (gateway.ts). `description` is the operator's one line about
- * an on-demand server, the only thing the model is told about it up front. `disabledTools` names
- * tools of either kind of server that there are not for the Agent.
+ * an on-demand server, the only thing the model is told about it up front.
  *
  * Values the entry must not hold in plain text — a token in a header, a key in `env` — are
  * written as `${KEY}` references to the Agent's vault and substituted when the server
@@ -89,8 +88,6 @@ export interface ResolvedMCPServer {
   exposure?: MCPServerExposure;
   /** The operator's one line about the server. */
   description?: string;
-  /** Tools of the server there are not for the Agent. */
-  disabledTools?: string[];
   /**
    * The vault keys whose values were filled into this server's fields (names only). A failure
    * the server answers with can repeat what it was sent — a request line, a header, its own
@@ -152,7 +149,7 @@ export function mapConfigStrings(value: unknown, fn: (text: string) => string): 
  * Fields that say something about the server and are never sent to it. What they hold is meant
  * as written: a `${KEY}` in them neither needs the key nor reveals its value.
  */
-const LITERAL_FIELDS = ["exposure", "description", "disabledTools"];
+const LITERAL_FIELDS = ["exposure", "description"];
 
 /** {@link mapConfigStrings} for the fields of an entry that take vault references. */
 function mapReferences(
@@ -394,7 +391,7 @@ export function resolveMCPServer(entry: MCPServerConfig): ResolvedMCPServer {
   if (permission === null) {
     throw new Error(`"permission" must be "auto", "r" or "rw"`);
   }
-  const { exposure, description, disabledTools } = config;
+  const { exposure, description } = config;
   if (exposure !== undefined && exposure !== "direct" && exposure !== "on-demand") {
     throw new Error(`"exposure" must be "direct" or "on-demand"`);
   }
@@ -403,12 +400,6 @@ export function resolveMCPServer(entry: MCPServerConfig): ResolvedMCPServer {
   }
   // Whatever was typed becomes one line of a list the model reads.
   const line = oneLine(description ?? "");
-  if (
-    disabledTools !== undefined &&
-    !(Array.isArray(disabledTools) && disabledTools.every((name) => typeof name === "string"))
-  ) {
-    throw new Error(`"disabledTools" must be a list of tool names`);
-  }
 
   return {
     name,
@@ -419,7 +410,6 @@ export function resolveMCPServer(entry: MCPServerConfig): ResolvedMCPServer {
     ...(permission !== undefined ? { permission } : {}),
     ...(exposure !== undefined ? { exposure } : {}),
     ...(line ? { description: line } : {}),
-    ...(disabledTools !== undefined ? { disabledTools } : {}),
   };
 }
 

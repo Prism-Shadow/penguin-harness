@@ -88,20 +88,18 @@ describe("resolveMCPServer — transports", () => {
     expect(resolved.maxOutputLength).toBe(50);
   });
 
-  it("reads how a server is reached, what is said about it and which of its tools there are", () => {
+  it("reads how a server is reached and what is said about it", () => {
     const resolved = resolveMCPServer({
       name: "a",
       config: {
         command: "x",
         exposure: "on-demand",
         description: "  Issues\n and\tcode ",
-        disabledTools: ["one", "two.three"],
       },
     });
     expect(isOnDemand(resolved)).toBe(true);
     // One line, whatever was typed: it becomes a line of a list.
     expect(resolved.description).toBe("Issues and code");
-    expect(resolved.disabledTools).toEqual(["one", "two.three"]);
   });
 
   it("takes an entry without exposure, or with the word for it, as direct", () => {
@@ -162,11 +160,6 @@ describe("resolveMCPServer — transports", () => {
       "description not text",
       { name: "a", config: { command: "x", description: 1 } },
       /"description"/,
-    ],
-    [
-      "tools not a list",
-      { name: "a", config: { command: "x", disabledTools: "a" } },
-      /"disabledTools"/,
     ],
   ])("rejects %s", (_label, entry, pattern) => {
     expect(() => resolveMCPServer(entry as never)).toThrow(pattern);
@@ -251,11 +244,10 @@ describe("resolveMCPServers — vault references and sign-in", () => {
     expect(mcpSkipMessage(skipped[0]!.skip)).toBe("needs setup: vault key API_TOKEN is not set");
   });
 
-  it("takes a description and tool names as written, references included", () => {
+  it("takes a description as written, references included", () => {
     const literal = {
       exposure: "on-demand",
       description: "Costs ${API_TOKEN} or ${MISSING}",
-      disabledTools: ["${MISSING}"],
     };
     const config = { command: "srv", env: { API_TOKEN: "${API_TOKEN}" }, ...literal };
     const entry = { name: "a", config };

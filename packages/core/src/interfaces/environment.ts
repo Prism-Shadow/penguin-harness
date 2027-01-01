@@ -570,8 +570,7 @@ export interface EnvironmentInterface {
   /**
    * The permission level of one call as the approval is told it (see {@link ApprovalContext}):
    * for an `mcp_call`, what the connected server says about the tool it names, `"rw"` when there
-   * is none. One judged `"r"` is refused should the server call its tool a writing one by the
-   * time it runs. Optional: without it the Session goes by `toolPermission`.
+   * is none. Optional: without it the Session goes by `toolPermission`.
    */
   callPermission?(call: ToolCallPayload): ToolPermission | Promise<ToolPermission>;
   /**

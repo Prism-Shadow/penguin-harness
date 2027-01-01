@@ -78,15 +78,14 @@ export function directTools(
   return [...out.values()];
 }
 
-/** Runs one call and streams its result the way Environment expects a tool to; `accept` as in {@link McpServerClient.call}. */
+/** Runs one call and streams its result the way Environment expects a tool to. */
 export async function* runMcpTool(
   server: McpServerClient,
   toolName: string,
   args: Record<string, unknown>,
   ctx: Pick<ToolExecutionContext, "toolCallId" | "signal">,
-  accept?: (tool: Tool | undefined) => void,
 ): AsyncGenerator<AmspRecord, ToolResult> {
-  const result = await server.call(toolName, args, ctx.signal, accept);
+  const result = await server.call(toolName, args, ctx.signal);
   const { text: rendered, images } = renderCallToolResult(result);
   const failed = result.isError === true;
   const text =

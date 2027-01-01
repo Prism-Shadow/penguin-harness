@@ -420,7 +420,6 @@ All three transports share these optional fields:
 | `permission` | `auto` / `r` / `rw`, default `auto`; see [Permission mapping](#permission-mapping) |
 | `exposure` | `direct` / `on-demand`, default `direct`; see [On-demand servers](#on-demand-servers) |
 | `description` | What the Server is for, in a sentence. The model reads it for an on-demand Server only |
-| `disabledTools` | Tools the agent can neither see nor call, by the Server's own names, without the `mcp__` prefix |
 
 `connectTimeoutMs`, `timeoutMs` and `maxOutputLength` must be positive numbers here; an entry with a value of 0 or less is invalid. `headers` are attached to every HTTP request to that Server, SSE stream included, so they can carry auth headers such as `Authorization`.
 
@@ -443,7 +442,6 @@ tools:
         headers: { Authorization: "Bearer ${GITHUB_TOKEN}" }
         exposure: on-demand  # direct (default) | on-demand
         description: GitHub issues, pull requests and code search
-        disabledTools: [delete_repository]
 ```
 
 ### On-demand servers
@@ -459,12 +457,12 @@ What differs from a direct Server:
 
 - **Connecting.** No context waits for an on-demand Server. It connects at its first search or call in a Session and stays connected; one that went away is connected again by the next. A search of all Servers waits up to 10 seconds for each and names those that didn't answer; one that names a `server` waits for its `connectTimeoutMs`.
 - **The tool list.** The two definitions depend on the configuration alone. A Server that connects, goes away or changes its tools leaves them as they are, so the provider's prompt cache stays valid.
-- **Approval and hooks.** A call is judged as the tool it names: by that Server's `permission` and that tool's annotation. `mcp_search` is `r`. `mcp_call` connects the Server before the approval, because only the live list says what a tool may do. A call allowed as `r` is refused if the Server says that its tool writes by the time the call is sent; made again, it is judged anew. Hooks see the call under the name `mcp__<server>__<tool>` with the tool's own arguments, as for a direct Server.
+- **Approval and hooks.** A call is judged as the tool it names: by that Server's `permission` and that tool's annotation. `mcp_search` is `r`. `mcp_call` connects the Server before the approval, because only the live list says what a tool may do. Hooks see the call under the name `mcp__<server>__<tool>` with the tool's own arguments, as for a direct Server.
 - **Limits.** `timeoutMs` and `maxOutputLength` of the Server apply to its calls.
 
-The Server checks the arguments of a call and its own error goes to the model, as for a direct Server. A schema longer than 5,000 characters is shortened in search results; searching for the tool's name with `limit: 1` shows more of it.
+The Server checks the arguments of a call and its own error goes to the model, as for a direct Server. A search shows whole schemas while its answer has room, and the names of the matches after that; searching for a name shows that tool's schema.
 
-An entry without `exposure` is direct. When a plugin is reinstalled, its entries keep the agent's `exposure`, the stricter `permission`, a `description` the plugin has none for, and the disabled tools of both; everything else is the plugin's.
+An entry without `exposure` is direct. When a plugin is reinstalled, its entries keep the agent's `exposure`; everything else is the plugin's.
 
 ### Vault references
 

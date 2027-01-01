@@ -73,10 +73,9 @@ export class McpServerClient {
     return this.live !== null;
   }
 
-  /** The tools the connected server offers now, in its order, without those the entry turns off. */
+  /** The tools the connected server offers now, in its order. */
   get tools(): readonly Tool[] {
-    const off = this.settings.disabledTools ?? [];
-    return (this.live?.tools ?? []).filter((tool) => !off.includes(tool.name));
+    return this.live?.tools ?? [];
   }
 
   /**
@@ -155,18 +154,15 @@ export class McpServerClient {
   /**
    * Calls a tool, connecting first when the server is away. Rejects with the signal's error on
    * an abort, otherwise with a message for the model that holds none of the given values.
-   * `accept` sees the tool as the connection lists it right before each sending, a second one
-   * over a new connection included, and throws to keep the call back.
    */
   async call(
     tool: string,
     args: Record<string, unknown>,
     signal?: AbortSignal,
-    accept?: (tool: Tool | undefined) => void,
   ): Promise<CallToolResult> {
     const connection = await this.connectForCall(signal);
     try {
-      return await this.send(connection, tool, args, signal, accept);
+      return await this.send(connection, tool, args, signal);
     } catch (err) {
       const { sessionId } = connection.transport;
       const again = signal?.aborted !== true && wasNotRun(err, sessionId);
@@ -176,7 +172,7 @@ export class McpServerClient {
       if (!again) throw this.callError(err, signal);
     }
     const next = await this.connectForCall(signal);
-    return await this.send(next, tool, args, signal, accept).catch((err: unknown) => {
+    return await this.send(next, tool, args, signal).catch((err: unknown) => {
       throw this.callError(err, signal);
     });
   }
@@ -203,10 +199,8 @@ export class McpServerClient {
     name: string,
     args: Record<string, unknown>,
     signal: AbortSignal | undefined,
-    accept: ((tool: Tool | undefined) => void) | undefined,
   ): Promise<CallToolResult> {
     const tool = connection.tools.find((listed) => listed.name === name);
-    accept?.(tool);
     connection.calls += 1;
     try {
       return await connection.client.callTool(

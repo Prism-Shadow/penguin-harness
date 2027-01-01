@@ -420,7 +420,6 @@ tools:
 | `permission` | `auto` / `r` / `rw`，默认 `auto`；见[权限映射](#权限映射) |
 | `exposure` | `direct` / `on-demand`，默认 `direct`；见[按需 Server](#按需-server) |
 | `description` | 一句话说明 Server 的用途；只有按需 Server 的说明会给模型看 |
-| `disabledTools` | Agent 看不到也不能调用的工具，写 Server 自己的工具名，不带 `mcp__` 前缀 |
 
 这里的 `connectTimeoutMs`、`timeoutMs` 和 `maxOutputLength` 必须是正数，取值小于等于 0 的条目无效。`headers` 会附加到发往这个 Server 的每一个 HTTP 请求上，SSE 流也不例外，因此可以携带 `Authorization` 这类认证头。
 
@@ -443,7 +442,6 @@ tools:
         headers: { Authorization: "Bearer ${GITHUB_TOKEN}" }
         exposure: on-demand  # direct (default) | on-demand
         description: GitHub issues, pull requests and code search
-        disabledTools: [delete_repository]
 ```
 
 ### 按需 Server
@@ -459,12 +457,12 @@ tools:
 
 - **连接。** 任何上下文都不会等待按需 Server。它在一个 Session 中第一次被搜索或调用时连接，此后保持连接；中途断开的，下一次搜索或调用会重新连接。搜索全部 Server 时，每个最多等 10 秒，并写明哪些没有答复；指定了 `server` 的搜索则按该 Server 的 `connectTimeoutMs` 等待。
 - **工具列表。** 两个工具的定义只取决于配置。Server 连接、断开或工具有变时，它们都保持不变，提供商的提示词缓存因此一直有效。
-- **审批与钩子。** 调用按它指名的工具判断：看该 Server 的 `permission` 和该工具的标注。`mcp_search` 为 `r`。`mcp_call` 会在审批之前连接 Server，因为只有实时列表能说明工具会做什么。以 `r` 放行的调用，如果在发出时 Server 已把该工具标为可写，就会被拒绝；再次调用时重新判断。钩子看到的名称是 `mcp__<server>__<tool>`，参数是该工具自己的参数，与直接提供的 Server 相同。
+- **审批与钩子。** 调用按它指名的工具判断：看该 Server 的 `permission` 和该工具的标注。`mcp_search` 为 `r`。`mcp_call` 会在审批之前连接 Server，因为只有实时列表能说明工具会做什么。钩子看到的名称是 `mcp__<server>__<tool>`，参数是该工具自己的参数，与直接提供的 Server 相同。
 - **限制。** Server 的 `timeoutMs` 和 `maxOutputLength` 对它的调用生效。
 
-调用的参数由 Server 检查，它返回的错误会交给模型，与直接提供的 Server 相同。超过 5,000 个字符的 schema 在搜索结果里会缩短；用工具名搜索并设 `limit: 1`，可以看到更多内容。
+调用的参数由 Server 检查，它返回的错误会交给模型，与直接提供的 Server 相同。搜索结果在放得下时给出完整的 schema，其余匹配只列名称；用工具名搜索可以看到它的 schema。
 
-没有写 `exposure` 的条目就是直接提供。重新安装插件时，它的条目会保留 Agent 上的 `exposure`、较严的 `permission`、插件没有提供时的 `description`，以及两边停用的全部工具；其余内容以插件为准。
+没有写 `exposure` 的条目就是直接提供。重新安装插件时，它的条目会保留 Agent 上的 `exposure`；其余内容以插件为准。
 
 ### Vault 引用
 
