@@ -93,6 +93,7 @@ let noticeTimer = null;
 /** A line under the bar; `ms` 0 keeps it up, `action` adds a button that does something about it. */
 function notice(text, ms = 12_000, action = null) {
   const line = $("notice");
+  line.removeAttribute("data-save-error");
   line.replaceChildren(text);
   if (action !== null) {
     const button = document.createElement("button");
@@ -108,6 +109,11 @@ function notice(text, ms = 12_000, action = null) {
   line.hidden = false;
   clearTimeout(noticeTimer);
   if (ms > 0) noticeTimer = setTimeout(() => (line.hidden = true), ms);
+}
+
+function noticeSaveError(why) {
+  notice(S.saveFailed(why));
+  $("notice").setAttribute("data-save-error", "");
 }
 
 let listRequest = 0;
@@ -179,9 +185,9 @@ function editorHtml(doc, token) {
 
 let loads = 0;
 const waiting = new Map();
-/** Hands the editor a document; resolves with what it held just before and what it shows now. */
-function loadIntoEditor(o, doc) {
-  return frameRequest(o, { type: "load", json: JSON.stringify(doc) });
+/** A merge must still match the draft we read. A deliberate history restore replaces it. */
+function loadIntoEditor(o, doc, ifCurrent) {
+  return frameRequest(o, { type: "load", json: JSON.stringify(doc), ifCurrent });
 }
 
 function frameRequest(o, request) {
@@ -211,7 +217,7 @@ async function savedSnapshot(o) {
     o.mine = doc;
     clearTimeout(o.timer);
     await save(o, true);
-    if (open !== o || o.gone || unsaved(o).length) throw new Error(S.notSaved);
+    if (open !== o || o.gone || unsaved(o)) throw new Error(S.notSaved);
     return o.mine;
   });
 }
@@ -222,7 +228,7 @@ async function saveCurrent() {
     await savedSnapshot(open);
   } catch (error) {
     setSync("notSaved", "attention");
-    notice(S.saveFailed(error.message));
+    noticeSaveError(error.message);
   }
 }
 $("save").onclick = saveCurrent;
@@ -299,8 +305,8 @@ function inTurn(o, work) {
   return run;
 }
 
-/** Edits the person made that the file does not hold yet. */
-const unsaved = (o) => [...o.carry, diff(o.shown, o.mine)].filter((edits) => !isEmpty(edits));
+/** Whether the editor has edits that the file does not yet hold. */
+const unsaved = (o) => !isEmpty(diff(o.shown, o.mine));
 
 function scheduleSave(o) {
   clearTimeout(o.timer);
@@ -310,109 +316,109 @@ function scheduleSave(o) {
 
 async function save(o, explicit = false) {
   if (open !== o || !o.ready || o.gone) return;
-  if (unsaved(o).length === 0) {
-    setSync("synced");
-    return;
+  // A newer file can arrive while the person is still typing. Read the finished
+  // edit without replacing the document under their cursor.
+  const read = o.incoming && (await frameRequest(o, { type: "read", whenIdle: true }));
+  if (open !== o) return;
+  if (read) {
+    clearTimeout(o.timer);
+    o.mine = read.doc;
   }
   const mine = o.mine;
+  const edits = diff(o.shown, mine);
+  const changed = !isEmpty(edits);
+  if (changed) {
+    const merged = o.incoming && rebase(o.incoming, edits, o.base);
+    if (merged) setSync("merged", "busy");
+    const update = { text: formatDeck(merged?.doc ?? mine), base: o.rev };
+    if (merged?.clashes.length) update.keepBase = true;
+    const res = await writeDeck(o, update, explicit);
+    if (!res) return;
+    if (res.status === 409) return takeTheirs(o, await res.json(), explicit);
+    const { rev, kept } = await res.json();
+    if (update.keepBase && kept) notice(S.conflictSaved);
+    else if ($("notice").hasAttribute("data-save-error")) $("notice").hidden = true;
+
+    o.rev = rev;
+    // The person has seen their own saved edits, not necessarily the rest of the file.
+    o.shown = mine;
+    o.base = mine;
+    if (merged) o.incoming = merged.doc;
+    void refreshDecks();
+  }
+
+  if (read) {
+    // Only a confirmed document goes into the editor. If typing continued while
+    // the write was in flight, the frame kept the draft: save just the new edits.
+    const loaded = await loadIntoEditor(o, o.incoming, read.stamp);
+    if (open !== o) return;
+    o.mine = loaded.doc;
+    if (loaded.type === "read") return save(o, explicit);
+    o.shown = loaded.doc;
+    o.base = o.incoming;
+    o.incoming = null;
+    renderContext();
+  }
+  if (!read && o.mine !== mine) scheduleSave(o);
+  else if (read && !changed) {
+    setSync("theirs", "busy");
+    setTimeout(() => open === o && !unsaved(o) && setSync("synced"), 2500);
+  } else setSync("synced");
+}
+
+async function writeDeck(o, update, explicit) {
   let res;
   try {
-    res = await send(`/decks/${o.id}`, "PUT", { text: formatDeck(mine), base: o.rev });
+    res = await send(`/decks/${o.id}`, "PUT", update);
   } catch (error) {
     setSync("offline", "attention");
     if (explicit) throw error;
     return;
   }
-  if (res.status === 409) {
-    const current = await res.json();
-    await takeTheirs(o, current.rev, current.text, explicit);
-    return;
-  }
+  if (res.ok || res.status === 409) return res;
   if (res.status === 404) {
     deckGone(o);
     if (explicit) throw new Error(S.gone);
     return;
   }
-  if (!res.ok) {
-    const detail = await res.json().catch(() => null);
-    const why = detail?.error?.message || detail?.error || `HTTP ${res.status}`;
-    setSync("notSaved", "attention");
-    if (explicit) throw new Error(String(why));
-    notice(S.saveFailed(why));
-    return;
-  }
-  o.rev = (await res.json()).rev;
-  o.base = parseDeck(formatDeck(mine));
-  o.shown = mine;
-  o.carry = [];
-  if (o.mine !== mine) scheduleSave(o);
-  else setSync("synced");
-  void refreshDecks();
+  const detail = await res.json().catch(() => null);
+  const why = detail?.error?.message || detail?.error || `HTTP ${res.status}`;
+  setSync("notSaved", "attention");
+  if (explicit) throw new Error(String(why));
+  noticeSaveError(why);
 }
 
-/**
- * The file moved on under the editor (the Agent wrote it): put its document in the editor with
- * the person's unsaved edits replayed on it, then save the result when there were any.
- */
-async function takeTheirs(o, rev, text, explicit = false) {
+async function takeTheirs(o, { rev, text }, explicit = false) {
   if (open !== o || rev === o.rev) return;
-  let theirs;
   try {
-    theirs = parseDeck(text);
+    o.incoming = parseDeck(text);
   } catch (err) {
     // Half-written by the Agent, or broken: the editor keeps what it has until the next write.
     notice(S.badFile(err instanceof Error ? err.message : String(err)));
     return;
   }
-  const clashes = [];
-  for (let round = 0; round < 4; round++) {
-    const used = o.mine;
-    const pending = unsaved(o);
-    let doc = theirs;
-    for (const edits of pending) {
-      const merged = rebase(doc, edits, o.base);
-      doc = merged.doc;
-      clashes.push(...merged.clashes);
-    }
-    const loaded = await loadIntoEditor(o, doc);
-    if (open !== o) return;
-    // What the person did between our reading of the editor and the editor taking the document.
-    const late = diff(used, loaded.before);
-    o.carry = pending;
-    o.shown = loaded.doc;
-    o.mine = loaded.doc;
-    o.base = theirs;
-    o.rev = rev;
-    if (isEmpty(late)) break;
-    o.carry = [...pending, late];
-  }
-  if (clashes.length > 0) notice(S.clashes(clashes.length));
-  if (o.carry.length > 0) {
-    setSync("merged", "busy");
-    await save(o, explicit);
-  } else {
-    setSync("theirs", "busy");
-    setTimeout(() => open === o && unsaved(o).length === 0 && setSync("synced"), 2500);
-  }
-  renderContext();
-  void refreshDecks();
+  o.rev = rev;
+  await save(o, explicit);
 }
 
-async function fileChanged(o) {
-  const res = await api(`/decks/${o.id}`).catch(() => null);
-  if (res === null || open !== o) return;
-  if (res.status === 404) {
-    deckGone(o);
-    return;
-  }
-  if (!res.ok) return;
-  const current = await res.json();
-  if (o.gone) {
-    // The file is back: the deck is in step with it again from here.
-    o.gone = false;
-    $("notice").hidden = true;
-  }
-  await inTurn(o, () => takeTheirs(o, current.rev, current.text));
+function fileChanged(o) {
+  // Queue the read itself: a late response must not undo a save that already succeeded.
+  return inTurn(o, async () => {
+    const res = await api(`/decks/${o.id}`).catch(() => null);
+    if (res === null || open !== o) return;
+    if (res.status === 404) {
+      deckGone(o);
+      return;
+    }
+    if (!res.ok) return;
+    const current = await res.json();
+    if (o.gone) {
+      // The file is back: the deck is in step with it again from here.
+      o.gone = false;
+      $("notice").hidden = true;
+    }
+    await takeTheirs(o, current);
+  });
 }
 
 /**
@@ -442,7 +448,7 @@ async function openDeck(id) {
     previous.mine = latest;
     clearTimeout(previous.timer);
     await inTurn(previous, () => save(previous));
-    if (next !== opening || unsaved(previous).length) return;
+    if (next !== opening || unsaved(previous)) return;
   }
   const current = await getJson(`/decks/${id}`);
   if (runtime === null) {
@@ -463,14 +469,13 @@ async function openDeck(id) {
   open = {
     id,
     token: editorToken(),
-    /** The file's revision the editor is in step with, and its document. */
+    /** Latest known file revision, and its contents if not yet shown. */
     rev: current.rev,
+    incoming: null,
+    /** File and editor views of the same starting point. */
     base: doc,
-    /** The editor's document when it was last in step with the file; and now. */
     shown: doc,
     mine: doc,
-    /** Edits already in the editor that no save has put in the file. */
-    carry: [],
     ready: false,
     /** The file was removed under the editor: nothing is saved until it is back. */
     gone: false,
@@ -660,7 +665,7 @@ async function showFiles() {
   const previous = open;
   if (previous?.ready) {
     if (!previous.gone) await savedSnapshot(previous);
-    if (next !== opening || unsaved(previous).length) return;
+    if (next !== opening || unsaved(previous)) return;
   }
   closeDeck();
   setView("start");

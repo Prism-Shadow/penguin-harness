@@ -101,7 +101,9 @@ function setProps(target, edits, base, where, clashes) {
     const theirs = target[edit.key];
     const was = base?.[edit.key];
     const mineValue = edit.drop ? undefined : edit.value;
-    if (base !== undefined && !same(theirs, was) && !same(theirs, mineValue)) {
+    // Bento stamps the deck on every edit. Replay the timestamp without reporting a conflict.
+    const stamp = where.slide === undefined && edit.key === "modified";
+    if (!stamp && base !== undefined && !same(theirs, was) && !same(theirs, mineValue)) {
       clashes.push({ ...where, key: edit.key, theirs, mine: mineValue });
     }
     if (edit.drop) delete target[edit.key];

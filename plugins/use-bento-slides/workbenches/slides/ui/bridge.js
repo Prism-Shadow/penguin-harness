@@ -135,21 +135,28 @@ export function bridge(token, locale) {
     }
   }
 
-  // A document from the page replaces the editor's. Not while the person is typing in a text box:
-  // replacing the document under a caret throws their sentence away, so it waits for them to
-  // leave the box (or long enough that they have stopped).
-  function load(id, json, started) {
-    if (typing() && Date.now() - started < EDIT_WAIT_MS) {
+  // A merge first reads the settled draft, then sends back a confirmed file.
+  // If the draft changed in between, return it instead of replacing it.
+  function transfer(data, started) {
+    var wait = data.type === "load" || data.whenIdle;
+    if (wait && typing() && Date.now() - started < EDIT_WAIT_MS) {
       setTimeout(function () {
-        load(id, json, started);
+        transfer(data, started);
       }, 250);
       return;
     }
+    if (typing()) document.activeElement.blur();
     var before = window.bento.read();
+    var stamp = signature(before);
+    if (data.type === "read" || (data.ifCurrent && data.ifCurrent !== stamp)) {
+      last = stamp;
+      post({ type: "read", id: data.id, doc: before, stamp: stamp });
+      return;
+    }
     var slide = (before.slides || [])[slideIndex()];
     var report = false;
     try {
-      report = window.bento.loadDoc(json);
+      report = window.bento.loadDoc(data.json);
     } catch (err) {
       report = false;
     }
@@ -163,18 +170,13 @@ export function bridge(token, locale) {
       var thumb = at >= 0 ? document.querySelector('.ed-thumb[data-index="' + at + '"]') : null;
       if (thumb && at !== slideIndex()) thumb.click();
     }
-    post({ type: "loaded", id: id, ok: report !== false, before: before, doc: doc });
+    post({ type: "loaded", id: data.id, ok: report !== false, doc: doc });
   }
 
   window.addEventListener("message", function (event) {
     var data = event.data;
     if (event.source !== parent || !data || data[TAG] !== 1 || data.token !== token) return;
-    if (data.type === "load" && ready()) load(data.id, data.json, Date.now());
-    if (data.type === "read" && ready()) {
-      const active = document.activeElement;
-      if (active?.isContentEditable || active?.matches("input, textarea")) active.blur();
-      post({ type: "read", id: data.id, doc: window.bento.read() });
-    }
+    if ((data.type === "load" || data.type === "read") && ready()) transfer(data, Date.now());
   });
   tick();
   setInterval(tick, POLL_MS);

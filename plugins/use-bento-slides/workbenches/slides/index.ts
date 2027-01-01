@@ -14,7 +14,7 @@
  *   GET    /decks                the decks, newest first
  *   POST   /decks                { id?, text } creates one; answers its id and revision
  *   GET    /decks/:id            { id, rev, text }
- *   PUT    /decks/:id            { text, base } -> { rev }, or 409 { rev, text } when not made from the file's revision
+ *   PUT    /decks/:id            { text, base, keepBase? } -> { rev, kept? }, or 409 { rev, text } for a stale base
  *   DELETE /decks/:id            the deck file and its history
  *   GET    /decks/:id/history    { versions: { name, at, by, size }[] }, newest first
  *   GET    /decks/:id/history/:name  { name, text }: one version a save replaced
@@ -46,7 +46,7 @@ const DECK_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** A deck in `decks/`. */
 const DECK_FILE = /^([a-z0-9][a-z0-9-]{0,63})\.bento\.json$/;
 const deckFile = (id: string) => `${id}.bento.json`;
-/** A version one side replaced, in `history/<deck>/`: `<ms>-<by>.bento.json`, `by` the side that wrote it. */
+/** History names distinguish editor and external writes, not individual authors. */
 const HISTORY_FILE = /^(\d{1,16})-(editor|agent)\.bento\.json$/;
 const VERSION_NAME = /^\d{1,16}-(?:editor|agent)$/;
 /** A deck file larger than this is not read into a page. */
@@ -226,8 +226,10 @@ export default {
             for (const old of (await versionsOf(id)).slice(HISTORY_KEPT)) {
               await rm(path.join(dir, `${old.name}.bento.json`), { force: true });
             }
+            return true;
           } catch (err) {
             host.log(`history of ${id}: ${String(err)}`);
+            return false;
           }
         };
 
@@ -510,13 +512,21 @@ export default {
                       if (rev !== body.base) return json({ rev, text: current }, 409);
                       const next = await revisionOf(text);
                       if (next === rev) return json({ rev });
-                      // A version the Agent wrote is kept before the editor's replaces it.
-                      if (written.get(deck)?.rev !== rev) await keep(deck, current, "agent");
+                      // All open editors share this handler. Only the merge knows what conflicted.
+                      const fromEditor = written.get(deck)?.rev === rev;
+                      const keepBase = body.keepBase === true;
+                      let kept = false;
+                      if (keepBase || !fromEditor) {
+                        kept = await keep(deck, current, fromEditor ? "editor" : "agent");
+                      }
+                      if (keepBase && !kept) {
+                        return json({ error: "Could not save the previous version" }, 500);
+                      }
                       await writeDeck(deck, text);
                       written.set(deck, { rev: next, text });
                       // The stream is about what others wrote: this write is not news to the page.
                       if (seen !== null) seen = await stamps().catch(() => seen);
-                      return json({ rev: next });
+                      return json({ rev: next, kept });
                     });
                   }
                   if (method === "DELETE") {
