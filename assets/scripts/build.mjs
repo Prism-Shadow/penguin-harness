@@ -13,7 +13,7 @@
  *   its brand link (packages/ui/src/components/site/site-header.tsx and .site-ui-brand in
  *   packages/ui/src/site.css).
  * - The full logo (FULL): the icon standing taller than the name; on its right the name, a thin
- *   rule and the line of small text, all three exactly as wide as the name.
+ *   rule as wide as the name, and the line of small text, which starts with the name.
  *
  * The name is set in the brand face, Aleo Regular with a thin round-joined stroke merged into its
  * outlines (packages/ui/scripts/build-aleo-brand.py --ttf), the line in Roboto Medium;
@@ -51,15 +51,16 @@ const FULL = {
   // files are equally tall and set the text at the same size and place.
   mark: 2.7,
   // How far the mark stands above the capitals of the name.
-  above: 0.33,
+  above: 0.4,
   gap: 0.55,
   // From the foot of the name's capitals to the top of the rule; the rule's thickness; from the rule to the
   // top of the line's capitals.
   rule: 0.44,
   ruleThickness: 0.055,
   line: 0.2,
-  // The line's font size, in cap heights of the name. Its tracking follows from the width.
-  lineSize: 0.7,
+  // The line's font size, in cap heights of the name, and its tracking in em. It starts with the name.
+  lineSize: 0.5,
+  lineTracking: 0.04,
 };
 
 const INK = {
@@ -71,6 +72,9 @@ const INK = {
 };
 const ICON_PNG_HEIGHTS = [256, 512, 1024];
 const LOGO_PNG_WIDTHS = [600, 1200, 2400];
+
+// The boards of the two logos the repository's README shows, in GitHub's page colours.
+const BOARD = { pad: 30, radius: 24, light: "#ffffff", dark: "#0d1117" };
 
 // The README's preview images: each file on the background it is made for, the site's canvases.
 const previews = join(kit, "previews");
@@ -397,10 +401,8 @@ function fullLayout(name, line, mark) {
   const left = (mark.right - mark.left) * iconSize + FULL.gap * CAP;
   const foot = (FULL.above + 1) * CAP;
 
-  // The line is tracked until it is as wide as the name.
   const lineSize = FULL.lineSize * CAP;
   const bare = inkBox(line, 0);
-  const lineTracking = (width / lineSize - (bare.right - bare.left)) / ([...line.text].length - 1);
   const rule = { x: left, y: foot + FULL.rule * CAP, width, height: FULL.ruleThickness * CAP };
   const lineBaseline =
     rule.y + rule.height + FULL.line * CAP + capitalBox(line.font).top * lineSize;
@@ -409,7 +411,6 @@ function fullLayout(name, line, mark) {
     width: left + width,
     height,
     rule,
-    lineTracking,
     text:
       textPath(name, {
         x: left - box.left * size,
@@ -421,7 +422,7 @@ function fullLayout(name, line, mark) {
         x: left - bare.left * lineSize,
         baseline: lineBaseline,
         size: lineSize,
-        tracking: lineTracking,
+        tracking: FULL.lineTracking,
       }),
   };
 }
@@ -486,6 +487,23 @@ function lockupSvg(icon, layout, body, ink) {
   return `<svg ${ns} viewBox="0 0 ${num(layout.width)} ${num(layout.height)}"><g transform="${place}">${body}</g><path fill="${ink.text}" d="${layout.text}"/>${ruled}</svg>\n`;
 }
 
+/**
+ * The README's copy of the full logo, on a board of the page's own colour. A reader's system can be
+ * dark while the page that shows the README is light, or the other way round; the picture then
+ * follows the system, and its text would vanish on the page without the board.
+ */
+function boardedSvg(svg, { width, height }, colour) {
+  const box = `${-BOARD.pad} ${-BOARD.pad} ${num(width + 2 * BOARD.pad)} ${num(height + 2 * BOARD.pad)}`;
+  const [x, y, w, h] = box.split(" ");
+  return svg
+    .replace(/viewBox="[^"]*"/, `viewBox="${box}"`)
+    .replace(
+      /^<svg[^>]*>/,
+      (open) =>
+        `${open}<rect fill="${colour}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${BOARD.radius}"/>`,
+    );
+}
+
 // --- main ------------------------------------------------------------------------------------
 
 async function main() {
@@ -540,6 +558,15 @@ async function main() {
       }
     }
 
+    const readme = join(kit, "readme");
+    for (const [theme, layout, side] of [
+      ["light", full, "on-light"],
+      ["dark", fullTiled, "on-dark"],
+    ]) {
+      const { svg } = files[`penguinharness-logo-full-${side}.svg`];
+      writeFileSync(join(readme, `logo-${theme}.svg`), boardedSvg(svg, layout, BOARD[theme]));
+    }
+
     // README previews: each file on the background it is made for (white-on-transparent art would
     // vanish on GitHub's light page otherwise), at 2x for sharp display.
     const previewPage = await browser.newPage({ deviceScaleFactor: 2 });
@@ -560,9 +587,7 @@ async function main() {
       console.log(`font: ${font.name.fullName ?? "?"} (${font.name.version ?? "?"})`);
     }
     console.log(`logo: ${num(header.width)} x ${num(header.height)}`);
-    console.log(
-      `full logo: ${num(full.width)} x ${num(full.height)}, line tracking ${full.lineTracking.toFixed(4)} em`,
-    );
+    console.log(`full logo: ${num(full.width)} x ${num(full.height)}`);
     console.log(`wrote ${Object.keys(files).length} SVGs and their PNGs to ${out}`);
   } finally {
     await browser.close();
