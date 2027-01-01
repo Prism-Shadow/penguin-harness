@@ -671,11 +671,8 @@ export type HookDecision = "continue" | "stop" | "allow" | "deny";
 
 /**
  * Hook result event: one per non-void answer a hook gave at a hook point — `stop`,
- * consulted after every Task of a `run` call (see hooks/stop-hook.ts), `pre_tool_use`,
- * consulted before each tool call's approval, or `tool_result`, consulted before the model reads
- * a tool's result (see hooks/tool-hook.ts). A `tool_result` event follows the
- * `tool_call_output` it is about and changes what the model read of it: `output` holds its
- * `tool_call_id` and the replaced text, `result` (see model-reads.ts). The `user_prompt`
+ * consulted after every Task of a `run` call (see hooks/stop-hook.ts), or `pre_tool_use`,
+ * consulted before each tool call's approval (see hooks/tool-hook.ts). The `user_prompt`
  * point (see hooks/prompt-hook.ts) leaves one only for a hook that failed: what a hook
  * answered there is the harness-stamped user message itself. Produced by the
  * Session, streamed live and written to the Trace best-effort. `name` is the hook's
@@ -688,7 +685,7 @@ export type HookDecision = "continue" | "stop" | "allow" | "deny";
 export interface HookPayload {
   type: "hook";
   /** The hook point that fired. */
-  hook: "stop" | "pre_tool_use" | "tool_result" | "user_prompt";
+  hook: "stop" | "pre_tool_use" | "user_prompt";
   name: string;
   decision?: HookDecision;
   /** One line for people, as the hook wrote it. */

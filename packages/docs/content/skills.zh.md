@@ -144,7 +144,7 @@ zip 文件最大 14 MB，最多 200 个文件；解压后单个文件不超过 5
 
 ## 钩子包
 
-钩子包在 Agent 循环的[钩子点](/agent-loop#钩子)运行脚本：你每次发送消息时、工具调用之前、模型读取工具结果之前，以及 Task 结束时。比如[目标模式](/goal-mode)就由 `goal` 插件的钩子包驱动。
+钩子包在 Agent 循环的[钩子点](/agent-loop#钩子)运行脚本：你每次发送消息时、工具调用之前，以及 Task 结束时。比如[目标模式](/goal-mode)就由 `goal` 插件的钩子包驱动。
 
 钩子包通常随插件库里的插件一起安装，但 Agent 的 `agent_state/hooks/<name>/` 下任何带 `hooks.json` 的目录都是钩子包：从插件库安装的、从 zip 导入的，或者由你或 Agent 自己手写的。目录名就是包名，手写的清单会被宽容地读取，见[钩子包清单](#钩子包清单)。
 
@@ -366,7 +366,7 @@ npm 标准字段：
 | --- | --- | --- |
 | `PluginLibraryModule.cards` | 卡片，至多一张 | 插件在插件页上的样子；字段见下表 |
 | `PluginLibraryModule.skills` | `{ name, path }` | 一个 Skill：`path` 是它在包内的目录，如 `skills/a2ui`，`name` 是该目录的名称。没有条目点名的 Skill 目录不会安装 |
-| `PluginLibraryModule.hooks` | `{ version, path, stop, pre_tool_use, tool_result, user_prompt }`，至多一个 | 钩子包。`version` 是它的日期版本 `YYYY.MM.DD.N`，安装时写进 `hooks.json`；`path` 是脚本所在目录，如 `hooks`；各个[钩子点](/agent-loop#stop-hook)分别列出命令，`[{ command: "stop.mjs", timeout: 60 }]`，路径以 `path` 为起点且不得走出它，timeout 单位为秒。`user_prompt` 命令可以另加 `trigger`：`"prompt"`（缺省）表示用户每次提交 Prompt 时运行，`"host"` 表示只在宿主按包名启动该包的流程时运行 |
+| `PluginLibraryModule.hooks` | `{ version, path, stop, pre_tool_use, user_prompt }`，至多一个 | 钩子包。`version` 是它的日期版本 `YYYY.MM.DD.N`，安装时写进 `hooks.json`；`path` 是脚本所在目录，如 `hooks`；各个[钩子点](/agent-loop#stop-hook)分别列出命令，`[{ command: "stop.mjs", timeout: 60 }]`，路径以 `path` 为起点且不得走出它，timeout 单位为秒。`user_prompt` 命令可以另加 `trigger`：`"prompt"`（缺省）表示用户每次提交 Prompt 时运行，`"host"` 表示只在宿主按包名启动该包的流程时运行 |
 | `PluginLibraryModule.mcpServers` | `{ name, config, setup }` | 安装插件时加到 Agent 上的一个 MCP Server，见[插件中的 MCP Server](#插件中的-mcp-server) |
 | `PluginLibraryModule.workbenches` | `{ name, path }` | 一个 Workbench 应用：`path` 是它的源码目录，如 `workbenches/support`，见 [Workbench 插件](#workbench-插件) |
 
@@ -470,7 +470,6 @@ Skill 的目录名是权威名称，必须匹配 `^[A-Za-z0-9_-]+$`，并覆盖 
   "plugin_version": "0.3.0",
   "stop": [{ "command": "stop.mjs", "timeout": 60 }],
   "pre_tool_use": [],
-  "tool_result": [],
   "user_prompt": [{ "command": "start.mjs", "timeout": 60, "trigger": "host" }]
 }
 ```

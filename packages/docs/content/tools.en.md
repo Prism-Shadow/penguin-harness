@@ -58,7 +58,7 @@ That is enough to repair the call from the output alone. For message structure, 
 
 ### Recovering oversized output
 
-When tool text in an agent Session exceeds `maxOutputLength`, the model, the Web App and the CLI still receive the same head and tail windows, the counting truncation marker and the terminal marker. The streaming invariant that user-visible output equals model-visible output does not change. Only a [`tool_result` hook](/agent-loop#tool-result-hooks) makes the model read another text, and its record says so.
+When tool text in an agent Session exceeds `maxOutputLength`, the model, the Web App and the CLI still receive the same head and tail windows, the counting truncation marker and the terminal marker. The streaming invariant that user-visible output equals model-visible output does not change.
 
 Beyond that visible cap, the Environment appends a short archive status or path note and saves a recovery file owned by the Session. The file holds the exact text within the per-call archive budget, and bounded head and tail windows beyond it. It is the complete text **received by the Environment**: a producer such as a command or subagent session may already have replaced overflow in its own bounded unread buffer with a `[... N chars of earlier output dropped ...]` marker, and the archive cannot recover text lost before that point.
 

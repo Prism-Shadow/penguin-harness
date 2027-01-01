@@ -57,7 +57,6 @@ import {
   isModelMessage,
   isSessionMeta,
   requestBegin,
-  recordsAsModelReads,
   requestEnd,
   subagentEvent,
   userText,
@@ -73,7 +72,6 @@ import type {
   StopReason,
   TokenCounts,
   TokenUsagePayload,
-  ToolCallOutputPayload,
   ToolCallPayload,
 } from "@prismshadow/amsp/records";
 import type {
@@ -84,7 +82,6 @@ import type {
   PreToolUseOutcome,
   RunCutoff,
   ThinkingLevelName,
-  ToolResultFn,
   UserPromptFn,
 } from "../interfaces/index.js";
 import { DEFAULT_MAX_TURN_ATTEMPTS, isInterruptedToolCall } from "../interfaces/llm.js";
@@ -175,7 +172,6 @@ interface RequestPlan {
   signal?: AbortSignal | undefined;
   approve: ApproveFn;
   preToolUse?: PreToolUseFn | undefined;
-  toolResult?: ToolResultFn | undefined;
   /**
    * A compaction's request. It goes out exactly as a turn's does — the same LLM object, toolset
    * and thinking level, or the provider's prompt cache would miss when the context is largest
@@ -206,7 +202,6 @@ interface CallContext {
   out: MergeQueue;
   outputs: AmspRecord[];
   approve: ApproveFn;
-  toolResult?: ToolResultFn | undefined;
   signal?: AbortSignal | undefined;
 }
 
@@ -215,7 +210,6 @@ interface Task {
   signal?: AbortSignal | undefined;
   approve: ApproveFn;
   preToolUse?: PreToolUseFn | undefined;
-  toolResult?: ToolResultFn | undefined;
   /** Refusals this Task answered by a hand-off (at most `MAX_REFUSAL_HANDOFFS`). */
   handOffs: number;
 }
@@ -590,7 +584,6 @@ export class ContextEngine {
         // Unattended by default: nothing runs that nobody approved.
         approve: opts?.approve ?? DENY_ALL,
         preToolUse: opts?.preToolUse,
-        toolResult: opts?.toolResult,
         handOffs: 0,
       };
       const first = yield* this.startTask(prompt, opts?.userPrompt, task.signal);
@@ -603,7 +596,6 @@ export class ContextEngine {
           signal: task.signal,
           approve: task.approve,
           preToolUse: task.preToolUse,
-          toolResult: task.toolResult,
           inCompaction: false,
           priorAttempts: turn.attempts,
           judge: (raw, received) => this.judgeTurnRequest(raw, received, turn, task),
@@ -991,7 +983,6 @@ export class ContextEngine {
       out: new MergeQueue(),
       outputs: [],
       approve: plan.approve,
-      toolResult: plan.toolResult,
       signal: plan.signal,
     };
     const reply: Reply = {
@@ -1206,8 +1197,8 @@ export class ContextEngine {
         }
         await this.write(out);
         if (isCompleteModelMessage(out) && out.payload.type === "tool_call_output") {
+          calls.outputs.push(out);
           answered = true;
-          calls.outputs.push(await this.asHooksLeaveIt(call, out, calls));
         }
       }
     } catch (err) {
@@ -1220,19 +1211,6 @@ export class ContextEngine {
       await this.publish(calls.out, failed);
       calls.outputs.push(failed);
     }
-  }
-
-  /** A recorded result as the model reads it: the tool-result hooks' text, when they changed it. */
-  private async asHooksLeaveIt(
-    call: AmspRecord<ToolCallPayload>,
-    result: AmspRecord,
-    { toolResult, signal, out }: CallContext,
-  ): Promise<AmspRecord> {
-    if (!toolResult) return result;
-    const consult = () => toolResult(call, result as AmspRecord<ToolCallOutputPayload>);
-    const events = (await askHost("toolResult consult", "ignoring", consult, signal)) ?? [];
-    for (const event of events) await this.publish(out, event);
-    return recordsAsModelReads([result, ...events])[0]!;
   }
 
   /**

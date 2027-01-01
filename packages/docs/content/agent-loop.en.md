@@ -27,8 +27,7 @@ session.run(newMessages, { approve, signal })
 │    │          │allow           (approvals sequential;         │
 │    │          ▼                 decision audited)             │
 │    │     Environment.executeTool ──► runs concurrently,       │
-│    │                                 output streams back;     │
-│    │                                 tool_result hooks        │
+│    │                                 output streams back      │
 │    └─ LLMOutcome:                                             │
 │         retryable ──► reconnect within the turn               │
 │          (≤5 fruitless, with [turn_retried]; tools not rerun) │
@@ -70,12 +69,11 @@ interface RunOptions {
   signal?: AbortSignal;       // interrupt (e.g. Ctrl-C)
   approve?: ApproveFn;        // per-tool approval; denies everything when omitted (conservative default)
   preToolUse?: PreToolUseFn;  // pre-tool-use hook consult, called before approve for each complete tool_call
-  toolResult?: ToolResultFn;  // tool-result hook consult, called with each result before the model reads it
   userPrompt?: UserPromptFn;  // user-prompt hook consult, called once with the Prompt before the first request
 }
 ```
 
-The Session fills in `preToolUse`, `toolResult` and `userPrompt` itself from the agent's installed hook packages (see [Pre-tool-use hooks](#pre-tool-use-hooks), [Tool-result hooks](#tool-result-hooks) and [User-prompt hooks](#user-prompt-hooks)).
+The Session fills in `preToolUse` and `userPrompt` itself from the agent's installed hook packages (see [Pre-tool-use hooks](#pre-tool-use-hooks) and [User-prompt hooks](#user-prompt-hooks)).
 
 The generator's return value says how the run ended: `null` when it ran to completion, otherwise a `RunCutoff`:
 
@@ -127,16 +125,15 @@ Carry-over enters the model context only. It is never written to the Trace, whic
 
 ## Hooks
 
-A **hook** is a function the Session runs at a fixed point of the loop. Four points exist today:
+A **hook** is a function the Session runs at a fixed point of the loop. Three points exist today:
 
 | Hook point | When it runs | Section |
 | --- | --- | --- |
 | `stop` | The moment a Task ends: the model's final reply with no tool call, or a cutoff — user abort, LLM failure, or the `max_turns` cap | [Stop hooks](#stop-hooks) |
 | `pre_tool_use` | Before each tool call's approval | [Pre-tool-use hooks](#pre-tool-use-hooks) |
-| `tool_result` | After a tool returned, before the model reads the result | [Tool-result hooks](#tool-result-hooks) |
 | `user_prompt` | Every time the user submits a prompt, before the Task's first request | [User-prompt hooks](#user-prompt-hooks) |
 
-The hooks a Session consults are the hook packages installed in the agent's `agent_state/hooks/` directory, whether a [plugin](/skills#hook-packages) shipped them or someone wrote them there by hand, the agent included. Like Skills, they are read from disk, together with the `hooks.enabled` switch, each time a model context opens: when the Session is created, after each compaction, and on resume. The new context's hooks replace the old ones whole, so a package written during a conversation is consulted from the next context on. SDK embedders can also register in-process functions through `SessionConfig.hooks.stop` / `.preToolUse` / `.toolResult` / `.userPrompt`.
+The hooks a Session consults are the hook packages installed in the agent's `agent_state/hooks/` directory, whether a [plugin](/skills#hook-packages) shipped them or someone wrote them there by hand, the agent included. Like Skills, they are read from disk, together with the `hooks.enabled` switch, each time a model context opens: when the Session is created, after each compaction, and on resume. The new context's hooks replace the old ones whole, so a package written during a conversation is consulted from the next context on. SDK embedders can also register in-process functions through `SessionConfig.hooks.stop` / `.preToolUse` / `.userPrompt`.
 
 An installed hook is a plain Node script, run as a subprocess the way Claude Code runs its command hooks. The subprocess runs under the Session's [sandbox](/settings#sandbox) exactly as a command does: same policy, same backend. A sandbox that cannot confine it fails the hook, with a reason that starts `hook failed: sandbox:`, and the script never runs unconfined. The script is told only where to look; it derives everything else from the Trace: Token usage, turn counts, how the Task ended, and its own state file. A non-zero exit is a failure, and the tail of stderr becomes the reason. A timeout kills the script; the timeout comes from the manifest's `timeout` field and defaults to 60 s.
 
@@ -192,49 +189,9 @@ The rules mirror the stop point's: every non-empty answer is one `hook` event, t
 
 No built-in plugin ships one. The point exists for custom guards: a project-specific sandbox rule, an audit log, or an allowlist that skips the approval prompt for known-safe calls.
 
-### Tool-result hooks
-
-`tool_result` commands can shorten a noisy result, or add a note to it, before the model reads it. The engine consults them once for each result a turn's tool returned, a failed one included. A subagent's Session runs no hooks, so its tools' results stay as they are. The subprocess contract is the same:
-
-```text
-stdin   { "hook": "tool_result", "session_id", "trace_path",
-          "tool_name": "exec_command", "tool_call_id": "…", "arguments": "<raw argument JSON>",
-          "result": "<the result's text>", "status": "completed" | "aborted" | "fatal" }
-stdout  nothing = leave the result as it is; otherwise
-        { "result": "<the text the model reads instead>" }
-```
-
-- **Several hooks** run in package-name order, each on the text the one before it left. The model reads the last text.
-- **Only the text changes.** The result keeps its `status`, so an error stays an error, and it keeps its images, which the script is not given.
-- **Nothing is lost.** The Trace and the stream keep the `tool_call_output` as the tool returned it. A [`hook` event](/amsp-records#eventmsg) behind it holds the text a hook made of it. A resumed Session and a compaction read that text and don't run the hook again, so the model is sent the same bytes. The tool's card in the Web App shows the changed text, names the hook and can show the original.
-- **When in doubt, the original.** A blank answer changes nothing. Neither does a script that crashes, prints something that is not JSON or times out: it is recorded with its `reason`, and the next hook runs. A stop by the user does not wait for a hook.
-- **Size.** The script gets the text the model would get, already cut to the tool's `maxOutputLength`; the line that marks the cut names the file with the whole output. An answer may be at most 16,000 characters longer than what the script was given.
-- **Secrets.** The text is as safe as the model's: vault values in an MCP server's error are already replaced by their `${KEY}`. A value that a command prints is not replaced, for the script, the model or the Trace. A hook can keep it from the model, not from the Trace.
-
-A result that no tool returned is not offered: a denied call, and the calls of a compaction. The model waits for the scripts, so keep them fast and set a tight `timeout`.
-
-This package trims a test run. Its `hooks.json` is `{ "tool_result": [{ "command": "trim-tests.mjs", "timeout": 5 }] }`:
-
-```js
-// trim-tests.mjs: counts the passing lines of a test run and keeps everything else.
-let input = "";
-for await (const chunk of process.stdin.setEncoding("utf8")) input += chunk;
-const { tool_name, arguments: args, result } = JSON.parse(input);
-
-if (tool_name === "exec_command" && /\btest\b/.test(JSON.parse(args).cmd ?? "")) {
-  const lines = result.split("\n");
-  const kept = lines.filter((line) => !/^\s*(ok \d|✓|✔|PASS )/.test(line));
-  const passed = lines.length - kept.length;
-  if (passed > 0) {
-    kept.push(`[${passed} passing lines left out by the trim-tests hook]`);
-    process.stdout.write(JSON.stringify({ result: kept.join("\n") }));
-  }
-}
-```
-
 ### User-prompt hooks
 
-The fourth point, `user_prompt`, runs **every time the user submits a prompt**, that is, for a `run` whose input carries text of the user's own: a user text whose `sender` is absent or `"user"`. Input someone else wrote does not fire it: a `server` input such as a scheduled task or a company-mode trigger, a subagent's `parent_agent` input, a stop hook's continuation, a background-task report, or mid-run steering. The engine consults the hooks once, after the Prompt is written to the Trace and before the Task's first request. Packages run in name order, and each package's commands in manifest order.
+The third point, `user_prompt`, runs **every time the user submits a prompt**, that is, for a `run` whose input carries text of the user's own: a user text whose `sender` is absent or `"user"`. Input someone else wrote does not fire it: a `server` input such as a scheduled task or a company-mode trigger, a subagent's `parent_agent` input, a stop hook's continuation, a background-task report, or mid-run steering. The engine consults the hooks once, after the Prompt is written to the Trace and before the Task's first request. Packages run in name order, and each package's commands in manifest order.
 
 ```text
 stdin   { "hook": "user_prompt", "session_id", "trace_path", "scratchpad_dir", "prompt" }

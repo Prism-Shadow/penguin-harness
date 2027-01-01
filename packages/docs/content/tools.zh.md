@@ -58,7 +58,7 @@ interface ToolResult {
 
 ### 过长输出恢复
 
-Agent Session 中的工具文本超过 `maxOutputLength` 时，模型、Web App 和 CLI 收到的仍是同样的头部和尾部窗口、带计数的截断标记和终止标记。「用户可见输出等于模型可见输出」这条流式不变量保持不变。只有 [`tool_result` 钩子](/agent-loop#tool-result-hook)能让模型读到另一份文本，并会留下记录。
+Agent Session 中的工具文本超过 `maxOutputLength` 时，模型、Web App 和 CLI 收到的仍是同样的头部和尾部窗口、带计数的截断标记和终止标记。「用户可见输出等于模型可见输出」这条流式不变量保持不变。
 
 在这个可见上限之外，Environment 会追加一条简短的归档状态或路径 note，并保存一份归 Session 所有的恢复文件。文件里保存单次调用归档预算内的精确原文，超出部分则是限定大小的头部和尾部窗口。它是 Environment **收到的完整文本**：命令会话或子 Agent 会话这类生产者，可能已经在自己有限的未读缓冲区里，把溢出内容替换成了 `[... N chars of earlier output dropped ...]` 标记，在那之前丢失的文本，归档无法找回。
 

@@ -154,13 +154,13 @@ export const nodes: MapNodeInput[] = [
     "anatomy/hooks",
     t("钩子", "Hooks"),
     t(
-      "在提交、工具前后和 Task 结束时运行脚本。",
-      "Scripts that run on a prompt, around a tool, and at a Task's end.",
+      "在提交、调用工具和 Task 结束时运行脚本。",
+      "Scripts that run on a prompt, before a tool, and at a Task's end.",
     ),
     {
       more: t(
-        "提交时可以补充要求，调用工具前可以否决，工具返回后可以精简结果，Task 结束时可以要求继续。目标模式就是一个结束时的钩子。",
-        "On a prompt it can add instructions, before a tool it can say no, after a tool it can shorten the result, and at the end it can ask for another round. Goal mode is a hook of the last kind.",
+        "提交时可以补充要求，调用工具前可以否决，Task 结束时可以要求继续。目标模式就是一个结束时的钩子。",
+        "On a prompt it can add instructions, before a tool it can say no, and at the end it can ask for another round. Goal mode is a hook of the last kind.",
       ),
       code: [
         at(

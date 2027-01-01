@@ -93,7 +93,6 @@ describe("hooks api", () => {
     version: "2026.09.02.1",
     stop: [{ command: "stop.mjs", timeout: 5 }],
     pre_tool_use: [],
-    tool_result: [],
     user_prompt: [],
   };
   const STOP_MJS = "process.stdout.write('{}');\n";
@@ -214,7 +213,6 @@ describe("hooks api", () => {
       description: "",
       stop: [],
       pre_tool_use: [],
-      tool_result: [],
     });
 
     // Uninstall goes through the same DELETE as library packages: 204, directory gone.

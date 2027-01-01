@@ -3,11 +3,7 @@
  * pure functions the live engine and Trace replay share, so a restart rebuilds from the same file
  * the opening the live context got.
  */
-import {
-  isCompleteModelMessage,
-  isEventMessage,
-  recordsAsModelReads,
-} from "@prismshadow/amsp/records";
+import { isCompleteModelMessage, isEventMessage } from "@prismshadow/amsp/records";
 import type {
   AmspRecord,
   CompactionEndPayload,
@@ -219,12 +215,12 @@ function callPairLines(
   return lines;
 }
 
-/** Every tool output among the records as the model read it, by the id of the call it answers (the first one written). */
+/** Every tool output among the records, by the id of the call it answers (the first one written). */
 function outputsById(
   records: readonly AmspRecord[],
 ): Map<string, AmspRecord<ToolCallOutputPayload>> {
   const outputs = new Map<string, AmspRecord<ToolCallOutputPayload>>();
-  for (const msg of recordsAsModelReads(records)) {
+  for (const msg of records) {
     if (!isCompleteModelMessage(msg)) continue;
     const p = msg.payload as { type?: string; tool_call_id?: string };
     if (p.type === "tool_call_output" && p.tool_call_id && !outputs.has(p.tool_call_id)) {

@@ -8,21 +8,20 @@
  * stdin:  `{ "hook": "stop", "session_id": "…", "trace_path": "/abs/…_001.jsonl" }` for a
  *         stop hook (`trace_path` absent for a Trace-less Session); a pre_tool_use hook
  *         additionally gets `tool_name`, `tool_call_id` and `arguments` (the raw argument
- *         JSON string), a tool_result hook those and `result` and `status`; a user_prompt hook
- *         additionally gets `scratchpad_dir` and `prompt`, plus the host's flow extras when the
- *         host started it by name.
+ *         JSON string); a user_prompt hook additionally gets `scratchpad_dir` and `prompt`,
+ *         plus the host's flow extras when the host started it by name.
  * stdout: empty = no opinion; otherwise the point's result as JSON — a StopHookResult
  *         (`decision` continue/stop, `input`, `reason`, `output`, `subagent`), a
- *         PreToolUseHookResult (`decision` allow/deny, `reason`, `output`), a
- *         ToolResultHookResult (`result`) or a UserPromptHookResult (`context`).
+ *         PreToolUseHookResult (`decision` allow/deny, `reason`, `output`) or a
+ *         UserPromptHookResult (`context`).
  * exit:   non-zero = failure (stderr's tail becomes the reason).
  *
  * Hooks run in core and nowhere else — the Session consults them at their points, and a
  * host reaches a flow of its own through a Session API (the goal start goes through
  * `Session.runUserPromptHook`), never by spawning scripts itself.
  * `runHookScript` is the generic runner behind the adapters (`scriptStopHook` /
- * `scriptPreToolUseHook` / `scriptToolResultHook` / `scriptUserPromptHook`), each turning one
- * installed command into the point's in-process interface.
+ * `scriptPreToolUseHook` / `scriptUserPromptHook`), each turning one installed command into
+ * the point's in-process interface.
  *
  * A script is spawned under the Session's sandbox exactly as a command is: the argv goes
  * through the same confiner (see `RunHookScriptOptions.confine`), and a confiner that
@@ -36,14 +35,7 @@ import { runnerLineFilter } from "../environment/tools/command/runner-lines.js";
 import type { ConfinedSpawn, SpawnConfiner } from "../interfaces/index.js";
 import type { UserPromptTrigger } from "../plugin/library.js";
 import type { StopHook, StopHookInput, StopHookResult } from "./stop-hook.js";
-import type {
-  PreToolUseHook,
-  PreToolUseHookInput,
-  PreToolUseHookResult,
-  ToolResultHook,
-  ToolResultHookInput,
-  ToolResultHookResult,
-} from "./tool-hook.js";
+import type { PreToolUseHook, PreToolUseHookInput, PreToolUseHookResult } from "./tool-hook.js";
 import type { UserPromptHook, UserPromptHookInput, UserPromptHookResult } from "./prompt-hook.js";
 
 /** Seconds a script may run before it is killed, when its manifest names none. */
@@ -311,15 +303,6 @@ export function scriptUserPromptHook(
   };
 }
 
-/** The stdin fields that name a tool call. */
-const callFields = (input: PreToolUseHookInput): Record<string, unknown> => ({
-  session_id: input.sessionId,
-  trace_path: input.tracePath,
-  tool_name: input.toolName,
-  tool_call_id: input.toolCallId,
-  arguments: input.argumentsJson,
-});
-
 /** One installed pre-tool-use command as a PreToolUseHook. */
 export function scriptPreToolUseHook(
   name: string,
@@ -332,28 +315,18 @@ export function scriptPreToolUseHook(
     name,
     async run(input: PreToolUseHookInput): Promise<PreToolUseHookResult | undefined> {
       return parsePreToolUseResult(
-        await run({ hook: "pre_tool_use", ...callFields(input) }, input.signal),
+        await run(
+          {
+            hook: "pre_tool_use",
+            session_id: input.sessionId,
+            trace_path: input.tracePath,
+            tool_name: input.toolName,
+            tool_call_id: input.toolCallId,
+            arguments: input.argumentsJson,
+          },
+          input.signal,
+        ),
       );
-    },
-  };
-}
-
-/** One installed tool-result command as a ToolResultHook. */
-export function scriptToolResultHook(
-  name: string,
-  dir: string,
-  command: string,
-  opts: ScriptHookOptions = {},
-): ToolResultHook {
-  const run = scriptRunner(dir, command, opts);
-  return {
-    name,
-    async run(input: ToolResultHookInput): Promise<ToolResultHookResult | undefined> {
-      const { result, status } = input;
-      const answer = objectAnswer(
-        await run({ hook: "tool_result", ...callFields(input), result, status }, input.signal),
-      );
-      return typeof answer?.result === "string" ? { result: answer.result } : undefined;
     },
   };
 }

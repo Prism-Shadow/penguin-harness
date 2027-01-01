@@ -1126,7 +1126,7 @@ function readHookCommands(dir: string, value: unknown): HookCommand[] {
  * is not only what an installer writes: an Agent or a person may have written the directory
  * by hand. A hook point the manifest does not list has no commands, display fields that are
  * not strings read as absent, and unknown keys are left behind — every reader downstream
- * finds the four lists as arrays.
+ * finds the three lists as arrays.
  */
 async function readHookManifest(dir: string): Promise<HookManifest | null> {
   let raw: unknown;
@@ -1149,7 +1149,6 @@ async function readHookManifest(dir: string): Promise<HookManifest | null> {
       : {}),
     stop: readHookCommands(dir, manifest.stop),
     pre_tool_use: readHookCommands(dir, manifest.pre_tool_use),
-    tool_result: readHookCommands(dir, manifest.tool_result),
     user_prompt: readHookCommands(dir, manifest.user_prompt),
   };
 }

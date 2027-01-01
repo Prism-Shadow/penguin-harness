@@ -14,7 +14,7 @@
  *   - a change under `plugins/<p>/skills/<s>/` needs that skill's `version` changed;
  *   - a change under `plugins/<p>/workbenches/<w>/` needs its `penguin.version` changed;
  *   - a change to a hook script (under the hooks contribution's `path`), or to a command the
- *     contribution lists (`stop`, `pre_tool_use`, `tool_result`, `user_prompt`), needs its `version` changed;
+ *     contribution lists (`stop`, `pre_tool_use`, `user_prompt`), needs its `version` changed;
  *   - the rest of `src/index.ts` (the card, the other declarations), `package.json`, `README.md`
  *     and `icon.svg` reach no installed copy and need nothing; neither does a change to a
  *     SKILL.md's `version` line alone.
@@ -84,7 +84,7 @@ const withoutVersion = (text) => {
   return `---\n${kept.join("\n")}\n---${text.slice(front[0].length)}`;
 };
 /** The hook points of a hook package; their command lists are what an installed hooks.json runs. */
-const HOOK_POINTS = ["stop", "pre_tool_use", "tool_result", "user_prompt"];
+const HOOK_POINTS = ["stop", "pre_tool_use", "user_prompt"];
 /** A hook contribution's commands, absent points as empty lists: what changes an installed hooks.json. */
 const hookCommands = (hooks) =>
   canonical(Object.fromEntries(HOOK_POINTS.map((point) => [point, hooks?.[point] ?? []])));

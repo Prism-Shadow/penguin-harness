@@ -24,7 +24,7 @@ import { hookEvent } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ApproveFn } from "../interfaces/index.js";
 import { errorMessage, failedAnswer } from "./answer.js";
-import type { PreToolUseHook, ToolResultHook } from "./tool-hook.js";
+import type { PreToolUseHook } from "./tool-hook.js";
 import type { UserPromptHook } from "./prompt-hook.js";
 
 /** What a stop hook is told: where the Session's record is. */
@@ -89,8 +89,6 @@ export interface SessionHooks {
   stop?: StopHook[];
   /** Consulted by the engine before each tool call's approval (see tool-hook.ts). */
   preToolUse?: PreToolUseHook[];
-  /** Consulted by the engine with each tool result, before the model reads it (see tool-hook.ts). */
-  toolResult?: ToolResultHook[];
   /** Consulted every time the user submits a Prompt; the ones marked `trigger: "host"` run only through `Session.runUserPromptHook` (see prompt-hook.ts). */
   userPrompt?: UserPromptHook[];
   /** How a `subagent` answer is honored; without it the request is recorded as unhonored. */

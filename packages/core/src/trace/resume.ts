@@ -42,7 +42,6 @@ import {
   pendingModel,
   toolCallOutput,
   updatedModel,
-  recordsAsModelReads,
   userText,
 } from "@prismshadow/amsp/records";
 import {
@@ -446,8 +445,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     inRequest = false;
   };
 
-  const asRead = recordsAsModelReads(messages);
-  for (const [i, msg] of messages.entries()) {
+  for (const msg of messages) {
     if (isSessionMeta(msg)) continue;
 
     if (isRequestBegin(msg)) {
@@ -531,7 +529,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
       if (role === "user") {
         // All user-side messages go into the pending buffer: ones between begin/end (output from
         // parallel tools completing during the request) count toward the next turn's input.
-        pending.push(asRead[i]!);
+        pending.push(msg);
       } else if (inRequest) {
         outputs.push(msg);
       }

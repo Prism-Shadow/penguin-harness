@@ -29,7 +29,6 @@ import {
   closingCompaction,
   effectiveMaxContextLength,
   pendingModel,
-  recordsAsModelReads,
 } from "@prismshadow/penguin-core";
 import type {
   AmspRecord,
@@ -157,7 +156,7 @@ export function buildContextBreakdown(messages: AmspRecord[]): SessionContextPar
   let workspace: string | undefined;
   let compacting = false;
 
-  for (const msg of recordsAsModelReads(messages)) {
+  for (const msg of messages) {
     if (msg.type === "session_meta") {
       // A per-shard invariant, not an accumulation: a resumed process writes its own copy into
       // the shard it continues, and a rotation writes one at the head of the new file. The

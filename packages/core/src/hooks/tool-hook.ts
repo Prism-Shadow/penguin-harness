@@ -1,6 +1,4 @@
 /**
- * The hooks around a tool call: `pre_tool_use` before it, `tool_result` after it.
- *
  * Pre-tool-use hooks — consulted by `context_engine` once per complete tool call, BEFORE
  * the approval boundary. A hook is told which call is up (name, id, raw argument JSON) plus
  * where the Session's record is, and answers with a decision: `deny` refuses the call (the
@@ -15,16 +13,11 @@
  * live in agent-writable state and must not override Project-owned security config), and a
  * `deny` can only ever narrow what would have run.
  *
- * Tool-result hooks — consulted once per result, before the model reads it. A hook is told the
- * call, the result's text and its status, and may answer with the text the model reads instead.
- * The status and any images stay as they are.
- *
  * Hooks installed into an Agent's `agent_state/hooks/` are scripts run through
  * script-hook.ts; the in-process interface here is what SDK embedders and tests register
  * directly. Docs: /docs/agent-loop § "Hooks".
  */
 import { hookEvent } from "@prismshadow/amsp/records";
-import type { AmspRecord, ToolStatus } from "@prismshadow/amsp/records";
 import type { PreToolUseOutcome } from "../interfaces/index.js";
 import { failedAnswer } from "./answer.js";
 
@@ -90,54 +83,4 @@ export async function runPreToolUseHooks(
     );
   }
   return outcome;
-}
-
-/** What a tool-result hook is told: the call that ran, and what it returned. */
-export interface ToolResultHookInput extends PreToolUseHookInput {
-  /** The result's text, or what the hook before this one made of it. */
-  result: string;
-  status: ToolStatus;
-}
-
-/** A tool-result hook's answer; no answer, or a blank `result`, leaves the text as it is. */
-export interface ToolResultHookResult {
-  /** The text the model reads instead. */
-  result?: string;
-}
-
-/** A named tool-result hook. The name identifies its `hook` events. */
-export interface ToolResultHook {
-  name: string;
-  run(input: ToolResultHookInput): Promise<ToolResultHookResult | void>;
-}
-
-/** Characters a hook may add to a result: room for a note, never for flooding the context. */
-const MAX_ADDED_CHARS = 16_000;
-
-/**
- * Runs the tool-result hooks in registration order, each on the text the one before it left.
- * Returns one `hook` event per hook that changed the text, with the text it made, or failed: a
- * hook that throws or answers with too long a text changes nothing. The last text is the model's.
- */
-export async function runToolResultHooks(
-  hooks: readonly ToolResultHook[],
-  input: ToolResultHookInput,
-): Promise<AmspRecord[]> {
-  const events: AmspRecord[] = [];
-  let text = input.result;
-  for (const hook of hooks) {
-    try {
-      const next = (await hook.run({ ...input, result: text }))?.result;
-      if (next === undefined || next.trim() === "" || next === text) continue;
-      if (next.length > text.length + MAX_ADDED_CHARS) {
-        throw new Error(`the answer adds more than ${MAX_ADDED_CHARS} characters to the result`);
-      }
-      text = next;
-      const output = { tool_call_id: input.toolCallId, result: text };
-      events.push(hookEvent({ hook: "tool_result", name: hook.name, output }));
-    } catch (err) {
-      events.push(hookEvent({ hook: "tool_result", name: hook.name, ...failedAnswer(err) }));
-    }
-  }
-  return events;
 }

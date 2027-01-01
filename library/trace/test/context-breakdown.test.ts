@@ -54,19 +54,6 @@ const TOOLS: ToolDefinition[] = [
 ];
 
 describe("buildContextBreakdown", () => {
-  it("counts a result a tool_result hook changed by the text the model read", () => {
-    const result = (output: string) =>
-      toolCallOutput({ output, toolCallId: "c1", status: "completed" });
-    const changed = hookEvent({
-      hook: "tool_result",
-      name: "trim",
-      output: { tool_call_id: "c1", result: "short" },
-    });
-    expect(buildContextBreakdown([result("long ".repeat(500)), changed]).toolResults).toBe(
-      buildContextBreakdown([result("short")]).toolResults,
-    );
-  });
-
   it("splits a shard across the six parts and sums them into total", () => {
     const b = buildContextBreakdown([
       sessionMeta(metaPayload("You are a helpful agent.")),
