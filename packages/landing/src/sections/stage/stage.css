@@ -271,7 +271,6 @@ html:not(.dark) .opening-badges:not(:hover, :focus-within) > :last-child {
   display: flex;
   justify-content: flex-end;
   margin-top: 0.875rem;
-  color: var(--look-faint);
   font-size: 0.8125rem;
   line-height: 1.25rem;
 }

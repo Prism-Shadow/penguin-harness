@@ -1,4 +1,4 @@
-/** The official plugins, each by one key wherever it stands in the panel. */
+/** The plugins of the panel, each by one key wherever it stands in the panel. */
 import type { ShippedPlugin } from "../../../../docs/map/src/types";
 import { world } from "./data";
 

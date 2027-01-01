@@ -93,7 +93,6 @@ export function AdaptersCanvas({ locale, held }: { locale: SiteLocale; held: boo
           <Specs s={s} inUse={inUse} />
         </div>
       </div>
-      <p className="look-note adapt-note">{s.demo}</p>
     </div>
   );
 }

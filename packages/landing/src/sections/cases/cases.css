@@ -82,10 +82,3 @@
   width: 1px;
   height: 1px;
 }
-/* On the arrows' line. */
-.cases-demo {
-  margin-top: -2rem;
-  color: var(--look-faint);
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
-}

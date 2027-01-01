@@ -47,6 +47,10 @@ PENGUIN_BENCHMARK_REPO=/path/to/penguin-harness-benchmark pnpm --filter @prismsh
 
 A source file that breaks its format (RFC-0001, RFC-0002, RFC-0003, RFC-0005) fails the build and names the file. Only published benchmarks and leaderboards are shown; a `draft` is skipped.
 
+### The Harness Map kit
+
+`map-kit/` lets a reader's Agent make a Harness Map of their own project. The site serves it under `/map-kit/`, in development too: the two guides as they are, and `map-kit.mjs`, one script that Vite builds with the tokenizer and the viewer in it (`map-kit/build.ts`). The viewer is `src/components/map` with `S` and the virtual modules taken from the page's own data, so a change to those components changes both maps. What every map says is in `src/lib/map/words.ts`; what only ours says is in the two dictionaries.
+
 ## Deployment
 
 `.github/workflows/pages.yml` builds landing + docs + gallery and deploys on pushes to main that touch any of the three packages, `plugins/`, or the Web App and UI package the gallery frames, once a day for the benchmark repository, and on manual dispatch. First-time setup: repository Settings → Pages → Source = "GitHub Actions".

@@ -225,7 +225,6 @@ export function HarnessOs() {
       </div>
       <div className="os-foot">
         <p className="os-note look-note">
-          {T.demo}
           {done && next === null && !broken && (
             <button
               type="button"
