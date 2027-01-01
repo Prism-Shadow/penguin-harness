@@ -617,9 +617,10 @@ export interface EnvironmentInterface {
    * Whether every end of background work is reported, for a host whose Session goes on with
    * nobody there. Two kinds otherwise end in silence: a command that merely outlived its
    * foreground window, which the model has to poll, and a subagent's round the host stops,
-   * which is known to whoever stopped it. Turned on, it takes in the commands that run already.
-   * Turned off, it changes nothing for those that report by then: silenceBackgroundWork takes
-   * their reports back. Optional, like listBackgroundCommands.
+   * which is known to whoever stopped it. Turned on, it takes in what runs already: the commands,
+   * and the subagents whose reports were taken back before. Turned off, it changes nothing for
+   * those that report by then: silenceBackgroundWork takes their reports back. Optional, like
+   * listBackgroundCommands.
    */
   reportAllBackgroundWork?(on: boolean): void;
   /**

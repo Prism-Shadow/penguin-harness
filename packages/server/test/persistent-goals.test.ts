@@ -11,6 +11,8 @@
  *   end wakes the goal.
  * - Given a goal that rests twice on the same subagent (the second time after sending it a
  *   follow-up), each of its reports wakes a new round.
+ * - Given a goal the user stops while its subagent works, another goal can rest on that subagent,
+ *   and its report wakes it.
  * - Given a goal that rests on a subagent the user stops, the goal goes on, told that the user
  *   stopped it.
  * - Given a goal that rests on a subagent and a server, and answers a message, the next round
@@ -139,6 +141,20 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     goal.answerReview(1);
     await goal.ended();
     expect(goal.states.at(-1)).toMatchObject({ status: "complete", rounds: 3 });
+  });
+
+  it("another goal rests on the subagent that a stopped one left at work, and its report wakes it", async () => {
+    await goal.rest(review);
+    await goal.manager.stopGoal(goal.row.sessionId);
+    goal.script.push({ reply: "I wait for that review.", status: "resting" });
+    await goal.start({ timeLimit: 3600 });
+    await goal.idle();
+    expect(goal.states.at(-1)).toMatchObject({ status: "resting", rounds: 1 });
+    goal.script.push({ reply: "It holds up; done.", status: "complete" });
+    goal.answerReview(0);
+    await goal.ended();
+    expect(goal.requests).toHaveLength(4);
+    expect(goal.requests[3]).toContain("The candidate holds up.");
   });
 
   it("goes on when the user stops the subagent it rests on", async () => {

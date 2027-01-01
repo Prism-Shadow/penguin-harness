@@ -458,14 +458,20 @@ export class PersistentGoals {
    * Since when a subagent's report that a restarted server rebuilds from Traces has been owed: the
    * first time the model was promised it that still stands. An ended goal, the last one or one
    * before it, has taken back those made for its own work (see settle), which the Trace does not
-   * say: null when none is left.
+   * say. The goal that rests on such a subagent now has been owed its report since it began. Null
+   * when nobody is.
    */
-  async promises(sessionId: string): Promise<(promisedAt: readonly string[]) => number | null> {
+  async promises(
+    sessionId: string,
+  ): Promise<(child: { handle: string; promisedAt: readonly string[] }) => number | null> {
     const dir = this.host.scratchpadOf(sessionId);
     const goal = dir === null ? null : await readPersistentGoal(dir);
     const record = dir === null ? null : await readRecordFile(dir);
     const silent = owedIn([...timesOf(record?.silent), ...(goal?.ended ? goal.own : [])]);
-    return (promisedAt) => promisedAt.map((at) => Date.parse(at)).find((at) => !silent(at)) ?? null;
+    const awaiting = goal === null || goal.ended ? [] : goal.awaiting;
+    return ({ handle, promisedAt }) =>
+      promisedAt.map((at) => Date.parse(at)).find((at) => !silent(at)) ??
+      (awaiting.some((w) => w.kind === "subagent" && w.id === handle) ? goal!.own[0]!.from : null);
   }
 
   // -- While a run carries the goal -------------------------------------------

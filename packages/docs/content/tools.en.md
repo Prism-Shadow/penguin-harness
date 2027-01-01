@@ -317,7 +317,7 @@ No report is sent for:
 - a command terminated through `input_command`'s `kill`, because that call's own result already carries the outcome;
 - a command that exits, or a subagent round that ends, while an `input_command` or `input_subagent` call is waiting on it, because that call returns the outcome. If the end came just before the call and the report is still waiting for the turn boundary, the call returns the outcome and the report is withdrawn. A poll that returns before the end, is moved to the background, or is interrupted leaves the report to arrive as usual. A poll answers for the one round it waited on: a round that starts before the poll has returned keeps its own report;
 - a subagent round ended by an explicit `abort`, because the caller that aborted it reads the outcome directly;
-- work that a [persistent goal](/goal-mode#how-a-persistent-goal-ends) started, once the goal has ended;
+- work that a [persistent goal](/goal-mode#how-a-persistent-goal-ends) started, once the goal has ended, unless another one is live by then;
 - a round the user starts from the subagents panel, which is the user's own conversation with the child. Its answer text stays in the model-facing buffer for the next poll. Reports cover **model-initiated rounds only**: the `run_subagent` round (launched in the background or moved there when its window ended) and the rounds `input_subagent` messages start or steer.
 
 A [persistent goal](/goal-mode#persistent-goals) goes on with nobody there, so while one is live two more ends are reported. A command that outlasted its foreground window reports like one launched in the background, and the call that left it running says so. A subagent round that the user stops is reported as `stopped`.

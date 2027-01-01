@@ -12,7 +12,8 @@
  * - Given a host that wants every end reported, a command that outlived its window reports, once,
  *   whether it ran already or is left running later, which the call then says; turned off again,
  *   a command left running is polled only. A subagent's round the host stops reports as well, as
- *   stopped, and only then; one the model stops does not.
+ *   stopped, and only then; one the model stops does not. One whose report was taken back before
+ *   reports after all, and one that the user started in the subagent does not.
  * - Given a reporting command somebody stops, it stays listed and its report stays owed until its
  *   process is gone, and it can still be silenced; one the model stops itself reports nothing
  *   and leaves the list at once.
@@ -206,7 +207,8 @@ describe("listing background work", () => {
 });
 
 describe("reporting every end of background work", () => {
-  const cmd = "until [ -e go ]; do sleep 0.02; done; echo slow";
+  // (It ends a moment after its last words: an exit does not wait for what is still in the pipe.)
+  const cmd = "until [ -e go ]; do sleep 0.02; done; echo slow; sleep 0.1";
 
   it("takes in the commands that run already, and those a foreground call leaves running after that", async () => {
     const env = await makeEnv();
@@ -264,6 +266,31 @@ describe("reporting every end of background work", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(events).toMatchObject(reported);
     expect(events).toHaveLength(reported.length);
+  });
+
+  it("takes in a subagent whose report was taken back, and not the user's own round", async () => {
+    const gates = new Map<string, () => void>();
+    const env = await makeEnv(gates);
+    const events: BackgroundTaskDoneEvent[] = [];
+    env.setBackgroundTaskListener((e) => events.push(e));
+    await runTool(env, "run_subagent", { prompt: "evaluate", run_in_background: true });
+    env.silenceBackgroundWork(() => true);
+    expect(env.listBackgroundWork()).toMatchObject([{ reports: false }]);
+    const since = Date.now();
+    env.reportAllBackgroundWork(true);
+    expect(env.listBackgroundWork()).toMatchObject([{ reports: true }]);
+    await waitFor(() => gates.has("evaluate"));
+    gates.get("evaluate")!();
+    await waitFor(() => events.length === 1);
+    expect(events[0]).toMatchObject({ kind: "subagent", label: "evaluate" });
+    expect(events[0]!.owedSince).toBeGreaterThanOrEqual(since);
+
+    env.reportAllBackgroundWork(false);
+    await env.sendToBackgroundSubagent(CHILD, [userText("the user's own")]);
+    env.silenceBackgroundWork(() => true);
+    env.reportAllBackgroundWork(true);
+    expect(env.listBackgroundWork()).toMatchObject([{ reports: false }]);
+    gates.get("the user's own")?.();
   });
 });
 

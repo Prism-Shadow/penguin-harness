@@ -160,7 +160,7 @@ Persistent goals need version `2026.12.30.1` or later of the goal plugin's hook 
 
 ### Resting
 
-When all that is left is to wait for background work, the model sets the goal file's `status` to `resting` and ends its turn. The goal rests if a command of the Session is still running, or a subagent whose round reports its end. A command that merely outlived its foreground window counts too: it would normally end in silence, but while a persistent goal is live it [reports](/tools#background-completion-reports) like any other. If there is neither, the rest is refused and the next round says why. If there is such work and the model did not ask to rest, the next round lists it, and after three rounds in a row without a tool call the goal rests by itself.
+When all that is left is to wait for background work, the model sets the goal file's `status` to `resting` and ends its turn. The goal rests if a command of the Session is still running, or a subagent whose round reports its end. A command that merely outlived its foreground window counts too: it would normally end in silence, but while a persistent goal is live it [reports](/tools#background-completion-reports) like any other. So does a subagent that an earlier goal left at work. If there is neither, the rest is refused and the next round says why. If there is such work and the model did not ask to rest, the next round lists it, and after three rounds in a row without a tool call the goal rests by itself.
 
 While the goal rests, the goal line above the composer reads **resting**, names the work it is waiting for, and shows the time used against the limit. A page reload shows the same.
 
@@ -206,7 +206,7 @@ Nothing resumes a goal that has ended. You can still ask the model to go on, as 
 
 To stop a persistent goal, use the stop button on the goal line. It works while the goal rests too, and makes no model request. The composer's regular stop interrupts a running round, and the goal ends as `cancelled` as well. So does [**Interrupt**](/chat#steer-queue-or-interrupt): your message then runs as an ordinary Task. Starting another goal on the Session stops a persistent goal that is resting there, also as `cancelled`.
 
-When a persistent goal ends, in any of these ways, the background work it started keeps running but no longer reports, and its reports already queued are dropped, so nothing the goal leaves behind can start a Task. Read the output, or stop the work, from the background work list.
+When a persistent goal ends, in any of these ways, the background work it started keeps running but no longer reports, and its reports already queued are dropped, so nothing the goal leaves behind can start a Task. Read the output, or stop the work, from the background work list. If you start another persistent goal meanwhile, what still runs reports to that one.
 
 Work that was already in the background when the goal started is not the goal's, and neither is work that a scheduled task's prompt starts while the goal rests, up to where a report or a message of yours reaches the same Task. Its report wakes a resting goal like any other, and still arrives once the goal has ended, starting an ordinary Task.
 

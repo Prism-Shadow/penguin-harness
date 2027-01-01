@@ -3486,7 +3486,7 @@ export class SessionManager {
         (child) =>
           !live.has(child.sessionId) &&
           this.entryStatusOf(child.sessionId) === "idle" &&
-          owedSince(child.promisedAt) !== null,
+          owedSince(child) !== null,
       )
       .map((child) => ({
         kind: "subagent" as const,
@@ -3495,7 +3495,7 @@ export class SessionManager {
         status: child.status,
         detail: child.detail,
         output: child.lastText,
-        owedSince: owedSince(child.promisedAt)!,
+        owedSince: owedSince(child)!,
       }));
     entry.session.recoverBackgroundNotices(events);
   }

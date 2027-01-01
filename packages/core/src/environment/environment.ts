@@ -472,7 +472,7 @@ export class Environment implements EnvironmentInterface {
     return work;
   }
 
-  /** Has every end of background work reported from now on, the running commands' included, or only what reports by itself (see EnvironmentInterface.reportAllBackgroundWork). */
+  /** Has every end of background work reported from now on, that of what runs already included, or only what reports by itself (see EnvironmentInterface.reportAllBackgroundWork). */
   reportAllBackgroundWork(on: boolean): void {
     if (!on) {
       delete this.services.reportsAllSince;
@@ -483,6 +483,9 @@ export class Environment implements EnvironmentInterface {
       if (!session.hasExitReport)
         armCommandDoneReport(session, processId, this.services, this.services.reportsAllSince);
     }
+    for (const { session } of this.subagentSessions.listRegistered()) {
+      if (session.round?.silenced) session.claimRoundReport();
+    }
   }
 
   /** Disarms the completion reports `which` picks, leaving the work running (see EnvironmentInterface.silenceBackgroundWork). */
@@ -492,7 +495,9 @@ export class Environment implements EnvironmentInterface {
     }
     for (const { session } of this.subagentSessions.listRegistered()) {
       const { round } = session;
-      if (round?.running && which(round.owedSince)) round.reports = false;
+      if (!round?.running || !round.reports || !which(round.owedSince)) continue;
+      round.reports = false;
+      round.silenced = true;
     }
   }
 

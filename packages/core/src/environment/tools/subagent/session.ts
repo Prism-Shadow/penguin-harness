@@ -79,6 +79,8 @@ export class SubagentRound {
   readonly unread = new CappedTextBuffer(OUTPUT_BUFFER_CAP, "earlier subagent output");
   /** Whether the host stopped it and the parent is to be told (see abortRun). */
   stopped = false;
+  /** Whether a host took its report back (see EnvironmentInterface.silenceBackgroundWork): it is the parent's work still, unlike a round the host started. */
+  silenced = false;
   /** The completion report sent for it, if one was (see armSubagentDoneReport): a call that returns the round's end itself withdraws it. */
   report: BackgroundTaskDoneEvent | null = null;
   /** Callers waiting on the round itself (see hold). */

@@ -3,9 +3,10 @@
  * recovers background subagent reports when a Session loads again), across a hot update, and
  * through the HTTP API.
  *
- * - Given a goal resting on a background subagent, when the server restarts, the goal still
- *   reads `resting`; the user's next message is answered with the subagent's recovered outcome
- *   in front of the model, and the goal goes on to end on its own instead of as `aborted`.
+ * - Given a goal resting on a background subagent, its own or one that a goal the user stopped has
+ *   left at work, when the server restarts, the goal still reads `resting`; the user's next message
+ *   is answered with the subagent's recovered outcome in front of the model, and the goal goes on
+ *   to end on its own instead of as `aborted`.
  * - Given a goal resting on a background command, when the server restarts, the command is
  *   gone: the goal reads `aborted`, and the user's next message ends it and runs as an ordinary
  *   Task.
@@ -165,18 +166,26 @@ async function restart(): Promise<Client> {
   return apiClient(host.app, (await loginAdmin(host.app)).cookie);
 }
 
-it(
-  "a rest on a subagent survives a restart: the recovered outcome reaches the model",
+it.each([
+  ["a subagent", false],
+  ["a subagent that a stopped goal has left at work", true],
+])(
+  "a rest on %s survives a restart: the recovered outcome reaches the model",
   { timeout: 60_000 },
-  async () => {
+  async (_whose, left) => {
     const { client, sessionId, record } = await setup([
       { reply: review("candidate A") },
       { reply: "Waiting for the review.", status: "resting" },
+      ...(left ? [{ reply: "I wait for that review.", status: "resting" }] : []),
       // After the restart: the user's message, answered with the recovered outcome in view.
       { reply: "The review was cut off by a restart; I will rerun it." },
       { reply: "Reran the review; done.", status: "complete" },
     ]);
     await startPersistentGoal(client, sessionId);
+    if (left) {
+      expect((await client.post(`/api/sessions/${sessionId}/goal/stop`, {})).status).toBe(204);
+      await startPersistentGoal(client, sessionId);
+    }
 
     const after = await restart();
     expect((await goalOf(after, sessionId)).status).toBe("resting");
