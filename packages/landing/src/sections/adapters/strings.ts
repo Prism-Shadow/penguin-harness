@@ -197,7 +197,7 @@ const ALGORITHMS: Readonly<Record<SiteLocale, AlgorithmsStrings>> = {
     builtIn: "内置",
     paper: (name, venue) => `${name} 论文，${venue}`,
     picture:
-      "示意图：一块电路板，中央是连接 Agent 的统一 RSI 接口，10 种自进化算法像芯片一样插在它四周，可随时取下或换上，插入即开始工作。",
+      "示意图：一块电路板，中央是连接 Agent 的统一 RSI 接口，自进化算法像芯片一样插在它四周，可随时取下或换上，插入即开始工作。",
   },
   en: {
     title: (count) => `${count} self-evolution algorithms plug into one interface`,
@@ -205,7 +205,7 @@ const ALGORITHMS: Readonly<Record<SiteLocale, AlgorithmsStrings>> = {
     builtIn: "Built in",
     paper: (name, venue) => `${name} paper, ${venue}`,
     picture:
-      "Diagram: a circuit board with the one RSI interface to the agent in the middle. Ten self-evolution algorithms are plugged in around it like chips; each can be taken out or put in at any time and works at once.",
+      "Diagram: a circuit board with the one RSI interface to the agent in the middle. Self-evolution algorithms are plugged in around it like chips; each can be taken out or put in at any time and works at once.",
   },
 };
 
