@@ -310,6 +310,21 @@ test("on a phone every step of the loop has its own picture, and nothing is held
   expect((await step.boundingBox()).y).toBeCloseTo(y - 200, 0);
 });
 
+for (const lang of ["zh", "en"]) {
+  test(`on a narrow phone no finding of the loop leaves its box (${lang})`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await speak(page, lang);
+    await page.goto("/");
+    const boxes = page.locator("#rsi-loop .tlt-lens");
+    await expect(boxes.first()).toBeAttached();
+    await page.evaluate(() => document.fonts.ready);
+    const wide = await boxes.evaluateAll((all) =>
+      all.filter((box) => box.scrollWidth > box.clientWidth).map((box) => box.textContent),
+    );
+    expect(wide).toEqual([]);
+  });
+}
+
 test("under reduced motion the loop is one finished picture and the page scrolls past it", async ({
   page,
 }) => {

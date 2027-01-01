@@ -134,7 +134,7 @@ const CONVERSATION: Record<"zh" | "en", readonly TapeLine[]> = {
     agent("明白，先做退票，再做改期。"),
     u("手机上也看一下"),
     agent("手机上的按钮已放大。"),
-    u("以后都先给结论，再解释", true),
+    u("先给结论，再解释", true),
   ],
   en: [
     u("Sort this week's refund complaints"),
@@ -151,14 +151,14 @@ const CONVERSATION: Record<"zh" | "en", readonly TapeLine[]> = {
     agent("Right. Refunds first, then new dates."),
     u("Look at it on a phone too"),
     agent("The buttons are larger on phones."),
-    u("Conclusion first, always", true),
+    u("Conclusion first", true),
   ],
 };
 const WEB: Record<"zh" | "en", readonly TapeLine[]> = {
   zh: [
     { text: "nodejs.org", bright: true },
     { text: "Node.js 版本发布计划" },
-    { text: "22 维护期长期支持版" },
+    { text: "22 维护期 LTS" },
     { text: "github.com", bright: true },
     { text: "release-notes" },
     { text: "支持到 2028 年 4 月" },
@@ -170,7 +170,7 @@ const WEB: Record<"zh" | "en", readonly TapeLine[]> = {
     { text: "最后更新：2026 年 4 月" },
     { text: "nodejs.org", bright: true },
     { text: "下载" },
-    { text: "Node.js 24 是长期支持版", bright: true, marked: true },
+    { text: "Node.js 24 是 LTS", bright: true, marked: true },
   ],
   en: [
     { text: "nodejs.org", bright: true },
@@ -187,7 +187,7 @@ const WEB: Record<"zh" | "en", readonly TapeLine[]> = {
     { text: "Last updated in April 2026" },
     { text: "nodejs.org", bright: true },
     { text: "Downloads" },
-    { text: "Node.js 24 is the LTS version", bright: true, marked: true },
+    { text: "Node.js 24 is LTS", bright: true, marked: true },
   ],
 };
 
