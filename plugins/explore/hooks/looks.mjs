@@ -61,15 +61,11 @@ export function finish(dir, values, check) {
   return "Done. Stop here.";
 }
 
-/** An evolution run writes its state file at every step: one untouched for so long is not running. */
-const EVOLVE_QUIET_MS = 3 * 3600 * 1000;
-
 /**
- * Why no look may start on this Agent now: an evolution run is under way (it compares versions of
- * the Agent), or another conversation's look is (they write the same Memory; one on this machine
- * writes none, and need not wait for it). Null when free.
+ * Whether a look with the web is under way on this Agent, in any of its conversations: two would
+ * write the same Memory.
  */
-export function busy(agentDir, { writes }) {
+export function busy(agentDir) {
   const root = path.join(agentDir, "scratchpad");
   let sessions = [];
   try {
@@ -77,13 +73,8 @@ export function busy(agentDir, { writes }) {
   } catch {
     // No conversation has a scratchpad yet.
   }
-  for (const id of sessions) {
-    const evolve = path.join(root, id, "EVOLVE.json");
-    if (readJson(evolve)?.status === "running") {
-      if (Date.now() - fs.statSync(evolve).mtimeMs < EVOLVE_QUIET_MS) return "evolution";
-    }
+  return sessions.some((id) => {
     const home = homeOf(path.join(root, id));
-    if (writes && underWay(home, loadState(home)?.looks ?? 0)) return "look";
-  }
-  return null;
+    return underWay(home, loadState(home)?.looks ?? 0);
+  });
 }

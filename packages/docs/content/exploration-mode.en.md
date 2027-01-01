@@ -30,7 +30,7 @@ Read on:
 
 Both look after the conversation was [compacted](/agent-loop#compaction). The one on your machine also looks once after your first message. To have them look more often, say so in the conversation, for example "look back after every 10 messages": the next look sets it. You can also set it yourself in the file `explore.json` in the agent's state folder, `agent_state/`: `{ "every_rounds": 10 }`. `0` means only after a compaction.
 
-A look costs a subagent's tokens. It ends after ten minutes or 300,000 new tokens at the latest. A conversation has one look of each kind at a time, and none starts while a [self-evolution](/self-evolution-mode) run is under way.
+A look costs a subagent's tokens. It ends after ten minutes or 300,000 new tokens at the latest. A conversation has one look of each kind at a time.
 
 ## Your habits
 

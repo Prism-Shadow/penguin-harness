@@ -5,8 +5,8 @@
 //
 // A look is due when the conversation was compacted since the last one (its Trace is in a later
 // file), or after `every_rounds` messages of the user when the Agent State's explore.json has that
-// (changes.mjs). It waits while another look with the web, or an evolution run, is under way on the
-// Agent, and after a Task that was cut off.
+// (changes.mjs). It waits while another look with the web is under way on the Agent, and after a Task
+// that was cut off.
 //
 // stdin:  { "hook": "stop", "session_id", "trace_path", "modes",
 //           "wake": true when asked because the time is over }

@@ -3,8 +3,8 @@
  * and the files of an Agent on disk around them.
  *
  * - A look starts after the conversation was compacted, or after the number of messages that was
- *   set, and only with the mode on. None starts while another look or an evolution run is under way
- *   on the Agent, nor after a Task that was cut off.
+ *   set, and only with the mode on. None starts while another look is under way on the Agent, nor
+ *   after a Task that was cut off.
  * - What a look found reaches the user as one line, once, and the Agent once, with the next message,
  *   also when another look has started meanwhile.
  * - What a look changed in the Agent's hooks reaches the user as one line too, read off the disk.
@@ -160,14 +160,10 @@ describe("when a look starts", () => {
     expect(stop(2).subagent).toBeDefined();
   });
 
-  it("not while an evolution run or another conversation's look is under way on the Agent", () => {
+  it("not while another conversation's look is under way on the Agent", () => {
     task(1, "first");
     stop(1);
     task(2, "second");
-    const evolve = path.join(agent, "scratchpad", "other", "EVOLVE.json");
-    write(evolve, JSON.stringify({ status: "running" }));
-    expect(stop(2)).toBeUndefined();
-    write(evolve, JSON.stringify({ status: "done" }));
     const other = path.join(agent, "scratchpad", "other", "explore");
     write(path.join(other, "state.json"), JSON.stringify({ looks: 1 }));
     write(

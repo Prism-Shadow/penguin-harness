@@ -100,7 +100,7 @@ export function afterTask(kind) {
     const fresh = messages.filter((m) => m.at > state.since);
     const asked = fresh.filter((m) => m.role === "user").length;
     if (asked === 0 || (!now && asked < every)) return;
-    if (busy(agentDir, kind) !== null) return;
+    if (kind.writes && busy(agentDir)) return;
 
     const n = state.looks + 1;
     const dir = lookDir(home, n);
