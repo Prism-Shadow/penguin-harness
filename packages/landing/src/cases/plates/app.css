@@ -54,11 +54,14 @@
 
 .plates-page {
   display: grid;
+  /* Where the window is taller than the wall needs, the left side stands in its middle. */
   grid-template:
-    "wall side" minmax(0, 1fr)
-    "read side" 52px
-    "ask side" 40px / minmax(0, 1fr) 324px;
-  gap: 12px;
+    ". side" minmax(0, 1fr)
+    "wall side" auto
+    "read side" 64px
+    "ask side" 52px
+    ". side" minmax(0, 1fr) / minmax(0, 1fr) 324px;
+  column-gap: 12px;
   height: 100%;
   padding: 14px;
 }
@@ -69,7 +72,6 @@
   grid-area: wall;
   grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
   gap: 6px;
-  align-self: center;
   justify-self: center;
   /* As wide as there is height for. */
   width: min(100%, (100cqh - 144px) * 1.6);
@@ -142,6 +144,7 @@
 }
 
 .plates-read {
+  margin-top: 12px;
   display: flex;
   grid-area: read;
   gap: 16px;
@@ -206,6 +209,7 @@
 }
 
 .plates-ask {
+  margin-top: 12px;
   display: flex;
   grid-area: ask;
   gap: 10px;
@@ -515,6 +519,7 @@
     display: none;
   }
   .plates-read {
+    margin-top: 0;
     gap: 8px;
   }
   .plates-read ol {
@@ -530,6 +535,7 @@
     font-size: 14px;
   }
   .plates-ask {
+    margin-top: 0;
     display: grid;
     grid-template: 36px 36px / minmax(0, 1fr) auto;
     gap: 6px;
