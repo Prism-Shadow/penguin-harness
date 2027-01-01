@@ -1053,13 +1053,11 @@ export function ChatInput({
   /** Live text mirror for slash-command run() closures (the commands memo deliberately doesn't depend on text). */
   const textRef = useRef(text);
   textRef.current = text;
-  // Staged images and files (the "+" menu, paste, drop): a draft keeps its tray while parked, so
-  // its uploads carry on; any other composer owns one for its life and drops it on unmount.
+  // Staged images and files (the "+" menu, paste, drop). A tray with anything in it belongs to the
+  // conversation, not to this component: a page out of sight has its effects cleaned up while it
+  // stays open (page-slot.tsx), so a tray dropped in a cleanup would lose what was staged. The
+  // fallback is for the composers that cannot attach anything (the subagent variant).
   const [tray] = useState(() => draftUploads?.tray ?? new AttachmentTray());
-  useEffect(
-    () => (draftUploads?.tray === tray ? undefined : () => tray.dispose()),
-    [tray, draftUploads],
-  );
   const {
     images,
     audio: audioClips,
