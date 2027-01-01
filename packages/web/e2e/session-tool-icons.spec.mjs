@@ -7,6 +7,13 @@ const kinds = ["workspace", ...catalogKinds, "agents", "trace", "memory"];
 const line = (root) => root.locator("svg.ui-glyph > [data-set=line]");
 // An app's icon, by its app id: a session tool's is its dock kind on every surface.
 const mark = (root, kind) => root.locator('[data-app-id="' + kind + '"]');
+// What an app's icon draws. Each instance names its own gradients, so those ids are numbered
+// by their order in the drawing, which two instances of one icon share.
+const drawing = async (icon) => {
+  const markup = await icon.locator("svg").innerHTML();
+  const ids = [...markup.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => id);
+  return ids.reduce((drawn, id, i) => drawn.replaceAll(id, "gradient-" + i), markup);
+};
 
 for (const [name, width, themeId, themeMode] of [
   ["desktop", 1280, "modern", "dark"],
@@ -41,7 +48,7 @@ for (const [name, width, themeId, themeMode] of [
       for (const kind of catalogKinds) {
         const tile = mark(catalog, kind);
         await expect(tile).toBeVisible();
-        marks.set(kind, await tile.locator("svg").innerHTML());
+        marks.set(kind, await drawing(tile));
       }
       const filesTile = catalog.locator('li[data-app="system_agent/session-tools-workspace"]');
       await expect(filesTile).toHaveCount(0);
@@ -81,7 +88,7 @@ for (const [name, width, themeId, themeMode] of [
           await page.getByTestId("dock-launcher-open-app-center").click();
           for (const kind of catalogKinds) {
             await expect(mark(catalog, kind)).toBeVisible();
-            expect(await mark(catalog, kind).locator("svg").innerHTML()).toBe(marks.get(kind));
+            expect(await drawing(mark(catalog, kind))).toBe(marks.get(kind));
           }
           await expect(filesTile).toHaveCount(0);
           const closeCatalog = page.getByRole("button", {
@@ -97,6 +104,9 @@ for (const [name, width, themeId, themeMode] of [
           }
           await page.keyboard.press("Escape");
           await closeCatalog.click();
+          // The dock stays open on its start page without its last tab; put away, it gives
+          // the shortcuts back.
+          await page.getByTestId("dock-close").filter({ visible: true }).click();
           await shortcuts.click();
         }
         const terminal = page.getByTestId("dock-launcher-open-terminal");
@@ -122,7 +132,12 @@ for (const [name, width, themeId, themeMode] of [
       if (name === "phone") await drawer.click();
       const terminalMark = mark(running, "terminal");
       await expect(terminalMark).toBeVisible();
-      expect(await terminalMark.locator("svg").innerHTML()).toBe(marks.get("terminal"));
+      // A sidebar row draws the app's small form: fewer shapes, in the tile's own colours.
+      await expect(line(terminalMark)).toHaveCount(0);
+      const colours = (markup) => new Set(markup.match(/rgb\([^)]+\)/g));
+      const small = colours(await drawing(terminalMark));
+      expect(small.size).toBeGreaterThan(1);
+      expect([...small.difference(colours(marks.get("terminal")))]).toEqual([]);
     });
   });
 }
