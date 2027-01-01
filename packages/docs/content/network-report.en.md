@@ -87,7 +87,7 @@ Each run took place on January 2, 2027, on Linux, in a network of its own. Every
 
 **Server with the update check, the market list and the plugin index turned off.** It connected to the model service and to nothing else. This run had idle phases of 2 minutes and no browser.
 
-In the 20 minutes after use, no run opened a connection. The third run had shorter idle phases, of 2 minutes each, and no browser.
+After use, PenguinHarness opened no further connection in any of the three runs until it was stopped.
 
 The Chromium of the first run also contacted Google on its own account, for its spelling dictionary and form suggestions. These requests come from the browser, not from the Web App, and any Chromium makes them.
 
