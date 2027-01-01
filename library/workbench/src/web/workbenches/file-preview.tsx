@@ -3,10 +3,10 @@ import { AppWindow, WindowStack } from "@prismshadow/penguin-ui";
 import { baseName, extOf } from "@prismshadow/penguin-web/internal";
 import { workbenchTabsOf, type WorkbenchTab } from "./workbench-tabs";
 import { useAgentWorkbenches } from "./use-agent-workbenches";
-import { IsolatedFrame } from "./isolated-frame";
+import { WorkbenchFrame } from "./workbench-frame";
 
 type Owner = { projectId: string; agentId: string };
-type Page = { path: string; tab: WorkbenchTab; key: string };
+type Page = { path: string; tab: WorkbenchTab; key: string; scope: string };
 const identity = (tab: WorkbenchTab) => JSON.stringify([tab.tabId, tab.revision, tab.uiRev]);
 
 export function useFilePreview(
@@ -18,7 +18,6 @@ export function useFilePreview(
   const { rows, atSelection } = useAgentWorkbenches(owner?.projectId, owner?.agentId, machine);
   const [pages, setPages] = useState<Page[]>([]);
   const key = JSON.stringify([scope, owner?.projectId, owner?.agentId, machine]);
-  const [bound, bind] = useState(key);
   const resolve = useCallback(
     (path: string, list = rows) => {
       if (!list || machine !== null) return;
@@ -34,14 +33,10 @@ export function useFilePreview(
     },
     [machine, rows],
   );
-  const live =
-    bound === key
-      ? pages.filter((p) => {
-          const now = resolve(p.path);
-          return now && identity(now) === identity(p.tab);
-        })
-      : [];
-  if (bound !== key) bind(key);
+  const live = pages.filter((page) => {
+    const tab = page.scope === key && resolve(page.path);
+    return tab && identity(tab) === identity(page.tab);
+  });
   if (live.length !== pages.length) setPages(live);
   // Return an opener, not a mounted page. The caller first checks that the selection still owns the request.
   const select = useCallback(
@@ -49,7 +44,7 @@ export function useFilePreview(
       const tab = resolve(path, await atSelection());
       if (!tab) return;
       return (reopen: boolean) => {
-        const page = { path, tab, key: crypto.randomUUID() };
+        const page = { path, tab, scope: key, key: crypto.randomUUID() };
         setPages((open) => {
           if (!reopen && open.some((p) => p.path === path)) return open;
           return [...open.filter((p) => p.path !== path), page];
@@ -57,7 +52,7 @@ export function useFilePreview(
         return identity(tab);
       };
     },
-    [resolve, atSelection],
+    [resolve, atSelection, key],
   );
   return {
     select,
@@ -71,8 +66,9 @@ export function useFilePreview(
           <AppWindow shown={!active}>{native}</AppWindow>
           {live.map(({ path, tab, key }) => (
             <AppWindow key={key} shown={path === active}>
-              <IsolatedFrame
-                {...owner}
+              <WorkbenchFrame
+                projectId={owner.projectId}
+                agentId={owner.agentId}
                 tab={tab}
                 selection={{
                   name: baseName(path),
