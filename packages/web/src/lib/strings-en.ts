@@ -7188,6 +7188,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       session_not_found: "This Session no longer exists, or you do not have access.",
       session_archived: "The conversation is archived. No command runs in it.",
       command_running: "This command is still running.",
+      command_not_startable:
+        "The sandbox of this conversation cannot be applied here. The command was not run.",
       command_not_readable: "The command has characters that cannot be seen. It was not run.",
       session_forbidden: "You do not have access to this Session.",
       session_deleting: "This Session is being deleted.",

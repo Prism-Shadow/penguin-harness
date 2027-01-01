@@ -7462,6 +7462,7 @@ export const zh = {
       session_not_found: "该 Session 已不存在，或你没有访问权限。",
       session_archived: "对话已归档，不能在其中运行命令。",
       command_running: "这条命令还在运行。",
+      command_not_startable: "对话的沙箱在这里无法生效，命令没有运行。",
       command_not_readable: "命令里有看不见的字符，没有运行。",
       session_forbidden: "你没有访问该 Session 的权限。",
       session_deleting: "该 Session 正在删除中。",
