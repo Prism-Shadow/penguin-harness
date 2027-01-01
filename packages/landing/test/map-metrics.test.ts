@@ -1,8 +1,9 @@
 /** The three numbers of a scenario: how each is written, and its change since the version before. */
 import { describe, expect, it } from "vitest";
 import type { Measure } from "../../docs/map/src/types";
-import { changeOf, valueOf, writerOf } from "../src/lib/map/metrics";
-import type { Metric } from "../src/lib/map/metrics";
+import { changeOf, numbersOf } from "../src/lib/map/metrics";
+import type { Metric, OwnMeasure, OwnMetric, OwnWalk } from "../src/lib/map/metrics";
+import { mapWords } from "../src/lib/map/words";
 
 type Run = Measure["runs"][number];
 
@@ -24,13 +25,17 @@ const costs = (...usd: [number, number, number]) =>
 const steps = (...of: [number, number, number]) =>
   version(run({ steps: of[0] }), run({ steps: of[1] }), run({ steps: of[2] }));
 
-const change = (metric: Metric, ...measured: Measure[]) =>
-  changeOf(
+const words = mapWords.en.scenarios;
+/** Of a scenario that is nothing but its numbers. */
+const numbers = (metric: Metric, measured: Measure[]) =>
+  numbersOf(
     metric,
-    measured,
-    writerOf(metric, measured, (n) => `${n} s`),
-    (n) => `${n} pp`,
+    { steps: [], cleanUp: { zh: "", en: "" }, route: [], test: "", measured },
+    words,
+    "en",
   );
+const change = (metric: Metric, ...measured: Measure[]) =>
+  changeOf(numbers(metric, measured), (n) => `${n} pp`);
 
 describe("the change since the version before", () => {
   it("is a part of the cost before, and better when it is less", () => {
@@ -70,8 +75,10 @@ describe("the change since the version before", () => {
 });
 
 describe("a number", () => {
-  const written = (metric: Metric, ...measured: Measure[]) =>
-    measured.map((one) => writerOf(metric, measured, (n) => `${n} s`)(valueOf(metric, one)));
+  const written = (metric: Metric, ...measured: Measure[]) => {
+    const { versions, write } = numbers(metric, measured);
+    return versions.map(({ value }) => write(value));
+  };
 
   it("is written with its unit", () => {
     expect(written("quality", steps(9, 9, 10))).toEqual(["93%"]);
@@ -87,5 +94,43 @@ describe("a number", () => {
       "$0.0057",
       "$0.0059",
     ]);
+  });
+});
+
+describe("what another project measures", () => {
+  const metric = (name: string, unit: string, better: OwnMetric["better"]): OwnMetric => ({
+    name: { zh: name, en: name },
+    unit: { zh: unit, en: unit },
+    better,
+  });
+  const own = (...measured: OwnMeasure["runs"][]): OwnWalk => ({
+    steps: [],
+    metrics: {
+      quality: metric("tests passed", "%", "higher"),
+      cost: metric("tokens", "tokens", "lower"),
+      speed: metric("pages a second", "", "higher"),
+    },
+    measured: measured.map((runs, at) => ({ version: `v${at}`, date: "2026-01-01", runs })),
+  });
+  const of = (metric: Metric, walk: OwnWalk) => numbersOf(metric, walk, words, "en");
+
+  it("is written in its own unit, a version by its middle run", () => {
+    const { versions, write } = of("cost", own([{ cost: 9000 }, { cost: 1200 }, { cost: 1500 }]));
+    expect(versions.map(({ value }) => write(value))).toEqual(["1,500 tokens"]);
+  });
+
+  it("is better in the direction the project says", () => {
+    const walk = own([{ cost: 10, speed: 10 }], [{ cost: 20, speed: 20 }]);
+    const points = (n: string) => n;
+    expect(changeOf(of("cost", walk), points)?.is).toBe("worse");
+    expect(changeOf(of("speed", walk), points)?.is).toBe("better");
+  });
+
+  it("leaves out a version without the number, and says so in the table of runs", () => {
+    const quality = of("quality", own([{ quality: 80 }, {}], [{ cost: 3 }]));
+    expect(quality.versions).toHaveLength(1);
+    expect(quality.cell(0, 0)).toBe("80%");
+    expect(quality.cell(0, 1)).toBe(words.unmeasured);
+    expect(quality.cell(1, 0)).toBe(words.unmeasured);
   });
 });

@@ -30,13 +30,13 @@ const WORDS = {
     reaches: "改动怎样到用户手里",
     read: "先读",
     trees: "四棵树",
-    treesIntro:
-      "数字越大，Agent 用到它时要读的越多；这些都是用到才读，不常驻上下文。上一级的数字包含它自己和全部下级。",
+    treesIntro: (encoding: string) =>
+      `数字越大，Agent 用到它时要读的越多；这些都是用到才读，不常驻上下文。上一级的数字包含它自己和全部下级。Token 数按 ${encoding} 分词，各模型的实际数量会有出入。`,
     files: "项目代码：每个文件夹的代码行数，不算空行和测试",
     disk: (day: string) =>
       `数据文件：\`~/.penguin/data\` 占用的磁盘空间，在 ${day} 用一份只聊过一次的新安装量出；0 表示用到才会有`,
-    cli: "CLI：每条命令的 `--help` 输出多少字符，含下级命令",
-    skills: "Skill：每份 `SKILL.md` 正文与默认系统提示词各多少字符",
+    cli: "CLI：每条命令的 `--help` 输出多少 Token，含下级命令",
+    skills: "Skill：每份 `SKILL.md` 正文与默认系统提示词各多少 Token",
     principles: "原则",
     components: "组件",
     componentsIntro: "「代码」的行数只算归这个组件所有的部分，不算测试；路径从大到小，只列前几个。",
@@ -98,14 +98,13 @@ const WORDS = {
     reaches: "How a change reaches people",
     read: "Read first",
     trees: "Four trees",
-    treesIntro:
-      "The larger the number, the more an Agent reads when it needs that entry; none of it is always in its context. An entry counts itself and all below it.",
+    treesIntro: (encoding: string) =>
+      `The larger the number, the more an Agent reads when it needs that entry; none of it is always in its context. An entry counts itself and all below it. Tokens are counted with ${encoding}; a model's own count can differ.`,
     files: "Project code: lines of each folder, without blank lines and tests",
     disk: (day: string) =>
       `Data files: disk space of \`~/.penguin/data\`, measured on ${day} in a new installation after one conversation; 0 fills with use`,
-    cli: "CLI: characters each command's `--help` prints, its subcommands included",
-    skills:
-      "Skills: characters of each `SKILL.md`, without its head, and of the default system prompt",
+    cli: "CLI: tokens each command's `--help` prints, its subcommands included",
+    skills: "Skills: tokens of each `SKILL.md`, without its head, and of the default system prompt",
     principles: "Principles",
     components: "Components",
     componentsIntro:
@@ -230,7 +229,7 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
   if (relations?.length)
     out.push("", `${words.relations}${words.colon}${relations.join(words.semicolon)}`);
 
-  section(2, words.trees, words.treesIntro);
+  section(2, words.trees, words.treesIntro(legend("cli").encoding!));
   /** `add 120, plugin 900 (add 300, rm 200)` */
   const inline = (entries: readonly LegendEntry[]): string =>
     entries
