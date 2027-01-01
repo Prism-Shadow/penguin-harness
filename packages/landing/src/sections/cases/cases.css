@@ -1,84 +1,108 @@
-/* The row of cases (index.tsx): the words on top, the app below at about its true size. */
-.cases {
-  --slider-card: min(86vw, 47.5rem);
+/* The cases (index.tsx): a row of pictures, and the app's window with the chosen workbench. */
+.case-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.25rem;
 }
-@media (max-width: 767px) {
-  .cases {
-    --slider-card: min(86vw, 22.5rem);
-  }
-}
-.case {
+.case-row button {
   display: flex;
   flex-direction: column;
-}
-.case-words {
-  display: flex;
-  flex: 1;
-  gap: 1rem;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 2.25rem;
-  padding: 0.875rem 1.25rem;
-}
-.case-words h3 {
-  color: var(--look-ink);
-  font-size: 1.125rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-/* The button is its glyph; what it does is said to a screen reader. */
-.case-words .site-playback-button {
-  position: relative;
-  justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  min-height: 0;
-  padding: 0;
-  border: 1px solid var(--look-line-strong);
-  border-radius: 999px;
-  background: none;
+  gap: 0.625rem;
   color: var(--look-soft);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.3125rem;
+  text-align: left;
+  cursor: pointer;
 }
-.case-words .site-playback-button::before {
-  /* A finger's worth of room. */
-  position: absolute;
-  inset: -0.3125rem;
-  content: "";
-}
-.case-words .site-playback-button:hover {
-  border-color: var(--look-faint);
+.case-row button:hover,
+.case-row button[aria-selected="true"] {
   color: var(--look-ink);
 }
-.case-words .site-playback-button span {
-  position: absolute;
-  width: 1px;
-  height: 1px;
+.case-small {
   overflow: hidden;
-  clip-path: inset(50%);
+  width: 100%;
+  border-radius: 0.5rem;
+  background: var(--look-panel);
+  box-shadow: 0 0 0 1px var(--look-line-strong);
+  aspect-ratio: 440 / 244;
 }
-.case-film {
+.case-small img {
+  width: 100%;
+  height: 100%;
+}
+.case-row button[aria-selected="true"] .case-small {
+  box-shadow: 0 0 0 2px var(--look-light);
+}
+.case-row button:focus-visible {
+  outline: none;
+}
+.case-row button:focus-visible .case-small {
+  outline: 2px solid var(--look-light);
+  outline-offset: 4px;
+}
+.case-name {
+  text-wrap: balance;
+}
+.case-window {
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: var(--look-panel);
+  box-shadow:
+    0 0 0 1px var(--look-line-strong),
+    var(--look-lift);
+}
+/* The two ends of the real strip at their true size, on its own ground. */
+.case-strip {
+  display: flex;
+  justify-content: space-between;
+  height: 46px;
+  background: #fafafa;
+  box-shadow: inset 0 -1px #e9eaec;
+}
+.dark .case-strip {
+  background: #1b1c1e;
+  box-shadow: inset 0 -1px #2b2c2d;
+}
+.case-strip img {
+  width: auto;
+  max-width: none;
+  height: 100%;
+}
+.case-app {
   position: relative;
-  border-top: 1px solid var(--look-line);
+  overflow: hidden;
+  height: 41rem;
 }
-.case-film img,
-.case-film video {
-  position: absolute;
-  inset: 0;
+.case-app > img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: 0 0;
 }
-.case-film video {
-  opacity: 0;
-}
-.case-film video[data-moving="true"] {
-  opacity: 1;
-}
-/* Three quarters of the way down and across: a card that shows this shows what happens on it. */
-.case-film-middle {
-  position: absolute;
-  top: 55%;
-  left: 72%;
-  width: 1px;
-  height: 1px;
+@media (max-width: 767.98px) {
+  .case-row {
+    display: flex;
+    gap: 0.75rem;
+    overflow-x: auto;
+    margin-inline: calc(-1 * var(--look-side));
+    /* Room for the ring of the chosen one. */
+    padding: 0.25rem var(--look-side);
+    scroll-padding-inline: var(--look-side);
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .case-row button {
+    flex: 0 0 9.5rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    scroll-snap-align: start;
+  }
+  .case-strip {
+    height: 50px;
+  }
+  .case-app {
+    height: 36rem;
+  }
 }

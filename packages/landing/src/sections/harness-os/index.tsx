@@ -13,7 +13,7 @@ import { useMedia } from "../../lib/use-media";
 import { useVisibleActivity } from "../../lib/visible-activity";
 import { filmOf } from "./films";
 import { Race } from "./race";
-import { Recreate } from "./recreate/recreate";
+import { Recreate } from "../../components/recreate/recreate";
 import { endOf, featuresOf, FRAME, PARTS, versionAt } from "./story";
 import type { Place } from "./story";
 import { useHarnessOsCopy } from "./strings";
@@ -62,7 +62,7 @@ export function HarnessOs() {
   const [reached, setVersion] = useState(0);
   // The phone's film opens on the finished app: the game is there before the film moves.
   const version = Math.max(reached, versionAt(0, layout));
-  /** The visitor has the demo. */
+  /** The visitor has taken over. */
   const [yours, setYours] = useState(false);
   /** The film cannot play, or the page is on paper: its last picture beside the finished game. */
   const [failed, setFailed] = useState(false);
@@ -241,7 +241,7 @@ export function HarnessOs() {
             </button>
           )}
         </p>
-        <Recreate copy={T.recreate} />
+        <Recreate id="night-racer" />
       </div>
     </HomeSection>
   );

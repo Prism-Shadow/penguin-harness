@@ -20,8 +20,8 @@
  * The home page's films are fetched by a build from the community repository at a pinned commit
  * (`homeFilms`, scripts/home-films-plugin.ts); without them the page shows their stills.
  *
- * The home page's racing game is also served as files for an Agent to build after, under
- * `/recreate/night-racer/` (`recreate`, scripts/recreate-plugin.ts).
+ * The home page's apps are also served as files for an Agent to build after, each under
+ * `/recreate/<id>/` (`recreate`, scripts/recreate-plugin.ts).
  *
  * Under `/map-kit/` lies what an Agent makes a Harness Map of another project with
  * (`mapKit`, scripts/map-kit-plugin.ts).

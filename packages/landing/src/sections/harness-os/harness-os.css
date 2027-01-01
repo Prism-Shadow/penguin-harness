@@ -59,7 +59,7 @@
     opacity: 0;
   }
 }
-/* Under the window: what it is on the left, and under the game the way to one's own. */
+/* Under the window: the way back to the start on the left, the way to one's own on the right. */
 .os-foot {
   /* Above the shadow of the window. */
   position: relative;
@@ -69,52 +69,9 @@
   gap: 0.75rem 1.5rem;
   margin-top: 0.875rem;
 }
-.os-recreate {
-  display: flex;
+.os-foot .recreate {
   flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.625rem 0.875rem;
-  color: var(--look-soft);
-  font-size: 0.875rem;
-  line-height: 1.375rem;
-}
-.os-recreate button {
-  display: inline-flex;
-  order: 1;
-  align-items: center;
-  gap: 0.5rem;
-  height: 2.75rem;
-  padding: 0 1.125rem;
-  border-radius: 0.5rem;
-  background: var(--look-ink);
-  color: var(--look-ground);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.os-recreate button:hover {
-  opacity: 0.88;
-}
-.os-recreate :focus-visible {
-  outline: 2px solid var(--look-light);
-  outline-offset: 2px;
-}
-.os-recreate a {
-  color: var(--look-accent);
-}
-.os-recreate a:hover {
-  text-decoration: underline;
-}
-.os-recreate textarea {
-  order: 2;
-  width: 100%;
-  padding: 0.75rem 0.875rem;
-  border-radius: 0.625rem;
-  background: var(--look-panel);
-  box-shadow: inset 0 0 0 1px var(--look-line-strong);
-  color: var(--look-ink);
-  resize: vertical;
+  margin-top: 0;
 }
 @media (max-width: 767.98px) {
   .os-foot {
@@ -123,23 +80,8 @@
     max-width: 24rem;
     margin-inline: auto;
   }
-  /* The line that waits for its button is empty at first: below, where no gap shows. */
-  .os-note {
+  .os-foot .os-note {
     order: 1;
-  }
-  .os-recreate {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .os-recreate button {
-    order: -1;
-    justify-content: center;
-  }
-  /* Room for the longest of its lines, so that a press moves nothing below. */
-  .os-recreate p {
-    min-height: 2.75rem;
-    text-align: center;
-    text-wrap: balance;
   }
 }
 .os-note {

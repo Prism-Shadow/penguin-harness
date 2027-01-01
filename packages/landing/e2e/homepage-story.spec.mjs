@@ -13,7 +13,8 @@
  *   forward and back; on a phone it plays by itself; under reduced motion it is finished and the
  *   page scrolls past it like any other.
  * - Given the Harness OS demo, each sentence that is sent brings the next version of the game.
- * - Given the button beside the game, it copies a prompt whose address the site answers.
+ * - Given the button under the game or under a use case, it copies a prompt that names that app and
+ *   whose address the site answers.
  * - Given the racing game, it holds the arrow keys and Space only while somebody drives.
  * - Given a link from elsewhere to a section that has moved, it lands on the place that now says
  *   the same thing.
@@ -121,7 +122,7 @@ for (const width of [390, 1440]) {
     for (const section of await page.locator("main section").all())
       await expect(section.locator("h1, h2").filter({ visible: true })).toHaveCount(1);
     await expect(page.locator("#rsi-loop ol > li")).toHaveCount(3);
-    await expect(page.locator("#cases article")).toHaveCount(5);
+    await expect(page.locator("#cases").getByRole("tab")).toHaveCount(5);
     expect(await fits(page)).toBe(true);
     expect(errors).toEqual([]);
   });
@@ -417,60 +418,83 @@ test("the wheel takes the keys, and Escape gives them back to the page", async (
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(from);
 });
 
-test("the use cases go by one card at a time, by arrow and by key", async ({ page }) => {
+test("a case is chosen by pointer or key, and its workbench can be used", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await speak(page, "en");
   await page.goto("/");
-  const cases = page.locator("section:has(#cases)");
-  const row = cases.getByRole("list");
-  const cards = cases.getByRole("article");
-  const left = (card) =>
-    card.evaluate((element) => Math.round(element.getBoundingClientRect().left));
-  await row.scrollIntoViewIfNeeded();
-  const start = await left(cards.first());
+  const cases = page.locator("#cases");
+  const tab = (name) => cases.getByRole("tab", { name });
+  const height = () => cases.evaluate((element) => element.offsetHeight);
+  await tab("Automated testing for enterprise code").click();
+  const before = await height();
+  await cases.getByRole("button", { name: "Undo this change and rerun the last round" }).click();
+  // It mended names with a comma and names with quotation marks.
+  await expect(cases.getByText("10 of 12 pass")).toBeVisible();
 
-  const back = cases.getByRole("button", { name: "Previous" });
-  const on = cases.getByRole("button", { name: "Next" });
-  await expect(back).toHaveAttribute("aria-disabled", "true");
-  await on.click();
-  await expect.poll(() => left(cards.nth(1))).toBe(start);
-  await row.focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect.poll(() => left(cards.first())).toBe(start);
-  for (let next = 1; next < (await cards.count()); next++) {
-    if ((await on.getAttribute("aria-disabled")) === "true") break;
-    await on.click();
-    await expect
-      .poll(
-        async () =>
-          (await left(cards.nth(next))) <= start ||
-          (await on.getAttribute("aria-disabled")) === "true",
-      )
-      .toBe(true);
-  }
-  await expect(cards.last()).toBeInViewport({ ratio: 0.99 });
-  await expect(on).toHaveAttribute("aria-disabled", "true");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  await tab("Automated testing for enterprise code").focus();
+  await page.keyboard.press("End");
+  const last = tab("Business workflows through web automation");
+  await expect(last).toBeFocused();
+  await expect(last).toHaveAttribute("aria-selected", "true");
+  await cases.getByRole("button", { name: "Confirm and submit" }).click();
+  await expect(cases.getByText("Request submitted").first()).toBeVisible();
+
+  await page.keyboard.press("Home");
+  await tab("Automated enterprise knowledge bases").click();
+  await cases.getByRole("textbox", { name: "Ask the docs" }).fill("Can I work from home?");
+  await page.keyboard.press("Enter");
+  await expect(cases.getByRole("heading", { name: "Hours and remote work" })).toBeVisible();
+  expect(await height()).toBe(before);
+  expect(await fits(page)).toBe(true);
 });
 
-test("the game is handed over as a prompt whose address the site answers", async ({
+test("the cases go on by themselves until the visitor takes hold", async ({ page }) => {
+  await page.clock.install();
+  await speak(page, "en");
+  await page.goto("/");
+  const cases = page.locator("#cases");
+  const chosen = cases.getByRole("tab", { selected: true });
+  await cases.getByRole("tabpanel").scrollIntoViewIfNeeded();
+  await expect(chosen).toHaveText("Rapid mini-app development");
+  await expect(async () => {
+    await page.clock.runFor(4_000);
+    await expect(chosen).toHaveText("Automated testing for enterprise code", { timeout: 200 });
+  }).toPass();
+  await cases.getByRole("tab").nth(1).click();
+  await page.clock.runFor(60_000);
+  await expect(chosen).toHaveText("Automated testing for enterprise code");
+});
+
+test("every app is handed over as a prompt whose address the site answers", async ({
   page,
   context,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await speak(page, "en");
   await page.goto("/");
-  await page.getByRole("button", { name: "Recreate this app" }).click();
-  await expect(page.getByText("Copied. Paste it into a PenguinHarness chat.")).toBeVisible();
-  const prompt = await page.evaluate(() => navigator.clipboard.readText());
-  const [address] = prompt.match(/https?:\S+/);
-  const readme = await page.request.get(address);
-  // Text of any kind: how exactly it is named is the server's.
-  expect(readme.headers()["content-type"]).toMatch(/^text\/(markdown|plain)/);
-  expect(await readme.text()).toContain("## Build it");
-  const folder = await page.request.get(address.replace("README.md", ""));
-  expect(folder.headers()["content-type"]).toContain("text/html");
-  expect(await folder.text()).toContain("## Build it");
+  const handedOver = async (section) => {
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await section.getByRole("button", { name: "Recreate this app" }).click();
+    await expect(section.getByText("Copied. Paste it into a PenguinHarness chat.")).toBeVisible();
+    const prompt = await page.evaluate(() => navigator.clipboard.readText());
+    const [address] = prompt.match(/https?:\S+/);
+    const readme = await page.request.get(address);
+    // Text of any kind: how exactly it is named is the server's.
+    expect(readme.headers()["content-type"]).toMatch(/^text\/(markdown|plain)/);
+    expect(await readme.text()).toContain("## Build it");
+    const folder = await page.request.get(address.replace("README.md", ""));
+    expect(folder.headers()["content-type"]).toContain("text/html");
+    expect(await folder.text()).toContain("## Build it");
+    return address;
+  };
+  const addresses = [await handedOver(page.locator("section:has(#harness-os)"))];
+  const cases = page.locator("section:has(#cases)");
+  for (const tab of await cases.getByRole("tab").all()) {
+    await tab.click();
+    addresses.push(await handedOver(cases));
+  }
+  expect(new Set(addresses).size).toBe(6);
 });
 
 test("the prompt stands there to be copied by hand where the clipboard is refused", async ({
@@ -482,10 +506,9 @@ test("the prompt stands there to be copied by hand where the clipboard is refuse
   });
   await speak(page, "en");
   await page.goto("/");
-  await page.getByRole("button", { name: "Recreate this app" }).click();
-  await expect(page.locator("#harness-os textarea")).toHaveValue(
-    /recreate\/night-racer\/README\.md/,
-  );
+  const section = page.locator("section:has(#harness-os)");
+  await section.getByRole("button", { name: "Recreate this app" }).click();
+  await expect(section.locator("textarea")).toHaveValue(/recreate\/night-racer\/README\.md/);
 });
 
 /** Anchors other pages, posts and docs have linked to, and what now stands there. */

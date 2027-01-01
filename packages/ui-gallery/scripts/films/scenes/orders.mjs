@@ -59,6 +59,8 @@ export default function orders({ lang, phone, now }) {
     // The step and its command stand open, as a person left them.
     async before(stage) {
       await stage.click((page) => page.getByText(T.test).first());
+      // Away from the row, whose hint would lie over the next one.
+      await stage.page.mouse.move(8, 400);
       await stage.click((page) => page.getByText(T.test).last());
     },
     play(stage) {
