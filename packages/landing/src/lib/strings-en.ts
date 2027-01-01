@@ -154,7 +154,7 @@ export const en: Strings = {
       others: "Services you turn on",
       othersSuch: "Such as chat apps, MCP servers and remote machines.",
       method:
-        "A key goes only to its own service and to remote machines you add. Update checks and the plugin market send none of your content. Commands the agent runs use the network for their own purpose. Based on the code and on measurements of v0.2.23.",
+        "A key you enter goes only to its own service and to remote machines you add. Update checks and the plugin market send none of your content. Commands the agent runs use the network for their own purpose. Based on the code and on measurements of v0.2.23.",
       report: "Network report",
     },
   },
