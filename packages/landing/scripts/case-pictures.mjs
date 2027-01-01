@@ -64,6 +64,8 @@ for (const [layout, device] of Object.entries(LAYOUTS)) {
         throw error;
       });
       await page.goto(`${values.base}/#cases`, { waitUntil: "load" });
+      // The window's round corners are its own, not the workbench's.
+      await page.addStyleTag({ content: ".case-window { border-radius: 0 !important }" });
       for (const id of values.only.split(",")) {
         await page.locator("#cases").getByRole("tab").nth(CASES.indexOf(id)).click();
         const app = page.locator(`.case-app .case-${id}`);

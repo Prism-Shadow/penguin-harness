@@ -101,6 +101,15 @@ describe.each(LANGS)("the company's files in %s", (lang) => {
     expect(pages).toEqual(["travel", "leave", "start", "gear"]);
   });
 
+  it("find what is asked for in other words than theirs", () => {
+    const asked = lang === "zh" ? "可以在家办公吗" : "Can I work from home?";
+    const { doc, part } = index.search(asked)[0]!;
+    expect([doc.id, doc.parts[part]!.head]).toEqual([
+      "hours",
+      lang === "zh" ? "远程办公" : "Remote days",
+    ]);
+  });
+
   it("lead every sentence of an answer back to its place", () => {
     for (const hit of index.answer(base.questions[0]!)) {
       const { text, steps = [] } = hit.doc.parts[hit.part]!;

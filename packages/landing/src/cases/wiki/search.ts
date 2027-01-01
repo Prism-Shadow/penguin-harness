@@ -32,9 +32,11 @@ const ALIKE: readonly (readonly string[])[] = [
   ["fixes", "fix", "repair", "broken"],
   ["hotel", "hotels"],
   ["vacation", "time", "off"],
+  ["home", "remote"],
+  ["在家", "远程"],
 ];
 
-const stem = (word: string) => word.replace(/(?:'s|ies|es|s)$/, "");
+const stem = (word: string) => word.replace(/(?:'s|ies|es|s|ly)$/, "");
 
 export function wordsOf(text: string): string[] {
   const words: string[] = [];

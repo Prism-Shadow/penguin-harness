@@ -41,7 +41,8 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
   const answer = useMemo(() => index.answer(asked), [index, asked]);
   /** How much of the answer is there. */
   const [lines, setLines] = useState(answer.length);
-  const [place, setPlace] = useState<Place>(answer[0]!);
+  /** The page that is open, and the sentence marked on it: the one that fits the question best. */
+  const [place, setPlace] = useState<Place>(() => index.search(first)[0]!);
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   /** On a phone the pages are a sheet over the page. */
@@ -53,7 +54,7 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
     setAsked(question);
     setDraft("");
     setLines(still ? found.length : 0);
-    if (found[0]) setPlace(found[0]);
+    if (found.length) setPlace(index.search(question)[0]!);
   };
   useEffect(() => {
     if (!active || lines >= answer.length) return;
@@ -68,6 +69,8 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
     if (!active || still || own.current > question.length) return;
     const timer = window.setInterval(
       () => {
+        // The visitor was quicker.
+        if (own.current === Infinity) return window.clearInterval(timer);
         own.current += 1;
         if (own.current <= question.length) setDraft(question.slice(0, own.current));
         else {
@@ -166,6 +169,7 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
                 {shown.map((hit, i) => (
                   <Cited
                     key={i}
+                    lang={lang}
                     hit={hit}
                     // Once for what comes from one file.
                     n={shown[i + 1]?.doc === hit.doc ? 0 : sources.indexOf(hit.doc) + 1}
@@ -219,15 +223,28 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
 }
 
 /** A sentence of the answer, and the way to where it stands. */
-function Cited({ hit, n, onGo }: { hit: Hit; n: number; onGo: (place: Place) => void }) {
+function Cited({
+  hit,
+  n,
+  lang,
+  onGo,
+}: {
+  hit: Hit;
+  n: number;
+  lang: "zh" | "en";
+  onGo: (place: Place) => void;
+}) {
+  // A step of a list stands there without its full stop.
+  const stop = /[\p{L}\p{N}]$/u.test(hit.text) ? (lang === "zh" ? "。" : ".") : "";
   return (
     <>
-      {hit.text}
+      {hit.text + stop}
       {n > 0 && (
         <button type="button" aria-label={`${hit.doc.title} ${n}`} onClick={() => onGo(hit)}>
           {n}
         </button>
-      )}{" "}
+      )}
+      {lang === "en" && " "}
     </>
   );
 }

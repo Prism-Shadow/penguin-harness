@@ -66,6 +66,8 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
   useEffect(() => {
     if (!active || still || shown.current) return;
     const timer = window.setTimeout(() => {
+      // The visitor was quicker.
+      if (shown.current) return;
       shown.current = true;
       begin(0, null);
     }, 1200);
@@ -85,12 +87,11 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
     shown.current = true;
     onUse?.();
   };
-  const passing = ROUNDS.map((_, round) =>
-    TESTS.reduce((sum, _, test) => {
-      const cell = cells[at(round, test)];
-      return sum + (cell && failures(cell) === 0 ? 1 : 0);
-    }, 0),
-  );
+  /** How many tests pass in each round; null while the round is not through. */
+  const passing = ROUNDS.map((_, round) => {
+    const own = TESTS.map((_, test) => cells[at(round, test)] ?? null);
+    return own.includes(null) ? null : own.filter((cell) => failures(cell!) === 0).length;
+  });
 
   return (
     <div className="case-orders" data-dark={dark} onPointerDown={use} onKeyDown={use}>
@@ -98,7 +99,7 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
         <header className="orders-head">
           <p>{T.place}</p>
           <h3>{T.title}</h3>
-          <span>{T.state(passing[LAST]!, TESTS.length)}</span>
+          <span>{passing[LAST] !== null && T.state(passing[LAST]!, TESTS.length)}</span>
           <button type="button" disabled={running} onClick={() => begin(0, undone)}>
             {running ? T.running : T.rerun}
           </button>
@@ -155,9 +156,7 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
               <tr>
                 <td />
                 {passing.map((count, round) => (
-                  <td key={round}>
-                    {count}/{TESTS.length}
-                  </td>
+                  <td key={round}>{count !== null && `${count}/${TESTS.length}`}</td>
                 ))}
               </tr>
             </tfoot>
