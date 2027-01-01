@@ -78,7 +78,10 @@
  *   of it once, from the next Task; an ending of its own is not told. If the context has been
  *   compacted or the model switched since, it is given the objective, the updates and the work
  *   that runs with it. When the next Task is the unfinished turn that the user sends again, it is
- *   told to go on with that.
+ *   told to go on with that. If the Task that carried the word broke off unanswered and its context
+ *   has been replaced since, it is given once more, with all of that.
+ * - A message the user sent into a Task that never came to its end, for the server was killed, is
+ *   kept all the same: by the next wake, or as the goal is given up.
  *
  * Goals that are not persistent:
  * - `resting` stays outside their protocol and ends them as `blocked`, as any unknown status does,
@@ -1040,6 +1043,43 @@ describe("re-entry of a resting goal", () => {
     expect(context).toMatch(/no longer in the context\. [^\n]*\n\nimprove validation accuracy\n/);
     expect(context).toContain("\n1. use fewer tokens\n");
     expect(context).toMatch(/no longer reports[^]*Still running:\n- subagent sub-1: /);
+  });
+
+  it("the word that broke off with its turn is given again in full once the context has been replaced", async () => {
+    const round = [taskBegin, harness(start().context!), requestBegin, requestEnd("fatal")];
+    await writeTrace([meta(), ...round]);
+    stop();
+    const word = tell("ended").context!;
+    expect(word).not.toContain("improve validation accuracy");
+    const told = async (...then: unknown[]) => {
+      const turn = [taskBegin, said("go on"), harness(word), requestBegin];
+      await writeTrace([meta(), ...round, ...turn, ...then]);
+      return tell("ended").context ?? "";
+    };
+    // In the context that has the goal, the turn goes out again with the word it has.
+    expect(await told(requestEnd("fatal"))).toBe("");
+    // Another model without a summary, or a compaction, whose own request is no answer to it.
+    const begin = { type: "event_msg", payload: { type: "compaction_begin" } };
+    for (const replaced of [[switched()], [begin, requestBegin, requestEnd(), compacted()]])
+      expect(await told(requestEnd("fatal"), ...replaced)).toContain("improve validation accuracy");
+    // Once the model has answered, it knows.
+    expect(await told(requestEnd(), switched())).toBe("");
+  });
+
+  it("what the user sent into a Task without an end is kept: by the next wake, or by the goal's end", async () => {
+    const texts = async () =>
+      ((await readGoal()).updates as Array<{ text: string }>).map((u) => u.text);
+    const killed = [taskBegin, harness("Goal file: x"), toolCall(), steering("use fewer tokens")];
+    await restingOnA();
+    wake({ cause: "user", prompt: "how is it going?", background_work: JSON.stringify([evalA]) });
+    await writeTrace([meta(), ...killed]);
+    wake({ cause: "user", prompt: "and now?", trace_path: tracePath, reports_pending: true });
+    expect(await texts()).toEqual(["how is it going?", "use fewer tokens", "and now?"]);
+    wake({ cause: "report", trace_path: tracePath });
+    expect(await texts()).toHaveLength(3);
+    start();
+    tell("abandon");
+    expect(await texts()).toEqual(["use fewer tokens"]);
   });
 
   it("a goal that is complete is not told as over", async () => {

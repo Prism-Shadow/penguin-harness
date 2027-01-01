@@ -415,13 +415,24 @@ export class PersistentGoals {
   ): Promise<Reentry> {
     const starts =
       retried || input.length > 0 || (entry.session.hasPendingBackgroundNotices?.() ?? false);
-    if (!entry.goalUnheard || !starts) return { messages: [] };
+    if (!starts || !(entry.goalUnheard || (await this.holdsEnding(entry)))) return { messages: [] };
     const message = await this.ask(entry, "ended", {
       background_work: workOf(entry),
       ...(retried ? { retried } : {}),
     });
     entry.goalUnheard = false;
     return { messages: message ? [userText(message, "harness")] : [] };
+  }
+
+  /**
+   * Whether the model may have heard that a goal is over only in a turn that broke off and is to go
+   * out again. Whether anything is missing there by now, the plugin knows.
+   */
+  private async holdsEnding(entry: RuntimeEntry): Promise<boolean> {
+    if (!entry.session.hasPendingInput?.()) return false;
+    const dir = this.host.scratchpadOf(entry.sessionId);
+    const goal = dir === null ? null : await readPersistentGoal(dir);
+    return goal !== null && goal.ended && goal.status !== "complete";
   }
 
   /**

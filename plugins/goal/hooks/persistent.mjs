@@ -13,6 +13,7 @@ import {
 import {
   NOTES,
   interjectionMessage,
+  isEndedMessage,
   isGoalMessage,
   notAmong,
   roundMessage,
@@ -104,6 +105,24 @@ export function forgotten(records) {
   return last?.payload.type !== "text";
 }
 
+/**
+ * Whether the word that the goal is over went out with a Task that broke off before the model had
+ * answered anything. The next Task sends it again as it was, which is not enough once the context
+ * has been replaced (see forgotten). `records` as there.
+ */
+export function unansweredEnding(records) {
+  const at = records.findLastIndex(
+    (r) => isMainRecord(r) && r.payload?.sender === "harness" && isEndedMessage(r.payload.text),
+  );
+  let compacting = false;
+  for (const { payload: p } of at < 0 ? [] : records.slice(at).filter(isMainRecord)) {
+    if (p?.type === "compaction_begin") compacting = true;
+    if (p?.type === "compaction_end") compacting = false;
+    if (p?.type === "request_end" && p.status === "completed" && !compacting) return false;
+  }
+  return at >= 0;
+}
+
 /** The blocks the product puts in front of a user's message, as the host strips them off the objective (core's stripLeadingMarkerBlocks). Any other is the user's own. */
 const MARKER_BLOCK =
   /^\[(use_skills|handoff_from|scheduled_task|org_trigger|model_switch_from|background_task_done)\][\s\S]*?\[\/\1\]\s*/;
@@ -123,7 +142,9 @@ const OPENING_RE = /^\[(context_summary|model_switch_from)\]\n[\s\S]*\n\[\/\1\]\
 /**
  * Adds the messages the user sent into the Task to the goal's updates, read off the Task's
  * Trace records. Safe to repeat: a message is known by the instant its record carries, so what
- * a compaction inside the Task already took in is not added again when the Task ends.
+ * a compaction inside the Task already took in is not added again when the Task ends, nor what the
+ * Task's end took in when the goal is woken next. (That is for a Task without an end: the server
+ * was killed, or the script failed.)
  *
  * The message a Task began with was recorded as the goal was woken for it (see wake). A Task with
  * no message of the goal's was never announced, so there that one is taken in as well, if it has
@@ -363,6 +384,7 @@ export function wake(
   now,
   { cause, text, work, reportsPending, records, taskRecords },
 ) {
+  recordUpdates(goal, taskRecords);
   if (text) goal.updates.push({ at: now.toISOString(), text });
   const running = awaitable(work);
   const ended = notAmong(goal.awaiting, running);

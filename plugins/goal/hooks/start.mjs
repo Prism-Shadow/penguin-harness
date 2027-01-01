@@ -32,8 +32,10 @@
 //   "abandon" — the run that carried the goal is gone without a word (the server crashed): it
 //               ends as `aborted`; no context.
 //   "ended"   — a Task is about to start after the goal has ended. `context` says so, once; none
-//               = it was said, or the goal is complete. `background_work` as for "wake", and
-//               `retried` when the Task is the goal's unfinished turn, which the user sends again.
+//               = it was said, or the goal is complete. It is said again, in full, when the Task
+//               that carried it broke off and its context has been replaced since.
+//               `background_work` as for "wake", and `retried` when the Task is the goal's
+//               unfinished turn, which the user sends again.
 // While its Task runs (the record alone is written — GOAL.json may be under the model's hands):
 //   "limit"   — a limit was reached: `limit` is `time` or `budget`. `context` tells the Task to
 //               wrap up; none = the model has ended the goal itself, and still knows of it.
@@ -55,7 +57,9 @@ import {
   endGoal,
   forgotten,
   readTaskRecords,
+  recordUpdates,
   tellTask,
+  unansweredEnding,
   wake,
 } from "./persistent.mjs";
 import { endedMessage, roundMessage } from "./persistent-messages.mjs";
@@ -81,6 +85,8 @@ const goalFile = path.join(scratchpadDir, GOAL_FILE);
 const tracePath = String(input.trace_path || "");
 /** The records of the Session's current context, in which it may have forgotten the goal. */
 const latestRecords = () => (tracePath ? readTrace(tracePath) : []);
+/** Those of its latest Task: the one that runs, or the last one. */
+const latestTask = (records) => readTaskRecords(tracePath, String(input.session_id || ""), records);
 const now = new Date();
 const answer = (context) => process.stdout.write(`${JSON.stringify(context ? { context } : {})}\n`);
 
@@ -106,13 +112,16 @@ if (action === "start") {
   else answer(tell(goal));
 }
 
-/** The word that a goal is over that ended short of `complete`; null when there is none to give, or it was given. */
+/** The word that a goal is over that ended short of `complete`; null when there is none to give, or the model has it. */
 function tellEnding(goal) {
-  if (goal.told || goal.status === "complete") return null;
+  const records = latestRecords();
+  const lost = forgotten(records);
+  if (goal.status === "complete" || (goal.told && !(lost && unansweredEnding(records))))
+    return null;
   goal.told = true;
   saveRecord(scratchpadDir, goal);
   return endedMessage(goal, {
-    forgotten: forgotten(latestRecords()),
+    forgotten: lost,
     running: backgroundWorkOf(input.background_work),
     retried: input.retried === true,
   });
@@ -131,22 +140,22 @@ function tell(goal) {
         work: backgroundWorkOf(input.background_work),
         reportsPending: input.reports_pending === true,
         records,
-        taskRecords: readTaskRecords(tracePath, String(input.session_id || ""), records),
+        taskRecords: latestTask(records),
       });
       saveBetweenTasks(scratchpadDir, goal);
       return message;
     }
     case "cancel":
     case "abandon":
+      recordUpdates(goal, latestTask(latestRecords()));
       endGoal(goal, action === "cancel" ? "cancelled" : "aborted", now);
       saveBetweenTasks(scratchpadDir, goal);
       return null;
     case "limit":
     case "restate": {
-      const sessionId = String(input.session_id || "");
       const message = tellTask(goal, goalFile, now, used, {
         limit: action === "restate" ? null : input.limit === "budget" ? "budget" : "time",
-        taskRecords: tracePath ? readTaskRecords(tracePath, sessionId, latestRecords()) : [],
+        taskRecords: latestTask(latestRecords()),
         work: backgroundWorkOf(input.background_work),
         asked: readAskedStatus(scratchpadDir),
       });

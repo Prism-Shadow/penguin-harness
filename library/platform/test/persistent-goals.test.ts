@@ -262,6 +262,7 @@ describe("persistent goals in the session manager", () => {
         });
         return {};
       case "ended":
+        if ((await readRecord()).told) return {};
         await write({ told: true });
         return { context: "the goal is over" };
       default:
@@ -1272,7 +1273,22 @@ describe("persistent goals in the session manager", () => {
       }
       expect(inputs).toEqual([["the goal is over"], []]);
       expect(await readRecord()).toMatchObject({ status: "aborted", ended: true });
-      expect(asked.slice(1)).toEqual([{ action: "abandon" }, { action: "ended", retried: true }]);
+      const ended = { action: "ended", retried: true };
+      expect(asked.slice(1)).toEqual([{ action: "abandon" }, ended, ended]);
+    });
+
+    it("once a goal is over, the plugin is asked about it again only while an unfinished turn is held", async () => {
+      await restingGoal();
+      await manager.stopGoal(sessionId);
+      await manager.startTask(sessionId, [userText("go on")]);
+      await idle();
+      for (const held of [false, true]) {
+        unfinished = held;
+        asked.splice(0);
+        await manager.startTask(sessionId, [userText("go on")]);
+        await idle();
+        expect(actions()).toEqual(held ? ["ended"] : []);
+      }
     });
 
     it("an unfinished turn sent again goes on with a goal at rest that a report can still wake", async () => {

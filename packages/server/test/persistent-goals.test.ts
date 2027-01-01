@@ -52,6 +52,8 @@
  *   switched since, the Task is given the objective, the updates and the work that runs with it.
  * - Given a round that failed, or that the user stopped, and is sent again, the Task is told that the
  *   goal is over and does not wait for an evaluation that no longer reports.
+ * - Given a goal that broke off and a word to go on that broke off as well, the model that takes over
+ *   then is given the goal with the next message.
  * - Given a resting goal whose context the user compacts by hand, the wrap-up once its time has
  *   run out carries the updates and names the evaluation that runs.
  * - Given a Session that asks before every tool call, a persistent goal's tool call waits for
@@ -585,6 +587,25 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
       expect(answer).toMatch(/Still running:\\n- command proc-\w+: sleep 30/);
     },
   );
+
+  it("a model that takes over after a word to go on failed as well is given the goal", async () => {
+    const reply = { refuse: { message: "no credit left", status: 403 } };
+    goal.script.push({ reply: command(EVALUATION) }, { reply }, { reply }, { reply: "On it." });
+    await goal.startAndSay([CONSTRAINT]);
+    await goal.ended();
+    await goal.say("Go on, please.");
+    await goal.idle();
+    await goal.switchModel();
+    await goal.say("Go on.");
+    await goal.idle();
+    expect(goal.requests).toHaveLength(4);
+    expect(goal.requests[2]).toContain("The persistent goal has ended as");
+    expect(goal.requests[3]).toMatch(
+      /Go on, please\.[^]*Go on\.[^]*The persistent goal has ended as/,
+    );
+    expect(goal.requests[3]).toContain(OBJECTIVE);
+    expect(goal.requests[3]).toContain(`1. ${CONSTRAINT}`);
+  });
 
   it("a rest whose context the user compacts by hand still wraps up with everything", async () => {
     await goal.rest(command("sleep 30", { run_in_background: true }));

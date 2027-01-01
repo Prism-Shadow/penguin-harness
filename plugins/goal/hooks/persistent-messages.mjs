@@ -302,8 +302,14 @@ export function endedMessage(goal, { forgotten = false, running = [], retried = 
   ].join("\n");
 }
 
-/** Whether something the harness sent is one of the messages above: each of them names the goal file (see fileLines). */
+/** Whether something the harness sent is a live goal's message: each of them names the goal file (see fileLines). */
 export const isGoalMessage = (text) => /^Goal file: /m.test(text);
+
+/** Whether it is the word that a goal is over (endedMessage). */
+export const isEndedMessage = (text) =>
+  /^This message was sent automatically by goal mode\. The persistent goal has ended as\n/.test(
+    text,
+  );
 
 /** What the next round opens with when the last one asked for something the goal could not do, or did nothing. */
 export const NOTES = {
