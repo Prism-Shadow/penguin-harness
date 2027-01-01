@@ -2148,6 +2148,9 @@ export class SessionManager {
     // Every Task starts here — a retry, a queued follow-up, a background notice's delivery.
     assertNotStranded(entry);
     const ac = new AbortController();
+    // What was awaited on the way here, a hook for example, can outlast the shutdown. The Task then
+    // begins cut off: no request goes out, and its input is on the Trace for when the server is back.
+    if (this.closed) ac.abort(serverShutdownAbortReason());
     entry.runDriver = driver;
     entry.status = "running";
     entry.abort = ac;
@@ -3104,6 +3107,13 @@ export class SessionManager {
       // ordering disposeRemoved uses.
       pending.push(this.disposeRemoved(entry, reason));
       entry.abort?.abort(reason);
+    }
+    // A Task that is only just being started holds its Session's lock (see launchTask).
+    if (this.locks.size > 0) {
+      const entries = [...this.entries.values()];
+      const started = Promise.all(this.locks.values());
+      const over = started.then(() => Promise.allSettled(entries.map((e) => e.running)));
+      pending.push(over.then(() => undefined));
     }
     this.entries.clear();
     if (pending.length === 0) return;

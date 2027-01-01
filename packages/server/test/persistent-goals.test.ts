@@ -33,6 +33,8 @@
  *   reports once the user has stopped the goal.
  * - Given such an answer that the user sends again, its question stays the one update, though the
  *   context is compacted meanwhile.
+ * - Given a message that is just being taken to the goal as the server goes down, the next Task once it
+ *   is back has it.
  * - Given a schedule's job that comes just as the goal's deadline has passed, the job is done all
  *   the same, and the goal wraps up behind it.
  * - Given a schedule's job whose own command reports into it, what the job starts after that is not
@@ -365,6 +367,19 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     expect((await goal.record()).updates).toEqual([
       { at: expect.any(String), text: "How is it going?" },
     ]);
+  });
+
+  it("a message that comes as the server goes down is there once it is back", async () => {
+    await goal.rest();
+    const sent = goal.say("How is it going?");
+    await new Promise((r) => setTimeout(r, 30));
+    await goal.restart();
+    await sent;
+    const before = goal.requests.length;
+    await goal.say("Are you back?");
+    await goal.idle();
+    expect(goal.requests).toHaveLength(before + 1);
+    expect(goal.requests.at(-1)).toMatch(/How is it going\?[^]*Are you back\?/);
   });
 
   it("a schedule's job that comes as the deadline has passed is done, and the goal wraps up behind it", async () => {

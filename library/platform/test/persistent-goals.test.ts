@@ -25,6 +25,8 @@
  *   end: it wakes the goal at the deadline, once, also when that passed between the two.
  * - Given a computer that sleeps past the deadline, its timers standing still, the goal wraps up
  *   within a minute of waking.
+ * - Given a shutdown while the plugin is asked about a message, its Task begins cut off: the Session
+ *   takes the message, and the goal rests on.
  * - Given an answer to a message that breaks off without the stop hook, as in a shutdown, the goal
  *   rests on; the user's stop of it ends the goal.
  * - Given a schedule's prompt, its Task is under none of the goal's limits and its Tokens are not
@@ -190,6 +192,8 @@ describe("persistent goals in the session manager", () => {
   let everyEnd: boolean;
   /** What each silencing picked: whether a report owed since then is taken back. */
   let silenced: Array<(owedSince: number) => boolean>;
+  /** What the plugin waits for before it answers, if anything. */
+  let asking: ReturnType<typeof gate> | null = null;
 
   const readRecord = async (): Promise<Record<string, unknown>> =>
     JSON.parse(await fs.readFile(recordFile, "utf8")) as Record<string, unknown>;
@@ -297,11 +301,15 @@ describe("persistent goals in the session manager", () => {
     channels = new ChannelHub();
     state = new AgentStateStore();
     [runs, inputs, steered, asked, written, notices, silenced] = [[], [], [], [], [], [], []];
+    asking = null;
     [taskOpen, working, deciding, failing, loads] = [false, true, null, new Set(), 0];
     everyEnd = false;
     [others, unfinished] = [[], false];
     const session = fakeSession(sessionId, {
-      runUserPromptHook: async (_name, prompt, extras) => plugin(prompt, extras ?? {}),
+      runUserPromptHook: async (_name, prompt, extras) => {
+        await asking?.opened;
+        return plugin(prompt, extras ?? {});
+      },
       async *run(input, opts) {
         const run = runs[inputs.length];
         inputs.push(input.map(textOf));
@@ -606,6 +614,23 @@ describe("persistent goals in the session manager", () => {
       await idle();
       expect(inputs[1]).toEqual(["woken: deadline"]);
       expect(states().at(-1)).toMatchObject({ status: "time_limited" });
+    });
+
+    it("a message that a shutdown overtakes while the plugin is asked is kept, and asks the model nothing", async () => {
+      await restingGoal();
+      asking = gate();
+      const cut: boolean[] = [];
+      runs.push(async function* ({ signal }) {
+        cut.push(signal.aborted);
+      });
+      void manager.startTask(sessionId, [userText("how is it going?")]);
+      await until(asking.reached);
+      const down = manager.shutdown();
+      asking.open();
+      await down;
+      expect(cut).toEqual([true]);
+      expect(inputs[1]![0]).toBe("how is it going?");
+      expect(await readRecord()).toMatchObject({ status: "resting" });
     });
 
     it("a deadline that passed while the computer slept is met within a minute of waking", async () => {
