@@ -104,6 +104,15 @@ export function checkTree(
   table: TableLike,
   published: Published = {},
 ): CheckResult {
+  const { problems, provides } = resolveTree(root, table, published);
+  return { problems, provides };
+}
+
+type Wire = { from: string; alias: string };
+
+/** Keep the exact visible provision chosen during validation for boot. */
+export function resolveTree(root: ManifestNode, table: TableLike, published: Published) {
+  const wires = new Map<string, Record<string, Wire>>();
   const problems: Problem[] = [];
   const located = locate(root);
   const byName = new Map<string, Located>();
@@ -129,6 +138,8 @@ export function checkTree(
   const ids = new Map<string, string>();
   for (const m of byName.values()) {
     const mf = m.manifest;
+    const bindings: Record<string, Wire> = {};
+    wires.set(mf.name, bindings);
     for (const [alias, need] of Object.entries(mf.requires)) {
       const required = tableOf(table).ifaces[ifaceKey(mf.name, need.iface)];
       if (required === undefined) {
@@ -143,28 +154,32 @@ export function checkTree(
           : [...m.visible, ...Object.keys(published)].filter(
               (name) => name !== mf.name && !m.ancestors.has(name),
             );
-      const matches: string[] = [];
+      const matches: Wire[] = [];
       // Providers that DECLARE this very interface (the same table entry): when exactly
       // one does, it wins over the others that merely have the shape.
-      const declared: string[] = [];
+      const declared: Wire[] = [];
       let lastMismatch: { from: string; method: string; why: string } | null = null;
       for (const from of candidates) {
         if (!requirable(from)) continue;
         const offered = provides[from];
         if (offered === undefined) continue;
-        let satisfied = false;
-        for (const decl of Object.values(offered)) {
+        let first: Wire | undefined;
+        for (const [key, decl] of Object.entries(offered)) {
           const gaps = satisfies(decl, required, table);
           if (gaps.length === 0) {
-            satisfied = true;
-            if (decl === required) declared.push(from);
+            const wire = { from, alias: key };
+            first ??= wire;
+            if (decl === required) declared.push(wire);
             continue;
           }
           lastMismatch = { from, method: gaps[0]!.method, why: gaps[0]!.why };
         }
-        if (satisfied) matches.push(from);
+        if (first) matches.push(first);
       }
-      if (matches.length === 1 || declared.length === 1) continue;
+      if (matches.length === 1 || declared.length === 1) {
+        bindings[alias] = declared[0] ?? matches[0]!;
+        continue;
+      }
       if (need.from !== undefined) {
         const from = need.from;
         if (!requirable(from) || provides[from] === undefined) {
@@ -195,7 +210,7 @@ export function checkTree(
           why:
             matches.length === 0
               ? "no visible module provides an interface satisfying it"
-              : `ambiguous: ${matches.join(", ")} all satisfy it — name one with 'from'`,
+              : `ambiguous: ${matches.map((w) => w.from).join(", ")} all satisfy it — name one with 'from'`,
         });
       }
     }
@@ -246,7 +261,7 @@ export function checkTree(
       }
     }
   }
-  return { problems, provides };
+  return { problems, provides, wires };
 }
 
 /**

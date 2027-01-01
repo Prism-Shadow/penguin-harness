@@ -344,6 +344,45 @@ describe("parseManifest", () => {
 });
 
 describe("bootModules", () => {
+  it("injects the visible provider even when another subtree matches first", async () => {
+    const store = (): IfaceDecl => ({
+      name: "Store",
+      methods: { open: { params: [], returns: str } },
+      slots: {},
+    });
+    const provider = (name: string) =>
+      defineModule(manifest({ name, provides: { store: "Store" } }), {
+        create: () => ({ api: { store: { open: () => name } } }),
+      });
+    const other = defineModule(manifest({ name: "other", children: ["hidden"] }), {
+      children: [provider("hidden")],
+      create: () => ({ api: {} }),
+    });
+    const caller = defineModule(
+      manifest({ name: "caller", requires: { store: { iface: "Store" } } }),
+      {
+        create({ use }) {
+          const api = use.store as { open(): string };
+          expect(api.open()).toBe("visible");
+          return { api: {} };
+        },
+      },
+    );
+    const root = defineModule(
+      manifest({ name: "root", children: ["other", "visible", "caller"] }),
+      {
+        children: [other, provider("visible"), caller],
+        create: () => ({ api: {} }),
+      },
+    );
+    const ifaces = {
+      "hidden#Store": store(),
+      "visible#Store": store(),
+      "caller#Store": store(),
+    };
+    (await bootModules(root, { ifaces, resources })).dispose();
+  });
+
   const sessionsApi = {
     startTask: async () => ({ sessionId: "s", queued: false }),
     statusOf: () => "idle",

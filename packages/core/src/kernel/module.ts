@@ -20,12 +20,12 @@ import { type } from "arktype";
 import type { Json, JsonObject } from "./json.js";
 import { isJsonObject } from "./json.js";
 import type { Resources } from "./boot.js";
-import type { IfaceDecl, TableLike } from "./sig.js";
-import { satisfies, tableOf } from "./sig.js";
+import type { TableLike } from "./sig.js";
+import { satisfies } from "./sig.js";
 import type { ContextDecl, Manifest, Requirement } from "./manifest.js";
 import { splitSlotKey } from "./manifest.js";
 import type { ManifestNode, Problem, Published } from "./check.js";
-import { checkTree, describeProblem } from "./check.js";
+import { describeProblem, resolveTree } from "./check.js";
 import type { Meta, ModuleClass } from "./decorators.js";
 import { fieldsOf, metaOf } from "./decorators.js";
 
@@ -377,43 +377,6 @@ function flatten(root: ModuleDef): { nodes: Flat[]; tree: ManifestNode } {
   return { nodes, tree };
 }
 
-/** The module each `requires` alias wires to, after the check has proven it unique. */
-function wiring(
-  manifest: Manifest,
-  provides: Record<string, Record<string, IfaceDecl>>,
-  ifaces: TableLike,
-  ancestors: ReadonlySet<string> = new Set(),
-): Record<string, { from: string; alias: string }> {
-  const out: Record<string, { from: string; alias: string }> = {};
-  for (const [alias, need] of Object.entries(manifest.requires)) {
-    const required =
-      tableOf(ifaces).ifaces[
-        need.iface.includes("#") ? need.iface : `${manifest.name}#${need.iface}`
-      ]!;
-    const candidates = need.from !== undefined ? [need.from] : Object.keys(provides);
-    // checkTree already established a unique satisfier — a provision DECLARING the very
-    // interface (the same table entry) wins over one that merely has the shape.
-    for (const exact of [true, false]) {
-      for (const from of candidates) {
-        if (from === manifest.name || ancestors.has(from)) continue;
-        for (const [pAlias, decl] of Object.entries(provides[from] ?? {})) {
-          if (exact ? decl === required : satisfiesQuick(decl, required, ifaces)) {
-            out[alias] = { from, alias: pAlias };
-            break;
-          }
-        }
-        if (out[alias] !== undefined) break;
-      }
-      if (out[alias] !== undefined) break;
-    }
-  }
-  return out;
-}
-
-function satisfiesQuick(offered: IfaceDecl, required: IfaceDecl, table: TableLike): boolean {
-  return satisfies(offered, required, table).length === 0;
-}
-
 function migrateContext(def: ModuleDef, doc: Json | undefined): Json {
   const decl = def.manifest.context;
   if (decl === undefined || doc === undefined) return null; // No context, or a fresh boot: nothing to migrate.
@@ -471,7 +434,7 @@ export async function bootModules(root: ModuleDef, opts: BootModulesOptions): Pr
     }
   }
   const publishedIfaces = opts.published?.ifaces ?? {};
-  const { problems, provides } = checkTree(tree, opts.ifaces, publishedIfaces);
+  const { problems, provides, wires } = resolveTree(tree, opts.ifaces, publishedIfaces);
   if (problems.length > 0) {
     throw new ModuleBootError(
       `module tree rejected:\n${problems.map((p) => `  - ${describeProblem(p)}`).join("\n")}`,
@@ -479,10 +442,6 @@ export async function bootModules(root: ModuleDef, opts: BootModulesOptions): Pr
     );
   }
   const byName = new Map(nodes.map((n) => [n.def.manifest.name, n]));
-  const wires = new Map<string, Record<string, { from: string; alias: string }>>();
-  for (const n of nodes)
-    wires.set(n.def.manifest.name, wiring(n.def.manifest, provides, opts.ifaces, n.ancestors));
-
   /**
    * Where an exported alias actually comes from: the child declaring the interface (else
    * the one child whose provision satisfies it), followed through nested exports. A
@@ -500,7 +459,7 @@ export async function bootModules(root: ModuleDef, opts: BootModulesOptions): Pr
       for (const child of n.childrenDefs) {
         const name = child.manifest.name;
         for (const [cAlias, decl] of Object.entries(provides[name] ?? {})) {
-          if (exact ? decl === wanted : satisfiesQuick(decl, wanted, opts.ifaces)) {
+          if (exact ? decl === wanted : satisfies(decl, wanted, opts.ifaces).length === 0) {
             found.push({ module: name, alias: cAlias });
             break;
           }
