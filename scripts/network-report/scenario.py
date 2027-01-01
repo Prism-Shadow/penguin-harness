@@ -153,6 +153,13 @@ class Browser:
         time.sleep(seconds)
 
 
+def show(browser, base, token, answer):
+    """Opens the conversation `penguin run --json` made: it is archived, and an archived one shows no content."""
+    session = json.loads(answer.strip().splitlines()[-1])["sessionId"]
+    call(base, token, "/api/me/archived-sessions/unarchive", {"sessionIds": [session]})
+    browser.open(f"{base}/chat/{session}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release", required=True, help="the release archive (penguin-linux-x64.tar.gz), as seen inside")
@@ -215,7 +222,7 @@ def main():
     run(PENGUIN, "run", "-m", f"{MARKS['prompt']}: and once more.", "--workspace", folder, "--title", MARKS["title"])
     assert "total = 1" in source.read_text(), "the agent did not edit the file"
     if browser:
-        browser.open(f"{base}/chat/{json.loads(answer.strip().splitlines()[-1])['sessionId']}")
+        show(browser, base, token, answer)
 
     step("the plugin market")
     call(base, token, "/api/plugins/registry")
@@ -237,7 +244,7 @@ def main():
             browser.open(f"{base}/{page}", 15)
         step("a reply with a picture from another site")
         answer = run(PENGUIN, "run", "-m", "PICTURE=https://picture.example/a.png", "--workspace", folder, "--json")
-        browser.open(f"{base}/chat/{json.loads(answer.strip().splitlines()[-1])['sessionId']}")
+        show(browser, base, token, answer)
 
     step("idle after use")
     time.sleep(args.idle * 60)
