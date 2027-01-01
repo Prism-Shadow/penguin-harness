@@ -4842,17 +4842,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalPolicyReason: (rule: string) => `Confirmation required by command-policy rule ${rule}`,
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
-    /** Next to the approval block's buttons: where the call's path leads, outside the Session's workspace. */
-    approvalOutside: (path: string) => `Outside the workspace: ${path}`,
-    /** The same when it has come to lead there since the person allowed the call. */
-    approvalMoved: (path: string) =>
-      `Asked again: this path now leads outside the workspace, to ${path}`,
-    /** The same when the disk gave no answer in time; `again`: the person allowed the call before. */
-    approvalUnchecked: (path: string, again: boolean) =>
-      `${again ? "Asked again: could" : "Could"} not be checked in time, may lead outside the workspace: ${path}`,
-    /** Arguments the call names more than once, `names` separated by commas. */
-    approvalRepeated: (names: string) =>
-      `Unusual: given more than once, only the last counts: ${names}`,
     /** Before the model's own description of a waiting call: its word, not what runs. */
     approvalSaid: "The agent says:",
     /** The line over the buttons when characters of the call are drawn as marks. */

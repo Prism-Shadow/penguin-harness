@@ -4,8 +4,7 @@
  *
  * - Given any tool, then every argument is a field with its whole value, and what the model said
  *   about the call comes apart from them, under words that name it as the agent's.
- * - Given a path that leads outside the workspace, only since the call was allowed or as far as
- *   could be checked, an argument named twice or characters nobody would see, then it warns.
+ * - Given characters nobody would see, then it warns.
  * - Given no arguments, an empty one, or ones that are no JSON object, then the block says so or
  *   shows them as sent.
  */
@@ -36,17 +35,8 @@ describe("shownRequest", () => {
     expect(request.warnings).toEqual([]);
   });
 
-  it.each([
-    [{ path: "/srv/a\u202etxt" }, en.chat.approvalOutside("/srv/a<U+202E>txt")],
-    [{ path: "/srv/a", moved: true as const }, en.chat.approvalMoved("/srv/a")],
-    [{ path: "/mnt/a", unchecked: true as const }, en.chat.approvalUnchecked("/mnt/a", false)],
-  ])("warns of a path the server reports as %o", (outside, warning) => {
-    expect(shownRequest("read_file", '{"file_path":"link"}', outside).warnings).toEqual([warning]);
-  });
-
-  it("warns of an argument named twice and of characters nobody would see", () => {
-    expect(shownRequest("exec_command", '{"cmd":"ls","cmd":"rm a\u200b"}').warnings).toEqual([
-      en.chat.approvalRepeated("cmd"),
+  it("warns of characters nobody would see", () => {
+    expect(shownRequest("exec_command", '{"cmd":"rm a\u200b"}').warnings).toEqual([
       en.chat.approvalHidden(1),
     ]);
   });

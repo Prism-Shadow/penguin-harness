@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   PageIdentity,
@@ -17,7 +9,6 @@ import {
   useMachineModels,
   usePageWorkspace,
   usePaneFocus,
-  withPick,
 } from "@prismshadow/penguin-web/internal";
 import { subscribeTerminals, terminalApiSupported } from "@prismshadow/penguin-web/internal-hub";
 import type { MemoryLocateTarget } from "@prismshadow/penguin-web/internal";
@@ -41,8 +32,7 @@ import type { useMainChatInputs } from "./main-chat-inputs";
 
 /** Exact consecutive main ChatPage statements 26..61; called once, in original order. */
 export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) {
-  const { location, params, projectId, agentId, sessions, isSessionDeleted, permissionPick } =
-    scope;
+  const { location, params, projectId, agentId, sessions, isSessionDeleted } = scope;
 
   const paneFocused = usePaneFocus();
   const routeSessionId = params.sessionId ?? null;
@@ -207,16 +197,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
    * the stub reads `archivedRow` instead. Unarchiving swaps the row in and the conversation loads
    * in place.
    */
-  const { conversation, archived: archivedRow } = routedView(routed);
-  // The conversation is what its page shows: a permission picked a moment ago is saved in the
-  // background, and all that is sent meanwhile goes by the pick.
-  const selected = useMemo(
-    () =>
-      conversation !== null && conversation.sessionId === permissionPick?.sessionId
-        ? withPick(conversation, permissionPick.pick)
-        : conversation,
-    [conversation, permissionPick],
-  );
+  const { conversation: selected, archived: archivedRow } = routedView(routed);
   /**
    * The Agent this page renders under: the conversation's own, else the current Agent (a draft
    * has no Session, and an archived Session's stub runs nothing of its conversation). The

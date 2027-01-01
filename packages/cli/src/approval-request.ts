@@ -8,8 +8,8 @@
  * a mark (`<ESC>`, `<U+202E>`).
  */
 import type { WriteStream } from "node:tty";
-import { readToolRequest, visibleText } from "@prismshadow/penguin-core";
-import type { OutsidePath, ToolCallPayload, VisibleLine } from "@prismshadow/penguin-core";
+import { readToolRequest } from "@prismshadow/penguin-core";
+import type { ToolCallPayload, VisibleLine } from "@prismshadow/penguin-core";
 import { promptApproval, terminalInput, terminalOutput } from "@prismshadow/penguin-server/cli";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import { paletteFor } from "./render.js";
@@ -26,7 +26,6 @@ const columnsOf = (text: string): number =>
 /** The rows between the call's label and the question. */
 export function approvalRequestRows(
   call: ToolCallPayload,
-  outside: OutsidePath | undefined,
   t: Messages,
   c: Palette,
   window: { columns?: number; rows?: number } = {},
@@ -59,7 +58,7 @@ export function approvalRequestRows(
     rows.push(`${c.magenta}${text}${c.reset}`);
   };
 
-  const { fields, said, repeated, hidden } = readToolRequest(call.name, call.arguments);
+  const { fields, said, hidden } = readToolRequest(call.name, call.arguments);
   if (fields.length === 0) print(t.approveNoArguments(), []);
   for (const { name, lines } of fields) {
     const label = `${name ?? t.approveRaw()}:`;
@@ -73,11 +72,6 @@ export function approvalRequestRows(
   }
   for (const [i, line] of (said ?? []).entries()) print(i === 0 ? t.approveSaid() : "  | ", line);
   // Next to the question, where they are in sight however long the call is.
-  if (outside !== undefined) {
-    const { path, moved = false, unchecked } = outside;
-    print(unchecked ? t.approveUnchecked(moved) : t.approveOutside(moved), [visibleText(path)]);
-  }
-  if (repeated.length > 0) print(t.approveRepeated(), [repeated.join(", ")]);
   if (hidden > 0) warn(t.approveHidden(hidden));
   if (rows.length + 2 > (window.rows || Infinity)) warn(t.approveLong(rows.length));
   return rows;
@@ -87,11 +81,10 @@ export function approvalRequestRows(
 export function showApprovalRequest(
   out: NodeJS.WritableStream & Partial<Pick<WriteStream, "columns" | "rows">>,
   call: ToolCallPayload,
-  outside: OutsidePath | undefined,
   t: Messages,
 ): void {
   const c = paletteFor(out);
-  const rows = approvalRequestRows(call, outside, t, c, out);
+  const rows = approvalRequestRows(call, t, c, out);
   out.write(`${c.reset}${rows.join("\n")}\n`);
 }
 
@@ -101,11 +94,11 @@ export function showApprovalRequest(
  * terminal, nobody would see them, and the call is denied.
  */
 export function askAtTerminal(out: NodeJS.WriteStream, t: Messages): ApprovalPrompt {
-  return async ({ payload }, outside) => {
+  return async ({ payload }) => {
     const input = terminalInput();
     const asking = input.stream.isTTY ? terminalOutput(out) : { stream: out, release: () => {} };
     input.release();
-    showApprovalRequest(asking?.stream ?? out, payload, outside, t);
+    showApprovalRequest(asking?.stream ?? out, payload, t);
     if (asking === null) return "deny";
     try {
       return await promptApproval({ t, output: asking.stream });

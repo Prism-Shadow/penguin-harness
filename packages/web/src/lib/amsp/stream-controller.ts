@@ -47,7 +47,6 @@ import {
   type ToolCallPayload,
 } from "@prismshadow/amsp";
 import { parseUserSteeringText } from "@prismshadow/amsp/markers";
-import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 
 import type {
   ApprovalReason,
@@ -96,8 +95,6 @@ export interface PendingApproval {
   origin?: string[];
   /** Why it asks when the approval mode did not send it (a command-policy `ask` rule). */
   reason?: ApprovalReason;
-  /** Where the call's path leads, when that is outside the Session's workspace. */
-  outside?: OutsidePath;
 }
 
 /** Buffered stream event; `id` is the SSE event id (`<epoch>-<seq>`, null when unknown); `seeded` marks a live-tail fragment injected at replay time (never carried over into a later round's buffer — the new round refetches fresh fragments). */
@@ -751,15 +748,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         if (ev.id !== undefined) entry.id = ev.id;
         if (ev.origin) entry.origin = ev.origin;
         if (ev.reason) entry.reason = ev.reason;
-        if (ev.outside) entry.outside = ev.outside;
         pending.set(approvalKey(ev.origin, toolCallId), entry);
         adoptEarlierChild(ev.origin);
         const card = findToolCard(model, ev.origin, toolCallId);
-        if (ev.outside?.moved) {
-          // Asked again after an answer that may have been given here: it let nothing run.
-          localDecisions.delete(toolCallId);
-          if (card) delete card.localApprovalAtMs;
-        }
         // Resend scenario (reload / mid-stream join): sub-session messages
         // aren't in the parent Trace, so the tool card can be missing —
         // feed the event's toolCall (with origin) to the reducer to rebuild the nested card, so the approval button is visible.

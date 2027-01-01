@@ -398,7 +398,6 @@ describe("the panel", () => {
             {
               id: "question-1",
               tool_call: call("call_9", '{"cmd":"rm -rf build"}').payload,
-              outside: { path: "/srv/a", moved: true },
             },
           ],
         });
@@ -429,8 +428,6 @@ describe("the panel", () => {
       ApiTryView(viewProps(h.state, { onApprove: async (id, d) => void desk.answer(id, d) })),
       ApprovalButtons,
     );
-    // Why the server asks, beside the buttons, in the words of the conversation's own card.
-    expect(html(h.state)).toContain(S.chat.approvalMoved("/srv/a"));
     await (buttons!.props.onDecide as (d: "allow" | "deny") => Promise<void>)("allow");
     await running;
     expect(answered).toEqual({ decision: "allow", id: "question-1" });

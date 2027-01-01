@@ -25,7 +25,6 @@ import type {
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { ScheduleStateRow } from "./repos/schedules.js";
 import type { ScheduleDefinition } from "./schedule-file.js";
-import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 import type {
   ApprovalMode,
   ApprovalReason,
@@ -41,7 +40,6 @@ import type {
   SessionSandboxNetwork,
   SessionSandboxPreset,
   SessionStatus,
-  ShownPermission,
   SubagentRuntimeInfo,
   UnavailableSandboxBackend,
 } from "./contract.js";
@@ -60,7 +58,6 @@ export type {
   SessionSandboxNetwork,
   SessionSandboxPreset,
   SessionStatus,
-  ShownPermission,
   SubagentRuntimeInfo,
   UnavailableSandboxBackend,
 } from "./contract.js";
@@ -379,10 +376,12 @@ export interface RuntimeSession {
 export interface Approvals {
   readonly size: number;
   list(): PendingApproval[];
+  /** The open question about this very call, if there is one. */
+  find(toolCall: AmspRecord<ToolCallPayload>): PendingApproval | undefined;
   /** Puts the call to a person; `signal` takes the question back. */
   ask(
     toolCall: AmspRecord<ToolCallPayload>,
-    why?: Pick<PendingApproval, "reason" | "outside">,
+    why?: Pick<PendingApproval, "reason">,
     signal?: AbortSignal,
   ): { question: PendingApproval; answer: Promise<ApprovalDecision> };
   /** How many questions there were under this `tool_call_id`, the ones that ended included. */
@@ -403,8 +402,6 @@ export interface PendingApproval {
   origin?: string[];
   /** Why the call asks, when the mode did not send it here (a command-policy `ask` rule). */
   reason?: ApprovalReason;
-  /** Where the call's path leads, when that is outside the Session's workspace. */
-  outside?: OutsidePath;
 }
 
 import type { ChannelEvent } from "@prismshadow/penguin-library-http/host-ports";

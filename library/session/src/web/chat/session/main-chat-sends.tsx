@@ -11,7 +11,6 @@ import {
   S,
   api,
   machineForSession,
-  shownPermission,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { switchDeskModel } from "@prismshadow/penguin-web/internal-hub";
@@ -49,7 +48,6 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         const res = await api.postTask(selected.sessionId, {
           input,
           ...(goal ? { goal } : promptHooksField(switchesOn)),
-          noLooserThan: shownPermission(selected),
         });
         discardSessionDraft();
         await syncHealedSessionId(selected.sessionId, res.sessionId);
@@ -268,7 +266,6 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           input,
           queueIfBusy: true,
           ...promptHooksField(switchesOn),
-          noLooserThan: shownPermission(selected),
         });
         discardSessionDraft();
         await syncHealedSessionId(selected.sessionId, res.sessionId);
@@ -304,7 +301,6 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           ...(images.length > 0 ? { images } : {}),
           ...(files.length > 0 ? { files } : {}),
           ...(audio.length > 0 ? { audio } : {}),
-          noLooserThan: shownPermission(selected),
         });
         discardSessionDraft();
         return "queued";
@@ -358,7 +354,6 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           input,
           interrupt: true,
           ...promptHooksField(switchesOn),
-          noLooserThan: shownPermission(selected),
         });
         discardSessionDraft();
         await syncHealedSessionId(selected.sessionId, res.sessionId);

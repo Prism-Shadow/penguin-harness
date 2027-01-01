@@ -34,7 +34,6 @@ import {
 import { visibleLines } from "@prismshadow/penguin-core/interfaces";
 import {
   ApprovalButtons,
-  ApprovalNote,
   Button,
   Card,
   CopyButton,
@@ -46,7 +45,6 @@ import {
 } from "@prismshadow/penguin-ui";
 import {
   formatBytes,
-  outsideWarnings,
   S,
   toneInk,
   useAgentLocation,
@@ -242,10 +240,7 @@ function itemContent(row: TryItemRow, live: boolean, onApprove: ApiTryViewProps[
             </div>
           )}
           {approval?.pending === true && (
-            <div className="mt-2 space-y-2">
-              {outsideWarnings(approval.outside).map((line) => (
-                <ApprovalNote key={line}>{line}</ApprovalNote>
-              ))}
+            <div className="mt-2">
               <ApprovalButtons
                 labels={{ allow: S.chat.approve, deny: S.chat.deny }}
                 onDecide={(decision) => onApprove(approval.key, decision)}

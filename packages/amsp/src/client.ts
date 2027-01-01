@@ -13,7 +13,6 @@ import type {
   AgentInfo,
   AgentResponse,
   AmspRecord,
-  ApprovalOutsidePath,
   ApprovalRequest,
   ApprovalsResponse,
   InputItem,
@@ -42,13 +41,12 @@ export type ApprovalAnswer = "allow" | "deny";
 
 /**
  * Decides one tool call the server holds for an answer: the call (a `tool_call` record's payload)
- * and, for a subagent's call, the child Session chain it came through. `ctx.outside` says where
- * the call's path leads when that is outside the Workspace, and when it is asked again for that.
+ * and, for a subagent's call, the child Session chain it came through.
  */
 export type OnApproval = (
   toolCall: ToolCallPayload,
   origin: MessageOrigin[] | undefined,
-  ctx: { sessionId: string; outside?: ApprovalOutsidePath },
+  ctx: { sessionId: string },
 ) => Promise<ApprovalAnswer> | ApprovalAnswer;
 
 export interface RunOptions {
@@ -110,12 +108,10 @@ const END: IteratorResult<AmspRecord> = { value: undefined, done: true };
 /**
  * The approval loop of one run. While the run is open and some completed `tool_call` on the stream
  * has no `approval_decision` yet, it keeps one look open on `GET …/sessions/:id/approvals?wait=30`
- * and hands every call that look returns to `onApproval`, posting the answer. It stops when
+ * and hands every call that look returns to `onApproval` once, posting the answer. It stops when
  * every call it saw has its decision or ended with a Request that did not complete, or the run
  * ends. The engine records a decision for every call it runs, the automatic ones included,
- * before the call's Request ends, so the loop always comes to rest. A question leaves the list
- * with its answer; a call listed after that is asked about again (a path of it leads somewhere
- * else by now), which its answer waits for.
+ * before the call's Request ends, so the loop always comes to rest.
  *
  * No look is opened while an answer is being decided or posted: the server still lists that call
  * until the answer lands, and the look would come back with it at once, over and over. The stream
@@ -131,6 +127,8 @@ class ApprovalLoop {
   #sessionId: string | null = null;
   /** Completed calls seen on the stream with no decision yet: approvalKey → originKey. */
   readonly #undecided = new Map<string, string>();
+  /** Calls this loop has answered, or is answering. */
+  readonly #answered = new Set<string>();
   /** The answers being decided or posted, each with its call's approvalKey. */
   readonly #answering = new Set<{ readonly key: string }>();
   #look: AbortController | null = null;
@@ -188,11 +186,12 @@ class ApprovalLoop {
     this.#look?.abort();
   }
 
-  /** Whether a look should be open: an undecided call, and no answer underway. */
+  /** Whether a look should be open: an undecided call nobody is answering, and no answer underway. */
   #wanted(): boolean {
     if (!this.#open || this.#runSignal.aborted) return false;
     if (this.#sessionId === null || this.#answering.size > 0) return false;
-    return this.#undecided.size > 0;
+    for (const key of this.#undecided.keys()) if (!this.#answered.has(key)) return true;
+    return false;
   }
 
   #kick(): void {
@@ -225,7 +224,12 @@ class ApprovalLoop {
         this.#runSignal.removeEventListener("abort", onRunAbort);
       }
       this.#look = null;
-      for (const approval of approvals) void this.#answer(sessionId, approval);
+      for (const approval of approvals) {
+        const key = approvalKey(approval.origin, approval.tool_call.tool_call_id);
+        if (this.#answered.has(key)) continue;
+        this.#answered.add(key);
+        void this.#answer(sessionId, approval);
+      }
     }
     this.#look = null;
   }
@@ -242,10 +246,7 @@ class ApprovalLoop {
       let decision: ApprovalAnswer = "deny";
       if (this.#onApproval) {
         try {
-          const answer = await this.#onApproval(approval.tool_call, approval.origin, {
-            sessionId,
-            ...(approval.outside !== undefined ? { outside: approval.outside } : {}),
-          });
+          const answer = await this.#onApproval(approval.tool_call, approval.origin, { sessionId });
           decision = answer === "allow" ? "allow" : "deny";
         } catch {
           decision = "deny";

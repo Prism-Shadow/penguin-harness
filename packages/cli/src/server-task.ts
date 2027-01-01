@@ -14,12 +14,7 @@
  * with it on a dropped connection; `resync_required` (buffer evicted) prints a dim
  * notice — the messages endpoint still holds the full history for `penguin session log`.
  */
-import type {
-  AmspRecord,
-  ApprovalDecision,
-  OutsidePath,
-  ToolCallPayload,
-} from "@prismshadow/penguin-core";
+import type { AmspRecord, ApprovalDecision, ToolCallPayload } from "@prismshadow/penguin-core";
 import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
 
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
@@ -34,10 +29,9 @@ interface ServerEventFrame {
   type: string;
   state?: "idle" | "running" | "compacting";
   contextWindow?: number | string;
-  /** On an `approval_request`: the question, which its answer names, and where the call's path leads. */
+  /** On an `approval_request`: the question, which its answer names. */
   id?: string;
   toolCall?: AmspRecord<ToolCallPayload>;
-  outside?: OutsidePath;
   origin?: string[];
   /** The follow-ups queued behind the run, oldest first (`task_state`). */
   pendingFollowUps?: Array<{ id: string; text: string }>;
@@ -178,10 +172,7 @@ export class SessionStream {
 }
 
 /** Shows one tool call and asks about it. */
-export type ApprovalPrompt = (
-  tc: AmspRecord<ToolCallPayload>,
-  outside?: OutsidePath,
-) => Promise<ApprovalDecision>;
+export type ApprovalPrompt = (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
 
 export interface WatchTaskOptions {
   client: ServerClient;
@@ -312,7 +303,7 @@ export async function watchTask(
     const run = async (): Promise<void> => {
       renderer?.beginUserPrompt(tc);
       try {
-        const decision = await prompt(tc, ev.outside);
+        const decision = await prompt(tc);
         await opts.client.request(
           "POST",
           `/api/sessions/${opts.sessionId}/approvals/${encodeURIComponent(tc.payload.tool_call_id)}`,

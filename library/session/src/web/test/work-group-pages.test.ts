@@ -91,7 +91,12 @@ beforeEach(() => {
     removeEventListener() {},
   }));
 });
-afterEach(unmountAll);
+afterEach(async () => {
+  await unmountAll();
+  vi.useRealTimers();
+});
+/** Lets a question stand for as long as a press on its buttons waits. */
+const stand = () => vi.advanceTimersByTime(700);
 const header = () => document.querySelector<HTMLButtonElement>("button[data-group-header]")!;
 const rows = () => Array.from(document.querySelectorAll(".ui-tree > [data-depth]"));
 const stepToggle = () => rows()[0]!.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
@@ -254,6 +259,7 @@ describe("work display modes", () => {
   );
 
   it("opens by itself on a step waiting for approval, and the reader can still close it", async () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
     mode("compact");
     const item = call(1);
     const pendingApprovals = waitingOn([item]);
@@ -268,11 +274,13 @@ describe("work display modes", () => {
     await view.rerender(group([think(0, "Plan"), item, think(2, "Still waiting")], ctx));
     expect(hasButton(S.chat.approve)).toBe(false);
     await click(header());
+    stand();
     await click(button(S.chat.approve));
     expect(onApprove).toHaveBeenCalledWith(item.toolCallId, "allow", [], `question ${item.id}`);
   });
 
   it("exposes outstanding parallel approvals and an active retry without duplicating any action", async () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
     mode("compact");
     const calls = [call(1), call(2)];
     const pendingApprovals = waitingOn(calls);
@@ -296,6 +304,7 @@ describe("work display modes", () => {
     expect(rows()).toHaveLength(items.length);
     for (let i = 0; i < calls.length; i++) {
       const item = calls[i]!;
+      stand();
       await click(button(S.chat.approve));
       expect(onApprove).toHaveBeenLastCalledWith(
         item.toolCallId,

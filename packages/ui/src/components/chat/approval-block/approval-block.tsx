@@ -8,8 +8,9 @@
  * reader has to know about a call of any length stands next to the buttons (`warnings`).
  *
  * The buttons are words at every breakpoint: an action a person presses reads as "Allow" and
- * "Deny", never as a glyph. Both stay disabled while the decision is being submitted. A press
- * that comes before the question has stood for a moment decides nothing and rings them (stood.ts).
+ * "Deny", never as a glyph. Both stay disabled while the decision is being submitted. A press in
+ * the first 0.7 s of a question decides nothing and rings them: a question can come up right under
+ * the pointer, and the second of two quick presses was not meant for it.
  *
  * The amber band names its tone as a notice does and declares itself a tone surface, so on a
  * custom background its tint thins over the image the way a notice's does (wallpaper.css).
@@ -19,7 +20,7 @@
  * buttons, a shield glyph leading it and the longer explanation on hover: a person who set the
  * Session to allow everything would otherwise wonder why this one call stopped.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
 import { Button } from "../../actions/button/button";
@@ -27,7 +28,9 @@ import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
 import { ExactLines, ExactText } from "../../content/exact-text/exact-text";
 import type { ExactField, ExactLine } from "../../content/exact-text/exact-text";
-import { STOOD_MS, useStood } from "./stood";
+
+/** How long a question stands before a press answers it. */
+const STOOD_MS = 700;
 
 export type ApprovalChoice = "allow" | "deny";
 
@@ -45,13 +48,13 @@ export function ApprovalButtons({
   onDecide: (decision: ApprovalChoice) => Promise<void>;
   labels: ApprovalLabels;
 }) {
-  const row = useRef<HTMLDivElement>(null);
-  const hasStood = useStood(row);
+  const since = useRef(0);
+  useEffect(() => void (since.current = performance.now()), []);
   const [busy, setBusy] = useState(false);
   const [early, setEarly] = useState(false);
 
   const decide = async (decision: ApprovalChoice) => {
-    if (!hasStood()) {
+    if (performance.now() - since.current < STOOD_MS) {
       setEarly(true);
       setTimeout(() => setEarly(false), STOOD_MS);
       return;
@@ -66,7 +69,6 @@ export function ApprovalButtons({
 
   return (
     <div
-      ref={row}
       className={`flex w-fit items-center gap-2 rounded-md ${early ? "ring-2 ring-accent" : ""}`}
     >
       <Button size="sm" variant="primary" disabled={busy} onClick={() => void decide("allow")}>
@@ -80,7 +82,7 @@ export function ApprovalButtons({
 }
 
 /** A line next to the buttons, its glyph first. */
-export function ApprovalNote({
+function ApprovalNote({
   icon = ICONS.triangleAlert,
   tooltip,
   children,

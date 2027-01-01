@@ -356,7 +356,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
       pending={
         pending
           ? {
-              ...shownRequest(item.name, approvalArguments, pending.outside),
+              ...shownRequest(item.name, approvalArguments),
               // A command-policy rule asked, not the approval mode: the block says which one,
               // or a person who allowed everything would not know why this call stopped.
               ...(pending.reason?.kind === "policy"

@@ -341,7 +341,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         sessionId,
         t,
         renderer: () => renderer,
-        approvalPrompt: (tc, outside) => interactivePrompt(tc, outside),
+        approvalPrompt: (tc) => interactivePrompt(tc),
         out,
         onBusy: () => onBusy(),
       });
@@ -766,9 +766,9 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         });
 
       // Interactive approval prompt: reuses the persistent readline, below the whole call.
-      const interactivePrompt: ApprovalPrompt = (tc, outside) =>
+      const interactivePrompt: ApprovalPrompt = (tc) =>
         new Promise((resolve) => {
-          showApprovalRequest(out, tc.payload, outside, t);
+          showApprovalRequest(out, tc.payload, t);
           const { line, cursor } = rli;
           rli.line = "";
           rli.cursor = 0;

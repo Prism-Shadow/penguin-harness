@@ -98,12 +98,6 @@ export interface SessionRuntimeText {
   approvePrompt(): string;
   /** The answer did not reach the open question, with what the server said. */
   approveNotTaken(reason: string): string;
-  /** Before the place the call's path leads to, outside the workspace; `again`: the person allowed the call before it led there. */
-  approveOutside(again: boolean): string;
-  /** The same when the disk gave no answer in time. */
-  approveUnchecked(again: boolean): string;
-  /** Before the arguments the call names more than once. */
-  approveRepeated(): string;
   /** Before the model's own description of the call: its word, not what runs. */
   approveSaid(): string;
   /** How many of the call's characters are printed as marks because nobody would see them. */
@@ -163,11 +157,6 @@ export const sessionruntimeEn: SessionRuntimeText = {
 
   approvePrompt: () => "? Approve this tool call? [Y/n] ",
   approveNotTaken: (reason) => `This answer may not have counted: ${reason}`,
-  approveOutside: (again) =>
-    again ? "Asked again, now outside the workspace: " : "Outside the workspace: ",
-  approveUnchecked: (again) =>
-    `${again ? "Asked again: could" : "Could"} not be checked in time, may lead outside the workspace: `,
-  approveRepeated: () => "Unusual: given more than once, only the last counts: ",
   approveSaid: () => "The agent says: ",
   approveHidden: (count) =>
     count === 1
@@ -225,9 +214,6 @@ export const sessionruntimeZh: SessionRuntimeText = {
 
   approvePrompt: () => "? 批准此工具调用？[Y/n] ",
   approveNotTaken: (reason) => `这个回答可能没有生效：${reason}`,
-  approveOutside: (again) => (again ? "再次询问，现在指向工作区之外：" : "在工作区之外："),
-  approveUnchecked: (again) => `${again ? "再次询问：" : ""}未能及时检查，可能指向工作区之外：`,
-  approveRepeated: () => "异常：重复给出，只有最后一个生效：",
   approveSaid: () => "Agent 的说明：",
   approveHidden: (count) => `这里有 ${count} 个看不见的字符，已用标记显示。`,
   approveNoArguments: () => "调用时没有参数",

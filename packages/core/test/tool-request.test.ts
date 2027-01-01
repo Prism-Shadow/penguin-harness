@@ -4,8 +4,7 @@
  * - Every argument of any tool is there, whole and in its order; what is no string stands as JSON,
  *   and what is no JSON object as it was sent.
  * - A built-in tool's `description` is told apart as the model's word; another tool's is an argument.
- * - A name given twice in one object, at any depth and however it is written, is told as repeated,
- *   and the value shown is the last one, which the tool gets.
+ * - Of a name given twice, the value shown is the last one, which the tool gets.
  * - A character that takes no room, looks like a blank, moves the cursor or turns the reading
  *   direction becomes a mark with its name and is counted; tabs and ending blanks are only marked.
  * - Emoji joined from several characters and letters of every script stay as they are.
@@ -46,14 +45,8 @@ describe("readToolRequest", () => {
     for (const none of ["", "{}"]) expect(fields("list", none)).toEqual([]);
   });
 
-  it("names what a call gives more than once, and shows the value that counts", () => {
-    const repeated = (json: string) => readToolRequest("call", json).repeated;
+  it("shows the value that counts when a name is given twice", () => {
     expect(fields("exec_command", '{"cmd":"ls","cmd":"rm -f a"}')).toEqual([["cmd", "rm -f a"]]);
-    expect(repeated('{"cmd":"ls","cmd":"rm -f a","cmd":"ls"}')).toEqual(["cmd"]);
-    expect(repeated('{"cmd" : "ls", "\\u0063md":"rm -f a"}')).toEqual(["cmd"]);
-    expect(repeated('{"env":{"A":"1","A":"2"},"list":[{"b":1,"b":2}]}')).toEqual(["A", "b"]);
-    expect(repeated('{"a":{"x":1},"b":{"x":1},"list":[{"x":1},{"x":1}],"x":1}')).toEqual([]);
-    expect(repeated('{"a":"\\"b\\":1,\\"b\\":2","b":"a","c":["a","a"]}')).toEqual([]);
   });
 
   it("counts the characters nobody would have seen", () => {

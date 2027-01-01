@@ -10,7 +10,6 @@ import type {
 } from "@prismshadow/penguin-core";
 import type {
   ApprovalReason as CoreApprovalReason,
-  OutsidePath,
   ThinkingLevelName,
 } from "@prismshadow/penguin-core/interfaces";
 import type { SkippedPath, SkippedPaths } from "@prismshadow/penguin-library-http/types";
@@ -319,8 +318,6 @@ export interface SteerRequest {
   files?: ({ fileName: string; dataUrl: string } | { fileName: string; uploadId: string })[];
   /** Audio clips riding the steering message — WAV / MP3 data URLs, the rule of a task input's `{type:"audio"}` parts (PRFC-0041). */
   audio?: string[];
-  /** What the sender's page showed of the Session's permission, as TaskCreateRequest.noLooserThan. */
-  noLooserThan?: ShownPermission;
 }
 
 /**
@@ -590,12 +587,6 @@ export interface SessionSandbox {
    * its own policy either way). A server that does not report it is read as on.
    */
   switchOn?: boolean;
-}
-
-/** A Session's permission as a page showed it at the moment it sent something. */
-export interface ShownPermission {
-  approvalMode?: ApprovalMode;
-  sandbox?: Partial<Pick<SessionSandbox, "mode" | "network">>;
 }
 
 /** The approval vocabulary a decision cites (core's type, aliased here so the contract names it). */
@@ -984,8 +975,6 @@ export type SessionServerEvent =
       toolCall: AmspRecord<ToolCallPayload>;
       origin?: string[];
       reason?: ApprovalReason;
-      /** Where the call's path leads, when that is outside the Session's workspace. */
-      outside?: OutsidePath;
     }
   /**
    * An `approval_request` that ended without an answer: the run that asked was stopped. No

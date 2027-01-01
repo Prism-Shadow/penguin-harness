@@ -1,16 +1,15 @@
 // @vitest-environment jsdom
 /**
- * The approval band (src/components/chat/approval-block/approval-block.tsx, stood.ts) and the box
- * it shows the call in (content/exact-text). jsdom lays nothing out, so where the buttons are and
- * what the box measures is given here.
+ * The approval band (src/components/chat/approval-block/approval-block.tsx) and the box it
+ * shows the call in (content/exact-text). jsdom lays nothing out, so what the box measures is given
+ * here.
  *
  * - The band names its tone as a notice does and declares itself a tone surface.
  * - Every argument stands there whole, under its own name; the model's account of the call comes
  *   after them, and what the reader has to know next to the buttons, a policy rule that asked
  *   with its explanation on hover. An alias has the tool's own name beside it.
- * - A press counts once the buttons have stood in sight, in one place, for 0.7 s. An earlier one
- *   decides nothing and rings them. The same call asked again and a move start the time anew.
- * - Buttons that never come to rest can still be pressed: after an early press no move counts.
+ * - A press counts once the buttons have stood for 0.7 s. An earlier one decides nothing and rings
+ *   them. The same call asked again starts the time anew.
  * - A decision is handed over once, and both buttons hold still until the caller has settled it.
  * - A call longer than its box says how many lines are below, and opens to its full length.
  * - Marks are told apart from the text's own characters, and a tab keeps its width.
@@ -31,8 +30,6 @@ const page = (over: Partial<ApprovalBlockProps> = {}) =>
     ...over,
   });
 
-/** Where the buttons are, or null when something lies over them. */
-let top: number | null;
 const row = () => button("Allow").parentElement!;
 const isRinged = () => row().className.includes("ring");
 const click = (el: HTMLElement) => act(async () => el.click());
@@ -40,18 +37,12 @@ const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeA
 
 beforeEach(() => {
   vi.useFakeTimers();
-  top = 100;
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
-    () => new DOMRect(0, top ?? 100, 100, 20),
-  );
-  document.elementFromPoint = () => (top === null ? document.body : row());
 });
 afterEach(async () => {
   await unmountAll();
   onDecide.mockReset();
   vi.useRealTimers();
   vi.restoreAllMocks();
-  delete (document as { elementFromPoint?: unknown }).elementFromPoint;
 });
 
 describe("what the band says", () => {
@@ -140,41 +131,13 @@ describe("a press on its buttons", () => {
     expect(onDecide.mock.calls).toEqual([["deny"]]);
   });
 
-  it.each([
-    ["the same call is asked again", async (again: () => Promise<void>) => again()],
-    ["they have moved", async () => void (top = 160)],
-  ])("starts anew when %s", async (_what, change) => {
+  it("starts anew when the same call is asked again", async () => {
     const view = await mount(page({ id: "first" }));
     await pass(1000);
-    await change(() => view.rerender(page({ id: "second" })));
+    await view.rerender(page({ id: "second" }));
     await click(button("Allow"));
     expect(onDecide).not.toHaveBeenCalled();
     await pass(700);
-    await click(button("Allow"));
-    expect(onDecide).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not count while something lies over them", async () => {
-    top = null;
-    await mount(page());
-    await pass(1000);
-    top = 100;
-    await click(button("Allow"));
-    expect(onDecide).not.toHaveBeenCalled();
-  });
-
-  it("counts on the second try when they never come to rest", async () => {
-    await mount(page());
-    const drift = async (ms: number) => {
-      for (let at = 0; at < ms; at += 100) {
-        top = top! + 20;
-        await pass(100);
-      }
-    };
-    await drift(3000);
-    await click(button("Allow"));
-    expect(onDecide).not.toHaveBeenCalled();
-    await drift(800);
     await click(button("Allow"));
     expect(onDecide).toHaveBeenCalledTimes(1);
   });

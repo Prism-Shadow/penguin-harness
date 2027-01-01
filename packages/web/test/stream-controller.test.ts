@@ -643,16 +643,9 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     const tc = toolCall({ name: "write_file", arguments: "{}", toolCallId: "t1" });
     const key = approvalKey(undefined, "t1");
     h.controller.handleServer({ type: "approval_request", id: "first", toolCall: tc });
-    h.controller.markLocalDecision("t1");
-    // The path leads elsewhere by now: the server asks again before it answers the press.
-    const outside = { path: "/srv/notes.md", moved: true as const };
-    h.controller.handleServer({ type: "approval_request", id: "second", toolCall: tc, outside });
+    h.controller.handleServer({ type: "approval_request", id: "second", toolCall: tc });
     h.controller.resolveApproval(key, "first");
-    expect(h.controller.pendingApprovals.get(key)?.outside).toEqual(outside);
-    // Whoever answers the second question, the first answer here no longer speaks for it.
-    h.controller.handleRecord(approvalDecision("deny", "t1"));
-    const card = findToolCard(h.controller.model, undefined, "t1") as ToolCallItem;
-    expect(card.decisionSource).toBe("remote");
+    expect(h.controller.pendingApprovals.get(key)?.id).toBe("second");
   });
 });
 

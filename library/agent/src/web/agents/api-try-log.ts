@@ -26,7 +26,6 @@
 import { AgentClient, AmspHttpError, updatedModel } from "@prismshadow/amsp";
 import type {
   AmspRecord,
-  ApprovalOutsidePath,
   RunRequest,
   RunResult,
   TokenCounts,
@@ -76,10 +75,9 @@ export interface TryItemRow {
   origin?: string;
   /**
    * On a tool call: which call it is (approvalKey: two subagents can ask under one
-   * `tool_call_id`), and whether the run waits on an answer here; while it does, where the call's
-   * path leads when that is outside the Workspace.
+   * `tool_call_id`), and whether the run waits on an answer here.
    */
-  approval?: { key: string; pending: boolean; outside?: ApprovalOutsidePath };
+  approval?: { key: string; pending: boolean };
 }
 
 /** A row standing for one record that is not part of a message. */
@@ -380,14 +378,10 @@ export function addRecord(rows: readonly TryRow[], rec: AmspRecord): TryRow[] {
 }
 
 /** The rows with the tool call `key` waiting on an answer. */
-export function askOn(
-  rows: readonly TryRow[],
-  key: string,
-  outside?: ApprovalOutsidePath,
-): TryRow[] {
+export function askOn(rows: readonly TryRow[], key: string): TryRow[] {
   return rows.map((r) =>
     r.kind === "item" && r.label === "tool_call" && r.approval?.key === key
-      ? { ...r, approval: { key, pending: true, ...(outside !== undefined ? { outside } : {}) } }
+      ? { ...r, approval: { key, pending: true } }
       : r,
   );
 }
@@ -429,7 +423,7 @@ export type TryAction =
   | { type: "ended"; stopped?: boolean }
   | { type: "view"; view: TryView }
   /** The run waits on an answer for this tool call (its approvalKey). */
-  | { type: "asking"; key: string; outside?: ApprovalOutsidePath }
+  | { type: "asking"; key: string }
   /** An answer was given here: the buttons go. */
   | { type: "decided"; key: string }
   | { type: "reset" };
@@ -505,7 +499,7 @@ export function reduceTry(state: TryState, action: TryAction): TryState {
     case "view":
       return { ...state, view: action.view };
     case "asking":
-      return { ...state, rows: askOn(state.rows, action.key, action.outside) };
+      return { ...state, rows: askOn(state.rows, action.key) };
     case "decided":
       return { ...state, rows: settle(state.rows, (_row, key) => key === action.key) };
     case "reset":
@@ -548,10 +542,9 @@ export function approvalDesk(dispatch: (action: TryAction) => void) {
     ask(
       toolCall: ToolCallPayload,
       origin: readonly string[] | undefined,
-      outside?: ApprovalOutsidePath,
     ): Promise<"allow" | "deny"> {
       const key = api.approvalKey(origin, toolCall.tool_call_id);
-      dispatch({ type: "asking", key, ...(outside !== undefined ? { outside } : {}) });
+      dispatch({ type: "asking", key });
       return new Promise((resolve) => waiting.set(key, resolve));
     },
     /** Answers the question on the call `key`, the one its row carries. */
@@ -592,7 +585,7 @@ export async function runTry(
     input: body.input,
     ...(body.session_id !== undefined ? { sessionId: body.session_id } : {}),
     signal,
-    onApproval: (toolCall, origin, { outside }) => desk.ask(toolCall, origin, outside),
+    onApproval: (toolCall, origin) => desk.ask(toolCall, origin),
   });
   run.session.then(
     (sessionId) => dispatch({ type: "session", sessionId, atMs: Date.now() }),

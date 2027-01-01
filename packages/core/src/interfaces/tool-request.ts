@@ -18,45 +18,14 @@ export interface ToolRequest {
   fields: RequestField[];
   /** The model's own account of the call: its word, not what runs. */
   said: VisibleLine[] | null;
-  /** The names the call gives more than once in one object: only the last value counts, and is shown. */
-  repeated: string[];
   /** How many characters are shown as marks because nobody would have seen them. */
   hidden: number;
-}
-
-/** Where the path of a call leads, when that is outside the Session's workspace or not known. */
-export interface OutsidePath {
-  /** The absolute path, links followed. */
-  path: string;
-  /** The person allowed the call before the path led here, so it is asked again. */
-  moved?: true;
-  /** The disk did not answer in time: `path` is the place as named, and may lead anywhere. */
-  unchecked?: true;
 }
 
 /** The built-in tools with a `description` argument; anywhere else that name is an ordinary argument. */
 const DESCRIBED_TOOLS =
   /^(read_file|edit_file|write_file|exec_command|input_command|run_subagent|input_subagent)$/;
 const CODE_ARGUMENTS = /^(cmd|command|workdir|file_path)$/;
-
-/** The names an object of `json`, which parses, gives more than once, at any depth. */
-function repeatedNames(json: string): string[] {
-  const repeated = new Set<string>();
-  /** The names seen in each open object or array, the innermost last. */
-  const open: Set<string>[] = [];
-  for (const [token, colon] of json.matchAll(/"[^"\\]*(?:\\.[^"\\]*)*"(\s*:)?|[{}[\]]/g)) {
-    if (token === "{" || token === "[") open.push(new Set());
-    else if (token === "}" || token === "]") open.pop();
-    else if (colon !== undefined) {
-      // Parsed, for one name can be written in two ways ("a", "\u0061").
-      const name = JSON.parse(token.slice(0, -colon.length)) as string;
-      const names = open.at(-1)!;
-      if (names.has(name)) repeated.add(name);
-      names.add(name);
-    }
-  }
-  return [...repeated];
-}
 
 /** The arguments as an object, or null when they are none. */
 export function parseToolArguments(argsJson: string): Record<string, unknown> | null {
@@ -88,7 +57,6 @@ export function readToolRequest(tool: string, argsJson: string): ToolRequest {
   return {
     fields,
     said,
-    repeated: args === null ? [] : repeatedNames(argsJson).map(visibleText),
     hidden: shown.filter((piece) => typeof piece !== "string" && piece.hidden).length,
   };
 }

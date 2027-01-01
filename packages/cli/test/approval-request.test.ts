@@ -11,7 +11,7 @@
  */
 import fs from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { toolCall, type OutsidePath } from "@prismshadow/penguin-core";
+import { toolCall } from "@prismshadow/penguin-core";
 import { getMessages, terminalOutput } from "@prismshadow/penguin-server/cli";
 import { approvalRequestRows } from "../src/approval-request.js";
 
@@ -20,7 +20,7 @@ const plain = { dim: "", green: "", red: "", cyan: "", magenta: "", reset: "" };
 const rows = (
   name: string,
   args: string | object,
-  more: { outside?: OutsidePath; columns?: number; rows?: number } = {},
+  more: { columns?: number; rows?: number } = {},
 ) =>
   approvalRequestRows(
     toolCall({
@@ -28,22 +28,20 @@ const rows = (
       toolCallId: "c1",
       arguments: typeof args === "string" ? args : JSON.stringify(args),
     }).payload,
-    more.outside,
     t,
     plain,
     more,
   );
 
 describe("the rows before the question", () => {
-  it("print the whole call, the model's word for it and what to know, in that order", () => {
+  it("print the whole call, then the model's word for it", () => {
     const args = { description: "Tidy up", cmd: "ls\n  rm -rf a", workdir: "/srv/x" };
-    expect(rows("exec_command", args, { outside: { path: "/srv/x" } })).toEqual([
+    expect(rows("exec_command", args)).toEqual([
       "cmd:",
       "1 | ls",
       "2 |   rm -rf a",
       "workdir: /srv/x",
       "The agent says: Tidy up",
-      "Outside the workspace: /srv/x",
     ]);
     expect(rows("list", "{}")).toEqual(["Called without arguments"]);
     expect(rows("exec_command", '{"cmd":"rm')).toEqual(['arguments, as sent: {"cmd":"rm']);
@@ -60,19 +58,11 @@ describe("the rows before the question", () => {
     expect(rows("exec_command", { cmd: "删".repeat(20) }, { columns: 30 })).toHaveLength(2);
   });
 
-  it("print marks for what would not be seen, and name what is unusual", () => {
-    expect(rows("exec_command", '{"cmd":"ls","cmd":"rm a\\u001b[2K\\u202e"}')).toEqual([
+  it("print marks for what would not be seen, and count them", () => {
+    expect(rows("exec_command", '{"cmd":"rm a\\u001b[2K\\u202e"}')).toEqual([
       "cmd: rm a<ESC>[2K<U+202E>",
-      "Unusual: given more than once, only the last counts: cmd",
       "2 characters here would not be seen. They are shown as marks.",
     ]);
-  });
-
-  it("say when the path moved after an answer, or could not be checked", () => {
-    const last = (outside: OutsidePath) =>
-      rows("read_file", { file_path: "a" }, { outside }).at(-1);
-    expect(last({ path: "/b", moved: true })).toBe(t.approveOutside(true) + "/b");
-    expect(last({ path: "/b", unchecked: true })).toBe(t.approveUnchecked(false) + "/b");
   });
 
   it("say last how long the call is when the window is shorter", () => {

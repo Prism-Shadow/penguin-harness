@@ -36,7 +36,6 @@ export type {
   SessionSandboxMode,
   SessionSandboxNetwork,
   SessionSandboxPreset,
-  ShownPermission,
   UnavailableSandboxBackend,
   ApprovalReason,
   Approvals,

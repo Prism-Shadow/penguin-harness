@@ -981,7 +981,7 @@ Two conventions apply to every route here. A Session the caller cannot access re
 | POST | `/fork` | Forks an idle Session after a completed assistant reply: `{position: {fileIndex, ordinal}}` → `{session}` |
 | GET | `/stream` | The SSE event stream; see [Streaming (SSE)](#streaming-sse) |
 | GET | `/amsp` | The Session's AMSP stream: its records and `ping`, without the server events `/stream` adds |
-| GET | `/approvals[?wait=]` | The tool calls waiting for a decision: `{approvals: [{id, tool_call, origin?, outside?}]}` |
+| GET | `/approvals[?wait=]` | The tool calls waiting for a decision: `{approvals: [{id, tool_call, origin?}]}` |
 | GET | `/context` | What the current model context is made of, and where compaction will start |
 | GET | `/goal` | The Session's most recent goal run |
 
@@ -999,7 +999,7 @@ Two conventions apply to every route here. A Session the caller cannot access re
 - `GET /context` returns the parts the current model context is made of, plus `compactionThreshold`: the context size, in tokens, at which the Session's next request starts compaction. That threshold is the agent's `compaction.max_context_length`, capped by the room the model's context window leaves. It is `null` when compaction is disabled, when the agent's config cannot be read, or when the threshold is not below the window. The route reads the newest Trace file on every call, so the figures are a snapshot rather than a live counter.
 - `GET /goal` returns `{goal}`, which is `null` if the Session never ran a goal, or otherwise `{objective, status, budget, used, rounds}`. `status` is `active`, `complete`, `blocked`, `budget_limited` or `aborted`, and a `budget` of -1 means unlimited. A goal lives only inside its run, so a goal that still reads as active while the Session is not running is reported as `aborted`. See [Goal mode](/goal-mode).
 - `GET /amsp` serves the Agent API's Session stream, the same handler as `GET /api/amsp/v1/sessions/:sessionId/stream`, to a signed-in reader or the local API token: each record with its `id:`, and `event: ping` at once and every 20 seconds. A `Last-Event-ID` (or `lastEventId`) that has left the buffer is answered `409` `resync_required` before any stream opens. It writes no `server_event`, no initial `task_state` snapshot and no replayed `approval_request`. See [The Session stream](/amsp#the-session-stream).
-- `GET /approvals` is the Agent API's approvals resource, the same handler as `GET /api/amsp/v1/sessions/:sessionId/approvals`: each call's `tool_call` payload, with `origin` for a subagent's call. `outside` says where the call's path (`file_path`, or a command's `workdir`) leads when that is outside the Session's Workspace, as `{path, moved?, unchecked?}`: links are followed. `moved: true` says why a call is asked about again: it was allowed before the path led there. `unchecked: true` says that the disk did not answer in time, so `path` is the place as named and may lead anywhere. On Windows a network share or a device path is named without being opened. With `wait=<seconds>`, clamped to 1–60, an empty answer is held until a call waits or the time runs out; a `wait` that is not a whole number is 400. Answer through `POST /approvals/:toolCallId`. See [Approvals](/amsp#approvals).
+- `GET /approvals` is the Agent API's approvals resource, the same handler as `GET /api/amsp/v1/sessions/:sessionId/approvals`: each call's `tool_call` payload, with `origin` for a subagent's call. With `wait=<seconds>`, clamped to 1–60, an empty answer is held until a call waits or the time runs out; a `wait` that is not a whole number is 400. Answer through `POST /approvals/:toolCallId`. See [Approvals](/amsp#approvals).
 
 ### The `live` field on GET /messages
 
@@ -1056,14 +1056,14 @@ A fork clones the retained Trace files and snapshots the source scratchpad under
 
 | Method | Path | Description |
 | --- | --- | --- |
-| POST | `/tasks` | Starts a Task: `{input: TaskInputPart[], queueIfBusy?, interrupt?, steerIfBusy?, goal?, promptHooks?, noLooserThan?}` → 202 |
-| POST | `/steer` | Queues a steering message for the running Task: `{text, images?, audio?, noLooserThan?}` → 202 |
+| POST | `/tasks` | Starts a Task: `{input: TaskInputPart[], queueIfBusy?, interrupt?, steerIfBusy?, goal?, promptHooks?}` → 202 |
+| POST | `/steer` | Queues a steering message for the running Task: `{text, images?, audio?}` → 202 |
 | DELETE | `/steer/:steerId` | Recalls a steering message that has not been delivered yet |
 | DELETE | `/follow-ups/:followUpId` | Recalls a queued follow-up Task |
 | POST | `/interrupt` | Sends one waiting message now: `{followUpId}` or `{steerId}` → 202 |
 | POST | `/approvals/:toolCallId` | Approval decision: `{decision}`, `allow` or `deny` → 204 |
 | POST | `/tool-calls/:toolCallId/background` | Moves one executing tool call to the background → 204 |
-| POST | `/subagents/:childSessionId/message` | Sends a message to one subagent child: `{text, noLooserThan?}` → `{outcome}` |
+| POST | `/subagents/:childSessionId/message` | Sends a message to one subagent child: `{text}` → `{outcome}` |
 | POST | `/subagents/:childSessionId/abort` | Stops one subagent child's current run |
 | POST | `/abort` | Interrupts the current Task: 202 when triggered, 204 when idle |
 | POST | `/retry-now` | Skips the reconnect countdown: → 200 `{skipped}` |
@@ -1076,7 +1076,6 @@ A fork clones the retained Trace files and snapshots the source scratchpad under
 - `POST /tasks` with `steerIfBusy: true` is one request whatever the Session is doing, decided under the Session lock. An idle Session starts the Task. A running Task takes the input as steering, as `POST /steer` gives it, with the same mirror, recall and hand-back, and `file` parts riding as `[attached file: <path>]` lines; the answer is `{sessionId, queued: false, steered: true}`. A compaction, which has no Task to steer, or a run already settling queues the input as `queueIfBusy` does (`queued: true`). Combining it with `interrupt` or `goal` returns 400; `queueIfBusy` alongside it changes nothing.
 - `POST /tasks` with `goal: {budget?}` starts a goal loop instead. It returns 409 `goal_plugin_not_installed` unless the `goal` plugin is installed on the agent. If the plugin's start hook fails (its script errors or times out, or the sandbox refuses to run it), it returns 409 `goal_start_failed` with the reason, and no task is started. The objective is the input's text, with any leading marker blocks removed, so the input must carry non-empty text (400 otherwise): an image alone states no objective. Images and `audio` parts are sent in round 1 as ordinary input, and later rounds re-inject only the objective text. `file` parts are refused with 400, because nothing carries them into the objective that every round re-injects. See [Goal mode](/goal-mode).
 - `POST /tasks` with `promptHooks: [name, …]` carries the composer's switches. For each named hook package, in order, the Server runs its `"trigger": "host"` `user_prompt` command on the user's words and sends the context right behind the message, stamped `sender: "harness"`. The commands run when the request is accepted, so a queued or interrupting input waits with its contexts, while its queue line and recall stay the user's own; an input that becomes steering runs none. A package the agent does not have, or that declares no such command, returns 409 `prompt_hook_not_installed`; a command that fails returns 409 `prompt_hook_failed` with the reason. Neither starts or queues anything. Combining it with `goal` returns 400.
-- `noLooserThan` (`{approvalMode?, sandbox?: {mode?, network?}}`) on `POST /tasks`, `POST /steer` and a subagent's message says what the sender was shown of the Session's permission. The Session is made as strict as that before the message reaches a run, and stays so; it is never loosened. For a subagent's message, that is the Session in the path, which the child runs under. A level this server cannot enforce returns 400 `sandbox_unsupported`, and the message goes nowhere.
 - `POST /steer` delivers the message between turns as a standalone `[user_steering]` user message, with its images and audio clips right after it. `audio` is a list of data URLs under the same rules as an `audio` input part (see [Request bodies](#request-bodies)). Any field can carry the message on its own, but a request with none returns 400. It returns 409 `not_running` when no Task is in progress.
 - `DELETE /steer/:steerId` takes an id from `pendingSteering` in `task_state` and withdraws that message from the queue. It answers 200 with the original content, `{text, images, audio?, files}`, so the composer can restore it for editing: audio clips come back as their data URLs, files are read back from the scratchpad as data URLs, and their copies on disk are deleted. Once the message was delivered to the model, it returns 409 `not_pending`.
 - `DELETE /follow-ups/:followUpId` takes an id from `pendingFollowUps` in `task_state` and removes that follow-up before it starts. It answers 200 with the original content, `{text, images, audio?, files}`, which every queued follow-up carries however it was queued. It returns 409 `follow_up_started` once the follow-up has started or when the id is unknown.
@@ -1500,8 +1499,7 @@ Default (unnamed) SSE events carry raw AMSP records as single-line JSON: the sam
 
 ```ts
 export type ServerEvent =
-  // outside: as in GET /approvals
-  | { type: "approval_request"; id: string; toolCall: AmspRecord<ToolCallPayload>; origin?: string[]; outside?: OutsidePath }
+  | { type: "approval_request"; id: string; toolCall: AmspRecord<ToolCallPayload>; origin?: string[] }
   | { type: "approval_closed"; id: string; toolCallId: string; origin?: string[] }
   | {
       type: "task_state";

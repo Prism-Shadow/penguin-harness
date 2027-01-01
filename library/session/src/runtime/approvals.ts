@@ -18,17 +18,12 @@
  * route under every mode but deny-all (still a denial) — with the reason on the pending
  * entry, so the card can say why it asks.
  *
- * The request also says when the call's path leads outside the Session's workspace
- * (outside-workspace.ts). An allowed call starts at once, so that is looked at again right before:
- * when the path has come to lead somewhere the person was not told of, the call is asked again.
- *
  * Every new call re-reads the current approval_mode (`getMode` reads the DB), so mode changes
  * take effect with the next one.
  * Docs: /docs/tools § "Approval".
  */
 import { randomUUID } from "node:crypto";
 import type { ApprovalMode, Approvals, PendingApproval } from "../session.js";
-import { outsideWorkspace } from "./outside-workspace.js";
 import type {
   ApprovalContext,
   ApprovalDecision,
@@ -82,6 +77,11 @@ export class ApprovalRegistry implements Approvals {
     return this.asked.get(toolCallId) ?? 0;
   }
 
+  /** The open question about this very call, if somebody has asked it already. */
+  find(toolCall: AmspRecord<ToolCallPayload>): PendingApproval | undefined {
+    return this.open.get(callOf(toolCall))?.question;
+  }
+
   /**
    * Asks a person, or waits with whoever asked about this call already: a subagent's question is
    * put again when the parent's call that held it returns. When `signal` aborts, nobody needs the
@@ -89,7 +89,7 @@ export class ApprovalRegistry implements Approvals {
    */
   ask(
     toolCall: AmspRecord<ToolCallPayload>,
-    why: Pick<PendingApproval, "reason" | "outside"> = {},
+    why: Pick<PendingApproval, "reason"> = {},
     signal?: AbortSignal,
   ): Pick<OpenQuestion, "question" | "answer"> {
     const call = callOf(toolCall);
@@ -101,7 +101,6 @@ export class ApprovalRegistry implements Approvals {
       toolCall,
       ...(origin !== undefined ? { origin } : {}),
       ...(why.reason !== undefined ? { reason: why.reason } : {}),
-      ...(why.outside !== undefined ? { outside: why.outside } : {}),
     };
     let resolve!: (decision: ApprovalDecision) => void;
     const answer = new Promise<ApprovalDecision>((settled) => (resolve = settled));
@@ -149,8 +148,6 @@ export function makeApprove(args: {
   /** A tool's permission level, from the running context's toolset (core Session.toolPermission): strict-tier — a permission edit applies when the next context opens. */
   toolPermission: (name: string) => "r" | "rw" | undefined;
   registry: Approvals;
-  /** The Session's workspace, which its subagents share; without one, no path is looked at. */
-  workspace?: () => string | undefined;
   /**
    * Whether nobody is watching this Session — an organization's desk, ticket and spawned
    * sessions, the only unattended ones the server drives. Re-read per decision like the
@@ -164,57 +161,18 @@ export function makeApprove(args: {
    */
   unattended?: () => boolean;
 }): ApproveFn {
-  const { getMode, toolPermission, registry, workspace, unattended } = args;
-  /** The calls a person is being asked about, from the first look until the decision. */
-  const underWay = new Map<string, Promise<ApprovalDecision>>();
-  const askPerson = async (
-    toolCall: AmspRecord<ToolCallPayload>,
-    context?: ApprovalContext,
-    signal?: AbortSignal,
-  ): Promise<ApprovalDecision> => {
-    if (unattended?.() === true) return "deny";
-    const look = async () => {
-      const root = workspace?.();
-      const { name, arguments: argsJson } = toolCall.payload;
-      return root === undefined ? undefined : outsideWorkspace(name, argsJson, root);
-    };
-    let outside = await look();
-    for (;;) {
-      if (signal?.aborted) return "deny";
-      const { question, answer } = registry.ask(
-        toolCall,
-        { ...context, ...(outside !== undefined ? { outside } : {}) },
-        signal,
-      );
-      const decision = await answer;
-      if (decision !== "allow") return decision;
-      const told = question.outside;
-      const now = await look();
-      const isTold =
-        now === undefined ||
-        (now.path === told?.path && (told.unchecked === true || now.unchecked !== true));
-      if (isTold) return "allow";
-      outside = { ...now, moved: true };
-    }
-  };
-  /** Puts the call to a person, or waits with whoever put this very call and has no answer yet. */
+  const { getMode, toolPermission, registry, unattended } = args;
   const manual = async (
     toolCall: AmspRecord<ToolCallPayload>,
     context?: ApprovalContext,
     signal?: AbortSignal,
   ): Promise<ApprovalDecision> => {
-    const call = callOf(toolCall);
-    let asking = underWay.get(call);
-    if (asking === undefined) {
-      asking = askPerson(toolCall, context, signal).finally(() => underWay.delete(call));
-      underWay.set(call, asking);
-    }
-    const decision = await asking;
-    return signal?.aborted ? "deny" : decision;
+    if (unattended?.() === true || signal?.aborted) return "deny";
+    return registry.ask(toolCall, context, signal).answer;
   };
   return async (toolCall, context, signal) => {
-    // Being asked already: the answer is the person's, whatever the mode is by now.
-    if (underWay.has(callOf(toolCall))) return manual(toolCall, context, signal);
+    // Asked already and still open: the answer is the person's, whatever the mode is by now.
+    if (registry.find(toolCall) !== undefined) return manual(toolCall, context, signal);
     const mode = getMode();
     // The Project's security policy wants a person: the mode's automatic yes does not apply.
     if (context?.reason !== undefined) {

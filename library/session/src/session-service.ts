@@ -46,7 +46,6 @@ import type {
   SessionOrigins,
   SessionSandbox,
   SessionSandboxPreset,
-  ShownPermission,
   UnavailableSandboxBackend,
 } from "./session.js";
 import type { SessionRuntimes, SessionDefaultModel, SessionServiceEvent } from "./ports.js";
@@ -179,12 +178,6 @@ export function applySandboxPick(
   }
   const { network: _dropped, ...rest } = base;
   return { ...rest, mode, ...(network === "open" ? {} : { network }) };
-}
-
-/** How strict an approval mode is; one only a newer version knows asks for everything (runtime/approvals.ts). */
-function strictnessOf(mode: ApprovalMode): number {
-  const strictness = { "allow-all": 0, "read-only": 1, "always-ask": 2, "deny-all": 3 };
-  return strictness[mode] ?? strictness["always-ask"];
 }
 
 /** Stands in for the organization map when company mode is not wired in (tests, older assemblies). */
@@ -373,31 +366,6 @@ export class SessionService {
   /** Stores one Session's policy (`pickSandbox`'s): its next command runs under it. */
   updateSandbox(sessionId: string, policy: SandboxSettings): void {
     this.deps.sessions.updateSandbox(sessionId, policy);
-  }
-
-  /**
-   * Makes a Session as strict as the page that sends to it showed it (TaskCreateRequest
-   * `noLooserThan`), for good, as the pick made there would. It only ever tightens, so the
-   * non-admin ceiling has no say in it.
-   */
-  holdToShown(sessionId: string, shown: ShownPermission | undefined): void {
-    const row = shown === undefined ? null : this.deps.sessions.findById(sessionId);
-    if (!shown || !row) return;
-    const policy = this.sandboxOf(row);
-    const level = { mode: policy.mode, network: networkOf(policy) };
-    const { mode = level.mode, network = level.network } = shown.sandbox ?? {};
-    const tighter = {
-      ...(aboveSandboxCeiling(level, { ...level, mode }) ? { mode } : {}),
-      ...(aboveSandboxCeiling(level, { ...level, network }) ? { network } : {}),
-    };
-    // The half that can be refused comes first: a level no backend here enforces.
-    if (Object.keys(tighter).length > 0) {
-      this.updateSandbox(sessionId, this.pickSandbox(row, tighter, true));
-    }
-    const { approvalMode } = shown;
-    if (approvalMode && strictnessOf(approvalMode) > strictnessOf(row.approvalMode)) {
-      this.deps.sessions.updateApprovalMode(sessionId, approvalMode);
-    }
   }
 
   /**

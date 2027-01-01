@@ -35,8 +35,7 @@
  * Approvals:
  * - Given a completed `tool_call` with no decision yet, one look at `approvals?wait=30` opens;
  *   the call it returns goes to `onApproval` once with its origin and Session, and the answer is
- *   posted with that question's id; the look that follows is closed with the decision.
- * - Given a call the server asks about again after that answer, the second question is answered too.
+ *   posted with that question's id; once the decision is on the stream no further look opens.
  * - Given a call the server decides itself, the open look is closed when its decision arrives and
  *   nothing is posted.
  * - Given no callback, or one that throws, the answer posted is `deny`.
@@ -483,15 +482,9 @@ describe("approvals", () => {
     ...(origin ? { origin } : {}),
   });
 
-  /** The server's list of open questions: `listed` at first, and empty, the look held open, once it was answered. */
-  const lists = (fake: ReturnType<typeof createFetchFake>, ...listed: object[]) => {
-    for (const question of listed) fake.json("GET", APPROVALS, 200, { approvals: [question] });
-    fake.json("GET", APPROVALS, 200, { approvals: [] }, never());
-  };
-
-  it("asks the callback once about an undecided call, posts its answer, and closes the next look with the decision", async () => {
+  it("looks once for an undecided call, asks the callback once and posts its answer", async () => {
     const fake = createFetchFake();
-    lists(fake, pending("call_1", ["child-1"]));
+    fake.json("GET", APPROVALS, 200, { approvals: [pending("call_1", ["child-1"])] });
     fake.empty("POST", answerPath("call_1"), 204);
     fake.stream("POST", RUNS, [
       ...opening(),
@@ -514,7 +507,7 @@ describe("approvals", () => {
     expect(result.status).toBe("completed");
     expect(asked).toEqual([["call_1", ["child-1"], SID]]);
     const looks = fake.calls.filter((c) => c.path === APPROVALS);
-    expect(looks.slice(1).map((look) => look.signal?.aborted)).toEqual([true]);
+    expect(looks).toHaveLength(1);
     const answers = fake.calls.filter((c) => c.path === answerPath("call_1"));
     expect(answers.map((c) => c.body)).toEqual([{ decision: "allow", id: "question of call_1" }]);
   });
@@ -549,7 +542,7 @@ describe("approvals", () => {
     ],
   ])("answers deny %s", async (_name, onApproval) => {
     const fake = createFetchFake();
-    lists(fake, pending("call_1"));
+    fake.json("GET", APPROVALS, 200, { approvals: [pending("call_1")] });
     fake.empty("POST", answerPath("call_1"), 204);
     fake.stream("POST", RUNS, [
       ...opening(),
@@ -602,7 +595,7 @@ describe("approvals", () => {
 
   it("goes on when someone else answered first", async () => {
     const fake = createFetchFake();
-    lists(fake, pending("call_1"));
+    fake.json("GET", APPROVALS, 200, { approvals: [pending("call_1")] });
     fake.json("POST", answerPath("call_1"), 404, {
       error: { code: "approval_not_found", message: "Already decided." },
     });
@@ -622,7 +615,8 @@ describe("approvals", () => {
 
   it("asks about the next call though the callback still thinks about one answered elsewhere", async () => {
     const fake = createFetchFake();
-    lists(fake, pending("call_1"), pending("call_2"));
+    fake.json("GET", APPROVALS, 200, { approvals: [pending("call_1")] });
+    fake.json("GET", APPROVALS, 200, { approvals: [pending("call_2")] });
     fake.empty("POST", answerPath("call_2"), 204);
     const human = gate();
     const asked: string[] = [];
@@ -656,39 +650,10 @@ describe("approvals", () => {
     expect(answers.map((c) => c.body)).toEqual([{ decision: "allow", id: "question of call_2" }]);
   });
 
-  it("answers a call the server asks about again, and says where its path leads", async () => {
-    const outside = { path: "/srv/a", moved: true as const };
-    const fake = createFetchFake();
-    lists(fake, pending("call_1"), { ...pending("call_1"), id: "asked again", outside });
-    fake.empty("POST", answerPath("call_1"), 204);
-    const answers = () => fake.calls.filter((c) => c.path === answerPath("call_1"));
-    fake.stream("POST", RUNS, [
-      ...opening(),
-      frame(taskBegin(), "ep-1"),
-      frame(call("call_1"), "ep-2"),
-      () => vi.waitFor(() => expect(answers()).toHaveLength(2)),
-      frame(decision("call_1", "allow"), "ep-3"),
-      frame(taskEnd(), "ep-4"),
-      DONE,
-    ]);
-    const told: unknown[] = [];
-    await clientOf(fake).run({
-      input: "x",
-      onApproval: (_call, _origin, ctx) => {
-        told.push(ctx);
-        return "allow";
-      },
-    });
-    expect(told).toEqual([{ sessionId: SID }, { sessionId: SID, outside }]);
-    expect(answers().map((c) => c.body)).toEqual([
-      { decision: "allow", id: "question of call_1" },
-      { decision: "allow", id: "asked again" },
-    ]);
-  });
-
   it("asks about the next call when the subagent that asked was stopped alone", async () => {
     const fake = createFetchFake();
-    lists(fake, pending("call_1", ["child-1"]), pending("call_2", ["child-2"]));
+    fake.json("GET", APPROVALS, 200, { approvals: [pending("call_1", ["child-1"])] });
+    fake.json("GET", APPROVALS, 200, { approvals: [pending("call_2", ["child-2"])] });
     fake.empty("POST", answerPath("call_2"), 204);
     const asked: string[] = [];
     fake.stream("POST", RUNS, [
@@ -717,7 +682,8 @@ describe("approvals", () => {
 
   it("does not look again while an answer is being decided", async () => {
     const fake = createFetchFake();
-    lists(fake, pending("call_1"));
+    // The server lists the call until the answer lands.
+    fake.json("GET", APPROVALS, 200, { approvals: [pending("call_1")] });
     fake.empty("POST", answerPath("call_1"), 204);
     const human = gate();
     fake.stream("POST", RUNS, [
@@ -738,9 +704,9 @@ describe("approvals", () => {
     });
     await fake.requested("GET", APPROVALS);
     await new Promise((r) => setTimeout(r, 0));
-    expect(fake.calls.filter((c) => c.path === APPROVALS)).toHaveLength(1);
     human.open();
     await run.result();
+    expect(fake.calls.filter((c) => c.path === APPROVALS)).toHaveLength(1);
   });
 });
 

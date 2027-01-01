@@ -5038,15 +5038,6 @@ export const zh = {
     approvalPolicyReason: (rule: string) => `由命令策略规则「${rule}」要求确认`,
     approvalPolicyReasonHint:
       "Project 命令策略中这条规则要求每次都由人确认，不受当前审批模式影响。可在 Project 设置的安全策略页修改。",
-    /** Next to the approval block's buttons: where the call's path leads, outside the Session's workspace. */
-    approvalOutside: (path: string) => `在工作区之外：${path}`,
-    /** The same when it has come to lead there since the person allowed the call. */
-    approvalMoved: (path: string) => `再次询问：这个路径现在指向工作区之外：${path}`,
-    /** The same when the disk gave no answer in time; `again`: the person allowed the call before. */
-    approvalUnchecked: (path: string, again: boolean) =>
-      `${again ? "再次询问：" : ""}未能及时检查，可能指向工作区之外：${path}`,
-    /** Arguments the call names more than once, `names` separated by commas. */
-    approvalRepeated: (names: string) => `异常：重复给出，只有最后一个生效：${names}`,
     /** Before the model's own description of a waiting call: its word, not what runs. */
     approvalSaid: "Agent 的说明：",
     /** The line over the buttons when characters of the call are drawn as marks. */
