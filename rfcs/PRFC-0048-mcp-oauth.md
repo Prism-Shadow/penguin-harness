@@ -35,7 +35,7 @@ Any `http` or `sse` entry without an `Authorization` header of its own; an entry
 
 ### Where credentials live
 
-In the PenguinHarness server's database, in a file only its account can read, bound to the Project, the Agent, the entry's name, its URL and the issuer. When the entry gets another URL or names another issuer, or is removed, or its Agent or Project is deleted, the credential is deleted; bringing the entry back doesn't restore it.
+In the PenguinHarness server's database, in a file only its account can read, bound to the Project, the Agent, the entry's name, its URL and the issuer. When the entry gets another URL or names another issuer, or is removed, or its Agent or Project is deleted, the credential is deleted; bringing the entry back afterwards doesn't restore it. What was changed in the file by hand is noticed when the servers are next saved or the sign-ins next listed.
 
 ### The flow
 
@@ -69,11 +69,11 @@ The entry's scopes win, because a person wrote them; otherwise those of the serv
 
 A Session asks the host for the token before each request and reports a refusal; the request is then sent once more with the new token. For the host:
 
-- A credential is refreshed once at a time however many Sessions ask, in the whole process. Many servers take a refresh token once and end the grant when they see it again. For the same reason a refresh is not cancelled, and is sent only while the database can store its answer.
+- A credential is refreshed once at a time however many Sessions ask. Many servers take a refresh token once and end the grant when they see it again. For the same reason a refresh is not cancelled.
 - The sign-in ends when the refresh is refused for good (`invalid_grant`, `invalid_client`, `unauthorized_client`), when a fresh token is refused at once, or when there is nothing to refresh with. Any other failure is temporary and keeps it.
 - What a Session holds serves one sign-in. After a sign-out or a new sign-in it gets no token, and the server is connected anew: an on-demand server ([PRFC-0047](https://github.com/Prism-Shadow/penguin-harness/pull/2034)) at the next search or call, a direct one at the next call or context. Tools of the earlier account are not shown to the next one.
 
-Signing out deletes the credential at once and then asks the authorization server to revoke it. A sign-in that has ended can be signed out of too. A new sign-in has the replaced tokens revoked, unless it uses the same client: there, that could end the new grant.
+Signing out deletes the credential at once and then asks the authorization server to revoke it, and so does removing the entry or the Agent. A sign-in that has ended can be signed out of too. Tokens that a new sign-in replaces are only deleted.
 
 A Session on another machine uses that machine's server and its credentials; none is copied. An imported Agent has none. A server that waits for a sign-in reports the existing `mcp_sign_in_required`.
 
