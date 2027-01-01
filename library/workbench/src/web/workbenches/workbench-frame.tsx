@@ -22,8 +22,10 @@
  * (lib/frame-audio.ts).
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AppWindow, useWindowShown } from "@prismshadow/penguin-ui";
 import {
+  DraftsNav,
   forwardFrameKeys,
   PAGE_FRAME_SANDBOX,
   readDocumentTheme,
@@ -68,10 +70,11 @@ export function WorkbenchFrame(props: FrameProps) {
 // Only the outer document can offer places for other apps. Their documents are siblings in
 // this host, never frames inside that document. Positions are clipped to the offering app.
 function WorkbenchViews({ outlet, parent }: { outlet: HTMLElement; parent: FrameProps }) {
+  const shown = useWindowShown();
   const [slots, setSlots] = useState<HTMLElement[]>([]);
   useLayoutEffect(() => {
     const read = () => {
-      const selector = ":scope > [data-workbench-id][data-agent-id]";
+      const selector = ":scope > [data-workbench-id][data-agent-id], [data-penguin-drafts]";
       const nodes = outlet.querySelectorAll<HTMLElement>(selector);
       setSlots(Array.from(nodes));
     };
@@ -80,13 +83,19 @@ function WorkbenchViews({ outlet, parent }: { outlet: HTMLElement; parent: Frame
     read();
     return () => observer.disconnect();
   }, [outlet]);
-  return slots.map((slot) => (
-    <WorkbenchView
-      key={locatedAppKey(slot.dataset.agentId!, slot.dataset.workbenchId!, parent.tab.machineId)}
-      slot={slot}
-      parent={parent}
-    />
-  ));
+  return slots.map((slot) => {
+    if (slot.hasAttribute("data-penguin-drafts")) {
+      if (!shown || parent.tab.machineId !== null || !parent.onNavigate) return null;
+      return createPortal(<DraftsNav projectId={parent.projectId} />, slot, parent.projectId);
+    }
+    return (
+      <WorkbenchView
+        key={locatedAppKey(slot.dataset.agentId!, slot.dataset.workbenchId!, parent.tab.machineId)}
+        slot={slot}
+        parent={parent}
+      />
+    );
+  });
 }
 
 function WorkbenchView({ slot, parent }: { slot: HTMLElement; parent: FrameProps }) {
@@ -182,13 +191,19 @@ function WorkbenchDocument({
   // anyway rather than hidden forever.
   const frameKey = `${tab.tabId}@${tab.uiRev}`;
   const [shownKey, setShownKey] = useState<string | null>(null);
+  // Resuming a hidden page reconnects its effects without firing another iframe load.
   const detachKeys = useRef<() => void>(() => undefined);
-  useEffect(() => () => detachKeys.current(), []);
-  const onFrameLoad = useCallback(() => {
-    applyTheme();
-    // The page's keys reach the app too, so the palette still answers after focus moves into it.
+  const listen = useCallback(() => {
     detachKeys.current();
     detachKeys.current = forwardFrameKeys(frameRef.current);
+  }, []);
+  useEffect(() => {
+    listen();
+    return () => detachKeys.current();
+  }, [listen]);
+  const onFrameLoad = useCallback(() => {
+    applyTheme();
+    listen();
     if (onOutlet) {
       const root =
         frameRef.current?.contentDocument?.querySelector<HTMLElement>("[data-penguin-views]");
@@ -196,7 +211,7 @@ function WorkbenchDocument({
       onOutlet(root ?? null);
     }
     setShownKey(frameKey);
-  }, [applyTheme, frameKey, onOutlet]);
+  }, [applyTheme, frameKey, listen, onOutlet]);
   useEffect(() => {
     const id = setTimeout(() => setShownKey(frameKey), FRAME_REVEAL_TIMEOUT_MS);
     return () => clearTimeout(id);

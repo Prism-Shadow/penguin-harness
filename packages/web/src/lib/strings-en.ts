@@ -5437,6 +5437,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `Delete "${title}"? Its messages and Trace will be removed permanently.`,
     /** Parked draft conversations (unsent new chats living in the sidebar list — see draft-sessions.ts). */
     draftGroup: "Drafts",
+    searchProjectDrafts: "Search drafts in this Project",
+    noMatchingDrafts: "No matching drafts",
+    backToNewChat: "Back to New chat",
     draftUntitled: "(untitled draft)",
     deleteDraft: "Delete draft",
     deleteDraftConfirm: (title: string) =>

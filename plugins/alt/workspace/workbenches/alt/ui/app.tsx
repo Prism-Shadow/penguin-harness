@@ -235,6 +235,7 @@ function Browser({ data, lang }: { data: Catalog; lang: string }) {
             active={!active}
             onClick={() => update({ ...space, active: undefined })}
           />
+          <div data-penguin-drafts />
           {space.apps.map((key) => {
             const app = byKey.get(key);
             const text = app ? appName(app) : (zh ? "不可用 · " : "Unavailable · ") + key;

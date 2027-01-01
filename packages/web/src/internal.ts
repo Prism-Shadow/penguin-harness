@@ -381,6 +381,7 @@ export * from "./lib/machine-catalogs";
 export * from "./lib/page-frame";
 export * from "./lib/page-workspace";
 export * from "./lib/palette-actions";
+export { DraftsNav } from "./web-app/drafts-nav";
 export * from "./lib/web-app-pages";
 export * from "./lib/work-mode";
 export * from "./lib/workbench-actions";

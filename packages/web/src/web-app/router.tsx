@@ -23,7 +23,7 @@ import { WebAppPagesProvider, useWebAppPages, useWebAppPagesPending } from "./co
  * instead: the router then runs in memory from that path, so the app navigates without
  * touching the host document's URL — the only seam the app needs to be mounted elsewhere.
  */
-import { useEffect, useLayoutEffect, useState } from "react";
+import { Activity, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Navigate,
   Outlet,
@@ -79,20 +79,40 @@ function RequireAuth() {
   if (user === undefined) return null; // GET /api/me is still initializing
   if (user === null) return <Navigate to="/login" replace />;
   const winner = matchLivePage(pages, location);
-  if (winner?.frame === "bare") {
-    const barePages = pages.filter((page) => page.frame === "bare");
-    return (
-      <Routes>
-        {barePages.map((page) => (
-          <Route key={page.id} path={page.path} element={<BarePage id={page.id} />} />
-        ))}
-      </Routes>
-    );
-  }
-  if (pending && location.pathname !== "/" && (winner === undefined || winner.path === "*")) {
+  const bare = winner?.frame === "bare";
+  if (!bare && pending && location.pathname !== "/" && (!winner || winner.path === "*")) {
     return null;
   }
-  return <AuthenticatedShell />;
+  return (
+    <>
+      {(bare || location.state?.draftFrom) && <BareRoutes key={user.userId} visible={bare} />}
+      {!bare && <AuthenticatedShell />}
+    </>
+  );
+}
+
+// A draft can borrow the screen from a standalone Workbench. Keep only that live page for Back:
+// refreshing the editor or navigating on must not launch a hidden Workbench.
+function BareRoutes({ visible }: { visible: boolean }) {
+  const location = useLocation();
+  const pages = useWebAppPages();
+  const last = useRef<typeof location | null>(null);
+  useLayoutEffect(() => {
+    if (visible) last.current = location;
+  }, [visible, location]);
+  const page = visible ? location : last.current;
+  if (!page || (!visible && location.state.draftFrom !== page.key)) return null;
+  return (
+    <Activity mode={visible ? "visible" : "hidden"}>
+      <Routes location={page}>
+        {pages
+          .filter((p) => p.frame === "bare")
+          .map((p) => (
+            <Route key={p.id} path={p.path} element={<BarePage id={p.id} />} />
+          ))}
+      </Routes>
+    </Activity>
+  );
 }
 
 /** When already logged in, visiting /login redirects to WebApp's home (company mode's `home` page). */

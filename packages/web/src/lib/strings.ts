@@ -5732,6 +5732,9 @@ export const zh = {
       `确定删除「${title}」？该对话的消息与 Trace 将被移除，且不可恢复。`,
     /** Parked draft conversations (unsent new chats living in the sidebar list — see draft-sessions.ts). */
     draftGroup: "草稿",
+    searchProjectDrafts: "搜索当前项目的草稿",
+    noMatchingDrafts: "没有匹配的草稿",
+    backToNewChat: "回到新建对话",
     draftUntitled: "（无标题草稿）",
     deleteDraft: "删除草稿",
     deleteDraftConfirm: (title: string) => `确定删除草稿「${title}」？未发送的内容将被丢弃。`,
