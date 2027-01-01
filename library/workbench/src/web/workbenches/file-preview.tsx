@@ -6,7 +6,7 @@ import { useAgentWorkbenches } from "./use-agent-workbenches";
 import { IsolatedFrame } from "./isolated-frame";
 
 type Owner = { projectId: string; agentId: string };
-type Page = { path: string; tab: WorkbenchTab };
+type Page = { path: string; tab: WorkbenchTab; key: string };
 const identity = (tab: WorkbenchTab) => JSON.stringify([tab.tabId, tab.revision, tab.uiRev]);
 
 export function useFilePreview(
@@ -48,8 +48,12 @@ export function useFilePreview(
     async (path: string) => {
       const tab = resolve(path, await atSelection());
       if (!tab) return;
-      return () => {
-        setPages((open) => (open.some((p) => p.path === path) ? open : [...open, { path, tab }]));
+      return (reopen: boolean) => {
+        const page = { path, tab, key: crypto.randomUUID() };
+        setPages((open) => {
+          if (!reopen && open.some((p) => p.path === path)) return open;
+          return [...open.filter((p) => p.path !== path), page];
+        });
         return identity(tab);
       };
     },
@@ -65,8 +69,8 @@ export function useFilePreview(
       owner ? (
         <WindowStack key={key} className="h-full min-w-0">
           <AppWindow shown={!active}>{native}</AppWindow>
-          {live.map(({ path, tab }) => (
-            <AppWindow key={JSON.stringify([path, identity(tab)])} shown={path === active}>
+          {live.map(({ path, tab, key }) => (
+            <AppWindow key={key} shown={path === active}>
               <IsolatedFrame
                 {...owner}
                 tab={tab}

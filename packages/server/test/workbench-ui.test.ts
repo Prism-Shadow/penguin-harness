@@ -249,7 +249,17 @@ describe("TSX pages", { timeout: 30_000 }, () => {
     const page = MANIFEST.contributes["WebModule.sessionTabs"][0]!;
     const definition = {
       ...MANIFEST,
-      contributes: { "WebModule.sessionTabs": [{ ...page, isolated: true }] },
+      contributes: {
+        "WebModule.sessionTabs": [
+          { ...page, isolated: true },
+          {
+            ...page,
+            id: "page.chart",
+            key: "chart",
+            renderer: { iframe: { src: "ui/chart.html" } },
+          },
+        ],
+      },
     };
     await writeWorkbench(t.root, "isolated", {
       "package.json": JSON.stringify({
@@ -258,6 +268,8 @@ describe("TSX pages", { timeout: 30_000 }, () => {
         penguin: { modules: [definition] },
       }),
       "ui/index.html": HTML,
+      "ui/chart.html": HTML.replace("app.js", "chart.js"),
+      "ui/chart.tsx": PAGE,
       "ui/app.js": 'import "../sdk/workbench.js";',
     });
     expect((await reload(owner, "isolated")).error).toBeNull();
@@ -280,6 +292,7 @@ describe("TSX pages", { timeout: 30_000 }, () => {
     expect(await site("print.csv")).not.toBe(first);
     const asset = (rel: string, host = url.host) =>
       t.app.request(new URL(rel, url).href, { headers: { host } });
+    expect((await asset("chart.js")).status).toBe(404);
     const doc = await asset("index.html");
     expect(doc.status).toBe(200);
     expect(await doc.text()).toBe(HTML);

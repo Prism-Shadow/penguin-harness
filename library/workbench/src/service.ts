@@ -757,11 +757,12 @@ export class WorkbenchService implements Workbenches {
       }
       return {
         path: onDisk,
-        compiled: instance.uiBuild && /\.html?$/i.test(rel) ? this.runtimeLinks() : null,
+        compiled:
+          !isolatedSite && instance.uiBuild && /\.html?$/i.test(rel) ? this.runtimeLinks() : null,
       };
     }
     // What a TSX page compiled to, from the instance that is serving.
-    if (!rel.endsWith(".js")) return null;
+    if (isolatedSite || !rel.endsWith(".js")) return null;
     const build = (await this.uiInstance(projectId, agentId, id))?.uiBuild;
     if (!build) return null;
     const emitted = await containedFile(dir, `${BUILD_DIR}/${build}/${UI_DIR}/${rel}`);

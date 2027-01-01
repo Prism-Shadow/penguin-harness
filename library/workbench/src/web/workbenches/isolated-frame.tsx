@@ -91,8 +91,7 @@ export function IsolatedFrame({
         requested = true;
         try {
           const file = await input.read(signal);
-          if (!signal.aborted)
-            port1.postMessage({ file, name: input.name, path: input.path });
+          if (!signal.aborted) port1.postMessage({ file, name: input.name, path: input.path });
         } catch {
           if (!signal.aborted) fail(true);
         }

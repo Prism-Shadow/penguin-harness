@@ -435,7 +435,7 @@ export function WorkspaceBrowser({
   workspacePath = null,
 }: {
   pages?: {
-    select(path: string): Promise<(() => string) | undefined>;
+    select(path: string): Promise<((reopen: boolean) => string) | undefined>;
     matches(path: string, id: string): boolean;
     closeUnder(path: string): void;
     render(active: string | undefined, native: ReactNode): ReactNode;
@@ -833,7 +833,13 @@ export function WorkspaceBrowser({
           if (nonce !== previewSeq || scopeKeyRef.current !== key) return;
           if (open) {
             if (reachRef.current.reading === null) {
-              present({ path: filePath, name, kind: "handler", nonce, handler: open() });
+              present({
+                path: filePath,
+                name,
+                kind: "handler",
+                nonce,
+                handler: open(previous?.path === filePath),
+              });
             }
             return;
           }
@@ -2756,7 +2762,8 @@ export function WorkspaceBrowser({
     />
   );
 
-  const previewPane = pages?.render(filePage ? shown?.path : undefined, nativePreview) ?? nativePreview;
+  const previewPane =
+    pages?.render(filePage ? shown?.path : undefined, nativePreview) ?? nativePreview;
 
   // The machine's cover while it is out of reach — unless a remote conversation's dock already
   // stands under its own, which says the same.
