@@ -32,6 +32,7 @@ export interface LogicalWorkspace {
   name: string;
   pageKeys: readonly string[];
   source: "local" | "folder";
+  hostAgentId?: string | null;
 }
 
 export interface BrowserFirstScopeState {
@@ -198,7 +199,8 @@ function normalizeScopeState(raw: unknown): BrowserFirstScopeState {
       const pageKeys = Array.isArray(rec.pageKeys)
         ? [...new Set(rec.pageKeys.filter((k): k is string => typeof k === "string" && k !== ""))]
         : [];
-      workspaces.push({ id, name, pageKeys, source: "local" });
+      const hostAgentId = typeof rec.hostAgentId === "string" ? rec.hostAgentId : null;
+      workspaces.push({ id, name, pageKeys, source: "local", hostAgentId });
     }
   }
   const activeWorkspaceId =
@@ -240,7 +242,7 @@ export function saveBrowserFirstScopeState(
       activeWorkspaceId: state.activeWorkspaceId,
       workspaces: state.workspaces
         .filter((w) => w.source === "local")
-        .map(({ id, name, pageKeys }) => ({ id, name, pageKeys })),
+        .map(({ id, name, pageKeys, hostAgentId }) => ({ id, name, pageKeys, hostAgentId })),
       superAgentId: state.superAgentId,
     }),
     storage,
@@ -262,10 +264,12 @@ export function createLogicalWorkspace(
     while (state.workspaces.some((w) => w.id === id)) id = `ws-${stamp}-${++n}`;
   }
   if (state.workspaces.some((w) => w.id === id)) return state;
+  const hostAgentId = state.workspaces.find((w) => w.id === state.activeWorkspaceId)?.hostAgentId
+    ?? state.superAgentId;
   return {
     ...state,
     activeWorkspaceId: id,
-    workspaces: [...state.workspaces, { id, name, pageKeys: [], source: "local" }],
+    workspaces: [...state.workspaces, { id, name, pageKeys: [], source: "local", hostAgentId }],
   };
 }
 

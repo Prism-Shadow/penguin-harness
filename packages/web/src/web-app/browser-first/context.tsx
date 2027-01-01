@@ -282,9 +282,10 @@ function BrowserFirstScopeHost({
   );
 
   const conversationAgents = useMemo(() => agents.filter(isConversationAgent), [agents]);
+  const preferredHost = activeWorkspace?.hostAgentId ?? scopeState.superAgentId;
   const superAgent = useMemo(
-    () => resolveForegroundSuperAgent(conversationAgents, scopeState.superAgentId),
-    [conversationAgents, scopeState.superAgentId],
+    () => resolveForegroundSuperAgent(conversationAgents, preferredHost),
+    [conversationAgents, preferredHost],
   );
 
   const open = (key: string, shortcut: RunningShortcut) => {
@@ -326,7 +327,16 @@ function BrowserFirstScopeHost({
     conversationAgents,
     superAgent,
     selectSuperAgent: (agentId) => {
-      updateScope((p) => (p.superAgentId === agentId ? p : { ...p, superAgentId: agentId }));
+      if (activeWorkspace?.source === "local") {
+        updateScope((p) => ({
+          ...p,
+          workspaces: p.workspaces.map((ws) =>
+            ws.id === activeWorkspace.id ? { ...ws, hostAgentId: agentId } : ws,
+          ),
+        }));
+      } else {
+        updateScope((p) => (p.superAgentId === agentId ? p : { ...p, superAgentId: agentId }));
+      }
     },
     loading: projectId !== null && local === null && !error,
     loadError: !!error && local === null,
