@@ -43,8 +43,7 @@ import type {
   SkillMetadataItem,
 } from "@prismshadow/penguin-library-plugin/types";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
-import { installsOf } from "./agent-installs";
-import { agentInstallable, pluginComplete, type AgentInstalls } from "./plugin-status";
+import { agentInstallable, installsOf, pluginComplete, type AgentInstalls } from "./plugin-status";
 
 /**
  * What a plugin is to the Agent: whole, behind the library, newer than the library, partial, gone
