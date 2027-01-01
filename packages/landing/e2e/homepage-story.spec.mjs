@@ -198,16 +198,23 @@ test("the loop's picture stays while the scroll takes the run through its steps,
     }, share);
   };
   await through(0);
-  await expect(loopStep(page)).toHaveText("Exploration Mode");
+  await expect(loopStep(page)).toHaveText("Explores");
   const { y } = await picture.boundingBox();
-  await through(0.5);
+  await through(0.3);
   await expect(loopStep(page)).toHaveText("Many agents review Traces");
+  await expect(picture.getByText("v1")).toBeVisible();
+  await through(0.78);
+  await expect(loopStep(page)).toHaveText("Evolves");
+  await expect(picture.getByText("v2")).toBeVisible();
+  // The loop closes: the same picture as at the beginning, with the next version in it.
   await through(1);
-  await expect(loopStep(page)).toHaveText("Upgrade");
+  await expect(loopStep(page)).toHaveText("Explores");
+  await expect(picture.getByText("v2")).toBeVisible();
   // WebKit scrolls by whole pixels, so the held picture may be a part of one off.
   expect(Math.abs((await picture.boundingBox()).y - y)).toBeLessThan(1);
-  await through(0.5);
+  await through(0.3);
   await expect(loopStep(page)).toHaveText("Many agents review Traces");
+  await expect(picture.getByText("v1")).toBeVisible();
 });
 
 test("on a phone every step of the loop has its own picture, and nothing is held", async ({

@@ -10,7 +10,7 @@ export interface TapeLine {
   text: string;
   /** Said by the user: in full light. */
   bright?: boolean;
-  /** One of those that belong together. */
+  /** What was looked for. */
   marked?: boolean;
 }
 
@@ -57,6 +57,8 @@ export function paintTapes(
   const style = getComputedStyle(ctx.canvas);
   const sans = style.fontFamily;
   const mono = style.getPropertyValue("--font-mono") || "monospace";
+  const colour = (name: string) => style.getPropertyValue(`--tape-${name}`);
+  const [sheet, rim] = [colour("sheet"), colour("rim")];
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   for (const { x, width, lines, ahead, alpha, under } of tapes) {
@@ -72,10 +74,10 @@ export function paintTapes(
     ctx.globalAlpha = alpha;
     const light = ctx.createLinearGradient(0, seen(x, -length).y, 0, seen(x, 0).y);
     const edge = ctx.createLinearGradient(0, seen(x, -length).y, 0, seen(x, 0).y);
-    light.addColorStop(0.05, "rgb(23 27 36 / 0)");
-    light.addColorStop(FAR, "rgb(23 27 36 / 0.96)");
-    edge.addColorStop(0.05, "rgb(190 205 235 / 0)");
-    edge.addColorStop(1, "rgb(190 205 235 / 0.3)");
+    light.addColorStop(0.05, `rgb(${sheet} / 0)`);
+    light.addColorStop(FAR, `rgb(${sheet} / 0.96)`);
+    edge.addColorStop(0.05, `rgb(${rim} / 0)`);
+    edge.addColorStop(1, `rgb(${rim} / 0.32)`);
     outline(-length, 0);
     ctx.fillStyle = light;
     ctx.fill();
@@ -96,7 +98,7 @@ export function paintTapes(
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (line.marked) {
         outline(z - row / 2, z + row / 2);
-        ctx.fillStyle = "rgb(91 155 255 / 0.32)";
+        ctx.fillStyle = colour("mark");
         ctx.fill();
       }
       const [here, right] = [seen(x, z), seen(x + width, z)];
@@ -112,12 +114,12 @@ export function paintTapes(
       let left = inset;
       if (line.kind) {
         ctx.font = `${font * 0.82}px ${mono}`;
-        ctx.fillStyle = "#7f8794";
+        ctx.fillStyle = colour("kind");
         ctx.fillText(line.kind, left, 0);
         left += ctx.measureText(line.kind).width + font * 0.6;
       }
       ctx.font = `${font}px ${sans}`;
-      ctx.fillStyle = line.bright ? "#eef1f6" : "#aab0ba";
+      ctx.fillStyle = colour(line.bright ? "bright" : "plain");
       const room = width - inset - left;
       if (room > font) ctx.fillText(cut(ctx, line.text, room), left, 0);
     });
