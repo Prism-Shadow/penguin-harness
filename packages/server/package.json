@@ -10,6 +10,7 @@
     "directory": "packages/server"
   },
   "exports": {
+    "./published-sites": "./dist/published-sites.js",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -120,6 +121,7 @@
     "@types/node": "^24.0.0",
     "@xterm/headless": "^5.5.0",
     "commander": "^13.0.0",
+    "esbuild": "^0.28.1",
     "css-tree": "^3.2.1",
     "dotenv": "^17.0.0",
     "fflate": "^0.8.3",

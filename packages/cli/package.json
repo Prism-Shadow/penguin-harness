@@ -10,6 +10,7 @@
     "directory": "packages/cli"
   },
   "bin": {
+    "published-sites": "./published-sites.mjs",
     "penguin": "./dist/penguin.js",
     "penguin-hmr": "./dist/penguin-hmr.js"
   },
@@ -75,6 +76,7 @@
     "vitest": "^4.1.12"
   },
   "files": [
+    "published-sites.mjs",
     "dist",
     "LICENSE"
   ],

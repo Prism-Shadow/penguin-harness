@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Plugin } from "esbuild";
+import { build, type Plugin } from "esbuild";
 import { defineConfig } from "tsup";
 import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
 import { copyDocsBundle } from "../../scripts/docs-bundle.mjs";
@@ -103,6 +103,7 @@ export default defineConfig({
     "harness-meta": "src/harness-meta.ts",
     "cli-shim": "src/services/cli-shim.ts",
     "version-report": "src/version-report.ts",
+    "published-sites": "src/published-sites-command.ts",
     // "./plugin": the surface plugin PACKAGES compile against. Plugins live outside
     // this bundle entirely — they are configuration resolved from the installation,
     // not platform capability.
@@ -177,6 +178,18 @@ export default defineConfig({
   onSuccess: async () => {
     const here = path.dirname(fileURLToPath(import.meta.url));
     const repo = path.join(here, "..", "..");
+    await build({
+      entryPoints: [path.join(repo, "library/workbench/browser/worker.mjs")],
+      bundle: true,
+      platform: "browser",
+      format: "esm",
+      outfile: path.join(here, "dist/worker.mjs"),
+    });
+    // A standalone Workbench needs the shared stylesheet even without a Web App build.
+    fs.copyFileSync(
+      path.join(here, "../web/public/workbench-ui.css"),
+      path.join(here, "dist/workbench-ui.css"),
+    );
     for (const { name, from } of FAR_SIDE_SCRIPTS) {
       fs.copyFileSync(path.join(repo, from), path.join(here, "dist", name));
     }

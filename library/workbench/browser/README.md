@@ -1,7 +1,8 @@
 # Browser Workbench preview
 
-From a built checkout with generated server interfaces, run
-`pnpm exec tsx library/workbench/browser/build.mjs <workbench-directory> <new-site-directory>`.
+With the Penguin CLI installed, run
+`published-sites build <workbench-directory> <new-site-directory>`.
+Use `published-sites --help` for deploy and withdraw on an existing static host.
 Use a trusted Workbench, not the enclosing plugin. The builder bundles the declared
 `main` from `pek build`. For older packages without a main the bundler reads
 index.ts directly. The iframe entry and assets must be under ui/.
