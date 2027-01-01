@@ -6,6 +6,7 @@ import type { WorkbenchTab } from "./workbench-tabs";
 export type Selection = {
   path: string;
   name: string;
+  unavailable(): void;
   read(signal: AbortSignal): Promise<Blob>;
 };
 
@@ -64,7 +65,11 @@ export function IsolatedFrame({
   }, [endpoint, tab.machineId, target, failed]);
 
   useEffect(() => {
-    if (!target || failed) return;
+    if (failed) {
+      current.current?.unavailable();
+      return;
+    }
+    if (!target) return;
     let port: MessagePort | undefined;
     let read: AbortController | undefined;
     let last = performance.now();

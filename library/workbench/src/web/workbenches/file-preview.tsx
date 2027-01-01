@@ -77,6 +77,9 @@ export function useFilePreview(
                 selection={{
                   name: baseName(path),
                   path,
+                  unavailable() {
+                    setPages((open) => open.filter((page) => page.key !== key));
+                  },
                   async read(signal) {
                     const valid = async () => {
                       const now = resolve(path, await atSelection());
