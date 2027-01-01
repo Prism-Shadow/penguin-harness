@@ -8,8 +8,12 @@
  * - What is read is what is run: a command with characters that cannot be seen is refused.
  * - It is its owner's: another member of the Project neither sees it nor types into it.
  * - How it ended is known after its screen is gone; what it printed is not kept.
+ * - Of a conversation on a machine it runs there, through the server that fronts the machine.
  * - An archived conversation runs nothing, and one place runs one command at a time.
  */
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { serve } from "@hono/node-server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
@@ -146,6 +150,37 @@ describePty("a command run from a conversation", () => {
     expect((await agent.post("/server/m1/api/%74erminals/commands", there)).status).toBe(403);
     expect((await owner.post(`/server/m1${COMMANDS}`, there)).status).toBe(503);
     expect(await find()).toEqual({ terminal: null, screen: false });
+  });
+
+  it("runs on the machine the conversation is on, for an admin and not for the API token", async () => {
+    const machine = serve({ fetch: t.app.fetch, port: 0, hostname: "127.0.0.1" });
+    await new Promise((resolve) => machine.once("listening", resolve));
+    const link = {
+      agent: new http.Agent(),
+      port: (machine.address() as AddressInfo).port,
+      cookie: (await loginAdmin(t.app)).cookie,
+      adoptedAt: null,
+      session: 1,
+    };
+    const hub = await createTestApp({
+      machines: fakeMachinesNode(
+        () => [],
+        () => link,
+      ),
+    });
+    try {
+      const there = { sessionId, key: "r1#0", command: 'echo "$PWD"' };
+      const agent = tokenClient(hub.app, hub.deps.authService.localApiToken()!);
+      expect((await agent.post(`/server/m1${COMMANDS}`, there)).status).toBe(403);
+      expect(await find()).toEqual({ terminal: null, screen: false });
+      const admin = apiClient(hub.app, (await loginAdmin(hub.app)).cookie);
+      expect((await admin.post(`/server/m1${COMMANDS}`, there)).status).toBe(201);
+      expect((await ended()).exit!.lastOutputLines.join("")).toBe(workspace);
+    } finally {
+      await hub.cleanup();
+      link.agent.destroy();
+      machine.close();
+    }
   });
 
   it.each([
