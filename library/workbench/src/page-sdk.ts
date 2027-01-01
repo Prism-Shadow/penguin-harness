@@ -141,15 +141,6 @@ function askChatModel(op, current) {
   });
 }
 
-/** With readExtensions, each loaded document receives { path, name, fileUrl, readOnly: true }.
- * Fetch fileUrl to read the original. This context offers no save operation. Switching back
- * to the same document does not deliver it again; a reload creates a new document. */
-export function onFileContext(listener) {
-  const deliver = () => listener(document.penguinFile);
-  if (document.penguinFile) deliver();
-  else document.addEventListener("penguin:file", deliver, { once: true });
-}
-
 /** Interrupts the Session's running Task: true when one was running, false when it was idle. */
 export async function abortSession(sessionId) {
   const res = await transport.post(sessionPath(sessionId) + "/abort");

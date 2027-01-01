@@ -13,14 +13,10 @@
  * - Given the tab is open, when the news of five loads arrives at once, then the Agent list is
  *   read at most twice — the read the first item starts and one after it — not five times.
  */
+import { WORKBENCH_UPDATED_EVENT } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-tabs";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import {
-  setActiveStrings,
-  zh,
-  en,
-  WORKBENCH_UPDATED_EVENT,
-} from "@prismshadow/penguin-web/internal";
+import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import {
   AGENT_ID,

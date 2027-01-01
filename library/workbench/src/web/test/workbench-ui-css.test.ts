@@ -6,10 +6,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TOKEN_NAMES, TONES } from "@prismshadow/penguin-ui";
 
-const css = readFileSync(new URL("../public/workbench-ui.css", import.meta.url), "utf8").replace(
-  /\/\*[\s\S]*?\*\//g,
-  "",
-);
+const css = readFileSync(
+  new URL("../../../../../packages/web/public/workbench-ui.css", import.meta.url),
+  "utf8",
+).replace(/\/\*[\s\S]*?\*\//g, "");
 
 /**
  * What pages could rely on before the stylesheet followed the token contract. Workbenches are

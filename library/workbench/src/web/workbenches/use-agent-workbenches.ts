@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { getWorkbenches } from "../api";
 import {
-  getWorkbenches,
   runningWorkbenches,
   WORKBENCH_UPDATED_EVENT,
   type WorkbenchUpdatedDetail,
-  failureNode,
-  useSafeMode,
-} from "@prismshadow/penguin-web/internal";
+} from "./workbench-tabs";
+import { failureNode, useSafeMode } from "@prismshadow/penguin-web/internal";
 
 export function useAgentWorkbenches(
   projectId: string | undefined,

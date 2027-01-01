@@ -67,6 +67,7 @@ import {
   type DockTabItem,
 } from "@prismshadow/penguin-ui";
 
+import { sessionWorkbenchKindAt } from "./session-workbenches";
 import {
   DockPanelTitle,
   S,
@@ -76,7 +77,6 @@ import {
   dockPageId,
   pageSessionId,
   sessionAppPair,
-  sessionWorkbenchKindAt,
   setAppMuted,
   shortcutTitle,
   useAppAudioOf,

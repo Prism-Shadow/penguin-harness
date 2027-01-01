@@ -36,6 +36,14 @@
  *   focus back to its tile. A right-click outside the App Center keeps the browser's own menu.
  * - With nothing shown, the page says what a workbench is and offers to have one built.
  */
+import {
+  useRestoreApp,
+  useRunningApps,
+} from "@prismshadow/penguin-library-workbench/web/lib/running-apps";
+import {
+  WORKBENCH_BUILDING_EVENT,
+  WORKBENCH_UPDATED_EVENT,
+} from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-tabs";
 import { act, createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
@@ -48,14 +56,17 @@ import {
 } from "@prismshadow/penguin-ui";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
-import { ADMIN_ME } from "./helpers/admin-settings";
-import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
-import { useRestoreApp, useRunningApps } from "../src/lib/running-apps";
-import { useProject } from "../src/state/project";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../src/lib/workbench-tabs";
-import { ThemeProvider } from "../src/state/theme";
+import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import {
+  WorkspaceWindows,
+  pageAction,
+} from "@prismshadow/penguin-web/test-helpers/workspace-windows";
+
+import { useProject } from "../../../../../packages/web/src/state/project";
+import { setActiveStrings, zh } from "../../../../../packages/web/src/lib/strings";
+import { en } from "../../../../../packages/web/src/lib/strings-en";
+
+import { ThemeProvider } from "../../../../../packages/web/src/state/theme";
 import {
   AGENT_ID,
   OTHER_PROJECT_ID,
@@ -65,9 +76,17 @@ import {
   mountAgentApp,
   topDialog,
   whereIs,
-} from "./helpers/agent-app";
-import { button, click, pressEscape, run, settle, type, unmountAll } from "./helpers/dom";
-import { hoverHint } from "./helpers/hover-hint";
+} from "@prismshadow/penguin-web/test-helpers/agent-app";
+import {
+  button,
+  click,
+  pressEscape,
+  run,
+  settle,
+  type,
+  unmountAll,
+} from "@prismshadow/penguin-web/test-helpers/dom";
+import { hoverHint } from "@prismshadow/penguin-web/test-helpers/hover-hint";
 
 const workbench = (id: string, over: Partial<WorkbenchInfo> = {}): WorkbenchInfo => ({
   id,
@@ -807,4 +826,13 @@ it("with nothing shown, explains workbenches and offers to have one built for th
   await click(button(en.aiCreate.withAi));
   // The full prompt the dialog previews ends in the fixed request for an App Center workbench.
   expect(topDialog().textContent).toContain(en.appCenter.aiCreateTail);
+});
+
+it("opens one Agent's directory through the Apps route and returns to the grid", async () => {
+  const { router } = await open([workbench("board")]);
+  await run(() => router.navigate("/apps?workbenches=" + encodeURIComponent(AGENT_ID)));
+  await until(() => document.body.textContent?.includes("Board") === true);
+  expect(grid()).toBeNull();
+  await back(router);
+  await until(() => grid() !== null);
 });

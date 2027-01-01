@@ -30,14 +30,21 @@
  * before overwriting and an overwrite keeps the workbench's data. Export downloads the source as
  * a zip that imports back unchanged.
  */
+import { locatedAppKey } from "@prismshadow/penguin-library-workbench/web/lib/app-center-path";
+import { useRestoreApp } from "@prismshadow/penguin-library-workbench/web/lib/running-apps";
+import { shortcutOfWorkbench } from "@prismshadow/penguin-library-workbench/web/lib/workbench-shortcut";
+import { workbenchTabsOf } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-tabs";
+import { useWorkbenchActions } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-actions";
+import { workbenchLoadFailure } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-load-failure";
+import type { LoadFailedActions } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-actions";
+import {
+  setWorkbenchEnabled,
+  installWorkbenchArchive,
+} from "@prismshadow/penguin-library-workbench/web/api";
 import type { ReactNode } from "react";
 import {
-  locatedAppKey,
-  useRestoreApp,
-  shortcutOfWorkbench,
   useInstantSetting,
   S,
-  workbenchTabsOf,
   useLocale,
   agentDisplayName,
   useProject,
@@ -45,12 +52,8 @@ import {
   localizedText,
   cardBodyClick,
 } from "@prismshadow/penguin-web/internal";
-import {
-  useWorkbenchRepair,
-  useWorkbenchActions,
-  workbenchLoadFailure,
-} from "@prismshadow/penguin-web/internal-hub";
-import type { LoadFailedActions } from "@prismshadow/penguin-web/internal-hub";
+import { useWorkbenchRepair } from "@prismshadow/penguin-web/internal-hub";
+
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import {
   Button,
@@ -104,7 +107,7 @@ function WorkbenchSwitch({
   const machineId = useAgentLocation();
   const setting = useInstantSetting(workbench.enabled, async (enabled: boolean) => {
     if (!projectId) return;
-    const res = await api.setWorkbenchEnabled(
+    const res = await setWorkbenchEnabled(
       projectId,
       options.agentId,
       workbench.id,
@@ -198,8 +201,7 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
 
   const row = (workbench: WorkbenchInfo) => {
     const first = workbenchTabsOf([workbench])[0];
-    const page = first ?? workbench.tabs[0];
-    const title = page ? localizedText(locale, page.title, page.titleZh) : workbench.name;
+    const title = first ? localizedText(locale, first.title, first.titleZh) : workbench.name;
     /** A switched-off workbench loads nothing: there is no page to open and nothing to reload. */
     const running = options.allEnabled !== false && workbench.enabled !== false;
     const { enabled } = workbench;
@@ -299,7 +301,7 @@ export function WorkbenchImportDialog({
       agentId={agentId}
       accept=".zip"
       upload={async (body) =>
-        (await api.installWorkbenchArchive(projectId, agentId, body, machineId)).workbench
+        (await installWorkbenchArchive(projectId, agentId, body, machineId)).workbench
       }
       conflictCode="workbench_exists"
       conflictName={(err) => err.details?.workbenchId}

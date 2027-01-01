@@ -9,11 +9,14 @@
  *   (drawn in white on a saturated tile), else its plugin's, else the default app icon.
  * - The Enable label toggles its switch. "More" offers reload, version history, export and removal.
  */
+import {
+  appArtOfEntry,
+  appIdOf,
+} from "@prismshadow/penguin-library-workbench/web/app-center/app-marks";
 import type { ReactNode } from "react";
 import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import { AppTileIcon } from "@prismshadow/penguin-ui";
-import { appArtOfEntry, appIdOf } from "@prismshadow/penguin-web/internal";
 
 /** Edge of the row's mark, in px: the tile every settings row leads with. */
 const MARK_PX = 36;

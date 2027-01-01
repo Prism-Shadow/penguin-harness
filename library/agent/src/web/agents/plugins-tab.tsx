@@ -32,6 +32,12 @@
  * answers are handed to the Plugins page's stores too (agent-installs.ts, plugin-reads.ts), so
  * that page shows the same thing next.
  */
+import { WORKBENCH_UPDATED_EVENT } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-tabs";
+import { workbenchLoadFailure } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-load-failure";
+import {
+  getWorkbenches,
+  setWorkbenchesEnabled,
+} from "@prismshadow/penguin-library-workbench/web/api";
 import { SystemAgentApps } from "./system-agent-settings";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -63,7 +69,6 @@ import {
   readMachineAgents,
   useAgentsOn,
   S,
-  WORKBENCH_UPDATED_EVENT,
   useAuth,
   useLocale,
   useMachines,
@@ -80,7 +85,6 @@ import {
   installsKey,
   pluginLibrary,
   AgentPluginGroups,
-  workbenchLoadFailure,
 } from "@prismshadow/penguin-web/internal-hub";
 import { agentPluginTitle } from "./agent-plugin-actions";
 import { AgentPluginsPage } from "./agent-plugins-page";
@@ -190,7 +194,7 @@ export function PluginsTab({
     try {
       const [installed, workbenches, config, library] = await Promise.all([
         api.getAgentPlugins(projectId, agentId, machineId),
-        api.getWorkbenches(projectId, agentId, machineId),
+        getWorkbenches(projectId, agentId, machineId),
         api.getAgentConfig(projectId, agentId, machineId),
         api.getPluginLibrary(machineId),
       ]);
@@ -404,7 +408,7 @@ export function PluginsTab({
   /** The Agent-wide workbench switch: written alone, its answer the whole list. */
   const workbenchesSwitch = useInstantSetting(allEnabled ?? true, async (enabled: boolean) => {
     if (!projectId) return;
-    const res = await api.setWorkbenchesEnabled(projectId, agentId, enabled, machineId);
+    const res = await setWorkbenchesEnabled(projectId, agentId, enabled, machineId);
     setLists((prev) => (prev === null ? prev : { ...prev, workbenches: res }));
   });
 

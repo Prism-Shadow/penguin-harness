@@ -1,3 +1,4 @@
+import { workbenchesBase } from "../api";
 /**
  * An Agent's workbench pages as the Web shows them: in the App Center's window (opened from the
  * App Center or the sidebar's app list, switched in the window's title bar when there are
@@ -13,7 +14,7 @@
  */
 import { useEffect } from "react";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
-import { apiUrl } from "./server-context";
+import { apiUrl } from "@prismshadow/penguin-web/internal";
 
 export type WorkbenchTab = {
   /** `<workbenchId>/<key>`: what a frame keys its page on. */
@@ -24,6 +25,7 @@ export type WorkbenchTab = {
   title: string;
   titleZh?: string;
   pointerLock?: true;
+  isolated?: true;
   /** The machine whose server holds the workbench (the Agent's Session runs there); null = this server. */
   machineId: string | null;
   /** The workbench's package name, for the frame's bar. */
@@ -68,10 +70,6 @@ export interface WorkbenchBuildingDetail extends WorkbenchUpdatedDetail {
   workbenchId: string;
 }
 
-export function workbenchesBase(projectId: string, agentId: string): string {
-  return `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/workbenches`;
-}
-
 /** A tab's page, keyed on the UI revision so a changed page is a new URL. */
 export function workbenchUiUrl(tab: { src: string; uiRev: string }): string {
   return `${tab.src}${tab.src.includes("?") ? "&" : "?"}rev=${tab.uiRev}`;
@@ -92,18 +90,15 @@ export function runningWorkbenches(list: {
   return list.workbenches.filter((w) => w.enabled !== false);
 }
 
-/** A file page is mounted by Files, not launched as a standalone app. */
 export function workbenchTabsOf(
   workbenches: readonly WorkbenchInfo[],
   machineId: string | null = null,
-  extension?: string,
 ): WorkbenchTab[] {
   return workbenches.flatMap((w) =>
     w.tabs.flatMap((tab): WorkbenchTab[] => {
-      const reads = Array.isArray(tab.readExtensions) ? tab.readExtensions : [];
-      if (extension === undefined ? reads.length : !reads.includes(extension)) return [];
       const shared = {
         tabId: w.id + "/" + tab.key,
+        isolated: tab.isolated,
         workbenchId: w.id,
         key: tab.key,
         title: tab.title,
@@ -123,25 +118,6 @@ export function workbenchTabsOf(
       ];
     }),
   );
-}
-
-/**
- * The route that shows one workbench page as the whole app (no sidebar, no chat): what
- * `penguin web --app <project>/<agent>/<workbench>[/<tab>]` opens, and what a window's "Open
- * full screen" navigates to. Without a tab key the workbench's first page is shown. The exit
- * button and the command palette are the way out.
- */
-export function workbenchAppPath(
-  projectId: string,
-  agentId: string,
-  workbenchId: string,
-  tabKey?: string,
-  machineId: string | null = null,
-): string {
-  const segments = [projectId, agentId, workbenchId, ...(tabKey === undefined ? [] : [tabKey])];
-  const path = `/app/${segments.map(encodeURIComponent).join("/")}`;
-  // The machine is not part of the workbench's name, only of where to ask for it.
-  return machineId === null ? path : `${path}?machine=${encodeURIComponent(machineId)}`;
 }
 
 /** The tab a full-page route names: that key, or the workbench's first tab when it names none. */
@@ -179,12 +155,11 @@ export function workbenchManifestHref(
   tabKey?: string,
   machineId: string | null = null,
 ): string {
-  const segments = [projectId, agentId, workbenchId, ...(tabKey === undefined ? [] : [tabKey])].map(
-    encodeURIComponent,
-  );
   return (
-    `/api/projects/${segments[0]}/agents/${segments[1]}/workbenches/${segments[2]}` +
-    (tabKey === undefined ? "" : `/tabs/${segments[3]}`) +
+    workbenchesBase(projectId, agentId) +
+    "/" +
+    encodeURIComponent(workbenchId) +
+    (tabKey === undefined ? "" : "/tabs/" + encodeURIComponent(tabKey)) +
     "/manifest.webmanifest" +
     (machineId === null ? "" : `?machine=${encodeURIComponent(machineId)}`)
   );
@@ -218,4 +193,11 @@ export function useInstallManifest(
     };
   }, [href]);
   return href;
+}
+
+export function onWorkbenchUpdate(notify: (projectId: string) => void) {
+  const changed = (event: Event) =>
+    notify((event as CustomEvent<WorkbenchUpdatedDetail>).detail.projectId);
+  window.addEventListener(WORKBENCH_UPDATED_EVENT, changed);
+  return () => window.removeEventListener(WORKBENCH_UPDATED_EVENT, changed);
 }

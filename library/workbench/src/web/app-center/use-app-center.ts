@@ -26,6 +26,14 @@
  * is until its machine leaves the Project's list (`awaitedApp`): moving the tiles on screen never
  * drops it (arrangement.ts, `keepUnseenApps`).
  */
+import { workbenchAppBase } from "../../manifest";
+import {
+  WORKBENCH_BUILDING_EVENT,
+  WORKBENCH_NEWS_SETTLE_MS,
+  WORKBENCH_UPDATED_EVENT,
+  type WorkbenchUpdatedDetail,
+} from "../workbenches";
+import { getAppCenter, putAppCenterLayout } from "../api";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   AppCenterLayout,
@@ -40,11 +48,6 @@ import {
   useMachineCatalogs,
   useMachines,
   toastApiError,
-  workbenchAppPath,
-  WORKBENCH_BUILDING_EVENT,
-  WORKBENCH_NEWS_SETTLE_MS,
-  WORKBENCH_UPDATED_EVENT,
-  type WorkbenchUpdatedDetail,
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 
@@ -72,10 +75,10 @@ const remoteApps = createCatalogStore<AppCenterShortcut[]>(
 );
 
 const loadRemoteApps = (projectId: string, machineId: string) =>
-  api.getAppCenter(projectId, machineId).then((r) => r.shortcuts);
+  getAppCenter(projectId, machineId).then((r) => r.shortcuts);
 
 const loadRemoteHidden = (projectId: string, machineId: string) =>
-  api.getAppCenter(projectId, machineId, true).then((r) => r.shortcuts);
+  getAppCenter(projectId, machineId, true).then((r) => r.shortcuts);
 
 /** One machine's apps, as the "Remote machine apps" folder shows them. */
 export interface MachineApps {
@@ -145,7 +148,7 @@ export function useAppCenter(
     try {
       await writes.current;
       if (ask !== asked.current) return;
-      const { shortcuts, layout, unavailable } = await api.getAppCenter(projectId, null, hidden);
+      const { shortcuts, layout, unavailable } = await getAppCenter(projectId, null, hidden);
       if (ask !== asked.current) return;
       setLoaded({ projectId, shortcuts, layout, unavailable });
       setError(null);
@@ -206,7 +209,7 @@ export function useAppCenter(
       machineId: machine.machineId,
       machineLabel: machine.label,
       unavailable: !live,
-      path: workbenchAppPath(
+      path: workbenchAppBase(
         projectId!,
         shortcut.agentId,
         shortcut.workbenchId,
@@ -225,7 +228,7 @@ export function useAppCenter(
       );
       writes.current = writes.current.then(async () => {
         try {
-          await api.putAppCenterLayout(projectId, layout);
+          await putAppCenterLayout(projectId, layout);
         } catch (err) {
           toastApiError(err);
           if (revision === asked.current) void load();

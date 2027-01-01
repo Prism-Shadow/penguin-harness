@@ -95,10 +95,9 @@ export class AppCenterManifestInvalid extends Error {}
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
-function manifestTabs(penguin: Record<string, unknown>) {
+function manifestTabs(penguin: Record<string, unknown>): ManifestTab[] {
   const modules = Array.isArray(penguin["modules"]) ? penguin["modules"] : [];
   const tabs: ManifestTab[] = [];
-  let hasFilePage = false;
   for (const manifest of modules) {
     const contributes = isRecord(manifest) ? manifest["contributes"] : undefined;
     const entries = isRecord(contributes) ? contributes[TABS_KEY] : undefined;
@@ -106,14 +105,10 @@ function manifestTabs(penguin: Record<string, unknown>) {
       if (!isRecord(entry)) continue;
       const { key, title, titleZh } = entry;
       if (typeof key !== "string" || typeof title !== "string") continue;
-      if (Array.isArray(entry["readExtensions"]) && entry["readExtensions"].length) {
-        hasFilePage = true;
-        continue;
-      }
       tabs.push({ key, title, ...(typeof titleZh === "string" ? { titleZh } : {}) });
     }
   }
-  return { tabs, hasFilePage };
+  return tabs;
 }
 
 /** A title field: absent, or a non-empty string of at most 60 characters. */
@@ -232,10 +227,7 @@ async function readDeclaration(
   const penguin = isRecord(pkg) && isRecord(pkg["penguin"]) ? pkg["penguin"] : null;
   if (penguin === null)
     return { manifest: { ...identity, tabs: [], hint: null }, icon: null, colorIcon: null };
-  const { tabs, hasFilePage } = manifestTabs(penguin);
-  // A file-only workbench has no page to open from a shortcut.
-  if (hasFilePage && tabs.length === 0)
-    return { manifest: { ...identity, tabs, hint: null }, icon: null, colorIcon: null };
+  const tabs = manifestTabs(penguin);
   // No declaration reads as the default, shown. The manifest reports that effective value, so the
   // row's switch reads what the App Center does.
   if (penguin["appCenter"] === undefined) {

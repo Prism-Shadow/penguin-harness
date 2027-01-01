@@ -8,10 +8,11 @@
  * server-rewritten HTML): the arrival href is a workbench manifest, and keeping it would
  * leave the install surface on the workbench after the page is gone.
  */
+import { useInstallManifest } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-tabs";
 import { createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
-import { useInstallManifest } from "../src/lib/workbench-tabs";
-import { mount, unmountAll } from "./helpers/dom";
+
+import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const manifestHref = () =>
   document.querySelector<HTMLLinkElement>('link[rel="manifest"]')?.getAttribute("href") ?? null;

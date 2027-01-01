@@ -3,7 +3,7 @@ import {
   parseSessionWorkbenchPage,
   sessionWorkbenchPage,
   sessionWorkbenchPath,
-} from "../src/lib/session-workbenches";
+} from "../dock/session-workbenches";
 
 describe("the address of a Session workbench", () => {
   it("keeps the host, Project and Session explicit even when two machines use the same identifiers", () => {

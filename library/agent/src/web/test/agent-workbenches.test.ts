@@ -20,18 +20,21 @@
  * - The More menu's sidebar row is checked by default; picking it writes the sidebar setting at
  *   once and nothing of the App Center's, and a refused write puts it back.
  */
-import { rowOf } from "./helpers/agent-plugins";
+import { rowOf } from "@prismshadow/penguin-web/test-helpers/agent-plugins";
 import { createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { closeReport, reportStore } from "@prismshadow/penguin-ui";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
-import { ADMIN_ME } from "./helpers/admin-settings";
-import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
-import { ThemeProvider } from "../src/state/theme";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
+import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import {
+  WorkspaceWindows,
+  pageAction,
+} from "@prismshadow/penguin-web/test-helpers/workspace-windows";
+import { ThemeProvider } from "../../../../../packages/web/src/state/theme";
+import { setActiveStrings, zh } from "../../../../../packages/web/src/lib/strings";
+import { en } from "../../../../../packages/web/src/lib/strings-en";
 import {
   AGENT_ID,
   PROJECT_ID,
@@ -40,7 +43,7 @@ import {
   whereIs,
   buttonIn,
   topDialog,
-} from "./helpers/agent-app";
+} from "@prismshadow/penguin-web/test-helpers/agent-app";
 import {
   button,
   click,
@@ -50,7 +53,7 @@ import {
   switchNamed,
   unmountAll,
   waitFor,
-} from "./helpers/dom";
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 const info = (tabs: WorkbenchInfo["tabs"], over: Partial<WorkbenchInfo> = {}): WorkbenchInfo => ({
   id: "support",

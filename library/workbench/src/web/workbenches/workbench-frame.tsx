@@ -6,7 +6,7 @@
  * removal.
  *
  * The page is a separate document, so the app's theme, accent, fonts and text size are copied
- * into it (lib/workbench-theme.ts) on load and on every change, and it stays invisible until they
+ * into it (lib/frame-theme.ts) on load and on every change, and it stays invisible until they
  * are on it: no white flash in a dark app. Its keys reach the app too, so the palette still
  * answers from inside it. A page may ask to fill the app (`parent.postMessage({ type:
  * "penguin:fill-app" }, "*")`, only from this frame): the host that can do that passes
@@ -21,24 +21,23 @@
  * as it always was. Its sound counts for its app, and its app's mute reaches it
  * (lib/frame-audio.ts).
  */
+import { FILL_APP_MESSAGE, workbenchUiUrl, type WorkbenchTab } from "./workbench-tabs";
+import { locatedAppKey } from "../lib/app-center-path";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   forwardFrameKeys,
   PAGE_FRAME_SANDBOX,
   readDocumentTheme,
   themeWorkbenchFrame,
-  FILL_APP_MESSAGE,
-  workbenchUiUrl,
-  type WorkbenchTab,
   documentLangFor,
   useLocale,
   useTheme,
   stampFrameContext,
   useFrameLocation,
   type FrameLocation,
-  locatedAppKey,
   useFrameAudio,
 } from "@prismshadow/penguin-web/internal";
+import { IsolatedFrame } from "./isolated-frame";
 import { WorkbenchModelPicker } from "./workbench-model-picker";
 
 /** How long a page that never finishes loading stays hidden before it is shown as it is. */
@@ -50,17 +49,13 @@ interface FrameProps extends FrameLocation {
   tab: WorkbenchTab;
   /** The page asked to fill the app; absent where it already does (the full page). */
   onFillApp?: () => void;
-  onDocumentReady?: (doc: Document) => void;
 }
 
-export function WorkbenchFrame({
-  projectId,
-  agentId,
-  tab,
-  onFillApp,
-  onDocumentReady,
-  ...location
-}: FrameProps) {
+export function WorkbenchFrame(props: FrameProps) {
+  return props.tab.isolated ? <IsolatedFrame {...props} /> : <AppFrame {...props} />;
+}
+
+function AppFrame({ projectId, agentId, tab, onFillApp, ...location }: FrameProps) {
   const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
   const lang = documentLangFor(useLocale().locale);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
@@ -74,33 +69,15 @@ export function WorkbenchFrame({
   // effect runs after this one's.
   const context = useRef({ lang, projectId });
   context.current = { lang, projectId };
-  // Activity can hide the frame across a reload. Its load event and the first paint
-  // on return must agree on which document has already received its context.
-  const notified = useRef(new WeakSet<Document>());
-  const ready = useRef(onDocumentReady);
-  ready.current = onDocumentReady;
-  const notifyDocument = useCallback(() => {
-    const frame = frameRef.current;
-    const doc = frame?.contentDocument;
-    if (!ready.current || !doc || doc.readyState !== "complete" || notified.current.has(doc))
-      return;
-    if (doc.URL.split("#", 1)[0] !== frame?.src.split("#", 1)[0]) return;
-    notified.current.add(doc);
-    ready.current(doc);
-  }, []);
   const applyTheme = useCallback(() => {
     themeWorkbenchFrame(frameRef.current, readDocumentTheme(document));
     stampFrameContext(frameRef.current, context.current);
   }, []);
   useEffect(() => {
-    const id = requestAnimationFrame(() => {
-      applyTheme();
-      notifyDocument();
-    });
+    const id = requestAnimationFrame(applyTheme);
     return () => cancelAnimationFrame(id);
   }, [
     applyTheme,
-    notifyDocument,
     dark,
     appliedTheme,
     accent,
@@ -125,9 +102,8 @@ export function WorkbenchFrame({
     // The page's keys reach the app too, so the palette still answers after focus moves into it.
     detachKeys.current();
     detachKeys.current = forwardFrameKeys(frameRef.current);
-    notifyDocument();
     setShownKey(frameKey);
-  }, [applyTheme, frameKey, notifyDocument]);
+  }, [applyTheme, frameKey]);
   useEffect(() => {
     const id = setTimeout(() => setShownKey(frameKey), FRAME_REVEAL_TIMEOUT_MS);
     return () => clearTimeout(id);

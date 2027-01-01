@@ -175,9 +175,6 @@ import {
   failureNode,
   useProjectIfAny,
   startDownload,
-  extOf,
-  workbenchTabsOf,
-  type WorkbenchTab,
   type FilesScope,
   type DragSignal,
   type ComposerReference,
@@ -190,12 +187,7 @@ import {
   useDockCovered,
   useMachineReach,
 } from "@prismshadow/penguin-library-session/web";
-import {
-  WorkbenchPages,
-  type WorkbenchPagesHandle,
-} from "@prismshadow/penguin-library-workbench/web";
-import { useAgentWorkbenches } from "./use-agent-workbenches";
-
+import { useFilePreview } from "@prismshadow/penguin-library-workbench/web";
 import { WorkspaceTreeView } from "./workspace-tree-view";
 
 /**
@@ -238,7 +230,7 @@ interface Preview {
   name: string;
   kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported" | "handler";
   /** Only the page chosen on this click may render the file. */
-  handler?: WorkbenchTab;
+  handler?: string;
   /** Content for kind=text/md/html (may be truncated). */
   content?: string;
   truncated?: boolean;
@@ -509,20 +501,12 @@ export function WorkspaceBrowser({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const files = useMemo(() => filesApi(scope), [scopeKey]);
   const owner = scope.kind === "session" ? fileAgent : undefined;
-  const { rows: apps, atSelection } = useAgentWorkbenches(
-    owner?.projectId,
-    owner?.agentId,
-    files.machineId,
-  );
-  const handlerFor = useCallback(
-    (name: string, rows = apps) => {
-      if (!rows || !name.includes(".")) return;
-      const matches = workbenchTabsOf(rows, files.machineId, extOf(name)).filter((t) => !t.error);
-      // Never send a file to an arbitrary app when more than one claims it.
-      return matches.length === 1 ? matches[0] : undefined;
-    },
-    [apps, files.machineId],
-  );
+  const {
+    select: selectPreview,
+    matches,
+    closeUnder: closePagesUnder,
+    render: renderPreview,
+  } = useFilePreview(owner, files.machineId, scopeKey, (path) => files.fileUrl(path));
   const filesRef = useRef(files);
   filesRef.current = files;
   const scopeKeyRef = useRef(scopeKey);
@@ -572,15 +556,8 @@ export function WorkspaceBrowser({
   const [toggled, setToggled] = useState<TreeToggle | null>(null);
   // -------------------------------------------------------------------- preview / editor
   const [preview, setPreview] = useState<Preview | null>(null);
-  const pages = useRef<WorkbenchPagesHandle>(null);
-  const closePagesUnder = (path: string) =>
-    pages.current?.close((id) => id === path || id.startsWith(path + "/"));
   const editOnOpen = useRef<string | null>(null);
-  const current = preview?.handler && handlerFor(preview.name);
-  const handler =
-    current && current.tabId === preview?.handler?.tabId && current.uiRev === preview.handler.uiRev
-      ? current
-      : undefined;
+  const handler = preview?.handler && matches(preview.path, preview.handler);
   /** Rendered view or native file, including the source view of HTML and Markdown. */
   const [richView, setRichView] = useState<"rendered" | "source">("rendered");
   const filePage = preview?.kind === "handler" && richView === "rendered" && handler;
@@ -853,11 +830,11 @@ export function WorkspaceBrowser({
           !unsavedDrafts.has(draftKey(key, filePath)) &&
           editOnOpen.current !== filePath
         ) {
-          const tab = handlerFor(name, await atSelection());
+          const open = await selectPreview(filePath);
           if (nonce !== previewSeq || scopeKeyRef.current !== key) return;
-          if (tab) {
+          if (open) {
             if (reachRef.current.reading === null) {
-              present({ path: filePath, name, kind: "handler", nonce, handler: tab });
+              present({ path: filePath, name, kind: "handler", nonce, handler: open() });
             }
             return;
           }
@@ -944,7 +921,7 @@ export function WorkspaceBrowser({
         if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
       }
     },
-    [scopeKey, files, handlerFor, atSelection],
+    [scopeKey, files, selectPreview],
   );
 
   // Original, or losing the selected page, ends its preview. Installing another handler
@@ -2780,35 +2757,7 @@ export function WorkspaceBrowser({
     />
   );
 
-  const previewPane = owner ? (
-    <WorkbenchPages
-      key={JSON.stringify([scopeKey, owner.projectId, owner.agentId])}
-      ref={pages}
-      {...owner}
-      active={filePage ? shown?.path : undefined}
-      resolve={(path) => handlerFor(baseName(path))}
-      onDocumentReady={async (path, doc) => {
-        // An Agent update may already be in flight when a slow document finishes loading.
-        const name = baseName(path);
-        const opened = handlerFor(name);
-        const live = handlerFor(name, await atSelection());
-        if (
-          !live ||
-          live.tabId !== opened?.tabId ||
-          live.uiRev !== opened.uiRev ||
-          !doc.defaultView
-        )
-          return;
-        const file = { path, name, fileUrl: files.fileUrl(path), readOnly: true };
-        Object.assign(doc, { penguinFile: file });
-        doc.dispatchEvent(new Event("penguin:file"));
-      }}
-    >
-      {nativePreview}
-    </WorkbenchPages>
-  ) : (
-    nativePreview
-  );
+  const previewPane = renderPreview(filePage ? shown?.path : undefined, nativePreview);
 
   // The machine's cover while it is out of reach — unless a remote conversation's dock already
   // stands under its own, which says the same.

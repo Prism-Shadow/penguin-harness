@@ -1,5 +1,5 @@
 import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
-import type { OpenPage } from "./page-layout";
+import type { OpenPage } from "@prismshadow/penguin-web/internal";
 
 export type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 

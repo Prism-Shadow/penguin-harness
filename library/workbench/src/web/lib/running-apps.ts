@@ -20,15 +20,16 @@
  *
  * Nothing here is saved: a reload starts with no app running.
  */
+import { windowEntryState, windowInFront, windowSearch } from "./app-window-address";
+import { APP_CENTER_PATH } from "./app-center-path";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router";
 import type { AppCenterShortcut, IconRef } from "@prismshadow/penguin-server/api";
-import { useLocale } from "../state/locale";
-import { useProject } from "../state/project";
-import { windowEntryState, windowInFront, windowSearch } from "./app-window-address";
-import { APP_CENTER_PATH } from "./app-center-path";
-import { localizedText } from "./skill-use";
-import type { SystemShortcut } from "./system-apps";
+import { useLocale } from "@prismshadow/penguin-web/internal";
+import { useProject } from "@prismshadow/penguin-web/internal";
+
+import { localizedText } from "@prismshadow/penguin-web/internal";
+import type { SystemShortcut } from "@prismshadow/penguin-web/internal";
 
 /**
  * A running app's App Center shortcut, with the machine its Agent lives on (none: this server), and

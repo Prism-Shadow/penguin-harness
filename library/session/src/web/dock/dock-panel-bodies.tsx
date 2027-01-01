@@ -11,11 +11,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { RESIZE_HANDLE_PX } from "@prismshadow/penguin-ui";
-import {
-  PageIdentity,
-  dockPageId,
-  sessionWorkbenchKindOfPage,
-} from "@prismshadow/penguin-web/internal";
+import { PageIdentity, dockPageId } from "@prismshadow/penguin-web/internal";
+import { sessionWorkbenchKindOfPage } from "./session-workbenches";
 import {
   borrowedDockPanel,
   dockTabs,

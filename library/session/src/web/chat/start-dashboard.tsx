@@ -1,4 +1,5 @@
 import { Fragment, useRef, useState } from "react";
+import { appGlyphOf } from "@prismshadow/penguin-library-workbench/web/app-center/app-marks";
 import type { ReactNode } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 
@@ -17,7 +18,6 @@ import {
   PENGUIN_LOGO_URL,
   S,
   VersionStamp,
-  appGlyphOf,
   useLocale,
   useProject,
   useVersionInfo,

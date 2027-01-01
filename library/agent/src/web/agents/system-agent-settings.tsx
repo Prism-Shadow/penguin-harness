@@ -1,13 +1,15 @@
 import { AgentOverviewField, AgentStateSection } from "./agent-overview-fields";
+import {
+  appArtOfEntry,
+  appIdOf,
+} from "@prismshadow/penguin-library-workbench/web/app-center/app-marks";
+import { useRestoreApp } from "@prismshadow/penguin-library-workbench/web/lib/running-apps";
 import { useNavigate } from "react-router";
 import type { AgentConfigResponse } from "@prismshadow/penguin-library-agent/types";
 import { AppTileIcon, Button, ListRow, Pill, SettingsList } from "@prismshadow/penguin-ui";
 import {
-  appArtOfEntry,
-  appIdOf,
   localizedText,
   S,
-  useRestoreApp,
   systemAppKey,
   useSystemApps,
   useLocale,

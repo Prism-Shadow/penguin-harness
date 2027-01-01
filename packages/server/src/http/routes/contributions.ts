@@ -54,12 +54,14 @@ export interface WebShellSlots {
   pageRemovals: WebPageRemovalData;
   /** A tab on the Agent settings page. */
   agentTabs: { key: string; order: number; renderer: RendererRef };
+  /** Associate file types with an existing page without changing its launcher. */
+  filePreviews: { tab: string; extensions: string[] };
   /**
    * A tab beside a Session's chat. A workbench contributes here too, from its own tree, where
    * the host publishes this slot under this module's name and scopes the tab to its Agent.
    */
   sessionTabs: {
-    readExtensions?: string[];
+    isolated?: true;
     key: string;
     title: string;
     titleZh?: string;
