@@ -216,7 +216,9 @@ export class Rings {
   private seat() {
     if (!this.width || !this.people.length) return;
     const { disc } = this.center;
-    const longest = Math.max(...this.people.slice(0, 200).map((name) => this.sprite(name, DIM).width));
+    const longest = Math.max(
+      ...this.people.slice(0, 200).map((name) => this.sprite(name, DIM).width),
+    );
     const room = longest / this.scale + this.size * 0.9;
     const gap = this.size * 2.5;
     const before = this.rings;
@@ -233,7 +235,11 @@ export class Rings {
       }
       from += seats;
       this.rings.push({
-        radius, names, from: 0, way: 0, speed: 0,
+        radius,
+        names,
+        from: 0,
+        way: 0,
+        speed: 0,
         angle: before[n]?.angle ?? n * 0.7,
       });
       if (from >= this.people.length && n >= 4) break;
@@ -321,8 +327,10 @@ export class Rings {
       pen.globalAlpha = 1 - go * 0.5;
       const seated = this.phase === "rest";
       this.stamp(
-        pen, this.sprite(name, GOLD),
-        x + Math.cos(a) * r, y + Math.sin(a) * r,
+        pen,
+        this.sprite(name, GOLD),
+        x + Math.cos(a) * r,
+        y + Math.sin(a) * r,
         (a - UP) * (1 - go),
         seated ? 1.12 : 1 + 0.75 * glow + go * 1.4,
       );
@@ -337,7 +345,12 @@ export class Rings {
       top.fillStyle = paper.tint;
       top.setTransform(k, 0, 0, k, paper.x * k, paper.y * k);
       top.rotate(paper.turn);
-      top.fillRect(-4, -7 * Math.abs(Math.cos(paper.turn * 1.3)), 8, 14 * Math.abs(Math.cos(paper.turn * 1.3)));
+      top.fillRect(
+        -4,
+        -7 * Math.abs(Math.cos(paper.turn * 1.3)),
+        8,
+        14 * Math.abs(Math.cos(paper.turn * 1.3)),
+      );
     }
     top.globalAlpha = 1;
   }

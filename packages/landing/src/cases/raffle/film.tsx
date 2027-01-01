@@ -41,7 +41,12 @@ export function Film({
           <h4>{T.filmTitle}</h4>
         </div>
         {shots.map((shot, n) => (
-          <div key={shot.name} className="raffle-shot" style={at(n + 1)} data-count={shot.names.length}>
+          <div
+            key={shot.name}
+            className="raffle-shot"
+            style={at(n + 1)}
+            data-count={shot.names.length}
+          >
             <p>{shot.name}</p>
             <ul>
               {shot.names.map((name, i) => (
@@ -57,7 +62,10 @@ export function Film({
           <h4>{T.filmEnd}</h4>
           <p>{T.title}</p>
         </div>
-        <i className="raffle-time" style={{ "--all": `${(shots.length + 2) * SHOT_S}s` } as CSSProperties} />
+        <i
+          className="raffle-time"
+          style={{ "--all": `${(shots.length + 2) * SHOT_S}s` } as CSSProperties}
+        />
       </div>
       <div className="raffle-film-tools">
         <button type="button" onClick={() => setRun(run + 1)}>

@@ -16,10 +16,18 @@ function any(n: number): number {
 export function pick(people: string[], won: Won, count: number): string[] {
   const taken = new Set(won.flat());
   const pool = people.filter((name) => !taken.has(name));
-  return Array.from({ length: Math.min(count, pool.length) }, () => pool.splice(any(pool.length), 1)[0]!);
+  return Array.from(
+    { length: Math.min(count, pool.length) },
+    () => pool.splice(any(pool.length), 1)[0]!,
+  );
 }
 
 /** One name a line; empty lines and doubles go. */
 export const namesIn = (text: string): string[] => [
-  ...new Set(text.split(/[\n,，;；]/).map((name) => name.trim()).filter(Boolean)),
+  ...new Set(
+    text
+      .split(/[\n,，;；]/)
+      .map((name) => name.trim())
+      .filter(Boolean),
+  ),
 ];

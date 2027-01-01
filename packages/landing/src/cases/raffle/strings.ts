@@ -55,13 +55,22 @@ const en: Words = {
 
 export const words = (lang: "zh" | "en"): Words => (lang === "zh" ? zh : en);
 
-const FAMILY = "林陈沈周许何吕施孔曹严华金魏陶姜戚谢邹喻柏窦章云苏潘葛奚范彭郎鲁韦昌马苗凤花方俞任袁柳".split("");
+const FAMILY =
+  "林陈沈周许何吕施孔曹严华金魏陶姜戚谢邹喻柏窦章云苏潘葛奚范彭郎鲁韦昌马苗凤花方俞任袁柳".split(
+    "",
+  );
 const GIVEN =
-  "书瑶 子墨 雨桐 嘉宁 思远 若曦 明哲 知夏 景行 安然 乐怡 承宇 清越 星野 南乔 舒窈 云帆 予安 晴川 慕白 亦凡 初晴 怀瑾 以沫 听澜 望舒 言蹊 念一 青禾 修远".split(" ");
+  "书瑶 子墨 雨桐 嘉宁 思远 若曦 明哲 知夏 景行 安然 乐怡 承宇 清越 星野 南乔 舒窈 云帆 予安 晴川 慕白 亦凡 初晴 怀瑾 以沫 听澜 望舒 言蹊 念一 青禾 修远".split(
+    " ",
+  );
 const FIRST =
-  "Ada Ben Cleo Dan Elif Finn Gwen Hugo Iris Jonas Kaya Liam Mina Noah Olga Paul Quinn Rosa Sam Tess Uma Vera Will Yara Zoe Anton Bea Carl Dora Emil".split(" ");
+  "Ada Ben Cleo Dan Elif Finn Gwen Hugo Iris Jonas Kaya Liam Mina Noah Olga Paul Quinn Rosa Sam Tess Uma Vera Will Yara Zoe Anton Bea Carl Dora Emil".split(
+    " ",
+  );
 const LAST =
-  "Abbot Brook Cole Dale Ellis Frost Grove Hale Ives Jarvis Knox Lowe Marsh North Oakes Penn Reed Stone Thorn Vale Ward York Birch Clay Dunn".split(" ");
+  "Abbot Brook Cole Dale Ellis Frost Grove Hale Ives Jarvis Knox Lowe Marsh North Oakes Penn Reed Stone Thorn Vale Ward York Birch Clay Dunn".split(
+    " ",
+  );
 
 /** Invented guests: no two alike. */
 export function guests(lang: "zh" | "en"): string[] {

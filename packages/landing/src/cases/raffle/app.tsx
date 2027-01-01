@@ -87,7 +87,9 @@ function Raffle({ lang, active, still, keep, onUse }: CaseProps) {
     const made = new Rings(back.current!, front.current!, FONT);
     rings.current = made;
     made.onLand = () => {
-      setWon((now) => now.map((names, n) => (n === live.current.prize ? [...names, ...coming.current] : names)));
+      setWon((now) =>
+        now.map((names, n) => (n === live.current.prize ? [...names, ...coming.current] : names)),
+      );
       setState("rest");
     };
     const box = root.current!;
@@ -103,9 +105,10 @@ function Raffle({ lang, active, still, keep, onUse }: CaseProps) {
     const observer = new ResizeObserver(measure);
     observer.observe(box);
     // The names are pictures: drawn again once their lettering is there.
-    void document.fonts
-      .load(`600 17px ${FONT}`, live.current.people.join(""))
-      .then(() => made.relettered(), () => {});
+    void document.fonts.load(`600 17px ${FONT}`, live.current.people.join("")).then(
+      () => made.relettered(),
+      () => {},
+    );
     return () => {
       observer.disconnect();
       made.pause();
@@ -117,15 +120,19 @@ function Raffle({ lang, active, still, keep, onUse }: CaseProps) {
     else rings.current?.pause();
   }, [active]);
 
-  const race = useCallback((n: number) => {
-    const { won, people } = live.current;
-    setPrize(n);
-    // All drawn: the prize is drawn anew, and its winners are in again.
-    if (won[n]!.length >= T.prizes[n]!.count) setWon(won.map((names, i) => (i === n ? [] : names)));
-    rings.current!.invite(people);
-    rings.current!.race();
-    setState("race");
-  }, [T]);
+  const race = useCallback(
+    (n: number) => {
+      const { won, people } = live.current;
+      setPrize(n);
+      // All drawn: the prize is drawn anew, and its winners are in again.
+      if (won[n]!.length >= T.prizes[n]!.count)
+        setWon(won.map((names, i) => (i === n ? [] : names)));
+      rings.current!.invite(people);
+      rings.current!.race();
+      setState("race");
+    },
+    [T],
+  );
 
   const stop = useCallback(() => {
     const { won, people, prize } = live.current;
