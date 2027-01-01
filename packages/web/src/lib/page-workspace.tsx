@@ -1,10 +1,6 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { leaveWindow } from "@prismshadow/penguin-library-workbench/web/lib/app-window-address";
+import { useContext, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { matchPath, useLocation, useNavigate } from "react-router";
 
-import { parseSessionWorkbenchPage } from "@prismshadow/penguin-library-session/web/dock/session-workbenches";
-
-import { useAppPages } from "@prismshadow/penguin-library-workbench/web/app-center/app-pages";
 import { S } from "./strings";
 import { useAuth } from "../state/auth";
 import { useProject } from "../state/project";
@@ -24,6 +20,7 @@ import {
   sessionAppPair,
   sessionToolTarget,
   contextualDockPage,
+  contextualDockAddress,
   dockPageKey,
   dockPageId,
 } from "./session-app-dock";
@@ -35,7 +32,11 @@ import { getSession } from "../api/endpoints";
 import { focusSessionMachine, machineForSession } from "./session-machines";
 import { readsSession } from "./session-page";
 import { toastApiError } from "./toast-api-error";
-import { PageWorkspaceContext as Context, type SessionLocation } from "./page-workspace-context";
+import {
+  PageNavigation,
+  PageWorkspaceContext as Context,
+  type SessionLocation,
+} from "./page-workspace-context";
 
 interface DockOperations {
   clearDockPages(): void;
@@ -71,13 +72,9 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       : null;
   const hosts = useRef(new Map<string, OpenPage>());
   const resourceOwners = useRef(new Map<string, NonNullable<OpenPage["resourceHost"]>>());
-  const {
-    catalog,
-    current: appPage,
-    fullPath,
-    inLayer,
-    closeWindow,
-  } = useAppPages(location, contentPath);
+  const navigation = useContext(PageNavigation);
+  const appPage = navigation?.current ? { ...navigation.current, path: contentPath } : null;
+  const home = navigation?.home ?? "/";
   // A Session tool may also have a system directory. Its addressed resource wins.
   let current = appPage?.kind === "system" ? null : appPage;
   if (!current && sessionId)
@@ -200,7 +197,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   function go(next: PageLayout, replace = false, closed?: () => void) {
     // The last open draft already occupies /chat/new. Dismissing it must reveal another surface.
     const fallback =
-      currentId === "chat:new" || next.minimized.includes("chat:new") ? catalog.path : "/chat/new";
+      currentId === "chat:new" || next.minimized.includes("chat:new") ? home : "/chat/new";
     const pair = sessionAppPair(next);
     let to = next.pages.find((entry) => entry.id === next.focus)?.path ?? fallback;
     if (pair) {
@@ -488,7 +485,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     const before = ref.current;
     const page = before.pages.find((entry) => entry.id === id);
     if (!page) return;
-    const closed = keepOpen ? undefined : closeWindow(page);
+    const closed = keepOpen ? undefined : navigation?.closeWindow(page);
     const removed = closePage(before, id);
     let next = keepOpen
       ? {
@@ -523,6 +520,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     // A workspace restore owns its return layout. Only an App Center launch or direct
     // window address should traverse the launcher's host history when dismissed.
     if (
+      navigation &&
       currentId === id &&
       page.kind === "window" &&
       location.state?.workspaceRequest == null &&
@@ -530,14 +528,12 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       (keepOpen ||
         !next.focus ||
         next.pages.find((item) => item.id === next.focus)?.path ===
-          (location.state?.returnTo ?? catalog.path))
+          (location.state?.returnTo ?? home))
     ) {
       const to =
-        location.state?.returnTo ??
-        next.pages.find((item) => item.id === next.focus)?.path ??
-        catalog.path;
+        location.state?.returnTo ?? next.pages.find((item) => item.id === next.focus)?.path ?? home;
       pending.current = { to, token: 0, layout: next, ...(closed ? { closed } : {}) };
-      leaveWindow(navigate, location);
+      navigation.leave();
     } else if (currentId === id) go(next, true, closed);
     else {
       closed?.();
@@ -553,7 +549,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       void navigate(page.path, { state: { nativeAppFullScreen: page.id, returnTo: path } });
       return;
     }
-    const target = fullPath(page);
+    const target = navigation?.fullPath(page);
     if (!target) return;
     if (pair?.app.id === page.id) {
       // Keep both live panes; the address bar and a separately opened link still use
@@ -611,14 +607,14 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   function canDockRunningApp(session: OpenPage, app: OpenPage) {
     if (session.kind !== "session" || (app.kind !== "window" && app.kind !== "system"))
       return false;
-    const resource = parseSessionWorkbenchPage(app);
+    const resource = contextualDockAddress(app);
     if (!resource) return sessionToolTarget(app.path) === undefined;
     const id = pageSessionId(session);
     const host = session.sessionHost;
     return (
-      resource.address.sessionId === id &&
-      resource.address.projectId === (host?.session.projectId ?? projectId) &&
-      resource.address.machineId === (host ? host.machineId : machineForSession(id))
+      resource.sessionId === id &&
+      resource.projectId === (host?.session.projectId ?? projectId) &&
+      resource.machineId === (host ? host.machineId : machineForSession(id))
     );
   }
   const separate = (page: OpenPage) => {
@@ -632,7 +628,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
         scope: lifetime.scope,
         accountScope: lifetime.accountScope,
         current,
-        inLayer,
+        ...(navigation ? { inLayer: navigation.inLayer } : {}),
         pageForDrag,
         resumeDraft,
         openBesideSession,

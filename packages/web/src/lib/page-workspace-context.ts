@@ -54,3 +54,13 @@ export interface Workspace {
 
 export const PageWorkspaceContext = createContext<Workspace | null>(null);
 export const usePageWorkspace = () => useContext(PageWorkspaceContext);
+
+/** Optional navigation supplied by the signed-in page owner, outside the layout. */
+export const PageNavigation = createContext<{
+  home: string;
+  current: OpenPage | null;
+  fullPath(page: OpenPage): string | undefined;
+  closeWindow(page: OpenPage): (() => void) | undefined;
+  inLayer(page: OpenPage): boolean;
+  leave(): void;
+} | null>(null);

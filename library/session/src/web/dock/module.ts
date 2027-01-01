@@ -109,6 +109,9 @@ export class DockModule {
         if (!definition) return null;
         return sessionWorkbenchPage(ref.kind, ref.address, definition.label());
       },
+      address(page) {
+        return parseSessionWorkbenchPage(page)?.address ?? null;
+      },
       existingPanelId(page) {
         return parseSessionWorkbenchPage(page)?.kind ?? null;
       },
