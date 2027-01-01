@@ -152,6 +152,7 @@ export function TraceFigure({
     const agent = box.querySelector<HTMLElement>(".tl-agent-seat")!;
     const sheets = [...box.querySelectorAll<HTMLElement>(".tl-sheet")];
     const seats = [...box.querySelectorAll<HTMLElement>(".tl-lens-seat")];
+    const fields = [...box.querySelectorAll<HTMLElement>("[data-field]")];
     const lines = [...box.querySelectorAll<SVGPathElement>("[data-line]")];
     const names = [...box.querySelectorAll<HTMLElement>("[data-round]")];
     const SOURCES = sourcesOf(sources.length);
@@ -197,8 +198,16 @@ export function TraceFigure({
         const height = LENS_HEIGHT * scale;
         return { under: { x, y: y - height, width: field.width * scale, height } };
       };
-      const dug = way < 2 ? 1 - smooth(clamp(way * 2.2)) : smooth(clamp((way - 3.5) * 2));
-      const come = way < 2 ? smooth(clamp(way * 2 - 1)) : 1 - smooth(clamp((way - 3) * 2.2));
+      /** One set of tapes goes while the other comes, and the first is back for the next round. */
+      const turn = way < 2 ? way : 4 - way;
+      const dug = 1 - smooth(clamp(turn * 1.9));
+      const come = smooth(clamp(turn * 1.9 - 0.7));
+      // The lenses come and go with their tapes, and make way for the run that decides.
+      for (const field of fields) {
+        const shown =
+          field.dataset.field === "sources" ? dug : come * (1 - smooth(clamp((way - 2) * 2.2)));
+        field.style.opacity = shown.toFixed(3);
+      }
       paintTapes(
         ctx,
         fitCanvas(canvas),

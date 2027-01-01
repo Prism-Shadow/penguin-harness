@@ -362,13 +362,6 @@
 }
 
 /* ---------- What each beat brings ---------- */
-.tl-field {
-  transition: opacity 400ms;
-}
-.tl-stage:not([data-beat="0"], [data-beat="4"]) [data-field="sources"],
-.tl-stage:not([data-beat="1"], [data-beat="2"]) [data-field="cases"] {
-  opacity: 0;
-}
 /* The Agent knows what its helpers found once they have found it. */
 .tl-late {
   animation: tl-arrive 400ms 2.6s both;
@@ -447,6 +440,7 @@
   margin-inline: auto;
   grid-template-columns: repeat(3, 1fr);
   gap: 2rem;
+  padding-bottom: 1rem;
 }
 .tl-track[data-still="true"] .tl-steps :is(strong, span) {
   position: static;
