@@ -95,6 +95,11 @@ export async function runTui(
   const words = t.tui;
   const tui = new TuiAltScreen(terminal, false, undefined, {
     scrollToEndIndicator: () => reverse(` ↓ ${words.newest} `),
+    // The library says "Copied!", in English and of a terminal that may have refused.
+    copySelection: async (text) => {
+      terminal.write(`\x1b]52;c;${Buffer.from(text).toString("base64")}\x07`);
+      return words.copied;
+    },
   });
   const transcript = new Transcript(t);
   transcript.allOpen = verbose;
