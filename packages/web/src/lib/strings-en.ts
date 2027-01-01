@@ -1008,7 +1008,7 @@ export const en: Strings = {
       "You turned notifications on elsewhere, but this browser can't show them yet. Turn this on, then choose Allow when your browser asks.",
     autoUpdateCheck: "Check for updates automatically",
     autoUpdateCheckInfo:
-      "The desktop app asks whether a new version is out shortly after it starts and every 6 hours after that. It only asks; it never downloads on its own. Turned off, it no longer goes online for this by itself. The Check for updates button in About works either way.",
+      "The desktop app looks for a new version shortly after it starts and every 6 hours after that. It never downloads one on its own. Turned off, it makes no connection for updates by itself; the Check for updates button in About still works.",
     autoUpdateCheckHeld: "Turned off by the environment variable PENGUIN_UPDATE_CHECK=off",
     trayIcon: "Tray icon",
     trayIconInfo:

@@ -1113,7 +1113,7 @@ export const zh = {
     /** Desktop shell only: the app's automatic release check. Absent in a browser. */
     autoUpdateCheck: "自动检查更新",
     autoUpdateCheckInfo:
-      "桌面应用在启动后和此后每 6 小时查询一次有没有新版本，只查询，不会自动下载。关闭后不再自动联网查询，「应用信息」里的「检查更新」按钮仍可随时使用。",
+      "桌面应用在启动后不久查询一次有没有新版本，此后每 6 小时查询一次，不会自动下载。关闭后不再为更新自动联网，「应用信息」里的「检查更新」按钮照常可用。",
     autoUpdateCheckHeld: "已由环境变量 PENGUIN_UPDATE_CHECK=off 关闭",
     /** Desktop shell only: the system-tray icon. Absent in a browser. */
     trayIcon: "托盘图标",
