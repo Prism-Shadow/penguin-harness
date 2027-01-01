@@ -141,9 +141,13 @@ the build script, and `TERMINAL_GLIBC` in `packages/server/src/machines/diagnose
 
 ## Windows signing
 
-Signed Windows builds download the latest EVSign CLI from the vendor. The job logs the
-SHA-256 and signer for troubleshooting. It requires a valid Authenticode signature and a
-signing certificate. The packaging hook repeats the check before each use.
+Signed Windows builds use the EVSign CLI pinned in `packages/desktop/build/evsign-client.json`.
+The workflow checks its SHA-256, Authenticode signature and timestamp after download. The
+packaging hook repeats those checks before each invocation. Only packaging receives the key.
+
+To rotate the CLI, verify the vendor's versioned download on Windows without running it.
+Check the publisher, the timestamp and the SHA-256 against the intended release, then update
+the URL and digest together in a reviewed change. A publisher name alone cannot identify the CLI.
 
 When the installer publisher changes, check the signed artifacts, timestamps and update
 metadata. The updater checks SHA-512 on new downloads and when it reuses a file from a

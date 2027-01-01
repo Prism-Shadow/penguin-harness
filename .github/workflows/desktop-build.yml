@@ -305,16 +305,18 @@ jobs:
 
       # Only the packaging step receives the key. The signing hook checks the client again
       # immediately before each invocation, including the temporary NSIS uninstaller.
-      - name: Download and verify the latest EVSign CLI
+      - name: Download and verify the pinned EVSign CLI
         if: runner.os == 'Windows' && env.REQUIRE_WINDOWS_SIGNING == 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $ProgressPreference = "SilentlyContinue"
+          $manifest = Join-Path $env:GITHUB_WORKSPACE "packages/desktop/build/evsign-client.json"
+          $pin = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
           $client = Join-Path $env:RUNNER_TEMP "evsign-client.exe"
 
           Invoke-WebRequest `
-            -Uri "https://mc.evsign.cn/evsign-client-cli-windows-latest" `
+            -Uri $pin.url `
             -OutFile $client `
             -MaximumRedirection 5 `
             -TimeoutSec 120
@@ -325,6 +327,9 @@ jobs:
 
           $hash = (Get-FileHash -LiteralPath $client -Algorithm SHA256).Hash
           Write-Host "EVSign CLI SHA256: $hash"
+          if ($hash -ne $pin.sha256) {
+            Write-Error "EVSign CLI SHA-256 does not match the reviewed version."
+          }
 
           $signature = Get-AuthenticodeSignature -LiteralPath $client
           $signature | Format-List `
@@ -339,6 +344,10 @@ jobs:
 
           if ($null -eq $signature.SignerCertificate) {
             Write-Error "EVSign CLI has no signing certificate."
+          }
+
+          if ($null -eq $signature.TimeStamperCertificate) {
+            Write-Error "EVSign CLI has no signature timestamp."
           }
 
           "EVSIGN_CLIENT=$client" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append

@@ -1,4 +1,4 @@
-# Allow the Windows signing tool to change publishers
+# Verify the Windows signing tool when its publisher changes
 
 - **Date:** 2026-12-28
 - **Type:** fix
@@ -7,4 +7,4 @@
 
 [中文版](2026-12-28-evsign-publisher-rotation.zh.md)
 
-Windows builds kept downloading the latest EVSign CLI from the vendor. The build checked for a valid Authenticode signature and a signing certificate after download and before each use, and dropped the publisher name check.
+Windows builds download a specific EVSign CLI version and check its SHA-256, Authenticode signature and timestamp after download and before each use. Only the packaging step receives the signing key.

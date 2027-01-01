@@ -15,8 +15,9 @@ function Describe-Certificate($cert) {
 @{ status = [int]$sig.Status; path = $sig.Path; signer = (Describe-Certificate $sig.SignerCertificate); timestamp = (Describe-Certificate $sig.TimeStamperCertificate) } | ConvertTo-Json -Depth 4 -Compress
 `;
 
-// Packaged files also need a timestamp. The EVSign CLI only needs a valid signature and signer.
-function verifyWindowsSignature(file, { allowUnsigned = false, requireTimestamp = true } = {}) {
+// Both the signing tool and packaged files need a valid timestamped signature.
+// The hook also checks the signing tool's bytes against the reviewed SHA-256.
+function verifyWindowsSignature(file, { allowUnsigned = false } = {}) {
   const failure = () => new Error(`Windows signature acceptance failed: ${path.basename(file)}`);
   if (!path.isAbsolute(file) || file.includes("\0") || !process.env.SystemRoot) throw failure();
   const env = Object.fromEntries(
@@ -54,12 +55,7 @@ function verifyWindowsSignature(file, { allowUnsigned = false, requireTimestamp 
     )
       throw failure();
     if (allowUnsigned && report.status === 2 && !report.signer && !report.timestamp) return report;
-    if (
-      report.status !== 0 ||
-      report.signer == null ||
-      (requireTimestamp && report.timestamp == null)
-    )
-      throw failure();
+    if (report.status !== 0 || report.signer == null || report.timestamp == null) throw failure();
     return report;
   } catch {
     throw failure();

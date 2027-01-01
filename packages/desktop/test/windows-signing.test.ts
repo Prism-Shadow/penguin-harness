@@ -1,5 +1,5 @@
 /**
- * Build-time Authenticode acceptance and the EVSign hook, with native processes as the only fake.
+ * Build-time Authenticode acceptance and the EVSign hook, using a pinned fixture and fake native processes.
  * - Given a valid, timestamped signature from any signer, acceptance passes.
  * - Given an invalid, unsigned or revoked signature, a missing signer or timestamp, a report for
  *   another file or output that is not a report, acceptance fails.
@@ -10,16 +10,17 @@
  * - Given no SystemRoot or an unusable input path, acceptance fails before launching anything.
  * - Given a real signed and timestamped executable (Node's own, on Windows), the actual
  *   PowerShell script accepts it.
- * - Given a valid CLI signature from a new publisher, signing proceeds even without a timestamp.
- *   Unsigned or invalid clients and missing signing certificates stop before the CLI sees a key.
+ * - Given a pinned CLI with a valid timestamped signature from a new publisher, signing proceeds.
+ *   Changed, unsigned, invalid or untimestamped clients stop before the CLI sees a key.
  * - Given each signing target (including NSIS's temporary uninstaller), the hook signs it with
  *   EVSign and then verifies it; other files and other hashes are left alone.
  * - Given no key, only a dry-run continues; given no client, a failed CLI or an untimestamped
- *   result, packaging stops.
+ *   result, packaging stops without reporting the signing key.
  */
 import childProcess from "node:child_process";
+import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -28,7 +29,6 @@ import { signedReport } from "./helpers/windows-artifacts.js";
 
 const require = createRequire(import.meta.url);
 const { verifyWindowsSignature } = require("../build/verify-windows-signature.cjs");
-const evsign = require("../build/evsign.cjs");
 const dirs: string[] = [];
 const file = path.resolve("installer.exe");
 const valid = signedReport(file);
@@ -42,7 +42,17 @@ async function signer(name = "PenguinHarness.exe") {
   dirs.push(root);
   const target = path.join(root, name);
   const client = path.join(root, "evsign.exe");
-  await writeFile(client, "test fixture, never executed");
+  const bytes = "test fixture, never executed";
+  await writeFile(client, bytes);
+  // Load the hook beside a fixture pin. No test key can reach a vendor executable.
+  for (const script of ["evsign.cjs", "verify-windows-signature.cjs"]) {
+    await copyFile(new URL("../build/" + script, import.meta.url), path.join(root, script));
+  }
+  await writeFile(
+    path.join(root, "evsign-client.json"),
+    JSON.stringify({ sha256: createHash("sha256").update(bytes).digest("hex") }),
+  );
+  const evsign = require(path.join(root, "evsign.cjs"));
   vi.stubEnv("EVSIGN_CLIENT", client);
   vi.stubEnv("EVSIGN_KEY", "test-only-key");
   vi.stubEnv("EVSIGN_REQUIRE", "true");
@@ -54,7 +64,7 @@ async function signer(name = "PenguinHarness.exe") {
     return child as childProcess.ChildProcess;
   });
   vi.spyOn(console, "log").mockImplementation(() => {});
-  return { target, client, verify, spawn };
+  return { evsign, target, client, verify, spawn };
 }
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -164,7 +174,7 @@ describe("EVSign signing hook", () => {
     "penguin-desktop-win32-x64.exe",
     "candidate.__uninstaller.exe",
   ])("signs %s with the default CLI arguments, then verifies it", async (name) => {
-    const { target, client, spawn, verify } = await signer(name);
+    const { evsign, target, client, spawn, verify } = await signer(name);
     await evsign({ path: target, hash: "sha256" });
     expect(spawn).toHaveBeenCalledWith(client, [target, "-key", "test-only-key", "-sha256"], {
       stdio: "ignore",
@@ -183,14 +193,14 @@ describe("EVSign signing hook", () => {
     ["PenguinHarness.exe", "sha1"],
     ["PenguinHarness.exe", ""],
   ])("does not sign excluded target/hash %s %s", async (name, hash) => {
-    const { target, spawn, verify } = await signer(name);
+    const { evsign, target, spawn, verify } = await signer(name);
     await evsign({ path: target, hash });
     expect(spawn).not.toHaveBeenCalled();
     expect(verify).not.toHaveBeenCalled();
   });
 
   it("allows an empty or blank key only for unsigned dry-runs, without a client", async () => {
-    const { target, client, spawn, verify } = await signer();
+    const { evsign, target, client, spawn, verify } = await signer();
     await rm(client);
     for (const key of ["", "  "]) {
       vi.stubEnv("EVSIGN_KEY", key);
@@ -204,14 +214,14 @@ describe("EVSign signing hook", () => {
   });
 
   it("fails if the signing client is missing", async () => {
-    const { target, client, spawn } = await signer();
+    const { evsign, target, client, spawn } = await signer();
     await rm(client);
     await expect(evsign({ path: target, hash: "sha256" })).rejects.toThrow("not found");
     expect(spawn).not.toHaveBeenCalled();
   });
 
-  it("accepts a valid CLI from a new publisher without a timestamp", async () => {
-    const { target, client, spawn, verify } = await signer();
+  it("accepts the pinned CLI from a new publisher", async () => {
+    const { evsign, target, client, spawn, verify } = await signer();
     const report = signedReport(client);
     verify
       .mockReset()
@@ -219,7 +229,6 @@ describe("EVSign signing hook", () => {
         JSON.stringify({
           ...report,
           signer: { ...report.signer, subject: "CN=New Software Publisher" },
-          timestamp: null,
         }),
       )
       .mockReturnValue(JSON.stringify(signedReport(target)));
@@ -227,12 +236,22 @@ describe("EVSign signing hook", () => {
     expect(spawn).toHaveBeenCalledOnce();
   });
 
+  it("withholds the key when a validly signed client changes between calls", async () => {
+    const { evsign, target, client, spawn, verify } = await signer();
+    await evsign({ path: target, hash: "sha256" });
+    await writeFile(client, "different client");
+    verify.mockReturnValueOnce(JSON.stringify(signedReport(client)));
+    await expect(evsign({ path: target, hash: "sha256" })).rejects.toThrow("SHA-256");
+    expect(spawn).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ["unsigned", { status: 2, signer: null, timestamp: null }],
     ["invalid", { status: 1 }],
     ["missing signer", { signer: null }],
+    ["missing timestamp", { timestamp: null }],
   ])("withholds the key when the client is %s", async (_reason, change) => {
-    const { target, client, spawn, verify } = await signer();
+    const { evsign, target, client, spawn, verify } = await signer();
     verify.mockReset().mockReturnValue(JSON.stringify({ ...signedReport(client), ...change }));
     await expect(evsign({ path: target, hash: "sha256" })).rejects.toThrow("acceptance failed");
     expect(spawn).not.toHaveBeenCalled();
@@ -240,24 +259,27 @@ describe("EVSign signing hook", () => {
 
   it.each([
     ["a non-zero exit", "exit code 1"],
-    ["a launch error", "spawn failed"],
+    ["a launch error", "could not start"],
+    ["a synchronous launch error", "could not start"],
   ])("stops on %s before checking the output", async (mode, message) => {
-    const { target, spawn, verify } = await signer();
+    const { evsign, target, spawn, verify } = await signer();
     spawn.mockImplementation(() => {
+      const error = new Error("spawn failed: test-only-key");
+      if (mode === "a synchronous launch error") throw error;
       const child = new EventEmitter();
       queueMicrotask(() =>
-        mode === "a launch error"
-          ? child.emit("error", new Error("spawn failed"))
-          : child.emit("exit", 1),
+        mode === "a launch error" ? child.emit("error", error) : child.emit("exit", 1),
       );
       return child as childProcess.ChildProcess;
     });
-    await expect(evsign({ path: target, hash: "sha256" })).rejects.toThrow(message);
+    const result = evsign({ path: target, hash: "sha256" });
+    await expect(result).rejects.toThrow(message);
+    await expect(result).rejects.not.toThrow("test-only-key");
     expect(verify).toHaveBeenCalledOnce();
   });
 
   it("fails packaging when the temporary uninstaller has no timestamp after CLI success", async () => {
-    const { target, verify } = await signer("candidate.__uninstaller.exe");
+    const { evsign, target, verify } = await signer("candidate.__uninstaller.exe");
     verify.mockReturnValue(JSON.stringify({ ...signedReport(target), timestamp: null }));
     await expect(evsign({ path: target, hash: "sha256" })).rejects.toThrow("acceptance failed");
   });

@@ -1,4 +1,4 @@
-# 允许 Windows 签名工具更换发布者
+# 更换发布者后仍能验证 Windows 签名工具
 
 - **Date:** 2026-12-28
 - **Type:** fix
@@ -7,4 +7,4 @@
 
 [English](2026-12-28-evsign-publisher-rotation.md)
 
-Windows 构建继续下载官方最新版 EVSign CLI。构建流程在下载后和每次调用前检查 Authenticode 签名是否有效、签名证书是否存在，取消了对发布者名称的限制。
+Windows 构建下载指定版本的 EVSign CLI，在下载后和每次调用前核对 SHA-256、Authenticode 签名和时间戳。只有打包步骤能读取签名密钥。
