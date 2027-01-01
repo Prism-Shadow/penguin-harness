@@ -23,7 +23,7 @@
  */
 import type { Context, Hono } from "hono";
 import { HttpError } from "@prismshadow/penguin-library-http";
-import type { AppEnv } from "@prismshadow/penguin-library-http";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { badRequest, readJson, requireString } from "@prismshadow/penguin-library-http/validate";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { MessagingChannel } from "./connector.js";

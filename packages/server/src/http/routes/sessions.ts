@@ -1341,7 +1341,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     }
     // A person starting a run is who it acts for; the API token is an agent (or a tool) on
     // somebody's behalf, and leaves the Session's driver as it was.
-    const driver = c.var.sessionVia === "token" ? null : c.var.user.userId;
+    const driver = c.var.amr?.isHuman ? c.var.user.userId : null;
     // Resolved per request from the admin settings, so a limit change applies to the very next
     // upload rather than at the next restart.
     const limits = toAttachmentLimits(deps.serverSettingsRepo.getAttachmentLimitsMb());
@@ -1489,7 +1489,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         row.sessionId,
         input,
         recallStore(text, images, files, written, (body.audio as string[] | undefined) ?? []),
-        c.var.sessionVia === "token" ? undefined : c.var.user.userId,
+        c.var.amr?.isHuman ? c.var.user.userId : undefined,
       );
     } catch (err) {
       // 409 (not running) or any other refusal: the files must not stay behind — the
@@ -1803,7 +1803,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // nothing_to_retry when nothing is held: a later message already resent that input.
   app.post("/:sessionId/retry", async (c) => {
     const row = resolveSession(c);
-    const driver = c.var.sessionVia === "token" ? null : c.var.user.userId;
+    const driver = c.var.amr?.isHuman ? c.var.user.userId : null;
     if (driver !== null) deps.drivers?.note(row.sessionId, driver);
     const { sessionId } = await deps.manager.retryTask(row.sessionId, driver ?? undefined);
     if (driver !== null && sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);

@@ -16,7 +16,7 @@ import type { ServerEvent } from "../api/types.js";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Traces } from "@prismshadow/penguin-library-trace";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { Hono } from "hono";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { MachineAnswers } from "@prismshadow/penguin-library-machine/answer-cache";

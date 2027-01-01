@@ -4,8 +4,10 @@
  */
 export { AuthSessions, Auth } from "./auth.js";
 export type { SessionVia } from "./auth.js";
+export { Amr, assertValidAmrTag, hasConflictingSessionOrigins, isAmrTag } from "./amr.js";
+export { createAuthContext, resolveRequestAmr } from "./app-env.js";
+export type { AppEnv, AuthContext } from "./app-env.js";
 export { Authenticator } from "./authenticator.js";
-export type { AuthContext } from "./authenticator.js";
 export { Authorizer } from "./authorizer.js";
 export { UserDraftsStore, BackgroundImageStore } from "./account-data.js";
 export type { DraftWrite } from "./account-data.js";

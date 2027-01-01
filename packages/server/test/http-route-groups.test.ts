@@ -13,7 +13,7 @@ import { Hono } from "hono";
 import { sinkLog } from "@prismshadow/penguin-library-log";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Contributed } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { Authenticator } from "@prismshadow/penguin-library-auth";
 import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { HttpModule, type HttpErrorSink } from "../src/http/app.js";
@@ -92,6 +92,7 @@ function assemble(
   extra: { contributions?: ClassCtx["contributions"]; authenticator?: Authenticator } = {},
 ): {
   fetch(path: string, token?: string, cookie?: string): Promise<Response>;
+  fetchAs(userId: string, path: string): Promise<Response>;
   authentications(): number;
 } {
   let authentications = 0;
@@ -129,6 +130,7 @@ function assemble(
           },
         }),
       ),
+    fetchAs: (userId, path) => http.http.fetchAs(userId, new Request(`http://localhost${path}`)),
     authentications: () => authentications,
   };
 }
@@ -208,6 +210,114 @@ describe("a route group's auth flag", () => {
     const res = await app.fetch("/api/nothing-here");
     expect(res.status).toBe(404);
     expect(res.headers.get("x-penguin-platform-decline")).not.toBeNull();
+  });
+
+  it("populates Amr, array authContext.amr, and legacy runtime sessionVia on HTTP and fetchAs", async () => {
+    const inspect = new Hono<AppEnv>();
+    inspect.get("/", (c) =>
+      c.json({
+        amrValues: c.var.amr?.values ?? null,
+        isToken: c.var.amr?.isToken ?? null,
+        isHuman: c.var.amr?.isHuman ?? null,
+        ctxAmr: c.var.authContext?.amr ?? null,
+        ctxAmrIsArray: Array.isArray(c.var.authContext?.amr),
+        ctxFrozen: Object.isFrozen(c.var.authContext),
+        ctxAmrFrozen: Object.isFrozen(c.var.authContext?.amr),
+        sessionVia: (c.var as { sessionVia?: string }).sessionVia ?? null,
+      }),
+    );
+    const app = assemble([], {
+      contributions: {
+        routes: [
+          {
+            id: "inspect",
+            from: "test",
+            data: { prefix: "/api/inspect", auth: "user", order: 10 },
+            code: inspect,
+          },
+        ],
+      },
+    });
+
+    const tokenRes = await app.fetch("/api/inspect", TOKEN);
+    expect(tokenRes.status).toBe(200);
+    expect(await tokenRes.json()).toEqual({
+      amrValues: ["token"],
+      isToken: true,
+      isHuman: false,
+      ctxAmr: ["token"],
+      ctxAmrIsArray: true,
+      ctxFrozen: true,
+      ctxAmrFrozen: true,
+      sessionVia: "token",
+    });
+
+    const remoteRes = await app.fetch("/api/inspect", undefined, "remote-cookie");
+    expect(remoteRes.status).toBe(200);
+    expect(await remoteRes.json()).toEqual({
+      amrValues: ["remote"],
+      isToken: false,
+      isHuman: true,
+      ctxAmr: ["remote"],
+      ctxAmrIsArray: true,
+      ctxFrozen: true,
+      ctxAmrFrozen: true,
+      sessionVia: "remote",
+    });
+
+    const socketRes = await app.fetchAs(USER.userId, "/api/inspect");
+    expect(socketRes.status).toBe(200);
+    expect(await socketRes.json()).toEqual({
+      amrValues: ["human"],
+      isToken: false,
+      isHuman: true,
+      ctxAmr: ["human"],
+      ctxAmrIsArray: true,
+      ctxFrozen: true,
+      ctxAmrFrozen: true,
+      sessionVia: "password",
+    });
+  });
+
+  it("rejects empty, invalid, or via-mismatched verifier output before renewing cookies or reaching handlers", async () => {
+    for (const bad of [
+      { amr: [] as string[], via: "password" as const },
+      { amr: ["remote", "setup"], via: "remote" as const },
+      { amr: ["token"], via: "password" as const },
+    ]) {
+      let handlerCalled = false;
+      const g = new Hono<AppEnv>();
+      g.get("/", (c) => {
+        handlerCalled = true;
+        return c.json({ ok: true });
+      });
+      const app = assemble([], {
+        authenticator: {
+          verifyRequest: () => ({
+            user: USER,
+            context: { principalId: USER.userId, isAdmin: false, amr: bad.amr },
+            via: bad.via,
+            renewed: { cookie: { name: "penguin_session", token: "tok" }, ttlMs: 60_000 },
+          }),
+          authenticate: () => Promise.reject(new Error("unused")),
+          logout: () => {},
+        },
+        contributions: {
+          routes: [
+            {
+              id: "strict",
+              from: "test",
+              data: { prefix: "/api/strict", auth: "user", order: 10 },
+              code: g,
+            },
+          ],
+        },
+      });
+      const res = await app.fetch("/api/strict", undefined, "remote-cookie");
+      expect(res.status).toBe(401);
+      expect(res.headers.has("set-cookie")).toBe(false);
+      expect(handlerCalled).toBe(false);
+    }
   });
 });
 

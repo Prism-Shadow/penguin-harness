@@ -35,8 +35,8 @@ import type {
   BuiltinBrowserStatus,
   BuiltinBrowserTab,
 } from "@prismshadow/penguin-server/api";
+import { Amr, HttpError } from "@prismshadow/penguin-server/plugin";
 import type { AppEnv, UpgradeCaller } from "@prismshadow/penguin-server/plugin";
-import { HttpError } from "@prismshadow/penguin-server/plugin";
 import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
@@ -94,7 +94,9 @@ function routesApp(browser: BuiltinBrowser, deps: Parameters<typeof builtinBrows
   app.onError((err, c) => handleError(err, c));
   app.use("*", async (c, next) => {
     c.set("user", ADMIN as UserRow);
-    c.set("sessionVia", c.req.header("x-agent") === "1" ? "token" : "desktop");
+    const amr = c.req.header("x-agent") === "1" ? Amr.TOKEN : Amr.DESKTOP;
+    c.set("authContext", { principalId: ADMIN.userId, isAdmin: ADMIN.isAdmin, amr: amr.values });
+    c.set("amr", amr);
     await next();
   });
   app.route("/api/builtin-browser", builtinBrowserRoutes(browser, deps));

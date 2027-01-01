@@ -22,8 +22,7 @@
  */
 import { promisify } from "node:util";
 import zlib from "node:zlib";
-import type { MiddlewareHandler } from "hono";
-import type { AppEnv } from "./app-env.js";
+import type { Env, MiddlewareHandler } from "hono";
 import { isJsonAnswer, replaceAnswer } from "./json-answer.js";
 
 /** Below this, an answer goes as it is. */
@@ -60,7 +59,7 @@ function pack(body: Uint8Array, encoding: "br" | "gzip"): Promise<Buffer> {
     : gzip(body, { level: 6 });
 }
 
-export function jsonCompression(): MiddlewareHandler<AppEnv> {
+export function jsonCompression<E extends Env = Env>(): MiddlewareHandler<E> {
   return async (c, next) => {
     await next();
     const res = c.res;

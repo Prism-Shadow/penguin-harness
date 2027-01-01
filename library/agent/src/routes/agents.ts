@@ -24,7 +24,7 @@ import type {
   AgentsResponse,
   AgentSummary,
 } from "../types.js";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   badRequest,

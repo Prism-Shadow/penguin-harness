@@ -63,7 +63,7 @@ import type {
   WorkbenchSidebarSetResponse,
 } from "./api-types.js";
 import type { AppCenterUnavailable, WorkbenchRequest, WorkbenchResponse } from "./workbench.js";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";

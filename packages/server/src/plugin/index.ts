@@ -44,7 +44,8 @@ export type { ListingView } from "@prismshadow/penguin-library-session/runtime/l
 // A plugin that adds or replaces an Agent's State from a package goes through the snapshot import.
 export type { AgentConfig, Snapshots } from "@prismshadow/penguin-library-agent/contract";
 export type { FileReveal } from "../mechanisms/workspace.js";
-export type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+export { Amr, resolveRequestAmr } from "@prismshadow/penguin-library-auth/app-env";
+export type { AppEnv, AuthContext } from "@prismshadow/penguin-library-auth/app-env";
 export type { ShellPort } from "@prismshadow/penguin-library-setting/desktop-update-port";
 export type { UpgradeCaller, WebSocketUpgrade } from "../http/upgrade-endpoints.js";
 export type { MeRoutes, MeRoutesSlots, OwnedPref } from "../http/routes/me.js";

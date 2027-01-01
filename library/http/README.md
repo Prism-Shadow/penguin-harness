@@ -7,9 +7,8 @@ The server's HTTP vocabulary as a library package — the services+http+cli rest
 - `src/errors.ts` — the unified error shape: `HttpError` (what routes and services
   throw), `badRequest`, `errorBody`, `handleError` (the app-level `onError`), the
   model-credential helpers, and the `ErrorBody`/`ErrorDetails` DTOs.
-- `src/app-env.ts` — the `AppEnv` Hono env type (`Variables.user`/`sessionVia`), the
-  shape every route and middleware speaks; the auth middleware that fills it stays in
-  the server (assembly, not vocabulary).
+- Authentication context and `AppEnv` (`Variables.user`/`authContext`/`amr`) live in
+  `@prismshadow/penguin-library-auth` (`./app-env` and `./amr`), not here.
 - `src/validate.ts` — the hand-rolled request-validation helpers: path params, id
   guards, paging, JSON body reading, string/number/enum/boolean/date field checks,
   `requireProjectDir`.
@@ -35,7 +34,7 @@ domain's types in the server until that slice moves.
 
 ## The dependency rule
 
-This package depends on `@prismshadow/penguin-core`, `hono` (types), and the `auth`
-and `project` packages' user/session/access types. It never imports the server:
+This package depends on `@prismshadow/penguin-core` and `hono` — it does not depend on
+`@prismshadow/penguin-library-auth` or `@prismshadow/penguin-library-principal`. It never imports the server:
 anything here that a server file used to provide (`AppEnv`, `ErrorBody`) has moved
 here, with the server re-exporting for its own import paths.

@@ -7,6 +7,7 @@
  * they outlive a restart and renew in place.
  */
 import { randomBytes } from "node:crypto";
+import { Amr } from "./app-env.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { ADMIN_USER_ID, toUserInfo } from "@prismshadow/penguin-library-principal";
 import type { UserInfo, UserRow, Users } from "@prismshadow/penguin-library-principal";
@@ -274,7 +275,15 @@ export class AuthService implements Auth {
   /** Trace heartbeats check the session row without renewing it or reloading the user. */
   sessionIsLive(token: string): boolean {
     const session = this.authSessions.findByTokenHash(sessionTokenHash(token));
-    return session !== null && Date.parse(session.expiresAt) > this.clock.now().getTime();
+    if (session === null || !(Date.parse(session.expiresAt) > this.clock.now().getTime())) {
+      return false;
+    }
+    try {
+      const amr = Amr.from(session.amr);
+      return amr.values.length > 0 && !amr.isToken;
+    } catch {
+      return false;
+    }
   }
 
   private issueSession(userId: string, via: SessionViaValue): string {

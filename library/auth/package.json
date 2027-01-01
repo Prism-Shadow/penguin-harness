@@ -122,7 +122,15 @@
       "import": "./dist/reset-admin-password.js"
     },
     "./web": "./src/web/index.ts",
-    "./web/*": "./src/web/*"
+    "./web/*": "./src/web/*",
+    "./amr": {
+      "types": "./dist/amr.d.ts",
+      "import": "./dist/amr.js"
+    },
+    "./app-env": {
+      "types": "./dist/app-env.d.ts",
+      "import": "./dist/app-env.js"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -131,7 +139,6 @@
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
-    "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",

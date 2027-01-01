@@ -29,7 +29,7 @@ import {
   THEME_PACK_LIMITS,
   type ThemePackError,
 } from "@prismshadow/penguin-theme-pack";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { ThemeStore } from "./theme-store.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ThemePackImportResponse, ThemePacksResponse } from "./types.js";

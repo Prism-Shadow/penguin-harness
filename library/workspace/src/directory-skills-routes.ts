@@ -16,7 +16,7 @@
  */
 import { Hono } from "hono";
 import type { IconImage, SkillMetadata } from "@prismshadow/penguin-core";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { requireProjectDir, requireValidId } from "@prismshadow/penguin-library-http/validate";
 
 /** What this route group reaches — bound by the server's platform module. */

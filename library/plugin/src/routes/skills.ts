@@ -29,7 +29,7 @@ import {
   WINDOWS_RESERVED_RULE,
 } from "@prismshadow/penguin-core";
 import type { AgentSkillsResponse } from "../types.js";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface SkillsRouteDeps {

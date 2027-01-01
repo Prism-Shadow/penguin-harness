@@ -12,7 +12,8 @@
       "@prismshadow/penguin-library-agent/*": ["../../library/agent/src/*"],
       "@prismshadow/penguin-library-scope": ["../../library/scope/src/index.ts"],
       "@prismshadow/penguin-library-setting": ["../../library/setting/src/index.ts"],
-      "@prismshadow/penguin-library-trace": ["../../library/trace/src/index.ts"]
+      "@prismshadow/penguin-library-trace": ["../../library/trace/src/index.ts"],
+      "@prismshadow/penguin-library-auth/*": ["../../library/auth/src/*"]
     }
   },
   "files": ["src/plugin.ts"]

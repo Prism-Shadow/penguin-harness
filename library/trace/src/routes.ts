@@ -16,7 +16,7 @@ import { formatTraceFileName, isValidId } from "@prismshadow/penguin-core";
 import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { bodyAt, decodeBodyRef } from "@prismshadow/penguin-core/interfaces";
-import type { AppEnv } from "@prismshadow/penguin-library-http";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   badRequest,

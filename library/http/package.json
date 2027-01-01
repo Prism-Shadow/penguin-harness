@@ -23,10 +23,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./app-env": {
-      "types": "./dist/app-env.d.ts",
-      "import": "./dist/app-env.js"
-    },
     "./attribution": {
       "types": "./dist/attribution.d.ts",
       "import": "./dist/attribution.js"
@@ -185,9 +181,7 @@
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-hmr": "workspace:*",
-    "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
-    "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-library-sys": "workspace:*",
     "hono": "4.13.24",
     "fflate": "^0.8.3"

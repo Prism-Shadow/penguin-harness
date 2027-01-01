@@ -22,11 +22,11 @@
  * Its own module, beside the middleware that re-exports it: code plugins reach it through
  * `@prismshadow/penguin-server/plugin`, and bundling it must not bring the whole middleware along.
  */
-import type { SessionVia } from "./auth.js";
+import { resolveRequestAmr, type Amr, type AuthContext } from "./app-env.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 
-export function requireHuman(c: { var: { sessionVia: SessionVia } }): void {
-  if (c.var.sessionVia === "token") {
+export function requireHuman(c: { var: { amr?: Amr; authContext?: AuthContext } }): void {
+  if (!resolveRequestAmr(c.var)?.isHuman) {
     throw new HttpError(
       403,
       "human_required",

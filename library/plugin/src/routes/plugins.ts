@@ -83,7 +83,7 @@ import type {
   PluginReadmeResponse,
 } from "../types.js";
 import type { Clock } from "@prismshadow/penguin-library-sys";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { ModuleActor, PluginModules } from "../mechanisms.js";
 import type { Access } from "@prismshadow/penguin-library-project";
 import { filterMarketEntries } from "../feature-resolve.js";

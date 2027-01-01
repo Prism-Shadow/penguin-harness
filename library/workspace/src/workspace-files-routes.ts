@@ -21,7 +21,7 @@
 import path from "node:path";
 import { Hono } from "hono";
 import type { Context } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { MAX_UPLOAD_BYTES, streamsInline } from "./workspace-file-policy.js";
 import { assertWorkspaceAllowed } from "./workspace-guard.js";
 import type { WorkspaceFiles } from "./contract.js";
@@ -168,7 +168,7 @@ export function registerWorkspaceFileRoutes(
   app.post(at("/reveal"), async (c) => {
     const workspace = await resolve(c);
     const rel = c.req.query("path") ?? "";
-    if (c.var.sessionVia !== "desktop") {
+    if (!c.var.amr?.isDesktop) {
       throw new HttpError(
         403,
         "desktop_shell_only",

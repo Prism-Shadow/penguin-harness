@@ -2,7 +2,6 @@ import { defineConfig } from "tsup";
 
 export default defineConfig({
   entry: [
-    "src/app-env.ts",
     "src/attribution.ts",
     "src/avatar-limits.ts",
     "src/contained-file.ts",

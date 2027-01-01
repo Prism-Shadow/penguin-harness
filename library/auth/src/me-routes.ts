@@ -24,6 +24,7 @@
  * component: this package cannot depend on theirs.
  */
 import type { Auth } from "./auth.js";
+import { projectSessionVia } from "./authenticator.js";
 import { toUserInfo } from "@prismshadow/penguin-library-principal";
 import type { Users } from "@prismshadow/penguin-library-principal";
 import type { BackgroundImageStore, DraftWrite, UserDraftsStore } from "./account-data.js";
@@ -32,7 +33,7 @@ import { setCookie } from "hono/cookie";
 import { createHash } from "node:crypto";
 import { AVATAR_MAX_CHARS } from "@prismshadow/penguin-library-http/avatar-limits";
 import { cookieOptions, sessionCookieName } from "./middleware.js";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import { resolveRequestAmr, type AppEnv } from "./app-env.js";
 import { badRequest, readJson, requireString } from "@prismshadow/penguin-library-http/validate";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
@@ -382,10 +383,14 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
     // open tab on its next /api/me (a reload, or the settings dialog's own refresh) without a
     // server restart, and a tab that never refetches simply keeps proposing the older number —
     // the server re-validates every upload against the current one regardless.
+    const amr = resolveRequestAmr(c.var);
+    if (amr === null) {
+      throw new HttpError(401, "unauthorized", "Authentication context is missing.");
+    }
     return c.json({
       user: toUserInfo(c.var.user),
       previewIsolated: target !== null,
-      sessionVia: c.var.sessionVia,
+      sessionVia: projectSessionVia(amr),
       uploadLimits: {
         ...deps.serverSettingsRepo.getAttachmentLimitsMb(),
         attachmentMaxCount: deps.fixedUploadLimits.attachmentMaxCount,
@@ -406,8 +411,9 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
   app.put("/password", async (c) => {
     const body = await readJson(c);
     const newPassword = requireString(body, "newPassword", { label: "newPassword" });
-    const desktopSession = c.var.sessionVia === "desktop";
-    const setupSession = c.var.sessionVia === "setup";
+    const amr = resolveRequestAmr(c.var);
+    const desktopSession = amr?.isDesktop ?? false;
+    const setupSession = amr?.isSetup ?? false;
     if ((desktopSession || setupSession) && body.oldPassword === undefined) {
       await deps.authService.setInitialPassword(c.var.user.userId, newPassword);
       // Claiming deletes every first-login session, this request's included, so without a

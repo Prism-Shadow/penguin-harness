@@ -34,7 +34,7 @@ import {
 } from "@prismshadow/penguin-core";
 import type { HookCommand, HookManifest } from "@prismshadow/penguin-core";
 import type { AgentHooksResponse, HookItem } from "../types.js";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { PluginsRouteDeps } from "./plugins.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {

@@ -16,7 +16,7 @@ import { Hono } from "hono";
 import { agentDir, isValidId } from "@prismshadow/penguin-core";
 import type { Clock } from "@prismshadow/penguin-library-sys";
 import type { AgentArchiveImportResponse, AgentArchiveQuery } from "../types.js";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { formatLocalDate } from "@prismshadow/penguin-library-trace/dates";
 import type { AgentConfig, AgentLifecycle, Snapshots } from "../contract.js";
 import type { Access } from "@prismshadow/penguin-library-project";

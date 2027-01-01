@@ -3,9 +3,9 @@ import type { Duplex } from "node:stream";
 import { Interface, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Opaque, Slot, ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { Amr, createAuthContext, type AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { Config, Log } from "../hmr/capabilities.js";
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
   authMiddleware,
@@ -180,16 +180,17 @@ export class HttpModule {
         app = this.assemble(routes, async (c, next) => {
           const user = this.users.findById(userId);
           if (user === null) throw new HttpError(401, "unauthorized", "Unknown user.");
-          c.set("user", user);
+          c.set("user", Object.freeze({ ...user }));
           // The socket handshake proves an interactive cookie session without forwarding a
           // specific factor, so `amr: ["human"]` satisfies human checks while failing closed for
           // concrete factors like "totp".
-          c.set("sessionVia", "password");
-          c.set("authContext", {
-            principalId: user.userId,
-            isAdmin: user.isAdmin,
-            amr: ["human"],
-          });
+          c.set("authContext", createAuthContext(user.userId, user.isAdmin, Amr.HUMAN));
+          c.set("amr", Amr.HUMAN);
+          // Runtime compatibility for pre-existing third-party plugin bundles reading sessionVia.
+          (c as unknown as { set(key: string, value: unknown): void }).set(
+            "sessionVia",
+            "password",
+          );
           await next();
         });
         asUser.set(userId, app);
@@ -290,20 +291,29 @@ export class HttpModule {
     const origins = originRule(this.config);
 
     // A group's own auth declaration applies to both HTTP and socket calls, independent of order.
-    const authenticate = gate;
-    const authenticateToken = authMiddleware(this.authenticator, this.config.trustProxy, {
+    // Track host-verified contexts privately rather than inferring auth state from Hono's c.var map.
+    const verified = new WeakMap<Context<AppEnv>, "user" | "token">();
+    const authenticate: MiddlewareHandler<AppEnv> = (c, next) =>
+      gate(c, async () => {
+        const isBearerToken =
+          c.var.amr?.isToken === true && bearerToken(c.req.header("authorization")) !== null;
+        verified.set(c, isBearerToken ? "token" : "user");
+        await next();
+      });
+    const rawAuthenticateToken = authMiddleware(this.authenticator, this.config.trustProxy, {
       apiTokenOnly: true,
     });
+    const authenticateToken: MiddlewareHandler<AppEnv> = (c, next) =>
+      rawAuthenticateToken(c, async () => {
+        verified.set(c, "token");
+        await next();
+      });
     const once: MiddlewareHandler<AppEnv> = (c, next) =>
-      (c.var.user as AppEnv["Variables"]["user"] | undefined) === undefined
-        ? authenticate(c, next)
-        : next();
+      verified.has(c) ? next() : authenticate(c, next);
     // Only an actual Bearer may exchange credentials: a cookie an earlier user gate already
     // authenticated (a Remote one included) must not skip this transport check.
     const tokenGate: MiddlewareHandler<AppEnv> = (c, next) =>
-      c.var.sessionVia === "token" && bearerToken(c.req.header("authorization")) !== null
-        ? next()
-        : authenticateToken(c, next);
+      verified.get(c) === "token" ? next() : authenticateToken(c, next);
     const mount = (r: (typeof routes)[number]) => {
       // Each group keeps its own gate, including protected prefixes outside /api.
       if (r.auth === "user") app.use(`${r.prefix.replace(/\/$/, "")}/*`, once);
