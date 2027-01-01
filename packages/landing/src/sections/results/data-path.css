@@ -1,5 +1,5 @@
 /* Where the data is kept (data-path.tsx): the user's machine, one wire out, the model service.
-   The wire runs across on a desktop and down on a phone. */
+   The wire runs across where the longest path and the services fit beside it, else down. */
 .data-path {
   border-top: 1px solid var(--look-line);
 }
@@ -83,9 +83,9 @@
   transform: scaleY(0);
 }
 
-@media (min-width: 768px) {
+@media (min-width: 900px) {
   .data-path-figure {
-    grid-template-columns: minmax(0, 1fr) 11rem 19rem;
+    grid-template-columns: minmax(min-content, 1fr) 11rem minmax(0, 19rem);
   }
   .data-path-machine,
   .data-path-service {

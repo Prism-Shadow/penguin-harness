@@ -57,6 +57,42 @@ for (const [lang, width] of [
   });
 }
 
+for (const width of [1024, 1100, 1280]) {
+  test(`with a wide font the chat apps and models keep to their places (${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await speak(page, "en");
+    await page.goto("/");
+    const figure = page.getByRole("group", { name: /^Diagram: a message/ });
+    await expect(figure).toBeAttached();
+    // As wide as the widest fonts a system falls back to, whichever this machine has.
+    await page.addStyleTag({ content: "main * { letter-spacing: 0.08em !important }" });
+    const [left, right] = await Promise.all(
+      [0, 1].map((i) => figure.getByRole("heading").nth(i).boundingBox()),
+    );
+    expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+    const cut = await figure.evaluate((el) => {
+      const edge = el.getBoundingClientRect().right + 0.5;
+      const range = document.createRange();
+      const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const over = [];
+      while (words.nextNode()) {
+        range.selectNodeContents(words.currentNode);
+        if (range.getBoundingClientRect().right > edge) over.push(words.currentNode.data);
+      }
+      return over;
+    });
+    expect(cut).toEqual([]);
+    const [tabs, app] = await Promise.all([
+      figure.getByRole("tab").last().boundingBox(),
+      figure.locator(".film").boundingBox(),
+    ]);
+    expect(tabs.x + tabs.width).toBeLessThanOrEqual(app.x);
+  });
+}
+
 for (const width of [390, 1440]) {
   test(`comes out whole when its styles arrive late (${width}px)`, async ({ page }) => {
     const errors = [];
@@ -520,6 +556,24 @@ for (const lang of ["zh", "en"]) {
     const article = page.locator("article").first();
     await expect(article.locator("table").first()).toBeInViewport();
     for (const cost of costs) await expect(article).toContainText(cost);
+  });
+}
+
+for (const width of [360, 768, 900]) {
+  test(`every place the data is kept is written inside its panel (${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await speak(page, "en");
+    await page.goto("/");
+    const figure = page.getByRole("group", { name: "Where your data is kept" });
+    const panel = figure.locator("dl");
+    await expect(panel).toBeAttached();
+    const { x, width: wide } = await panel.boundingBox();
+    for (const place of await panel.getByRole("definition").locator("code").all()) {
+      const box = await place.boundingBox();
+      expect(box.x + box.width).toBeLessThanOrEqual(x + wide + 0.5);
+    }
   });
 }
 

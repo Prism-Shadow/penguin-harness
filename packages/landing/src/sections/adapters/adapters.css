@@ -14,27 +14,33 @@
   --row: 2.125rem;
   --list: calc(var(--row) * 9);
   display: grid;
+  /* The two sides are never narrower than their words, whatever font the page falls back to. */
   grid-template-columns:
-    minmax(13.5rem, 16.5rem) minmax(1.5rem, 1fr) minmax(27rem, 33.75rem)
-    minmax(1.5rem, 1fr) minmax(15.25rem, 15.75rem);
+    minmax(min-content, 16.5rem) minmax(1.5rem, 1fr) minmax(0, 33.75rem)
+    minmax(1.5rem, 1fr) minmax(min-content, 15.75rem);
   align-items: stretch;
 }
-/* Over the figure's two ends, both on one line of the page. */
+/* Over the figure's two ends, both on one line of the page; each wraps in its own share of it. */
 .adapt[data-down="false"] > .look-subtitle {
   grid-row: 1;
-  grid-column: 1 / 4;
+  grid-column: 1 / -1;
+  align-self: end;
+  max-width: 54%;
   margin-bottom: 1rem;
+  text-wrap: balance;
 }
 .adapt[data-down="false"] > .look-subtitle + .look-subtitle {
-  grid-column: 3 / 6;
   justify-self: end;
+  max-width: 43%;
 }
 @media (max-width: 74.99rem) {
   /* A narrow page: the app takes the room there is, and the vendors stand closer, so that the
      three end on one line. */
   .adapt[data-down="false"] {
     --row: 1.75rem;
-    grid-template-columns: 13.5rem 1.5rem minmax(0, 1fr) 1.5rem 15.25rem;
+    grid-template-columns:
+      minmax(min-content, 13.5rem) 1.5rem minmax(0, 1fr)
+      1.5rem minmax(min-content, 15.25rem);
   }
 }
 .adapt[data-down="true"] {

@@ -30,7 +30,7 @@ export function DataPath() {
         <h3 id="data-path-name" className="text-lg font-semibold tracking-tight">
           {T.name}
         </h3>
-        <p className="text-sm text-(--look-soft) md:ml-auto">{T.finding}</p>
+        <p className="text-sm text-(--look-soft) min-[900px]:ml-auto">{T.finding}</p>
       </div>
       <div ref={ref} className="data-path-figure" data-arrived={arrived}>
         <div className="look-panel data-path-machine">
@@ -68,7 +68,7 @@ export function DataPath() {
         <span className="max-w-3xl text-pretty">{T.method}</span>
         <a
           href={`${DOCS_URL}network-report/`}
-          className="inline-flex items-center gap-1.5 font-medium text-(--look-accent) hover:underline md:ml-auto"
+          className="inline-flex items-center gap-1.5 font-medium text-(--look-accent) hover:underline min-[900px]:ml-auto"
         >
           {T.report}
           <ArrowRightIcon className="h-3.5 w-3.5" />
