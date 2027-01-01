@@ -4,7 +4,7 @@
  * conversation later takes nothing back, and its fact is never read again.
  */
 import type { UiPrefsStore } from "@prismshadow/penguin-server/plugin";
-import type { EvolveOutcome, GuideStepId, GuideView } from "../types.js";
+import type { GuideStepId, GuideView } from "../types.js";
 
 export const PREF_KEY = "gettingStarted";
 
@@ -17,24 +17,17 @@ export const STEP_IDS: readonly GuideStepId[] = [
   "messaging",
 ];
 export const VIEWS: readonly GuideView[] = ["open", "folded", "closed", "finished"];
-const OUTCOMES: readonly EvolveOutcome[] = ["improved", "kept", "rolled_back"];
 
 export interface GuideState {
   view: GuideView;
   skipped: GuideStepId[];
   /** Each step seen done, and when. */
   done: Partial<Record<GuideStepId, string>>;
-  outcome?: EvolveOutcome;
 }
 
 type Prefs = Pick<UiPrefsStore, "get" | "set">;
 
 const isStep = (value: unknown): value is GuideStepId => STEP_IDS.includes(value as GuideStepId);
-
-/** The outcome a run's record names, or null for one this version does not know. */
-export function outcomeOf(value: unknown): EvolveOutcome | null {
-  return OUTCOMES.includes(value as EvolveOutcome) ? (value as EvolveOutcome) : null;
-}
 
 function readAll(prefs: Prefs, userId: string): Record<string, unknown> {
   try {
@@ -51,18 +44,16 @@ function readAll(prefs: Prefs, userId: string): Record<string, unknown> {
 export function readState(prefs: Prefs, userId: string): GuideState | null {
   const raw = readAll(prefs, userId)[PREF_KEY];
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const { view, skipped, done, outcome } = raw as Record<string, unknown>;
+  const { view, skipped, done } = raw as Record<string, unknown>;
   const doneSteps: GuideState["done"] = {};
   for (const [id, at] of Object.entries(done !== null && typeof done === "object" ? done : {})) {
     if (isStep(id) && typeof at === "string") doneSteps[id] = at;
   }
-  const known = outcomeOf(outcome);
   return {
     // A view this version does not know is put away rather than opened on the user.
     view: VIEWS.includes(view as GuideView) ? (view as GuideView) : "closed",
     skipped: Array.isArray(skipped) ? skipped.filter(isStep) : [],
     done: doneSteps,
-    ...(known !== null ? { outcome: known } : {}),
   };
 }
 

@@ -29,7 +29,6 @@ function openPrompt(target: GuideTarget | undefined): void {
     text: localized(target.prompt.text, target.prompt.textZh),
     ...(target.agentId !== undefined ? { agentId: target.agentId } : {}),
     ...(target.skills !== undefined ? { skills: target.skills } : {}),
-    ...(target.composerModes !== undefined ? { composerModes: target.composerModes } : {}),
   });
 }
 
@@ -46,6 +45,13 @@ function openMessaging(sessionId: string): void {
 
 const openMarket = (plugin: string | undefined) =>
   navigate(plugin === undefined ? "/plugins" : `/plugins?plugin=${encodeURIComponent(plugin)}`);
+
+/** Opens an Agent's workbench in the App Center, at a place inside it. */
+function openWorkbench({ agentId, workbenchId, at }: GuideTarget): void {
+  const query = new URLSearchParams({ app: `${agentId}/${workbenchId}` });
+  if (at !== undefined) query.set("at", at);
+  navigate(`/apps?${query.toString()}`);
+}
 
 interface StepCopy {
   description: string;
@@ -75,9 +81,9 @@ function copyOf(step: GuideStep): StepCopy {
         const { sessionId } = target;
         return { ...S.steps.evolveRunning, run: () => navigate(`/chat/${sessionId}`) };
       }
-      return target?.plugin !== undefined
-        ? { ...S.steps.evolveInstall, run: () => openMarket(target.plugin) }
-        : { ...S.steps.evolve, run: () => openPrompt(target) };
+      return target?.workbenchId !== undefined
+        ? { ...S.steps.evolve, run: () => openWorkbench(target) }
+        : { ...S.steps.evolveInstall, run: () => openMarket(target?.plugin) };
     case "app":
       return { ...S.steps.app, run: () => openMarket(target?.plugin) };
     case "customise": {
@@ -100,13 +106,9 @@ function copyOf(step: GuideStep): StepCopy {
   }
 }
 
-/** What a step says after its name: that it is running, or how the self-evolution really ended. */
+/** What a step says after its name: that it is running. */
 export const noteOf = (step: GuideStep): string | undefined =>
-  step.state === "running"
-    ? S.states.running
-    : step.state === "done" && step.outcome != null
-      ? S.outcomes[step.outcome]
-      : undefined;
+  step.state === "running" ? S.states.running : undefined;
 
 /** The step as the panel draws it. `leave` runs before its button takes the reader away. */
 export function panelStep(

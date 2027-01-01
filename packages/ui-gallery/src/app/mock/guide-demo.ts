@@ -19,6 +19,11 @@ const start = (): { view: GuideView; steps: GuideStep[] } => ({
     { id: "model", state: "done" },
     { id: "message", state: "done" },
     {
+      id: "evolve",
+      state: "todo",
+      target: { agentId: "default_agent", workbenchId: "benchmark", at: "/example-benchmark" },
+    },
+    {
       id: "app",
       state: "todo",
       target: {},

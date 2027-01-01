@@ -14,13 +14,12 @@
  * - Given a member who sends a message in someone else's Project, the member's step is done.
  *
  * The self-evolution step:
- * - Given no such plugin in the library, the step is not there and the count has one less. With
- *   it, the step leads to an Agent that has it with its own example and mode, or to the plugin's
- *   page while no Agent has it.
- * - Given a run at work, the step is running and leads to its conversation; a lock whose Session is
- *   idle is no run.
- * - Given a finished run's record, the step is done and says how the run ended, the latest run
- *   deciding; an outcome this version does not know is done without a word for it.
+ * - Given the Self-Evolution Workbench on no Agent of the Project, the step leads to its plugin's
+ *   page; on one, to that Agent's Workbench, at the example while the user has not removed it.
+ * - Given an evaluation or optimization the user started there at work, the step is running and
+ *   leads to its conversation.
+ * - Given an optimization of the user's that has come to rest, the step is done. An evaluation
+ *   alone, another person's optimization, or a record it cannot read leaves it undone.
  *
  * The guide as the account keeps it:
  * - Given a step skipped, it reads as skipped, and as done once its fact holds.
@@ -42,8 +41,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { agentStateDir, snapshotsDir } from "@prismshadow/penguin-core";
-import type { PluginLibraryResponse } from "../../src/api/types.js";
+import { agentDir, agentStateDir } from "@prismshadow/penguin-core";
 import type { GuideResponse, GuideStep, GuideStepId } from "./plugin.js";
 import {
   apiClient,
@@ -97,22 +95,6 @@ const COUNTER = {
   }),
   "workbenches/counter/index.ts": "export default { modules: {} };\n",
   "workbenches/counter/ui/index.html": "<p>0</p>\n",
-};
-
-/**
- * `evolve`: the self-evolution plugin as the guide knows it, a hook package with an example. It
- * stands in while the build ships none; a shipped one is what the library reads, and it wins.
- */
-const EVOLVE = {
-  "package.json": JSON.stringify({ name: "@acme/evolve", version: "1.0.0" }),
-  "ifaces.json": contentTable("@acme/evolve", {
-    card: {
-      title: "Self-evolution",
-      quickStart: { prompt: "Build the page, then learn from it.", promptZh: "先做页面，再学。" },
-    },
-    hooks: { version: VERSION, stop: [{ command: "stop.mjs" }] },
-  }),
-  "hooks/stop.mjs": "process.exit(0);\n",
 };
 
 let t: TestApp;
@@ -182,9 +164,8 @@ async function writeApp(projectId: string, id: string): Promise<void> {
   await fs.writeFile(path.join(dir, "index.ts"), "export default { modules: {} };\n");
 }
 
-/** The steps in view but self-evolution's, which is there only while the library has that plugin. */
-const besidesEvolve = (guide: GuideResponse) =>
-  guide.steps.map((s) => s.id).filter((id) => id !== "evolve");
+const STEPS: GuideStepId[] = ["model", "message", "evolve", "app", "customise", "messaging"];
+const listed = (guide: GuideResponse) => guide.steps.map((s) => s.id);
 
 const install = (user: Account, plugin: string) =>
   ok(
@@ -192,13 +173,12 @@ const install = (user: Account, plugin: string) =>
     201,
   );
 
-/** A finished self-evolution run's record, as its plugin leaves it. */
-async function evolved(projectId: string, name: string, outcome: string, at: Date): Promise<void> {
-  const dir = snapshotsDir(t.root, projectId, AGENT);
-  await fs.mkdir(dir, { recursive: true });
-  const file = path.join(dir, `evolve-${name}.json`);
-  await fs.writeFile(file, JSON.stringify({ outcome }));
-  await fs.utimes(file, at, at);
+/** The Workbench's own record of the tasks started from it. */
+async function workbenchState(projectId: string, state: unknown): Promise<void> {
+  await fs.writeFile(
+    path.join(workbenchDir(projectId, "benchmark"), "state.json"),
+    typeof state === "string" ? state : JSON.stringify(state),
+  );
 }
 
 describe("the new-user guide", { timeout: 30_000 }, () => {
@@ -214,7 +194,7 @@ describe("the new-user guide", { timeout: 30_000 }, () => {
     const user = await account();
     const guide = await user.guide();
     expect(guide.view).toBe("open");
-    expect(besidesEvolve(guide)).toEqual(["model", "message", "app", "customise", "messaging"]);
+    expect(listed(guide)).toEqual(STEPS);
     expect(doneIn(guide)).toEqual([]);
   });
 
@@ -323,7 +303,7 @@ describe("the new-user guide", { timeout: 30_000 }, () => {
       const guide = await user.guide();
       expect(guide.view).toBe(view);
       expect(guide.steps.length > 0).toBe(view === "open" || view === "folded");
-      expect(besidesEvolve(await user.guide(undefined, true))).toHaveLength(5);
+      expect(listed(await user.guide(undefined, true))).toEqual(STEPS);
     }
     expect((await other.guide()).view).toBe("open");
   });
@@ -342,7 +322,7 @@ describe("the new-user guide", { timeout: 30_000 }, () => {
       201,
     );
     const guide = await member.guide(owner.projectId);
-    expect(besidesEvolve(guide)).toEqual(["model", "message", "app", "customise", "messaging"]);
+    expect(listed(guide)).toEqual(STEPS);
     const theirs = guide.steps.filter((s) => s.needs === "owner");
     expect(theirs.map((s) => s.id)).toEqual(["model", "messaging"]);
     expect(theirs.every((s) => s.target === undefined)).toBe(true);
@@ -362,71 +342,15 @@ describe("the new-user guide", { timeout: 30_000 }, () => {
     expect(await user.guide()).toEqual(before);
   });
 
-  // Last: each of these changes what the whole App knows.
-  it("offers self-evolution once the library has it, and says how the last run ended", async () => {
-    const user = await account();
-    const inLibrary = async () => {
-      const { groups } = (await (
-        await user.api.get("/api/plugins")
-      ).json()) as PluginLibraryResponse;
-      return groups.flatMap((g) => g.plugins).find((p) => p.name === "evolve");
-    };
-    if ((await inLibrary()) === undefined) {
-      expect(stepOf(await user.guide(), "evolve")).toBeUndefined();
-      await writePrefixPackage(t.root, "@acme/evolve", EVOLVE);
-    } else {
-      const agent = `/api/projects/${user.projectId}/agents/${AGENT}`;
-      await ok(user.api.delete(`${agent}/plugins/evolve`));
-    }
-    expect(stepOf(await user.guide(), "evolve")).toEqual({
+  it("leads to the Workbench's plugin while no Agent of the Project has it", async () => {
+    expect(stepOf(await (await account()).guide(), "evolve")).toEqual({
       id: "evolve",
       state: "todo",
-      target: { plugin: "evolve" },
+      target: { plugin: "rsi-workbench" },
     });
-    await install(user, "evolve");
-    const example = (await inLibrary())!.quickStart!;
-    expect(stepOf(await user.guide(), "evolve")?.target).toEqual({
-      agentId: AGENT,
-      composerModes: ["evolve"],
-      prompt: { text: example.prompt, textZh: example.promptZh },
-    });
-
-    // The run holds its Agent while it is at work; one whose Session is idle left its lock behind.
-    let finish = () => {};
-    const ended = new Promise<void>((resolve) => (finish = resolve));
-    const session = fakeSession(uniqueSessionId(), {
-      async *run() {
-        await ended;
-      },
-    });
-    adoptSession(t.deps, session, { projectId: user.projectId, agentId: AGENT, client: "web" });
-    const agentDir = path.dirname(agentStateDir(t.root, user.projectId, AGENT));
-    await fs.writeFile(
-      path.join(agentDir, "evolve.lock"),
-      JSON.stringify({ run: "r", session: session.sessionId }),
-    );
-    expect(stepOf(await user.guide(), "evolve")?.state).toBe("todo");
-    await send(user, session.sessionId);
-    expect(stepOf(await user.guide(), "evolve")).toEqual({
-      id: "evolve",
-      state: "running",
-      target: { sessionId: session.sessionId },
-    });
-    finish();
-
-    await evolved(user.projectId, "a", "improved", new Date("2026-12-20T00:00:00Z"));
-    await evolved(user.projectId, "b", "rolled_back", new Date("2026-12-21T00:00:00Z"));
-    expect(stepOf(await user.guide(), "evolve")).toEqual({
-      id: "evolve",
-      state: "done",
-      outcome: "rolled_back",
-    });
-
-    const later = await account();
-    await evolved(later.projectId, "c", "sideways", new Date("2026-12-21T00:00:00Z"));
-    expect(stepOf(await later.guide(), "evolve")).toMatchObject({ state: "done", outcome: null });
   });
 
+  // Last: it boots the App again.
   it("does not open on an account that was there before the guide", async () => {
     const early = await account("early");
     conversation((await account()).projectId, true);
@@ -453,9 +377,77 @@ describe("the new-user guide where no app can be installed yet", { timeout: 60_0
     await t.cleanup();
   });
 
+  it("opens the Workbench at its example, until the user has removed that", async () => {
+    const user = await account();
+    const opened = { agentId: AGENT, workbenchId: "benchmark" };
+    expect(stepOf(await user.guide(), "evolve")).toEqual({
+      id: "evolve",
+      state: "todo",
+      target: { ...opened, at: "/example-benchmark" },
+    });
+    const data = path.join(agentDir(t.root, user.projectId, AGENT), "app", "data", "benchmark");
+    await fs.mkdir(data, { recursive: true });
+    await fs.writeFile(path.join(data, ".seeded"), "{}");
+    expect(stepOf(await user.guide(), "evolve")?.target).toEqual(opened);
+  });
+
+  it("follows a self-evolution from its evaluation to the end of its optimization", async () => {
+    const user = await account();
+    const evolve = async () => stepOf(await user.guide(), "evolve")!;
+    const started = async (kind: string) => {
+      let finish = () => {};
+      const ended = new Promise<void>((resolve) => (finish = resolve));
+      const session = fakeSession(uniqueSessionId(), {
+        async *run() {
+          await ended;
+        },
+      });
+      const { sessionId } = session;
+      adoptSession(t.deps, session, { projectId: user.projectId, agentId: AGENT, client: "web" });
+      await send(user, sessionId);
+      return { task: { sessionId, kind }, finish };
+    };
+
+    const evaluation = await started("evaluate");
+    await workbenchState(user.projectId, { tasks: [evaluation.task] });
+    expect(await evolve()).toEqual({
+      id: "evolve",
+      state: "running",
+      target: { sessionId: evaluation.task.sessionId },
+    });
+    evaluation.finish();
+    await expect.poll(async () => (await evolve()).state).toBe("todo");
+
+    const optimization = await started("optimize");
+    await workbenchState(user.projectId, { tasks: [evaluation.task, optimization.task] });
+    expect((await evolve()).target).toEqual({ sessionId: optimization.task.sessionId });
+    optimization.finish();
+    await expect.poll(async () => (await evolve()).state).toBe("done");
+  });
+
+  it("counts neither another person's optimization nor a record it cannot read", async () => {
+    const user = await account();
+    const theirs = conversation(user.projectId, true);
+    const colleague = await account("colleague");
+    await ok(
+      user.api.post(`/api/projects/${user.projectId}/members`, { userId: colleague.id }),
+      201,
+    );
+    await send(colleague, theirs);
+    for (const state of [
+      { tasks: [{ sessionId: theirs, kind: "optimize" }] },
+      { tasks: [null, { kind: "optimize" }, { sessionId: "gone", kind: "optimize" }] },
+      { tasks: "none" },
+      "not json",
+    ]) {
+      await workbenchState(user.projectId, state);
+      expect(stepOf(await user.guide(), "evolve")?.state).toBe("todo");
+    }
+  });
+
   it("asks an ordinary account to turn to an administrator, who is led to the market", async () => {
     const guide = await (await account()).guide();
-    expect(besidesEvolve(guide)).toEqual(["model", "message", "app", "customise", "messaging"]);
+    expect(listed(guide)).toEqual(STEPS);
     expect(stepOf(guide, "app")).toEqual({ id: "app", state: "todo", needs: "admin" });
 
     const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);

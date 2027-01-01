@@ -63,7 +63,7 @@ provideWebHost({
   toastApiError,
   requestSettings: requestSettingsPage,
   navigate: navigateApp,
-  openChat: (request) => requestAiChat({ ...request, composerModes: request.composerModes ?? [] }),
+  openChat: (request) => requestAiChat({ ...request, composerModes: [] }),
   openModelSetup: requestModelSetup,
   useCurrentProject,
   usePageCorner,

@@ -16,9 +16,6 @@ export type GuideView = "open" | "folded" | "closed" | "finished";
 /** `running`: started, at work in the background; the other steps can be taken meanwhile. */
 export type GuideStepState = "todo" | "running" | "done" | "skipped";
 
-/** How a self-evolution run ended; null when its record names an outcome this version does not know. */
-export type EvolveOutcome = "improved" | "kept" | "rolled_back";
-
 /** A message ready for the composer, in both languages. */
 export interface GuidePrompt {
   text: string;
@@ -35,8 +32,10 @@ export interface GuideTarget {
   plugin?: string;
   prompt?: GuidePrompt;
   skills?: string[];
-  /** The plugins whose composer mode the conversation starts with. */
-  composerModes?: string[];
+  /** The workbench of `agentId` that opens, in the App Center. */
+  workbenchId?: string;
+  /** The place inside that workbench, as its own address; absent opens its start. */
+  at?: string;
   /** The app the prompt is about, by its App Center name. */
   app?: { title: string; titleZh?: string };
 }
@@ -47,8 +46,6 @@ export type GuideNeed = "admin" | "owner";
 export interface GuideStep {
   id: GuideStepId;
   state: GuideStepState;
-  /** On a finished self-evolution step: how the run ended. */
-  outcome?: EvolveOutcome | null;
   target?: GuideTarget;
   /** Set on an open step someone else has to act for: whose it is. Such a step has no `target`. */
   needs?: GuideNeed;

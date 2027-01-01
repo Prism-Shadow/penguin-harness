@@ -12,10 +12,7 @@ import type {
   UiPrefsStore,
   Users,
 } from "@prismshadow/penguin-server/plugin";
-import fs from "node:fs/promises";
-import path from "node:path";
 import type {
-  EvolveOutcome,
   GuideNeed,
   GuidePatch,
   GuideResponse,
@@ -25,12 +22,13 @@ import type {
 } from "../types.js";
 import {
   appsOf,
-  finishedEvolution,
+  EVOLVE_PLUGIN,
+  exampleBenchmark,
   hasMessaging,
   hasSentMessage,
   hasUsableModel,
   latestConversation,
-  runningEvolution,
+  selfEvolution,
   SUPPORT_PLUGIN,
   wasChanged,
   type AppFact,
@@ -38,9 +36,6 @@ import {
 } from "./facts.js";
 import { changeAppPrompt, FIRST_MESSAGE, MAKE_APP } from "./prompts.js";
 import { readState, STEP_IDS, writeState, type GuideState } from "./state.js";
-
-/** The self-evolution plugin, known by its name alone: the step is there while the library has it. */
-const EVOLVE_PLUGIN = "evolve";
 
 /** Small apps that need no key and no setup, the first one not installed being suggested. */
 const SUGGESTED_APPS = ["daily-draw", "fridge-keeper", "action-minutes", "reading-desk"];
@@ -69,11 +64,14 @@ export interface GuideDeps extends FactSources {
 /** What one reading of the facts found: a step missing here is undone. */
 interface Found {
   done: Set<GuideStepId>;
-  outcome?: EvolveOutcome;
-  /** The conversation a self-evolution run is going on in. */
+  /** The conversation a self-evolution is going on in. */
   running?: string;
   apps: AppFact[];
 }
+
+/** The Self-Evolution Workbench of a Project. */
+const workbenchOf = (projectId: string | null, apps: readonly AppFact[]): AppFact | undefined =>
+  apps.find((app) => app.projectId === projectId && app.plugin === EVOLVE_PLUGIN);
 
 export class GuideService {
   constructor(private readonly deps: GuideDeps) {}
@@ -140,7 +138,7 @@ export class GuideService {
         deps.log(`${id} could not be told: ${(err as Error).message}`);
       }
     };
-    if (state.done.app === undefined || state.done.customise === undefined) {
+    if ((["evolve", "app", "customise"] as const).some((id) => state.done[id] === undefined)) {
       try {
         found.apps = await appsOf(deps, userId);
       } catch (err) {
@@ -150,13 +148,9 @@ export class GuideService {
     await step("model", () => hasUsableModel(deps, userId));
     await step("message", () => hasSentMessage(deps, userId));
     await step("evolve", async () => {
-      const outcome = await finishedEvolution(deps, userId);
-      if (outcome) found.outcome = outcome;
-      if (outcome === undefined) {
-        const running = await runningEvolution(deps, userId);
-        if (running !== null) found.running = running;
-      }
-      return outcome !== undefined;
+      const { done, running } = await selfEvolution(deps, userId, found.apps);
+      if (running !== undefined) found.running = running;
+      return done;
     });
     await step("app", () => found.apps.some((app) => app.origin === "installed"));
     await step("customise", async () => {
@@ -175,7 +169,6 @@ export class GuideService {
     const fresh = [...found.done].filter((id) => state.done[id] === undefined);
     if (fresh.length === 0) return state;
     for (const id of fresh) state.done[id] = now().toISOString();
-    if (fresh.includes("evolve") && found.outcome !== undefined) state.outcome = found.outcome;
     writeState(prefs, userId, state);
     return state;
   }
@@ -193,18 +186,14 @@ export class GuideService {
     const steps: GuideStep[] = [];
     for (const id of STEP_IDS) {
       if (state.done[id] !== undefined) {
-        steps.push({
-          id,
-          state: "done",
-          ...(id === "evolve" ? { outcome: state.outcome ?? null } : {}),
-        });
+        steps.push({ id, state: "done" });
         continue;
       }
       if (id === "evolve" && found.running !== undefined) {
         steps.push({ id, state: "running", target: { sessionId: found.running } });
         continue;
       }
-      if (id === "evolve" && this.deps.library.get(EVOLVE_PLUGIN) === undefined) continue;
+      if (id === "evolve" && !this.canEvolve(here, found.apps)) continue;
       const needs = here === null ? undefined : this.needs(id, caller, here);
       const target =
         here === null || needs !== undefined
@@ -218,6 +207,13 @@ export class GuideService {
       });
     }
     return { view: state.view, steps };
+  }
+
+  /** Whether this product has self-evolution to lead to: on an Agent here, or to be installed. */
+  private canEvolve(here: string | null, apps: readonly AppFact[]): boolean {
+    return (
+      workbenchOf(here, apps) !== undefined || this.deps.library.get(EVOLVE_PLUGIN) !== undefined
+    );
   }
 
   /** Who has to act before the account can take the step; the step stays in the list and says so. */
@@ -256,15 +252,14 @@ export class GuideService {
       case "message":
         return { prompt: FIRST_MESSAGE };
       case "evolve": {
-        const agentId = await this.agentWithHook(projectId, EVOLVE_PLUGIN);
-        const quickStart = deps.library.get(EVOLVE_PLUGIN)?.quickStart;
-        // Without an Agent that has it, or a prompt of its own, the plugin's page is the way in.
-        if (agentId === null || quickStart === undefined) return { plugin: EVOLVE_PLUGIN };
+        const workbench = workbenchOf(projectId, apps);
+        // While no Agent of the Project has it, the plugin's page is the way in.
+        if (workbench === undefined) return { plugin: EVOLVE_PLUGIN };
+        const at = await exampleBenchmark(deps, workbench);
         return {
-          agentId,
-          composerModes: [EVOLVE_PLUGIN],
-          prompt: { text: quickStart.prompt, textZh: quickStart.promptZh ?? quickStart.prompt },
-          ...(quickStart.skills !== undefined ? { skills: [...quickStart.skills] } : {}),
+          agentId: workbench.agentId,
+          workbenchId: workbench.workbenchId,
+          ...(at !== undefined ? { at } : {}),
         };
       }
       case "app": {
@@ -301,33 +296,5 @@ export class GuideService {
       default:
         return undefined;
     }
-  }
-
-  /** An Agent of the Project that has the plugin's hooks, the default one first. */
-  private async agentWithHook(projectId: string, plugin: string): Promise<string | null> {
-    const { layout } = this.deps;
-    const entries = await fs
-      .readdir(layout.agentsDir(projectId), { withFileTypes: true })
-      .catch(() => []);
-    const ids = entries
-      .filter((e) => e.isDirectory() && !e.name.startsWith("."))
-      .map((e) => e.name)
-      .sort((a, b) => Number(b === "default_agent") - Number(a === "default_agent"));
-    for (const agentId of ids) {
-      const file = path.join(
-        layout.agentStateDir(projectId, agentId),
-        "hooks",
-        plugin,
-        "hooks.json",
-      );
-      if (
-        await fs.stat(file).then(
-          () => true,
-          () => false,
-        )
-      )
-        return agentId;
-    }
-    return null;
   }
 }

@@ -2492,12 +2492,11 @@ export const en: GalleryStrings = {
         message: ["Send your first message", "An example is written for you.", "Open a new chat"],
         evolve: [
           "Run one self-evolution",
-          "Slower than a normal answer, and it costs more.",
+          "Score the agent on an example, then improve it.",
           "Open the example",
         ],
         app: ["Install your first app", "Pick one from the plugin market.", "Pick an app"],
       },
-      outcome: "Rolled back",
     },
     driving: {
       cursor: "Agent cursor",

@@ -4,10 +4,11 @@
  * faked at `fetch` and the face's stand-in host, which records where a button leads.
  *
  * - Given an open guide, the first undone step is the one open, with one line, its button and
- *   Skip; opening another closes it. Pressing a step's button leads to its place with the message
- *   written and the mode on, and folds the panel. Nothing ticks a step but the server's answer.
- * - Given a self-evolution run at work, its row says so, its button leads to its conversation, and
- *   the next step is the open one. Once it ends the row names the outcome the server read.
+ *   Skip; opening another closes it. Pressing a step's button leads to its place — a new chat with
+ *   the message written, or the Self-Evolution Workbench at its example, or that plugin's page
+ *   while no Agent has it — and folds the panel. Nothing ticks a step but the server's answer.
+ * - Given a self-evolution at work, its row says so, its button leads to its conversation, and
+ *   the next step is the open one. Once the server saw it end, the row is done.
  * - Given a step someone else has to act for, it is listed and says whose it is, without a button; a
  *   step the reader can take opens before it, and it can be skipped.
  * - Given Skip, the step is passed and the next one opens; the server is told which.
@@ -51,11 +52,7 @@ const STEPS: GuideStep[] = [
   {
     id: "evolve",
     state: "todo",
-    target: {
-      agentId: "default_agent",
-      composerModes: ["evolve"],
-      prompt: { text: "Build it.", textZh: "做一个。" },
-    },
+    target: { agentId: "default_agent", workbenchId: "benchmark", at: "/example-benchmark" },
   },
   { id: "app", state: "todo", target: { plugin: "daily-draw" } },
 ];
@@ -125,12 +122,8 @@ describe("the new-user guide", () => {
 
   it("leads to the place with everything prepared, and ticks nothing itself", async () => {
     await show({ view: "open", steps: STEPS }, panelShown);
-    await click(row("evolve").querySelector("button")!);
-    await click(button(S.steps.evolve.action));
-    expect(host.chats).toEqual([
-      expect.objectContaining({ agentId: "default_agent", composerModes: ["evolve"] }),
-    ]);
-    expect([STEPS[2]!.target!.prompt!.text, STEPS[2]!.target!.prompt!.textZh]).toContain(
+    await click(button(S.steps.message.action));
+    expect([STEPS[1]!.target!.prompt!.text, STEPS[1]!.target!.prompt!.textZh]).toContain(
       host.chats[0]!.text,
     );
     await waitFor(() => pill() !== null);
@@ -139,7 +132,25 @@ describe("the new-user guide", () => {
     expect(patches()).toEqual([{ view: "folded" }]);
   });
 
-  it("lets the reader carry on while a self-evolution run is at work, then names its outcome", async () => {
+  it("opens the Workbench at its example, or its plugin's page while no agent has it", async () => {
+    await show({ view: "open", steps: STEPS }, panelShown);
+    await click(row("evolve").querySelector("button")!);
+    await click(button(S.steps.evolve.action));
+    const opened = new URL(host.addresses[0]!, "http://local");
+    expect(opened.pathname).toBe("/apps");
+    expect(Object.fromEntries(opened.searchParams)).toEqual({
+      app: "default_agent/benchmark",
+      at: "/example-benchmark",
+    });
+    await unmountAll();
+
+    const steps: GuideStep[] = [{ id: "evolve", state: "todo", target: { plugin: "rsi-workbench" } }];
+    await show({ view: "open", steps }, panelShown);
+    await click(button(S.steps.evolveInstall.action));
+    expect(host.addresses[1]).toBe("/plugins?plugin=rsi-workbench");
+  });
+
+  it("lets the reader carry on while a self-evolution is at work, then ticks it", async () => {
     const steps = [
       { id: "message", state: "done" },
       { id: "evolve", state: "running", target: { sessionId: "s-run" } },
@@ -148,8 +159,8 @@ describe("the new-user guide", () => {
     await show({ view: "open", steps }, panelShown);
     expect(row("evolve").textContent).toContain(S.states.running);
     expect(isOpen("app")).toBe(true);
-    set("evolve", { state: "done", outcome: "rolled_back" });
-    await comeBack(() => row("evolve").textContent!.includes(S.outcomes.rolled_back));
+    set("evolve", { state: "done" });
+    await comeBack(() => row("evolve").dataset.state === "done");
     expect(panel()!.textContent).toContain("2/3");
   });
 

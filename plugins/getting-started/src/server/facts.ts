@@ -3,8 +3,8 @@
  * knows whether the guide's button was pressed.
  *
  * What a person did is told by who a Session acts for (`SessionDrivers`): whoever last started a
- * run in it, else its Project's owner. Apps and self-evolution records carry no person, so any in
- * a Project the user may open counts.
+ * run in it, else its Project's owner. Apps carry no person, so any in a Project the user may open
+ * counts.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -21,8 +21,6 @@ import type {
   MessagingBindings,
   Workbenches,
 } from "@prismshadow/penguin-server/plugin";
-import type { EvolveOutcome } from "../types.js";
-import { outcomeOf } from "./state.js";
 
 export interface FactSources {
   access: Pick<Access, "accessibleProjectIds" | "find">;
@@ -34,7 +32,7 @@ export interface FactSources {
   workbenches: Pick<Workbenches, "appCenter">;
   library: Pick<PluginLibrary, "get" | "list" | "preinstalled" | "defaultInstalled">;
   agentConfig: Pick<AgentConfig, "isBuiltinAgent">;
-  layout: Pick<DataLayout, "agentsDir" | "agentDir" | "agentStateDir" | "snapshotsDir">;
+  layout: Pick<DataLayout, "agentDir" | "agentStateDir">;
 }
 
 /** An app of a Project's App Center, and what it is to this guide. */
@@ -121,65 +119,81 @@ export function hasMessaging(sources: FactSources, userId: string): boolean {
     );
 }
 
-async function subfolders(dir: string): Promise<string[]> {
-  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
-  return entries.filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => e.name);
+/** The Self-Evolution Workbench, known by its plugin's name alone. */
+export const EVOLVE_PLUGIN = "rsi-workbench";
+
+/** The tasks that score an Agent, and that improve it, as the Workbench records them. */
+const EVOLVE_KINDS: readonly unknown[] = ["evaluate", "optimize"];
+
+/** What the Workbench's own state document lists of the tasks started from it. */
+async function workbenchTasks(
+  sources: FactSources,
+  app: AppFact,
+): Promise<{ sessionId: string; kind: string }[]> {
+  const file = path.join(
+    sources.layout.agentStateDir(app.projectId, app.agentId),
+    "workbenches",
+    app.workbenchId,
+    "state.json",
+  );
+  const state = await fs
+    .readFile(file, "utf8")
+    .then((raw) => JSON.parse(raw) as { tasks?: unknown } | null)
+    .catch(() => null);
+  return Array.isArray(state?.tasks)
+    ? state.tasks.filter(
+        (task: { sessionId?: unknown; kind?: unknown } | null) =>
+          typeof task?.sessionId === "string" && EVOLVE_KINDS.includes(task.kind),
+      )
+    : [];
 }
 
-/** The record a finished self-evolution run leaves beside its Agent's snapshots. */
-const EVOLVE_RECORD = /^evolve-.+\.json$/;
-
 /**
- * The user's most recently finished self-evolution run, whatever it came to: its outcome, or null
- * for a record that names none this version knows. Undefined when none has finished.
+ * The self-evolution the user started in the Workbench: `running` is the conversation an
+ * evaluation or optimization is going on in; `done` says an optimization has come to rest with
+ * none at work, whatever it scored. An evaluation alone improves nothing and is not done.
  */
-export async function finishedEvolution(
+export async function selfEvolution(
   sources: FactSources,
   userId: string,
-): Promise<EvolveOutcome | null | undefined> {
-  let latest: { at: number; outcome: EvolveOutcome | null } | undefined;
-  for (const projectId of sources.access.accessibleProjectIds(userId)) {
-    for (const agentId of await subfolders(sources.layout.agentsDir(projectId))) {
-      const dir = sources.layout.snapshotsDir(projectId, agentId);
-      for (const name of await fs.readdir(dir).catch(() => [] as string[])) {
-        if (!EVOLVE_RECORD.test(name)) continue;
-        const file = path.join(dir, name);
-        try {
-          const at = (await fs.stat(file)).mtimeMs;
-          if (latest !== undefined && at <= latest.at) continue;
-          const record: unknown = JSON.parse(await fs.readFile(file, "utf8"));
-          latest = { at, outcome: outcomeOf((record as { outcome?: unknown } | null)?.outcome) };
-        } catch {
-          // A record being written right now is read whole the next time.
-        }
-      }
+  apps: readonly AppFact[],
+): Promise<{ done: boolean; running?: string }> {
+  let done = false;
+  for (const app of apps.filter((a) => a.plugin === EVOLVE_PLUGIN)) {
+    for (const { sessionId, kind } of await workbenchTasks(sources, app)) {
+      if (sources.drivers.driverOf(sessionId) !== userId) continue;
+      if (sources.activity.sessionInUse(sessionId)) return { done: false, running: sessionId };
+      if (kind === "optimize" && sources.sessions.findById(sessionId)?.hasTrace) done = true;
     }
   }
-  return latest?.outcome;
+  return { done };
 }
 
-/** What a run holds its Agent with, naming its Session; gone once the run is over. */
-const EVOLVE_LOCK = "evolve.lock";
+/** The Benchmark the Workbench brings to try it with. */
+const EXAMPLE_BENCHMARK = "example-benchmark";
 
 /**
- * The conversation a self-evolution run is going on in. One whose Session is no longer at work (a
- * crash, a stop) left its lock behind and is not running.
+ * The example's address inside the Workbench, or undefined once the user removed it. The
+ * Workbench writes it the first time it opens, so its absence counts only after that.
  */
-export async function runningEvolution(
+export async function exampleBenchmark(
   sources: FactSources,
-  userId: string,
-): Promise<string | null> {
-  for (const projectId of sources.access.accessibleProjectIds(userId)) {
-    for (const agentId of await subfolders(sources.layout.agentsDir(projectId))) {
-      const lock: unknown = await fs
-        .readFile(path.join(sources.layout.agentDir(projectId, agentId), EVOLVE_LOCK), "utf8")
-        .then((raw) => JSON.parse(raw) as unknown)
-        .catch(() => null);
-      const session = (lock as { session?: unknown } | null)?.session;
-      if (typeof session === "string" && sources.activity.sessionInUse(session)) return session;
-    }
-  }
-  return null;
+  app: AppFact,
+): Promise<string | undefined> {
+  const data = path.join(
+    sources.layout.agentDir(app.projectId, app.agentId),
+    "app",
+    "data",
+    app.workbenchId,
+  );
+  const there = (name: string) =>
+    fs.stat(path.join(data, name)).then(
+      () => true,
+      () => false,
+    );
+  return (await there(EXAMPLE_BENCHMARK)) || !(await there(".seeded"))
+    ? `/${EXAMPLE_BENCHMARK}`
+    : undefined;
 }
 
 /** Every app of the user's Projects, the ones kept off the App Center included. */

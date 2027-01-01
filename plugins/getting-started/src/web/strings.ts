@@ -13,14 +13,12 @@ const zh = {
   titles: {
     model: "设置模型",
     message: "发出第一条消息",
-    evolve: "跑一次 RSI Loop（自进化）",
+    evolve: "跑一次自进化",
     app: "安装第一个小应用",
     customise: "修改第一个插件",
     messaging: "连接远程消息应用",
   },
   states: { todo: "未完成", running: "进行中", done: "已完成", skipped: "已跳过" },
-  // How a run ended, in the words of the report's card.
-  outcomes: { improved: "已升级", kept: "无需改进", rolled_back: "未升级" },
 
   steps: {
     model: {
@@ -31,18 +29,17 @@ const zh = {
       description: "示例已经写好，也可以换成你的问题。",
       action: "打开新对话",
     },
-    // Word for word what the mode's own row in the composer says.
+    // 「使用」「评估」「优化」 are the Workbench's own buttons.
     evolve: {
-      description:
-        "适合规则多、会反复做的任务，例如客服机器人、小工具、结算。其他任务只快速复核一遍。",
+      description: "自进化工作台先给 Agent 打分，再改进它。在示例里点「使用」，先「评估」，再「优化」。",
       action: "打开示例",
     },
     evolveRunning: {
-      description: "正在后台运行，可以先做后面的步骤，结果会写在这里。",
+      description: "正在后台运行，可以先做后面的步骤。",
       action: "查看进展",
     },
     evolveInstall: {
-      description: "先给 Agent 装上 RSI Loop 插件，再用它自带的示例开始。",
+      description: "先给 Agent 装上自进化工作台，再用它自带的示例开始。",
       action: "查看插件",
     },
     app: {
@@ -90,13 +87,12 @@ const en: typeof zh = {
   titles: {
     model: "Set up a model",
     message: "Send your first message",
-    evolve: "Run one RSI Loop",
+    evolve: "Run one self-evolution",
     app: "Install your first app",
     customise: "Change your first plugin",
     messaging: "Connect a messaging app",
   },
   states: { todo: "To do", running: "Running", done: "Done", skipped: "Skipped" },
-  outcomes: { improved: "Upgraded", kept: "Nothing to improve", rolled_back: "No upgrade" },
 
   steps: {
     model: {
@@ -109,16 +105,15 @@ const en: typeof zh = {
     },
     evolve: {
       description:
-        "Best for work with many rules that comes back: support bots, small tools, settlements. Anything else gets one quick check.",
+        "The Self-Evolution Workbench scores your agent, then improves it. In the example, press Use: Evaluate first, then Optimize.",
       action: "Open the example",
     },
     evolveRunning: {
-      description:
-        "Running in the background, so go on with the next steps. The result will show here.",
+      description: "Running in the background, so go on with the next steps.",
       action: "See progress",
     },
     evolveInstall: {
-      description: "Add the RSI Loop plugin to your agent first.",
+      description: "Add the Self-Evolution Workbench to your agent first.",
       action: "See the plugin",
     },
     app: {

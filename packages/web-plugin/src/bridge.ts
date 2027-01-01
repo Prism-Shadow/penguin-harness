@@ -108,8 +108,6 @@ export interface ChatDraftRequest {
   agentId?: string;
   /** Skills chosen in the composer. */
   skills?: string[];
-  /** The plugins whose composer mode is on, by name; every other one is off. */
-  composerModes?: string[];
 }
 
 /** The Project on screen, and what the viewer is in it. */

@@ -108,7 +108,7 @@ describe("the face's host abilities", () => {
     provideWebHost(standInHost(calls));
     expect(await apiFetch("/api/board", { method: "POST", body: { a: 1 } })).toEqual({ ok: true });
     openPanel("board", "bottom");
-    openChat({ text: "Draw the board", composerModes: ["plan"] });
+    openChat({ text: "Draw the board", skills: ["penguin-plugin"] });
     openModelSetup();
     expect(useCurrentProject()?.role).toBe("owner");
     const unsubscribe = subscribeUserEvents(() => undefined);
@@ -120,7 +120,7 @@ describe("the face's host abilities", () => {
     expect(calls).toEqual([
       ["apiFetch", "/api/board", { method: "POST", body: { a: 1 } }],
       ["openPanel", "board", "bottom", undefined],
-      ["openChat", { text: "Draw the board", composerModes: ["plan"] }],
+      ["openChat", { text: "Draw the board", skills: ["penguin-plugin"] }],
       ["openModelSetup"],
       ["subscribeUserEvents", "function"],
       ["startDownload", { url: "/api/board.zip", name: "board.zip" }],

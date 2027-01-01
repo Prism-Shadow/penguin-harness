@@ -4,8 +4,8 @@
  * - Given a guide written, reading it back says the same, and the account's other preferences
  *   are as they were.
  * - Given nothing stored, or preferences that do not parse, there is no guide yet.
- * - Given a stored guide another version wrote, steps and an outcome this one does not know are
- *   left out, and a view it does not know is put away rather than opened on the user.
+ * - Given a stored guide another version wrote, steps this one does not know are left out,
+ *   and a view it does not know is put away rather than opened on the user.
  */
 import { describe, expect, it } from "vitest";
 import { readState, writeState, type GuideState } from "../src/server/state";
@@ -28,7 +28,6 @@ describe("the stored guide", () => {
       view: "folded",
       skipped: ["app"],
       done: { evolve: "2026-12-22T00:00:00.000Z" },
-      outcome: "kept",
     };
     writeState(prefs, "ada", guide);
     expect(readState(prefs, "ada")).toEqual(guide);
@@ -46,7 +45,6 @@ describe("the stored guide", () => {
       view: "floating",
       skipped: ["app", "learn-to-fly"],
       done: { model: "2026-12-22T00:00:00.000Z", "learn-to-fly": "2026-12-22T00:00:00.000Z" },
-      outcome: "sideways",
     };
     expect(readState(prefsOf(JSON.stringify({ gettingStarted: stored })), "ada")).toEqual({
       view: "closed",

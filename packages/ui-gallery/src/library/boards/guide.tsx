@@ -40,7 +40,6 @@ function SamplePanel({ maxHeight }: { maxHeight?: number }) {
       },
       ...(states[id] === "todo" ? { onSkip: () => move(id, "skipped") } : {}),
       ...(id === "evolve" && states[id] === "running" ? { note: t.states.running } : {}),
-      ...(id === "evolve" && states[id] === "done" ? { note: t.outcome } : {}),
     };
   });
   const open =
