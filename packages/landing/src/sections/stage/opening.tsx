@@ -101,7 +101,6 @@ export function Opening() {
         <HeroFacts className="opening-facts" />
         <AppFilm ref={app} key={film.still} film={film} once={phone} alt={copy.picture} />
         <p className="app-film-note">
-          <span>{copy.demo}</span>
           <a data-quiet href={gallerySurfaceUrl("chat-new", locale, true)}>
             {copy.live}
           </a>

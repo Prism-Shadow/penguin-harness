@@ -53,7 +53,7 @@ export const en: Strings = {
 
   hero: {
     // The headline changes only on the product owner's explicit words.
-    positioning: "The open, self-hosted RSI\u00a0platform",
+    positioning: "Open Self-Hosting RSI\u00a0Platform",
     tagline: "Build AI agents from a sentence. Keep control of your data. Deploy at a lower cost.",
     downloadCta: "Download desktop",
     productHuntBadge: "PenguinHarness on Product Hunt",
@@ -311,7 +311,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   footer: {
-    tagline: "The open, self-hosted RSI platform",
+    tagline: "Open Self-Hosting RSI Platform",
     product: "Product",
     resources: "Resources",
     community: "Community",

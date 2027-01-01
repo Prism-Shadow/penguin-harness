@@ -307,7 +307,6 @@ export function TraceFigure({
         <Signal line="change" on={now === 3} />
         <Signal line="next" on={now === 3} />
       </svg>
-      <span className="tl-demo">{T.demo}</span>
     </div>
   );
 }

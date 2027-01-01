@@ -262,13 +262,6 @@
 }
 
 /* ---------- What each beat brings ---------- */
-.tl-demo {
-  position: absolute;
-  top: 12px;
-  right: max(1.5rem, calc(50% - 37rem));
-  color: var(--look-faint);
-  font-size: 0.75rem;
-}
 .tl-back,
 .tl-card[data-card],
 .tl-lens-name b {
@@ -524,11 +517,6 @@
 }
 .tlt-versions [data-version="1"] {
   color: var(--look-soft);
-}
-.tlt-demo {
-  margin-top: 0.75rem !important;
-  color: var(--look-faint);
-  font-size: 0.75rem;
 }
 
 /* Each picture plays once; paper has them finished. */

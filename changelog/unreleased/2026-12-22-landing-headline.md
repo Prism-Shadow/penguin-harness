@@ -7,4 +7,4 @@
 
 [中文版](2026-12-22-landing-headline.zh.md)
 
-The headline on the home page now reads “The open, self-hosted RSI platform”, in Chinese 「开放的 RSI 自部署平台」. The line under it says what that means: “Build AI agents from a sentence. Keep control of your data. Deploy at a lower cost.”
+The headline on the home page now reads “Open Self-Hosting RSI Platform”, in Chinese 「开放的 RSI 自部署平台」. The line under it says what that means: “Build AI agents from a sentence. Keep control of your data. Deploy at a lower cost.”

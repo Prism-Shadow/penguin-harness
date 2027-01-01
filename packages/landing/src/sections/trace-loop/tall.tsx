@@ -178,7 +178,6 @@ export function TallFigure() {
               <span>{T.rerun}</span>
               <Version of={2} cases={cases} />
             </div>
-            <p className="tlt-demo">{T.demo}</p>
           </>
         )}
       </Scene>
