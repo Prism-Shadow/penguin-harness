@@ -10,6 +10,9 @@
  *   sit on approval cards and bubbles at 1024);
  * - where the centred column's margin already holds the ball (1440), the column stays centred
  *   over the composer;
+ * - on a phone, where the ball floats over the transcript, a ball that covers a button once the page
+ *   is still slides to a free height and leaves the chosen place as it was: not while a finger is
+ *   down or the user types, not when it covers nothing, and not where the user has just put it;
  * - once the right dock opens, the ball goes and the column gives the gutter back.
  */
 import { test, expect } from "@playwright/test";
@@ -192,4 +195,105 @@ test("Edit stays clear of the phone launcher after restoring an interrupted mess
   const launcher = await ball.boundingBox();
   const caption = await ball.locator("span.ui-glass").boundingBox();
   expect(button.x + button.width).toBeLessThanOrEqual(Math.min(launcher.x, caption.x));
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("the launcher slides off a button it covers once the page is still", async ({ page }) => {
+    await openSession(page, "launcherdodge", "en");
+    const input = page.getByPlaceholder(COPY.en.placeholder);
+    for (const turn of [1, 2]) {
+      await input.fill(`scroll bounce test ${turn}`);
+      await input.press("Enter");
+      await expect(page.getByText(/^Paragraph 80\./)).toHaveCount(turn, { timeout: 30_000 });
+      await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+    }
+    const ball = page.getByTestId("dock-launcher-ball");
+    // The last message's own button, on the ball's side of the page, with a long reply below it.
+    const copy = page.getByRole("button", { name: "Copy message" }).last();
+    const ballTop = async () => Math.round((await ball.boundingBox()).y);
+    const covered = async () => {
+      const button = await copy.boundingBox();
+      const boxes = [await ball.boundingBox(), await ball.locator("span.ui-glass").boundingBox()];
+      return boxes.some(
+        (box) =>
+          box.x < button.x + button.width &&
+          button.x < box.x + box.width &&
+          box.y < button.y + button.height &&
+          button.y < box.y + box.height,
+      );
+    };
+    /** Scrolls the transcript until the button lies under the ball's caption. */
+    const cover = async () => {
+      const caption = await ball.locator("span.ui-glass").boundingBox();
+      const button = await copy.boundingBox();
+      await copy.evaluate((el, by) => {
+        el.closest("[data-find-region]").scrollTop += by;
+      }, button.y - caption.y);
+      expect(await covered()).toBe(true);
+    };
+    const scrollBy = (by) =>
+      copy.evaluate((el, px) => {
+        el.closest("[data-find-region]").scrollTop += px;
+      }, by);
+    const chosen = () => page.evaluate(() => localStorage.getItem("penguin.dock.launcherY"));
+    const cdp = await page.context().newCDPSession(page);
+    const finger = (type, points) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+
+    await page.waitForTimeout(600);
+    const before = await chosen();
+    await cover();
+    await expect.poll(covered).toBe(false);
+    expect(await chosen()).toBe(before);
+
+    // Nothing under it: it stays, near the chosen place or not.
+    await page.waitForTimeout(600);
+    const away = await ballTop();
+    await scrollBy(700);
+    await page.waitForTimeout(900);
+    expect(await ballTop()).toBe(away);
+
+    // A finger on the page holds it, and so does typing.
+    await finger("touchStart", [{ x: 60, y: 400 }]);
+    await cover();
+    await page.waitForTimeout(900);
+    expect(await ballTop()).toBe(away);
+    await finger("touchEnd", []);
+    await expect.poll(covered).toBe(false);
+
+    await page.waitForTimeout(600);
+    const resting = await ballTop();
+    await input.focus();
+    await page.keyboard.press("a");
+    await cover();
+    for (let key = 0; key < 5; key += 1) {
+      await page.keyboard.press("b");
+      await page.waitForTimeout(300);
+    }
+    expect(await ballTop()).toBe(resting);
+    await expect.poll(covered).toBe(false);
+
+    // Dropped on the button by hand it stays there until the page moves, and that is the place kept.
+    await page.waitForTimeout(600);
+    const from = await ball.boundingBox();
+    const button = await copy.boundingBox();
+    const x = from.x + from.width / 2;
+    const y = from.y + from.height / 2;
+    const to = button.y + button.height / 2;
+    await finger("touchStart", [{ x, y }]);
+    for (let step = 1; step <= 8; step += 1) {
+      await finger("touchMove", [{ x, y: y + ((to - y) * step) / 8 }]);
+    }
+    await finger("touchEnd", []);
+    await page.waitForTimeout(900);
+    const placed = await chosen();
+    expect(placed).not.toBe(before);
+    const dropped = await ballTop();
+    expect(Math.abs(dropped + from.height / 2 - to)).toBeLessThan(4);
+    await scrollBy(1);
+    await expect.poll(ballTop).not.toBe(dropped);
+    expect(await chosen()).toBe(placed);
+  });
 });

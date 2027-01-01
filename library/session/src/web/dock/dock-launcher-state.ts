@@ -125,6 +125,44 @@ export function clampLauncherTop(top: number, bodyHeight: number): number {
   return Math.min(max, Math.max(min, top));
 }
 
+/** A control the ball must not lie on, as its span of heights within the body (px). */
+export interface LauncherObstacle {
+  top: number;
+  bottom: number;
+}
+
+/** Air between the ball (or its caption) and a control it made way for (px). */
+const LAUNCHER_CLEARANCE = 8;
+
+/**
+ * Where a ball at `top` goes to cover no obstacle: nowhere while it covers none, otherwise the
+ * free height nearest `chosen`, the place the user gave it. With no height free it stays.
+ */
+export function clearLauncherTop(
+  top: number,
+  chosen: number,
+  bodyHeight: number,
+  obstacles: readonly LauncherObstacle[],
+): number {
+  const reach = LAUNCHER_SIZE + LAUNCHER_CAPTION_HEIGHT;
+  const free = (at: number, air: number) =>
+    obstacles.every((o) => at + reach + air <= o.top || at - air >= o.bottom);
+  if (free(top, 0)) return top;
+  const { min, max } = launcherBounds(bodyHeight);
+  const places = [
+    chosen,
+    ...obstacles.flatMap((o) => [
+      o.top - reach - LAUNCHER_CLEARANCE,
+      o.bottom + LAUNCHER_CLEARANCE,
+    ]),
+    // Half a pixel less than the air asked for: a sum of fractions may miss its own edge.
+  ].filter((at) => at >= min && at <= max && free(at, LAUNCHER_CLEARANCE - 0.5));
+  return places.reduce(
+    (best, at) => (Math.abs(at - chosen) < Math.abs(best - chosen) ? at : best),
+    places[0] ?? top,
+  );
+}
+
 function clampRatio(ratio: number): number {
   return Math.min(1, Math.max(0, ratio));
 }
