@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { notFoundShell, shellFor, withDirectoryLinks } from "./route-shell.mjs";
-import { firstScreenTags } from "./first-screen.mjs";
+import { firstScreenTags, stylesAfterBoot } from "./first-screen.mjs";
 import {
   absoluteUrl,
   BASE_PATH,
@@ -43,7 +43,7 @@ const routeEntries = new Map([
 ]);
 function shellForRoute(route) {
   const name = route.startsWith("/map/") ? "map-page" : routeEntries.get(route);
-  if (!name) return shell;
+  if (!name) return stylesAfterBoot(shell);
   const chunk = Object.values(manifest).find((item) => item.isDynamicEntry && item.name === name);
   if (!chunk) throw new Error(`[postbuild] missing ${name} page in the Vite manifest`);
   const files = new Set();
@@ -57,7 +57,7 @@ function shellForRoute(route) {
     route === "/"
       ? shell.replace("<title>", () => `${firstScreenTags(manifest, chunk, BASE_PATH)}<title>`)
       : shell;
-  return page.replace(
+  return stylesAfterBoot(page).replace(
     "</head>",
     () =>
       [...files]
@@ -91,6 +91,6 @@ for (const { route, meta } of routes) {
   writeFileSync(join(dir, "index.html"), html);
 }
 
-writeFileSync(join(dist, "404.html"), notFoundShell(shell));
+writeFileSync(join(dist, "404.html"), notFoundShell(stylesAfterBoot(shell)));
 writeFileSync(join(dist, ".nojekyll"), "");
 console.log(`[postbuild] wrote ${routes.length} route shells, dist/404.html and dist/.nojekyll`);
