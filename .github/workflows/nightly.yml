@@ -1,5 +1,5 @@
 # Nightly validation of the default branch: the complete cross-platform CI pass, plus the full
-# mock-LLM browser e2e suite in four shards. Pull requests and pushes to main run the affected-only
+# mock-LLM browser e2e suite in six shards. Pull requests and pushes to main run the affected-only
 # plan on Linux alone; this run is where macOS and Windows are tested between releases, and the
 # floor that keeps every OS job and every e2e spec honest. A failure fails this run (summary), and
 # on the schedule the report job files it as a `nightly-failure` issue (scripts/nightly-report.mjs).
@@ -77,9 +77,11 @@ jobs:
       platforms: all
     secrets: inherit
 
-  # The whole mock-LLM browser suite (packages/web/e2e), split in four shards. The server and Web
+  # The whole mock-LLM browser suite (packages/web/e2e), split in six shards. The server and Web
   # App build while the browsers download, as browser-smoke does; SKIP_BUILD=1 makes the e2e
   # script use those builds. The shards share nothing, so a flaky one can be retried alone.
+  # Playwright cuts the list of files by number of tests, not by time, and four of the journey-*
+  # tests wait three minutes for a schedule to come due: six shards put them in two.
   e2e-full:
     needs: resolve
     if: ${{ github.event_name == 'schedule' || inputs.run_full_e2e }}
@@ -89,10 +91,12 @@ jobs:
       fail-fast: false
       matrix:
         shard:
-          - { id: "1of4", arg: "1/4" }
-          - { id: "2of4", arg: "2/4" }
-          - { id: "3of4", arg: "3/4" }
-          - { id: "4of4", arg: "4/4" }
+          - { id: "1of6", arg: "1/6" }
+          - { id: "2of6", arg: "2/6" }
+          - { id: "3of6", arg: "3/6" }
+          - { id: "4of6", arg: "4/6" }
+          - { id: "5of6", arg: "5/6" }
+          - { id: "6of6", arg: "6/6" }
     env:
       PENGUIN_BUILD_JS_ONLY: "1"
     steps:
@@ -145,7 +149,7 @@ jobs:
             echo "| Job | Result |"
             echo "| --- | --- |"
             echo "| full-ci (every package, every OS, the release gates) | \`$FULL_CI\` |"
-            echo "| e2e-full (mock-LLM browser suite, 4 shards) | \`$E2E\` |"
+            echo "| e2e-full (mock-LLM browser suite, 6 shards) | \`$E2E\` |"
           } >> "$GITHUB_STEP_SUMMARY"
           case "$FULL_CI" in
             success) ;;
