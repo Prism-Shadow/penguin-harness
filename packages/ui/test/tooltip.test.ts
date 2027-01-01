@@ -28,7 +28,8 @@
  * - Given a panel that merely contains shortened rows, when the pointer rests on its padding,
  *   then nothing is asked about: a panel is not one line.
  * - Given a `<Tooltip>` wrapper or a title that scrolls its own tail into view
- *   (`data-tooltip-owned`), then no full-text hint is added inside it.
+ *   (`data-tooltip-owned`), then no full-text hint is added inside it, the line being the
+ *   wrapper itself or anywhere within it: one hint at a time.
  * - The whole text shows in the code panel for a monospace line (a path), the text panel
  *   otherwise, and a blank line asks for nothing.
  * - A menu row's label asks for the right side, so its whole text stands beside the menu rather
@@ -307,6 +308,7 @@ describe("a shortened line with no hint of its own", () => {
     expect(shortenedLines(scrolling, styleOf)).toBeNull();
     expect(shortenedLines(scrolling.children[0]!, styleOf)).toBeNull();
     const wrapped = node("span", plain, [node("span", ellipsis)], [TOOLTIP_OWNED_ATTR]);
+    expect(shortenedLines(wrapped.children[0]!, styleOf)).toBeNull();
     const row = node("button", plain, [wrapped, node("span", ellipsis)]);
     expect(shortenedLines(row, styleOf)?.lines).toEqual([row.children[1]]);
   });
