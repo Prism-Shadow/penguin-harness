@@ -207,15 +207,15 @@ export async function relayTerminalStream(
     }, BACKPRESSURE_POLL_MS);
   };
 
+  socket.on("message", (data, isBinary) => {
+    if (ws.readyState !== ws.OPEN) return;
+    ws.send(data, { binary: isBinary });
+    applyBackpressure();
+  });
   socket.on("open", () => {
     for (const frame of pending) socket.send(frame.data, { binary: frame.isBinary });
     pending.length = 0;
     pendingBytes = 0;
-    socket.on("message", (data, isBinary) => {
-      if (ws.readyState !== ws.OPEN) return;
-      ws.send(data, { binary: isBinary });
-      applyBackpressure();
-    });
   });
   // A handshake the machine refused: pass its status on as a close reason rather than
   // inventing one — 404 for a pty that is gone reads differently from 401.

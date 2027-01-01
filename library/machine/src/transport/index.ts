@@ -16,20 +16,33 @@
  */
 export {
   MachineConnection,
+  aliasOfAddress,
   closeAllConnections,
   closeConnectionTo,
+  connectionSessionOf as sessionOf,
   connectionTo,
+  heldConnectionSessionOf as heldSessionOf,
+  listSysEndpoints,
+  registerSysEndpoint,
+  sysBindingIdOf,
+  sysEndpointOf,
+  unregisterSysEndpoint,
 } from "./connection.js";
-export type { MachineChannel } from "./connection.js";
+export type { MachineChannel, MachineEndpoint } from "./connection.js";
+export {
+  K8S_CHANNEL_V5_PROTOCOL,
+  SYS_TLS_CIPHERS,
+  SYS_TLS_GROUPS,
+  SysClient,
+} from "./sys-client.js";
+export type { SysEndpoint, SysHealth, SysSpawnOptions, SysSpawnResult } from "./sys-client.js";
 export {
   MACHINE_SESSION_IFACE,
   MachineSession,
   SESSION_GROUP,
   SESSION_SHAPE_ID,
   attachSessionRegistry,
-  heldSessionOf,
   onSessionChange,
-  sessionOf,
 } from "./ssh-session.js";
 export type { HeldSession, SessionListener, ShellSession } from "./ssh-session.js";
 export { PASSWORD_ENV, forgetRefusal, passwordSignIn } from "./login.js";

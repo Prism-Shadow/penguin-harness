@@ -339,9 +339,10 @@ export function machinesRoutes(deps: MachinesRouteDeps): Hono<AppEnv> {
     // `replaceProgram`: the answer to a job that came back asking for it (see the job's
     // canReplaceProgram). Read leniently — an absent body is the ordinary install.
     const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const machineId = c.req.param("machineId");
     const started = await deps.machines.startInstall(
       requireValidId(c, "projectId"),
-      c.req.param("machineId"),
+      machineId,
       body.replaceProgram === true,
     );
     if (!started.ok) {
@@ -359,6 +360,9 @@ export function machinesRoutes(deps: MachinesRouteDeps): Hono<AppEnv> {
       }
       if (started.why === "unknown-machine") {
         throw new HttpError(404, "unknown_machine", "No such host in this server's ssh config.");
+      }
+      if (started.why === "unsupported") {
+        throw refuseOnInstalled("unsupported", machineId);
       }
       throw new HttpError(
         409,
@@ -487,7 +491,8 @@ export function machinesRoutes(deps: MachinesRouteDeps): Hono<AppEnv> {
    * them. 202, or 409 when a job already runs.
    */
   app.post("/:machineId/restart", async (c) => {
-    const started = await deps.machines.startRestart(c.req.param("machineId"));
+    const machineId = c.req.param("machineId");
+    const started = await deps.machines.startRestart(machineId);
     if (!started.ok) {
       if (started.why === "busy")
         throw new HttpError(409, "job_running", "A job is already running on that machine.");
@@ -496,6 +501,9 @@ export function machinesRoutes(deps: MachinesRouteDeps): Hono<AppEnv> {
       }
       if (started.why === "self") {
         throw new HttpError(409, "self_restart", "That is the machine this server runs on.");
+      }
+      if (started.why === "unsupported") {
+        throw refuseOnInstalled("unsupported", machineId);
       }
       throw new HttpError(409, "not_installed", "Nothing is installed on that machine yet.");
     }
@@ -508,6 +516,7 @@ export function machinesRoutes(deps: MachinesRouteDeps): Hono<AppEnv> {
    */
   const refuseOnInstalled = (
     why: "busy" | "unknown-machine" | "not-installed" | "self" | "unsupported" | "not-connected",
+    machineId?: string,
   ): HttpError => {
     if (why === "busy") return new HttpError(409, "job_running", "A job is already running there.");
     if (why === "unknown-machine") {
@@ -522,7 +531,9 @@ export function machinesRoutes(deps: MachinesRouteDeps): Hono<AppEnv> {
       return new HttpError(
         409,
         "connect_unsupported",
-        "A Windows machine's server is not started or stopped from here, and its program is not removed from here.",
+        machineId?.startsWith("sys:")
+          ? "A Sys endpoint's server lifecycle is managed externally and cannot be restarted, stopped, or uninstalled from here."
+          : "A Windows machine's server is not started or stopped from here, and its program is not removed from here.",
       );
     }
     return new HttpError(409, "not_installed", "Nothing is installed on that machine.");
@@ -534,8 +545,9 @@ export function machinesRoutes(deps: MachinesRouteDeps): Hono<AppEnv> {
    * 202; a machine it cannot reach fails at its first step with nothing changed.
    */
   app.post("/:machineId/stop", (c) => {
-    const started = deps.machines.startStop(c.req.param("machineId"));
-    if (!started.ok) throw refuseOnInstalled(started.why);
+    const machineId = c.req.param("machineId");
+    const started = deps.machines.startStop(machineId);
+    if (!started.ok) throw refuseOnInstalled(started.why, machineId);
     return c.json(state(c), 202);
   });
 
@@ -544,12 +556,10 @@ export function machinesRoutes(deps: MachinesRouteDeps): Hono<AppEnv> {
    * root too. The machine stays in the list as not installed. A job, 202.
    */
   app.post("/:machineId/uninstall", async (c) => {
+    const machineId = c.req.param("machineId");
     const body = (await c.req.json().catch(() => ({}))) as MachineUninstallRequest;
-    const started = deps.machines.startUninstall(
-      c.req.param("machineId"),
-      body.removeData === true,
-    );
-    if (!started.ok) throw refuseOnInstalled(started.why);
+    const started = deps.machines.startUninstall(machineId, body.removeData === true);
+    if (!started.ok) throw refuseOnInstalled(started.why, machineId);
     return c.json(state(c), 202);
   });
 
@@ -559,8 +569,9 @@ export function machinesRoutes(deps: MachinesRouteDeps): Hono<AppEnv> {
    * build than this server's is refused at the job's first step, pointing at Update.
    */
   app.post("/:machineId/sync", (c) => {
-    const started = deps.machines.startSyncConfig(c.req.param("machineId"));
-    if (!started.ok) throw refuseOnInstalled(started.why);
+    const machineId = c.req.param("machineId");
+    const started = deps.machines.startSyncConfig(machineId);
+    if (!started.ok) throw refuseOnInstalled(started.why, machineId);
     return c.json(state(c), 202);
   });
 

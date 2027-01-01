@@ -84,7 +84,7 @@ export interface SysUpgradeHandler {
 export interface SysController {
   readonly routes: Hono;
   readonly upgrades: SysUpgradeHandler;
-  dispose(): Promise<void>;
+  dispose(opts?: { immediate?: boolean }): Promise<void>;
 }
 
 function rawToBuffer(data: RawData): Buffer {
@@ -196,7 +196,40 @@ export function createSysController(control: SysControl): SysController {
   const activeSockets = new Set<net.Socket>();
   let disposed = false;
 
-  const terminateChild = (proc: ChildProcess): Promise<void> => {
+  const isProcessGroupAlive = (pgid: number): boolean => {
+    try {
+      process.kill(-pgid, 0);
+      return true;
+    } catch (err) {
+      return (err as NodeJS.ErrnoException).code === "EPERM";
+    }
+  };
+
+  const terminateChild = (proc: ChildProcess, immediate = false): Promise<void> => {
+    const pgid = process.platform !== "win32" && proc.pid !== undefined ? proc.pid : undefined;
+    const childAlive = () => proc.exitCode === null && proc.signalCode === null;
+    const anyAlive = () => childAlive() || (pgid !== undefined && isProcessGroupAlive(pgid));
+    const signalTree = (sig: NodeJS.Signals): void => {
+      if (pgid !== undefined) {
+        try {
+          process.kill(-pgid, sig);
+          return;
+        } catch {
+          // Fall back to signaling the direct child if the group is already gone.
+        }
+      }
+      if (childAlive()) proc.kill(sig);
+    };
+    if (immediate) {
+      proc.stdin?.destroy();
+      proc.stdout?.destroy();
+      proc.stderr?.destroy();
+      if (anyAlive()) {
+        signalTree("SIGTERM");
+        if (anyAlive()) signalTree("SIGKILL");
+      }
+      return Promise.resolve();
+    }
     const existing = terminating.get(proc);
     if (existing !== undefined) return existing;
     proc.stdin?.destroy();
@@ -204,7 +237,7 @@ export function createSysController(control: SysControl): SysController {
       proc.stdout?.destroy();
       proc.stderr?.destroy();
     };
-    if (proc.exitCode !== null || proc.signalCode !== null) {
+    if (!anyAlive()) {
       destroyOutputs();
       return Promise.resolve();
     }
@@ -213,24 +246,35 @@ export function createSysController(control: SysControl): SysController {
     proc.stderr?.removeAllListeners("data");
     proc.stdout?.resume();
     proc.stderr?.resume();
-    proc.kill("SIGTERM");
+    signalTree("SIGTERM");
+    if (!anyAlive()) {
+      destroyOutputs();
+      return Promise.resolve();
+    }
     const done = new Promise<void>((resolve) => {
+      let settled = false;
       const finish = () => {
+        if (settled) return;
+        settled = true;
         clearTimeout(killer);
-        proc.off("exit", finish);
-        proc.off("error", finish);
+        clearInterval(poller);
+        proc.off("exit", checkDone);
+        proc.off("error", checkDone);
         destroyOutputs();
         resolve();
       };
+      const checkDone = () => {
+        if (!anyAlive()) finish();
+      };
+      const poller = setInterval(checkDone, 50);
+      poller.unref();
       const killer = setTimeout(() => {
-        if (proc.exitCode === null && proc.signalCode === null && !proc.kill("SIGKILL")) {
-          terminating.delete(proc);
-        }
+        if (anyAlive()) signalTree("SIGKILL");
         finish();
       }, DISPOSE_KILL_GRACE_MS);
       killer.unref();
-      proc.once("exit", finish);
-      proc.once("error", finish);
+      proc.on("exit", checkDone);
+      proc.on("error", checkDone);
     });
     terminating.set(proc, done);
     return done;
@@ -249,18 +293,30 @@ export function createSysController(control: SysControl): SysController {
     let closed = false;
     let stopPing: (() => void) | null = null;
     let detachSocketDrain: (() => void) | null = null;
+    let clearStdinBackpressure: (() => void) | null = null;
 
+    const reapChild = () => {
+      if (proc === null) return;
+      const target = proc;
+      void terminateChild(target).finally(() => activeChildren.delete(target));
+    };
     const cleanup = () => {
       stopPing?.();
       stopPing = null;
       detachSocketDrain?.();
       detachSocketDrain = null;
+      clearStdinBackpressure?.();
+      clearStdinBackpressure = null;
+      socket.off("close", cleanup);
+      socket.off("end", cleanup);
       if (closed) return;
       closed = true;
-      if (proc !== null) void terminateChild(proc);
+      reapChild();
     };
     ws.on("close", cleanup);
     ws.on("error", cleanup);
+    socket.once("close", cleanup);
+    socket.once("end", cleanup);
 
     if (disposed) {
       closed = true;
@@ -273,6 +329,7 @@ export function createSysController(control: SysControl): SysController {
         cwd: spec.cwd,
         env: buildChildEnv(spec.env),
         shell: false,
+        detached: process.platform !== "win32",
         stdio: [
           spec.stdin ? "pipe" : "ignore",
           spec.stdout ? "pipe" : "ignore",
@@ -292,7 +349,6 @@ export function createSysController(control: SysControl): SysController {
 
     stopPing = startNatPing(ws);
     activeChildren.add(proc);
-    proc.once("exit", () => activeChildren.delete(proc!));
     proc.stdin?.on("error", () => {});
 
     const outputs: Readable[] = [];
@@ -315,7 +371,7 @@ export function createSysController(control: SysControl): SysController {
     }
 
     proc.on("error", (err) => {
-      if (proc!.pid === undefined) activeChildren.delete(proc!);
+      reapChild();
       if (closed || ws.readyState !== ws.OPEN) return;
       closed = true;
       sendK8sStatus(ws, { metadata: {}, status: "Failure", message: err.message });
@@ -324,31 +380,32 @@ export function createSysController(control: SysControl): SysController {
 
     // Node's `close` fires only after stdout/stderr have ended and the process exited.
     proc.once("close", (code, signal) => {
-      activeChildren.delete(proc!);
-      if (closed || ws.readyState !== ws.OPEN) return;
-      closed = true;
-      if (code === 0) {
-        sendK8sStatus(ws, { metadata: {}, status: "Success" });
-      } else {
-        const exitCode = typeof code === "number" ? code : signalExitCode(signal);
-        sendK8sStatus(
-          ws,
-          Number.isInteger(exitCode) && exitCode >= 1 && exitCode <= 255
-            ? {
-                metadata: {},
-                status: "Failure",
-                message: `command terminated with non-zero exit code: ${exitCode}`,
-                reason: "NonZeroExitCode",
-                details: { causes: [{ reason: "ExitCode", message: String(exitCode) }] },
-              }
-            : {
-                metadata: {},
-                status: "Failure",
-                message: `command terminated with exit code: ${exitCode}`,
-              },
-        );
+      if (!closed && ws.readyState === ws.OPEN) {
+        closed = true;
+        if (code === 0) {
+          sendK8sStatus(ws, { metadata: {}, status: "Success" });
+        } else {
+          const exitCode = typeof code === "number" ? code : signalExitCode(signal);
+          sendK8sStatus(
+            ws,
+            Number.isInteger(exitCode) && exitCode >= 1 && exitCode <= 255
+              ? {
+                  metadata: {},
+                  status: "Failure",
+                  message: `command terminated with non-zero exit code: ${exitCode}`,
+                  reason: "NonZeroExitCode",
+                  details: { causes: [{ reason: "ExitCode", message: String(exitCode) }] },
+                }
+              : {
+                  metadata: {},
+                  status: "Failure",
+                  message: `command terminated with exit code: ${exitCode}`,
+                },
+          );
+        }
+        ws.close(1000);
       }
-      ws.close(1000);
+      reapChild();
     });
 
     ws.on("message", (data: RawData, isBinary: boolean) => {
@@ -363,7 +420,35 @@ export function createSysController(control: SysControl): SysController {
           !proc!.stdin.destroyed &&
           !proc!.stdin.writableEnded
         ) {
-          proc!.stdin.write(buf.subarray(1));
+          if (!proc!.stdin.write(buf.subarray(1)) && clearStdinBackpressure === null) {
+            ws.pause();
+            const stdin = proc!.stdin;
+            const resumeWs = () => {
+              clearTimeout(bpTimer);
+              stdin.off("drain", resumeWs);
+              stdin.off("close", resumeWs);
+              stdin.off("error", resumeWs);
+              clearStdinBackpressure = null;
+              if (!closed && ws.readyState === ws.OPEN) ws.resume();
+            };
+            const bpTimer = setTimeout(() => {
+              resumeWs();
+              if (!closed) {
+                ws.close(1011, "stdin_backpressure");
+                cleanup();
+              }
+            }, 30_000);
+            bpTimer.unref();
+            clearStdinBackpressure = () => {
+              clearTimeout(bpTimer);
+              stdin.off("drain", resumeWs);
+              stdin.off("close", resumeWs);
+              stdin.off("error", resumeWs);
+            };
+            stdin.once("drain", resumeWs);
+            stdin.once("close", resumeWs);
+            stdin.once("error", resumeWs);
+          }
         }
       } else if (buf[0] === K8S_CHANNEL.CLOSE) {
         if (buf.length !== 2) {
@@ -463,7 +548,7 @@ export function createSysController(control: SysControl): SysController {
   return {
     routes,
     upgrades,
-    async dispose(): Promise<void> {
+    async dispose(opts?: { immediate?: boolean }): Promise<void> {
       disposed = true;
       for (const sock of activeSockets) sock.destroy();
       activeSockets.clear();
@@ -472,7 +557,8 @@ export function createSysController(control: SysControl): SysController {
       }
       spawnWss.close();
       forwardWss.close();
-      await Promise.all([...activeChildren].map(terminateChild));
+      const immediate = opts?.immediate === true;
+      await Promise.all([...activeChildren].map((proc) => terminateChild(proc, immediate)));
     },
   };
 }
@@ -521,7 +607,7 @@ export class SysControlModule {
     this.routes = controller.routes;
     this.upgrades = controller.upgrades;
     effect(() => {
-      void controller.dispose();
+      void controller.dispose({ immediate: true });
     });
   }
 }

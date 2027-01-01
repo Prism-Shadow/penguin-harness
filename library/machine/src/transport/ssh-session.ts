@@ -143,7 +143,7 @@ export function onSessionChange(listener: SessionListener): () => void {
 }
 
 /** Tells every listener, without letting one break the transport: a throw there is the listener's own bug. */
-function tell(machineAddress: string, up: boolean): void {
+export function notifySessionChange(machineAddress: string, up: boolean): void {
   for (const listener of sessionListeners) {
     try {
       listener(machineAddress, up);
@@ -152,6 +152,8 @@ function tell(machineAddress: string, up: boolean): void {
     }
   }
 }
+
+const tell = notifySessionChange;
 
 /**
  * What a shell reaches beyond itself that is kept per generation of this module: the listeners
@@ -219,6 +221,10 @@ let adoptDelivered = true;
 export function attachSessionRegistry(resources: Resources | null, adoptable = true): void {
   registry = resources;
   adoptDelivered = adoptable;
+}
+
+export function currentSessionRegistry(): Resources | null {
+  return registry;
 }
 
 class MachineShell implements MachineSession {

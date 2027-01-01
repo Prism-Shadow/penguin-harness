@@ -58,6 +58,7 @@ import { readServerLock } from "@prismshadow/penguin-library-cli/server-lock";
 import { SESSION_COOKIE } from "./contract.js";
 import http from "node:http";
 import {
+  aliasOfAddress,
   appendHostBlock,
   closeAllConnections,
   SESSION_GROUP,
@@ -68,9 +69,13 @@ import {
   heldSessionOf,
   listHostAliases,
   listHostEntries,
+  listSysEndpoints,
   onSessionChange,
   passwordSignIn,
   readSshConfig,
+  sessionOf,
+  sysBindingIdOf,
+  sysEndpointOf,
   writeSshConfig,
 } from "./transport/index.js";
 import type {
@@ -294,7 +299,7 @@ const DIAGNOSABLE_STEPS = new Set([
 /**
  * Why a machine refuses an install of this build.
  */
-export type InstallRefusal = "busy" | "unknown-machine" | "no-image" | "self";
+export type InstallRefusal = "busy" | "unknown-machine" | "no-image" | "self" | "unsupported";
 /** Why a connect — or a stop, a restart, an uninstall — was refused before any ssh ran. */
 type ConnectRefusal = "busy" | "unknown-machine" | "not-installed" | "self" | "unsupported";
 /** Why a config sync was refused before any ssh ran: those, or a machine not connected. */
@@ -549,8 +554,13 @@ export class MachinesService {
    * ends (#bringBack). The attempt's connect settles the build itself, and a check can wait.
    */
   readonly #yields = new WeakSet<AbortSignal>();
-  /** Sessions minted on machines, by address, reused until near their TTL. */
-  readonly #sessions = new Map<string, { cookie: string; at: number }>();
+  /** Sessions minted on machines, by address (and endpoint/session identity on `sys:`), reused until near their TTL. */
+  readonly #sessions = new Map<
+    string,
+    { cookie: string; at: number; bindingId: number | null; sysPid: number | null }
+  >();
+  /** The `SysEndpoint` registration id verified by the latest identity probe for each `sys:` address. */
+  readonly #probedSysBindings = new Map<string, number>();
   /**
    * Machines with a config sync in flight, and whether another was asked for meanwhile. An
    * edit that arrives while a sync is running is not dropped and not queued behind it one
@@ -713,9 +723,17 @@ export class MachinesService {
    * `signal` is the automatic work's the target is built for (#withMachine): cut, what runs over
    * the target ends.
    */
-  #targetOf(alias: string, signal?: AbortSignal): RemoteTarget {
-    const cut = signal === undefined ? {} : { signal };
-    if (!this.#passwords.has(alias)) return { alias, user: "", ...cut };
+  #targetOf(alias: string, signal?: AbortSignal, address?: string): RemoteTarget {
+    const cut = {
+      ...(signal === undefined ? {} : { signal }),
+      ...(address === undefined ? {} : { address }),
+    };
+    if (address?.startsWith("sys:")) {
+      return { alias, user: "", sysBindingId: sysBindingIdOf(address) ?? 0, ...cut };
+    }
+    if (!this.#passwords.has(alias)) {
+      return { alias, user: "", ...cut };
+    }
     const passwords = this.#passwords;
     return {
       alias,
@@ -723,6 +741,12 @@ export class MachinesService {
       password: { askpass: passwords.askpass(), read: () => passwords.read(alias) },
       ...cut,
     };
+  }
+
+  #sysBindingChanged(address: string, target: RemoteTarget): boolean {
+    if (!address.startsWith("sys:")) return false;
+    const pinned = target.sysBindingId;
+    return pinned === undefined || pinned <= 0 || sysBindingIdOf(address) !== pinned;
   }
 
   /** How a target signs in, for reading ssh's words about it (ssh-failure.ts). */
@@ -796,12 +820,33 @@ export class MachinesService {
    * (remote-token.ts) and reused until near its TTL. Or why there is none.
    */
   async #sessionOn(target: RemoteTarget): Promise<{ cookie: string } | { detail: string }> {
-    const address = `ssh:${target.alias}`;
+    const address = target.address ?? `ssh:${target.alias}`;
+    const isSys = address.startsWith("sys:");
+    if (this.#sysBindingChanged(address, target)) {
+      return { detail: `SysEndpoint registration for ${address} changed.` };
+    }
+    const currentBindingId = isSys ? (target.sysBindingId ?? null) : null;
+    const currentSysPid = isSys ? (sessionOf(address)?.pid ?? null) : null;
     const held = this.#sessions.get(address);
-    if (held !== undefined && Date.now() - held.at < SESSION_REUSE_MS) return held;
+    if (
+      held !== undefined &&
+      Date.now() - held.at < SESSION_REUSE_MS &&
+      held.bindingId === currentBindingId &&
+      held.sysPid === currentSysPid
+    ) {
+      return held;
+    }
     const minted = await this.#effects.mintToken(target, this.#effects.runOn);
+    if (this.#sysBindingChanged(address, target)) {
+      return { detail: `SysEndpoint registration for ${address} changed.` };
+    }
     if (minted.kind !== "minted") return { detail: minted.detail };
-    const session = { cookie: `${SESSION_COOKIE}=${minted.token}`, at: Date.now() };
+    const session = {
+      cookie: `${SESSION_COOKIE}=${minted.token}`,
+      at: Date.now(),
+      bindingId: currentBindingId,
+      sysPid: isSys ? (sessionOf(address)?.pid ?? null) : null,
+    };
     this.#sessions.set(address, session);
     return session;
   }
@@ -833,11 +878,14 @@ export class MachinesService {
     };
   }
 
-  /** This machine, then the ssh config's host aliases with what is known about each. */
+  /** This machine, then the ssh config's host aliases and registered SysEndpoints. */
   #allMachines(): MachineInfo[] {
     const withPassword = this.#passwords.aliases();
-    const remotes = this.#effects.listAliases().map((alias): MachineInfo => {
-      const id = `ssh:${alias}`;
+    const entries = [
+      ...this.#effects.listAliases().map((alias) => ({ id: `ssh:${alias}`, alias, isSsh: true })),
+      ...listSysEndpoints().map(({ address, alias }) => ({ id: address, alias, isSsh: false })),
+    ];
+    const remotes = entries.map(({ id, alias, isSsh }): MachineInfo => {
       const row = this.repo.get(id);
       const session = this.#liveSession(id);
       const reconnect = this.#reconnects.get(id);
@@ -852,7 +900,7 @@ export class MachinesService {
         connection: session === null ? null : { pid: session.pid },
         ...(reconnect === undefined ? {} : { reconnect: this.#reconnectInfo(reconnect) }),
         ...(row?.sessionPid != null ? { keepConnected: true as const } : {}),
-        ...(withPassword.has(alias) ? { passwordSaved: true as const } : {}),
+        ...(isSsh && withPassword.has(alias) ? { passwordSaved: true as const } : {}),
         socket: row?.machineId == null ? null : (this.#effects.socketFact(row.machineId) ?? null),
         api: this.#apiSeen.get(id) ?? null,
         ...(configSync === undefined ? {} : { configSync }),
@@ -1093,7 +1141,7 @@ export class MachinesService {
    */
   async #diagnoseNow(machine: MachineInfo, signal?: AbortSignal): Promise<MachineDiagnosis> {
     const address = machine.id;
-    const target = this.#targetOf(machine.alias, signal);
+    const target = this.#targetOf(machine.alias, signal, address);
     const checkedAt = this.#effects.clock.now().toISOString();
     const done = (checks: MachineCheck[]): MachineDiagnosis => ({
       machineId: address,
@@ -1184,7 +1232,7 @@ export class MachinesService {
       const dial = await this.#dial(row.address);
       out.push({
         machineId,
-        alias: row.address.slice("ssh:".length),
+        alias: aliasOfAddress(row.address),
         api:
           dial === null
             ? null
@@ -1233,9 +1281,21 @@ export class MachinesService {
     const row = this.repo.get(address);
     const live = this.#liveSession(address);
     if (row === null || row.remotePort === null || live === null) return null;
-    const target = this.#targetOf(address.slice("ssh:".length));
+    const target = this.#targetOf(aliasOfAddress(address), undefined, address);
+    if (
+      this.#sysBindingChanged(address, target) ||
+      (address.startsWith("sys:") && this.#probedSysBindings.get(address) !== target.sysBindingId)
+    ) {
+      return null;
+    }
     const session = await this.#sessionOn(target);
-    if (!("cookie" in session)) return null;
+    if (
+      !("cookie" in session) ||
+      this.#sysBindingChanged(address, target) ||
+      (address.startsWith("sys:") && this.#probedSysBindings.get(address) !== target.sysBindingId)
+    ) {
+      return null;
+    }
     return {
       // Tapped: every byte back from the machine, socket or proxied request, says its link lives.
       agent: this.links.tap(row.machineId ?? address, this.#effects.agent(target, row.remotePort)),
@@ -1267,7 +1327,7 @@ export class MachinesService {
   > {
     const row = this.#rowFor(machineId);
     if (row === null || this.#liveSession(row.address) === null) return null;
-    const target = this.#targetOf(row.address.slice("ssh:".length));
+    const target = this.#targetOf(aliasOfAddress(row.address), undefined, row.address);
     const result = await this.#effects.runOn(target, listDirsCommand(dir));
     // listDirsCommand's exit 4: the directory exists and refused the listing.
     if (result.code === 4) return "denied";
@@ -1309,7 +1369,7 @@ export class MachinesService {
     );
     const workers = Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
       for (let machine = queue.shift(); machine !== undefined; machine = queue.shift()) {
-        await this.#refreshStatus(machine.id, this.#targetOf(machine.alias));
+        await this.#refreshStatus(machine.id, this.#targetOf(machine.alias, undefined, machine.id));
       }
     });
     await Promise.all(workers);
@@ -1401,7 +1461,13 @@ export class MachinesService {
   async #refreshStatus(address: string, target: RemoteTarget): Promise<void> {
     const probe = await this.#probe(address, target);
     // Cut meanwhile: the probe answered for work that is over, and its answer is not the status.
-    if (target.signal?.aborted === true) return;
+    if (target.signal?.aborted === true || this.#sysBindingChanged(address, target)) return;
+    if (address.startsWith("sys:")) {
+      if (probe.machineId === null) return;
+      if (target.sysBindingId !== undefined) {
+        this.#probedSysBindings.set(address, target.sysBindingId);
+      }
+    }
     this.#recordProbe(address, probe);
   }
 
@@ -1438,7 +1504,7 @@ export class MachinesService {
    * job's failure when ssh itself refused, at the first step — checking the machine.
    */
   async #refusedAtTheDoor(machine: MachineInfo): Promise<MachineJob["result"] | null> {
-    const target = this.#targetOf(machine.alias);
+    const target = this.#targetOf(machine.alias, undefined, machine.id);
     const answer = await this.#effects.runOn(target, ":");
     const refused =
       answer.code === 0 ? null : sshRefusal(answer.stdout, target.alias, this.#signIn(target));
@@ -1717,6 +1783,7 @@ export class MachinesService {
     if (machine.local || (machine.machineId !== null && machine.machineId === this.#machineId)) {
       return { ok: false, why: "self" };
     }
+    if (address.startsWith("sys:")) return { ok: false, why: "unsupported" };
     const withImage = this.#imageForBatch();
     if (withImage === null) return { ok: false, why: "no-image" };
 
@@ -1745,7 +1812,15 @@ export class MachinesService {
     say: Say,
   ): Promise<MachineJob["result"]> {
     const address = machine.id;
-    const target = this.#targetOf(machine.alias);
+    if (address.startsWith("sys:")) {
+      return {
+        ok: false,
+        step: "install",
+        message: "Sys endpoints are managed externally and cannot be installed over /api/v1/sys.",
+        canReplaceProgram: false,
+      };
+    }
+    const target = this.#targetOf(machine.alias, undefined, address);
     say(`Installing ${plan.version} on ${machineIdentity(target.alias, target.user)}…`, "check");
     // Only the machine can say whether this alias is this host under another name.
     // Unreachable is not a refusal — a host with nothing installed yet answers exactly
@@ -1996,6 +2071,20 @@ export class MachinesService {
         refused.push({ machineId: address, why: "self" });
         continue;
       }
+      if (address.startsWith("sys:")) {
+        this.#setMember(projectId, address, true);
+        this.#incompatible.delete(address);
+        this.#startJob(
+          "use",
+          machine,
+          ["check", "connect", "sync"],
+          { offerReplaceProgram: false },
+          async (say) =>
+            (await this.#refusedAtTheDoor(machine)) ??
+            this.#connect(machine, say, "check", await this.#readyPlan()),
+        );
+        continue;
+      }
       if (withImage === null) {
         refused.push({ machineId: address, why: "no-image" });
         continue;
@@ -2035,7 +2124,10 @@ export class MachinesService {
       replaceProgram || machine.installed === null || machine.installed.version !== plan.version;
     if (!needsInstall && this.repo.get(address)?.platform !== "win32") {
       // Same version, maybe not the same build: a web, CLI or asset change keeps the version.
-      needsInstall = !(await this.#carries(this.#targetOf(machine.alias), plan));
+      needsInstall = !(await this.#carries(
+        this.#targetOf(machine.alias, undefined, address),
+        plan,
+      ));
     }
     if (needsInstall) {
       const installed = await this.#installWork(projectId, machine, image, replaceProgram, say);
@@ -2068,8 +2160,8 @@ export class MachinesService {
       this.disconnect(address);
       this.release(projectId, address);
       // No Project here uses it any more: the password it signed in with goes with it.
-      if (this.#projectsUsing(address).length === 0) {
-        this.#setPassword(address.slice("ssh:".length), null);
+      if (this.#projectsUsing(address).length === 0 && address.startsWith("ssh:")) {
+        this.#setPassword(aliasOfAddress(address), null);
       }
       // A finished job is what keeps a card for a machine that never got as far as an install
       // (the page shows every machine with a job): letting it go lets that card go too.
@@ -2090,7 +2182,9 @@ export class MachinesService {
     if (machine.local || (machine.machineId !== null && machine.machineId === this.#machineId)) {
       return { ok: false, why: "self" };
     }
-    if (machine.installed === null) return { ok: false, why: "not-installed" };
+    if (machine.installed === null && !address.startsWith("sys:")) {
+      return { ok: false, why: "not-installed" };
+    }
     // A Windows remote has no `sh` to hold a session on (transport/connection.ts), so there
     // is no connection to hold, no SOCKS port to dial its API through, and no shell to browse
     // it with. Said here, in one sentence, rather than discovered as a POSIX command failing
@@ -2101,7 +2195,7 @@ export class MachinesService {
       "connect",
       machine,
       ["check", "connect", "sync"],
-      { offerReplaceProgram: true },
+      { offerReplaceProgram: !address.startsWith("sys:") },
       async (say) => this.#connect(machine, say, "check", await this.#readyPlan()),
     );
     return { ok: true };
@@ -2209,7 +2303,7 @@ export class MachinesService {
     signal?: AbortSignal,
   ): Promise<MachineJob["result"]> {
     const address = machine.id;
-    const target = this.#targetOf(machine.alias, signal);
+    const target = this.#targetOf(machine.alias, signal, address);
     const cut = () => signal?.aborted === true;
 
     // Asked even when the connection is already up: it is an ssh process on THIS side,
@@ -2220,6 +2314,27 @@ export class MachinesService {
     say("Asking what is running there…", askPhase);
     const probed = await this.#probe(address, target);
     if (cut()) return null;
+    if (this.#sysBindingChanged(address, target)) {
+      return {
+        ok: false,
+        step: "connect",
+        message: "SysEndpoint registration changed during connect.",
+        canReplaceProgram: false,
+      };
+    }
+    if (address.startsWith("sys:")) {
+      if (probed.state.kind === "running" && probed.machineId === null) {
+        return {
+          ok: false,
+          step: "connect",
+          message: "That Sys endpoint has not reported a Full Mode machine identity yet.",
+          canReplaceProgram: false,
+        };
+      }
+      if (probed.machineId !== null && target.sysBindingId !== undefined) {
+        this.#probedSysBindings.set(address, target.sysBindingId);
+      }
+    }
     this.#recordProbe(address, probed);
     if (probed.state.kind === "unreachable") {
       // The same dead end an install reaches, and the same way out — installing anyway,
@@ -2248,6 +2363,13 @@ export class MachinesService {
     if (probed.state.kind === "running") {
       remotePort = probed.state.port;
       say(`Its server is already up on port ${remotePort}.`);
+    } else if (address.startsWith("sys:")) {
+      return {
+        ok: false,
+        step: "connect",
+        message: "That Sys endpoint's server is not running.",
+        canReplaceProgram: false,
+      };
     } else {
       remotePort = this.repo.get(address)?.remotePort ?? this.#layout.defaultPort;
       say(`Starting its server on port ${remotePort}…`, "connect");
@@ -2281,7 +2403,7 @@ export class MachinesService {
     // onto its disk (installed again first when its disk does not carry this build) here —
     // once — before the version gate below sees anything. One that cannot be asked at all
     // falls through to that gate as it always did.
-    if (expected !== null) {
+    if (expected !== null && !address.startsWith("sys:")) {
       const settled = await this.#settleBuild(address, target, expected, say, remotePort);
       if (cut()) return null;
       if (settled.kind === "incompatible") {
@@ -2293,14 +2415,40 @@ export class MachinesService {
       }
       remotePort = this.repo.get(address)?.remotePort ?? remotePort;
     }
-    const lined = await this.#inLine(address, target, remotePort, expected, say);
+    const lined = await this.#inLine(
+      address,
+      target,
+      remotePort,
+      expected,
+      say,
+      !address.startsWith("sys:"),
+    );
     if (cut()) return null;
-    if (!lined.ok) return { ok: false, step: "sync", message: lined.message };
+    if (this.#sysBindingChanged(address, target)) {
+      return {
+        ok: false,
+        step: "connect",
+        message: "SysEndpoint registration changed during connect.",
+        canReplaceProgram: false,
+      };
+    }
+    if (!lined.ok) {
+      if (address.startsWith("sys:")) closeConnectionTo(address);
+      return { ok: false, step: "sync", message: lined.message };
+    }
     remotePort = lined.port;
 
     say("Opening the connection…", "connect");
     const connection = await this.#connection(address, target);
     if (cut()) return null;
+    if (this.#sysBindingChanged(address, target)) {
+      return {
+        ok: false,
+        step: "connect",
+        message: "SysEndpoint registration changed during connect.",
+        canReplaceProgram: false,
+      };
+    }
     if (!connection.ok) {
       return {
         ok: false,
@@ -2309,7 +2457,13 @@ export class MachinesService {
         ...this.#sshCause(target, connection.detail),
       };
     }
-    this.#record(address, { remotePort });
+    this.#record(address, {
+      remotePort,
+      ...((address.startsWith("sys:") || this.repo.get(address)?.version == null) &&
+      lined.version !== undefined
+        ? { version: lined.version, installedAt: this.#effects.clock.now().toISOString() }
+        : {}),
+    });
     say(`Connected; its server is on port ${remotePort} over there.`);
     // An Agent started over there resolves its model, its command policy and its defaults
     // against THAT machine's config, so a machine without ours is connected and unusable.
@@ -2323,6 +2477,17 @@ export class MachinesService {
       lined.unasked,
     );
     if (cut()) return null;
+    if (
+      this.#sysBindingChanged(address, target) ||
+      (address.startsWith("sys:") && !this.#isUp(address))
+    ) {
+      return {
+        ok: false,
+        step: "connect",
+        message: "Connection lost before connect finished.",
+        canReplaceProgram: false,
+      };
+    }
     // Connected, by whichever way it came — a job or the supervision's own attempt: a streak of
     // reconnecting that was under way is over.
     this.#settle(address);
@@ -2355,7 +2520,9 @@ export class MachinesService {
     expected: PushPlan | null,
     say: Say,
     mend = true,
-  ): Promise<{ ok: true; port: number; unasked?: string } | { ok: false; message: string }> {
+  ): Promise<
+    { ok: true; port: number; version?: string; unasked?: string } | { ok: false; message: string }
+  > {
     // The steps below are this connect's, not jobs of their own: their lines, not their phases.
     const tell: Say = (line) => say(line);
     let asked = await this.#askBuild(target, port);
@@ -2388,7 +2555,9 @@ export class MachinesService {
       }
       if (asked.build.foreign) return { ok: false, message: mustUpdate(asked.build) };
     }
-    if (expected === null || runsPlan(asked.build, expected)) return { ok: true, port };
+    if (expected === null || runsPlan(asked.build, expected)) {
+      return { ok: true, port, version: asked.build.version };
+    }
     if (!mend) return { ok: false, message: mustUpdate(asked.build, expected.version) };
 
     say(`It runs ${asked.build.version}; bringing it to ${expected.version} first…`);
@@ -2403,7 +2572,7 @@ export class MachinesService {
       });
       asked = await this.#askBuild(target, port);
       if (asked.ok && !asked.build.foreign && runsPlan(asked.build, expected)) {
-        return { ok: true, port };
+        return { ok: true, port, version: asked.build.version };
       }
     }
     const why =
@@ -2599,7 +2768,9 @@ export class MachinesService {
   settleForStream(machineId: string): StreamSettle | null {
     const row = this.#rowFor(machineId);
     const plan = this.#plan();
-    if (row === null || row.version === null || plan === null) return null;
+    if (row === null || row.version === null || plan === null || row.address.startsWith("sys:")) {
+      return null;
+    }
     const verdict = this.#incompatible.get(row.address);
     if (verdict !== undefined && verdict.local === plan.version) {
       return { kind: "incompatible", detail: this.#incompatibleSentence(row.address, verdict) };
@@ -2611,10 +2782,11 @@ export class MachinesService {
     }
     // Refused while this server's own work is on the machine: a reconnect or the boot's hand-over
     // settles it on the way, and a settle already asked for is the one this stream waits on.
-    const alias = row.address.slice("ssh:".length);
+    const alias = aliasOfAddress(row.address);
     void this.#withMachine(
       row.address,
-      (signal) => this.#settleBuild(row.address, this.#targetOf(alias, signal), plan, () => {}),
+      (signal) =>
+        this.#settleBuild(row.address, this.#targetOf(alias, signal, row.address), plan, () => {}),
       true,
     ).catch(() => undefined);
     return { kind: "upgrading", detail: `it is being brought onto ${plan.version}` };
@@ -2698,6 +2870,7 @@ export class MachinesService {
     this.#cutAuto(address);
     closeConnectionTo(address);
     this.#sessions.delete(address);
+    this.#probedSysBindings.delete(address);
     this.#changed();
   }
 
@@ -2711,9 +2884,10 @@ export class MachinesService {
    */
   #keepsConnected(address: string): boolean {
     const row = this.repo.get(address);
-    if (row === null || row.sessionPid === null || row.version === null) return false;
-    if (row.platform === "win32") return false;
-    return this.#effects.listAliases().includes(address.slice("ssh:".length));
+    if (row === null || row.sessionPid === null) return false;
+    if (address.startsWith("sys:")) return sysEndpointOf(address) !== null;
+    if (row.version === null || row.platform === "win32") return false;
+    return this.#effects.listAliases().includes(aliasOfAddress(address));
   }
 
   /**
@@ -3052,7 +3226,10 @@ export class MachinesService {
     // config, or never recorded — is dropped: nothing will ever read it again. An ssh config
     // that cannot be read says nothing about the list, so then nothing is dropped.
     if (this.#effects.historyCache !== null && this.#effects.readConfig() !== null) {
-      const listed = new Set(this.#effects.listAliases().map((alias) => `ssh:${alias}`));
+      const listed = new Set([
+        ...this.#effects.listAliases().map((alias) => `ssh:${alias}`),
+        ...listSysEndpoints().map((entry) => entry.address),
+      ]);
       const known = new Set<string>();
       for (const row of this.repo.all()) {
         if (row.machineId !== null && listed.has(row.address)) known.add(row.machineId);
@@ -3495,6 +3672,7 @@ export class MachinesService {
    * for the same reason: a stop plus a readiness wait is tens of seconds.
    */
   async startRestart(address: string): Promise<{ ok: true } | { ok: false; why: ConnectRefusal }> {
+    if (address.startsWith("sys:")) return { ok: false, why: "unsupported" };
     if (this.#machineBusy(address)) return { ok: false, why: "busy" };
     const machine = this.#allMachines().find((entry) => entry.id === address);
     if (machine === undefined) return { ok: false, why: "unknown-machine" };
@@ -3507,7 +3685,7 @@ export class MachinesService {
       ["check", "restart"],
       { offerReplaceProgram: false },
       async (say) => {
-        const target = this.#targetOf(machine.alias);
+        const target = this.#targetOf(machine.alias, undefined, address);
         const done = await this.#restartServer(address, target, say);
         if (!done.ok) return { ok: false, step: "restart", message: done.detail };
         say(`Restarted on port ${done.port}.`);
@@ -3542,6 +3720,7 @@ export class MachinesService {
    * (startConnect). Nothing is touched when the machine cannot be reached.
    */
   startStop(address: string): { ok: true } | { ok: false; why: ConnectRefusal } {
+    if (address.startsWith("sys:")) return { ok: false, why: "unsupported" };
     const refused = this.#refuseOnInstalled(address);
     if (refused !== null) return { ok: false, why: refused };
     const machine = this.#allMachines().find((entry) => entry.id === address)!;
@@ -3562,7 +3741,7 @@ export class MachinesService {
     nothing: string,
   ): Promise<{ ok: true } | JobFailure> {
     const address = machine.id;
-    const target = this.#targetOf(machine.alias);
+    const target = this.#targetOf(machine.alias, undefined, address);
     say("Asking what is running there…", "check");
     const probed = await this.#probe(address, target);
     this.#recordProbe(address, probed);
@@ -3624,6 +3803,7 @@ export class MachinesService {
     address: string,
     removeData: boolean,
   ): { ok: true } | { ok: false; why: ConnectRefusal } {
+    if (address.startsWith("sys:")) return { ok: false, why: "unsupported" };
     const refused = this.#refuseOnInstalled(address);
     if (refused !== null) return { ok: false, why: refused };
     const machine = this.#allMachines().find((entry) => entry.id === address)!;
@@ -3643,7 +3823,7 @@ export class MachinesService {
     say: Say,
   ): Promise<MachineJob["result"]> {
     const address = machine.id;
-    const target = this.#targetOf(machine.alias);
+    const target = this.#targetOf(machine.alias, undefined, address);
     const stopped = await this.#stopServerFor(machine, say, "nothing was removed");
     if (!stopped.ok) return stopped;
     const dir = this.#layout.programDir.posix;
@@ -3707,7 +3887,7 @@ export class MachinesService {
 
   async #syncConfigWork(machine: MachineInfo, say: Say): Promise<MachineJob["result"]> {
     const address = machine.id;
-    const target = this.#targetOf(machine.alias);
+    const target = this.#targetOf(machine.alias, undefined, address);
     const port = this.repo.get(address)?.remotePort ?? null;
     if (port === null || this.#liveSession(address) === null) {
       return {
@@ -3866,10 +4046,10 @@ export class MachinesService {
     const queue = [...addresses];
     const workers = Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
       for (let address = queue.shift(); address !== undefined; address = queue.shift()) {
-        const alias = address.slice("ssh:".length);
+        const alias = aliasOfAddress(address);
         try {
           await this.#withMachine(address, (signal) =>
-            work(address, this.#targetOf(alias, signal), signal),
+            work(address, this.#targetOf(alias, signal, address), signal),
           );
         } catch {
           // Best effort: the page shows the machine as it is.
@@ -3894,7 +4074,7 @@ export class MachinesService {
     if (plan === null) return;
     const known = this.repo
       .all()
-      .filter((row) => row.version !== null)
+      .filter((row) => row.version !== null && !row.address.startsWith("sys:"))
       .map((row) => row.address);
     const sweep = () =>
       this.#sweep(known, async (address, target, signal) => {
@@ -3949,8 +4129,11 @@ export class MachinesService {
         try {
           // Every Project using the machine, not only the one edited: a trailing run serves
           // whichever edits it coalesced, and the machine's last-sync record speaks for all of them.
-          await this.#syncCoalesced(address, this.#targetOf(machine.alias), port, () =>
-            this.#projectsUsing(address),
+          await this.#syncCoalesced(
+            address,
+            this.#targetOf(machine.alias, undefined, address),
+            port,
+            () => this.#projectsUsing(address),
           );
         } catch {
           // Best effort: the connect log is where a sync's own words go; this one has none.

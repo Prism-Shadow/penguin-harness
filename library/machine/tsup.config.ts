@@ -58,6 +58,7 @@ export default defineConfig({
     "src/transport/login.ts",
     "src/transport/socks.ts",
     "src/transport/ssh-session.ts",
+    "src/transport/sys-client.ts",
     "src/transport/targets.ts",
     "src/browser-extensions.ts",
     "src/builtin-browser-vocab.ts",

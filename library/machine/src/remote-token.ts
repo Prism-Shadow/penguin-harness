@@ -66,8 +66,11 @@ export async function mintTokenOnRemote(
   } catch (err) {
     return { kind: "failed", detail: err instanceof Error ? err.message : String(err) };
   }
-  const token = parseToken(result.stdout);
-  if (token !== null) return { kind: "minted", token };
+  const parsed = parseToken(result.stdout);
+  if (result.code === 0 && parsed !== null) return { kind: "minted", token: parsed };
+  if (parsed !== null) {
+    return { kind: "failed", detail: execFailureText(result, "sign-in command interrupted") };
+  }
   if (result.timedOut) {
     return { kind: "failed", detail: execFailureText(result, "it did not answer in time") };
   }

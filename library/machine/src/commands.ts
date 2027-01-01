@@ -49,10 +49,14 @@ export function cmdQuote(value: string): string {
  * How to reach a machine over ssh, as the transport reads it.
  */
 export interface RemoteTarget {
-  /** Alias as written in ~/.ssh/config — what the user picked. */
+  /** Alias as written in ~/.ssh/config (or registered SysEndpoint alias). */
   alias: string;
   /** Login account. Empty means "whatever ssh resolves", i.e. no -o User override. */
   user: string;
+  /** Explicit canonical machine address (`ssh:<alias>` or `sys:<alias>`) when disambiguated by caller. */
+  address?: string;
+  /** Monotonic registration id captured when targeting a `sys:` endpoint (`0` if unregistered). */
+  sysBindingId?: number;
   /**
    * Present when this machine signs in with a password this server stores for its alias. The
    * password itself is not here: `read` fetches it at the moment a connection opens, and it
