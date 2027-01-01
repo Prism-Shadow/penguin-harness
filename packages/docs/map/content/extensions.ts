@@ -60,6 +60,7 @@ const NOTES: Record<string, Text> = {
   "task-manager": t("正在运行什么", "what is running"),
   storage: t("磁盘用在哪里", "where the disk went"),
   backup: t("备份与搬家", "backup and move"),
+  "getting-started": t("新用户的头六步", "a new user's first steps"),
   "software-development": t("工程与网页设计", "engineering, web design"),
   "data-analysis": t("分析数据", "analyses data"),
   "model-development": t("微调和部署模型", "tunes and serves models"),
@@ -429,6 +430,11 @@ export const nodes: MapNodeInput[] = [
     "backup",
     t("备份", "Backup"),
     t("保存一份，或搬到另一台服务器。", "Keeps a copy, or moves it to another server."),
+  ),
+  plugin(
+    "getting-started",
+    t("新手引导", "New-user guide"),
+    t("带新用户走完最初六步。", "Takes a new user through the first six steps."),
   ),
 
   group(
