@@ -1,21 +1,26 @@
 /**
- * Hands the game to the visitor's own Agent: one press copies a prompt that names the page the
- * Agent builds after (`recreate/night-racer/README.md` on this site). Where the clipboard is
+ * Hands an app of this page to the visitor's own Agent: one press copies a prompt that names the
+ * page the Agent builds after (`recreate/<id>/README.md` on this site). Where the clipboard is
  * refused, the prompt stands there to be copied by hand.
  */
 import { useEffect, useRef, useState } from "react";
-import { writeSiteClipboard } from "@prismshadow/penguin-ui/site";
+import { useSiteLocale, writeSiteClipboard } from "@prismshadow/penguin-ui/site";
 import { Link } from "react-router";
-import type { HarnessOsCopy } from "../strings";
-import { CheckIcon, CopyIcon } from "../../../components/icons";
-import { RECREATE_PATH } from "./address";
+import { CheckIcon, CopyIcon } from "../icons";
+import { RECREATABLE, recreatePath } from "./address";
+import type { RecreatableId } from "./address";
+import { useRecreateCopy } from "./strings";
+import "./recreate.css";
 
-export function Recreate({ copy }: { copy: HarnessOsCopy["recreate"] }) {
+export function Recreate({ id }: { id: RecreatableId }) {
+  const { locale } = useSiteLocale();
+  const copy = useRecreateCopy();
   const [state, setState] = useState<"idle" | "copied" | "refused">("idle");
   const byHand = useRef<HTMLTextAreaElement>(null);
   // Read by an Agent elsewhere, so the address is a whole one.
-  const readme = `${import.meta.env.BASE_URL}${RECREATE_PATH}README.md`;
-  const prompt = () => copy.prompt(new URL(readme, window.location.origin).href);
+  const readme = `${import.meta.env.BASE_URL}${recreatePath(id)}README.md`;
+  const prompt = () =>
+    copy.prompt(RECREATABLE[id][locale], new URL(readme, window.location.origin).href);
 
   useEffect(() => {
     if (state !== "refused") return;
@@ -24,7 +29,7 @@ export function Recreate({ copy }: { copy: HarnessOsCopy["recreate"] }) {
   }, [state]);
 
   return (
-    <div className="os-recreate">
+    <div className="recreate">
       <button
         type="button"
         onClick={async () => setState((await writeSiteClipboard(prompt())) ? "copied" : "refused")}

@@ -9,6 +9,7 @@
 import { Component, useEffect, useId, useRef, useState } from "react";
 import type { ComponentType, KeyboardEvent, ReactNode } from "react";
 import { useSiteLocale, useSiteTheme } from "@prismshadow/penguin-ui/site";
+import { Recreate } from "../../components/recreate/recreate";
 import { HomeSection } from "../../components/section";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { useMedia } from "../../lib/use-media";
@@ -86,6 +87,7 @@ export function Cases() {
       </div>
       <div id={`${id}-window`} role="tabpanel" aria-labelledby={`${id}-${chosen}`}>
         <Window key={`${chosen}-${locale}`} id={chosen} shows={copy[chosen].shows} />
+        <Recreate key={chosen} id={chosen} />
       </div>
     </HomeSection>
   );
