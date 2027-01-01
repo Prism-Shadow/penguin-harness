@@ -97,7 +97,7 @@ function runServer(
     const done = (fn: () => void) => {
       if (settled) return;
       settled = true;
-      watcher.close();
+      clearInterval(poll);
       clearTimeout(timer);
       fn();
     };
@@ -124,7 +124,8 @@ function runServer(
         done(() => resolve({ status: "started", pid, port, portFile, requestStop, stop }));
       }
     };
-    const watcher = fs.watch(root, check).on("error", () => {});
+    // Looked for as the desktop app does: on macOS an event of fs.watch can fail to come.
+    const poll = setInterval(check, 50);
     const timer = setTimeout(() => done(() => reject(new Error(`timeout\n${stderr}`))), 15_000);
     void closed.then((code) => {
       check();
