@@ -146,6 +146,7 @@
     "./web/app-center/legacy-benchmark-redirect": "./src/web/app-center/legacy-benchmark-redirect.tsx",
     "./web/app-center/system-app-page": "./src/web/app-center/system-app-page.tsx",
     "./web/app-center/tile-drag": "./src/web/app-center/tile-drag.ts",
+    "./web/app-center/use-app-center": "./src/web/app-center/use-app-center.ts",
     "./web/workbenches/exit-ball-state": "./src/web/workbenches/exit-ball-state.ts",
     "./web/workbenches/workbench-app-page": "./src/web/workbenches/workbench-app-page.tsx",
     "./web/workbenches/workbench-frame": "./src/web/workbenches/workbench-frame.tsx",

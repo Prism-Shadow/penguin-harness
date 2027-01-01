@@ -86,7 +86,8 @@ import { agentPluginTitle } from "./agent-plugin-actions";
 import { AgentPluginsPage } from "./agent-plugins-page";
 import { HookImportDialog, useHookRows } from "./agent-hooks";
 import { SkillImportDialog, useSkillRows } from "./agent-skills";
-import { WorkbenchImportDialog, useWorkbenchRows } from "./agent-workbenches";
+import { useWorkbenchRows } from "./agent-workbenches";
+import { WorkbenchImportDialog } from "./workbench-import-dialog";
 import { PartFilesDialog } from "./part-files-dialog";
 import {
   PLUGINS_SUBPAGES,

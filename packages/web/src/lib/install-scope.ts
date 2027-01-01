@@ -217,6 +217,12 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
+    key: "penguin.browserFirst.enabled",
+    scope: "browser",
+    why: "Whether the opt-in Browser-First shell view is active; a chrome layout choice of this browser, naming nothing on the server.",
+  },
+  {
+    kind: "exact",
     key: "penguin.panelWidth",
     scope: "browser",
     why: "Side-panel width in px; its own module calls it a layout preference, not session data.",
@@ -612,6 +618,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.terminal.page.id",
     scope: "install",
     why: "The terminal (shell) id the standalone terminal page reattaches to.",
+  },
+  {
+    kind: "family",
+    key: "penguin.browserFirst.scope.",
+    scope: "install",
+    why: "Browser-First logical workspaces and foreground Super Agent selection, keyed by server, account and Project; references Project ids, Agent ids and workbench keys of this data root.",
   },
 ];
 

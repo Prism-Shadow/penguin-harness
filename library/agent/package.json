@@ -42,6 +42,7 @@
     "./web/agents/runtime-form": "./src/web/agents/runtime-form.ts",
     "./web/agents/skill-import-source": "./src/web/agents/skill-import-source.ts",
     "./web/agents/vault-tab": "./src/web/agents/vault-tab.tsx",
+    "./web/agents/workbench-import-dialog": "./src/web/agents/workbench-import-dialog.tsx",
     "./web/agents/workbench-import": "./src/web/agents/workbench-import.ts",
     "./web/ai-create": "./src/web/ai-create/index.ts",
     "./web/ai-create/ai-bridge": "./src/web/ai-create/ai-bridge.ts",

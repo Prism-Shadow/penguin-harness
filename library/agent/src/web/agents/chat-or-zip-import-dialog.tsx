@@ -2,7 +2,7 @@
  * The import dialog behind the Import of each kind sub-page of the Agent settings Plugins tab,
  * one for each kind — Skill, hook package, workbench: the recommended chat import on top, the zip
  * upload below, in two ruled sections. Each kind's dialog (agent-skills.tsx, agent-hooks.tsx,
- * agent-workbenches.tsx) hands in what differs by kind — the title and the words, the prompt
+ * workbench-import-dialog.tsx) hands in what differs by kind — the title and the words, the prompt
  * builder, the upload call with the code of the 409 that asks before overwriting, and the file
  * type the picker accepts — and the rest is the same for every kind.
  *
@@ -17,7 +17,7 @@
  * it while an upload is in flight. Opening the chat hands the source over, so the draft is
  * forgotten before the page moves to the conversation.
  */
-import { useState, type ChangeEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import {
   Button,
@@ -126,6 +126,14 @@ export function ChatOrZipImportDialog<T>({
   const machineId = useAgentLocation();
   const form = useFormDraft<string>("", { normalize: (text) => text.trim() });
   const source = form.draft;
+  // When a destination leaves, neither a late file read nor a late reply belongs to its successor.
+  const mounted = useRef(true);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<ReactNode>(null);
   // Non-null shows the overwrite confirm (the archive POST answered 409 `conflictCode`).
@@ -159,12 +167,13 @@ export function ChatOrZipImportDialog<T>({
    * to the tab, which closes the dialog and re-fetches its list.
    */
   const send = async (dataBase64: string, fallbackName: string, overwrite: boolean) => {
+    if (!mounted.current) return;
     setUploading(true);
     setUploadError(null);
     try {
       const result = await upload({ dataBase64, ...(overwrite ? { overwrite: true } : {}) });
       setOverwriting(null);
-      onImported(result);
+      if (mounted.current) onImported(result);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && e.code === conflictCode) {
         setOverwriting({ dataBase64, name: conflictName(e) ?? fallbackName });

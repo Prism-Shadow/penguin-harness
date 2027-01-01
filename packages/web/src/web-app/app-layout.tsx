@@ -11,8 +11,9 @@ import { backgroundStyle, useBackground } from "../state/background";
  * the sidebar toggle lives there, and the sidebar and the rail then carry no fold button of their
  * own.
  */
-import { useEffect, useState } from "react";
-import type { Location } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { useLocation, useNavigate, type Location } from "react-router";
 import type { ReactNode } from "react";
 import { PageWorkspace } from "../lib/page-workspace";
 import { usePageWorkspace } from "../lib/page-workspace-context";
@@ -39,6 +40,14 @@ import { HostCommandNotice } from "./host-command-notice";
 
 import { FindBar } from "../components/find/find-bar";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
+import {
+  clearBrowserFirstQuery,
+  parseBrowserFirstQuery,
+  setBrowserFirstEnabled,
+  useBrowserFirstEnabled,
+} from "../lib/browser-first";
+import { usePaletteActions } from "../lib/palette-actions";
+import { BrowserFirstHost, BrowserFirstSidebar } from "./browser-first";
 import { windowBridge } from "../lib/window-bridge";
 import { TitleBand } from "./window-chrome";
 
@@ -64,6 +73,32 @@ export function AppLayout(props: LayoutProps) {
 }
 function ShellLayout({ renderRoute }: LayoutProps) {
   const fullScreen = !!usePageWorkspace()?.exitFullScreen;
+  const location = useLocation();
+  const navigate = useNavigate();
+  const browserFirst = useBrowserFirstEnabled();
+  useEffect(() => {
+    const queryChoice = parseBrowserFirstQuery(location.search);
+    if (queryChoice === null) return;
+    setBrowserFirstEnabled(queryChoice);
+    const cleaned = clearBrowserFirstQuery(location);
+    if (cleaned !== null) void navigate(cleaned, { replace: true, state: location.state });
+  }, [location, navigate]);
+  const browserFirstActions = useMemo(
+    () => [
+      {
+        id: "browser-first.toggle",
+        label: browserFirst ? "Return to standard view" : "Switch to Browser-First view",
+        keywords: ["browser-first", "tabs", "workspace", "view"],
+        run: () => {
+          const cleaned = clearBrowserFirstQuery(location);
+          if (cleaned !== null) void navigate(cleaned, { replace: true, state: location.state });
+          setBrowserFirstEnabled(!browserFirst);
+        },
+      },
+    ],
+    [browserFirst, location, navigate],
+  );
+  usePaletteActions(browserFirstActions);
   const { openAiChat } = useAiBridge();
   useEffect(() => onAiChatRequested(openAiChat), [openAiChat]);
   const background = useBackground();
@@ -150,7 +185,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
         newChat();
       }),
       onCommand("sessions.search", () => {
-        if (!inDefaultMode || !pinnedSidebarOnScreen() || !collapsed) return false;
+        if (browserFirst || !inDefaultMode || !pinnedSidebarOnScreen() || !collapsed) return false;
         setOpenSearchOnExpand(true);
         toggleCollapsed();
       }),
@@ -158,7 +193,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
     return () => {
       for (const off of offs) off();
     };
-  }, [collapsed, inDefaultMode, newChat]);
+  }, [browserFirst, collapsed, inDefaultMode, newChat]);
 
   const foldSidebar = () => {
     setOpenSearchOnExpand(false);
@@ -180,7 +215,29 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       }
       navHidden={fullScreen}
       nav={
-        collapsed ? (
+        browserFirst ? (
+          <BrowserFirstHost newChat={newChat}>
+            {collapsed ? (
+              <sidebar.Rail {...(band ? {} : { onExpand: foldSidebar })} />
+            ) : (
+              <BrowserFirstSidebar {...(band ? {} : { onCollapse: foldSidebar })} />
+            )}
+            {typeof document !== "undefined" &&
+              createPortal(
+                <Drawer
+                  open={drawerOpen}
+                  side="left"
+                  title={S.appName}
+                  onClose={() => setDrawerOpen(false)}
+                >
+                  <div className="h-full bg-surface-muted">
+                    <BrowserFirstSidebar onNavigate={() => setDrawerOpen(false)} />
+                  </div>
+                </Drawer>,
+                document.body,
+              )}
+          </BrowserFirstHost>
+        ) : collapsed ? (
           <sidebar.Rail {...(band ? {} : { onExpand: foldSidebar })} />
         ) : (
           <sidebar.Column
@@ -202,16 +259,18 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             onClose={() => setChangePasswordOpen(false)}
           />
           {/* Mobile: the sidebar in a drawer, on the navigation column's own fill. */}
-          <Drawer
-            open={drawerOpen}
-            side="left"
-            title={S.appName}
-            onClose={() => setDrawerOpen(false)}
-          >
-            <div className="h-full bg-surface-muted">
-              <sidebar.Column onNavigate={() => setDrawerOpen(false)} />
-            </div>
-          </Drawer>
+          {!browserFirst && (
+            <Drawer
+              open={drawerOpen}
+              side="left"
+              title={S.appName}
+              onClose={() => setDrawerOpen(false)}
+            >
+              <div className="h-full bg-surface-muted">
+                <sidebar.Column onNavigate={() => setDrawerOpen(false)} />
+              </div>
+            </Drawer>
+          )}
           {/* The find bar (`find.open` / `find.all`): in the layout, so it serves every route
               that mounts a [data-find-region] container, not only the chat page. */}
           <FindBar />

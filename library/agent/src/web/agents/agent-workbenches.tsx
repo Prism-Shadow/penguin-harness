@@ -1,7 +1,7 @@
 /**
  * The workbenches of one Agent on its settings page's Plugins tab, Workbenches sub-page
  * (plugins-tab.tsx): the row each workbench shows — broken and handler-only packages included —
- * and the "Import workbench" dialog. The files are the truth, so the tab reads its lists again
+ * and the "Import workbench" dialog (workbench-import-dialog.tsx). The tab reads its lists again
  * after every action.
  *
  * A row offers Enable and Open. The title, and a click anywhere else on the row that
@@ -62,8 +62,6 @@ import {
   toldReport,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { ChatOrZipImportDialog } from "./chat-or-zip-import-dialog";
-import { buildWorkbenchImportPrompt } from "./workbench-import";
 import type { PartRef, PartSource } from "./plugins-subpages";
 import { LabelledSwitch, WorkbenchMark } from "./workbench-row";
 
@@ -267,43 +265,4 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
   };
 
   return { row, detailActions, modals };
-}
-
-/**
- * The "Import workbench" dialog: the shared chat-or-zip import, whose chat prompt leads with a
- * sentence for the kind of source and ends with the review, layout and install steps
- * (workbench-import.ts), and whose zip goes to the workbench archive endpoint. A 409
- * `workbench_exists` asks before overwriting, for the id the answer's `details.workbenchId`
- * names (the picked file's stem covers an answer without it).
- */
-export function WorkbenchImportDialog({
-  projectId,
-  agentId,
-  machineId,
-  onClose,
-  onImported,
-}: {
-  projectId: string;
-  agentId: string;
-  machineId: string | null;
-  onClose: () => void;
-  /** A zip landed, as its load left the workbench: the sub-page closes the dialog and reads the lists again. */
-  onImported: (workbench: WorkbenchInfo) => void;
-}) {
-  return (
-    <ChatOrZipImportDialog
-      title={S.workbenches.importTitle}
-      strings={S.workbenches}
-      buildPrompt={(source) => buildWorkbenchImportPrompt(source, projectId, agentId)}
-      agentId={agentId}
-      accept=".zip"
-      upload={async (body) =>
-        (await api.installWorkbenchArchive(projectId, agentId, body, machineId)).workbench
-      }
-      conflictCode="workbench_exists"
-      conflictName={(err) => err.details?.workbenchId}
-      onClose={onClose}
-      onImported={onImported}
-    />
-  );
 }

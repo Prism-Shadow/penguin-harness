@@ -32,6 +32,7 @@ import {
 import { S } from "../../lib/strings";
 import { useAuth } from "../../state/auth";
 import { isDesktopShellWindow } from "../../lib/account-menu";
+import { setBrowserFirstEnabled, useBrowserFirstEnabled } from "../../lib/browser-first";
 import { AppInfoRow } from "../../components/account/app-info-row";
 import { openAppInfo } from "../../lib/use-update-flow";
 import { requestSettings } from "../../lib/settings-request";
@@ -63,6 +64,7 @@ export function UserMenu({
   const [open, setOpen] = useState(false);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
   const downloadsListed = useDownloadsListed();
+  const browserFirst = useBrowserFirstEnabled();
 
   return (
     <>
@@ -117,6 +119,14 @@ export function UserMenu({
               onOpen={() => {
                 setOpen(false);
                 openAppInfo();
+              }}
+            />
+            <MenuItem
+              label="Browser-First"
+              checked={browserFirst}
+              onSelect={() => {
+                setOpen(false);
+                setBrowserFirstEnabled(!browserFirst);
               }}
             />
             {/* The way back to the download window after its close cross, there only while the
