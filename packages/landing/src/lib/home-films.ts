@@ -6,7 +6,7 @@
  *
  * A film's name is the script's: `<scene>-<layout>-<language>-<mode>`.
  */
-const files = import.meta.glob<string>("../../.home-films/*.{mp4,webp}", {
+const files = import.meta.glob<string>("../../.home-films/*.mp4", {
   eager: true,
   query: "?url",
   import: "default",
@@ -24,7 +24,3 @@ export function filmSources(name: string): readonly FilmSource[] {
     { src: files[`../../.home-films/${name}.h264.mp4`], type: "video/mp4" },
   ].filter((source): source is FilmSource => source.src !== undefined);
 }
-
-/** The film's first frame, where it was fetched with the film. */
-export const firstFrame = (name: string): string | undefined =>
-  files[`../../.home-films/${name}.webp`];

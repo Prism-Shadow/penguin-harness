@@ -14,7 +14,7 @@ const commit = process.argv[2];
 if (!commit) throw new Error("name the commit of penguin-harness-community that has the films");
 const films = Object.fromEntries(
   readdirSync(dir)
-    .filter((name) => name.endsWith(".mp4") || name.endsWith(".webp"))
+    .filter((name) => name.endsWith(".mp4"))
     .sort()
     .map((name) => [name, sha256(readFileSync(path.join(dir, name)))]),
 );
