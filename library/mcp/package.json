@@ -60,7 +60,7 @@
     "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
-    "@modelcontextprotocol/client": "^2.3.1",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",

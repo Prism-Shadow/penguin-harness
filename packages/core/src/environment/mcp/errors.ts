@@ -52,18 +52,6 @@ export function connectionClosed(err: unknown): boolean {
   return err instanceof SdkError && err.code === SdkErrorCode.ConnectionClosed;
 }
 
-/**
- * The server answered `initialize` and refused it, as one does that speaks only revision
- * 2026-07-28. Not a credential, an outage or a server that never answered: asking such a one a
- * second way tells nothing new.
- */
-export function initializeRefused(err: unknown): boolean {
-  if (err instanceof ProtocolError) return true;
-  const status = err instanceof SdkHttpError ? err.status : undefined;
-  if (status === undefined || status < 400 || status >= 500) return false;
-  return ![401, 403, 407, 408, 429].includes(status);
-}
-
 /** The tool wants an answer from a user or the model before it goes on. */
 export function asksForInput(err: unknown): boolean {
   if (err instanceof MissingRequiredClientCapabilityError) return true;
