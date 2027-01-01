@@ -2,7 +2,8 @@
  * The API socket client (api/socket.ts) against a scripted WebSocket: frames out, answers
  * in, streams that outlive the socket, the identity it settles by itself, and a socket that
  * is retried on the backoff however often its handshake fails. A read already sent when
- * the identity changes is rejected without retrying under the new cookie.
+ * the identity changes is rejected without retrying under the new cookie. A login the server
+ * ended is reported to the page; a server out of reach is not.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiSocket, SocketTimeoutError } from "../src/api/socket";
@@ -231,6 +232,34 @@ describe("calls", () => {
 });
 
 describe("identity", () => {
+  it("says so when the server ends the login under an open page, once it has asked who is there", async () => {
+    const signedOut = vi.fn();
+    socket.onSignedOut = signedOut;
+    await openViaReady();
+    socket.stream("/api/events", handlers()); // what every signed-in page keeps open
+    whoAmI = async () => null;
+    last().drop({ code: 1008, reason: "login expired or revoked", wasClean: true });
+    await vi.advanceTimersByTimeAsync(1_000); // the reconnect ladder asks before it opens
+    expect(signedOut).toHaveBeenCalledOnce();
+    expect(FakeSocket.instances).toHaveLength(1); // nobody to open another for
+  });
+
+  it("keeps the page signed in through a drop while the server still knows the user", async () => {
+    const signedOut = vi.fn();
+    socket.onSignedOut = signedOut;
+    await openViaReady();
+    socket.stream("/api/events", handlers());
+    last().drop();
+    whoAmI = async () => {
+      throw new Error("unreachable"); // down for a moment: no word about the login
+    };
+    await vi.advanceTimersByTimeAsync(5_000);
+    whoAmI = async () => "admin";
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeSocket.instances.length).toBeGreaterThan(1);
+    expect(signedOut).not.toHaveBeenCalled();
+  });
+
   it("asks who is signed in once, and never opens for nobody", async () => {
     whoAmI = async () => null;
     await expect(socket.ready()).resolves.toBe(false);

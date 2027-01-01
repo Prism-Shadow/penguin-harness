@@ -74,7 +74,8 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   await page.goto(`${BASE}/chat`);
   await expect(page.getByRole("heading", { name: "PenguinHarness" })).toBeVisible();
 
-  const ta = page.getByPlaceholder(/输入消息/);
+  // The draft's page and the conversation's stay mounted side by side; this is the one on screen.
+  const ta = page.getByPlaceholder(/输入消息/).filter({ visible: true });
 
   // `/agent` is a SESSION command: a draft has no conversation to hand over, and its Agent is
   // chosen by the draft page's own selector — so the slash menu must not offer it here (the
@@ -102,22 +103,22 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
     /审批: 放行只读/,
   );
 
-  // Conversation-time thinking level (backed by the Agent settings): the picker shows the
-  // seeded default (medium); the menu carries a title bar and the rows 低/中/高/极高/最高
-  // only — no descriptions, no default row, and no 无 (many models cannot disable thinking).
+  // Conversation-time thinking level (backed by the Agent settings): with no level stored, the
+  // picker shows the model's own default, which for this model is thinking off (关闭); the menu
+  // carries a title bar and the levels the model tells apart — no descriptions, no default row.
   // The label splits by surface: a MENU ROW is where the tier is chosen, so it annotates the
   // name with the wire value it sends ("高 (high)"), while the TRIGGER shows the plain Chinese
   // name alone ("高") — asserted both ways below, since a trigger that kept the annotation is
   // how this split silently half-lands. Picking 高 writes straight through to the Agent config,
   // so the session created on send runs with it and it becomes the Agent's new default.
   const thinkingBtn = page.getByRole("button", { name: "思考等级" });
-  await expect(thinkingBtn).toContainText("中");
-  await expect(thinkingBtn).not.toContainText("medium");
+  await expect(thinkingBtn).toContainText("关闭");
+  await expect(thinkingBtn).not.toContainText("none");
   await thinkingBtn.click();
   await expect(page.getByText("思考等级", { exact: true })).toBeVisible(); // menu title bar
   await expect(page.getByRole("button", { name: "低 (low)", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "最高 (max)", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "无 (none)", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "关闭 (none)", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "高 (high)", exact: true }).click();
   await expect(thinkingBtn).toContainText("高");
   await expect(thinkingBtn).not.toContainText("high");
@@ -320,7 +321,10 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   expect(second.session.approvalMode).toBe("allow-all");
 
   // Under allow-all, the mock's exec_command is auto-approved, so the round runs to completion (turn 2 text lands).
-  await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
+  const finished = page
+    .getByText("Command finished; the result looks as expected.")
+    .filter({ visible: true });
+  await expect(finished).toBeVisible();
 
   // —— Input draft for an existing session: cached by user x Session, restored on reload, cleared once sending succeeds ——
   await ta.fill("Draft inside the session");
@@ -340,7 +344,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // Trace the run is still appending to). Two signals, in order: the second round's closing
   // text lands (this Session has now answered two messages), then the action button stops being
   // Stop — which it is for as long as a Task runs with an empty composer.
-  await expect(page.getByText("Command finished; the result looks as expected.")).toHaveCount(2);
+  await expect(finished).toHaveCount(2);
   await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
 
   await ta.fill("/model");
@@ -393,7 +397,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // —— /agent stages the handoff; Enter is what performs it ——
   // The forked Session started its own run; wait it out the same way (a fresh stream, so its
   // first closing text is the only one).
-  await expect(page.getByText("Command finished; the result looks as expected.")).toHaveCount(1);
+  await expect(finished).toHaveCount(1);
   await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
   await ta.fill("/agent");
   await ta.press("Enter");

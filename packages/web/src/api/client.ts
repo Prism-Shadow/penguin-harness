@@ -61,6 +61,9 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
 }
 
+// The socket asks who is signed in by itself, past this client: a 401 it gets counts like one here.
+apiSocket.onSignedOut = () => onUnauthorized?.();
+
 /** 401/409 from auth endpoints themselves are business failures (e.g. wrong password) and must not trigger a global logout. */
 function isAuthEndpoint(path: string): boolean {
   return path.startsWith("/api/auth/");
