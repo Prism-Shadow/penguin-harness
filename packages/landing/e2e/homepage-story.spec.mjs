@@ -82,7 +82,7 @@ for (const width of [390, 1440]) {
     for (const section of await page.locator("main section").all())
       await expect(section.locator("h1, h2").filter({ visible: true })).toHaveCount(1);
     await expect(page.locator("#rsi-loop ol > li")).toHaveCount(3);
-    await expect(page.locator("#cases article")).toHaveCount(5);
+    await expect(page.locator("#cases").getByRole("tab")).toHaveCount(5);
     expect(await fits(page)).toBe(true);
     expect(errors).toEqual([]);
   });
@@ -288,40 +288,51 @@ test("the wheel takes the keys, and Escape gives them back to the page", async (
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(from);
 });
 
-test("the use cases go by one card at a time, by arrow and by key", async ({ page }) => {
+test("a case is chosen by pointer or key, and its workbench can be used", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await speak(page, "en");
   await page.goto("/");
-  const cases = page.locator("section:has(#cases)");
-  const row = cases.getByRole("list");
-  const cards = cases.getByRole("article");
-  const left = (card) =>
-    card.evaluate((element) => Math.round(element.getBoundingClientRect().left));
-  await row.scrollIntoViewIfNeeded();
-  const start = await left(cards.first());
+  const cases = page.locator("#cases");
+  const tab = (name) => cases.getByRole("tab", { name });
+  const height = () => cases.evaluate((element) => element.offsetHeight);
+  await tab("Automated testing for enterprise code").click();
+  const before = await height();
+  await cases.getByRole("button", { name: "Undo this change and rerun the last round" }).click();
+  // It mended names with a comma and names with quotation marks.
+  await expect(cases.getByText("10 of 12 pass")).toBeVisible();
 
-  const back = cases.getByRole("button", { name: "Previous" });
-  const on = cases.getByRole("button", { name: "Next" });
-  await expect(back).toHaveAttribute("aria-disabled", "true");
-  await on.click();
-  await expect.poll(() => left(cards.nth(1))).toBe(start);
-  await row.focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect.poll(() => left(cards.first())).toBe(start);
-  for (let next = 1; next < (await cards.count()); next++) {
-    if ((await on.getAttribute("aria-disabled")) === "true") break;
-    await on.click();
-    await expect
-      .poll(
-        async () =>
-          (await left(cards.nth(next))) <= start ||
-          (await on.getAttribute("aria-disabled")) === "true",
-      )
-      .toBe(true);
-  }
-  await expect(cards.last()).toBeInViewport({ ratio: 0.99 });
-  await expect(on).toHaveAttribute("aria-disabled", "true");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  await tab("Automated testing for enterprise code").focus();
+  await page.keyboard.press("End");
+  const last = tab("Business workflows through web automation");
+  await expect(last).toBeFocused();
+  await expect(last).toHaveAttribute("aria-selected", "true");
+  await cases.getByRole("button", { name: "Confirm and submit" }).click();
+  await expect(cases.getByText("Request submitted").first()).toBeVisible();
+
+  await page.keyboard.press("Home");
+  await tab("Automated enterprise knowledge bases").click();
+  await cases.getByRole("textbox", { name: "Ask the docs" }).fill("Can I work from home?");
+  await page.keyboard.press("Enter");
+  await expect(cases.getByRole("heading", { name: "Hours and remote work" })).toBeVisible();
+  expect(await height()).toBe(before);
+  expect(await fits(page)).toBe(true);
+});
+
+test("the cases go on by themselves until the visitor takes hold", async ({ page }) => {
+  await page.clock.install();
+  await speak(page, "en");
+  await page.goto("/");
+  const cases = page.locator("#cases");
+  const chosen = cases.getByRole("tab", { selected: true });
+  await cases.getByRole("tabpanel").scrollIntoViewIfNeeded();
+  await expect(chosen).toHaveText("Rapid mini-app development");
+  await expect(async () => {
+    await page.clock.runFor(4_000);
+    await expect(chosen).toHaveText("Automated testing for enterprise code", { timeout: 200 });
+  }).toPass();
+  await cases.getByRole("tab").nth(1).click();
+  await page.clock.runFor(60_000);
+  await expect(chosen).toHaveText("Automated testing for enterprise code");
 });
 
 test("the game is handed over as a prompt whose address the site answers", async ({

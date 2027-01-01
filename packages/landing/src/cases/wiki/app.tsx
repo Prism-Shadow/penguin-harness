@@ -83,10 +83,9 @@ export function App({ lang, dark, active, still, onUse }: CaseProps) {
     return () => window.clearInterval(timer);
   }, [active, still, question]);
   const use = () => {
-    if (own.current <= question.length) {
-      own.current = Infinity;
-      setDraft("");
-    }
+    // What it was typing goes; what the visitor has written stays.
+    if (own.current > 0 && own.current <= question.length) setDraft("");
+    own.current = Infinity;
     onUse?.();
   };
 
