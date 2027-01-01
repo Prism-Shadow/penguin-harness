@@ -478,7 +478,9 @@ export function DockFrame({
   // Lifted: a fixed box at the rect the phase machine gives it, transitioning its place and size
   // through the theme's layout motion while it enters or exits, clipping what the inside lays out
   // past it. In the flow: the settled box the header and body lay out in, whatever size the
-  // outer box is passing through.
+  // outer box is passing through. Clipped, never `hidden`: a hidden box still scrolls, so bringing
+  // a tab into view while the dock slides in would push the content sideways, and that scroll
+  // would close a menu opened in it.
   const boxStyle: CSSProperties =
     lifted && box !== null
       ? {
@@ -492,10 +494,10 @@ export function DockFrame({
         ? { height: size }
         : { width: size };
   const boxClass = lifted
-    ? "fixed overflow-hidden bg-canvas"
+    ? "fixed overflow-clip bg-canvas"
     : position === "bottom"
-      ? "mt-auto flex max-h-full min-h-0 shrink-0 flex-col overflow-hidden"
-      : "ml-auto flex min-h-0 max-w-full flex-1 flex-col overflow-hidden";
+      ? "mt-auto flex max-h-full min-h-0 shrink-0 flex-col overflow-clip"
+      : "ml-auto flex min-h-0 max-w-full flex-1 flex-col overflow-clip";
 
   // Keep the inner layout at its settled size while the box reveals it from the edge.
   const insideStyle: CSSProperties =
