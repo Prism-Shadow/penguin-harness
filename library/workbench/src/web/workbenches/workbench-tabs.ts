@@ -195,9 +195,11 @@ export function useInstallManifest(
   return href;
 }
 
-export function onWorkbenchUpdate(notify: (projectId: string) => void) {
-  const changed = (event: Event) =>
-    notify((event as CustomEvent<WorkbenchUpdatedDetail>).detail.projectId);
+export function onWorkbenchUpdate(notify: (projectId: string, agentId: string) => void) {
+  const changed = (event: Event) => {
+    const { projectId, agentId } = (event as CustomEvent<WorkbenchUpdatedDetail>).detail;
+    notify(projectId, agentId);
+  };
   window.addEventListener(WORKBENCH_UPDATED_EVENT, changed);
   return () => window.removeEventListener(WORKBENCH_UPDATED_EVENT, changed);
 }

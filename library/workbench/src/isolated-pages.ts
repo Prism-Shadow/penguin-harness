@@ -29,8 +29,7 @@ export function isolatedPages(
       (!page.isolated && !info.filePreviews?.some((p) => p.tab === tab))
     )
       return c.notFound();
-    // A stuck renderer for one document must not hold up a second document
-    // opened with the same handler. The key selects a site, never a file grant.
+    // A distinct origin separates storage, not necessarily renderer processes.
     const documentKey = c.req.query("document");
     const partition = createHash("sha256")
       .update(JSON.stringify([c.var.user.userId, project, agent, info.id, tab, documentKey]))

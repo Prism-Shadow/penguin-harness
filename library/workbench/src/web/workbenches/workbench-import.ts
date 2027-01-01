@@ -9,8 +9,8 @@
  * language switches like every other string consumer.
  */
 import { S } from "@prismshadow/penguin-web/internal";
-import { composeAiPrompt } from "@prismshadow/penguin-web/internal-hub";
-import { classifyImportSource } from "./skill-import-source";
+import { composeAiPrompt } from "@prismshadow/penguin-library-agent/web/ai-create";
+import { classifyImportSource } from "@prismshadow/penguin-library-agent/web/agents/skill-import-source";
 
 /** Lead sentence for one source: one per source kind, each embedding the trimmed source. */
 export function workbenchImportLead(input: string): string {

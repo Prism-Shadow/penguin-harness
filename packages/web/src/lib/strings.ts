@@ -1896,6 +1896,8 @@ export const zh = {
   },
 
   agent: {
+    noMatches: "没有匹配的智能体。",
+    searchAgents: "搜索智能体",
     /**
      * Toast after a save on this page: when the change reaches a Session. Core assembles the
      * Agent State into each model context, so a running conversation sees it only after its

@@ -16,24 +16,18 @@
  *   default Agent and opens its window at the place the address named; a refused install says
  *   why and leaves the offer; the offer's cross takes it away.
  */
-import { windowAt } from "@prismshadow/penguin-library-workbench/web/lib/app-window-address";
 import { createElement as h } from "react";
 import { afterEach, beforeAll, expect, it } from "vitest";
 import type { AppCenterShortcut, PluginItem } from "@prismshadow/penguin-server/api";
 import { toastStore } from "@prismshadow/penguin-ui";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { LegacyBenchmarkRedirect } from "@prismshadow/penguin-library-workbench/web/app-center/legacy-benchmark-redirect";
-
-import { setActiveStrings } from "../../../../../packages/web/src/lib/strings";
-import { en } from "../../../../../packages/web/src/lib/strings-en";
-import { ThemeProvider } from "../../../../../packages/web/src/state/theme";
-import {
-  PROJECT_ID,
-  agentServer,
-  mountAgentApp,
-  whereIs,
-} from "@prismshadow/penguin-web/test-helpers/agent-app";
-import { button, click, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import { windowAt } from "@prismshadow/penguin-library-workbench/web/lib/app-window-address";
+import { setActiveStrings } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
+import { ThemeProvider } from "../src/state/theme";
+import { PROJECT_ID, agentServer, mountAgentApp, whereIs } from "./helpers/agent-app";
+import { button, click, run, unmountAll, waitFor } from "./helpers/dom";
 
 beforeAll(() => setActiveStrings(en));
 

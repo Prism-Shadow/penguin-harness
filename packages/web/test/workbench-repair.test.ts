@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 /**
- * A workbench whose files do not load: "Fix with AI" (library/agent/src/web/ai-create/workbench-repair.tsx),
+ * A workbench whose files do not load: "Fix with AI" (library/workbench/src/web/workbenches/workbench-repair.tsx),
  * its report (features/workbenches/workbench-load-failure.ts) and the pane that offers them
  * beside Reload (workbench-page-status.tsx).
  *
@@ -19,10 +19,6 @@
  *   (busy meanwhile) and opens the chat for that machine's default Agent; when the read fails, it
  *   says so with its report, never that there is no Agent.
  */
-import {
-  workbenchLoadFailure,
-  type FailedWorkbench,
-} from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-load-failure";
 import { createElement as h } from "react";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -39,19 +35,22 @@ import {
   aiChatRouteState,
   buildAiDraft,
 } from "@prismshadow/penguin-library-agent/web/ai-create/ai-bridge";
-import { workbenchRepairRequest } from "@prismshadow/penguin-library-agent/web/ai-create/workbench-repair";
+import { workbenchRepairRequest } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-repair";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { WorkbenchAppPage } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-app-page";
-
-import { setActiveStrings, zh } from "../../../../../packages/web/src/lib/strings";
-import { en } from "../../../../../packages/web/src/lib/strings-en";
-import { PagesContext } from "../../../../../packages/web/src/lib/web-app-pages";
-import { AuthProvider } from "../../../../../packages/web/src/state/auth";
-import { LocaleProvider } from "../../../../../packages/web/src/state/locale";
-import { ThemeProvider } from "../../../../../packages/web/src/state/theme";
-import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import {
+  workbenchLoadFailure,
+  type FailedWorkbench,
+} from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-load-failure";
+import { setActiveStrings, zh } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
+import { PagesContext } from "../src/lib/web-app-pages";
+import { AuthProvider } from "../src/state/auth";
+import { LocaleProvider } from "../src/state/locale";
+import { ThemeProvider } from "../src/state/theme";
+import { ADMIN_ME } from "./helpers/admin-settings";
 import {
   AGENT_ID,
   PROJECT_ID,
@@ -60,8 +59,8 @@ import {
   mountAgentApp,
   topDialog,
   whereIs,
-} from "@prismshadow/penguin-web/test-helpers/agent-app";
-import type { FakeMachine } from "@prismshadow/penguin-web/test-helpers/agent-app";
+} from "./helpers/agent-app";
+import type { FakeMachine } from "./helpers/agent-app";
 import {
   button,
   click,
@@ -71,9 +70,9 @@ import {
   mount,
   unmountAll,
   waitFor,
-} from "@prismshadow/penguin-web/test-helpers/dom";
-import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
-import { WorkspaceWindows } from "@prismshadow/penguin-web/test-helpers/workspace-windows";
+} from "./helpers/dom";
+import { SignedIn } from "./helpers/signed-in";
+import { WorkspaceWindows } from "./helpers/workspace-windows";
 
 const TS2688 = [
   "error TS2688: Cannot find type definition file for 'node'.",

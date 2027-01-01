@@ -19,7 +19,7 @@
  * README or files to show: its detail is its status, what the Agent carries of it, and the owner's
  * Uninstall.
  */
-import { workbenchTabsOf } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-tabs";
+import { usePluginSection } from "./plugins-subpages";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import {
@@ -33,7 +33,7 @@ import {
   RuledSection,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { useRead, S, BOOK_ICON, localizedText } from "@prismshadow/penguin-web/internal";
+import { useRead, S, BOOK_ICON } from "@prismshadow/penguin-web/internal";
 import {
   MARKET_KEY,
   McpServerMarks,
@@ -56,15 +56,7 @@ import {
   agentPluginActions,
   type AgentModule,
 } from "./agent-plugin-row";
-import type { PluginsSubPage } from "./plugins-subpages";
-
-/** Where each kind of part is managed. */
-const MANAGED_ON = {
-  skills: "skills",
-  hooks: "hooks",
-  mcpServers: "tools",
-  workbenches: "workbenches",
-} as const satisfies Record<string, PluginsSubPage | "tools">;
+import type { PluginsSubPage, SectionData } from "./plugins-subpages";
 
 /** The row that names a part the library ships and the Agent lacks. */
 function MissingRow({ glyph, name }: { glyph: string; name: string }) {
@@ -89,7 +81,7 @@ function PartGroup({
   onManage,
   children,
 }: {
-  kind: keyof typeof MANAGED_ON;
+  kind: keyof typeof S.agentPlugins.partKinds;
   onManage: ((to: PluginsSubPage | "tools") => void) | undefined;
   children: ReactNode;
 }) {
@@ -99,7 +91,11 @@ function PartGroup({
       <div className="flex items-center justify-between gap-2">
         <h4 className="text-xs font-medium text-fg-muted">{label}</h4>
         {onManage && (
-          <Button size="sm" variant="ghost" onClick={() => onManage(MANAGED_ON[kind])}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => onManage(kind === "mcpServers" ? "tools" : kind)}
+          >
             {S.agentPlugins.managePart[kind]}
           </Button>
         )}
@@ -117,6 +113,7 @@ export function AgentPartsSection({
   agentName,
   isOwner,
   locale,
+  extra,
   module,
   actions,
   onManage,
@@ -128,6 +125,7 @@ export function AgentPartsSection({
   agentName: string;
   isOwner: boolean;
   locale: "zh" | "en";
+  extra: SectionData | undefined;
   /** The plugin's server module on the Agent's server, when it ships one. */
   module: AgentModule | undefined;
   actions: AgentPluginActions | undefined;
@@ -136,7 +134,8 @@ export function AgentPartsSection({
   onReload: () => void;
 }) {
   const [settingUp, setSettingUp] = useState(false);
-  const { skills, hooks, mcpServers, workbenches } = entry.parts;
+  const section = usePluginSection();
+  const { skills, hooks, mcpServers } = entry.parts;
   const { missing, plugin } = entry;
   const keysMissing = mcpServers.some((server) => server.missingKeys.length > 0);
   return (
@@ -203,22 +202,22 @@ export function AgentPartsSection({
             ))}
           </PartGroup>
         )}
-        {(workbenches.length > 0 || missing.workbenches.length > 0) && (
-          <PartGroup kind="workbenches" onManage={onManage}>
-            {workbenches.map((workbench) => {
-              const first = workbenchTabsOf([workbench])[0];
+        {section && (entry.parts[section.key].length > 0 || missing[section.key].length > 0) && (
+          <PartGroup kind={section.key} onManage={onManage}>
+            {entry.parts[section.key].map(({ name }) => {
+              const item = extra?.items.find((part) => part.id === name);
               return (
                 <FactRow
-                  key={workbench.id}
-                  glyph={ICONS.anvil}
-                  name={first ? localizedText(locale, first.title, first.titleZh) : workbench.name}
+                  key={name}
+                  glyph={section.glyph}
+                  name={item ? section.title(item, locale) : name}
                 >
-                  {workbench.version && <span className="font-mono">v{workbench.version}</span>}
+                  {item?.version && <span className="font-mono">v{item.version}</span>}
                 </FactRow>
               );
             })}
-            {missing.workbenches.map((name) => (
-              <MissingRow key={name} glyph={ICONS.anvil} name={name} />
+            {missing[section.key].map((name) => (
+              <MissingRow key={name} glyph={section.glyph} name={name} />
             ))}
           </PartGroup>
         )}
@@ -269,6 +268,7 @@ export function AgentPluginDetail({
   agentName,
   isOwner,
   locale,
+  extra,
   actions,
   module,
   onClose,
@@ -284,6 +284,7 @@ export function AgentPluginDetail({
   agentName: string;
   isOwner: boolean;
   locale: "zh" | "en";
+  extra: SectionData | undefined;
   actions: AgentPluginActions | undefined;
   /** The plugin's server module on the Agent's server, for a plugin the Agent carries that ships one. */
   module?: AgentModule | undefined;
@@ -296,10 +297,14 @@ export function AgentPluginDetail({
   // server without one (404) leaves the generated cover.
   const market = useRead(pluginMarket, MARKET_KEY, () => api.getPluginMarket()).value;
   const { missing } = entry;
+  const section = usePluginSection();
   const carried =
     hasParts(entry.parts) ||
     missing.hooks ||
-    missing.skills.length + missing.mcpServers.length + missing.workbenches.length > 0;
+    missing.skills.length +
+      missing.mcpServers.length +
+      (section ? missing[section.key].length : 0) >
+      0;
   const parts = carried ? (
     <AgentPartsSection
       entry={entry}
@@ -308,6 +313,7 @@ export function AgentPluginDetail({
       agentName={agentName}
       isOwner={isOwner}
       locale={locale}
+      extra={extra}
       module={module}
       actions={actions}
       onManage={onManage}

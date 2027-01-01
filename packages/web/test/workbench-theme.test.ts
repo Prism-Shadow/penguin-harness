@@ -1,7 +1,3 @@
-import {
-  PENGUIN_UI_ATTR,
-  WORKBENCH_THEME_HREF,
-} from "@prismshadow/penguin-library-workbench/web/workbenches/frame-styles";
 /**
  * Carrying the app's appearance into a workbench's page: what is read from the app's own
  * document, and what is stamped on the frame's. What is read includes the names published
@@ -15,10 +11,12 @@ import { describe, expect, it } from "vitest";
 import {
   applyWorkbenchTheme,
   collectFontFaces,
+  PENGUIN_UI_ATTR,
   readAppTheme,
   readDocumentTheme,
   WORKBENCH_FONTS_ATTR,
   WORKBENCH_FRAME_ATTR,
+  WORKBENCH_THEME_HREF,
   type WorkbenchTheme,
 } from "../src/lib/frame-theme";
 import { THEME_PACK_ATTR } from "../src/lib/theme-pack-links";

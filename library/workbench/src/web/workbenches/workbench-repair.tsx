@@ -12,11 +12,8 @@
  * repaired there: by that machine's default Agent, in that machine's temporary Workspace, where
  * the same path is the machine's own.
  *
- * It lives beside the bridge rather than with the workbenches: the bridge opens the chat page's
- * draft, and the workbenches module, which the Agent settings import, stays clear of the chat. The
- * pane that shows a load error takes the button from its caller (workbench-page-status.tsx).
  */
-import { type FailedWorkbench } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-load-failure";
+import type { FailedWorkbench } from "./workbench-load-failure";
 import { useEffect, useState, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
@@ -32,7 +29,7 @@ import {
   useMachineInfo,
   useProject,
 } from "@prismshadow/penguin-web/internal";
-import { useAiBridge, type AiChatRequest } from "./ai-bridge";
+import { useAiBridge, type AiChatRequest } from "@prismshadow/penguin-library-agent/web/ai-create";
 
 /**
  * The chat a repair opens: the default Agent of the server the workbench lives on (see

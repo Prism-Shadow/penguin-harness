@@ -1,5 +1,5 @@
 import { getDomain } from "tldts";
-import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview-token";
+import { resolvePreviewTarget } from "@prismshadow/penguin-library-platform/preview-token";
 import type { Config } from "../hmr/capabilities.js";
 
 type Binding = Pick<Config, "host" | "port" | "previewOrigin">;
@@ -15,12 +15,15 @@ export function isFrameHost(host: string, preview: string | null): boolean {
 
 export function frameOrigin(app: URL, partition: string, config: Binding): string | null {
   const label = "wb-" + partition;
+  const preview = resolvePreviewTarget(app.href, undefined, config.previewOrigin, config);
+  if (!preview) return null;
+  const target = new URL(preview.origin);
   if (!config.previewOrigin) {
-    const roles = loopbackHostRoles(config.host);
-    if (!roles || app.hostname !== roles.app || !config.port) return null;
-    return new URL(`http://${label}.localhost:${config.port}`).origin;
+    // HTML owns the loopback counterpart; Workbench needs a separate site per partition.
+    if (app.hostname !== "localhost") return null;
+    target.hostname = label + ".localhost";
+    return target.origin;
   }
-  const target = new URL(config.previewOrigin);
   const site = (url: URL) => getDomain(url.hostname, { allowPrivateDomains: true }) ?? url.hostname;
   if (target.protocol !== "https:" || site(target) === site(app)) return null;
   target.hostname = label + "." + target.hostname;

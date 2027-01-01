@@ -18,7 +18,7 @@
  *   minimizing it comes back here.
  * - A workbench without a page has no window to show what its load said, so its row does: the
  *   load error, else the first hint, with every hint in the row's hint. While its files do not
- *   load, the More menu also offers "Fix with AI" (library/agent/src/web/ai-create/workbench-repair.tsx) and the
+ *   load, the More menu also offers "Fix with AI" (library/workbench/src/web/workbenches/workbench-repair.tsx) and the
  *   error's report.
  *
  * Everything but the Enable switch is member-level, matching the workbench routes, and goes to
@@ -30,17 +30,14 @@
  * before overwriting and an overwrite keeps the workbench's data. Export downloads the source as
  * a zip that imports back unchanged.
  */
-import { locatedAppKey } from "@prismshadow/penguin-library-workbench/web/lib/app-center-path";
-import { useRestoreApp } from "@prismshadow/penguin-library-workbench/web/lib/running-apps";
-import { shortcutOfWorkbench } from "@prismshadow/penguin-library-workbench/web/lib/workbench-shortcut";
-import { workbenchTabsOf } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-tabs";
-import { useWorkbenchActions } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-actions";
-import { workbenchLoadFailure } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-load-failure";
-import type { LoadFailedActions } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-actions";
-import {
-  setWorkbenchEnabled,
-  installWorkbenchArchive,
-} from "@prismshadow/penguin-library-workbench/web/api";
+import { locatedAppKey } from "../lib/app-center-path";
+import { useRestoreApp } from "../lib/running-apps";
+import { shortcutOfWorkbench } from "../lib/workbench-shortcut";
+import { workbenchTabsOf } from "./workbench-tabs";
+import { useWorkbenchActions } from "./workbench-actions";
+import { workbenchLoadFailure } from "./workbench-load-failure";
+import type { LoadFailedActions } from "./workbench-actions";
+import { setWorkbenchEnabled, installWorkbenchArchive } from "../api";
 import type { ReactNode } from "react";
 import {
   useInstantSetting,
@@ -52,7 +49,7 @@ import {
   localizedText,
   cardBodyClick,
 } from "@prismshadow/penguin-web/internal";
-import { useWorkbenchRepair } from "@prismshadow/penguin-web/internal-hub";
+import { useWorkbenchRepair } from "./workbench-repair";
 
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import {
@@ -65,9 +62,12 @@ import {
   toldReport,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { ChatOrZipImportDialog } from "./chat-or-zip-import-dialog";
+import { ChatOrZipImportDialog } from "@prismshadow/penguin-library-agent/web/agents/chat-or-zip-import-dialog";
 import { buildWorkbenchImportPrompt } from "./workbench-import";
-import type { PartRef, PartSource } from "./plugins-subpages";
+import type {
+  PartRef,
+  PartSource,
+} from "@prismshadow/penguin-library-agent/web/agents/plugins-subpages";
 import { LabelledSwitch, WorkbenchMark } from "./workbench-row";
 
 /** What a workbench row needs of the tab around it. */
@@ -207,7 +207,13 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
     const { enabled } = workbench;
     const source = sourceOf(workbench.id);
     // The body opens the workbench's files; "Open" stays the way into the app.
-    const open = () => onOpenFiles({ kind: "workbench", name: workbench.id, title });
+    const open = () =>
+      onOpenFiles({
+        folder: "workbenches",
+        lead: ["README.md", "package.json"],
+        name: workbench.id,
+        title,
+      });
     const controls = (
       <>
         {enabled !== undefined && (

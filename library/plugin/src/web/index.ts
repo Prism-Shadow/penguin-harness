@@ -66,7 +66,7 @@ export {
 } from "./plugin-groups";
 export type { PluginRow } from "./plugin-groups";
 
-export { agentPluginGroups, hasParts } from "./agent-plugin-groups";
+export { agentPluginGroups, hasParts, pluginDataParts } from "./agent-plugin-groups";
 
 export type { AgentPluginGroup, AgentPluginGroups, AgentPluginStatus } from "./agent-plugin-groups";
 

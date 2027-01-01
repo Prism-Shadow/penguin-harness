@@ -6,10 +6,12 @@ import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "./workbench-t
  * from the App Center or the sidebar's app list.
  */
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
+import { AgentWorkbenchProvider } from "./agent-section";
 import { WorkbenchAppPage } from "./workbench-app-page";
 
 @Module({
   contributes: {
+    "WebAppModule.sessionProviders": [{ id: "workbenches.agent", order: 40 }],
     "SessionsModule.userEvents": [{ id: "workbenches.events", order: 40 }],
     "WebAppModule.pages": [
       {
@@ -36,6 +38,7 @@ import { WorkbenchAppPage } from "./workbench-app-page";
   },
 })
 export class WorkbenchesModule {
+  @Bind("workbenches.agent") agent = AgentWorkbenchProvider;
   @Bind("workbenches.events") events: UserEventHandler = {
     event(ev, source) {
       if (ev.type === "workbench_updated" || ev.type === "workbench_removed") {

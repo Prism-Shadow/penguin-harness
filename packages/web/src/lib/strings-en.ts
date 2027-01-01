@@ -1775,6 +1775,8 @@ export const en: Strings = {
   },
 
   agent: {
+    noMatches: "No matching agents.",
+    searchAgents: "Search agents",
     savedTakesEffect:
       "Saved. New conversations pick it up right away; running ones after their next compaction.",
     savedTakesEffectNow: "Saved. It takes effect immediately, including running conversations.",

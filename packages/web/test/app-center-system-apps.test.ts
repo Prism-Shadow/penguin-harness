@@ -26,26 +26,15 @@ import type {
   WorkbenchInfo,
 } from "@prismshadow/penguin-server/api";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
-import { setActiveStrings, zh } from "../../../../../packages/web/src/lib/strings";
-import { en } from "../../../../../packages/web/src/lib/strings-en";
-import { ThemeProvider } from "../../../../../packages/web/src/state/theme";
-import { pageTableFor } from "../../../../../packages/web/src/web-app/contributions";
-import type { WebAppPage } from "../../../../../packages/web/src/web-app/page-table";
-import {
-  AGENT_ID,
-  agentServer,
-  mountAgentApp,
-  whereIs,
-} from "@prismshadow/penguin-web/test-helpers/agent-app";
-import type { FakeMachine } from "@prismshadow/penguin-web/test-helpers/agent-app";
-import {
-  button,
-  click,
-  menuItem,
-  unmountAll,
-  waitFor,
-} from "@prismshadow/penguin-web/test-helpers/dom";
-import { SYSTEM_APP_PAGES } from "@prismshadow/penguin-web/test-helpers/system-app-pages";
+import { setActiveStrings, zh } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
+import { ThemeProvider } from "../src/state/theme";
+import { pageTableFor } from "../src/web-app/contributions";
+import type { WebAppPage } from "../src/web-app/page-table";
+import { AGENT_ID, agentServer, mountAgentApp, whereIs } from "./helpers/agent-app";
+import type { FakeMachine } from "./helpers/agent-app";
+import { button, click, menuItem, unmountAll, waitFor } from "./helpers/dom";
+import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
 
 const board: WorkbenchInfo = {
   id: "board",

@@ -19,8 +19,6 @@ export const workbenchStrings = {
     /** The full-page route of a switched-off workbench. */
     offPage:
       "This workbench is turned off. You can turn it on under Plugins › Workbenches in the agent's settings.",
-    noMatches: "No matching agents.",
-    searchAgents: "Search agents",
 
     reload: "Reload",
     /**
