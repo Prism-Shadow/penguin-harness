@@ -123,8 +123,7 @@ export const zh = {
 
   /** What the same tasks cost (sections/results); the figures are lib/benchmark-data.ts. */
   results: {
-    title: (least: number, most: number) =>
-      `效果对比：成本为同类产品的\u00a0\u200b1\u2060/\u2060${most}\u00a0至\u00a01\u2060/\u2060${least}`,
+    title: "效果对比：成本为同类产品的\u200b几十分之一，数据全本地存储",
     product: "产品与模型",
     cost: "成本",
     accuracy: "准确率",
@@ -141,6 +140,22 @@ export const zh = {
     },
     method: "成本与 Token 用量为全套任务合计，按官方价格估算；准确率取全部运行结果。",
     all: "完整测试结果",
+    /** Where the data is kept (sections/results/data-path.tsx). */
+    place: {
+      name: "数据存储位置",
+      finding: "PenguinHarness 只把对话与文件内容发给你选的模型和你开启的服务。",
+      machine: "你的电脑或服务器",
+      kept: ["对话与 Trace", "Agent 与记忆", "模型密钥", "项目文件"],
+      folder: "你选的文件夹",
+      sent: "对话与文件内容",
+      service: "你选的模型服务",
+      local: "使用本地模型时，这些内容不出本机。",
+      others: "你开启的服务",
+      othersSuch: "聊天软件、MCP 服务器、远程机器等。",
+      method:
+        "你填写的密钥只发给它所属的服务和你添加的远程机器。更新检查与插件市场的请求不含你的内容；Agent 执行的命令按各自用途联网。以上依据代码与 v0.2.23 的实测。",
+      report: "网络验证报告",
+    },
   },
 
   scenarios: {

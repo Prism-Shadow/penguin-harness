@@ -515,12 +515,21 @@ for (const lang of ["zh", "en"]) {
     const results = page.locator("#benchmark");
     const costs = (await results.textContent()).match(/\$\d+\.\d\d/g).map((cost) => cost.slice(1));
     expect(costs).toHaveLength(6);
-    await results.getByRole("link").click();
+    const full = lang === "zh" ? "完整测试结果" : "Full results";
+    await results.getByRole("link", { name: full }).click();
     const article = page.locator("article").first();
     await expect(article.locator("table").first()).toBeInViewport();
     for (const cost of costs) await expect(article).toContainText(cost);
   });
 }
+
+test("the comparison links the network report its data claims rest on", async ({ page }) => {
+  await speak(page, "en");
+  await page.goto("/");
+  await expect(
+    page.locator("#benchmark").getByRole("link", { name: "Network report" }),
+  ).toHaveAttribute("href", /\/docs\/network-report\/$/);
+});
 
 test("the first question is answered, and any other opens and closes", async ({ page }) => {
   await speak(page, "en");
