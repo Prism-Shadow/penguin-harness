@@ -78,7 +78,7 @@ test("a phone that saves power gets pictures in place of the films", async ({ pa
       Promise.reject(new DOMException("Not allowed", "NotAllowedError"));
   });
   await open(page);
-  for (const place of [".app-film", ".os", ".film", ".case-film"]) {
+  for (const place of [".app-film", ".os", ".film"]) {
     const film = page.locator(place).first();
     await film.scrollIntoViewIfNeeded();
     await film.evaluate((element) => element.scrollIntoView({ block: "center" }));

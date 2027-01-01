@@ -8,7 +8,8 @@ import type { CaseId } from "./apps";
 
 const files = import.meta.glob<string>("./{pictures,strip}/*.webp", {
   eager: true,
-  query: "?url",
+  // Files of their own, however small: a visitor sees one language, theme and layout of them all.
+  query: "?url&no-inline",
   import: "default",
 });
 
