@@ -617,10 +617,13 @@ const server = http.createServer((req, res) => {
         }, 300);
         return;
       }
-      block(res, 0, { type: "text", text: "" }, [
-        { type: "text_delta", text: "Subagent dispatched in the background." },
-      ]);
-      messageStop(res, "end_turn", 11);
+      // The turn lasts long enough for the page to show the spawn while it runs.
+      setTimeout(() => {
+        block(res, 0, { type: "text", text: "" }, [
+          { type: "text_delta", text: "Subagent dispatched in the background." },
+        ]);
+        messageStop(res, "end_turn", 11);
+      }, 500);
       return;
     }
 
