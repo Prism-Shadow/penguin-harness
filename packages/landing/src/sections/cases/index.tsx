@@ -10,6 +10,7 @@
 import { Component, useEffect, useId, useRef, useState } from "react";
 import type { ComponentType, KeyboardEvent, ReactNode } from "react";
 import { useSiteLocale, useSiteTheme } from "@prismshadow/penguin-ui/site";
+import { Recreate } from "../../components/recreate/recreate";
 import { HomeSection } from "../../components/section";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { useMedia } from "../../lib/use-media";
@@ -128,6 +129,7 @@ export function Cases() {
             active={active}
             onActive={setActive}
           />
+          <Recreate key={chosen} id={chosen} />
         </div>
       </div>
     </HomeSection>

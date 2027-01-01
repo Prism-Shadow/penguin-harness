@@ -10,7 +10,8 @@
  *   forward and back; on a phone it plays by itself; under reduced motion it is finished and the
  *   page scrolls past it like any other.
  * - Given the Harness OS demo, each sentence that is sent brings the next version of the game.
- * - Given the button beside the game, it copies a prompt whose address the site answers.
+ * - Given the button under the game or under a use case, it copies a prompt that names that app and
+ *   whose address the site answers.
  * - Given the racing game, it holds the arrow keys and Space only while somebody drives.
  * - Given a link from elsewhere to a section that has moved, it lands on the place that now says
  *   the same thing.
@@ -335,24 +336,36 @@ test("the cases go on by themselves until the visitor takes hold", async ({ page
   await expect(chosen).toHaveText("Automated testing for enterprise code");
 });
 
-test("the game is handed over as a prompt whose address the site answers", async ({
+test("every app is handed over as a prompt whose address the site answers", async ({
   page,
   context,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await speak(page, "en");
   await page.goto("/");
-  await page.getByRole("button", { name: "Recreate this app" }).click();
-  await expect(page.getByText("Copied. Paste it into a PenguinHarness chat.")).toBeVisible();
-  const prompt = await page.evaluate(() => navigator.clipboard.readText());
-  const [address] = prompt.match(/https?:\S+/);
-  const readme = await page.request.get(address);
-  // Text of any kind: how exactly it is named is the server's.
-  expect(readme.headers()["content-type"]).toMatch(/^text\/(markdown|plain)/);
-  expect(await readme.text()).toContain("## Build it");
-  const folder = await page.request.get(address.replace("README.md", ""));
-  expect(folder.headers()["content-type"]).toContain("text/html");
-  expect(await folder.text()).toContain("## Build it");
+  const handedOver = async (section) => {
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await section.getByRole("button", { name: "Recreate this app" }).click();
+    await expect(section.getByText("Copied. Paste it into a PenguinHarness chat.")).toBeVisible();
+    const prompt = await page.evaluate(() => navigator.clipboard.readText());
+    const [address] = prompt.match(/https?:\S+/);
+    const readme = await page.request.get(address);
+    // Text of any kind: how exactly it is named is the server's.
+    expect(readme.headers()["content-type"]).toMatch(/^text\/(markdown|plain)/);
+    expect(await readme.text()).toContain("## Build it");
+    const folder = await page.request.get(address.replace("README.md", ""));
+    expect(folder.headers()["content-type"]).toContain("text/html");
+    expect(await folder.text()).toContain("## Build it");
+    return address;
+  };
+  const addresses = [await handedOver(page.locator("section:has(#harness-os)"))];
+  const cases = page.locator("section:has(#cases)");
+  for (const tab of await cases.getByRole("tab").all()) {
+    await tab.click();
+    addresses.push(await handedOver(cases));
+  }
+  expect(new Set(addresses).size).toBe(6);
 });
 
 test("the prompt stands there to be copied by hand where the clipboard is refused", async ({
@@ -364,10 +377,9 @@ test("the prompt stands there to be copied by hand where the clipboard is refuse
   });
   await speak(page, "en");
   await page.goto("/");
-  await page.getByRole("button", { name: "Recreate this app" }).click();
-  await expect(page.locator("#harness-os textarea")).toHaveValue(
-    /recreate\/night-racer\/README\.md/,
-  );
+  const section = page.locator("section:has(#harness-os)");
+  await section.getByRole("button", { name: "Recreate this app" }).click();
+  await expect(section.locator("textarea")).toHaveValue(/recreate\/night-racer\/README\.md/);
 });
 
 /** Anchors other pages, posts and docs have linked to, and what now stands there. */

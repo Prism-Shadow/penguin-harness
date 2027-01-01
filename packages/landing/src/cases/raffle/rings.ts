@@ -310,7 +310,10 @@ export class Rings {
           const px = x + Math.cos(a) * ring.radius;
           const py = y + Math.sin(a) * ring.radius;
           if (px < -60 || px > this.width + 60 || py < -30 || py > this.height + 30) continue;
-          pen.globalAlpha = (0.9 * fade) / copies ** 0.8;
+          // No name runs behind the title, top left on a wide screen.
+          const clear =
+            this.width > 640 ? Math.max(0, Math.min(1, Math.max(px - 230, py - 95) / 30)) : 1;
+          pen.globalAlpha = (0.9 * fade * clear) / copies ** 0.8;
           this.stamp(pen, sprite, px, py, a - UP, 1);
         }
       }
