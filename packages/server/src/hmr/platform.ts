@@ -114,7 +114,7 @@ import { relistSystemAppModules } from "@prismshadow/penguin-library-plugin/syst
 import type {
   PluginModulePreinstalls,
   PluginModuleRequests,
-} from "@prismshadow/penguin-library-setting";
+} from "@prismshadow/penguin-library-plugin";
 import {
   LayoutMigrationError,
   useInstalledPluginPrefix,

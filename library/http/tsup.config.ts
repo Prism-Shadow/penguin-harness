@@ -41,6 +41,7 @@ export default defineConfig({
     "src/plugin-ports.ts",
     "src/types.ts",
     "src/typescript.ts",
+    "src/ui-runtime.ts",
   ],
   format: ["esm"],
   target: "node24",

@@ -115,11 +115,6 @@ import {
 } from "../loader.js";
 import { isBuiltinArchiveSpec, installedPackageDir, prefixDependencies } from "../install.js";
 import { pluginArchiveResponse, unscopedName, zipPluginPackage } from "../plugin-archive.js";
-import {
-  migrateWorkbenches,
-  serializeAgentWorkbenches,
-} from "@prismshadow/penguin-library-workbench/migrate";
-import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/engines";
 import type { PluginLibrary } from "../library-module.js";
 import { pluginPartsOn, uninstallAgentPlugin } from "../plugin-uninstall.js";
 import { pluginDataOn } from "../plugin-data.js";
@@ -140,10 +135,11 @@ export interface PluginsRouteDeps {
   /** Rebuilding the Agent's cached runtimes after a change. */
   manager: PluginSessions;
   library: PluginLibrary;
-  /** An uninstall removes the plugin's workbenches the way a single removal does. */
-  workbenches: PluginUninstallWorkbenches;
-  /** Which engine records Agent State versions, once an older layout has moved into it; absent in standalone route tests. */
-  engines?: Pick<AgentStateEngines, "current">;
+  /** Workbench uninstall, per-Agent serialization barrier, and legacy pre-Agent-State migration. */
+  workbenches: PluginUninstallWorkbenches & {
+    serialize<T>(agentDir: string, fn: () => Promise<T>): Promise<T>;
+    migrate(agentDir: string): Promise<readonly string[]>;
+  };
   /** A plugin's server modules, brought along by an install (PRFC-0031); absent in tests that build these routes alone. */
   modules?: PluginModules;
   /** Refuses an install on the system Agent (409 `system_agent_closed`); the server binds it over its own AgentConfig. */
@@ -273,7 +269,6 @@ export function pluginLibraryRoutes(library: PluginLibrary): Hono<AppEnv> {
 /** /api/projects/:p/agents/:a/plugins: install is a Project-member operation. */
 export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  const engineGetter = deps.engines !== undefined ? () => deps.engines!.current() : undefined;
   const actorOf = (c: { var: AppEnv["Variables"] }): ModuleActor => ({
     userId: c.var.user.userId,
     isAdmin: c.var.user.isAdmin,
@@ -288,7 +283,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     await deps.agentConfigService.requireExists(projectId, agentId);
     const root = deps.config.root;
     // Workbenches in the layout before Agent State are listed from where they move to.
-    await migrateWorkbenches(agentDir(root, projectId, agentId), engineGetter);
+    await deps.workbenches.migrate(agentDir(root, projectId, agentId));
     const [skills, hooks, servers, workbenches] = await Promise.all([
       listInstalledSkills(root, projectId, agentId),
       listInstalledHooks(root, projectId, agentId),
@@ -323,8 +318,8 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     const root = deps.config.root;
     // Before the install: hold the per-Agent workbench barrier through migration, existence
     // checks, and plugin writes so concurrent uploads cannot race newly installed workbenches.
-    await serializeAgentWorkbenches(agentDir(root, projectId, agentId), async () => {
-      const pending = await migrateWorkbenches(agentDir(root, projectId, agentId), engineGetter);
+    await deps.workbenches.serialize(agentDir(root, projectId, agentId), async () => {
+      const pending = await deps.workbenches.migrate(agentDir(root, projectId, agentId));
       if (pending.length > 0) {
         const pendingLower = new Set(pending.map((id) => id.toLowerCase()));
         const conflict = plugins
@@ -399,7 +394,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     const name = pluginNameOf(c);
     await deps.agentConfigService.requireExists(projectId, agentId);
     const root = deps.config.root;
-    await migrateWorkbenches(agentDir(root, projectId, agentId), engineGetter);
+    await deps.workbenches.migrate(agentDir(root, projectId, agentId));
     const { workbenches } = await pluginPartsOn(
       { root, library: deps.library },
       projectId,
@@ -421,32 +416,35 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     const deleteData = c.req.query("deleteData") === "1";
     await deps.agentConfigService.requireExists(projectId, agentId);
     const root = deps.config.root;
-    const result = await serializeAgentWorkbenches(agentDir(root, projectId, agentId), async () => {
-      // Workbenches in the layout before Agent State are found where they move to.
-      const pending = await migrateWorkbenches(agentDir(root, projectId, agentId), engineGetter);
-      if (pending.length > 0) {
-        const legacyBase = path.join(agentDir(root, projectId, agentId), "workbenches");
-        const ownedPending: string[] = [];
-        for (const id of pending) {
-          const from = await installedPlugin(path.join(legacyBase, id)).catch(() => null);
-          if (from === name) ownedPending.push(id);
+    const result = await deps.workbenches.serialize(
+      agentDir(root, projectId, agentId),
+      async () => {
+        // Workbenches in the layout before Agent State are found where they move to.
+        const pending = await deps.workbenches.migrate(agentDir(root, projectId, agentId));
+        if (pending.length > 0) {
+          const legacyBase = path.join(agentDir(root, projectId, agentId), "workbenches");
+          const ownedPending: string[] = [];
+          for (const id of pending) {
+            const from = await installedPlugin(path.join(legacyBase, id)).catch(() => null);
+            if (from === name) ownedPending.push(id);
+          }
+          if (ownedPending.length > 0) {
+            throw new HttpError(
+              503,
+              "workbench_migration_pending",
+              `Workbenches awaiting migration before uninstall: ${ownedPending.join(", ")}`,
+            );
+          }
         }
-        if (ownedPending.length > 0) {
-          throw new HttpError(
-            503,
-            "workbench_migration_pending",
-            `Workbenches awaiting migration before uninstall: ${ownedPending.join(", ")}`,
-          );
-        }
-      }
-      return uninstallAgentPlugin(
-        { root, library: deps.library, workbenches: deps.workbenches },
-        projectId,
-        agentId,
-        name,
-        { deleteData },
-      );
-    });
+        return uninstallAgentPlugin(
+          { root, library: deps.library, workbenches: deps.workbenches },
+          projectId,
+          agentId,
+          name,
+          { deleteData },
+        );
+      },
+    );
     if (result === null) {
       throw new HttpError(
         404,

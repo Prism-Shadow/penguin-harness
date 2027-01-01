@@ -141,7 +141,8 @@ import {
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
-import { openUiRuntime, requireUiRuntime, type UiRuntime, type WebFiles } from "./ui-runtime.js";
+import type { WebFiles } from "@prismshadow/penguin-library-http/ui-runtime";
+import { openUiRuntime, requireUiRuntime, type UiRuntime } from "./ui-runtime.js";
 import { isLinkedPlugin } from "./linked-plugin.js";
 import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
 import type { AgentStateEngines } from "./engines.js";

@@ -41,12 +41,12 @@ import {
 } from "@prismshadow/penguin-core";
 import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
+import type { PluginModulePreinstalls } from "./plugin-module-preinstalls.js";
 import type {
-  PluginModulePreinstalls,
   PluginModuleRequestRow,
   PluginModuleRequests,
   PluginModuleVia,
-} from "@prismshadow/penguin-library-setting";
+} from "./plugin-module-requests.js";
 import type {
   PluginModuleAction,
   PluginModuleRequest,

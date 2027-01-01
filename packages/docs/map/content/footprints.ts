@@ -621,10 +621,6 @@ export const footprints: Record<string, Footprint> = {
       `${SESSION}/cli/exec.messages.ts`,
       ...under(
         SETTING,
-        "plugin-module-preinstalls.ts",
-        "plugin-module-requests.ts",
-        "repos/plugin-module-preinstalls.ts",
-        "repos/plugin-module-requests.ts",
         "web/lib/plugin-pages.ts",
         "web/module-requests-page.tsx",
         "web/plugin-config-card.tsx",

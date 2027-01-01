@@ -1,8 +1,7 @@
 /**
  * plugin_module_preinstalls table repo: the preinstalled built-in modules (PRFC-0030) this server
  * has handled for each Project, one row per package and Project. When a pair is handled is the
- * server's; this only stores and reads the rows. Built outside a tree too (`wire`): the one-time
- * listing runs while a generation boots, before its module tree exists.
+ * server's; this only stores and reads the rows.
  */
 import { Component, Use } from "@prismshadow/penguin-core/plugin";
 import type { Db } from "@prismshadow/penguin-library-db";

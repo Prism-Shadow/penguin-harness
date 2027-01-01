@@ -15,6 +15,10 @@ import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/engines";
+import {
+  migrateWorkbenches,
+  serializeAgentWorkbenches,
+} from "@prismshadow/penguin-library-workbench/migrate";
 import { pluginUninstallWorkbenches } from "../../plugin/platform-ports.js";
 import type { Sessions as ManagerIface } from "@prismshadow/penguin-library-platform/session-manager";
 import { refuseSystemAgentInstall } from "@prismshadow/penguin-library-agent/system-agent";
@@ -92,8 +96,11 @@ export class PluginRoutes {
       agentConfigService: this.agentConfig,
       manager: this.manager,
       library: this.library,
-      engines: this.engines,
-      workbenches: pluginUninstallWorkbenches(this.workbenches),
+      workbenches: {
+        ...pluginUninstallWorkbenches(this.workbenches),
+        serialize: serializeAgentWorkbenches,
+        migrate: (dir: string) => migrateWorkbenches(dir, () => this.engines.current()),
+      },
       modules: this.pluginModules,
       docsSync: this.docsSync,
       refuseSystemAgentInstall: (projectId: string, agentId: string) =>

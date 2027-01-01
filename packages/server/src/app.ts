@@ -67,6 +67,7 @@ import { legacyOwnOrigin } from "./hmr/legacy-browser.js";
 import { lookupHttpSurface } from "./hmr/upgrade-seam.js";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { WEB_APP_CSP } from "@prismshadow/penguin-library-http/page-csp";
+import type { WebFiles } from "@prismshadow/penguin-library-http/ui-runtime";
 import { AMSP_PREFIX, amspAllowOrigin } from "./amsp/cors.js";
 import { mintApiToken, storeApiToken } from "@prismshadow/penguin-library-auth/api-token";
 import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
@@ -628,7 +629,7 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 /** Where registerStaticRoutes reads a request's bytes from, resolved fresh per request. */
-export type WebSource = { kind: "mem"; files: Map<string, Buffer> } | { kind: "dir"; dir: string };
+export type WebSource = WebFiles;
 
 /**
  * The SPA's caching contract, without which a hot-pushed web is invisible to returning

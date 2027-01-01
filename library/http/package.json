@@ -164,6 +164,10 @@
       "types": "./dist/typescript.d.ts",
       "import": "./dist/typescript.js"
     },
+    "./ui-runtime": {
+      "types": "./dist/ui-runtime.d.ts",
+      "import": "./dist/ui-runtime.js"
+    },
     "./user-channel": {
       "types": "./dist/user-channel.d.ts",
       "import": "./dist/user-channel.js"
