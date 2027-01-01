@@ -36,6 +36,20 @@ const shortcut = {
   path: "/app/default_project/default_agent/desk",
 };
 
+/** The workbench behind the shortcut, as its machine lists it. */
+const desk = {
+  id: "desk",
+  name: "desk",
+  version: null,
+  revision: "1",
+  uiRev: null,
+  tabs: [],
+  loadedAt: null,
+  error: null,
+  hints: [],
+  enabled: true,
+};
+
 /** Opens the App Center's remote folder, where the machines' apps are, unless it is open. */
 async function openRemoteFolder(page) {
   const folder = page.locator('li[data-folder="~remote"] > button');
@@ -94,7 +108,8 @@ test("a slow, offline or returning machine only affects its own App Center tiles
     frame.answer(
       "GET",
       remote(agents + "/default_agent/workbenches?id=desk"),
-      ok({ workbenches: [] }),
+      // An app whose workbench is gone closes its own window, a step back of its own.
+      ok({ enabled: true, workbenches: [desk] }),
     );
   }
   const tile = (id) => page.locator('[data-app="' + id + 'default_agent/desk"] button').first();
@@ -120,6 +135,7 @@ test("a slow, offline or returning machine only affects its own App Center tiles
     )
     .toBe(true);
   await page.goBack();
+  await expect(page).toHaveURL(/\?folder=(%7E|~)remote$/);
 
   // A machine out of reach keeps its tiles through a hard reload, and is not asked meanwhile.
   slow.connection = null;
