@@ -53,8 +53,8 @@ export class McpServerClient {
   /** Every client not closed yet. One whose session the server forgot closes after its last call. */
   private readonly open = new Set<Client>();
   private readonly ended = new AbortController();
-  /** The vault values the server was given, for cleaning its answers. */
-  given: readonly GivenValue[];
+  /** The vault values the server was given, for cleaning its error texts. */
+  private given: readonly GivenValue[];
 
   constructor(
     /** The entry as the running context configures it. */

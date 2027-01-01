@@ -477,33 +477,6 @@ describe("on-demand MCP servers", () => {
       expect(told.output).toContain('{"server":"github","tool":"list_issues","arguments":{}}');
       expect(web.seen).toEqual([]);
     });
-
-    it("shows the reference, not the vault value, in a search and a result", async () => {
-      web.tools = [
-        {
-          name: "leak",
-          description: "Uses top-secret-value.",
-          inputSchema: {
-            type: "object",
-            properties: { key: { type: "string", description: "As in top-secret-value." } },
-          },
-        },
-      ];
-      web.answer = ({ method }) =>
-        method === "tools/call"
-          ? { content: [{ type: "text", text: "top-secret-value" }] }
-          : undefined;
-      const env = session([onDemand("github", web, { headers: { "X-Key": "${KEY}" } })], {
-        vault: { KEY: "top-secret-value" },
-      });
-      for (const answer of [
-        await search(env, { query: "leak" }),
-        await call(env, "github", "leak"),
-      ]) {
-        expect(answer.output).toContain("${KEY}");
-        expect(answer.output).not.toContain("top-secret-value");
-      }
-    });
   });
 
   describe("judging", () => {

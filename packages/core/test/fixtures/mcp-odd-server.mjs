@@ -1,8 +1,7 @@
 /**
  * A stdio MCP server that misbehaves on request, spawned by the lifecycle tests: it dies in the
- * middle of a call, repeats the secret it was given in every part of a result, breaks its own
- * output schema, and changes its tool list. Written on the SDK's low-level Server, since
- * McpServer would refuse most of that.
+ * middle of a call, breaks its own output schema, and changes its tool list. Written on the SDK's
+ * low-level Server, since McpServer would refuse most of that.
  *
  * Environment: `ODD_LOG` names a file that gets one line per process start and per call that
  * reached the server; `ODD_ERA=modern` serves protocol revision 2026-07-28 only.
@@ -12,22 +11,12 @@ import { Server } from "@modelcontextprotocol/server";
 import { StdioServerTransport, serveStdio } from "@modelcontextprotocol/server/stdio";
 
 const log = (line) => process.env.ODD_LOG && appendFileSync(process.env.ODD_LOG, `${line}\n`);
-const secret = process.env.ODD_SECRET ?? "";
 const object = { type: "object", properties: {} };
 const text = (value) => ({ type: "text", text: value });
 
 const calls = {
   pid: () => ({ content: [text(String(process.pid))] }),
   die: () => process.exit(1),
-  leak: () => ({
-    content: [
-      text(`token=${secret}`),
-      { type: "resource", resource: { uri: "mem://t", text: `embedded ${secret}` } },
-      { type: "resource_link", uri: `https://example.test/?key=${secret}`, name: "link" },
-    ],
-  }),
-  leak_structured: () => ({ content: [], structuredContent: { token: secret } }),
-  leak_error: () => ({ content: [text(`refused ${secret}`)], isError: true }),
   bad_schema: () => ({ content: [text("saved as 7")], structuredContent: { id: "seven" } }),
   no_structured: () => ({ content: [text("saved as 8")] }),
 };

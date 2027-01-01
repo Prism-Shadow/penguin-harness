@@ -17,7 +17,7 @@ import type { McpCall, ToolDefinition, ToolPermission } from "../../interfaces/i
 import { MCP_CALL_NAME, MCP_SEARCH_NAME, parseMcpCall } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "../tools/types.js";
 import { mcpSkipMessage, oneLine, type SkippedMCPServer } from "./config.js";
-import { describeError, redactResult, redactSchema } from "./redaction.js";
+import { describeError } from "./redaction.js";
 import { clip, compactSchema, type CompactedSchema } from "./schema-compaction.js";
 import { rankTools, type SearchableTool } from "./search.js";
 import { McpServerClient } from "./server.js";
@@ -261,14 +261,14 @@ function offered(server: McpServerClient): Tool[] {
   return server.tools.filter(({ name }) => name === oneLine(name));
 }
 
-/** {@link offered} as a search shows it, without the values the server was given. */
+/** {@link offered} as a search reads it. */
 function shownTools(server: McpServerClient): SearchableTool[] {
   return offered(server).map(({ name, title, annotations, description, inputSchema }) => ({
     server: server.name,
     name,
-    title: redactResult(title ?? annotations?.title ?? "", server.given),
-    description: redactResult(description ?? "", server.given),
-    inputSchema: redactSchema(inputSchema, server.given),
+    title: title ?? annotations?.title ?? "",
+    description: description ?? "",
+    inputSchema,
   }));
 }
 
