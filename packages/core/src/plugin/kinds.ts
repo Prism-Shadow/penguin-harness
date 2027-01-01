@@ -34,9 +34,12 @@ const NONE: LibraryParts = {
 };
 
 /** Whether a table contributes anything an install writes into an Agent. */
-export function hasLibraryContributions(table: PluginTable | null): boolean {
+export function hasLibraryContributions(
+  table: PluginTable | null,
+  warnings: string[] = [],
+): boolean {
   if (table === null) return false;
-  const c = libraryContributions(table, []);
+  const c = libraryContributions(table, warnings);
   return (
     c.skills.length > 0 ||
     c.hooks !== undefined ||

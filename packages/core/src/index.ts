@@ -115,6 +115,7 @@ export {
 } from "./plugin/library-host.js";
 export {
   currentLibraryPlugins,
+  inspectLibraryPackage,
   libraryPlugin,
   libraryPluginPackage,
   libraryPluginReadme,

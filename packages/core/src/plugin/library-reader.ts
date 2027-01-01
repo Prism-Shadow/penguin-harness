@@ -260,7 +260,7 @@ async function inSlices<T>(steps: Generator<void, T>): Promise<T> {
 function readRootFresh(name: string, root: LibraryRoot): LibraryPlugin | null {
   let plugin: LibraryPlugin;
   try {
-    plugin = readPluginDir(name, root);
+    plugin = readPluginDir(name, root).plugin;
   } catch (err) {
     if (!root.installed) throw err;
     noteUnread(err);
@@ -492,7 +492,7 @@ function readWorkbenches(
  * those any warning throws; an installed package lists with the field missing, and the warning
  * goes to the log.
  */
-function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
+function readPluginDir(name: string, root: LibraryRoot) {
   const { dir } = root;
   const strict = !root.installed;
   const { manifest, warnings } = readPackageJson(dir);
@@ -576,7 +576,7 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
     for (const warning of warnings) warnOnce(`[plugins] ${root.packageName}: ${warning}`);
   }
   const { shortDescription, shortDescriptionZh, descriptionZh } = card;
-  return {
+  const plugin: LibraryPlugin = {
     name,
     packageName: root.packageName,
     ...(root.installed ? { source: "installed" as const } : {}),
@@ -637,6 +637,7 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
       }
     })(),
   };
+  return { plugin, contributions, warnings };
 }
 
 /**
@@ -811,6 +812,11 @@ export function libraryPluginPackage(
  * reads with that field missing.
  */
 export function readLibraryPackage(dir: string): LibraryPlugin {
+  return inspectLibraryPackage(dir).plugin;
+}
+
+/** Include the original declarations and warnings when reporting what the library kept. */
+export function inspectLibraryPackage(dir: string) {
   const { manifest } = readPackageJson(dir);
   return readPluginDir(manifest.pluginName, {
     dir,

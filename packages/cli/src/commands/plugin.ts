@@ -2,6 +2,7 @@
  * `penguin plugin` — the plugins installed on the server: what the Plugins page's admin does,
  * for an Agent in a conversation or a script.
  *
+ *   penguin plugin try <package.tgz>
  *   penguin plugin build [directory]
  *   penguin plugin list [--project-id <id>] [--json] [--server <url>]
  *   penguin plugin install <specifier> [--overwrite] [--project-id <id>] [--json] [--server <url>]
@@ -51,7 +52,8 @@
  * the packages of Skills, hooks or MCP servers installed on the server.
  * Docs: /docs/cli § "penguin plugin".
  */
-import { spawnSync } from "node:child_process";
+import { fork, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -75,6 +77,8 @@ import type {
 } from "@prismshadow/penguin-server/cli";
 import {
   ApiError,
+  autoStartEntry,
+  tryPlugin,
   extractTarballToDirectory,
   resolveConnection,
   resolveProjectId,
@@ -344,6 +348,64 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
       process.stdout.write(
         `${t.plugin.built(path.join(dir, IFACES_FILE))}\n${t.plugin.builtCarries(items)}\n`,
       );
+    });
+
+  plugin
+    .command("try <tarball>")
+    .description(t.plugin.tryDesc)
+    .action(async (tarball: string) => {
+      const file = packageTarball(tarball);
+      if (!file) throw new Error(t.plugin.tryFailed(tarball));
+      // Re-enter this command in the disposable Home. Only a completed host load
+      // sends a result: plugin output or an early exit(0) is not success.
+      if (process.send && process.env.PENGUIN_TRY_CHILD === "1") {
+        try {
+          const summary = await tryPlugin(process.cwd(), file);
+          process.send(summary, () => process.exit(0));
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error);
+          process.send(reason, () => process.exit(1));
+        }
+        return;
+      }
+      // npm exposes the CLI through an extensionless bin symlink on POSIX.
+      const argv1 = process.argv[1];
+      const entry = autoStartEntry(argv1) ?? autoStartEntry(argv1 && fs.realpathSync(argv1));
+      if (!entry) throw new Error(t.plugin.tryUnavailable);
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-try-"));
+      try {
+        const web = process.env.PENGUIN_WEB_DIST;
+        const child = fork(entry, ["plugin", "try", file], {
+          execArgv: ["--no-global-search-paths"],
+          cwd: root,
+          stdio: "ignore",
+          env: {
+            PATH: process.env.PATH,
+            SystemRoot: process.env.SystemRoot,
+            HOME: root,
+            USERPROFILE: root,
+            PENGUIN_HOME: root,
+            PENGUIN_TRY_CHILD: "1",
+            PENGUIN_WEB_DIST: web ? path.resolve(web) : undefined,
+            npm_config_offline: process.env.npm_config_offline,
+            npm_config_registry: process.env.npm_config_registry,
+            npm_config_cache: path.join(root, ".npm"),
+            ELECTRON_RUN_AS_NODE: "1",
+          },
+        });
+        let text: string | undefined;
+        child.on("message", (message) => {
+          if (typeof message === "string") text = message;
+        });
+        const [code, signal] = await once(child, "close");
+        if (code !== 0 || !text) {
+          const reason = text || signal || "Plugin load did not finish";
+          throw new Error(`${t.plugin.tryFailed(file)}: ${reason}`);
+        }
+        process.stdout.write(text);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
     });
 
   plugin

@@ -78,6 +78,12 @@ export {
   extractTarballToDirectory,
   TarballError,
 } from "@prismshadow/penguin-library-plugin/tarball";
+/** Keep the host and compiler off the CLI startup path. */
+export async function tryPlugin(root: string, file: string): Promise<string> {
+  const host = await import("../plugin/preload.js");
+  return host.tryPlugin(root, file);
+}
+
 export { resolveRootOption } from "@prismshadow/penguin-library-cli/root-option";
 export {
   applyLanguageToRc,
