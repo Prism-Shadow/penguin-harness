@@ -87,8 +87,8 @@ export function Opening() {
             <span className="site-ui-brand-name">PenguinHarness</span>
           </p>
           <h1 id="home-top" lang={locale} tabIndex={-1}>
-            {S.hero.positioning.split(/(self-hosted)/).map((part) =>
-              part === "self-hosted" ? (
+            {S.hero.positioning.split(/(self-host\w+)/i).map((part) =>
+              /^self-host/i.test(part) ? (
                 <span key={part} className="whitespace-nowrap">
                   {part}
                 </span>
