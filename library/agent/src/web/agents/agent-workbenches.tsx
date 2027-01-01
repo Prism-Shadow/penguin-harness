@@ -52,7 +52,7 @@ import {
   localizedText,
   cardBodyClick,
 } from "@prismshadow/penguin-web/internal";
-import { useWorkbenchRepair } from "@prismshadow/penguin-web/internal-hub";
+import { useWorkbenchRepair } from "../ai-create";
 
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import {

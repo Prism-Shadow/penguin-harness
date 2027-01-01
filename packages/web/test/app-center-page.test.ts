@@ -56,17 +56,14 @@ import {
 } from "@prismshadow/penguin-ui";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
-import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
-import {
-  WorkspaceWindows,
-  pageAction,
-} from "@prismshadow/penguin-web/test-helpers/workspace-windows";
+import { ADMIN_ME } from "./helpers/admin-settings";
+import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
 
-import { useProject } from "../../../../../packages/web/src/state/project";
-import { setActiveStrings, zh } from "../../../../../packages/web/src/lib/strings";
-import { en } from "../../../../../packages/web/src/lib/strings-en";
+import { useProject } from "../src/state/project";
+import { setActiveStrings, zh } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
 
-import { ThemeProvider } from "../../../../../packages/web/src/state/theme";
+import { ThemeProvider } from "../src/state/theme";
 import {
   AGENT_ID,
   OTHER_PROJECT_ID,
@@ -76,17 +73,9 @@ import {
   mountAgentApp,
   topDialog,
   whereIs,
-} from "@prismshadow/penguin-web/test-helpers/agent-app";
-import {
-  button,
-  click,
-  pressEscape,
-  run,
-  settle,
-  type,
-  unmountAll,
-} from "@prismshadow/penguin-web/test-helpers/dom";
-import { hoverHint } from "@prismshadow/penguin-web/test-helpers/hover-hint";
+} from "./helpers/agent-app";
+import { button, click, pressEscape, run, settle, type, unmountAll } from "./helpers/dom";
+import { hoverHint } from "./helpers/hover-hint";
 
 const workbench = (id: string, over: Partial<WorkbenchInfo> = {}): WorkbenchInfo => ({
   id,

@@ -14,7 +14,7 @@ import {
   useProject,
   useSystemApps,
 } from "@prismshadow/penguin-web/internal";
-import { systemShortcutsOf } from "@prismshadow/penguin-web/internal-hub";
+import { systemShortcutsOf } from "@prismshadow/penguin-library-workbench/web/app-center";
 import type { OpenPage, SystemShortcut } from "@prismshadow/penguin-web/internal";
 
 export interface SidebarAppRow {

@@ -2,16 +2,15 @@
 import { createElement as h } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
-import { App } from "../../../../../packages/web/src/app";
+import { App } from "../src/app";
 import { WorkbenchAppPage } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-app-page";
-import { addedPaletteActions } from "../../../../../packages/web/src/lib/palette-actions";
-import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
-import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import { addedPaletteActions } from "../src/lib/palette-actions";
+import { json, stubFetch } from "./helpers/fetch";
+import { mount, unmountAll } from "./helpers/dom";
 
 const active = vi.hoisted(() => new Set<() => boolean | void>());
-vi.mock("../../../../../packages/web/src/lib/shortcuts/dispatcher", async (original) => {
-  const actual =
-    await original<typeof import("../../../../../packages/web/src/lib/shortcuts/dispatcher")>();
+vi.mock("../src/lib/shortcuts/dispatcher", async (original) => {
+  const actual = await original<typeof import("../src/lib/shortcuts/dispatcher")>();
   return {
     ...actual,
     onCommand: (id: Parameters<typeof actual.onCommand>[0], handler: () => boolean | void) => {
@@ -24,9 +23,7 @@ vi.mock("../../../../../packages/web/src/lib/shortcuts/dispatcher", async (origi
     },
   };
 });
-vi.mock("../../../../../packages/web/src/api/sse", () => ({
-  openUserEvents: () => ({ close() {} }),
-}));
+vi.mock("../src/api/sse", () => ({ openUserEvents: () => ({ close() {} }) }));
 
 afterEach(async () => {
   await unmountAll();

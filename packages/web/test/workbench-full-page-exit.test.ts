@@ -16,18 +16,12 @@ import { afterEach, expect, it } from "vitest";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
 import { WorkbenchAppPage } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-app-page";
-import { addedPaletteActions } from "../../../../../packages/web/src/lib/palette-actions";
-import { setActiveStrings, zh } from "../../../../../packages/web/src/lib/strings";
-import { en } from "../../../../../packages/web/src/lib/strings-en";
-import { ThemeProvider } from "../../../../../packages/web/src/state/theme";
-import {
-  AGENT_ID,
-  PROJECT_ID,
-  agentServer,
-  mountAgentApp,
-  whereIs,
-} from "@prismshadow/penguin-web/test-helpers/agent-app";
-import { run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import { addedPaletteActions } from "../src/lib/palette-actions";
+import { setActiveStrings, zh } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
+import { ThemeProvider } from "../src/state/theme";
+import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp, whereIs } from "./helpers/agent-app";
+import { run, unmountAll, waitFor } from "./helpers/dom";
 
 const page = (key: string, title: string) => ({
   id: `board.${key}`,
