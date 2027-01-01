@@ -42,10 +42,13 @@ function resolve(lang: SiteLangPref): SiteLocale {
 
 export function SiteLocaleProvider({
   onLocale,
+  only,
   children,
 }: {
   /** Swaps the host's dictionaries; called during render, so it must be idempotent. */
   onLocale: (locale: SiteLocale) => void;
+  /** The one language of a host that has no other; no preference changes it. */
+  only?: SiteLocale;
   children: ReactNode;
 }) {
   const [lang, setLangState] = useState<SiteLangPref>(
@@ -53,7 +56,7 @@ export function SiteLocaleProvider({
   );
   const [, setSysTick] = useState(0);
 
-  const locale = resolve(lang);
+  const locale = only ?? resolve(lang);
   // Children are keyed on the locale and render after this component, so they read the
   // dictionary switched here.
   onLocale(locale);

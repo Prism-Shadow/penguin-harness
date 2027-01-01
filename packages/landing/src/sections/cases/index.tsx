@@ -94,7 +94,6 @@ export function Cases() {
           );
         })}
       </Slider>
-      <p className="cases-demo">{copy.demo}</p>
     </HomeSection>
   );
 }

@@ -1,8 +1,11 @@
-/** What a step names word for word: the buttons to press, and the texts to type. */
+/** What a step names word for word: commands, the buttons to press, and the texts to type. */
 export interface StepPart {
   text: string;
-  /** `button`: short enough to be the words on a control. `quote`: a text, with its marks. */
-  is?: "button" | "quote";
+  /**
+   * `code`: between backticks. `button`: short enough to be the words on a control. `quote`: a text,
+   * with its marks.
+   */
+  is?: "code" | "button" | "quote";
 }
 
 /** Longer than this it is something to type. In columns: a Chinese character takes two. */
@@ -14,8 +17,19 @@ const columns = (text: string) =>
 /** A sentence is something to type or to read, however short. */
 const SENTENCE = /[。！？.!?]$/;
 
-/** Splits a step at its quotation marks: 「」 in Chinese, "" or \u201c\u201d in English. */
-export function stepParts(step: string): StepPart[] {
+/** Splits a text at its backticks alone. */
+export function codeParts(text: string): StepPart[] {
+  return text
+    .split(/`([^`]+)`/)
+    .map((part, at): StepPart => (at % 2 === 1 ? { text: part, is: "code" } : { text: part }))
+    .filter((part) => part.text !== "");
+}
+
+/** Splits a step at its backticks and quotation marks: 「」 in Chinese, "" or \u201c\u201d in English. */
+export const stepParts = (step: string): StepPart[] =>
+  codeParts(step).flatMap((part) => (part.is === "code" ? [part] : quotedParts(part.text)));
+
+function quotedParts(step: string): StepPart[] {
   const parts: StepPart[] = [];
   let from = 0;
   for (const match of step.matchAll(/「([^」]+)」|\u201c([^\u201d]+)\u201d|"([^"]+)"/g)) {

@@ -70,7 +70,7 @@ const STRINGS: Readonly<Record<SiteLocale, AdaptersStrings>> = {
     agent: "客服 Agent",
     bot: "机器人",
     apps: { feishu: "飞书", wechat: "微信", telegram: "Telegram", qq: "QQ" },
-    film: "PenguinHarness 中的同一个对话：回答第一个问题后切换模型，再由新模型回答第二个问题",
+    film: "PenguinHarness 录屏（演示数据），同一个对话：回答第一个问题后切换模型，再由新模型回答第二个问题",
     models: { ...VENDORS, vllm: "vLLM 本地" },
     rounds: [
       {
@@ -123,7 +123,7 @@ const STRINGS: Readonly<Record<SiteLocale, AdaptersStrings>> = {
     agent: "Support agent",
     bot: "Bot",
     apps: { feishu: "Feishu/Lark", wechat: "WeChat", telegram: "Telegram", qq: "QQ" },
-    film: "The same conversation in PenguinHarness: after the first answer the model is switched, and the new one answers the second question",
+    film: "A film of PenguinHarness with staged data, the same conversation: after the first answer the model is switched, and the new one answers the second question",
     models: { ...VENDORS, vllm: "vLLM local" },
     rounds: [
       {

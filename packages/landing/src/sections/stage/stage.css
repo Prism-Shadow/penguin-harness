@@ -272,10 +272,8 @@ html[data-on-stage] .announcement-bar a {
 .app-film-note {
   position: relative;
   display: flex;
-  justify-content: space-between;
-  gap: 1rem;
+  justify-content: flex-end;
   margin-top: 0.875rem;
-  color: var(--look-faint);
   font-size: 0.8125rem;
   line-height: 1.25rem;
 }

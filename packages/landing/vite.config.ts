@@ -23,6 +23,9 @@
  * The home page's racing game is also served as files for an Agent to build after, under
  * `/recreate/night-racer/` (`recreate`, scripts/recreate-plugin.ts).
  *
+ * Under `/map-kit/` lies what an Agent makes a Harness Map of another project with
+ * (`mapKit`, scripts/map-kit-plugin.ts).
+ *
  * The home page frames the component gallery at `/gallery/`, which only the assembled site
  * serves. In dev, `/gallery/` is passed through to the gallery's own dev server, run under that
  * base beside this one (`BASE_PATH=/gallery/ pnpm dev:gallery`; see README).
@@ -34,6 +37,7 @@ import { blogFrontmatter } from "./scripts/frontmatter-plugin";
 import { figures } from "./scripts/figures-plugin";
 import { homeFilms } from "./scripts/home-films-plugin";
 import { hubData } from "./scripts/hub-plugin";
+import { mapKit } from "./scripts/map-kit-plugin";
 import { harnessMap } from "./scripts/map-plugin";
 import { recreate } from "./scripts/recreate-plugin";
 import { rfcPrStatus } from "./scripts/rfc-plugin";
@@ -47,6 +51,7 @@ export default defineConfig({
     figures(),
     homeFilms(),
     recreate(),
+    mapKit(),
     rfcPrStatus(),
     react(),
     tailwindcss(),
