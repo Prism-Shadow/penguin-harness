@@ -108,11 +108,13 @@ export function IsolatedFrame({
       );
     };
     connect.current();
-    const timer = window.setInterval(() => {
+    function checkPreview() {
       if (document.hidden) last = performance.now();
       if (performance.now() - last > 10000) fail(true);
       else port?.postMessage("ping");
-    }, 1000);
+    }
+    // Standalone pages can receive the locale without implementing the file SDK.
+    const timer = current.current ? window.setInterval(checkPreview, 1000) : undefined;
     return () => {
       window.clearInterval(timer);
       connect.current = () => {};
