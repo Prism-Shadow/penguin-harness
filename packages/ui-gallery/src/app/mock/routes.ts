@@ -32,6 +32,7 @@ import type {
   ArchivedSessionsResponse,
   AuthResponse,
   BrowserBackendResponse,
+  BrowserExtensionDownloadResponse,
   BrowserExtensionPairingResponse,
   BrowserExtensionsResponse,
   BrowserUserInputResponse,
@@ -3089,6 +3090,9 @@ router
     code: DEMO_PAIRING_CODE.slice(0, 43),
     expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
     origin: null,
+  }))
+  .get("/api/builtin-browser/extension/download", (): BrowserExtensionDownloadResponse => ({
+    mirror: null,
   }))
   .get("/api/builtin-browser/extension", (): BrowserExtensionsResponse => ({
     paired: [],

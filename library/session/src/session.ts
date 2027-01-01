@@ -65,6 +65,9 @@ export type {
   UnavailableSandboxBackend,
 } from "./contract.js";
 
+/** What a new Session starts with when neither its request, its Project nor the sandbox names one. */
+export const DEFAULT_APPROVAL_MODE: ApprovalMode = "allow-all";
+
 /** SessionIndex: the mechanism SessionsRepo implements. */
 @Interface()
 export abstract class SessionIndex {
