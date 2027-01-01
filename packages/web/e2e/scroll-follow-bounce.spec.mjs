@@ -256,7 +256,6 @@ for (const [theme, name] of Object.entries(THEMES)) {
         const box = await page.locator(SCROLLER).boundingBox();
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       }
-      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
       // Following: put the view at the bottom and watch it stay there while the reply grows.
       // A commit can land between the jump and its scroll event and leave the view short of
       // the bottom, not following; the jump is then simply taken again.
@@ -278,6 +277,13 @@ for (const [theme, name] of Object.entries(THEMES)) {
           { timeout: 10_000, intervals: [0] },
         )
         .toBe(true);
+      // Only then the slow renderer, which goes on following.
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      const followed = await page.evaluate(() => window.__bounce.height());
+      await page.waitForFunction((h) => window.__bounce.following(h + 200), followed, {
+        polling: "raf",
+        timeout: 10_000,
+      });
       await page.evaluate(() => window.__bounce.start());
       // Following was just confirmed on a commit, so start each gesture at a different point of
       // the commit cycle (a golden-ratio walk over 0–140ms): the race is with the next commit.
