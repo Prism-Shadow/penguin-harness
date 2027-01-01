@@ -193,10 +193,6 @@
       "types": "./dist/runtime/title-generator.d.ts",
       "import": "./dist/runtime/title-generator.js"
     },
-    "./when-room": {
-      "types": "./dist/when-room.d.ts",
-      "import": "./dist/when-room.js"
-    },
     "./cli": {
       "types": "./dist/cli/index.d.ts",
       "import": "./dist/cli/index.js"

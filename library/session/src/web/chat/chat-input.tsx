@@ -214,7 +214,6 @@ import {
 
 import { isStopAction, midRunAction } from "./composer-send";
 import { textAfterSend, useSending, type Sending } from "./on-its-way";
-import { useReturnedMessages } from "./use-returned-messages";
 import { composerNotice } from "./composer-notice";
 import { useComposerAutoFocus } from "./composer-autofocus";
 import { RefusedHandoffNotice } from "./refused-handoff-notice";
@@ -712,7 +711,6 @@ export function ChatInput({
   sandbox,
   onChangePermission,
   modeSaving,
-  modelsPending = false,
   draft = null,
   autoFocus,
   agents,
@@ -792,17 +790,20 @@ export function ChatInput({
   /**
    * Steering a finished run never delivered — an interrupt while a tool was running is the
    * ordinary way to produce one. This component takes each back into the draft as soon as it
-   * sees it, so the typed message lands in the input box instead of disappearing with the run
-   * (use-returned-messages.ts).
+   * sees it, through the same recall channel a queued row's Recall uses, so the typed message
+   * lands in the input box instead of disappearing with the run.
    */
   returnedSteering?: PendingSteeringInfo[];
   /**
    * Recall an undelivered steering message (#287): resolves to its original content, which
    * this component restores into the draft (text / images / files), or null when the recall
    * failed (already delivered — the parent toasts). Renders Recall on each queued tray row
-   * when supplied.
+   * when supplied. `byItself`: nobody asked, so one that is no longer there is no failure.
    */
-  onRecallSteering?: (steerId: string) => Promise<RecalledMessageResponse | null>;
+  onRecallSteering?: (
+    steerId: string,
+    byItself?: boolean,
+  ) => Promise<RecalledMessageResponse | null>;
   /**
    * Follow-up queue (session state only): posts the full input with `queueIfBusy` — a busy
    * session holds it server-side and auto-sends it as an ordinary next task once the current
@@ -946,8 +947,6 @@ export function ChatInput({
   /** Saves a preset's approval mode and sandbox together; a returned promise keeps the permission button's pick on screen until the save settles. */
   onChangePermission: (pick: PermissionPick) => void | Promise<unknown>;
   modeSaving: boolean;
-  /** The models are not in yet. Send is offered all the same: `beforeSend` waits for them. */
-  modelsPending?: boolean;
   /**
    * Where the parent stores what is typed here. It is also the parent that takes a sent message
    * out of there; words typed since stay.
@@ -1215,7 +1214,7 @@ export function ChatInput({
     !compacting &&
     !busy &&
     !waits &&
-    (!onChangeModel || modelsPending || models?.some((m) => sameModelRef(m, modelRef))) &&
+    (!onChangeModel || models?.some((m) => sameModelRef(m, modelRef))) &&
     (goalOn
       ? text.trim().length > 0 &&
         attachments.length === 0 &&
@@ -1465,16 +1464,28 @@ export function ChatInput({
     }
   };
 
-  // Interrupting while a tool is still running is the ordinary way to get a message back: core
-  // drops its queue as the run exits. A server that ended hands back all it had queued.
-  const applyRef = useRef(applyRecalled);
-  applyRef.current = applyRecalled;
-  useReturnedMessages(
-    onRecallSteering ? sessionId : undefined,
-    returnedSteering,
-    !busy && !waits && recallingId === null,
-    useCallback((message: RecalledMessageResponse) => applyRef.current(message), []),
-  );
+  /**
+   * Steering a finished run never delivered returns to the draft on its own. Interrupting
+   * while a tool is still running is the ordinary way to produce one: core drops its queue as
+   * the run exits, so without this the message — and the text the user had already typed into
+   * it — would simply disappear. A server that ended hands back all it had queued.
+   *
+   * It goes through the same recall channel a queued row's Recall uses, so the merge into
+   * the draft, the attachment restore and the one-at-a-time guard are all the existing ones.
+   * Ids are marked BEFORE the request, not after: a recall that loses the race to another tab,
+   * or is of another member's message, answers 409, and a retry on the next render would spin.
+   */
+  const autoRecalledIds = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!onRecallSteering || busy || waits || recallingId !== null) return;
+    // Newest first: each goes in front of what is in the box, so they end up as they were typed.
+    const next = returnedSteering.findLast((p) => !autoRecalledIds.current.has(p.id));
+    if (!next) return;
+    autoRecalledIds.current.add(next.id);
+    void recallQueued(next.id, (id) => onRecallSteering(id, true));
+    // recallQueued is re-created every render; depending on it would re-run this on each one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returnedSteering, onRecallSteering, busy, waits, recallingId]);
 
   /** Toggle a skill on/off (shared by dropdown option clicks and the slash skill command); the change callback lets the parent write it into the draft. */
   const toggleSkill = useCallback(

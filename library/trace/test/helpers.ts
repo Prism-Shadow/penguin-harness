@@ -81,21 +81,16 @@ export function makeTraceHarness(
     sessions?: TraceSessionIndex;
     sources?: SessionSources;
     lookupPricing?: PricingLookup;
-    /** The database of an earlier harness, as after a restart. */
-    db?: ReturnType<typeof openDatabase>;
   } = {},
 ): {
-  db: ReturnType<typeof openDatabase>;
   traceIndex: TraceIndexService;
   service: TraceService;
   sources: SessionSources;
   /** Paths of every Trace shard the service read from disk (windowed-read IO assertions); reset freely between calls. */
   shardReads: string[];
-  /** The database grows no more, as on a full disk. */
-  fillDisk: () => void;
   close: () => void;
 } {
-  const db = opts.db ?? openDatabase(":memory:", [TRACE_SCHEMA]);
+  const db = openDatabase(":memory:", [TRACE_SCHEMA]);
   const sources = opts.sources ?? new SessionSources();
   const repo = wire(TraceIndexRepo, { db });
   const traceIndex = wire(TraceIndexService, { paths: { root }, repo, sources });
@@ -109,16 +104,7 @@ export function makeTraceHarness(
     sources,
     observeShardRead: (p: string) => shardReads.push(p),
   });
-  const fillDisk = (): void => db.exec("PRAGMA max_page_count = 1");
-  return {
-    db,
-    traceIndex,
-    service,
-    sources,
-    shardReads,
-    fillDisk,
-    close: () => db.close(),
-  };
+  return { traceIndex, service, sources, shardReads, close: () => db.close() };
 }
 
 /** Writes a Trace JSONL file directly (for building historical / discovery scenarios). */

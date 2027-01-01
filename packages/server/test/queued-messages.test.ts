@@ -10,7 +10,6 @@
  * - Given one message for the running Task and two for the next ones, images and files included,
  *   when the server stops and starts again, all three are offered in the order they were sent, the
  *   model is asked nothing, and each goes once it is taken, for good. The closing server offers none.
- * - Given two pages that ask, the messages are one page's for a minute, and then the other's.
  * - Given a server that dies, a message whose Task had begun its request is in the transcript and
  *   does not come back; those that waited, or whose run had not got to a request, do.
  * - Given a run stopped before its first request, its message stays sent.
@@ -20,7 +19,7 @@
  * - Given a Trace that cannot be read, nothing is offered and nothing dropped until it can be.
  * - Given a run that throws before it has recorded its message, the message comes back at once, is
  *   no longer in the transcript, and the one behind it runs.
- * - Given a message one member of a Project sent, no other member is given it.
+ * - Given a message one member of a Project sent, no other member can take it.
  * - Given a message the harness queued for itself, it is nobody's to take back.
  * - Given a Session that is deleted, its queued messages go with it.
  */
@@ -35,11 +34,7 @@ import {
   tracesDir,
   userText,
 } from "@prismshadow/penguin-core";
-import type {
-  MessagesResponse,
-  ReturnedMessagesResponse,
-  SessionCreateResponse,
-} from "../src/api/types.js";
+import type { MessagesResponse, SessionCreateResponse } from "../src/api/types.js";
 import { TraceService } from "../src/services/trace-service.js";
 import {
   apiClient,
@@ -156,8 +151,6 @@ describe("messages no run has recorded, across the end of the server", () => {
     const res = await client.delete(`/api/sessions/${sid}/steer/${id}`);
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
-  const read = async (client = api) =>
-    (await (await client.get(`/api/sessions/${sid}/returned`)).json()) as ReturnedMessagesResponse;
   const offered = async (client = api) =>
     ((await snapshot(client)).returnedSteering ?? []).map((message) => message.text);
   const idle = () => waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
@@ -235,14 +228,11 @@ describe("messages no run has recorded, across the end of the server", () => {
       { id: expect.any(String), text: "and the one after", images: 0, files: 0 },
     ]);
     const whole = { images: [PNG], files: [{ fileName: "notes.txt", dataUrl: NOTES }] };
-    const { messages } = await read();
-    expect(messages).toMatchObject([
-      { text: "for this Task", ...whole },
-      { text: "the next one" },
-      { text: "and the one after" },
-    ]);
-    const [first, second, third] = messages;
-    expect(await takeBack(first!.id)).toMatchObject({ status: 200, body: whole });
+    const [first, second, third] = back.returnedSteering!;
+    expect(await takeBack(first!.id)).toMatchObject({
+      status: 200,
+      body: { text: "for this Task", ...whole },
+    });
     expect((await takeBack(first!.id)).status).toBe(409);
     expect((await takeBack(second!.id)).status).toBe(200);
 
@@ -257,20 +247,6 @@ describe("messages no run has recorded, across the end of the server", () => {
     await restart();
     expect(await offered()).toEqual([]);
     expect(mock.requests).toHaveLength(2);
-  });
-
-  it("one page at a time is given them", async () => {
-    await steer({ text: "for this Task" });
-    await restart();
-    vi.useFakeTimers({ toFake: ["Date"] });
-    try {
-      expect((await read()).messages).toHaveLength(1);
-      expect(await read()).toEqual({ messages: [], later: true });
-      vi.setSystemTime(Date.now() + 61_000);
-      expect((await read()).messages).toHaveLength(1);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("a server that dies leaves what waited, and what a Task began with is sent", async () => {
@@ -392,10 +368,9 @@ describe("messages no run has recorded, across the end of the server", () => {
     expect(await offered()).toEqual(["one", "two"]);
     expect(await transcript()).toEqual(["the first question", "three"]);
     await restart();
-    expect((await read()).messages).toMatchObject([
-      { text: "one", images: [PNG] },
-      { text: "two", images: [PNG] },
-    ]);
+    const { returnedSteering } = await snapshot();
+    expect(returnedSteering?.map((message) => message.text)).toEqual(["one", "two"]);
+    expect((await takeBack(returnedSteering![0]!.id)).body).toMatchObject({ images: [PNG] });
   });
 
   it("they come back to the person who sent them, and to nobody else of the Project", async () => {
@@ -407,16 +382,14 @@ describe("messages no run has recorded, across the end of the server", () => {
     // Somebody else stops the run; then the server ends.
     expect((await api.post(`/api/sessions/${sid}/abort`, {})).status).toBeLessThan(300);
     await waitFor(() => mock.requests.length === 2, 15_000);
-    expect((await read()).messages).toEqual([]);
-    const [hers] = (await read(anna)).messages;
+    const [hers] = (await snapshot(anna)).returnedSteering!;
     expect(hers).toMatchObject({ text: "anna steers" });
     expect((await takeBack(hers!.id)).status).toBe(409);
 
     await restart();
     anna = apiClient(t.app, (await loginUser(t.app, "anna", "password-123")).cookie);
-    expect((await read()).messages).toEqual([]);
     expect((await takeBack(hers!.id)).status).toBe(409);
-    expect((await read(anna)).messages).toMatchObject([{ text: "anna steers" }]);
+    expect(await offered(anna)).toEqual(["anna steers"]);
     expect((await takeBack(hers!.id, anna)).status).toBe(200);
   });
 

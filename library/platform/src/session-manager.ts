@@ -132,7 +132,6 @@ import {
   goalOutcomeOf,
   goalProgressOf,
 } from "@prismshadow/penguin-library-session/runtime/goal-events";
-import { whenRoom } from "@prismshadow/penguin-library-session/when-room";
 import { InputEcho } from "@prismshadow/penguin-library-session/runtime/input-echo";
 import type {
   SessionActivity,
@@ -586,8 +585,6 @@ function hasBackgroundWork(runtime: RuntimeSession): boolean {
 /** Active-table idle eviction: same convention as the SSE channel (an idle entry with no activity for 30 minutes releases its memory). */
 const ENTRY_IDLE_MS = 30 * 60 * 1000;
 const ENTRY_SWEEP_INTERVAL_MS = 60 * 1000;
-/** How long a returned message is the page's that was given it. */
-const TAKING_MS = 60 * 1000;
 
 /**
  * Queue depth cap per session. Every queued follow-up is a full model run waiting to
@@ -744,8 +741,6 @@ interface ChildSession {
   agentId: string;
   /** The prompt of the run_subagent call that spawned it (user material for title generation, and the fallback title). */
   prompt: string;
-  /** While its row waits for room on the disk (see whenRoom). */
-  registered: Promise<void> | null;
 }
 
 /**
@@ -842,8 +837,6 @@ export class SessionManager {
   >();
   /** Each Project's model config as last seen (see noticeModelConfigEdit). */
   private readonly modelConfigSeen = new Map<string, { table: unknown; models: string }>();
-  /** Until when a returned message is the page's that was given it, by its id (see takeReturned). */
-  private readonly taking = new Map<string, number>();
   /** Hosted subagent children tracked while their parent entry is loaded. */
   private readonly hostedChildren = new Map<string, HostedChildState>();
   /** Runtimes the table let go of without a deletion, still being disposed (see release). */
@@ -1075,27 +1068,8 @@ export class SessionManager {
 
   /** What no run is going to deliver, for the composer to take back (see RuntimeEntry.returnedSteering). */
   async returnedSteeringOf(sessionId: string): Promise<PendingSteeringInfo[]> {
-    return (await this.returned(sessionId)).map(waitingInfo);
-  }
-
-  /**
-   * Those of `by`, the signed-in person who asks, for a composer to put into its draft and then
-   * recall. They are that page's for a minute: the same person may have the conversation open on
-   * another device. `later`: some are another page's now.
-   */
-  async takeReturned(
-    sessionId: string,
-    by?: string,
-  ): Promise<{ messages: QueuedMessage[]; later: boolean }> {
-    const mine = (await this.returned(sessionId)).filter((m) => belongsTo(m, by));
-    const now = Date.now();
-    const messages = mine.filter((m) => (this.taking.get(m.id) ?? 0) <= now);
-    for (const { id } of messages) this.taking.set(id, now + TAKING_MS);
-    return { messages, later: messages.length < mine.length };
-  }
-
-  private async returned(sessionId: string): Promise<QueuedMessage[]> {
-    return this.entries.get(sessionId)?.returnedSteering ?? (await this.unsent(sessionId));
+    const returned = this.entries.get(sessionId)?.returnedSteering;
+    return (returned ?? (await this.unsent(sessionId))).map(waitingInfo);
   }
 
   /**
@@ -2658,8 +2632,8 @@ export class SessionManager {
    * until the `[user_steering]` message is observed on the stream), the run exited, or the
    * id is unknown — all the same outcome for the caller: nothing left to take back.
    *
-   * A message no run delivered is recalled the same way (see `takeReturned`), the Session loaded
-   * or not; for `by`, anybody but its sender, it is not there.
+   * A message no run delivered (see `returnedSteeringOf`) is recalled the same way, the Session
+   * loaded or not; for `by`, anybody but its sender, it is not there.
    */
   recallSteering(sessionId: string, steerId: string, by?: string): RecallStore {
     const entry = this.entries.get(sessionId);
@@ -2684,7 +2658,6 @@ export class SessionManager {
     const message = returned.find((m) => m.id === steerId && belongsTo(m, by));
     if (message) {
       this.deps.queuedMessages?.remove(steerId);
-      this.taking.delete(steerId);
       if (entry) {
         entry.returnedSteering = entry.returnedSteering.filter((m) => m !== message);
         entry.lastActivityMs = Date.now();
@@ -3757,19 +3730,15 @@ export class SessionManager {
               // model reference keeps ctx's parent-Session (provider, modelId) pair —
               // a subagent may switch models via run_subagent's model_id.
               if (child.prompt.trim()) {
-                const title = () =>
-                  this.deps.titles?.maybeGenerate(
-                    { ...ctx, agentId: child.agentId, sessionId: child.sessionId },
-                    entry.session,
-                    {
-                      fallbackText: child.prompt,
-                      material: { userText: child.prompt, assistantText: "" },
-                      notifyOn: entry.sessionId, // Notify the frontend via the parent Session's SSE channel
-                    },
-                  );
-                // The title goes into the row, so it waits for it.
-                if (child.registered) void child.registered.then(title);
-                else title();
+                this.deps.titles?.maybeGenerate(
+                  { ...ctx, agentId: child.agentId, sessionId: child.sessionId },
+                  entry.session,
+                  {
+                    fallbackText: child.prompt,
+                    material: { userText: child.prompt, assistantText: "" },
+                    notifyOn: entry.sessionId, // Notify the frontend via the parent Session's SSE channel
+                  },
+                );
               }
             }
           } catch (err) {
@@ -3941,7 +3910,7 @@ export class SessionManager {
     // leaves the marker blank (read as web): the child was spawned by this server's run, not
     // opened through the CLI, whatever opened its parent.
     const parentClient = this.deps.sessions.findById(entry.sessionId)?.client;
-    const row: SessionRow = {
+    this.deps.sessions.insertOrIgnore({
       sessionId: childSid,
       projectId: entry.projectId,
       agentId,
@@ -3962,10 +3931,6 @@ export class SessionManager {
       // stamps this row: it stays at its registration time (see SessionRow.lastActiveAt).
       lastActiveAt: createdAt,
       createdAt,
-    };
-    // Without a row nobody can open the subagent, though its Trace is complete.
-    const registered = whenRoom(() => {
-      if (this.deps.sessions.findById(entry.sessionId)) this.deps.sessions.insertOrIgnore(row);
     });
     // Announce the child on the parent Session's channel. No list shows a subagent Session
     // (its parent's Agent panel opens it), so the Web App reads nothing from this; it stays
@@ -3980,7 +3945,6 @@ export class SessionManager {
     const child: ChildSession = {
       sessionId: childSid,
       agentId,
-      registered,
       prompt: "",
     };
     children.set(childSid, child);
@@ -4610,11 +4574,6 @@ export abstract class Sessions {
    * id is unknown — all the same outcome for the caller: nothing left to take back.
    */
   abstract recallSteering(sessionId: string, steerId: string, by?: string): RecallStore;
-  /** What no run delivered of `by`'s messages, for a composer to put into its draft and then recall; `later`: some are in another page's hands. */
-  abstract takeReturned(
-    sessionId: string,
-    by?: string,
-  ): Promise<{ messages: QueuedMessage[]; later: boolean }>;
   /**
    * Recall a queued follow-up task (#287): remove it from the queue before it auto-starts,
    * re-broadcast state, and hand back its original content (plus the thinking level it was

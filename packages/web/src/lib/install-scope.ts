@@ -121,12 +121,6 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
-    key: "penguin.takenBack",
-    scope: "install",
-    why: "Ids of returned messages whose words a box already has, on the server that offers them.",
-  },
-  {
-    kind: "exact",
     key: "penguin.theme",
     scope: "browser",
     why: "Colour-scheme choice for this browser; names nothing on the server.",

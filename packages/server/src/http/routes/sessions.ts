@@ -53,7 +53,6 @@ import type {
   GoalResponse,
   GoalStateView,
   RecalledMessageResponse,
-  ReturnedMessagesResponse,
   SessionBatchResult,
   SessionContextResponse,
   SessionCreateResponse,
@@ -506,18 +505,13 @@ function recallStore(
  * a second copy when the user resends), and hand the composer-shaped content back.
  */
 async function recalledResponse(recall: RecallStore): Promise<RecalledMessageResponse> {
-  const message = await messageOf(recall);
+  const files = await readRecalledFiles(recall.files);
   await removeAttachments(recall.files.map((f) => f.path));
-  return message;
-}
-
-/** The message as the composer sent it, its files read from the disk and left there. */
-async function messageOf(recall: RecallStore): Promise<RecalledMessageResponse> {
   return {
     text: recall.text,
     images: recall.images,
     ...(recall.audio && recall.audio.length > 0 ? { audio: recall.audio } : {}),
-    files: await readRecalledFiles(recall.files),
+    files,
   };
 }
 
@@ -1519,19 +1513,6 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const row = resolveSession(c);
     const recall = deps.manager.recallSteering(row.sessionId, pathParam(c, "steerId"), signedIn(c));
     return c.json((await recalledResponse(recall)) satisfies RecalledMessageResponse);
-  });
-
-  // What no run delivered of the caller's messages, for the composer to put into its draft; the
-  // DELETE above follows for each, so that a page that goes away in between loses nothing.
-  app.get("/:sessionId/returned", async (c) => {
-    const { sessionId } = resolveSession(c);
-    const { messages, later } = await deps.manager.takeReturned(sessionId, signedIn(c));
-    return c.json({
-      messages: await Promise.all(
-        messages.map(async ({ id, recall }) => ({ id, ...(await messageOf(recall)) })),
-      ),
-      ...(later ? { later } : {}),
-    } satisfies ReturnedMessagesResponse);
   });
 
   app.get("/:sessionId/subagents", async (c) => {

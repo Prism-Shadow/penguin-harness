@@ -81,7 +81,7 @@ import {
   type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ComposerBanner, Notice, toastError } from "@prismshadow/penguin-ui";
+import { ComposerBanner, Notice } from "@prismshadow/penguin-ui";
 import type {
   AgentSummary,
   ApprovalMode,
@@ -696,9 +696,9 @@ export function DraftView({
   }, [persistNow]);
 
   /**
-   * A message was sent before the draft knew all a new Session needs: it stays in the box and goes
-   * out once it does (beforeSend below). Editing it, or going to choose another Agent or folder,
-   * takes that back.
+   * A message was sent before the Project's defaults were known: it stays in the box and goes out
+   * once they are (beforeSend below). Editing it, or going to choose another Agent or folder, takes
+   * that back.
    */
   const [sendWaiting, setSendWaiting] = useState(false);
 
@@ -988,30 +988,19 @@ export function DraftView({
     ],
   );
 
-  // The approval mode and the Workspace of the first message come from the Project's defaults, and
-  // it needs its Agent and its model, so it never goes out before all of them are known. Sending
-  // after a failed read reads the defaults once more; the models are read until they come
-  // (main-chat-lifecycle.tsx).
-  const ready = defaultsApplied && !!agentId && modelInfo !== undefined;
-  /** The models are in, and none is one a new chat starts with: a person has to pick. */
-  const noModel =
-    models !== null &&
-    modelInfo === undefined &&
-    defaultChatModel(models.models, models.defaultModel) === undefined;
+  // The approval mode and the Workspace of the first message come from the Project's defaults, so
+  // it never goes out without them. Sending after a failed read reads them once more.
   const readDefaultsAgain = useCallback(() => {
     setDefaultsFailed(false);
     setDefaultsRound((n) => n + 1);
     reloadTarget();
   }, [reloadTarget]);
   const beforeSend = useCallback(() => {
-    if (ready) return true;
+    if (defaultsApplied) return true;
     setSendWaiting(true);
-    // A composed prompt somebody sends is theirs: it is kept if they leave before it goes.
-    aiPrefillRef.current = false;
-    persistRef.current();
     if (defaultsFailed) readDefaultsAgain();
     return false;
-  }, [ready, defaultsFailed, readDefaultsAgain]);
+  }, [defaultsApplied, defaultsFailed, readDefaultsAgain]);
 
   /**
    * The start dashboard's examples and shortcuts: a click FILLS the composer —
@@ -1033,22 +1022,12 @@ export function DraftView({
   }, []);
   const readComposerText = useCallback(() => textRef.current, []);
   useEffect(() => {
-    // Where it ends without a send, the band over the composer says why.
-    if (!sendWaiting || !(ready || defaultsFailed || noModel)) return;
+    if (!sendWaiting) return;
+    // The Agent may come from the defaults as well, one render after them.
+    if (defaultsApplied ? agentId === null : !defaultsFailed) return;
     setSendWaiting(false);
-    if (ready) composerRef.current?.send();
-  }, [sendWaiting, ready, defaultsFailed, noModel, composerRef]);
-  // Leaving takes the send back too: a message must not go by itself when the page is shown again.
-  const waitingRef = useRef(sendWaiting);
-  waitingRef.current = sendWaiting;
-  useEffect(
-    () => () => {
-      if (!waitingRef.current) return;
-      setSendWaiting(false);
-      toastError(S.chat.notSentIsDraft);
-    },
-    [],
-  );
+    if (defaultsApplied) composerRef.current?.send();
+  }, [sendWaiting, defaultsFailed, defaultsApplied, agentId, composerRef]);
 
   useEffect(() => {
     onAgentChange?.(resolvedAgentId, workspaceMachine);
@@ -1065,29 +1044,26 @@ export function DraftView({
   const vision = modelInfo?.vision !== false;
   const audio = modelInfo?.audio === true;
 
-  // No default model to chat with, and none chosen: Send waits for one (ChatInput's canSend),
+  // No default model, and none chosen for this chat: Send waits for one (ChatInput's canSend),
   // and the composer's top band says so, with the way to the Default model settings dialog for
   // the owner (a member is told whom to ask).
-  const noDefaultBanner = noModel && chatModels.length > 0 && (
-    <ComposerBanner
-      {...(currentProject?.role === "owner"
-        ? { action: { label: S.defaultModels.composerAction, onClick: requestDefaultModels } }
-        : {})}
-    >
-      {currentProject?.role === "owner"
-        ? S.defaultModels.composerNone
-        : S.defaultModels.composerNoneMember}
-    </ComposerBanner>
-  );
+  const noDefaultBanner = models &&
+    chatModels.length > 0 &&
+    !models.defaultModel &&
+    modelRef === null && (
+      <ComposerBanner
+        {...(currentProject?.role === "owner"
+          ? { action: { label: S.defaultModels.composerAction, onClick: requestDefaultModels } }
+          : {})}
+      >
+        {currentProject?.role === "owner"
+          ? S.defaultModels.composerNone
+          : S.defaultModels.composerNoneMember}
+      </ComposerBanner>
+    );
 
   const defaultsBanner = sendWaiting ? (
-    <ComposerBanner tone="info">
-      {!defaultsApplied
-        ? S.chat.newChatDefaultsWaiting
-        : models === null
-          ? S.chat.newChatModelsWaiting
-          : S.chat.newChatAgentWaiting}
-    </ComposerBanner>
+    <ComposerBanner tone="info">{S.chat.newChatDefaultsWaiting}</ComposerBanner>
   ) : (
     defaultsFailed &&
     !defaultsApplied && (
@@ -1117,7 +1093,6 @@ export function DraftView({
         status="idle"
         controlRef={composerRef}
         onSend={onSend}
-        modelsPending={models === null}
         beforeSend={beforeSend}
         onStop={async () => undefined}
         modelRef={modelRef}

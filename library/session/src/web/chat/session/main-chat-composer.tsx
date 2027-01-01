@@ -110,14 +110,15 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   // queued tray at once, as its text lands in the composer.
   const { forgetSteering } = stream;
   const onRecallSteering = useCallback(
-    async (steerId: string) => {
+    async (steerId: string, byItself = false) => {
       if (!selected) return null;
       try {
         const recalled = await api.recallSteer(selected.sessionId, steerId);
         forgetSteering(steerId);
         return recalled;
       } catch (e) {
-        toastApiError(e);
+        // Nobody asked for it, and another page has it or another member sent it.
+        if (!(byItself && e instanceof ApiError && e.status === 409)) toastApiError(e);
         return null;
       }
     },

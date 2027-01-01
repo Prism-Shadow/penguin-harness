@@ -353,17 +353,6 @@ export interface RecalledMessageResponse {
   files: { fileName: string; dataUrl: string }[];
 }
 
-/**
- * Response of GET /api/sessions/:id/returned: what no run delivered (`returnedSteering`) of the
- * caller's own messages, oldest first, for the composer to take in. Each stays on the server until
- * the composer, which has it by then, recalls it, and for a minute no other request is given it.
- */
-export interface ReturnedMessagesResponse {
-  messages: (RecalledMessageResponse & { id: string })[];
-  /** Others are in another page's hands: ask again in a minute. */
-  later?: true;
-}
-
 export interface ApprovalDecisionRequest {
   decision: "allow" | "deny";
 }

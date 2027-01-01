@@ -5,7 +5,6 @@
  */
 import { normalizeSessionSource } from "@prismshadow/amsp/records";
 import type { SessionSource } from "@prismshadow/amsp";
-import type { SQLInputValue } from "node:sqlite";
 
 import type { RecordedSource } from "@prismshadow/penguin-library-session/listing";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
@@ -74,45 +73,11 @@ function mapSession(r: Record<string, unknown>): TraceSessionRow {
 @Component()
 export class TraceIndexRepo implements TraceIndexStore {
   @Use() private readonly db!: Db;
-  private inMemory = false;
-
-  /**
-   * `db` for the writes. A reader writes what it found before it answers, so a write the disk
-   * refused would hide Sessions that are there. From the first of those on both tables are in
-   * memory, as temporary ones that stand in for them under the same names. The next start finds
-   * in the files what the disk's own lack.
-   */
-  private readonly writing = {
-    prepare: (sql: string) => ({
-      run: (...values: SQLInputValue[]): void => {
-        try {
-          this.db.prepare(sql).run(...values);
-        } catch (err) {
-          if (this.inMemory) throw err;
-          this.moveToMemory();
-          console.warn(`[trace] the index is in memory until the next start: ${String(err)}`);
-          this.db.prepare(sql).run(...values);
-        }
-      },
-    }),
-  };
-
-  private moveToMemory(): void {
-    this.db.exec("PRAGMA temp_store = MEMORY");
-    for (const table of ["trace_files", "trace_sessions"]) {
-      const created = this.db
-        .prepare("SELECT sql FROM main.sqlite_schema WHERE type = 'table' AND name = ?")
-        .get(table)!.sql as string;
-      this.db.exec(created.replace("CREATE TABLE", "CREATE TEMP TABLE IF NOT EXISTS"));
-      this.db.exec(`INSERT OR IGNORE INTO temp.${table} SELECT * FROM main.${table}`);
-    }
-    this.inMemory = true;
-  }
 
   upsertFile(row: TraceFileRow): void {
     // page_stats is a derivation of the shard's CONTENT: any observed size change voids
     // it (an unchanged size keeps the cached scan — reconcile passes re-upsert rows).
-    this.writing
+    this.db
       .prepare(
         `INSERT INTO trace_files (project_id, agent_id, session_id, file_index, date, size_bytes)
          VALUES (?, ?, ?, ?, ?, ?)
@@ -133,7 +98,7 @@ export class TraceIndexRepo implements TraceIndexStore {
     fileIndex: number,
     sizeBytes: number,
   ): void {
-    this.writing
+    this.db
       .prepare(
         `UPDATE trace_files SET
            page_stats = CASE WHEN size_bytes = ? THEN page_stats ELSE NULL END,
@@ -168,7 +133,7 @@ export class TraceIndexRepo implements TraceIndexStore {
     sizeBytes: number,
     pageStats: string,
   ): void {
-    this.writing
+    this.db
       .prepare(
         `UPDATE trace_files SET page_stats = ?
          WHERE project_id = ? AND agent_id = ? AND session_id = ? AND file_index = ? AND size_bytes = ?`,
@@ -177,7 +142,7 @@ export class TraceIndexRepo implements TraceIndexStore {
   }
 
   deleteFile(projectId: string, agentId: string, sessionId: string, fileIndex: number): void {
-    this.writing
+    this.db
       .prepare(
         `DELETE FROM trace_files
          WHERE project_id = ? AND agent_id = ? AND session_id = ? AND file_index = ?`,
@@ -217,7 +182,7 @@ export class TraceIndexRepo implements TraceIndexStore {
   }
 
   upsertSession(row: TraceSessionRow): void {
-    this.writing
+    this.db
       .prepare(
         `INSERT INTO trace_sessions (session_id, project_id, agent_id, source, workspace, title, provider, model_id, first_ts, meta_read)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -255,21 +220,21 @@ export class TraceIndexRepo implements TraceIndexStore {
 
   /** Removes one Session's rows from both tables (Session delete keeps the cache coherent). */
   deleteBySession(sessionId: string): void {
-    this.writing.prepare("DELETE FROM trace_files WHERE session_id = ?").run(sessionId);
-    this.writing.prepare("DELETE FROM trace_sessions WHERE session_id = ?").run(sessionId);
+    this.db.prepare("DELETE FROM trace_files WHERE session_id = ?").run(sessionId);
+    this.db.prepare("DELETE FROM trace_sessions WHERE session_id = ?").run(sessionId);
   }
 
   deleteByAgent(projectId: string, agentId: string): void {
-    this.writing
+    this.db
       .prepare("DELETE FROM trace_files WHERE project_id = ? AND agent_id = ?")
       .run(projectId, agentId);
-    this.writing
+    this.db
       .prepare("DELETE FROM trace_sessions WHERE project_id = ? AND agent_id = ?")
       .run(projectId, agentId);
   }
 
   deleteByProject(projectId: string): void {
-    this.writing.prepare("DELETE FROM trace_files WHERE project_id = ?").run(projectId);
-    this.writing.prepare("DELETE FROM trace_sessions WHERE project_id = ?").run(projectId);
+    this.db.prepare("DELETE FROM trace_files WHERE project_id = ?").run(projectId);
+    this.db.prepare("DELETE FROM trace_sessions WHERE project_id = ?").run(projectId);
   }
 }

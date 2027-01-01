@@ -23,7 +23,6 @@
  *   development Session under the same mode still waits; a mode PATCHed mid-run applies to the
  *   next decision; an abort collapses pending approvals to deny before the signal fires.
  * - A sub-session inherits its parent's organization stamp and persists its session_meta.
- *   A row the disk has no room for is written, and its title made, once there is room.
  *
  * Lifecycle:
  * - Session deletion interrupts and blocks new Tasks until it ends; a loader answering a new id
@@ -42,7 +41,7 @@
  *   prompt.
  */
 import type { ErrorRecordArgs, UsageContext } from "@prismshadow/penguin-library-observability";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1089,56 +1088,6 @@ describe("session-manager", () => {
     expect(childTitle!.ctx).toMatchObject({ agentId: "child_agent", modelId: "m1" });
     // The sub-session has no SSE channel of its own: title events are delivered over the parent session's channel.
     expect(childTitle!.req.notifyOn).toBe("session-1");
-  });
-
-  it("sub-session registration on a full disk: the row and its title follow once there is room", async () => {
-    const childId = "child-1";
-    const fake = fakeSession("session-1", {
-      async *run() {
-        yield toolCall({
-          name: "run_subagent",
-          arguments: JSON.stringify({ prompt: "Look it up" }),
-          toolCallId: "sub-1",
-        });
-        const meta = sessionMeta({
-          session_id: childId,
-          model_id: "m-child",
-          provider: "custom",
-          model_context_window: 1000,
-          system_prompt: "sys",
-          agent_state: "/root/p1/child_agent/agent_state",
-          // Longer than the room left in the database's last page.
-          workspace: `/tmp/${"w".repeat(20_000)}`,
-          source: "subagent",
-        });
-        yield withOrigin(meta, childId);
-        yield withOrigin(assistantText("child done"), childId);
-        yield assistantText("done");
-      },
-    });
-    const titled: string[] = [];
-    const manager = new SessionManager({
-      sessions,
-      channels,
-      sources,
-      loader: loaderOf(fake),
-      recorder: { record: async () => {} },
-      titles: { maybeGenerate: (ctx) => titled.push(ctx.sessionId) },
-      log: () => {},
-    });
-    db.exec("PRAGMA max_page_count = 1");
-    await manager.startTask("session-1", [userText("go")]);
-    await waitFor(() => manager.statusOf("session-1") === "idle");
-    expect(sessions.findById(childId)).toBeNull();
-    expect(titled).not.toContain(childId);
-
-    db.exec("PRAGMA max_page_count = 100000");
-    await waitFor(() => titled.includes(childId), 10_000);
-    expect(sessions.findById(childId)).toMatchObject({
-      agentId: "child_agent",
-      hasTrace: true,
-    });
-    await manager.shutdown();
   });
 
   it("approval mode takes effect immediately: after a mid-run PATCH, the next decision uses the new mode", async () => {

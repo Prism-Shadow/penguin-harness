@@ -14,14 +14,9 @@
  *   same words sent from the new New chat go too.
  * - Given words are typed after Enter, they go along to the conversation the message opens; with
  *   the page gone, they stay in the draft.
- * - Given Enter before the new chat's models are in, the page says that the message waits and
- *   sends it once they are, also when the Project's defaults (draft-chat-defaults.test.ts) come
- *   before them. Editing it takes that back, and so does leaving, which a toast says.
  */
 import { Activity, createElement as h, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { toastStore } from "@prismshadow/penguin-ui";
-import type { ChatDefaultsDto } from "@prismshadow/penguin-server/api";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { S } from "@prismshadow/penguin-web/internal";
 import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/chat-input";
 import { DraftView } from "@prismshadow/penguin-library-session/web/chat/body/draft-view";
@@ -66,7 +61,6 @@ vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) =>
 const SENT = "Plan the migration";
 const USER = ADMIN_ME.user.userId;
 
-beforeEach(() => toastStore.setState({ items: [] }));
 afterEach(async () => {
   await unmountAll();
   localStorage.clear();
@@ -75,8 +69,6 @@ afterEach(async () => {
 
 const composer = () => document.querySelector("textarea")!;
 const canSend = () => hasButton(S.chat.send) && !button(S.chat.send).disabled;
-const toasts = () => toastStore.getState().items.map((item) => item.text);
-const page = () => document.body.textContent ?? "";
 const enter = () =>
   run(() =>
     composer().dispatchEvent(
@@ -220,65 +212,6 @@ describe("the first message of a new chat", () => {
     await openNewChat(router);
     expect(composer().value).toBe("and test it");
     expect(canSend()).toBe(true);
-  });
-
-  it("waits for the models once it has waited for the Project's defaults", async () => {
-    const known = Promise.withResolvers<ChatDefaultsDto>();
-    const world = draftWorld({ chatDefaults: () => known.promise, modelsLate: true });
-    await newChat(SENT);
-    await waitFor(canSend, 40);
-    await enter();
-    await enter();
-    expect(page()).toContain(S.chat.newChatDefaultsWaiting);
-    known.resolve({});
-    await waitFor(() => page().includes(S.chat.newChatModelsWaiting), 40);
-    expect(composer().value).toBe(SENT);
-    expect(world.creates()).toHaveLength(0);
-    await run(() => world.modelsRead());
-    await waitFor(() => world.tasks().length === 1, 40);
-    expect(world.creates()).toHaveLength(1);
-    expect(toasts()).toEqual([]);
-  });
-
-  it("stays, with what is typed after it, when it is edited while it waits", async () => {
-    const world = draftWorld({ modelsLate: true });
-    await newChat(SENT);
-    await waitFor(canSend, 40);
-    await enter();
-    await type(composer(), `${SENT} and test it`);
-    expect(page()).not.toContain(S.chat.newChatModelsWaiting);
-    await run(() => world.modelsRead());
-    expect(world.creates()).toHaveLength(0);
-    expect(composer().value).toBe(`${SENT} and test it`);
-    expect(canSend()).toBe(true);
-  });
-
-  it("says that a default model is missing when the models it waited for hold none", async () => {
-    const world = draftWorld({
-      modelsLate: true,
-      models: { ...MODELS, defaultModel: { provider: "custom", modelId: "a-tool" } },
-    });
-    await newChat(SENT);
-    await waitFor(canSend, 40);
-    await enter();
-    await run(() => world.modelsRead());
-    expect(page()).toContain(S.defaultModels.composerNone);
-    expect(composer().value).toBe(SENT);
-    expect(world.creates()).toHaveLength(0);
-  });
-
-  it("is a draft, and says so, when the page is left while it waits", async () => {
-    const world = draftWorld({ modelsLate: true });
-    const router = await newChat(SENT);
-    await waitFor(canSend, 40);
-    await enter();
-    await waitFor(() => page().includes(S.chat.newChatModelsWaiting), 40);
-    await leaveAndReturn(router);
-    expect(toasts()).toEqual([S.chat.notSentIsDraft]);
-    await run(() => world.modelsRead());
-    await waitFor(canSend, 40);
-    expect(composer().value).toBe(SENT);
-    expect(world.creates()).toHaveLength(0);
   });
 });
 

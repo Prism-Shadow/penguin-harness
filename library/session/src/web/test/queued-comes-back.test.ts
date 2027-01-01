@@ -1,17 +1,12 @@
 // @vitest-environment jsdom
 /**
- * Messages no run delivered come back into the message box, and the server keeps each of them
- * until this browser has it.
+ * Messages no run delivered come back into the message box.
  *
- * - Given several, they stand in the box in the order they were typed, over what is there. The
- *   server is asked to drop them only once the stored draft holds them.
- * - Given a page that goes away while it reads them, nothing is asked to be dropped.
- * - Given a server that did not hear that they were taken, the next page tells it, and puts nothing
- *   into the box a second time, also when the words were sent on meanwhile.
- * - Given another page has them, or a request that failed, the page asks again after a minute.
+ * - Given several, they stand in the box, and in the stored draft, in the order they were typed,
+ *   over what is there.
+ * - Given one that is not there to be taken, because another member sent it, the others come back.
  * - Given a page opened again while the message it shows is on its way, one that comes back waits
  *   until that has gone.
- * - Given a server that knows only the request that hands over and drops, that one is used.
  */
 import { createElement as h, useState, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
@@ -26,7 +21,6 @@ import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/u
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { mount, run, settle, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
-import type { FakeFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
@@ -66,7 +60,10 @@ function Composer({ offered }: { offered: readonly string[] }) {
     initialText: draft.initial.text,
     onTextChange: draft.onTextChange,
     returnedSteering: list,
-    onRecallSteering: async () => null,
+    onRecallSteering: async (id: string) => {
+      asked.push(id);
+      return id === HERS ? null : { text: id, images: [], files: [] };
+    },
   } as unknown as Props;
   return h(ChatInput, props);
 }
@@ -89,19 +86,10 @@ const send = () =>
       ),
   );
 const stored = () => loadDraft(sessionDraftKey(ADMIN_ME.user.userId, SESSION));
-const message = (text: string) => ({ id: text, text, images: [], files: [] });
-
-let net: FakeFetch;
-/** What the server answers a page that reads the messages, and one that has a message dropped. */
-let read: () => Response | Promise<Response>;
-let drop: (id: string) => Response | Promise<Response>;
-const asked = () =>
-  net.requests
-    .filter(({ path }) => /\/(steer\/|returned$)/.test(path))
-    .map(({ method, path }) => `${method} ${decodeURIComponent(path.split("/").at(-1)!)}`);
-
 const WORDS = ["first thing", "second thing", "third thing"];
-const READ = "GET returned";
+const HERS = "another member's";
+/** The messages the page asked for. */
+let asked: string[];
 
 beforeEach(() => {
   stubLocalStorage(memoryStorage());
@@ -111,19 +99,17 @@ beforeEach(() => {
     addEventListener() {},
     removeEventListener() {},
   }));
-  read = () => json({ messages: WORDS.map(message) });
-  drop = (id) => json(message(id));
-  net = stubFetch(async ({ path }) => {
-    if (path === "/api/me") return json(ADMIN_ME);
-    if (path === "/api/me/prefs") return json({ prefs: {} });
-    if (path.endsWith("/returned")) return read();
-    const id = path.split("/steer/")[1];
-    return id === undefined ? apiError(404, "not_found") : drop(decodeURIComponent(id));
-  });
+  asked = [];
+  stubFetch(({ path }) =>
+    path === "/api/me"
+      ? json(ADMIN_ME)
+      : path === "/api/me/prefs"
+        ? json({ prefs: {} })
+        : apiError(404, "not_found"),
+  );
 });
 
 afterEach(async () => {
-  vi.useRealTimers();
   await unmountAll();
   vi.unstubAllGlobals();
 });
@@ -131,65 +117,14 @@ afterEach(async () => {
 const store = (text: string) =>
   localStorage.setItem(sessionDraftKey(ADMIN_ME.user.userId, SESSION), JSON.stringify({ text }));
 
-it("puts them back in order over what is in the box, and drops them once they are stored", async () => {
+it("puts them back in order over what is in the box", async () => {
   store("typed since");
-  const then: (string | undefined)[] = [];
-  drop = (id) => {
-    then.push(stored().text);
-    return json(message(id));
-  };
-  await open(...WORDS);
-  await waitFor(() => asked().length === 4);
+  await open(WORDS[0]!, HERS, WORDS[1]!, WORDS[2]!);
   const all = [...WORDS, "typed since"].join("\n");
-  expect(asked()).toEqual([READ, ...WORDS.map((id) => `DELETE ${id}`)]);
-  expect(then).toEqual([all, all, all]);
-  expect(box()).toBe(all);
-});
-
-it("leaves them to the next page when this one goes while it reads them", async () => {
-  let arrive = (_: Response) => {};
-  read = () => new Promise<Response>((resolve) => (arrive = resolve));
-  await open(...WORDS);
-  await waitFor(() => asked().length === 1);
-  await unmountAll();
-  arrive(json({ messages: WORDS.map(message) }));
+  await waitFor(() => box() === all);
   await settle();
-  expect(asked()).toEqual([READ]);
-  expect(stored().text ?? "").toBe("");
-});
-
-it.each([false, true])(
-  "puts them in once when the server did not hear it (sent on meanwhile: %s)",
-  async (sentOn) => {
-    drop = () => Promise.reject(new TypeError("the line is dead"));
-    await open(...WORDS);
-    await waitFor(() => asked().length === 4);
-    if (sentOn) await send();
-    await unmountAll();
-
-    drop = () => apiError(409, "not_pending");
-    await open(...WORDS);
-    await waitFor(() => asked().length === 7);
-    await settle();
-    expect(asked().slice(4)).toEqual(WORDS.map((id) => `DELETE ${id}`));
-    expect(box()).toBe(sentOn ? "" : WORDS.join("\n"));
-  },
-);
-
-it.each([
-  ["another page has them", () => json({ messages: [], later: true })],
-  ["the server had a fault", () => apiError(500, "internal")],
-])("asks again after a minute when %s", async (_, answer) => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
-  const working = read;
-  read = answer;
-  await open(...WORDS);
-  await waitFor(() => asked().length === 1);
-  await settle();
-  expect(box()).toBe("");
-  read = working;
-  await run(() => vi.advanceTimersByTimeAsync(62_000));
-  await waitFor(() => box() === WORDS.join("\n"));
+  expect(asked).toHaveLength(4);
+  expect(stored().text).toBe(all);
 });
 
 it("waits for the message that the box was opened with", async () => {
@@ -201,15 +136,9 @@ it("waits for the message that the box was opened with", async () => {
   await send();
   await unmountAll();
   await open(...WORDS);
-  await waitFor(() => asked().length === 1);
   await settle();
+  expect(asked).toEqual([]);
   expect(box()).toBe("on its way");
   await run(() => gone.resolve(true));
-  await waitFor(() => box() === WORDS.join("\n"));
-});
-
-it("takes them the old way from a server that only knows that one", async () => {
-  read = () => apiError(404, "not_found");
-  await open(...WORDS);
   await waitFor(() => box() === WORDS.join("\n"));
 });

@@ -22,8 +22,7 @@
  * scratchpad first (work files, no record of anything), then the Trace files, then the index row
  * and what hangs off it. A Session whose deletion stopped on an unexpected error is therefore
  * still listed and still opens, and deleting it again picks up where this one stopped; one whose
- * row is gone was deleted, whatever it left on disk. On a full disk the row goes once there is
- * room; the Session is deleted all the same, and stays closed to new Tasks until then.
+ * row is gone was deleted, whatever it left on disk.
  */
 import path from "node:path";
 import { scratchpadDir } from "@prismshadow/penguin-core";
@@ -34,7 +33,6 @@ import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { SessionIndex, SessionOrigins } from "./session.js";
-import { whenRoom } from "./when-room.js";
 
 /** What deleting a Session reaches. */
 export interface SessionDeletionDeps {
@@ -67,9 +65,6 @@ export interface DeletedSession {
 
 /** How long a deletion waits for an aborted run's interrupt cleanup before removing its files. */
 const RUN_SETTLE_MS = 5000;
-
-/** Sessions whose files are gone and whose rows wait for room. */
-const waiting = new Set<string>();
 
 /** Recursion backstop for the child walk (a tampered Trace could point at an ancestor). */
 const MAX_CHILD_DEPTH = 4;
@@ -163,26 +158,17 @@ async function deleteOne(
     skipped.push(
       ...(await deps.traces.deleteSessionTraces(row.projectId, row.agentId, row.sessionId)),
     );
-    const removed = whenRoom(() => {
-      deps.sessions.deleteById(row.sessionId);
-      // A bound Session takes its messaging bindings with it: close the channel connection and
-      // drop every channel's row (bulk Agent/Project deletes are reconciled by the bridge's next
-      // start()).
-      deps.unbindMessaging(row.sessionId);
-      // Session ids are never reused, so a stale entry would never be matched; dropped anyway.
-      deps.sources.delete(row.sessionId);
-      // A draft of a Session that is gone has nowhere to be sent, in any user's browser.
-      deps.drafts.deleteBySession(row.sessionId);
-    });
-    if (removed) {
-      waiting.add(row.sessionId);
-      void removed.then(() => {
-        waiting.delete(row.sessionId);
-        deps.manager.endSessionDeletion(row.sessionId);
-      });
-    }
+    deps.sessions.deleteById(row.sessionId);
+    // A bound Session takes its messaging bindings with it: close the channel connection and
+    // drop every channel's row (bulk Agent/Project deletes are reconciled by the bridge's next
+    // start()).
+    deps.unbindMessaging(row.sessionId);
+    // Session ids are never reused, so a stale entry would never be matched; dropped anyway.
+    deps.sources.delete(row.sessionId);
+    // A draft of a Session that is gone has nowhere to be sent, in any user's browser.
+    deps.drafts.deleteBySession(row.sessionId);
     onDeleted(row.sessionId);
   } finally {
-    if (!waiting.has(row.sessionId)) deps.manager.endSessionDeletion(row.sessionId);
+    deps.manager.endSessionDeletion(row.sessionId);
   }
 }

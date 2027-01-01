@@ -81,7 +81,6 @@ import { probeSession } from "../api/session-probe";
 import { openMachineEvents, openUserEvents } from "../api/sse";
 import { publishMachinesChanged, useMachines } from "./machines";
 import type { UserEventHandler } from "./user-events";
-import { useAskBeforeLeaving } from "../lib/use-ask-before-leaving";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
 import { publishUserEvent } from "../lib/amsp/user-events";
 import { mergeCounts, mostRecentFirst } from "../lib/session-merge";
@@ -476,8 +475,7 @@ interface SessionsStoreState {
   setPendingApprovals: (sessionId: string, count: number) => void;
   /**
    * Whether the disk refuses one row's Trace, from the user channel's `session_unsaved`;
-   * undefined once all of it is saved. The open conversation says so above its composer, and
-   * leaving the page asks first while any row has it.
+   * undefined once all of it is saved. The open conversation says so above its composer.
    */
   setUnsaved: (sessionId: string, unsaved: SessionUnsaved | undefined) => void;
 }
@@ -2102,10 +2100,6 @@ export function SessionsProvider({
     });
     return () => conn.close();
   }, [store, projectId, shown, userEvents]);
-
-  // What the disk refused of a conversation is on this page and in the server's memory: closing
-  // or reloading the page asks first, and in the desktop app so does quitting, which ends both.
-  useAskBeforeLeaving(state.sessions.some((s) => s.unsaved !== undefined));
 
   // The store is told about a Project switch in the effect above, one commit after useProject()
   // reports it — and in that commit every descendant's effects run before this Provider's. So

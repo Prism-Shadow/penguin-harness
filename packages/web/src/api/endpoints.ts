@@ -171,7 +171,6 @@ import type {
   QQTestResponse,
   InterruptRequest,
   RecalledMessageResponse,
-  ReturnedMessagesResponse,
   RestartResponse,
   RetryNowResponse,
   ScheduleItem,
@@ -1602,10 +1601,6 @@ export const recallSteer = (sessionId: string, steerId: string) =>
     `/api/sessions/${encodeURIComponent(sessionId)}/steer/${encodeURIComponent(steerId)}`,
     { method: "DELETE" },
   );
-
-/** What no run delivered of the reader's messages (`returnedSteering`): left on the server, for {@link recallSteer} to drop. */
-export const returnedMessages = (sessionId: string) =>
-  apiFetch<ReturnedMessagesResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/returned`);
 
 /** Recall a queued follow-up task back to the composer (#287): returns its original content (+ queued thinking level); 409 follow_up_started once it already auto-started. */
 export const recallFollowUp = (sessionId: string, followUpId: string) =>

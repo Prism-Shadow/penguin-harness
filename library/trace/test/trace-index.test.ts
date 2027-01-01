@@ -7,8 +7,6 @@
  * / as `cli`, without being rewritten.
  * Four-digit shard filenames (`_1000.jsonl` and above) are indexed in numeric order while
  * non-canonical `_0001.jsonl` files are ignored.
- * While the disk is full, every Session is still found and read, with files that grew, new files
- * and new Sessions, and without files that are gone, also after a restart.
  *
  * The first pass after a restart compares every file with the disk:
  * - It writes only the rows that differ, reads no head again, and lets the event loop turn on
@@ -302,41 +300,6 @@ describe("trace-index", () => {
     await fs.rm(dir, { recursive: true });
     await h.traceIndex.reconcileAgent(P, A); // the root's mtime moved: date dir purged
     expect(h.traceIndex.repo.listFilesByAgent(P, A)).toEqual([]);
-  });
-
-  it("finds and reads every Session though the index takes no writes", async () => {
-    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const DAY = "2026-07-05";
-    const grown = await writeTraceFile(root, P, A, DAY, S1, 1, [sessionMeta(meta(S1))]);
-    const removed = await writeTraceFile(root, P, A, DAY, OLD, 1, [sessionMeta(meta(OLD))]);
-    await h.traceIndex.reconcileAgent(P, A);
-    const texts = async (id: string, from = h) =>
-      (await from.service.readMessages(P, A, id)).flatMap((m) =>
-        "text" in m.payload ? [m.payload.text] : [],
-      );
-
-    h.fillDisk();
-    await fs.appendFile(grown, `${JSON.stringify(userText("first"))}\n`);
-    await writeTraceFile(root, P, A, DAY, S1, 2, [userText("second")]);
-    // Its folder's name is longer than the room left in the database's own pages.
-    const long = meta(S2, { workspace: `/ws/${"w".repeat(20_000)}` });
-    await writeTraceFile(root, P, A, DAY, S2, 1, [sessionMeta(long), userText("a new chat")]);
-    await fs.rm(removed);
-    expect(await texts(S1)).toEqual(["first", "second"]);
-    expect(await texts(S2)).toEqual(["a new chat"]);
-    expect(warned).toHaveBeenCalledTimes(1);
-    const repo = h.traceIndex.repo;
-    expect(repo.listFilesByAgent(P, A).map((f) => [f.sessionId, f.fileIndex])).toEqual([
-      [S2, 1],
-      [S1, 1],
-      [S1, 2],
-    ]);
-    expect(repo.listFilesBySession(P, A, S1)[0]?.sizeBytes).toBe((await fs.stat(grown)).size);
-    expect(repo.listSessionsByAgent(P, A).map((s) => s.sessionId)).toContain(S2);
-
-    // A restart reads the files again.
-    expect(await texts(S2, makeTraceHarness(root, { db: h.db }))).toEqual(["a new chat"]);
-    warned.mockRestore();
   });
 
   it("indexes 4-digit shards (_1000.jsonl) in numeric order and ignores non-canonical _0002.jsonl", async () => {

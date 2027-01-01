@@ -5,8 +5,6 @@
  * - Given a message sent from a conversation, then the Project switched and switched back, which
  *   takes the page down and opens a new one: the box shows the message and Enter does not send it
  *   again. When it has gone, the box is empty, also when it went while another page was shown.
- * - Given Enter before New chat has the models, the page says that the message waits for them, and
- *   it goes once they are in. A model list that fails is asked for again.
  * - Given New chat pressed while its message is on its way, the same words can be sent again, and
  *   no draft of the first one stays in the sidebar.
  * - Given words typed after Enter, they are in the box of the conversation the message opens, with
@@ -124,54 +122,6 @@ test("a message that went while its page was hidden is not in the box any more",
   await row(page, ids[0]).click();
   await expect(said(page, "alpha once")).toHaveCount(1);
   await expect(box(page)).toHaveValue("");
-});
-
-/** New chat of a Project whose model list `answer` gives, call by call. */
-async function newChatReadingModels(page, user, answer) {
-  const { projectId } = await project(page, user, 0);
-  const frames = await watchSocket(page);
-  const path = `/api/projects/${projectId}/models`;
-  const body = await (await page.request.get(path)).json();
-  let asked = 0;
-  frames.answer("GET", path, () => answer({ status: 200, body }, (asked += 1)));
-  await page.goto("/chat/new");
-  await box(page).fill("alpha once");
-  await expect.poll(() => asked).toBeGreaterThan(0);
-  return frames;
-}
-const waitsForModels = (page) =>
-  page.getByText("Reading the Project's models. The message goes out right after.");
-
-test("Enter before New chat has the models sends the message once they are in", async ({
-  page,
-}) => {
-  const known = Promise.withResolvers();
-  const frames = await newChatReadingModels(page, "sendearly", async (table) => {
-    await known.promise;
-    return table;
-  });
-  await box(page).press("Enter");
-  await expect.soft(waitsForModels(page)).toBeVisible();
-  await expect(box(page)).toHaveValue("alpha once");
-  known.resolve();
-  await page.waitForURL(/\/chat\/session-/);
-  await expect(said(page, "alpha once")).toHaveCount(1);
-  expect(frames.calls.filter(isTask)).toHaveLength(1);
-});
-
-test("the models are asked for again when the list fails, and the message goes", async ({
-  page,
-}) => {
-  const failure = { status: 500, body: { error: { code: "internal", message: "internal" } } };
-  let well = false;
-  const frames = await newChatReadingModels(page, "sendretry", async (table) =>
-    well ? table : failure,
-  );
-  await box(page).press("Enter");
-  await expect.soft(waitsForModels(page)).toBeVisible();
-  well = true;
-  await page.waitForURL(/\/chat\/session-/, { timeout: 40_000 });
-  expect(frames.calls.filter(isTask)).toHaveLength(1);
 });
 
 test("New chat pressed while a message goes leaves no draft of it, and takes the same words again", async ({
