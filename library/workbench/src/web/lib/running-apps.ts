@@ -25,11 +25,12 @@ import { APP_CENTER_PATH } from "./app-center-path";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router";
 import type { AppCenterShortcut, IconRef } from "@prismshadow/penguin-server/api";
-import { useLocale } from "@prismshadow/penguin-web/internal";
-import { useProject } from "@prismshadow/penguin-web/internal";
-
-import { localizedText } from "@prismshadow/penguin-web/internal";
-import type { SystemShortcut } from "@prismshadow/penguin-web/internal";
+import {
+  localizedText,
+  type SystemShortcut,
+  useLocale,
+  useProject,
+} from "@prismshadow/penguin-web/internal";
 
 /**
  * A running app's App Center shortcut, with the machine its Agent lives on (none: this server), and

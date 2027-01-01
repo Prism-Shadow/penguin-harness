@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { useInstallManifest } from "../workbenches";
 import { workbenchAppBase } from "../../manifest";
 import { setSelectedAppPath } from "../lib/running-apps";
 import { pathWithAt } from "../lib/app-window-address";
@@ -17,6 +16,7 @@ import {
 
 import {
   useAppPageTab,
+  useInstallManifest,
   useWorkbenchPaletteActions,
   WorkbenchFrame,
   WorkbenchPageStatus,
