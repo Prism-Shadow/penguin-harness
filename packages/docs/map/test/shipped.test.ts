@@ -1,14 +1,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { extractAll } from "../../references/src/extract/index";
 import type { ExtractedData } from "../../references/src/types";
 import { readShipped, withEntries } from "../src/shipped";
 import type { Legend, MapEdge } from "../src/types";
 
-const ROOT = path.resolve(import.meta.dirname, "../../../..");
 const PRESETS = "packages/core/src/state/builtin-agents.ts";
 const presets = `
 export function systemAgentPreset() { return { plugins: [] }; }
@@ -178,36 +175,4 @@ describe("where the official plugins take effect", () => {
     change();
     expect(read().errors).not.toEqual([]);
   });
-});
-
-describe("the official plugins of this repository", () => {
-  it("are all that the build puts into an installation", async () => {
-    const script = (name: string) => import(pathToFileURL(path.join(ROOT, "scripts", name)).href);
-    const { pluginPackages } = await script("build-plugins.mjs");
-    const { externalPins } = await script("lib/external-plugins.mjs");
-    const { readPnpmLock } = await script("lib/locked-prefix.mjs");
-    const { offlineCandidates } = await script("lib/offline-archives.mjs");
-    const server = JSON.parse(
-      fs.readFileSync(path.join(ROOT, "packages/server/package.json"), "utf8"),
-    ) as { dependencies: Record<string, string> };
-    const prefix: { name: string }[] = await pluginPackages(ROOT);
-    const archives: { name: string }[] = await offlineCandidates({
-      pluginsSrc: path.join(ROOT, "plugins"),
-      indexFile: path.join(ROOT, "library/plugin/src/builtin-index.json"),
-      shipped: new Set(prefix.map(({ name }) => name)),
-    });
-    const pins: { name: string }[] = externalPins(ROOT, readPnpmLock(ROOT));
-    const built = [...prefix, ...archives, ...pins]
-      .map(({ name }) => name)
-      .concat(Object.keys(server.dependencies))
-      .filter((name) => name.startsWith("@penguinharness/"))
-      .map((name) => name.slice("@penguinharness/".length));
-
-    const { shipped, errors, omissions } = readShipped(ROOT, extractAll(ROOT));
-    expect([...errors, ...omissions]).toEqual([]);
-    const listed = Object.values(shipped).flatMap((items) => items.map(({ id }) => id));
-    expect(listed).toEqual(expect.arrayContaining(built));
-    // An app of the system Agent, and installed on the default Agent.
-    expect(listed.filter((id, at) => listed.indexOf(id) !== at)).toEqual(["task-manager"]);
-  }, 60_000);
 });

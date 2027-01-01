@@ -38,11 +38,16 @@ describe(`GenerativeModel live e2e (${provider?.modelId ?? "skipped"})`, () => {
       });
 
       const out: AmspRecord[] = [];
-      for await (const msg of model.streamGenerate({
+      const request = model.streamGenerate({
         newMessages: [userText("Say hello in exactly three words.")],
-      })) {
-        out.push(msg);
-      }
+      });
+      let step = await request.next();
+      for (; !step.done; step = await request.next()) out.push(step.value);
+      // Asserted first, with the reason: a request the provider refused streams nothing at all.
+      // A refused key's message is left out, as providers quote the end of the key in it.
+      const end = step.value;
+      const why = end.errorCode === "auth" ? "auth" : `${end.errorCode}: ${end.errorMessage}`;
+      expect(end.status, why).toBe("completed");
 
       const payloadType = (m: AmspRecord): string => (m.payload as { type: string }).type;
 
