@@ -1,389 +1,303 @@
-/* The circuit of apps, the one interface and the algorithms on it (algorithms-scene.tsx): three
-   bands on a wide screen, three columns on a phone. Every app and every algorithm has an equal
-   share of the interface's length, so a share is also a place on it. Fine lines and no surfaces;
-   the one colour is the signal's. Only `transform` and `opacity` change. */
+/* The circuit board (algorithms-scene.tsx, laid out by board.ts): graphite chips with metal pins
+   on a pale or a near-black board, and one colour, the signal's. A chip lifted out of its socket
+   moves away from the interface and shows the contacts below. */
 .adapters-algorithms-heading {
   margin: 3rem 0 1rem;
 }
-.algo {
-  --dot: var(--look-line-strong);
-  --field: var(--look-panel);
-  /* The room between a band and the interface, where wires and pins are. */
-  --reach: 1.25rem;
+.board {
+  --body: #23272f;
+  --body-edge: #3a404b;
+  --print: #f4f6f9;
+  --print-quiet: #b4bac5;
+  --pin: #9aa1ad;
+  --copper: rgb(10 14 22 / 0.26);
+  --shade: rgb(10 14 22 / 0.28);
   position: relative;
-  display: grid;
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: var(--look-panel);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
-.algo ul {
-  display: grid;
+.dark .board {
+  --body: #20242c;
+  --body-edge: #3b424e;
+  --pin: #7b8390;
+  --copper: rgb(255 255 255 / 0.25);
+  --shade: rgb(0 0 0 / 0.7);
+}
+.board ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.algo li {
-  position: relative;
-  min-width: 0;
-}
-.algo strong {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  line-height: 1.25;
-}
 
-/* ---------- The apps ---------- */
-.algo-apps li {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-}
-.algo-version {
-  color: var(--quiet);
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-}
-/* The wire to the interface, and over it the same wire carrying the signal. */
-.algo-apps li::before,
-.algo-apps li::after {
-  content: "";
+/* ---------- The traces ---------- */
+.board-traces {
   position: absolute;
-  background: var(--wire);
+  inset: 0;
+  fill: none;
+  stroke: var(--copper);
+  stroke-width: 1.25;
 }
-.algo-apps li::after {
-  background: var(--signal);
+.board-traces .board-lit {
+  stroke: var(--signal);
+  stroke-width: 1.5;
   opacity: 0;
 }
-/* It comes gently and goes at once, with the rest of the way it belongs to. */
-.algo-apps li[data-on="true"]::after {
+.board-traces [data-lit="true"] .board-lit {
   opacity: 1;
+}
+.board-traces [data-out="true"] > path:first-child {
+  opacity: 0.45;
+}
+.board[data-moving="true"] .board-traces path {
   transition: opacity 240ms ease;
+}
+.board-light {
+  position: absolute;
+  top: -2.5px;
+  left: -2.5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--signal);
+  opacity: 0;
 }
 
 /* ---------- The interface ---------- */
-.algo-bus {
-  position: relative;
-  border: 0 solid var(--line);
-  background: var(--field);
-}
-/* A field of points; the light under it moves, the points stay. */
-.algo-field {
+.board-hub {
   position: absolute;
-  inset: 0;
-  overflow: hidden;
-  background: var(--dot);
-  mask: radial-gradient(circle at center, black 0.8px, transparent 1.2px) center / 8px 8px;
+  border-radius: 0.625rem;
+  background: var(--look-ground);
+  box-shadow: 0 0 0 1px var(--look-line-strong);
 }
-.algo-light,
-.algo-signal {
-  /* As large as the interface, so a share of its own size is a place on it. */
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-}
-.algo-light::before {
-  content: "";
-  position: absolute;
-  width: 11rem;
-  height: 11rem;
-  margin: -5.5rem;
-  background: radial-gradient(closest-side, var(--signal) 35%, transparent);
-}
-.algo-signal::before {
-  content: "";
-  position: absolute;
-  width: 5px;
-  height: 5px;
-  margin: -2.5px;
-  border-radius: 999px;
-  background: var(--signal);
-  box-shadow: 0 0 10px 3px var(--glow);
-}
-.algo-trace {
-  position: absolute;
-  min-width: 2px;
-  min-height: 2px;
-  margin: -1px;
-  background: var(--signal);
-}
-.algo-trace[data-drawn="true"] {
-  animation: algo-draw 1ms both;
-}
-@keyframes algo-draw {
-  from {
-    transform: scale(var(--from-x, 1), var(--from-y, 1));
-  }
-}
-.algo-label {
-  z-index: 1;
-  align-self: start;
-  font-size: var(--text-sm);
-  line-height: 1.25rem;
+.board-interface {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.5rem;
   white-space: nowrap;
 }
-.algo-label[data-side="start"] {
-  font-weight: 600;
+/* From both ends of the interface to the Agent in its middle; the half that a signal came by is lit. */
+.board-bus {
+  position: absolute;
 }
-.algo-label[data-side="end"] {
-  color: var(--quiet);
+.board-bus::before,
+.board-bus::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    var(--over, to bottom),
+    transparent 0 3.5px,
+    var(--copper) 3.5px 4.75px,
+    transparent 4.75px 8px
+  );
+}
+.board-bus::after {
+  --copper: var(--signal);
+  opacity: 0;
+}
+.board-agent {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 9rem;
+  height: 3.5rem;
+  border-radius: 0.375rem;
+  background: var(--body);
+  box-shadow: inset 0 0 0 1px var(--body-edge);
+  color: var(--print);
+  font-size: 1rem;
+  font-weight: 600;
+  translate: -50% -50%;
+}
+.board-agent::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px var(--signal);
+  opacity: 0;
+}
+.board-bus[data-lit="true"]::after,
+.board-bus[data-lit="true"] .board-agent::after {
+  opacity: 1;
+}
+.board[data-moving="true"] .board-bus[data-lit="true"]::after {
+  transition: opacity 240ms ease 560ms;
+}
+.board[data-moving="true"] .board-bus[data-lit="true"] .board-agent::after {
+  transition: opacity 240ms ease 700ms;
+}
+.board-bus[data-from="middle"]::after {
+  clip-path: inset(50%);
+}
+.board[data-across="true"] .board-interface {
+  padding-top: 1rem;
+  text-align: center;
+}
+/* Its lines meet the pins at the ends. */
+.board[data-across="true"] .board-bus {
+  inset: 64px 0 auto;
+  height: 40px;
+}
+.board[data-across="true"] .board-bus[data-from="start"]::after {
+  right: 50%;
+}
+.board[data-across="true"] .board-bus[data-from="end"]::after {
+  left: 50%;
+}
+.board[data-across="false"] .board-bus {
+  --over: to right;
+  inset: 0 auto 0 12px;
+  width: 32px;
+}
+.board[data-across="false"] .board-bus[data-from="start"]::after {
+  bottom: 50%;
+}
+.board[data-across="false"] .board-bus[data-from="end"]::after {
+  top: 50%;
+}
+.board[data-across="false"] .board-agent {
+  width: 3rem;
+  height: 4rem;
+  font-size: 0.875rem;
+}
+.board[data-across="false"] .board-interface {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  margin-bottom: 0.625rem;
+  translate: -50%;
 }
 
-/* ---------- The algorithms ---------- */
-.algo-module {
+/* ---------- The chips ---------- */
+.board li {
+  position: absolute;
+}
+/* The socket: an outline on the board, seen when its chip is out. */
+.board li::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--look-line-strong);
+  border-radius: 0.375rem;
+}
+.board-chip {
+  position: relative;
+  z-index: 1;
   display: grid;
   align-content: center;
+  justify-items: center;
+  height: 100%;
+  border-radius: 0.375rem;
+  background: var(--body);
+  box-shadow:
+    inset 0 0 0 1px var(--body-edge),
+    0 1px 2px var(--shade);
+  color: var(--print);
 }
-.algo-module small {
+/* The mark at its first pin. */
+.board-chip::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--body-edge);
+}
+.board-chip strong {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+.board-chip small {
   display: inline-flex;
   align-items: center;
   gap: 0.125rem;
-  color: var(--quiet);
+  color: var(--print-quiet);
   font-size: 0.8125rem;
+  line-height: 1.125rem;
+  white-space: nowrap;
 }
-.algo-module small svg {
-  opacity: 0.6;
+.board-chip small svg {
+  opacity: 0.7;
 }
-a.algo-module:hover small {
-  color: var(--signal);
+a.board-chip:hover small {
+  color: var(--print);
 }
-/* A pin rests just short of the interface and slides up to it to make contact. */
-.algo-pin {
-  position: absolute;
-  overflow: hidden;
+.board[data-moving="true"] .board-chip {
+  transition: transform 380ms var(--look-out);
 }
-.algo-pin i {
-  position: absolute;
-  background: var(--wire);
-  transition: transform 260ms cubic-bezier(0.3, 0, 0.2, 1);
+.board li[data-lit="true"] .board-chip {
+  box-shadow:
+    inset 0 0 0 1.5px var(--signal),
+    0 1px 2px var(--shade);
 }
-.algo-pin i::before,
-.algo-pin i::after {
-  content: "";
-  position: absolute;
+/* Lifted out: away from the interface, nearer to the eye. */
+.board li[data-out="true"] .board-chip {
+  box-shadow:
+    inset 0 0 0 1px var(--pin),
+    0 14px 24px -6px var(--shade);
+  transform: translate(var(--away-x, 0), var(--away-y, 0)) scale(1.03);
 }
-.algo-pin i::before {
-  width: 5px;
-  height: 5px;
-  background: var(--wire);
+.board li[data-facing="down"] {
+  --away-y: -16px;
 }
-/* The whole pin again, in the signal's colour. */
-.algo-pin i::after {
-  background: var(--signal);
-  opacity: 0;
+.board li[data-facing="up"] {
+  --away-y: 16px;
 }
-.algo li[data-on="true"] .algo-pin i {
-  transform: none;
+.board li[data-facing="right"] {
+  --away-x: -8px;
 }
-.algo li[data-on="true"] .algo-pin i::after {
-  opacity: 1;
-  transition: opacity 200ms ease 160ms;
-}
-.algo-modules li::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--signal);
-  opacity: 0;
-  transition: opacity 260ms ease;
-  pointer-events: none;
-}
-.algo-modules li[data-on="true"]::after {
-  opacity: 0.07;
-}
-.dark .algo-modules li[data-on="true"]::after {
-  opacity: 0.14;
+.board li[data-facing="left"] {
+  --away-x: 8px;
 }
 
-/* ---------- Across ---------- */
-.algo[data-across="true"] {
-  grid-template-rows: 3.5rem var(--reach) 3.5rem var(--reach) 3.75rem;
+/* ---------- Pins ---------- */
+/* A pitch apart, on the edges that face each other: of a chip, of the socket's contacts below it
+   and of the interface. Above and below on a wide board, left and right on a narrow one. */
+.board li::before,
+.board-chip::before,
+.board-hub::before,
+.board-hub::after {
+  content: "";
+  position: absolute;
+  background: repeating-linear-gradient(
+    var(--along, to right),
+    transparent 0 2px,
+    var(--metal, var(--pin)) 2px 6px,
+    transparent 6px 8px
+  );
+  mask: linear-gradient(var(--out, to bottom), #000 6px, transparent 0 calc(100% - 6px), #000 0);
 }
-.algo[data-across="true"] > * {
-  grid-column: 1;
+.board li::before {
+  --metal: var(--copper);
 }
-.algo[data-across="true"] .algo-apps {
-  grid-row: 1;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+.board[data-across="true"] :is(li, .board-chip, .board-hub)::before {
+  inset: -6px 8px;
 }
-.algo[data-across="true"] .algo-apps li {
-  justify-content: center;
+.board[data-across="true"] .board-hub::after,
+.board[data-across="false"] :is(li, .board-chip, .board-hub)::before {
+  --along: to bottom;
+  --out: to right;
+  inset: 8px -6px;
 }
-.algo[data-across="true"] .algo-apps li + li {
-  border-left: 1px solid var(--line);
+.board[data-across="false"] .board-hub::after {
+  display: none;
 }
-.algo[data-across="true"] .algo-apps li::before,
-.algo[data-across="true"] .algo-apps li::after {
-  top: 100%;
-  left: calc(50% - 0.5px);
-  width: 1px;
-  height: var(--reach);
-}
-.algo[data-across="true"] .algo-apps li::after {
-  left: calc(50% - 1px);
-  width: 2px;
-}
-.algo[data-across="true"] .algo-bus {
-  grid-row: 3;
-  border-block-width: 1px;
-}
-.algo[data-across="true"] .algo-label {
-  grid-row: 3;
-  justify-self: start;
-  margin-top: 0.625rem;
-  padding-inline: 0.5rem;
-  background: var(--field);
-  transform: translateX(-50%);
-}
-/* Between the wires of the first two apps, and of the last two. */
-.algo[data-across="true"] .algo-label[data-side="start"] {
-  margin-left: 20%;
-}
-.algo[data-across="true"] .algo-label[data-side="end"] {
-  margin-left: 80%;
-}
-.algo[data-across="true"] .algo-modules {
-  grid-row: 5;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-}
-.algo[data-across="true"] .algo-modules li + li {
-  border-left: 1px solid var(--line);
-}
-.algo[data-across="true"] .algo-module {
-  height: 100%;
-  justify-items: center;
-}
-.algo[data-across="true"] .algo-pin {
-  bottom: 100%;
-  left: calc(50% - 3px);
-  width: 6px;
-  height: var(--reach);
-}
-.algo[data-across="true"] .algo-pin i {
-  inset: 0 auto auto 2.5px;
-  width: 1px;
-  height: calc(var(--reach) + 6px);
-  transform: translateY(6px);
-}
-.algo[data-across="true"] .algo-pin i::before {
-  left: -2px;
-}
-.algo[data-across="true"] .algo-pin i::after {
-  inset: 0 -2px;
-  clip-path: polygon(0 0, 5px 0, 5px 5px, 3px 5px, 3px 100%, 1px 100%, 1px 5px, 0 5px);
-}
-.algo-trace[data-grows="in"] {
-  --from-y: 0;
-  transform-origin: bottom;
-}
-.algo-trace[data-grows="on"] {
-  --from-x: 0;
-  transform-origin: left;
-}
-.algo-trace[data-grows="back"] {
-  --from-x: 0;
-  transform-origin: right;
-}
-
-/* ---------- On its side ---------- */
-.algo[data-across="false"] {
-  --reach: 1rem;
-  grid-template-columns: minmax(0, 10fr) var(--reach) 2.75rem var(--reach) minmax(0, 11fr);
-  grid-template-rows: auto 1fr;
-  max-width: 26rem;
-  margin-inline: auto;
-}
-.algo[data-across="false"] .algo-label {
-  grid-row: 1;
-  padding: 0.625rem 0.75rem;
-}
-.algo[data-across="false"] .algo-label[data-side="start"] {
-  grid-column: 1 / -1;
-}
-.algo[data-across="false"] .algo-label[data-side="end"] {
-  grid-column: 1 / -1;
-  justify-self: end;
-}
-.algo[data-across="false"] > :is(.algo-apps, .algo-bus, .algo-modules) {
-  grid-row: 2;
-  border-top: 1px solid var(--line);
-}
-.algo[data-across="false"] .algo-apps {
-  grid-column: 1;
-  grid-template-rows: repeat(5, minmax(0, 1fr));
-}
-.algo[data-across="false"] .algo-apps li {
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.25rem;
-  text-align: center;
-}
-.algo[data-across="false"] .algo-apps li + li {
-  border-top: 1px solid var(--line);
-}
-.algo[data-across="false"] .algo-apps li::before,
-.algo[data-across="false"] .algo-apps li::after {
-  top: calc(50% - 0.5px);
-  left: 100%;
-  width: var(--reach);
-  height: 1px;
-}
-.algo[data-across="false"] .algo-apps li::after {
-  top: calc(50% - 1px);
-  height: 2px;
-}
-.algo[data-across="false"] .algo-bus {
-  grid-column: 3;
-  border-inline-width: 1px;
-}
-.algo[data-across="false"] .algo-modules {
-  grid-column: 5;
-  grid-template-rows: repeat(10, 3rem);
-}
-.algo[data-across="false"] .algo-modules li + li {
-  border-top: 1px solid var(--line);
-}
-.algo[data-across="false"] .algo-module {
-  height: 100%;
-  padding-inline: 0.75rem;
-}
-.algo[data-across="false"] .algo-pin {
-  top: calc(50% - 3px);
-  right: 100%;
-  width: var(--reach);
-  height: 6px;
-}
-.algo[data-across="false"] .algo-pin i {
-  inset: 2.5px auto auto 0;
-  width: calc(var(--reach) + 6px);
-  height: 1px;
-  transform: translateX(6px);
-}
-.algo[data-across="false"] .algo-pin i::before {
-  top: -2px;
-}
-.algo[data-across="false"] .algo-pin i::after {
-  inset: -2px 0;
-  clip-path: polygon(0 0, 5px 0, 5px 1px, 100% 1px, 100% 3px, 5px 3px, 5px 5px, 0 5px);
-}
-.algo[data-across="false"] .algo-trace[data-grows="in"] {
-  --from-x: 0;
-  --from-y: 1;
-  transform-origin: right;
-}
-.algo[data-across="false"] .algo-trace[data-grows="on"] {
-  --from-x: 1;
-  --from-y: 0;
-  transform-origin: top;
-}
-.algo[data-across="false"] .algo-trace[data-grows="back"] {
-  --from-x: 1;
-  --from-y: 0;
-  transform-origin: bottom;
+/* Hardly room for the longest venue. */
+.board[data-tight="true"] .board-chip small svg {
+  display: none;
 }
 
 @media print {
-  .algo *,
-  .algo *::before,
-  .algo *::after {
+  .board * {
     transition: none !important;
   }
 }

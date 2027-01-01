@@ -1,19 +1,18 @@
 /**
  * The first paint of the home page.
  *
- * - Given a visitor's language, screen and motion setting, the HTML itself asks for the picture
- *   their first screen shows, and for no other.
- * - Given an address without a target, the bar starts in the stage's dark; with one, it waits.
+ * - Given a visitor's language, theme, screen and motion setting, the HTML itself asks for the
+ *   picture their first screen shows, and for no other.
  * - Given a build that lost a picture, the build says so.
+ * - Given a page with stylesheets, the loading picture does not wait for them, and the page does.
  */
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { firstScreenTags } from "../scripts/first-screen.mjs";
+import { firstScreenTags, stylesAfterBoot } from "../scripts/first-screen.mjs";
 
-const NAMES = ["opening-zh", "opening-en", "phone-zh", "phone-en"].flatMap((name) => [
-  name,
-  `${name}-end`,
-]);
+const NAMES = ["opening-zh", "opening-en", "phone-zh", "phone-en"]
+  .flatMap((name) => [name, `${name}-light`])
+  .flatMap((name) => [name, `${name}-end`]);
 const manifest = Object.fromEntries(
   NAMES.map((name) => [
     `src/sections/stage/film/${name}.webp`,
@@ -21,22 +20,20 @@ const manifest = Object.fromEntries(
   ]),
 );
 
-function visit({ stored = null as string | null, language = "en-US", hash = "", media = "" }) {
+function visit({ stored = null as string | null, language = "en-US", dark = true, media = "" }) {
   const links: { href?: string }[] = [];
-  const marks: string[] = [];
   const code = firstScreenTags(manifest, {}, "").match(/<script>(.*)<\/script>/s)![1]!;
   runInNewContext(code, {
     localStorage: { getItem: () => stored },
     navigator: { language },
-    location: { hash },
     matchMedia: (query: string) => ({ matches: media !== "" && query.includes(media) }),
     document: {
       createElement: () => ({}),
       head: { append: (link: object) => links.push(link) },
-      documentElement: { setAttribute: (name: string) => marks.push(name) },
+      documentElement: { classList: { contains: () => dark } },
     },
   });
-  return { pictures: links.map((link) => link.href), dark: marks.includes("data-on-stage") };
+  return links.map((link) => link.href);
 }
 
 describe("the first screen's picture", () => {
@@ -47,8 +44,10 @@ describe("the first screen's picture", () => {
     [{ stored: "zh", media: "max-width" }, "phone-zh"],
     [{ stored: "system", language: "zh-TW", media: "max-width" }, "phone-zh"],
     [{ stored: "en", media: "reduced-motion" }, "opening-en-end"],
+    [{ language: "zh-CN", dark: false }, "opening-zh-light"],
+    [{ stored: "en", dark: false, media: "reduced-motion" }, "opening-en-light-end"],
   ])("%o gets %s", (visitor, picture) => {
-    expect(visit(visitor).pictures).toEqual([`/assets/${picture}-hash.webp`]);
+    expect(visit(visitor)).toEqual([`/assets/${picture}-hash.webp`]);
   });
 
   it("stops the build when a picture is missing", () => {
@@ -56,7 +55,10 @@ describe("the first screen's picture", () => {
   });
 });
 
-it("starts dark at the top of the page only", () => {
-  expect(visit({}).dark).toBe(true);
-  expect(visit({ hash: "#faq" }).dark).toBe(false);
+it("paints the loading picture before the stylesheets, and the page after them", () => {
+  const sheet = '<link rel="stylesheet" crossorigin href="/a.css">';
+  const html = `<head>${sheet}<title>x</title></head><body><div id="boot"></div><div id="root"></div>`;
+  expect(stylesAfterBoot(html)).toBe(
+    `<head><title>x</title></head><body><div id="boot"></div>${sheet}<div id="root"></div>`,
+  );
 });

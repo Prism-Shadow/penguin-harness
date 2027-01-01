@@ -553,9 +553,13 @@
   .plates-versions strong {
     font-size: 17px;
   }
-  .plates-bars,
+  .plates-bars dl,
   .plates-size,
   .plates-curve header {
     display: none;
+  }
+  /* What the share of a version is a share of. */
+  .plates-bars header {
+    margin: 0;
   }
 }

@@ -5,9 +5,10 @@
  * - Given either language, when the figure is rendered, then it stands finished from the first
  *   paint: both exchanges said, the second model shown, and every vendor there by name.
  * - Given the chat apps, when the figure is rendered, then they are one tab stop, each by name.
- * - Given the self-evolution algorithms, when their scene plays to its end, then each has been
- *   plugged in once, every app has been served by two different ones and has gone up by one
- *   version each time, and nothing comes after.
+ * - Given the self-evolution algorithms, when their board plays to its end, then each chip has gone
+ *   in and worked once, never more than one is out, and nothing comes after.
+ * - Given any width a page can have, when the board is laid out, then chips and interface stand
+ *   apart inside it, and every trace reaches the interface without crossing another or a chip.
  * - Given either language, when the algorithms are rendered, then every one is there by name, each
  *   that has a paper links to it, and the finished picture stands from the first paint.
  */
@@ -15,14 +16,16 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
-  EVOLVING_APPS,
-  ROUNDS,
+  FINISHED,
   RSI_TOOLKITS,
+  chipAtWork,
+  chipOut,
   nextProgress,
-  versionOf,
 } from "../src/sections/adapters/algorithms";
 import type { Progress } from "../src/sections/adapters/algorithms";
 import { AlgorithmsScene } from "../src/sections/adapters/algorithms-scene";
+import { layBoard, wayAlong } from "../src/sections/adapters/board";
+import type { Box, Point } from "../src/sections/adapters/board";
 import { AdaptersCanvas } from "../src/sections/adapters/canvas";
 import { MODELS_IN_USE, THINKING_LEVEL } from "../src/sections/adapters/models";
 import {
@@ -103,20 +106,67 @@ describe.each(["zh", "en"] as const)("%s: the figure in the first paint", (local
   });
 });
 
-describe("the algorithms on their one interface", () => {
-  it("plugs each in once and takes every app up a version at a time", () => {
-    const versions = EVOLVING_APPS.map((_, app) => [versionOf(app, null)]);
+describe("the algorithms on their board", () => {
+  it("lets each chip go in and work once, with one chip out at a time", () => {
+    const worked: number[] = [];
     let last: Progress | null = null;
-    for (let at: Progress | null = { round: 0, beat: "plug" }; at; at = nextProgress(at)) {
+    let out = chipOut(null);
+    for (let at: Progress | null = { turn: 0, beat: "plug" }; at; at = nextProgress(at)) {
+      // The chip that was out is the one that goes in and works.
+      if (at.beat === "run") {
+        expect(chipAtWork(at)).toBe(out);
+        worked.push(chipAtWork(at)!);
+      }
+      if (at.beat === "lift") {
+        out = chipOut(at);
+        expect(out).not.toBe(chipAtWork(at));
+      }
       last = at;
-      versions.forEach((seen, app) => {
-        const version = versionOf(app, at);
-        if (version !== seen.at(-1)) seen.push(version);
-      });
     }
-    expect(versions).toEqual(EVOLVING_APPS.map(() => [1, 2, 3]));
-    expect(last).toEqual({ round: RSI_TOOLKITS.length - 1, beat: "better" });
-    expect(new Set(ROUNDS.map(({ algorithm }) => algorithm)).size).toBe(RSI_TOOLKITS.length);
+    expect([...worked].sort((a, b) => a - b)).toEqual(RSI_TOOLKITS.map((_, i) => i));
+    expect(last).toEqual(FINISHED);
+    // It ends with the chip out that was out at first, so a second run would begin seamlessly.
+    expect(out).toBe(chipOut(null));
+  });
+
+  const apart = (a: Box, b: Box) =>
+    a.x + a.width < b.x || b.x + b.width < a.x || a.y + a.height < b.y || b.y + b.height < a.y;
+  const turns = ([ax, ay]: Point, [bx, by]: Point, [cx, cy]: Point) =>
+    Math.sign((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
+  const cross = (a: readonly Point[], b: readonly Point[]) =>
+    a.slice(1).some((a2, i) =>
+      b.slice(1).some((b2, j) => {
+        const [a1, b1] = [a[i]!, b[j]!];
+        return (
+          turns(a1, a2, b1) * turns(a1, a2, b2) < 0 && turns(b1, b2, a1) * turns(b1, b2, a2) < 0
+        );
+      }),
+    );
+
+  it.each([320, 350, 374, 480, 679, 680, 720, 900, 976, 1184])("at %i px, has room", (width) => {
+    const { hub, places, height } = layBoard(width);
+    expect(places).toHaveLength(RSI_TOOLKITS.length);
+    const boxes = [hub, ...places];
+    for (const [i, box] of boxes.entries()) {
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
+      for (const other of boxes.slice(i + 1)) expect(apart(box, other)).toBe(true);
+    }
+    const traces = places.flatMap((place) => place.traces);
+    for (const [i, trace] of traces.entries()) {
+      for (const other of traces.slice(i + 1)) expect(cross(trace, other)).toBe(false);
+      for (const { at } of wayAlong(trace)) {
+        const dot = { x: at[0], y: at[1], width: 0, height: 0 };
+        for (const box of boxes) expect(apart(dot, box)).toBe(true);
+      }
+      // A pin's length from the interface, and straight into it.
+      const [x, y] = trace.at(-1)!;
+      const beside = Math.max(hub.x - x, x - hub.x - hub.width);
+      const above = Math.max(hub.y - y, y - hub.y - hub.height);
+      expect(Math.max(beside, above)).toBeCloseTo(6);
+    }
   });
 
   it.each(["zh", "en"] as const)("%s: named, linked to its paper, and finished", (locale) => {
@@ -130,6 +180,7 @@ describe("the algorithms on their one interface", () => {
       // It names where the paper was published, never its number.
       expect(html).not.toContain(`>${paper.arxiv}<`);
     }
-    expect(html.match(/>v3</g)).toHaveLength(EVOLVING_APPS.length);
+    // One chip is out of its socket, all others are plugged in.
+    expect(html.match(/<li[^>]*data-out="true"/g)).toHaveLength(1);
   });
 });

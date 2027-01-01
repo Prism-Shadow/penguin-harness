@@ -6,6 +6,8 @@
  * the tree keyed by locale — keep `S.x` reads inside components. English marketing copy uses lowercase `agent`; preserve the
  * established casing of Workspace, Token, Task, Skill, Trace, and other product terms.
  */
+import { mapWords } from "./map/words.ts";
+
 export const zh = {
   siteName: "PenguinHarness",
   backToTop: "回到顶部",
@@ -121,8 +123,7 @@ export const zh = {
 
   /** What the same tasks cost (sections/results); the figures are lib/benchmark-data.ts. */
   results: {
-    title: (least: number, most: number) =>
-      `效果对比：成本为同类产品的\u00a0\u200b1\u2060/\u2060${most}\u00a0至\u00a01\u2060/\u2060${least}`,
+    title: "效果对比：成本为同类产品的\u200b几十分之一，数据全本地存储",
     product: "产品与模型",
     cost: "成本",
     accuracy: "准确率",
@@ -139,6 +140,22 @@ export const zh = {
     },
     method: "成本与 Token 用量为全套任务合计，按官方价格估算；准确率取全部运行结果。",
     all: "完整测试结果",
+    /** Where the data is kept (sections/results/data-path.tsx). */
+    place: {
+      name: "数据存储位置",
+      finding: "PenguinHarness 只把对话与文件内容发给你选的模型和你开启的服务。",
+      machine: "你的电脑或服务器",
+      kept: ["对话与 Trace", "Agent 与记忆", "模型密钥", "项目文件"],
+      folder: "你选的文件夹",
+      sent: "对话与文件内容",
+      service: "你选的模型服务",
+      local: "使用本地模型时，这些内容不出本机。",
+      others: "你开启的服务",
+      othersSuch: "聊天软件、MCP 服务器、远程机器等。",
+      method:
+        "你填写的密钥只发给它所属的服务和你添加的远程机器。更新检查与插件市场的请求不含你的内容；Agent 执行的命令按各自用途联网。以上依据代码与 v0.2.23 的实测。",
+      report: "网络验证报告",
+    },
   },
 
   scenarios: {
@@ -179,13 +196,6 @@ export const zh = {
 
   /** The arrows under a row of cards (components/slider). */
   slider: { back: "上一项", on: "下一项" },
-
-  /** User voices (sections/voices); the posts themselves are in posts.ts. */
-  voices: {
-    title: "用户评价",
-    original: "查看原文",
-    translated: "译文：",
-  },
 
   /** Every answer is taken from the page of the docs it links to: change them together. */
   faq: {
@@ -647,9 +657,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
    */
   /** The Harness Map (/map). Its name is the same in every language. */
   map: {
+    ...mapWords.zh,
     title: "Harness Map",
-    /** Between items on one line. */
-    comma: "，",
     description:
       "PenguinHarness 的技术全览图：各模块及其对应的代码、数据、命令和 Skill，以及各仓库收录的内容。让你的 Agent 快速了解项目全貌。",
     lead: "PenguinHarness 的技术全览图，让你的 Agent 快速了解项目全貌",
@@ -660,22 +669,20 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       text: (url: string) =>
         `请读完 ${url} 。这是 PenguinHarness 的技术全览：有哪些模块，每个模块对应的项目代码、数据文件、CLI 命令和 Skill，应遵守的原则，以及各仓库收录的内容。然后告诉我：\n1. 各仓库的职责，以及一处改动应落在哪个仓库、哪个文件夹。\n2. 修改一个模块前应读哪份 Skill、遵守哪条原则，修改后用哪个场景检验质量、成本与速度。\n3. 目前哪些内容占用 Agent 上下文最多，应优先精简哪一处。\n最后询问我想修改什么。开始开发时，按文中「搭建开发环境」一节操作。`,
     },
-    /** The buttons of a canvas. */
-    canvas: {
-      label: "PenguinHarness 架构画布",
-      in: "放大（+）",
-      out: "缩小（-）",
-      /** On the button that shows the percentage. */
-      actual: "缩放到 100%",
-      fit: "显示全图（0）",
-      fitShort: "全图",
-      full: "全屏（F）",
-      leave: "退出全屏（F）",
+    /** What an Agent is handed to make such a map of the reader's own project (map-kit/). */
+    replicate: {
+      title: "为你的项目生成同样的 Harness Map",
+      copy: "复制给 Agent",
+      text: (url: string) =>
+        `请读完 ${url} ，按其中的步骤为当前项目生成一份 Harness Map：模块及其对应的代码、数据、命令和 Skill，三至五个北极星场景的质量、成本与速度，以及文档检查。模块划分、场景和指标先经我确认，再做会产生费用的测量；没有测量的一律写「未测」，不要提交代码。完成后告诉我页面的路径，以及三点结论：占用最大的开销、应持续跟踪的指标、最重要的缺口。`,
     },
-    /** All on the canvas: the modules, the trees, the official plugins and the repositories. */
+    canvas: {
+      ...mapWords.zh.canvas,
+      label: "PenguinHarness 架构画布",
+    },
     board: {
+      ...mapWords.zh.board,
       title: "PenguinHarness 架构",
-      how: "指向或点击模块、插件，查看对应的代码、数据、命令与 Skill",
       engine: {
         title: "Agent 引擎",
         /** What it does over and over. */
@@ -694,82 +701,12 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
           "on-demand": "按需启用",
         },
       },
-      /** The trees, each with its one number: what it is of stands before it. */
-      trees: {
-        files: { title: "项目代码", of: "", unit: "行" },
-        data: { title: "数据文件", of: "新装", unit: "" },
-        cli: { title: "CLI", of: "输出", unit: "字符" },
-        skills: { title: "Skill", of: "", unit: "字符" },
-      },
-      /** The last row of a level, for its smallest entries. */
-      rest: (count: number) => `其余 ${count} 项`,
-      inside: (name: string) => `展开 ${name}`,
-      /** Of an entry of a tree: the modules that have something in it. */
-      usedBy: (modules: string) => `相关模块：${modules}`,
-      usedByMany: (count: number) => `相关模块 ${count} 个`,
-      and: "、",
-      unowned: "不属于单一模块",
-      /** Of a plugin. */
-      noModule: "没有对应的模块",
-      outside: "代码在其他仓库",
-      /** In place of a module's share of a tree. */
-      shared: "与其他模块共用",
-      later: "使用后产生",
-      none: "无",
-      repositories: "代码仓库",
-      /** A relation of two repositories as text, where there is no room for an arrow. */
-      to: (label: string, name: string) => `${label} → ${name}`,
-      from: (label: string, name: string) => `${name} → ${label}`,
-    },
-    /** Whether each module has its three documents. */
-    checklist: {
-      title: "文档与镜像检查",
-      /** Beside the title, of all the ticks below. */
-      covered: (done: number, of: number) => `已覆盖 ${done}/${of}`,
-      documents: "文档",
-      module: "模块",
-      readers: { person: "用户文档", developer: "Agent 开发文档", agent: "Agent 使用文档" },
-      none: "缺",
-      downloads: "外部下载",
-      download: "下载内容",
-      mirror: "默认带国内镜像",
-      fallback: "失败自动切换",
-      proof: (download: string, check: string) => `${download}：${check}，查看代码`,
     },
     scenarios: {
-      title: "场景目标",
-      /** Beside the title. */
-      goal: "质量更高，成本更低，速度更快",
-      needs: "准备",
-      see: "预期结果",
-      cleanUp: "清理",
-      and: "、",
-      /** The newest version against the one before it, or against the one named. */
-      change: (by: string, version?: string) => `较${version ? ` ${version} ` : "上一版"} ${by}`,
-      points: (n: string) => `${n} 个百分点`,
-      same: "持平",
-      /** What the colour of a change says. */
-      clear: { better: "更好", worse: "更差", unclear: "变化在单次运行的波动范围内" },
-      copy: "复制给 Agent",
-      metrics: {
-        quality: { title: "质量", means: "通过的步骤占全部步骤的比例，越高越好" },
-        cost: { title: "成本", means: "单次运行的费用，越低越好" },
-        speed: { title: "速度", means: "单次运行的耗时，越短越好" },
-      },
-      seconds: (n: string) => `${n} 秒`,
-      unmeasured: "未测",
-      /** The version that the next release will be. */
-      next: "下一版",
-      /** A sparkline read out: every version and its value. */
-      history: (metric: string, points: string) => `${metric}：${points}`,
-      open: (what: string) => `${what}，查看各版本数据`,
-      metric: "指标",
-      close: "关闭",
-      runs: { version: "版本", date: "日期", steps: "通过的步骤", cost: "成本", time: "耗时" },
+      ...mapWords.zh.scenarios,
       how: (model: string) =>
         `由脚本在真实浏览器中执行上述步骤，Agent 使用的模型为 ${model}。成本按标价计算。图中各版本的质量按全部运行计算，成本与耗时取中位数。`,
     },
-    copied: "已复制",
   },
 
   amsp: {

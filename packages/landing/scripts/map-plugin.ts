@@ -17,8 +17,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { mapMarkdown } from "../../docs/map/src/markdown";
-import type { Atlas, AtlasWorld, NodeSummary } from "../../docs/map/src/types";
+import type { Atlas, AtlasWorld } from "../../docs/map/src/types";
 import { worldOf } from "../../docs/map/src/world";
+import { canvasOf } from "./map-project";
 
 const MAIN = "virtual:harness-map";
 const PARTS = `${MAIN}/parts`;
@@ -31,10 +32,6 @@ interface HarnessMap {
   atlas: Atlas;
   world: AtlasWorld;
 }
-
-/** The groups and their modules, and the repositories. */
-const isOnCanvas = ({ id, kind }: NodeSummary) =>
-  id.startsWith("capabilities/") || kind === "repository";
 
 const json = (value: unknown) => JSON.stringify(value);
 
@@ -72,12 +69,10 @@ export function harnessMap(): Plugin {
     async load(id) {
       if (!id.startsWith(`\0${MAIN}`)) return null;
       const { world } = await read();
-      const { nodes, legends, reach, shipped, repositories } = world;
-      const { checklist, downloads, measurement } = world;
-      const relations = repositories?.relations ?? [];
+      const { nodes, checklist, downloads, measurement } = world;
       return id === `\0${PARTS}`
         ? `export default ${json({ checklist, downloads, measurement, scenarios: nodes.filter(({ kind }) => kind === "scenario") })};`
-        : `export default ${json({ nodes: nodes.filter(isOnCanvas), legends, reach, shipped, relations })};`;
+        : `export default ${json(canvasOf(world))};`;
     },
     async generateBundle() {
       const { atlas } = await read();

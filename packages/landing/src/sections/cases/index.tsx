@@ -12,6 +12,7 @@ import type { ComponentType, KeyboardEvent, ReactNode } from "react";
 import { useSiteLocale, useSiteTheme } from "@prismshadow/penguin-ui/site";
 import { Recreate } from "../../components/recreate/recreate";
 import { HomeSection } from "../../components/section";
+import { Still } from "../../components/still";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { useMedia } from "../../lib/use-media";
 import { assetOf, CASES, LOAD } from "./apps";
@@ -97,7 +98,7 @@ export function Cases() {
               onClick={() => choose(one)}
             >
               <span className="case-small">
-                <img
+                <Still
                   src={picturesOf(one, locale, dark).small}
                   alt=""
                   width={440}
@@ -207,7 +208,7 @@ function Window({
   }, [near, id]);
 
   const picture = (
-    <img src={pictures.full(layout)} alt={shows} {...SIZES[layout]} decoding="async" />
+    <Still src={pictures.full(layout)} alt={shows} {...SIZES[layout]} decoding="async" />
   );
   return (
     <div className="case-window">

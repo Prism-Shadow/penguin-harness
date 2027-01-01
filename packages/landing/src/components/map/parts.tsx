@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { S } from "../../lib/strings";
 import { Checklist, covered } from "./checklist/checklist";
+import { parts } from "../../lib/map/parts-data";
 import { Scenarios } from "./scenarios/scenarios";
 
 /** A part under a heading of two: what it is, and in the accent what it says about it. */
@@ -27,9 +28,11 @@ export default function Parts({
   const { scenarios, checklist } = S.map;
   return (
     <>
-      <Part id="scenarios" title={scenarios.title} says={scenarios.goal}>
-        <Scenarios chosen={scenario} onChoose={onScenario} />
-      </Part>
+      {parts.scenarios.length > 0 && (
+        <Part id="scenarios" title={scenarios.title} says={scenarios.goal}>
+          <Scenarios chosen={scenario} onChoose={onScenario} />
+        </Part>
+      )}
       <Part
         id="checklist"
         title={checklist.title}

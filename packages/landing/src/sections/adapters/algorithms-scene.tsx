@@ -1,116 +1,70 @@
 /**
- * The self-evolution algorithms on the harness's one interface, drawn as a circuit: every
- * algorithm has a pin on the interface's one edge and every app a wire from the other. A pin makes
- * contact, a signal runs along the interface to an app, the app is a version up, and the next
- * algorithm takes its turn; after all of them the picture stays as it is.
+ * The self-evolution algorithms as chips on a circuit board, around the harness's one interface.
+ * One chip is out of its socket; it goes in, its traces light up and a signal runs to the
+ * interface, and the next chip comes out. After every chip has had its turn the board stays as it
+ * is: all at work, one lifted out.
  *
- * Everything that moves does so by `transform`, the rest fades. Down a phone the same circuit
- * stands on its side: apps, interface, algorithms from left to right. It is finished in the first
- * paint, and stays so under reduced motion and in print; only a scene still below the screen starts
- * from the beginning.
+ * It is finished in the first paint, and stays so under reduced motion and in print; only a board
+ * still below the screen starts from the beginning. What moves does so by `transform`.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { SiteGlyph } from "@prismshadow/penguin-ui/site";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
-import { MadeAppMark } from "../../components/app-mark";
 import { ExternalLink, ExternalLinkScope } from "../../components/external-link";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { useWidth } from "../../lib/use-width";
 import { useVisibleActivity } from "../../lib/visible-activity";
-import {
-  EVOLVING_APPS,
-  FINISHED,
-  ROUNDS,
-  RSI_TOOLKITS,
-  nextProgress,
-  versionOf,
-} from "./algorithms";
-import type { EvolvingApp, Progress, RoundBeat } from "./algorithms";
+import { FINISHED, RSI_TOOLKITS, TURNS, chipAtWork, chipOut, nextProgress } from "./algorithms";
+import type { Progress, TurnBeat } from "./algorithms";
+import { layBoard, pathOf, wayAlong } from "./board";
+import type { Box, Place, Point } from "./board";
 import { algorithmsStrings } from "./strings";
 import "./algorithms.css";
 
-const BEAT_MS: Readonly<Record<RoundBeat, number>> = { plug: 420, run: 860, better: 1050 };
-/** The signal's way: into the interface, along it, out to the app. */
-const LEGS_MS = [110, 640, 110] as const;
-const SIGNAL_MS = LEGS_MS[0] + LEGS_MS[1] + LEGS_MS[2];
-const ALONG = "cubic-bezier(0.5, 0, 0.2, 1)";
-/** How deep in the interface the signal runs, from the apps' edge. */
-const LANE = 72;
+const BEAT_MS: Readonly<Record<TurnBeat, number>> = { plug: 420, run: 1000, lift: 900 };
+const SIGNAL_MS = 720;
+/** From one trace's light to the next one's: together they read as data, not as a front. */
+const STAGGER_MS = 70;
 
-/** Below this the ten modules do not fit side by side. */
-const ACROSS_FROM = 900;
+const boxStyle = ({ x, y, width, height }: Box): CSSProperties => ({
+  left: x,
+  top: y,
+  width,
+  height,
+});
 
-const APP_LOOK = {
-  refund: { tile: "teal", glyph: "bubbleLines" },
-  contract: { tile: "blue", glyph: "file" },
-  data: { tile: "purple", glyph: "barChart" },
-  report: { tile: "orange", glyph: "calendar" },
-  code: { tile: "graphite", glyph: "angleBrackets" },
-} as const satisfies Record<EvolvingApp, { tile: string; glyph: string }>;
-
-/** A round's two places on the interface, as shares of its length. */
-function ends(round: number): { from: number; to: number } {
-  const { algorithm, app } = ROUNDS[round]!;
-  return {
-    from: ((algorithm + 0.5) / RSI_TOOLKITS.length) * 100,
-    to: ((app + 0.5) / EVOLVING_APPS.length) * 100,
-  };
+/** The end of the interface a chip's traces arrive at; those in the middle arrive at the Agent. */
+function endOf(chip: number | null): "start" | "middle" | "end" {
+  const place = (chip ?? 2) % 5;
+  return place < 2 ? "start" : place > 2 ? "end" : "middle";
 }
 
-/** The signal's way as places on the interface: `along` it, and `over` it from the apps' edge. */
-function route(round: number, across: boolean): Keyframe[] {
-  const { from, to } = ends(round);
-  const at = (along: number, over: number) =>
-    across ? `translate(${along}%, ${over}%)` : `translate(${over}%, ${along}%)`;
-  return [
-    { transform: at(from, 100), opacity: 1 },
-    { transform: at(from, LANE), opacity: 1, offset: LEGS_MS[0] / SIGNAL_MS, easing: ALONG },
-    { transform: at(to, LANE), opacity: 1, offset: 1 - LEGS_MS[2] / SIGNAL_MS },
-    { transform: at(to, 0), opacity: 1 },
-  ];
-}
-
-/** The way the signal has gone: three straight lines, each growing from where it came. */
-function Trace({ round, across, drawn }: { round: number; across: boolean; drawn: boolean }) {
-  const { from, to } = ends(round);
-  const line = (along: number, length: number, over: number, depth: number): CSSProperties =>
-    across
-      ? {
-          left: `${along}%`,
-          width: length && `${length}%`,
-          top: `${over}%`,
-          height: depth && `calc(${depth}% + 3px)`,
-        }
-      : {
-          top: `${along}%`,
-          height: length && `${length}%`,
-          left: `${over}%`,
-          width: depth && `calc(${depth}% + 3px)`,
-        };
-  const legs = [
-    { style: line(from, 0, LANE, 100 - LANE), grows: "in", easing: "linear" },
-    {
-      style: line(Math.min(from, to), Math.abs(to - from), LANE, 0),
-      grows: to > from ? "on" : "back",
-      easing: ALONG,
-    },
-    { style: line(to, 0, 0, LANE), grows: "in", easing: "linear" },
-  ];
-  return legs.map(({ style, grows, easing }, i) => (
-    <span
-      key={i}
-      className="algo-trace"
-      data-grows={grows}
-      data-drawn={drawn}
-      style={{
-        ...style,
-        animationDuration: `${LEGS_MS[i]}ms`,
-        animationDelay: `${LEGS_MS.slice(0, i).reduce((sum, ms) => sum + ms, 0)}ms`,
-        animationTimingFunction: easing,
-      }}
-    />
-  ));
+/** A light on each of a chip's traces, once, from its pins to the interface. */
+function Signal({ traces }: { traces: Place["traces"] }) {
+  const lights = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const running = [...(lights.current?.children ?? [])].map((light, i) => {
+      const at = ([x, y]: Point) => `translate(${x}px, ${y}px)`;
+      const frames = wayAlong(traces[i]!).map(({ at: point, share }) => ({
+        transform: at(point),
+        opacity: 1,
+        offset: share,
+      }));
+      return light.animate(frames, {
+        duration: SIGNAL_MS,
+        delay: ((i * 5) % traces.length) * STAGGER_MS,
+      });
+    });
+    return () => running.forEach((animation) => animation.cancel());
+  }, [traces]);
+  return (
+    <span ref={lights}>
+      {traces.map((_, i) => (
+        <i key={i} className="board-light" />
+      ))}
+    </span>
+  );
 }
 
 export function AlgorithmsScene({
@@ -123,17 +77,17 @@ export function AlgorithmsScene({
 }) {
   const s = algorithmsStrings(locale);
   const { ref: box, width } = useWidth<HTMLDivElement>(
-    typeof window === "undefined" ? 1152 : Math.min(1152, window.innerWidth - 32),
+    typeof window === "undefined"
+      ? 1184
+      : Math.min(1184, window.innerWidth - (window.innerWidth < 768 ? 40 : 48)),
   );
-  const across = width >= ACROSS_FROM;
+  const board = useMemo(() => layBoard(width), [width]);
   const reduced = usePrefersReducedMotion();
-  // The middle of the picture decides: it starts once it can be seen what it does.
+  // The middle of the board decides: it starts once it can be seen what it does.
   const { ref: middle, active } = useVisibleActivity<HTMLDivElement>();
-  // `null` before the first round.
+  // `null` before the first turn.
   const [at, setAt] = useState<Progress | null>(FINISHED);
   const [waiting, setWaiting] = useState(false);
-  const signal = useRef<HTMLSpanElement>(null);
-  const light = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     const top = middle.current?.getBoundingClientRect().top ?? 0;
@@ -152,86 +106,99 @@ export function AlgorithmsScene({
     if (!playing) return;
     const timer = window.setTimeout(
       () => {
-        const next = at === null ? { round: 0, beat: "plug" as const } : nextProgress(at);
+        const next = at === null ? { turn: 0, beat: "plug" as const } : nextProgress(at);
         if (next) setAt(next);
         else setWaiting(false);
       },
-      at === null ? 500 : BEAT_MS[at.beat],
+      at === null ? 700 : BEAT_MS[at.beat],
     );
     return () => window.clearTimeout(timer);
   }, [playing, at]);
 
-  const running = playing && at?.beat === "run" ? at.round : null;
-  useEffect(() => {
-    if (running === null) return;
-    const frames = route(running, across);
-    const travel = [signal, light].map(({ current }) => current?.animate(frames, SIGNAL_MS));
-    return () => travel.forEach((animation) => animation?.cancel());
-  }, [running, across]);
-
-  const round = at && ROUNDS[at.round];
+  const out = chipOut(at);
+  const atWork = chipAtWork(at);
+  // While one chip goes in or out, two others are heard: the rest of the board is at work too.
+  const heard =
+    !playing || at === null
+      ? []
+      : at.beat === "run"
+        ? [TURNS[at.turn]!]
+        : at.beat === "lift"
+          ? [3, 6].map((ahead) => TURNS[(at.turn + ahead) % TURNS.length]!)
+          : [];
   return (
     <div ref={box}>
-      <div className="algo" data-across={across} role="group" aria-label={s.picture}>
-        <p className="algo-label" data-side="start">
-          {s.interface}
-        </p>
-        <p className="algo-label" data-side="end">
-          {s.pairs}
-        </p>
-        <ul className="algo-apps">
-          {EVOLVING_APPS.map((app, i) => {
-            const version = versionOf(i, at);
-            const { tile, glyph } = APP_LOOK[app];
+      <div
+        className="board"
+        data-across={board.across}
+        data-moving={waiting}
+        data-tight={board.width < 340}
+        style={{ height: board.height }}
+        role="group"
+        aria-label={s.picture}
+      >
+        <svg className="board-traces" width={board.width} height={board.height} aria-hidden="true">
+          {board.places.map(({ traces }, i) => {
+            const d = traces.map(pathOf).join("");
             return (
-              <li key={app} data-on={round?.app === i && at?.beat === "better"}>
-                <MadeAppMark tile={tile} size={28}>
-                  <SiteGlyph name={glyph} width={16} height={16} />
-                </MadeAppMark>
-                <strong>{s.apps[app]}</strong>
-                <span className="algo-version">v{version}</span>
-              </li>
+              <g key={i} data-out={out === i} data-lit={atWork === i}>
+                <path d={d} />
+                <path className="board-lit" d={d} />
+              </g>
             );
           })}
-        </ul>
-        <div ref={middle} className="algo-bus" aria-hidden="true">
-          <span className="algo-field">
-            <span ref={light} className="algo-light" />
-          </span>
-          {at && at.beat !== "plug" && (
-            <Trace key={at.round} round={at.round} across={across} drawn={waiting} />
-          )}
-          <span ref={signal} className="algo-signal" />
+        </svg>
+        <div className="board-hub" style={boxStyle(board.hub)}>
+          <p className="board-interface">{s.interface}</p>
+          <div
+            ref={middle}
+            className="board-bus"
+            data-lit={atWork !== null}
+            data-from={endOf(atWork)}
+          >
+            <p className="board-agent">Agent</p>
+          </div>
         </div>
         <ExternalLinkScope>
-          <ul className="algo-modules">
-            {RSI_TOOLKITS.map(({ name, paper }, i) => (
-              <li key={name} data-on={round?.algorithm === i}>
-                <span className="algo-pin" aria-hidden="true">
-                  <i />
-                </span>
-                {paper === null ? (
-                  <span className="algo-module">
-                    <strong>{name}</strong>
-                    <small>{s.builtIn}</small>
-                  </span>
-                ) : (
-                  <ExternalLink
-                    href={`https://arxiv.org/abs/${paper.arxiv}`}
-                    className="algo-module"
-                    aria-label={s.paper(name, paper.venue)}
-                  >
-                    <strong>{name}</strong>
-                    <small>
-                      {paper.venue}
-                      <SiteGlyph name="arrowUpRight" width={11} height={11} />
-                    </small>
-                  </ExternalLink>
-                )}
-              </li>
-            ))}
+          <ul>
+            {RSI_TOOLKITS.map(({ name, paper }, i) => {
+              const place = board.places[i]!;
+              return (
+                <li
+                  key={name}
+                  style={boxStyle(place)}
+                  data-facing={place.facing}
+                  data-out={out === i}
+                  data-lit={atWork === i}
+                >
+                  {paper === null ? (
+                    <span className="board-chip">
+                      <strong>{name}</strong>
+                      <small>{s.builtIn}</small>
+                    </span>
+                  ) : (
+                    <ExternalLink
+                      href={`https://arxiv.org/abs/${paper.arxiv}`}
+                      className="board-chip"
+                      aria-label={s.paper(name, paper.venue)}
+                    >
+                      <strong>{name}</strong>
+                      <small>
+                        {paper.venue}
+                        <SiteGlyph name="arrowUpRight" width={11} height={11} />
+                      </small>
+                    </ExternalLink>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </ExternalLinkScope>
+        <div className="board-signals" aria-hidden="true">
+          {heard.map((chip) => (
+            <Signal key={`${at?.turn}-${chip}`} traces={board.places[chip]!.traces} />
+          ))}
+        </div>
       </div>
     </div>
   );

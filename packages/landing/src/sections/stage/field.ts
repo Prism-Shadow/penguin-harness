@@ -1,5 +1,6 @@
 /**
- * The field: some fifty thousand points on concentric orbits, drawn with WebGL. Seen from above
+ * The field: some fifty thousand points on concentric orbits, drawn with WebGL, as light in the
+ * dark or as ink on paper. Seen from above
  * and to the side it is the orbit of the logo, two crescents of light round whatever stands in
  * the middle; seen from the front it is the ring of the RSI Loop.
  *
@@ -13,6 +14,8 @@ import type { Pose } from "./pose";
 export const MAX_RUNS = 6;
 
 export interface FieldFrame {
+  /** The light theme: points are ink, and where much would shine they are darker and bluer. */
+  paper: boolean;
   /** How many of the points are drawn, 0 to 1; fewer ones are brighter, the ring looks the same. */
   share: number;
   /** Seconds; the orbits turn with it. */
@@ -38,12 +41,12 @@ const POINT = /* glsl */ `
 precision highp float;
 attribute vec4 a;            // angle, orbit 0..1, seed, size
 uniform vec2 uView;          // css px
-uniform float uDpr, uTime, uEnergy, uDisorder, uWave, uRadius, uSpread, uFocal, uOpen, uTurn, uSize, uAway, uGain;
+uniform float uDpr, uTime, uEnergy, uDisorder, uWave, uRadius, uSpread, uFocal, uOpen, uTurn, uSize, uAway, uGain, uPaper;
 uniform vec2 uCentre;
 uniform mat3 uTilt;
 uniform vec3 uRun[${MAX_RUNS}];
 uniform vec4 uQuiet[${MAX_QUIET}];
-varying vec3 vColour;
+varying vec4 vColour;
 varying float vSoft;
 const float TAU = 6.2831853;
 
@@ -94,6 +97,7 @@ void main() {
   float light = body * line * edge * (1.25 + 0.9 * uEnergy);
   light *= 0.72 + 0.28 * sin(seed * 90.0 + uTime * (0.6 + 2.2 * uEnergy));
   light *= 1.0 - 0.6 * uDisorder;
+  float hush = 1.0;
   float core = exp(-orbit * orbit * 9.0);
   light += (0.2 + 0.8 * core) * (tail * 0.75 + head * 1.5);
   float spread = uWave * 1.9;
@@ -104,8 +108,10 @@ void main() {
   for (int i = 0; i < ${MAX_QUIET}; i++) {
     vec4 q = uQuiet[i];
     vec2 d = max(abs(at - q.xy) - q.zw, 0.0);
-    light *= mix(0.06, 1.0, smoothstep(6.0, uAway, length(d)));
+    hush *= mix(0.06, 1.0, smoothstep(6.0, uAway, length(d)));
   }
+  // A faint ink is seen on white where a faint light is not in the dark.
+  light *= mix(hush, hush * hush * hush, uPaper);
 
   // Out of focus a point is larger and as much fainter: near ones soften, the rest stay sharp.
   float blur = smoothstep(1.12, 1.9, near) * 7.0;
@@ -115,7 +121,14 @@ void main() {
 
   vec3 steel = vec3(0.60, 0.69, 0.84), blue = vec3(0.16, 0.44, 1.0), white = vec3(0.86, 0.93, 1.0);
   float heat = clamp(tail * 1.1 + ripple + crescent * 0.42 * (1.0 - uOpen) + 0.12, 0.0, 1.0);
-  vColour = mix(mix(steel, blue, heat), white, clamp(head * 1.3 + ripple * 0.3, 0.0, 1.0)) * light;
+  float peak = clamp(head * 1.3 + ripple * 0.3, 0.0, 1.0);
+  vec3 shine = mix(mix(steel, blue, heat), white, peak) * light;
+  // On paper nothing adds up to white: the same light is the strength of an ink, from slate over
+  // the blue of the logo to its darkest.
+  vec3 slate = vec3(0.36, 0.46, 0.64), ink = vec3(0.06, 0.37, 0.98), deep = vec3(0.01, 0.16, 0.62);
+  vec3 tint = mix(mix(slate, ink, clamp(heat * 1.35, 0.0, 1.0)), deep, peak);
+  float cover = 1.0 - exp(-light * 2.6);
+  vColour = mix(vec4(shine, 0.0), vec4(tint * cover, cover), uPaper);
   vSoft = blur;
   gl_Position = vec4(at / uView * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
   gl_PointSize = light < 0.004 ? 0.0 : max(size * uDpr, 1.0);
@@ -123,28 +136,32 @@ void main() {
 
 const POINT_INK = /* glsl */ `
 precision mediump float;
-varying vec3 vColour;
+varying vec4 vColour;
 varying float vSoft;
 void main() {
   float d = length(gl_PointCoord - 0.5) * 2.0;
   float a = 1.0 - smoothstep(vSoft > 0.5 ? 0.0 : 0.55, 1.0, d);
-  gl_FragColor = vec4(vColour * a, 0.0);
+  gl_FragColor = vColour * a;
 }`;
 
-/** The dark the ring stands in, and what little light its middle throws on it. */
+/** The dark the ring stands in, and what little light its middle throws on it; or the page's white,
+    with the pale blue of a lit room inside the ring. */
 const GROUND = /* glsl */ `
 attribute vec2 a;
 void main() { gl_Position = vec4(a, 0.0, 1.0); }`;
 const GROUND_INK = /* glsl */ `
 precision highp float;
 uniform vec2 uView, uCentre;
-uniform float uDpr, uRadius, uEnergy;
+uniform float uDpr, uRadius, uEnergy, uPaper;
 void main() {
   vec2 at = vec2(gl_FragCoord.x, uView.y * uDpr - gl_FragCoord.y) / uDpr;
   vec2 d = (at - uCentre) / uRadius * vec2(0.8, 1.25);
   float pool = exp(-dot(d, d) * 1.6) * (0.55 + 0.45 * uEnergy);
-  float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) / 255.0;
-  gl_FragColor = vec4(vec3(0.024, 0.029, 0.038) + pool * vec3(0.012, 0.026, 0.062) + grain, 1.0);
+  // Without a sine: of a large number some renderers have none, and the pixel turns black.
+  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) / 255.0;
+  vec3 dark = vec3(0.024, 0.029, 0.038) + pool * vec3(0.012, 0.026, 0.062) + grain;
+  vec3 white = vec3(1.0) - pool * vec3(0.125, 0.07, 0.014) - grain * smoothstep(0.0, 0.1, pool);
+  gl_FragColor = vec4(mix(dark, white, uPaper), 1.0);
 }`;
 
 function program(gl: WebGLRenderingContext, vertex: string, fragment: string) {
@@ -203,7 +220,9 @@ export interface Field {
 /** Null where the browser has no WebGL: the stage is then simply dark. */
 export function createField(canvas: HTMLCanvasElement, small: boolean): Field | null {
   const gl = canvas.getContext("webgl", {
-    alpha: false,
+    // All that is drawn is opaque. But whenever a browser shows the canvas empty, it then shows the
+    // page's ground there, and not black.
+    alpha: true,
     antialias: false,
     depth: false,
     powerPreference: "low-power",
@@ -219,7 +238,8 @@ export function createField(canvas: HTMLCanvasElement, small: boolean): Field | 
   gl.bindBuffer(gl.ARRAY_BUFFER, screen);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
-  gl.blendFunc(gl.ONE, gl.ONE);
+  // A light has no alpha and only adds; an ink covers what lies under it.
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   let [width, height, dpr] = [1, 1, 1];
   const runs = new Float32Array(MAX_RUNS * 3);
   const quiet = new Float32Array(MAX_QUIET * 4);
@@ -230,7 +250,7 @@ export function createField(canvas: HTMLCanvasElement, small: boolean): Field | 
       canvas.height = Math.round(h * ratio);
       gl.viewport(0, 0, canvas.width, canvas.height);
     },
-    draw({ share, time, pose, energy, disorder, runs: lights, wave, quiet: words }) {
+    draw({ paper, share, time, pose, energy, disorder, runs: lights, wave, quiet: words }) {
       gl.disable(gl.BLEND);
       ground.use();
       gl.bindBuffer(gl.ARRAY_BUFFER, screen);
@@ -240,6 +260,7 @@ export function createField(canvas: HTMLCanvasElement, small: boolean): Field | 
       gl.uniform1f(ground.at("uDpr"), dpr);
       gl.uniform1f(ground.at("uRadius"), pose.radius);
       gl.uniform1f(ground.at("uEnergy"), energy);
+      gl.uniform1f(ground.at("uPaper"), paper ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
       gl.enable(gl.BLEND);
@@ -259,8 +280,9 @@ export function createField(canvas: HTMLCanvasElement, small: boolean): Field | 
       set("uFocal", pose.radius * 2.6);
       set("uOpen", pose.open);
       set("uTurn", pose.turn);
-      set("uSize", small ? 1.25 : 1.35);
+      set("uSize", (small ? 1.25 : 1.35) * (paper ? 1.15 : 1));
       set("uGain", share ** -0.6);
+      set("uPaper", paper ? 1 : 0);
       set("uAway", small ? 48 : 110);
       gl.uniformMatrix3fv(point.at("uTilt"), false, pose.tilt);
       runs.fill(0);

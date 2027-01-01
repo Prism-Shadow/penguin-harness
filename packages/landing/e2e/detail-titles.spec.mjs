@@ -70,7 +70,7 @@ for (const path of ["/plugins", "/benchmarks", "/blog"]) {
 test("leaving a direct share before the lazy page mounts restores the homepage title", async ({
   page,
 }) => {
-  const home = "PenguinHarness - The open, self-hosted RSI platform";
+  const home = "PenguinHarness - Open Self-Hosting RSI Platform";
   await page.route("**/amsp/", async (route) => {
     const response = await route.fetch();
     const body = shellFor(await response.text(), "https://penguin.ooo/amsp/", {

@@ -7,16 +7,15 @@ import {
   useChartWidth,
   useSiteLocale,
 } from "@prismshadow/penguin-ui/site";
-import type { Measure, NodeSummary } from "../../../../../docs/map/src/types";
 import { parts } from "../../../lib/map/parts-data";
-import { changeOf, METRICS, valueOf, writerOf } from "../../../lib/map/metrics";
-import type { Metric } from "../../../lib/map/metrics";
+import { changeOf, METRICS } from "../../../lib/map/metrics";
+import type { Metric, Numbers } from "../../../lib/map/metrics";
+import type { Scenario } from "../../../lib/map/source";
 import { S } from "../../../lib/strings";
 import { versionName } from "./metric";
 
-function Chart({ metric, measured }: { metric: Metric; measured: readonly Measure[] }) {
-  const words = S.map.scenarios;
-  const { title } = words.metrics[metric];
+function Chart({ metric, numbers }: { metric: Metric; numbers: Numbers }) {
+  const { title, versions, max, write } = numbers;
   const [frame, width] = useChartWidth();
   return (
     <div ref={frame} className="sh-chart">
@@ -24,12 +23,12 @@ function Chart({ metric, measured }: { metric: Metric; measured: readonly Measur
         <LineChart
           key={metric}
           area
-          categories={measured.map(({ version }) => versionName(version))}
-          series={[{ label: title, values: measured.map((measure) => valueOf(metric, measure)) }]}
+          categories={versions.map(({ version }) => versionName(version))}
+          series={[{ label: title, values: versions.map(({ value }) => value) }]}
           width={width}
           height={240}
-          max={metric === "quality" ? 100 : undefined}
-          fmtValue={writerOf(metric, measured, words.seconds)}
+          max={max}
+          fmtValue={write}
           label={title}
         />
       )}
@@ -38,15 +37,15 @@ function Chart({ metric, measured }: { metric: Metric; measured: readonly Measur
 }
 
 /** The newest value and how far it is from the one before, with what the tile says by colour. */
-function Newest({ metric, measured }: { metric: Metric; measured: readonly Measure[] }) {
+function Newest({ numbers }: { numbers: Numbers }) {
   const words = S.map.scenarios;
-  const write = writerOf(metric, measured, words.seconds);
-  const change = changeOf(metric, measured, write, words.points);
-  const before = measured.at(-2);
+  const { versions, write } = numbers;
+  const change = changeOf(numbers, words.points);
+  const [now, before] = [versions.at(-1)!, versions.at(-2)];
   return (
     <p className="sh-newest">
-      {versionName(measured.at(-1)!.version)}
-      <b>{write(valueOf(metric, measured.at(-1)!))}</b>
+      {versionName(now.version)}
+      <b>{write(now.value)}</b>
       {change && before && (
         <em data-change={change.is}>
           {words.change(change.is === "same" ? words.same : change.by, versionName(before.version))}
@@ -59,12 +58,12 @@ function Newest({ metric, measured }: { metric: Metric; measured: readonly Measu
 
 export default function History({
   scenario,
-  measured,
+  numbers,
   first,
   onClose,
 }: {
-  scenario: NodeSummary;
-  measured: readonly Measure[];
+  scenario: Scenario;
+  numbers: Record<Metric, Numbers>;
   /** The number that was clicked. */
   first: Metric;
   onClose(): void;
@@ -72,9 +71,12 @@ export default function History({
   const { locale } = useSiteLocale();
   const words = S.map.scenarios;
   const [metric, setMetric] = useState(first);
-  const cost = writerOf("cost", measured, words.seconds);
-  const time = writerOf("speed", measured, words.seconds);
-  const newest = [...measured].reverse();
+  const { walk } = scenario;
+  const newest = (walk.measured ?? []).map((measure, at) => ({ ...measure, at })).reverse();
+  const how =
+    "metrics" in walk
+      ? walk.how?.[locale]
+      : parts.measurement && words.how(parts.measurement.model);
   return (
     <Modal
       open
@@ -88,28 +90,33 @@ export default function History({
         <SiteSegmented
           role="tablist"
           label={words.metric}
-          options={METRICS.map((id) => ({ id, label: words.metrics[id].title }))}
+          options={METRICS.filter((id) => numbers[id].versions.length > 0).map((id) => ({
+            id,
+            label: words.metrics[id].title,
+          }))}
           value={metric}
           onChange={setMetric}
         />
-        <p>{words.metrics[metric].means}</p>
+        <p>{numbers[metric].means}</p>
       </div>
-      <Newest metric={metric} measured={measured} />
-      <Chart metric={metric} measured={measured} />
+      <Newest numbers={numbers[metric]} />
+      <Chart metric={metric} numbers={numbers[metric]} />
       <div className="sh-runs">
         <table>
           <thead>
             <tr>
               <th scope="col">{words.runs.version}</th>
               <th scope="col">{words.runs.date}</th>
-              <th scope="col">{words.runs.steps}</th>
-              <th scope="col">{words.runs.cost}</th>
-              <th scope="col">{words.runs.time}</th>
+              {METRICS.map((id) => (
+                <th key={id} scope="col">
+                  {numbers[id].column}
+                </th>
+              ))}
             </tr>
           </thead>
-          {newest.map(({ version, date, of, runs }) => (
+          {newest.map(({ version, date, runs, at: measure }) => (
             <tbody key={version}>
-              {runs.map(({ steps, usd, seconds }, at) => (
+              {runs.map((_, at) => (
                 <tr key={at}>
                   {at === 0 && (
                     <>
@@ -119,18 +126,16 @@ export default function History({
                       <td rowSpan={runs.length}>{date}</td>
                     </>
                   )}
-                  <td>
-                    {steps}/{of}
-                  </td>
-                  <td>{cost(usd)}</td>
-                  <td>{time(seconds)}</td>
+                  {METRICS.map((id) => (
+                    <td key={id}>{numbers[id].cell(measure, at)}</td>
+                  ))}
                 </tr>
               ))}
             </tbody>
           ))}
         </table>
       </div>
-      {parts.measurement && <p className="sh-how">{words.how(parts.measurement.model)}</p>}
+      {how && <p className="sh-how">{how}</p>}
     </Modal>
   );
 }
