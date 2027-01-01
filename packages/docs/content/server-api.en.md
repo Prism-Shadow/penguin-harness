@@ -1392,10 +1392,14 @@ Interactive shells on the server host. The Web App's terminals use these routes,
 | DELETE | `/api/terminals/:id` | Kills the terminal; 204 |
 | GET | `/api/terminals/:id/capture?start=&end=` | The screen contents as plain text |
 | POST | `/api/terminals/:id/keys` | Sends input: `{keys, literal?}` → `{ok: true}` |
+| POST | `/api/terminals/commands` | Runs one command where a conversation's Agent runs its own: `{sessionId, key, command, cols?, rows?}` → 201 with the terminal's info |
+| GET | `/api/terminals/commands?sessionId=&key=` | The caller's latest command under that `key`: `{terminal, screen}` |
 
 - `cwd` defaults to the home directory, and `shell` to the user's login shell.
 - `sessionId` names the conversation the terminal is opened for. Every terminal's info carries it, `null` for one opened without it; the Web App lists a conversation's own terminals only. It is a label within the caller's own terminals, not a permission, and a value that is not a non-empty string or `null` returns `400`. `PATCH` requires it (`null` files the terminal under no conversation).
 - `keys` is literal text or a key token: `Enter`, `Tab`, `Escape`, `Backspace`, `Space`, `Up`, `Down`, `Left`, `Right`, `Home`, `End`, `PageUp`, `PageDown`, `Delete`, or a control chord such as `C-c`. With `literal: true`, the text is sent exactly as given. A terminal whose shell has exited returns `409` `terminal_exited`.
+- A command of `/api/terminals/commands` starts as one of the Agent's own does: the conversation's folder, vault, proxy setting and sandbox, and not at all when the sandbox cannot be kept (`409` `command_not_startable`). It is then a terminal like any other, its owner's alone, whose info also carries `command`. `key` is the client's name for the place it was started from: a second start under it is refused while the first runs (`409` `command_running`). An archived conversation runs none (`409` `session_archived`), and a command with characters that cannot be seen is refused (`400` `command_not_readable`). Five minutes after the end the screen is dropped (`screen: false`); how it ended is known until the server restarts.
+- Every route here takes a signed-in session and not the local API token an Agent's commands hold, also when it is reached through `/server/:machineId/`.
 - The byte stream does not use these routes: it is a WebSocket at `GET /api/terminals/:id/stream` (an Upgrade request).
 - A request without a valid session or token returns `401` `unauthorized`.
 

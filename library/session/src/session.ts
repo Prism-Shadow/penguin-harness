@@ -9,6 +9,7 @@ import type {
   ApprovalDecision,
   ApproveFn,
   BackgroundCommandInfo,
+  CommandLaunch,
   BackgroundSubagentInfo,
   BackgroundTaskDoneEvent,
   CompactAvailability,
@@ -330,6 +331,8 @@ export interface RuntimeSession {
   onBackgroundMessage?(listener: (msg: AmspRecord) => void): void;
   /** Background command processes owned by the Session's environment (core `Session.listBackgroundCommands`). Optional: test fakes may omit it. */
   listBackgroundCommands?(): BackgroundCommandInfo[];
+  /** How a command a person runs in this Session's environment is started (core `Session.commandLaunch`). Optional: without it there is no such terminal. */
+  commandLaunch?(cmd: string): CommandLaunch | undefined;
   /** Kills one background command process (core `Session.killBackgroundCommand`); false when the id is unknown. Optional, like listBackgroundCommands. */
   killBackgroundCommand?(processId: string): boolean;
   /** Hands one EXECUTING tool call back as a background task (core `Session.detachToolCall`). Optional: test fakes may omit it, reading as "not_running". */

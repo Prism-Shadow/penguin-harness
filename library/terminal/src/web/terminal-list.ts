@@ -224,7 +224,8 @@ export function refreshTerminals(): Promise<void> {
         for (const id of pendingKills.keys()) {
           if (!listed.has(id)) pendingKills.delete(id); // fully gone: nothing left to hide
         }
-        return terminals.filter((t) => t.alive && !isPendingKill(t.id));
+        // A command run from a reply has its place there (command-runs.ts), not among the shells.
+        return terminals.filter((t) => t.alive && t.command === undefined && !isPendingKill(t.id));
       };
       /** Shows a list unless this window changed it since the round began (see below). */
       const show = (live: TerminalInfo[], answeredAll: boolean): boolean => {

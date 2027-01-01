@@ -430,6 +430,13 @@ export interface ConfinedSpawn {
   runnerLines?: readonly string[];
 }
 
+/** A command ready to start: the whole argv (shell and sandbox included), the folder and the environment. */
+export interface CommandLaunch {
+  argv: readonly string[];
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+}
+
 /**
  * An approved tool-call execution request.
  * Docs: /docs/interfaces § "ToolExecutionRequest and EnvironmentConfig".
@@ -571,6 +578,12 @@ export interface EnvironmentInterface {
   listBackgroundCommands?(): BackgroundCommandInfo[];
   /** Kills one background command process by id (whole process group); false when the id is unknown. Optional, like listBackgroundCommands. */
   killBackgroundCommand?(processId: string): boolean;
+  /**
+   * How a command a person runs here himself is started, in a terminal the host opens: the
+   * shell, folder, environment and sandbox of this environment's own commands. Starts nothing;
+   * throws when the sandbox cannot be kept. Optional: without it there is no such terminal.
+   */
+  commandLaunch?(cmd: string): CommandLaunch;
   /**
    * Asks one EXECUTING tool call to hand its work back as a background task, so the turn can
    * close and the conversation carry on (the Web App's per-card button). Addressed by

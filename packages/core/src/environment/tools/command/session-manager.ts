@@ -10,11 +10,12 @@
  * Docs: /docs/tools § "Background session caps".
  */
 import { statSync } from "node:fs";
-import { ManagedSession } from "./session.js";
+import { ManagedSession, commandLaunch } from "./session.js";
+import type { SpawnOptions } from "./session.js";
 import { mergeEnvLayers, prependPathEnv } from "./path-prepend.js";
 import { bundledRipgrepDir } from "./ripgrep.js";
 import { BackgroundRegistry } from "../background/index.js";
-import type { ProxyEnvPolicy, SpawnConfiner } from "../../../interfaces/index.js";
+import type { CommandLaunch, ProxyEnvPolicy, SpawnConfiner } from "../../../interfaces/index.js";
 
 /** Concurrent managed-session cap: evicts once exceeded (exited sessions first, otherwise LRU — killing a background process has bounded cost). */
 const MAX_SESSIONS = 64;
@@ -34,6 +35,9 @@ const HARDENED_ENV: NodeJS.ProcessEnv = {
   PAGER: "cat",
   GIT_PAGER: "cat",
 };
+
+/** In place of {@link HARDENED_ENV} for a command in a terminal, where somebody answers: colours on, no prompt off. */
+const TERMINAL_ENV: NodeJS.ProcessEnv = { TERM: "xterm-256color", COLORTERM: "truecolor" };
 
 /**
  * Variables **removed** from the child environment (removed, not blanked: a program that
@@ -288,6 +292,16 @@ export class CommandSessionManager {
 
   /** Starts a command, returning an **unregistered** session (no process_id yet). */
   spawn(opts: { cmd: string; cwd: string }): ManagedSession {
+    return new ManagedSession(this.spawnOptions(opts, HARDENED_ENV));
+  }
+
+  /** What {@link spawn} would start, for a terminal a person sits at; starts nothing. */
+  launch(opts: { cmd: string; cwd: string }): CommandLaunch {
+    const { argv, cwd, env } = commandLaunch(this.spawnOptions(opts, TERMINAL_ENV));
+    return { argv, cwd, env };
+  }
+
+  private spawnOptions(opts: { cmd: string; cwd: string }, last: NodeJS.ProcessEnv): SpawnOptions {
     if (this.registry.isDisposed) {
       throw new Error("command session manager disposed");
     }
@@ -301,7 +315,7 @@ export class CommandSessionManager {
     const append = this.pathAppend();
     const hostEnv = prependPathEnv(hostEnvForChild(this.proxyEnv?.() ?? null), prepend);
     const confiner = this.confineSpawn?.() ?? null;
-    return new ManagedSession({
+    return {
       cmd: opts.cmd,
       cwd: opts.cwd,
       ...(prepend.length > 0 ? { pathPrepend: prepend } : {}),
@@ -319,11 +333,11 @@ export class CommandSessionManager {
       // Spread order is priority: vault overrides host variables of the same name; the
       // host's control variables (controlEnv) override the vault — they are the hosting
       // server's own wiring (API URL/token, Session coordinates) and a vault entry must
-      // not silently point commands at another server; and HARDENED_ENV comes last — the
-      // hardening entries (GIT_EDITOR/PAGER etc. that prevent interactive hangs) are never
-      // overridable by anything. The host side is stripped of the harness's own variables
-      // first (see STRIPPED_ENV_KEYS) and has the proxyEnv policy applied (strip or
-      // inject); the vault still wins over the host env — over an injected proxy too — so
+      // not silently point commands at another server; and `last` comes last — the
+      // hardening entries of an Agent's command (GIT_EDITOR/PAGER etc. that prevent
+      // interactive hangs) are never overridable by anything. The host side is stripped of
+      // the harness's own variables first (see STRIPPED_ENV_KEYS) and has the proxyEnv
+      // policy applied (strip or inject); the vault still wins over the host env — over an injected proxy too — so
       // a user who genuinely wants PORT, or their own proxy, in commands can set it there.
       //
       // The strip governs inheritance only: it runs inside hostEnvForChild and never
@@ -333,8 +347,8 @@ export class CommandSessionManager {
       // inheritance, while the control variables the host does sanction arrive as injected
       // values rather than as surviving copies. Pinned by the "an explicit injection
       // layered after the strip wins" test.
-      env: mergeEnvLayers([hostEnv, this.vault, this.controlEnv?.() ?? {}, HARDENED_ENV]),
-    });
+      env: mergeEnvLayers([hostEnv, this.vault, this.controlEnv?.() ?? {}, last]),
+    };
   }
 
   /** Registers a still-running session as a background process, allocating and returning a unique `process_id`. */

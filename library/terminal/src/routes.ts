@@ -20,6 +20,7 @@
  *
  *   GET    /api/terminals            list the caller's terminals
  *   POST   /api/terminals            create one (cwd defaults to the home directory)
+ *   *      /api/terminals/commands   one command of a conversation instead of a shell (commands.ts)
  *   GET    /api/terminals/:id        one terminal's metadata
  *   PATCH  /api/terminals/:id        file it under another conversation (`sessionId`)
  *   DELETE /api/terminals/:id        kill it
@@ -43,8 +44,10 @@ import { Hono } from "hono";
 import type { MiddlewareHandler } from "hono";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
+import { commandRoutes } from "./commands.js";
+import type { SessionCommands } from "./commands.js";
 import type { TerminalManager } from "./manager.js";
-import type { IdentifiedUser, Identity } from "./identity.js";
+import type { Identity, TerminalEnv } from "./identity.js";
 
 /**
  * Key tokens accepted by POST /keys, so a caller can send Enter or Ctrl-C without
@@ -111,8 +114,6 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
   }
 }
 
-type TerminalEnv = { Variables: { user: IdentifiedUser } };
-
 /**
  * The terminal route group, mounted into the platform's one Hono app beside the business
  * groups (see http/app.ts's HttpModule). Decline (unknown path/method) and error
@@ -125,6 +126,7 @@ export function terminalRoutes(
   manager: TerminalManager,
   identity: Identity,
   resourceAccess?: SessionResourceAccess,
+  commands?: SessionCommands,
 ): Hono<TerminalEnv> {
   const app = new Hono<TerminalEnv>();
 
@@ -137,15 +139,17 @@ export function terminalRoutes(
     await next();
   };
 
-  const checkedSession = (value: unknown, userId: string): string | null => {
-    const sessionId = sessionIdOf(value);
-    if (sessionId === null) return null;
+  const readable = (sessionId: string, userId: string) => {
     if (!resourceAccess) throw new HttpError(503, "unavailable", "Session access is unavailable.");
     return readableSession(
       resourceAccess.sessions.findById(sessionId),
       { userId },
       resourceAccess.access,
-    ).sessionId;
+    );
+  };
+  const checkedSession = (value: unknown, userId: string): string | null => {
+    const sessionId = sessionIdOf(value);
+    return sessionId === null ? null : readable(sessionId, userId).sessionId;
   };
 
   if (resourceAccess) {
@@ -202,6 +206,19 @@ export function terminalRoutes(
     const userId = c.var.user.userId;
     return json(await create(body, manager, userId, checkedSession(body.sessionId, userId)), 201);
   });
+  if (commands) {
+    commandRoutes(app, {
+      gate,
+      readable: (value, userId) => {
+        const sessionId = sessionIdOf(value);
+        if (sessionId === null) throw badRequest("sessionId is required.");
+        return readable(sessionId, userId);
+      },
+      readBody,
+      manager,
+      commands,
+    });
+  }
   app.get("/api/terminals/:id", gate, (c) =>
     json(manager.require(c.req.param("id"), c.var.user.userId).info()),
   );

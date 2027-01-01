@@ -21,6 +21,7 @@ import { prepareNewChatDraft } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
+import { useReplyTerminals } from "../reply-terminals";
 import { useListedSubagents } from "../use-listed-subagents";
 
 import { openPanel } from "../../dock";
@@ -138,6 +139,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   );
   const pricingOf = (ref: ModelRefDto | null) => turnPricing(models?.models, ref);
   const modelPricing = pricingOf(activeModelRef);
+  const terminal = useReplyTerminals(selected);
   const ctx: StreamRenderContext = {
     pendingApprovals: stream.pendingApprovals,
     bodies: stream.bodies,
@@ -194,7 +196,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     onFork,
     a2uiActions,
     ...(selected !== null
-      ? { answering: { conversation: selected.sessionId, fill: prefillComposer } }
+      ? { answering: { conversation: selected.sessionId, fill: prefillComposer, terminal } }
       : {}),
   };
 

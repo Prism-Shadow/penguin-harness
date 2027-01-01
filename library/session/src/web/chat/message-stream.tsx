@@ -36,6 +36,7 @@ import {
   S,
   useRegionRevealed,
 } from "@prismshadow/penguin-web/internal";
+import type { ReplyTerminal } from "@prismshadow/penguin-web-plugin";
 import { WorkspaceLinksProvider } from "@prismshadow/penguin-web/internal-hub";
 import type {
   ChatItem,
@@ -167,9 +168,14 @@ export interface StreamRenderContext {
   /**
    * The open conversation, for replies a reader can answer: `fill` puts text in its message box,
    * and keeps its identity. Honored as `a2uiActions` is: on the main conversation's last reply
-   * while nothing was said after it.
+   * while nothing was said after it. `terminal` is a reply's own (reply-terminals.ts), by its
+   * name, for every reply of the main conversation.
    */
-  answering?: { conversation: string; fill: (text: string) => void };
+  answering?: {
+    conversation: string;
+    fill: (text: string) => void;
+    terminal?: (replyKey: string) => ReplyTerminal | undefined;
+  };
   /**
    * Unfolds the values a history window carried folded (a tool's output, a long argument, a
    * thinking block) when their row is opened. Absent, a folded row keeps its preview.

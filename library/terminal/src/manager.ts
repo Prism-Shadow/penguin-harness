@@ -24,6 +24,7 @@ import {
   TerminalSession,
   expandHomePath,
   type CreateTerminalSessionOptions,
+  type TerminalCommand,
   type TerminalNotice,
   type TerminalSessionInfo,
 } from "./session.js";
@@ -35,6 +36,10 @@ import type { UnpackAssets } from "./pty-module.js";
 /** How long an exited session stays listable/attachable before it is disposed. */
 export const EXITED_SESSION_GRACE_MS = 5 * 60 * 1000;
 const KILL_GRACE_MS = 2000;
+/** How long a command that is stopped has to end by itself: less than a close waits for it. */
+const COMMAND_KILL_GRACE_MS = 1000;
+/** How many ended commands the manager still says the end of, once their screens are gone. */
+const ENDED_COMMANDS = 200;
 /**
  * How long a server that stops waits for its shells to end by themselves. The desktop app gives the
  * whole stop six seconds before it kills the server.
@@ -56,6 +61,8 @@ export interface CreateTerminalRequest {
   cols?: number;
   rows?: number;
   shell?: string;
+  /** One command instead of a shell; its key names it in the conversation. */
+  command?: TerminalCommand;
 }
 
 export class TerminalManager {
@@ -103,6 +110,8 @@ export class TerminalManager {
   }
 
   private readonly sessions = new Map<string, TerminalSession>();
+  /** How commands ended, the oldest first: never what they printed. */
+  private readonly endedCommands = new Map<string, TerminalSessionInfo>();
   private readonly reapTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Exit-listener unsubscribers, so quiesce() can detach this manager from delivered ptys. */
   private readonly exitUnsubs = new Set<() => void>();
@@ -116,8 +125,18 @@ export class TerminalManager {
     // From here through track() no operation yields. Concurrent first opens therefore
     // see the preceding request's actual PTY, including when the user's quota is full.
     if (request.reuseSession && request.sessionId) {
-      const existing = owned.findLast((session) => session.info().sessionId === request.sessionId);
+      const existing = owned.findLast(
+        (session) => session.info().sessionId === request.sessionId && session.command == null,
+      );
       if (existing) return existing;
+    }
+    const { command } = request;
+    const commandId =
+      command === undefined
+        ? null
+        : commandName(request.ownerUserId, request.sessionId ?? "", command.key);
+    if (commandId !== null && owned.some((session) => commandNameOf(session) === commandId)) {
+      throw new HttpError(409, "command_running", "This command is still running.");
     }
     const limit = this.opts.maxOpen?.() ?? MAX_TERMINALS_PER_USER;
     if (owned.length >= limit) {
@@ -141,7 +160,9 @@ export class TerminalManager {
     // Stable display number: smallest free among the user's live terminals, and it stays
     // with this terminal for life. (Positional numbering would renumber tabs on every
     // reorder — a dragged tab must keep its number so the user can see where it went.)
-    const usedSeqs = new Set(owned.map((session) => session.seq));
+    const usedSeqs = new Set(
+      owned.filter((session) => session.command == null).map((session) => session.seq),
+    );
     let seq = 1;
     while (usedSeqs.has(seq)) seq += 1;
 
@@ -162,6 +183,7 @@ export class TerminalManager {
       ...(request.cols !== undefined ? { cols: request.cols } : {}),
       ...(request.rows !== undefined ? { rows: request.rows } : {}),
       ...(request.shell !== undefined ? { shell: request.shell } : {}),
+      ...(command !== undefined ? { command } : {}),
     };
 
     let session: TerminalSession;
@@ -176,13 +198,32 @@ export class TerminalManager {
       throw new HttpError(
         500,
         "terminal_spawn_failed",
-        (said.startsWith("Terminals cannot start") ? said : `Could not start a shell: ${said}`) +
+        (said.startsWith("Terminals cannot start")
+          ? said
+          : `Could not start ${command === undefined ? "a shell" : "the command"}: ${said}`) +
           (hint === null ? "" : ` (${hint})`),
       );
     }
 
+    if (commandId !== null) this.endedCommands.delete(commandId);
     this.track(session);
     return session;
+  }
+
+  /**
+   * The command a user ran under `key` in a conversation: the latest, running or ended. Its
+   * screen is there while the terminal is; the end is remembered after it.
+   */
+  findCommand(
+    userId: string,
+    sessionId: string,
+    key: string,
+  ): { info: TerminalSessionInfo; screen: boolean } | null {
+    const name = commandName(userId, sessionId, key);
+    const session = this.list(userId).findLast((each) => commandNameOf(each) === name);
+    if (session !== undefined) return { info: session.info(), screen: true };
+    const info = this.endedCommands.get(name);
+    return info === undefined ? null : { info, screen: false };
   }
 
   /**
@@ -193,11 +234,25 @@ export class TerminalManager {
    */
   private track(session: TerminalSession): void {
     this.sessions.set(session.id, session);
-    this.exitUnsubs.add(session.onExit(() => this.scheduleReap(session.id)));
+    this.exitUnsubs.add(session.onExit(() => this.ended(session)));
     this.unregisters.set(
       session.id,
       this.resources.register(resourceId(session.id), session, () => session.dispose()),
     );
+  }
+
+  private ended(session: TerminalSession): void {
+    this.scheduleReap(session.id);
+    const name = commandNameOf(session);
+    if (name === null) return;
+    const info = session.info();
+    this.endedCommands.set(name, {
+      ...info,
+      exit: info.exit === null ? null : { ...info.exit, lastOutputLines: [] },
+    });
+    if (this.endedCommands.size > ENDED_COMMANDS) {
+      this.endedCommands.delete(this.endedCommands.keys().next().value!);
+    }
   }
 
   /**
@@ -210,7 +265,7 @@ export class TerminalManager {
       const session = this.resources.claim<TerminalSession>(resourceId(id));
       if (session === undefined) continue;
       this.sessions.set(session.id, session);
-      this.exitUnsubs.add(session.onExit(() => this.scheduleReap(session.id)));
+      this.exitUnsubs.add(session.onExit(() => this.ended(session)));
       // Re-register under THIS generation: the overwrite retires the previous owner's
       // paired unregister (it no-ops from now on), and ours becomes the live one — the
       // registry's ownership rule, applied to adoption.
@@ -290,7 +345,10 @@ export class TerminalManager {
   kill(id: string, userId: string): void {
     const session = this.require(id, userId);
     session.kill();
-    this.scheduleReap(id, KILL_GRACE_MS);
+    // A command's card goes on showing its screen and how it ended, so it keeps the usual grace.
+    if (session.command != null)
+      setTimeout(() => session.killCommand(), COMMAND_KILL_GRACE_MS).unref();
+    else this.scheduleReap(id, KILL_GRACE_MS);
   }
 
   /** Closing from the manager waits until the live slot is released, including a shell ignoring HUP. */
@@ -361,6 +419,17 @@ export class TerminalManager {
     for (const session of this.sessions.values()) session.dispose();
     this.sessions.clear();
   }
+}
+
+/** One user's one command in one conversation. */
+function commandName(userId: string, sessionId: string, key: string): string {
+  return JSON.stringify([userId, sessionId, key]);
+}
+
+function commandNameOf(session: TerminalSession): string | null {
+  // `== null`: a shell handed over by a build from before commands has no such field.
+  if (session.command == null) return null;
+  return commandName(session.ownerUserId, session.info().sessionId ?? "", session.command.key);
 }
 
 /** Expands `~`, requires an absolute path, and verifies it is a readable directory. */

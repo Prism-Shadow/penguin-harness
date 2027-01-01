@@ -238,6 +238,7 @@ The interface carries two planes, and only the first belongs to the agent loop:
 | Optional management member | Purpose |
 | --- | --- |
 | `listBackgroundCommands()`, `killBackgroundCommand(processId)` | List the background command processes; kill one by id (the whole process group) |
+| `commandLaunch(cmd)` | The argv, folder and environment with which a host opens a terminal for a command the user runs himself, in the surroundings of the Agent's own commands; starts nothing and throws when the sandbox cannot be kept |
 | `probeBackgroundCommandServices()` | Refresh the listen-port probe behind a command's detected service URL |
 | `detachToolCall(toolCallId)` | Ask one running call to continue as a background task (the Web App's per-card button); answers `detached`, `not_running` or `not_detachable` |
 | `listBackgroundSubagents()`, `hasRunningBackgroundSubagents()` | List the live child sessions; report whether a background child is mid-round |

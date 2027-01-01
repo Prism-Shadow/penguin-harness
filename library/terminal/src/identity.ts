@@ -16,6 +16,9 @@ export interface IdentifiedUser {
   userId: string;
 }
 
+/** What the terminal routes' gate puts on the context. */
+export type TerminalEnv = { Variables: { user: IdentifiedUser } };
+
 export type Identity = (request: Request) => Promise<IdentifiedUser | null>;
 
 /** What the resolver needs of the claimed AuthService — the member the handshake verifies. */

@@ -33,6 +33,7 @@ import type { McpServerConnectResult, AmspRecord, ToolStatus } from "@prismshado
 import type {
   ApproveFn,
   BackgroundCommandInfo,
+  CommandLaunch,
   BackgroundSubagentInfo,
   BackgroundTaskDoneEvent,
   EnvironmentConfig,
@@ -437,6 +438,11 @@ export class Environment implements EnvironmentInterface {
       running: session.running,
       ...(session.serviceUrl !== null ? { serviceUrl: session.serviceUrl } : {}),
     }));
+  }
+
+  /** How a command a person runs here himself is started (see EnvironmentInterface.commandLaunch). */
+  commandLaunch(cmd: string): CommandLaunch {
+    return this.commandSessions.launch({ cmd, cwd: this.workspaceDir });
   }
 
   /** Refreshes the listen-port probes behind serviceUrl (running sessions only; each internally TTL-cached and time-bounded — see EnvironmentInterface). */

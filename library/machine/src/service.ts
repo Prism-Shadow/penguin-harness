@@ -151,6 +151,7 @@ import type { Context } from "hono";
 import { MachinesRepo } from "./machine.js";
 import type { DatabaseSync } from "node:sqlite";
 import type { Auth } from "@prismshadow/penguin-library-auth";
+import { requireHuman } from "@prismshadow/penguin-library-auth/require-human";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { SseRevocation } from "@prismshadow/penguin-library-trace/history-stream";
 import { currentRemoteLayout } from "./layout.js";
@@ -4186,6 +4187,9 @@ export function machinesServerProxyRoutes(
     if (!c.var.user.isAdmin) {
       throw new HttpError(403, "admin_required", "Only an admin can reach a machine's API.");
     }
+    // Terminals take a sign-in, never the local API token (library/terminal/src/routes.ts). The
+    // machine cannot tell: it is asked with this server's own session there.
+    if (/^\/server\/[^/]+\/api\/terminals(\/|$)/.test(c.req.path)) requireHuman(c);
     const revocation = shared.revocation;
     const answer = await proxy(c.req.raw, {
       userId: c.var.user.userId,
