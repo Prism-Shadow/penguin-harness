@@ -3,7 +3,7 @@
 - **Date:** 2027-01-02
 - **Type:** docs
 - **Scope:** `docs`, `scripts`
-- **PR:** @@PR@@
+- **PR:** [#2635](https://github.com/Prism-Shadow/penguin-harness/pull/2635)
 
 [English](2027-01-02-network-report.md)
 
