@@ -294,7 +294,11 @@ describe("on-demand MCP servers", () => {
       ]);
       await search(env, { server: "mail" });
       const over = new AbortController();
-      const wait = vi.spyOn(AbortSignal, "timeout").mockReturnValue(over.signal);
+      // The search's own wait; the connect has a limit, too.
+      const timeout = AbortSignal.timeout.bind(AbortSignal);
+      const wait = vi
+        .spyOn(AbortSignal, "timeout")
+        .mockImplementation((ms) => (ms === 10_000 ? over.signal : timeout(ms)));
       const answer = search(env, { query: "mail issues" });
       await vi.waitUntil(() => release !== undefined);
       over.abort();
