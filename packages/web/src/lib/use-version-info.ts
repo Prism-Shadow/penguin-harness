@@ -10,13 +10,17 @@
  * retries; nothing is surfaced as an error (the footer simply shows nothing, and "no update
  * known" hides the reminder and every badge). The server caches its own lookup for an hour
  * and shares one in-flight call, so an app load costs no outbound request of its own, and
- * `PENGUIN_UPDATE_CHECK=off` still answers without dialing out at all. forceUpdateCheck is
+ * `PENGUIN_UPDATE_CHECK=off` still answers without dialing out at all. The desktop app's own
+ * window never runs the release check: its releases come from the shell's updater, whose
+ * automatic check has a switch of its own (use-desktop-update.ts). forceUpdateCheck is
  * the user asking directly: it refetches past the server's TTL and broadcasts the result to
  * every mounted hook.
  */
 import { useEffect, useState } from "react";
 import type { UpdateCheckResponse, VersionResponse } from "@prismshadow/penguin-server/api";
 import * as api from "../api/endpoints";
+import { useAuth } from "../state/auth";
+import { isDesktopShellWindow } from "./account-menu";
 import { useLocalShown } from "./local-first";
 
 let versionCache: VersionResponse | null = null;
@@ -115,8 +119,11 @@ export function useVersionInfo(active: boolean): VersionInfo {
   // The release check asks the internet (through this server): it waits until this window's own
   // content is on screen, and never holds any of it.
   const shown = useLocalShown();
+  const { user, sessionVia } = useAuth();
+  // Who is asking has to be known first: before that, a desktop window looks like any other.
+  const asksServer = Boolean(user) && !isDesktopShellWindow({ sessionVia });
   useEffect(() => {
-    if (!active || !shown) return;
+    if (!active || !shown || !asksServer) return;
     let cancelled = false;
     updatePromise ??= api.checkUpdate().then((res) => {
       updateCache = res;
@@ -134,7 +141,7 @@ export function useVersionInfo(active: boolean): VersionInfo {
     return () => {
       cancelled = true;
     };
-  }, [active, shown]);
+  }, [active, shown, asksServer]);
 
   return { version, update };
 }

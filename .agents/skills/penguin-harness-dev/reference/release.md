@@ -71,6 +71,11 @@ are skipped) and `docker`, which rebuilds and pushes the version's image again â
 the same tag, since the build is not reproducible byte for byte. When the image was already pushed,
 dispatch with `-f docker=false`.
 
+`mirror-oss` ends with a warning when the bucket lacks the spell-check dictionaries of the Electron
+in the lockfile. The desktop app reads them from there and has no spell check for a language whose
+file is missing, so an Electron upgrade is followed by one run of the "Publish spell-check
+dictionaries" workflow on `main`, before the release that carries it.
+
 ### A package npm has never seen cannot be published by the release
 
 npm's trusted publishing is configured **per package**. A name that does not exist yet has no

@@ -10,6 +10,7 @@
  * - "Install and restart" in that dialog sends the shell's install command (the same one the App
  *   info dialog sends, so the shell's pre-install sweep still runs); a failed final check closes
  *   the dialog and drops the button.
+ * - The desktop window never has its server look for a release: the app's own updater does that.
  * - On a server, a member who cannot run the update sees no button; an administrator does.
  * - After a newer version starts, each account is told once; a fresh account, the same version and
  *   a downgrade only record what ran.
@@ -186,6 +187,24 @@ describe("the update button in the desktop window", () => {
     await render(shell, m);
     await settle();
     expect(updateButton()).toBeNull();
+  });
+});
+
+describe("the release check in the desktop window", () => {
+  it("is left to the app: the server is never asked to look", async () => {
+    const fetch = stubFetch((request) => {
+      if (request.path === "/api/me") return json({ ...ADMIN_ME, sessionVia: "desktop" });
+      if (request.path === "/api/version") return json({ version: "0.2.16", buildDate: null });
+      if (request.path === "/api/desktop/update") return json({ status: null });
+      return apiError(404, "not_found");
+    });
+    const m = await load();
+    await render(shell, m);
+    await act(async () => m.noteLocalShown());
+    await settle();
+    await settle();
+    expect(fetch.requests.some((r) => r.path === "/api/desktop/update")).toBe(true);
+    expect(fetch.requests.some((r) => r.path === "/api/version/update-check")).toBe(false);
   });
 });
 

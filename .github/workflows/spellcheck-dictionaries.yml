@@ -1,0 +1,74 @@
+# Publishes the spell-check dictionaries the desktop app downloads, from Electron's own release to
+# releases/spellcheck-dictionaries/ in the bucket of the releases. Run it once, and again after an
+# Electron upgrade; the release workflow warns when the files of the Electron in use are missing.
+# Running it again changes nothing that is already there. What is published, and how each file is
+# checked: scripts/spellcheck-dictionaries.mjs.
+name: Publish spell-check dictionaries
+
+on:
+  workflow_dispatch:
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Collect and verify the dictionaries
+        run: node scripts/spellcheck-dictionaries.mjs collect spellcheck-dictionaries
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spellcheck-dictionaries
+          path: spellcheck-dictionaries
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: collect
+    runs-on: ubuntu-latest
+    # One writer of the bucket at a time, the release's mirror included.
+    concurrency:
+      group: penguin-oss-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    environment:
+      name: oss-production
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: spellcheck-dictionaries
+          path: spellcheck-dictionaries
+
+      - name: Download and verify ossutil
+        run: |
+          sh scripts/install-ossutil.sh "$RUNNER_TEMP/ossutil-bin"
+          echo "$RUNNER_TEMP/ossutil-bin" >> "$GITHUB_PATH"
+
+      # Pinned v1 commit, as in release.yml's mirror-oss job.
+      - name: Exchange GitHub OIDC token for Alibaba Cloud credentials
+        id: aliyun
+        uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
+        with:
+          oidc-provider-arn: ${{ vars.ALIYUN_OIDC_PROVIDER_ARN }}
+          role-to-assume: ${{ vars.ALIYUN_ROLE_ARN }}
+          role-session-name: penguin-dictionaries-${{ github.run_id }}
+          role-session-expiration: 1800
+          audience: github-actions
+
+      - name: Publish and read back
+        env:
+          OSS_ACCESS_KEY_ID: ${{ steps.aliyun.outputs['aliyun-access-key-id'] }}
+          OSS_ACCESS_KEY_SECRET: ${{ steps.aliyun.outputs['aliyun-access-key-secret'] }}
+          OSS_SESSION_TOKEN: ${{ steps.aliyun.outputs['aliyun-security-token'] }}
+          OSS_BUCKET: ${{ vars.OSS_BUCKET }}
+          OSS_REGION: ${{ vars.OSS_REGION }}
+          OSS_ENDPOINT: ${{ vars.OSS_ENDPOINT }}
+          OSS_PUBLIC_BASE_URL: ${{ vars.OSS_PUBLIC_BASE_URL }}
+        run: sh scripts/publish-spellcheck-dictionaries-to-oss.sh spellcheck-dictionaries
