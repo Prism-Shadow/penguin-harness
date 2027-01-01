@@ -1,0 +1,327 @@
+/* The test report (app.tsx): one sheet, edge to edge; green and red are for the runs alone. */
+.case-orders {
+  --orders-ground: #fff;
+  --orders-side: #f6f7f8;
+  --orders-ink: #16191d;
+  --orders-soft: #59616b;
+  --orders-line: #e3e6e9;
+  --orders-wait: #dfe3e7;
+  --orders-pass: #2da160;
+  --orders-fail: #dc3b3b;
+  --orders-plus: #e3f5ea;
+  --orders-minus: #fde8e7;
+  --orders-focus: #1a73e8;
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  overflow: hidden;
+  background: var(--orders-ground);
+  color: var(--orders-ink);
+  font:
+    400 14px/1.5 "MiSans",
+    "Noto Sans SC",
+    system-ui,
+    sans-serif;
+  text-align: left;
+}
+.case-orders[data-dark="true"] {
+  --orders-ground: #111315;
+  --orders-side: #191c1f;
+  --orders-ink: #eceef0;
+  --orders-soft: #a0a8b1;
+  --orders-line: #2a2e33;
+  --orders-wait: #2d3238;
+  --orders-pass: #3fb973;
+  --orders-fail: #f26a63;
+  --orders-plus: #15301f;
+  --orders-minus: #3b1c1c;
+  --orders-focus: #6ea8ff;
+  color-scheme: dark;
+}
+:where(.case-orders *) {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-weight: inherit;
+}
+.case-orders button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.case-orders button:focus-visible {
+  outline: 2px solid var(--orders-focus);
+  outline-offset: 1px;
+}
+.case-orders button:disabled {
+  cursor: default;
+}
+.orders-page {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 380px;
+  height: 100%;
+}
+.orders-head {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 10px;
+  align-items: center;
+  height: 52px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--orders-line);
+}
+.orders-head p,
+.orders-head span {
+  color: var(--orders-soft);
+}
+.orders-head h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.orders-head span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.orders-head button,
+.orders-detail > button {
+  padding: 5px 14px;
+  border: 1px solid var(--orders-line);
+  border-radius: 6px;
+  background: var(--orders-ground);
+  font-weight: 500;
+}
+.orders-head button {
+  min-width: 92px;
+}
+.orders-head button:hover:enabled,
+.orders-detail > button:hover:enabled {
+  border-color: var(--orders-soft);
+}
+.orders-head button:disabled,
+.orders-detail > button:disabled {
+  color: var(--orders-soft);
+}
+.orders-table {
+  overflow: hidden;
+  padding: 0 12px 0 20px;
+}
+.orders-table table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.orders-table thead td,
+.orders-table tfoot td:first-child {
+  width: 23%;
+}
+.orders-table th,
+.orders-table tfoot td {
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+}
+.orders-table thead th,
+.orders-table tfoot td {
+  padding: 0 7px;
+  color: var(--orders-soft);
+  font-variant-numeric: tabular-nums;
+}
+.orders-short {
+  display: none;
+}
+.orders-group th {
+  height: 32px;
+  padding-bottom: 3px;
+  color: var(--orders-soft);
+  font-size: 12px;
+  vertical-align: bottom;
+}
+.orders-table tbody td {
+  height: 35px;
+}
+.orders-table thead th,
+.orders-table tfoot td {
+  height: 34px;
+}
+.orders-table tbody td button {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 7px;
+  border-radius: 5px;
+}
+.orders-table tbody td button:hover {
+  background: var(--orders-side);
+}
+.orders-table tbody td button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--orders-ink);
+}
+.orders-table svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 16px;
+}
+.orders-wait {
+  fill: var(--orders-wait);
+}
+.orders-pass {
+  fill: var(--orders-pass);
+}
+.orders-fail {
+  fill: var(--orders-fail);
+}
+.orders-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: stretch;
+  overflow: auto;
+  padding: 18px 20px;
+  border-left: 1px solid var(--orders-line);
+  background: var(--orders-side);
+}
+.orders-detail h4 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.orders-detail p {
+  display: flex;
+  gap: 10px;
+  margin-top: -8px;
+  color: var(--orders-soft);
+}
+.orders-detail p[data-failed="true"] b {
+  color: var(--orders-fail);
+}
+.orders-detail h5 {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.orders-detail h5 code {
+  color: var(--orders-soft);
+}
+.orders-detail dt {
+  color: var(--orders-soft);
+  font-size: 12px;
+}
+.orders-detail dt ~ dt {
+  margin-top: 8px;
+}
+.orders-detail dd,
+.orders-detail code {
+  font:
+    400 12.5px/1.6 ui-monospace,
+    "SF Mono",
+    "Cascadia Mono",
+    Menlo,
+    Consolas,
+    monospace;
+}
+.orders-detail dd,
+.orders-detail pre code {
+  display: block;
+  padding: 3px 10px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.orders-detail dd {
+  border-radius: 5px;
+}
+.orders-detail pre {
+  overflow: hidden;
+  border-radius: 5px;
+}
+.orders-detail pre code::before {
+  content: attr(data-sign) " ";
+}
+.orders-detail [data-sign="+"] {
+  background: var(--orders-plus);
+}
+.orders-detail [data-sign="-"] {
+  background: var(--orders-minus);
+}
+.orders-detail > button {
+  margin-top: 4px;
+}
+@container (max-width: 900px) {
+  .orders-page {
+    grid-template-columns: minmax(0, 1fr) 272px;
+  }
+  .orders-table {
+    padding-left: 14px;
+  }
+  .orders-table thead td,
+  .orders-table tfoot td:first-child {
+    width: 30%;
+  }
+  .orders-long {
+    display: none;
+  }
+  .orders-short {
+    display: inline;
+  }
+}
+/* On a phone the sheet stands over what it opens. */
+@container (max-width: 640px) {
+  .orders-page {
+    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .orders-head {
+    height: 44px;
+    padding: 0 12px;
+  }
+  .orders-head p {
+    display: none;
+  }
+  .orders-head button {
+    min-width: 0;
+  }
+  .orders-table {
+    padding: 2px 6px 4px 12px;
+  }
+  .orders-table thead td,
+  .orders-table tfoot td:first-child {
+    width: 36%;
+  }
+  .orders-table thead th {
+    height: 22px;
+    padding: 0 4px;
+  }
+  .orders-table tfoot,
+  .orders-group {
+    display: none;
+  }
+  .orders-table tbody td {
+    height: 25px;
+  }
+  .orders-table tbody td button {
+    padding: 5px 3px;
+  }
+  .orders-table tbody th {
+    overflow: hidden;
+    font-size: 12px;
+    text-overflow: ellipsis;
+  }
+  .orders-detail {
+    gap: 7px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--orders-line);
+    border-left: 0;
+  }
+  .orders-detail h4 {
+    font-size: 14px;
+  }
+  .orders-detail p {
+    margin-top: -6px;
+  }
+  .orders-detail h5 {
+    margin-top: 4px;
+  }
+}

@@ -1,7 +1,19 @@
-/* As ground-chrome.css, and the conversation and the app's page on black too. */
+/* As ground-chrome.css, and the conversation and the app's page on black too. In the light theme
+   everything lies on pure white, for a film laid over the page with `mix-blend-mode: multiply`. */
+:root[data-theme-base="modern"] {
+  --film-ground: #fff;
+  --ui-canvas: var(--film-ground) !important;
+  --ui-shell-field: var(--film-ground) !important;
+  --ui-shell-nav-bg: var(--film-ground) !important;
+  --ui-shell-main-bg: var(--film-ground) !important;
+}
 :root[data-theme-base="modern"].dark {
-  --ui-canvas: #000 !important;
-  --ui-shell-field: #000 !important;
-  --ui-shell-nav-bg: #000 !important;
-  --ui-shell-main-bg: #000 !important;
+  --film-ground: #000;
+}
+:root[data-theme-base="modern"]:not(.dark) .ui-shell,
+:root[data-theme-base="modern"]:not(.dark) .ui-shell > [data-slot="nav"],
+:root[data-theme-base="modern"]:not(.dark) .ui-shell > [data-slot="nav"] > *,
+:root[data-theme-base="modern"]:not(.dark) header,
+:root[data-theme-base="modern"]:not(.dark) [data-testid="dock-header"] {
+  background-color: #fff !important;
 }
