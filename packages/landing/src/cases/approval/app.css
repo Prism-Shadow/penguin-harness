@@ -388,6 +388,15 @@
   .approval-form {
     padding: 18px 20px;
   }
+  /* No room for the button beside the approvers, whatever the language. */
+  .approval-who {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
+  }
+  .approval-who button {
+    justify-self: end;
+    height: 36px;
+  }
 }
 /* On a phone: the queue as a row to swipe, the browser, and what there is to decide. */
 @container (max-width: 640px) {
@@ -433,6 +442,7 @@
     font-size: 16px;
   }
   .approval-who {
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 2px 10px;
     padding: 0;
   }

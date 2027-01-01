@@ -143,13 +143,13 @@ export const zh = {
     /** Where the data is kept (sections/results/data-path.tsx). */
     place: {
       name: "数据存储位置",
-      finding: "PenguinHarness 只把对话与文件内容发给你选的模型和你开启的服务。",
+      finding: "PenguinHarness 只把对话与文件内容发给你选的模型，以及你开启的功能所用的服务。",
       machine: "你的电脑或服务器",
       kept: ["对话与 Trace", "Agent 与记忆", "模型密钥", "项目文件"],
       folder: "你选的文件夹",
       sent: "对话与文件内容",
       service: "你选的模型服务",
-      local: "使用本地模型时，这些内容不出本机。",
+      local: "使用本地模型时，发给它的内容不出本机。",
       others: "你开启的服务",
       othersSuch: "聊天软件、MCP 服务器、远程机器等。",
       method:
@@ -228,7 +228,7 @@ export const zh = {
       {
         question: "数据存放在哪里？",
         answer:
-          "对话、配置与密钥存放在运行 PenguinHarness 的设备上，默认目录为 ~/.penguin/data。对话内容会发送至所选的模型服务；使用本地模型时，无需发送给外部模型厂商。",
+          "对话、配置与密钥存放在运行 PenguinHarness 的设备上，默认目录为 ~/.penguin/data。PenguinHarness 只将对话与文件内容发送至所选的模型，以及已开启的功能所用的服务；所用模型全部在本地运行时，无需发送给外部模型厂商。",
         page: { name: "安全模型", path: "security/" },
       },
       {

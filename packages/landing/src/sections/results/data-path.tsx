@@ -30,7 +30,7 @@ export function DataPath() {
         <h3 id="data-path-name" className="text-lg font-semibold tracking-tight">
           {T.name}
         </h3>
-        <p className="text-sm text-(--look-soft) min-[900px]:ml-auto">{T.finding}</p>
+        <p className="text-sm text-(--look-soft)">{T.finding}</p>
       </div>
       <div ref={ref} className="data-path-figure" data-arrived={arrived}>
         <div className="look-panel data-path-machine">
@@ -59,7 +59,7 @@ export function DataPath() {
               </li>
             ))}
           </ul>
-          <p className="text-sm text-(--look-soft)">{T.local}</p>
+          <p className="text-sm text-balance text-(--look-soft)">{T.local}</p>
           <p className="data-path-others text-base font-semibold">{T.others}</p>
           <p className="mt-1 text-sm text-(--look-soft)">{T.othersSuch}</p>
         </div>

@@ -144,13 +144,13 @@ export const en: Strings = {
     place: {
       name: "Where your data is kept",
       finding:
-        "PenguinHarness sends conversations and files only to the model and services you choose.",
+        "PenguinHarness sends conversations and files only to the model you choose and to services used by features you turn on.",
       machine: "Your computer or server",
       kept: ["Conversations and Traces", "Agents and memory", "Model keys", "Project files"],
       folder: "The folder you choose",
       sent: "Conversations and files",
       service: "The model service you choose",
-      local: "With a model on your own machine, this content stays there.",
+      local: "What you send to a model on your own machine stays there.",
       others: "Services you turn on",
       othersSuch: "Such as chat apps, MCP servers and remote machines.",
       method:
@@ -231,7 +231,7 @@ export const en: Strings = {
       {
         question: "Where is my data stored?",
         answer:
-          "Conversations, settings and keys stay on the machine that runs PenguinHarness, in ~/.penguin/data by default. Conversations are sent to the model service you choose; with a local model, no outside model vendor receives them.",
+          "Conversations, settings and keys are stored on the machine that runs PenguinHarness, in ~/.penguin/data by default. PenguinHarness sends conversations and files only to the model you choose and to services used by features you turn on; when every model you use is local, no outside model vendor receives them.",
         page: { name: "Security model", path: "security/" },
       },
       {

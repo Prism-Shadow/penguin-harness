@@ -9,6 +9,7 @@
   align-items: baseline;
   gap: 0.25rem 1rem;
   padding: 1.5rem 0 1rem;
+  justify-content: space-between;
 }
 .data-path-figure {
   display: grid;

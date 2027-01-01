@@ -418,6 +418,25 @@ test("the wheel takes the keys, and Escape gives them back to the page", async (
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(from);
 });
 
+for (const width of [390, 768, 1024]) {
+  test(`in the purchase form the button stands clear of the approvers (${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await speak(page, "en");
+    await page.goto("/");
+    const cases = page.locator("#cases");
+    await cases.getByRole("tab", { name: "Business workflows through web automation" }).click();
+    // So much that Finance has to approve it as well.
+    await cases.getByRole("textbox", { name: "Budget ($)" }).fill("9000");
+    const approvers = cases.locator(".approval-who");
+    const last = await approvers.getByText("Finance", { exact: true }).boundingBox();
+    const button = await approvers.getByRole("button", { name: "Submit" }).boundingBox();
+    expect(last.x + last.width <= button.x || last.y + last.height <= button.y).toBe(true);
+  });
+}
+
 test("a case is chosen by pointer or key, and its workbench can be used", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await speak(page, "en");
