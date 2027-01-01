@@ -98,7 +98,7 @@
     "prepack": "node -e \"import('node:fs').then(f => { if (!f.existsSync('dist/penguin-kit/cli.js')) { console.error('penguin-core: dist/penguin-kit/cli.js missing; run pnpm build before packing'); process.exit(1); } })\""
   },
   "dependencies": {
-    "@modelcontextprotocol/client": "^2.3.1",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@napi-rs/triples": "^2.2.1",
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/mmsp": "^0.6.1",
@@ -111,8 +111,8 @@
     "yaml": "^2.5.0"
   },
   "devDependencies": {
-    "@modelcontextprotocol/node": "^2.1.1",
-    "@modelcontextprotocol/server": "^2.3.1",
+    "@modelcontextprotocol/node": "^2.1.3",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@prismshadow/penguin-library-toolchain": "workspace:*",
     "@prismshadow/skills": "workspace:*",
     "@types/node": "^24.0.0",

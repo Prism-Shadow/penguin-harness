@@ -7,10 +7,10 @@
  *   session. A 400 about something else, a tool's `session_name` included, changes nothing.
  * - Given two calls on their way when the server forgot the session, both are sent once more;
  *   a call that is still running then keeps its connection until it has its answer.
- * - Given a call whose event stream ends before the result, the call fails at once, as one that
- *   may have taken effect.
  * - Given a server that keeps forgetting the session, only the newest connection stays open.
  * - Given a server that never confirms the subscription to its list changes, its tools are there.
+ * - Given a server that never answers, or answers the first question late and then no more, the
+ *   connect ends at its limit. Given one being connected, closing ends the request on its way.
  * - Given a 401 and an entry without a credential of its own, the server is reported as waiting
  *   for a sign-in; an entry with an `Authorization` header failed to connect.
  * - Given the older transport's stream breaking, the next call opens a new one.
@@ -117,21 +117,6 @@ describe("MCP servers over HTTP that refuse or forget", () => {
   });
 
   it.each([
-    ["ends", (res: ServerResponse) => void res.end()],
-    ["is cut", (res: ServerResponse) => void setImmediate(() => res.destroy())],
-  ])("fails a call at once whose event stream %s before the result", async (_how, stop) => {
-    open();
-    nthCall(1, (res) => {
-      res.writeHead(200, { "content-type": "text/event-stream" });
-      res.write(": working\n\n");
-      stop(res);
-    });
-    expect(await call()).toMatch(/^failed: .*before the result.*may have taken effect/);
-    expect(server.count("tools/call")).toBe(1);
-    expect(await call()).toBe("acted");
-  });
-
-  it.each([
     ["the server failed", refuse(500)],
     ["the connection was cut", (res: { destroy(): void }) => res.destroy()],
   ])("doesn't send a call again when %s", async (_case, answer) => {
@@ -162,6 +147,31 @@ describe("MCP servers over HTTP that refuse or forget", () => {
     open({ headers: { authorization: "Bearer mine" } });
     await provider.listTools();
     expect(provider.connectResults()).toMatchObject([{ error_code: "connect_failed" }]);
+  });
+
+  it.each([
+    ["never answers", () => {}],
+    ["answers late, then never", (res) => void setTimeout(() => refuse(400)(res), 300)],
+  ] as [string, ReturnType<typeof refuse>][])(
+    "ends the connect at its limit when the server %s",
+    async (_how, first) => {
+      server.answer = ({ method }) => (method === "server/discover" ? first : () => {});
+      open({ connectTimeoutMs: 500 });
+      expect(await provider.listTools()).toEqual([]);
+      expect(provider.connectResults()).toMatchObject([
+        { error_message: "timed out after 500 ms" },
+      ]);
+    },
+  );
+
+  it("ends the request of a connect that is on its way when it closes", async () => {
+    const gone = vi.fn();
+    server.answer = () => (res) => void res.on("close", gone);
+    open();
+    void provider.listTools().catch(() => {});
+    await vi.waitFor(() => expect(server.count("server/discover")).toBe(1));
+    await provider.close();
+    await vi.waitFor(() => expect(gone).toHaveBeenCalled());
   });
 
   it("opens the older transport's stream again for the call after it broke", async () => {

@@ -1,10 +1,6 @@
 /** Builds the SDK transport of a resolved MCP server: a confined child process, or HTTP. */
-import {
-  ProtocolErrorCode,
-  SSEClientTransport,
-  StreamableHTTPClientTransport,
-} from "@modelcontextprotocol/client";
-import type { FetchLike, JSONRPCMessage, Transport } from "@modelcontextprotocol/client";
+import { SSEClientTransport, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import type { FetchLike, Transport } from "@modelcontextprotocol/client";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/client/stdio";
 import type { ConfinedSpawn, SpawnConfiner } from "../../interfaces/index.js";
 import { userAgent } from "../../internal/version.js";
@@ -37,61 +33,6 @@ export interface OpenedTransport {
 }
 
 /**
- * A stdio transport that two clients can use one after the other, so that a server which refuses
- * `initialize` is asked the new way without a second process. (The SDK would start one for that:
- * it asks its own class, but no subclass, on a process of its own.)
- */
-export class StdioTransport extends StdioClientTransport {
-  /** While set, a client that closes leaves the process to the next one. */
-  held = false;
-
-  override async start(): Promise<void> {
-    if (this.pid === null) await super.start();
-  }
-
-  override async close(): Promise<void> {
-    if (!this.held) return super.close();
-    this.onclose?.();
-    delete this.onclose;
-    delete this.onerror;
-    delete this.onmessage;
-  }
-}
-
-type SendOptions = Parameters<StreamableHTTPClientTransport["send"]>[1];
-
-/**
- * Streamable HTTP that answers a tool call the server left without one. When the event stream of
- * a call ends early and can't be resumed, the SDK says so on the send alone, and the call would
- * wait for its own time limit.
- */
-class AnsweringHttpTransport extends StreamableHTTPClientTransport {
-  override send(message: JSONRPCMessage | JSONRPCMessage[], options?: SendOptions): Promise<void> {
-    if (Array.isArray(message) || !("method" in message) || !("id" in message)) {
-      return super.send(message, options);
-    }
-    const { id, method } = message;
-    if (method !== "tools/call") return super.send(message, options);
-    return super.send(message, {
-      ...options,
-      onRequestStreamEnd: () => {
-        options?.onRequestStreamEnd?.();
-        // Comes after the answer too, when there was one: nothing waits for this id then.
-        this.onmessage?.({
-          jsonrpc: "2.0",
-          id,
-          error: {
-            code: ProtocolErrorCode.InternalError,
-            message:
-              "the server ended its answer to the call before the result. The call was not sent again: it may have taken effect.",
-          },
-        });
-      },
-    });
-  }
-}
-
-/**
  * Wraps global fetch to add the configured headers to every request (stream GET and POSTs
  * alike), with PenguinHarness's User-Agent among them unless the entry configures its own. The
  * SDK sends requests to the server's own origin only, redirects included.
@@ -113,7 +54,7 @@ export function createTransport(
 ): OpenedTransport {
   const target = server.transport;
   if (target.kind === "stdio") return createStdio(target, options);
-  const Remote = target.kind === "http" ? AnsweringHttpTransport : SSEClientTransport;
+  const Remote = target.kind === "http" ? StreamableHTTPClientTransport : SSEClientTransport;
   return {
     transport: new Remote(new URL(target.url), { fetch: fetchWithHeaders(target.headers) }),
     stderrTail: () => "",
@@ -131,7 +72,7 @@ function createStdio(
   const confined = confine([target.command, ...target.args], cwd, options);
   const [command, ...args] = confined.argv;
   if (command === undefined) throw new Error("sandbox: the confiner returned an empty argv");
-  const transport = new StdioTransport({
+  const transport = new StdioClientTransport({
     command,
     args,
     // Safe inherited defaults plus the entry's own env — and nothing else: the Agent
