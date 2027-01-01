@@ -160,6 +160,9 @@ export interface LibraryPlugin {
   composerTitleZh?: string;
   composerDescription?: string;
   composerDescriptionZh?: string;
+  /** The line under its switch while it is on (PluginCard.composerNotice); kept only beside `composerMode`. */
+  composerNotice?: string;
+  composerNoticeZh?: string;
   composerCommand?: string;
   /** The modes it does not go with, as this card names them; kept only beside `composerMode`. */
   composerExcludes?: string[];

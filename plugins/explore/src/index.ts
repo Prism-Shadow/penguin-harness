@@ -33,9 +33,13 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         composerTitle: "Exploration mode",
         composerTitleZh: "探索模式",
         composerDescription:
-          "Looks on the web, and on this machine in your other projects and your Claude Code and Codex chats. What it reads goes to the model in use.",
+          "Looks on the web, and on this machine in your other projects and your Claude Code and Codex chats. What it reads goes to the model in use. Uses extra tokens.",
         composerDescriptionZh:
-          "在后台上网核对，并查看本机上的其他项目和 Claude Code、Codex 的对话。读到的内容会发给所用的模型。",
+          "在后台上网核对，并查看本机上的其他项目和 Claude Code、Codex 的对话。读到的内容会发给所用的模型，也会多用一些 Token。",
+        composerNotice:
+          "It looks in your other projects and your Claude Code and Codex chats on this machine. What it reads goes to the model in use.",
+        composerNoticeZh:
+          "它会查看本机上的其他项目和 Claude Code、Codex 的对话，读到的内容会发给所用的模型。",
         composerCommand: "explore",
         quickStart: {
           prompt:

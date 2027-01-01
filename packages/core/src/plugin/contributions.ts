@@ -231,6 +231,8 @@ export const COMPOSER_TEXTS = [
   "composerTitleZh",
   "composerDescription",
   "composerDescriptionZh",
+  "composerNotice",
+  "composerNoticeZh",
 ] as const;
 
 /** A card's quick start: a prompt is required; a part of the wrong type is dropped on its own. */

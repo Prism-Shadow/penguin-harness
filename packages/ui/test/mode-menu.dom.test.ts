@@ -5,6 +5,7 @@
  * - The button names the modes that are on. A press on a mode's name flips its switch once, and
  *   the menu stays open for the next. What a mode does shows from the "?" beside its name, clear
  *   of the switch.
+ * - What a person has to know of a mode shows under its row while it is on, and only then.
  * - An offer is added by a press on its row, and cannot be pressed again while on its way.
  * - Held, the button names no mode, the menu opens and nothing in it changes.
  */
@@ -63,6 +64,16 @@ it('explains a mode from the "?" beside its name, without flipping it', async ()
   await click(document.querySelector<HTMLElement>('button[aria-label*="Review"]:not([role])')!);
   expect(document.querySelector('[role="tooltip"]')!.textContent).toBe("What Review does");
   expect(onToggle).not.toHaveBeenCalled();
+});
+
+it("says in sight what there is to know of a mode while it is on, and only then", async () => {
+  const notice = "It reads your other projects.";
+  const shown = () => document.body.textContent!.includes(notice);
+  await openMenu({ modes: [{ ...item("plan", "Plan"), notice, on: true }] });
+  expect(shown()).toBe(true);
+  await unmountAll();
+  await openMenu({ modes: [{ ...item("plan", "Plan"), notice, on: false }] });
+  expect(shown()).toBe(false);
 });
 
 it("says in the explanation what the mode does not go with", async () => {
