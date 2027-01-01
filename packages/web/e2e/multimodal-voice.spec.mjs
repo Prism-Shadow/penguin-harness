@@ -15,7 +15,7 @@ import { createServer } from "node:http";
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { watchSocket } from "./api-socket.mjs";
-import { setAccountPrefs } from "./account-prefs.mjs";
+import { clearAccountDrafts, setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -86,6 +86,7 @@ function toneWav() {
 async function seed(page, asrEndpoint, chatModel = CHAT) {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "en" });
+  await clearAccountDrafts(page.request);
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const project = projects[0].projectId;
   const api = `${BASE}/api/projects/${project}`;
