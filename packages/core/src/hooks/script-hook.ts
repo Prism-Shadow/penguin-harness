@@ -6,14 +6,16 @@
  * something that is not JSON is recorded as a failed hook, and neither touches the run.
  *
  * stdin:  `{ "hook": "stop", "session_id": "…", "trace_path": "/abs/…_001.jsonl" }` for a
- *         stop hook (`trace_path` absent for a Trace-less Session); a pre_tool_use hook
+ *         stop hook (`trace_path` absent for a Trace-less Session; `"wake": true` when it is
+ *         asked again because it wanted to be); a pre_tool_use hook
  *         additionally gets `tool_name`, `tool_call_id` and `arguments` (the raw argument
  *         JSON string); a user_prompt hook additionally gets `scratchpad_dir` and `prompt`,
  *         plus the host's flow extras when the host started it by name. Every hook gets
  *         `modes`, the conversation modes in force (Session.modes), its own among them or not:
  *         a mode's hooks run while it is off too, and decide for themselves.
  * stdout: empty = no opinion; otherwise the point's result as JSON — a StopHookResult
- *         (`decision` continue/stop, `input`, `reason`, `output`, `subagent`), a
+ *         (`decision` continue/stop, `input`, `reason`, `output`, `subagent`,
+ *         `subagent_workspace`, `wake_after_s`), a
  *         PreToolUseHookResult (`decision` allow/deny, `reason`, `output`) or a
  *         UserPromptHookResult (`context`).
  * exit:   non-zero = failure (stderr's tail becomes the reason).
@@ -201,6 +203,9 @@ export function parseStopHookResult(value: unknown): StopHookResult | undefined 
       ...(typeof subagent.agent_id === "string" ? { agentId: subagent.agent_id } : {}),
     };
   }
+  if (typeof v.subagent_workspace === "string") result.subagentWorkspace = v.subagent_workspace;
+  if (typeof v.wake_after_s === "number" && Number.isFinite(v.wake_after_s))
+    result.wakeAfterS = v.wake_after_s;
   return result;
 }
 
@@ -353,6 +358,7 @@ export function scriptStopHook(
             session_id: input.sessionId,
             trace_path: input.tracePath,
             modes: input.modes ?? [],
+            ...(input.wake ? { wake: true } : {}),
           },
           input.signal,
         ),

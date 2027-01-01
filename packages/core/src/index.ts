@@ -177,6 +177,8 @@ export { appendAttachmentLines } from "./internal/session-support.js";
 // `formatSessionId` mints Session ids (`session-YYYY-MM-DD-HH-mm-ss-<8-hex>`).
 // COMPAT(0.3.0): `formatPageId` is deprecated (server Workbench minting now uses `ScopeIds`
 // `page-YYYY-MM-DD-<14-char Base58>` ids) and kept exported during 0.2.x for existing consumers.
+// A host reads it off the scratchpad of a Session it has not loaded.
+export { hasHookWake } from "./internal/hook-wake.js";
 export { formatPageId, formatSessionId } from "./internal/session-support.js";
 // Model-visible path spelling (forward slashes on Windows); the server uses it for its
 // [attached file: ...] lines so every path the model reads has one spelling per platform.
