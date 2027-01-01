@@ -42,6 +42,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentDir, agentStateDir } from "@prismshadow/penguin-core";
+import type { PluginLibraryResponse } from "../../src/api/types.js";
 import type { GuideResponse, GuideStep, GuideStepId } from "./plugin.js";
 import {
   apiClient,
@@ -393,6 +394,8 @@ describe("the new-user guide where no app can be installed yet", { timeout: 60_0
 
   it("follows a self-evolution from its evaluation to the end of its optimization", async () => {
     const user = await account();
+    // A Project's Agent gets its apps when they are first asked for.
+    await user.guide();
     const evolve = async () => stepOf(await user.guide(), "evolve")!;
     const started = async (kind: string) => {
       let finish = () => {};
@@ -427,6 +430,8 @@ describe("the new-user guide where no app can be installed yet", { timeout: 60_0
 
   it("counts neither another person's optimization nor a record it cannot read", async () => {
     const user = await account();
+    // A Project's Agent gets its apps when they are first asked for.
+    await user.guide();
     const theirs = conversation(user.projectId, true);
     const colleague = await account("colleague");
     await ok(
