@@ -186,7 +186,7 @@ type InputItem =
 
 ### Errors
 
-A request refused before the stream starts gets an HTTP status and one envelope, `{"error": {"code": "<code>", "message": "<text>"}}`:
+A request refused before the stream starts gets an HTTP status and one envelope, `{"error": {"code": "<code>", "message": "<text>"}}`. When a run created a new Session before failing to start, the envelope adds `"details": {"session_id": "<id>"}` so you can check `GET /sessions/:sessionId` and retry with that `session_id` instead of creating a duplicate:
 
 | Status | `code` | When |
 | --- | --- | --- |
@@ -278,7 +278,7 @@ const result = await client.run({
 ### When a run fails
 
 - `result()` resolves for every run whose stream reached `[DONE]`, whatever its `status`; check `status` and `error`. A run the server could not finish resolves `fatal`, with code `internal`.
-- A refusal before the stream rejects with `AmspHttpError`, carrying `status`, `code` and `message` from the envelope. A body that is not the envelope gives `code: "http_error"` and a message with the status and the start of the body.
+- A refusal before the stream rejects with `AmspHttpError`, carrying `status`, `code`, `message`, and optional `sessionId` (parsed from `error.details.session_id` when a new Session was created before start failed). `run.session` still rejects with that error; only when `err.sessionId` is set (admission `429` has none), check `client.session(err.sessionId)` and retry with the original `input` and `{ sessionId: err.sessionId }` to reuse it. A body that is not the envelope gives `code: "http_error"` and a message with the status and the start of the body.
 - A stream that ends or breaks before `[DONE]`, or carries a record that is not an envelope, rejects with `AmspStreamError`: the run's outcome is unknown, and `client.session(sessionId)` tells whether it is still running.
 - A network failure and an abort reject as `fetch` raised them.
 

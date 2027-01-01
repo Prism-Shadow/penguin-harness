@@ -838,6 +838,8 @@ export class SessionService {
      * itself ("api" is what lets the Agent API continue a Session).
      */
     client?: "web" | "cli" | "org" | "api" | "workbench";
+    /** Called once the row is persisted, before adopt/notify/toInfo can fail. */
+    onCreated?: (sessionId: string) => void;
   }): Promise<SessionInfo> {
     if ((args.modelId === undefined) !== (args.provider === undefined)) {
       throw badRequest(
@@ -932,15 +934,20 @@ export class SessionService {
       createdAt,
     };
     this.deps.sessions.insert(row);
+    args.onCreated?.(row.sessionId);
     this.deps.manager.adopt(row, session);
     // After the insert: a reader who reacts by fetching the list must find the row there.
-    this.deps.notifyProjectUsers?.(args.projectId, {
-      type: "session_created",
-      projectId: args.projectId,
-      agentId: args.agentId,
-      sessionId: row.sessionId,
-      source,
-    });
+    try {
+      this.deps.notifyProjectUsers?.(args.projectId, {
+        type: "session_created",
+        projectId: args.projectId,
+        agentId: args.agentId,
+        sessionId: row.sessionId,
+        source,
+      });
+    } catch {
+      // A live list-refresh notification must never fail an already-committed Session.
+    }
     return this.toInfo(row, false);
   }
 

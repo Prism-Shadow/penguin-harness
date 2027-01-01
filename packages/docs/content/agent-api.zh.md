@@ -186,7 +186,7 @@ type InputItem =
 
 ### 错误
 
-在流开始之前被拒绝的请求，得到一个 HTTP 状态码和统一的信封 `{"error": {"code": "<code>", "message": "<text>"}}`：
+在流开始之前被拒绝的请求，得到一个 HTTP 状态码和统一的信封 `{"error": {"code": "<code>", "message": "<text>"}}`。如果运行已经创建了新 Session 才启动失败，信封会额外带有 `"details": {"session_id": "<id>"}`，便于先查询 `GET /sessions/:sessionId`，再用该 `session_id` 重试而不产生重复会话：
 
 | 状态码 | `code` | 场景 |
 | --- | --- | --- |
@@ -278,7 +278,7 @@ const result = await client.run({
 ### 运行失败时
 
 - 只要流读到了 `[DONE]`，无论 `status` 如何，`result()` 都会兑现；请检查 `status` 和 `error`。服务器未能完成的运行以 `fatal` 兑现，错误码为 `internal`。
-- 流开始之前的拒绝以 `AmspHttpError` 拒绝，带有信封中的 `status`、`code` 和 `message`。响应体不是信封时，`code` 为 `http_error`，message 包含状态码和响应体的开头部分。
+- 流开始之前的拒绝以 `AmspHttpError` 拒绝，带有信封中的 `status`、`code`、`message`，以及可选的 `sessionId`（当新 Session 创建后启动失败时从 `error.details.session_id` 解析）。`run.session` 仍会以该错误拒绝；仅当 `err.sessionId` 存在时（准入 `429` 不带该字段），先查 `client.session(err.sessionId)`，再带原 `input` 和 `{ sessionId: err.sessionId }` 重试即可复用。响应体不是信封时，`code` 为 `http_error`，message 包含状态码和响应体的开头部分。
 - 流在 `[DONE]` 之前结束或中断，或带有不是外壳的记录时，以 `AmspStreamError` 拒绝：运行的结局未知，`client.session(sessionId)` 可以告诉你它是否仍在运行。
 - 网络故障和中止按 `fetch` 抛出的原样拒绝。
 

@@ -24,7 +24,12 @@ export function tryPath(amspPath: string): string {
 
 /** The SDK's error for the Web App client's. */
 function asAmsp(err: unknown): unknown {
-  return err instanceof ApiError ? new AmspHttpError(err.status, err.code, err.message) : err;
+  if (!(err instanceof ApiError)) return err;
+  const sessionId =
+    typeof err.details?.session_id === "string" && err.details.session_id !== ""
+      ? err.details.session_id
+      : undefined;
+  return new AmspHttpError(err.status, err.code, err.message, sessionId);
 }
 
 async function json<T>(res: Response): Promise<TransportResponse<T>> {

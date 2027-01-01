@@ -13,12 +13,15 @@ export class AmspHttpError extends Error {
   readonly status: number;
   /** The envelope's stable snake_case code; `http_error` when the body was not the envelope. */
   readonly code: string;
+  /** Session id created before a run failed to start, when reported by the server. */
+  declare readonly sessionId?: string;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, sessionId?: string) {
     super(message);
     this.name = "AmspHttpError";
     this.status = status;
     this.code = code;
+    if (sessionId !== undefined) this.sessionId = sessionId;
   }
 }
 
@@ -49,12 +52,23 @@ export async function httpError(response: Response): Promise<AmspHttpError> {
   } catch {
     error = undefined;
   }
-  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  const { code, message, details } = (error ?? {}) as {
+    code?: unknown;
+    message?: unknown;
+    details?: unknown;
+  };
   if (typeof code === "string") {
+    const rawSessionId =
+      typeof details === "object" && details !== null && !Array.isArray(details)
+        ? (details as { session_id?: unknown }).session_id
+        : undefined;
+    const sessionId =
+      typeof rawSessionId === "string" && rawSessionId !== "" ? rawSessionId : undefined;
     return new AmspHttpError(
       response.status,
       code,
       typeof message === "string" && message !== "" ? message : code,
+      sessionId,
     );
   }
   return new AmspHttpError(

@@ -9,7 +9,8 @@
  *    with one, it must be an API Session of this Agent. A busy Session (409) and an Agent at its
  *    limit of running Sessions (429) are refused before anything starts (admission.ts).
  * 4. The handler subscribes to the Session's channel BEFORE the Task starts, so nothing of the
- *    run can be published unseen; a start that fails answers JSON, and nothing is streamed.
+ *    run can be published unseen; a start that fails answers JSON (with details.session_id when
+ *    a new Session was already created), and nothing is streamed.
  * 5. The stream is AMSP's run stream: `event: ping` at once and every 20 s, the channel's
  *    records from this run's first main-Session record on — the Session's `session_meta` on its
  *    first message, its `task_begin` otherwise — each with its `id:`, and `data: [DONE]` when the
@@ -35,6 +36,7 @@
  * and an approval asked of a caller that went away would never be answered.
  */
 import { isValidId } from "@prismshadow/penguin-core";
+import { HttpError, handleError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { Channels, Log } from "../hmr/capabilities.js";
@@ -189,6 +191,7 @@ export async function runStream(
   const slot = reserveStart(deps, projectId, agentId, sessionId, limit);
   const inbox = new Inbox<ChannelEvent | typeof PING | typeof QUIET | typeof WAIT_ENDED>();
   let unsubscribe = () => {};
+  let createdSession = false;
   try {
     if (sessionId === undefined) {
       const workspace =
@@ -204,8 +207,14 @@ export async function runStream(
         ...(settings?.model ?? {}),
         ...(settings?.thinkingLevel != null ? { thinkingLevel: settings.thinkingLevel } : {}),
         ...(workspace !== undefined ? { workspace } : {}),
+        onCreated: (id) => {
+          sessionId = id;
+          createdSession = true;
+          slot.reservation.sessionId = id;
+        },
       });
       sessionId = created.sessionId;
+      createdSession = true;
       slot.reservation.sessionId = sessionId;
     }
     if (keyId !== null) deps.agentApi.touchKey(keyId, deps.now().toISOString());
@@ -213,6 +222,33 @@ export async function runStream(
     await deps.manager.startTask(sessionId, input);
   } catch (err) {
     unsubscribe();
+    if (createdSession && sessionId !== undefined) {
+      const http = isHttpError(err) ? err : null;
+      const status = http?.status ?? 500;
+      const detail =
+        http === null && err instanceof Error
+          ? (err.stack ?? err.message)
+          : err instanceof Error
+            ? err.message
+            : String(err);
+      deps.log.line(`[amsp] run start of ${sessionId} failed after create: ${detail}`);
+      deps.errors.record({
+        source: "session",
+        err,
+        ctx: { projectId, agentId, sessionId },
+        code: http?.code ?? "amsp_start_failed",
+        kind: http ? "expected" : "unexpected",
+        status,
+      });
+      const wrapped = http
+        ? new HttpError(http.status, http.code, http.message, http.retryAfterSeconds, {
+            session_id: sessionId,
+          })
+        : new HttpError(500, "internal", "Internal server error.", undefined, {
+            session_id: sessionId,
+          });
+      return handleError(wrapped, c);
+    }
     throw err;
   } finally {
     slot.release();

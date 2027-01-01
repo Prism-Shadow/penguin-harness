@@ -404,7 +404,7 @@ export type TryAction =
   | { type: "session"; sessionId: string; atMs: number }
   | { type: "record"; record: AmspRecord }
   | { type: "done"; result: RunResult; atMs: number }
-  | { type: "httpError"; status: number; code: string; message: string }
+  | { type: "httpError"; status: number; code: string; message: string; sessionId?: string }
   /** The run ended without [DONE]; `stopped` when it was this panel that closed it. */
   | { type: "ended"; stopped?: boolean }
   | { type: "view"; view: TryView }
@@ -472,6 +472,7 @@ export function reduceTry(state: TryState, action: TryAction): TryState {
     case "httpError":
       return {
         ...state,
+        ...(action.sessionId !== undefined ? { sessionId: action.sessionId } : {}),
         running: false,
         error: { status: action.status, code: action.code, message: action.message },
       };
@@ -578,7 +579,13 @@ export async function runTry(
   } catch (err) {
     if (signal.aborted) dispatch({ type: "ended", stopped: true });
     else if (err instanceof AmspHttpError) {
-      dispatch({ type: "httpError", status: err.status, code: err.code, message: err.message });
+      dispatch({
+        type: "httpError",
+        status: err.status,
+        code: err.code,
+        message: err.message,
+        ...(err.sessionId !== undefined ? { sessionId: err.sessionId } : {}),
+      });
     } else dispatch({ type: "ended" });
   } finally {
     desk.clear();

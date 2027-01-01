@@ -3780,8 +3780,6 @@ export class SessionManager {
     // the composer of the conversation being watched, not to a list row.
     const notify = this.deps.notifyProjectUsers;
     if (!notify) return;
-    let lastActiveAt: string;
-    let hasTrace: boolean;
     try {
       // Read the stamp back rather than reconstruct it: the run-end flip is published right
       // after the write that stamps it (touchLastActive in drive's finally), so this is what a
@@ -3789,26 +3787,24 @@ export class SessionManager {
       // wrote it.
       const row = this.deps.sessions.findById(entry.sessionId);
       if (!row) return; // Row already deleted: no list row left to light up.
-      lastActiveAt = row.lastActiveAt;
       // A running Session has by definition started a Task, whatever the row cache says yet:
       // markDriven (which sets has_trace) runs inside drive(), and startTask has already
       // published the first "running" by then. Reporting the raw flag there would tell a client
       // the Session has never run at the exact moment it visibly is running — and a client that
       // believed it would draw the hourglass, then nothing at all once the run settled.
-      hasTrace = row.hasTrace === true || state !== "idle";
+      notify(entry.projectId, {
+        type: "session_state",
+        sessionId: entry.sessionId,
+        projectId: entry.projectId,
+        state,
+        lastActiveAt: row.lastActiveAt,
+        hasTrace: row.hasTrace === true || state !== "idle",
+      });
     } catch {
       // Same failure touchRow guards against (DB handle closed by shutdown while a run
-      // outlives its drain window). A list badge is never worth breaking a run's finally over.
+      // outlives its drain window). A list badge is never worth breaking startTask or finally.
       return;
     }
-    notify(entry.projectId, {
-      type: "session_state",
-      sessionId: entry.sessionId,
-      projectId: entry.projectId,
-      state,
-      lastActiveAt,
-      hasTrace,
-    });
   }
 
   private publishChildStreamMessage(entry: RuntimeEntry, msg: AmspRecord): void {
