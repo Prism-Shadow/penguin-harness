@@ -45,6 +45,7 @@
  *   answered elsewhere while the callback still thinks about it, the next call is asked about, and
  *   the late answer is not sent. The same when the subagent that asked was stopped alone, which
  *   leaves no decision on the stream.
+ * - Given a second call under the id of one already decided, it is asked about and answered too.
  *
  * The rest: `agent()`, `session()`, `messages()` with a page, `approvals()` with a wait,
  * `abort()` and `approve()` reach their routes; `parseArguments` reads a call's arguments.
@@ -678,6 +679,31 @@ describe("approvals", () => {
     expect(result.status).toBe("completed");
     const answers = fake.calls.filter((c) => c.method === "POST" && c.path.includes("/approvals/"));
     expect(answers.map((c) => c.body)).toEqual([{ decision: "allow", id: "question of call_2" }]);
+  });
+
+  it("answers a second call under an id that a decided one had before it", async () => {
+    const fake = createFetchFake();
+    for (const id of ["first", "second"])
+      fake.json("GET", APPROVALS, 200, { approvals: [{ ...pending("exec_command"), id }] });
+    fake.empty("POST", answerPath("exec_command"), 204);
+    const answers = () => fake.calls.filter((c) => c.path === answerPath("exec_command"));
+    fake.stream("POST", RUNS, [
+      ...opening(),
+      frame(taskBegin(), "ep-1"),
+      frame(call("exec_command"), "ep-2"),
+      () => vi.waitFor(() => expect(answers()).toHaveLength(1)),
+      frame(decision("exec_command", "allow"), "ep-3"),
+      frame(call("exec_command"), "ep-4"),
+      () => vi.waitFor(() => expect(answers()).toHaveLength(2)),
+      frame(decision("exec_command", "allow"), "ep-5"),
+      frame(taskEnd(), "ep-6"),
+      DONE,
+    ]);
+    await clientOf(fake).run({ input: "x", onApproval: () => "allow" });
+    expect(answers().map((c) => c.body)).toEqual([
+      { decision: "allow", id: "first" },
+      { decision: "allow", id: "second" },
+    ]);
   });
 
   it("does not look again while an answer is being decided", async () => {

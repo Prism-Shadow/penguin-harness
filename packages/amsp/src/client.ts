@@ -127,7 +127,7 @@ class ApprovalLoop {
   #sessionId: string | null = null;
   /** Completed calls seen on the stream with no decision yet: approvalKey → originKey. */
   readonly #undecided = new Map<string, string>();
-  /** Calls this loop has answered, or is answering. */
+  /** Undecided calls this loop has answered, or is answering. */
   readonly #answered = new Set<string>();
   /** The answers being decided or posted, each with its call's approvalKey. */
   readonly #answering = new Set<{ readonly key: string }>();
@@ -172,6 +172,7 @@ class ApprovalLoop {
   /** The stream says that this call waits no more: not for the server, nor for an answer here. */
   #settled(key: string): void {
     this.#undecided.delete(key);
+    this.#answered.delete(key);
     for (const answer of this.#answering) if (answer.key === key) this.#answering.delete(answer);
   }
 
