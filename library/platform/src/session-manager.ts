@@ -1878,7 +1878,8 @@ export class SessionManager {
    * Retry a failed or stopped run (`POST /retry`): a Task started with EMPTY input, so core
    * sends the input of the turn that did not finish — held as carry-over since the run ended
    * `fatal`, gave up reconnecting or was stopped by the user, with whatever the model had
-   * already written — and nothing else. No user message is published or recorded, and with no
+   * already written — and nothing else, but for the word that a persistent goal is over (see
+   * PersistentGoals.retried). No user message is published or recorded, and with no
    * Prompt there is no user_prompt consult. Gated like startTask (busy is the same 409) but
    * never queued, and refused with 409 `nothing_to_retry` when nothing is held — the user's
    * next message already resent that input, or no run was cut short — since the run would end
@@ -1900,8 +1901,7 @@ export class SessionManager {
           "There is nothing to retry: the unfinished turn's input has already been sent.",
         );
       }
-      await this.goals.retried(entry);
-      this.launchTask(entry, [], driver ?? null);
+      this.launchTask(entry, await this.goals.retried(entry), driver ?? null);
       return { sessionId: entry.sessionId };
     });
   }
@@ -4397,7 +4397,8 @@ export abstract class Sessions {
    * Retry a failed or stopped run (`POST /retry`): a Task started with EMPTY input, so core
    * sends the input of the turn that did not finish — held as carry-over since the run ended
    * `fatal`, gave up reconnecting or was stopped by the user, with whatever the model had
-   * already written — and nothing else. No user message is published or recorded, and with no
+   * already written — and nothing else, but for the word that a persistent goal is over (see
+   * PersistentGoals.retried). No user message is published or recorded, and with no
    * Prompt there is no user_prompt consult. Gated like startTask (busy is the same 409) but
    * never queued, and refused with 409 `nothing_to_retry` when nothing is held — the user's
    * next message already resent that input, or no run was cut short — since the run would end

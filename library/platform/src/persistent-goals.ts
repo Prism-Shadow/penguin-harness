@@ -394,23 +394,33 @@ export class PersistentGoals {
   }
 
   /**
-   * Before an unfinished turn is sent again, as it was: a goal whose run is gone, or whose rest
-   * nothing can end any more, ends here and does not come back with it. Caller holds the
-   * Session's lock.
+   * Before an unfinished turn is sent again: a goal whose run is gone, or whose rest nothing can
+   * end any more, ends here and does not come back with it. Returns what rides behind the turn,
+   * which may be a round of the goal's that takes it for live. Caller holds the Session's lock.
    */
-  async retried(entry: RuntimeEntry): Promise<void> {
+  async retried(entry: RuntimeEntry): Promise<AmspRecord[]> {
     const goal = await this.current(entry);
     if (goal && !(goal.status === "resting" && owesReport(entry))) await this.end(entry, "abandon");
+    return (await this.withEnding(entry, [], true)).messages;
   }
 
   /**
    * What rides behind the input of an ordinary Task: once, that a goal which is not complete has
-   * ended. The Task may be a report from before the goal, with nobody there to say so.
+   * ended. The Task may be a report from before the goal, with nobody there to say so, or the
+   * goal's own unfinished turn that the user sends again (`retried`).
    */
-  private async withEnding(entry: RuntimeEntry, input: readonly AmspRecord[]): Promise<Reentry> {
-    const starts = input.length > 0 || (entry.session.hasPendingBackgroundNotices?.() ?? false);
+  private async withEnding(
+    entry: RuntimeEntry,
+    input: readonly AmspRecord[],
+    retried = false,
+  ): Promise<Reentry> {
+    const starts =
+      retried || input.length > 0 || (entry.session.hasPendingBackgroundNotices?.() ?? false);
     if (!entry.goalUnheard || !starts) return { messages: [] };
-    const message = await this.ask(entry, "ended", { background_work: workOf(entry) });
+    const message = await this.ask(entry, "ended", {
+      background_work: workOf(entry),
+      ...(retried ? { retried } : {}),
+    });
     entry.goalUnheard = false;
     return { messages: message ? [userText(message, "harness")] : [] };
   }
@@ -524,7 +534,9 @@ export class PersistentGoals {
       const stopped = signal?.aborted === true && !isServerShutdownAbort(signal.reason);
       if (entry.goalRun || (stopped && entry.goal)) {
         delete entry.goalRun;
-        await this.end(entry, stopped ? "cancel" : "abandon");
+        // (A Task that broke off as it answered a message at rest leaves the rest as it was.)
+        if (!stopped && entry.goal?.status === "resting") this.publish(entry);
+        else await this.end(entry, stopped ? "cancel" : "abandon");
       }
     }
   }

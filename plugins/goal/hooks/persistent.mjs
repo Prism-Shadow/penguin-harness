@@ -117,22 +117,31 @@ function wordsOf(text) {
 
 const STEERING_RE = /^\[user_steering\]\n([\s\S]*?)\n\[\/user_steering\]\s*$/;
 
+/** What a new context opens with, in the user's name too: a compaction's summary, or the note of a switch that had none. */
+const OPENING_RE = /^\[(context_summary|model_switch_from)\]\n[\s\S]*\n\[\/\1\]\s*$/;
+
 /**
  * Adds the messages the user sent into the Task to the goal's updates, read off the Task's
  * Trace records. Safe to repeat: a message is known by the instant its record carries, so what
  * a compaction inside the Task already took in is not added again when the Task ends.
  *
  * The message a Task began with was recorded as the goal was woken for it (see wake). A Task with
- * no message of the goal's was never announced, so there the user's own is taken in as well.
+ * no message of the goal's was never announced, so there that one is taken in as well, if it has
+ * one: a turn that is sent again has none. It stands before the first request; what follows in the
+ * user's name and is no steering is a compaction's.
  */
 export function recordUpdates(goal, taskRecords) {
   const announced = taskRecords.some((r) => isRoundInput(r) && isGoalMessage(r.payload.text));
+  let beginning = !announced;
   const sent = [];
   for (const r of taskRecords) {
-    if (!isMainRecord(r) || r.type !== "model_msg" || r.payload?.role !== "user") continue;
+    if (!isMainRecord(r)) continue;
+    if (/^(request|compaction)_begin$/.test(r.payload?.type)) beginning = false;
+    if (r.type !== "model_msg" || r.payload?.role !== "user") continue;
     const p = r.payload;
     if (p.type === "text" && typeof p.text === "string") {
-      const words = STEERING_RE.exec(p.text)?.[1] ?? (announced ? null : p.text);
+      const first = beginning && !OPENING_RE.test(p.text) ? p.text : null;
+      const words = STEERING_RE.exec(p.text)?.[1] ?? first;
       const theirs = words !== null && (p.sender === undefined || p.sender === "user");
       const at = typeof r.timestamp === "string" ? r.timestamp : "";
       sent.push(theirs ? { at, text: wordsOf(words) } : null);
@@ -245,9 +254,9 @@ function roundNote(goal, asked, running, ended) {
 /**
  * The decision at the end of a Task (PRFC-0032, first match wins): the model's `complete` or
  * `blocked` → that ending; the user's stop → cancelled; a wrap-up just ran → the limit's ending;
- * any other cutoff → aborted; the round cap → aborted; a limit reached → one wrap-up round;
- * work running and the model resting (or idle for IDLE_ROUNDS) → rest, unless work of the rest
- * this Task answered a message in has ended; otherwise the next round.
+ * any other cutoff → aborted, unless the model was resting and can; the round cap → aborted; a
+ * limit reached → one wrap-up round; work running and the model resting (or idle for IDLE_ROUNDS) →
+ * rest, unless work of the rest this Task answered a message in has ended; otherwise the next round.
  *
  * `asked` is the `status` the model left in GOAL.json (null = nothing readable), `taskRecords`
  * the Task's Trace records, `work` the Session's live background work. Returns the hook's answer.
@@ -270,11 +279,18 @@ export function decide(goal, goalFile, now, { asked, taskRecords, work }) {
   // record says which it was.
   if (cutoff === "cancelled" && !goal.cut_off) return end("cancelled");
   if (goal.wrap_up) return end(goal.wrap_up === "time" ? "time_limited" : "budget_limited");
-  if (cutoff) return end("aborted");
-  if (goal.round >= MAX_ROUNDS) return end("aborted");
 
   const running = awaitable(work);
   const limit = limitReached(goal, now);
+  // A report that came while the goal answered a message, or a loss, ends the rest as it would
+  // have without the message. The status says `resting` since before it: going by that, the goal
+  // could rest on for good on something else that runs, a service for example.
+  const ended = notAmong(goal.awaiting, running);
+  const canRest = running.length > 0 && ended.length === 0;
+  // With a rest asked for, or gone back to after a message, there was nothing left to do but wait:
+  // that the last words failed changes nothing about the work, and the goal waits for it.
+  if (cutoff && !(asked === "resting" && canRest && !limit)) return end("aborted");
+  if (goal.round >= MAX_ROUNDS) return end("aborted");
   if (limit) {
     const input = wrapUpRound(goal, goalFile, now, limit, { running, records: taskRecords });
     const why = limit === "time" ? "deadline passed" : "budget reached";
@@ -287,12 +303,7 @@ export function decide(goal, goalFile, now, { asked, taskRecords, work }) {
   }
 
   goal.idle_rounds = asked === "resting" || acted(taskRecords) ? 0 : goal.idle_rounds + 1;
-  // A report that came while the goal answered a message, or a loss, ends the rest as it would
-  // have without the message. The status says `resting` since before it: going by that, the goal
-  // could rest on for good on something else that runs, a service for example.
-  const ended = notAmong(goal.awaiting, running);
-  const rests = asked === "resting" || goal.idle_rounds >= IDLE_ROUNDS;
-  if (rests && running.length > 0 && ended.length === 0) {
+  if (canRest && (asked === "resting" || goal.idle_rounds >= IDLE_ROUNDS)) {
     goal.status = "resting";
     goal.awaiting = running;
     return stopAnswer(goal, `resting · waiting for ${running.length} · round ${goal.round}`);

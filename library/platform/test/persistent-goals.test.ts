@@ -25,6 +25,8 @@
  *   end: it wakes the goal at the deadline, once, also when that passed between the two.
  * - Given a computer that sleeps past the deadline, its timers standing still, the goal wraps up
  *   within a minute of waking.
+ * - Given an answer to a message that breaks off without the stop hook, as in a shutdown, the goal
+ *   rests on; the user's stop of it ends the goal.
  * - Given a schedule's prompt, its Task is under none of the goal's limits and its Tokens are not
  *   the goal's, until a report or the user's message reaches it.
  *
@@ -65,7 +67,8 @@
  *   goal is over, and what the goal starts after it does not.
  * - Given a round whose run is gone (the server crashed), the next message ends the goal as
  *   `aborted` and runs as an ordinary Task; a report of the goal's own ends it and starts none; the
- *   unfinished turn sent again ends it too, and goes on with a goal at rest that a report can wake.
+ *   unfinished turn sent again ends it too and is told so, and goes on with a goal at rest that a
+ *   report can wake.
  * - Given an ordinary Task and no goal, the goal stop leaves the Task alone.
  * - Given an Agent whose goal package predates persistent goals, starting one is a 409
  *   `goal_plugin_outdated`, and an ordinary goal still starts.
@@ -197,8 +200,13 @@ describe("persistent goals in the session manager", () => {
 
   /** The plugin in miniature: what each question does to the record, and what it answers. */
   async function plugin(prompt: string, extras: Record<string, unknown>) {
-    const { action = "start", cause, limit } = extras;
-    asked.push({ action, ...(cause ? { cause } : {}), ...(limit ? { limit } : {}) });
+    const { action = "start", cause, limit, retried } = extras;
+    asked.push({
+      action,
+      ...(cause ? { cause } : {}),
+      ...(limit ? { limit } : {}),
+      ...(retried ? { retried } : {}),
+    });
     if (cause === "user") written.push(prompt);
     if (failing.has(String(action))) throw new Error("the script failed");
     const now = Date.now();
@@ -608,6 +616,27 @@ describe("persistent goals in the session manager", () => {
       await until(() => inputs.length === 2);
       await idle();
       expect(inputs[1]).toEqual(["woken: deadline"]);
+    });
+
+    it.each([
+      ["breaks off", "resting", async () => {}],
+      ["is cut off by a shutdown", "resting", () => manager.shutdown()],
+      ["is stopped by the user", "cancelled", async () => void manager.abortTask(sessionId)],
+    ])("an answer that %s leaves the goal %s", async (_case, status, act) => {
+      await restingGoal();
+      const answering = gate();
+      runs.push(async function* () {
+        yield* request(1);
+        await answering.opened;
+      });
+      await manager.startTask(sessionId, [userText("how is it going?")]);
+      await until(answering.reached);
+      const acting = act();
+      answering.open();
+      await acting;
+      await quiet();
+      expect(await readRecord()).toMatchObject({ status });
+      expect(states().at(-1)).toMatchObject({ status });
     });
 
     it("after a hot update in the middle of the round, the new generation ends the rest, once", async () => {
@@ -1208,14 +1237,16 @@ describe("persistent goals in the session manager", () => {
       expect(actions()).toEqual(["start", "abandon", "ended"]);
     });
 
-    it("the unfinished turn of a round whose run is gone, sent again, does not bring the goal back", async () => {
+    it("the unfinished turn of a round whose run is gone, sent again, does not bring the goal back, and is told so", async () => {
       await plugin("improve accuracy", { persistent: true, budget: -1 });
       unfinished = true;
-      await manager.retryTask(sessionId);
-      await idle();
-      expect(inputs).toEqual([[]]);
+      for (let i = 0; i < 2; i += 1) {
+        await manager.retryTask(sessionId);
+        await idle();
+      }
+      expect(inputs).toEqual([["the goal is over"], []]);
       expect(await readRecord()).toMatchObject({ status: "aborted", ended: true });
-      expect(actions()).toEqual(["start", "abandon"]);
+      expect(asked.slice(1)).toEqual([{ action: "abandon" }, { action: "ended", retried: true }]);
     });
 
     it("an unfinished turn sent again goes on with a goal at rest that a report can still wake", async () => {

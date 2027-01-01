@@ -168,7 +168,7 @@ Four things wake a resting goal:
 
 - **Some of the work ends.** Its report starts a new round. If you stopped it, the report says so, and the model does not do it again unasked: it goes on without it, or asks you and ends the goal as `blocked`. With the report comes a message that restates the objective, your updates, the time and the Tokens used, and names the work that is still running, which is what another rest would wait for.
 - **Some of the work is lost** without a report, for example with the environment it ran in. A new round starts, and the goal is told that the outcome is unknown.
-- **You write.** A Task answers your message. If the work is still running when it ends, the goal rests again unless the model decides otherwise, and no round is counted. If some of the work has ended by then, the next round starts. A scheduled prompt is answered the same way, but is not kept as an [update](#your-messages).
+- **You write.** A Task answers your message. If the work is still running when it ends, the goal rests again unless the model decides otherwise, and no round is counted. If some of the work has ended by then, the next round starts. If a request of that Task fails for good, the goal rests on: **Retry** sends your message again, and so does your next one. A scheduled prompt is answered the same way, but is not kept as an [update](#your-messages).
 - **The deadline arrives.** One wrap-up round runs.
 
 ### Your messages
@@ -200,11 +200,11 @@ A Task that answers a scheduled prompt while the goal rests is under none of the
 | `budget_limited` | The Token budget was used up. |
 | `time_limited` | The deadline passed. |
 | `cancelled` | You stopped the goal. |
-| `aborted` | A request failed for good, the round cap or a Task's turn cap was hit, or the server went down while the goal was at work or resting on commands alone. |
+| `aborted` | A request failed for good while the goal was at work, the round cap or a Task's turn cap was hit, or the server went down while the goal was at work or resting on commands alone. |
 
 The goal line then shows the ending and how long the goal ran. It stays there, after a page reload too, until you send the next message.
 
-Nothing resumes a goal that has ended. You can still ask the model to go on, as an answer to a `blocked` goal does. It then works as in any conversation, with no further rounds and outside the goal's limits. Unless the goal ended as `complete`, a note with your next message, or with the next report, tells the model so. If the context was compacted or the model switched before that, the note repeats the objective and the updates. To have the rest done as a goal, start a new one.
+Nothing resumes a goal that has ended. You can still ask the model to go on, as an answer to a `blocked` goal does. It then works as in any conversation, with no further rounds and outside the goal's limits. **Retry** on a round that failed or that you stopped does not bring the goal back either: the model goes on with that turn alone. Unless the goal ended as `complete`, a note with your next message, with the turn you retry, or with the next report tells the model so. If the context was compacted or the model switched before that, the note repeats the objective and the updates. To have the rest done as a goal, start a new one.
 
 To stop a persistent goal, use the stop button on the goal line. It works while the goal rests too, and makes no model request. The composer's regular stop interrupts a running round, and the goal ends as `cancelled` as well. So does [**Interrupt**](/chat#steer-queue-or-interrupt): your message then runs as an ordinary Task. Starting another goal on the Session stops a persistent goal that is resting there, also as `cancelled`.
 

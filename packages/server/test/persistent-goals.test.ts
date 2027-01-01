@@ -13,6 +13,8 @@
  *   follow-up), each of its reports wakes a new round.
  * - Given a goal the user stops while its subagent works, another goal can rest on that subagent,
  *   and its report wakes it.
+ * - Given a resting goal whose answer to a message meets a provider that fails, the goal rests on,
+ *   whoever wrote: the evaluation's report wakes it, and the message goes with it.
  * - Given a goal that rests on a subagent the user stops, the goal goes on, told that the user
  *   stopped it.
  * - Given a goal that rests on a subagent and a server, and answers a message, the next round
@@ -29,6 +31,8 @@
  *   the goal has ended; the goal's own evaluation starts nothing.
  * - Given a schedule's prompt that arrives during the rest and starts a command, the command still
  *   reports once the user has stopped the goal.
+ * - Given such an answer that the user sends again, its question stays the one update, though the
+ *   context is compacted meanwhile.
  * - Given a schedule's job that comes just as the goal's deadline has passed, the job is done all
  *   the same, and the goal wraps up behind it.
  * - Given a subagent from before the goal whose command waits for the user as the goal's deadline
@@ -40,6 +44,8 @@
  *   so. Whatever status the model writes from then on, the goal stays ended, and the evaluation it
  *   starts then still reports. If the context was compacted as the goal ended, or the model
  *   switched since, the Task is given the objective, the updates and the work that runs with it.
+ * - Given a round that failed, or that the user stopped, and is sent again, the Task is told that the
+ *   goal is over and does not wait for an evaluation that no longer reports.
  * - Given a resting goal whose context the user compacts by hand, the wrap-up once its time has
  *   run out carries the updates and names the evaluation that runs.
  * - Given a Session that asks before every tool call, a persistent goal's tool call waits for
@@ -159,6 +165,26 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     await goal.ended();
     expect(goal.requests).toHaveLength(4);
     expect(goal.requests[3]).toContain("The candidate holds up.");
+  });
+
+  it.each([
+    ["the user's question", () => goal.say("How is it going?")],
+    [
+      "a schedule's prompt",
+      () => goal.manager.startTask(goal.row.sessionId, [userText("How is it going?", "server")]),
+    ],
+  ])("%s that meets a failing provider leaves the goal at rest", async (_who, ask) => {
+    await goal.rest();
+    goal.script.push({ reply: { refuse: { message: "no credit left", status: 403 } } });
+    await ask();
+    await goal.idle();
+    expect(goal.requests).toHaveLength(3);
+    expect(goal.states.at(-1)).toMatchObject({ status: "resting", rounds: 1 });
+    goal.script.push({ reply: "85%; done.", status: "complete" });
+    await goal.release();
+    await goal.ended();
+    expect(goal.requests[3]).toMatch(/How is it going\?[^]*accuracy 85%[^]*has reported/);
+    expect(goal.states.at(-1)).toMatchObject({ status: "complete", rounds: 2 });
   });
 
   it("goes on when the user stops the subagent it rests on", async () => {
@@ -317,6 +343,27 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     expect(goal.requests.at(-1)).toContain("the refresh is done");
   });
 
+  it("an answer that failed and is sent again leaves its question as the one update, also with a compaction in it", async () => {
+    await goal.close();
+    goal = await GoalSession.open({ compactAfterTurns: 3 });
+    await goal.rest();
+    goal.script.push(
+      { reply: { refuse: { message: "no credit left", status: 403 } } },
+      { reply: command("cat log") },
+      { reply: "Not yet." },
+    );
+    await goal.say("How is it going?");
+    await goal.idle();
+    await goal.manager.retryTask(goal.row.sessionId);
+    await goal.idle();
+    expect(goal.requests).toHaveLength(5);
+    expect(goal.compactions).toBe(1);
+    expect(goal.requests[4]).toContain(OBJECTIVE);
+    expect(goal.states.at(-1)).toMatchObject({ status: "resting", rounds: 1 });
+    expect((await goal.record()).updates).toEqual([
+      { at: expect.any(String), text: "How is it going?" },
+    ]);
+  });
 
   it("a schedule's job that comes as the deadline has passed is done, and the goal wraps up behind it", async () => {
     await goal.rest();
@@ -376,6 +423,33 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     expect(told(goal.requests[3]!)).toBe(2);
     expect(await goal.record()).toMatchObject({ status: "aborted", round: 1 });
   });
+
+  it.each(["failed", "was stopped"])(
+    "a round that %s and is sent again is told that the goal is over",
+    async (how) => {
+      const failed = how === "failed";
+      goal.script.push(
+        { reply: command(EVALUATION, { run_in_background: true }) },
+        {
+          reply: failed
+            ? { refuse: { message: "no credit left", status: 403 } }
+            : command("sleep 30"),
+        },
+        { reply: "I check on the evaluation myself." },
+      );
+      await goal.start({ timeLimit: 3600 });
+      await waitFor(() => goal.requests.length === 2, 20_000);
+      if (!failed) await goal.manager.stopGoal(goal.row.sessionId);
+      await goal.ended();
+      await goal.manager.retryTask(goal.row.sessionId);
+      await goal.idle();
+      expect(goal.requests).toHaveLength(3);
+      expect(goal.requests[2]).toMatch(
+        /The persistent goal has ended as[^]*sent the unfinished turn above again: go on with it/,
+      );
+      expect(await goal.record()).toMatchObject({ status: failed ? "aborted" : "cancelled" });
+    },
+  );
 
   it("the answer to a blocked goal runs as an ordinary Task that is told so, and what it starts reports", async () => {
     goal.script.push(

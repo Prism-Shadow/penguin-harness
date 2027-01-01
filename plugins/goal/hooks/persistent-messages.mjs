@@ -263,24 +263,29 @@ const HOW_IT_ENDED = {
  * What the first Task after a goal that ended short of `complete` carries behind its own input. A
  * model that is asked to go on would otherwise take the goal for live, and count on a round that
  * never comes. When the goal has dropped out of the context since (`forgotten`), it could not go
- * on either: what the goal was after, and what is `running`, is said again then.
+ * on either: what the goal was after, and what is `running`, is said again then. A Task that the
+ * goal left unfinished, and the user has `retried`, is asked for as it stands.
  */
-export function endedMessage(goal, { forgotten = false, running = [] } = {}) {
+export function endedMessage(goal, { forgotten = false, running = [], retried = false } = {}) {
   return [
     "This message was sent automatically by goal mode. The persistent goal has ended as",
     `\`${goal.status}\`.${HOW_IT_ENDED[goal.status]?.(goal) ?? ""}`,
     "Nothing resumes it: from here on this is an ordinary conversation. No round follows when you",
     "end your turn, and the goal file has no effect any more.",
     "",
-    ...(goal.status === "blocked"
+    ...(retried
       ? [
-          "Go on with the objective once the user has answered what you asked for, in the message",
-          "above or later. Respond to any other message on its own.",
+          "The user has sent the unfinished turn above again: go on with it from where it broke off.",
         ]
-      : [
-          "Respond to the message above on its own. It may be something the goal was waiting for, but",
-          "do not go on with the goal unless that message, or the user later, asks you to.",
-        ]),
+      : goal.status === "blocked"
+        ? [
+            "Go on with the objective once the user has answered what you asked for, in the message",
+            "above or later. Respond to any other message on its own.",
+          ]
+        : [
+            "Respond to the message above on its own. It may be something the goal was waiting for, but",
+            "do not go on with the goal unless that message, or the user later, asks you to.",
+          ]),
     ...(forgotten
       ? [
           "",

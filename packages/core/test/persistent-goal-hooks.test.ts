@@ -10,7 +10,8 @@
  * The decision at the end of a Task, first match wins:
  * - `complete` ends the goal; the hook then stays silent for it.
  * - The user's stop ends it as `cancelled`; a server shutdown, the turn cap and a failed request
- *   end it as `aborted`.
+ *   end it as `aborted`. Any of these three leaves a goal at rest that had nothing left to do but
+ *   wait, in a round or in an answer, as long as the work it waits for runs and no limit is reached.
  * - A passed deadline or a used budget starts one wrap-up round, which ends the goal as
  *   `time_limited` or `budget_limited` whatever live status the model leaves, work still running
  *   or a request that failed included. The user's stop during it ends the goal as `cancelled`.
@@ -67,11 +68,15 @@
  *   compacted since the goal's last message, as one that follows a Task does.
  * - A Task that began without the goal's message (the script failed then) still has the user's
  *   message recorded when it ends, also with another plugin's context behind it, and only its
- *   own usage is counted.
+ *   own usage is counted. What opens its context and what a compaction inside it says are no
+ *   messages of the user's.
+ * - An answer that failed and is sent again is still whose it was, somebody else's included, and
+ *   adds no update.
  * - A cancelled goal, and one whose run is gone, stay ended: nothing wakes them. The model learns
  *   of it once, from the next Task; an ending of its own is not told. If the context has been
  *   compacted or the model switched since, it is given the objective, the updates and the work
- *   that runs with it.
+ *   that runs with it. When the next Task is the unfinished turn that the user sends again, it is
+ *   told to go on with that.
  *
  * Goals that are not persistent:
  * - `resting` stays outside their protocol and ends them as `blocked`, as any unknown status does,
@@ -208,6 +213,7 @@ const switched = (update: object = { provider: "custom", model_id: "next" }) => 
   type: "event_msg",
   payload: { type: "session_update", ...update },
 });
+const requestBegin = { type: "event_msg", payload: { type: "request_begin" } };
 const requestEnd = (status = "completed") => ({
   type: "event_msg",
   payload: { type: "request_end", status },
@@ -285,10 +291,46 @@ describe("the decision at the end of a Task", () => {
     expect(stop([evalA])).toMatchObject({ decision: "stop", output: { status: ending } });
   });
 
+  it.each([
+    ["a server shutdown", [abort("server_shutdown")]],
+    ["the turn cap", [abort("max_turns")]],
+    ["a failed request", [requestEnd("fatal")]],
+  ])("%s leaves a goal at rest that had only to wait", async (_cause, body) => {
+    // In the round that asked for the rest, and in the answer to a message during it.
+    start();
+    await ask("resting");
+    await task([usage(10), toolCall(), ...body]);
+    expect(stop([evalA])).toMatchObject({ decision: "stop", output: { status: "resting" } });
+    wake({ cause: "user", prompt: "how is it going?", background_work: JSON.stringify([evalA]) });
+    await task([usage(10), ...body]);
+    expect(stop([evalA])).toMatchObject({ output: { status: "resting", round: 1 } });
+    expect(await readGoal()).toMatchObject({ tokens_used: 20, awaiting: [{ id: "proc-a" }] });
+  });
+
+  it.each([
+    ["the user stops it", "resting", [abort("user_abort")], [evalA], "cancelled"],
+    ["the model had turned back to work", "active", [requestEnd("fatal")], [evalA], "aborted"],
+    ["what it waited for has ended", "resting", [requestEnd("fatal")], [devServer], "aborted"],
+  ])("an answer at rest that fails ends the goal when %s", async (_case, left, body, work, end) => {
+    await restingOnA();
+    wake({ cause: "user", prompt: "how is it going?", background_work: JSON.stringify([evalA]) });
+    await ask(left);
+    await task([usage(10), ...body]);
+    expect(stop(work)).toMatchObject({ decision: "stop", output: { status: end } });
+  });
+
   const reach = {
     time: () => patchGoal({ deadline: "2026-01-01T00:00:00.000Z" }),
     budget: () => patchGoal({ budget: 5 }),
   };
+  it("a limit reached by an answer that fails ends the goal as aborted", async () => {
+    await restingOnA();
+    wake({ cause: "user", prompt: "how is it going?", background_work: JSON.stringify([evalA]) });
+    await reach.budget();
+    await task([usage(10), requestEnd("fatal")]);
+    expect(stop([evalA])).toMatchObject({ decision: "stop", output: { status: "aborted" } });
+  });
+
   it.each([
     ["time", "resting", [requestEnd()], "time_limited"],
     ["time", "active", [requestEnd()], "time_limited"],
@@ -667,30 +709,73 @@ describe("re-entry of a resting goal", () => {
     expect(await readGoal()).toMatchObject({ status: "active", round: 2 });
   });
 
-  it("a Task that began without the goal's message still counts once and keeps the user's", async () => {
-    await restingOnA();
-    const earlier = [taskBegin, harness("goal round protocol"), usage(100), requestEnd()];
-    const said = (text: string, sender?: string) => ({
-      timestamp: "2026-12-19T11:00:00.000Z",
-      type: "model_msg",
-      payload: { type: "text", role: "user", text, ...(sender ? { sender } : {}) },
-    });
-    await writeTrace([
-      meta(),
-      ...earlier,
-      taskBegin,
-      said("Use fewer tokens."),
-      harness("Another plugin's context."),
-      said("a scheduled prompt", "server"),
-      usage(40),
-      requestEnd(),
-    ]);
-    expect(stop([evalA])).toMatchObject({ output: { status: "resting", round: 1 } });
-    expect(await readGoal()).toMatchObject({
-      tokens_used: 140,
-      updates: [{ text: "Use fewer tokens." }],
-    });
+  const said = (text: string, sender?: string) => ({
+    timestamp: "2026-12-19T11:00:00.000Z",
+    type: "model_msg",
+    payload: { type: "text", role: "user", text, ...(sender ? { sender } : {}) },
   });
+  const opening = (tag: string) => said(`[${tag}]\nthe work so far\n[/${tag}]`);
+  /** A compaction inside a Task, as the Trace has it, and the request that follows. */
+  const compaction = [
+    { type: "event_msg", payload: { type: "compaction_begin" } },
+    said("Compact the transcript above."),
+    requestBegin,
+    requestEnd(),
+    compacted(),
+    opening("context_summary"),
+    requestBegin,
+    requestEnd(),
+  ];
+
+  it.each(["context_summary", "model_switch_from"])(
+    "a Task that began without the goal's message, behind a %s, still counts once and keeps the user's",
+    async (tag) => {
+      await restingOnA();
+      const earlier = [taskBegin, harness("goal round protocol"), usage(100), requestEnd()];
+      await writeTrace([
+        meta(),
+        ...earlier,
+        taskBegin,
+        opening(tag),
+        said("Use fewer tokens."),
+        harness("Another plugin's context."),
+        said("a scheduled prompt", "server"),
+        requestBegin,
+        usage(40),
+        requestEnd(),
+        ...compaction,
+      ]);
+      expect(stop([evalA])).toMatchObject({ output: { status: "resting", round: 1 } });
+      const goal = await readGoal();
+      expect(goal).toMatchObject({ tokens_used: 140, updates: [{ text: "Use fewer tokens." }] });
+      expect(goal.updates).toHaveLength(1);
+    },
+  );
+
+  it.each(["the user", "somebody else"])(
+    "an answer to %s that failed and is sent again is still theirs, and adds no update",
+    async (who) => {
+      const theirs = who === "the user";
+      await restingOnA();
+      wake({
+        cause: "user",
+        ...(theirs ? { prompt: "how is it going?" } : {}),
+        background_work: JSON.stringify([evalA]),
+      });
+      const { updates } = await readGoal();
+      await task([requestBegin, requestEnd("fatal")]);
+      expect(stop([evalA]).output).toMatchObject({ status: "resting", tokens_used: 100 });
+      // Nothing of the turn is written a second time.
+      await writeTrace([meta(), taskBegin, requestBegin, usage(40), requestEnd(), ...compaction]);
+      expect(stop([evalA]).output).toMatchObject({
+        status: "resting",
+        tokens_used: theirs ? 140 : 100,
+      });
+      const goal = await readGoal();
+      expect(goal.updates).toEqual(updates);
+      expect((goal.own as unknown[]).at(-1)).toMatchObject({ to: null });
+    },
+  );
 
   it("a user message is an update answered without moving the round, then the goal rests again", async () => {
     await restingOnA();
@@ -877,6 +962,18 @@ describe("re-entry of a resting goal", () => {
     const at = String((await readGoal()).ended_at);
     expect(context!.includes(at)).toBe(ending === "cancelled");
     expect(tell("ended")).toEqual({});
+  });
+
+  it("the unfinished turn that the user sends again is told that the goal is over, and to go on", async () => {
+    start();
+    await task([usage(10), toolCall(), requestEnd("fatal")]);
+    stop([evalA]);
+    const { context } = tell("ended", { retried: true });
+    expect(context).toContain("has ended as\n`aborted`. Its run was cut off.\nNothing resumes it");
+    expect(context).toContain("The user has sent the unfinished turn above again: go on with it");
+    expect(context).toContain("no longer reports");
+    expect(context).not.toContain("do not go on");
+    expect(tell("ended", { retried: true })).toEqual({});
   });
 
   it("a blocked goal is told once as over, and to go on when the user has answered", async () => {
