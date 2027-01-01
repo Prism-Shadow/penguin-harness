@@ -182,13 +182,6 @@ export const zh = {
   /** The arrows under a row of cards (components/slider). */
   slider: { back: "上一项", on: "下一项" },
 
-  /** User voices (sections/voices); the posts themselves are in posts.ts. */
-  voices: {
-    title: "用户评价",
-    original: "查看原文",
-    translated: "译文：",
-  },
-
   /** Every answer is taken from the page of the docs it links to: change them together. */
   faq: {
     title: "常见问题",

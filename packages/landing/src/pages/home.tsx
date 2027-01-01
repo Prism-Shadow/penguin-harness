@@ -1,6 +1,6 @@
 /**
  * Home, in the order the product owner laid out: the first screen, the RSI Loop, the Harness OS,
- * deep adaptation, use cases, results, industry, user voices, installation, questions, updates,
+ * deep adaptation, use cases, results, industry, installation, questions, updates,
  * community. The first two share one dark stage, the rest follows the visitor's theme in the same
  * look (look.css).
  */
@@ -12,7 +12,6 @@ import { Adapters } from "../sections/adapters/adapters";
 import { Cases } from "../sections/cases";
 import { Results } from "../sections/results/results";
 import { Scenarios } from "../sections/scenarios";
-import { Voices } from "../sections/voices/voices";
 import { Quickstart } from "../sections/install/quickstart";
 import { Faq } from "../sections/faq/faq";
 import { Updates } from "../sections/updates";
@@ -34,7 +33,6 @@ export function HomePage() {
       <Cases />
       <Results />
       <Scenarios />
-      <Voices />
       <Quickstart />
       <Faq />
       <Updates />
