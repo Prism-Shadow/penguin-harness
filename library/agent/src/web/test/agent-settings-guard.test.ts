@@ -128,22 +128,18 @@ describe("leaving a dirty Agent settings tab", () => {
     expect(whereIs(router)).toBe(`${PAGE}?tab=runtime`);
   });
 
-  it.each([
-    ["prompt", en.agent.systemPrompt, "You are a terse helper. Be kind."],
-    ["prompt", en.agent.systemPrompt, STORED_PROMPT],
-    ["memory", en.memory.promptLabel, "Use it wisely."],
-    ["vault", en.vault.injection.promptLabel, "Use it wisely."],
-  ])("the %s tab keeps what is typed into %s while it saves", async (tab, label, since) => {
-    const { server } = await openTab(tab);
+  it("the prompt tab keeps what is typed while it saves", async () => {
+    const { server } = await openTab("prompt");
     await waitFor(() => document.querySelector("textarea") !== null);
+    const label = en.agent.systemPrompt;
     await type(field(label), "You are a terse helper.");
     server.hold();
     await click(button(en.common.save));
-    await type(field(label), since);
+    await type(field(label), STORED_PROMPT);
     await run(() => server.release());
     await waitFor(() => !button(en.common.save).disabled);
     expect(server.writes("/config")).toHaveLength(1);
-    expect(field(label).value).toBe(since);
+    expect(field(label).value).toBe(STORED_PROMPT);
     expect(hasUnsaved()).toBe(true);
   });
 

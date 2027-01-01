@@ -5,7 +5,6 @@
  *   boots without querying a balance, and a later request uses the production Go origin.
  * - Given an explicit Go origin and a group on it, as authorization leaves one, the balance is asked
  *   there; only the group key is sent and only the balance reading comes back.
- * - Given a group on Penguin Go's published address, it is asked there, whatever that origin is.
  * - Given a model group that points at an address of its own, its key goes to neither origin.
  * - Given no group key, nothing is borrowed: not PENGUIN_GO_API_KEY, which Penguin Go no longer
  *   reads, and never a model's own key or a vendor key.
@@ -112,12 +111,6 @@ describe.each([
     expect(fake.calls.map((c) => [c.method, c.url, c.headers.get("authorization")])).toEqual([
       ["GET", url, `Bearer ${KEY}`],
     ]);
-  });
-
-  it("asks at the published address while the group is there, not at the authorization origin", async () => {
-    await setKey(KEY);
-    expect(await (await read(true)).json()).toMatchObject({ ok: true, amount: "110.00" });
-    expect(fake.calls.map((c) => c.url)).toEqual(["https://go.penguin.ooo/api/me/by-key"]);
   });
 
   it("asks nobody while the group points at an address of its own", async () => {

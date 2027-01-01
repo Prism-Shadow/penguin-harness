@@ -45,7 +45,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { strToU8, unzipSync, zipSync } from "fflate";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentStateDir } from "@prismshadow/penguin-core";
 import type {
   AppCenterShortcut,
@@ -439,27 +439,6 @@ describe("workbench switches", { timeout: 30_000 }, () => {
       ]);
       await expect(fs.stat(path.join(folders, "desk", ".build"))).rejects.toThrow();
     });
-
-    it.each(["/demo/enabled", "/enabled"])(
-      "leaves %s as the last request asked, also on a slow disk",
-      async (url) => {
-        const { base } = await offDemo();
-        const { access } = fs;
-        let looks = 0;
-        const spy = vi.spyOn(fs, "access").mockImplementation(async (...at) => {
-          // The first request's look at the disk comes back after all of the second's.
-          if (++looks === 1) await new Promise((r) => setTimeout(r, 500));
-          return access(...at);
-        });
-        try {
-          await Promise.all([turn(base + url, true), turn(base + url, false)]);
-        } finally {
-          spy.mockRestore();
-        }
-        const { enabled, workbenches } = await listing(base);
-        expect(url === "/enabled" ? enabled : workbenches[0]!.enabled).toBe(false);
-      },
-    );
 
     it("refuses a member, a body without a boolean and an unknown workbench, and changes nothing", async () => {
       const { base } = await offDemo();

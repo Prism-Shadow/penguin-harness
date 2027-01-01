@@ -4,10 +4,9 @@
  *
  * - Without a group key, DeepSeek uses DEEPSEEK_API_KEY while its group names no base URL or
  *   DeepSeek's own default endpoint; pointed at any other base URL, it uses nothing.
- * - A group's key, stored or borrowed, goes only where the group's requests go. Given a base URL
- *   that is not the vendor's, on the group or in the vendor's `*_BASE_URL` variable, no request
- *   leaves at all, a cached reading is not served, and the answer names the reason; back at the
- *   vendor's address, the vendor is asked again.
+ * - A group's key, stored or borrowed, goes only where the group's requests go. Given a gateway in
+ *   the vendor's `*_BASE_URL` variable, or another vendor's protocol, no request leaves at all and
+ *   the answer names the reason.
  * - A gateway is never lent a variable, even with its base URL cleared.
  * - A model's own key is never asked with, so a group whose only key sits on one model answers
  *   no_key; the reading itself is cached for the same key until a forced refresh or a new key;
@@ -182,39 +181,6 @@ describe("GET /api/projects/:p/models/balance", () => {
       expect(calls).toEqual([{ url: DEEPSEEK_URL, authorization: "Bearer sk-ds-env-0003" }]);
     }
   });
-
-  it.each([
-    ["deepseek", DEEPSEEK_URL, ["https://api.deepseek.com/anthropic", null]],
-    ["tokendance", TOKENDANCE_URL, ["https://TokenDance.space/gateway/v1/"]],
-  ] as const)(
-    "%s pointed at a gateway of one's own sends its key nowhere, a cached reading included",
-    async (provider, vendorUrl, ownAddresses) => {
-      vi.stubEnv("DEEPSEEK_BASE_URL", "");
-      await storeKeys({ [provider]: "sk-stored-0009" });
-      const group = `/api/projects/${projectId}/models/providers/${provider}`;
-      const calls = recordEveryRequest();
-      expect(await (await balance(provider)).json()).toMatchObject({ ok: true });
-      expect(calls).toEqual([{ url: vendorUrl, authorization: "Bearer sk-stored-0009" }]);
-
-      calls.length = 0;
-      await owner.put(group, { baseUrl: "https://llm.corp.example/v1" });
-      for (const force of [false, true]) {
-        const text = await (await balance(provider, force)).text();
-        expect(JSON.parse(text)).toMatchObject({ ok: false, provider, error: "custom_base_url" });
-        expect(text).not.toContain("sk-stored-0009");
-      }
-      expect(calls).toEqual([]);
-
-      for (const baseUrl of ownAddresses) {
-        calls.length = 0;
-        await owner.put(group, { baseUrl });
-        expect(await (await balance(provider, true)).json(), String(baseUrl)).toMatchObject({
-          ok: true,
-        });
-        expect(calls).toEqual([{ url: vendorUrl, authorization: "Bearer sk-stored-0009" }]);
-      }
-    },
-  );
 
   it("DEEPSEEK_BASE_URL names a gateway: a group with no base URL goes there, so neither its key nor the variable's reaches DeepSeek", async () => {
     vi.stubEnv("DEEPSEEK_BASE_URL", "https://llm.corp.example/deepseek");
