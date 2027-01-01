@@ -1573,7 +1573,8 @@ export class SessionManager {
     // A child producing messages IS session activity: without this stamp the idle sweep
     // measures only the launching task, and a long background run ages into eviction.
     entry.lastActivityMs = Date.now();
-    this.deps.channels.get(entry.sessionId).publish(msg);
+    const published = this.deps.channels.get(entry.sessionId).publish(msg);
+    if (entry.status !== "idle") this.liveTail.observe(entry.sessionId, msg, published);
     this.publishChildStreamMessage(entry, msg);
     const ctx: UsageContext = {
       projectId: entry.projectId,
