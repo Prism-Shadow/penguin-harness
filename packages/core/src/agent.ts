@@ -1598,7 +1598,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
           // Looked at again here: a link could have been put in its place since it was accepted.
           workspaceDir: childWorkspace
             ? subagentWorkspaceIn(
-                sessionScratchpadDir(root, projectId, parentAgentId, sessionId),
+                sessionScratchpadDirFrom(parentAgent.dir, sessionId),
                 childWorkspace,
               )
             : workspaceDir,
