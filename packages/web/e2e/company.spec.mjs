@@ -224,8 +224,9 @@ test("company mode: create the organization, meet the CEO, see the board and the
     expect(res.ok(), "start ticket session").toBeTruthy();
     return (await res.json()).sessionId;
   };
-  const openFromTicket = async (title, sessionId) => {
+  const openFromTicket = async (title, sessionId, { reloadBoard = false } = {}) => {
     await page.goto(board);
+    if (reloadBoard) await page.reload();
     await card(title).click();
     const dialog = page.getByRole("dialog", { name: title });
     await dialog.getByRole("button", { name: /^关联工单会话/ }).click();
@@ -263,7 +264,9 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await expect(sidebar.locator('li button[aria-current="true"]')).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/chat/${launchSession}$`));
 
-  // 全部关闭 empties the group in one click, with no confirmation, and it stays empty.
+  // 全部关闭 empties the group in one click, with no confirmation, and it stays empty: a reload
+  // of the conversation on screen is not another opening of it. The conversation is what joins
+  // the group, so it must be on screen before its absence there means anything.
   await openFromTicket("Write the launch post", launchSession);
   await expect(tempHeader(2)).toBeVisible();
   await sidebar.getByRole("button", { name: "全部关闭", exact: true }).click();
@@ -271,7 +274,13 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await expect(page).toHaveURL(new RegExp(`/chat/${launchSession}$`));
   await page.reload();
   await expect(sidebar.getByRole("button", { name: /^工位（/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Write the launch post/ })).toBeVisible();
+  await expect(page.getByText("Pick this up.").first()).toBeVisible();
   await expect(anyTempHeader).toHaveCount(0);
+
+  // Opening it from its ticket lists it again, also from a board that was just reloaded.
+  await openFromTicket("Write the launch post", launchSession, { reloadBoard: true });
+  await expect(tempHeader(1)).toBeVisible();
 
   // An organization opens on its overview; its channels are the sidebar's own list, where
   // development mode lists conversations, with the all-hands channel pinned at its top.
