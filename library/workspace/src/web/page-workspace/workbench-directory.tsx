@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { WorkbenchFrame } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-frame";
 import {
   Modal,
@@ -68,10 +68,12 @@ export function FileApps({
   agentId,
   machineId,
   file,
+  onQuote,
 }: {
   projectId: string;
   agentId: string;
   machineId: string | null;
+  onQuote?: ComponentProps<typeof WorkbenchFrame>["onQuote"];
   file: { path: string; name: string; fileUrl: string };
 }) {
   const { rows } = useRunningApps(projectId, agentId, machineId);
@@ -89,13 +91,15 @@ export function FileApps({
         agentId={agentId}
         tab={tab}
         file={file}
+        onQuote={onQuote}
       />
     );
   });
 }
 
-function FileApp(props: ComponentProps<typeof WorkbenchFrame>) {
+function FileApp({ onQuote, ...props }: ComponentProps<typeof WorkbenchFrame>) {
   const [open, setOpen] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
   const title = localizedText(useResolvedLocale(), props.tab.title, props.tab.titleZh);
   return (
     <div>
@@ -108,8 +112,18 @@ function FileApp(props: ComponentProps<typeof WorkbenchFrame>) {
       </button>
       {open && (
         <Modal open title={title} widthClass="sm:max-w-5xl" onClose={() => setOpen(false)}>
-          <div className="h-[70vh]">
-            <WorkbenchFrame {...props} />
+          <div ref={body} className="h-[70vh]">
+            <WorkbenchFrame
+              {...props}
+              onFillApp={() => void body.current?.requestFullscreen?.().catch(() => {})}
+              onQuote={
+                onQuote &&
+                ((text, anchor) => {
+                  setOpen(false);
+                  onQuote(text, anchor);
+                })
+              }
+            />
           </div>
         </Modal>
       )}

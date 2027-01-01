@@ -1873,11 +1873,16 @@ export function WorkspaceBrowser({
     e.stopPropagation();
   };
 
-  const addSelectionToChat = (p: Preview, selection: PreviewSelection): void => {
+  const addSelectionToChat = (
+    p: Preview,
+    selection: Omit<PreviewSelection, "range">,
+    anchor?: string,
+  ): void => {
     onAddReference?.({
       path: p.path,
+      anchor,
       text: selectionBlock({
-        path: p.path,
+        path: p.path + (anchor ?? ""),
         language: languageForFileName(p.name),
         selection: selection.text,
         fromLine: selection.fromLine,
@@ -1888,9 +1893,6 @@ export function WorkspaceBrowser({
         ? {}
         : { fromLine: selection.fromLine, toLine: selection.toLine }),
     });
-    // The text stays selected: contributing a quote to the conversation is not an edit to the
-    // preview, and losing the highlight would cost the reader their place in the file.
-    restoreSelection(selection.range);
   };
 
   // -------------------------------------------------------------------------------- drop
@@ -2551,6 +2553,9 @@ export function WorkspaceBrowser({
             <FileApps
               key={JSON.stringify([scopeKey, fileAgent, preview.path])}
               {...fileAgent}
+              onQuote={
+                onAddReference && ((text, anchor) => addSelectionToChat(preview, { text }, anchor))
+              }
               file={{
                 path: preview.path,
                 name: preview.name,
@@ -2703,6 +2708,7 @@ export function WorkspaceBrowser({
                   : () => {
                       previewMenu.close();
                       addSelectionToChat(shown, selection);
+                      restoreSelection(selection.range);
                     }
               }
               onRename={

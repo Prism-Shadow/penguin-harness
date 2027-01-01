@@ -22,7 +22,7 @@ function referenceParts(reference: ComposerReference): { name: string; lines: st
   const name = reference.path.split("/").pop() ?? reference.path;
   const lines =
     reference.fromLine === undefined || reference.toLine === undefined
-      ? ""
+      ? (reference.anchor ?? "")
       : lineSuffix(reference.fromLine, reference.toLine);
   return { name, lines };
 }

@@ -553,6 +553,8 @@ export interface WorkspaceReference {
   kind: "file" | "dir" | "quote";
   /** Workspace-relative path: the chip's label comes from its last segment, its tooltip from the whole. */
   path: string;
+  /** An App selection such as #B2:D3, separate from the file path. */
+  anchor?: string;
   /** What goes into the message. */
   text: string;
   /** 1-based and inclusive, on a `quote` whose place in the file could be resolved. */

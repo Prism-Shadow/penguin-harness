@@ -148,6 +148,16 @@ export function onFileContext(listener) {
   else document.addEventListener("penguin:file", deliver, { once: true });
 }
 
+/** The inline File Desk also offers to expand its view. */
+export function requestFillApp() {
+  window.parent.postMessage({ type: "penguin:fill-app" }, location.origin);
+}
+
+/** Stage the selected excerpt in the enclosing conversation without sending it. */
+export function addChatReference({ path, anchor, excerpt }) {
+  window.parent.postMessage({ type: "penguin:add-reference", path, anchor, excerpt }, location.origin);
+}
+
 /** Interrupts the Session's running Task: true when one was running, false when it was idle. */
 export async function abortSession(sessionId) {
   const res = await transport.post(sessionPath(sessionId) + "/abort");

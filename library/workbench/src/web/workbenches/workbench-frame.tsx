@@ -50,6 +50,7 @@ interface FrameProps extends FrameLocation {
   tab: WorkbenchTab;
   /** The page asked to fill the app; absent where it already does (the full page). */
   onFillApp?: () => void;
+  onQuote?: (text: string, anchor: string) => void;
   file?: { path: string; name: string; fileUrl: string };
 }
 
@@ -58,6 +59,7 @@ export function WorkbenchFrame({
   agentId,
   tab,
   onFillApp,
+  onQuote,
   file,
   ...location
 }: FrameProps) {
@@ -110,25 +112,33 @@ export function WorkbenchFrame({
     const frame = frameRef.current;
     const doc = frame?.contentDocument;
     if (file && doc && doc.URL === frame?.src) {
-      Object.assign(doc, { penguinFile: { ...file, readOnly: true } });
+      Object.assign(doc, {
+        penguinFile: { ...file, readOnly: true, mode: onQuote ? "inline" : "window" },
+      });
       doc.dispatchEvent(new Event("penguin:file"));
     }
     setShownKey(frameKey);
-  }, [applyTheme, frameKey, file]);
+  }, [applyTheme, frameKey, file, onQuote]);
   useEffect(() => {
     const id = setTimeout(() => setShownKey(frameKey), FRAME_REVEAL_TIMEOUT_MS);
     return () => clearTimeout(id);
   }, [frameKey]);
 
   useEffect(() => {
-    if (onFillApp === undefined) return;
+    if (!onFillApp && !onQuote) return;
     const onMessage = (e: MessageEvent) => {
       if (e.source !== frameRef.current?.contentWindow) return;
-      if ((e.data as { type?: unknown } | null)?.type === FILL_APP_MESSAGE) onFillApp();
+      if (e.data?.type === FILL_APP_MESSAGE) onFillApp?.();
+      if (!file || e.origin !== window.location.origin || e.data?.type !== "penguin:add-reference")
+        return;
+      const { path, anchor = "", excerpt } = e.data;
+      if (path !== file.path || typeof excerpt !== "string" || !excerpt.trim()) return;
+      if (typeof anchor !== "string" || /[\r\n]/.test(anchor)) return;
+      onQuote?.(excerpt, anchor);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [onFillApp]);
+  }, [onFillApp, onQuote, file]);
 
   return (
     // No fill of its own: the page sits on the surface its host shows through (the window's
