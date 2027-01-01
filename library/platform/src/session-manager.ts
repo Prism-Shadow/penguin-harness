@@ -1566,9 +1566,10 @@ export class SessionManager {
       getMode: () => this.deps.sessions.findById(entry.sessionId)?.approvalMode ?? "always-ask",
       toolPermission: (name) => entry.session.toolPermission(name),
       registry: entry.approvals,
-      unattended: () =>
+      // (A subagent's call is its own work's, which a goal's limit leaves alone.)
+      unattended: ({ origin }) =>
         this.deps.sessions.findById(entry.sessionId)?.client === "org" ||
-        this.goals.refusesApprovals(entry),
+        (!origin?.length && this.goals.refusesApprovals(entry)),
       publishRequest: (pending) => {
         this.publishEvent(entry, {
           type: "approval_request",

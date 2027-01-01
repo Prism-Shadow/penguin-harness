@@ -571,9 +571,11 @@ export interface RuntimeEntry {
   goalUnheard?: boolean;
   /**
    * Set while the run in progress carries a goal at work, persistent or not: what `POST
-   * /goal/stop` may interrupt. `used` counts the Tokens of a persistent goal's Task in progress.
+   * /goal/stop` may interrupt. `used` counts the Tokens of a persistent goal's Task in progress;
+   * none while that Task answers somebody else's message at rest (`other`), a schedule's prompt
+   * for example: it is not the goal's, and neither are the goal's limits that Task's.
    */
-  goalRun?: { used: number };
+  goalRun?: { used: number; other?: boolean };
   /** Timestamp of last activity (refreshed on load / status flip / drive completion / background-task change), used for idle-eviction checks. */
   lastActivityMs: number;
   /**

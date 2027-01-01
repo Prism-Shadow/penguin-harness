@@ -187,7 +187,9 @@ Nothing new begins once a limit is reached, whatever the Session's approval mode
 
 A running evaluation can therefore finish, but the next one cannot begin. Once the goal has ended, you can ask for it in an ordinary message.
 
-If the deadline passes while a Task runs, every tool call that is waiting for your approval is denied, a subagent's included, and no further approval is asked for. A goal left alone overnight therefore still ends at its deadline, as long as the server keeps running.
+If the deadline passes while a Task of the goal waits for your approval, that tool call is denied, and the Task asks for no further approval. A goal left alone overnight therefore still ends at its deadline, as long as the server keeps running. A subagent still asks, and its question stays open until you answer.
+
+A Task that answers a scheduled prompt while the goal rests is under none of these limits, and its Tokens do not count toward the budget. If a limit is reached meanwhile, the wrap-up round follows that Task. Once a report or a message of yours reaches the Task, it is the goal's as well, limits included.
 
 ### How a persistent goal ends
 

@@ -36,7 +36,7 @@ import {
   wrapUpMessage,
   writeGoal,
 } from "./lib.mjs";
-import { backgroundWorkOf, decide, readTaskRecords } from "./persistent.mjs";
+import { backgroundWorkOf, decide, readTaskRecords, usageOf } from "./persistent.mjs";
 import { closeBroken, readAskedStatus, readRecord, saveBetweenTasks } from "./record.mjs";
 
 const input = readInput();
@@ -62,7 +62,7 @@ if (persistent !== null) {
     });
   } else if (!persistent.ended) {
     const taskRecords = readTaskRecords(tracePath, sessionId, records);
-    persistent.tokens_used += taskRecords.reduce((n, r) => n + uncachedTokens(r), 0);
+    persistent.tokens_used += usageOf(persistent, taskRecords);
     const result = decide(persistent, goalFile, new Date(), {
       asked: readAskedStatus(scratchpad),
       taskRecords,

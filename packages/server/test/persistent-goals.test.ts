@@ -29,6 +29,10 @@
  *   the goal has ended; the goal's own evaluation starts nothing.
  * - Given a schedule's prompt that arrives during the rest and starts a command, the command still
  *   reports once the user has stopped the goal.
+ * - Given a schedule's job that comes just as the goal's deadline has passed, the job is done all
+ *   the same, and the goal wraps up behind it.
+ * - Given a subagent from before the goal whose command waits for the user as the goal's deadline
+ *   passes, the question is still there once the goal is over, and the command runs when allowed.
  * - Given a resting goal whose evaluation did not survive a restart, the user's next message
  *   ends it as `aborted` and runs as an ordinary Task that is told so, and the message after
  *   that does not revive it.
@@ -45,7 +49,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { waitFor } from "./helpers.js";
 import { userText } from "@prismshadow/penguin-core";
 import {
@@ -313,6 +317,24 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     expect(goal.requests.at(-1)).toContain("the refresh is done");
   });
 
+
+  it("a schedule's job that comes as the deadline has passed is done, and the goal wraps up behind it", async () => {
+    await goal.rest();
+    await goal.expire();
+    goal.script.push(
+      { reply: command("echo fresh > data") },
+      { reply: "The data is fresh." },
+      { reply: "The evaluation has not finished." },
+    );
+    await goal.manager.startTask(goal.row.sessionId, [userText("Refresh the data.", "server")]);
+    await goal.ended();
+    expect(await fs.readFile(path.join(goal.workspace, "data"), "utf8")).toBe("fresh\n");
+    expect(goal.requests).toHaveLength(5);
+    expect(goal.requests[3]).not.toContain("has reached its deadline");
+    expect(goal.requests[4]).toContain("has reached its deadline");
+    expect(goal.states.at(-1)).toMatchObject({ status: "time_limited", rounds: 2 });
+  });
+
   it("a stop of the goal right after its evaluation's holds too, though that one is still ending", async () => {
     await goal.rest(
       command("trap '' TERM; while :; do sleep 0.05; done", { run_in_background: true }),
@@ -441,6 +463,34 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     await goal.ended();
     expect(processes()).toEqual([]);
     expect(goal.states.at(-1)).toMatchObject({ status: "blocked" });
+  });
+
+  it("a question of an earlier subagent's outlasts the goal's deadline, and its command runs when allowed", async () => {
+    const migrated = () => fs.readFile(path.join(goal.workspace, "migrated"), "utf8");
+    const pending = () => goal.manager.pendingApprovals(goal.row.sessionId);
+    const allow = async () => {
+      await waitFor(() => pending().length === 1, 20_000);
+      const { tool_call_id } = pending()[0]!.toolCall.payload;
+      expect(goal.manager.decideApproval(goal.row.sessionId, tool_call_id, "allow")).toBe(true);
+    };
+    goal.sessions.updateApprovalMode(goal.row.sessionId, "read-only");
+    goal.reviewer.push(command("echo done > migrated"));
+    goal.script.push(
+      { reply: review },
+      { reply: "It runs in the background." },
+      { reply: call("read_file", { file_path: "." }), meanwhile: () => goal.pastDeadline() },
+      { reply: "Out of time." },
+    );
+    await goal.say("Migrate the data.");
+    await allow();
+    await goal.idle();
+    await waitFor(() => pending().length === 1, 20_000);
+    await goal.start({ timeLimit: 1 });
+    await goal.ended();
+    expect(goal.states.at(-1)).toMatchObject({ status: "time_limited" });
+    expect(pending()).toHaveLength(1);
+    await allow();
+    await vi.waitFor(async () => expect(await migrated()).toBe("done\n"), 20_000);
   });
 
   it("a command the model polls until it exits reaches the model once", async () => {

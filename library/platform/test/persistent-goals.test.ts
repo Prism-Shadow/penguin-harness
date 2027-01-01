@@ -25,14 +25,16 @@
  *   end: it wakes the goal at the deadline, once, also when that passed between the two.
  * - Given a computer that sleeps past the deadline, its timers standing still, the goal wraps up
  *   within a minute of waking.
+ * - Given a schedule's prompt, its Task is under none of the goal's limits and its Tokens are not
+ *   the goal's, until a report or the user's message reaches it.
  *
  * While a Task runs:
  * - Given a limit reached with another request to come, the Task is told once, before that
  *   request; a Task that ends there by itself is told nothing.
  * - Given a Task that goes on regardless, it is cut off after ten more requests, and the plugin
  *   learns first that it was the limit; when it cannot be told, the goal ends by the limit anyway.
- * - Given a deadline that passes while a call waits for an approval, the call is denied and later
- *   ones are not asked about.
+ * - Given a deadline that passes while the Task's call waits for an approval, the call is denied and
+ *   later ones are not asked about. A subagent's question stays, and later ones are asked.
  * - Given a limit reached in a Task, told to it yet or not, or a wrap-up round, a call that may
  *   start work is refused before anybody is asked, even one that the Agent's settings call
  *   read-only; reading, writing files, and waiting for or stopping what runs are not.
@@ -685,33 +687,53 @@ describe("persistent goals in the session manager", () => {
       expect(tokens_used).toBeGreaterThan(100);
     });
 
-    it.each([
-      ["the Task's own call", []],
-      ["a call of a subagent it waits for", ["session-child"]],
-    ])(
-      "a deadline that passes during an approval denies %s, and nobody is asked again",
-      async (_case, origin) => {
-        const decisions: string[] = [];
-        const call = () =>
-          toolCall({ toolCallId: "call-0", name: "exec_command", arguments: "{}" });
-        const asks = () => ({ ...call(), ...(origin.length > 0 ? { origin } : {}) });
-        db.exec("UPDATE sessions SET approval_mode = 'always-ask'");
-        runs.push(async function* ({ approve }) {
-          yield requestBegin();
-          yield call();
-          decisions.push(String(await approve(asks())));
-          yield toolCallOutput({ toolCallId: "call-0", output: "denied", status: "completed" });
-          decisions.push(String(await approve(asks())));
-          yield* ends("time_limited");
-        });
-        await start({ timeLimit: 60 });
-        await until(() => manager.pendingApprovals(sessionId).length === 1);
-        await vi.advanceTimersByTimeAsync(60_000);
-        await idle();
-        expect(decisions).toEqual(["deny", "deny"]);
-        expect(steered).toEqual(["limit: time"]);
-      },
-    );
+    it("a deadline that passes during an approval denies the Task's own call, and nobody is asked again", async () => {
+      const decisions: string[] = [];
+      const call = toolCall({ toolCallId: "call-0", name: "exec_command", arguments: "{}" });
+      db.exec("UPDATE sessions SET approval_mode = 'always-ask'");
+      runs.push(async function* ({ approve }) {
+        yield requestBegin();
+        yield call;
+        decisions.push(String(await approve(call)));
+        yield toolCallOutput({ toolCallId: "call-0", output: "denied", status: "completed" });
+        decisions.push(String(await approve(call)));
+        yield* ends("time_limited");
+      });
+      await start({ timeLimit: 60 });
+      await until(() => manager.pendingApprovals(sessionId).length === 1);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await idle();
+      expect(decisions).toEqual(["deny", "deny"]);
+      expect(steered).toEqual(["limit: time"]);
+    });
+
+    it("a subagent's question outlasts the deadline, and its next one is asked as well", async () => {
+      const wrappingUp = gate();
+      const asks = (id: string) => ({
+        ...toolCall({ toolCallId: id, name: "exec_command", arguments: "{}" }),
+        origin: ["session-child"],
+      });
+      const answers: string[] = [];
+      db.exec("UPDATE sessions SET approval_mode = 'always-ask'");
+      runs.push(async function* ({ approve }) {
+        void approve(asks("before")).then((answer) => answers.push(`before: ${answer}`));
+        yield* request(1);
+        await wrappingUp.opened;
+        yield* request(1);
+        void approve(asks("after")).then((answer) => answers.push(`after: ${answer}`));
+        yield* ends("time_limited");
+      });
+      await start({ timeLimit: 60 });
+      await until(wrappingUp.reached);
+      await vi.advanceTimersByTimeAsync(60_000);
+      wrappingUp.open();
+      await idle();
+      expect(steered).toEqual(["limit: time"]);
+      expect(answers).toEqual([]);
+      for (const id of ["before", "after"]) manager.decideApproval(sessionId, id, "allow");
+      await quiet();
+      expect(answers).toEqual(["before: allow", "after: allow"]);
+    });
 
     describe("a call that may start work", () => {
       const calls: Array<[name: string, args: Record<string, unknown>, startsWork: boolean]> = [
@@ -807,6 +829,32 @@ describe("persistent goals in the session manager", () => {
         expect(seen).toEqual([expected]);
         expect(guarded).toBe(false);
       });
+    });
+
+    it("a schedule's prompt at rest meets no limit of the goal's and costs it nothing, until its Task turns to the goal", async () => {
+      await restingGoal();
+      db.exec("UPDATE sessions SET approval_mode = 'always-ask'");
+      const answers: unknown[] = [];
+      runs.push(async function* ({ preToolUse, approve }) {
+        const call = toolCall({ toolCallId: "c", name: "exec_command", arguments: "{}" });
+        // Asked before the deadline, and answered after it.
+        answers.push(await approve(call), (await preToolUse!(call))?.decision);
+        yield* request(1, 60);
+        expect(steered).toEqual([]);
+        yield report();
+        yield* request(1, 60);
+        answers.push((await preToolUse!(call))?.decision, await approve(call));
+        yield* ends("time_limited");
+      });
+      await manager.startTask(sessionId, [userText("refresh the data", "server")]);
+      await until(() => manager.pendingApprovals(sessionId).length === 1);
+      await vi.advanceTimersByTimeAsync(HOUR);
+      manager.decideApproval(sessionId, "c", "allow");
+      await idle();
+      expect(answers).toEqual(["allow", undefined, "deny", "deny"]);
+      expect(steered).toEqual(["limit: time"]);
+      // (What the last one says is the record's, which the plugin in miniature does not count into.)
+      expect(Math.max(...states().map((s) => s.used))).toBe(60);
     });
 
     it("a compaction inside the Task brings the goal back; one at its end does not", async () => {

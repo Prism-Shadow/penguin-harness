@@ -159,14 +159,14 @@ export function makeApprove(args: {
    * at once: nobody is there to give the go-ahead.
    * Absent (development mode) keeps the suspending behaviour.
    */
-  unattended?: () => boolean;
+  unattended?: (toolCall: AmspRecord<ToolCallPayload>) => boolean;
 }): ApproveFn {
   const { getMode, toolPermission, registry, publishRequest, unattended } = args;
   const manual = (
     toolCall: AmspRecord<ToolCallPayload>,
     reason?: ApprovalReason,
   ): Promise<ApprovalDecision> => {
-    if (unattended?.() === true) return Promise.resolve<ApprovalDecision>("deny");
+    if (unattended?.(toolCall) === true) return Promise.resolve<ApprovalDecision>("deny");
     const promise = registry.wait(toolCall, reason);
     publishRequest({
       toolCall,

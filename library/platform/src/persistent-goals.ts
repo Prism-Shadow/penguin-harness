@@ -15,6 +15,7 @@ import path from "node:path";
 import {
   hookEvent,
   isServerShutdownAbort,
+  parseUserSteeringText,
   stripLeadingMarkerBlocks,
   userText,
 } from "@prismshadow/penguin-core";
@@ -180,6 +181,24 @@ const deadlinePassed = (goal: PersistentGoalState): boolean =>
 /** What the goal has used by now, its Task in progress included: the record counts a Task when it ends. */
 const usedBy = (goal: PersistentGoalState, entry: RuntimeEntry | undefined): number =>
   goal.tokensUsed + (entry?.goalRun?.used ?? 0);
+
+/** Whether the Task that is about to run answers a message at rest that is not the user's, such as a schedule's prompt: the work it starts is not the goal's, as the record says. */
+const answersOthers = (goal: PersistentGoalState | null | undefined): boolean =>
+  goal?.status === "resting" && goal.own.at(-1)!.to !== Infinity;
+
+/** Whether a text that reaches such a Task has it work for the goal as well: a report, or what the user writes into it (see the plugin's turnedToGoal). */
+const turnsToGoal = ({
+  role,
+  sender,
+  text = "",
+}: {
+  role?: string;
+  sender?: string;
+  text?: string;
+}) =>
+  sender === "harness"
+    ? text.startsWith("[background_task_done]")
+    : role === "user" && (sender ?? "user") === "user" && parseUserSteeringText(text) !== null;
 
 /** The limit the goal has reached by now. */
 function limitOf(entry: RuntimeEntry): "time" | "budget" | null {
@@ -484,7 +503,7 @@ export class PersistentGoals {
    * came too late to interrupt the Task: the goal was just coming to rest.
    */
   async *follow(entry: RuntimeEntry, run: AsyncGenerator<AmspRecord>): AsyncGenerator<AmspRecord> {
-    entry.goalRun = { used: 0 };
+    entry.goalRun = { used: 0, other: answersOthers(entry.goal) };
     this.publish(entry);
     let task = newTask(entry.goal);
     try {
@@ -524,12 +543,13 @@ export class PersistentGoals {
     return entry.goalRun !== undefined && entry.goal != null;
   }
 
-  /** The limit that the goal whose Task runs has reached by now. */
+  /** The limit that the goal whose Task runs has reached by now. Null for a Task that is none of its own: that one runs to its end, and the goal wraps up after it. */
   private pastLimit(entry: RuntimeEntry): "time" | "budget" | null {
-    return entry.goalRun === undefined ? null : (entry.goal?.wrapUp ?? limitOf(entry));
+    if (entry.goalRun === undefined || entry.goalRun.other) return null;
+    return entry.goal?.wrapUp ?? limitOf(entry);
   }
 
-  /** Whether nobody is asked for approvals any more: the goal's Task has reached a limit, and a call that waits for an answer would outlast it. */
+  /** Whether nobody is asked for approvals of the Task's own calls any more: the goal has reached a limit, and a call that waits for an answer would outlast it. */
   refusesApprovals(entry: RuntimeEntry): boolean {
     return this.pastLimit(entry) !== null;
   }
@@ -568,12 +588,15 @@ export class PersistentGoals {
     const p = msg.payload as {
       type?: string;
       status?: string;
+      role?: string;
       sender?: string;
+      text?: string;
       request?: { total?: number; cache_read?: number };
     };
     switch (p.type) {
       case "text":
         if (p.sender === "harness") task.queued = null;
+        if (turnsToGoal(p)) entry.goalRun!.other = false;
         return;
       case "compaction_begin":
         task.compacting = true;
@@ -602,8 +625,11 @@ export class PersistentGoals {
         return;
       case "token_usage":
         // As the plugin counts it: uncached input plus output (lib.mjs, uncachedTokens).
-        entry.goalRun!.used += Math.max(0, (p.request?.total ?? 0) - (p.request?.cache_read ?? 0));
-        this.publish(entry);
+        if (!entry.goalRun!.other) {
+          const { total = 0, cache_read = 0 } = p.request ?? {};
+          entry.goalRun!.used += Math.max(0, total - cache_read);
+          this.publish(entry);
+        }
         if (!task.compacting && this.requestsAgain(entry, task)) await this.tell(entry, task);
         return;
       case "tool_call_output":
@@ -633,7 +659,7 @@ export class PersistentGoals {
   private async tell(entry: RuntimeEntry, task: TaskWatch): Promise<void> {
     const { goal } = entry;
     if (!goal) return;
-    task.limit ??= limitOf(entry);
+    task.limit ??= this.pastLimit(entry);
     const limit = task.told ? null : task.limit;
     if (limit === null && !task.forgotten) return;
     const extras = { background_work: workOf(entry), tokens_used: usedBy(goal, entry) };
@@ -765,10 +791,10 @@ export class PersistentGoals {
     const entry = this.host.entryOf(sessionId);
     if (!entry?.goal) return;
     if (!deadlinePassed(entry.goal)) this.arm(entry);
+    else if (!entry.goalRun) this.host.recheck(sessionId);
     // At work, the Task's next record meets the deadline, unless the Task waits for an answer
-    // that may never come, its own or a subagent's.
-    else if (entry.goalRun) entry.approvals.denyAll();
-    else this.host.recheck(sessionId);
+    // that may never come. A subagent's question stays: its work goes on past the limit.
+    else if (this.pastLimit(entry) !== null) entry.approvals.denyMain();
   }
 }
 

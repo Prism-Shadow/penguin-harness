@@ -3,7 +3,13 @@
 // Task runs (start.mjs, for the host). Each changes the goal's record in place and answers with
 // what to tell the model; reading and writing the files is record.mjs's, the texts are
 // persistent-messages.mjs's. A goal that is not persistent never reaches this module.
-import { MAX_ROUNDS, isRoundInput, readRoundRecords, stopReasonOf } from "./lib.mjs";
+import {
+  MAX_ROUNDS,
+  isRoundInput,
+  readRoundRecords,
+  stopReasonOf,
+  uncachedTokens,
+} from "./lib.mjs";
 import {
   NOTES,
   interjectionMessage,
@@ -161,15 +167,21 @@ const acted = (taskRecords) =>
     (r) => isMainRecord(r) && r.type === "model_msg" && r.payload?.type === "tool_call",
   );
 
-/** When a Task that began with somebody else's message turned to the goal as well: a report reached it, or the user wrote into it. Undefined when neither did. */
+/** Where a Task that began with somebody else's message turned to the goal as well: a report reached it, or the user wrote into it. -1 when neither did. */
 const turnedToGoal = (taskRecords) =>
-  taskRecords.find((r) => {
+  taskRecords.findIndex((r) => {
     if (!isMainRecord(r) || r.type !== "model_msg" || r.payload?.type !== "text") return false;
     const { role, sender, text } = r.payload;
     return sender === "harness"
       ? /^\[background_task_done\]/.test(text)
       : role === "user" && (sender ?? "user") === "user" && STEERING_RE.test(text);
-  })?.timestamp;
+  });
+
+/** What a Task used of the goal's budget: one that answered somebody else's message, only from where it turned to the goal. */
+export function usageOf(goal, taskRecords) {
+  const from = goal.own.at(-1).to === null ? 0 : turnedToGoal(taskRecords);
+  return from < 0 ? 0 : taskRecords.slice(from).reduce((n, r) => n + uncachedTokens(r), 0);
+}
 
 /** Ends the goal. Its record keeps when, so a page opened later can say how long it ran. */
 export function endGoal(goal, outcome, now) {
@@ -242,16 +254,18 @@ function roundNote(goal, asked, running, ended) {
  */
 export function decide(goal, goalFile, now, { asked, taskRecords, work }) {
   recordUpdates(goal, taskRecords);
+  const cutoff = cutoffOf(taskRecords);
   // The Task that answered somebody else's message is over: what starts from here on is the goal's.
-  if (goal.own.at(-1).to !== null)
-    goal.own.push({ from: turnedToGoal(taskRecords) ?? now.toISOString(), to: null });
+  // One that broke off before it turned to the goal can be sent again, and is theirs then too.
+  const turned = turnedToGoal(taskRecords);
+  if (goal.own.at(-1).to !== null && (turned >= 0 || !cutoff))
+    goal.own.push({ from: taskRecords[turned]?.timestamp ?? now.toISOString(), to: null });
   const end = (outcome) => {
     endGoal(goal, outcome, now);
     const rounds = `${goal.round} round${goal.round === 1 ? "" : "s"}`;
     return stopAnswer(goal, `${outcome} · ${rounds} · ${spend(goal)}`);
   };
   if (VERDICTS.has(asked)) return end(asked);
-  const cutoff = cutoffOf(taskRecords);
   // The host stops a Task that goes on past its wrap-up allowance the way a user would; the
   // record says which it was.
   if (cutoff === "cancelled" && !goal.cut_off) return end("cancelled");
@@ -297,16 +311,18 @@ export function decide(goal, goalFile, now, { asked, taskRecords, work }) {
  * Re-entry of a resting goal: a Task is about to start on its Session. Returns the goal's message
  * for it; null when the goal has ended instead, and the Task runs as an ordinary one.
  *
- * - `deadline`, or any cause once a limit was reached → the wrap-up round.
+ * - `deadline`, or any cause but somebody else's message once a limit was reached → the wrap-up
+ *   round.
  * - `report` → a new round. Every report is a new outcome: the Session's report queue delivers
  *   each one once, and one piece of work can report more than once (a subagent sent a
  *   follow-up reports again under the same id).
  * - `lost` → a new round too: some of the awaited work ended and no report of it will come. The
  *   user's message may have been what found it so: it is an update, and the round answers it.
  * - `user` → the message is an update, unless it is somebody else's (no `text`: a schedule's
- *   prompt, whose Task starts no work of the goal's); the goal stays resting and answers it. When
- *   nothing it waits for is left and no report is pending (the server restarted), the rest
- *   cannot end: the goal ends as `aborted` and the message runs as an ordinary Task.
+ *   prompt, whose Task starts no work of the goal's and is under none of its limits); the goal
+ *   stays resting and answers it. When nothing it waits for is left and no report is pending (the
+ *   server restarted), the rest cannot end: the goal ends as `aborted` and the message runs as an
+ *   ordinary Task.
  *
  * `records` are the Session's latest.
  */
@@ -319,8 +335,12 @@ export function wake(goal, goalFile, now, { cause, text, work, reportsPending, r
     endGoal(goal, "aborted", now);
     return null;
   }
+  const others = cause === "user" && !text;
+  const at = now.toISOString();
+  // A Task for somebody else's message that broke off has left it unsaid that it was over.
+  if (goal.own.at(-1).to !== null) goal.own.push({ from: at, to: null });
   const limit = cause === "deadline" ? "time" : limitReached(goal, now);
-  if (limit) return wrapUpRound(goal, goalFile, now, limit, { running, records });
+  if (limit && !others) return wrapUpRound(goal, goalFile, now, limit, { running, records });
   if (cause === "report" || cause === "lost") {
     const note = wakeNote({
       cause,
@@ -332,8 +352,8 @@ export function wake(goal, goalFile, now, { cause, text, work, reportsPending, r
     goal.idle_rounds = 0;
     return nextRound(goal, goalFile, now, note);
   }
-  if (!text) goal.own.at(-1).to = now.toISOString();
-  return interjectionMessage(goal, goalFile, now, { running, about: text ? "update" : "other" });
+  if (others) goal.own.at(-1).to = at;
+  return interjectionMessage(goal, goalFile, now, { running, about: others ? "other" : "update" });
 }
 
 /**

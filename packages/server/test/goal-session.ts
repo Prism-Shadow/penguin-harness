@@ -80,6 +80,8 @@ const configureModel = (root: string, url: string, modelId: string): Promise<voi
 export class GoalSession {
   /** What the model answers the goal's Session, request by request; past the end, plain text. */
   readonly script: Step[] = [];
+  /** What the subagent does before it answers, if anything: its first replies. */
+  readonly reviewer: MockReply[] = [];
   /** The goal's states as the Session's channel gave them, oldest first. */
   readonly states: GoalStateView[] = [];
   manager!: SessionManager;
@@ -191,6 +193,8 @@ export class GoalSession {
     const text = requestText(request);
     const [first] = (request.messages ?? []) as Array<{ content?: Array<{ text?: string }> }>;
     if (first?.content?.[0]?.text?.startsWith(REVIEW)) {
+      const reply = this.reviewer.shift();
+      if (reply !== undefined) return { reply };
       const review = this.nextReview();
       return { reply: "The candidate holds up.", hold: review.answered };
     }

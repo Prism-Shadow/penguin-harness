@@ -59,7 +59,8 @@
  *   and the Task that answers it rests again.
  * - Somebody else's message, such as a schedule's prompt, is no update, and what its Task starts
  *   is not the goal's: the record keeps when the goal's own work was started, and that of the
- *   goals before it.
+ *   goals before it. Neither is what the Task uses, until the Task turns to the goal, and a limit
+ *   reached by then starts the wrap-up after the Task, not in its place.
  * - A user message to a rest whose work is gone with no report pending ends the goal as
  *   `aborted`; with a report pending it is answered like any other.
  * - The deadline starts the wrap-up round. It names the work that runs if the context has been
@@ -763,6 +764,47 @@ describe("re-entry of a resting goal", () => {
     expect(await own()).toHaveLength(4);
     tell("cancel");
     expect((await own())[3]!.to).toBe((await readGoal()).ended_at);
+  });
+
+  it.each(["deadline", "budget"])(
+    "somebody else's message past the %s is answered first, and the wrap-up round follows",
+    async (limit) => {
+      await restingOnA();
+      await patchGoal(
+        limit === "budget" ? { budget: 100 } : { deadline: "2026-01-01T00:00:00.000Z" },
+      );
+      const answer = wake({ cause: "user", background_work: JSON.stringify([evalA]) });
+      expect(answer.context).toContain("not from the user and changes nothing about the goal");
+      expect(answer.context).not.toContain("has reached its");
+      expect(await readGoal()).toMatchObject({ status: "resting", round: 1 });
+      await task([usage(10), toolCall(), requestEnd()]);
+      const next = stop([evalA]);
+      expect(next).toMatchObject({ decision: "continue", output: { status: "wrapping_up" } });
+      expect(next.input).toContain("has reached its");
+    },
+  );
+
+  it("what somebody else's message costs is not the goal's, until the Task turns to the goal", async () => {
+    await restingOnA();
+    const others = () => wake({ cause: "user", background_work: JSON.stringify([evalA]) });
+    others();
+    await task([usage(40), toolCall(), usage(40), requestEnd()]);
+    expect(stop([evalA]).output).toMatchObject({ status: "resting", tokens_used: 100 });
+    others();
+    await task([usage(40), steering("use the held-out set"), usage(7), requestEnd()]);
+    expect(stop([evalA]).output).toMatchObject({ status: "resting", tokens_used: 107 });
+    // The next answer is the user's, and counts from its start.
+    wake({ cause: "user", prompt: "how is it going?", background_work: JSON.stringify([evalA]) });
+    await task([usage(3), requestEnd()]);
+    expect(stop([evalA]).output).toMatchObject({ tokens_used: 110 });
+  });
+
+  it("work started after somebody else's Task broke off without a word is the goal's again", async () => {
+    await restingOnA();
+    wake({ cause: "user", background_work: JSON.stringify([evalA]) });
+    wake({ cause: "user", prompt: "how is it going?", background_work: JSON.stringify([evalA]) });
+    const own = (await readGoal()).own as Array<{ from: string; to: string | null }>;
+    expect(own).toMatchObject([{ to: expect.any(String) }, { to: null }]);
   });
 
   it("the times of a goal's own work outlast it, whatever goal starts next", async () => {
