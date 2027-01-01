@@ -51,7 +51,6 @@ penguin run -m <message> [options]
 | `--project-id <id>` | 要使用的 Project。 | `PENGUIN_PROJECT_ID`，否则 `default_project` |
 | `--agent-id <id>` | 要使用的 Agent。 | `PENGUIN_AGENT_ID`，否则 `default_agent` |
 | `--workspace <path>` | Workspace 目录。相对路径相对 CLI 的工作目录解析。目录必须存在于服务器所在的机器上；默认的本地部署中，服务器就在本机。 | 工作目录 |
-| `--trust-workspace` | 允许 Agent 使用 [Workspace 自带的 Skill](/skills#workspace-中的-skill)，对这个 Session 和 Project 之后的 Session 都有效。需要人的登录（[`penguin auth login`](#penguin-auth)），所以 Agent 无法使用这个选项。不带它时，在有人回答之前，`run` 会打印一行列出这些 Skill。 | — |
 | `--model-id <id>` | 要使用的模型的上游 id。需要配合 `--provider`。 | Project 的默认模型 |
 | `--provider <group>` | 模型所属的供应商分组。与 `--model-id` 搭配时必填。 | — |
 | `--approve <mode>` | 审批模式；见[审批模式（--approve）](#审批模式--approve)。配合 `--session` 时，以 PATCH 请求更新 Session 固定的审批模式。 | `allow-all` |
@@ -94,7 +93,6 @@ penguin chat [options]
 | --- | --- | --- |
 | `--project-id <id>` / `--agent-id <id>` | 要使用的 Project 和 Agent，同 `run`。 | 见[全局约定](#全局约定) |
 | `--workspace <path>` | Workspace 目录，同 `run`。 | 工作目录 |
-| `--trust-workspace` | 允许 Agent 使用 Workspace 自带的 Skill，同 `run`。 | — |
 | `--model-id <id>` / `--provider <group>` | 模型对，同 `run`。 | Project 的默认模型 |
 | `--approve <mode>` | 审批模式；见[审批模式（--approve）](#审批模式--approve)。 | `allow-all` |
 | `--thinking <level>` | 固定 Session 的思考等级，同 `run`。 | Session 已固定的等级，否则用 Agent 配置 |

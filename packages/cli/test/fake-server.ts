@@ -323,8 +323,6 @@ export class FakeServer {
   /** Runs when an approval decision is POSTed, after it is recorded: a test ends a hung turn here. */
   onApproval:
     ((session: FakeSessionState, toolCallId: string, body: Json | undefined) => void) | null = null;
-  /** What the Workspace brings itself, as GET …/skills?workspace= says it; `--trust-workspace` answers it. */
-  workspaceSkills: { names: string[]; trusted: boolean | null } | undefined;
   /** The password `POST /api/auth/login` accepts for any account; a sign-in mints a token into `logins`. */
   password = "fake-password";
   usage: Json = {
@@ -2082,20 +2080,6 @@ export class FakeServer {
     const viaToken = authorization !== undefined;
 
     if (apiPath === "/api/contributions" && method === "GET") return this.json(this.contributions);
-
-    if (/^\/api\/projects\/[^/]+\/agents\/[^/]+\/skills$/.test(apiPath) && method === "GET") {
-      const own = this.workspaceSkills;
-      return this.json({ skills: [], ...(own ? { workspaceSkills: own } : {}) });
-    }
-    if (/^\/api\/projects\/[^/]+\/workspace-trust$/.test(apiPath) && method === "PUT") {
-      if (viaToken) return this.error(403, "human_required", "This takes a person's sign-in.");
-      this.workspaceSkills = {
-        names: [],
-        ...this.workspaceSkills,
-        trusted: body?.trusted === true,
-      };
-      return new Response(null, { status: 204 });
-    }
 
     if (apiPath.startsWith("/api/builtin-browser/")) {
       const answer = this.builtinBrowser({

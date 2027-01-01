@@ -2,7 +2,7 @@
  * `penguin run` — send a single Task through the server and render its stream.
  *
  *   penguin run -m <msg> [--project-id <id>] [--agent-id <id>] [--workspace <path>]
- *               [--trust-workspace] [--model-id <id> --provider <group>] [--approve <mode>]
+ *               [--model-id <id> --provider <group>] [--approve <mode>]
  *               [--thinking <level>] [--session <session_id>] [--title <title>]
  *               [--background] [--goal [budget]] [--json] [--server <url>]
  *
@@ -57,7 +57,6 @@ import {
   callerSessionContext,
   checkSessionTitle,
   createServerSession,
-  offerWorkspaceSkills,
   getSessionInfo,
   pinThinkingLevel,
   renameSession,
@@ -75,7 +74,6 @@ export function registerRunCommand(run: Command, t: Messages): void {
     .option("--project-id <id>", t.common.projectId)
     .option("--agent-id <id>", t.common.agentId)
     .option("--workspace <path>", t.common.workspace)
-    .option("--trust-workspace", t.common.trustWorkspace)
     .option("--model-id <id>", t.common.modelId)
     .option("--provider <group>", t.common.provider)
     .option("--approve <mode>", t.common.approve)
@@ -159,16 +157,12 @@ export function registerRunCommand(run: Command, t: Messages): void {
       const client = new ServerClient(await resolveConnection({ server: opts.server }, t), t);
       const projectId = resolveProjectId(opts.projectId);
       const agentId = resolveAgentId(opts.agentId);
-      // Before the Session is opened: its first context reads the answer.
-      const offerSkills = (at: { agentId: string; workspace: string }) =>
-        offerWorkspaceSkills(client, { projectId, ...at }, opts.trustWorkspace === true, t);
 
       let session;
       let callerThinking: string | undefined;
       if (opts.session !== undefined) {
         const sessionId = await resolveSessionRef(client, projectId, String(opts.session), t);
         session = await getSessionInfo(client, sessionId);
-        await offerSkills(session);
         if (opts.approve !== undefined) {
           await client.request("PATCH", `/api/sessions/${session.sessionId}`, {
             approvalMode: mode,
@@ -180,12 +174,10 @@ export function registerRunCommand(run: Command, t: Messages): void {
         // explicit flag > caller value > the plain fallback (cwd / Project default /
         // allow-all / no level).
         const caller = await callerSessionContext(client, t);
-        const workspace = resolveWorkspace(opts.workspace, caller?.workspace);
-        await offerSkills({ agentId, workspace });
         session = await createServerSession(client, {
           projectId,
           agentId,
-          workspace,
+          workspace: resolveWorkspace(opts.workspace, caller?.workspace),
           ...(opts.modelId
             ? { modelId: opts.modelId, provider: opts.provider }
             : caller

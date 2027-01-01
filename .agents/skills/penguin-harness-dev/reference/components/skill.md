@@ -22,7 +22,7 @@ A folder of instructions an Agent reads when a task calls for it: how it is foun
 Reading
 - There is no Skill tool. The prompt holds one line per Skill, name and description; the model opens `SKILL.md` with `read_file`.
 - The list is made when a model context opens and does not change inside it. A new Skill shows in new chats at once and in an open one after its next compaction.
-- A Workspace's Skills reach the prompt and the menu only after a person agreed (`[workspace_trust]` in the Project's configuration). An Agent's token cannot agree. The nearest copy of a name wins, before an installed one.
+- A Workspace's Skills are read up to the Git root. The nearest copy of a name wins, before an installed one.
 - `disable-model-invocation: true` leaves a Skill out of the prompt, not out of the menu.
 - `skills.enabled` off removes the list only. A Skill a person picks still works.
 - The folder's name is the Skill. When `name` in the frontmatter differs, the folder wins: the model would read a path that is not there.

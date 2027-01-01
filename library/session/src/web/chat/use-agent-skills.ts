@@ -12,29 +12,18 @@
  * previous question is dropped, and a read that fails reads as no Skills. `loaded` says the read
  * for the current Agent settled, either way, for a caller that must wait for it (the draft's
  * example task pins `[use_skills]` only once it knows).
- *
- * `workspaceSkills` is what the repository itself brings, to ask about once; the list holds those
- * only after a yes, and is read again after every answer.
  */
 import { useEffect, useState } from "react";
-import type { SkillMetadataItem, WorkspaceSkills } from "@prismshadow/penguin-library-plugin/types";
-import { api, toastApiError } from "@prismshadow/penguin-web/internal";
-
-/** What the open repository brings, and the person's answer to it. */
-export interface WorkspaceSkillsOffer extends WorkspaceSkills {
-  /** Resolves to false when the answer could not be kept (the reason is toasted). */
-  answer: (trusted: boolean) => Promise<boolean>;
-}
+import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
+import { api } from "@prismshadow/penguin-web/internal";
 
 export function useAgentSkills(
   projectId: string | null,
   agentId: string | null,
   machineId: string | null,
   workspace?: string,
-): { skills: SkillMetadataItem[]; loaded: boolean; workspaceSkills: WorkspaceSkillsOffer | null } {
+): { skills: SkillMetadataItem[]; loaded: boolean } {
   const [skills, setSkills] = useState<SkillMetadataItem[]>([]);
-  const [found, setFound] = useState<(WorkspaceSkills & { workspace: string }) | null>(null);
-  const [answers, setAnswers] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const clear = () => setSkills((prev) => (prev.length > 0 ? [] : prev));
   useEffect(clear, [projectId, agentId, machineId]);
@@ -45,9 +34,7 @@ export function useAgentSkills(
     api
       .getAgentSkills(projectId, agentId, machineId, workspace)
       .then((res) => {
-        if (cancelled) return;
-        setSkills(res.skills);
-        setFound(workspace && res.workspaceSkills ? { ...res.workspaceSkills, workspace } : null);
+        if (!cancelled) setSkills(res.skills);
       })
       .catch(() => {
         if (!cancelled) clear();
@@ -58,19 +45,6 @@ export function useAgentSkills(
     return () => {
       cancelled = true;
     };
-  }, [projectId, agentId, machineId, workspace, answers]);
-  const answer = async (trusted: boolean): Promise<boolean> => {
-    try {
-      await api.putWorkspaceTrust(projectId!, machineId, { workspace: workspace!, trusted });
-    } catch (e) {
-      toastApiError(e);
-      return false;
-    }
-    setAnswers((n) => n + 1);
-    return true;
-  };
-  // Until the answer for a changed Workspace is there, the one held is another repository's.
-  const workspaceSkills =
-    projectId && found !== null && found.workspace === workspace ? { ...found, answer } : null;
-  return { skills, loaded, workspaceSkills };
+  }, [projectId, agentId, machineId, workspace]);
+  return { skills, loaded };
 }

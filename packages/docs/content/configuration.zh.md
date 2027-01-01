@@ -97,7 +97,6 @@ Agent 运行的每条命令，PATH 的第一位都是本安装自带的 `penguin
 | `[tools]` | 表 | — | 插件所提供工具绑定的模型，每个绑定一行 `key = { provider = "…", model_id = "…" }`，键由插件声明。在 Project 设置中选择；删除模型即解除绑定 |
 | `[default_chat]` | 表 | — | 新对话的预填默认值；见[新对话默认值](#新对话默认值) |
 | `[command_policy]` | 表 | 关闭，带出厂规则集 | shell 命令的需确认与拒绝规则，打开后先于审批模式生效；见[命令策略](#命令策略) |
-| `[workspace_trust]` | 表 | — | Agent 能否使用[仓库自带的 Skill](/skills#workspace-中的-skill)，每个回答一行：`"<仓库根目录>" = true` 或 `false`。没有对应行或写了其他值的仓库会询问，其 Skill 不会使用 |
 | `[plugins]` | 表 | — | Project 要求的服务端插件；见[插件](#插件) |
 | `[providers.<id>]` | 表 | — | 分组的连接信息，组内模型跟随它；见[分组连接信息](#分组连接信息) |
 | `[[models]]` | 表数组 | — | 可用的模型条目 |

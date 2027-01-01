@@ -49,7 +49,7 @@ import type {
   PluginLibraryResponse,
   ProjectCreateResponse,
 } from "../src/api/types.js";
-import { apiClient, createTestApp, provisionUser, tokenClient } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import { contentTable } from "./plugin-fixtures.js";
 import type { TestApp } from "./helpers.js";
 import { peakRssGrowth, zeroDirectoryZip } from "./zip-bomb-fixtures.js";
@@ -808,7 +808,7 @@ describe("skills api", () => {
     );
   });
 
-  it("GET ?workspace= names a repository's own Skills, and lists them once a person agreed", async () => {
+  it("GET ?workspace= includes workspace skills without changing management", async () => {
     await createPlainAgent("ws_agent");
     const url = base("ws_agent");
     const archive = zipB64({ "SKILL.md": strToU8(ZIP_SKILL_MD) });
@@ -822,48 +822,11 @@ describe("skills api", () => {
       );
       const installed = (await (await member.get(url)).json()) as AgentSkillsResponse;
       expect(installed.skills.map((s) => s.name)).toEqual(["zip-skill"]);
-      expect(installed.workspaceSkills).toBeUndefined();
-      const project = `/api/projects/${projectId}`;
-      const trust = (trusted: unknown, workspace = ws) => ({ workspace, trusted });
-      const found = async (client: typeof member, skillsUrl = url) => {
-        const res = await client.get(`${skillsUrl}?workspace=${encodeURIComponent(ws)}`);
-        expect(res.status).toBe(200);
-        const { skills, workspaceSkills } = (await res.json()) as AgentSkillsResponse;
-        return [skills.map((s) => s.name), workspaceSkills?.names, workspaceSkills?.trusted];
-      };
-      expect(await found(member)).toEqual([["zip-skill"], ["demo"], null]);
-
-      // Nobody from outside the Project answers for it, and nothing but a plain yes or no counts.
-      const put = `${project}/workspace-trust`;
-      expect((await outsider.put(put, trust(true))).status).toBe(404);
-      expect((await member.put(put, trust("yes"))).status).toBe(400);
-      expect((await member.put(put, trust(true, "relative"))).status).toBe(400);
-      expect(await found(member)).toEqual([["zip-skill"], ["demo"], null]);
-
-      expect((await member.put(put, trust(true))).status).toBe(204);
-      expect(await found(owner)).toEqual([["demo", "zip-skill"], ["demo"], true]);
-      // The answer stays when another part of the config is written.
-      expect((await owner.patch(project, { name: "renamed" })).status).toBe(200);
-      expect(await found(owner)).toEqual([["demo", "zip-skill"], ["demo"], true]);
-      // In another user's Project the same folder is still asked about.
-      const theirs = "/api/projects/outsider_s-own";
-      const create = { projectId: "outsider_s-own", name: "own" };
-      expect((await outsider.post("/api/projects", create)).status).toBe(201);
-      const theirSkills = `${theirs}/agents/default_agent/skills`;
-      expect((await found(outsider, theirSkills)).slice(1)).toEqual([["demo"], null]);
-      expect((await outsider.delete(theirs)).status).toBe(204);
-
-      expect((await member.put(put, trust(false))).status).toBe(204);
-      expect(await found(owner)).toEqual([["zip-skill"], ["demo"], false]);
-
-      // An Agent's shell holds the local API token, which is the admin's: it cannot agree.
-      const token = tokenClient(t.app, t.deps.authService.localApiToken()!);
-      const mine = "/api/projects/default_project";
-      const refused = await token.put(`${mine}/workspace-trust`, trust(true));
-      expect(refused.status).toBe(403);
-      expect(await refused.json()).toMatchObject({ error: { code: "human_required" } });
-      expect((await found(token, `${mine}/agents/default_agent/skills`))[2]).toBe(null);
-
+      const res = await member.get(`${url}?workspace=${encodeURIComponent(ws)}`);
+      expect(res.status).toBe(200);
+      const discovered = (await res.json()) as AgentSkillsResponse;
+      expect(discovered.skills.map((s) => s.name)).toEqual(["demo", "zip-skill"]);
+      expect(discovered.skills[0]).toMatchObject({ name: "demo", description: "Workspace demo" });
       expect((await member.delete(`${url}/demo`)).status).toBe(404);
       expect(await fs.readdir(skillsDir(t.root, projectId, "ws_agent"))).toEqual(["zip-skill"]);
     } finally {

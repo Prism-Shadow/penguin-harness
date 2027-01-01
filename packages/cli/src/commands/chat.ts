@@ -2,7 +2,7 @@
  * `penguin chat` — interactive REPL over the server.
  *
  *   penguin chat [--project-id <id>] [--agent-id <id>] [--workspace <path>]
- *                [--trust-workspace] [--model-id <id> --provider <group>] [--approve <mode>]
+ *                [--model-id <id> --provider <group>] [--approve <mode>]
  *                [--thinking <level>] [--resume [sessionId]] [--verbose] [--server <url>]
  *
  * The REPL machinery (persistent readline, bracketed paste, the Ctrl-C state machine)
@@ -89,7 +89,6 @@ import { LineComposer, PasteFilter } from "../input.js";
 import {
   callerSessionContext,
   createServerSession,
-  offerWorkspaceSkills,
   getSessionInfo,
   pinThinkingLevel,
   projectModels,
@@ -160,7 +159,6 @@ export function registerChatCommand(chat: Command, t: Messages): void {
     .option("--project-id <id>", t.common.projectId)
     .option("--agent-id <id>", t.common.agentId)
     .option("--workspace <path>", t.common.workspace)
-    .option("--trust-workspace", t.common.trustWorkspace)
     .option("--model-id <id>", t.common.modelId)
     .option("--provider <group>", t.common.provider)
     .option("--approve <mode>", t.common.approve)
@@ -260,16 +258,6 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           ...(thinking ? { thinkingLevel: thinking } : {}),
         };
       }
-      await offerWorkspaceSkills(
-        client,
-        {
-          projectId,
-          agentId: session?.agentId ?? agentId,
-          workspace: session?.workspace ?? pending!.workspace,
-        },
-        opts.trustWorkspace === true,
-        t,
-      );
 
       // A new chat reads the Project's models: a chat that names no model gets the Project's
       // default — read, not created, for the banner and a bare /switch-model — and whichever model

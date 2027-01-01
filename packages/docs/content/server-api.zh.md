@@ -458,7 +458,6 @@ Project、Project 成员，以及保存在 `.project_config.toml` 中的 Project
 | DELETE | `/api/projects/:projectId/members/:userId` | 移除成员 |
 | GET / PUT | `/api/projects/:projectId/chat-defaults` | 读取 / 替换新建对话的默认值 |
 | GET / PUT | `/api/projects/:projectId/command-policy` | 读取 / 替换沙箱命令策略 |
-| PUT | `/api/projects/:projectId/workspace-trust` | 保存成员对是否使用[仓库自带 Skill](/skills#workspace-中的-skill) 的回答：`{workspace, trusted}`，`workspace` 是仓库内的绝对路径。返回 204。需要人的登录：本地 API token 得到 `403` `human_required` |
 | POST | `/api/projects/:projectId/suggest-id` | 为正在创建的对象的显示名提议一个语义化 id |
 
 - 如果 Project 的 `.project_config.toml` 不是合法的 TOML，列表中这一项没有 `name`，而带有 `configFault: {file, line, column, reason}`：文件从哪里开始不是 TOML，以及原因。改好之前，凡是需要其中设置的请求都返回 `500` `project_config_unreadable`，`details` 中是同样的字段。两者都不引用文件内容，因为其中有 API key。
@@ -572,7 +571,7 @@ flow id 指向的流程不存在时返回 `404 platform_auth_flow_not_found`。`
 | POST | `/agents/:agentId/memory/scopes/:key/import` | 将导出的 zip 写回（仅所有者） |
 | GET | `/agents/:agentId/archive` | 把 Agent 导出为其目录的 zip；查询参数选择部件与 Trace |
 | POST | `/agents/import` | 从 zip 或 tar.gz 快照包导入 Agent，请求体为原始文件 → 201 `{agent, mode, version, backup?, sessions}` |
-| GET | `/agents/:agentId/skills` | 已安装的 Skill（从插件库安装需通过 `/plugins`）。带 `?workspace=<绝对路径>` 时，有人同意后也包括该仓库自带的 Skill；仓库自带 Skill 时还有 `workspaceSkills: {names, trusted}`，无人回答前 `trusted` 为 `null` |
+| GET | `/agents/:agentId/skills` | 已安装的 Skill（从插件库安装需通过 `/plugins`） |
 | POST | `/agents/:agentId/skills/template-placeholder` | 在 Prompt 模板中插入 `{{SKILLS}}` 占位符 |
 | POST | `/agents/:agentId/skills/archive` | 从 zip 安装 Skill：`{dataBase64, overwrite?}` → 返回 201 和 Skill 列表 |
 | GET | `/agents/:agentId/skills/:name/archive` | 将已安装的 Skill 导出为 zip |

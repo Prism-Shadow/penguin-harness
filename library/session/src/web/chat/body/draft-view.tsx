@@ -625,11 +625,7 @@ export function DraftView({
   // Skills of the selected Agent and the picked Workspace, on the picked folder's machine
   // (candidates for the input area's skills dropdown). `skillsLoaded` gates the example task, so
   // its `[use_skills]` pinning does not depend on network timing.
-  const {
-    skills: agentSkills,
-    loaded: skillsLoaded,
-    workspaceSkills,
-  } = useAgentSkills(
+  const { skills: agentSkills, loaded: skillsLoaded } = useAgentSkills(
     projectId,
     workspacePending ? null : resolvedAgentId,
     workspaceMachine,
@@ -1099,7 +1095,6 @@ export function DraftView({
         machineId={workspaceMachine}
         {...(agentId ? { currentAgentId: agentId } : {})}
         skills={agentSkills}
-        workspaceSkills={workspaceSkills}
         {...(cached.skills && cached.skills.length > 0 ? { initialSkills: cached.skills } : {})}
         {...(cached.goal === true ? { initialGoal: true } : {})}
         goalPlugin={goalPlugin}

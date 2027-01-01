@@ -97,7 +97,6 @@ export type {
 
 // DTO shapes the CLI's own commands mention (type-only; nothing of the server loads at runtime).
 export type {
-  AgentSkillsResponse,
   AgentSummary,
   AgentsResponse,
   GoalServerEvent,

@@ -2373,18 +2373,6 @@ export const getAgentSkills = (
     { server: machineId, query: { workspace: workspace || undefined } },
   ).then((r) => ({ ...r, skills: iconsOn(r.skills, machineId) }));
 
-/** Whether Agents may use what the repository at `workspace` brings for them; kept for the Project. */
-export const putWorkspaceTrust = (
-  projectId: string,
-  machineId: string | null,
-  body: { workspace: string; trusted: boolean },
-) =>
-  apiFetch<void>(`/api/projects/${encodeURIComponent(projectId)}/workspace-trust`, {
-    server: machineId,
-    method: "PUT",
-    body,
-  });
-
 export const getAgentHooks = (projectId: string, agentId: string, machineId: string | null) =>
   apiFetch<AgentHooksResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/hooks`,

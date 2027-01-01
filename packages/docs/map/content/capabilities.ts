@@ -1207,8 +1207,8 @@ const builtin: MapNodeInput[] = [
     "skill/folder",
     t("文件夹自带的 Skill", "Skills in a folder"),
     t(
-      "同意后，对话可用仓库里的；也可装给新 Agent。",
-      "A chat uses them once you agree; a new Agent can take them.",
+      "对话直接用仓库里的；也可装给新 Agent。",
+      "A chat uses those of its repository; a new Agent can take them.",
     ),
     {
       code: [

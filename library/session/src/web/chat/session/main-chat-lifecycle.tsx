@@ -218,7 +218,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
 
   // Skills of the session's Agent and Workspace, on its machine (candidates for the input area's
   // skill dropdown); a switch of the Agent clears them, which also clears the input area's selection.
-  const { skills: agentSkills, workspaceSkills } = useAgentSkills(
+  const { skills: agentSkills } = useAgentSkills(
     projectId,
     selectedAgentId,
     selectedAgentMachine,
@@ -869,7 +869,6 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     taskCount,
     liveSpawn,
     agentSkills,
-    workspaceSkills,
     agentThinkingLevel,
     setAgentThinkingLevel,
     compactionLimit,

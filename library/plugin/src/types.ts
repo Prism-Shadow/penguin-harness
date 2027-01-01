@@ -1229,18 +1229,9 @@ export interface AgentMcpServersResponse {
   servers: AgentMcpServerItem[];
 }
 
-/** The Skills a repository brings itself, and whether a person let Agents use them. */
-export interface WorkspaceSkills {
-  names: string[];
-  /** Null until somebody answered; without a yes, `skills` leaves them out. */
-  trusted: boolean | null;
-}
-
-/** GET /api/projects/:p/agents/:a/skills: the Skills this Agent can use. */
+/** GET /api/projects/:p/agents/:a/skills: Skills installed on this Agent. */
 export interface AgentSkillsResponse {
   skills: SkillMetadataItem[];
-  /** With `?workspace=`, when its repository brings any. */
-  workspaceSkills?: WorkspaceSkills;
 }
 
 /** GET /api/projects/:p/agents/:a/hooks: hook packages installed on this Agent; DELETE …/hooks/:name uninstalls one (204). */

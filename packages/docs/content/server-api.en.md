@@ -458,7 +458,6 @@ Projects, their members, and the Project-wide settings stored in `.project_confi
 | DELETE | `/api/projects/:projectId/members/:userId` | Removes a member |
 | GET / PUT | `/api/projects/:projectId/chat-defaults` | Reads / replaces the defaults a new chat starts with |
 | GET / PUT | `/api/projects/:projectId/command-policy` | Reads / replaces the sandbox command policy |
-| PUT | `/api/projects/:projectId/workspace-trust` | Keeps a member's answer on using the [Skills a repository brings](/skills#skills-in-the-workspace): `{workspace, trusted}`, `workspace` being an absolute path in it. Returns 204. Takes a person's sign-in: the local API token gets `403` `human_required` |
 | POST | `/api/projects/:projectId/suggest-id` | Proposes a semantic id for the display name of an object being created |
 
 - A Project whose `.project_config.toml` is not valid TOML is listed without a `name`, with `configFault: {file, line, column, reason}`: where the file stops being TOML and why. Until it is mended, every request that needs one of its settings returns `500` `project_config_unreadable` with the same fields in `details`. Neither quotes the file, which holds the API keys.
@@ -572,7 +571,7 @@ The paths below omit the `/api/projects/:projectId` prefix, except the global `/
 | POST | `/agents/:agentId/memory/scopes/:key/import` | Writes an exported zip back (owner only) |
 | GET | `/agents/:agentId/archive` | Exports the agent as a zip of its directory; the query picks the parts and the Traces |
 | POST | `/agents/import` | Imports an agent from a zip, or a tar.gz snapshot package, sent as the raw body → 201 `{agent, mode, version, backup?, sessions}` |
-| GET | `/agents/:agentId/skills` | Installed Skills (library installs go through `/plugins`). With `?workspace=<absolute path>`, also that repository's own once a person agreed, and `workspaceSkills: {names, trusted}` when it brings any; `trusted` is `null` until somebody answered |
+| GET | `/agents/:agentId/skills` | Installed Skills (library installs go through `/plugins`) |
 | POST | `/agents/:agentId/skills/template-placeholder` | Inserts the `{{SKILLS}}` placeholder into the prompt template |
 | POST | `/agents/:agentId/skills/archive` | Installs a Skill from a zip: `{dataBase64, overwrite?}` → 201 with the Skill list |
 | GET | `/agents/:agentId/skills/:name/archive` | Exports an installed Skill as a zip |

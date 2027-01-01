@@ -303,12 +303,6 @@ export interface ProjectConfig {
    */
   command_policy?: CommandPolicyConfig;
   /**
-   * What a person said about using what a Workspace brings for Agents (its Skills), by the root
-   * `workspaceRoot` gives: true or false, absent until somebody was asked. Only true lets the
-   * content in, so an entry that is neither is dropped.
-   */
-  workspace_trust?: Record<string, boolean>;
-  /**
    * The plugin packages this Project asks its deployment to run: the `[plugins]` table,
    * keyed by package name, in the shape of Cargo's `[dependencies]` —
    *
@@ -839,7 +833,6 @@ export function projectConfigFromTable(
   const tools = parseToolModelTable(parsed.tools);
   const defaultChat = parseDefaultChat(file, parsed.default_chat);
   const commandPolicy = parseCommandPolicy(file, parsed.command_policy);
-  const trust = parsed.workspace_trust;
   const plugins = parsePluginTables(parsed.plugins);
   const providers = parseProviderTable(parsed.providers);
   return {
@@ -849,13 +842,6 @@ export function projectConfigFromTable(
     ...(tools !== undefined ? { tools } : {}),
     ...(defaultChat !== undefined ? { default_chat: defaultChat } : {}),
     ...(commandPolicy !== undefined ? { command_policy: commandPolicy } : {}),
-    ...(isTable(trust)
-      ? {
-          workspace_trust: Object.fromEntries(
-            Object.entries(trust).filter((e): e is [string, boolean] => typeof e[1] === "boolean"),
-          ),
-        }
-      : {}),
     ...(plugins !== undefined ? { plugins } : {}),
     ...(providers !== undefined ? { providers } : {}),
     models: ((parsed.models as unknown[] | undefined) ?? []).map((m) => assertModelEntry(file, m)),

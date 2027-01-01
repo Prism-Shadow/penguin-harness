@@ -15,9 +15,7 @@ import { modelVisiblePath } from "../internal/model-visible-path.js";
 import { PLUGIN_NAME_PATTERN } from "../plugin/package-json.js";
 import { parseSkillFrontmatter, type SkillMetadata } from "../plugin/skill-frontmatter.js";
 import { listInstalledSkillsFrom, type AvailableSkill } from "./agent-state.js";
-import { mainWorktreePath } from "./git-worktree.js";
 import { skillsDirFrom } from "./paths.js";
-import type { ProjectConfig } from "./project-config.js";
 
 /** The two layouts a coding agent writes, in precedence order: `.agents` wins a name collision. */
 const SKILL_SOURCE_DIRS = [".agents/skills", ".claude/skills"] as const;
@@ -93,18 +91,16 @@ async function projectDirectories(cwd: string): Promise<string[]> {
   }
 }
 
-/** The key of a Workspace in `workspace_trust`: its Git root, a linked worktree's the main checkout. */
-export async function workspaceRoot(workspaceDir: string): Promise<string> {
-  const workspace = await fs.realpath(workspaceDir).catch(() => workspaceDir);
-  return mainWorktreePath((await projectDirectories(workspace))[0]!);
-}
-
 /**
- * The Skills in a Workspace and each directory above it up to the Git root, whether or not a
- * person agreed to them. The nearest copy of a name wins.
+ * The Skills a Session can use: those installed on its Agent, and those in its Workspace and each
+ * directory above it up to the Git root. The nearest copy of a name wins, an installed one last.
  */
-export async function listWorkspaceSkills(workspaceDir: string): Promise<AvailableSkill[]> {
+export async function listAvailableSkills(
+  agentDirPath: string,
+  workspaceDir: string,
+): Promise<AvailableSkill[]> {
   const byName = new Map<string, AvailableSkill>();
+  for (const skill of await listInstalledSkillsFrom(agentDirPath)) byName.set(skill.name, skill);
   // The Git root is looked for above the real directory, not above a link to it.
   const workspace = await fs.realpath(workspaceDir).catch(() => workspaceDir);
   for (const dir of await projectDirectories(workspace)) {
@@ -123,23 +119,6 @@ export async function listWorkspaceSkills(workspaceDir: string): Promise<Availab
 }
 
 /**
- * The Skills a Session can use: those installed on its Agent, and its Workspace's own once a
- * person agreed to them (`trust`), which win a name over an installed one.
- */
-export async function listAvailableSkills(
-  agentDirPath: string,
-  workspaceDir: string,
-  trust: ProjectConfig["workspace_trust"],
-): Promise<AvailableSkill[]> {
-  const installed = await listInstalledSkillsFrom(agentDirPath);
-  if (trust?.[await workspaceRoot(workspaceDir)] !== true) return installed;
-  const own = await listWorkspaceSkills(workspaceDir);
-  return [...installed.filter((s) => !own.some((o) => o.name === s.name)), ...own].sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
-}
-
-/**
  * Where the Skills selected by a `[use_skills]` block are, for the model to read; null when all
  * are installed ones the system prompt already lists.
  */
@@ -147,9 +126,8 @@ export async function selectedSkillsNote(
   agentDirPath: string,
   workspaceDir: string,
   names: readonly string[],
-  trust: ProjectConfig["workspace_trust"],
 ): Promise<string | null> {
-  const selected = (await listAvailableSkills(agentDirPath, workspaceDir, trust)).filter((s) =>
+  const selected = (await listAvailableSkills(agentDirPath, workspaceDir)).filter((s) =>
     names.includes(s.name),
   );
   if (!selected.some((s) => s.workspaceFile !== undefined || s.disableModelInvocation)) return null;

@@ -35,7 +35,6 @@ import {
   projectsDir,
   RESERVED_PROJECT_IDS,
   unlinkProjectOldPlace,
-  workspaceRoot,
 } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ProjectRow } from "./repos/projects.js";
@@ -296,22 +295,6 @@ export class ProjectService implements ProjectLifecycle {
       ownerUserId: row.ownerUserId,
       createdAt: row.createdAt,
     };
-  }
-
-  async trustWorkspace(
-    userId: string,
-    projectId: string,
-    workspace: string,
-    trusted: boolean,
-  ): Promise<void> {
-    this.requireProjectAccess(userId, projectId);
-    const root = await workspaceRoot(workspace);
-    const raw = await this.projectConfig.readRaw(projectId);
-    const kept = raw.workspace_trust as Record<string, boolean> | undefined;
-    await this.projectConfig.writeRaw(projectId, {
-      ...raw,
-      workspace_trust: { ...kept, [root]: trusted },
-    });
   }
 
   /**
