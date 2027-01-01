@@ -6127,6 +6127,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     colCacheWrite: "cache_write",
     colOutput: "output",
     uncostedNote: "* Only models with configured pricing count toward cost",
+    serverTimeZone: (tz: string): string => `Server time zone: ${tz}`,
     filterAllAgents: "All agents",
     filterAllModels: "All models",
     rangeLabel: "Date range",

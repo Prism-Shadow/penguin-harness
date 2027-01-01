@@ -75,6 +75,8 @@ export {
 } from "@prismshadow/penguin-library-http/observability-ports";
 
 export interface UsageQuery {
+  /** Trailing N server-local calendar days ending at the server's local today; mutually exclusive with from/to and fromTs/toTs. */
+  days?: number;
   from?: string;
   to?: string;
   groupBy: UsageGroupBy;
@@ -106,6 +108,8 @@ export interface UsageQuery {
 export interface UsageErrorsQuery {
   offset: number;
   limit: number;
+  /** Trailing N server-local calendar days ending at the server's local today (see {@link UsageQuery.days}). */
+  days?: number;
   from?: string;
   to?: string;
   /** The trailing window narrowing those dates (see {@link UsageQuery}); both or neither. */
@@ -192,6 +196,11 @@ export interface UsageResponse {
   agentIds: string[];
   /** List of Model paired references that have appeared in this Project (for the filter dropdown). */
   models: ModelRefDto[];
+  /** The server's IANA time zone defining calendar-day dates and today/last-7-days boundaries. */
+  serverTimeZone?: string;
+  /** Server-resolved date bounds for `days`, pure `fromTs`/`toTs` windows (UTC-padded ±1d), or echoed `from`/`to`. */
+  from?: string;
+  to?: string;
 }
 
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";

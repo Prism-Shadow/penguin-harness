@@ -415,7 +415,7 @@ To install a plugin from a zip, use **Import plugin** on the **Plugins** page; s
 
 ## penguin cost
 
-Shows Token usage and cost from the server's usage aggregates. By default the command prints a summary card with today, the last 7 days and the total, which ignore any range options. `--by` prints a grouped table instead.
+Shows Token usage and cost from the server's usage aggregates. By default the command prints a summary card with today and the last 7 days (both ignore range options) and the total (scoped to `--days` or `--from`/`--to` when given, otherwise all-time). `--by` prints a grouped table instead.
 
 ```bash
 penguin cost [options]
@@ -423,8 +423,8 @@ penguin cost [options]
 
 | Option | Description | Default |
 | --- | --- | --- |
-| `--days <n>` | Covers the last n days by setting the from and to dates. | — |
-| `--from <date>` / `--to <date>` | Explicit range in `yyyy-mm-dd`, always given as a pair. | — |
+| `--days <n>` | Trailing n server calendar days, `1..500` (cannot be combined with `--from`/`--to`). | — |
+| `--from <date>` / `--to <date>` | Explicit server calendar dates in `yyyy-mm-dd`, always given as a pair. | — |
 | `--by <dimension>` | Groups by `date`, `agent`, `model` or `session`. | Summary card |
 | `--project-id <id>` / `--agent-id <id>` | Scope. `--agent-id` filters, and there is no default agent: costs cover the whole Project unless you narrow them. | Project: see [Global conventions](#global-conventions) |
 | `--json` / `--server <url>` | See [Global conventions](#global-conventions). | — |

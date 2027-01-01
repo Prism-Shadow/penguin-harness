@@ -14,6 +14,7 @@
  * The outer frame is provided by the caller's ChartCard (full width, below the four business charts).
  */
 import { useEffect, useState, type ReactNode } from "react";
+import { Temporal } from "temporal-polyfill";
 import type { UsageErrorItem, UsageErrors } from "@prismshadow/penguin-server/api";
 import { Badge, ConfirmModal, Pager, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -101,6 +102,36 @@ function sourceCode(source: string, code: string): string {
   return `[${SOURCE_ABBREV[source] ?? source}] ${code}`;
 }
 
+/** `date` formatted as `yyyy-MM-dd` in `timeZone`, returning `fallback` when absent or invalid. */
+export function formatDateInTimeZone(
+  date: Date,
+  timeZone: string | undefined,
+  fallback: string,
+): string {
+  if (!timeZone) return fallback;
+  try {
+    return Temporal.Instant.fromEpochMilliseconds(date.getTime())
+      .toZonedDateTimeISO(timeZone)
+      .toPlainDate()
+      .toString();
+  } catch {
+    return fallback;
+  }
+}
+
+/** ISO timestamp formatted as `yyyy-MM-dd HH:mm` in `timeZone`, falling back to browser-local time. */
+function formatErrorTime(iso: string, timeZone: string | undefined): string {
+  if (!timeZone) return formatDateTime(iso);
+  try {
+    const zdt = Temporal.Instant.from(iso).toZonedDateTimeISO(timeZone);
+    const hh = String(zdt.hour).padStart(2, "0");
+    const mm = String(zdt.minute).padStart(2, "0");
+    return `${zdt.toPlainDate().toString()} ${hh}:${mm}`;
+  } catch {
+    return formatDateTime(iso);
+  }
+}
+
 /** A single small stat: name + value, one row side by side (not turned into a chart). */
 function Stat({
   label,
@@ -153,6 +184,7 @@ export function ErrorsPanel({
   projectId,
   filters,
   preset,
+  serverTimeZone,
   canClear,
   onCleared,
 }: {
@@ -165,6 +197,8 @@ export function ErrorsPanel({
   filters: ErrorsFilters;
   /** The quick preset `filters` stands for, named as such in the clear confirmation; absent for a custom range. */
   preset?: ErrorsRangePreset;
+  /** Server IANA timezone used for row timestamps so displayed dates match server-day grouping. */
+  serverTimeZone?: string;
   /**
    * Whether this viewer may empty the table (Project owner). A member can read the panel but
    * not clear it, and the route enforces that on its own; hiding the button keeps the panel
@@ -321,11 +355,13 @@ export function ErrorsPanel({
                     <td
                       className="py-1.5 pr-2 align-top font-mono tabular-nums text-gray-400"
                       data-tooltip={
-                        e.count > 1 ? S.usage.errorsFirstAt(formatDateTime(e.firstTs)) : undefined
+                        e.count > 1
+                          ? S.usage.errorsFirstAt(formatErrorTime(e.firstTs, serverTimeZone))
+                          : undefined
                       }
                       data-tooltip-extra={e.count > 1}
                     >
-                      {formatDateTime(e.ts)}
+                      {formatErrorTime(e.ts, serverTimeZone)}
                     </td>
                     <td className="py-1.5 pr-2 align-top font-mono text-gray-500 dark:text-gray-400">
                       <span className="block break-words">{sourceCode(e.source, e.code)}</span>

@@ -6408,6 +6408,7 @@ export const zh = {
     colCacheWrite: "缓存未命中",
     colOutput: "输出",
     uncostedNote: "* 只计入配置了价格的模型成本",
+    serverTimeZone: (tz: string): string => `服务端时区：${tz}`,
     filterAllAgents: "全部 Agent",
     filterAllModels: "全部模型",
     rangeLabel: "日期范围",

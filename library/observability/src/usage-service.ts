@@ -59,7 +59,10 @@ import {
   enumerateTsBuckets,
   formatLocalDate,
   localDateMinusDays,
+  localDateSpanOfTsWindow,
+  normalizeIsoInstant,
 } from "./dates.js";
+import { Temporal } from "temporal-polyfill";
 import {
   ratesAt,
   requestCostUsd,
@@ -104,6 +107,71 @@ export {
  * panel has. No `kind`: the panel offers no such control, so a clear has no narrowing the
  * reader could have seen.
  */
+
+function normalizeTsBounds(q: { fromTs?: string; toTs?: string }): {
+  fromTs?: string;
+  toTs?: string;
+} {
+  if ((q.fromTs === undefined) !== (q.toTs === undefined)) {
+    throw badRequest(
+      "fromTs and toTs must be given together, and minute granularity requires them.",
+    );
+  }
+  if (q.fromTs === undefined || q.toTs === undefined) return {};
+  const fromTs = normalizeIsoInstant(q.fromTs);
+  const toTs = normalizeIsoInstant(q.toTs);
+  if (fromTs === null || toTs === null) {
+    throw badRequest(
+      "fromTs and toTs must be ISO-8601 timestamps with at most millisecond precision within years 1973..2999.",
+    );
+  }
+  if (fromTs > toTs) {
+    throw badRequest("fromTs must not be after toTs.");
+  }
+  return { fromTs, toTs };
+}
+
+function resolveDaysBounds(
+  q: { days?: number; from?: string; to?: string; fromTs?: string; toTs?: string },
+  now: Date,
+): { from?: string; to?: string } {
+  if (q.days === undefined) return { from: q.from, to: q.to };
+  if (!Number.isInteger(q.days) || q.days <= 0 || q.days > 36500) {
+    throw badRequest("days must be a positive integer up to 36500.");
+  }
+  if (q.from !== undefined || q.to !== undefined) {
+    throw badRequest("days cannot be combined with from or to.");
+  }
+  if (q.fromTs !== undefined || q.toTs !== undefined) {
+    throw badRequest("days cannot be combined with fromTs or toTs.");
+  }
+  return { from: localDateMinusDays(now, q.days - 1), to: formatLocalDate(now) };
+}
+
+/**
+ * Date-column bounds for a query. Explicit `from`/`to` are always honored literally (never
+ * widened, so reads never expand past what the caller asked for). Any missing date side alongside
+ * a normalized `fromTs`/`toTs` pair derives a coarse UTC-padded `±1` day bound (covering UTC-12
+ * to UTC+14) so date indexes stay selective without clipping.
+ */
+function effectiveDateBounds(
+  from: string | undefined,
+  to: string | undefined,
+  ts: { fromTs?: string; toTs?: string },
+): { from?: string; to?: string } {
+  if (ts.fromTs !== undefined && ts.toTs !== undefined) {
+    const fromUtc = Temporal.Instant.from(ts.fromTs).toZonedDateTimeISO("UTC").toPlainDate();
+    const toUtc = Temporal.Instant.from(ts.toTs).toZonedDateTimeISO("UTC").toPlainDate();
+    return {
+      from: from ?? fromUtc.subtract({ days: 1 }).toString(),
+      to: to ?? toUtc.add({ days: 1 }).toString(),
+    };
+  }
+  return {
+    ...(from !== undefined ? { from } : {}),
+    ...(to !== undefined ? { to } : {}),
+  };
+}
 
 /** Cost formula: the buckets at the tier these Tokens ran in, modality by modality (core usageCostUsd). */
 function costOf(sums: UsageModelSums, tiered: TieredRates): number {
@@ -241,7 +309,9 @@ export class UsageService implements UsageQueries {
   }
 
   async query(projectId: string, q: UsageQuery): Promise<UsageResponse> {
-    const today = formatLocalDate(this.clock.now());
+    const now = this.clock.now();
+    const today = formatLocalDate(now);
+    const { from: effectiveFrom, to: effectiveTo } = resolveDaysBounds(q, now);
     // Top-level filter: agent + model (the cost center switches views by agent/model; the model filter is always sent as a pair).
     const base: UsageFilter = {};
     if (q.agentId !== undefined) base.agentId = q.agentId;
@@ -254,50 +324,65 @@ export class UsageService implements UsageQueries {
       ...(to !== undefined ? { to } : {}),
     });
 
-    // Timestamp window bounds ride alongside the date range wherever the
-    // selected range applies; the calendar-fixed today / last-7-days cards
-    // deliberately stay date-only.
-    const ts: UsageFilter = {
-      ...(q.fromTs !== undefined ? { fromTs: q.fromTs } : {}),
-      ...(q.toTs !== undefined ? { toTs: q.toTs } : {}),
-    };
+    // Explicit from/to are honored literally alongside ts bounds; pure fromTs/toTs
+    // windows derive UTC-padded ±1d bounds. today / last-7-days stay server-local date-only.
+    const ts = normalizeTsBounds(q);
+    const hasTsWindow = ts.fromTs !== undefined && ts.toTs !== undefined;
+    const rangeDates = effectiveDateBounds(effectiveFrom, effectiveTo, ts);
     const tiers = this.tiers(projectId);
     const todayRows = this.usage.bucketByModel(projectId, win(today, today), tiers);
     const last7dRows = this.usage.bucketByModel(
       projectId,
-      win(localDateMinusDays(this.clock.now(), 6)),
+      win(localDateMinusDays(now, 6), today),
       tiers,
     );
-    const totalRows = this.usage.bucketByModel(projectId, { ...win(q.from, q.to), ...ts }, tiers);
+    const totalRows = this.usage.bucketByModel(projectId, { ...base, ...rangeDates, ...ts }, tiers);
     // An Agent or a Session row is that Agent's or Session's: a tool request with no Session
     // counts toward the Project's totals alone.
     const perSession = q.groupBy === "agent" || q.groupBy === "session";
     const groupRows = this.usage.groupsByModel(
       projectId,
       q.groupBy,
-      { ...win(q.from, q.to), ...ts, ...(perSession ? { withSession: true } : {}) },
+      { ...base, ...rangeDates, ...ts, ...(perSession ? { withSession: true } : {}) },
       tiers,
     );
-    const toolRows = this.usage.toolsByModel(projectId, { ...win(q.from, q.to), ...ts }, tiers);
+    const toolRows = this.usage.toolsByModel(projectId, { ...base, ...rangeDates, ...ts }, tiers);
     // Time series at the requested precision, zero-filled over the requested
     // range, defaulting to the last 30 days when no range is given.
     const granularity = q.granularity ?? "day";
-    const seriesFrom = q.from ?? localDateMinusDays(this.clock.now(), 29);
-    const seriesTo = q.to ?? today;
+    let seriesFrom: string;
+    let seriesTo: string;
+    if (hasTsWindow) {
+      const span = localDateSpanOfTsWindow(ts.fromTs!, ts.toTs!);
+      seriesFrom =
+        effectiveFrom !== undefined && effectiveFrom > span.from ? effectiveFrom : span.from;
+      seriesTo = effectiveTo !== undefined && effectiveTo < span.to ? effectiveTo : span.to;
+    } else {
+      seriesFrom = effectiveFrom ?? localDateMinusDays(now, 29);
+      seriesTo = effectiveTo ?? today;
+    }
     // The series is zero-filled over the whole effective range: cap the bucket
     // count so an arbitrary range × precision combination cannot materialize an
     // unbounded response. 500 comfortably covers every range the Web App offers
     // (90 days daily = 90, 14 days hourly = 336, a trailing hour by minute = 61).
     // Minute buckets only make sense inside a timestamp window — the trailing
     // ranges — and hour buckets switch to the window when one is given.
+    const usesTsWindow = granularity === "minute" || (granularity === "hour" && hasTsWindow);
     let bucketKeys: string[];
-    if (granularity === "minute" || (granularity === "hour" && ts.fromTs !== undefined)) {
-      if (ts.fromTs === undefined || ts.toTs === undefined) {
+    if (usesTsWindow) {
+      if (!hasTsWindow) {
         throw badRequest(
           "fromTs and toTs must be given together, and minute granularity requires them.",
         );
       }
-      bucketKeys = enumerateTsBuckets(new Date(ts.fromTs), new Date(ts.toTs), granularity, 500);
+      bucketKeys = enumerateTsBuckets(
+        ts.fromTs!,
+        ts.toTs!,
+        granularity,
+        500,
+        effectiveFrom,
+        effectiveTo,
+      );
     } else {
       bucketKeys = enumerateBuckets(seriesFrom, seriesTo, granularity, 500);
     }
@@ -306,10 +391,16 @@ export class UsageService implements UsageQueries {
         "Date range too wide for this granularity; narrow the range or coarsen the granularity.",
       );
     }
+    const seriesSqlDates = usesTsWindow
+      ? rangeDates
+      : {
+          from: rangeDates.from ?? seriesFrom,
+          to: rangeDates.to ?? seriesTo,
+        };
     const seriesRows = this.usage.seriesByModel(
       projectId,
       granularity,
-      { ...win(seriesFrom, seriesTo), ...ts },
+      { ...base, ...seriesSqlDates, ...ts },
       tiers,
     );
     // Per-Agent and per-Model series: each drops its own dimension's filter (its
@@ -318,14 +409,11 @@ export class UsageService implements UsageQueries {
     const agentFree: UsageFilter = {
       ...(q.provider !== undefined ? { provider: q.provider } : {}),
       ...(q.modelId !== undefined ? { modelId: q.modelId } : {}),
-      ...(q.from !== undefined ? { from: q.from } : {}),
-      ...(q.to !== undefined ? { to: q.to } : {}),
+      ...seriesSqlDates,
       ...ts,
     };
     const agentBucketRows = this.usage.agentSeries(projectId, granularity, {
       ...agentFree,
-      from: seriesFrom,
-      to: seriesTo,
       withSession: true,
     });
     // With no model filter set, dropping the model filter leaves exactly the
@@ -335,18 +423,15 @@ export class UsageService implements UsageQueries {
     const modelBucketRows = modelFiltered
       ? this.usage.seriesByModel(projectId, granularity, {
           ...(q.agentId !== undefined ? { agentId: q.agentId } : {}),
-          from: seriesFrom,
-          to: seriesTo,
+          ...seriesSqlDates,
           ...ts,
         })
       : seriesRows;
     // Error statistics: likewise not affected by the model filter (HTTP / process errors have no Model dimension), but still affected by the date + agent filter — and by the trailing window, like every other range-scoped aggregate.
     const errorFilter: ErrorFilter = {
       ...(q.agentId !== undefined ? { agentId: q.agentId } : {}),
-      ...(q.from !== undefined ? { from: q.from } : {}),
-      ...(q.to !== undefined ? { to: q.to } : {}),
-      ...(q.fromTs !== undefined ? { fromTs: q.fromTs } : {}),
-      ...(q.toTs !== undefined ? { toTs: q.toTs } : {}),
+      ...rangeDates,
+      ...ts,
       // Unattributed errors are visible only to admins (regular members only see errors within their own Project, see the ErrorsRepo file header).
       ...(q.includeGlobalErrors === true ? { includeGlobal: true } : {}),
     };
@@ -384,6 +469,9 @@ export class UsageService implements UsageQueries {
       errors: this.foldErrors(projectId, errorFilter, q.utcOffsetMinutes),
       agentIds: this.usage.distinctAgentIds(projectId),
       models: this.usage.distinctModels(projectId),
+      serverTimeZone: Temporal.Now.timeZoneId(),
+      ...(rangeDates.from !== undefined ? { from: rangeDates.from } : {}),
+      ...(rangeDates.to !== undefined ? { to: rangeDates.to } : {}),
     };
   }
 
@@ -404,12 +492,12 @@ export class UsageService implements UsageQueries {
    * has no other use for.
    */
   queryErrors(projectId: string, q: UsageErrorsQuery): UsageErrorsPage {
+    const { from: effectiveFrom, to: effectiveTo } = resolveDaysBounds(q, this.clock.now());
+    const ts = normalizeTsBounds(q);
     const f: ErrorFilter = {
       ...(q.agentId !== undefined ? { agentId: q.agentId } : {}),
-      ...(q.from !== undefined ? { from: q.from } : {}),
-      ...(q.to !== undefined ? { to: q.to } : {}),
-      ...(q.fromTs !== undefined ? { fromTs: q.fromTs } : {}),
-      ...(q.toTs !== undefined ? { toTs: q.toTs } : {}),
+      ...effectiveDateBounds(effectiveFrom, effectiveTo, ts),
+      ...ts,
       ...(q.kind !== undefined ? { kind: q.kind } : {}),
       ...(q.includeGlobalErrors === true ? { includeGlobal: true } : {}),
     };
@@ -431,12 +519,12 @@ export class UsageService implements UsageQueries {
    * them after clearing it (see ErrorsRepo.deleteFiltered).
    */
   clearErrors(projectId: string, q: UsageErrorsClearQuery): number {
+    const ts = normalizeTsBounds(q);
     return this.errors.deleteFiltered(projectId, {
       ...(q.agentId !== undefined ? { agentId: q.agentId } : {}),
       ...(q.from !== undefined ? { from: q.from } : {}),
       ...(q.to !== undefined ? { to: q.to } : {}),
-      ...(q.fromTs !== undefined ? { fromTs: q.fromTs } : {}),
-      ...(q.toTs !== undefined ? { toTs: q.toTs } : {}),
+      ...ts,
       ...(q.includeGlobalErrors === true ? { includeGlobal: true } : {}),
     });
   }

@@ -57,16 +57,13 @@ describe("presetRange / presetTsWindow / rangeDays", () => {
     expect(isoDate(today)).toBe("2026-08-20");
   });
 
-  it("a trailing preset yields instant bounds plus the local dates they span", () => {
-    const now = new Date(2026, 7, 20, 0, 30); // 00:30 local: the trailing day crosses midnight
+  it("a trailing preset yields exact 1h and 24h instant bounds", () => {
+    const now = new Date(2026, 7, 20, 0, 30);
     const hour = presetTsWindow("1h", now);
     expect(hour.toTs).toBe(now.toISOString());
     expect(Date.parse(hour.toTs) - Date.parse(hour.fromTs)).toBe(3_600_000);
-    expect(hour.to).toBe("2026-08-20");
-    expect(hour.from).toBe("2026-08-19");
     const day = presetTsWindow("1d", now);
     expect(Date.parse(day.toTs) - Date.parse(day.fromTs)).toBe(86_400_000);
-    expect(day.from).toBe("2026-08-19");
   });
 
   it("rangeDays counts both ends; nonsense ranges count as 1", () => {

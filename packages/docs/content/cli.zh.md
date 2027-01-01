@@ -415,7 +415,7 @@ penguin plugin remove @acme/penguin-notes
 
 ## penguin cost
 
-展示来自服务器用量聚合的 Token 用量与成本。默认打印一张摘要卡片，包含今天、最近 7 天和总计，忽略任何范围选项。`--by` 则打印分组表格。
+展示来自服务器用量聚合的 Token 用量与成本。默认打印一张摘要卡片，包含今天和最近 7 天（两者忽略范围选项）以及总计（指定 `--days` 或 `--from`/`--to` 时仅统计该范围，否则为全部累计）。`--by` 则打印分组表格。
 
 ```bash
 penguin cost [options]
@@ -423,8 +423,8 @@ penguin cost [options]
 
 | 选项 | 说明 | 默认值 |
 | --- | --- | --- |
-| `--days <n>` | 设置起止日期，覆盖最近 n 天。 | — |
-| `--from <date>` / `--to <date>` | 显式范围，`yyyy-mm-dd` 格式，必须成对给出。 | — |
+| `--days <n>` | 最近 n 个服务端自然日，`1..500`（不能与 `--from`/`--to` 同时使用）。 | — |
+| `--from <date>` / `--to <date>` | 显式服务端自然日，`yyyy-mm-dd` 格式，必须成对给出。 | — |
 | `--by <dimension>` | 按 `date`、`agent`、`model` 或 `session` 分组。 | 摘要卡片 |
 | `--project-id <id>` / `--agent-id <id>` | 范围。`--agent-id` 用于过滤，且没有默认 Agent：不主动缩小范围时，成本覆盖整个 Project。 | Project：见[全局约定](#全局约定) |
 | `--json` / `--server <url>` | 见[全局约定](#全局约定)。 | — |

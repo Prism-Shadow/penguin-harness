@@ -12,6 +12,7 @@
  * week or month by its length.
  */
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
+import { Temporal } from "temporal-polyfill";
 import { cacheHitRate } from "./format";
 import { SERIES_COLORS } from "./category-colors";
 
@@ -27,8 +28,10 @@ const PRESET_DAYS: Record<"7d" | "30d" | "90d", number> = {
 
 /** Format a Date as a local `yyyy-mm-dd`. */
 export function isoDate(d: Date): string {
-  const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return Temporal.Instant.fromEpochMilliseconds(d.getTime())
+    .toZonedDateTimeISO(Temporal.Now.timeZoneId())
+    .toPlainDate()
+    .toString();
 }
 
 /** The from/to range a calendar preset stands for (today inclusive). */
@@ -36,35 +39,34 @@ export function presetRange(
   preset: "7d" | "30d" | "90d",
   today: Date,
 ): { from: string; to: string } {
-  const from = new Date(today);
-  from.setDate(from.getDate() - (PRESET_DAYS[preset] - 1));
-  return { from: isoDate(from), to: isoDate(today) };
+  const end = isoDate(today);
+  return {
+    from: Temporal.PlainDate.from(end)
+      .subtract({ days: PRESET_DAYS[preset] - 1 })
+      .toString(),
+    to: end,
+  };
 }
 
-/**
- * The trailing timestamp window a `1h`/`1d` preset stands for, computed at
- * load time so a reload keeps trailing "now": the instant bounds plus the
- * local dates they span (the date pair keeps the server's date-column filter
- * effective; the instants refine it).
- */
-export function presetTsWindow(
-  preset: "1h" | "1d",
-  now: Date,
-): { fromTs: string; toTs: string; from: string; to: string } {
+/** The trailing UTC instant window a `1h`/`1d` preset stands for, computed at load time. */
+export function presetTsWindow(preset: "1h" | "1d", now: Date): { fromTs: string; toTs: string } {
   const fromDate = new Date(now.getTime() - (preset === "1h" ? 3_600_000 : 86_400_000));
   return {
     fromTs: fromDate.toISOString(),
     toTs: now.toISOString(),
-    from: isoDate(fromDate),
-    to: isoDate(now),
   };
 }
 
-/** Inclusive day count of a `yyyy-mm-dd` range (UTC arithmetic — plain calendar distance, no DST wobble); invalid or reversed ranges count as 1. */
+/** Inclusive day count of a `yyyy-mm-dd` range; invalid or reversed ranges count as 1. */
 export function rangeDays(from: string, to: string): number {
-  const ms = Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`);
-  if (!Number.isFinite(ms) || ms < 0) return 1;
-  return Math.round(ms / 86_400_000) + 1;
+  try {
+    const days = Temporal.PlainDate.from(from).until(Temporal.PlainDate.from(to), {
+      largestUnit: "days",
+    }).days;
+    return days >= 0 ? days + 1 : 1;
+  } catch {
+    return 1;
+  }
 }
 
 /** The precision a custom range is drawn at: daily up to a quarter, weekly up to half a year, monthly beyond. */

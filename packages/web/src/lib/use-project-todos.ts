@@ -29,10 +29,9 @@
 import { useEffect, useState } from "react";
 import type { ModelsResponse, UsageErrorsPage } from "@prismshadow/penguin-server/api";
 import * as api from "../api/endpoints";
-import { presetRange } from "./usage-controls";
 
-/** The unexpected-error probe's window: the cost center's own default preset (see the header). */
-const ERROR_RANGE_PRESET = "7d";
+/** The unexpected-error probe's window: the cost center's own default 7-day server range (see the header). */
+const ERROR_RANGE_DAYS = 7;
 
 /** What the probes know about one Project; `null` means "not fetched, or the fetch failed". */
 export interface ProjectTodoData {
@@ -113,9 +112,8 @@ function fetchModels(projectId: string): void {
 function fetchErrors(projectId: string): void {
   if (errorsPromise.has(projectId)) return;
   const at = generation.get(projectId) ?? 0;
-  const range = presetRange(ERROR_RANGE_PRESET, new Date());
   const promise = api
-    .getUsageErrors(projectId, { offset: 0, limit: 1, kind: "unexpected", ...range })
+    .getUsageErrors(projectId, { offset: 0, limit: 1, kind: "unexpected", days: ERROR_RANGE_DAYS })
     .then((res) => {
       if (!current(projectId, at)) return res;
       errorsCache.set(projectId, res);

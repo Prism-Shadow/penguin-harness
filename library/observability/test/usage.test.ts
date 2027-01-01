@@ -38,6 +38,10 @@
  * - The error table filters before it pages, so a later page never slides onto excluded rows,
  *   and pages through rows rather than records once a day's repeats fold (paging itself is
  *   covered through its route in errors.test.ts).
+ * - `days` resolves on the server calendar, `last7d` stays bounded at server today, pure
+ *   timestamp windows cross midnight and UTC+14 without widening explicit `from`/`to` dates,
+ *   out-of-domain or sub-millisecond `fromTs`/`toTs` and bad `days` combinations are refused,
+ *   and repeated errors fold by server day unless `utcOffsetMinutes` overrides it.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -59,6 +63,11 @@ import type { PricingRates } from "../src/usage-service.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { enumerateBuckets, enumerateTsBuckets, formatLocalDate } from "../src/dates.js";
 import { switchTimeZone } from "./helpers/time-zone.js";
+import { Hono } from "hono";
+import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import { handleError } from "@prismshadow/penguin-library-http/errors";
+import type { UsageResponse } from "../src/observability.js";
+import { usageRoutes } from "../src/usage-routes.js";
 import type { DatabaseSync } from "node:sqlite";
 import { wire } from "@prismshadow/penguin-core/kernel";
 
@@ -1259,5 +1268,267 @@ describe("usage-service.queryErrors (error table paging)", () => {
       "code_1",
       "code_0",
     ]);
+  });
+});
+
+describe("server calendar, instant windows, and error day grouping", () => {
+  let db: DatabaseSync;
+  let usageRepo: UsageRepo;
+  let errorsRepo: ErrorsRepo;
+  const projects = { findById: (id: string) => (id === CTX.projectId ? { projectId: id } : null) };
+  const makeRecorder = (at: () => Date) =>
+    wire(UsageRecorder, { usage: usageRepo, projects, clock: { now: at } });
+  const makeService = (now: Date) =>
+    wire(UsageService, {
+      usage: usageRepo,
+      errors: errorsRepo,
+      lookupPricing: async () => ({
+        peak: { cacheRead: 1, cacheWrite: 1, output: 1 },
+        offPeak: { cacheRead: 1, cacheWrite: 1, output: 1 },
+      }),
+      clock: { now: () => now },
+    });
+  const makeApp = (svc: UsageService) => {
+    const app = new Hono<AppEnv>();
+    app.onError(handleError);
+    app.use("*", async (c, next) => {
+      c.set("user", { userId: "u1", isAdmin: false } as never);
+      await next();
+    });
+    app.route(
+      "/api/projects/:projectId/usage",
+      usageRoutes({
+        access: {
+          find: () => null,
+          requireProjectAccess: () => ({}) as never,
+          canAccess: () => true,
+          requireProjectOwner: () => ({}) as never,
+          accessibleProjectIds: () => [CTX.projectId],
+          listProjects: async () => [],
+        },
+        usageService: svc,
+      }),
+    );
+    return app;
+  };
+  const seedError = (ts: string, code = "e1") =>
+    errorsRepo.insert({
+      ts,
+      date: formatLocalDate(new Date(ts)),
+      projectId: CTX.projectId,
+      agentId: CTX.agentId,
+      sessionId: CTX.sessionId,
+      source: "messaging",
+      kind: "expected",
+      code,
+      status: null,
+      message: "same failure",
+    });
+
+  beforeEach(() => {
+    db = openDatabase(":memory:");
+    usageRepo = wire(UsageRepo, { db });
+    errorsRepo = wire(ErrorsRepo, { db });
+  });
+  afterEach(() => db.close());
+
+  it("keeps pure instant windows accurate across midnight and UTC+14 without widening explicit dates", async () => {
+    const restore = switchTimeZone("Pacific/Kiritimati");
+    try {
+      let at = new Date("2026-12-25T22:59:59.999Z");
+      const rec = makeRecorder(() => at);
+      await rec.record(CTX, tokenUsage(counts(100), counts(100)));
+      seedError(at.toISOString(), "before");
+      at = new Date("2026-12-25T23:30:00.000Z"); // 2026-12-26 13:30 in UTC+14
+      await rec.record(CTX, tokenUsage(counts(100), counts(100)));
+      seedError(at.toISOString(), "inside");
+
+      const svc = makeService(new Date("2026-12-26T00:00:00.000Z"));
+      const tsWin = { fromTs: "2026-12-25T23:00:00.000Z", toTs: "2026-12-26T00:00:00.000Z" };
+      const narrow = { groupBy: "date" as const, from: "2026-12-25", to: "2026-12-25", ...tsWin };
+      for (const granularity of ["day", "hour", "minute"] as const) {
+        const res = await svc.query(CTX.projectId, { ...narrow, granularity });
+        expect(res.summary.total).toMatchObject({ requests: 0, total: 0 });
+        expect(res.series.reduce((acc, p) => acc + p.requests, 0)).toBe(0);
+      }
+      expect(svc.clearErrors(CTX.projectId, narrow)).toBe(0);
+
+      const oneSided = await svc.query(CTX.projectId, {
+        groupBy: "date",
+        granularity: "hour",
+        from: "2026-12-20",
+        ...tsWin,
+      });
+      expect(oneSided.summary.total.total).toBe(100);
+      expect(oneSided.series.find((p) => p.bucket === "2026-12-26T13:00")?.total).toBe(100);
+
+      const clippedHourly = await svc.query(CTX.projectId, {
+        groupBy: "date",
+        granularity: "hour",
+        from: "2026-12-26",
+        to: "2026-12-26",
+        fromTs: "2026-12-25T09:00:00.000Z",
+        toTs: "2026-12-26T00:00:00.000Z",
+      });
+      expect(clippedHourly.series[0]?.bucket).toBe("2026-12-26T00:00");
+
+      const pureDay = await svc.query(CTX.projectId, { groupBy: "date", ...tsWin });
+      expect(pureDay).toMatchObject({ from: "2026-12-24", to: "2026-12-27" });
+      expect(pureDay.series.map((p) => p.bucket)).toEqual(["2026-12-26"]);
+      expect(pureDay.summary.total).toMatchObject({ requests: 1, total: 100 });
+      expect(svc.clearErrors(CTX.projectId, { from: pureDay.from, to: pureDay.to, ...tsWin })).toBe(
+        1,
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  it("resolves days on the server calendar, aligns repo and skeleton buckets via Temporal, and rejects out-of-domain queries", async () => {
+    const restoreSh = switchTimeZone("Asia/Shanghai");
+    try {
+      await makeRecorder(() => new Date("2026-12-26T01:30:00.000Z")).record(
+        CTX,
+        tokenUsage(counts(100), counts(100)),
+      );
+      await makeRecorder(() => new Date("2026-12-27T01:30:00.000Z")).record(
+        CTX,
+        tokenUsage(counts(100), counts(100)),
+      );
+      seedError("2026-12-18T01:00:00.000Z", "old");
+      seedError("2026-12-26T01:00:00.000Z", "recent");
+      const app = makeApp(makeService(new Date("2026-12-26T02:00:00.000Z")));
+      const days7 = (await (
+        await app.request(`http://localhost/api/projects/${CTX.projectId}/usage?days=7`)
+      ).json()) as UsageResponse;
+      const errDays7 = (await (
+        await app.request(
+          `http://localhost/api/projects/${CTX.projectId}/usage/errors?offset=0&limit=5&days=7`,
+        )
+      ).json()) as { total: number; rows: number };
+      const allTime = (await (
+        await app.request(`http://localhost/api/projects/${CTX.projectId}/usage`)
+      ).json()) as UsageResponse;
+      expect(days7).toMatchObject({
+        serverTimeZone: "Asia/Shanghai",
+        from: "2026-12-20",
+        to: "2026-12-26",
+        summary: { last7d: { total: 100 }, total: { total: 100 } },
+      });
+      expect(errDays7).toEqual({
+        items: [expect.objectContaining({ code: "recent" })],
+        total: 1,
+        rows: 1,
+      });
+      expect(allTime.summary).toMatchObject({ last7d: { total: 100 }, total: { total: 200 } });
+
+      for (const bad of [
+        "days=",
+        "days=0",
+        "days=36501",
+        "days=1&from=2026-12-26&to=2026-12-26",
+        "days=1&fromTs=2026-12-26T01:00:00Z&toTs=2026-12-26T02:00:00Z",
+        "fromTs=nope&toTs=2026-12-26T02:00:00Z",
+        "fromTs=2026-12-26T02:00:00Z&toTs=2026-12-26T01:00:00Z",
+        "fromTs=2026-12-26T01:00:00.0001Z&toTs=2026-12-26T02:00:00.000Z",
+        "fromTs=1972-12-31T23:00:00.000Z&toTs=1972-12-31T23:59:59.000Z",
+        "fromTs=2999-12-31T23:00:00.000Z&toTs=2999-12-31T23:59:59.999Z",
+      ]) {
+        expect(
+          (await app.request(`http://localhost/api/projects/${CTX.projectId}/usage?${bad}`)).status,
+        ).toBe(400);
+        expect(
+          (await app.request(`http://localhost/api/projects/${CTX.projectId}/usage/errors?${bad}`))
+            .status,
+        ).toBe(400);
+      }
+    } finally {
+      restoreSh();
+    }
+
+    const restoreLh = switchTimeZone("Australia/Lord_Howe");
+    try {
+      const lh = await makeService(new Date("2026-04-04T16:00:00.000Z")).query(CTX.projectId, {
+        groupBy: "date",
+        granularity: "hour",
+        fromTs: "2026-04-04T14:40:00.000Z",
+        toTs: "2026-04-04T15:40:00.000Z",
+      });
+      expect(lh.series.map((p) => p.bucket)).toEqual(["2026-04-05T01:00", "2026-04-05T02:00"]);
+    } finally {
+      restoreLh();
+    }
+
+    const restoreAsuncion = switchTimeZone("America/Asuncion");
+    try {
+      db.exec("DELETE FROM usage_records; DELETE FROM error_records");
+      const at = new Date("2026-07-15T03:00:00.000Z");
+      await makeRecorder(() => at).record(CTX, tokenUsage(counts(100), counts(100)));
+      seedError("2026-07-15T04:00:00.000Z", "at_four");
+      const svc = makeService(at);
+      const res = await svc.query(CTX.projectId, {
+        groupBy: "date",
+        granularity: "hour",
+        fromTs: "2026-07-15T03:00:00Z",
+        toTs: "2026-07-15T04:00:00Z",
+      });
+      expect(res.series.find((p) => p.bucket === "2026-07-15T00:00")?.total).toBe(100);
+      expect(
+        svc.clearErrors(CTX.projectId, {
+          from: "2026-07-14",
+          to: "2026-07-16",
+          fromTs: "2026-07-15T03:00:00Z",
+          toTs: "2026-07-15T03:59:59Z",
+        }),
+      ).toBe(0);
+      expect(
+        svc.clearErrors(CTX.projectId, {
+          from: "2026-07-14",
+          to: "2026-07-16",
+          fromTs: "2026-07-15T03:00:00Z",
+          toTs: "2026-07-15T04:00:00Z",
+        }),
+      ).toBe(1);
+    } finally {
+      restoreAsuncion();
+    }
+  });
+
+  it("folds repeated errors by server day across Shanghai/LA midnight while preserving explicit utcOffsetMinutes", async () => {
+    const checkZone = async (tz: string, offset: number) => {
+      const restore = switchTimeZone(tz);
+      try {
+        db.exec("DELETE FROM error_records");
+        for (const ts of ["2026-12-25T15:50:00.000Z", "2026-12-25T16:10:00.000Z"]) {
+          seedError(ts);
+        }
+        const app = makeApp(makeService(new Date("2026-12-26T00:00:00.000Z")));
+        const serverDay = (await (
+          await app.request(`http://localhost/api/projects/${CTX.projectId}/usage`)
+        ).json()) as UsageResponse;
+        const explicit = (await (
+          await app.request(
+            `http://localhost/api/projects/${CTX.projectId}/usage/errors?offset=0&limit=20&utcOffsetMinutes=${offset}`,
+          )
+        ).json()) as { rows: number; total: number };
+        return {
+          serverRows: serverDay.errors.rows,
+          total: serverDay.errors.total,
+          explicitRows: explicit.rows,
+        };
+      } finally {
+        restore();
+      }
+    };
+    expect(await checkZone("Asia/Shanghai", -480)).toEqual({
+      serverRows: 2,
+      total: 2,
+      explicitRows: 1,
+    });
+    expect(await checkZone("America/Los_Angeles", 480)).toEqual({
+      serverRows: 1,
+      total: 2,
+      explicitRows: 2,
+    });
   });
 });

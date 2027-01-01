@@ -92,7 +92,8 @@
     "@prismshadow/penguin-library-model": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
-    "hono": "4.13.24"
+    "hono": "4.13.24",
+    "temporal-polyfill": "^1.0.9"
   },
   "devDependencies": {
     "@prismshadow/penguin-library-setting": "workspace:*",

@@ -1720,12 +1720,6 @@ export const importAgentTrace = (projectId: string, agentId: string, body: Trace
 // Usage statistics ----------------------------------------------------------------------
 
 /**
- * The browser's own offset east of UTC, in minutes. The error table folds a day's repeats into
- * one row, and the day it folds by is the reader's rather than the server's.
- */
-const viewerUtcOffsetMinutes = (): string => String(-new Date().getTimezoneOffset());
-
-/**
  * One page of the cost center's error table (newest first). The dashboard response already
  * carries the first page; this is for paging back to earlier ones without refetching the
  * whole aggregate. Takes the dashboard's date/agent filter (and its trailing window, when one
@@ -1736,6 +1730,7 @@ export const getUsageErrors = (
   params: {
     offset: number;
     limit: number;
+    days?: number;
     from?: string;
     to?: string;
     /** The trailing window narrowing those dates; both or neither. */
@@ -1750,13 +1745,13 @@ export const getUsageErrors = (
     query: {
       offset: String(params.offset),
       limit: String(params.limit),
+      days: params.days !== undefined ? String(params.days) : undefined,
       from: params.from,
       to: params.to,
       fromTs: params.fromTs,
       toTs: params.toTs,
       agentId: params.agentId,
       kind: params.kind,
-      utcOffsetMinutes: viewerUtcOffsetMinutes(),
     },
   });
 
@@ -1815,6 +1810,7 @@ export const getSessionUsage = (
 export const getUsage = (
   projectId: string,
   params: {
+    days?: number;
     from?: string;
     to?: string;
     /** Trailing-window bounds (ISO timestamps, together or not at all): refine the range down to instants; required for minute granularity. */
@@ -1833,6 +1829,7 @@ export const getUsage = (
   apiFetch<UsageResponse>(`/api/projects/${encodeURIComponent(projectId)}/usage`, {
     server,
     query: {
+      days: params.days !== undefined ? String(params.days) : undefined,
       from: params.from,
       to: params.to,
       fromTs: params.fromTs,
@@ -1842,7 +1839,6 @@ export const getUsage = (
       agentId: params.agentId,
       provider: params.provider,
       modelId: params.modelId,
-      utcOffsetMinutes: viewerUtcOffsetMinutes(),
     },
   });
 

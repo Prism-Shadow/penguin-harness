@@ -2201,9 +2201,19 @@ router
   .get("/api/projects/:projectId/usage", ({ store, query }): UsageResponse => {
     const groupBy = (query.get("groupBy") ?? "date") as UsageGroupBy;
     const granularity = (query.get("granularity") ?? "day") as UsageGranularity;
-    const days = filterUsage(store, query, true);
     const today = dayKey(store.f.now);
-    const weekAgo = dayKey(store.f.now - 7 * 86_400_000);
+    const weekAgo = dayKey(store.f.now - 6 * 86_400_000);
+    const rawDays = query.get("days");
+    const parsedDays = rawDays !== null && /^[1-9]\d*$/.test(rawDays) ? Number(rawDays) : null;
+    const resolvedFrom =
+      parsedDays !== null
+        ? dayKey(store.f.now - (parsedDays - 1) * 86_400_000)
+        : (query.get("from") ?? undefined);
+    const resolvedTo = parsedDays !== null ? today : (query.get("to") ?? undefined);
+    const effectiveQuery = new URLSearchParams(query);
+    if (resolvedFrom !== undefined) effectiveQuery.set("from", resolvedFrom);
+    if (resolvedTo !== undefined) effectiveQuery.set("to", resolvedTo);
+    const days = filterUsage(store, effectiveQuery, true);
     const keyOf = (d: UsageDay) =>
       groupBy === "date"
         ? d.date
@@ -2295,10 +2305,13 @@ router
     }
     const unexpected = store.f.usageErrors.filter((e) => e.kind === "unexpected").length;
     return {
+      serverTimeZone: "UTC",
+      ...(resolvedFrom !== undefined ? { from: resolvedFrom } : {}),
+      ...(resolvedTo !== undefined ? { to: resolvedTo } : {}),
       summary: {
         today: bucket(store.f.usage.filter((d) => d.date === today)),
-        last7d: bucket(store.f.usage.filter((d) => d.date >= weekAgo)),
-        total: bucket(store.f.usage),
+        last7d: bucket(store.f.usage.filter((d) => d.date >= weekAgo && d.date <= today)),
+        total: bucket(days),
       },
       groupBy,
       groups: [...groups.values()],

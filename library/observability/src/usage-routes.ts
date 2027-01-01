@@ -31,6 +31,7 @@ import {
   requireValidId,
 } from "@prismshadow/penguin-library-http/validate";
 import type { Access } from "@prismshadow/penguin-library-project";
+import { normalizeIsoInstant } from "./dates.js";
 
 /**
  * The two categories an error record is filed under: `unexpected` is a 500 or an unforeseen
@@ -76,9 +77,13 @@ const ERROR_KINDS: readonly UsageErrorKind[] = ["unexpected", "expected"];
  */
 function optionalTsParam(value: string | undefined, label: string): string | undefined {
   if (value === undefined || value === "") return undefined;
-  const ms = Date.parse(value);
-  if (Number.isNaN(ms)) throw badRequest(`${label} must be an ISO-8601 timestamp.`);
-  return new Date(ms).toISOString();
+  const normalized = normalizeIsoInstant(value);
+  if (normalized === null) {
+    throw badRequest(
+      `${label} must be an ISO-8601 timestamp with at most millisecond precision within years 1973..2999.`,
+    );
+  }
+  return normalized;
 }
 
 /** The widest offset from UTC a clock actually uses (UTC+14), which bounds `utcOffsetMinutes`. */
@@ -114,7 +119,19 @@ function tsWindowQuery(c: Context<AppEnv>): { fromTs?: string; toTs?: string } {
   if (fromTs !== undefined && toTs !== undefined && fromTs > toTs) {
     throw badRequest("fromTs must not be after toTs.");
   }
-  return { ...(fromTs !== undefined ? { fromTs } : {}), ...(toTs !== undefined ? { toTs } : {}) };
+  return {
+    ...(fromTs !== undefined ? { fromTs } : {}),
+    ...(toTs !== undefined ? { toTs } : {}),
+  };
+}
+
+function daysQuery(c: Context<AppEnv>): number | undefined {
+  const raw = c.req.query("days");
+  if (raw === undefined) return undefined;
+  if (!/^[1-9]\d*$/.test(raw)) {
+    throw badRequest("days must be a positive integer.");
+  }
+  return Number(raw);
 }
 
 export function usageRoutes(deps: UsageRouteDeps): Hono<AppEnv> {
@@ -133,6 +150,7 @@ export function usageRoutes(deps: UsageRouteDeps): Hono<AppEnv> {
       throw badRequest(`granularity must be one of ${GRANULARITIES.join(" / ")}.`);
     }
     const granularity = granularityRaw as UsageGranularity;
+    const days = daysQuery(c);
     const from = optionalDateParam(c.req.query("from"), "from");
     const to = optionalDateParam(c.req.query("to"), "to");
     const window = tsWindowQuery(c);
@@ -151,6 +169,7 @@ export function usageRoutes(deps: UsageRouteDeps): Hono<AppEnv> {
         // "is a member of this Project" — a regular member seeing another tenant's errors
         // would be a cross-tenant information leak.
         includeGlobalErrors: c.var.user.isAdmin,
+        ...(days !== undefined ? { days } : {}),
         ...(from !== undefined ? { from } : {}),
         ...(to !== undefined ? { to } : {}),
         ...(agentId !== undefined && agentId !== "" ? { agentId } : {}),
@@ -193,6 +212,7 @@ export function usageRoutes(deps: UsageRouteDeps): Hono<AppEnv> {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
     const { offset, limit } = paginationQuery(c);
+    const days = daysQuery(c);
     const from = optionalDateParam(c.req.query("from"), "from");
     const to = optionalDateParam(c.req.query("to"), "to");
     const window = tsWindowQuery(c);
@@ -216,6 +236,7 @@ export function usageRoutes(deps: UsageRouteDeps): Hono<AppEnv> {
         // Same admin-only rule as the dashboard: a regular member seeing another tenant's
         // unattributed errors would be a cross-tenant leak.
         includeGlobalErrors: c.var.user.isAdmin,
+        ...(days !== undefined ? { days } : {}),
         ...(from !== undefined ? { from } : {}),
         ...(to !== undefined ? { to } : {}),
         ...window,

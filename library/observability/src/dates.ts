@@ -1,109 +1,183 @@
 /**
- * Local date helpers (same convention as core's Trace date directories: local timezone
- * yyyy-mm-dd). Shared by the usage_records.date aggregation key and stats windows
- * (today / last 7 days / last 30 days).
+ * Local date and time-series bucket helpers, backed by TC39 Temporal so calendar-day
+ * arithmetic (`PlainDate`) and timestamp bucket enumeration (`ZonedDateTime` +
+ * `getTimeZoneTransition`) stay aligned across DST gaps, half-hour offsets, and IANA updates.
  */
-
-export { formatLocalDate } from "@prismshadow/penguin-library-trace/dates";
-import { formatLocalDate } from "@prismshadow/penguin-library-trace/dates";
-
-/** Subtract N days from a local date (used for the start of the last-7-days / last-30-days windows). */
-export function localDateMinusDays(date: Date, days: number): string {
-  const d = new Date(date);
-  d.setDate(d.getDate() - days);
-  return formatLocalDate(d);
-}
-
-// —— Time-series bucket keys (usage series aggregation) ——
-//
-// Bucket keys must agree byte-for-byte between the SQL aggregation (see UsageRepo's
-// bucketExpr) and the zero-fill enumeration here, or filled gaps and aggregated rows
-// land in different buckets:
-//   minute → `yyyy-mm-ddThh:mm` (local clock, from the row's ts)
-//   hour   → `yyyy-mm-ddThh:00` (local clock, from the row's ts)
-//   day    → `yyyy-mm-dd`       (the row's date column)
-//   week   → `yyyy-mm-dd` of the ISO week's Monday
-//   month  → `yyyy-mm`
+import { Temporal } from "temporal-polyfill";
 
 /** Time-series precision for the usage series (mirrors the API's UsageGranularity). */
 export type BucketGranularity = "minute" | "hour" | "day" | "week" | "month";
 
-/** Parse a local `yyyy-mm-dd` into a local-midnight Date. */
-function parseLocalDate(date: string): Date {
-  const [y, m, d] = date.split("-").map(Number);
-  return new Date(y!, m! - 1, d!);
+const pad2 = (n: number): string => String(n).padStart(2, "0");
+
+const zdtOf = (epochNs: bigint, tz: string): Temporal.ZonedDateTime =>
+  new Temporal.Instant(epochNs).toZonedDateTimeISO(tz);
+
+const localZdt = (date: Date): Temporal.ZonedDateTime =>
+  Temporal.Instant.fromEpochMilliseconds(date.getTime()).toZonedDateTimeISO(
+    Temporal.Now.timeZoneId(),
+  );
+
+const zdtBucketKey = (zdt: Temporal.ZonedDateTime, g: "minute" | "hour"): string =>
+  `${zdt.toPlainDate().toString()}T${pad2(zdt.hour)}:${g === "hour" ? "00" : pad2(zdt.minute)}`;
+
+const dayEdgeNs = (ymd: string, tz: string, end: boolean): bigint =>
+  Temporal.PlainDate.from(ymd)
+    .toPlainDateTime(end ? "23:59:59.999999999" : "00:00:00")
+    .toZonedDateTime(tz, { disambiguation: end ? "later" : "earlier" }).epochNanoseconds;
+
+/** Format a Date as a server-local `YYYY-MM-DD`. */
+export function formatLocalDate(date: Date): string {
+  return localZdt(date).toPlainDate().toString();
+}
+
+/** Subtract N calendar days from `date` in the server's local time zone. */
+export function localDateMinusDays(date: Date, days: number): string {
+  return localZdt(date).toPlainDate().subtract({ days }).toString();
 }
 
 /** Format a local hour bucket key: `yyyy-mm-ddThh:00`. */
 export function formatLocalHourKey(date: Date): string {
-  const hour = date.getHours().toString().padStart(2, "0");
-  return `${formatLocalDate(date)}T${hour}:00`;
+  return zdtBucketKey(localZdt(date), "hour");
 }
 
 /** Format a local minute bucket key: `yyyy-mm-ddThh:mm`. */
 export function formatLocalMinuteKey(date: Date): string {
-  const hour = date.getHours().toString().padStart(2, "0");
-  const minute = date.getMinutes().toString().padStart(2, "0");
-  return `${formatLocalDate(date)}T${hour}:${minute}`;
+  return zdtBucketKey(localZdt(date), "minute");
 }
 
 /**
- * All minute/hour bucket keys covering an inclusive timestamp window, ascending —
- * the zero-fill skeleton behind the "last hour" / "last 24 hours" trailing
- * windows, whose bounds are instants rather than calendar dates. The first key
- * is the window start floored to its unit; enumeration steps real timestamps
- * and stops one key past `cap`, mirroring enumerateBuckets.
- *
- * Keys are deduplicated because a DST fall-back replays a whole local hour:
- * 01:30 happens twice, an hour apart, and both instants aggregate into the one
- * key `strftime(..., 'localtime')` gives them. Emitting that key twice would
- * hand the same bucket to two chart points and leave one of them empty.
+ * Normalize a millisecond-precision ISO-8601 instant within years `1973..2999` (in both UTC and
+ * the server's local time zone) to `YYYY-MM-DDTHH:mm:ss.sssZ` matching SQLite's `ts` columns.
  */
-export function enumerateTsBuckets(
-  fromTs: Date,
-  toTs: Date,
+export function normalizeIsoInstant(iso: string): string | null {
+  try {
+    const inst = Temporal.Instant.from(iso);
+    if (inst.epochNanoseconds % 1_000_000n !== 0n) return null;
+    const utcYear = inst.toZonedDateTimeISO("UTC").year;
+    const localYear = inst.toZonedDateTimeISO(Temporal.Now.timeZoneId()).year;
+    if (utcYear < 1973 || utcYear > 2999 || localYear < 1973 || localYear > 2999) return null;
+    return inst.toString({ smallestUnit: "millisecond", roundingMode: "trunc" });
+  } catch {
+    return null;
+  }
+}
+
+/** Map a raw SQL group key to the exact Temporal bucket key the series enumerators emit. */
+export function resolveSeriesBucketKey(
+  granularity: BucketGranularity,
+  rawKey: string,
+  tz = Temporal.Now.timeZoneId(),
+): string {
+  if (granularity === "day" || granularity === "month") return rawKey;
+  if (granularity === "week") return localWeekStart(rawKey);
+  return zdtBucketKey(Temporal.Instant.from(rawKey).toZonedDateTimeISO(tz), granularity);
+}
+
+function enumerateEpochNsBuckets(
+  startNs: bigint,
+  endInclusiveNs: bigint,
   granularity: "minute" | "hour",
-  cap = Infinity,
+  cap: number,
+  tz: string,
+  dateFilter?: (dateStr: string) => boolean,
 ): string[] {
   const keys: string[] = [];
-  if (fromTs.getTime() > toTs.getTime()) return keys;
-  const start = new Date(fromTs);
-  start.setSeconds(0, 0);
-  if (granularity === "hour") start.setMinutes(0);
-  const stepMs = granularity === "hour" ? 3_600_000 : 60_000;
-  const fmt = granularity === "hour" ? formatLocalHourKey : formatLocalMinuteKey;
   const seen = new Set<string>();
-  for (let t = start.getTime(); t <= toTs.getTime() && keys.length <= cap; t += stepMs) {
-    const key = fmt(new Date(t));
-    if (seen.has(key)) continue;
-    seen.add(key);
-    keys.push(key);
+  const step = granularity === "hour" ? { hours: 1 } : { minutes: 1 };
+  for (let t = startNs; t <= endInclusiveNs && keys.length <= cap;) {
+    const cur = zdtOf(t, tz);
+    if (!dateFilter || dateFilter(cur.toPlainDate().toString())) {
+      const key = zdtBucketKey(cur, granularity);
+      if (!seen.has(key)) {
+        seen.add(key);
+        keys.push(key);
+      }
+    }
+    const nextWallNs =
+      cur
+        .toPlainDateTime()
+        .round({ smallestUnit: granularity, roundingMode: "floor" })
+        .add(step)
+        .toZonedDateTime("UTC").epochNanoseconds - BigInt(cur.offsetNanoseconds);
+    const nextTz = cur.getTimeZoneTransition("next");
+    t =
+      nextTz !== null && nextTz.epochNanoseconds < nextWallNs
+        ? nextTz.epochNanoseconds
+        : nextWallNs;
   }
   return keys;
 }
 
+/**
+ * All minute/hour bucket keys covering an inclusive timestamp window, ascending —
+ * stepping across local unit boundaries and IANA offset transitions, stopping one key past `cap`.
+ */
+export function enumerateTsBuckets(
+  fromTs: Date | string,
+  toTs: Date | string,
+  granularity: "minute" | "hour",
+  cap = Infinity,
+  fromDate?: string,
+  toDate?: string,
+): string[] {
+  if (fromDate !== undefined && toDate !== undefined && fromDate > toDate) return [];
+  const tz = Temporal.Now.timeZoneId();
+  const toNs = (v: Date | string) =>
+    typeof v === "string"
+      ? Temporal.Instant.from(v).epochNanoseconds
+      : BigInt(v.getTime()) * 1_000_000n;
+  let startNs = toNs(fromTs);
+  let endNs = toNs(toTs);
+  if (fromDate !== undefined) {
+    const minNs = dayEdgeNs(fromDate, tz, false);
+    if (minNs > startNs) startNs = minNs;
+  }
+  if (toDate !== undefined) {
+    const maxNs = dayEdgeNs(toDate, tz, true);
+    if (maxNs < endNs) endNs = maxNs;
+  }
+  const dateFilter =
+    fromDate !== undefined || toDate !== undefined
+      ? (d: string) =>
+          (fromDate === undefined || d >= fromDate) && (toDate === undefined || d <= toDate)
+      : undefined;
+  return enumerateEpochNsBuckets(startNs, endNs, granularity, cap, tz, dateFilter);
+}
+
+/** Minimum and maximum server-local `YYYY-MM-DD` calendar dates covered by `[fromTs, toTs]`. */
+export function localDateSpanOfTsWindow(
+  fromTs: string,
+  toTs: string,
+): { from: string; to: string } {
+  const tz = Temporal.Now.timeZoneId();
+  const start = Temporal.Instant.from(fromTs).toZonedDateTimeISO(tz);
+  const end = Temporal.Instant.from(toTs).toZonedDateTimeISO(tz);
+  const dates = [start.toPlainDate(), end.toPlainDate()];
+  const next = start.getTimeZoneTransition("next");
+  if (next && next.epochNanoseconds <= end.epochNanoseconds) dates.push(next.toPlainDate());
+  const prev = zdtOf(end.epochNanoseconds + 1n, tz).getTimeZoneTransition("previous");
+  if (prev && prev.epochNanoseconds - 1n >= start.epochNanoseconds) {
+    dates.push(zdtOf(prev.epochNanoseconds - 1n, tz).toPlainDate());
+  }
+  dates.sort(Temporal.PlainDate.compare);
+  return { from: dates[0]!.toString(), to: dates.at(-1)!.toString() };
+}
+
 /** Monday of the ISO week containing the given local date (`yyyy-mm-dd` in, `yyyy-mm-dd` out). */
 export function localWeekStart(date: string): string {
-  const d = parseLocalDate(date);
-  // getDay: 0=Sunday … 6=Saturday; back up (day+6)%7 days to reach Monday.
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  return formatLocalDate(d);
+  const d = Temporal.PlainDate.from(date);
+  return d.subtract({ days: d.dayOfWeek - 1 }).toString();
 }
 
 /** Month bucket key: `yyyy-mm`. */
 export function localMonthKey(date: string): string {
-  return date.slice(0, 7);
+  return Temporal.PlainDate.from(date).toPlainYearMonth().toString();
 }
 
 /**
- * All bucket keys covering the inclusive local-date range, in ascending order —
- * the zero-fill skeleton for the usage series (an empty bucket must still appear
- * as a point, or a line chart would silently connect across the gap).
- * `from > to` yields an empty list. Hour keys are enumerated by stepping real
- * timestamps (not a fixed 24 per day), so a DST-shifted day keeps the same keys
- * SQLite's `localtime` produces; a fall-back's replayed local hour is emitted once.
- * Enumeration stops one key past `cap`, so a caller rejecting oversized ranges
- * (`keys.length > cap`) never materializes an unbounded array first.
+ * All bucket keys covering the inclusive local-date range, in ascending order,
+ * stopping one key past `cap`.
  */
 export function enumerateBuckets(
   from: string,
@@ -111,35 +185,38 @@ export function enumerateBuckets(
   granularity: Exclude<BucketGranularity, "minute">,
   cap = Infinity,
 ): string[] {
-  const keys: string[] = [];
-  if (from > to) return keys;
-  const full = () => keys.length > cap;
+  if (from > to) return [];
   if (granularity === "hour") {
-    const end = parseLocalDate(to);
-    end.setHours(23);
-    const seen = new Set<string>();
-    for (let t = parseLocalDate(from).getTime(); t <= end.getTime() && !full(); t += 3_600_000) {
-      const key = formatLocalHourKey(new Date(t));
-      if (seen.has(key)) continue;
-      seen.add(key);
-      keys.push(key);
+    const tz = Temporal.Now.timeZoneId();
+    return enumerateEpochNsBuckets(
+      dayEdgeNs(from, tz, false),
+      dayEdgeNs(to, tz, true),
+      "hour",
+      cap,
+      tz,
+      (d) => d >= from && d <= to,
+    );
+  }
+  const keys: string[] = [];
+  if (granularity === "month") {
+    const endYm = Temporal.PlainDate.from(to).toPlainYearMonth();
+    for (
+      let ym = Temporal.PlainDate.from(from).toPlainYearMonth();
+      Temporal.PlainYearMonth.compare(ym, endYm) <= 0 && keys.length <= cap;
+      ym = ym.add({ months: 1 })
+    ) {
+      keys.push(ym.toString());
     }
     return keys;
   }
-  if (granularity === "month") {
-    const end = localMonthKey(to);
-    const d = parseLocalDate(`${localMonthKey(from)}-01`);
-    for (;;) {
-      const key = localMonthKey(formatLocalDate(d));
-      if (key > end || full()) return keys;
-      keys.push(key);
-      d.setMonth(d.getMonth() + 1);
-    }
-  }
   const stepDays = granularity === "week" ? 7 : 1;
-  const d = parseLocalDate(granularity === "week" ? localWeekStart(from) : from);
-  for (; formatLocalDate(d) <= to && !full(); d.setDate(d.getDate() + stepDays)) {
-    keys.push(formatLocalDate(d));
+  const endDate = Temporal.PlainDate.from(to);
+  for (
+    let d = Temporal.PlainDate.from(granularity === "week" ? localWeekStart(from) : from);
+    Temporal.PlainDate.compare(d, endDate) <= 0 && keys.length <= cap;
+    d = d.add({ days: stepDays })
+  ) {
+    keys.push(d.toString());
   }
   return keys;
 }

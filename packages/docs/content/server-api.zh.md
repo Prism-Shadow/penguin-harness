@@ -948,15 +948,17 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 
 | 参数 | 说明 |
 | --- | --- |
-| `from`、`to` | 日期范围，格式 `yyyy-mm-dd` |
-| `fromTs`、`toTs` | 限定滑动窗口起止的 ISO 时间戳。必须成对传入；`minute` 粒度时必填 |
+| `days` | 最近 N 个服务端本地自然日（`1..36500`，在 `GET /usage` 上同时受 500 个时间序列桶上限约束；不能与 `from`/`to` 或 `fromTs`/`toTs` 同时传入） |
+| `from`、`to` | 服务端自然日范围，格式 `yyyy-mm-dd`（显式传入时按字面严格过滤，不会放宽） |
+| `fromTs`、`toTs` | 限定滑动窗口起止的 ISO 时间戳（至多毫秒精度，年份 `1973..2999`）。必须成对传入；`minute` 粒度时必填 |
 | `groupBy` | `date`、`agent`、`model` 或 `session`；默认 `date` |
 | `granularity` | 时间序列精度：`minute`、`hour`、`day`、`week` 或 `month`；默认 `day`。范围与精度的组合过大时会拒绝请求 |
 | `agentId`、`provider`、`modelId` | 过滤条件 |
 
-- `GET /usage/errors` 接受 `offset`、`limit`、同样的 `from` / `to` / `fromTs` / `toTs` / `agentId` 过滤条件，以及可选的 `kind`（`unexpected` 或 `expected`）。
-- 错误表把同一天里来源、错误码、分类和消息都相同的记录合为一行，带上次数 `count`、最近一次的时间 `ts` 和首次的时间 `firstTs`。`offset`、`limit` 和 `rows` 按行计；`total` 和仪表盘的汇总数字按记录计。`GET /usage` 与 `GET /usage/errors` 都接受可选的 `utcOffsetMinutes`，即读者所在时区相对 UTC 向东的分钟数（−840 到 840），它决定「同一天」按哪一天算；不传时按服务器自己的日期。
-- `DELETE /usage/errors` 接受与读取相同的过滤条件（`from` / `to` / `fromTs` / `toTs` / `agentId`），但不接受 `kind`，因为面板上没有这个控件。这里 `from` 和 `to` 都必填（否则返回 400），因为少一个边界，清空的就是整段历史，而不是过滤后的一部分。清空的范围与调用者读取的范围完全一致：管理员清空时，也会删掉只有管理员读取才能看到的未归属行；成员清空时则永远不会。
+- `GET /usage` 响应包含 `serverTimeZone`（以及在传入 `days`、`from`/`to` 或 `fromTs`/`toTs` 时返回的生效 `from`/`to` 日期边界），供客户端将日历控件与错误时间对齐到服务端时钟。
+- `GET /usage/errors` 接受 `offset`、`limit`、同样的 `days` / `from` / `to` / `fromTs` / `toTs` / `agentId` 过滤条件，以及可选的 `kind`（`unexpected` 或 `expected`）。
+- 错误表把同一天里来源、错误码、分类和消息都相同的记录合为一行，带上次数 `count`、最近一次的时间 `ts` 和首次的时间 `firstTs`。`offset`、`limit` 和 `rows` 按行计；`total` 和仪表盘的汇总数字按记录计。`GET /usage` 与 `GET /usage/errors` 都接受可选的 `utcOffsetMinutes`，即相对 UTC 向东的分钟数（−840 到 840），供显式传入它的 API 客户端指定按哪一天合并；不传时按服务器自己的日期，Web 应用与 CLI 均不传该参数。
+- `DELETE /usage/errors`（仅限 Project 所有者）接受 `from` / `to` / `fromTs` / `toTs` / `agentId`（不接受 `days` 与 `kind`）。这里显式 `from` 和 `to` 都必填（否则返回 400），因为省略任一边界都会让那一侧保持无界。清空会删除当前满足相同过滤条件与可见性范围的记录：管理员清空时，也会删掉只有管理员读取才能看到的未归属行；非管理员所有者清空时则永远不会。
 - `GET /agents/:agentId/traces` 还接受 `limit` 和 `offset` 分页，以及 `category`（必须搭配 `limit`），用于只列出某一类别的 Session。分页列表使用与 Session 列表相同的两个类别，不含不属于任何类别的 `subagent` 与 `company` 会话；不带 `limit` 的完整目录列出所有 Trace。
 - 任何成员都可以下载 Trace。导入只有所有者能做，与用包覆盖 Agent 一样，上限 14MB。导入的文件必须是有效的 Trace JSONL，首条记录必须是 `session_meta`，`session_id` 须可安全用作文件名。session id 与 Agent 已有的重复时拒绝导入（409 `trace_session_exists`），所以导入的文件总是成为新 Session 的 index 001，按首条记录的时间戳存入对应的本地日期目录。
 

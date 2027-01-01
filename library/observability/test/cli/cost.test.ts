@@ -4,6 +4,8 @@
  *   keeps its +.
  * - In a grouped table, tiny charges stay legible alongside zero, regular, and unpriced rows,
  *   with at most three decimals.
+ * - Given --days, day resolution is delegated to the server, same-zone bare runs stay quiet, and
+ *   flag conflicts or servers that ignore days fail cleanly without writing partial JSON.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
@@ -92,13 +94,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function runCost(args: string[]): Promise<{ stdout: string; stderr: string; code: number }> {
+async function runCost(
+  args: string[],
+  payload: UsageResponse = usagePayload,
+  onQuery?: (q: URLSearchParams) => void,
+): Promise<{ stdout: string; stderr: string; code: number }> {
   vi.stubEnv("PENGUIN_API_TOKEN", "test-token");
   stubFetch(({ url, method }) => {
-    if (method !== "GET" || new URL(url).pathname !== "/api/projects/test/usage") {
+    const parsed = new URL(url);
+    if (method !== "GET" || parsed.pathname !== "/api/projects/test/usage") {
       throw new Error(`Unexpected request: ${method} ${url}`);
     }
-    return jsonResponse(usagePayload);
+    onQuery?.(parsed.searchParams);
+    return jsonResponse(payload);
   });
   const previousExitCode = process.exitCode;
   process.exitCode = undefined;
@@ -149,5 +157,36 @@ describe("penguin cost formatting", () => {
     expect(res.stdout).toMatch(/m-regular\s+2k\s+4\s+\$1\.25\s/);
     expect(res.stdout).toMatch(/m-unpriced\s+500\s+2\s+-/);
     expect(res.stdout).not.toMatch(/\$\d+\.\d{4}/);
+  });
+
+  it("delegates --days to the server, hides same-zone noise on bare runs, and rejects old servers or flag conflicts", async () => {
+    const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const bareSameZone = await runCost([], { ...usagePayload, serverTimeZone: localTz });
+    expect(bareSameZone.stdout).not.toContain("Server time zone:");
+
+    let daysParam: string | null = null;
+    const withDays = await runCost(
+      ["--days", "1"],
+      {
+        ...usagePayload,
+        serverTimeZone: "Pacific/Kiritimati",
+        from: "2026-12-26",
+        to: "2026-12-26",
+      },
+      (q) => {
+        daysParam = q.get("days");
+      },
+    );
+    expect(withDays.code).toBe(0);
+    expect(daysParam).toBe("1");
+    expect(withDays.stdout).toContain(
+      "Server time zone: Pacific/Kiritimati (2026-12-26..2026-12-26)",
+    );
+
+    const conflict = await runCost(["--days", "1", "--from", "2026-12-25", "--to", "2026-12-26"]);
+    expect(conflict.code).toBe(1);
+    const oldServer = await runCost(["--days", "1", "--json"], usagePayload);
+    expect(oldServer.code).toBe(1);
+    expect(oldServer.stdout).toBe("");
   });
 });

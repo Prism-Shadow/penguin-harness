@@ -10,6 +10,8 @@ import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
 import type { TokenModalities } from "@prismshadow/penguin-core";
 import { modalitySumColumns, modalitiesOfSums, modalitiesToColumn } from "../usage-modalities.js";
+import { resolveSeriesBucketKey } from "../dates.js";
+import { Temporal } from "temporal-polyfill";
 
 export interface UsageRecordInsert {
   ts: string;
@@ -132,18 +134,18 @@ export interface UsageAgentBucketCount {
 export type UsageSeriesGranularity = "minute" | "hour" | "day" | "week" | "month";
 
 /**
- * Bucket-key SQL per granularity. Keys must agree byte-for-byte with
- * ../dates.ts's enumerateBuckets / enumerateTsBuckets, which zero-fill
- * the same series: minute/hour buckets come from `ts` converted to the
- * server's local clock (the same timezone `date` was recorded in), the rest
- * derive from the `date` column — `date(date, '-6 days', 'weekday 1')` is the
- * ISO week's Monday.
+ * Pre-bucket SQL per granularity. Post-1972 IANA transitions all fall on exact UTC minutes, so
+ * canonical modern `Z` timestamps pre-group to UTC minutes in SQLite and map to local keys via
+ * Temporal in JS.
  */
+const UTC_TS_BUCKET_EXPR =
+  "CASE WHEN length(ts) = 24 AND substr(ts, -1) = 'Z' AND ts >= '1973' THEN substr(ts, 1, 16) || ':00Z' ELSE ts END";
+
 const BUCKET_EXPRS: Record<UsageSeriesGranularity, string> = {
-  minute: `strftime('%Y-%m-%dT%H:%M', ts, 'localtime')`,
-  hour: `strftime('%Y-%m-%dT%H:00', ts, 'localtime')`,
+  minute: UTC_TS_BUCKET_EXPR,
+  hour: UTC_TS_BUCKET_EXPR,
   day: "date",
-  week: `date(date, '-6 days', 'weekday 1')`,
+  week: "date",
   month: "substr(date, 1, 7)",
 };
 
@@ -359,6 +361,7 @@ export class UsageRepo implements UsageStore {
     const expr = BUCKET_EXPRS[granularity];
     const { where, params } = this.conds(projectId, f);
     const peak = peakExpr(tiers);
+    const tz = Temporal.Now.timeZoneId();
     const rows = this.db
       .prepare(
         `SELECT ${expr} AS key, provider, model_id, ${peak.sql} AS peak, ${TOOL_EXPR} AS tool,
@@ -368,8 +371,23 @@ export class UsageRepo implements UsageStore {
          FROM usage_records WHERE ${where}
          GROUP BY key, provider, model_id, peak, tool`,
       )
-      .all({ ...params, ...peak.params });
-    return rows.map((r) => ({
+      .iterate({ ...params, ...peak.params });
+    const folded = new Map<string, Record<string, unknown>>();
+    for (const r of rows) {
+      const key = resolveSeriesBucketKey(granularity, r.key as string, tz);
+      const groupId = `${key}\u0000${r.provider as string}\u0000${r.model_id as string}\u0000${String(r.peak)}\u0000${String(r.tool)}`;
+      const prev = folded.get(groupId);
+      if (!prev) {
+        folded.set(groupId, { ...r, key });
+      } else {
+        for (const [col, val] of Object.entries(r)) {
+          if (col !== "peak" && col !== "tool" && typeof val === "number") {
+            prev[col] = ((prev[col] as number) ?? 0) + val;
+          }
+        }
+      }
+    }
+    return [...folded.values()].map((r) => ({
       key: r.key as string,
       ...toSums(r),
       completed: r.completed as number,
@@ -406,6 +424,7 @@ export class UsageRepo implements UsageStore {
   ): UsageAgentBucketCount[] {
     const expr = BUCKET_EXPRS[granularity];
     const { where, params } = this.conds(projectId, f);
+    const tz = Temporal.Now.timeZoneId();
     const rows = this.db
       .prepare(
         `SELECT ${expr} AS key, agent_id, COUNT(*) AS requests,
@@ -414,14 +433,28 @@ export class UsageRepo implements UsageStore {
          FROM usage_records WHERE ${where}
          GROUP BY key, agent_id`,
       )
-      .all(params);
-    return rows.map((r) => ({
-      key: r.key as string,
-      agentId: r.agent_id as string,
-      requests: r.requests as number,
-      completed: r.completed as number,
-      denominator: r.denominator as number,
-    }));
+      .iterate(params);
+    const folded = new Map<string, UsageAgentBucketCount>();
+    for (const r of rows) {
+      const key = resolveSeriesBucketKey(granularity, r.key as string, tz);
+      const agentId = r.agent_id as string;
+      const groupId = `${key}\u0000${agentId}`;
+      const prev = folded.get(groupId);
+      if (!prev) {
+        folded.set(groupId, {
+          key,
+          agentId,
+          requests: r.requests as number,
+          completed: r.completed as number,
+          denominator: r.denominator as number,
+        });
+      } else {
+        prev.requests += r.requests as number;
+        prev.completed += r.completed as number;
+        prev.denominator += r.denominator as number;
+      }
+    }
+    return [...folded.values()];
   }
 
   /** Distinct agent_id values seen for this Project (for filter dropdowns); a Session-less request's empty one is no Agent. */

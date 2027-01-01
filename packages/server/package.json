@@ -141,6 +141,7 @@
     "safe-regex": "^2.1.1",
     "smol-toml": "^1.9.1",
     "tar": "^8.1.6",
+    "temporal-polyfill": "^1.0.9",
     "typescript": "^5.6.0",
     "undici": "^7.29.1",
     "unified": "^11.0.5",

@@ -64,7 +64,6 @@ import {
   compactSeries,
   isoDate,
   presetDefaultGranularity,
-  presetRange,
   presetTsWindow,
   rangeDays,
   type EntityCounts,
@@ -76,8 +75,9 @@ import {
   providerInfo,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { TrendChart } from "./trend-chart";
+import { Temporal } from "temporal-polyfill";
 import { RequestsChart, TokenBarChart, TokenLegend, type TokenLegendKey } from "./usage-charts";
-import { ErrorsPanel } from "./errors-panel";
+import { ErrorsPanel, formatDateInTimeZone } from "./errors-panel";
 import { ToolRequests } from "./tool-requests";
 
 /** A summary card's stat row: name on the left, value on the right — each item on its own row, so a narrow card no longer crams them into one wrapping line. */
@@ -160,6 +160,10 @@ function ChartCard({
   );
 }
 
+/** Committed range driving `load()` and the range header controls. */
+type ActiveRange =
+  { preset: "1h" | "1d" | "7d" | "30d" | "90d" } | { preset: "custom"; from: string; to: string };
+
 /**
  * The range the dashboard last read: the preset and the bounds it resolved to at load time —
  * the two trailing presets add their instant pair (see `loaded` in the page).
@@ -170,6 +174,22 @@ interface LoadedRange {
   to: string;
   fromTs?: string;
   toTs?: string;
+  serverTimeZone?: string;
+  draft?: { from: string; to: string };
+}
+
+/** Inclusive `days`-day calendar range ending on `endYmd`. */
+function calendarRangeEndingAt(endYmd: string, days: number): { from: string; to: string } {
+  try {
+    return {
+      from: Temporal.PlainDate.from(endYmd)
+        .subtract({ days: days - 1 })
+        .toString(),
+      to: endYmd,
+    };
+  } catch {
+    return { from: endYmd, to: endYmd };
+  }
 }
 
 /** The `?agentId=` deep link as a filter of the Project the page was opened in; none without either. */
@@ -224,27 +244,22 @@ export function UsagePage() {
   // preset (7/30/90 days), or a custom from/to pair — plus the time-series
   // precision. A range change keeps the precision when the new preset still
   // offers it, otherwise snaps to the preset's default.
-  const [preset, setPreset] = useState<RangePreset>("7d");
-  const [from, setFrom] = useState(() => presetRange("7d", new Date()).from);
-  const [to, setTo] = useState(() => presetRange("7d", new Date()).to);
-  const applyRange = (nextPreset: RangePreset, nextFrom: string, nextTo: string) => {
-    setPreset(nextPreset);
-    setFrom(nextFrom);
-    setTo(nextTo);
-  };
+  const [appliedRange, setAppliedRange] = useState<ActiveRange>({ preset: "7d" });
+  const preset: RangePreset = appliedRange.preset;
   /** The dashboard's answer, tagged with the Project it was read for. */
   const [dataRead, setData] = useState<Scoped<UsageResponse> | null>(null);
   const data = scopedValue(dataRead, projectId);
+  const [reloadTick, setReloadTick] = useState(0);
   /**
-   * The range the dashboard actually READ, which is not always the one the picker holds. A
-   * trailing preset computes its window at load time and deliberately leaves `from`/`to` on
-   * whatever the last calendar preset put there, so the two diverge the moment "last hour" is
-   * chosen. The error panel pages against this range and, for an owner, DELETES against it —
-   * so it has to be the range whose rows are on screen, never the stale pair behind them. The
-   * memo below reads its primitives one by one so it holds its identity across a reload that
-   * changes nothing (the panel's fetch effect depends on that identity).
+   * The range the dashboard last read (`from`/`to` plus `fromTs`/`toTs` for trailing windows),
+   * while `draft` retains the last resolved calendar span for prefilling Custom. The error panel
+   * pages and clears against `from`/`to`/`fromTs`/`toTs`, never against an uncommitted control.
    */
-  const [loaded, setLoaded] = useState<LoadedRange>(() => ({ preset, from, to }));
+  const [loaded, setLoaded] = useState<LoadedRange>({
+    preset: "7d",
+    from: "",
+    to: "",
+  });
   const [error, setError] = useState<ReactNode>(null);
   // The legend / control state that lives in the card headers (ChartCard's
   // extra) while the marks live inside the cards, lifted to this level.
@@ -260,35 +275,57 @@ export function UsagePage() {
     refreshProjectTodos(projectId);
     setError(null);
     try {
-      // The trailing presets recompute their window at load time, so a reload
-      // keeps trailing "now"; the calendar presets use the stored date pair.
+      // Trailing presets send exact UTC instants; calendar presets delegate day
+      // boundaries to the server so calendar totals never depend on the client clock.
       const range =
-        preset === "1h" || preset === "1d" ? presetTsWindow(preset, new Date()) : { from, to };
+        appliedRange.preset === "custom"
+          ? { from: appliedRange.from, to: appliedRange.to }
+          : appliedRange.preset === "1h" || appliedRange.preset === "1d"
+            ? presetTsWindow(appliedRange.preset, new Date())
+            : { days: appliedRange.preset === "7d" ? 7 : appliedRange.preset === "30d" ? 30 : 90 };
+      const customDays =
+        appliedRange.preset === "custom" ? rangeDays(appliedRange.from, appliedRange.to) : 1;
       const res = await api.getUsage(projectId, {
         ...range,
         // The detail table has been removed, superseded by the charts above; groupBy is still a required query parameter, fixed to group by date.
         groupBy: "date",
         // The range picks the precision — there is no separate control, and this
         // is the only place the choice is made (see presetDefaultGranularity).
-        granularity: presetDefaultGranularity(preset, rangeDays(from, to)),
+        granularity: presetDefaultGranularity(appliedRange.preset, customDays),
         ...(agentFilter ? { agentId: agentFilter } : {}),
         ...(modelFilter ? { provider: modelFilter.provider, modelId: modelFilter.modelId } : {}),
       });
       // A late answer — for the Project just left, or for filters changed since — is dropped.
       if (ask !== asked.current) return;
+      const resolvedFrom =
+        res.from ?? (appliedRange.preset === "custom" ? appliedRange.from : undefined);
+      const resolvedTo = res.to ?? (appliedRange.preset === "custom" ? appliedRange.to : undefined);
       setData(scoped(projectId, res));
-      setLoaded({ preset, ...range });
+      setLoaded((prev) => ({
+        preset: appliedRange.preset,
+        from: resolvedFrom ?? prev.from,
+        to: resolvedTo ?? prev.to,
+        ...("fromTs" in range ? { fromTs: range.fromTs, toTs: range.toTs } : {}),
+        serverTimeZone: res.serverTimeZone ?? prev.serverTimeZone,
+        draft:
+          appliedRange.preset !== "1h" &&
+          appliedRange.preset !== "1d" &&
+          resolvedFrom !== undefined &&
+          resolvedTo !== undefined
+            ? { from: resolvedFrom, to: resolvedTo }
+            : prev.draft,
+      }));
     } catch (e) {
       if (ask === asked.current) {
         setError(failureNode(e, { what: "the Cost Center could not be loaded" }));
       }
     }
-  }, [projectId, preset, from, to, agentFilter, modelFilter?.provider, modelFilter?.modelId]);
+  }, [projectId, appliedRange, agentFilter, modelFilter?.provider, modelFilter?.modelId]);
 
   useEffect(() => {
     setData(null);
     void load();
-  }, [load]);
+  }, [load, reloadTick]);
 
   // The error panel pages against this filter and depends on the object's identity, so it is
   // built once per filter value rather than fresh on every render — a new object each render
@@ -298,8 +335,8 @@ export function UsagePage() {
   // filter is deliberately absent: it never applied to errors.
   const errorFilters = useMemo(
     () => ({
-      from: loaded.from,
-      to: loaded.to,
+      ...(loaded.from ? { from: loaded.from } : {}),
+      ...(loaded.to ? { to: loaded.to } : {}),
       ...(loaded.fromTs !== undefined && loaded.toTs !== undefined
         ? { fromTs: loaded.fromTs, toTs: loaded.toTs }
         : {}),
@@ -309,6 +346,14 @@ export function UsagePage() {
   );
 
   if (!projectId) return null;
+
+  const now = new Date();
+  const serverToday = formatDateInTimeZone(now, loaded.serverTimeZone, isoDate(now));
+  const viewerTimeZone = Temporal.Now.timeZoneId();
+  const crossZone =
+    data?.serverTimeZone !== undefined && data.serverTimeZone !== viewerTimeZone
+      ? data.serverTimeZone
+      : undefined;
 
   // Model filter candidates and the currently selected item's index (the option value uses the index, avoiding concatenating an id as the key).
   const modelOptions = data?.models ?? [];
@@ -411,14 +456,30 @@ export function UsagePage() {
                 size="sm"
                 value={preset}
                 aria-label={S.usage.rangeLabel}
+                disabled={data === null && error === null && loaded.serverTimeZone === undefined}
                 onChange={(e) => {
                   const next = e.target.value as RangePreset;
-                  if (next === "7d" || next === "30d" || next === "90d") {
-                    const r = presetRange(next, new Date());
-                    applyRange(next, r.from, r.to);
-                  } else {
-                    // Trailing windows compute their bounds at load time; custom keeps the dates already picked.
-                    applyRange(next, from, to);
+                  if (next === "custom") {
+                    const draft =
+                      appliedRange.preset === "7d" ||
+                      appliedRange.preset === "30d" ||
+                      appliedRange.preset === "90d"
+                        ? loaded.preset === appliedRange.preset && loaded.draft !== undefined
+                          ? loaded.draft
+                          : calendarRangeEndingAt(
+                              serverToday,
+                              appliedRange.preset === "7d"
+                                ? 7
+                                : appliedRange.preset === "30d"
+                                  ? 30
+                                  : 90,
+                            )
+                        : (loaded.draft ?? calendarRangeEndingAt(serverToday, 7));
+                    setAppliedRange({ preset: "custom", from: draft.from, to: draft.to });
+                    return;
+                  }
+                  if (appliedRange.preset !== next) {
+                    setAppliedRange({ preset: next });
                   }
                 }}
               >
@@ -427,10 +488,15 @@ export function UsagePage() {
                 <option value="7d">{S.usage.range7d}</option>
                 <option value="30d">{S.usage.range30d}</option>
                 <option value="90d">{S.usage.range90d}</option>
-                <option value="custom">{S.usage.rangeCustom}</option>
+                <option
+                  value="custom"
+                  disabled={data === null && loaded.serverTimeZone === undefined}
+                >
+                  {S.usage.rangeCustom}
+                </option>
               </Select>
             </div>
-            {preset === "custom" && (
+            {appliedRange.preset === "custom" && (
               /* The custom range's two dates, shown only while the range is the custom one: a
                  preset names its own span in the Select, so it has nothing to pick here. As wide
                  as its two full dates in the theme's face, which differs from theme to theme,
@@ -440,10 +506,12 @@ export function UsagePage() {
                   size="sm"
                   aria-label={S.usage.rangeDates}
                   required
-                  from={from}
-                  to={to}
-                  max={isoDate(new Date())}
-                  onChange={(range) => applyRange("custom", range.from, range.to)}
+                  from={appliedRange.from}
+                  to={appliedRange.to}
+                  max={serverToday}
+                  onChange={(range) =>
+                    setAppliedRange({ preset: "custom", from: range.from, to: range.to })
+                  }
                 />
               </div>
             )}
@@ -466,12 +534,19 @@ export function UsagePage() {
         />
       )}
 
-      {/* Summary cards (today / last 7 days / cumulative) */}
+      {/* Summary cards (today / last 7 days / selected range total) */}
       {data ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <SummaryCard title={S.usage.today} bucket={data.summary.today} currency={currency} />
-          <SummaryCard title={S.usage.last7d} bucket={data.summary.last7d} currency={currency} />
-          <SummaryCard title={S.usage.total} bucket={data.summary.total} currency={currency} />
+        <div className="space-y-1.5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <SummaryCard title={S.usage.today} bucket={data.summary.today} currency={currency} />
+            <SummaryCard title={S.usage.last7d} bucket={data.summary.last7d} currency={currency} />
+            <SummaryCard title={S.usage.total} bucket={data.summary.total} currency={currency} />
+          </div>
+          {crossZone && (
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              {S.usage.serverTimeZone(crossZone)}
+            </p>
+          )}
         </div>
       ) : (
         <Waiting className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -548,12 +623,13 @@ export function UsagePage() {
             projectId={projectId}
             filters={errorFilters}
             preset={loaded.preset === "custom" ? undefined : loaded.preset}
+            serverTimeZone={loaded.serverTimeZone}
             // Clearing the log is a Project-level management operation, gated on the owner
             // by the route; a member reads the panel without the action.
             canClear={currentProject?.role === "owner"}
-            // Reload both the table and its notice after clearing the log.
+            // Bump a counter so a late clear completion reloads the live selection, not a stale closure.
             onCleared={() => {
-              void load();
+              setReloadTick((n) => n + 1);
             }}
           />
         </ChartCard>

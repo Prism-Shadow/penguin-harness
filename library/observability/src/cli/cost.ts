@@ -5,7 +5,7 @@
  *                [--project-id <id>] [--agent-id <id>] [--json] [--server <url>]
  *
  * Default prints the summary card (today / last 7 days / total — the endpoint computes
- * them unconditionally). `--days n` sets from/to to the trailing n days; `--from/--to`
+ * them unconditionally). `--days n` delegates the trailing n server days via `days`; `--from/--to`
  * (a pair) pin an explicit range. `--by` maps to the endpoint's groupBy and prints the
  * grouped table instead of the card. `--agent-id` filters; there is no default agent
  * here — costs are a project view unless narrowed explicitly.
@@ -52,12 +52,6 @@ export type CostMessages = CostText &
 const GROUP_BYS = ["date", "agent", "model", "session"] as const;
 type GroupBy = (typeof GROUP_BYS)[number];
 
-/** yyyy-mm-dd of a local date. */
-function localDate(d: Date): string {
-  const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
 function formatCost(cost: number | null, hasUncosted: boolean, t: CostMessages): string {
   if (cost === null) return t.cost.noPricing();
   const value = formatUsd(cost);
@@ -80,18 +74,22 @@ export function registerCostCommand(cost: Command, t: CostMessages): void {
         process.exitCode = 1;
         return;
       }
-      let from = opts.from as string | undefined;
-      let to = opts.to as string | undefined;
+      const from = opts.from as string | undefined;
+      const to = opts.to as string | undefined;
+      let days: number | undefined;
       if (opts.days !== undefined) {
-        const days = Number(opts.days);
-        if (!Number.isInteger(days) || days <= 0) {
+        if (from !== undefined || to !== undefined) {
+          process.stderr.write(`${t.error(t.cost.rangeConflict())}\n`);
+          process.exitCode = 1;
+          return;
+        }
+        const parsed = Number(opts.days);
+        if (!Number.isInteger(parsed) || parsed <= 0) {
           process.stderr.write(`${t.error(t.cost.daysInvalid(String(opts.days)))}\n`);
           process.exitCode = 1;
           return;
         }
-        const now = new Date();
-        to = localDate(now);
-        from = localDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1)));
+        days = parsed;
       }
       let groupBy: GroupBy | undefined;
       if (opts.by !== undefined) {
@@ -107,6 +105,7 @@ export function registerCostCommand(cost: Command, t: CostMessages): void {
       const projectId = resolveProjectId(opts.projectId);
       const params = new URLSearchParams();
       if (groupBy !== undefined) params.set("groupBy", groupBy);
+      if (days !== undefined) params.set("days", String(days));
       if (from !== undefined) params.set("from", from);
       if (to !== undefined) params.set("to", to);
       if (opts.agentId !== undefined) params.set("agentId", String(opts.agentId));
@@ -116,14 +115,31 @@ export function registerCostCommand(cost: Command, t: CostMessages): void {
         `/api/projects/${encodeURIComponent(projectId)}/usage${qs}`,
       );
 
+      if (days !== undefined && (usage.from === undefined || usage.to === undefined)) {
+        process.stderr.write(`${t.error(t.cost.daysUnsupported())}\n`);
+        process.exitCode = 1;
+        return;
+      }
+
       if (opts.json === true) {
         process.stdout.write(`${JSON.stringify(usage)}\n`);
         return;
       }
       const out = process.stdout;
+      const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const tz = usage.serverTimeZone;
+      const crossZone = tz !== undefined && tz !== localTz;
+      const zoneNote =
+        tz !== undefined &&
+        usage.from !== undefined &&
+        usage.to !== undefined &&
+        (days !== undefined || crossZone)
+          ? `${t.cost.timeZoneRange(tz, usage.from, usage.to)}\n`
+          : crossZone
+            ? `${t.cost.timeZone(tz)}\n`
+            : "";
       if (groupBy === undefined) {
-        // The summary card: today / last7d / total (the endpoint computes all three
-        // regardless of from/to).
+        // The summary card: today / last7d ignore days/from/to; total applies them when given.
         const line = (label: string, b: UsageResponse["summary"]["today"]): string[] => [
           label,
           humanizeTokens(b.total),
@@ -140,10 +156,12 @@ export function registerCostCommand(cost: Command, t: CostMessages): void {
             ],
           ),
         );
+        out.write(zoneNote);
         return;
       }
       if (usage.groups.length === 0) {
         out.write(`${t.cost.empty()}\n`);
+        out.write(zoneNote);
         return;
       }
       out.write(
@@ -157,6 +175,7 @@ export function registerCostCommand(cost: Command, t: CostMessages): void {
           ]),
         ),
       );
+      out.write(zoneNote);
     });
 }
 

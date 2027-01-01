@@ -948,15 +948,17 @@ The paths below omit the `/api/projects/:projectId` prefix.
 
 | Parameter | Description |
 | --- | --- |
-| `from`, `to` | Date range, as `yyyy-mm-dd` |
-| `fromTs`, `toTs` | ISO timestamps bounding a trailing window. Given together; required for `minute` |
+| `days` | Trailing N server-local calendar days (`1..36500`, subject to the 500-bucket series cap on `GET /usage`; mutually exclusive with `from`/`to` and `fromTs`/`toTs`) |
+| `from`, `to` | Server calendar date range, as `yyyy-mm-dd` (honored literally when given, never widened) |
+| `fromTs`, `toTs` | ISO timestamps (up to millisecond precision, years `1973..2999`) bounding a trailing window. Given together; required for `minute` |
 | `groupBy` | `date`, `agent`, `model` or `session`; default `date` |
 | `granularity` | Time-series precision: `minute`, `hour`, `day`, `week` or `month`; default `day`. Combinations of range and precision that would be too large are rejected |
 | `agentId`, `provider`, `modelId` | Filters |
 
-- `GET /usage/errors` takes `offset`, `limit`, the same `from` / `to` / `fromTs` / `toTs` / `agentId` filter, and an optional `kind` (`unexpected` or `expected`).
-- The error table folds the records of one day that share a source, code, kind and message into one row, with its `count`, its latest time `ts` and its first time `firstTs`. `offset`, `limit` and `rows` count those rows; `total` and the dashboard's summary figures count records. `GET /usage` and `GET /usage/errors` take an optional `utcOffsetMinutes`, the reader's offset east of UTC (−840 to 840), which decides the day; without it the day is the server's own.
-- `DELETE /usage/errors` takes the same filter as the reads, `from` / `to` / `fromTs` / `toTs` / `agentId`, but no `kind`, because the panel offers no such control. `from` and `to` are both required here (400 otherwise), because an open bound would clear the whole history rather than a filtered part. The clear reaches exactly what the caller's reads reach: an admin's clear also removes the unattributed rows that only an admin's read shows, and a member's clear never does.
+- `GET /usage` responses carry `serverTimeZone` (and effective `from`/`to` date bounds when `days`, `from`/`to`, or `fromTs`/`toTs` are given) so clients align calendar controls and error timestamps with the server clock.
+- `GET /usage/errors` takes `offset`, `limit`, the same `days` / `from` / `to` / `fromTs` / `toTs` / `agentId` filter, and an optional `kind` (`unexpected` or `expected`).
+- The error table folds the records of one day that share a source, code, kind and message into one row, with its `count`, its latest time `ts` and its first time `firstTs`. `offset`, `limit` and `rows` count those rows; `total` and the dashboard's summary figures count records. `GET /usage` and `GET /usage/errors` take an optional `utcOffsetMinutes`, an offset east of UTC (−840 to 840), which decides the day for API clients that pass it; without it the day is the server's own, which both the Web App and the CLI use.
+- `DELETE /usage/errors` (Project owner only) takes `from` / `to` / `fromTs` / `toTs` / `agentId` (no `days` and no `kind`). Explicit `from` and `to` are both required here (400 otherwise), because an omitted bound would leave that side open rather than bounded to a calendar range. The clear matches current records in the same filter and visibility scope as the caller's reads: an admin's clear also removes the unattributed rows that only an admin's read shows, and a non-admin owner's clear never does.
 - `GET /agents/:agentId/traces` also accepts `limit` and `offset` for paging, and `category` (which requires `limit`) to list one category of Sessions. The paged listing uses the same two categories as the Session list and leaves out `subagent` and `company` Sessions, which are in no category; the full drill-down without `limit` lists every Trace.
 - Any member can download a Trace. Import is owner only, like overwriting an agent from a package, and capped at 14MB. The imported file must be valid Trace JSONL whose first record is a `session_meta` with a filename-safe `session_id`. A session id the agent already has is rejected (409 `trace_session_exists`), so an imported file always becomes index 001 of a new Session, stored in the local date directory of its first record's timestamp.
 
