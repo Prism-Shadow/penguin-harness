@@ -1,0 +1,37 @@
+{
+  "name": "org-tickets-workbench",
+  "version": "1.0.1",
+  "type": "module",
+  "penguin": {
+    "version": "2026.11.04.1",
+    "appCenter": {
+      "show": true,
+      "title": "Org Tickets",
+      "titleZh": "组织工单",
+      "icon": "ui/icon.svg"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "provides": {
+          "main": "penguin#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "org-tickets.board",
+              "key": "org-tickets",
+              "title": "Org Tickets",
+              "titleZh": "组织工单",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

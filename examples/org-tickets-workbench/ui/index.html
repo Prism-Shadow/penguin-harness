@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-zh="组织工单">Org Tickets</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <main class="page">
+      <header class="row page-header">
+        <div class="row">
+          <h1 data-zh="组织工单">Org Tickets</h1>
+          <select id="org-select" aria-label="Organization" data-label="组织" hidden></select>
+        </div>
+        <div class="row">
+          <button id="refresh" type="button" data-zh="刷新">Refresh</button>
+          <button id="new-ticket" type="button" class="wb-primary" disabled data-zh="新建工单">
+            New ticket
+          </button>
+        </div>
+      </header>
+
+      <section id="unavailable" class="notice" role="status" hidden>
+        <p id="unavailable-text"></p>
+        <button id="retry-load" type="button" data-zh="重试">Retry</button>
+      </section>
+
+      <p id="page-error" role="alert" hidden></p>
+
+      <div id="controls" class="row filters" hidden>
+        <input
+          id="search"
+          type="search"
+          placeholder="Filter tickets..."
+          aria-label="Filter tickets"
+          data-label="筛选工单"
+        />
+        <select id="status-filter" aria-label="Status" data-label="状态">
+          <option value="all" data-zh="全部状态">All statuses</option>
+        </select>
+      </div>
+
+      <ul
+        class="wb-rows"
+        id="ticket-list"
+        aria-label="Organization tickets"
+        data-label="组织工单"
+      ></ul>
+      <footer><span id="summary" class="wb-muted"></span></footer>
+    </main>
+
+    <dialog id="create-dialog" aria-labelledby="create-title">
+      <header class="row dialog-header">
+        <h2 id="create-title" data-zh="新建工单">New ticket</h2>
+        <button
+          id="create-close"
+          type="button"
+          class="icon-close"
+          aria-label="Close"
+          data-label="关闭"
+        >
+          ×
+        </button>
+      </header>
+      <form id="create-form" class="dialog-body">
+        <p id="create-error" role="alert" hidden></p>
+        <label
+          ><span data-zh="标题">Title</span
+          ><input name="title" type="text" maxlength="200" required
+        /></label>
+        <label>
+          <span data-zh="优先级">Priority</span>
+          <select name="priority">
+            <option value="P1">P1</option>
+            <option value="P0">P0</option>
+            <option value="P2">P2</option>
+          </select>
+        </label>
+        <label
+          ><span data-zh="说明（选填）">Details (optional)</span
+          ><textarea name="body" rows="4" maxlength="20000"></textarea>
+        </label>
+        <div class="row actions">
+          <button id="create-cancel" type="button" data-zh="取消">Cancel</button>
+          <button id="create-submit" type="submit" class="wb-primary" data-zh="创建">Create</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="detail-dialog" aria-labelledby="detail-title">
+      <header class="row dialog-header">
+        <h2 id="detail-title"></h2>
+        <button
+          id="detail-close"
+          type="button"
+          class="icon-close"
+          aria-label="Close"
+          data-label="关闭"
+        >
+          ×
+        </button>
+      </header>
+      <div class="dialog-body">
+        <p id="detail-error" role="alert" hidden></p>
+        <div class="row meta">
+          <span id="detail-status" class="wb-badge"></span>
+          <span id="detail-priority" class="wb-badge"></span>
+          <span id="detail-id" class="wb-muted mono"></span>
+        </div>
+        <div id="detail-body" class="ticket-body"></div>
+        <div class="row move-row">
+          <label class="inline-field">
+            <span data-zh="变更状态">Move to</span>
+            <select id="move-target" aria-label="Move to status" data-label="变更状态">
+              <option value="proposed" data-zh="待处理">Proposed</option>
+              <option value="in_progress" data-zh="进行中">In progress</option>
+              <option value="review" data-zh="审核中">Review</option>
+              <option value="done" data-zh="已完成">Done</option>
+              <option value="rejected" data-zh="已拒绝">Rejected</option>
+            </select>
+          </label>
+          <input
+            id="reason"
+            aria-label="Rejection reason"
+            data-label="拒绝原因"
+            placeholder="Rejection reason"
+            maxlength="2000"
+            hidden
+          />
+          <button id="move-btn" type="button" class="wb-primary" data-zh="更新">Move</button>
+        </div>
+        <form id="progress-form" class="progress-form">
+          <label
+            ><span data-zh="进度记录">Progress note</span
+            ><textarea name="note" rows="2" maxlength="4000" required></textarea>
+          </label>
+          <div class="row actions">
+            <button type="submit" data-zh="添加进度">Add progress</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+  </body>
+</html>

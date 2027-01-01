@@ -1,0 +1,186 @@
+.page {
+  max-width: 840px;
+  margin: 0 auto;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.page-header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+h1 {
+  font-size: 1.3rem;
+  margin: 0;
+}
+h2 {
+  font-size: 1.05rem;
+  margin: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+button {
+  cursor: pointer;
+  white-space: nowrap;
+}
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  background: var(--wb-surface);
+  border: 1px solid var(--wb-border);
+  border-radius: var(--wb-radius);
+}
+.notice p {
+  margin: 0;
+}
+.filters {
+  margin-bottom: 16px;
+}
+.filters input {
+  flex: 1;
+  min-width: 0;
+}
+.filters select {
+  width: auto;
+}
+#ticket-list button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  white-space: normal;
+}
+#ticket-list button:hover {
+  background: var(--wb-surface);
+}
+#ticket-list strong {
+  display: block;
+  font-weight: 500;
+}
+.row-meta {
+  flex-wrap: wrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+#ticket-list .empty {
+  padding: 36px 0;
+  text-align: center;
+  border: 0;
+}
+footer {
+  margin-top: 24px;
+  font-size: 0.8rem;
+}
+.mono {
+  font-family: var(--wb-mono);
+  font-size: 0.78rem;
+}
+dialog {
+  width: min(640px, calc(100% - 32px));
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  padding: 0;
+  color: var(--wb-fg);
+  background: var(--wb-bg);
+  border: 1px solid var(--wb-border);
+  border-radius: var(--wb-radius);
+  box-shadow: var(--ui-shadow-modal, none);
+}
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog::backdrop {
+  background: var(--ui-overlay-backdrop, rgb(0 0 0 / 35%));
+}
+.dialog-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--wb-border);
+}
+.icon-close {
+  border: 0;
+  background: transparent;
+  padding: 2px 8px;
+}
+.dialog-body {
+  overflow-y: auto;
+  padding: 18px 20px 20px;
+}
+label {
+  display: block;
+  margin-bottom: 14px;
+}
+label span {
+  display: block;
+  margin-bottom: 6px;
+}
+label input,
+label select,
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+}
+.actions {
+  justify-content: flex-end;
+}
+.meta {
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.ticket-body {
+  white-space: pre-wrap;
+  padding: 12px;
+  margin-bottom: 16px;
+  background: var(--wb-surface);
+  border: 1px solid var(--wb-border);
+  border-radius: var(--wb-radius);
+}
+.move-row {
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.inline-field {
+  flex: 1;
+  margin-bottom: 0;
+}
+.progress-form {
+  border-top: 1px solid var(--wb-border);
+  padding-top: 14px;
+}
+[hidden] {
+  display: none !important;
+}
+
+#reason {
+  min-width: 0;
+  flex: 1 1 120px;
+}
+
+.page-header > .row {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+#org-select {
+  max-width: 100%;
+}
+#ticket-list button > div,
+.ticket-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
