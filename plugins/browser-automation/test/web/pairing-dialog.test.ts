@@ -6,6 +6,9 @@
  * - The steps give the Chrome Web Store listing to install from, the release zip after it, this
  *   page's own address and the code, each with Copy, and the code's expiry as a local time with
  *   New code beside it.
+ * - The zip comes from GitHub while the browser reaches it, without asking the server. Where it
+ *   does not, it comes from the release mirror when the server finds it there, and the GitHub
+ *   link stays when it does not or cannot say.
  * - A code that has lapsed is not shown; New code is offered instead. A code the server refused
  *   to make says why.
  * - The window asks the server for one code: a second surface showing it asks for none while the
@@ -18,8 +21,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "@prismshadow/penguin-web/test/plugin-host";
+import { EXTENSION_DOWNLOAD_URL, extensionZipUrl } from "../../src/web/extension-zip";
 import {
-  EXTENSION_DOWNLOAD_URL,
   EXTENSION_STORE_URL,
   PairingStatus,
   PairingSteps,
@@ -91,6 +94,36 @@ describe("the pairing steps", () => {
     await ensurePairingCode();
     expect(pairingCode().status).toBe("failed");
     expect(steps()).toContain(B.builtinBrowser.pairCodeFailed(B.apiErrors.browser_unavailable));
+  });
+});
+
+describe("the extension's zip", () => {
+  const MIRRORED = "https://mirror.example/releases/v1.2.3/penguin-browser-extension.zip";
+  const DOWNLOAD_PATH = "/api/builtin-browser/extension/download";
+  /** This browser reaches GitHub or not; the server answers the mirror question with `answer`. */
+  const network = (github: boolean, answer: () => Response) =>
+    stubFetch((request) => {
+      if (request.path === DOWNLOAD_PATH) return answer();
+      if (github) return new Response(null);
+      throw new TypeError("Failed to fetch");
+    });
+
+  it("comes from GitHub while the browser reaches it", async () => {
+    const fetch = network(true, () => json({ mirror: MIRRORED }));
+    expect(await extensionZipUrl()).toBe(EXTENSION_DOWNLOAD_URL);
+    expect(fetch.requests.map((r) => r.path)).not.toContain(DOWNLOAD_PATH);
+  });
+
+  it("comes from the mirror when the browser cannot reach GitHub and the mirror has it", async () => {
+    network(false, () => json({ mirror: MIRRORED }));
+    expect(await extensionZipUrl()).toBe(MIRRORED);
+  });
+
+  it("keeps the GitHub link when the mirror has no zip or the server cannot say", async () => {
+    network(false, () => json({ mirror: null }));
+    expect(await extensionZipUrl()).toBe(EXTENSION_DOWNLOAD_URL);
+    network(false, () => apiError(404, "not_found"));
+    expect(await extensionZipUrl()).toBe(EXTENSION_DOWNLOAD_URL);
   });
 });
 

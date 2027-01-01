@@ -82,6 +82,25 @@ export function hubRoutes() {
   }));
 }
 
+/** The map the landing build read just before (scripts/map-plugin.ts). */
+const ATLAS_FILE = join(HERE, "..", "..", "docs", "map", "dist", "atlas.json");
+
+/**
+ * The Harness Map: its first screen and one address per place on it, each under its own name. The
+ * generated code pages below `/map/code/` are files of their own (build-site.mjs).
+ */
+export function mapRoutes() {
+  const card = { image: "/og-cover.png", imageAlt: en.siteName };
+  const { atlas } = JSON.parse(readFileSync(ATLAS_FILE, "utf8"));
+  return [
+    { route: "/map/", meta: { ...card, title: en.map.title, description: en.map.description } },
+    ...atlas.nodes.map(({ id, title, line }) => ({
+      route: `/map/${id}/`,
+      meta: { ...card, title: `${title.en} · ${en.map.title}`, description: line.en },
+    })),
+  ];
+}
+
 /** Blog routes, one per post plus the list page. */
 export function blogRoutes() {
   const card = { image: "/og-cover.png", imageAlt: en.siteName };
