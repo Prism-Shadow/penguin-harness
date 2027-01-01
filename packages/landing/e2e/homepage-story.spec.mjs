@@ -269,16 +269,23 @@ test("the loop's picture stays while the scroll takes the run through its steps,
     }, share);
   };
   await through(0);
-  await expect(loopStep(page)).toHaveText("Exploration Mode");
+  await expect(loopStep(page)).toHaveText("Explores");
   const { y } = await picture.boundingBox();
-  await through(0.5);
+  await through(0.3);
   await expect(loopStep(page)).toHaveText("Many agents review Traces");
+  await expect(picture.getByText("v1")).toBeVisible();
+  await through(0.78);
+  await expect(loopStep(page)).toHaveText("Evolves");
+  await expect(picture.getByText("v2")).toBeVisible();
+  // The loop closes: the same picture as at the beginning, with the next version in it.
   await through(1);
-  await expect(loopStep(page)).toHaveText("Upgrade");
+  await expect(loopStep(page)).toHaveText("Explores");
+  await expect(picture.getByText("v2")).toBeVisible();
   // WebKit scrolls by whole pixels, so the held picture may be a part of one off.
   expect(Math.abs((await picture.boundingBox()).y - y)).toBeLessThan(1);
-  await through(0.5);
+  await through(0.3);
   await expect(loopStep(page)).toHaveText("Many agents review Traces");
+  await expect(picture.getByText("v1")).toBeVisible();
 });
 
 test("on a phone every step of the loop has its own picture, and nothing is held", async ({
@@ -302,6 +309,21 @@ test("on a phone every step of the loop has its own picture, and nothing is held
   await page.evaluate(() => scrollBy({ top: 200, behavior: "instant" }));
   expect((await step.boundingBox()).y).toBeCloseTo(y - 200, 0);
 });
+
+for (const lang of ["zh", "en"]) {
+  test(`on a narrow phone no finding of the loop leaves its box (${lang})`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await speak(page, lang);
+    await page.goto("/");
+    const boxes = page.locator("#rsi-loop .tlt-lens");
+    await expect(boxes.first()).toBeAttached();
+    await page.evaluate(() => document.fonts.ready);
+    const wide = await boxes.evaluateAll((all) =>
+      all.filter((box) => box.scrollWidth > box.clientWidth).map((box) => box.textContent),
+    );
+    expect(wide).toEqual([]);
+  });
+}
 
 test("under reduced motion the loop is one finished picture and the page scrolls past it", async ({
   page,
