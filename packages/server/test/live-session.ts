@@ -44,7 +44,8 @@ const ERROR_TYPES: Record<number, string> = {
 
 /**
  * Starts the endpoint; `reply` is the n-th answer (1-based), and `hold`, when given, a promise
- * the n-th answer waits for after its first event — a request the model is still answering.
+ * the n-th answer waits for after its first event — a request the model is still answering. A
+ * refusal waits for it before it is sent.
  */
 export async function startMockLLM(
   reply: (n: number) => MockReply = (n) => `reply ${n}`,
@@ -65,6 +66,7 @@ export async function startMockLLM(
       if (typeof answer !== "string" && "refuse" in answer) {
         // The Messages API's error body: the client reads the status; the text rides along.
         const status = answer.refuse.status ?? 400;
+        await hold?.(n);
         res.writeHead(status, { "content-type": "application/json" });
         res.end(
           JSON.stringify({

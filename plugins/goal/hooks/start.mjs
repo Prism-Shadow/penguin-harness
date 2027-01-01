@@ -124,12 +124,14 @@ function tell(goal) {
   switch (action) {
     case "wake": {
       if (goal.status !== "resting") return null;
+      const records = latestRecords();
       const message = wake(goal, goalFile, now, {
         cause: ["report", "lost", "deadline"].includes(input.cause) ? input.cause : "user",
         text: objective,
         work: backgroundWorkOf(input.background_work),
         reportsPending: input.reports_pending === true,
-        records: latestRecords(),
+        records,
+        taskRecords: readTaskRecords(tracePath, String(input.session_id || ""), records),
       });
       saveBetweenTasks(scratchpadDir, goal);
       return message;

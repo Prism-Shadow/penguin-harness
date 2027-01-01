@@ -11,7 +11,8 @@
  * - `complete` ends the goal; the hook then stays silent for it.
  * - The user's stop ends it as `cancelled`; a server shutdown, the turn cap and a failed request
  *   end it as `aborted`. Any of these three leaves a goal at rest that had nothing left to do but
- *   wait, in a round or in an answer, as long as the work it waits for runs and no limit is reached.
+ *   wait, in a round or in an answer. What has ended the rest by then, the deadline included, wakes
+ *   it next; a report that the broken Task had taken is not told as lost.
  * - A passed deadline or a used budget starts one wrap-up round, which ends the goal as
  *   `time_limited` or `budget_limited` whatever live status the model leaves, work still running
  *   or a request that failed included. The user's stop during it ends the goal as `cancelled`.
@@ -309,27 +310,50 @@ describe("the decision at the end of a Task", () => {
   });
 
   it.each([
-    ["the user stops it", "resting", [abort("user_abort")], [evalA], "cancelled"],
-    ["the model had turned back to work", "active", [requestEnd("fatal")], [evalA], "aborted"],
-    ["what it waited for has ended", "resting", [requestEnd("fatal")], [devServer], "aborted"],
-  ])("an answer at rest that fails ends the goal when %s", async (_case, left, body, work, end) => {
+    ["the user stops it", "resting", [abort("user_abort")], "cancelled"],
+    ["the model had turned back to work", "active", [requestEnd("fatal")], "aborted"],
+  ])("an answer at rest that breaks off ends the goal when %s", async (_case, left, body, end) => {
     await restingOnA();
     wake({ cause: "user", prompt: "how is it going?", background_work: JSON.stringify([evalA]) });
     await ask(left);
     await task([usage(10), ...body]);
-    expect(stop(work)).toMatchObject({ decision: "stop", output: { status: end } });
+    expect(stop([evalA])).toMatchObject({ decision: "stop", output: { status: end } });
   });
 
   const reach = {
     time: () => patchGoal({ deadline: "2026-01-01T00:00:00.000Z" }),
     budget: () => patchGoal({ budget: 5 }),
   };
-  it("a limit reached by an answer that fails ends the goal as aborted", async () => {
+  it.each([
+    ["a report of the work", [], "report", "active"],
+    ["the loss of it, with something else running", [devServer], "lost", "active"],
+    ["the deadline", [evalA], "deadline", "wrapping_up"],
+  ] as const)(
+    "what ended the rest while an answer failed wakes the goal next: %s",
+    async (_what, left, cause, status) => {
+      await restingOnA();
+      wake({ cause: "user", prompt: "how is it going?", background_work: JSON.stringify([evalA]) });
+      if (cause === "deadline") await reach.time();
+      await task([usage(10), requestEnd("fatal")]);
+      const work = [...left];
+      expect(stop(work)).toMatchObject({ decision: "stop", output: { status: "resting" } });
+      const { awaiting } = await readGoal();
+      expect((awaiting as Work[]).map((w) => w.id).sort()).toEqual(
+        [...new Set(["proc-a", ...work.map((w) => w.id)])].sort(),
+      );
+      wake({ cause, background_work: JSON.stringify(work) });
+      expect(await readGoal()).toMatchObject({ status, round: 2 });
+    },
+  );
+
+  it("a report that had reached an answer before it failed is not told as lost", async () => {
     await restingOnA();
     wake({ cause: "user", prompt: "how is it going?", background_work: JSON.stringify([evalA]) });
-    await reach.budget();
-    await task([usage(10), requestEnd("fatal")]);
-    expect(stop([evalA])).toMatchObject({ decision: "stop", output: { status: "aborted" } });
+    await task([toolCall(), report(evalA), requestBegin, requestEnd("fatal")]);
+    expect(stop().output).toMatchObject({ status: "resting" });
+    const { context } = wake({ cause: "lost", trace_path: tracePath });
+    expect(context).toContain("has reported; its outcome is in the message");
+    expect(context).not.toContain("no report of it will come");
   });
 
   it.each([

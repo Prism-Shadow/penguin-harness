@@ -31,6 +31,8 @@
  *   the goal has ended; the goal's own evaluation starts nothing.
  * - Given a schedule's prompt that arrives during the rest and starts a command, the command still
  *   reports once the user has stopped the goal.
+ * - Given an evaluation that ends while such an answer fails, its report wakes the goal, also when it
+ *   had just reached the answer. Given a deadline that passes meanwhile, the goal wraps up.
  * - Given such an answer that the user sends again, its question stays the one update, though the
  *   context is compacted meanwhile.
  * - Given a message that is just being taken to the goal as the server goes down, the next Task once it
@@ -345,6 +347,49 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     await waitFor(() => goal.requests.length === before + 1, 20_000);
     await goal.idle();
     expect(goal.requests.at(-1)).toContain("the refresh is done");
+  });
+
+  it.each([
+    ["the request that fails", []],
+    ["the one before it", [{ reply: command("sleep 0.2") }]],
+  ])(
+    "the evaluation that ends during %s still gets its result to the goal",
+    async (_when, first) => {
+      await goal.rest();
+      const ends = async () => {
+        await goal.release();
+        const { sessionId } = goal.row;
+        await waitFor(() => !goal.manager.listProcesses(sessionId).some((p) => p.running), 20_000);
+      };
+      const failing = [...first, { reply: { refuse: { message: "no credit left", status: 403 } } }];
+      goal.script.push(
+        ...failing.map((step, i) => (i === 0 ? { ...step, meanwhile: ends } : step)),
+      );
+      goal.script.push({ reply: "85%; done.", status: "complete" });
+      await goal.say("How is it going?");
+      await goal.ended();
+      expect(goal.states.at(-1)).toMatchObject({ status: "complete", rounds: 2 });
+      expect(goal.requests.at(-1)).toMatch(/How is it going\?[^]*accuracy 85%[^]*has reported/);
+      expect(goal.requests.at(-1)).not.toContain("no report of it will come");
+    },
+  );
+
+  it("a deadline that passes while an answer fails is met by the wrap-up", async () => {
+    goal.script.push(
+      { reply: command(EVALUATION, { run_in_background: true }) },
+      { reply: "Waiting.", status: "resting" },
+      {
+        reply: { refuse: { message: "no credit left", status: 403 } },
+        meanwhile: () => goal.pastDeadline(),
+      },
+      { reply: "The evaluation has not finished." },
+    );
+    await goal.start({ timeLimit: 3 });
+    await waitFor(() => goal.states.at(-1)?.status === "resting" && !goal.busy, 20_000);
+    await goal.say("How is it going?");
+    await goal.ended();
+    expect(goal.requests[3]).toContain("has reached its deadline");
+    expect(goal.states.at(-1)).toMatchObject({ status: "time_limited", rounds: 2 });
   });
 
   it("an answer that failed and is sent again leaves its question as the one update, also with a compaction in it", async () => {

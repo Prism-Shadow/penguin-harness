@@ -179,6 +179,13 @@ const acted = (taskRecords) =>
 /** What a completion report is about, as the host writes it (core's buildBackgroundTaskDoneMessage). */
 const REPORT_RE = /^\[background_task_done\]\n[^]*?^kind: (\w+)\nid: (\S+)$/m;
 
+/** The work (see workKey) whose end a record reports; null for a record that is no report. */
+function reportedBy(r) {
+  if (!isMainRecord(r) || r.type !== "model_msg" || r.payload?.sender !== "harness") return null;
+  const [, kind, id] = REPORT_RE.exec(r.payload.text) ?? [];
+  return id === undefined ? null : workKey({ kind, id });
+}
+
 /**
  * Where a Task that began with somebody else's message turned to the goal as well: a report the
  * goal waits for reached it, or the user wrote into it. -1 when neither did. (A report of work
@@ -189,10 +196,7 @@ function turnedToGoal(goal, taskRecords) {
   return taskRecords.findIndex((r) => {
     if (!isMainRecord(r) || r.type !== "model_msg" || r.payload?.type !== "text") return false;
     const { role, sender, text } = r.payload;
-    if (sender === "harness") {
-      const [, kind, id] = REPORT_RE.exec(text) ?? [];
-      return awaited.has(workKey({ kind, id }));
-    }
+    if (sender === "harness") return awaited.has(reportedBy(r));
     return role === "user" && (sender ?? "user") === "user" && STEERING_RE.test(text);
   });
 }
@@ -265,9 +269,10 @@ function roundNote(goal, asked, running, ended) {
 /**
  * The decision at the end of a Task (PRFC-0032, first match wins): the model's `complete` or
  * `blocked` → that ending; the user's stop → cancelled; a wrap-up just ran → the limit's ending;
- * any other cutoff → aborted, unless the model was resting and can; the round cap → aborted; a
- * limit reached → one wrap-up round; work running and the model resting (or idle for IDLE_ROUNDS) →
- * rest, unless work of the rest this Task answered a message in has ended; otherwise the next round.
+ * any other cutoff → aborted, unless the model had only to wait: it goes on resting; the round cap
+ * → aborted; a limit reached → one wrap-up round; work running and the model resting (or idle for
+ * IDLE_ROUNDS) → rest, unless work of the rest this Task answered a message in has ended; otherwise
+ * the next round.
  *
  * `asked` is the `status` the model left in GOAL.json (null = nothing readable), `taskRecords`
  * the Task's Trace records, `work` the Session's live background work. Returns the hook's answer.
@@ -292,16 +297,19 @@ export function decide(goal, goalFile, now, { asked, taskRecords, work }) {
   if (goal.wrap_up) return end(goal.wrap_up === "time" ? "time_limited" : "budget_limited");
 
   const running = awaitable(work);
-  const limit = limitReached(goal, now);
-  // A report that came while the goal answered a message, or a loss, ends the rest as it would
-  // have without the message. The status says `resting` since before it: going by that, the goal
-  // could rest on for good on something else that runs, a service for example.
   const ended = notAmong(goal.awaiting, running);
-  const canRest = running.length > 0 && ended.length === 0;
-  // With a rest asked for, or gone back to after a message, there was nothing left to do but wait:
-  // that the last words failed changes nothing about the work, and the goal waits for it.
-  if (cutoff && !(asked === "resting" && canRest && !limit)) return end("aborted");
+  const rest = (awaiting) => {
+    goal.status = "resting";
+    goal.awaiting = awaiting;
+    return stopAnswer(goal, `resting · waiting for ${awaiting.length} · round ${goal.round}`);
+  };
+  // With a rest asked for, or gone back to after a message, there was nothing left to do but wait,
+  // and that the last words failed changes nothing about it. Whatever has ended the rest by now, a
+  // report, a loss or the deadline, wakes the goal next, as it would have without this Task.
+  const awaited = [...running, ...ended];
+  if (cutoff) return asked === "resting" && awaited.length > 0 ? rest(awaited) : end("aborted");
   if (goal.round >= MAX_ROUNDS) return end("aborted");
+  const limit = limitReached(goal, now);
   if (limit) {
     const input = wrapUpRound(goal, goalFile, now, limit, { running, records: taskRecords });
     const why = limit === "time" ? "deadline passed" : "budget reached";
@@ -314,11 +322,11 @@ export function decide(goal, goalFile, now, { asked, taskRecords, work }) {
   }
 
   goal.idle_rounds = asked === "resting" || acted(taskRecords) ? 0 : goal.idle_rounds + 1;
-  if (canRest && (asked === "resting" || goal.idle_rounds >= IDLE_ROUNDS)) {
-    goal.status = "resting";
-    goal.awaiting = running;
-    return stopAnswer(goal, `resting · waiting for ${running.length} · round ${goal.round}`);
-  }
+  // A report that came while the goal answered a message, or a loss, ends the rest as it would
+  // have without the message. The status says `resting` since before it: going by that, the goal
+  // could rest on for good on something else that runs, a service for example.
+  const rests = asked === "resting" || goal.idle_rounds >= IDLE_ROUNDS;
+  if (rests && running.length > 0 && ended.length === 0) return rest(running);
 
   const input = nextRound(goal, goalFile, now, roundNote(goal, asked, running, ended));
   return {
@@ -339,19 +347,26 @@ export function decide(goal, goalFile, now, { asked, taskRecords, work }) {
  *   each one once, and one piece of work can report more than once (a subagent sent a
  *   follow-up reports again under the same id).
  * - `lost` → a new round too: some of the awaited work ended and no report of it will come. The
- *   user's message may have been what found it so: it is an update, and the round answers it.
+ *   user's message may have been what found it so: it is an update, and the round answers it. When
+ *   the Task before broke off with that report in it, the report goes out again with this one.
  * - `user` → the message is an update, unless it is somebody else's (no `text`: a schedule's
  *   prompt, whose Task starts no work of the goal's and is under none of its limits); the goal
  *   stays resting and answers it. When nothing it waits for is left and no report is pending (the
  *   server restarted), the rest cannot end: the goal ends as `aborted` and the message runs as an
  *   ordinary Task.
  *
- * `records` are the Session's latest.
+ * `records` are the Session's latest, and `taskRecords` those of the Task before.
  */
-export function wake(goal, goalFile, now, { cause, text, work, reportsPending, records }) {
+export function wake(
+  goal,
+  goalFile,
+  now,
+  { cause, text, work, reportsPending, records, taskRecords },
+) {
   if (text) goal.updates.push({ at: now.toISOString(), text });
   const running = awaitable(work);
-  const waiting = notAmong(goal.awaiting, running).length < goal.awaiting.length;
+  const ended = notAmong(goal.awaiting, running);
+  const waiting = ended.length < goal.awaiting.length;
   // Before any limit: the page has shown this goal as over since the server came back.
   if (cause === "user" && !waiting && !reportsPending) {
     endGoal(goal, "aborted", now);
@@ -364,8 +379,9 @@ export function wake(goal, goalFile, now, { cause, text, work, reportsPending, r
   const limit = cause === "deadline" ? "time" : limitReached(goal, now);
   if (limit && !others) return wrapUpRound(goal, goalFile, now, limit, { running, records });
   if (cause === "report" || cause === "lost") {
+    const again = cutoffOf(taskRecords) ? taskRecords.map(reportedBy) : [];
     const note = wakeNote({
-      cause,
+      cause: ended.some((w) => again.includes(workKey(w))) ? "report" : cause,
       awaited: goal.awaiting,
       running,
       idle: goal.idle_rounds >= IDLE_ROUNDS,
