@@ -35,7 +35,7 @@ The model asks `mcp_search` for "list open pull requests" and gets the matching 
 
 ### Configuration
 
-`exposure` is `direct` or `on-demand`. `description` is one line of literal text by the operator. `disabledTools` names tools the Agent can neither find nor call, for direct servers too. Loading a configuration never writes a field back.
+`exposure` is `direct` or `on-demand`. `description` is one line of literal text by the operator. Loading a configuration never writes a field back.
 
 ### The server list in `mcp_search`
 
@@ -45,15 +45,15 @@ A server's own `instructions` never enter the list. They are text from outside, 
 
 ### Search
 
-Search ranks the tools by the words of their names, descriptions and parameters. The best matches come with their input schemas while the answer has room, a long schema shortened; the rest are only named. With a `server` and no `query` it lists that server's tools.
+Search ranks the tools by the words of their names, descriptions and parameters. The best matches come with their whole input schemas while the answer has room; the rest are only named. With a `server` and no `query` it lists that server's tools.
 
 A search goes by the servers' live lists and connects those it needs. It waits a bounded time for each; a server that doesn't answer is named in the result, and the others still answer.
 
 ### A call
 
 1. **Hooks** judge the call before anything connects. They receive it as if it had been direct, `mcp__<server>__<tool>` with the tool's own arguments, so a hook that matches a tool's name holds when its server moves to on-demand.
-2. **Approval** is asked for the target. Its permission is the entry's `permission`, or else what the connected server says of the tool (`readOnlyHint`), with `rw` when neither says otherwise. A call judged read-only is refused if the server has made the tool a writing one by the time it is sent.
-3. **Run.** An unknown or disabled tool is refused. The arguments go to the server as they are, as for a direct server: a check in the host would run the server's own `pattern` expressions, and one of them can hold up the host for minutes. Timeout, cancellation, Trace, images and the output limit are those of any tool.
+2. **Approval** is asked for the target. Its permission is the entry's `permission`, or else what the connected server says of the tool (`readOnlyHint`), with `rw` when neither says otherwise.
+3. **Run.** An unknown tool is refused. The arguments go to the server as they are, as for a direct server: a check in the host would run the server's own `pattern` expressions, and one of them can hold up the host for minutes. Timeout, cancellation, Trace, images and the output limit are those of any tool.
 
 `mcp_search` itself is read-only. A call by an on-demand tool's direct name is answered with the `mcp_call` to make instead.
 
@@ -63,7 +63,7 @@ A dropped server is connected again when it is next used. A call that was sent i
 
 ### Compatibility
 
-An entry without `exposure` keeps its tool names, its connection timing and its place in `tools`. Older versions ignore the new fields: they read an on-demand entry as direct and offer disabled tools again. Reinstalling a plugin's server keeps the installed entry's `exposure`, its disabled tools, and its `permission` where that is stricter. AMSP gains no record type. Credentials are attached in the host ([PRFC-0048](https://github.com/Prism-Shadow/penguin-harness/pull/2049)); neither tool carries one.
+An entry without `exposure` keeps its tool names, its connection timing and its place in `tools`. Older versions ignore the new fields and read an on-demand entry as direct. Reinstalling a plugin's server keeps the installed entry's `exposure`. AMSP gains no record type. Credentials are attached in the host ([PRFC-0048](https://github.com/Prism-Shadow/penguin-harness/pull/2049)); neither tool carries one.
 
 ## Invariants
 
@@ -81,7 +81,7 @@ Otherwise every installed server costs time and memory again, even when its sche
 
 ### A call is judged by its target
 
-> [Disabled tools, hooks and approval](#a-call) apply to the server and tool an `mcp_call` names, as configured in the Session that makes the call, exactly as if the tool had been called directly.
+> [Hooks and approval](#a-call) apply to the server and tool an `mcp_call` names, as configured in the Session that makes the call, exactly as if the tool had been called directly.
 
 If the gateway were judged by its own name, one approval would cover every tool of every server.
 
@@ -117,7 +117,7 @@ A fixed pair of tools works with every model provider, keeps the prefix stable, 
 
 ## Prior art
 
-[pi](https://github.com/earendil-works/pi) sets the exposure per server and ranks over parameter names. [Codex](https://github.com/openai/codex) returns full schemas from its search and checks disabled tools again at the call. We take over all of these. [Claude Code](https://code.claude.com/docs/en/mcp) defers through Anthropic's tool search. The [MCP client best practices](https://modelcontextprotocol.io/docs/2026-07-28/develop/clients/client-best-practices) name a single stable call tool as a way to keep the prompt cache.
+[pi](https://github.com/earendil-works/pi) sets the exposure per server and ranks over parameter names. [Codex](https://github.com/openai/codex) returns full schemas from its search. We take over all of these. [Claude Code](https://code.claude.com/docs/en/mcp) defers through Anthropic's tool search. The [MCP client best practices](https://modelcontextprotocol.io/docs/2026-07-28/develop/clients/client-best-practices) name a single stable call tool as a way to keep the prompt cache.
 
 ## Unresolved questions
 
@@ -130,4 +130,4 @@ A fixed pair of tools works with every model provider, keeps the prefix stable, 
 
 ### v1.0.0
 
-- Initial version: `exposure` per server with `direct` when omitted, the tools `mcp_search` and `mcp_call`, a server list fixed per context, disabled tools, and five invariants.
+- Initial version: `exposure` per server with `direct` when omitted, the tools `mcp_search` and `mcp_call`, a server list fixed per context, and five invariants.

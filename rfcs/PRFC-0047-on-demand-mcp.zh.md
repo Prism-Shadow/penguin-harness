@@ -35,7 +35,7 @@ MCP Server 可以标记为 `exposure: on-demand`（按需）。它的工具 Sche
 
 ### 配置
 
-`exposure` 取 `direct` 或 `on-demand`。`description` 是运维者写的一行说明，按字面使用。`disabledTools` 列出 Agent 既搜不到也调不了的工具，对直接 Server 同样有效。加载配置时绝不把字段写回文件。
+`exposure` 取 `direct` 或 `on-demand`。`description` 是运维者写的一行说明，按字面使用。加载配置时绝不把字段写回文件。
 
 ### `mcp_search` 中的 Server 列表
 
@@ -45,15 +45,15 @@ Server 自带的 `instructions` 绝不进入列表。它们是外来文本，放
 
 ### 搜索
 
-搜索按名称、描述和参数中的词对工具排序。答复还有空间时，最匹配的工具带有输入 Schema，过长的会缩短；其余只列出名称。只给 `server`、不给 `query` 时，列出该 Server 的工具。
+搜索按名称、描述和参数中的词对工具排序。答复还有空间时，最匹配的工具带有完整的输入 Schema；其余只列出名称。只给 `server`、不给 `query` 时，列出该 Server 的工具。
 
 搜索以各 Server 的实时列表为准，并连接它需要的 Server。对每个 Server 只等待有限的时间；没有应答的会在结果中点名，其余 Server 照常作答。
 
 ### 一次调用
 
 1. **Hook** 在建立任何连接之前判断调用。它们收到的调用与直接调用相同：`mcp__<server>__<tool>` 加上该工具自己的参数。因此 Server 改为按需后，匹配工具名的 hook 仍然有效。
-2. **审批**针对目标工具。权限取条目的 `permission`；没有设置时取已连接的 Server 对该工具的说明（`readOnlyHint`）；两者都没有说明时按 `rw` 处理。判为只读的调用，如果到发出时 Server 已把该工具改为可写，就会被拒绝。
-3. **执行。** 工具不存在或已禁用时，拒绝调用。参数原样发给 Server，与直接 Server 相同：若由宿主检查，就要运行 Server 自己写的 `pattern` 表达式，其中一个就可能让宿主卡住几分钟。超时、取消、Trace、图片和输出上限都与其他工具相同。
+2. **审批**针对目标工具。权限取条目的 `permission`；没有设置时取已连接的 Server 对该工具的说明（`readOnlyHint`）；两者都没有说明时按 `rw` 处理。
+3. **执行。** 工具不存在时，拒绝调用。参数原样发给 Server，与直接 Server 相同：若由宿主检查，就要运行 Server 自己写的 `pattern` 表达式，其中一个就可能让宿主卡住几分钟。超时、取消、Trace、图片和输出上限都与其他工具相同。
 
 `mcp_search` 本身是只读的。用直接名称调用按需工具时，会得到应当使用的 `mcp_call`。
 
@@ -63,7 +63,7 @@ Server 自带的 `instructions` 绝不进入列表。它们是外来文本，放
 
 ### 兼容性
 
-没有 `exposure` 的条目，工具名称、连接时机和在 `tools` 中的位置都不变。旧版本忽略新字段：把按需条目当作直接条目，并重新提供已禁用的工具。重新安装插件的 Server 时，保留已安装条目的 `exposure` 和禁用的工具；原有 `permission` 更严格时也予以保留。AMSP 没有新的记录类型。凭据由宿主附加（[PRFC-0048](https://github.com/Prism-Shadow/penguin-harness/pull/2049)），这两个工具都不会携带凭据。
+没有 `exposure` 的条目，工具名称、连接时机和在 `tools` 中的位置都不变。旧版本忽略新字段，把按需条目当作直接条目。重新安装插件的 Server 时，保留已安装条目的 `exposure`。AMSP 没有新的记录类型。凭据由宿主附加（[PRFC-0048](https://github.com/Prism-Shadow/penguin-harness/pull/2049)），这两个工具都不会携带凭据。
 
 ## Invariants
 
@@ -81,7 +81,7 @@ Server 自带的 `instructions` 绝不进入列表。它们是外来文本，放
 
 ### 调用按目标判断
 
-> [禁用的工具、hook 和审批](#一次调用)针对 `mcp_call` 指明的 Server 和工具，依据发起调用的 Session 的配置，与直接调用该工具完全一样。
+> [Hook 和审批](#一次调用)针对 `mcp_call` 指明的 Server 和工具，依据发起调用的 Session 的配置，与直接调用该工具完全一样。
 
 如果按网关自己的名称判断，一次批准就等于放行所有 Server 的所有工具。
 
@@ -117,7 +117,7 @@ Server 自带的 `instructions` 绝不进入列表。它们是外来文本，放
 
 ## Prior art
 
-[pi](https://github.com/earendil-works/pi) 按 Server 设置暴露方式，并把参数名纳入排序。[Codex](https://github.com/openai/codex) 的搜索返回完整 Schema，并在调用时再次检查禁用的工具。这些做法我们全部采用。[Claude Code](https://code.claude.com/docs/en/mcp) 通过 Anthropic 的工具搜索延迟加载。[MCP 客户端最佳实践](https://modelcontextprotocol.io/docs/2026-07-28/develop/clients/client-best-practices)把「单一、稳定的调用工具」列为保住提示词缓存的办法之一。
+[pi](https://github.com/earendil-works/pi) 按 Server 设置暴露方式，并把参数名纳入排序。[Codex](https://github.com/openai/codex) 的搜索返回完整 Schema。这些做法我们全部采用。[Claude Code](https://code.claude.com/docs/en/mcp) 通过 Anthropic 的工具搜索延迟加载。[MCP 客户端最佳实践](https://modelcontextprotocol.io/docs/2026-07-28/develop/clients/client-best-practices)把「单一、稳定的调用工具」列为保住提示词缓存的办法之一。
 
 ## Unresolved questions
 
@@ -130,4 +130,4 @@ Server 自带的 `instructions` 绝不进入列表。它们是外来文本，放
 
 ### v1.0.0
 
-- 初始版本：每个 Server 的 `exposure`（省略即 `direct`）、工具 `mcp_search` 与 `mcp_call`、在每个上下文内固定的 Server 列表、禁用的工具，以及五条不变量。
+- 初始版本：每个 Server 的 `exposure`（省略即 `direct`）、工具 `mcp_search` 与 `mcp_call`、在每个上下文内固定的 Server 列表，以及五条不变量。
