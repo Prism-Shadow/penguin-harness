@@ -100,7 +100,7 @@ describe("an Agent's parts by plugin", () => {
     const [charts] = groups;
     expect(names(charts!.parts)).toEqual({ skills: ["chart", "plot"], hooks: ["charts"] });
     expect(charts!.parts.mcpServers.map((m) => m.name)).toEqual(["chart-api"]);
-    expect(charts!.parts.workbenches.map((w) => w.id)).toEqual(["board"]);
+    expect(charts!.parts.workbenches.map((w) => w.name)).toEqual(["board"]);
     expect(names(own)).toEqual({ skills: ["notes"], hooks: ["mine"] });
     expect(own.workbenches.map((w) => w.id)).toEqual(["todo"]);
     expect(own.mcpServers).toEqual([]);
@@ -115,7 +115,7 @@ describe("an Agent's parts by plugin", () => {
       [],
     );
     expect(groups).toMatchObject([
-      { name: "charts", status: "installed", parts: { unlistedData: ["board"] } },
+      { name: "charts", status: "installed", parts: { workbenches: [{ name: "board" }] } },
     ]);
     expect(available).toEqual([]);
   });
@@ -125,7 +125,7 @@ describe("an Agent's parts by plugin", () => {
       ["charts", "not-in-library", null],
     ]);
     expect(names(groups[0]!.parts)).toEqual({ skills: [], hooks: ["charts"] });
-    expect(groups[0]!.parts.workbenches.map((w) => w.id)).toEqual(["board"]);
+    expect(groups[0]!.parts.workbenches.map((w) => w.name)).toEqual(["board"]);
     expect(names(own)).toEqual({ skills: ["chart", "plot", "notes"], hooks: ["mine"] });
   });
 

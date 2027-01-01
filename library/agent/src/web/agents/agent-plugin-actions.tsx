@@ -41,6 +41,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import {
   KeptPluginData,
+  pluginDataParts,
   PluginUpdateParts,
   StdioInstallBody,
   askModuleOnAgent,
@@ -70,14 +71,9 @@ const partLines = (entry: AgentPluginGroup, section: AgentPluginSection | null) 
   ...entry.parts.skills.map((s) => S.agentPlugins.partSkill(s.name)),
   ...entry.parts.hooks.map((h) => S.agentPlugins.partHook(h.name)),
   ...entry.parts.mcpServers.map((m) => S.agentPlugins.partMcp(m.name)),
-  ...(section
-    ? entry.parts[section.key].map((item) => section.partLabel(item.id))
-    : (entry.parts.unlistedData ?? [])),
+  ...pluginDataParts(entry.parts).map(({ name }) => section?.partLabel(name) ?? name),
 ];
 
-function hasData(entry: AgentPluginGroup, section: AgentPluginSection | null) {
-  return (section ? entry.parts[section.key] : (entry.parts.unlistedData ?? [])).length > 0;
-}
 export interface AgentPluginActions {
   /** The plugin a write is running on; null when idle. */
   running: string | null;
@@ -134,7 +130,7 @@ export function useAgentPluginActions({
     setKeptData(null);
     setDeleteData(false);
     if (uninstalling === null) return;
-    if (!hasData(uninstalling, section)) {
+    if (pluginDataParts(uninstalling.parts).length === 0) {
       setKeptData([]);
       return;
     }
@@ -152,7 +148,7 @@ export function useAgentPluginActions({
     return () => {
       live = false;
     };
-  }, [uninstalling, section, target.projectId, target.agentId, target.machineId]);
+  }, [uninstalling, target.projectId, target.agentId, target.machineId]);
 
   /** Install or update: the library's copy written onto the Agent, which puts a missing part back too. */
   const runInstall = async (entry: AgentPluginGroup, verb: "install" | "update") => {
@@ -339,7 +335,7 @@ export function useAgentPluginActions({
                 <li key={line}>{line}</li>
               ))}
             </ul>
-            {hasData(entry, section) && (
+            {pluginDataParts(entry.parts).length > 0 && (
               <KeptPluginData
                 folders={keptData === "legacy" ? [] : keptData}
                 legacy={keptData === "legacy"}

@@ -1,5 +1,5 @@
 import { createContext, useContext, type ComponentType } from "react";
-import type { AgentPluginGroup } from "@prismshadow/penguin-library-plugin/web";
+import type { AgentPluginGroup, AgentPluginGroups } from "@prismshadow/penguin-library-plugin/web";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 
 /**
@@ -69,7 +69,7 @@ export interface SectionProps {
   sources: ReadonlyMap<string, PartSource>;
 }
 export interface SectionData {
-  items: AgentPluginGroup["parts"][Extra];
+  items: AgentPluginGroups["own"][Extra];
   enabled: boolean | undefined;
 }
 export interface AgentPluginSection {
@@ -82,7 +82,7 @@ export interface AgentPluginSection {
   glyph: string;
   count: (agent: AgentSummary) => number;
   countLabel: (n: number) => string;
-  title: (item: AgentPluginGroup["parts"][Extra][number], locale: "zh" | "en") => string;
+  title: (item: AgentPluginGroups["own"][Extra][number], locale: "zh" | "en") => string;
   partLabel: (id: string) => string;
 }
 export const PluginSectionContext = createContext<AgentPluginSection | null>(null);

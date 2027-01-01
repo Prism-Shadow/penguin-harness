@@ -56,7 +56,7 @@ import {
   agentPluginActions,
   type AgentModule,
 } from "./agent-plugin-row";
-import type { PluginsSubPage } from "./plugins-subpages";
+import type { PluginsSubPage, SectionData } from "./plugins-subpages";
 
 /** The row that names a part the library ships and the Agent lacks. */
 function MissingRow({ glyph, name }: { glyph: string; name: string }) {
@@ -113,6 +113,7 @@ export function AgentPartsSection({
   agentName,
   isOwner,
   locale,
+  extra,
   module,
   actions,
   onManage,
@@ -124,6 +125,7 @@ export function AgentPartsSection({
   agentName: string;
   isOwner: boolean;
   locale: "zh" | "en";
+  extra: SectionData | undefined;
   /** The plugin's server module on the Agent's server, when it ships one. */
   module: AgentModule | undefined;
   actions: AgentPluginActions | undefined;
@@ -202,11 +204,18 @@ export function AgentPartsSection({
         )}
         {section && (entry.parts[section.key].length > 0 || missing[section.key].length > 0) && (
           <PartGroup kind={section.key} onManage={onManage}>
-            {entry.parts[section.key].map((item) => (
-              <FactRow key={item.id} glyph={section.glyph} name={section.title(item, locale)}>
-                {item.version && <span className="font-mono">v{item.version}</span>}
-              </FactRow>
-            ))}
+            {entry.parts[section.key].map(({ name }) => {
+              const item = extra?.items.find((part) => part.id === name);
+              return (
+                <FactRow
+                  key={name}
+                  glyph={section.glyph}
+                  name={item ? section.title(item, locale) : name}
+                >
+                  {item?.version && <span className="font-mono">v{item.version}</span>}
+                </FactRow>
+              );
+            })}
             {missing[section.key].map((name) => (
               <MissingRow key={name} glyph={section.glyph} name={name} />
             ))}
@@ -259,6 +268,7 @@ export function AgentPluginDetail({
   agentName,
   isOwner,
   locale,
+  extra,
   actions,
   module,
   onClose,
@@ -274,6 +284,7 @@ export function AgentPluginDetail({
   agentName: string;
   isOwner: boolean;
   locale: "zh" | "en";
+  extra: SectionData | undefined;
   actions: AgentPluginActions | undefined;
   /** The plugin's server module on the Agent's server, for a plugin the Agent carries that ships one. */
   module?: AgentModule | undefined;
@@ -302,6 +313,7 @@ export function AgentPluginDetail({
       agentName={agentName}
       isOwner={isOwner}
       locale={locale}
+      extra={extra}
       module={module}
       actions={actions}
       onManage={onManage}

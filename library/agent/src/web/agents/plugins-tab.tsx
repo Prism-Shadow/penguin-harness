@@ -266,7 +266,7 @@ export function PluginsTab({
       };
       for (const skill of group.parts.skills) skills.set(skill.name, source);
       for (const hook of group.parts.hooks) hooks.set(hook.name, source);
-      if (section) for (const item of group.parts[section.key]) extra.set(item.id, source);
+      if (section) for (const item of group.parts[section.key]) extra.set(item.name, source);
     }
     return { skills, hooks, extra };
   })();
@@ -392,6 +392,7 @@ export function PluginsTab({
         library={lists?.library ?? null}
         installed={lists?.installed ?? null}
         catalog={catalog}
+        extra={lists?.extra}
         query={query}
         openName={openName}
         marked={markedPlugin}
