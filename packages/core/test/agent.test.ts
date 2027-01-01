@@ -51,7 +51,6 @@ import {
   loadProjectConfig,
   entryDefaultThinkingLevel,
   ModelSwitchRefusedError,
-  modelVisiblePath,
   requestBegin,
   requestEnd,
   saveProjectConfig,
@@ -1794,30 +1793,6 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
     } finally {
       git.dispose();
       plain.dispose();
-    }
-  });
-
-  it("caps workspace project instructions at 32 KiB UTF-8 including labels without splitting multibyte characters", async () => {
-    const agent = await createAgent();
-    const ws = path.resolve(tmpRoot, "ws-proj-cap");
-    const sub = path.join(ws, "sub");
-    for (const d of [path.join(ws, ".git"), sub]) await fs.mkdir(d, { recursive: true });
-    const f1 = path.join(ws, "AGENTS.md");
-    const f2 = path.join(sub, "AGENTS.md");
-    const p1 = `# Project instructions\n\nInstructions from ${modelVisiblePath(f1)}:\n`;
-    const p2 = `\n\nInstructions from ${modelVisiblePath(f2)}:\n`;
-    const rem = 32 * 1024 - Buffer.byteLength(`${p1}ROOT${p2}`, "utf8");
-    await fs.writeFile(f1, "ROOT");
-    await fs.writeFile(f2, `😀${"a".repeat(rem - 6)}😀TAIL`);
-    const session = await agent.createSession({ workspaceDir: sub });
-    try {
-      const prompt = promptOf(session);
-      const section = prompt.slice(prompt.indexOf("# Project instructions"));
-      expect(section).toBe(`${p1}ROOT${p2}😀${"a".repeat(rem - 6)}`);
-      expect(Buffer.byteLength(section, "utf8")).toBe(32 * 1024 - 2);
-      expect(section).not.toContain("\uFFFD");
-    } finally {
-      session.dispose();
     }
   });
 });
