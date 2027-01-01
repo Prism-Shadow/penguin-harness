@@ -20,7 +20,7 @@ const zh = {
   },
   again: "同一个 Agent，以 v2 进入下一轮",
   found: here ? "已记住：习惯、约定与最新信息" : "已记住：习惯与最新信息",
-  lostCount: (n: number) => `${n} 份失分`,
+  lostCount: (n: number) => `${n} 份 Trace 失分`,
   evaluator: (n: number) => `评估 Agent ${n}`,
   evaluatorShort: (n: number) => `评估 ${n}`,
   full: "满分",
@@ -55,7 +55,7 @@ const en: typeof zh = {
   found: here
     ? "Remembered: habits, conventions, latest facts"
     : "Remembered: habits and the latest facts",
-  lostCount: (n) => `${n} lost points`,
+  lostCount: (n) => `${n} Traces lost points`,
   evaluator: (n) => `Evaluator ${n}`,
   evaluatorShort: (n) => `Eval ${n}`,
   full: "Full marks",

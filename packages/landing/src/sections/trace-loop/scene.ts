@@ -18,10 +18,11 @@ export type Step = (typeof STEPS)[number];
 export const BEATS = ["dig", "read", "cause", "evolve", "again"] as const;
 export const STEP_OF = [0, 1, 1, 2, 0] as const;
 /** How far round the ring the Agent's work has come in each beat, in rounds. */
-export const ROUND = [0.25, 0.5, 0.56, 1, 1.25] as const;
+export const ROUND = [0.33, 0.5, 0.56, 1, 1.33] as const;
+/** Where on it each step is done. */
+export const DONE_AT = [0.33, 0.5, 0.67] as const;
 
-/** The tapes: `length` is what lies on the floor of a much longer Trace. */
-export const TAPE = { gap: 14, length: 720, row: 44, font: 20, inset: 16 } as const;
+export const TAPE = { gap: 14, row: 44, font: 20, inset: 16 } as const;
 export const EDGE = 714;
 
 /** Tapes side by side, `at` being where their middle is. */
@@ -139,6 +140,17 @@ export function cameraOn(width: number, height: number): Camera & { fit: number 
     scale: 0.88 * fit,
     pivot: { x: 0, y: 0, z: HEAD_Z },
   };
+}
+
+/** How far back the tapes are seen: inside the ring, and not up to its back. */
+export function lengthOn(view: Camera, width: number, height: number): number {
+  const ring = onStage(ringOn(width, height));
+  const [front, back] = [ring(ringAngle(0)).y, ring(ringAngle(0.5)).y];
+  const see = seenFrom(view, width, height);
+  let length = 200;
+  while (length < 760 && see({ x: 0, y: 0, z: -length }).y > back + (front - back) * 0.22)
+    length += 10;
+  return length;
 }
 
 /** Where a point is seen on a stage of this size, whose eye stands before its middle. */

@@ -20,8 +20,10 @@ import {
   AGENT,
   cameraOn,
   CASES,
+  DONE_AT,
   frontAt,
   HEAD_Z,
+  lengthOn,
   LENS_HEIGHT,
   LENS_NAME,
   LENS_ROW,
@@ -222,7 +224,7 @@ export function TraceFigure({
             ...lensOn(CASES, i, at !== 3),
           })),
         ],
-        TAPE,
+        { ...TAPE, length: lengthOn(view, width, height) },
       );
       seats.forEach((seat, i) => {
         const own = i - sources.length;
@@ -340,7 +342,7 @@ export function TraceFigure({
         <div
           key={id}
           className="tl-name"
-          data-round={[0.25, 0.5, 0.75][i]}
+          data-round={DONE_AT[i]}
           data-at={["left", "back", "right"][i]}
           data-on={STEP_OF[beat] === i}
         >

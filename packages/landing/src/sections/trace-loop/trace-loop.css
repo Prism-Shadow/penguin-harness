@@ -6,7 +6,6 @@
   --tl-lens-edge: rgb(47 123 240 / 0.5);
   --tl-shadow: 0 1px 2px rgb(10 14 22 / 0.06), 0 18px 36px -16px rgb(20 50 110 / 0.3);
   --tl-added: #14783c;
-  --tl-run: var(--look-accent);
   /* What tapes.ts draws with. */
   --tape-sheet: 238 242 249;
   --tape-rim: 90 110 150;
@@ -24,7 +23,6 @@
   --tl-lens-edge: rgb(138 180 248 / 0.5);
   --tl-shadow: inset 0 1px 0 rgb(220 234 255 / 0.3), 0 0 30px -8px rgb(91 155 255 / 0.6);
   --tl-added: #9adcab;
-  --tl-run: #fff;
   --tape-sheet: 23 27 36;
   --tape-rim: 190 205 235;
   --tape-mark: rgb(91 155 255 / 0.32);
@@ -153,22 +151,21 @@
   background: var(--look-ground);
   content: "";
 }
-/* At its two ends the ring climbs away from a name that stands inside it. */
 .tl-name > span {
   position: absolute;
-  top: -12px;
+  bottom: 6px;
 }
+/* Outside the ring, which climbs to its back. */
 .tl-name[data-at="left"] > span {
-  left: 18px;
+  right: 6px;
 }
 .tl-name[data-at="back"] > span {
-  top: auto;
   bottom: 10px;
   left: 0;
   translate: -50% 0;
 }
 .tl-name[data-at="right"] > span {
-  right: 18px;
+  left: 6px;
 }
 .tl-name[data-on="true"] {
   color: var(--look-ink);
@@ -327,7 +324,7 @@
 }
 .tl-signal .tl-light {
   opacity: 0;
-  stroke: var(--tl-run);
+  stroke: #fff;
   stroke-dasharray: 0.07 1;
   stroke-linecap: round;
 }
@@ -506,17 +503,18 @@
   content: "";
 }
 .tlt-loop > [data-step="dig"] {
-  translate: -12px calc(-100% - 8px);
+  translate: calc(-100% + 4px) calc(-100% - 6px);
 }
 .tlt-loop > [data-step="dig"]::after {
-  left: 8px;
+  bottom: -10px;
+  left: calc(100% - 8px);
 }
 .tlt-loop > [data-step="evolve"] {
-  translate: calc(-100% + 12px) calc(-100% - 8px);
+  translate: -4px calc(-100% - 6px);
 }
 .tlt-loop > [data-step="evolve"]::after {
-  right: 8px;
-  left: auto;
+  bottom: -10px;
+  left: 0;
 }
 .tlt-loop > b {
   position: absolute;

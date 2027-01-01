@@ -151,7 +151,7 @@ const CONVERSATION: Record<"zh" | "en", readonly TapeLine[]> = {
     agent("Right. Refunds first, then new dates."),
     u("Look at it on a phone too"),
     agent("The buttons are larger on phones."),
-    u("Always: conclusion, then reasons", true),
+    u("Conclusion first, always", true),
   ],
 };
 const WEB: Record<"zh" | "en", readonly TapeLine[]> = {
@@ -261,15 +261,31 @@ const OTHER_HARNESSES: Record<"zh" | "en", readonly TapeLine[]> = {
   ],
 };
 
-/** The places Exploration Mode can dig in; a tape ends with what was found there. */
+/**
+ * The places Exploration Mode can dig in; a tape ends with what was found there. `brief` is the
+ * place and the finding where there is no room for more.
+ */
 const PLACES = {
-  talk: { name: { zh: "长对话", en: "Long conversation" }, lines: CONVERSATION },
-  projects: { name: { zh: "本机项目", en: "Projects here" }, lines: PROJECTS },
+  talk: {
+    name: { zh: "长对话", en: "Long conversation" },
+    lines: CONVERSATION,
+    brief: { zh: ["长对话", "习惯"], en: ["Chat", "Habit"] },
+  },
+  projects: {
+    name: { zh: "本机项目", en: "Projects here" },
+    lines: PROJECTS,
+    brief: { zh: ["本机项目", "约定"], en: ["Projects", "Rule"] },
+  },
   harnesses: {
     name: { zh: "Claude Code 与 Codex", en: "Claude Code, Codex" },
     lines: OTHER_HARNESSES,
+    brief: { zh: ["其他 Agent", "决定"], en: ["Other agents", "Decision"] },
   },
-  web: { name: { zh: "互联网", en: "The web" }, lines: WEB },
+  web: {
+    name: { zh: "互联网", en: "The web" },
+    lines: WEB,
+    brief: { zh: ["互联网", "新版本"], en: ["Web", "Version"] },
+  },
 };
 export type Place = keyof typeof PLACES;
 /**
@@ -279,7 +295,11 @@ export type Place = keyof typeof PLACES;
 export const DUG: readonly Place[] = ["talk", "web"];
 
 export const sourcesFor = (locale: "zh" | "en", places = DUG) =>
-  places.map((id) => ({ name: PLACES[id].name[locale], lines: PLACES[id].lines[locale] }));
+  places.map((id) => ({
+    name: PLACES[id].name[locale],
+    lines: PLACES[id].lines[locale],
+    brief: PLACES[id].brief[locale],
+  }));
 
 /** What a tape on a phone has room for, a word or two. */
 const SHORT: Record<string, string> = {

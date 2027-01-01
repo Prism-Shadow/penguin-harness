@@ -5,13 +5,14 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
+import { Phrases } from "../../components/phrases";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { project } from "../../lib/space";
 import { useVisibleActivity } from "../../lib/visible-activity";
 import { onRing, poseOf } from "../stage/pose";
 import { AgentCard } from "./agent";
 import { casesFor, shortly, sourcesFor } from "./records";
-import { ringAngle, STEPS } from "./scene";
+import { DONE_AT, ringAngle, STEPS } from "./scene";
 import type { Step } from "./scene";
 import { useSeen } from "./seen";
 import { traceLoopStrings } from "./strings";
@@ -26,7 +27,9 @@ function Scene({ id, children }: { id: Step; children: (seen: boolean) => ReactN
     <li className="tlt-step">
       <div>
         <h3>{T.steps[id].name}</h3>
-        <p>{T.steps[id].note}</p>
+        <p>
+          <Phrases>{T.steps[id].note}</Phrases>
+        </p>
       </div>
       <div ref={ref} className="tlt-picture" data-seen={seen} aria-hidden="true">
         {children(seen)}
@@ -122,10 +125,10 @@ const Lines = ({ from, lost }: { from: readonly number[]; lost?: boolean }) => (
 );
 
 /** The whole loop first: the Agent on its ring, and a light that goes round and makes it v2. */
-const RING = { width: 340, height: 176 };
+const RING = { width: 340, height: 212 };
 const pose = poseOf({
-  ...{ x: RING.width / 2, y: 62, radius: 148, spread: 0 },
-  ...{ open: 1, turn: 0, lean: 1.2, roll: 0 },
+  ...{ x: RING.width / 2, y: 72, radius: 148, spread: 0 },
+  ...{ open: 1, turn: 0, lean: 1.05, roll: 0 },
 });
 const ROUND_PATH = Array.from({ length: 65 }, (_, i) => {
   const { x, y } = onRing(pose, ringAngle(i / 64));
@@ -143,7 +146,7 @@ function Loop() {
         <path d={ROUND_PATH} className="tl-done" pathLength={1} />
       </svg>
       {STEPS.map((id, i) => {
-        const { x, y } = onRing(pose, ringAngle([0.25, 0.5, 0.75][i]!));
+        const { x, y } = onRing(pose, ringAngle(DONE_AT[i]!));
         return (
           <span
             key={id}
@@ -192,10 +195,10 @@ export function TallFigure() {
                 font={15}
                 run={seen}
               >
-                {sources.map(({ name, lines }, i) => (
+                {sources.map(({ name, lines, brief }, i) => (
                   <div key={name} className="tlt-lens" style={{ "--i": i } as CSSProperties}>
-                    <span>{name}</span>
-                    <strong>{lines.at(-1)!.text}</strong>
+                    <span>{sources.length > 2 ? brief[0] : name}</span>
+                    <strong>{sources.length > 2 ? brief[1] : lines.at(-1)!.text}</strong>
                   </div>
                 ))}
               </Floor>
