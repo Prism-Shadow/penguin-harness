@@ -14,7 +14,9 @@ import { REPORT } from "../src/cases/plates/report";
 
 const readers = ["v1", "v2"].map((name) =>
   Reader.from(
-    new Uint8Array(readFileSync(new URL(`../src/cases/plates/assets/${name}.bin`, import.meta.url))),
+    new Uint8Array(
+      readFileSync(new URL(`../src/cases/plates/assets/${name}.bin`, import.meta.url)),
+    ),
   ),
 );
 const readingsOf = (scene: Scene) => {

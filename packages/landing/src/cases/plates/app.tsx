@@ -239,11 +239,7 @@ export function App({ lang, dark, active, still, asset, onUse }: CaseProps) {
             </dl>
           </Panel>
 
-          <Panel
-            title={T.curve}
-            note={T.trained(REPORT.curve.at(-1)![0] * REPORT.batch)}
-            className="plates-curve"
-          >
+          <Panel title={T.curve} className="plates-curve">
             <Curve words={T} version={version} />
           </Panel>
 

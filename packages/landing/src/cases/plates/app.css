@@ -470,6 +470,10 @@
   .plates-kinds button {
     padding: 0 8px;
   }
+  .plates-size span {
+    padding: 3px 6px;
+    font-size: 12px;
+  }
   .plates-wall {
     grid-template: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
     width: min(100%, (100cqh - 144px) * 0.8);

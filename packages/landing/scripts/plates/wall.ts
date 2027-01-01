@@ -66,7 +66,7 @@ chosen.forEach((shown, n) => {
   const { status } = spawnSync(
     "ffmpeg",
     [
-      ...["-y", "-loglevel", "error", "-i", "-"],
+      ...["-y", "-loglevel", "error", "-f", "ppm_pipe", "-i", "-"],
       ...["-c:v", "libwebp", "-quality", "80", "-compression_level", "6"],
       `${to}/assets/${n + 1}.webp`,
     ],
