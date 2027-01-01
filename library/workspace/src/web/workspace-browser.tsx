@@ -187,7 +187,6 @@ import {
   useDockCovered,
   useMachineReach,
 } from "@prismshadow/penguin-library-session/web";
-import { useFilePreview } from "@prismshadow/penguin-library-workbench/web";
 import { WorkspaceTreeView } from "./workspace-tree-view";
 
 /**
@@ -426,7 +425,7 @@ const iconActionClass = filesActionClass;
 const iconToggleClass = filesToggleClass;
 
 export function WorkspaceBrowser({
-  fileAgent,
+  pages,
   scope,
   openRequest,
   active,
@@ -435,7 +434,12 @@ export function WorkspaceBrowser({
   protectedPaths,
   workspacePath = null,
 }: {
-  fileAgent?: { projectId: string; agentId: string };
+  pages?: {
+    select(path: string): Promise<(() => string) | undefined>;
+    matches(path: string, id: string): boolean;
+    closeUnder(path: string): void;
+    render(active: string | undefined, native: ReactNode): ReactNode;
+  };
   /**
    * The Workspace on screen: a Session's (the chat page), or a directory named by its path (the
    * new-chat draft's chosen folder). Changing it starts the panel over, as a Session switch does.
@@ -500,13 +504,7 @@ export function WorkspaceBrowser({
   // Keyed by the scope's identity, not the object: the parent builds a fresh one every render.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const files = useMemo(() => filesApi(scope), [scopeKey]);
-  const owner = scope.kind === "session" ? fileAgent : undefined;
-  const {
-    select: selectPreview,
-    matches,
-    closeUnder: closePagesUnder,
-    render: renderPreview,
-  } = useFilePreview(owner, files.machineId, scopeKey, (path) => files.fileUrl(path));
+  const selectPreview = pages?.select;
   const filesRef = useRef(files);
   filesRef.current = files;
   const scopeKeyRef = useRef(scopeKey);
@@ -557,7 +555,7 @@ export function WorkspaceBrowser({
   // -------------------------------------------------------------------- preview / editor
   const [preview, setPreview] = useState<Preview | null>(null);
   const editOnOpen = useRef<string | null>(null);
-  const handler = preview?.handler && matches(preview.path, preview.handler);
+  const handler = preview?.handler && pages?.matches(preview.path, preview.handler);
   /** Rendered view or native file, including the source view of HTML and Markdown. */
   const [richView, setRichView] = useState<"rendered" | "source">("rendered");
   const filePage = preview?.kind === "handler" && richView === "rendered" && handler;
@@ -826,6 +824,7 @@ export function WorkspaceBrowser({
         // Only a new selection can hand a file to a page. The page reads it once itself;
         // a pending edit still gets the original contents and version.
         if (
+          selectPreview &&
           name.includes(".") &&
           !unsavedDrafts.has(draftKey(key, filePath)) &&
           editOnOpen.current !== filePath
@@ -1106,7 +1105,7 @@ export function WorkspaceBrowser({
    * forward first, since the refresh reads them before the state lands.
    */
   const followMove = (from: string, to: string): void => {
-    closePagesUnder(from);
+    pages?.closeUnder(from);
     const expandedNext = movedSet(expandedRef.current, from, to);
     const listingsNext = movedListings(listingsRef.current, from, to);
     expandedRef.current = expandedNext;
@@ -1166,7 +1165,7 @@ export function WorkspaceBrowser({
     setFileActionBusy(true);
     try {
       await filesRef.current.remove(target.path, target.version);
-      closePagesUnder(target.path);
+      pages?.closeUnder(target.path);
       setRemoveTarget(null);
       if (selectedPath === target.path) setSelectedPath(null);
       refreshAll();
@@ -2757,7 +2756,7 @@ export function WorkspaceBrowser({
     />
   );
 
-  const previewPane = renderPreview(filePage ? shown?.path : undefined, nativePreview);
+  const previewPane = pages?.render(filePage ? shown?.path : undefined, nativePreview) ?? nativePreview;
 
   // The machine's cover while it is out of reach — unless a remote conversation's dock already
   // stands under its own, which says the same.

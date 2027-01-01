@@ -1,3 +1,4 @@
+import { useSessionPreview } from "./workspace-panel";
 import { useContext } from "react";
 import { PageIdentity, S, useChatSession } from "@prismshadow/penguin-web/internal";
 import { panelLabel } from "@prismshadow/penguin-library-session/web";
@@ -25,6 +26,7 @@ function WorkspacePanelBody({ active, scope }: DockPanelBodyProps) {
     settledTurnSignal,
     addComposerReference,
   } = useChatSession();
+  const pages = useSessionPreview(selected, scope ? scope.machineId : host?.machineId);
   // The draft's Files panel browses the folder picked in the composer, addressed by the
   // directory itself; a temporary Workspace has none yet.
   if (!selected && draft && projectId) {
@@ -51,7 +53,7 @@ function WorkspacePanelBody({ active, scope }: DockPanelBodyProps) {
         sessionId: selected.sessionId,
         machineId: scope ? scope.machineId : host?.machineId,
       }}
-      fileAgent={{ projectId: selected.projectId, agentId: selected.agentId }}
+      pages={pages}
       workspacePath={selected.workspace}
       openRequest={fileOpenRequest}
       active={active}
