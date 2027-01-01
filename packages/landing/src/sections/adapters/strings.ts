@@ -4,7 +4,6 @@
  * named the same in both languages.
  */
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
-import type { EvolvingApp } from "./algorithms";
 import type { ModelInUse, ModelVendor, ThinkingLevel } from "./models";
 import type { ChatApp } from "./run";
 
@@ -183,8 +182,6 @@ export function adaptersStrings(locale: SiteLocale): AdaptersStrings {
 export interface AlgorithmsStrings {
   title: (count: number) => string;
   interface: string;
-  pairs: string;
-  apps: Readonly<Record<EvolvingApp, string>>;
   /** Under the algorithm that has no paper: the harness's own. */
   builtIn: string;
   /** A paper's link, read aloud. */
@@ -197,33 +194,18 @@ const ALGORITHMS: Readonly<Record<SiteLocale, AlgorithmsStrings>> = {
   zh: {
     title: (count) => `${count} 种自进化算法，一个接口即插即用`,
     interface: "统一 RSI 接口",
-    pairs: "N 个应用 × N 种算法",
-    apps: {
-      refund: "退票客服",
-      contract: "合同审查",
-      data: "数据分析",
-      report: "经营周报",
-      code: "代码审查",
-    },
     builtIn: "内置",
     paper: (name, venue) => `${name} 论文，${venue}`,
-    picture: "示意图：任意一种自进化算法都通过统一 RSI 接口接入任意一个应用，应用随之升级版本。",
+    picture:
+      "示意图：一块电路板，中央是连接 Agent 的统一 RSI 接口，自进化算法像芯片一样插在它四周，可随时取下或换上，插入即开始工作。",
   },
   en: {
     title: (count) => `${count} self-evolution algorithms plug into one interface`,
     interface: "One RSI interface",
-    pairs: "N apps × N algorithms",
-    apps: {
-      refund: "Refund support",
-      contract: "Contract review",
-      data: "Data analysis",
-      report: "Weekly report",
-      code: "Code review",
-    },
     builtIn: "Built in",
     paper: (name, venue) => `${name} paper, ${venue}`,
     picture:
-      "Diagram: any self-evolution algorithm plugs into the one RSI interface and serves any app, whose version goes up.",
+      "Diagram: a circuit board with the one RSI interface to the agent in the middle. Self-evolution algorithms are plugged in around it like chips; each can be taken out or put in at any time and works at once.",
   },
 };
 

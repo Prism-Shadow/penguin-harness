@@ -185,12 +185,6 @@ export const en: Strings = {
 
   slider: { back: "Previous", on: "Next" },
 
-  voices: {
-    title: "What people say",
-    original: "Show original",
-    translated: "Translation: ",
-  },
-
   faq: {
     title: "Questions and answers",
     items: [
