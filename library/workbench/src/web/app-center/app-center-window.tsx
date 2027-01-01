@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { workbenchAppBase } from "../../manifest";
 import { setSelectedAppPath } from "../lib/running-apps";
 import { pathWithAt } from "../lib/app-window-address";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
-import { Segmented } from "@prismshadow/penguin-ui";
+import { AppWindow, Segmented } from "@prismshadow/penguin-ui";
 import type { LocatedShortcut } from "./arrangement";
 import {
   S,
@@ -177,17 +177,22 @@ function AgentWorkbenchWindow(props: WindowProps) {
       )}
       <div className="relative min-h-0 flex-1">
         {shown ? (
-          // Keyed on the page: each one is its own document, and the selector switches between them.
-          <WorkbenchFrame
-            key={shown.tabId}
-            projectId={projectId}
-            agentId={shortcut.agentId}
-            tab={shown}
-            at={at}
-            onLocation={onLocation}
-            onNavigate={onNavigate}
-            onFillApp={() => onFullScreen(pathWithAt(path, place()))}
-          />
+          pages.map((page) => {
+            const active = page.tabId === shown.tabId;
+            return (
+              <WindowPage key={page.tabId} active={active}>
+                <WorkbenchFrame
+                  projectId={projectId}
+                  agentId={shortcut.agentId}
+                  tab={page}
+                  at={active ? at : null}
+                  onLocation={active ? onLocation : undefined}
+                  onNavigate={active ? onNavigate : undefined}
+                  onFillApp={active ? () => onFullScreen(pathWithAt(path, place())) : undefined}
+                />
+              </WindowPage>
+            );
+          })
         ) : (
           <WorkbenchPageStatus
             projectId={projectId}
@@ -203,4 +208,11 @@ function AgentWorkbenchWindow(props: WindowProps) {
       </div>
     </section>
   );
+}
+
+// Opening one page must not start the others. Removing a page also ends its visit.
+function WindowPage({ active, children }: { active: boolean; children: ReactNode }) {
+  const [visited, setVisited] = useState(active);
+  if (active && !visited) setVisited(true);
+  return visited ? <AppWindow shown={active}>{children}</AppWindow> : null;
 }
