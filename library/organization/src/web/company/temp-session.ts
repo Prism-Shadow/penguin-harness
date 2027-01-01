@@ -9,6 +9,8 @@
  * - Opening a session puts it at the top, or moves it there if it is already listed.
  * - An entry stays until the reader removes it: its own ✕, or the group's "Close all". Nothing
  *   else does — going elsewhere keeps it, a reload keeps it, and the list has no cap.
+ * - A removed entry stays removed through a reload of its conversation: the reload shows what
+ *   was on screen and opens nothing (`createReloadCheck`).
  * - A desk session is never listed: its desk row already names it.
  *
  * The list is kept in localStorage, one key per user, Project and organization: two people on
@@ -40,6 +42,34 @@ export interface TempSessionRow extends TempSessionEntry {
 export function chatPath(sessionId: string): string {
   return `/chat/${sessionId}`;
 }
+
+/** How this document was loaded, as the browser's navigation timing entry says it. */
+export interface DocumentLoad {
+  type: string;
+  /** The address it was loaded at. */
+  name: string;
+}
+
+/**
+ * Whether entering a conversation is a reload of it, for the document `load` describes. Only the
+ * first conversation entered can be: from then on the reader goes somewhere of their own accord.
+ */
+export function createReloadCheck(
+  load: () => DocumentLoad | undefined,
+): (sessionId: string) => boolean {
+  let entered = false;
+  return (sessionId) => {
+    if (entered) return false;
+    entered = true;
+    const loaded = load();
+    return loaded?.type === "reload" && new URL(loaded.name).pathname.endsWith(chatPath(sessionId));
+  };
+}
+
+const isReload = createReloadCheck(() => {
+  const [entry] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+  return entry;
+});
 
 const KEY_PREFIX = "penguin.orgTempSessions.";
 
@@ -233,13 +263,14 @@ export function useTempSessions(
   return useSyncExternalStore(subscribe, read, read);
 }
 
-/** Adds a ticket session to the list, or moves it to the top. Whether a session is a desk is the sidebar's draw-time call (tempSessionRows filters by the live roster), so no desk ids are asked for here. The caller navigates to it. */
+/** Adds a ticket session to the list, or moves it to the top; a reload of it changes nothing. Whether a session is a desk is the sidebar's draw-time call (tempSessionRows filters by the live roster), so no desk ids are asked for here. The caller navigates to it. */
 export function openTempSession(
   userId: string | null,
   projectId: string,
   orgId: string,
   entry: TempSessionEntry,
 ): void {
+  if (isReload(entry.sessionId)) return;
   store.open(tempSessionsKey(userId, projectId, orgId), entry);
 }
 
