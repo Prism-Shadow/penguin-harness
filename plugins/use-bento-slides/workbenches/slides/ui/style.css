@@ -84,6 +84,10 @@ body {
   font-size: 11px;
   color: var(--wb-muted);
 }
+[data-deck] .sync {
+  font-size: 12px;
+  max-width: none;
+}
 .sync[data-tone="attention"] {
   color: var(--wb-tone-attention-fg);
 }
@@ -485,6 +489,9 @@ dialog::backdrop {
     max-width: none;
     align-items: baseline;
     gap: 8px;
+  }
+  [data-deck] .document-info {
+    grid-column: 1 / -1;
   }
   .sync {
     flex: none;

@@ -94,8 +94,14 @@ function setView(view) {
   app.dataset.view = view;
 }
 function setSync(key, tone = "") {
-  $("sync").textContent = key === "" ? "" : S[key];
+  const label = key === "" ? "" : S[key];
+  $("sync").textContent = label;
   $("sync").dataset.tone = tone;
+  if (copy) {
+    const title = open.mine.title || S.untitled;
+    $("deck-title").textContent = title;
+    document.title = `${label} — ${title}`;
+  }
 }
 let noticeTimer = null;
 /** A line under the bar; `ms` 0 keeps it up, `action` adds a button that does something about it. */
@@ -163,7 +169,9 @@ async function refreshDecks() {
 function frameHead(token) {
   // The host provides loading and save feedback. Bento's disk-only notice has a single
   // acknowledgement button. Recovery and file-conflict banners have multiple actions.
+  // On a published page the host owns sharing and browser saves, not Bento’s live room or disk.
   const embeddedChrome = `<style>
+    ${copy ? ".ed-btn-share, .ed-dirty { display: none !important; }" : ""}
     html #bento-splash,
     .ed-recover:has(> span:first-child + button.ed-btn-primary:last-child) { display: none; }
   </style>`;
@@ -283,7 +291,7 @@ window.addEventListener("message", (event) => {
     open.mine = message.doc;
     open.ready = true;
     frame.inert = false;
-    if (copy) setSync(copy.active ? "localCopy" : "temporary");
+    if (copy) setSync(copy.active ? "localCopy" : "published");
     else {
       setSync("synced");
       void refreshDecks();
@@ -332,7 +340,7 @@ async function saveLocal(o) {
 }
 
 function scheduleSave(o) {
-  if (copy && !copy.active) return;
+  if (copy && !copy.active) return setSync("notSaved");
   clearTimeout(o.timer);
   setSync("saving", "busy");
   o.timer = setTimeout(() => void inTurn(o, () => save(o)), SAVE_AFTER_MS);
@@ -1160,6 +1168,15 @@ async function openPublished() {
   app.dataset.rail = "off";
   for (const id of ["show-decks", "new", "import", "history", "rail-toggle"]) $(id).remove();
   $("publish")?.remove();
+  $("copy-link").hidden = false;
+  $("copy-link").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(location.origin + location.pathname);
+      notice(S.linkCopied);
+    } catch {
+      notice(S.copyAddress);
+    }
+  };
   $("export").textContent = S.downloadEditor;
   $("file-menu").querySelector("hr").remove();
   $("save").querySelector("span").textContent = S.saveCopy;
