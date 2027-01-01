@@ -288,7 +288,7 @@ describe("persistent goals in the session manager", () => {
     root = await makeTempRoot();
     sessionId = uniqueSessionId();
     const row = sessionRow(sessionId, { projectId: "p1", agentId: "a1" });
-    await installGoalPackage("2026.12.30.1");
+    await installGoalPackage("2027.01.01.1");
     recordFile = path.join(sessionScratchpadDir(root, "p1", "a1", sessionId), "GOAL.record.json");
     await fs.mkdir(path.dirname(recordFile), { recursive: true });
     db = openDatabase(":memory:", [SESSION_SCHEMA]);

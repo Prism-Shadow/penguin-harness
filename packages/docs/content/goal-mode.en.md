@@ -156,7 +156,7 @@ A persistent goal is for an objective whose time is mostly spent waiting: a trai
 
 The time limit fixes a deadline when the goal starts. Time spent resting counts, and sending a message does not move it.
 
-Persistent goals need version `2026.12.30.1` or later of the goal plugin's hook package. On an agent with an older one, starting a persistent goal is refused with `409 goal_plugin_outdated`: update the plugin first.
+Persistent goals need version `2027.01.01.1` or later of the goal plugin's hook package. On an agent with an older one, starting a persistent goal is refused with `409 goal_plugin_outdated`: update the plugin first.
 
 ### Resting
 

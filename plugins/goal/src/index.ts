@@ -31,7 +31,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
     "PluginLibraryModule.hooks": [
       {
         id: "goal.hooks",
-        version: "2026.12.30.1",
+        version: "2027.01.01.1",
         path: "hooks",
         user_prompt: [{ command: "start.mjs", timeout: 60, trigger: "host" }],
         stop: [{ command: "stop.mjs", timeout: 60 }],
