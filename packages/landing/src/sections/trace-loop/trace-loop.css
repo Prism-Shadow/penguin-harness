@@ -1,13 +1,41 @@
-/* The RSI Loop on the dark stage: figure.tsx where there is room, tall.tsx where there is not. */
+/* The RSI Loop: figure.tsx where there is room, tall.tsx where there is not. */
 .tl {
+  --tl-card: #fff;
+  --tl-card-edge: rgb(10 14 22 / 0.16);
+  --tl-lens: rgb(246 249 255 / 0.94);
+  --tl-lens-edge: rgb(47 123 240 / 0.5);
+  --tl-shadow: 0 1px 2px rgb(10 14 22 / 0.06), 0 18px 36px -16px rgb(20 50 110 / 0.3);
+  --tl-added: #14783c;
+  /* What tapes.ts draws with. */
+  --tape-sheet: 238 242 249;
+  --tape-rim: 90 110 150;
+  --tape-mark: rgb(47 123 240 / 0.18);
+  --tape-bright: #161a22;
+  --tape-plain: #59606c;
+  --tape-kind: #7a828f;
   position: relative;
   padding: 1rem 1.5rem 5rem;
+}
+.dark .tl {
+  --tl-card: #151920;
+  --tl-card-edge: rgb(255 255 255 / 0.22);
+  --tl-lens: rgb(27 38 60 / 0.92);
+  --tl-lens-edge: rgb(138 180 248 / 0.5);
+  --tl-shadow: inset 0 1px 0 rgb(220 234 255 / 0.3), 0 0 30px -8px rgb(91 155 255 / 0.6);
+  --tl-added: #9adcab;
+  --tape-sheet: 23 27 36;
+  --tape-rim: 190 205 235;
+  --tape-mark: rgb(91 155 255 / 0.32);
+  --tape-bright: #eef1f6;
+  --tape-plain: #aab0ba;
+  --tape-kind: #7f8794;
 }
 /* The field lies far behind the figure. */
 .tl::before {
   position: absolute;
   inset: 0;
-  background: linear-gradient(transparent, rgb(6 7 10 / 0.62) 22rem);
+  background: linear-gradient(transparent, var(--look-ground) 22rem);
+  opacity: 0.62;
   content: "";
 }
 .tl > * {
@@ -20,19 +48,17 @@
   font-style: normal;
 }
 .tl .look-title {
+  max-width: none;
   margin: 0;
 }
-.tl-words,
-.tl-steps {
+.tl-words {
   width: 100%;
   max-width: 74rem;
   margin-inline: auto;
-}
-.tl-words {
-  padding: 1.75rem 0 0.5rem;
+  padding: 1.75rem 0 0;
 }
 .tl-track[data-held="true"] {
-  height: 180vh;
+  height: 220vh;
 }
 .tl-track:is([data-held="true"], [data-still="true"]) .tl-hold {
   display: flex;
@@ -43,20 +69,24 @@
   position: sticky;
   top: 57px;
 }
-
 .tl-picture {
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
   flex-direction: column;
 }
-
-/* ---------- The space ---------- */
-.tl-stage {
+.tl-seat {
   position: relative;
   flex: 1;
   min-height: 0;
   margin-inline: -1.5rem;
+}
+
+/* ---------- The space ---------- */
+.tl-stage {
+  position: absolute;
+  inset: 0;
   overflow: hidden;
 }
 .tl-lines {
@@ -70,7 +100,9 @@
 }
 /* What stands on the floor faces the reader; its place and size are the camera's. */
 .tl-field,
-.tl-sheet {
+.tl-sheet,
+.tl-agent-seat,
+.tl-name {
   position: absolute;
   top: 0;
   left: 0;
@@ -82,20 +114,147 @@
   left: 0;
 }
 
+/* ---------- The ring ---------- */
+.tl-ring {
+  fill: none;
+  stroke: var(--look-line-strong);
+  stroke-width: 1.5;
+}
+.tl-done,
+.tl-lap {
+  fill: none;
+  stroke: var(--look-light);
+  stroke-linecap: round;
+  stroke-width: 2.5;
+}
+.tl-lap {
+  opacity: 0.35;
+}
+/* The steps, where on the ring each is done. */
+.tl-name {
+  width: 0;
+  color: var(--look-faint);
+  font-weight: 600;
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  white-space: nowrap;
+  transition: color 300ms;
+}
+.tl-name::before {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid currentcolor;
+  border-radius: 50%;
+  background: var(--look-ground);
+  content: "";
+}
+.tl-name > span {
+  position: absolute;
+  bottom: 6px;
+}
+/* Outside the ring, which climbs to its back. */
+.tl-name[data-at="left"] > span {
+  right: 6px;
+}
+.tl-name[data-at="back"] > span {
+  bottom: 10px;
+  left: 0;
+  translate: -50% 0;
+}
+.tl-name[data-at="right"] > span {
+  left: 6px;
+}
+.tl-name[data-on="true"] {
+  color: var(--look-ink);
+}
+.tl-name[data-on="true"]::before {
+  border-color: var(--look-light);
+  background: var(--look-light);
+}
+
+/* ---------- The Agent ---------- */
+.tl-agent {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: 18px;
+  padding: 0 22px;
+  border: 1px solid var(--tl-card-edge);
+  border-radius: 16px;
+  background: var(--tl-card);
+  box-shadow: var(--tl-shadow);
+  color: var(--look-ink);
+}
+.tl-agent > img {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 12px;
+}
+.tl-agent > div {
+  min-width: 0;
+  flex: 1;
+}
+.tl-agent b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 19px;
+  line-height: 28px;
+}
+.tl-agent b > span:first-of-type {
+  color: var(--look-accent);
+}
+.tl-agent p {
+  min-height: 26px;
+  color: var(--look-ink);
+  font-size: 18px;
+  line-height: 26px;
+}
+.tl-agent[data-version="2"] {
+  border-color: var(--look-light);
+}
+.tl-marks {
+  display: flex;
+  gap: 5px;
+  margin-left: auto;
+}
+.tl-marks i {
+  width: 16px;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--look-light);
+  transition: background 400ms;
+}
+.tl-marks i[data-lost="true"] {
+  background: var(--look-fail);
+}
+.tl-marks[data-scored="false"] i {
+  background: var(--look-line-strong);
+}
+.tl-added {
+  color: var(--tl-added);
+}
+.tl-added::before {
+  content: "+ ";
+}
+
 /* ---------- The lenses ---------- */
 .tl-lens {
   overflow: hidden;
+  border: 1px solid var(--tl-lens-edge);
   border-radius: 12px;
-  background: rgb(27 38 60 / 0.9);
-  box-shadow:
-    inset 0 0 0 1px rgb(138 180 248 / 0.5),
-    inset 0 1px 0 rgb(220 234 255 / 0.6),
-    0 0 30px -6px rgb(91 155 255 / 0.7);
+  background: var(--tl-lens);
+  box-shadow: var(--tl-shadow);
   -webkit-backdrop-filter: blur(10px) saturate(1.5);
   backdrop-filter: blur(10px) saturate(1.5);
   transition:
     opacity 500ms,
-    box-shadow 400ms;
+    border-color 400ms;
 }
 .tl-lens-name {
   display: flex;
@@ -109,6 +268,7 @@
 .tl-lens-name b {
   color: var(--look-light);
   font-weight: 600;
+  opacity: 0;
   transition: opacity 300ms;
 }
 .tl-lens-name b[data-lost="true"] {
@@ -128,78 +288,23 @@
   align-items: center;
   gap: 10px;
   padding: 0 16px;
-  color: #b4bac5;
+  color: var(--look-soft);
   font-size: 18px;
   white-space: nowrap;
 }
 .tl-lens p i {
-  color: #8b93a1;
+  color: var(--look-faint);
   font-family: var(--font-mono);
   font-size: 0.8em;
 }
 /* Of its two lines the last is the one that matters. */
 .tl-lens p:last-child {
-  color: #fff;
+  color: var(--look-ink);
   font-weight: 500;
   font-size: 21px;
 }
 
-/* ---------- The row in front ---------- */
-.tl-card {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  border-radius: 12px;
-  background: #151920;
-  box-shadow:
-    inset 0 0 0 1px var(--look-line-strong),
-    inset 0 1px 0 rgb(255 255 255 / 0.2);
-  color: #fff;
-  font-weight: 500;
-  font-size: 21px;
-  white-space: nowrap;
-}
-.tl-card > i {
-  color: var(--look-accent);
-  font-weight: 600;
-  font-size: 0.8em;
-}
-.tl-added {
-  color: #9adcab;
-}
-.tl-added::before {
-  content: "+ ";
-}
-.tl-version {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-}
-.tl-version b {
-  font-weight: 600;
-  font-size: 24px;
-  line-height: 26px;
-}
-.tl-version span {
-  display: flex;
-  gap: 5px;
-}
-.tl-version i {
-  width: 14px;
-  height: 5px;
-  border-radius: 2px;
-  background: var(--look-light);
-}
-.tl-version i[data-lost="true"] {
-  background: var(--look-fail);
-}
-
-/* ---------- The lines ---------- */
-.tl-back {
-  stroke: rgb(255 255 255 / 0.4);
-  stroke-dasharray: 4 5;
-}
+/* ---------- What was found, on its way to the Agent ---------- */
 .tl-signal {
   opacity: 0;
   stroke: var(--look-light);
@@ -211,10 +316,10 @@
 }
 .tl-signal path {
   stroke-dasharray: 1;
-  stroke-width: 1.75;
+  stroke-width: 2.5;
 }
 .tl-signal .tl-glow {
-  opacity: 0.2;
+  opacity: 0.18;
   stroke-width: 8;
 }
 .tl-signal .tl-light {
@@ -222,17 +327,18 @@
   stroke: #fff;
   stroke-dasharray: 0.07 1;
   stroke-linecap: round;
-  stroke-width: 2.5;
 }
-/* In its beat a line is drawn, `--from` after it began, and then a light runs on it. */
 .tl-signal[data-on="true"] {
   opacity: 1;
 }
 .tl-signal[data-on="true"] path {
-  animation: tl-draw 0.9s var(--from, 0s) cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: tl-draw 0.9s var(--from, 2s) cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.tl-signal[data-lost="true"] {
+  --from: 0s;
 }
 .tl-signal[data-on="true"] .tl-light {
-  animation: tl-light 2.8s calc(var(--from, 0s) + 0.9s) linear infinite backwards;
+  animation: tl-light 2.8s calc(var(--from, 2s) + 0.9s) linear infinite backwards;
 }
 @keyframes tl-draw {
   from {
@@ -254,35 +360,20 @@
     stroke-dashoffset: -1;
   }
 }
-.tl-signal[data-line-of="habit"] {
-  --from: 1.7s;
-}
-.tl-signal[data-line-of="next"] {
-  --from: 1.9s;
-}
 
 /* ---------- What each beat brings ---------- */
-.tl-demo {
-  position: absolute;
-  top: 12px;
-  right: max(1.5rem, calc(50% - 37rem));
-  color: var(--look-faint);
-  font-size: 0.75rem;
+/* The Agent knows what its helpers found once they have found it. */
+.tl-late {
+  animation: tl-arrive 400ms 2.6s both;
 }
-.tl-back,
-.tl-card[data-card],
-.tl-lens-name b {
-  opacity: 0;
-  transition: opacity 450ms;
+.tl-stage[data-beat="2"] .tl-late {
+  animation-delay: 0.8s;
 }
-.tl-field {
-  transition: opacity 500ms;
+@keyframes tl-arrive {
+  from {
+    opacity: 0;
+  }
 }
-/* The long conversation, and the habit kept from it. */
-.tl-card[data-card="habit"] {
-  opacity: 1;
-}
-
 /* Five read at the same time, each at its own pace; then every one has a score. */
 .tl-stage:not([data-beat="0"]) .tl-lens-name b {
   opacity: 1;
@@ -290,100 +381,77 @@
 .tl-stage[data-beat="1"] .tl-lens-name b {
   transition-delay: calc(2.5s + var(--i, 0) * 0.16s);
 }
-
+.tl-stage[data-beat="1"] .tl-marks i {
+  animation: tl-unscored 2.8s step-end;
+}
+@keyframes tl-unscored {
+  from {
+    background: var(--look-line-strong);
+  }
+}
 /* What was lost has one cause; the two that lost nothing step back. */
 .tl-stage[data-beat="2"] .tl-lens[data-lost="true"] {
-  box-shadow:
-    inset 0 0 0 1.5px var(--look-fail),
-    0 0 30px -6px rgb(255 125 110 / 0.7);
+  border-color: var(--look-fail);
 }
 .tl-stage[data-beat="2"] .tl-lens[data-lost="false"] {
   opacity: 0.3;
 }
-.tl-stage[data-beat="2"] .tl-card[data-card="cause"] {
-  opacity: 1;
-}
-.tl-stage[data-beat="2"] .tl-card[data-card="cause"] {
-  transition-delay: 0.8s;
-}
-
-/* One change, every case again, and the next version or the way back. */
-.tl-stage[data-beat="3"] .tl-lens {
-  opacity: 0;
-}
-.tl-stage[data-beat="3"] .tl-card:is([data-card="v1"], [data-card="change"], [data-card="v2"]),
-.tl-stage[data-beat="3"] .tl-back {
-  opacity: 1;
-}
-.tl-stage[data-beat="3"] .tl-card[data-card="v2"] {
-  transition-delay: 2.6s;
-}
-.tl-stage[data-beat="3"] .tl-back {
-  transition-delay: 3s;
-}
-.tl-card[data-card="v1"] {
-  color: var(--look-soft);
-}
-.tl-card[data-card="v2"] {
-  box-shadow:
-    inset 0 0 0 1.5px var(--look-light),
-    0 0 40px -8px rgb(91 155 255 / 0.8);
-}
-
-/* The conversation and the evaluation are not in the picture together. */
-.tl-stage:not([data-beat="0"]) [data-field="talk"],
-.tl-stage[data-beat="0"] [data-field="cases"] {
-  opacity: 0;
-}
-
 /* Where nothing may move. */
 .tl-stage[data-still="true"] * {
   transition: none;
   animation: none;
 }
 
-/* ---------- The steps ---------- */
+/* ---------- The line under the Agent ---------- */
 .tl-steps {
-  display: grid;
-  padding: 0.75rem 0 1.75rem;
-  grid-template-columns: 1fr 1.35fr 1.35fr;
-  gap: 1.5rem;
-}
-/* The button back to the top lies beside them. */
-@media (max-width: 1420px) {
-  .tl-steps {
-    padding-right: 3.5rem;
-  }
-}
-.tl-steps li {
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--look-line-strong);
-  color: #8b919b;
-  transition:
-    border-color 300ms,
-    color 300ms;
+  position: absolute;
+  top: calc(var(--under, 80%) + 18px);
+  right: 0;
+  left: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
 }
 .tl-steps strong {
-  display: block;
-  color: var(--look-soft);
-  font-weight: 600;
-  font-size: 1.125rem;
-  line-height: 1.75rem;
-  transition: color 300ms;
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
 }
 .tl-steps span {
-  font-size: 0.9375rem;
-  line-height: 1.375rem;
+  position: absolute;
+  right: 0;
+  left: 0;
+  color: var(--look-soft);
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  opacity: 0;
 }
-.tl-steps li:is([data-state="now"], [data-state="all"]) {
-  border-color: var(--look-light);
-  color: #c3c8d0;
+.tl-steps li[data-state="now"] span {
+  opacity: 1;
 }
-.tl-steps li:is([data-state="now"], [data-state="all"]) strong {
-  color: var(--look-ink);
+/* One finished picture has all three. */
+.tl-track[data-still="true"] .tl-steps {
+  position: static;
+  display: grid;
+  max-width: 74rem;
+  margin-inline: auto;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2rem;
+  padding-bottom: 1rem;
+}
+.tl-track[data-still="true"] .tl-steps :is(strong, span) {
+  position: static;
+  display: block;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  opacity: 1;
 }
 
-/* ---------- A narrow screen: a picture for each step ---------- */
+/* ---------- A narrow screen ---------- */
 /* Nothing floats over the pictures. */
 @media (max-width: 1179px) {
   body:has(.tlt[data-active="true"]) .site-scroll-top {
@@ -393,6 +461,85 @@
 .tlt {
   max-width: 62rem;
   margin: 0 auto;
+}
+.tlt ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The whole loop first. */
+.tlt-loop {
+  position: relative;
+  max-width: 30rem;
+  margin: 3.5rem auto 0;
+}
+.tlt-loop svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.tlt-loop > span {
+  position: absolute;
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  white-space: nowrap;
+  translate: -50% calc(-100% - 8px);
+}
+.tlt-loop > span::after {
+  position: absolute;
+  bottom: -12px;
+  left: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--look-light);
+  content: "";
+}
+.tlt-loop > [data-step="dig"] {
+  translate: calc(-100% + 4px) calc(-100% - 6px);
+}
+.tlt-loop > [data-step="dig"]::after {
+  bottom: -10px;
+  left: calc(100% - 8px);
+}
+.tlt-loop > [data-step="evolve"] {
+  translate: -4px calc(-100% - 6px);
+}
+.tlt-loop > [data-step="evolve"]::after {
+  bottom: -10px;
+  left: 0;
+}
+.tlt-loop > b {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px 10px 12px;
+  border: 1px solid var(--tl-card-edge);
+  border-radius: 14px;
+  background: var(--tl-card);
+  box-shadow: var(--tl-shadow);
+  font-weight: 600;
+  font-size: 18px;
+  translate: -50% 0;
+}
+.tlt-loop > b img {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+.tlt-loop > b span {
+  display: grid;
+  color: var(--look-accent);
+}
+.tlt-loop > b i {
+  grid-area: 1 / 1;
+}
+.tlt-loop > b i:first-child {
+  opacity: 0;
 }
 .tlt-step {
   padding-top: 3.5rem;
@@ -423,19 +570,26 @@
     margin-top: 0;
   }
 }
-.tlt .tl-card {
-  min-height: 60px;
-  padding: 0.75rem 1rem;
-  font-size: 17px;
-  line-height: 24px;
-  text-align: center;
-  text-wrap: balance;
-  white-space: normal;
+.tlt .tl-agent {
+  height: auto;
+  min-height: 84px;
+  gap: 14px;
+  padding: 12px 16px;
 }
-.tlt .tl-card[data-card="cause"] {
-  flex-direction: column;
-  gap: 2px;
-  opacity: 1;
+.tlt .tl-agent > img {
+  width: 40px;
+  height: 40px;
+}
+.tlt .tl-agent b {
+  font-size: 17px;
+  line-height: 26px;
+}
+.tlt .tl-agent p {
+  font-size: 16px;
+  line-height: 24px;
+}
+.tlt .tl-marks i {
+  width: 13px;
 }
 
 /* A small floor of its own: the tapes lie on it, their readers stand at the near end. */
@@ -445,7 +599,7 @@
 }
 .tlt-floor canvas {
   width: 100%;
-  height: 236px;
+  height: 210px;
 }
 .tlt-readers {
   display: grid;
@@ -459,11 +613,9 @@
   display: grid;
   height: 64px;
   align-content: center;
+  border: 1px solid var(--tl-lens-edge);
   border-radius: 10px;
-  background: #1a2640;
-  box-shadow:
-    inset 0 0 0 1px rgb(138 180 248 / 0.55),
-    inset 0 1px 0 rgb(220 234 255 / 0.6);
+  background: var(--tl-lens);
   text-align: center;
   white-space: nowrap;
 }
@@ -473,18 +625,16 @@
   line-height: 20px;
 }
 .tlt-lens > strong {
-  color: var(--look-light);
+  color: var(--look-ink);
   font-weight: 600;
   font-size: 15px;
   line-height: 24px;
 }
-.tlt-lens[data-one] > strong {
-  color: #fff;
-  font-size: 18px;
+.tlt-lens[data-lost="false"] > strong {
+  color: var(--look-light);
 }
 .tlt-lens[data-lost="true"] {
-  background: #2b1f2b;
-  box-shadow: inset 0 0 0 1.5px var(--look-fail);
+  border-color: var(--look-fail);
 }
 .tlt-lens[data-lost="true"] > strong {
   color: var(--look-fail);
@@ -492,7 +642,7 @@
 .tlt-lines {
   display: block;
   width: calc(100% + 1.5rem);
-  height: 40px;
+  height: 36px;
   margin-inline: -0.75rem;
   fill: none;
   stroke: var(--look-light);
@@ -504,54 +654,64 @@
   stroke-width: 1.75;
   vector-effect: non-scaling-stroke;
 }
-.tlt-versions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem 1.25rem;
-  border-radius: 12px;
-  background: #151920;
-  box-shadow: inset 0 0 0 1px var(--look-line-strong);
-}
-.tlt-versions > span {
-  flex: 1;
-  padding-bottom: 0.5rem;
-  background: linear-gradient(var(--look-light), var(--look-light)) 0 100% / 100% 1.5px no-repeat;
-  color: #c3c8d0;
-  font-size: 14px;
-  text-align: center;
-}
-.tlt-versions [data-version="1"] {
+/* Between two versions every case runs again. */
+.tlt-rerun {
+  padding: 1rem 0 1rem 1.25rem;
+  margin-left: 35px;
+  border-left: 2px solid var(--look-light);
   color: var(--look-soft);
-}
-.tlt-demo {
-  margin-top: 0.75rem !important;
-  color: var(--look-faint);
-  font-size: 0.75rem;
+  font-size: 15px;
 }
 
 /* Each picture plays once; paper has them finished. */
 @media screen and (prefers-reduced-motion: no-preference) {
-  .tlt-picture[data-seen="false"] :is(.tlt-lens strong, .tlt-lines, .tlt-lines ~ *) {
+  .tlt-picture[data-seen="false"] :is(.tlt-lens strong, .tlt-lines, .tlt-lines ~ * p) {
     opacity: 0;
   }
   .tlt-picture[data-seen="true"] .tlt-lens strong {
     animation: tl-arrive 300ms calc(2s + var(--i, 0) * 0.14s) both;
   }
   .tlt-picture[data-seen="true"] .tlt-lines {
-    animation: tlt-down 600ms var(--then, 0.4s) linear both;
+    animation: tlt-down 600ms 2.7s linear both;
   }
-  .tlt-picture[data-seen="true"] .tlt-lines ~ * {
-    animation: tl-arrive 400ms calc(var(--then, 0.4s) + 0.5s) both;
+  .tlt-picture[data-seen="true"] .tlt-lines ~ * p {
+    animation: tl-arrive 400ms 3.2s both;
   }
-  .tlt-floor ~ * {
-    --then: 2.7s;
+  .tlt-picture[data-seen="false"] .tlt-rerun,
+  .tlt-picture[data-seen="false"] .tlt-rerun ~ * {
+    opacity: 0;
+  }
+  .tlt-picture[data-seen="true"] .tlt-rerun {
+    animation: tlt-down 900ms 0.5s linear both;
+  }
+  .tlt-picture[data-seen="true"] .tlt-rerun ~ * {
+    animation: tl-arrive 400ms 1.5s both;
+  }
+  .tlt-loop .tl-done {
+    stroke-dasharray: 1;
+  }
+  .tlt-loop[data-seen="false"] .tl-done {
+    stroke-dashoffset: 1;
+  }
+  .tlt-loop[data-seen="true"] .tl-done {
+    animation: tl-draw 2.8s 0.3s cubic-bezier(0.5, 0, 0.3, 1) both;
+  }
+  .tlt-loop[data-seen="true"] > b i:first-child {
+    animation: tlt-leave 300ms 3s both;
+  }
+  .tlt-loop[data-seen="true"] > b i:last-child {
+    animation: tl-arrive 300ms 3s both;
+  }
+  .tlt-loop[data-seen="false"] > b i:first-child {
+    opacity: 1;
+  }
+  .tlt-loop[data-seen="false"] > b i:last-child {
+    opacity: 0;
   }
 }
-@keyframes tl-arrive {
+@keyframes tlt-leave {
   from {
-    opacity: 0;
+    opacity: 1;
   }
 }
 @keyframes tlt-down {

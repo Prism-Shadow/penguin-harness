@@ -7,7 +7,7 @@
 
 [English](2026-12-22-landing-share-card.md)
 
-首页的浏览器标签和分享标题改为「PenguinHarness - The open, self-hosted RSI platform」，中英文相同。分享图片上的「From Vibe-Coding to Vibe-Finetuning」也换成了这句话。
+首页的浏览器标签和分享标题改为「PenguinHarness - Open Self-Hosting RSI Platform」，中英文相同。分享图片上的「From Vibe-Coding to Vibe-Finetuning」也换成了这句话。
 
 ## 细节
 

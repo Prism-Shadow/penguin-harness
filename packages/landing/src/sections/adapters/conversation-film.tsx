@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef } from "react";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
+import { Still } from "../../components/still";
 import { filmSources } from "../../lib/home-films";
 
 /** The app's window in the film, in px of the app: beside the chat, and on a phone. */
@@ -66,7 +67,7 @@ export function ConversationFilm({
   const size = FILM_SIZE[layout];
   return (
     <div className="look-panel film" style={{ aspectRatio: `${size.width} / ${size.height}` }}>
-      <img
+      <Still
         src={files[`./film/${name}${state === "finished" ? "-end" : ""}.webp`]}
         alt={alt}
         {...size}

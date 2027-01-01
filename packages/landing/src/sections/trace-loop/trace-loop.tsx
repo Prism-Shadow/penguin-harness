@@ -9,10 +9,9 @@ import { useSectionProgress } from "../../lib/scroll/progress";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { S } from "../../lib/strings";
 import { useMedia } from "../../lib/use-media";
-import type { Station } from "../stage/director";
 import { useStage } from "../stage/stage";
 import { TraceFigure } from "./figure";
-import { BEATS, placeAt, STEP_OF, STEPS } from "./scene";
+import { BEATS, placeAt, ringOn, STEP_OF, STEPS } from "./scene";
 import { traceLoopStrings } from "./strings";
 import { TallFigure } from "./tall";
 import "./trace-loop.css";
@@ -20,23 +19,6 @@ import "./trace-loop.css";
 const ROOM = "(min-width: 1180px) and (min-height: 660px)";
 /** The navigation bar the held figure stands under. */
 const NAV = 57;
-/** Where the light on the stage's ring stands in each beat: once round, back to the beginning. */
-const RUN = [-2.6, -0.9, 0.9, 3.1] as const;
-
-/** The stage's ring lies round the figure's floor; on a narrow screen it stays with the first screen. */
-const roundTheFloor: Station["stance"] = ({ x, y, width, height }) => {
-  return {
-    x: x + width / 2,
-    y: y + height * 0.33,
-    radius: Math.min(width * 0.5, 840),
-    spread: 0.42,
-    open: 1,
-    turn: 0,
-    lean: 1.28,
-    roll: 0,
-  };
-};
-
 /** The beat whose picture says most when nothing moves. */
 const STILL = 2;
 
@@ -66,18 +48,26 @@ export function TraceLoop() {
   const picture = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!director || !picture.current || !room) return;
-    director.stations.set("loop", { window: picture.current, stance: roundTheFloor });
+    director.stations.set("loop", {
+      window: picture.current,
+      stance: ({ x, y, width, height }) => {
+        const ring = ringOn(width, height);
+        return { ...ring, x: x + ring.x, y: y + ring.y };
+      },
+    });
     director.redraw();
     return () => {
       director.stations.delete("loop");
       director.run = null;
     };
   }, [director, room]);
-  useEffect(() => {
-    if (!director || !room) return;
-    director.run = { angle: RUN[beat]!, light: 1, disorder: beat === 2 ? 0.3 : 0 };
-    if (held && beat === BEATS.length - 1) director.signal("pass");
-  }, [director, beat, held, room]);
+  /** The light on the stage's ring is the Agent's work. */
+  const onRound = useCallback(
+    (angle: number) => {
+      if (director) director.run = { angle, light: 1, disorder: 0 };
+    },
+    [director],
+  );
   const where = useCallback(() => (still ? STILL : way.current), [still]);
 
   return (
@@ -98,8 +88,10 @@ export function TraceLoop() {
             </h2>
           </div>
           {room ? (
-            <div ref={picture} className="tl-picture">
-              <TraceFigure beat={beat} still={still} where={where} />
+            <div className="tl-picture">
+              <div ref={picture} className="tl-seat">
+                <TraceFigure beat={beat} still={still} where={where} onRound={onRound} />
+              </div>
               <ol className="tl-steps" data-quiet>
                 {STEPS.map((id, i) => (
                   <li
@@ -107,7 +99,7 @@ export function TraceLoop() {
                     data-state={still ? "all" : i === step ? "now" : i < step ? "done" : "ahead"}
                   >
                     <strong>{T.steps[id].name}</strong>
-                    <span>{T.steps[id].note}</span>
+                    <span>{i === 0 && beat === BEATS.length - 1 ? T.again : T.steps[id].note}</span>
                   </li>
                 ))}
               </ol>

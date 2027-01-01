@@ -1,7 +1,8 @@
 /**
  * What the same tasks cost, and how well they were done: two suites, each product on the model it
  * is usually paired with (lib/benchmark-data.ts). Each suite is a table whose cells draw their own
- * bars, with the cost widest; the post behind the link holds the runs in full.
+ * bars, with the cost widest; the post behind the link holds the runs in full. Under them, where
+ * the data is kept (data-path.tsx).
  */
 import type { CSSProperties } from "react";
 import { Link } from "react-router";
@@ -21,12 +22,10 @@ import { useArrival } from "../../lib/use-arrival";
 import { HarnessLogo } from "../../components/harness-logo";
 import { ArrowRightIcon } from "../../components/icons";
 import { HomeSection } from "../../components/section";
+import { DataPath } from "./data-path";
 import "./results.css";
 
 const oursOf = (rows: readonly BenchResult[]) => rows.find((row) => row.emphasized) ?? rows[0]!;
-const multiples = [DATA_BENCH, CODE_BENCH].flatMap((rows) =>
-  rows.filter((row) => row !== oursOf(rows)).map((row) => costMultiple(row, oursOf(rows))),
-);
 
 /** A figure over its bar. The label is the column's heading, where a phone has no columns. */
 function Measure({
@@ -122,11 +121,7 @@ export function Results() {
   const T = S.results;
   const { locale } = useSiteLocale();
   return (
-    <HomeSection
-      id="benchmark"
-      aliases={["compare"]}
-      title={T.title(Math.min(...multiples), Math.max(...multiples))}
-    >
+    <HomeSection id="benchmark" aliases={["compare"]} title={T.title}>
       <div className="grid gap-10">
         <Suite {...T.data} rows={DATA_BENCH} />
         <Suite {...T.code} rows={CODE_BENCH} />
@@ -141,6 +136,9 @@ export function Results() {
           <ArrowRightIcon className="h-3.5 w-3.5" />
         </Link>
       </p>
+      <div className="mt-10">
+        <DataPath />
+      </div>
     </HomeSection>
   );
 }

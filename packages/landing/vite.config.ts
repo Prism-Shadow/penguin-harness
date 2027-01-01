@@ -23,6 +23,9 @@
  * The home page's apps are also served as files for an Agent to build after, each under
  * `/recreate/<id>/` (`recreate`, scripts/recreate-plugin.ts).
  *
+ * Under `/map-kit/` lies what an Agent makes a Harness Map of another project with
+ * (`mapKit`, scripts/map-kit-plugin.ts).
+ *
  * The home page frames the component gallery at `/gallery/`, which only the assembled site
  * serves. In dev, `/gallery/` is passed through to the gallery's own dev server, run under that
  * base beside this one (`BASE_PATH=/gallery/ pnpm dev:gallery`; see README).
@@ -30,10 +33,12 @@
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
+import { boot } from "./scripts/boot-plugin";
 import { blogFrontmatter } from "./scripts/frontmatter-plugin";
 import { figures } from "./scripts/figures-plugin";
 import { homeFilms } from "./scripts/home-films-plugin";
 import { hubData } from "./scripts/hub-plugin";
+import { mapKit } from "./scripts/map-kit-plugin";
 import { harnessMap } from "./scripts/map-plugin";
 import { recreate } from "./scripts/recreate-plugin";
 import { rfcPrStatus } from "./scripts/rfc-plugin";
@@ -41,12 +46,14 @@ import { rfcPrStatus } from "./scripts/rfc-plugin";
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
   plugins: [
+    boot(),
     blogFrontmatter(),
     hubData(),
     harnessMap(),
     figures(),
     homeFilms(),
     recreate(),
+    mapKit(),
     rfcPrStatus(),
     react(),
     tailwindcss(),

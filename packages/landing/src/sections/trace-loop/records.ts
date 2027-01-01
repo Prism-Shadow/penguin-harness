@@ -134,7 +134,7 @@ const CONVERSATION: Record<"zh" | "en", readonly TapeLine[]> = {
     agent("明白，先做退票，再做改期。"),
     u("手机上也看一下"),
     agent("手机上的按钮已放大。"),
-    u("以后都先给结论，再解释", true),
+    u("先给结论，再解释", true),
   ],
   en: [
     u("Sort this week's refund complaints"),
@@ -151,10 +151,155 @@ const CONVERSATION: Record<"zh" | "en", readonly TapeLine[]> = {
     agent("Right. Refunds first, then new dates."),
     u("Look at it on a phone too"),
     agent("The buttons are larger on phones."),
-    u("Always: conclusion, then reasons", true),
+    u("Conclusion first", true),
   ],
 };
-export const conversationFor = (locale: "zh" | "en") => CONVERSATION[locale];
+const WEB: Record<"zh" | "en", readonly TapeLine[]> = {
+  zh: [
+    { text: "nodejs.org", bright: true },
+    { text: "Node.js 版本发布计划" },
+    { text: "22 维护期 LTS" },
+    { text: "github.com", bright: true },
+    { text: "release-notes" },
+    { text: "支持到 2028 年 4 月" },
+    { text: "npmjs.com", bright: true },
+    { text: "版本与发布日期" },
+    { text: "engines: node >= 24" },
+    { text: "endoflife.date", bright: true },
+    { text: "Node.js 20 已停止维护", marked: true },
+    { text: "最后更新：2026 年 4 月" },
+    { text: "nodejs.org", bright: true },
+    { text: "下载" },
+    { text: "Node.js 24 是 LTS", bright: true, marked: true },
+  ],
+  en: [
+    { text: "nodejs.org", bright: true },
+    { text: "Node.js release schedule" },
+    { text: "22 is in maintenance" },
+    { text: "github.com", bright: true },
+    { text: "release notes" },
+    { text: "Supported until April 2028" },
+    { text: "npmjs.com", bright: true },
+    { text: "Versions and dates" },
+    { text: "engines: node >= 24" },
+    { text: "endoflife.date", bright: true },
+    { text: "Node.js 20 has reached its end", marked: true },
+    { text: "Last updated in April 2026" },
+    { text: "nodejs.org", bright: true },
+    { text: "Downloads" },
+    { text: "Node.js 24 is LTS", bright: true, marked: true },
+  ],
+};
+
+const PROJECTS: Record<"zh" | "en", readonly TapeLine[]> = {
+  zh: [
+    { text: "~/projects", bright: true },
+    { text: "ticket-shop" },
+    { text: "README.md" },
+    { text: "seat-map", bright: true },
+    { text: "AGENTS.md" },
+    { text: "接口返回统一格式" },
+    { text: "ticket-shop", bright: true },
+    { text: "src/orders" },
+    { text: "金额字段 amount_cents", marked: true },
+    { text: "src/refunds" },
+    { text: "单位：分", marked: true },
+    { text: "ticket-shop", bright: true },
+    { text: "AGENTS.md" },
+    { text: "金额统一以分为单位", bright: true, marked: true },
+  ],
+  en: [
+    { text: "~/projects", bright: true },
+    { text: "ticket-shop" },
+    { text: "README.md" },
+    { text: "seat-map", bright: true },
+    { text: "AGENTS.md" },
+    { text: "One format for replies" },
+    { text: "ticket-shop", bright: true },
+    { text: "src/orders" },
+    { text: "amount_cents", marked: true },
+    { text: "src/refunds" },
+    { text: "unit: cents", marked: true },
+    { text: "ticket-shop", bright: true },
+    { text: "AGENTS.md" },
+    { text: "Amounts are in cents", bright: true, marked: true },
+  ],
+};
+
+const OTHER_HARNESSES: Record<"zh" | "en", readonly TapeLine[]> = {
+  zh: [
+    { text: "Claude Code", bright: true },
+    { text: "先搭订单查询" },
+    { text: "已完成，测试通过。" },
+    { text: "Codex", bright: true },
+    { text: "给查询加上缓存" },
+    { text: "已加，十分钟过期。" },
+    { text: "Claude Code", bright: true },
+    { text: "能直接改订单吗？" },
+    { text: "可以，但有风险……" },
+    { text: "不要改，只读", marked: true },
+    { text: "已改为只读。" },
+    { text: "Codex", bright: true },
+    { text: "退款怎么提交？" },
+    { text: "订单接口只读", bright: true, marked: true },
+  ],
+  en: [
+    { text: "Claude Code", bright: true },
+    { text: "Build the order lookup" },
+    { text: "Done, tests pass." },
+    { text: "Codex", bright: true },
+    { text: "Cache the lookup" },
+    { text: "Cached for ten minutes." },
+    { text: "Claude Code", bright: true },
+    { text: "Can it change orders?" },
+    { text: "It can, with a risk…" },
+    { text: "No, read only", marked: true },
+    { text: "Read only now." },
+    { text: "Codex", bright: true },
+    { text: "How is a refund sent?" },
+    { text: "Orders are read only", bright: true, marked: true },
+  ],
+};
+
+/**
+ * The places Exploration Mode can dig in; a tape ends with what was found there. `brief` is the
+ * place and the finding where there is no room for more.
+ */
+const PLACES = {
+  talk: {
+    name: { zh: "长对话", en: "Long conversation" },
+    lines: CONVERSATION,
+    brief: { zh: ["长对话", "习惯"], en: ["Chat", "Habit"] },
+  },
+  projects: {
+    name: { zh: "本机项目", en: "Projects here" },
+    lines: PROJECTS,
+    brief: { zh: ["本机项目", "约定"], en: ["Projects", "Rule"] },
+  },
+  harnesses: {
+    name: { zh: "Claude Code 与 Codex", en: "Claude Code, Codex" },
+    lines: OTHER_HARNESSES,
+    brief: { zh: ["其他 Agent", "决定"], en: ["Other agents", "Decision"] },
+  },
+  web: {
+    name: { zh: "互联网", en: "The web" },
+    lines: WEB,
+    brief: { zh: ["互联网", "新版本"], en: ["Web", "Version"] },
+  },
+};
+export type Place = keyof typeof PLACES;
+/**
+ * The ones the page shows, from left to right: only what plugins/explore really reads. The
+ * words about them (strings.ts) follow this list.
+ */
+export const DUG: readonly Place[] = ["talk", "web"];
+
+export const sourcesFor = (locale: "zh" | "en", places = DUG) =>
+  places.map((id) => ({
+    name: PLACES[id].name[locale],
+    lines: PLACES[id].lines[locale],
+    brief: PLACES[id].brief[locale],
+  }));
 
 /** What a tape on a phone has room for, a word or two. */
 const SHORT: Record<string, string> = {

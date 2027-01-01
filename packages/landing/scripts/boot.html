@@ -1,0 +1,115 @@
+<!-- The loading picture: our mark, and the light of its orbit going round it. It is painted from
+     this markup alone, before any stylesheet or script; src/lib/boot.ts takes it away. The mark
+     comes in only after 150 ms, so that a page that is ready never shows it, and the whole goes by
+     itself after 15 s, whatever failed. It catches no pointer. -->
+<style>
+  #boot {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    background: #fff;
+    pointer-events: none;
+    animation: boot-out 400ms 15s forwards;
+  }
+  .dark #boot {
+    background: #141414;
+  }
+  .dark[data-boot-home] #boot {
+    background: #06070a;
+  }
+  #boot[data-leaving] {
+    opacity: 0;
+    transition: opacity 280ms ease-out;
+  }
+  .boot-mark {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 11rem;
+    height: 11rem;
+    animation: boot-in 320ms 150ms ease-out backwards;
+  }
+  .boot-mark > svg {
+    width: 3.75rem;
+    height: 3.75rem;
+    border-radius: 0.9rem;
+    box-shadow:
+      0 0 0 1px rgb(10 20 40 / 0.08),
+      0 12px 28px -12px rgb(20 50 110 / 0.35);
+  }
+  .dark .boot-mark > svg {
+    box-shadow: 0 12px 40px -10px rgb(40 100 255 / 0.5);
+  }
+  /* The orbit of the mark, seen from the side: its far half passes behind it. */
+  .boot-orbit {
+    position: absolute;
+    inset: 0;
+    transform: rotate(-20deg) scaleY(0.34);
+  }
+  .boot-orbit:last-child {
+    clip-path: inset(50% -4px -4px);
+  }
+  .boot-orbit::before,
+  .boot-orbit::after {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    content: "";
+    mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+    -webkit-mask: radial-gradient(
+      farthest-side,
+      transparent calc(100% - 2.5px),
+      #000 calc(100% - 2px)
+    );
+  }
+  .boot-orbit::before {
+    background: rgb(40 80 160 / 0.14);
+  }
+  .dark .boot-orbit::before {
+    background: rgb(150 185 255 / 0.16);
+  }
+  .boot-orbit::after {
+    background: conic-gradient(transparent 35%, #1a66f5 97%, #0b3fb0 99%, transparent);
+    animation: boot-turn 1.9s linear infinite;
+  }
+  .dark .boot-orbit::after {
+    background: conic-gradient(transparent 35%, #3f86ff 92%, #eaf2ff 99%, transparent);
+  }
+  @keyframes boot-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes boot-turn {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  @keyframes boot-out {
+    to {
+      opacity: 0;
+      visibility: hidden;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .boot-orbit::after {
+      animation: none;
+    }
+  }
+</style>
+<noscript>
+  <style>
+    #boot {
+      display: none;
+    }
+  </style>
+</noscript>
+<div id="boot" aria-hidden="true">
+  <div class="boot-mark">
+    <i class="boot-orbit"></i>
+    <!--mark-->
+    <i class="boot-orbit"></i>
+  </div>
+</div>

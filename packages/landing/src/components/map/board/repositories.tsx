@@ -5,14 +5,10 @@
  */
 import { useCallback } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import type {
-  LegendId,
-  NodeSummary,
-  RepositoryRelation,
-  Text,
-} from "../../../../../docs/map/src/types";
+import type { RepositoryRelation, Text } from "../../../../../docs/map/src/types";
 import { nodes, world } from "../../../lib/map/data";
 import type { Point } from "../../../lib/map/route";
+import type { CanvasNode } from "../../../lib/map/source";
 import { S } from "../../../lib/strings";
 import { boxOf, CLEAR } from "../canvas/box";
 import type { Box } from "../canvas/box";
@@ -21,18 +17,14 @@ import { NodeIcon } from "../map-icon";
 import { useDrawn } from "./use-drawn";
 import "./repositories.css";
 
-const HUB = "repositories/penguin-harness";
-/** What the hub holds. The data files are made where it runs. */
-const FROM_HUB: readonly LegendId[] = ["files", "cli", "skills"];
-
 interface Link extends RepositoryRelation {
-  node: NodeSummary;
+  node: CanvasNode;
   /** The one above it, which is nearer to the hub. */
-  next: NodeSummary;
+  next: CanvasNode;
 }
 
 /** Everything that is linked with `to`, by the relations still unused. */
-function linkedWith(to: NodeSummary, unused: Set<RepositoryRelation>): Link[] {
+function linkedWith(to: CanvasNode, unused: Set<RepositoryRelation>): Link[] {
   return [...unused].flatMap((relation) => {
     const other = relation.to === to.id ? relation.from : relation.to;
     const node = nodes.get(other);
@@ -43,14 +35,14 @@ function linkedWith(to: NodeSummary, unused: Set<RepositoryRelation>): Link[] {
 }
 
 /** The row: what works with the hub, and at its ends what works with those, away from the middle. */
-function rowOf(hub: NodeSummary): Link[] {
+function rowOf(hub: CanvasNode): Link[] {
   const unused = new Set(world.relations);
   const all = linkedWith(hub, unused).map((link) => [link, ...linkedWith(link.node, unused)]);
   const [first = [], last = [], ...middle] = all.sort((a, b) => b.length - a.length);
   return [...first.reverse(), ...middle.flat(), ...last];
 }
 
-const hub = nodes.get(HUB);
+const hub = nodes.get(world.hub);
 const row = hub ? rowOf(hub) : [];
 
 interface Line {
@@ -94,7 +86,7 @@ function draw(sheet: HTMLElement): Line[] {
   const find = (selector: string) => boxOf(sheet.querySelector<HTMLElement>(selector)!, sheet);
   const card = (id: string) => find(`[data-repository="${id}"]`);
   return [
-    ...FROM_HUB.map((id) => between(id, card(HUB), find(`[data-tree="${id}"]`))),
+    ...world.fromHub.map((id) => between(id, card(world.hub), find(`[data-tree="${id}"]`))),
     ...row.map(({ node, from, to, label }) => between(node.id, card(from), card(to), label)),
   ];
 }
@@ -104,25 +96,26 @@ function Repository({
   relation,
   beside = false,
 }: {
-  node: NodeSummary;
+  node: CanvasNode;
   relation?: string;
   /** Works with the one next to it, not with the hub. */
   beside?: boolean;
 }) {
   const { locale } = useSiteLocale();
+  /** One without a page of its own is no link. */
+  const Card = node.href === undefined ? "div" : "a";
   return (
-    <a
+    <Card
       className="cv-card rp-card"
       data-repository={node.id}
+      data-hub={node === hub ? "" : undefined}
       data-beside={beside ? "" : undefined}
-      href={`https://github.com/Prism-Shadow/${node.title.en}`}
-      target="_blank"
-      rel="noreferrer"
+      {...(node.href !== undefined && { href: node.href, target: "_blank", rel: "noreferrer" })}
     >
       <CardHead icon={<NodeIcon node={node} />} title={node.title[locale]} />
       {/* On a phone, where there are no lines. */}
       {relation && <span className="rp-relation">{relation}</span>}
-    </a>
+    </Card>
   );
 }
 
@@ -139,16 +132,21 @@ export function Repositories() {
     <>
       <p className="rp-label">{words.repositories}</p>
       {hub && <Repository node={hub} />}
-      <div className="rp-row">
-        {row.map(({ node, next, from, label }) => (
-          <Repository
-            key={node.id}
-            node={node}
-            relation={(from === node.id ? words.to : words.from)(label[locale], next.title[locale])}
-            beside={next !== hub}
-          />
-        ))}
-      </div>
+      {row.length > 0 && (
+        <div className="rp-row">
+          {row.map(({ node, next, from, label }) => (
+            <Repository
+              key={node.id}
+              node={node}
+              relation={(from === node.id ? words.to : words.from)(
+                label[locale],
+                next.title[locale],
+              )}
+              beside={next !== hub}
+            />
+          ))}
+        </div>
+      )}
       <svg ref={svg} className="cv-lines rp-lines" aria-hidden="true">
         <defs>
           <ArrowHead id="rp-head" />

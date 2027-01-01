@@ -1,9 +1,5 @@
-/** What the parts below the Harness Map's canvas are drawn from. Read only by their own chunk. */
+/** What the parts below the map's canvas are drawn from. Read only by their own chunk. */
 import source from "virtual:harness-map/parts";
-import type { AtlasWorld, NodeSummary, Walk } from "../../../../docs/map/src/types";
+import type { PartsSource } from "./source";
 
-export type Scenario = NodeSummary & { walk: Walk };
-
-export const parts = source as Pick<AtlasWorld, "checklist" | "downloads" | "measurement"> & {
-  scenarios: Scenario[];
-};
+export const parts = source as PartsSource;

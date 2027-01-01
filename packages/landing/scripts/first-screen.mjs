@@ -1,8 +1,8 @@
 /**
- * What the home page's HTML brings along so that its first paint is the finished first screen: its
- * styles, the first picture of the app's film (for the visitor's language, screen and motion
- * setting), and the dark of the stage for the navigation bar. All of it would otherwise come only
- * after the page's code.
+ * What the home page's HTML brings along so that the finished first screen follows the loading
+ * picture as soon as it can: its styles and the first picture of the app's film, for the visitor's
+ * language, theme, screen and motion setting. Both would otherwise be asked for only by the page's
+ * code.
  */
 
 /** Runs in the page, before anything is painted. Its choices are those of opening.tsx. */
@@ -18,16 +18,15 @@ function arrive(pictures) {
   link.rel = "preload";
   link.as = "image";
   link.fetchPriority = "high";
-  link.href = pictures[film + "-" + lang + end];
+  var mode = document.documentElement.classList.contains("dark") ? "" : "-light";
+  link.href = pictures[film + "-" + lang + mode + end];
   document.head.append(link);
-  // A link into the page may land below the stage: the page finds out where (stage.tsx).
-  if (location.hash) return;
-  document.documentElement.setAttribute("data-on-stage", "");
-  document.documentElement.setAttribute("data-arriving", "");
 }
 
 const FILMS = ["phone", "opening"].flatMap((film) =>
-  ["zh", "en"].flatMap((lang) => [`${film}-${lang}`, `${film}-${lang}-end`]),
+  ["zh", "en"].flatMap((lang) =>
+    ["", "-light"].flatMap((mode) => [`${film}-${lang}${mode}`, `${film}-${lang}${mode}-end`]),
+  ),
 );
 
 /** The tags, from Vite's manifest and the page's chunk in it. */
@@ -43,4 +42,14 @@ export function firstScreenTags(manifest, page, base) {
     (file) => `<link rel="stylesheet" crossorigin href="${base}/${file}">`,
   );
   return `<script>(${arrive})(${JSON.stringify(pictures)})</script>${styles.join("")}`;
+}
+
+/**
+ * A stylesheet in the head holds back the first paint. After the loading picture it holds back only
+ * what comes after it, and the page's code, which still waits for it.
+ */
+export function stylesAfterBoot(html) {
+  const styles = html.match(/<link rel="stylesheet"[^>]*>/g) ?? [];
+  const head = styles.reduce((rest, style) => rest.replace(style, ""), html);
+  return head.replace('<div id="root">', () => `${styles.join("")}<div id="root">`);
 }

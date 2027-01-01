@@ -1,7 +1,7 @@
 /*
  * The look of the home page: one near-black (or white) ground, hairlines instead of boxes, one
- * blue that is used as light, and the real app as the only large object. The first screen and the
- * RSI Loop are dark in either theme (class "dark" on the stage); the rest follows the visitor.
+ * blue that is used as light, and the real app as the only large object. The page follows the
+ * visitor's theme from the first screen on: light in the dark, or ink on paper.
  *
  * `.look` goes round the whole page and holds the values; everything below reads them.
  */
@@ -32,8 +32,7 @@
   background: var(--look-ground);
   color: var(--look-ink);
 }
-.dark .look,
-.look .dark {
+.dark .look {
   --look-ground: #06070a;
   --look-panel: #101216;
   --look-line: rgb(255 255 255 / 0.1);
@@ -56,17 +55,33 @@
   }
 }
 
-/* Glass, only where something shines behind it: on the dark stage. A pane takes the light of the
-   field and blurs it; a lens is a small control with a bright upper edge. Few at a time, never the
-   whole screen, and solid on a phone, without support and for who asks for less transparency. */
+/* Glass, only where something lies behind it: on the stage. A pane takes the field and blurs it, in
+   the dark into its own light and on paper into a cool white; a lens is a small control with a
+   bright upper edge. Few at a time, never the whole screen, and solid on a phone, without support
+   and for who asks for less transparency. */
 .look {
+  --look-glass: #f5f8fc;
+  --look-lens: #fff;
+  --look-lens-over: #f2f6fc;
+  --look-lens-edge: inset 0 0 0 1px rgb(20 45 95 / 0.16), 0 1px 2px rgb(20 45 95 / 0.06);
+  --look-frost: none;
+}
+.dark .look {
   --look-glass: #101216;
   --look-lens: #14171d;
-  --look-frost: none;
+  --look-lens-over: rgb(150 180 230 / 0.18);
+  --look-lens-edge:
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.2), inset 0 1px 0 rgb(255 255 255 / 0.22),
+    inset 0 -1px 0 rgb(0 0 0 / 0.35);
 }
 @media (min-width: 768px) and (prefers-reduced-transparency: no-preference) {
   @supports (backdrop-filter: blur(1px)) {
     .look {
+      --look-glass: rgb(255 255 255 / 0.34);
+      --look-lens: rgb(255 255 255 / 0.6);
+      --look-frost: blur(22px) saturate(1.35);
+    }
+    .dark .look {
       --look-glass: rgb(34 44 66 / 0.3);
       --look-lens: rgb(150 180 230 / 0.09);
       --look-frost: blur(28px) saturate(1.1) brightness(2.8);
@@ -81,10 +96,31 @@
   }
 }
 
+/* A picture on its way (components/still.tsx). */
+[data-still="waiting"] {
+  background: var(--look-wait);
+  color: transparent;
+  animation: look-wait 2.4s ease-in-out infinite;
+}
+.look {
+  --look-wait: linear-gradient(115deg, rgb(20 60 140 / 0.03), rgb(20 60 140 / 0.1));
+}
+.dark .look {
+  --look-wait: linear-gradient(115deg, rgb(140 180 255 / 0.03), rgb(140 180 255 / 0.1));
+}
+@keyframes look-wait {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 /* A stage whose frames come late (director.ts). */
-[data-thrift] {
-  --look-glass: #1a2030;
+.look [data-thrift] {
+  --look-glass: #eef3fb;
   --look-frost: none;
+}
+.dark .look [data-thrift] {
+  --look-glass: #1a2030;
 }
 
 /* In a layer, so that a utility on the element still wins. */
@@ -148,10 +184,7 @@
   }
   .look-lens {
     background: var(--look-lens);
-    box-shadow:
-      inset 0 0 0 0.5px rgb(255 255 255 / 0.2),
-      inset 0 1px 0 rgb(255 255 255 / 0.22),
-      inset 0 -1px 0 rgb(0 0 0 / 0.35);
+    box-shadow: var(--look-lens-edge);
     backdrop-filter: blur(12px) saturate(1.6);
   }
 

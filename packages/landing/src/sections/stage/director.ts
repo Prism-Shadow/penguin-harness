@@ -67,6 +67,7 @@ export class Director {
   run: LoopRun | null = null;
 
   #field: Field | null;
+  #paper = false;
   #host: HTMLElement;
   #still: boolean;
   #small: boolean;
@@ -97,11 +98,17 @@ export class Director {
     this.resize();
   }
 
+  /** Ink on paper instead of light in the dark. */
+  setPaper(paper: boolean) {
+    this.#paper = paper;
+    this.#away = false;
+    this.redraw();
+  }
+
   resize() {
     this.#width = this.#host.clientWidth;
     this.#height = this.#host.clientHeight;
     this.#resize();
-    this.redraw();
   }
 
   /** A still page draws when something about it changes, and not otherwise. */
@@ -173,7 +180,9 @@ export class Director {
   #resize() {
     const ratio = Math.min(window.devicePixelRatio || 1, LEVELS[this.#level]!.dpr);
     this.#field?.resize(this.#width, this.#height, ratio);
+    // Its new size has emptied the canvas, and the next frame may be one that is left out.
     this.#away = false;
+    this.#draw(0);
   }
 
   #draw(seconds: number, skip = false) {
@@ -238,6 +247,7 @@ export class Director {
     if (skip || (away && this.#away)) return;
     this.#away = away;
     field.draw({
+      paper: this.#paper,
       share: LEVELS[this.#level]!.share,
       time: this.#time,
       pose,

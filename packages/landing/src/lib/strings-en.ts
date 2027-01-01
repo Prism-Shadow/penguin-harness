@@ -4,6 +4,7 @@
  * lowercase `agent`; preserve the established casing of Workspace, Token, Task, Skill, Trace,
  * and other terms.
  */
+import { mapWords } from "./map/words.ts";
 import type { Strings } from "./strings";
 
 export const en: Strings = {
@@ -53,7 +54,7 @@ export const en: Strings = {
 
   hero: {
     // The headline changes only on the product owner's explicit words.
-    positioning: "The open, self-hosted RSI\u00a0platform",
+    positioning: "Open Self-Hosting RSI\u00a0Platform",
     tagline: "Build AI agents from a sentence. Keep control of your data. Deploy at a lower cost.",
     downloadCta: "Download desktop",
     productHuntBadge: "PenguinHarness on Product Hunt",
@@ -122,7 +123,7 @@ export const en: Strings = {
   },
 
   results: {
-    title: (least, most) => `Results: 1\u2060/\u2060${most} to 1\u2060/\u2060${least} of the cost`,
+    title: "Results: a small fraction of the cost, with all data stored locally",
     product: "Product and model",
     cost: "Cost",
     accuracy: "Accuracy",
@@ -140,6 +141,22 @@ export const en: Strings = {
     method:
       "Cost and Tokens are suite totals, estimated at official prices. Accuracy covers every run.",
     all: "Full results",
+    place: {
+      name: "Where your data is kept",
+      finding:
+        "PenguinHarness sends conversations and files only to the model and services you choose.",
+      machine: "Your computer or server",
+      kept: ["Conversations and Traces", "Agents and memory", "Model keys", "Project files"],
+      folder: "The folder you choose",
+      sent: "Conversations and files",
+      service: "The model service you choose",
+      local: "With a model on your own machine, this content stays there.",
+      others: "Services you turn on",
+      othersSuch: "Such as chat apps, MCP servers and remote machines.",
+      method:
+        "A key you enter goes only to its own service and to remote machines you add. Update checks and the plugin market send none of your content. Commands the agent runs use the network for their own purpose. Based on the code and on measurements of v0.2.23.",
+      report: "Network report",
+    },
   },
 
   scenarios: {
@@ -183,12 +200,6 @@ export const en: Strings = {
   },
 
   slider: { back: "Previous", on: "Next" },
-
-  voices: {
-    title: "What people say",
-    original: "Show original",
-    translated: "Translation: ",
-  },
 
   faq: {
     title: "Questions and answers",
@@ -311,7 +322,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   footer: {
-    tagline: "The open, self-hosted RSI platform",
+    tagline: "Open Self-Hosting RSI Platform",
     product: "Product",
     resources: "Resources",
     community: "Community",
@@ -651,8 +662,8 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   map: {
+    ...mapWords.en,
     title: "Harness Map",
-    comma: ", ",
     description:
       "The technical map of PenguinHarness: its modules, the code, data, commands and Skills each of them has, and what belongs in which repository. Let your Agent know the whole project in minutes.",
     lead: "The technical map of PenguinHarness. Let your Agent know the whole project in minutes",
@@ -662,19 +673,19 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       text: (url: string) =>
         `Read all of ${url} . It is the technical overview of PenguinHarness: its modules, the project code, data files, CLI commands and Skills each of them has, the principle each follows, and what belongs in which repository. Then tell me:\n1. What each repository is for, and which repository and folder a change belongs in.\n2. Which Skill to read and which principle to keep before changing a module, and which scenario to check quality, cost and speed with afterwards.\n3. What takes the most of an Agent's context today, and what is best trimmed first.\nThen ask me what I want to change. To start work, follow its section "Set up for development".`,
     },
+    replicate: {
+      title: "Make the same Harness Map of your project",
+      copy: "Copy for your Agent",
+      text: (url: string) =>
+        `Read all of ${url} and follow it to make a Harness Map of the current project: its modules with their code, data, commands and Skills, three to five north-star scenarios with quality, cost and speed, and the check of its documents. Let me confirm the modules, the scenarios and the metrics before you measure anything that costs money; write "not measured" for what was not measured, and do not commit. Then give me the path of the page and three findings: the largest overhead, the metrics to follow, and the most important gaps.`,
+    },
     canvas: {
+      ...mapWords.en.canvas,
       label: "Architecture canvas",
-      in: "Zoom in (+)",
-      out: "Zoom out (-)",
-      actual: "Zoom to 100%",
-      fit: "Show all (0)",
-      fitShort: "Fit",
-      full: "Full screen (F)",
-      leave: "Leave full screen (F)",
     },
     board: {
+      ...mapWords.en.board,
       title: "PenguinHarness architecture",
-      how: "Point at a module or a plugin, or click it, to see its code, data, commands and Skills",
       engine: {
         title: "Agent engine",
         loop: ["Reason", "Call tools", "Return results"],
@@ -690,82 +701,12 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
           "on-demand": "On demand",
         },
       },
-      trees: {
-        files: { title: "Project code", of: "", unit: "lines" },
-        data: { title: "Data files", of: "when new", unit: "" },
-        cli: { title: "CLI", of: "prints", unit: "characters" },
-        skills: { title: "Skills", of: "", unit: "characters" },
-      },
-      rest: (count) => `${count} more`,
-      inside: (name) => `Inside ${name}`,
-      usedBy: (modules) => `Used by ${modules}`,
-      usedByMany: (count: number) => `Used by ${count} modules`,
-      and: ", ",
-      unowned: "Belongs to no single module",
-      noModule: "Has no module of its own",
-      outside: "Its code is in another repository",
-      shared: "shared with others",
-      later: "created in use",
-      none: "none",
-      repositories: "Repositories",
-      to: (label, name) => `${label} → ${name}`,
-      from: (label, name) => `${name} → ${label}`,
-    },
-    checklist: {
-      title: "Documents and mirrors",
-      covered: (done, of) => `${done} of ${of} in place`,
-      documents: "Documents",
-      module: "Module",
-      readers: {
-        person: "User docs",
-        developer: "Agent development docs",
-        agent: "Agent usage docs",
-      },
-      none: "Missing",
-      downloads: "Downloads from outside",
-      download: "Download",
-      mirror: "Mirror in China",
-      fallback: "Automatic switch",
-      proof: (download: string, check: string) => `${download}: ${check}, see the code`,
     },
     scenarios: {
-      title: "Every scenario aims for",
-      goal: "better quality, lower cost, higher speed",
-      needs: "Before you start",
-      see: "Expected",
-      cleanUp: "Clean up",
-      and: ", ",
-      change: (by, version) => `${by} vs ${version ?? "previous"}`,
-      points: (n) => `${n} ${/^.1$/.test(n) ? "point" : "points"}`,
-      same: "no change",
-      clear: { better: "better", worse: "worse", unclear: "within the spread of single runs" },
-      copy: "Copy for your Agent",
-      metrics: {
-        quality: {
-          title: "Quality",
-          means: "Share of steps that pass; higher is better",
-        },
-        cost: { title: "Cost", means: "Cost of one run; lower is better" },
-        speed: { title: "Speed", means: "Duration of one run; shorter is better" },
-      },
-      seconds: (n) => `${n} s`,
-      unmeasured: "Not measured",
-      next: "Next",
-      history: (metric, points) => `${metric}: ${points}`,
-      open: (what) => `${what}, see every version`,
-      metric: "Metric",
-      close: "Close",
-      runs: {
-        version: "Version",
-        date: "Date",
-        steps: "Steps passed",
-        cost: "Cost",
-        time: "Time",
-      },
+      ...mapWords.en.scenarios,
       how: (model) =>
         `A script performs these steps in a real browser; the Agent runs on ${model}. Cost is at list price. For each version the chart shows quality over all runs, and the median cost and time.`,
     },
-    copied: "Copied",
   },
 
   amsp: {
