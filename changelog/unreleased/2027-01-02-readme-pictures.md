@@ -3,6 +3,7 @@
 - **Date:** 2027-01-02
 - **Type:** fix
 - **Scope:** `assets`, `landing`
+- **PR:** [#2630](https://github.com/Prism-Shadow/penguin-harness/pull/2630)
 
 [中文版](2027-01-02-readme-pictures.zh.md)
 
