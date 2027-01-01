@@ -6,6 +6,8 @@
  * the tree keyed by locale — keep `S.x` reads inside components. English marketing copy uses lowercase `agent`; preserve the
  * established casing of Workspace, Token, Task, Skill, Trace, and other product terms.
  */
+import { mapWords } from "./map/words.ts";
+
 export const zh = {
   siteName: "PenguinHarness",
   backToTop: "回到顶部",
@@ -26,6 +28,7 @@ export const zh = {
     benchmarks: "评估集",
     leaderboards: "榜单",
     rfcs: "RFCs",
+    map: "Harness Map",
     amsp: "AMSP",
     docs: "文档",
     gallery: "主题包",
@@ -812,6 +815,60 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
    * scripted runs replayed. Protocol names (record kinds, fields, routes) stay as the protocol
    * spells them; the Web App's labels are quoted verbatim from its dictionary.
    */
+  /** The Harness Map (/map). Its name is the same in every language. */
+  map: {
+    ...mapWords.zh,
+    title: "Harness Map",
+    description:
+      "PenguinHarness 的技术全览图：各模块及其对应的代码、数据、命令和 Skill，以及各仓库收录的内容。让你的 Agent 快速了解项目全貌。",
+    lead: "PenguinHarness 的技术全览图，让你的 Agent 快速了解项目全貌",
+    /** What an Agent is handed to read the whole map and explain how to look after it. */
+    prompt: {
+      title: "让 Agent 讲解如何维护这个项目",
+      copy: "复制给 Agent",
+      text: (url: string) =>
+        `请读完 ${url} 。这是 PenguinHarness 的技术全览：有哪些模块，每个模块对应的项目代码、数据文件、CLI 命令和 Skill，应遵守的原则，以及各仓库收录的内容。然后告诉我：\n1. 各仓库的职责，以及一处改动应落在哪个仓库、哪个文件夹。\n2. 修改一个模块前应读哪份 Skill、遵守哪条原则，修改后用哪个场景检验质量、成本与速度。\n3. 目前哪些内容占用 Agent 上下文最多，应优先精简哪一处。\n最后询问我想修改什么。开始开发时，按文中「搭建开发环境」一节操作。`,
+    },
+    /** What an Agent is handed to make such a map of the reader's own project (map-kit/). */
+    replicate: {
+      title: "为你的项目生成同样的 Harness Map",
+      copy: "复制给 Agent",
+      text: (url: string) =>
+        `请读完 ${url} ，按其中的步骤为当前项目生成一份 Harness Map：模块及其对应的代码、数据、命令和 Skill，三至五个北极星场景的质量、成本与速度，以及文档检查。模块划分、场景和指标先经我确认，再做会产生费用的测量；没有测量的一律写「未测」，不要提交代码。完成后告诉我页面的路径，以及三点结论：占用最大的开销、应持续跟踪的指标、最重要的缺口。`,
+    },
+    canvas: {
+      ...mapWords.zh.canvas,
+      label: "PenguinHarness 架构画布",
+    },
+    board: {
+      ...mapWords.zh.board,
+      title: "PenguinHarness 架构",
+      engine: {
+        title: "Agent 引擎",
+        /** What it does over and over. */
+        loop: ["模型推理", "调用工具", "返回结果"],
+      },
+      /** On the line between a layer and the engine. */
+      links: { talk: "任务", extensions: "扩展", manage: "读写", tools: "调用" },
+      /** The official plugins, by where each takes effect. */
+      shipped: {
+        title: "官方插件",
+        from: "随安装包提供",
+        others: "其余从插件市场下载",
+        groups: {
+          "default-agent": "默认 Agent 自动安装",
+          "system-agent": "系统 Agent",
+          "on-demand": "按需启用",
+        },
+      },
+    },
+    scenarios: {
+      ...mapWords.zh.scenarios,
+      how: (model: string) =>
+        `由脚本在真实浏览器中执行上述步骤，Agent 使用的模型为 ${model}。成本按标价计算。图中各版本的质量按全部运行计算，成本与耗时取中位数。`,
+    },
+  },
+
   amsp: {
     /** The tab title and description while the page is open; the static shell carries the English pair (scripts/site-routes.mjs). */
     title: "AMSP：Agent Message Stream Protocol",

@@ -4,8 +4,13 @@
  * reads both (tool-model-bindings.ts), so a plugin judges a model by what goes in and
  * comes out of it without carrying a copy of MMSP's registry.
  */
-import { listSupportedModels, type SupportedModel } from "@prismshadow/mmsp";
-import { acceptsChatAudio, modelClientFor, registryModel } from "@prismshadow/penguin-core";
+import {
+  acceptsChatAudio,
+  listSupportedModels,
+  modelClientFor,
+  registryModel,
+  type SupportedModel,
+} from "@prismshadow/penguin-core/model-registry";
 import { sameEndpoint } from "@prismshadow/penguin-core/model-connection";
 import { catalogEntryFor, PENGUIN_GO_BASE_URL } from "./model-catalog/catalog.js";
 

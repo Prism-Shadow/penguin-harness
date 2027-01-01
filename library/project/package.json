@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
@@ -79,6 +80,10 @@
     "./suggest-id": {
       "types": "./dist/suggest-id.d.ts",
       "import": "./dist/suggest-id.js"
+    },
+    "./config-fault": {
+      "types": "./dist/config-fault.d.ts",
+      "import": "./dist/config-fault.js"
     },
     "./access": {
       "types": "./dist/access.d.ts",
@@ -156,7 +161,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",

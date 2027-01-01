@@ -208,7 +208,7 @@ exit    non-zero = failure (stderr's tail becomes the reason); a timeout (defaul
 
 **宿主触发的命令。** `user_prompt` 命令可以在 `hooks.json` 里带 `"trigger": "host"`，缺省为 `"prompt"`。这样的命令不参与上述咨询，只在宿主按包名启动该包自己的流程时，经 `Session.runUserPromptHook(name, prompt, extras)` 运行：Session 自己补上 id、Trace 路径与 scratchpad 目录，宿主的 `extras` 并入 stdin 字段。调用返回钩子的回答（空回答为 `{}`）；包未安装、或没有宿主触发的命令时返回 `null`。随后由宿主自己把 `context` 以 `sender: "harness"` 标记紧随用户消息、作为普通的 Task 输入发出；这条路径同样不记 `hook` 事件。进程内的 `UserPromptHook` 也有同一个可选字段 `trigger`。
 
-对话模式是 `host` 的一种内置用途。卡片设了 `composerMode` 的插件，会作为开关出现在装有其钩子包的每个 Agent 的输入框**对话模式**菜单里。哪些模式开着保存在 Session 上；人每发出一条消息，服务端经 `runUserPromptHook` 以用户的原话运行这些模式的命令，并按名称顺序把各自的 context 紧随这条消息发出。`plan` 插件的计划模式和 `evolve` 插件的[自进化模式](/self-evolution-mode)都是这样的模式。排队或打断发出的消息带着各自的 context，插话不带。
+对话模式是 `host` 的一种内置用途。卡片设了 `composerMode` 的插件，会作为开关出现在装有其钩子包的每个 Agent 的输入框**对话模式**菜单里。哪些模式开着保存在 Session 上；人每发出一条消息，服务端经 `runUserPromptHook` 以用户的原话运行这些模式的命令，并按名称顺序把各自的 context 紧随这条消息发出。`plan` 插件的计划模式就是这样的模式。排队或打断发出的消息带着各自的 context，插话不带。
 
 三个时机的钩子都会在 stdin 里收到 `modes`，即开着的模式的名称。模式插件的钩子包在模式关闭时同样会被咨询，因此它的 `stop` 和 `pre_tool_use` 命令要先确认列表里有自己的名称再行动。列表在运行开始时确定，一次运行里始终是同一份。子 Agent 收到的是空列表。
 

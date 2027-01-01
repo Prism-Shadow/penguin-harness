@@ -55,7 +55,12 @@ export type {
   SessionBackgroundTasks,
   SwitchModelOpts,
 } from "./session.js";
-export type { SessionServiceEvent, ProjectSummary, ProjectRole } from "./ports.js";
+export type {
+  SessionServiceEvent,
+  ProjectSummary,
+  ProjectConfigFault,
+  ProjectRole,
+} from "./ports.js";
 export type {
   GoalServerEvent,
   SessionServerEvent,
@@ -68,3 +73,5 @@ export type {
   SessionBackgroundEvent,
   SessionApprovalsEvent,
 } from "./ports.js";
+export { SESSION_SCHEMA, SessionSchema } from "./schema.js";
+export { default } from "./plugin.js";

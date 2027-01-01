@@ -56,6 +56,7 @@ export const zh = {
       benchmarks: "评估集",
       leaderboards: "榜单",
       rfcs: "RFCs",
+      map: "Harness Map",
       amsp: "AMSP",
       docs: "文档",
       gallery: "主题包",

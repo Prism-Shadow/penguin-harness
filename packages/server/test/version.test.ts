@@ -5,6 +5,9 @@
  *   prints; a root with nothing pushed reports no harness, and a pushed one reports its store.
  * - The update check reports a newer release with its URL and date; an unreachable endpoint
  *   is still a 200, carrying `error: network` instead of a 5xx.
+ * - When GitHub cannot be reached, limits the caller or answers something else, the release the
+ *   OSS mirror names is reported, with no publish date. A GitHub that is merely silent does not
+ *   hold the mirror's answer back. With both failing, the error is GitHub's.
  * - The lookup names PenguinHarness and its version as its User-Agent.
  * - A plain check is answered from the cache; `?force=1` (the manual check) bypasses it and
  *   the fresh outcome is what later plain checks see.
@@ -42,6 +45,13 @@ import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.j
 import type { TestApp } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
 
+/** The OSS mirror's pointer to its newest release. */
+const MIRROR_POINTER = "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/latest.json";
+function mirrorResponse(tag: string): Response {
+  const releaseBaseUrl = MIRROR_POINTER.replace("latest.json", `releases/${tag}`);
+  return Response.json({ schemaVersion: 1, tag, releaseBaseUrl });
+}
+
 function releaseResponse(tag: string): Response {
   return new Response(
     JSON.stringify({
@@ -54,8 +64,8 @@ function releaseResponse(tag: string): Response {
 }
 
 /**
- * An update-check service over the fetch fake; `calls` counts the lookups that reached it,
- * `requests` holds them as they arrived.
+ * An update-check service over the fetch fake; `calls` counts the lookups that reached GitHub,
+ * `requests` holds every request as it arrived.
  */
 function updateCheck(
   script: FetchScript,
@@ -68,7 +78,11 @@ function updateCheck(
     env,
     clock: { now },
   });
-  return { service, calls: () => releases.calls.length, requests: releases.calls };
+  return {
+    service,
+    calls: () => releases.calls.filter((r) => r.url !== MIRROR_POINTER).length,
+    requests: releases.calls,
+  };
 }
 
 describe("About page", () => {
@@ -197,6 +211,42 @@ describe("UpdateCheckService", () => {
       expect(result.updateAvailable).toBe(false);
       expect(result.latestVersion).toBeNull();
     }
+  });
+
+  it("reports the mirror's release when GitHub gives none", async () => {
+    for (const github of [
+      () => {
+        throw new Error("getaddrinfo ENOTFOUND api.github.com");
+      },
+      () => new Response("limited", { status: 403 }),
+      () => new Response("not json"),
+    ]) {
+      const result = await updateCheck((call) =>
+        call.url === MIRROR_POINTER ? mirrorResponse("v99.0.0") : github(),
+      ).service.check();
+      expect(result).toMatchObject({
+        latestVersion: "99.0.0",
+        updateAvailable: true,
+        releaseUrl: "https://github.com/Prism-Shadow/penguin-harness/releases/tag/v99.0.0",
+        publishedAt: null,
+      });
+      expect(result.error).toBeUndefined();
+    }
+  });
+
+  it("does not wait for a silent GitHub before it takes the mirror's answer", async () => {
+    const result = await updateCheck((call) =>
+      call.url === MIRROR_POINTER ? mirrorResponse("v99.0.0") : new Promise<Response>(() => {}),
+    ).service.check();
+    expect(result.latestVersion).toBe("99.0.0");
+  });
+
+  it("names GitHub's failure when the mirror fails too", async () => {
+    const result = await updateCheck((call) => {
+      if (call.url === MIRROR_POINTER) throw new Error("down");
+      return new Response("limited", { status: 429 });
+    }).service.check();
+    expect(result.error).toBe("rate_limited");
   });
 
   it("reports no update when the latest release is not newer", async () => {
