@@ -37,7 +37,9 @@ export default function bench({ lang, now }) {
     }),
     async before(stage) {
       await openApp(stage, "bench");
-      await stage.click((page) => page.getByRole("button", { name: /^(全屏|Full screen)/ }).first());
+      await stage.click((page) =>
+        page.getByRole("button", { name: /^(全屏|Full screen)/ }).first(),
+      );
       await stage.page.mouse.move(600, 600);
     },
     play() {},
