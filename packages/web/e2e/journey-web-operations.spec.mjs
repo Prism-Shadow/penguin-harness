@@ -26,6 +26,9 @@ const test = base.extend({
       channel: "chromium",
       baseURL,
       viewport: null,
+      // The extension reads in Chrome's language. An emulated one ends for all its pages when the
+      // page that holds it closes, so its little window and the page behind it could disagree.
+      locale: undefined,
       args: [
         `--disable-extensions-except=${EXTENSION}`,
         `--load-extension=${EXTENSION}`,
