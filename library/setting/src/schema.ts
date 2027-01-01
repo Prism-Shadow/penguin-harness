@@ -9,6 +9,13 @@ CREATE TABLE IF NOT EXISTS ui_prefs (
   prefs_json TEXT NOT NULL                    -- {theme?, lastProjectId?, ...} free-form JSON
 );`),
   new CreateTable(`
+CREATE TABLE IF NOT EXISTS user_background_images (
+  user_id    TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+  image      TEXT NOT NULL,                   -- data URL (image/png|jpeg|webp, <= BACKGROUND_IMAGE_MAX_CHARS characters)
+  image_id   TEXT NOT NULL,                   -- content hash; mirrored into ui_prefs.backgroundImageId so a browser fetches the image only when it changed
+  updated_at TEXT NOT NULL
+);`),
+  new CreateTable(`
 CREATE TABLE IF NOT EXISTS server_settings (
   key   TEXT PRIMARY KEY,                     -- setting name, e.g. 'proxy_for_app'
   value TEXT NOT NULL                         -- JSON-encoded value; an absent row means the setting's built-in default

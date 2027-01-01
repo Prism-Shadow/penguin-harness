@@ -4,17 +4,6 @@
 
 import type { UserInfo } from "@prismshadow/penguin-library-principal/types";
 
-/** The cap enforced for a background image, in characters of the data URL. */
-export const BACKGROUND_IMAGE_MAX_CHARS = 1024 * 1024;
-
-/** The custom background's display settings, as the Web App stores them. */
-export interface BackgroundSettingsDto {
-  /** 0–100: how much of the page colour shows through the image. */
-  transparency: number;
-  mode: string;
-  position: string;
-}
-
 /** POST /api/auth/login's body. */
 export interface AuthLoginRequest {
   userId: string;
@@ -24,29 +13,6 @@ export interface AuthLoginRequest {
 /** POST /api/auth/login. */
 export interface AuthResponse {
   user: UserInfo;
-}
-
-/** A group balance pinned beside the user name: which Project's key reads which group's balance. */
-export interface PinnedBalance {
-  projectId: string;
-  provider: string;
-}
-
-/** GET /api/me/background-image. */
-export interface BackgroundImageResponse {
-  /** A PNG / JPEG / WebP data URL, or null when the account holds no image. */
-  image: string | null;
-  imageId: string | null;
-}
-
-/** PUT /api/me/background-image: the image to keep, or null to remove it. */
-export interface BackgroundImageRequest {
-  image: string | null;
-}
-
-/** PUT /api/me/background-image's answer: the id the image is now known by (null once removed). */
-export interface BackgroundImagePutResponse {
-  imageId: string | null;
 }
 
 /**
