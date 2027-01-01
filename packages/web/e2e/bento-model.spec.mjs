@@ -109,7 +109,8 @@ test("choosing a model in Slides changes only the presentation's next turn", asy
 });
 
 // Gate a real provider request so both selectors can be exercised while the engine is waiting.
-// The first model accepts Anthropic effort. The second speaks plain Chat Completions.
+// The first model accepts Anthropic effort. The second speaks Chat Completions, where a model the
+// person added takes a thinking level once its levels are named.
 test("changes a running deck's choices without interrupting or resending its task", async ({
   page,
 }) => {
@@ -247,6 +248,7 @@ test("changes a running deck's choices without interrupting or resending its tas
             modelId: second,
             displayName: "Review endpoint",
             clientType: "openai-chat",
+            thinkingLevels: ["low", "high"],
             baseUrl: review.url,
             apiKey: "sk-mock",
             contextWindow: 200000,
@@ -312,9 +314,7 @@ test("changes a running deck's choices without interrupting or resending its tas
     expect(
       requests.some(
         (r) =>
-          r.model === second &&
-          r.text.includes("Keep this unsent draft.") &&
-          r.effort === undefined,
+          r.model === second && r.text.includes("Keep this unsent draft.") && r.effort === "high",
       ),
     ).toBe(true);
     expect(await current()).toBe(original);
