@@ -7,7 +7,7 @@ PenguinHarness runs on your own computer or server. This page lists every connec
 
 The result:
 
-- **Conversations and files go to the model service you choose.** In the recording, marks planted in the prompt, file names and file contents appeared in requests to that service and nowhere else. With a model on your own machine, they stay there.
+- **Conversations and files go to the model service you choose.** In the recording, marks planted in the prompt, file names and file contents appeared in requests to that service and nowhere else. What you send to a model on your own machine stays there; a search or image tool can use another model.
 - **Services you turn on receive what they need to work.** A connected chat app receives the replies, for example. They are listed [below](#connections-you-start).
 - **An API key you enter goes to its own service**, and to a remote machine you add, so that the machine can use the model. Signing in to ModelScope is different: the PenguinHarness authorization service makes that key and renews it, so the key passes through it.
 - **PenguinHarness has no telemetry**: no usage statistics, analytics or crash reports. Update checks and the plugin market download public files.
