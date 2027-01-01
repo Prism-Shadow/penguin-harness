@@ -127,7 +127,8 @@ let projectModels: ModelsResponse = MODELS;
 /**
  * `chatDefaults` is the Project's `[default_chat]` block the server answers with (none by
  * default), or what each server answers (null for this one: a block, a refusal, or a promise
- * the test settles); `models` its model table ({@link MODELS} by default); `role` the signed-in
+ * the test settles); the Agent list answers once `agentList` settles (at once by default);
+ * `models` its model table ({@link MODELS} by default); `role` the signed-in
  * user's role in it (owner by default). `plugins` is the plugin library and the hook packages the
  * Agent starts with; without it the plugin routes are not there. `account` is the signed-in
  * user's preferences as GET /api/me/prefs answers them (none by default). `extra` answers what
@@ -138,6 +139,7 @@ export function draftWorld(
     chatDefaults?:
       | ChatDefaultsDto
       | ((machine: string | null) => ChatDefaultsDto | Response | Promise<ChatDefaultsDto>);
+    agentList?: Promise<void>;
     models?: ModelsResponse;
     role?: ProjectRole;
     plugins?: { library: PluginItem[]; hooks: string[] };
@@ -232,6 +234,7 @@ export function draftWorld(
     }
     if (path === `${project}/models`) return json(projectModels);
     if (path === `${project}/agents` && method === "GET") {
+      await options.agentList;
       return json({
         agents: [
           {
