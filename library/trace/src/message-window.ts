@@ -32,9 +32,8 @@
  * token totals (via the caller-provided child expander), and the last main-session
  * session/context token readings.
  *
- * Task records (`task_begin` / `task_end`) are skipped, before anything else looks at
- * a message; a `task_begin` only says that the Task before it is over, also when it ended with its
- * tool calls. Tasks are still derived from user prompts here, and skipping keeps every cut,
+ * Task records (`task_begin` / `task_end`) are skipped outright, before anything else looks at
+ * a message: Tasks are still derived from user prompts here, and skipping keeps every cut,
  * count and timing exactly what it is on a Trace written before the records existed — the
  * cached prefix records stay valid, so CACHE_VERSION is unchanged by them. So is it by the
  * in-session switch's Trace handoff, which counts like a summary: no shard written before it
@@ -136,11 +135,6 @@ export interface ScanState {
    * key off it, so a cut can never split what the outline merges.
    */
   runOpen: boolean;
-  /**
-   * The open run began with a completion notice, which counts as a turn once the model is asked
-   * about it: one that a stop hook took before the model has no entry (UserTextItem.unasked).
-   */
-  noticeTurn?: boolean;
 }
 
 export function initialScanState(): ScanState {
@@ -265,7 +259,7 @@ function breakRuns(state: ScanState): void {
 function onTaskStart(
   state: ScanState,
   ms: number | null,
-  entry: "none" | "prompt" | "notice",
+  entryEligible: boolean,
   onBoundary: (stats: WindowPriorStats) => void,
 ): void {
   // A stats row emitted while closing the previous Task lands BEFORE this user item and
@@ -276,14 +270,12 @@ function onTaskStart(
   const boundary = !state.runOpen;
   startTask(state, ms);
   if (boundary) onBoundary({ ...state.totals });
-  if (boundary || entry === "none") state.noticeTurn = entry === "notice";
-  if (entry === "prompt" && (boundary || state.noticeTurn)) countTurn(state);
-  state.runOpen = entry !== "none";
-}
-
-function countTurn(state: ScanState): void {
-  state.totals.turns += 1;
-  state.noticeTurn = false;
+  if (entryEligible) {
+    if (boundary) state.totals.turns += 1;
+    state.runOpen = true;
+  } else {
+    state.runOpen = false;
+  }
 }
 
 /**
@@ -292,14 +284,9 @@ function countTurn(state: ScanState): void {
  * completion notice shares the harness stamp but keeps its independent turn when it starts
  * a Task (`isNotice` — the caller already parsed it), matching the Web reducer.
  */
-function outlineEntry(
-  text: string,
-  sender: string | undefined,
-  isNotice: boolean,
-): "none" | "prompt" | "notice" {
-  if (isNotice) return "notice";
-  if (sender === "harness") return "none";
-  return !parseHandoffMessage(text) && !parseModelSwitchMessage(text) ? "prompt" : "none";
+function outlineEligible(text: string, sender: string | undefined, isNotice: boolean): boolean {
+  if (sender === "harness" && !isNotice) return false;
+  return !parseHandoffMessage(text) && !parseModelSwitchMessage(text);
 }
 
 /**
@@ -329,11 +316,7 @@ export async function scanMessages(
     // Shards never contain origin-carrying messages (core's Writer filters them);
     // defensively skip any that appear rather than mis-shaping the counts.
     if (msg.origin !== undefined && msg.origin.length > 0) continue;
-    if (isTaskRecord(msg)) {
-      if ((msg.payload as { type?: string }).type === "task_begin")
-        state.task.turnToolOutputs = false;
-      continue;
-    }
+    if (isTaskRecord(msg)) continue;
     const ms = tsMs(msg.timestamp);
     const p = msg.payload as Record<string, unknown> & { type?: string; role?: string };
 
@@ -394,7 +377,7 @@ export async function scanMessages(
         onTaskStart(
           state,
           ms,
-          outlineEntry(text, (p as { sender?: string }).sender, notice !== null),
+          outlineEligible(text, (p as { sender?: string }).sender, notice !== null),
           (stats) => onBoundary(i, stats),
         );
         continue;
@@ -405,7 +388,7 @@ export async function scanMessages(
           touchTask(state, ms);
           continue;
         }
-        onTaskStart(state, ms, "prompt", (stats) => onBoundary(i, stats));
+        onTaskStart(state, ms, true, (stats) => onBoundary(i, stats));
         continue;
       }
       if (p.type === "text" && p.role === "assistant" && typeof p.text === "string") {
@@ -552,7 +535,6 @@ export async function scanMessages(
         // outputs have been sent with it (mirrors stream-model's request_begin reset;
         // compaction requests don't consume the pending turn state).
         if (!state.compactionActive) state.task.turnToolOutputs = false;
-        if (!state.compactionActive && state.noticeTurn) countTurn(state);
         if (ms !== null) state.task.reqBeginMs = ms;
         continue;
       }

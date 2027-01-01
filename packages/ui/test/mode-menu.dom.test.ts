@@ -95,11 +95,11 @@ it("keeps the open explanation clear of the switch it explains", async () => {
 it("adds an offer from its row, once", async () => {
   const offers = [
     { ...item("explore", "Explore"), adding: false },
-    { ...item("evolve", "Evolve"), adding: true },
+    { ...item("review", "Review"), adding: true },
   ];
   const { onAdd } = await openMenu({ modes: [], offers });
   await click(text("Explore"));
-  await click(text("Evolve"));
+  await click(text("Review"));
   expect(onAdd.mock.calls).toEqual([["explore"]]);
 });
 

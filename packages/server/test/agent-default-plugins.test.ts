@@ -40,15 +40,6 @@ describe("plugin selection for ordinary new Agents", () => {
     expect(await skillsOf("plain_one")).toEqual([]);
   });
 
-  it("has Self-Evolution Mode on the default Agent from the start, and on another Agent once it is installed there", async () => {
-    expect(await hooksOf("default_agent")).toContain("evolve");
-    await create({ agentId: "later_one", defaultPlugins: true });
-    expect(await hooksOf("later_one")).not.toContain("evolve");
-    const added = await admin.post(`${AGENTS}/later_one/plugins`, { names: ["evolve"] });
-    expect(added.status, await added.clone().text()).toBe(201);
-    expect(await hooksOf("later_one")).toContain("evolve");
-  });
-
   it("installs explicitly selected modes and skills", async () => {
     await create({ agentId: "picked_one", plugins: ["trace-lookup", "plan", "goal"] });
     expect(await hooksOf("picked_one")).toEqual(["goal", "plan"]);
@@ -88,7 +79,6 @@ describe("plugin selection for ordinary new Agents", () => {
     const ticked = listed.filter((p) => p.defaultInstall === true).map((p) => p.name);
     expect(ticked).not.toContain("goal");
     expect(ticked).not.toContain("plan");
-    expect(ticked).not.toContain("evolve");
   });
 
   it("skips a non-empty defaultInstall library when omitted or false, and installs it only when defaultPlugins: true", async () => {
