@@ -220,7 +220,9 @@ export interface Field {
 /** Null where the browser has no WebGL: the stage is then simply dark. */
 export function createField(canvas: HTMLCanvasElement, small: boolean): Field | null {
   const gl = canvas.getContext("webgl", {
-    alpha: false,
+    // All that is drawn is opaque. But whenever a browser shows the canvas empty, it then shows the
+    // page's ground there, and not black.
+    alpha: true,
     antialias: false,
     depth: false,
     powerPreference: "low-power",

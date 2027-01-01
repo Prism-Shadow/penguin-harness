@@ -109,7 +109,6 @@ export class Director {
     this.#width = this.#host.clientWidth;
     this.#height = this.#host.clientHeight;
     this.#resize();
-    this.redraw();
   }
 
   /** A still page draws when something about it changes, and not otherwise. */
@@ -181,7 +180,9 @@ export class Director {
   #resize() {
     const ratio = Math.min(window.devicePixelRatio || 1, LEVELS[this.#level]!.dpr);
     this.#field?.resize(this.#width, this.#height, ratio);
+    // Its new size has emptied the canvas, and the next frame may be one that is left out.
     this.#away = false;
+    this.#draw(0);
   }
 
   #draw(seconds: number, skip = false) {
