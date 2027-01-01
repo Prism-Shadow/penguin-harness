@@ -18,6 +18,8 @@
  */
 import { test, expect } from "@playwright/test";
 import { login, ADMIN_ID, ADMIN_PASSWORD } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
+import { watchSocket } from "./api-socket.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -33,6 +35,8 @@ async function errorRecordCount(page, projectId) {
 
 test("fork from reply: button order + confirm gate + clean fork deletion", async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  // The admin account is shared with other specs, which may have left it in English.
+  await setAccountPrefs(page.request, { lang: "zh" });
 
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
   const projectId = projects.projects[0].projectId;
@@ -72,6 +76,15 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   page.on("response", (r) => {
     if (r.url().includes("/api/"))
       apiLog.push({ t: Date.now(), kind: "res", status: r.status(), url: r.url() });
+  });
+  // Most of them ride the page's API socket, which the two listeners above do not see.
+  const socket = await watchSocket(page);
+  socket.onCall((call) =>
+    apiLog.push({ t: Date.now(), kind: "req", m: call.method, url: call.path }),
+  );
+  socket.onAnswer((answer, call) => {
+    if (answer.status !== undefined)
+      apiLog.push({ t: Date.now(), kind: "res", status: answer.status, url: call.path });
   });
 
   await page.goto(`${BASE}/chat/${sourceId}`);
@@ -122,10 +135,18 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
     (u) => /\/chat\/session-/.test(u.pathname) && !u.pathname.includes(sourceId),
     { timeout: 15_000 },
   );
+  expect(
+    apiLog.filter((e) => e.kind === "req" && /\/api\/sessions\/[^/]+\/fork$/.test(e.url)),
+    "confirm fires one fork request",
+  ).toHaveLength(1);
   const forkId = decodeURIComponent(page.url().split("/chat/")[1]);
   expect(forkId).not.toBe(sourceId);
-  // The fork carries the copied transcript.
-  await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
+  // The fork carries the copied transcript. The source's page stays mounted behind it.
+  await expect(
+    page
+      .locator(`[data-workspace-page="chat:${forkId}"]`)
+      .getByText("Command finished; the result looks as expected."),
+  ).toBeVisible();
 
   // Let the fork page settle (its per-session fetches all done) so the baseline below counts a
   // quiet system, and any record that appears afterwards is attributable to the delete.
@@ -136,10 +157,10 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   const sidebar = page.getByRole("complementary");
   const forkRow = sidebar.locator("li", { hasText: "(1)" }).first();
   await forkRow.hover();
-  await forkRow.getByRole("button", { name: "对话选项" }).click();
+  await forkRow.getByRole("button", { name: "更多操作" }).click();
   await page.getByRole("button", { name: "删除对话" }).click();
   const tDelete = Date.now();
-  await page.getByRole("button", { name: "删除", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "删除", exact: true }).click();
 
   // The app must land somewhere else and the fork row must be gone.
   await page.waitForURL((u) => !u.pathname.includes(forkId), { timeout: 15_000 });

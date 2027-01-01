@@ -312,6 +312,11 @@ test("opening a workbench in a second window leaves the first window's Apps list
 test("a running workbench's versions, portable download and scoped removal live in its Agent's settings", async ({
   page,
 }) => {
+  // The system's save dialog is out of a browser test's reach: as in a browser without one, the
+  // finished file is saved as an ordinary download.
+  await page.addInitScript(() => {
+    globalThis.showSaveFilePicker = undefined;
+  });
   await openChat(page);
   await launchFromChat(page);
   const window = appWindow(page);
@@ -341,6 +346,8 @@ test("a running workbench's versions, portable download and scoped removal live 
   ]);
   const body = await readFile(await download.path());
   expect(download.suggestedFilename()).toMatch(/window-demo.*\.zip$/);
+  // The download panel stays open, across page loads too, until it is closed.
+  await page.getByRole("button", { name: "关闭下载面板" }).click();
   const agent = "download_review";
   const agentRoot = `${BASE}/api/projects/${projectId}/agents`;
   const created = await page.request.post(agentRoot, {
@@ -384,10 +391,14 @@ test("a running workbench's versions, portable download and scoped removal live 
   await page.getByRole("button", { name: "更多 Clear" }).click();
   await page.getByRole("menuitem", { name: "移除", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "确认移除" }).click();
+  // Asked from the page: the test's own client last spoke to the server some seconds ago, and its
+  // idle connection may be closing just now.
   await expect
-    .poll(
-      async () =>
-        (await (await page.request.get(`${copy}?id=window-demo`)).json()).workbenches.length,
+    .poll(() =>
+      page.evaluate(
+        async (url) => (await (await fetch(url)).json()).workbenches.length,
+        `${copy}?id=window-demo`,
+      ),
     )
     .toBe(0);
   await expect(row(page, copyKey)).toHaveCount(0);

@@ -57,16 +57,7 @@ test("a run_in_background subagent runs to completion and reports back unprompte
     timeout: 30_000,
   });
 
-  // The subagents panel knows the child exists (auto-open on spawn, or via the toggle).
-  // Auto-open should have brought the tab up; fall back to the right-dock picker if not.
-  if (
-    (await page.getByRole("tab", { name: "智能体面板", exact: true, selected: true }).count()) === 0
-  ) {
-    await page.getByTestId("dock-toggle-right").click();
-    const picker = page.getByTestId("dock-pick-agents");
-    if (await picker.isVisible().catch(() => false)) await picker.click();
-    else await page.getByRole("tab", { name: "智能体面板", exact: true }).click();
-  }
+  // The subagents panel knows the child exists: the spawn opened it by itself.
   await expect(
     page.getByRole("tab", { name: "智能体面板", exact: true, selected: true }),
   ).toBeVisible();

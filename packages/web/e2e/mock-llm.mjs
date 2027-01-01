@@ -30,8 +30,9 @@
  *    every 200ms for ~8s (reload-midstream.spec reloads while its output streams)
  *  - "slow text test" -> a long text streamed one delta every 200ms for ~8s
  *    (reload-midstream.spec reloads while the TEXT streams)
- *  - "scroll bounce test" -> a three-line paragraph every 50ms for ~4s, for every request of
- *    that conversation (scroll-follow-bounce.spec wheels up while each reply streams)
+ *  - "scroll bounce test" -> a three-line paragraph every 50ms until GET /journey/release, for
+ *    every request of that conversation (scroll-follow-bounce.spec wheels up while each reply
+ *    streams, for as long as the gesture takes on a slow machine)
  *  - "sticky rows test" -> thinking + three tool_use(exec_command) printing long runs of numbers
  *    (sticky-rows.spec scrolls an open output under the pinned group head and tool row)
  *  - last message has tool_result -> final text (turn 2)
@@ -616,10 +617,13 @@ const server = http.createServer((req, res) => {
         }, 300);
         return;
       }
-      block(res, 0, { type: "text", text: "" }, [
-        { type: "text_delta", text: "Subagent dispatched in the background." },
-      ]);
-      messageStop(res, "end_turn", 11);
+      // The turn lasts long enough for the page to show the spawn while it runs.
+      setTimeout(() => {
+        block(res, 0, { type: "text", text: "" }, [
+          { type: "text_delta", text: "Subagent dispatched in the background." },
+        ]);
+        messageStop(res, "end_turn", 11);
+      }, 500);
       return;
     }
 
@@ -929,6 +933,8 @@ const server = http.createServer((req, res) => {
         "up from the bottom must stay exactly where the gesture left them, however much text " +
         "arrives below, until they scroll back down or press the button that returns them.";
       let n = 0;
+      let streaming = true;
+      heldReplies.push(() => (streaming = false));
       const tick = () => {
         n += 1;
         sse(res, "content_block_delta", {
@@ -936,7 +942,8 @@ const server = http.createServer((req, res) => {
           index: 0,
           delta: { type: "text_delta", text: `Paragraph ${n}. ${filler}\n\n` },
         });
-        if (n < 80) {
+        // A minute at most, so a spec that failed half-way leaves no endless reply behind.
+        if (streaming && n < 1200) {
           setTimeout(tick, 50);
         } else {
           sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });

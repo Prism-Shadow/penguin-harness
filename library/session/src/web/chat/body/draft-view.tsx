@@ -687,9 +687,9 @@ export function DraftView({
   }, [persistNow]);
 
   /**
-   * A message was sent before the Project's defaults were known: it stays in the box and goes out
-   * once they are (beforeSend below). Editing it, or going to choose another Agent or folder, takes
-   * that back.
+   * A message was sent before the Project's defaults, or its Agent, were known: it stays in the
+   * box and goes out once they are (beforeSend below). Editing it, or going to choose another
+   * Agent or folder, takes that back.
    */
   const [sendWaiting, setSendWaiting] = useState(false);
 
@@ -961,18 +961,19 @@ export function DraftView({
   );
 
   // The approval mode and the Workspace of the first message come from the Project's defaults, so
-  // it never goes out without them. Sending after a failed read reads them once more.
+  // it never goes out without them. Sending after a failed read reads them once more. Nor does it
+  // go out before its Agent is known: the Agent list may still be on its way after the defaults.
   const readDefaultsAgain = useCallback(() => {
     setDefaultsFailed(false);
     setDefaultsRound((n) => n + 1);
     reloadTarget();
   }, [reloadTarget]);
   const beforeSend = useCallback(() => {
-    if (defaultsApplied) return true;
+    if (defaultsApplied && agentId !== null) return true;
     setSendWaiting(true);
     if (defaultsFailed) readDefaultsAgain();
     return false;
-  }, [defaultsApplied, defaultsFailed, readDefaultsAgain]);
+  }, [defaultsApplied, defaultsFailed, agentId, readDefaultsAgain]);
 
   /**
    * The start dashboard's examples and shortcuts: a click FILLS the composer —
@@ -995,7 +996,7 @@ export function DraftView({
   const readComposerText = useCallback(() => textRef.current, []);
   useEffect(() => {
     if (!sendWaiting) return;
-    // The Agent may come from the defaults as well, one render after them.
+    // The Agent comes from the defaults and the Agent list, a render or more after them.
     if (defaultsApplied ? agentId === null : !defaultsFailed) return;
     setSendWaiting(false);
     if (defaultsApplied) composerRef.current?.send();

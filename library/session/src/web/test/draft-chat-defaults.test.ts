@@ -10,6 +10,8 @@
  *   Workspace.
  * - Given a Project that asks, the create names its approval mode, whether the message was sent
  *   before the defaults arrived or after.
+ * - Given the defaults known and the Agent list still on its way, a first visit's message waits the
+ *   same way, and goes to the Project's Agent once it is known.
  * - Given such a waiting message, editing it or opening the folder picker takes the send back:
  *   nothing goes out by itself.
  * - Given a first read that fails, they are read again and the waiting message goes out with them.
@@ -135,6 +137,26 @@ describe("a new conversation and its Project's defaults", () => {
       ]);
     },
   );
+
+  it("holds a first visit's message until its Agent is known, then sends it once", async () => {
+    let arrive: () => void = () => {};
+    const agentList = new Promise<void>((resolve) => (arrive = resolve));
+    const world = draftWorld({ chatDefaults: DEFAULTS, agentList });
+    const router = await mountDraft();
+    await type(composer(), TEXT);
+    await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
+    await settle();
+
+    await click(button(S.chat.send));
+    await settle();
+    expect(creates(world)).toEqual([]);
+    expect(composer().value).toBe(TEXT);
+    expect(page()).toContain(S.chat.newChatDefaultsWaiting);
+
+    await run(arrive);
+    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+    expect(creates(world)).toEqual(["/srv/default"]);
+  });
 
   it("sends nothing by itself once the folder picker was opened", async () => {
     const { defaults, arrive } = late();
