@@ -39,6 +39,7 @@ import {
 import { CrashNotice, setReportRoute } from "@prismshadow/penguin-ui";
 import { releaseBootWallpaper } from "@prismshadow/penguin-ui/boot";
 import { routePattern } from "../lib/route-pattern";
+import { chatAddress } from "../lib/session-page";
 import { NavigationGuard } from "../lib/unsaved/navigation-guard";
 import { useAuth } from "../state/auth";
 import { useRuntimeLanguages } from "../lib/use-runtime-languages";
@@ -57,10 +58,14 @@ function AuthenticatedShell() {
     (inner, { id, Component }) => <Component key={id}>{inner}</Component>,
     <AppLayout renderRoute={(location) => <ShellRoutes location={location} />} />,
   );
-  const draftProject = location.pathname === "/chat/new" ? location.state?.projectId : undefined;
+  // A new tab can open a chat from a different Project without changing the last selection.
+  const initialProject =
+    location.pathname === "/chat/new"
+      ? location.state?.projectId
+      : chatAddress(location.pathname, new URLSearchParams(location.search)).projectId;
   return (
     <ProjectProvider
-      {...(typeof draftProject === "string" ? { initialProjectId: draftProject } : {})}
+      {...(typeof initialProject === "string" ? { initialProjectId: initialProject } : {})}
     >
       <MachinesProvider>
         <SessionsProvider userEvents={userEvents}>{layout}</SessionsProvider>

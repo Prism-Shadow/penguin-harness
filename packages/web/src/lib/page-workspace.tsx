@@ -34,7 +34,7 @@ import { openFullPage, returnToHostEntry } from "./host-history";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { getSession } from "../api/endpoints";
 import { focusSessionMachine, machineForSession } from "./session-machines";
-import { readsSession } from "./session-page";
+import { chatAddress, readsSession } from "./session-page";
 import { toastApiError } from "./toast-api-error";
 import { PageWorkspaceContext as Context, type SessionLocation } from "./page-workspace-context";
 
@@ -69,7 +69,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     location.pathname + (params.size ? "?" + params.toString() : "") + location.hash;
   const directoryAgent = params.get("workbenches");
   const win = windowInFront(location);
-  const sessionId = matchPath("/chat/:sessionId", location.pathname)?.params.sessionId;
+  const { sessionId, projectId: hostProject } = chatAddress(location.pathname, params);
   const catalog: OpenPage = {
     id: "catalog",
     kind: "catalog",
@@ -80,9 +80,8 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const sys = systems.find((entry) =>
     matchPath({ path: entry.path, end: false }, location.pathname),
   );
-  const hostProject = params.get("project");
   const qualified =
-    sessionId && hostProject && params.has("machine")
+    sessionId && hostProject
       ? scopedChatId(hostProject, params.get("machine") || null, sessionId)
       : null;
   const hosts = useRef(new Map<string, OpenPage>());

@@ -31,7 +31,7 @@ const en = {
   restoreVersion: "Restore",
   askAi: "AI chat",
   railTitle: "Ask AI to change this deck",
-  newChat: "New conversation",
+  newChat: "New chat",
   chooseModel: "Choose chat model",
   modelUnsupported: "Open this presentation in the updated PenguinHarness app to choose a model.",
   defaultModel: "Project default",

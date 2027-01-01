@@ -61,8 +61,8 @@ export interface StreamHandlers {
    * dispatch existed; `heartbeat` never reaches here either way, it is liveness only.
    */
   onEvent?: (name: string, data: unknown, eventId: string | null) => void;
-  /** Connection established (including a successful auto-reconnect, and a reopen after silence). */
-  onOpen?: () => void;
+  /** Each successful open, with the cursor sent on that call (null if there was none). */
+  onOpen?: (lastEventId: string | null) => void;
   /**
    * Connection error. `closed` is true when the stream is over for good — the endpoint
    * answered with a fatal status (401, 403, 404…) — and false when it is being retried,
@@ -124,7 +124,7 @@ export interface MachineStreamHandlers {
    * bounded buffer — the one that means application events were missed.
    */
   onHubEvent?: (event: ServerEvent, eventId: string | null) => void;
-  onOpen?: () => void;
+  onOpen?: StreamHandlers["onOpen"];
   onError?: (closed: boolean) => void;
 }
 

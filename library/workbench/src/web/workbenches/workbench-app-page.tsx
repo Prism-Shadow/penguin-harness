@@ -161,6 +161,7 @@ export function WorkbenchAppPage() {
             at={at}
             onLocation={onLocation}
             onNavigate={onNavigate}
+            sessionTarget="_blank"
           />
         ) : (
           <WorkbenchPageStatus

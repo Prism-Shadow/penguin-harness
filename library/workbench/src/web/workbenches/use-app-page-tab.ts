@@ -20,6 +20,8 @@ import {
   api,
   ApiError,
   openUserEvents,
+  publishUserEvent,
+  watchMachineReplay,
   appPageTab,
   runningWorkbenches,
   WORKBENCH_UPDATED_EVENT,
@@ -110,7 +112,12 @@ export function useAppPageTab({
       ? openUserEvents(
           {
             onRecord: () => undefined,
+            onOpen: machineId === null ? undefined : watchMachineReplay(),
             onServerEvent: (ev) => {
+              // Outside the shell this stream takes the place of the Session list's.
+              publishUserEvent(
+                machineId === null ? ev : { type: "machine_event", machineId, event: ev },
+              );
               if (ev.type !== "workbench_updated" && ev.type !== "workbench_removed") return;
               if (ev.projectId === projectId && ev.agentId === agentId) void load();
             },

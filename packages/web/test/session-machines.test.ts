@@ -6,6 +6,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  focusSessionMachine,
   forgetSessionMachines,
   machineForPath,
   machineForSession,
@@ -50,7 +51,17 @@ describe("where a Session lives", () => {
     expect(machineForPath("/api/projects/p/agents/a/sessions")).toBeNull();
   });
 
-  it("forgets everything on a Project switch", () => {
+  it("keeps an open machine-qualified chat on its server when the Agent list arrives", () => {
+    const leave = focusSessionMachine("s1", "office");
+    forgetSessionMachines();
+    rememberSessionMachine("s1", null);
+    const whileOpen = machineForPath("/api/sessions/s1");
+    leave();
+    expect(whileOpen).toBe("office");
+    expect(machineForPath("/api/sessions/s1")).toBeNull();
+  });
+
+  it("forgets the listed machines on a Project switch", () => {
     rememberSessionMachine("s1", "M1");
     forgetSessionMachines();
     expect(machineForSession("s1")).toBeNull();

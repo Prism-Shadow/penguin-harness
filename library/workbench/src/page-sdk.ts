@@ -7,8 +7,7 @@
  *   `HttpTransport` and the rest of `@prismshadow/amsp`, one ES module with nothing to resolve.
  * - `workbench.js` re-exports it and adds the signed-in reader's door already pointed at this
  *   server: `apiBase`, `transport`, `followSession(id, { tailLimit? })`, `abortSession(id)`; and
- *   the host's chat model picker, model names and native model settings, requested with
- *   `postMessage` on an id.
+ *   the host's chat model picker, model names, native model settings and Session links.
  *
  * The browser build reaches this module as an import, never as a file read beside a package:
  * the desktop app and a hot-pushed build run the server as one bundled file with no
@@ -32,8 +31,7 @@ export interface PageSdkFile {
  * The module a page imports. `import.meta.url` is where it was loaded from, which is how it
  * knows its server's API without being told: the path before `/projects/…` is `/api`, or
  * `/server/<machineId>/api` when the workbench lives on a machine, or whatever a reverse proxy
- * put in front of either. Plain JavaScript, ASCII only, no template literals: it is served as
- * written.
+ * put in front of either. Plain UTF-8 JavaScript, no template literals: it is served as written.
  */
 export const WORKBENCH_MODULE = `// The page SDK of a PenguinHarness workbench: AMSP's browser build, and the signed-in
 // reader's door of the server this page came from. Import it from a page in the workbench's
@@ -139,6 +137,59 @@ function askChatModel(op, current) {
     const type = op === "settings" ? "penguin:open-model-settings" : "penguin:chat-model";
     window.parent.postMessage({ type, id, op, current }, "*");
   });
+}
+
+/**
+ * Follow the selected conversation of this page's Agent. The host sends { to, target, archived,
+ * cost, hasUncosted } or null when unavailable. Close the link when leaving the selection.
+ */
+export function followSessionLink(sessionId, onChange) {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = ({ data }) => onChange(data);
+  const message = { type: "penguin:session-link", sessionId };
+  window.parent.postMessage(message, window.location.origin, [port2]);
+  return () => {
+    port1.postMessage(null);
+    port1.close();
+  };
+}
+
+/** Bind one existing anchor to the selected conversation. Call the return value on deselection. */
+export function bindSessionLink(link, sessionId, locale) {
+  const zh = locale === "zh";
+  function render(info) {
+    link.hidden = !info;
+    if (!info) {
+      link.removeAttribute("href");
+      link.textContent = "";
+      return;
+    }
+    link.href = info.to;
+    link.target = info.target ?? "";
+    link.rel = "noopener";
+    const title = info.archived
+      ? (zh ? "已归档对话" : "Archived conversation")
+      : (zh ? "查看对话" : "View conversation");
+    let amount = "";
+    if (info.cost != null) {
+      amount = info.hasUncosted
+        ? (zh ? "已计价部分 " + info.cost : info.cost + " (partial)")
+        : (zh ? "累计 " + info.cost : info.cost + " total");
+    } else if (info.hasUncosted) amount = zh ? "未定价" : "No price available";
+    link.textContent = amount ? title + (zh ? " · " : ": ") + amount : title;
+  }
+  link.onclick = (event) => {
+    if (link.target) return;
+    event.preventDefault();
+    const to = link.pathname + link.search;
+    window.parent.postMessage({ type: "penguin:navigate", to }, location.origin);
+  };
+  const close = followSessionLink(sessionId, render);
+  return () => {
+    close();
+    link.onclick = null;
+    render(null);
+  };
 }
 
 /** Interrupts the Session's running Task: true when one was running, false when it was idle. */

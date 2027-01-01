@@ -247,6 +247,7 @@ test("changes a running deck's choices without interrupting or resending its tas
             modelId: second,
             displayName: "Review endpoint",
             clientType: "openai-chat",
+            thinkingLevels: ["low", "high"],
             baseUrl: review.url,
             apiKey: "sk-mock",
             contextWindow: 200000,
@@ -312,9 +313,7 @@ test("changes a running deck's choices without interrupting or resending its tas
     expect(
       requests.some(
         (r) =>
-          r.model === second &&
-          r.text.includes("Keep this unsent draft.") &&
-          r.effort === undefined,
+          r.model === second && r.text.includes("Keep this unsent draft.") && r.effort === "high",
       ),
     ).toBe(true);
     expect(await current()).toBe(original);
@@ -344,6 +343,7 @@ test("changes a running deck's choices without interrupting or resending its tas
     await expect(lastTurn).toContainText("Reviewed on the second endpoint.");
     await expect(lastTurn.getByRole("button", { name: "Retry" })).toHaveCount(0);
     expect(await current()).toBe(original);
+    await expect(wb.locator("#session")).toHaveJSProperty("pathname", "/chat/" + original);
   } finally {
     abortGate.resolve();
     gate.resolve();

@@ -81,7 +81,7 @@ import { openMachineEvents, openUserEvents } from "../api/sse";
 import { publishMachinesChanged, useMachines } from "./machines";
 import type { UserEventHandler } from "./user-events";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
-import { publishUserEvent } from "../lib/amsp/user-events";
+import { publishMachineGap, publishUserEvent, watchMachineReplay } from "../lib/amsp/user-events";
 import { mergeCounts, mostRecentFirst } from "../lib/session-merge";
 import {
   forgetSessionMachines,
@@ -2052,23 +2052,20 @@ export function SessionsProvider({
     return () => conn.close();
   }, [store, userEvents]);
 
-  // The machines aggregate (GET /api/projects/:projectId/machines/events): one stream for every
-  // connected machine, each event routed as that machine's word — the routing the retired HTTP
-  // relay once fed into this server's own stream — and re-published wrapped, so every subscriber
-  // of this channel (the archive page) keeps seeing the shape it always did. The hub's own
-  // events (resync_required after a replay the buffer could not honour) are this server's: the
-  // list facts missed are this list's. Reconnects on Project switches; the stream is per Project.
-  // Opened once this window's own content is on screen: it is what sets the hub dialling the
-  // machines.
+  // One stream for this Project's connected machines. Keep each event's source for
+  // subscribers. A gap in the aggregate can mean missed events from any of these machines.
+  // Wait until local content is visible before asking the hub to dial them.
   useEffect(() => {
     if (projectId === null || !shown) return;
     const conn = openMachineEvents(projectId, {
+      onOpen: watchMachineReplay(),
       onMachineEvent: (machineId, event) => {
         applyUserEvent(store, userEvents, event, () => window.location.reload(), machineId);
         publishUserEvent({ type: "machine_event", machineId, event });
       },
       onHubEvent: (ev) => {
         applyUserEvent(store, userEvents, ev, () => window.location.reload());
+        if (ev.type === "resync_required") publishMachineGap();
       },
     });
     return () => conn.close();

@@ -198,7 +198,14 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 10px 14px 6px;
+}
+.rail-head a[href] + span {
+  display: none;
+}
+.rail-head button {
+  flex: none;
 }
 .rail-head h2 {
   margin: 0;

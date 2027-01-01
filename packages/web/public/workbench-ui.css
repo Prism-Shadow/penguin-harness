@@ -206,6 +206,12 @@ a {
 a:hover {
   text-decoration: underline;
 }
+.wb-session-link {
+  font-size: 0.875rem;
+  text-wrap: balance;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 
 hr {
   border: 0;

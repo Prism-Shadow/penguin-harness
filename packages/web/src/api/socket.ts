@@ -878,7 +878,7 @@ export class ApiSocket {
         const headers = (frame.headers as Record<string, string> | undefined) ?? {};
         stream.credited = stream.flow && headers["x-flow"] === "credit";
         stream.failures = 0;
-        stream.handlers.onOpen?.();
+        stream.handlers.onOpen?.(stream.lastEventId);
       } else if ("end" in frame) {
         stream.handlers.onError?.(false);
         this.#reissue(stream, REISSUE_MS);

@@ -12,19 +12,17 @@ import { FakeSocket } from "./fake-socket";
 const handlers = (): StreamHandlers & {
   records: unknown[];
   server: unknown[];
-  opens: number;
+  opens: (string | null)[];
   errors: boolean[];
 } => {
   const h = {
     records: [] as unknown[],
     server: [] as unknown[],
-    opens: 0,
+    opens: [] as (string | null)[],
     errors: [] as boolean[],
     onRecord: (m: unknown) => h.records.push(m),
     onServerEvent: (e: unknown) => h.server.push(e),
-    onOpen: () => {
-      h.opens += 1;
-    },
+    onOpen: (cursor: string | null) => h.opens.push(cursor),
     onError: (closed: boolean) => {
       h.errors.push(closed);
     },
@@ -461,7 +459,7 @@ describe("streams", () => {
       call: { method: "GET", path: "/api/events", headers: { accept: "text/event-stream" } },
     });
     last().receive({ id: 1, status: 200, stream: true, headers: {} });
-    expect(h.opens).toBe(1);
+    expect(h.opens).toEqual([null]);
     last().receive({ id: 1, event: "server_event", eventId: "1-1", data: '{"type":"hello"}' });
     last().receive({ id: 1, event: "message", eventId: "1-2", data: '{"kind":"m"}' });
     expect(h.server).toEqual([{ type: "hello" }]);
@@ -541,7 +539,7 @@ describe("streams", () => {
       },
     });
     last().receive({ id: 2, status: 200, stream: true, headers: {} });
-    expect(h.opens).toBe(2);
+    expect(h.opens).toEqual([null, "7-41"]);
   });
 
   it("re-issues a stream the server ended, and one answered 503, but not one refused", async () => {
@@ -601,7 +599,7 @@ describe("streams", () => {
       call: { method: "GET", path: "/api/events", headers: { accept: "text/event-stream" } },
     });
     last().receive({ id: 1, status: 200, stream: true, headers: {} });
-    expect(h.opens).toBe(1);
+    expect(h.opens).toEqual([null]);
     // One line per failed handshake, naming no count: nothing is being counted up.
     const lines = warn.mock.calls
       .map(([m]) => String(m))
@@ -902,7 +900,7 @@ describe("robustness", () => {
     await openViaReady();
     socket.stream("/api/events", h);
     last().receive({ id: 1, status: 200, stream: true, headers: {} });
-    expect(h.opens).toBe(1);
+    expect(h.opens).toEqual([null]);
     last().drop(); // the stream is parked; the reconnect is one backoff step out
     const answers = [
       socket.call("GET", "/api/a"),
@@ -935,7 +933,7 @@ describe("robustness", () => {
       },
     ]);
     last().receive({ id: 4, status: 200, stream: true, headers: {} });
-    expect(h.opens).toBe(2);
+    expect(h.opens).toEqual([null, null]);
     warn.mockRestore();
   });
 
@@ -1051,7 +1049,7 @@ describe("deadlines", () => {
     expect(warn.mock.calls.some(([m]) => String(m).includes("not opened in"))).toBe(true);
     // Once opened, the deadline is off: a long quiet stream is not re-issued.
     last().receive({ id: 2, status: 200, stream: true, headers: {} });
-    expect(h.opens).toBe(1);
+    expect(h.opens).toEqual([null]);
     vi.advanceTimersByTime(20_000);
     expect(last().frames()).toHaveLength(3);
     warn.mockRestore();

@@ -1,5 +1,13 @@
+import { matchPath } from "react-router";
 import { machineForSession } from "./session-machines";
 import { pageSessionId, type OpenPage } from "./page-layout";
+
+/** Only a machine-qualified chat names its Project. An empty machine means this server. */
+export function chatAddress(pathname: string, params: URLSearchParams) {
+  const sessionId = matchPath("/chat/:sessionId", pathname)?.params.sessionId;
+  const projectId = sessionId && params.has("machine") ? params.get("project") || null : null;
+  return { sessionId, projectId };
+}
 
 /**
  * Whether a page shows this conversation of this machine: by the Session its host authorized,

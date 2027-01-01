@@ -680,6 +680,7 @@ let sdk; // undefined until tried, null when this server has none
 let reader = null;
 let transcript = newConversation();
 let followedId = null;
+let closeSessionLink = null;
 let approvals = [];
 let decidingCalls = new Set();
 let approvalRead = 0;
@@ -707,6 +708,8 @@ async function loadSdk() {
 }
 
 function stopFollowing() {
+  closeSessionLink?.();
+  closeSessionLink = null;
   reader?.close();
   reader = null;
   followedId = null;
@@ -782,6 +785,7 @@ async function follow(sessionId) {
   const deck = open;
   followedId = sessionId;
   if (!(await loadSdk()) || !deck || open !== deck || followedId !== sessionId) return;
+  closeSessionLink = sdk.bindSessionLink?.($("session"), sessionId, locale);
   // The rail retains 40 messages. The SDK window counts whole Tasks, not
   // records, so even a long tool run is restored with its own original turn.
   const mine = (reader = sdk.followSession(sessionId, { tailLimit: 40 }));
@@ -848,9 +852,8 @@ async function refreshTalk() {
     deck.effort = null;
   }
   const running = talk.status !== null && talk.status !== "idle";
-  if (talk.sessionId !== null && (followedId !== talk.sessionId || reader === null))
-    void follow(talk.sessionId);
   if (talk.sessionId === null) stopFollowing();
+  else void follow(talk.sessionId);
   // The stream says when a task ends; this is for a server without it, and for a missed end.
   if (running || deck.pendingModel || deck.waitingChoice) {
     if (talk.sessionId) void pendingApprovals(talk.sessionId);
@@ -906,12 +909,8 @@ async function ask(text, firstModel = null) {
     renderTalk();
     return;
   }
-  const { sessionId } = await res.json();
-  talk.sessionId = sessionId;
-  void models.readSessionModel(o, sessionId).catch(() => undefined);
-  ++talkRevision;
-  await follow(sessionId);
-  talkTimer = setTimeout(() => void refreshTalk(), 4000);
+  // The reply names the submitted task's Session. New chat may already have replaced it.
+  await refreshTalk();
 }
 
 // ---- wiring -------------------------------------------------------------------------------

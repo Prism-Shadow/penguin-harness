@@ -15,6 +15,7 @@
  * - A row's box shows while the row is hovered, and only then: one ticked and unticked again does
  *   not stay painted beside the hovered row's.
  * - Unarchiving a program's Session from its row puts it in the sidebar, wearing its CLI glyph.
+ * - A retained machine-qualified page sees both a restore and a later archive in another tab.
  * - Select all chooses the whole group, its second page included; unticking one row keeps the
  *   rest; Deselect all clears it.
  * - Choosing two rows and deleting them asks first, then removes them for good.
@@ -76,7 +77,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   const scratch = await create("Scratch notes");
   await create("Release checklist");
   await create("Nightly batch", { source: "cli" });
-  await create("Index rebuild", { source: "cli" });
+  const index = await create("Index rebuild", { source: "cli" });
   const digest = await create("Weekly digest", { source: "cli" });
 
   await setAccountPrefs(page.request, { lang: "zh" });
@@ -108,8 +109,10 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await expect(page).toHaveURL(new RegExp(scratch));
   await archiveRow("Scratch notes");
   await expect(page).toHaveURL(/\/chat\/new$/);
+  const current = page.locator("[data-pane]");
+  await expect(current.getByPlaceholder(/输入消息/)).toBeVisible();
   await expect(
-    page.getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。"),
+    current.getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。"),
   ).toHaveCount(0);
 
   // Settings › 已归档对话.
@@ -171,11 +174,28 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await page.getByRole("option", { name: "全部来源" }).click();
   await expect(dialog.getByText("Nightly batch", { exact: true })).toBeVisible();
 
+  // Leave a machine-qualified chat open behind App Center while Settings restores it.
+  const other = await page.context().newPage();
+  const scope = new URLSearchParams({ project: projectId, machine: "" });
+  const qualified = `${BASE}/chat/${index}?${scope}`;
+  await other.goto(qualified);
+  await expect(other.getByRole("button", { name: "取消归档" })).toBeVisible();
+  await other
+    .getByRole("link", { name: /应用中心/ })
+    .first()
+    .click();
+  await expect(other).toHaveURL("/apps");
+
   // Unarchive one of the program's Sessions: it joins the sidebar, with its CLI mark.
   const rebuild = dialog.locator("li", { hasText: "Index rebuild" });
   await rebuild.getByRole("button", { name: "取消归档" }).click();
   await expect(dialog.getByText("Index rebuild", { exact: true })).toHaveCount(0);
   await expect(sidebar.getByText("Index rebuild")).toBeVisible();
+  await other.goBack();
+  await expect(other).toHaveURL(qualified);
+  await expect(other.getByPlaceholder(/输入消息/)).toBeVisible();
+  await other.goForward();
+  await expect(other).toHaveURL("/apps");
 
   // Select all chooses the whole group, the page not shown included; unticking one keeps the
   // rest; Deselect all clears it.
@@ -249,6 +269,13 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await expect(rowBoxes).toHaveCount(10);
   await expect(next).toHaveCount(0);
   await page.keyboard.press("Escape");
+
+  // The same retained page must notice the reverse change as well.
+  await archiveRow("Index rebuild");
+  await other.goBack();
+  await expect(other).toHaveURL(qualified);
+  await expect(other.getByRole("button", { name: "取消归档" })).toBeVisible();
+  await other.close();
 
   // An archived Session's URL: the stub, then the conversation once unarchived.
   await page.goto(`${BASE}/chat/${digest}`);

@@ -23,6 +23,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  api,
+  formatMoney,
+  subscribeUserEvents,
   forwardFrameKeys,
   PAGE_FRAME_SANDBOX,
   readDocumentTheme,
@@ -50,10 +53,19 @@ interface FrameProps extends FrameLocation {
   tab: WorkbenchTab;
   /** The page asked to fill the app; absent where it already does (the full page). */
   onFillApp?: () => void;
+  /** A standalone page cannot keep its editor mounted while navigating to a conversation. */
+  sessionTarget?: "_blank";
 }
 
-export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location }: FrameProps) {
-  const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
+export function WorkbenchFrame({
+  projectId,
+  agentId,
+  tab,
+  onFillApp,
+  sessionTarget,
+  ...location
+}: FrameProps) {
+  const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk, currency } = useTheme();
   const lang = documentLangFor(useLocale().locale);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const src = useFrameLocation(frameRef, workbenchUiUrl(tab), location);
@@ -92,6 +104,7 @@ export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location
   // anyway rather than hidden forever.
   const frameKey = `${tab.tabId}@${tab.uiRev}`;
   const [shownKey, setShownKey] = useState<string | null>(null);
+  const [link, setLink] = useState<{ sessionId: string; port: MessagePort } | null>(null);
   const detachKeys = useRef<() => void>(() => undefined);
   useEffect(() => () => detachKeys.current(), []);
   const onFrameLoad = useCallback(() => {
@@ -99,6 +112,7 @@ export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location
     // The page's keys reach the app too, so the palette still answers after focus moves into it.
     detachKeys.current();
     detachKeys.current = forwardFrameKeys(frameRef.current);
+    setLink(null);
     setShownKey(frameKey);
   }, [applyTheme, frameKey]);
   useEffect(() => {
@@ -107,14 +121,70 @@ export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location
   }, [frameKey]);
 
   useEffect(() => {
-    if (onFillApp === undefined) return;
     const onMessage = (e: MessageEvent) => {
       if (e.source !== frameRef.current?.contentWindow) return;
-      if ((e.data as { type?: unknown } | null)?.type === FILL_APP_MESSAGE) onFillApp();
+      if (e.data?.type === FILL_APP_MESSAGE) onFillApp?.();
+      if (e.origin !== window.location.origin || e.data?.type !== "penguin:session-link") return;
+      const port = e.ports[0];
+      if (port && typeof e.data.sessionId === "string")
+        setLink({ sessionId: e.data.sessionId, port });
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [onFillApp]);
+
+  // A page names its selected Session. Other windows can keep using it too, even when
+  // nothing on this page changes. Reconcile on idle without following its transcript.
+  useEffect(() => {
+    if (!link) return;
+    const { sessionId, port } = link;
+    const machine = tab.machineId;
+    let read = 0;
+    const load = async () => {
+      // The same app can run on another Agent. Check the selection before reading its cost.
+      const { session } = await api.getSession(sessionId, machine);
+      if (session.projectId !== projectId || session.agentId !== agentId) return null;
+      const { usage } = await api
+        .getSessionUsage(projectId, sessionId, machine)
+        .catch(() => ({ usage: null }));
+      const scope = new URLSearchParams({ project: projectId, machine: machine ?? "" });
+      return {
+        to: "/chat/" + encodeURIComponent(sessionId) + "?" + scope,
+        target: sessionTarget,
+        archived: session.archived,
+        cost: usage?.cost == null ? null : formatMoney(usage.cost, currency),
+        hasUncosted: usage?.hasUncosted ?? false,
+      };
+    };
+    const refresh = async () => {
+      const version = ++read;
+      const value = await load().catch(() => null);
+      if (read === version) port.postMessage(value);
+    };
+    port.onmessage = () => setLink((active) => (active === link ? null : active));
+    const unsubscribe = subscribeUserEvents(
+      (event) => {
+        if ((event.type === "machine_event" ? event.machineId : null) !== machine) return;
+        const ev = event.type === "machine_event" ? event.event : event;
+        if (ev.type === "resync_required") void refresh();
+        if (
+          (ev.type === "session_archived" ||
+            ev.type === "session_deleted" ||
+            (ev.type === "session_state" && ev.state === "idle")) &&
+          ev.projectId === projectId &&
+          ev.sessionId === sessionId
+        )
+          void refresh();
+      },
+      machine === null ? undefined : refresh,
+    );
+    void refresh();
+    return () => {
+      ++read;
+      port.onmessage = null;
+      unsubscribe();
+    };
+  }, [link, projectId, agentId, tab.machineId, currency, sessionTarget]);
 
   return (
     // No fill of its own: the page sits on the surface its host shows through (the window's

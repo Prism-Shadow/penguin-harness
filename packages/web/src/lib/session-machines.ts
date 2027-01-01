@@ -60,9 +60,8 @@ export function machineForSession(sessionId: string): string | null {
   return owners.get(sessionId) ?? null;
 }
 
-/** Forgets everything — for a project switch, where the whole list is about to be rebuilt. */
+/** A list rebuild forgets its rows. Only the qualified page can release its own binding. */
 export function forgetSessionMachines(): void {
-  foreground = null;
   owners.clear();
   knownHere.clear();
 }

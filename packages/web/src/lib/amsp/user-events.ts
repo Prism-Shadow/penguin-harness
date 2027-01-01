@@ -1,20 +1,17 @@
 /**
- * This server's user channel (`/api/events`), for the surfaces beside the Session list.
- *
- * The one connection is opened by the Session list's provider (state/sessions.tsx), which routes
- * every event into the list first and then hands it here. A page that lists Sessions of its own —
- * the archive page — listens instead of opening a second EventSource, so it hears exactly what
- * the list hears, in the same order.
+ * The shell shares the Session list's user stream and machines aggregate. A full-page
+ * app outside the shell shares its own server's stream instead. Other surfaces listen
+ * here rather than opening another connection.
  */
 import type { ServerEvent } from "@prismshadow/penguin-server/api";
 
 type Listener = (ev: ServerEvent) => void;
 
-const listeners = new Set<Listener>();
+const listeners = new Map<Listener, (() => void) | undefined>();
 
-/** Calls `fn` with every server event of this server's user channel until the returned function is called. */
-export function subscribeUserEvents(fn: Listener): () => void {
-  listeners.add(fn);
+/** Machine readers can also invalidate a snapshot when the stream could not replay. */
+export function subscribeUserEvents(fn: Listener, onMachineGap?: () => void): () => void {
+  listeners.set(fn, onMachineGap);
   return () => {
     listeners.delete(fn);
   };
@@ -22,5 +19,20 @@ export function subscribeUserEvents(fn: Listener): () => void {
 
 /** Hands one server event to every listener (the provider's call). */
 export function publishUserEvent(ev: ServerEvent): void {
-  for (const fn of [...listeners]) fn(ev);
+  for (const fn of [...listeners.keys()]) fn(ev);
+}
+
+/** The aggregate and the full-page stream can both reopen before their first numbered
+ * event. Without a cursor the server starts fresh; no replay or resync notice follows. */
+export function watchMachineReplay() {
+  let opened = false;
+  return (lastEventId: string | null) => {
+    if (opened && lastEventId === null) publishMachineGap();
+    opened = true;
+  };
+}
+
+/** A gap belongs to the stream, not to any one machine. */
+export function publishMachineGap(): void {
+  for (const refresh of [...listeners.values()]) refresh?.();
 }

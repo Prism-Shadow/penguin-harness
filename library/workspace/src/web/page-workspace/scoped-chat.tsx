@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { Activity, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { EmptyState, Spinner } from "@prismshadow/penguin-ui";
 import {
   getSession,
@@ -23,11 +23,13 @@ function QualifiedSession({ page, children }: { page: OpenPage; children: ReactN
   const targetProject = query.get("project");
   const machineId = query.get("machine") || null;
   const id = pageSessionId(page);
-  const [result, setResult] = useState<OpenPage["sessionHost"]>();
-  const [error, setError] = useState<string | null>(null);
-  const authorized = page.sessionHost ?? result;
+  const [session, setSession] = useState(page.sessionHost?.session ?? null);
+  // Undefined while checking, null once this visit has been authorized.
+  const [error, setError] = useState<string | null>();
+  // Activity restarts this effect when the page returns. The named machine, not the
+  // retained row or a same-id sidebar entry, says which view to open.
   useEffect(() => {
-    if (authorized || !project || project !== targetProject) return;
+    if (!project || project !== targetProject) return;
     let current = true;
     void getSession(id, machineId)
       .then(({ session }) => {
@@ -36,24 +38,35 @@ function QualifiedSession({ page, children }: { page: OpenPage; children: ReactN
           setError(S.chat.sessionNotFound);
           return;
         }
-        setResult({ session, machineId, isolatedDraft: true });
+        setError(null);
+        setSession(session);
       })
       .catch((reason: unknown) => {
         if (current) setError(apiErrorText(reason));
       });
     return () => {
       current = false;
+      setError(undefined);
     };
-  }, [authorized, project, targetProject, id, machineId]);
+  }, [project, targetProject, id, machineId]);
+  const ready = error === null && session !== null && project === targetProject;
   useLayoutEffect(() => {
-    if (authorized && project === targetProject) return focusSessionMachine(id, machineId);
-  }, [authorized, project, targetProject, id, machineId]);
+    if (ready) return focusSessionMachine(id, machineId);
+  }, [ready, id, machineId]);
   if (error || (project && project !== targetProject))
     return <EmptyState title={error ?? S.chat.sessionNotFound} />;
-  if (!authorized || !project) return <Spinner label={S.common.loading} />;
+  // Keep the draft mounted, but do not read history or show the old chat while checking.
+  const sessionHost = session && { session, machineId, isolatedDraft: true };
   return (
-    <PageIdentity.Provider value={{ ...page, sessionHost: authorized }}>
-      {children}
-    </PageIdentity.Provider>
+    <>
+      {!ready && <Spinner label={S.common.loading} />}
+      {sessionHost && (
+        <Activity mode={ready ? "visible" : "hidden"}>
+          <PageIdentity.Provider value={{ ...page, sessionHost, setSession }}>
+            {children}
+          </PageIdentity.Provider>
+        </Activity>
+      )}
+    </>
   );
 }

@@ -40,6 +40,7 @@ let loaded = false;
 let requestVersion = 0;
 let listSignature = "";
 let detailSignature = "";
+let linked = null;
 let sdk; // undefined until tried, null when it cannot be loaded
 let sdkLoad = null;
 let live = null; // the open question's reader: { id, sessionId, reader, view, settling }
@@ -236,6 +237,19 @@ function answerNode(text) {
   return box;
 }
 
+function syncLink(sessionId) {
+  if (linked?.sessionId === sessionId) return;
+  linked?.close?.();
+  linked = null;
+  if (!sessionId) return;
+  const current = { sessionId };
+  linked = current;
+  loadSdk().then(() => {
+    if (linked === current)
+      current.close = sdk?.bindSessionLink?.($("session"), sessionId, language);
+  });
+}
+
 function renderTicket() {
   const ticket = tickets.find((item) => item.id === selected);
   if (!ticket) return;
@@ -317,8 +331,9 @@ function loadSdk() {
 
 function syncLive() {
   const ticket = tickets.find((item) => item.id === selected);
-  const wanted =
-    dialog.open && !document.hidden && ticket?.status === "running" && sdk !== null ? ticket : null;
+  const visible = dialog.open && !document.hidden ? ticket : null;
+  syncLink(visible?.sessionId);
+  const wanted = visible?.status === "running" && sdk !== null ? visible : null;
   if (live && live.id === wanted?.id && live.sessionId === wanted.sessionId) return;
   if (live) {
     live.reader?.close();
