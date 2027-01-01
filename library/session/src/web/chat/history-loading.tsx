@@ -56,7 +56,10 @@ const SKELETON_MS = 1_000;
  * A machine's alias from the live machines account, and whether the account has answered: a
  * row that names the machine waits for it, so its words do not change when the name arrives.
  */
-function useMachineAlias(machineId: string | null): { alias: string | null; known: boolean } {
+export function useMachineAlias(machineId: string | null): {
+  alias: string | null;
+  known: boolean;
+} {
   const machines = useMachines();
   const alias =
     machineId === null

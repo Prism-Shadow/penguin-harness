@@ -520,6 +520,9 @@ export const en: Strings = {
     /** A create that 404s: the server predates the terminal API (or the shell attached to an older one). */
     noTerminalApi:
       "this server's runtime predates the terminal. Update the runtime itself; a restart or a hot push does not add it",
+    commandsUnsupported:
+      "The version on this machine is too old to run commands here. Copy the command and run it in a terminal",
+    commandNeedsClick: "Only your own click runs a command",
     status: {
       connecting: "connecting",
       ready: "ready",
@@ -4599,6 +4602,13 @@ export const en: Strings = {
       `PenguinHarness on ${machine} is too old to delete a workspace. Update it on the Machines page first.`,
     tempWorkspaces: "Temporary workspaces",
     onMachine: (name: string, machine: string) => `${name} [SSH: ${machine}]`,
+    commandPlace: (folder, machine) => `${folder} on ${machine}`,
+    commandTempFolder: "Temporary workspace",
+    commandOffline:
+      "The sandbox of this conversation has no access to other networks. A sign-in over the network will fail.",
+    commandReadOnly: "The sandbox of this conversation is read-only. A sign-in cannot be saved.",
+    commandHomeReadOnly:
+      "The sandbox of this conversation does not write to the home folder. A sign-in saved there will not last.",
     machineTag: (machine: string) => `[SSH: ${machine}]`,
     newSessionInWorkspace: "New chat in this workspace",
     start: {
@@ -7176,6 +7186,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       workspace_missing: "This Session's Workspace no longer exists.",
       workspace_not_found: "That Workspace does not exist, or is not a directory.",
       session_not_found: "This Session no longer exists, or you do not have access.",
+      session_archived: "The conversation is archived. No command runs in it.",
+      command_running: "This command is still running.",
+      command_not_startable:
+        "The sandbox of this conversation cannot be applied here. The command was not run.",
+      command_not_readable: "The command has characters that cannot be seen. It was not run.",
       session_forbidden: "You do not have access to this Session.",
       session_deleting: "This Session is being deleted.",
       approval_not_found: "This approval request was already answered, or is no longer valid.",

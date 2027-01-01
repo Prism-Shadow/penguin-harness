@@ -8,13 +8,15 @@
  *   missing, but only once the plugins loaded at run time are known.
  * - A plugin whose component throws leaves that reply to the app.
  * - Copy takes the reply as text.
+ * - Each reply of the conversation gets its own terminal, older ones too; a subagent's gets none.
  */
 import { createElement } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
-import type { ReplyBodyProps, ReplyRenderer } from "@prismshadow/penguin-web-plugin";
+import type { ReplyBodyProps, ReplyRenderer, ReplyTerminal } from "@prismshadow/penguin-web-plugin";
 import { ClipboardWriterProvider } from "@prismshadow/penguin-ui";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
+import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import {
   setReplyRenderers,
   setRuntimeReplyRenderers,
@@ -64,7 +66,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function show(): Promise<HTMLElement> {
+async function show(more: Partial<StreamRenderContext> = {}): Promise<HTMLElement> {
   const ctx = {
     pendingApprovals: new Map(),
     onApprove: async () => {},
@@ -72,6 +74,7 @@ async function show(): Promise<HTMLElement> {
     taskRunning: false,
     answering: { conversation: "s-1", fill },
     a2uiActions: { interactive: true, fill, lang: "en" as const },
+    ...more,
   };
   const stream = createElement(MessageStream, {
     items: ITEMS,
@@ -142,4 +145,25 @@ it("keeps a reply readable when its plugin fails on it", async () => {
   expect(container.textContent).not.toContain("<Card");
   await copyReply(container);
   expect(writeClipboard).toHaveBeenCalledWith("Rain.\n\nSun.\n\n");
+});
+
+it("gives each reply of the conversation a terminal of its own, and a subagent's none", async () => {
+  const draws: ReplyRenderer = {
+    Body: ({ terminal }) => createElement("p", { className: "at" }, terminal?.place ?? "none"),
+    plain: (text) => text,
+  };
+  setRuntimeReplyRenderers([{ renderer: draws, from: "sky", order: 1 }]);
+  const terminal = (place: string): ReplyTerminal => ({
+    place,
+    start: () => Promise.reject(new Error("not here")),
+    find: () => Promise.resolve(null),
+  });
+  const answering = { conversation: "s-1", fill, terminal };
+  const places = (page: HTMLElement) =>
+    [...page.querySelectorAll(".at")].map((each) => each.textContent);
+  const own = places(await show({ answering }));
+  expect(own).not.toContain("none");
+  expect(new Set(own).size).toBe(2);
+  await unmountAll();
+  expect(places(await show({ answering, origin: ["helper"] }))).toEqual(["none", "none"]);
 });

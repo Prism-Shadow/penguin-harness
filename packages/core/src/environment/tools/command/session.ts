@@ -27,7 +27,7 @@
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import type { ToolResult } from "../types.js";
-import type { ConfinedSpawn } from "../../../interfaces/index.js";
+import type { CommandLaunch, ConfinedSpawn } from "../../../interfaces/index.js";
 import { runnerLineFilter } from "./runner-lines.js";
 import { CappedTextBuffer, WakeSignal } from "../background/index.js";
 import { sessionShell } from "./shell.js";
@@ -106,6 +106,57 @@ export interface SpawnOptions {
   confine?: (argv: readonly string[], opts: { cwd: string }) => ConfinedSpawn;
 }
 
+/**
+ * What starting a command comes to: the session shell, PATH put together for it, and the
+ * sandbox around it. Pipes ({@link ManagedSession}) and a terminal the host opens for a person
+ * (`Environment.commandLaunch`) both start exactly this.
+ */
+export function commandLaunch(
+  opts: SpawnOptions,
+): CommandLaunch & { runnerLines?: readonly string[] } {
+  const shell = sessionShell();
+  // `opts.cmd` stays the command as the caller wrote it — it is what the host lists and
+  // what the model is shown; only the string actually handed to the shell carries the
+  // PATH statement in front of it.
+  const prependDirs = opts.pathPrepend ?? [];
+  const appendDirs = opts.pathAppend ?? [];
+  const prefix = pathShellPrefix(shell.name, prependDirs, appendDirs);
+  // Login shells with a statement dialect (`bash`/`sh`/`zsh`/…, `fish`, `nu`) assemble the
+  // final PATH inside the shell AFTER the login profile runs; non-profile shells (`pwsh`,
+  // `powershell`, `cmd`) and custom basenames assemble PATH directly in `baseEnv` after vault
+  // and control overrides so install paths are never interpolated into shell source text.
+  let baseEnv: NodeJS.ProcessEnv = opts.env;
+  if (prefix === "") {
+    if (prependDirs.length > 0) baseEnv = prependPathEnv(baseEnv, prependDirs);
+    if (appendDirs.length > 0) baseEnv = appendPathEnv(baseEnv, appendDirs);
+  }
+  // Native Windows `cmd.exe` searches the working directory (the model-writable Workspace)
+  // before PATH unless `NoDefaultCurrentDirectoryInExePath` is set in its environment.
+  if (
+    process.platform === "win32" &&
+    shell.name === "cmd" &&
+    !Object.keys(baseEnv).some((k) => k.toUpperCase() === "NODEFAULTCURRENTDIRECTORYINEXEPATH")
+  ) {
+    baseEnv = { ...baseEnv, NoDefaultCurrentDirectoryInExePath: "1" };
+  }
+  // The confinement seam runs BEFORE spawn on the exact argv (shell included), so a
+  // confiner that cannot enforce its policy aborts the spawn by throwing (fail-closed)
+  // rather than letting the command run unconfined. The rewritten argv is spawned in
+  // place of the original; env assembly is unaffected (the runner inherits it), except
+  // for the entries the runner itself asked for, which go on top.
+  const argv = [shell.command, ...shell.args, prefix + opts.cmd];
+  const confined = opts.confine ? opts.confine(argv, { cwd: opts.cwd }) : { argv };
+  if (confined.argv[0] === undefined) {
+    throw new Error("spawn confiner returned an empty argv");
+  }
+  return {
+    argv: confined.argv,
+    cwd: opts.cwd,
+    env: confined.env === undefined ? baseEnv : { ...baseEnv, ...confined.env },
+    ...(confined.runnerLines !== undefined ? { runnerLines: confined.runnerLines } : {}),
+  };
+}
+
 export class ManagedSession {
   /** Timestamp of the last access (used for LRU / idle reaping). */
   lastUsed: number = Date.now();
@@ -130,45 +181,10 @@ export class ManagedSession {
   constructor(opts: SpawnOptions) {
     this.cmd = opts.cmd;
     this.cwd = opts.cwd;
-    const shell = sessionShell();
-    // `cmd` above keeps the command as the caller wrote it — it is what the host lists and
-    // what the model is shown; only the string actually handed to the shell carries the
-    // PATH statement in front of it.
-    const prependDirs = opts.pathPrepend ?? [];
-    const appendDirs = opts.pathAppend ?? [];
-    const prefix = pathShellPrefix(shell.name, prependDirs, appendDirs);
-    // Login shells with a statement dialect (`bash`/`sh`/`zsh`/…, `fish`, `nu`) assemble the
-    // final PATH inside the shell AFTER the login profile runs; non-profile shells (`pwsh`,
-    // `powershell`, `cmd`) and custom basenames assemble PATH directly in `baseEnv` after vault
-    // and control overrides so install paths are never interpolated into shell source text.
-    let baseEnv: NodeJS.ProcessEnv = opts.env;
-    if (prefix === "") {
-      if (prependDirs.length > 0) baseEnv = prependPathEnv(baseEnv, prependDirs);
-      if (appendDirs.length > 0) baseEnv = appendPathEnv(baseEnv, appendDirs);
-    }
-    // Native Windows `cmd.exe` searches the working directory (the model-writable Workspace)
-    // before PATH unless `NoDefaultCurrentDirectoryInExePath` is set in its environment.
-    if (
-      process.platform === "win32" &&
-      shell.name === "cmd" &&
-      !Object.keys(baseEnv).some((k) => k.toUpperCase() === "NODEFAULTCURRENTDIRECTORYINEXEPATH")
-    ) {
-      baseEnv = { ...baseEnv, NoDefaultCurrentDirectoryInExePath: "1" };
-    }
-    // The confinement seam runs BEFORE spawn on the exact argv (shell included), so a
-    // confiner that cannot enforce its policy aborts the spawn by throwing (fail-closed)
-    // rather than letting the command run unconfined. The rewritten argv is spawned in
-    // place of the original; env assembly is unaffected (the runner inherits it), except
-    // for the entries the runner itself asked for, which go on top.
-    const argv = [shell.command, ...shell.args, prefix + opts.cmd];
-    const confined = opts.confine ? opts.confine(argv, { cwd: opts.cwd }) : { argv };
-    const program = confined.argv[0];
-    if (program === undefined) {
-      throw new Error("spawn confiner returned an empty argv");
-    }
-    this.child = spawn(program, confined.argv.slice(1), {
+    const { argv, env, runnerLines } = commandLaunch(opts);
+    this.child = spawn(argv[0]!, argv.slice(1), {
       cwd: opts.cwd,
-      env: confined.env === undefined ? baseEnv : { ...baseEnv, ...confined.env },
+      env,
       detached: SUPPORTS_PROCESS_GROUP, // Become the process-group leader, so the whole group can be signaled
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true, // No flashing console window on Windows (ignored elsewhere)
@@ -181,7 +197,7 @@ export class ManagedSession {
     this.child.stdin?.on("error", () => {});
     this.child.stdout?.on("data", (c: string) => this.handleData(c));
     // The runner's own report lines (ConfinedSpawn.runnerLines) are not the command's output.
-    const runner = runnerLineFilter(confined.runnerLines);
+    const runner = runnerLineFilter(runnerLines);
     if (runner === null) {
       this.child.stderr?.on("data", (c: string) => this.handleData(c));
     } else {

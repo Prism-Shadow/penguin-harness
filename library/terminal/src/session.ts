@@ -82,6 +82,8 @@ export interface CreateTerminalSessionOptions {
   seq?: number;
   name?: string;
   shell?: string;
+  /** One command instead of a shell, as the conversation's Agent runs its own (commands.ts). */
+  command?: TerminalCommand;
   cols?: number;
   rows?: number;
   env?: Record<string, string>;
@@ -120,6 +122,13 @@ export interface CreateTerminalSessionOptions {
   inheritDataRoot?: boolean;
 }
 
+/** A command a person runs in a terminal: its text, what names it in the conversation, and how it starts. */
+export interface TerminalCommand {
+  text: string;
+  key: string;
+  launch: { argv: readonly string[]; env: NodeJS.ProcessEnv };
+}
+
 /** A line the server shows at the top of a new terminal; `warning` when something is wrong. */
 export interface TerminalNotice {
   text: string;
@@ -154,6 +163,8 @@ export interface TerminalSessionInfo {
   ownerUserId: string;
   /** The conversation the shell belongs to, or null (see CreateTerminalSessionOptions.sessionId). */
   sessionId: string | null;
+  /** The one command it runs instead of a shell; absent for a shell. */
+  command?: string;
   title: string | null;
   cols: number;
   rows: number;
@@ -248,12 +259,47 @@ function buildTerminalEnv(
   return env;
 }
 
+/** What a pty starts. */
+interface PtyStart {
+  program: string;
+  args: string[] | string;
+  env: Record<string, string>;
+  /** The shell prints the notice itself. */
+  printsNotice?: boolean;
+}
+
+/** The user's own shell. */
+function shellStart(
+  options: CreateTerminalSessionOptions,
+  notice: TerminalNotice | null,
+): PtyStart {
+  const program = options.shell ?? defaultTerminalShell();
+  const pathFirst = options.pathFirst ?? null;
+  const launch = shellLaunch(
+    program,
+    buildTerminalEnv(options.env, options.cwd, options.inheritDataRoot === true),
+    pathFirst === null ? null : { ...pathFirst, notice: shellNotice(notice) },
+  );
+  return { program, ...launch };
+}
+
+/** One command, exactly as it was put together for the conversation's Agent. */
+function commandStart({ launch }: TerminalCommand): PtyStart {
+  const env: Record<string, string> = {};
+  for (const [name, value] of Object.entries(launch.env)) {
+    if (value !== undefined) env[name] = value;
+  }
+  return { program: launch.argv[0]!, args: launch.argv.slice(1), env };
+}
+
 export class TerminalSession {
   readonly id: string;
   readonly seq: number;
   readonly cwd: string;
   readonly ownerUserId: string;
   readonly createdAt = new Date();
+  /** What it runs instead of a shell, and under which name; null for a shell. */
+  readonly command: { text: string; key: string } | null;
 
   private name: string;
   /** The conversation this shell belongs to; changes only when that conversation's id does. */
@@ -278,6 +324,8 @@ export class TerminalSession {
     this.cwd = options.cwd;
     this.ownerUserId = options.ownerUserId;
     this.owningSession = options.sessionId ?? null;
+    const { command } = options;
+    this.command = command === undefined ? null : { text: command.text, key: command.key };
     this.name = options.name ?? (path.basename(options.cwd) || "terminal");
 
     const cols = clampDimension(options.cols, DEFAULT_COLS, 1000);
@@ -291,30 +339,24 @@ export class TerminalSession {
       allowProposedApi: true,
     });
 
-    const shell = options.shell ?? defaultTerminalShell();
-    const notice = options.notice ?? null;
-    const pathFirst = options.pathFirst ?? null;
-    const launch = shellLaunch(
-      shell,
-      buildTerminalEnv(options.env, options.cwd, options.inheritDataRoot === true),
-      pathFirst === null ? null : { ...pathFirst, notice: shellNotice(notice) },
-    );
+    const notice = command === undefined ? (options.notice ?? null) : null;
+    const start = command === undefined ? shellStart(options, notice) : commandStart(command);
     // Loaded first, so the repair below reaches the copy that will spawn — which on a
     // machine running a pushed platform is the installed program's (pty-module.ts).
     const pty = loadNodePty(options.assets, options.unpackAssets);
     // Before the shell's first byte, into the emulator every viewer restores from: the notice
     // is the screen's first line, and no client can attach before it is there — unless the shell
     // prints it itself, at its first prompt.
-    if (notice !== null && !launch.printsNotice) this.terminal.write(renderNotice(notice));
+    if (notice !== null && !start.printsNotice) this.terminal.write(renderNotice(notice));
     // Before the first spawn on macOS: node-pty's prebuilt spawn-helper ships without an
     // exec bit, and posix_spawnp refuses it (see spawn-helper.ts).
     ensureSpawnHelperExecutable(loadedNodePtyDir());
-    this.ptyProcess = pty.spawn(shell, launch.args, {
+    this.ptyProcess = pty.spawn(start.program, start.args, {
       name: "xterm-256color",
       cols,
       rows,
       cwd: options.cwd,
-      env: launch.env,
+      env: start.env,
     });
 
     this.registerCapabilityResponders();
@@ -419,6 +461,7 @@ export class TerminalSession {
       cwd: this.cwd,
       ownerUserId: this.ownerUserId,
       sessionId: this.owningSession,
+      ...(this.command != null ? { command: this.command.text } : {}),
       title: this.title,
       cols: this.sizeState.cols,
       rows: this.sizeState.rows,
@@ -501,6 +544,17 @@ export class TerminalSession {
   onTitleChange(listener: TerminalTitleListener): () => void {
     this.titleListeners.add(listener);
     return () => this.titleListeners.delete(listener);
+  }
+
+  /** Kills a command and what it started: all of it is one process group, unlike a shell's jobs. */
+  killCommand(): void {
+    if (!this.alive) return;
+    if (process.platform === "win32") return this.kill();
+    try {
+      process.kill(-this.ptyProcess.pid, "SIGKILL");
+    } catch {
+      // Already gone.
+    }
   }
 
   kill(signal?: string): void {

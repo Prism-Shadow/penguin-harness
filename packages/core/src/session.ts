@@ -57,6 +57,7 @@ import type {
   ApproveFn,
   RunCutoff,
   BackgroundCommandInfo,
+  CommandLaunch,
   BackgroundSubagentInfo,
   SubagentMessageOptions,
   SubagentMessageOutcome,
@@ -1564,6 +1565,11 @@ export class Session {
    */
   listBackgroundCommands(): BackgroundCommandInfo[] {
     return this.environment.listBackgroundCommands?.() ?? [];
+  }
+
+  /** How a command a person runs in this Session's environment is started (see EnvironmentInterface.commandLaunch); undefined for an environment that has no such terminal. */
+  commandLaunch(cmd: string): CommandLaunch | undefined {
+    return this.environment.commandLaunch?.(cmd);
   }
 
   /** Refreshes the listen-port probes behind `BackgroundCommandInfo.serviceUrl` (see EnvironmentInterface.probeBackgroundCommandServices). No-op for environments without it. */

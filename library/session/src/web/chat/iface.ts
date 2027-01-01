@@ -8,7 +8,8 @@
  * `Chat` carries the page's slots: `sessionHandovers`, what another module keeps under a
  * conversation's id and moves when the conversation takes a new one (session-handover.ts); and
  * `linkActions`, rows another module adds to the stream's menu for a web link (link-actions.ts);
- * and `replyRenderers`, who draws the replies (reply-renderers.tsx). All take the plugin face's
+ * `replyRenderers`, who draws the replies (reply-renderers.tsx); and `replyTerminals`, in which a
+ * reader runs a command from one (reply-terminals.ts). All take the plugin face's
  * types.
  */
 import { Interface, type Slot } from "@prismshadow/penguin-core/kernel";
@@ -16,6 +17,7 @@ import type {
   LinkAction,
   Ordered,
   ReplyRenderer,
+  ReplyTerminals,
   SessionHandover,
 } from "@prismshadow/penguin-web-plugin";
 
@@ -54,4 +56,6 @@ export interface ChatSlots {
   linkActions: Slot<Ordered, LinkAction>;
   /** Draws the replies: the first contributor in `order` whose server module runs. */
   replyRenderers: Slot<Ordered, ReplyRenderer>;
+  /** Gives a reply its terminal: the first contributor in `order`. */
+  replyTerminals: Slot<Ordered, ReplyTerminals>;
 }

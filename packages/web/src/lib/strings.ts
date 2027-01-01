@@ -594,6 +594,9 @@ export const zh = {
     createFailed: "终端创建失败",
     /** A create that 404s: the server predates the terminal API (or the shell attached to an older one). */
     noTerminalApi: "该服务端的 runtime 早于终端功能。需更新 runtime 本身，重启或热更新都无效",
+    /** A command run from a reply (library/terminal/src/web/command-runs.ts). */
+    commandsUnsupported: "这台机器上的版本较旧，不能在这里运行命令。请复制命令到终端运行",
+    commandNeedsClick: "命令只能由你点击运行",
     status: {
       connecting: "连接中",
       ready: "已连接",
@@ -4804,6 +4807,12 @@ export const zh = {
     tempWorkspaces: "临时工作区",
     /** A name that only means something on another machine, written with the ssh alias that reaches it. */
     onMachine: (name: string, machine: string) => `${name} [SSH: ${machine}]`,
+    /** Where a command run from a reply runs (reply-terminals.ts), and what its sandbox will not keep. */
+    commandPlace: (folder: string, machine: string) => cjk`${machine} 上的 ${folder}`,
+    commandTempFolder: "临时工作区",
+    commandOffline: "此对话的沙箱不能访问外部网络，需要联网的登录会失败。",
+    commandReadOnly: "此对话的沙箱是只读的，登录信息无法保存。",
+    commandHomeReadOnly: "此对话的沙箱不允许写入主目录，保存在那里的登录信息不会保留。",
     /** The same mark on its own, for a row that is attributed to a machine rather than named after one. */
     machineTag: (machine: string) => `[SSH: ${machine}]`,
     newSessionInWorkspace: "在此工作区新建对话",
@@ -7451,6 +7460,10 @@ export const zh = {
       workspace_missing: "该 Session 的 Workspace 已不存在。",
       workspace_not_found: "该 Workspace 不存在或不是目录。",
       session_not_found: "该 Session 已不存在，或你没有访问权限。",
+      session_archived: "对话已归档，不能在其中运行命令。",
+      command_running: "这条命令还在运行。",
+      command_not_startable: "对话的沙箱在这里无法生效，命令没有运行。",
+      command_not_readable: "命令里有看不见的字符，没有运行。",
       session_forbidden: "你没有访问该 Session 的权限。",
       session_deleting: "该 Session 正在删除中。",
       approval_not_found: "该授权请求已处理或已失效。",

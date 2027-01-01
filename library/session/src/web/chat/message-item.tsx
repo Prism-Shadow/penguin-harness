@@ -514,6 +514,7 @@ export function MessageItem({
           replyKey={reply.key}
           canAnswer={reply.canAnswer}
           fill={ctx.answering?.fill}
+          terminal={ctx.origin.length === 0 ? ctx.answering?.terminal?.(reply.key) : undefined}
         >
           {/* Nested models don't produce task_stats, so preserve their existing message-level file summaries. The root conversation renders one aggregated card from task_stats instead. */}
           {ctx.origin.length > 0 && !item.streaming && ctx.onOpenFile && ctx.statFiles && (

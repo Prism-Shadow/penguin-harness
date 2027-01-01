@@ -78,6 +78,10 @@ export interface TerminalInfo {
    * — a machine on an older build — which says nothing about the owner either way.
    */
   sessionId?: string | null;
+  /** The one command it runs instead of a shell (command-runs.ts). */
+  command?: string;
+  /** How it ended; null while it runs. */
+  exit?: { exitCode: number; signal: number | null } | null;
 }
 
 /**
@@ -165,7 +169,7 @@ export function terminalTheme(dark: boolean): ITheme {
  * the connection it holds (server: machines/terminal-relay.ts). The user id is what the
  * runtime's owner check reads; naming anyone else is refused there.
  */
-function streamUrl(id: string, cols: number, rows: number, userId: string): string {
+export function streamUrl(id: string, cols: number, rows: number, userId: string): string {
   const scheme = location.protocol === "https:" ? "wss:" : "ws:";
   const machine = machineForTerminal(id);
   const ref = machine === null ? id : `${id}@${machine}@${userId}`;

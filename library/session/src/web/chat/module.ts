@@ -3,7 +3,8 @@ import { mainPanelDefinition as mainPanelagents } from "./main-agents-panel";
 /**
  * The chat page: the conversation, its draft and Session views; what other modules move when a
  * conversation takes a new id (`sessionHandovers`, iface.ts) and the rows they add to a web
- * link's menu (`linkActions`); who draws the replies (`replyRenderers`); its drafts for the surfaces that start and list them; and the two
+ * link's menu (`linkActions`); who draws the replies (`replyRenderers`) and in which terminal a reader runs a command from one
+ * (`replyTerminals`); its drafts for the surfaces that start and list them; and the two
  * dock panels that show the conversation itself: its subagents and its memory (panels/).
  */
 import type { ComponentType } from "react";
@@ -18,6 +19,7 @@ import type {
   LinkAction,
   Ordered,
   ReplyRenderer,
+  ReplyTerminals,
   SessionHandover,
 } from "@prismshadow/penguin-web-plugin";
 
@@ -26,6 +28,7 @@ import { chatDrafts } from "./chat-drafts";
 import type { Chat, ChatDrafts } from "./iface";
 import { setLinkActions } from "./link-actions";
 import { setReplyRenderers } from "./reply-renderers";
+import { setReplyTerminals } from "./reply-terminals";
 import { setSessionHandovers } from "./session-handover";
 
 /** A slot's contributions by `order`. */
@@ -91,6 +94,7 @@ export class ChatModule {
         order: (c.data as unknown as Ordered).order,
       })),
     );
+    setReplyTerminals(byOrder(contributions.replyTerminals)[0]?.code as ReplyTerminals | undefined);
     this.page = ChatPage;
     this.chat = {};
   }

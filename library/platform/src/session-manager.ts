@@ -93,6 +93,7 @@ import {
 import type {
   ApproveFn,
   BackgroundCommandInfo,
+  CommandLaunch,
   BackgroundSubagentInfo,
   HostedSubagentAccess,
   CompactAvailability,
@@ -2680,6 +2681,24 @@ export class SessionManager {
   }
 
   /**
+   * How a command a person runs where this Session's Agent runs its own is started; the
+   * terminals module opens it (PRFC-0060). Loads the Session when it is not: the vault and the
+   * sandbox are then the very ones its next command gets. 409 when that cannot be had.
+   */
+  async commandLaunch(sessionId: string, cmd: string): Promise<CommandLaunch> {
+    const refused = (why: string): HttpError => new HttpError(409, "command_not_startable", why);
+    const { session } = await this.withLock(sessionId, () => this.ensureEntry(sessionId));
+    let launch: CommandLaunch | undefined;
+    try {
+      launch = session.commandLaunch?.(cmd);
+    } catch (err) {
+      throw refused(err instanceof Error ? err.message : String(err));
+    }
+    if (launch === undefined) throw refused("This Session's commands cannot run in a terminal.");
+    return launch;
+  }
+
+  /**
    * Background command processes of a LOADED session (empty when the entry is not in
    * the active table — a resumed entry starts with a fresh environment and can only
    * ever report an empty list, so nothing is resurrected just to answer a poll).
@@ -4438,6 +4457,8 @@ export abstract class Sessions {
    * ever report an empty list, so nothing is resurrected just to answer a poll).
    */
   abstract listProcesses(sessionId: string): BackgroundCommandInfo[];
+  /** How a command a person runs where this Session's Agent runs its own is started (loads the Session). */
+  abstract commandLaunch(sessionId: string, cmd: string): Promise<CommandLaunch>;
   /** Executing tool calls of a loaded session (or hosted subagent child). */
   abstract listToolCalls(sessionId: string): ToolCallListing[];
   /**

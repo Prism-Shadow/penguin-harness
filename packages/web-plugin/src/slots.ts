@@ -178,6 +178,70 @@ export interface LinkAction {
   open?(href: string): boolean;
 }
 
+/** How a command the reader ran came to its end. */
+export interface ReplyTerminalEnd {
+  /** `exit`: by itself, with a code. `stopped`: by him. `lost`: the server no longer knows it. */
+  reason: "exit" | "stopped" | "lost";
+  /** With `exit` alone. */
+  code: number | null;
+}
+
+export interface ReplyTerminalEvents {
+  /** What the terminal shows next; after a lost connection, the screen as it is now. */
+  output(data: string): void;
+  /** Once, and last. */
+  end(end: ReplyTerminalEnd): void;
+}
+
+/** A command the reader runs, or ran. */
+export interface ReplyTerminalRun {
+  readonly command: string;
+  /** What he types. */
+  write(data: string): void;
+  resize(columns: number, rows: number): void;
+  stop(): void;
+  /** Nobody looks any more. The command runs on. */
+  leave(): void;
+}
+
+/**
+ * Runs a command for the reader where the Agent of this conversation runs its own: the same
+ * machine, account, folder, variables and sandbox. What he types and what it prints reach
+ * nobody else, the Agent included.
+ */
+export interface ReplyTerminal {
+  /** The folder, and the machine when it is another one; in the reader's language. */
+  readonly place: string;
+  /** What he should know before he types, in his language: where the sandbox would keep no sign-in. */
+  readonly note?: string;
+  /**
+   * Starts exactly `command`. Only out of the reader's own click or key. `key` names the run
+   * within the reply; a second start under it is refused while the first runs. Rejects with a
+   * message he can read.
+   */
+  start(
+    command: string,
+    at: { key: string; columns: number; rows: number },
+    on: ReplyTerminalEvents,
+  ): Promise<ReplyTerminalRun>;
+  /** What he started under `key` before, running or ended; null when there is none. Starts nothing. */
+  find(key: string, on: ReplyTerminalEvents): Promise<ReplyTerminalRun | null>;
+}
+
+/**
+ * `ChatModule.replyTerminals`, code half: the terminal of one reply. The first contributor in
+ * `order` gives it to whoever draws the reply.
+ */
+export type ReplyTerminals = (reply: {
+  sessionId: string;
+  /** The machine the conversation is on; null for this server. */
+  machineId: string | null;
+  userId: string;
+  place: string;
+  note?: string;
+  replyKey: string;
+}) => ReplyTerminal;
+
 /** What the component that draws a reply is handed. */
 export interface ReplyBodyProps {
   /** The reply so far, as the model wrote it. */
@@ -194,6 +258,8 @@ export interface ReplyBodyProps {
   canAnswer: boolean;
   /** Puts text in the message box; sending it is the reader's. */
   fill: (text: string) => void;
+  /** Absent where the reader can run nothing: a reply shown outside its own conversation. */
+  terminal?: ReplyTerminal;
 }
 
 /**

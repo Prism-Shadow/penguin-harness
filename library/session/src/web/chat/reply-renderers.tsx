@@ -121,6 +121,7 @@ export function ReplyText({
   replyKey,
   canAnswer,
   fill = noFill,
+  terminal,
   children,
 }: {
   text: string;
@@ -128,7 +129,7 @@ export function ReplyText({
   /** Rendered after the reply once it is fully revealed. */
   children?: ReactNode;
 } & Pick<ReplyBodyProps, "replyKey" | "canAnswer"> &
-  Partial<Pick<ReplyBodyProps, "fill">>): ReactElement {
+  Partial<Pick<ReplyBodyProps, "fill" | "terminal">>): ReactElement {
   const renderer = useSyncExternalStore(subscribe, drawing, drawing);
   const settled = useSyncExternalStore(subscribe, loaded, loaded);
   const Body = renderer?.Body;
@@ -137,8 +138,11 @@ export function ReplyText({
     [Body, text, streaming],
   );
   const drawn = useMemo(
-    () => (Body === undefined ? null : { Body, replyKey, canAnswer, fill }),
-    [Body, replyKey, canAnswer, fill],
+    () =>
+      Body === undefined
+        ? null
+        : { Body, replyKey, canAnswer, fill, ...(terminal !== undefined ? { terminal } : {}) },
+    [Body, replyKey, canAnswer, fill, terminal],
   );
   return (
     <DrawnReply.Provider value={drawn}>

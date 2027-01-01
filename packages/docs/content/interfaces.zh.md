@@ -238,6 +238,7 @@ interface EnvironmentInterface {
 | 可选管理成员 | 用途 |
 | --- | --- |
 | `listBackgroundCommands()`、`killBackgroundCommand(processId)` | 列出后台命令进程；按 id 杀掉其中一个（整个进程组） |
+| `commandLaunch(cmd)` | 返回 argv、目录与环境变量，供宿主为用户亲自运行的命令打开终端，处境与 Agent 自己的命令相同；不启动任何命令，沙箱无法保证时抛出错误 |
 | `probeBackgroundCommandServices()` | 重新探测命令的监听端口，更新检测到的服务 URL |
 | `detachToolCall(toolCallId)` | 请求把一个运行中的调用转入后台任务继续执行（Web App 卡片上的按钮）；返回 `detached`、`not_running` 或 `not_detachable` |
 | `listBackgroundSubagents()`、`hasRunningBackgroundSubagents()` | 列出存活的子 Session；报告后台子 Agent 是否正处于某轮运行中 |

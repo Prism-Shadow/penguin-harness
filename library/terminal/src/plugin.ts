@@ -1,4 +1,5 @@
 import type { ClassCtx, Json } from "@prismshadow/penguin-core/kernel";
+import type { CommandLaunch } from "@prismshadow/penguin-core";
 import { Bind, Interface, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 import type { Auth } from "@prismshadow/penguin-library-auth";
@@ -6,6 +7,8 @@ import type { Config, ResourceGroups } from "@prismshadow/penguin-library-http/h
 import type { PluginHmr } from "@prismshadow/penguin-library-http/plugin-ports";
 import type { RemoteTerminals } from "@prismshadow/penguin-library-machine/terminal-relay";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
+import type { SessionCategory } from "@prismshadow/penguin-library-session/contract";
+import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { readResourceLimit } from "@prismshadow/penguin-library-setting/resource-limits";
 import { shimNamesDataRoot, terminalCliNotice } from "./cli-notice.js";
@@ -19,6 +22,18 @@ import { shellStartupDir } from "./shell-startup.js";
 @Interface()
 export abstract class TerminalSessionEnv {
   abstract pathPrepend(): string[];
+}
+
+/** Session command port: how a Session's own commands start (`Sessions` satisfies this structurally). */
+@Interface()
+export abstract class TerminalSessionCommands {
+  abstract commandLaunch(sessionId: string, cmd: string): Promise<CommandLaunch>;
+}
+
+/** Session listing port: whether a Session is archived (`SessionServiceIface` satisfies this structurally). */
+@Interface()
+export abstract class TerminalSessionListing {
+  abstract listingOf(row: SessionRow): Promise<SessionCategory | null>;
 }
 
 /** Project access port for session-bound terminal routes (`Access` satisfies this structurally). */
@@ -83,6 +98,8 @@ export class TerminalModule {
   @Use() private readonly access!: TerminalProjectAccess;
   @Use() private readonly sessions!: SessionIndex;
   @Use() private readonly settings!: Settings;
+  @Use() private readonly sessionCommands!: TerminalSessionCommands;
+  @Use() private readonly sessionListing!: TerminalSessionListing;
   /** Answers `get` for a pty on a machine (the machines domain terminal relay). */
   @Use() private readonly remote!: RemoteTerminals;
   @Provide() terminals!: Terminals;
@@ -114,10 +131,15 @@ export class TerminalModule {
     // outliving a swap is the whole point. Only the reap timers stop with this App.
     effect(() => terminals.quiesce());
     this.terminals = terminals;
-    this.routes = terminalRoutes(terminals, identityFrom(this.auth), {
-      access: this.access,
-      sessions: this.sessions,
-    });
+    this.routes = terminalRoutes(
+      terminals,
+      identityFrom(this.auth),
+      { access: this.access, sessions: this.sessions },
+      {
+        launch: (sessionId, command) => this.sessionCommands.commandLaunch(sessionId, command),
+        archived: async (row) => (await this.sessionListing.listingOf(row)) === "archived",
+      },
+    );
   }
 
   park(): Json {
