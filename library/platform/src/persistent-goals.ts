@@ -15,6 +15,7 @@ import path from "node:path";
 import {
   hookEvent,
   isServerShutdownAbort,
+  parseBackgroundTaskDoneMessage,
   parseUserSteeringText,
   stripLeadingMarkerBlocks,
   userText,
@@ -186,19 +187,17 @@ const usedBy = (goal: PersistentGoalState, entry: RuntimeEntry | undefined): num
 const answersOthers = (goal: PersistentGoalState | null | undefined): boolean =>
   goal?.status === "resting" && goal.own.at(-1)!.to !== Infinity;
 
-/** Whether a text that reaches such a Task has it work for the goal as well: a report, or what the user writes into it (see the plugin's turnedToGoal). */
-const turnsToGoal = ({
-  role,
-  sender,
-  text = "",
-}: {
-  role?: string;
-  sender?: string;
-  text?: string;
-}) =>
-  sender === "harness"
-    ? text.startsWith("[background_task_done]")
-    : role === "user" && (sender ?? "user") === "user" && parseUserSteeringText(text) !== null;
+/** Whether a text that reaches such a Task has it work for the goal as well: a report the goal waits for, or what the user writes into it (see the plugin's turnedToGoal). */
+function turnsToGoal(
+  goal: PersistentGoalState | null | undefined,
+  { role, sender, text = "" }: { role?: string; sender?: string; text?: string },
+): boolean {
+  if (sender !== "harness") {
+    return role === "user" && (sender ?? "user") === "user" && parseUserSteeringText(text) !== null;
+  }
+  const done = parseBackgroundTaskDoneMessage(text)?.done;
+  return Boolean(done && goal?.awaiting.some((w) => w.kind === done.kind && w.id === done.id));
+}
 
 /** The limit the goal has reached by now. */
 function limitOf(entry: RuntimeEntry): "time" | "budget" | null {
@@ -608,7 +607,7 @@ export class PersistentGoals {
     switch (p.type) {
       case "text":
         if (p.sender === "harness") task.queued = null;
-        if (turnsToGoal(p)) entry.goalRun!.other = false;
+        if (turnsToGoal(entry.goal, p)) entry.goalRun!.other = false;
         return;
       case "compaction_begin":
         task.compacting = true;

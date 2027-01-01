@@ -60,8 +60,9 @@
  *   and the Task that answers it rests again.
  * - Somebody else's message, such as a schedule's prompt, is no update, and what its Task starts
  *   is not the goal's: the record keeps when the goal's own work was started, and that of the
- *   goals before it. Neither is what the Task uses, until the Task turns to the goal, and a limit
- *   reached by then starts the wrap-up after the Task, not in its place.
+ *   goals before it. Neither is what the Task uses, until the Task turns to the goal: with a report
+ *   the goal waits for, or the user's words. A limit reached by then starts the wrap-up after the
+ *   Task, not in its place.
  * - A user message to a rest whose work is gone with no report pending ends the goal as
  *   `aborted`; with a report pending it is answered like any other.
  * - The deadline starts the wrap-up round. It names the work that runs if the context has been
@@ -835,20 +836,26 @@ describe("re-entry of a resting goal", () => {
     expect(await own()).toEqual([{ ...first, to }, next]);
     expect(Date.parse(next!.from)).toBeGreaterThanOrEqual(Date.parse(to));
     expect(next!.to).toBeNull();
-    // Once a report has reached such a Task, or the user has written into it, it works for the goal too.
-    for (const turn of [report(evalA), steering("use the held-out set")]) {
+    // Once a report the goal waits for has reached such a Task, or the user has written into it, it
+    // works for the goal too. One of a command the Task started itself changes nothing.
+    for (const [turn, turns] of [
+      [report(evalA), true],
+      [steering("use the held-out set"), true],
+      [report(devServer), false],
+    ] as const) {
       wake({ cause: "user", background_work: JSON.stringify([evalA]) });
       const timestamp = new Date(Date.now() + 1000).toISOString();
       await task([usage(10), { ...turn, timestamp }, toolCall(), requestEnd()]);
       stop([evalA]);
-      expect((await own()).at(-1)).toEqual({ from: timestamp, to: null });
+      const { from, to } = (await own()).at(-1)!;
+      expect([from === timestamp, to]).toEqual([turns, null]);
     }
     // The next Task is the goal's again, and the goal's end closes the time.
     await task([usage(10), requestEnd()]);
     stop([evalA]);
-    expect(await own()).toHaveLength(4);
+    expect(await own()).toHaveLength(5);
     tell("cancel");
-    expect((await own())[3]!.to).toBe((await readGoal()).ended_at);
+    expect((await own())[4]!.to).toBe((await readGoal()).ended_at);
   });
 
   it.each(["deadline", "budget"])(
@@ -873,7 +880,7 @@ describe("re-entry of a resting goal", () => {
     await restingOnA();
     const others = () => wake({ cause: "user", background_work: JSON.stringify([evalA]) });
     others();
-    await task([usage(40), toolCall(), usage(40), requestEnd()]);
+    await task([usage(40), toolCall(), report(devServer), usage(40), requestEnd()]);
     expect(stop([evalA]).output).toMatchObject({ status: "resting", tokens_used: 100 });
     others();
     await task([usage(40), steering("use the held-out set"), usage(7), requestEnd()]);

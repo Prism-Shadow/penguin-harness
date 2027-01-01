@@ -28,7 +28,7 @@
  * - Given an answer to a message that breaks off without the stop hook, as in a shutdown, the goal
  *   rests on; the user's stop of it ends the goal.
  * - Given a schedule's prompt, its Task is under none of the goal's limits and its Tokens are not
- *   the goal's, until a report or the user's message reaches it.
+ *   the goal's, until a report the goal waits for or the user's message reaches it.
  *
  * While a Task runs:
  * - Given a limit reached with another request to come, the Task is told once, before that
@@ -111,8 +111,8 @@ const HOUR = 3_600_000;
 const EVAL = { kind: "command" as const, id: "proc-a", label: "python eval.py A" };
 
 const textOf = (msg: AmspRecord): string => (msg.payload as { text?: string }).text ?? "";
-const report = (): AmspRecord =>
-  userText("[background_task_done]\nkind: command\nid: proc-a\n[/background_task_done]", "harness");
+const report = (id = EVAL.id): AmspRecord =>
+  userText(`[background_task_done]\nkind: command\nid: ${id}\n[/background_task_done]`, "harness");
 
 /** One request of the model: what it called, what it cost, what its calls returned. */
 function* request(calls = 0, tokens = 10): Generator<AmspRecord> {
@@ -868,6 +868,7 @@ describe("persistent goals in the session manager", () => {
         const call = toolCall({ toolCallId: "c", name: "exec_command", arguments: "{}" });
         // Asked before the deadline, and answered after it.
         answers.push(await approve(call), (await preToolUse!(call))?.decision);
+        yield report("a-command-of-its-own");
         yield* request(1, 60);
         expect(steered).toEqual([]);
         yield report();

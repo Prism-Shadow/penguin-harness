@@ -176,19 +176,30 @@ const acted = (taskRecords) =>
     (r) => isMainRecord(r) && r.type === "model_msg" && r.payload?.type === "tool_call",
   );
 
-/** Where a Task that began with somebody else's message turned to the goal as well: a report reached it, or the user wrote into it. -1 when neither did. */
-const turnedToGoal = (taskRecords) =>
-  taskRecords.findIndex((r) => {
+/** What a completion report is about, as the host writes it (core's buildBackgroundTaskDoneMessage). */
+const REPORT_RE = /^\[background_task_done\]\n[^]*?^kind: (\w+)\nid: (\S+)$/m;
+
+/**
+ * Where a Task that began with somebody else's message turned to the goal as well: a report the
+ * goal waits for reached it, or the user wrote into it. -1 when neither did. (A report of work
+ * that the Task itself started is its own.)
+ */
+function turnedToGoal(goal, taskRecords) {
+  const awaited = new Set(goal.awaiting.map(workKey));
+  return taskRecords.findIndex((r) => {
     if (!isMainRecord(r) || r.type !== "model_msg" || r.payload?.type !== "text") return false;
     const { role, sender, text } = r.payload;
-    return sender === "harness"
-      ? /^\[background_task_done\]/.test(text)
-      : role === "user" && (sender ?? "user") === "user" && STEERING_RE.test(text);
+    if (sender === "harness") {
+      const [, kind, id] = REPORT_RE.exec(text) ?? [];
+      return awaited.has(workKey({ kind, id }));
+    }
+    return role === "user" && (sender ?? "user") === "user" && STEERING_RE.test(text);
   });
+}
 
 /** What a Task used of the goal's budget: one that answered somebody else's message, only from where it turned to the goal. */
 export function usageOf(goal, taskRecords) {
-  const from = goal.own.at(-1).to === null ? 0 : turnedToGoal(taskRecords);
+  const from = goal.own.at(-1).to === null ? 0 : turnedToGoal(goal, taskRecords);
   return from < 0 ? 0 : taskRecords.slice(from).reduce((n, r) => n + uncachedTokens(r), 0);
 }
 
@@ -266,7 +277,7 @@ export function decide(goal, goalFile, now, { asked, taskRecords, work }) {
   const cutoff = cutoffOf(taskRecords);
   // The Task that answered somebody else's message is over: what starts from here on is the goal's.
   // One that broke off before it turned to the goal can be sent again, and is theirs then too.
-  const turned = turnedToGoal(taskRecords);
+  const turned = turnedToGoal(goal, taskRecords);
   if (goal.own.at(-1).to !== null && (turned >= 0 || !cutoff))
     goal.own.push({ from: taskRecords[turned]?.timestamp ?? now.toISOString(), to: null });
   const end = (outcome) => {

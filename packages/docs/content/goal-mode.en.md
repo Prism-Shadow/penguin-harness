@@ -189,7 +189,7 @@ A running evaluation can therefore finish, but the next one cannot begin. Once t
 
 If the deadline passes while a Task of the goal waits for your approval, that tool call is denied, and the Task asks for no further approval. A goal left alone overnight therefore still ends at its deadline, as long as the server keeps running. A subagent still asks, and its question stays open until you answer.
 
-A Task that answers a scheduled prompt while the goal rests is under none of these limits, and its Tokens do not count toward the budget. If a limit is reached meanwhile, the wrap-up round follows that Task. Once a report or a message of yours reaches the Task, it is the goal's as well, limits included.
+A Task that answers a scheduled prompt while the goal rests is under none of these limits, and its Tokens do not count toward the budget. If a limit is reached meanwhile, the wrap-up round follows that Task. Once a report the goal is waiting for, or a message of yours, reaches the Task, it is the goal's as well, limits included.
 
 ### How a persistent goal ends
 
@@ -210,7 +210,7 @@ To stop a persistent goal, use the stop button on the goal line. It works while 
 
 When a persistent goal ends, in any of these ways, the background work it started keeps running but no longer reports, and its reports already queued are dropped, so nothing the goal leaves behind can start a Task. Read the output, or stop the work, from the background work list. If you start another persistent goal meanwhile, what still runs reports to that one.
 
-Work that was already in the background when the goal started is not the goal's, and neither is work that a scheduled task's prompt starts while the goal rests, up to where a report or a message of yours reaches the same Task. Its report wakes a resting goal like any other, and still arrives once the goal has ended, starting an ordinary Task.
+Work that was already in the background when the goal started is not the goal's, and neither is work that a scheduled task's prompt starts while the goal rests, up to where a report the goal is waiting for, or a message of yours, reaches the same Task. Its report wakes a resting goal like any other, and still arrives once the goal has ended, starting an ordinary Task.
 
 A [fork](/chat#fork-a-conversation) of the chat does not take the goal along. The goal goes on in the chat it was started in, and reads `aborted` in the copy.
 

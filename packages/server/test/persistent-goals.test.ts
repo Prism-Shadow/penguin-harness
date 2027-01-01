@@ -35,6 +35,8 @@
  *   context is compacted meanwhile.
  * - Given a schedule's job that comes just as the goal's deadline has passed, the job is done all
  *   the same, and the goal wraps up behind it.
+ * - Given a schedule's job whose own command reports into it, what the job starts after that is not
+ *   the goal's either, and still reports once the goal is over.
  * - Given a subagent from before the goal whose command waits for the user as the goal's deadline
  *   passes, the question is still there once the goal is over, and the command runs when allowed.
  * - Given a resting goal whose evaluation did not survive a restart, the user's next message
@@ -422,6 +424,28 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     expect(goal.requests).toHaveLength(4);
     expect(told(goal.requests[3]!)).toBe(2);
     expect(await goal.record()).toMatchObject({ status: "aborted", round: 1 });
+  });
+
+  it("a schedule's job whose own command reports into it stays apart from the goal", async () => {
+    await goal.rest();
+    goal.script.push(
+      { reply: command("echo fetched", { run_in_background: true }) },
+      { reply: command("sleep 0.5") },
+      {
+        reply: command("while [ ! -f imported ]; do sleep 0.02; done; echo 12 rows", {
+          run_in_background: true,
+        }),
+      },
+      { reply: "The import runs in the background." },
+    );
+    await goal.manager.startTask(goal.row.sessionId, [userText("Refresh the data.", "server")]);
+    await waitFor(() => goal.requests.length === 6, 20_000);
+    await goal.idle();
+    expect(goal.requests[4]).toMatch(/\[background_task_done\][^]*fetched/);
+    await goal.manager.stopGoal(goal.row.sessionId);
+    await fs.writeFile(path.join(goal.workspace, "imported"), "");
+    await waitFor(() => goal.requests.length === 7, 20_000);
+    expect(goal.requests[6]).toContain("12 rows");
   });
 
   it.each(["failed", "was stopped"])(
