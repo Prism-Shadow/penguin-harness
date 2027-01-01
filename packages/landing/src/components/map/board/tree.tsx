@@ -116,7 +116,8 @@ export function Tree({
           ) : (
             <>
               {share === undefined && of} <b>{count(share ?? legend.total)}</b>
-              {share !== undefined && ` / ${count(legend.total)}`} {unit}
+              {share !== undefined && ` / ${count(legend.total)}`}{" "}
+              <span title={legend.encoding && words.countedWith(legend.encoding)}>{unit}</span>
             </>
           )}
         </span>

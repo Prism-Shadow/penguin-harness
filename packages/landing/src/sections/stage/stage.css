@@ -1,4 +1,4 @@
-/* The dark stage (stage.tsx). */
+/* The stage (stage.tsx). */
 .stage {
   position: relative;
   /* It begins under the navigation bar, whose glass then lies on the stage and not on the page. */
@@ -6,7 +6,6 @@
   isolation: isolate;
   background: var(--look-ground);
   color: var(--look-ink);
-  color-scheme: dark;
 }
 /* As long as the stage, so that the view held in it ends where the stage does. */
 .stage-sky {
@@ -30,27 +29,6 @@
   opacity: 0.999;
 }
 
-/* The page is still on its way: its ground is the stage's already. */
-html[data-arriving],
-html[data-arriving] body,
-html[data-arriving] main {
-  background: #06070a;
-}
-
-/* The bar above lies on the stage and takes its dark, whatever the page's theme. */
-html[data-on-stage]:not(.dark) .site-ui-header {
-  --site-canvas: #06070a;
-  --site-surface: #14161a;
-  --site-hover: #14161a;
-  --site-pill: #1d2026;
-  --site-line: #1c1f25;
-  --site-ink: #f0f0f0;
-  --site-muted: #a9adb5;
-  --site-active-line: #575757;
-  --site-accent: #8ab4f8;
-  --site-brand-ink: #f0f0f0;
-  color-scheme: dark;
-}
 /* In the dark theme the whole home page has the stage's ground. */
 html.dark:has(.look) {
   background: #06070a;
@@ -59,17 +37,26 @@ html.dark:has(.look) .site-ui-header {
   --site-canvas: #06070a;
   --site-line: #1c1f25;
 }
-html[data-on-stage] .announcement-bar {
+html.dark:has(.look) .announcement-bar {
   background: #0d1420;
-}
-html[data-on-stage] .announcement-bar a {
-  color: var(--color-brand-200);
 }
 
 /* ---------- The first screen ---------- */
 .opening {
+  --opening-figure: #262b34;
+  --button: #0d1017;
+  --button-over: #232a37;
+  --button-ink: #fff;
+  --button-note: #9aa3b2;
   position: relative;
   padding: calc(57px + 2.75rem) 1.5rem 7rem;
+}
+.dark .opening {
+  --opening-figure: #d5d9e0;
+  --button: #f4f6f9;
+  --button-over: #fff;
+  --button-ink: #0a0c10;
+  --button-note: #6b7280;
 }
 .opening-words {
   position: relative;
@@ -94,6 +81,10 @@ html[data-on-stage] .announcement-bar a {
   width: 2rem;
   height: 2rem;
 }
+/* The mark's own white tile, on paper, is the paper. */
+html:not(.dark) .opening-name img {
+  mix-blend-mode: multiply;
+}
 .opening h1 {
   font-size: clamp(2.375rem, 4vw, 3.75rem);
   font-weight: 600;
@@ -116,9 +107,9 @@ html[data-on-stage] .announcement-bar a {
   margin: 1.5rem auto 0;
 }
 
-/* Only the headline is loud. The figures and facts step back on the stage. */
+/* Only the headline is loud. The figures and the vendors step back on the stage. */
 .opening dl {
-  color: #d5d9e0;
+  color: var(--opening-figure);
 }
 .opening dl dd {
   font-size: 1.375rem;
@@ -134,29 +125,24 @@ html[data-on-stage] .announcement-bar a {
   width: 24.75rem;
   max-width: 100%;
   opacity: 0.88;
-  transition: opacity 150ms;
+  transition:
+    opacity 150ms,
+    filter 150ms;
+}
+/* On paper the score is green, louder than the page's own button. */
+html:not(.dark) .opening-badges:not(:hover, :focus-within) > :last-child {
+  filter: grayscale(1);
 }
 .opening-badges:hover,
 .opening-badges:focus-within {
   opacity: 1;
 }
-.opening-facts,
-.opening-facts li > span {
+.opening .opening-models {
+  margin-top: 1rem;
   color: var(--look-soft);
-  font-weight: 400;
-}
-.opening-facts li > span + span {
-  color: var(--look-faint);
-}
-.opening .opening-facts {
   font-size: 0.8125rem;
 }
-@media (min-width: 640px) {
-  .opening .opening-facts {
-    font-size: 0.875rem;
-  }
-}
-.opening-facts svg {
+.opening-models svg {
   opacity: 0.86;
 }
 
@@ -181,18 +167,29 @@ html[data-on-stage] .announcement-bar a {
   }
 }
 
-/* The app's window: its own picture, one hairline and the light that falls on its upper edge. */
+/* The app's window: its own picture, one hairline, and the light that falls on its upper edge in
+   the dark, or the shadow it throws on the paper. */
 .app-film {
+  --film-ground: #fbfbfc;
+  --film-side: rgb(247 250 255 / 0.5);
+  --film-blend: multiply;
+  --film-edge:
+    0 0 0 1px rgb(20 45 95 / 0.13), 0 1px 2px rgb(20 45 95 / 0.07),
+    0 18px 36px -18px rgb(24 60 130 / 0.24), 0 60px 110px -40px rgb(24 60 130 / 0.34);
   position: relative;
   aspect-ratio: 8 / 5;
   overflow: hidden;
   border-radius: 0.875rem;
-  background: #1b1c1e;
-  box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.1),
-    0 -1px 0 0 rgb(170 200 255 / 0.28),
-    0 2px 6px rgb(0 0 0 / 0.5),
-    0 30px 60px -20px rgb(0 0 0 / 0.85),
+  background: var(--film-ground);
+  box-shadow: var(--film-edge);
+}
+.dark .app-film {
+  --film-ground: #1b1c1e;
+  --film-side: rgb(24 31 47 / 0.86);
+  --film-blend: screen;
+  --film-edge:
+    0 0 0 1px rgb(255 255 255 / 0.1), 0 -1px 0 0 rgb(170 200 255 / 0.28),
+    0 2px 6px rgb(0 0 0 / 0.5), 0 30px 60px -20px rgb(0 0 0 / 0.85),
     0 70px 140px -40px rgb(0 0 0 / 0.9);
 }
 .app-film > img,
@@ -224,7 +221,7 @@ html[data-on-stage] .announcement-bar a {
   .app-film[data-glass] > img,
   .app-film[data-glass] > video {
     border-radius: 0.8125rem;
-    mix-blend-mode: screen;
+    mix-blend-mode: var(--film-blend);
   }
   .app-film[data-glass] > img {
     position: relative;
@@ -253,14 +250,14 @@ html[data-on-stage] .announcement-bar a {
   inset: 0 auto 0 0;
   width: calc(20% + var(--frame) * 0.6);
   border-radius: 1.25rem 0 0 1.25rem;
-  background: rgb(24 31 47 / 0.86);
+  background: var(--film-side);
   content: "";
 }
 .app-film-calm {
   /* The app's own ground, right of its side bar (240 of 1200) and under its header (46 of 750). */
   inset: calc(6.13% + var(--frame) * 0.877) var(--frame) var(--frame) calc(20% + var(--frame) * 0.6);
   border-radius: 0 0 0.8125rem;
-  background: #1b1c1e;
+  background: var(--film-ground);
 }
 @media (min-width: 768px) {
   .app-film-glass,
@@ -272,10 +269,8 @@ html[data-on-stage] .announcement-bar a {
 .app-film-note {
   position: relative;
   display: flex;
-  justify-content: space-between;
-  gap: 1rem;
+  justify-content: flex-end;
   margin-top: 0.875rem;
-  color: var(--look-faint);
   font-size: 0.8125rem;
   line-height: 1.25rem;
 }
@@ -283,7 +278,7 @@ html[data-on-stage] .announcement-bar a {
   color: var(--look-soft);
 }
 .app-film-note a:hover {
-  color: var(--color-gray-100);
+  color: var(--look-ink);
 }
 
 .stage-button {
@@ -294,38 +289,29 @@ html[data-on-stage] .announcement-bar a {
   gap: 0.5rem;
   padding: 0 1.25rem;
   border-radius: 0.5rem;
-  color: #f0f0f0;
+  color: var(--look-ink);
   font-size: 0.875rem;
   font-weight: 600;
   white-space: nowrap;
   transition: background-color 150ms;
 }
 .stage-button:hover {
-  background: rgb(150 180 230 / 0.18);
+  background: var(--look-lens-over);
 }
 .stage-button[data-main] {
-  background: #f4f6f9;
+  background: var(--button);
   box-shadow: none;
-  color: #0a0c10;
+  color: var(--button-ink);
 }
 .stage-button[data-main]:hover {
-  background: #fff;
+  background: var(--button-over);
 }
 .stage-button-note {
-  color: #6b7280;
+  color: var(--button-note);
   font-size: 0.75rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-.opening-facts {
-  margin-bottom: 0.75rem;
-}
-@media (min-width: 1024px) {
-  .opening-facts {
-    justify-content: space-between;
-  }
-}
-
 @media (max-width: 1100px) {
   .opening-window {
     max-width: 100%;
@@ -362,16 +348,13 @@ html[data-on-stage] .announcement-bar a {
   }
   /* The light of the ring stands between the words and the app. */
   .opening-window {
-    margin-top: 1rem;
+    margin-top: 2.25rem;
   }
   /* Held sideways, a phone is wide and low: the app keeps the size it has upright. */
   .opening .app-film,
   .opening .app-film-note {
     max-width: 26rem;
     margin-inline: auto;
-  }
-  .opening-facts {
-    margin-bottom: 1.75rem;
   }
 }
 

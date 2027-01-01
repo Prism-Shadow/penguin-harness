@@ -46,22 +46,14 @@ function ListingBadge({
   );
 }
 
-export function ListingBadges({
-  className = "mx-auto max-w-[360px]",
-  dark: onDark = false,
-}: {
-  className?: string;
-  /** Drawn for a dark ground, whatever the visitor's theme. */
-  dark?: boolean;
-}) {
-  const theme = useSiteTheme();
-  const dark = onDark || theme.dark;
+export function ListingBadges({ className = "mx-auto max-w-[360px]" }: { className?: string }) {
+  const { dark } = useSiteTheme();
   return (
     <ExternalLinkScope>
       <div className={`flex items-center justify-center gap-2 ${className}`}>
         <ListingBadge
           href="https://www.producthunt.com/products/penguinharness"
-          src={`https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1202577&theme=${dark ? "dark" : "light"}&t=1784804711946`}
+          src={`https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1202577&theme=${dark ? "dark" : "neutral"}&t=1784804711946`}
           name="Product Hunt"
           label={S.hero.productHuntBadge}
         />

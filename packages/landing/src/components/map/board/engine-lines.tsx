@@ -85,7 +85,7 @@ function draw(sheet: HTMLElement, lit: ReadonlySet<string>): Drawn {
     (element) => ({ id: element.dataset.layer as OuterId, box: boxOf(element, sheet) }),
   );
   // On a phone the groups stand below each other, and there is nothing between them.
-  if (groups[0]!.box.right > engine.left) return NOTHING;
+  if (groups.some(({ box }) => box.left === engine.left)) return NOTHING;
   return {
     layers: groups.map(({ id, box }) => {
       const [from, to] = between(id, box, engine) as [Point, Point];

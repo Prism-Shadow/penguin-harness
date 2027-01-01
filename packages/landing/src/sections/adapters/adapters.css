@@ -42,9 +42,6 @@
   max-width: 24rem;
   margin-inline: auto;
 }
-.adapt-note {
-  margin-top: 0.75rem;
-}
 .adapters-tile {
   display: grid;
   flex: none;

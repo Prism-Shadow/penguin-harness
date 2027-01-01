@@ -6,7 +6,7 @@ const here = DUG.length > 2;
 /** The words of the RSI Loop's figure and its steps, in both languages. */
 const zh = {
   figure:
-    "一个 Agent 站在环上，自己走完整个循环。它先在后台自己挖掘历史与环境信息，补足所知；接着五个评估 Agent 同时各读一份 Trace 并打分，三份失分，优化 Agent 找到同一个原因；然后它给自己改一条规则，重跑全部案例，分数严格提高，从 v1 升级到 v2，否则回退。同一个 Agent 再以 v2 进入下一轮。图中为示例内容。",
+    "示意图（演示数据）：一个 Agent 站在环上，自己走完整个循环。它先在后台自己挖掘历史与环境信息，补足所知；接着五个评估 Agent 同时各读一份 Trace 并打分，三份失分，优化 Agent 找到同一个原因；然后它给自己改一条规则，重跑全部案例，分数严格提高，从 v1 升级到 v2，否则回退。同一个 Agent 再以 v2 进入下一轮。",
   steps: {
     dig: {
       name: "自己挖掘",
@@ -34,7 +34,7 @@ const zh = {
 
 const en: typeof zh = {
   figure:
-    "One Agent stands on a ring and goes round the whole loop by itself. In the background it digs in its history and surroundings for what it did not know. Five evaluator agents read one Trace each at the same time and score it; three lose points, and the optimizer finds one cause. Then the Agent changes one rule of its own and every case runs again: a strictly higher score takes it from v1 to v2, otherwise it rolls back. The same Agent goes round again as v2. The content is an example.",
+    "A diagram with staged data. One Agent stands on a ring and goes round the whole loop by itself. In the background it digs in its history and surroundings for what it did not know. Five evaluator agents read one Trace each at the same time and score it; three lose points, and the optimizer finds one cause. Then the Agent changes one rule of its own and every case runs again: a strictly higher score takes it from v1 to v2, otherwise it rolls back. The same Agent goes round again as v2.",
   steps: {
     dig: {
       name: "Explores",

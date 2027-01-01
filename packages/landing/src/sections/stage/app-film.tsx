@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import type { FilmSource } from "../../lib/home-films";
 import type { Signal } from "./director";
+import { Still } from "../../components/still";
 import { usePrefersReducedMotion } from "../../lib/reduced-motion";
 import { useStage } from "./stage";
 
@@ -79,7 +80,7 @@ export function AppFilm({
           glass under them, its content lies on a calm pane of the app's own colour. */}
       <i className="app-film-glass look-glass" aria-hidden="true" />
       <i className="app-film-calm" aria-hidden="true" />
-      <img
+      <Still
         src={reduced || refused ? (film.end ?? film.still) : film.still}
         alt={alt}
         {...film.size}

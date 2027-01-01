@@ -7,6 +7,7 @@
  * - Given a phone that lets no film play by itself, every film's place holds a picture, never an
  *   empty box or the browser's play button.
  * - Given a page moving under the bar, the bar covers it.
+ * - Given the light theme, the words of the first screen stand on a light ground, all the way down.
  */
 import { devices, expect, test } from "@playwright/test";
 
@@ -98,4 +99,23 @@ test("the bar covers what goes by under it", async ({ page }) => {
       return Number(a ?? 1);
     });
   expect(alpha).toBe(1);
+});
+
+test("the first screen's words stand on a light ground in the light theme", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await open(page);
+  await expect(page.locator("#boot")).toHaveCount(0);
+  const top = await page.locator(".opening").boundingBox();
+  const app = await page.locator(".app-film").first().boundingBox();
+  // The margin beside the words, down to the ring above the app.
+  const strip = await page.screenshot({
+    clip: { x: 2, y: top.y + 4, width: 12, height: app.y - top.y - 70 },
+  });
+  const darkest = await page.evaluate(async (data) => {
+    const picture = await createImageBitmap(await (await fetch(data)).blob());
+    const canvas = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+    canvas.drawImage(picture, 0, 0);
+    return Math.min(...canvas.getImageData(0, 0, picture.width, picture.height).data);
+  }, `data:image/png;base64,${strip.toString("base64")}`);
+  expect(darkest).toBeGreaterThan(200);
 });

@@ -123,6 +123,10 @@
     max-width: 24rem;
     margin-inline: auto;
   }
+  /* The line that waits for its button is empty at first: below, where no gap shows. */
+  .os-note {
+    order: 1;
+  }
   .os-recreate {
     flex-direction: column;
     align-items: stretch;
