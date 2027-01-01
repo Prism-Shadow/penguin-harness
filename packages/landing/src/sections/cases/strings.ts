@@ -11,7 +11,8 @@ const zh = {
   pause: "暂停：",
   raffle: {
     name: "快速开发小程序",
-    shows: "PenguinHarness 录屏（演示数据）：抽奖小程序在对话旁打开，转盘停在一等奖，随后播放生成的祝贺视频。",
+    shows:
+      "PenguinHarness 录屏（演示数据）：抽奖小程序在对话旁打开，转盘停在一等奖，随后播放生成的祝贺视频。",
   },
   orders: {
     name: "企业代码自动化测试",
@@ -25,11 +26,13 @@ const zh = {
   },
   wiki: {
     name: "企业知识库自动构建",
-    shows: "PenguinHarness 录屏（演示数据）：文档站在对话旁打开；Agent 检索知识库后回答问题，并注明来源文件。",
+    shows:
+      "PenguinHarness 录屏（演示数据）：文档站在对话旁打开；Agent 检索知识库后回答问题，并注明来源文件。",
   },
   approval: {
     name: "网页自动化完成业务",
-    shows: "PenguinHarness 录屏（演示数据）：Agent 在内置浏览器里填写采购审批，添加两级审批人并发布。",
+    shows:
+      "PenguinHarness 录屏（演示数据）：Agent 在内置浏览器里填写采购审批，添加两级审批人并发布。",
   },
 };
 
