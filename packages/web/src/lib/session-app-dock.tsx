@@ -38,6 +38,9 @@ export const dockPageId = (key: string) => (key.startsWith(":") ? key.slice(1) :
 
 interface ContextualPage {
   resolve(path: string): OpenPage | null;
+  address?(
+    page: OpenPage,
+  ): { sessionId: string; projectId: string; machineId: string | null } | null;
   existingPanelId?(page: OpenPage): string | null;
   Body: ComponentType<{ page: OpenPage; sessionId: string; active: boolean }>;
 }
@@ -51,6 +54,9 @@ export function registerSessionAppDockAdapter(adapter: ContextualPage) {
 }
 export function existingDockPanel(page: OpenPage) {
   return page.resourceHost ? null : (contextual?.existingPanelId?.(page) ?? null);
+}
+export function contextualDockAddress(page: OpenPage) {
+  return contextual?.address?.(page);
 }
 export function contextualDockPage(path: string) {
   return contextual?.resolve(path) ?? null;

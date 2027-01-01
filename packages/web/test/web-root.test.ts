@@ -312,8 +312,8 @@ describe("the booted shell slots", () => {
   it("keeps company and the main eager badges owner mounted once", () => {
     const codes = codeByOrder(sessionProviders);
     expect(codes[0]).toBe(CompanyProvider);
-    expect(codes).toHaveLength(2);
-    expect(new Set(codes).size).toBe(2);
+    expect(codes).toHaveLength(3);
+    expect(new Set(codes).size).toBe(codes.length);
   });
 
   it("mounts the layers beside the columns in their order, the dock's scope last", () => {

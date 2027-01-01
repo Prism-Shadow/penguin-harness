@@ -1,6 +1,8 @@
-import { matchPath, type Location } from "react-router";
+import { createElement, type ReactNode } from "react";
+import { matchPath, useLocation, useNavigate } from "react-router";
 import {
   type OpenPage,
+  PageNavigation,
   S,
   localizedText,
   useLocale,
@@ -8,16 +10,19 @@ import {
   systemAppFullPage,
 } from "@prismshadow/penguin-web/internal";
 import { APP_CENTER_PATH } from "../lib/app-center-path";
-import { pathWithAt, windowAt, windowInFront } from "../lib/app-window-address";
+import { leaveWindow, pathWithAt, windowAt, windowInFront } from "../lib/app-window-address";
 import { closeApp, useRunningAppRecords } from "../lib/running-apps";
-export function useAppPages(location: Location, contentPath: string) {
+export function AppNavigation({ children }: { children: ReactNode }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const contentPath = location.pathname + location.search + location.hash;
   const params = new URLSearchParams(location.search);
   const apps = useRunningAppRecords();
   const systems = useSystemApps();
   const { locale } = useLocale();
   const directoryAgent = params.get("workbenches");
   const win = windowInFront(location);
-  const catalog = catalogPage();
+
   const app = apps.find((entry) => entry.key === win);
   const sys = systems.find((entry) =>
     matchPath({ path: entry.path, end: false }, location.pathname),
@@ -39,7 +44,7 @@ export function useAppPages(location: Location, contentPath: string) {
       title: S.pageWorkspace.workbenches,
       path: contentPath,
     };
-  else if (location.pathname === APP_CENTER_PATH) current = { ...catalog, path: contentPath };
+  else if (location.pathname === APP_CENTER_PATH) current = { ...catalogPage(), path: contentPath };
   else if (sys)
     current = {
       id: "app:system_agent/" + sys.key,
@@ -58,18 +63,25 @@ export function useAppPages(location: Location, contentPath: string) {
       ? systemAppFullPage(projectId, shortcut.workbenchId, at)
       : pathWithAt(selectedPath ?? shortcut.path, at);
   }
-  return {
-    catalog,
-    current,
-    fullPath,
-    closeWindow(page: OpenPage) {
-      const record = apps.find((app) => "app:" + app.key === page.id);
-      return record ? () => closeApp(record.key) : undefined;
+  return createElement(
+    PageNavigation.Provider,
+    {
+      value: {
+        home: APP_CENTER_PATH,
+        leave: () => leaveWindow(navigate, location),
+        current,
+        fullPath,
+        closeWindow(page: OpenPage) {
+          const record = apps.find((app) => "app:" + app.key === page.id);
+          return record ? () => closeApp(record.key) : undefined;
+        },
+        inLayer: (page: OpenPage) =>
+          page.kind === "window" &&
+          (current?.id !== page.id || apps.some((app) => "app:" + app.key === page.id)),
+      },
     },
-    inLayer: (page: OpenPage) =>
-      page.kind === "window" &&
-      (current?.id !== page.id || apps.some((app) => "app:" + app.key === page.id)),
-  };
+    children,
+  );
 }
 
 export function catalogPage(): OpenPage {
