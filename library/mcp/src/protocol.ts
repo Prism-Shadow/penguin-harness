@@ -144,8 +144,7 @@ export function storedTokens(
 
 /** Asks the authorization server to forget a token. The SDK has no function for it. */
 export async function revoke(
-  { metadata, client }: Pick<McpCredentialRow, "metadata" | "client">,
-  { accessToken, refreshToken }: McpCredentialTokens,
+  { metadata, client, accessToken, refreshToken }: McpCredentialRow,
   fetchFn: FetchFn,
 ): Promise<void> {
   const token = refreshToken ?? accessToken;

@@ -109,16 +109,9 @@ export class McpCredentialsRepo {
       );
   }
 
-  /** Throws when the database takes no writes: then nothing may be asked for that has to be stored. */
-  requireWritable(row: McpCredentialRow): void {
+  /** Writes new tokens over those of `over`, unless these are no longer the stored ones. */
+  replaceTokens(over: McpCredentialRow, tokens: McpCredentialTokens, now: string): void {
     this.db
-      .prepare("UPDATE mcp_sign_ins SET sign_in_id = sign_in_id WHERE sign_in_id = ?")
-      .run(row.signInId);
-  }
-
-  /** Writes new tokens over those of `over`; false when these are no longer the stored ones. */
-  replaceTokens(over: McpCredentialRow, tokens: McpCredentialTokens, now: string): boolean {
-    const done = this.db
       .prepare(
         `UPDATE mcp_sign_ins
          SET access_token = ?, refresh_token = ?, access_expires_at = ?, scope = ?, refreshed_at = ?
@@ -133,7 +126,6 @@ export class McpCredentialsRepo {
         over.signInId,
         over.accessToken,
       );
-    return Number(done.changes) === 1;
   }
 
   /** Drops the tokens of a sign-in that is over; whose it was stays, for the person to read. */

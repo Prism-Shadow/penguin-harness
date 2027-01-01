@@ -151,11 +151,6 @@ export class FakeAuthorizationServer extends Loopback {
     });
   }
 
-  /** Refresh tokens that would still be taken. */
-  tokens(): number {
-    return this.refreshTokens.size;
-  }
-
   /** Whether a client that was given a secret sent it. */
   private knows(seen: Seen, p: URLSearchParams): boolean {
     const basic = /^Basic (.+)$/.exec(String(seen.headers.authorization ?? ""))?.[1];

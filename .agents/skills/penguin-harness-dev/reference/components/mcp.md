@@ -12,7 +12,7 @@ In core, so the CLI and the SDK have it too. The rest edits the list. There is n
 | `packages/core/src/environment/mcp/provider.ts` | `McpToolProvider`: the servers of a Session, and the tool list of a model context |
 | `packages/core/src/environment/mcp/server.ts` | `McpServerClient`: one server: connect, call, connect again, close |
 | `packages/core/src/environment/mcp/gateway.ts` | `mcp_search` and `mcp_call`, the way to servers with `exposure: on-demand` |
-| `packages/core/src/environment/mcp/redaction.ts` | Puts `${KEY}` back for a vault value in what a server answers |
+| `packages/core/src/environment/mcp/redaction.ts` | Puts `${KEY}` back for a vault value in an error text, and takes the sign-in's access tokens out of everything a server answers |
 | `library/mcp` | The OAuth sign-in: its flow, the credentials and their renewal. Core knows of it only what is in `mcp/auth.ts` |
 | `packages/core/src/environment/environment.ts` | Owns the provider, the timeouts and the output cap |
 | `<agent>/agent_state/system_config.yaml` | `tools.mcpServers[]`: `{ name, config, plugin? }` |
@@ -40,13 +40,13 @@ Connecting
 Tools
 - The name is `mcp__<server>__<tool>`. Skip one the model APIs would refuse, with a warning.
 - `readOnlyHint` is a claim of the server: only an explicit `true` reads as read-only, unless the entry sets `permission`. The level counts in the read-only approval mode alone.
-- An `mcp_call` is approved, and shown to hooks, as the tool it names. One allowed as reading is refused once that tool writes.
+- An `mcp_call` is approved, and shown to hooks, as the tool it names.
 - Environment is the only timekeeper. The SDK's own timeout is pushed out of the way.
 
 Safety
 - `stdio` servers start through the Session's confiner. `http` and `sse` ones are other machines and are not confined: say so.
 - The vault as a whole never reaches a server's process, only the keys its entry names. No reference in the host of a URL.
-- A server may repeat what it was sent. Its errors, results and tool definitions go through `redaction.ts` before they are logged, recorded or shown to the model.
+- A server may repeat what it was sent. Its errors go through `redaction.ts` before they are logged, recorded or shown to the model; results and tool definitions do for access tokens only.
 - A token goes only to the URL and issuer it was issued for, and into no API answer, prompt, Trace or log. Only the Project owner in person signs in or out.
 - The test route fills in vault values only for an entry saved exactly as tested, or a member could send the values anywhere. It writes nothing.
 

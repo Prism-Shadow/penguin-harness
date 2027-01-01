@@ -4,8 +4,8 @@
  *
  * A token is renewed half a minute before it expires, or when the server refuses it. A refresh
  * token is often good for one use, and a second use can end the whole grant: so a sign-in is
- * renewed once at a time however many Sessions ask, a renewal that was sent is never cancelled, it
- * is sent only while the database takes writes, and its tokens are stored before anyone uses them.
+ * renewed once at a time however many Sessions ask, a renewal that was sent is never cancelled,
+ * and its tokens are stored before anyone uses them.
  *
  * An answer that the grant is gone, or that the client isn't known any more, ends the sign-in.
  * Anything else may pass, and the next request tries again.
@@ -43,15 +43,6 @@ const ENDS_SIGN_IN: readonly string[] = [
   OAuthErrorCode.UnauthorizedClient,
 ];
 
-/**
- * The renewals under way, by sign-in. For the whole process: a hot update leaves Sessions alive
- * that still call into the generation before it, and with a map of its own each generation would
- * spend the same refresh token.
- */
-const RENEWALS = Symbol.for("penguin.mcp-oauth.renewals.v1");
-const renewals = ((globalThis as { [RENEWALS]?: Map<string, Promise<void>> })[RENEWALS] ??=
-  new Map());
-
 export interface McpCredentialsDeps {
   repo: McpCredentialsRepo;
   /** The Agent's saved entries, vault references filled in. */
@@ -71,6 +62,8 @@ function isFor(
 
 export class McpCredentialsService implements McpCredentials {
   private readonly clock: Clock;
+  /** The renewals under way, by sign-in. */
+  private readonly renewals = new Map<string, Promise<void>>();
 
   constructor(private readonly deps: McpCredentialsDeps) {
     this.clock = deps.clock ?? systemClock;
@@ -147,21 +140,21 @@ export class McpCredentialsService implements McpCredentials {
     const age = this.clock.now().getTime() - Date.parse(row.refreshedAt ?? "");
     // A clock that was set back has the last renewal lie ahead, which says nothing.
     const isNew = age >= 0 && age < REFUSED_AT_ONCE_MS;
-    const isBeingRenewed = renewals.has(row.signInId);
+    const isBeingRenewed = this.renewals.has(row.signInId);
     if (row.refreshToken === null || (isNew && !isBeingRenewed)) this.deps.repo.end(row);
     else await this.renew(row);
   }
 
   /** Renews a credential, or waits for whoever is renewing it. Rejects when that failed for now. */
   private renew(row: McpCredentialRow): Promise<void> {
-    const running = renewals.get(row.signInId);
+    const running = this.renewals.get(row.signInId);
     if (running !== undefined) return running;
     const job = this.renewNow(row)
       .catch(() => {
         throw new Error("The sign-in could not be renewed just now. Try again in a moment.");
       })
-      .finally(() => renewals.delete(row.signInId));
-    renewals.set(row.signInId, job);
+      .finally(() => this.renewals.delete(row.signInId));
+    this.renewals.set(row.signInId, job);
     return job;
   }
 
@@ -170,7 +163,6 @@ export class McpCredentialsService implements McpCredentials {
     const row = repo.get(seen);
     // Someone renewed it, signed in again or signed out since the caller read it.
     if (row?.signInId !== seen.signInId || row.accessToken !== seen.accessToken) return;
-    repo.requireWritable(row);
     let tokens: McpCredentialTokens;
     try {
       const answer = await refreshAuthorization(row.issuer, {
@@ -190,10 +182,7 @@ export class McpCredentialsService implements McpCredentials {
       repo.end(row);
       return;
     }
-    // Signed out, or signed in again, while the answer was on its way: these tokens are nobody's.
-    if (!repo.replaceTokens(row, tokens, this.clock.now().toISOString())) {
-      this.giveBack(row, tokens);
-    }
+    repo.replaceTokens(row, tokens, this.clock.now().toISOString());
   }
 
   async prune(projectId: string, agentId: string): Promise<void> {
@@ -213,20 +202,12 @@ export class McpCredentialsService implements McpCredentials {
   /** Signs out: gone from here at once, and the authorization server is told after that. */
   forget(row: McpCredentialRow): void {
     this.deps.repo.delete(row);
-    this.giveBack(row, row);
-  }
-
-  /** Tells the authorization server that tokens are no longer wanted. Not waited for. */
-  giveBack(
-    issued: Pick<McpCredentialRow, "serverUrl" | "issuer" | "metadata" | "client">,
-    tokens: McpCredentialTokens,
-  ): void {
     const { lookup } = this.deps;
     const fetchFn = signInFetch(
-      { url: issued.serverUrl, issuer: issued.issuer },
+      { url: row.serverUrl, issuer: row.issuer },
       lookup !== undefined ? { lookup } : {},
     );
     // Best effort: the tokens are gone from here whatever the authorization server says.
-    void revoke(issued, tokens, fetchFn).catch(() => undefined);
+    void revoke(row, fetchFn).catch(() => undefined);
   }
 }

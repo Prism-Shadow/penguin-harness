@@ -6,12 +6,8 @@
  *   signs in; the way back is open to a browser without a session, and stores nothing by itself.
  * - Moving the entry to another address, removing the server, deleting the Agent and deleting the
  *   Project each drop the credential.
- * - An entry removed in the file by hand and added again, by whomever, starts signed out.
  * - The token an Agent's commands hold signs nobody in or out.
  */
-import fs from "node:fs/promises";
-import { systemConfigPath } from "@prismshadow/penguin-core";
-import { parseDocument } from "yaml";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { FakeAuthorizationServer, FakeMcpServer } from "../../../library/mcp/test/fakes.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser, tokenClient } from "./helpers.js";
@@ -89,25 +85,6 @@ describe("an Agent's MCP sign-in on the assembled server", () => {
     expect((await owner.delete(`${agent()}/mcp-servers/mail`)).status).toBe(204);
     expect(await (await owner.get(`${agent()}/mcp-oauth`)).json()).toEqual({ servers: [] });
     expect(rows()).toBe(0);
-  });
-
-  it("isn't taken over by whoever adds a server again that was removed by hand", async () => {
-    const userId = `member_${made}`;
-    const member = apiClient(t.app, (await provisionUser(t.app, userId)).cookie);
-    const joined = await owner.post(`/api/projects/${projectId}/members`, { userId });
-    expect(joined.status).toBeLessThan(300);
-    expect(await signIn()).toBe("done");
-    const file = systemConfigPath(t.root, projectId, "worker");
-    const doc = parseDocument(await fs.readFile(file, "utf8"));
-    doc.setIn(["tools", "mcpServers"], [null]);
-    await fs.writeFile(file, doc.toString());
-    expect(rows()).toBe(1);
-    const mail = { name: "mail", config: { url: mcp.url } };
-    const added = await member.put(`${agent()}/config`, { config: { mcpServers: [mail] } });
-    expect(added.status).toBe(200);
-    expect(rows()).toBe(0);
-    const tested = await member.post(`${agent()}/config/mcp-test`, mail);
-    expect(await tested.json()).toMatchObject({ ok: false, signInRequired: true });
   });
 
   it("goes with the Agent, and with the Project", async () => {

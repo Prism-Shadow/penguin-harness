@@ -8,7 +8,7 @@
  *   database: not in what the model is sent (prompt, tools, results), not in the environment of a
  *   command, not in the messages the API answers, and in no file of the data root, the Trace
  *   included.
- * - read_file on the database is refused.
+ * - read_file doesn't read the database: it is binary.
  * - On demand, one model context goes from "the owner has to sign in" to a search and a call that
  *   work, with the same tool list in every request; the approval shows the call without the
  *   credential; a call that lacks a scope fails alone and is offered on the server's row; and after
@@ -147,7 +147,7 @@ it("a Session works with a signed-in server and never shows its credential", asy
   // Asked as booleans: a failure would print the machine's own environment.
   expect(sent.includes("ok, you are [access token]")).toBe(true);
   expect(sent.includes("PENGUIN_SESSION_ID=")).toBe(true);
-  expect(sent.includes("Refusing to read")).toBe(true);
+  expect(sent.includes("looks like a binary file")).toBe(true);
   const row = t.deps.db.prepare("SELECT access_token, refresh_token FROM mcp_sign_ins").get() as {
     access_token: string;
     refresh_token: string;

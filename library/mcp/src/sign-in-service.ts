@@ -92,18 +92,6 @@ const MESSAGES: Partial<Record<McpSignInErrorCode, string>> = {
   unreachable: "The server or its authorization server did not answer. Try again later.",
 };
 
-/**
- * A failure of our own, for the log. Its message may quote a config file or the vault; only the
- * database's is told, which names tables and columns and no value.
- */
-function logFailure(err: unknown): void {
-  const { name, code, message } = err as Partial<NodeJS.ErrnoException>;
-  const said = [name, code, code === "ERR_SQLITE_ERROR" ? message : undefined];
-  console.error(
-    `[mcp-oauth] A sign-in was approved but not kept: ${said.filter(Boolean).join(" ")}`,
-  );
-}
-
 /** Whether an authorization server may redirect a browser to this origin: https, or this very machine. */
 function receivesRedirects(origin: string): boolean {
   return /^(?:https:\/\/|http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::|$))/.test(origin);
@@ -353,36 +341,23 @@ export class McpSignInService implements McpSignIn {
       fetchFn: signInFetch(entry, this.deps),
     });
     const tokens = storedTokens(answered, flow.scope, this.clock.now());
-    const issued = { serverUrl: entry.url, issuer: metadata.issuer, metadata, client };
-    try {
-      if (answered.token_type.toLowerCase() !== "bearer") throw new McpSignInError("refused");
-      // Edited, signed out or started anew meanwhile: the tokens are for nobody.
-      const { entries } = await this.deps.entries(projectId, agentId);
-      const isUnchanged = entries.some(
-        (e) => e.name === entry.name && e.url === entry.url && e.issuer === entry.issuer,
-      );
-      if (!isUnchanged || this.flows.get(flow.flowId) !== flow) {
-        throw new McpSignInError("entry_changed");
-      }
-      const before = this.deps.repo.get({ projectId, agentId, server: entry.name });
-      this.deps.repo.save({
-        ...{ projectId, agentId, server: entry.name },
-        ...issued,
-        ...tokens,
-        resource,
-        signedInBy: flow.userId,
-        signedInAt: this.clock.now().toISOString(),
-      });
-      // Not those of the same client: there, giving back one token may end the new sign-in too.
-      if (before !== undefined && before.client.client_id !== client.client_id) {
-        this.deps.credentials.giveBack(before, before);
-      }
-    } catch (err) {
-      this.deps.credentials.giveBack(issued, tokens);
-      if (err instanceof McpSignInError) throw err;
-      logFailure(err);
-      throw new McpSignInError("failed");
+    if (answered.token_type.toLowerCase() !== "bearer") throw new McpSignInError("refused");
+    // Edited, signed out or started anew meanwhile: the tokens are for nobody.
+    const { entries } = await this.deps.entries(projectId, agentId);
+    const isUnchanged = entries.some(
+      (e) => e.name === entry.name && e.url === entry.url && e.issuer === entry.issuer,
+    );
+    if (!isUnchanged || this.flows.get(flow.flowId) !== flow) {
+      throw new McpSignInError("entry_changed");
     }
+    this.deps.repo.save({
+      ...{ projectId, agentId, server: entry.name },
+      ...{ serverUrl: entry.url, issuer: metadata.issuer, metadata, client },
+      ...tokens,
+      resource,
+      signedInBy: flow.userId,
+      signedInAt: this.clock.now().toISOString(),
+    });
   }
 
   private dropFlows(projectId: string, agentId: string, server: string): void {

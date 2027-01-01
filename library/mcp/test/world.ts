@@ -36,7 +36,7 @@ export class McpWorld {
   constructor() {
     this.db = openDatabase(":memory:", [AUTH_SCHEMA, PROJECTS_SCHEMA, MCP_SCHEMA]);
     this.repo = new McpCredentialsRepo(this.db);
-    this.credentials = this.generation();
+    this.credentials = new McpCredentialsService(this.deps());
     this.db.exec(
       "INSERT INTO users (user_id, password_hash, is_admin, created_at) VALUES ('owner', 'h', 0, 'x');" +
         "INSERT INTO projects (project_id, owner_user_id, created_at) VALUES ('p1', 'owner', 'x');",
@@ -77,14 +77,9 @@ export class McpWorld {
     };
   }
 
-  /** Another instance over the same store, as a hot update leaves one beside the other. */
-  generation(): McpCredentialsService {
-    return new McpCredentialsService(this.deps());
-  }
-
   /** The sign-in as a Session holds it. */
-  auth(credentials = this.credentials): McpServerAuth {
-    return credentials.authFor(AGENT, readMcpEntries(this.entries, this.vault).entries[0]!);
+  auth(): McpServerAuth {
+    return this.credentials.authFor(AGENT, readMcpEntries(this.entries, this.vault).entries[0]!);
   }
 
   token(): Promise<string | undefined> {

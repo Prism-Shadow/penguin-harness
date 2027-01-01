@@ -106,12 +106,11 @@ export function agentConfigRoutes(deps: AgentConfigRouteDeps): Hono<AppEnv> {
       req.config = body.config as AgentConfigUpdateRequest["config"];
     }
     // Fine-grained validation (numeric ranges / enums) is done inside agent-config-service.
-    const setsServers = req.config?.mcpServers !== undefined;
-    // First what a hand edit removed: a server that comes back with this write starts signed out.
-    if (setsServers) await deps.mcpCredentials.prune(projectId, agentId);
     await deps.agentConfigService.updateConfig(projectId, agentId, req);
     // The write has landed; what this misses is made up for when the sign-ins are next listed.
-    if (setsServers) await deps.mcpCredentials.prune(projectId, agentId).catch(() => undefined);
+    if (req.config?.mcpServers !== undefined) {
+      await deps.mcpCredentials.prune(projectId, agentId).catch(() => undefined);
+    }
     // Agent State normally needs no invalidation — core re-reads it into the next model
     // context itself, the hook switch included. The switch is still the exception: its
     // saved feedback promises the next turn, and a conversation that is running would

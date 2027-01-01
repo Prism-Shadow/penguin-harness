@@ -22,7 +22,7 @@
  * - No member, stranger or local API token starts, finishes or ends a sign-in.
  * - No answer holds a token, a code, a verifier or a client secret.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeAuthorizationServer, FakeMcpServer } from "./fakes.js";
 import { McpWorld, ORIGIN } from "./world.js";
 
@@ -265,7 +265,7 @@ describe("the way back", () => {
     ["a newer start", () => world.start()],
     ["an edit of the entry", async () => use({ url: "https://elsewhere.example/mcp" })],
     ["another issuer", async () => use({ oauth: { issuer: "https://other.example" } })],
-  ])("%s while the code is redeemed keeps no tokens, and gives them back", async (_name, act) => {
+  ])("%s while the code is redeemed keeps no tokens", async (_name, act) => {
     const started = await world.start();
     await land(as.approve(started.authorizeUrl));
     let release!: () => void;
@@ -276,44 +276,7 @@ describe("the way back", () => {
     release();
     expect(await polled).toMatchObject({ error: "entry_changed" });
     expect(world.row()).toBeUndefined();
-    await expect.poll(() => as.tokens()).toBe(0);
   });
-});
-
-describe("a failure of our own", () => {
-  it.each([
-    ["the database's", "ERR_SQLITE_ERROR NOT NULL constraint failed"],
-    ["any other", "SyntaxError"],
-  ])(
-    "%s isn't put on the authorization server, and is logged without a secret",
-    async (_name, logged) => {
-      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-      try {
-        const started = await world.start();
-        await land(as.approve(started.authorizeUrl));
-        if (logged === "SyntaxError") {
-          // As a parser does, it quotes the file.
-          vi.spyOn(world.repo, "save").mockImplementation(({ accessToken }) => {
-            throw new SyntaxError(`Unexpected token in KEY=${accessToken}`);
-          });
-        } else {
-          world.db.exec(
-            "CREATE TRIGGER full BEFORE INSERT ON mcp_sign_ins BEGIN SELECT RAISE(ABORT, 'NOT NULL constraint failed'); END",
-          );
-        }
-        expect(await world.poll(started.flowId)).toMatchObject({
-          status: "error",
-          error: "failed",
-        });
-        const said = log.mock.calls.join("\n");
-        expect(said).toContain(logged);
-        expect(said).not.toMatch(/access-|refresh-|KEY=/);
-        await expect.poll(() => as.tokens()).toBe(0);
-      } finally {
-        log.mockRestore();
-      }
-    },
-  );
 });
 
 describe("pasting the address", () => {
@@ -364,23 +327,6 @@ describe("who may sign in and out", () => {
     await expect.poll(() => as.asked("/revoke").length).toBe(1);
     expect(new URLSearchParams(as.asked("/revoke")[0]!.body).get("token")).toMatch(/^refresh-/);
     expect(await signOut()).toBe(204);
-  });
-
-  it("signing in again gives the old tokens back, unless the client is the same", async () => {
-    await world.signInTo(as);
-    const old = world.row()!.refreshToken;
-    await world.signInTo(as);
-    await expect.poll(() => as.asked("/revoke").length).toBe(1);
-    expect(new URLSearchParams(as.asked("/revoke")[0]!.body).get("token")).toBe(old);
-    expect(as.valid.has((await world.token())!)).toBe(true);
-
-    as.clients.set("mine", { redirectUris: [`${ORIGIN}/api/mcp-oauth/callback`] });
-    use({ oauth: { client_id: "mine" } });
-    await world.signInTo(as);
-    await expect.poll(() => as.asked("/revoke").length).toBe(2);
-    await world.signInTo(as);
-    await world.servers();
-    expect(as.asked("/revoke")).toHaveLength(2);
   });
 
   it("one whose entry lacks a vault key by now is still shown, and can be ended", async () => {

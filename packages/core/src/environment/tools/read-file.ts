@@ -36,8 +36,8 @@
  *   continuation note — the note (and the shown range it reports) always survives.
  * - Overlong single lines are truncated with a marker; CRLF files display without the `\r`
  *   and get an explicit note; binary content that is not a supported image (NUL bytes) is
- *   rejected with advice; the secret stores (.vault.toml / .project_config.toml / the
- *   server's web.db) are refused outright.
+ *   rejected with advice; the secret stores (.vault.toml / .project_config.toml) are refused
+ *   outright.
  *
  * Division of responsibility with Environment (see environment.ts): a text read yields the
  * whole numbered listing as one delta; failures (missing file, directory, binary content,
@@ -110,9 +110,6 @@ const NO_VISION_MODEL_MESSAGE =
  */
 const SECRET_BASENAMES = new Set([".vault.toml", ".project_config.toml"]);
 
-/** The server's database (sign-ins to MCP servers and model providers), and the files SQLite keeps beside it. */
-const SERVER_DATABASE = /^web\.db(?:-wal|-shm|-journal)?$/;
-
 /**
  * The secret-store name a path hits, or null. Checks the LOWERCASED basename of both the
  * lexical path and its realpath: a case-insensitive filesystem (macOS/Windows) opens
@@ -131,7 +128,7 @@ async function secretStoreHit(resolved: string): Promise<string | null> {
   }
   for (const name of [path.basename(resolved), path.basename(target)]) {
     const lower = name.toLowerCase();
-    if (SECRET_BASENAMES.has(lower) || SERVER_DATABASE.test(lower)) return lower;
+    if (SECRET_BASENAMES.has(lower)) return lower;
   }
   return null;
 }

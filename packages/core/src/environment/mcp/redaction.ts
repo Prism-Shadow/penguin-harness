@@ -1,7 +1,8 @@
 /**
  * Keeps what a server was given out of the error texts reported for it. A failure can repeat what
  * was sent — a refusal quoting the request line or a header, a process printing its environment on
- * stderr — and the text ends up in the conversation, the Trace and the terminal.
+ * stderr — and the text ends up in the conversation, the Trace and the terminal. The access tokens
+ * of a sign-in are taken out of everything a server answers (see McpServerClient.withoutTokens).
  */
 
 /** A value a server was given, and what stands in its place. */

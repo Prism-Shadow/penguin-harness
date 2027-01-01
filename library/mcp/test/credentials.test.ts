@@ -1,11 +1,10 @@
 /**
  * The credential a running Session uses, against a server that lets each refresh token be used once.
  *
- * - Given an expired token, ten Sessions and two generations of the platform cause one refresh, and
- *   what they get is already stored. Parallel requests refused with one token renew it once.
+ * - Given an expired token, ten Sessions cause one refresh, and what they get is already
+ *   stored. Parallel requests refused with one token renew it once.
  * - Given a refresh that fails for a passing reason, the credential stays: a token that is still
  *   good is used, an expired one is an error for now, and the next request tries again.
- * - Given a database that takes no writes, no refresh token is spent.
  * - Given an answer that the grant or the client is gone, a new token that is refused at once, or
  *   an expired token without a refresh token, a person has to sign in again, and the old tokens
  *   are gone.
@@ -52,15 +51,12 @@ const asksForSignIn = async () => {
 };
 
 describe("renewing", () => {
-  it("ten Sessions over two generations of the platform cause one refresh", async () => {
+  it("ten Sessions cause one refresh", async () => {
     await world.signInTo(as);
     const old = await world.token();
     world.now += HOUR;
-    const other = world.generation();
     const release = holdTokens();
-    const asked = Array.from({ length: 10 }, (_, i) =>
-      world.auth(i % 2 === 0 ? world.credentials : other).token(),
-    );
+    const asked = Array.from({ length: 10 }, () => world.token());
     await expect.poll(() => refreshes().length).toBe(1);
     release();
     const got = new Set(await Promise.all(asked));
@@ -98,16 +94,6 @@ describe("renewing", () => {
     as.tokenFailure = null;
     // A server that hung up may have taken the refresh token, so only the others are asked again.
     if (failure !== "hang-up") expect(as.valid.has((await world.token())!)).toBe(true);
-  });
-
-  it("costs no refresh token while the database takes no writes", async () => {
-    await world.signInTo(as);
-    world.now += HOUR;
-    world.db.exec("PRAGMA query_only = ON");
-    await expect(world.token()).rejects.toThrow("Try again");
-    expect(refreshes()).toEqual([]);
-    world.db.exec("PRAGMA query_only = OFF");
-    expect(as.valid.has((await world.token())!)).toBe(true);
   });
 
   it("goes on for a token that is refused meanwhile", async () => {
@@ -189,7 +175,7 @@ describe("whom a credential serves", () => {
     expect(new Set([nobody, first, world.auth()].map(({ identity }) => identity)).size).toBe(3);
   });
 
-  it("nobody, when a sign-out overtook its refresh: the new tokens are given back", async () => {
+  it("nobody, when a sign-out overtook its refresh", async () => {
     await world.signInTo(as);
     world.now += HOUR;
     const release = holdTokens();
@@ -199,7 +185,6 @@ describe("whom a credential serves", () => {
     release();
     await expect(asked).rejects.toThrow("changed");
     expect(world.row()).toBeUndefined();
-    await expect.poll(() => as.tokens()).toBe(0);
   });
 
   it("the same address and issuer of the same Agent", async () => {
@@ -248,7 +233,7 @@ describe("whom a credential serves", () => {
         world.entries = [{ name: "mail", config: { url: mcp.url, oauth } }];
       }),
     ).toBe(false);
-    await expect.poll(() => as.tokens()).toBe(0);
+    await expect.poll(() => as.asked("/revoke").length).toBe(3);
     expect(await kept(() => world.credentials.deleteByAgent("p1", "a1"))).toBe(false);
     expect(await kept(() => world.db.exec("DELETE FROM projects"))).toBe(false);
   });

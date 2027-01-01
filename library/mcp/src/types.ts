@@ -52,9 +52,7 @@ export type McpSignInErrorCode =
   /** The authorization server refused, or the answer is not one of its own. */
   | "refused"
   /** The entry was edited, or another sign-in was started, while this one was open. */
-  | "entry_changed"
-  /** This server could not keep what it was given; its log says why. */
-  | "failed";
+  | "entry_changed";
 
 export interface McpSignInFlowResponse {
   status: "pending" | "done" | "error";

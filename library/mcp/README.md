@@ -26,7 +26,7 @@ Members, plugins and the Agent itself can edit an entry; without this, a changed
 
 ### One refresh, stored before it is used
 
-> However many Sessions and platform generations ask, a credential is refreshed once at a time, and its result is written only over the credential it started from.
+> However many Sessions ask, a credential is refreshed once at a time, and its result is written only over the credential it started from.
 
 Many authorization servers accept a refresh token once and revoke the whole grant when it is seen again.
 
