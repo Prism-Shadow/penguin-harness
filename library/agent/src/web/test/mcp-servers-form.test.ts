@@ -187,7 +187,6 @@ describe("how the model gets at the tools", () => {
       {},
       { exposure: "direct" },
       { exposure: "on-demand", description: "Issues", oauth: { scopes: ["read"] } },
-      { disabledTools: ["a,b", "c"] },
     ]) {
       expect(saved(config)).toEqual({ ...base, ...config });
     }
@@ -198,7 +197,6 @@ describe("how the model gets at the tools", () => {
       ...serverToForm({ name: "a", config: base }),
       exposure: "on-demand",
       description: "  Issues ",
-      disabledToolsText: "list\n\n get \nlist",
     });
     expect(built).toEqual({
       ok: true,
@@ -208,7 +206,6 @@ describe("how the model gets at the tools", () => {
           ...base,
           exposure: "on-demand",
           description: "Issues",
-          disabledTools: ["list", "get"],
         },
       },
     });

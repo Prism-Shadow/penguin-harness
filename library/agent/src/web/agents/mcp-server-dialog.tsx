@@ -1,7 +1,7 @@
 /**
  * The add / edit dialog of one MCP Server entry (mcp-servers-section.tsx lists them). Its fields
- * follow the chosen transport; the permission menu, the way the model gets at the tools, the
- * ones turned off and the three budgets sit beside them. A
+ * follow the chosen transport; the permission menu, the way the model gets at the tools and the
+ * three budgets sit beside them. A
  * standalone "test connection" button probes the entry as typed (nothing saved; the result is a
  * toast, the models dialog idiom). The server fills vault values only into an entry saved as it
  * is: while the form still says what the saved entry says, the test sends the saved entry itself
@@ -602,15 +602,6 @@ export function McpServerDialog({
             autoComplete="off"
           />
         )}
-        <Textarea
-          size="sm"
-          mono
-          label={S.agent.mcpDisabledTools}
-          hint={S.agent.mcpDisabledToolsHint}
-          rows={2}
-          value={draft.disabledToolsText}
-          onChange={(e) => patch({ disabledToolsText: e.target.value })}
-        />
         <div className="grid grid-cols-3 gap-2">
           <Input
             size="sm"

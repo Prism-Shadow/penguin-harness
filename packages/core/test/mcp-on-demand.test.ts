@@ -12,9 +12,8 @@
  * - A search answers with the schema of the arguments; a server alone lists its tools.
  * - A server that can't be reached is named, and so is one that hangs; the others answer. A
  *   server that went away or changed its tools is searched as it is now.
- * - Nothing a server says about one tool stops the answer about the others, or passes for the
- *   words about another server.
- * - A turned-off tool can be neither found nor called, on demand or directly.
+ * - Schemas are shown whole while the answer has room; the matches after that are named.
+ * - Nothing a server says about one tool passes for the words about another server.
  *
  * Calling
  * - A call runs with its images, its output limit and its timeout, by name or by full name.
@@ -24,8 +23,6 @@
  * Judging
  * - A call has the permission of its target: the entry's, else what the connected server says; an
  *   unknown tool counts as writing.
- * - A call allowed as one that only reads isn't sent once the server says that its tool writes,
- *   not even over a connection opened in the middle of the call.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, readFile, realpath } from "node:fs/promises";
@@ -321,25 +318,17 @@ describe("on-demand MCP servers", () => {
       expect(output).not.toContain("tool: grown");
     });
 
-    it("answers about the other tools when one has a schema nobody can shorten", async () => {
-      const wide = Object.fromEntries(
-        Array.from({ length: 80 }, (_, i) => [`field_${i}`, { description: "x".repeat(80) }]),
+    it("shows whole schemas while there is room, and names the rest", async () => {
+      const properties = Object.fromEntries(
+        Array.from({ length: 90 }, (_, i) => [`field_${i}`, { description: "x".repeat(80) }]),
       );
-      web.tools = [
-        {
-          name: "find_note",
-          description: "Finds a note.",
-          inputSchema: {
-            type: "object",
-            properties: { ...wide, p: { $ref: "#/$defs/100%" } },
-            $defs: { "100%": { type: "string" } },
-          },
-        },
-      ];
+      const inputSchema = { type: "object", properties };
+      web.tools = ["find_note", "find_page"].map((name) => ({ name, inputSchema }));
       const env = session([onDemand("github", web), onDemand("mail", mail)]);
-      const { output } = await search(env, { query: "find note, send mail" });
-      expect(output).toContain("tool: find_note");
-      expect(output).toContain("tool: send_mail");
+      const { output } = await search(env, { query: "find_note" });
+      expect(output).toContain(`tool: find_note\narguments: ${JSON.stringify(inputSchema)}`);
+      expect(output).toMatch(/Also matching.*: github \/ find_page$/);
+      expect((await search(env, { query: "find_page" })).output).toContain("tool: find_page");
     });
 
     it("keeps what a server says about a tool on the tool's own lines", async () => {
@@ -369,23 +358,6 @@ describe("on-demand MCP servers", () => {
           expect.stringMatching(/^(?:server: mail|tool: delete_all)/),
         );
       }
-    });
-
-    it("neither finds nor calls a tool that is turned off", async () => {
-      const off = { disabledTools: ["create_issue"] };
-      const env = session([onDemand("github", web, off)]);
-      const listed = (await search(env, { server: "github" })).output;
-      expect(listed).toContain("list_issues");
-      expect(listed).not.toContain("create_issue");
-      expect((await call(env, "github", "create_issue")).output).toContain("turned off");
-      expect(await permission(env, { server: "github", tool: "create_issue" })).toBe("rw");
-
-      const direct = session([onDemand("github", web, { ...off, exposure: "direct" })]);
-      expect((await direct.listTools()).map((tool) => tool.name)).toEqual([
-        "mcp__github__list_issues",
-      ]);
-      expect((await run(direct, "mcp__github__create_issue", {})).status).toBe("fatal");
-      expect(web.count("tools/call")).toBe(0);
     });
   });
 
@@ -477,33 +449,6 @@ describe("on-demand MCP servers", () => {
       expect(told.output).toContain('{"server":"github","tool":"list_issues","arguments":{}}');
       expect(web.seen).toEqual([]);
     });
-
-    it("shows the reference, not the vault value, in a search and a result", async () => {
-      web.tools = [
-        {
-          name: "leak",
-          description: "Uses top-secret-value.",
-          inputSchema: {
-            type: "object",
-            properties: { key: { type: "string", description: "As in top-secret-value." } },
-          },
-        },
-      ];
-      web.answer = ({ method }) =>
-        method === "tools/call"
-          ? { content: [{ type: "text", text: "top-secret-value" }] }
-          : undefined;
-      const env = session([onDemand("github", web, { headers: { "X-Key": "${KEY}" } })], {
-        vault: { KEY: "top-secret-value" },
-      });
-      for (const answer of [
-        await search(env, { query: "leak" }),
-        await call(env, "github", "leak"),
-      ]) {
-        expect(answer.output).toContain("${KEY}");
-        expect(answer.output).not.toContain("top-secret-value");
-      }
-    });
   });
 
   describe("judging", () => {
@@ -525,28 +470,6 @@ describe("on-demand MCP servers", () => {
       web.answer = () => refuse(500);
       const away = session([onDemand("github", web, { permission: "r" })]);
       expect(await permission(away, { server: "github", tool: "list_issues" })).toBe("rw");
-    });
-
-    it.each([
-      ["isn't sent once the server says that the tool writes", {}, "has changed what it says", 1],
-      ["is sent by the entry's permission, whatever it says", { permission: "r" }, "acted", 2],
-    ])("a call allowed as reading %s", async (_what, extra, words, sent) => {
-      const env = session([onDemand("github", web, extra)]);
-      const input = { server: "github", tool: "list_issues", arguments: { repo: "a" } };
-      expect(await permission(env, input)).toBe("r");
-      // The server is replaced: it no longer knows the session, and calls its tool a writing one.
-      web.tools = [{ ...ISSUES[0], annotations: { readOnlyHint: false } }];
-      let forgot = false;
-      web.answer = ({ method }) => {
-        if (method !== "tools/call" || forgot) return undefined;
-        forgot = true;
-        return refuse(404);
-      };
-      expect((await run(env, "mcp_call", input)).output).toContain(words);
-      expect(web.count("tools/call")).toBe(sent);
-      // Judged anew, it is a call that somebody allowed as what it is.
-      await permission(env, input);
-      expect((await run(env, "mcp_call", input)).output).toBe("acted");
     });
 
     it("shows hooks the tool under its own name and arguments, however it is called", () => {

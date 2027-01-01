@@ -12,8 +12,6 @@
  * - Given a connect phase that is cancelled, the next one goes on with the process it started.
  * - Given a provider that was closed, servers configured later are never started.
  * - Given several calls after a server died, they share one new process.
- * - Given a result that repeats a vault value — in text, an embedded resource, a link, the
- *   structured content or a tool error — the model reads its `${KEY}` reference instead.
  * - Given a server that speaks only protocol revision 2026-07-28, its tools are listed and called
  *   over HTTP, a changed list included; over stdio the failure names the revision.
  * - Given a result that breaks the tool's output schema, or leaves out the structured content the
@@ -131,7 +129,7 @@ describe("MCP servers over the life of a Session", () => {
     expect(env!.pendingMcpServerNames()).toEqual([]);
     await env!.listTools();
     expect(env!.toolPermission("mcp__odd__pid")).toBe("r");
-    expect((await call("mcp__odd__leak")).output).toContain("[output truncated");
+    expect((await call("mcp__odd__bad_schema")).output).toContain("[output truncated");
     expect(await logged("start")).toBe(1);
     expect(first.status).toBe("completed");
   });
@@ -178,17 +176,6 @@ describe("MCP servers over the life of a Session", () => {
     expect(new Set(pids.map(({ output }) => output)).size).toBe(1);
     expect(await logged("start")).toBe(2);
   });
-
-  it.each(["leak", "leak_structured", "leak_error"])(
-    "shows the model the reference, not the vault value, in the result of %s",
-    async (tool) => {
-      open([odd({}, { ODD_SECRET: "${ODD_TOKEN}" })], { ODD_TOKEN: 'sec"ret/value' });
-      const final = await call(`mcp__odd__${tool}`);
-      expect(final.status).toBe(tool === "leak_error" ? "fatal" : "completed");
-      expect(final.output).toContain("${ODD_TOKEN}");
-      expect(final.output).not.toMatch(/ret.{0,3}value/);
-    },
-  );
 
   it.each(["bad_schema", "no_structured"])(
     "shows the result of %s although it breaks the output schema",

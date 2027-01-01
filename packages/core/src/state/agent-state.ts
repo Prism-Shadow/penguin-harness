@@ -818,8 +818,7 @@ export async function listInstalledSkills(
  * renaming the plugin's server would rename its tools away from what its skills say. They are
  * then merged into system_config.yaml in place (comments and the user's entries kept): every
  * entry this plugin installed before is replaced, so an update drops a server the new version no
- * longer ships and overwrites one the user edited, as it does a skill — but for what the Agent
- * decided about a server it keeps (see pluginEntriesOver).
+ * longer ships and overwrites one the user edited, as it does a skill, but for its `exposure`.
  */
 export async function installPlugin(
   root: string,
@@ -909,14 +908,9 @@ export function pluginMcpServerEntries(plugin: LibraryPlugin): MCPServerConfig[]
   }));
 }
 
-/** The levels of an entry's `permission`, the strictest last. */
-const PERMISSIONS = ["r", "auto", "rw"];
-
 /**
- * The entries installing `plugin` writes over `stored`: its own, with what the Agent decided
- * about a server already installed. An update brings the plugin's way to reach a server; it
- * doesn't change how the model gets at the tools, loosen a permission or bring back a tool that
- * was turned off.
+ * The entries installing `plugin` writes over `stored`: its own, each exposed as the Agent already
+ * had that server.
  */
 function pluginEntriesOver(stored: readonly unknown[], plugin: LibraryPlugin): MCPServerConfig[] {
   return pluginMcpServerEntries(plugin).map((entry) => {
@@ -924,20 +918,9 @@ function pluginEntriesOver(stored: readonly unknown[], plugin: LibraryPlugin): M
       .filter(isRecord)
       .find(({ plugin: owner, name }) => owner === plugin.name && name === entry.name)?.config;
     if (!isRecord(old)) return entry;
-    const shipped = entry.config;
-    const level = ({ permission = "auto" }: Record<string, unknown>) =>
-      PERMISSIONS.indexOf(permission as string);
-    const off = [old.disabledTools, shipped.disabledTools].filter(Array.isArray).flat();
-    const config = {
-      ...shipped,
-      exposure: old.exposure,
-      permission: level(old) > level(shipped) ? old.permission : shipped.permission,
-      description: shipped.description ?? old.description,
-      disabledTools: off.length > 0 ? [...new Set(off)] : undefined,
-    };
-    // What nobody set is left out, as YAML would write it as null.
-    const set = Object.entries(config).filter(([, value]) => value !== undefined);
-    return { ...entry, config: Object.fromEntries(set) };
+    const { exposure: _shipped, ...config } = entry.config;
+    const { exposure } = old;
+    return { ...entry, config: exposure === undefined ? config : { ...config, exposure } };
   });
 }
 

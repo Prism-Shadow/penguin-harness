@@ -170,7 +170,7 @@ export class McpToolProvider {
   /** The permission of what an `mcp_call` runs (see McpGateway.permissionOf); undefined for any other call. */
   callPermission(call: ToolCallPayload): Promise<ToolPermission> | undefined {
     if (call.name !== MCP_CALL_NAME) return undefined;
-    return this.gateway?.permissionOf(call.arguments, call.tool_call_id);
+    return this.gateway?.permissionOf(call.arguments);
   }
 
   /** An `mcp_call` under the name and arguments of the tool it runs; undefined for any other call, and for one that names no tool. */

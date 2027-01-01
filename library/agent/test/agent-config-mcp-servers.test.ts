@@ -84,7 +84,6 @@ describe("agent config: mcpServers", () => {
           url: "https://b.example/mcp",
           exposure: "on-demand",
           description: "Issues; ${KEY} is no reference here",
-          disabledTools: ["get"],
         },
       },
     ];
@@ -92,7 +91,7 @@ describe("agent config: mcpServers", () => {
     expect(put.status).toBe(200);
     expect(((await put.json()) as AgentConfigResponse).config.mcpServers).toEqual(servers);
 
-    for (const wrong of [{ exposure: "lazy" }, { disabledTools: "list" }, { description: 3 }]) {
+    for (const wrong of [{ exposure: "lazy" }, { description: 3 }]) {
       const res = await owner.put(configPath, {
         config: { mcpServers: [{ name: "x", config: { url: "https://a.example/mcp", ...wrong } }] },
       });
@@ -141,7 +140,7 @@ describe("agent config: mcpServers", () => {
       expect(body.latencyMs).toBeGreaterThanOrEqual(0);
     });
 
-    it("tests an on-demand server like a direct one, and measures the definitions of the tools left on", async () => {
+    it("tests an on-demand server like a direct one, and measures the definitions of its tools", async () => {
       const config = { command: process.execPath, args: [FIXTURE] };
       const measure = async (more: Record<string, unknown>) => {
         const res = await owner.post(`${configPath}/mcp-test`, {
@@ -154,10 +153,7 @@ describe("agent config: mcpServers", () => {
       const onDemand = await measure({ exposure: "on-demand", description: "Fixtures" });
       expect(onDemand.tools).toEqual(direct.tools);
       expect(onDemand.definitionBytes).toBe(direct.definitionBytes);
-      const fewer = await measure({ disabledTools: ["echo"] });
-      expect(fewer.tools).toEqual(direct.tools.filter((tool) => tool !== "mcp__fx__echo"));
-      expect(fewer.definitionBytes).toBeGreaterThan(20);
-      expect(fewer.definitionBytes).toBeLessThan(direct.definitionBytes);
+      expect(direct.definitionBytes).toBeGreaterThan(20);
     });
 
     it("starts a local server confined as the Agent's, and not at all when that is refused", async () => {

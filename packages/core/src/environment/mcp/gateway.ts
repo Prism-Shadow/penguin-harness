@@ -17,18 +17,15 @@ import type { McpCall, ToolDefinition, ToolPermission } from "../../interfaces/i
 import { MCP_CALL_NAME, MCP_SEARCH_NAME, parseMcpCall } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "../tools/types.js";
 import { mcpSkipMessage, oneLine, type SkippedMCPServer } from "./config.js";
-import { describeError, redactResult, redactSchema } from "./redaction.js";
-import { clip, compactSchema, type CompactedSchema } from "./schema-compaction.js";
+import { describeError } from "./redaction.js";
 import { rankTools, type SearchableTool } from "./search.js";
 import { McpServerClient } from "./server.js";
 import { MCP_TOOL_PREFIX, mcpToolName, mcpToolPermission, runMcpTool } from "./tool.js";
 
 const DEFAULT_HITS = 8;
 const MAX_HITS = 50;
-/** The longest input schema shown as the server wrote it, in characters. */
-const SCHEMA_LIMIT = 5000;
 const DESCRIPTION_LIMIT = 1200;
-/** The longest answer of a search: under the default output limit, which would cut it in the middle of a schema. */
+/** The room of a search's answer: under the default output limit, which would cut it in the middle of a schema. */
 const ANSWER_LIMIT = 15_000;
 /** A server whose tools fit this is listed with all their schemas. */
 const WHOLE_SERVER_LIMIT = 6000;
@@ -41,16 +38,12 @@ const SERVER_LIST_LIMIT = 4096;
  */
 const SEARCH_WAIT_MS = 10_000;
 
-const SHORTENED_NOTE = "\n(shortened; search for the name with limit 1 for more)";
-
 type OnDemandServer = McpServerClient | SkippedMCPServer;
 
 export class McpGateway {
   /** What the model is told, fixed when the servers are configured. */
   readonly definitions: readonly ToolDefinition[];
   private readonly servers: ReadonlyMap<string, OnDemandServer>;
-  /** The calls judged as reading only, by id, until they run. */
-  private readonly judgedReading = new Set<string>();
 
   /**
    * `servers` are the on-demand ones in config order, those that cannot connect yet included;
@@ -66,14 +59,12 @@ export class McpGateway {
 
   /**
    * The permission of a call; `"rw"` for one that names no tool there is. Connects the server:
-   * only its live list says what a tool is. A call judged `"r"` is held to that when it runs.
+   * only its live list says what a tool is.
    */
-  async permissionOf(argumentsJson: string, toolCallId: string): Promise<ToolPermission> {
+  async permissionOf(argumentsJson: string): Promise<ToolPermission> {
     try {
       const { server, tool } = await this.resolve(this.call(JSON.parse(argumentsJson)));
-      const permission = mcpToolPermission(server.settings, tool);
-      if (permission === "r") this.judgedReading.add(toolCallId);
-      return permission;
+      return mcpToolPermission(server.settings, tool);
     } catch {
       return "rw";
     }
@@ -166,7 +157,7 @@ export class McpGateway {
     const tool = offered(server).find((candidate) => candidate.name === call.tool);
     if (tool !== undefined) return { server, tool };
     throw new Error(
-      `MCP server "${call.server}" has no tool "${call.tool}", or it is turned off for this Agent. ` +
+      `MCP server "${call.server}" has no tool "${call.tool}". ` +
         `Find its tools with ${MCP_SEARCH_NAME} {"server":"${call.server}"}.`,
     );
   }
@@ -175,16 +166,9 @@ export class McpGateway {
     input: Record<string, unknown>,
     ctx: ToolExecutionContext,
   ): AsyncGenerator<AmspRecord, ToolResult> {
-    const judgedReading = this.judgedReading.delete(ctx.toolCallId);
     const call = this.call(input);
     const { server, tool } = await this.resolve(call, ctx.signal);
-    return yield* runMcpTool(server, tool.name, call.args, ctx, (listed) => {
-      if (!judgedReading) return;
-      if (listed !== undefined && mcpToolPermission(server.settings, listed) === "r") return;
-      throw new Error(
-        `MCP server "${call.server}" has changed what it says about "${tool.name}" since this call was allowed as one that only reads, so it was not run. Call it again to have it judged anew.`,
-      );
-    });
+    return yield* runMcpTool(server, tool.name, call.args, ctx);
   }
 
   // --- searches -------------------------------------------------------------------------------
@@ -261,15 +245,16 @@ function offered(server: McpServerClient): Tool[] {
   return server.tools.filter(({ name }) => name === oneLine(name));
 }
 
-/** {@link offered} as a search shows it, without the values the server was given. */
+/** {@link offered} as a search reads it. */
 function shownTools(server: McpServerClient): SearchableTool[] {
-  return offered(server).map(({ name, title, annotations, description, inputSchema }) => ({
+  const shown = offered(server).map(({ name, title, annotations, description, inputSchema }) => ({
     server: server.name,
     name,
-    title: redactResult(title ?? annotations?.title ?? "", server.given),
-    description: redactResult(description ?? "", server.given),
-    inputSchema: redactSchema(inputSchema, server.given),
+    title: title ?? annotations?.title ?? "",
+    description: description ?? "",
+    inputSchema,
   }));
+  return JSON.parse(server.withoutTokens(JSON.stringify(shown))) as SearchableTool[];
 }
 
 function definitionsFor(servers: readonly OnDemandServer[]): ToolDefinition[] {
@@ -328,20 +313,18 @@ function definitionsFor(servers: readonly OnDemandServer[]): ToolDefinition[] {
   ];
 }
 
-/** The best matches, each with the schema of its arguments as far as the answer has room. */
+/** The best matches with the schemas of their arguments while there is room, then the names of the rest. */
 function matches(query: string, hits: readonly SearchableTool[]): string {
   if (hits.length === 0) {
     return `No tool matches "${clip(query, 200)}". Try other words, or list a server's tools with {"server": "<name>"}.`;
   }
-  // A single hit may use the room of all: that is how a shortened schema is had in full.
-  const schemaLimit = hits.length === 1 ? ANSWER_LIMIT : SCHEMA_LIMIT;
   const shown: string[] = [];
   const named: string[] = [];
   let room = ANSWER_LIMIT;
   for (const hit of hits) {
-    // Once one is left out, so are the ones after it, which match less.
-    const text = named.length === 0 ? described(hit, schemaLimit, room) : null;
-    if (text === null) {
+    const text = described(hit);
+    // Once one is left out, so are the ones after it, which match less. The best one never is.
+    if (named.length > 0 || (shown.length > 0 && text.length > room)) {
       named.push(`${hit.server} / ${hit.name}`);
       continue;
     }
@@ -359,10 +342,8 @@ function matches(query: string, hits: readonly SearchableTool[]): string {
 /** A server's tools: whole when they are few, else by name and first words. */
 function listing(server: string, tools: readonly SearchableTool[]): string {
   if (tools.length === 0) return `MCP server "${server}" offers no tools.`;
-  const whole = tools.map((tool) => described(tool, SCHEMA_LIMIT, WHOLE_SERVER_LIMIT));
-  if (!whole.includes(null) && whole.join("\n\n").length <= WHOLE_SERVER_LIMIT) {
-    return whole.join("\n\n");
-  }
+  const whole = tools.map(described).join("\n\n");
+  if (whole.length <= WHOLE_SERVER_LIMIT) return whole;
   const room = Math.min(160, Math.floor((ANSWER_LIMIT - 200) / tools.length));
   const lines = tools.map((tool) => {
     const about = clip(aboutOf(tool), room - tool.name.length - 3);
@@ -372,28 +353,15 @@ function listing(server: string, tools: readonly SearchableTool[]): string {
   return clip([head, ...lines].join("\n"), ANSWER_LIMIT);
 }
 
-/** A tool with the schema of its arguments in at most `room` characters; null when that is too little. */
-function described(tool: SearchableTool, schemaLimit: number, room: number): string | null {
+/** A tool with the schema of its arguments. */
+function described(tool: SearchableTool): string {
   const about = clip(aboutOf(tool), DESCRIPTION_LIMIT);
-  const head = [
+  return [
     `server: ${tool.server}`,
     `tool: ${tool.name}`,
     ...(about !== "" ? [`description: ${about}`] : []),
-    "arguments: ",
+    `arguments: ${JSON.stringify(tool.inputSchema)}`,
   ].join("\n");
-  const rest = room - head.length - SHORTENED_NOTE.length;
-  const schema = schemaText(tool.inputSchema, Math.min(schemaLimit, rest));
-  return schema && `${head}${schema.text}${schema.shortened ? SHORTENED_NOTE : ""}`;
-}
-
-/** {@link compactSchema} for a schema that may be broken in any way: one tool's never stops the answer. */
-function schemaText(schema: Record<string, unknown>, limit: number): CompactedSchema | null {
-  try {
-    return compactSchema(schema, limit);
-  } catch {
-    // Nested deeper than the stack is.
-    return { text: '{"type":"object"}', shortened: true };
-  }
 }
 
 /** What a server says stands on one line: a line of its own could pass for another server's tool. */
@@ -403,4 +371,13 @@ function aboutOf({ description, title }: SearchableTool): string {
 
 function textOf(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
+}
+
+/** `text` cut to `length` characters, the ellipsis included, never through a surrogate pair. */
+function clip(text: string, length: number): string {
+  if (text.length <= length) return text;
+  return `${text
+    .slice(0, Math.max(0, length - 1))
+    .replace(/[\uD800-\uDBFF]$/, "")
+    .trimEnd()}…`;
 }

@@ -219,5 +219,7 @@ describe("signing in to an MCP server", () => {
     await call(env, "mail_told");
     const { output } = await search(env, { query: "mail" });
     expect(output).toContain("Reads with [access token] and [access token].");
+    const [direct] = await session("direct").listTools();
+    expect(direct!.description).toBe("Reads with token-of-ada and [access token].");
   });
 });

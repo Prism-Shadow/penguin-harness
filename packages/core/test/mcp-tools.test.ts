@@ -218,17 +218,16 @@ describe("MCP servers whose entry references the Agent's vault", () => {
       // The next context has the key: the server connects, and its process gets the value.
       env.reconfigure({ toolConfig, vault: { FIXTURE_SECRET: "first-value" } });
       expect(env.pendingMcpServerNames()).toEqual(["fx"]);
-      // A result shows the value the vault holds now as its reference: a process that was
-      // given another one would print that one here.
-      const given = /^\$\{FIXTURE_SECRET\}\|/;
-      expect(finalPayload(await runTool(env, "mcp__fx__probe", {})).output).toMatch(given);
+      let probe = finalPayload(await runTool(env, "mcp__fx__probe", {}));
+      expect(probe.output).toMatch(/^first-value\|/);
 
       // Same value: the connection is kept. A changed value is a changed server: it reconnects.
       env.reconfigure({ toolConfig, vault: { FIXTURE_SECRET: "first-value" } });
       expect(env.pendingMcpServerNames()).toEqual([]);
       env.reconfigure({ toolConfig, vault: { FIXTURE_SECRET: "second-value" } });
       expect(env.pendingMcpServerNames()).toEqual(["fx"]);
-      expect(finalPayload(await runTool(env, "mcp__fx__probe", {})).output).toMatch(given);
+      probe = finalPayload(await runTool(env, "mcp__fx__probe", {}));
+      expect(probe.output).toMatch(/^second-value\|/);
 
       expect(printed()).not.toContain("first-value");
       expect(printed()).not.toContain("second-value");

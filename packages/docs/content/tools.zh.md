@@ -420,7 +420,6 @@ tools:
 | `permission` | `auto` / `r` / `rw`，默认 `auto`；见[权限映射](#权限映射) |
 | `exposure` | `direct` / `on-demand`，默认 `direct`；见[按需 Server](#按需-server) |
 | `description` | 一句话说明 Server 的用途；只有按需 Server 的说明会给模型看 |
-| `disabledTools` | Agent 看不到也不能调用的工具，写 Server 自己的工具名，不带 `mcp__` 前缀 |
 
 这里的 `connectTimeoutMs`、`timeoutMs` 和 `maxOutputLength` 必须是正数，取值小于等于 0 的条目无效。`headers` 会附加到发往这个 Server 的每一个 HTTP 请求上，SSE 流也不例外，因此可以携带 `Authorization` 这类认证头。
 
@@ -443,7 +442,6 @@ tools:
         headers: { Authorization: "Bearer ${GITHUB_TOKEN}" }
         exposure: on-demand  # direct (default) | on-demand
         description: GitHub issues, pull requests and code search
-        disabledTools: [delete_repository]
 ```
 
 ### 按需 Server
@@ -459,12 +457,12 @@ tools:
 
 - **连接。** 任何上下文都不会等待按需 Server。它在一个 Session 中第一次被搜索或调用时连接，此后保持连接；中途断开的，下一次搜索或调用会重新连接。搜索全部 Server 时，每个最多等 10 秒，并写明哪些没有答复；指定了 `server` 的搜索则按该 Server 的 `connectTimeoutMs` 等待。
 - **工具列表。** 两个工具的定义只取决于配置。Server 连接、断开或工具有变时，它们都保持不变，提供商的提示词缓存因此一直有效。
-- **审批与钩子。** 调用按它指名的工具判断：看该 Server 的 `permission` 和该工具的标注。`mcp_search` 为 `r`。`mcp_call` 会在审批之前连接 Server，因为只有实时列表能说明工具会做什么。以 `r` 放行的调用，如果在发出时 Server 已把该工具标为可写，就会被拒绝；再次调用时重新判断。钩子看到的名称是 `mcp__<server>__<tool>`，参数是该工具自己的参数，与直接提供的 Server 相同。
+- **审批与钩子。** 调用按它指名的工具判断：看该 Server 的 `permission` 和该工具的标注。`mcp_search` 为 `r`。`mcp_call` 会在审批之前连接 Server，因为只有实时列表能说明工具会做什么。钩子看到的名称是 `mcp__<server>__<tool>`，参数是该工具自己的参数，与直接提供的 Server 相同。
 - **限制。** Server 的 `timeoutMs` 和 `maxOutputLength` 对它的调用生效。
 
-调用的参数由 Server 检查，它返回的错误会交给模型，与直接提供的 Server 相同。超过 5,000 个字符的 schema 在搜索结果里会缩短；用工具名搜索并设 `limit: 1`，可以看到更多内容。
+调用的参数由 Server 检查，它返回的错误会交给模型，与直接提供的 Server 相同。搜索结果在放得下时给出完整的 schema，其余匹配只列名称；用工具名搜索可以看到它的 schema。
 
-没有写 `exposure` 的条目就是直接提供。重新安装插件时，它的条目会保留 Agent 上的 `exposure`、较严的 `permission`、插件没有提供时的 `description`，以及两边停用的全部工具；其余内容以插件为准。
+没有写 `exposure` 的条目就是直接提供。重新安装插件时，它的条目会保留 Agent 上的 `exposure`；其余内容以插件为准。
 
 ### Vault 引用
 
@@ -473,7 +471,7 @@ tools:
 - `url` 的主机部分不能使用引用：Vault 决定发给 Server 什么，而不决定连接哪个 Server。无论 URL 怎样书写主机，判断都按连接时解析地址的方式进行。路径或查询参数中可以使用。
 - 替换只做一次：本身含有 `${…}` 的 Vault 值不会再被解析。
 - 连接测试只为与 Agent 上已保存条目完全一致的条目填入引用。新的或改动过、又引用了 Vault 的条目既不填值也不连接，测试会提示先保存：否则任何能测试条目的人都可以把 Vault 中的值发往自己指定的地址。
-- Server 可能复述它收到的内容：写在工具结果里，在拒绝请求时引用请求行或请求头，或打印到 stderr。在模型读到的所有工具结果和工具定义、警告以及 Trace 的连接结果里，条目引用的 Vault 值都会换回对应的引用。不足六个字符的值保持原样：它们算不上机密，替换反而会打乱文本。除错误信息外，不超过 16 个字母的纯小写单词和不超过 10 位的纯数字（如 `postgres`、`54321000`）也保持原样。工具的输入 schema 里只处理描述、标题、默认值和示例；用来检查调用的值（如 `enum`）保持不变。替换能识别一个值的常见写法（原文、百分号编码、JSON 转义），但 Server 总能换成别的写法。
+- Server 出错时可能复述它收到的内容，例如拒绝请求时引用请求行或请求头，或进程在 stderr 打印自己的环境。这类错误文本出现在警告、Trace 的连接结果或模型读到的工具结果里时，其中的 Vault 值会换回对应的引用。不足六个字符的值保持原样：它们算不上机密，替换反而会打乱错误文本。
 - `${PLUGIN_ROOT}` 不是 Vault 键。安装插件的 Server 时，它会替换为插件包所在的目录。
 - Vault 补不全引用的 Server 不会被连接，而是按「待设置」跳过；它的警告和连接结果会列出缺少的键名，从不包含值。这些键写进 Vault 后，该 Server 在 Agent 的下一个模型上下文连接。
 - 带 `config.oauth` 的条目表示该 Server 用 OAuth 登录；替换之后仍没有 `Authorization` 请求头、Agent 也没有登录时，它按「需登录」跳过，见 [MCP 登录](#mcp-登录)。同时接受 token 的 Server，可以写成 `Authorization: Bearer ${KEY}`。

@@ -35,7 +35,6 @@ tools:
 - **Ask first for a server started by `command`**: it runs a program on the user's computer. Name the package.
 - Never write a secret into the file. Write `${NAME}`, and let the user put the value into the Agent's vault (`penguin-config` Skill). A server gets no other vault value.
 - `exposure: on-demand` beside `url` or `command` keeps the tools of a large server out of every request: the Agent finds them with `mcp_search` and runs them with `mcp_call`. Then say in `description` what the server is for.
-- `disabledTools: [name]` takes single tools away.
 - `permission: r` or `rw` beside `url` or `command` says how the approval mode "read-only" treats its tools. Leave it out to follow what the server declares.
 
 ## Check

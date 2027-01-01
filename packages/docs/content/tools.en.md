@@ -420,7 +420,6 @@ All three transports share these optional fields:
 | `permission` | `auto` / `r` / `rw`, default `auto`; see [Permission mapping](#permission-mapping) |
 | `exposure` | `direct` / `on-demand`, default `direct`; see [On-demand servers](#on-demand-servers) |
 | `description` | What the Server is for, in a sentence. The model reads it for an on-demand Server only |
-| `disabledTools` | Tools the agent can neither see nor call, by the Server's own names, without the `mcp__` prefix |
 
 `connectTimeoutMs`, `timeoutMs` and `maxOutputLength` must be positive numbers here; an entry with a value of 0 or less is invalid. `headers` are attached to every HTTP request to that Server, SSE stream included, so they can carry auth headers such as `Authorization`.
 
@@ -443,7 +442,6 @@ tools:
         headers: { Authorization: "Bearer ${GITHUB_TOKEN}" }
         exposure: on-demand  # direct (default) | on-demand
         description: GitHub issues, pull requests and code search
-        disabledTools: [delete_repository]
 ```
 
 ### On-demand servers
@@ -459,12 +457,12 @@ What differs from a direct Server:
 
 - **Connecting.** No context waits for an on-demand Server. It connects at its first search or call in a Session and stays connected; one that went away is connected again by the next. A search of all Servers waits up to 10 seconds for each and names those that didn't answer; one that names a `server` waits for its `connectTimeoutMs`.
 - **The tool list.** The two definitions depend on the configuration alone. A Server that connects, goes away or changes its tools leaves them as they are, so the provider's prompt cache stays valid.
-- **Approval and hooks.** A call is judged as the tool it names: by that Server's `permission` and that tool's annotation. `mcp_search` is `r`. `mcp_call` connects the Server before the approval, because only the live list says what a tool may do. A call allowed as `r` is refused if the Server says that its tool writes by the time the call is sent; made again, it is judged anew. Hooks see the call under the name `mcp__<server>__<tool>` with the tool's own arguments, as for a direct Server.
+- **Approval and hooks.** A call is judged as the tool it names: by that Server's `permission` and that tool's annotation. `mcp_search` is `r`. `mcp_call` connects the Server before the approval, because only the live list says what a tool may do. Hooks see the call under the name `mcp__<server>__<tool>` with the tool's own arguments, as for a direct Server.
 - **Limits.** `timeoutMs` and `maxOutputLength` of the Server apply to its calls.
 
-The Server checks the arguments of a call and its own error goes to the model, as for a direct Server. A schema longer than 5,000 characters is shortened in search results; searching for the tool's name with `limit: 1` shows more of it.
+The Server checks the arguments of a call and its own error goes to the model, as for a direct Server. A search shows whole schemas while its answer has room, and the names of the matches after that; searching for a name shows that tool's schema.
 
-An entry without `exposure` is direct. When a plugin is reinstalled, its entries keep the agent's `exposure`, the stricter `permission`, a `description` the plugin has none for, and the disabled tools of both; everything else is the plugin's.
+An entry without `exposure` is direct. When a plugin is reinstalled, its entries keep the agent's `exposure`; everything else is the plugin's.
 
 ### Vault references
 
@@ -473,7 +471,7 @@ Any string value in an entry's `config` (a header, an `env` value, an argument, 
 - A reference cannot sit in the host of `url`: the Vault decides what is sent to a Server, never which Server is contacted. The host is judged the way the connection parses the address, however the URL spells it. A path or a query may hold one.
 - A value is substituted once: a Vault value that itself contains `${…}` is not read again.
 - A connection test fills references only into an entry saved on the agent exactly as tested. A new or changed entry that references the Vault is neither filled in nor contacted, and the test says to save it first: otherwise anyone who can test an entry could send a Vault value to an address of their own.
-- A Server may repeat what it was sent: in a tool result, in a refusal that quotes the request line or a header, or on stderr. In every tool result and tool definition the model reads, in warnings and in the connect results of the Trace, the Vault values that the entry references are replaced with their references. A value shorter than six characters is left as it is: it is no secret, and replacing it would garble the text. Outside of errors the same holds for a value that is a lower-case word of up to 16 letters or a number of up to 10 digits, such as `postgres` or `54321000`. In a tool's input schema only descriptions, titles, defaults and examples are cleaned; the values a call is checked against, such as an `enum`, stay. The replacement finds the usual spellings of a value (plain, percent-encoded, quoted in JSON); a Server can always write one in another form.
+- A Server may repeat what it was sent when it fails, such as a refusal that quotes the request line or a header, or a process that prints its environment on stderr. Where such a text lands in a warning, a connect result in the Trace or a tool result the model reads, the Vault values in it are replaced with their references. A value shorter than six characters is left as it is: it is no secret, and replacing it would garble the text.
 - `${PLUGIN_ROOT}` is not a Vault key. Installing a plugin's Server replaces it with the plugin package's directory.
 - A Server whose references the Vault cannot fill is not contacted. It is skipped as **needs setup**, and its warning and connect result name the missing keys, never a value. Once the keys are in the Vault, the Server connects at the agent's next model context.
 - An entry with `config.oauth`, a Server that signs in with OAuth, is skipped as **sign-in required** when it has no `Authorization` header after substitution and the agent is not signed in to it; see [MCP sign-in](#mcp-sign-in). A Server that also accepts a token can take one as `Authorization: Bearer ${KEY}`.

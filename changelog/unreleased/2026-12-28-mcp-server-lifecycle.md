@@ -12,7 +12,6 @@ An MCP server that ends or forgets the session is connected again at its next to
 ## Details
 
 - Editing an entry's `permission`, timeout or output limit no longer restarts the server.
-- Vault values are replaced with their references in tool results and in the definitions of a server's tools. Before, only error messages were covered. A value under 6 characters stays as it is. Outside of errors, so does a plain lower-case word or a short number, and so do the `enum` and `const` values of a tool's schema.
 - Servers that speak only protocol revision 2026-07-28 connect over Streamable HTTP. A local server of that kind does not, and its error says why.
 - A result that breaks the output schema of its tool is shown. Before, it was lost.
 - A changed tool list is taken over at the next model context.

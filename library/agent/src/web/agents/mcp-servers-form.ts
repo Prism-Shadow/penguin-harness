@@ -51,8 +51,6 @@ export interface McpServerFormState {
   exposure: McpExposure | undefined;
   /** What the server is for, in the model's words; the model reads it for an on-demand server only. */
   description: string;
-  /** One tool name per line: those there are not for the Agent. */
-  disabledToolsText: string;
   /** Unrecognized config keys of the entry being edited; merged back verbatim on save. */
   extras: Record<string, unknown>;
   /** The plugin that installed the entry being edited (absent for the user's own); written back on save. */
@@ -120,7 +118,6 @@ const KNOWN_CONFIG_KEYS = new Set([
   "permission",
   "exposure",
   "description",
-  "disabledTools",
 ]);
 
 export function emptyMcpForm(): McpServerFormState {
@@ -141,7 +138,6 @@ export function emptyMcpForm(): McpServerFormState {
     permission: MCP_PERMISSION_DEFAULT,
     exposure: undefined,
     description: "",
-    disabledToolsText: "",
     extras: {},
   };
 }
@@ -214,7 +210,6 @@ export function serverToForm(entry: MCPServerConfig): McpServerFormState {
     permission: permissionOf(entry),
     exposure: c["exposure"] === undefined ? undefined : exposureOf(entry),
     description: typeof c["description"] === "string" ? c["description"] : "",
-    disabledToolsText: Array.isArray(c["disabledTools"]) ? c["disabledTools"].join("\n") : "",
     extras,
     ...(entry.plugin !== undefined ? { plugin: entry.plugin } : {}),
   };
@@ -307,9 +302,6 @@ export function formToServer(form: McpServerFormState): McpFormResult {
   if (form.exposure !== undefined) config["exposure"] = form.exposure;
   const description = form.description.trim();
   if (description !== "") config["description"] = description;
-  // Line breaks alone: a tool's name may have a comma in it.
-  const disabled = form.disabledToolsText.split("\n").flatMap((name) => name.trim() || []);
-  if (disabled.length > 0) config["disabledTools"] = [...new Set(disabled)];
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
