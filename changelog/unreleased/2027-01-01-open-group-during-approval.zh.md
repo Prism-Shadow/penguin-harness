@@ -3,7 +3,7 @@
 - **Date:** 2027-01-01
 - **Type:** fix
 - **Scope:** `ui`, `web`
-- **PR:** [#NNN](https://github.com/Prism-Shadow/penguin-harness/pull/NNN)
+- **PR:** [#2632](https://github.com/Prism-Shadow/penguin-harness/pull/2632)
 
 [English](2027-01-01-open-group-during-approval.md)
 
