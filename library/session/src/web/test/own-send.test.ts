@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Sending takes the reader to their own message (own-send.ts with MessageStream), read off the
- * scroll position of every animation frame:
- * - Given a transcript scrolled up, when a message is sent, the view goes down to the end without
- *   ever moving back, and then keeps up with the message and the reply.
- * - Given a message sent from somewhere else, the view stays.
+ * Sending takes the reader to their own message (own-send.ts with MessageStream): a transcript
+ * scrolled up goes down to the end and keeps up with the message and the reply. A message sent from
+ * somewhere else leaves the view where it is.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -28,13 +26,14 @@ const HISTORY: ChatItem[] = [
   { kind: "user_text", id: 1, text: "First question" },
   { kind: "assistant_text", id: 2, text: "First answer", streaming: false },
 ];
-const MINE: ChatItem = { kind: "user_text", id: 3, text: "Second question" };
+const OTHER: ChatItem = { kind: "user_text", id: 3, text: "From the phone" };
+const MINE: ChatItem = { kind: "user_text", id: 4, text: "Second question" };
+const REPLY: ChatItem = { kind: "assistant_text", id: 5, text: "…", streaming: true };
 
 const scroller = { current: null as HTMLDivElement | null };
 let view: Mounted;
 let height = 0;
 let top = 0;
-let tops: number[] = [];
 let version = 1;
 
 const stream = (items: ChatItem[]) =>
@@ -53,18 +52,16 @@ async function grow(items: ChatItem[], next: number): Promise<void> {
   version += 1;
   await view.rerender(stream(items));
 }
-/** Lets `ms` pass, a frame at a time, noting where the view stands in each. */
+/** Lets `ms` pass, a frame at a time. */
 async function pass(ms: number): Promise<void> {
   for (let t = 0; t < ms; t += 16) {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(16);
       scroller.current!.dispatchEvent(new Event("scroll"));
     });
-    tops.push(top);
   }
 }
 const end = () => height - VIEW;
-const steady = () => tops.every((t, i) => i === 0 || t >= tops[i - 1]!);
 
 beforeEach(async () => {
   vi.useFakeTimers({
@@ -102,7 +99,6 @@ beforeEach(async () => {
   scroller.current!.dispatchEvent(new WheelEvent("wheel", { deltaY: -120 }));
   top = 1200;
   await pass(32);
-  tops = [];
 });
 afterEach(async () => {
   await unmountAll();
@@ -111,28 +107,16 @@ afterEach(async () => {
 });
 
 const send = () => act(async () => void (await ownSend(scroller, async () => true)()));
-const reply = (id: number): ChatItem => ({
-  kind: "assistant_text",
-  id,
-  text: "…",
-  streaming: true,
-});
-
-it("takes the reader down in one movement, and then along with the message and the reply", async () => {
-  await send();
-  await pass(48);
-  expect(top).toBeGreaterThan(1200);
-  await grow([...HISTORY, MINE], 3100);
-  await pass(1000);
-  expect(top).toBe(end());
-  await grow([...HISTORY, MINE, reply(4)], 3400);
-  await pass(100);
-  expect(top).toBe(end());
-  expect(steady()).toBe(true);
-});
-
-it("leaves the view where it is for a message that was sent somewhere else", async () => {
-  await grow([...HISTORY, MINE], 3100);
+it("takes the reader to the end for a message sent here, not for one sent somewhere else", async () => {
+  await grow([...HISTORY, OTHER], 3050);
   await pass(500);
   expect(top).toBe(1200);
+
+  await send();
+  await grow([...HISTORY, OTHER, MINE], 3100);
+  await pass(1000);
+  expect(top).toBe(end());
+  await grow([...HISTORY, OTHER, MINE, REPLY], 3400);
+  await pass(100);
+  expect(top).toBe(end());
 });

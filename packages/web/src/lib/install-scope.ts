@@ -518,12 +518,6 @@ export const KEY_RULES: readonly KeyRule[] = [
     why: "One user's edits the account on this root has not acknowledged: draft keys naming Sessions and Projects of this root.",
   },
   {
-    kind: "family",
-    key: "penguin.newChatBrowser.",
-    scope: "install",
-    why: "This browser's name in the New chat drafts of one user's account on this root.",
-  },
-  {
     kind: "exact",
     key: "penguin.lastProjectId",
     scope: "install",

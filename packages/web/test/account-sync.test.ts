@@ -20,29 +20,22 @@
  * - Signed in: an edit is cached at once and reaches the account after the debounce; one whose
  *   send failed stays pending across a reload and wins over the account's older value at the next
  *   sign-in.
- * - New chat is one draft for every device, played against the server's own rule. Words typed there
- *   on two devices, in either order, both stay when one of them sends: the account keeps the
- *   other's, and the sender's wait in its browser, across a reload, until those are gone. Words that
- *   were read here may be written over, but not those the other device has typed since; opening the
- *   page alone takes no words over. All tabs of a browser count as one device, but words a tab read
- *   while newer ones were typed in another were shown in neither, so they stay.
  * - Given two windows of one browser, which share the cache and its list of unsent edits: what is
  *   typed, sent or chosen in one while the other still waits for the account's answer stays as it
- *   is and goes up, whether or not it did before that answer came. Two windows that both ask on a first sign-in hand the browser's
- *   own drafts and preferences over, and neither drops them. A window whose edits arrived takes
- *   only those off the list, not the other's and not what was typed since.
+ *   is and goes up, whether or not it did before that answer came. Two windows that both ask on a
+ *   first sign-in hand the browser's own drafts and preferences over, and neither drops them. A
+ *   window whose edits arrived takes only those off the list, not the other's and not what was
+ *   typed since.
  * - At sign-in the server's imported theme packs are cached beside the preferences, so the
  *   account's choice of one reads as that pack; a read that fails leaves the last list cached.
  */
 import { INITIAL_THEME_ID } from "@prismshadow/penguin-ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseDraftsPatch } from "@prismshadow/penguin-library-workspace/user-drafts";
-import { syncedStorage, writeCached } from "../src/lib/account-sync/cache";
+import { writeCached } from "../src/lib/account-sync/cache";
 import { accountKeyOf, cacheKeyOf, planDrafts } from "../src/lib/account-sync/drafts";
 import { BACKGROUND_IMAGE_ID_KEY, planPrefs } from "../src/lib/account-sync/prefs";
 import {
   DRAFT_FLUSH_MS,
-  KEPT_RETRY_MS,
   PREF_FLUSH_MS,
   PREFS_IMPORTED_KEY,
   draftsImportedKey,
@@ -250,174 +243,6 @@ describe("carrying edits to the account", () => {
   });
 });
 
-describe("New chat's draft on two devices", () => {
-  afterEach(stopAccountSync);
-
-  const KEY = "chat:home";
-  const CACHED = "penguin.chatDraft.ann.home";
-  const MODEL = { modelRef: { provider: "a", modelId: "m" } };
-  /** The account's drafts, as JSON text. */
-  let account: Map<string, string>;
-  let store: Storage;
-
-  /** The account takes a PATCH by the server's rule. */
-  const patch = (body: Record<string, unknown>) => {
-    const { writes, kept } = parseDraftsPatch(body, () =>
-      [...account].map(([key, valueJson]) => ({ key, valueJson })),
-    );
-    for (const { key, valueJson } of writes) {
-      if (valueJson === null) account.delete(key);
-      else account.set(key, valueJson);
-    }
-    return { kept };
-  };
-  const inAccount = () => JSON.parse(account.get(KEY) ?? "{}").text;
-  const inBrowser = () => JSON.parse(store.getItem(CACHED) ?? "{}").text;
-
-  /** This device signed in, and the other one with the words it has typed. */
-  const signIn = async (words?: string) => {
-    account = new Map();
-    if (words !== undefined) elsewhere(words);
-    store = stubLocalStorage(memoryStorage({ [PREFS_IMPORTED_KEY]: "1" }));
-    stubFetch((req) => {
-      if (req.path === "/api/me/prefs") return json({ prefs: {} });
-      if (req.path !== "/api/me/drafts") return apiError(404, "not_found");
-      if (req.method === "GET") {
-        const drafts = [...account].map(([key, value]) => [key, JSON.parse(value)]);
-        return json({ drafts: Object.fromEntries(drafts) });
-      }
-      return json(patch(req.body as Record<string, unknown>));
-    });
-    await startAccountSync("ann");
-  };
-  const write = async (draft: object) => {
-    syncedStorage.setItem(CACHED, JSON.stringify(draft));
-    await flushAccountSync();
-  };
-  const type = (text: string) => write({ text, ...MODEL });
-  /** What New chat leaves behind when its message is sent. */
-  const send = () => write(MODEL);
-  /** The other device types, or sends; what it had read is of no matter here. */
-  const elsewhere = (text: string) => {
-    const { rev } = JSON.parse(account.get(KEY) ?? "{}");
-    patch({ drafts: { [KEY]: { text } }, browser: "other", read: { [KEY]: rev } });
-  };
-  const reload = async () => {
-    stopAccountSync();
-    await startAccountSync("ann");
-    await flushAccountSync();
-  };
-
-  it("keeps the other device's words when they were saved last", async () => {
-    await signIn();
-    await type("first asks the pilot");
-    elsewhere("other counts the ropes");
-    await send();
-    expect(inAccount()).toBe("other counts the ropes");
-    await reload();
-    expect(inBrowser()).toBe("other counts the ropes");
-  });
-
-  it("keeps the other device's words when they were saved first, and this one's in its browser", async () => {
-    vi.useFakeTimers();
-    await signIn();
-    elsewhere("other counts the ropes");
-    await type("first asks the pilot");
-    await reload();
-    expect(inAccount()).toBe("other counts the ropes");
-    expect(inBrowser()).toBe("first asks the pilot");
-
-    elsewhere("");
-    await vi.advanceTimersByTimeAsync(KEPT_RETRY_MS);
-    expect(inAccount()).toBe("first asks the pilot");
-    expect(store.getItem(syncPendingKey("ann"))).toBeNull();
-    vi.useRealTimers();
-  });
-
-  it("writes over the other device's words that were read here, but not over newer ones", async () => {
-    await signIn("left on the laptop");
-    expect(inBrowser()).toBe("left on the laptop");
-    elsewhere("left on the laptop, and more");
-    await type("typed here instead");
-    expect(inAccount()).toBe("left on the laptop, and more");
-    expect(inBrowser()).toBe("typed here instead");
-
-    await signIn("left on the laptop");
-    await type("typed here instead");
-    expect(inAccount()).toBe("typed here instead");
-    await send();
-    expect(inAccount()).toBeUndefined();
-  });
-
-  it("lets a device write on when another one only opened the page", async () => {
-    await signIn();
-    await type("half");
-    const { browser } = JSON.parse(account.get(KEY)!);
-    elsewhere("half");
-    expect(JSON.parse(account.get(KEY)!).browser).toBe(browser);
-    await type("half a sentence");
-    expect(inAccount()).toBe("half a sentence");
-  });
-
-  /**
-   * Another tab of this browser: its own copy of the module over the same storage. `meanwhile`
-   * happens after it asked the account and before it has the answer.
-   */
-  const openTab = async (meanwhile = () => {}) => {
-    vi.resetModules();
-    const cache = await import("../src/lib/account-sync/cache");
-    const sync = await import("../src/lib/account-sync/sync");
-    const opened = sync.startAccountSync("ann");
-    meanwhile();
-    await opened;
-    return {
-      write: async (draft: object) => {
-        cache.syncedStorage.setItem(CACHED, JSON.stringify(draft));
-        await sync.flushAccountSync();
-      },
-      stop: sync.stopAccountSync,
-    };
-  };
-
-  it("counts the browser's tabs as one device", async () => {
-    await signIn();
-    const tab = await openTab();
-    await type("hello");
-    await tab.write({ text: "hello world" });
-    expect(inAccount()).toBe("hello world");
-    await type("hello again");
-    await tab.write(MODEL);
-    expect(inAccount()).toBeUndefined();
-    tab.stop();
-  });
-
-  it("keeps the other device's words when a tab reads them while another is typed in", async () => {
-    await signIn();
-    await type("first asks");
-    elsewhere("other counts the ropes");
-    const typed = JSON.stringify({ text: "first asks the pilot", ...MODEL });
-    const tab = await openTab(() => syncedStorage.setItem(CACHED, typed));
-    await flushAccountSync();
-    expect(inAccount()).toBe("other counts the ropes");
-    expect(store.getItem(CACHED)).toBe(typed);
-    tab.stop();
-  });
-
-  it("keeps the other device's words in a window that has not read them, though another has", async () => {
-    await signIn();
-    await type("hello");
-    elsewhere("hello from the phone");
-    const tab = await openTab();
-    expect(inBrowser()).toBe("hello from the phone");
-    await type("hello!");
-    expect(inAccount()).toBe("hello from the phone");
-    expect(inBrowser()).toBe("hello!");
-    await tab.write({ text: "hello from the phone, read" });
-    expect(inAccount()).toBe("hello from the phone, read");
-    tab.stop();
-  });
-});
-
 describe("two windows of one browser", () => {
   const DRAFT = "penguin.chatDraft.ann.p";
   const OTHER = "penguin.chatDraft.session.ann.s-1";
@@ -455,7 +280,7 @@ describe("two windows of one browser", () => {
         const body = req.body as { drafts?: object };
         Object.assign(store, body.drafts ?? body);
       }
-      return json(store === prefs ? { prefs } : { drafts, kept: [] });
+      return json(store === prefs ? { prefs } : { drafts });
     };
     const { requests } = stubFetch(async (req) => {
       const answer = answerTo(req);

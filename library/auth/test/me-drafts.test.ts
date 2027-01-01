@@ -11,10 +11,6 @@
  *   user wrote and the other user sees none of it.
  * - Given a patch with one bad entry (an unknown kind, a value over the cap, too many entries),
  *   when it is sent, then it is refused whole and nothing in it is stored.
- * - Given a New chat draft with another browser's words, when a browser that has not read them, or
- *   only an older revision, writes there, then they stay, the answer names the key, and the rest of
- *   the patch is written; an emptied draft leaves them too, and has nothing to wait for. Without
- *   words, or with the beginning of the new ones, nothing is in the way.
  * - Given an account at its draft bound, when a patch writes one more, then the least recently
  *   written draft outside that patch goes and the new one stays.
  */
@@ -24,7 +20,7 @@ import {
   DRAFTS_PATCH_MAX_ENTRIES,
 } from "@prismshadow/penguin-library-workspace/drafts";
 import { DRAFTS_MAX_COUNT } from "@prismshadow/penguin-library-workspace/user-drafts";
-import type { DraftsPatchResponse, DraftsResponse } from "../src/me-routes.js";
+import type { DraftsResponse } from "../src/me-routes.js";
 import { apiClient, provisionUser } from "./helpers.js";
 import { createAuthTestApp } from "./standalone-app.js";
 import type { AuthTestApp } from "./standalone-app.js";
@@ -62,16 +58,15 @@ describe("/api/me/drafts", () => {
         "parked:ann-default_project": [{ id: "draft-0000aaaa", savedAt: "", draft: { text: "x" } }],
       },
     });
-    expect(written.status).toBe(200);
+    expect(written.status).toBe(204);
     expect(
       (await ann.patch("/api/me/drafts", { drafts: { "session:session-1": null } })).status,
-    ).toBe(200);
+    ).toBe(204);
 
     expect(await draftsOf(ann)).toEqual({
       "chat:ann-default_project": {
         text: "half a sentence",
         modelRef: { provider: "a", modelId: "m" },
-        rev: expect.any(String),
       },
       "parked:ann-default_project": [{ id: "draft-0000aaaa", savedAt: "", draft: { text: "x" } }],
     });
@@ -99,51 +94,6 @@ describe("/api/me/drafts", () => {
     expect(await draftsOf(ann)).toEqual({});
   });
 
-  it("keeps a New chat draft of another browser until its latest words have been read", async () => {
-    const chat = "chat:ann-default_project";
-    const write = async (browser: string, value: unknown, read = {}) => {
-      const res = await ann.patch("/api/me/drafts", {
-        drafts: { [chat]: value, "session:session-1": { text: `from ${browser}` } },
-        browser,
-        read,
-      });
-      expect(res.status).toBe(200);
-      return ((await res.json()) as DraftsPatchResponse).kept;
-    };
-    const held = async () => (await draftsOf(ann))[chat] as { text: string; rev: string };
-
-    expect(await write("laptop", { text: "half" })).toEqual([]);
-    const { rev } = await held();
-    expect(await write("phone", { text: "other words" })).toEqual([chat]);
-    expect(await write("phone", null)).toEqual([]);
-    expect((await draftsOf(ann))["session:session-1"]).toEqual({ text: "from phone" });
-
-    expect(await write("laptop", { text: "half a sentence" })).toEqual([]);
-    expect(await write("phone", { text: "read" }, { [chat]: rev })).toEqual([chat]);
-    expect((await held()).text).toBe("half a sentence");
-
-    expect(await write("phone", { text: "read" }, { [chat]: (await held()).rev })).toEqual([]);
-    expect(await write("phone", { text: " " })).toEqual([]);
-    expect(await write("laptop", { text: "free again" })).toEqual([]);
-    expect(await write("laptop", null)).toEqual([]);
-    expect(await held()).toBeUndefined();
-
-    const res = await ann.patch("/api/me/drafts", { drafts: { [chat]: {} }, browser: 1 });
-    expect(res.status).toBe(400);
-  });
-
-  it("keeps the words of a page from before drafts had revisions, unless they only go on", async () => {
-    const chat = "chat:ann-default_project";
-    const write = (text: string, from = {}) =>
-      ann.patch("/api/me/drafts", { drafts: { [chat]: { text } }, ...from });
-    const held = async () => (await draftsOf(ann))[chat] as { text: string; rev: string };
-    await write("typed on the old page");
-    await write("other words", { browser: "laptop" });
-    expect((await held()).text).toBe("typed on the old page");
-    await write("typed on the old page, and the new", { browser: "laptop" });
-    expect((await held()).text).toBe("typed on the old page, and the new");
-  });
-
   it("keeps an account within its bound by dropping its least recently written drafts", async () => {
     const key = (i: number) => `session:s-${String(i).padStart(4, "0")}`;
     for (let start = 0; start < DRAFTS_MAX_COUNT; start += DRAFTS_PATCH_MAX_ENTRIES) {
@@ -153,7 +103,7 @@ describe("/api/me/drafts", () => {
       ]);
       expect(
         (await ann.patch("/api/me/drafts", { drafts: Object.fromEntries(batch) })).status,
-      ).toBe(200);
+      ).toBe(204);
     }
     await ann.patch("/api/me/drafts", { drafts: { [key(DRAFTS_MAX_COUNT)]: { text: "newest" } } });
 

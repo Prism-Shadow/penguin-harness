@@ -44,20 +44,6 @@ export interface DraftsResponse {
  */
 export interface DraftsPatchRequest {
   drafts: Record<string, unknown>;
-  /**
-   * The browser that writes. A New chat draft (`chat:<projectId>`) is stored with it and with a
-   * revision, `rev`; while the account holds another browser's words there, they stay, unless
-   * `read` names their revision.
-   */
-  browser?: string;
-  /** By key, the revision of another browser's draft that this one has read. */
-  read?: Record<string, string>;
-}
-
-/** PATCH /api/me/drafts's answer. */
-export interface DraftsPatchResponse {
-  /** The drafts whose words were not written, since another browser's stand there. */
-  kept: string[];
 }
 
 /** GET /api/me/background-image. */

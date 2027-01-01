@@ -19,11 +19,6 @@
  * makes "the account wins" safe offline, across a crash, and for a draft too large for the
  * account (which stays pending, and so stays in the one browser it was typed in).
  *
- * NEW CHAT IS ONE DRAFT FOR EVERY DEVICE, and another device's unsent words in it are never written
- * over unread: each write says which browser this is and which revisions of the others' this window
- * has read, and the server keeps a newer one. Words typed here then stay pending and are offered
- * again every {@link KEPT_RETRY_MS}.
- *
  * SEVERAL WINDOWS SHARE ONE CACHE AND ONE JOURNAL. When the account's answer arrives, a window
  * leaves alone what the cache holds differently from when it asked: another window has changed it
  * since. It takes off the journal only what it sent itself, and only while the cache still holds
@@ -43,7 +38,6 @@ import type { UiPrefs } from "@prismshadow/penguin-server/api";
 import { DRAFTS_PATCH_MAX_ENTRIES, DRAFT_VALUE_MAX_CHARS } from "@prismshadow/penguin-server/api";
 import * as api from "../../api/endpoints";
 import { ApiError } from "../../api/client";
-import { randomHex } from "../random-id";
 import { noteAccountApplied, subscribeCachedWrites } from "./cache";
 import { readThemePacks } from "./theme-packs";
 import { accountKeyOf, accountValueOf, cacheKeyOf, planDrafts } from "./drafts";
@@ -65,8 +59,6 @@ export const PREF_FLUSH_MS = 400;
 export const DRAFT_FLUSH_MS = 1000;
 /** Retry delays after a send that did not reach the account, longest last and then repeated. */
 const RETRY_MS = [5000, 30000, 120000] as const;
-/** How long words typed here wait before the account is asked again whether another device's are gone. */
-export const KEPT_RETRY_MS = 30000;
 
 /** This browser has handed its preferences to an account on this data root. */
 export const PREFS_IMPORTED_KEY = "penguin.prefsImported";
@@ -74,8 +66,6 @@ export const PREFS_IMPORTED_KEY = "penguin.prefsImported";
 export const draftsImportedKey = (userId: string): string => `penguin.draftsImported.${userId}`;
 /** `userId`'s edits the account has not acknowledged yet. */
 export const syncPendingKey = (userId: string): string => `penguin.syncPending.${userId}`;
-/** This browser's name in `userId`'s New chat drafts, the same in all its windows. */
-export const newChatBrowserKey = (userId: string): string => `penguin.newChatBrowser.${userId}`;
 
 interface SyncState {
   userId: string;
@@ -84,11 +74,6 @@ interface SyncState {
   drafts: Set<string>;
   /** Edits per name, so a send only clears what it carried (an edit during the send stays pending). */
   edits: Map<string, number>;
-  /**
-   * By account key, the revision of the New chat draft this window opened with. Not shared: what
-   * another window has read is not on screen in this one.
-   */
-  read: Record<string, string>;
   /** Whether drafts that arrive now may still be written into the cache (before the app renders). */
   draftsOpen: boolean;
   timer: ReturnType<typeof setTimeout> | null;
@@ -175,14 +160,6 @@ function writeJournal(s: SyncState, done: readonly string[] = []): void {
       ? null
       : JSON.stringify({ prefs: [...prefs], drafts: [...drafts] }),
   );
-}
-
-function newChatBrowser(userId: string): string {
-  const known = rawGet(newChatBrowserKey(userId));
-  if (known !== null) return known;
-  const fresh = randomHex(16);
-  rawSet(newChatBrowserKey(userId), fresh);
-  return fresh;
 }
 
 // ---------------------------------------------------------------------------- edits
@@ -318,14 +295,7 @@ async function sendDrafts(s: SyncState): Promise<void> {
     // Signed out meanwhile: the rest stays in the journal for the next sign-in.
     if (state !== s) return;
     try {
-      const { kept } = await api.patchDrafts({
-        drafts: Object.fromEntries(chunk),
-        browser: newChatBrowser(s.userId),
-        read: s.read,
-      });
-      // Another device's words stand there: these wait.
-      for (const key of kept) sent.delete(`d:${key}`);
-      if (kept.length > 0 && state === s) schedule(s, KEPT_RETRY_MS);
+      await api.patchDrafts({ drafts: Object.fromEntries(chunk) });
     } catch (err) {
       if (!refusedForGood(err)) throw err;
     }
@@ -431,13 +401,6 @@ function applyDrafts(s: SyncState, account: Record<string, unknown>, asked: Aske
     pending: s.drafts,
   });
   adopt(asked, plan.cache);
-  for (const [key, value] of Object.entries(account)) {
-    // Words that newer ones here kept out were never read here, and may not be written over.
-    const { rev } = value as { rev?: string };
-    const cacheKey = cacheKeyOf(key, s.userId);
-    if (!rev || cacheKey === null || rawGet(cacheKey) !== JSON.stringify(value)) continue;
-    s.read[key] = rev;
-  }
   for (const key of plan.upload) {
     s.drafts.add(key);
     markEdit(s, `d:${key}`);
@@ -463,7 +426,6 @@ export async function startAccountSync(userId: string): Promise<boolean> {
     prefs: new Set([...journal.prefs, ...signedOutEdits]),
     drafts: new Set(journal.drafts),
     edits: new Map(),
-    read: {},
     draftsOpen: true,
     timer: null,
     dueAt: 0,
