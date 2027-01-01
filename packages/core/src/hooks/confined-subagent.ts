@@ -32,17 +32,25 @@ const INTERRUPT = "\u0003";
 
 /** One argument: single quotes hold anything, double quotes nothing a shell reads, bare words even less. */
 const ARGUMENT = String.raw`(?:'[^']*'|"[^"$\x60\\]*"|[\w@+=:,./#-]+)`;
-const ONLY_ARGUMENTS = new RegExp(`^(?:[ \\t]+${ARGUMENT})*[ \\t]*(?:2>&1[ \\t]*)?$`);
+const ONLY_ARGUMENTS = new RegExp(`^(?:[ \\t]+${ARGUMENT})*[ \\t]*$`);
+const ERRORS_TOO = /[ \t]+2>&1[ \t]*$/;
+/**
+ * cmd.exe runs a .cmd file and reads the line once more, after the shell took the quotes off: what
+ * it takes for an operator or a variable would start a second command, as in `look.cmd 'x|whoami'`.
+ */
+const BATCH_FILE = /\.(?:cmd|bat)"?$/i;
+const CMD_READS = /[&|<>^%!\r\n]|'[^']*"[^']*'/;
 
 /** Whether `cmd` is one call of `command` with plain arguments, in a POSIX shell and in PowerShell. */
 export function isOneCallOf(cmd: string, command: string): boolean {
   const text = cmd.trim();
   const typed = [command, `"${command}"`].find((form) => text.startsWith(form));
   if (typed === undefined) return false;
-  // cmd.exe, which runs a .cmd file, reads a variable between percent signs even inside quotes,
-  // and PowerShell takes a typographic quote for a plain one.
-  if (process.platform === "win32" && /[%\u2018-\u201f]/.test(text)) return false;
-  return ONLY_ARGUMENTS.test(text.slice(typed.length));
+  // PowerShell takes a typographic quote for a plain one.
+  if (process.platform === "win32" && /[\u2018-\u201f]/.test(text)) return false;
+  const args = text.slice(typed.length).replace(ERRORS_TOO, "");
+  if (BATCH_FILE.test(command) && CMD_READS.test(args)) return false;
+  return ONLY_ARGUMENTS.test(args);
 }
 
 /**

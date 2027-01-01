@@ -14,12 +14,12 @@ export const alreadyTold = (told) =>
 
 ${told.join("\n\n").slice(-TOLD_CHARS)}`;
 
-export function brief({ dir, command, hooks, today, told }) {
+export function brief({ dir, command, rule, hooks, today, told }) {
   return `You are looking back over a conversation in the background, while the user and the working Agent go on without you. The aim is that the user's work goes better from here on: the Agent knows how they like things done, and does not rely on something that is out of date. Often there is nothing worth saying: then say nothing. Do not work on the user's task.
 
 **The conversation** is in \`${dir}/conversation.md\`: what the user wrote, each message with its number. The Agent's answers are left out, since they may hold what is private on the user's machine. Where the user's words do not say which product or thing they mean, do not guess.
 
-**Your command.** The harness lets you run this one command, alone in the call and with its arguments in quotes. Nobody reads what you write as text.
+**Your command.** The harness lets you run this one command, alone in the call and with its arguments in quotes.${rule} Nobody reads what you write as text.
 
 - \`${command} habits\` lists the habits kept so far.
 - \`${command} habit "<one sentence>" --from m3,m9\` keeps one, with the user's messages it was seen in.

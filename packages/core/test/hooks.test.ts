@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { sessionShell } from "../src/environment/tools/command/shell.js";
 import { rmEventually } from "./rm-eventually.js";
 import {
   Session,
@@ -225,6 +226,12 @@ describe("script hooks", () => {
     expect(
       await hook.run({ sessionId: "s1", tracePath: "/t/s1_001.jsonl", modes: ["demo", "plan"] }),
     ).toEqual({ decision: "stop", reason: 'stop s1 /t/s1_001.jsonl ["demo","plan"]' });
+  });
+
+  it("tells a stop hook the shell in which a command it hands to a subagent is typed", async () => {
+    await write("say.mjs", answering("{ reason: input.shell }"));
+    const said = await scriptStopHook("demo", dir, "say.mjs").run({ sessionId: "s1" });
+    expect(said?.reason).toBe(sessionShell().name);
   });
 
   it("tells a script of every point that the machine is the user's own, only when the host said so", async () => {

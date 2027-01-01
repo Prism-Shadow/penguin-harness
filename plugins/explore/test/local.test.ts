@@ -3,6 +3,7 @@
  * with, and the way its note takes, all run as the harness runs them, on a home folder made up
  * for the test.
  *
+ * - The command it hands over runs as it is typed in the shell named, on Windows too.
  * - It looks only when the harness says that this machine's files are the user's, and hands its
  *   note to nobody else. The first look comes after the first Task, and it runs beside the one on
  *   the web, each with its own command, folders and count.
@@ -85,6 +86,9 @@ const prompt = (input: Record<string, unknown> = OWN): string =>
   hook("note.mjs", { hook: "user_prompt", scratchpad_dir: scratchpad(), prompt: "go", ...input })
     ?.context ?? "";
 
+/** A path as the agent is shown it. */
+const shown = (p: string) => (process.platform === "win32" ? p.replaceAll("\\", "/") : p);
+
 /** The background agent's command in the folder of its look `n`. */
 function dig(n: number, ...args: string[]) {
   const res = spawnSync(process.execPath, [path.join(HOOKS, "dig.mjs"), dug(n), ...args], {
@@ -129,7 +133,7 @@ const codex = (...messages: Array<[role: string, text: string]>) =>
   );
 
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "explore-local-")));
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "explore local 张-")));
   home = path.join(root, "home", "someone");
   agent = path.join(home, "harness", "projects", "p1", "agents", "helper");
   workspace = path.join(home, "newsletter");
@@ -140,6 +144,32 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
+describe("the command it hands over", () => {
+  const WINDOWS = process.platform === "win32";
+  const typed = (shell: string, args: string[], rest: string) => {
+    say(1, ["user", "start"], ["assistant", "ok"]);
+    const { command } = stopLocal(1, { ...OWN, shell }).subagent.only;
+    const res = spawnSync(shell, [...args, `${command} ${rest}`], { encoding: "utf8", env: env() });
+    return `${res.stdout}${res.stderr}`;
+  };
+  const SEARCH = 'find "whole cents,nothing of the kind"';
+  const PS = ["-NoLogo", "-NoProfile", "-Command"];
+
+  it("runs as typed in Bash, from a folder with a space and a Chinese name", () => {
+    expect(typed("bash", ["-c"], SEARCH)).toContain("~/shop/README.md");
+  });
+  it.runIf(WINDOWS)("does not let Bash on Windows read its arguments as paths or operators", () => {
+    write(path.join(home, "shop", "routes.md"), "/api/refunds a|b\n");
+    expect(typed("bash", ["-c"], "find '/api/refunds,a|b'")).toContain("~/shop/routes.md");
+  });
+  it.runIf(WINDOWS)("runs as typed in PowerShell, and says what an argument may not hold", () => {
+    expect(typed("powershell", PS, SEARCH)).toContain("~/shop/README.md");
+    say(2, ["user", "next"], ["assistant", "ok"]);
+    dig(1, "done");
+    expect(stopLocal(2, { ...OWN, shell: "pwsh" }).subagent.prompt).toContain("& | < > ^ % !");
+  });
+});
+
 describe("when it looks on this machine", () => {
   it("after the first Task of the person whose machine it is, and of nobody else", () => {
     say(1, ["user", "start"], ["assistant", "ok"]);
@@ -148,7 +178,7 @@ describe("when it looks on this machine", () => {
     expect(stopLocal(1, { ...OWN, modes: [] })).toBeUndefined();
 
     const { subagent } = stopLocal(1);
-    expect(subagent.only.command).toContain(dug(1));
+    expect(subagent.only.command).toContain(shown(dug(1)));
     expect(subagent.only.read_dirs).toEqual([dug(1)]);
     expect(subagent.only.write_dirs).toEqual([path.join(dug(1), "out")]);
 
@@ -162,8 +192,8 @@ describe("when it looks on this machine", () => {
     expect(stopWeb(1)).toBeUndefined();
     dig(1, "done");
     say(2, ["user", "next"], ["assistant", "ok"]);
-    expect(stopWeb(2).subagent.only.command).toContain(looked(1));
-    expect(stopLocal(2).subagent.only.command).toContain(dug(2));
+    expect(stopWeb(2).subagent.only.command).toContain(shown(looked(1)));
+    expect(stopLocal(2).subagent.only.command).toContain(shown(dug(2)));
   });
 
   it("tells the next one what the ones before it reported, so that it is not said twice", () => {

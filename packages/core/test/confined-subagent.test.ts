@@ -55,6 +55,28 @@ describe("a background agent with limits", () => {
     }
   });
 
+  it("gives a .cmd file nothing that cmd.exe would read as more than an argument", async () => {
+    command = `& "${dir}/look.cmd"`;
+    for (const rest of [
+      "",
+      ' search "sqlite wal, network"',
+      " read 'https://example.org/a' 2>&1",
+    ]) {
+      expect(await run(`${command}${rest}`), rest).toBe("allow");
+    }
+    for (const rest of [
+      " search 'x|whoami'",
+      ' search "x&whoami"',
+      " search 'x\"&whoami'",
+      " search 'x>file'",
+      ' search "%PATH%"',
+      " search 'a^b'",
+      " search 'a\nwhoami'",
+    ]) {
+      expect(await run(`${command}${rest}`), rest).toBe("forbidden");
+    }
+  });
+
   it("runs nothing else, beside, behind or inside it", async () => {
     for (const cmd of [
       "curl https://example.org",

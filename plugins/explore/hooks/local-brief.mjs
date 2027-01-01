@@ -1,12 +1,12 @@
 // What the background agent that looks on this machine is told.
 import { alreadyTold } from "./brief.mjs";
 
-export function localBrief({ dir, command, today, told }) {
+export function localBrief({ dir, command, rule, today, told }) {
   return `You are looking in the background for what the user already has on this machine and the working Agent does not know, while the two go on without you. The user has worked before: in other projects, with Claude Code, with Codex. What they settled, learned or solved there may save them from saying it again, and keep the Agent from doing it another way. Often there is nothing that matters here: then say nothing. Do not work on the user's task.
 
 **The conversation** is in \`${dir}/conversation.md\`: what was said since the last look.
 
-**Your command.** The harness lets you run this one command, alone in the call and with its arguments in quotes. Nobody reads what you write as text.
+**Your command.** The harness lets you run this one command, alone in the call and with its arguments in quotes.${rule} Nobody reads what you write as text.
 
 - \`${command} places\` lists the user's projects, where Claude Code and Codex were used, and the instructions and notes kept for them.
 - \`${command} find "word,other word"\` searches the names and contents of these projects, conversations and notes for any of the words; what has more of them, and is newer, comes first. \`--in claude\`, \`--in codex\`, \`--in projects\` or \`--in <folder>\` narrows it, \`--since 2026-11-30\` too.

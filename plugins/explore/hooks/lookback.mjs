@@ -13,7 +13,7 @@ import {
   segmentOf,
   traceFiles,
 } from "./conversation.mjs";
-import { readInput, readJson, writeJson, writeText } from "./files.mjs";
+import { readInput, readJson, visiblePath, writeJson, writeText } from "./files.mjs";
 import {
   LOOK_SECONDS,
   LOOK_TOKENS,
@@ -25,7 +25,7 @@ import {
   saveState,
   underWay,
 } from "./looks.mjs";
-import { writeLauncher } from "./launcher.mjs";
+import { argumentRule, writeLauncher } from "./launcher.mjs";
 
 /** How often the hook looks whether the background agent is done. */
 const LOOK_AGAIN_S = 45;
@@ -42,15 +42,14 @@ const LOOK_AGAIN_S = 45;
  *   look: `{ shown, all, before? }`, what the conversation file has, what the command knows, and a
  *   line ahead of the first;
  * - `facts(meta, agentDir)`: what its command needs to know, kept in `look.json`;
- * - `prompt({ dir, command, meta, today, told })`: what its agent is told; `told` are the notes of the
- *   looks before it;
+ * - `prompt({ dir, command, rule, meta, today, told })`: what its agent is told; `rule` holds for
+ *   its arguments, `told` are the notes of the looks before it;
  * - `folders(meta)`: folders it may read and write besides its own, and those closed to it;
  * - `changes(look, agentDir, sessionId)`: what a finished look changed, for the line to the user.
  */
 export function afterTask(kind) {
   const input = readInput();
   if (!input.modes?.includes("explore") || !input.session_id || !input.trace_path) return;
-  if (input.notices) return;
   const sessionId = String(input.session_id);
   const records = readTrace(input.trace_path);
   const meta = metaOf(records);
@@ -116,15 +115,16 @@ export function afterTask(kind) {
       ...kind.facts(meta, agentDir),
     });
     fs.mkdirSync(path.join(dir, OUT), { recursive: true });
-    const command = writeLauncher(dir, kind.name);
+    const command = writeLauncher(dir, kind.name, input.shell);
     const { more = [], sealed } = kind.folders?.(meta) ?? {};
     Object.assign(state, { segment, looks: n, since: messages.at(-1).at });
     answer.output = { ...answer.output, [kind.name]: n };
     answer.wake_after_s = LOOK_AGAIN_S;
     answer.subagent = {
       prompt: kind.prompt({
-        dir,
+        dir: visiblePath(dir),
         command,
+        rule: argumentRule(input.shell),
         meta,
         today: new Date().toISOString().slice(0, 10),
         told: Array.from({ length: n - 1 }, (_, i) => resultOf(home, i + 1)?.note).filter(Boolean),

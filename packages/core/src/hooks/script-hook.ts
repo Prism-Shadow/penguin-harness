@@ -7,7 +7,8 @@
  *
  * stdin:  `{ "hook": "stop", "session_id": "…", "trace_path": "/abs/…_001.jsonl" }` for a
  *         stop hook (`trace_path` absent for a Trace-less Session; `"wake": true` when it is
- *         asked again because it wanted to be); a pre_tool_use hook
+ *         asked again because it wanted to be; `shell` names the shell `exec_command` runs, for
+ *         a hook that hands a subagent a command to type); a pre_tool_use hook
  *         additionally gets `tool_name`, `tool_call_id` and `arguments` (the raw argument
  *         JSON string); a user_prompt hook additionally gets `scratchpad_dir` and `prompt`,
  *         plus the host's flow extras when the host started it by name. Every hook gets
@@ -39,6 +40,7 @@ import path from "node:path";
 import { appendPathEnv, prependPathEnv } from "../environment/tools/command/path-prepend.js";
 import { bundledRipgrepDir } from "../environment/tools/command/ripgrep.js";
 import { runnerLineFilter } from "../environment/tools/command/runner-lines.js";
+import { sessionShell } from "../environment/tools/command/shell.js";
 import type { ConfinedSpawn, SpawnConfiner } from "../interfaces/index.js";
 import type { UserPromptTrigger } from "../plugin/library.js";
 import type { SubagentLimits } from "./confined-subagent.js";
@@ -390,6 +392,7 @@ export function scriptStopHook(
             modes: input.modes ?? [],
             ...(input.ownMachine ? { own_machine: true } : {}),
             ...(input.wake ? { wake: true } : {}),
+            shell: sessionShell().name,
           },
           input.signal,
         ),

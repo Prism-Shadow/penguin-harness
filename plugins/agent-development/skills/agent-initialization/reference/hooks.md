@@ -81,6 +81,10 @@ The first decision among all hooks wins. An `allow` never overrides the Project'
 
 Runs after every task: the model's final reply, or a cutoff (the user's abort, a failed request, the turn cap).
 
+| stdin | |
+| --- | --- |
+| `shell` | The shell `exec_command` runs (`bash`, `powershell`, …), for a command you hand to a subagent |
+
 | stdout | |
 | --- | --- |
 | `decision` | `"continue"` starts another task with `input` as its user message; `"stop"` lets the run end |

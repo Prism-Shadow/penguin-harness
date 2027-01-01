@@ -135,7 +135,8 @@ describe("when a look starts", () => {
     const hooks = path.join(agent, "agent_state", "hooks");
     expect(subagent.only.write_dirs).toEqual([path.join(dir, "out"), hooks]);
     expect(subagent.only.sealed_dirs).toEqual([HOOKS]);
-    expect(subagent.only.command).toContain(dir);
+    // The path as the agent is shown it, with forward slashes on Windows too.
+    expect(subagent.only.command).toContain(dir.replaceAll(path.sep, "/"));
     task(2, "fourth");
     expect(stop(2).subagent).toBeUndefined();
   });

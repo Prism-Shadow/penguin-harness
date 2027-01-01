@@ -17,6 +17,7 @@
 //         to the user on what a look found, and one on what it changed (changesOf), each once.
 import { brief } from "./brief.mjs";
 import { changesOf, hooksDir, hooksNow } from "./changes.mjs";
+import { visiblePath } from "./files.mjs";
 import { afterTask } from "./lookback.mjs";
 import { homeOf } from "./looks.mjs";
 import { privateWords } from "./private.mjs";
@@ -39,7 +40,8 @@ afterTask({
     hooks: hooksNow(meta.agent_state),
     private: privateWords(meta.workspace),
   }),
-  prompt: ({ meta, ...given }) => brief({ ...given, hooks: hooksDir(meta.agent_state) }),
+  prompt: ({ meta, ...given }) =>
+    brief({ ...given, hooks: visiblePath(hooksDir(meta.agent_state)) }),
   // The scripts of this package, the check of what is sent out among them, stay closed.
   folders: (meta) => ({ more: [hooksDir(meta.agent_state)], sealed: [import.meta.dirname] }),
   changes: changesOf,
