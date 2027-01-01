@@ -60,6 +60,7 @@ import type {
   ProjectConfigStore,
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
+import { unreadableConfig } from "@prismshadow/penguin-library-project/config-fault";
 import type {
   UsageContext,
   Errors,
@@ -84,6 +85,7 @@ import {
   normalizeSessionSource,
   parseInPlaceModelSwitch,
   parseUserSteeringText,
+  ProjectConfigSyntaxError,
   projectConfigFromTable,
   serverShutdownAbortReason,
   tracesDirFrom,
@@ -149,11 +151,12 @@ import type { QuiescenceEvent } from "./quiescence-watchers.js";
 
 export type { QuiescenceEvent } from "./quiescence-watchers.js";
 import type { LiveRun, LiveTail } from "@prismshadow/penguin-library-session/runtime/live-tail";
-import { unrunSource } from "@prismshadow/penguin-library-session/runtime/session-sources";
+import { unrunSource } from "@prismshadow/penguin-library-session/listing";
 import { StreamErrorWatcher } from "@prismshadow/penguin-library-session/runtime/stream-error-watcher";
 import { decodeCursor } from "@prismshadow/penguin-library-trace/message-window";
 import type { TitleNotifier } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import {
+  Bind,
   Component,
   Interface,
   Module,
@@ -163,16 +166,16 @@ import {
   type Json,
   type Opaque,
 } from "@prismshadow/penguin-core/kernel";
-import { Sandbox } from "@prismshadow/penguin-library-sandbox/service";
-import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
-import { agentWritableRoots } from "@prismshadow/penguin-library-workbench/data-dirs";
-import { SANDBOX_GROUP } from "@prismshadow/penguin-library-sandbox/settings-store";
+import type { Sandbox, SandboxService } from "@prismshadow/penguin-library-sandbox/service";
+import { agentWritableRoots } from "@prismshadow/penguin-library-http/data-dirs";
 import {
+  SANDBOX_GROUP,
   sandboxEnabledOf,
   sandboxPresetsOf,
   sandboxStartOf,
 } from "@prismshadow/penguin-library-sandbox/policy";
-import { PluginConfig, resolveTable } from "@prismshadow/penguin-library-plugin/config";
+import type { PluginConfig } from "@prismshadow/penguin-library-plugin/config";
+import { resolveTable } from "@prismshadow/penguin-library-plugin/config-table";
 import {
   AgentOpener,
   isAgentNotFoundError,
@@ -186,16 +189,16 @@ import {
   type SessionListPaging,
   type SessionService as SessionServiceImpl,
 } from "@prismshadow/penguin-library-session/session-service";
-import { ModelScopeAuth } from "@prismshadow/penguin-library-model/modelscope-auth-service";
+import type { ModelScopeAuth } from "@prismshadow/penguin-library-model/modelscope-auth-service";
 import { TitleGenerator } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { loopbackHostRoles } from "./preview-token.js";
-import type { SandboxService } from "@prismshadow/penguin-library-sandbox/service";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { SessionSource } from "@prismshadow/amsp";
 import type { ListingView } from "@prismshadow/penguin-library-trace/listing";
 import type { AuthState } from "./ports.js";
-import type { Channels, Clock, Config } from "@prismshadow/penguin-library-http/host-ports";
+import type { Channels, Config } from "@prismshadow/penguin-library-http/host-ports";
 import type { Log } from "@prismshadow/penguin-library-log";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type {
   SessionCategory,
   SessionCategoryCounts,
@@ -211,6 +214,7 @@ import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
 import { supportsChatAudio } from "@prismshadow/penguin-library-model/model-modalities";
 import { MODELSCOPE_PROVIDER_ID } from "@prismshadow/penguin-library-model/model-catalog/catalog";
+import type { AppInitializerFn } from "./app-initializers.js";
 
 /**
  * 409 for when there's nothing to compact: give the specific reason rather than a
@@ -532,7 +536,7 @@ export interface SessionManagerDeps {
    * stubbed clock moves this and `usage_records.ts` together — the pairing the legacy
    * backfill assumes when it reads MAX(ts) as a session's last activity.
    */
-  now?: () => Date;
+  clock?: Clock;
   /**
    * Called when a Task starts (or is queued) from a PERSON's input — a message typed in the
    * Web App, the CLI or a bound messaging bot, as opposed to one the harness injected
@@ -798,8 +802,8 @@ export class SessionManager {
    */
   private readonly idleQuiescent = new WeakMap<RuntimeEntry, boolean>();
   private readonly sweepTimer: NodeJS.Timeout;
-  /** Clock for persisted timestamps (see SessionManagerDeps.now); wall clock unless injected. */
-  private readonly now: () => Date;
+  /** Clock for persisted timestamps (see SessionManagerDeps.clock); wall clock unless injected. */
+  private readonly clock: Clock;
 
   constructor(private readonly deps: SessionManagerDeps) {
     const state: AgentStateStore = deps.state ?? new AgentStateStore();
@@ -818,9 +822,13 @@ export class SessionManager {
     this.agentGenerations = state.agentGenerations;
     this.liveTail = state.liveTail;
     this.log = deps.log ?? ((line) => console.error(line));
-    this.now = deps.now ?? (() => new Date());
+    this.clock = deps.clock ?? systemClock;
     this.sweepTimer = setInterval(() => this.sweepIdle(), ENTRY_SWEEP_INTERVAL_MS);
     this.sweepTimer.unref?.();
+  }
+
+  private now(): Date {
+    return this.clock.now();
   }
 
   // —— Query surface (used by Session listing / Agent active-count / SSE subscription replay) ——
@@ -4784,6 +4792,9 @@ export abstract class SessionEnv {
       "running?": "string[]",
     },
   },
+  contributes: {
+    "AppInitializersModule.ready": [{ id: "sessions.adopt-traces" }],
+  },
 })
 export class SessionsModule {
   @Use() private readonly config!: Config;
@@ -4806,7 +4817,7 @@ export class SessionsModule {
   @Use() private readonly traces!: Traces;
   @Use() private readonly traceStore!: TraceIndexStore;
   @Use() private readonly access!: Access;
-  @Use(SandboxModule) private readonly sandbox!: Sandbox;
+  @Use() private readonly sandbox!: Sandbox;
   /** The Sandbox card's presets live in the sandbox's settings group. */
   @Use() private readonly pluginConfig!: PluginConfig;
   @Use() private readonly projectEvents!: ProjectEvents;
@@ -4817,6 +4828,7 @@ export class SessionsModule {
   @Provide() sessionService!: SessionServiceIface;
   @Provide() env!: SessionEnv;
   @Provide() activity!: SessionActivity;
+  @Bind("sessions.adopt-traces") adoptTraces!: AppInitializerFn;
   setup() {
     const { config, settings, authState } = this;
     const log = (line: string) => this.log.info(line);
@@ -4927,7 +4939,9 @@ export class SessionsModule {
       await ensureDataRootLayout(config.root);
       return this.agentOpener.openExisting(dir, {
         projectConfig: async () => {
-          const cfg = await loadProjectConfig(config.root, projectId);
+          const cfg = await loadProjectConfig(config.root, projectId).catch((err: unknown) => {
+            throw err instanceof ProjectConfigSyntaxError ? unreadableConfig(err) : err;
+          });
           manager.noticeModelConfigSnapshot(projectId, cfg);
           return cfg;
         },
@@ -4974,7 +4988,7 @@ export class SessionsModule {
       onHumanInput: (sessionId) => {
         if (orgCache.ownerOfSession(sessionId) !== null) orgCache.setTriggerHop(sessionId, 0);
       },
-      now: () => this.clock.now(),
+      clock: this.clock,
     });
     const sessionService = new SessionService({
       root: config.root,
@@ -5020,6 +5034,14 @@ export class SessionsModule {
       sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
       agentInUse: (projectId, agentId) => manager.agentInUse(projectId, agentId),
       workInProgress: () => manager.workInProgress(),
+    };
+    // Startup adoption sweep: fold Trace-only Sessions into the index, contributed to
+    // `AppInitializersModule.ready` (the boot runs it once the whole tree is up). Fire-and-forget
+    // — a broken trace shard must not block the boot.
+    this.adoptTraces = () => {
+      void sessionService.adoptUnmanagedTraceSessions().catch((err: unknown) => {
+        errors.record({ source: "process", err, code: "trace_adoption_failed" });
+      });
     };
   }
 

@@ -32,7 +32,7 @@ dependency is dropped.
 | Noto Sans SC Variable | `cjk.css`: fontsource's own sheet, 101 `unicode-range` slices | `@fontsource-variable/noto-sans-sc` | OFL-1.1 |
 | Shantell Sans Variable | `shantell-sans.css`: latin + latin-ext | `@fontsource-variable/shantell-sans` | OFL-1.1 |
 | LXGW WenKai GB Screen | `themes/doodle/fonts.css`: 400, the 48 `unicode-range` slices in `themes/doodle/fonts/` that hold any character of the GB2312 grid | vendored: `scripts/vendor-wenkai.mjs` copies them from the pinned `lxgw-wenkai-screen-web` 1.530.0 tarball | OFL-1.1, with the author's permission for web-delivery subsets to keep the font's name |
-| Sora | `sora/sora.css` (imported by `site.css`, not by `index.css`): 600, the letters of "PenguinHarness" — the public sites' brand name, no theme | vendored: `scripts/build-sora-brand.py` cuts it from the pinned google/fonts `Sora[wght].ttf` | OFL-1.1 |
+| Aleo | `aleo/aleo.css` (imported by `brand.css`, not by `index.css`): the letters of "PenguinHarness", Aleo Regular with a thin round-joined stroke merged in — the logo's name on the public sites and in the app, no theme | vendored: `scripts/build-aleo-brand.py` cuts it from the pinned google/fonts `Aleo[wght].ttf` | OFL-1.1 |
 
 Why these faces: Mona Sans was Primer's face from W1a (2026-09-30) until 2026-10-02 and stays as a
 pairing option; Primer reads in the platform's own faces. MiSans gives Frost one family for Latin and
@@ -53,16 +53,18 @@ Frost ships two MiSans weights and no more, so `themes/modern/recipes.css` turns
 or 700 request renders in Medium instead of a synthesized bold, which smears Han strokes. Frost's
 own tokens stop at 500.
 
-## The sites' brand face
+## The brand face
 
-The public sites' header (the landing page, the docs and the gallery) sets the product name in
-**Sora SemiBold**, as the logo kit does; the rest of those sites keeps the system font stack, and
-the Web App never loads it. `sora/sora-600-brand.woff2` holds only the glyphs of
-"PenguinHarness" (1,720 bytes), cut by `scripts/build-sora-brand.py` from Sora's variable font at a
-pinned google/fonts commit (SIL OFL 1.1; `sora/README.md` has the source, the instancing command and
-the checksums). `site.css` imports `sora/sora.css`, not `index.css`, so it never reaches the app's
-`fonts.css`. The landing page and the docs keep Vite's default `assetsInlineLimit`, so the face rides
-inside their stylesheet as a data URI; the gallery, which never inlines a font, emits it as a file.
+Where the penguin and the product name stand together as the logo, on the public sites and in the
+Web App (the start page, the sign-in page and About, the same in every theme), the name is set in
+**Aleo Regular with a thin round-joined stroke**, as the logo kit does; all other text keeps the
+sites' system font stack or the theme's faces. `aleo/aleo-brand.woff2` holds only the glyphs of
+"PenguinHarness" (2,132 bytes), cut by `scripts/build-aleo-brand.py` from Aleo's variable font at a
+pinned google/fonts commit, with the stroke merged into the outlines (SIL OFL 1.1; `aleo/README.md`
+has the source, the steps and the checksums). `brand.css` imports `aleo/aleo.css` and holds the
+name's class; `site.css` and the app's `styles.css` import `brand.css`. The landing page and the
+docs keep Vite's default `assetsInlineLimit`, so the face rides inside their stylesheet as a data
+URI; the app and the gallery, which never inline a font, emit it as a file of their build.
 
 ## Loading
 
@@ -104,7 +106,8 @@ gallery), because the offline desktop app needs them all:
 | IBM Plex Sans Condensed 600 | 2 | 35,860 |
 | Shantell Sans Variable | 2 | 116,484 |
 | LXGW WenKai GB Screen (GB2312 slices) | 48 | 2,755,632 |
-| **total** | **357** | **11,868,368** |
+| Aleo (the letters of the product name) | 1 | 2,132 |
+| **total** | **358** | **11,870,500** |
 
 MiSans covers the characters of Noto's slice partition plus its own other non-ideograph characters.
 The roughly 15,500 rare ideographs outside that partition are not shipped (they would add 2.46 MB per

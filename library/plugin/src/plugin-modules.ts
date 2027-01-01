@@ -33,8 +33,6 @@
  * host claimed per call — so the generation that started a request may finish it after `ensure`
  * re-assembled the App.
  */
-import type { DatabaseSync } from "node:sqlite";
-import type { Db } from "@prismshadow/penguin-library-db";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import {
   effectivePluginTable,
@@ -42,7 +40,6 @@ import {
   type PluginTables,
 } from "@prismshadow/penguin-core";
 import type { Users } from "@prismshadow/penguin-library-principal";
-import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import type {
   PluginModulePreinstalls,
@@ -56,12 +53,14 @@ import type {
   PluginModuleRequestsResponse,
   PluginModuleState,
   PluginModuleStatus,
+  PluginModulesChangedEvent,
 } from "./types.js";
 import type { Log } from "@prismshadow/penguin-library-log";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type {
   PluginChannels,
-  PluginClock,
   PluginHmr,
+  PluginMachineId,
   PluginProcessConfig,
   ReassemblyChange,
 } from "./ports.js";
@@ -92,14 +91,7 @@ interface Running {
 /** The requester of a row no person was behind (company mode's reconcile). */
 const NOBODY = "";
 
-/**
- * A library plugin's server module changed on this server, through an Agent install or the
- * administrator's decision (PRFC-0031): it was enabled, asked for, declined or stopped. No
- * payload: a page re-reads what it shows (an Agent's plugins, the Plugins page, the
- * administrator's request list). To the administrator, and to the users of the Project the
- * row belongs to; never a toast.
- */
-export type PluginModulesChangedEvent = { type: "plugin_modules_changed" };
+export type { PluginModulesChangedEvent };
 const CHANGED: PluginModulesChangedEvent = { type: "plugin_modules_changed" };
 
 /** Why an enable that re-assembled did not take: the platform logs the boot error itself. */
@@ -119,7 +111,7 @@ export class PluginModulesService implements PluginModules {
   @Use() private readonly config!: PluginProcessConfig;
   @Use() private readonly hmr!: PluginHmr;
   @Use() private readonly projectConfig!: ProjectConfigStore;
-  @Use() private readonly db!: Db;
+  @Use() private readonly machineIdSource!: PluginMachineId;
   @Use() private readonly library!: PluginLibrary;
   @Use() private readonly ledger!: PluginModuleRequests;
   /** Which Projects each preinstalled module was handled for (PRFC-0030). */
@@ -129,12 +121,12 @@ export class PluginModulesService implements PluginModules {
   @Use() private readonly users!: Users;
   @Use() private readonly channels!: PluginChannels;
   @Use() private readonly log!: Log;
-  @Use() private readonly clock!: PluginClock;
+  @Use() private readonly clock!: Clock;
   private machineId = "";
   private tables!: PluginTableEdits;
 
   setup() {
-    this.machineId = new MachinesRepo(this.db as unknown as DatabaseSync).ownId();
+    this.machineId = this.machineIdSource.ownId();
     this.tables = pluginTableEdits({
       machineId: this.machineId,
       projectConfig: this.projectConfig,

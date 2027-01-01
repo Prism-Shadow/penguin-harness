@@ -12,11 +12,11 @@ import type { Channels, Clock, Log, Paths } from "../../hmr/capabilities.js";
 import type { Machines } from "../../machines/service.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import {
-  Messaging,
   MessagingBridge,
-  MessagingSlots,
-  MessagingTaskRunner,
-  MessagingTuning,
+  type Messaging,
+  type MessagingSlots,
+  type MessagingTaskRunner,
+  type MessagingTuning,
 } from "@prismshadow/penguin-library-messaging/bridge";
 import type { MessagingChannelConnector } from "@prismshadow/penguin-library-messaging/connector";
 import { sessionMessagingRoutes } from "@prismshadow/penguin-library-messaging/routes";
@@ -79,7 +79,6 @@ export class MessagingModule {
   @Bind("messaging.session-routes") sessionRoutesRoutes!: Hono<AppEnv>;
   async setup({ contributions, effect }: ClassCtx) {
     const { lineDelayMs, inboundImageBudgetBytes, inboundQuietMs } = this.tuning;
-    const now = () => this.clock.now().getTime();
     const messagingRepo = this.messagingRepo;
     const sessionsRepo = this.sessionsRepo;
     const messaging = new MessagingBridge({
@@ -95,7 +94,7 @@ export class MessagingModule {
       connectors: (contributions.connectors ?? []).map((c) => c.code as MessagingChannelConnector),
       errors: this.errors,
       log: (line) => this.log.info(line),
-      now,
+      clock: this.clock,
       ...(lineDelayMs !== undefined ? { lineDelayMs } : {}),
       ...(inboundImageBudgetBytes !== undefined ? { inboundImageBudgetBytes } : {}),
       ...(inboundQuietMs !== undefined ? { inboundQuietMs } : {}),

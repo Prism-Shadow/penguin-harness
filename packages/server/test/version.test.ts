@@ -5,6 +5,9 @@
  *   prints; a root with nothing pushed reports no harness, and a pushed one reports its store.
  * - The update check reports a newer release with its URL and date; an unreachable endpoint
  *   is still a 200, carrying `error: network` instead of a 5xx.
+ * - When GitHub cannot be reached, limits the caller or answers something else, the release the
+ *   OSS mirror names is reported, with no publish date. A GitHub that is merely silent does not
+ *   hold the mirror's answer back. With both failing, the error is GitHub's.
  * - The lookup names PenguinHarness and its version as its User-Agent.
  * - A plain check is answered from the cache; `?force=1` (the manual check) bypasses it and
  *   the fresh outcome is what later plain checks see.
@@ -19,7 +22,7 @@
  *
  * Nothing here touches the network or spawns a process: the release lookup is the fetch fake.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { VERSION } from "@prismshadow/penguin-core";
@@ -42,6 +45,13 @@ import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.j
 import type { TestApp } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
 
+/** The OSS mirror's pointer to its newest release. */
+const MIRROR_POINTER = "https://penguin-harness-releases.oss-cn-beijing.aliyuncs.com/latest.json";
+function mirrorResponse(tag: string): Response {
+  const releaseBaseUrl = MIRROR_POINTER.replace("latest.json", `releases/${tag}`);
+  return Response.json({ schemaVersion: 1, tag, releaseBaseUrl });
+}
+
 function releaseResponse(tag: string): Response {
   return new Response(
     JSON.stringify({
@@ -54,8 +64,8 @@ function releaseResponse(tag: string): Response {
 }
 
 /**
- * An update-check service over the fetch fake; `calls` counts the lookups that reached it,
- * `requests` holds them as they arrived.
+ * An update-check service over the fetch fake; `calls` counts the lookups that reached GitHub,
+ * `requests` holds every request as it arrived.
  */
 function updateCheck(
   script: FetchScript,
@@ -68,48 +78,35 @@ function updateCheck(
     env,
     clock: { now },
   });
-  return { service, calls: () => releases.calls.length, requests: releases.calls };
+  return {
+    service,
+    calls: () => releases.calls.filter((r) => r.url !== MIRROR_POINTER).length,
+    requests: releases.calls,
+  };
 }
 
-describe("GET /api/version", () => {
+describe("About page", () => {
   let t: TestApp;
-  beforeEach(async () => {
-    t = await createTestApp();
-  });
-  afterEach(async () => {
-    await t.cleanup();
+  beforeAll(async () => {
+    t = await createTestApp({ updateCheck: updateCheck(() => releaseResponse("v99.0.0")).service });
+    return t.cleanup;
   });
 
-  it("requires auth and serves the version report unchanged", async () => {
+  it("requires auth and reports the running build before and after a harness push", async () => {
     expect((await t.app.request("/api/version")).status).toBe(401);
-
-    const admin = await loginAdmin(t.app);
-    const res = await apiClient(t.app, admin.cookie).get("/api/version");
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as VersionResponse;
-    // Compared against the producer, never against literals. The release workflow STAMPS
-    // core's constants before it builds and tests, so a hardcoded null passes everywhere
-    // except the one job that matters — the npm publish — where it failed the release.
-    // This is also the contract that `penguin version --json` prints the same record: the
-    // route adds no field of its own and drops none.
+    const client = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+    const get = async () => {
+      const res = await client.get("/api/version");
+      expect(res.status).toBe(200);
+      return (await res.json()) as VersionResponse;
+    };
+    const body = await get();
+    // The release build stamps the same report that the CLI prints.
     expect(body).toEqual(await versionReport(t.root));
-    // Non-vacuous floor, in case the report itself ever comes back degenerate.
     expect(body.version).toBe(VERSION);
-    // `v` and a digit is the whole guarantee: a tag description names the nearest reachable
-    // tag, which is the PREVIOUS version throughout release preparation (VERSION is bumped
-    // in its own commit, the tag follows), so pinning `v${VERSION}` would fail on exactly
-    // the branch that cuts a release.
     expect(body.describe).toMatch(/^v\d/);
     expect(["release", "source"]).toContain(body.channel);
-  });
-
-  it("reports no harness for a root with nothing pushed, and the store's once there is", async () => {
-    const admin = await loginAdmin(t.app);
-    const get = async () =>
-      (await (await apiClient(t.app, admin.cookie).get("/api/version")).json()) as VersionResponse;
-
-    // A fresh test root has an empty HMR store: the build is packaged, not hot-updated.
-    expect((await get()).harness).toBeNull();
+    expect(body.harness).toBeNull();
 
     const hmrDir = path.join(t.root, "hmr");
     await fs.mkdir(hmrDir, { recursive: true });
@@ -129,18 +126,10 @@ describe("GET /api/version", () => {
       assets: null,
     });
   });
-});
-
-describe("GET /api/version/update-check", () => {
-  let t: TestApp;
-  afterEach(async () => {
-    await t.cleanup();
-  });
 
   it("reports a newer release with its URL and publish date", async () => {
-    t = await createTestApp({ updateCheck: updateCheck(() => releaseResponse("v99.0.0")).service });
-    const admin = await loginAdmin(t.app);
-    const res = await apiClient(t.app, admin.cookie).get("/api/version/update-check");
+    const client = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+    const res = await client.get("/api/version/update-check");
     expect(res.status).toBe(200);
     const body = (await res.json()) as UpdateCheckResponse;
     expect(body.currentVersion).toBe(VERSION);
@@ -152,6 +141,13 @@ describe("GET /api/version/update-check", () => {
     expect(body.publishedAt).toBe("2026-07-01T00:00:00Z");
     expect(body.error).toBeUndefined();
     expect(body.disabled).toBeUndefined();
+  });
+});
+
+describe("GET /api/version/update-check", () => {
+  let t: TestApp;
+  afterEach(async () => {
+    await t.cleanup();
   });
 
   it("answers an unreachable endpoint with a 200 carrying error=network, not a 5xx", async () => {
@@ -215,6 +211,42 @@ describe("UpdateCheckService", () => {
       expect(result.updateAvailable).toBe(false);
       expect(result.latestVersion).toBeNull();
     }
+  });
+
+  it("reports the mirror's release when GitHub gives none", async () => {
+    for (const github of [
+      () => {
+        throw new Error("getaddrinfo ENOTFOUND api.github.com");
+      },
+      () => new Response("limited", { status: 403 }),
+      () => new Response("not json"),
+    ]) {
+      const result = await updateCheck((call) =>
+        call.url === MIRROR_POINTER ? mirrorResponse("v99.0.0") : github(),
+      ).service.check();
+      expect(result).toMatchObject({
+        latestVersion: "99.0.0",
+        updateAvailable: true,
+        releaseUrl: "https://github.com/Prism-Shadow/penguin-harness/releases/tag/v99.0.0",
+        publishedAt: null,
+      });
+      expect(result.error).toBeUndefined();
+    }
+  });
+
+  it("does not wait for a silent GitHub before it takes the mirror's answer", async () => {
+    const result = await updateCheck((call) =>
+      call.url === MIRROR_POINTER ? mirrorResponse("v99.0.0") : new Promise<Response>(() => {}),
+    ).service.check();
+    expect(result.latestVersion).toBe("99.0.0");
+  });
+
+  it("names GitHub's failure when the mirror fails too", async () => {
+    const result = await updateCheck((call) => {
+      if (call.url === MIRROR_POINTER) throw new Error("down");
+      return new Response("limited", { status: 429 });
+    }).service.check();
+    expect(result.error).toBe("rate_limited");
   });
 
   it("reports no update when the latest release is not newer", async () => {

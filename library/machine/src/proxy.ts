@@ -281,7 +281,15 @@ export function proxyThroughSession(
       );
     });
     if (request.body !== null) {
-      Readable.fromWeb(request.body as import("node:stream/web").ReadableStream).pipe(upstream);
+      const body = Readable.fromWeb(request.body as import("node:stream/web").ReadableStream);
+      // The caller's upload stopped halfway: nothing whole can reach the machine any more, so the
+      // forward ends with it, whatever is being written. That is no word about the machine either.
+      body.on("error", () => {
+        cancelled = true;
+        upstream.destroy();
+        resolve(cancelledResponse());
+      });
+      body.pipe(upstream);
     } else {
       upstream.end();
     }

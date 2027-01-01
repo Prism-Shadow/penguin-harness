@@ -563,7 +563,7 @@ describe("telegram binding routes and connector loop", () => {
     runs = [];
     cases += 1;
     projectId = `birder-case-${cases}`;
-    t.deps.tree.api<Projects>("ProjectsModule", "Projects").insert({
+    t.deps.tree.api<Projects>("ProjectsStoreModule", "Projects").insert({
       projectId,
       ownerUserId: "birder",
       createdAt: new Date().toISOString(),

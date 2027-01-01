@@ -39,9 +39,11 @@ html.docs-dark-mode .shiki span {
   background: transparent !important;
   overflow-x: auto;
 }
+/* A column, so that the line breaks between the lines do not count as lines of their own. */
 .docs-code > pre.shiki > code,
 .docs-code > pre:not(.shiki) > code {
-  display: block;
+  display: flex;
+  flex-direction: column;
   min-width: max-content;
   font-size: 0.875rem;
   line-height: 1.6;
