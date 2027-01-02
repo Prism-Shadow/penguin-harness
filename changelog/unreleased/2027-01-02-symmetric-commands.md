@@ -3,6 +3,7 @@
 - **Date:** 2027-01-02
 - **Type:** feature
 - **Scope:** `core`, `web-plugin`, `web`, `server`, `setting`
+- **PR:** [#2647](https://github.com/Prism-Shadow/penguin-harness/pull/2647)
 
 [中文版](2027-01-02-symmetric-commands.zh.md)
 
