@@ -11,7 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { RESIZE_HANDLE_PX } from "@prismshadow/penguin-ui";
-import { PageIdentity } from "@prismshadow/penguin-web/internal";
+import { PageIdentity, useTheme } from "@prismshadow/penguin-web/internal";
 import {
   borrowedDockPanel,
   dockTabs,
@@ -19,7 +19,7 @@ import {
   fullscreenDock,
   type DockPosition,
 } from "./dock-state";
-import { dockWidthFor, MIN_CONVERSATION_WIDTH, usePanelWidthValue } from "./use-panel-width";
+import { conversationWidthFor, dockWidthLimit, usePanelWidthValue } from "./use-panel-width";
 import type { DockMount } from "./use-dock-mount";
 
 export interface PanelBodyProps {
@@ -37,10 +37,10 @@ interface PanelContainers {
   nodes: Map<string, HTMLElement>;
   parking: RefObject<HTMLDivElement | null>;
 }
-const AreaWidth = createContext<number | null>(null);
+const WidthLimit = createContext(Number.POSITIVE_INFINITY);
 
-export function useDockAreaWidth() {
-  return useContext(AreaWidth);
+export function useDockWidthLimit() {
+  return useContext(WidthLimit);
 }
 
 const Containers = createContext<PanelContainers | null>(null);
@@ -84,6 +84,7 @@ export function DockPanelArea({
   Body,
   toolbar,
   right,
+  bottom,
   children,
 }: {
   mounts: DockMount[] | null;
@@ -91,8 +92,10 @@ export function DockPanelArea({
   Body: ComponentType<PanelBodyProps>;
   toolbar: ReactNode;
   right: ReactNode;
+  bottom: ReactNode;
   children: ReactNode;
 }) {
+  const fullscreen = fullscreenDock();
   const preferred = usePanelWidthValue();
   const area = useRef<HTMLDivElement>(null);
   const [hostWidth, setHostWidth] = useState<number | null>(null);
@@ -106,7 +109,9 @@ export function DockPanelArea({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const width = hostWidth === null ? preferred : dockWidthFor(preferred, hostWidth);
+  const { textSize } = useTheme();
+  const limit = hostWidth === null ? Number.POSITIVE_INFINITY : dockWidthLimit(hostWidth, textSize);
+  const width = Math.min(preferred, limit);
   const page = useContext(PageIdentity);
   const parking = useRef<HTMLDivElement>(null);
   const pool = useRef<PanelContainers>({ nodes: new Map(), parking }).current;
@@ -152,32 +157,51 @@ export function DockPanelArea({
   }
   return (
     <Containers.Provider value={pool}>
-      <AreaWidth.Provider value={hostWidth}>
+      <WidthLimit.Provider value={limit}>
         <div
           ref={area}
           data-dock-area
-          data-dock-row
           data-right-dock-width={width}
-          className="flex min-h-0 min-w-0 flex-1"
+          className="relative grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto]"
         >
           <div ref={parking} hidden />
+          {/* Share the toolbar track with the outer grid. Its height also sets the top of
+              the bottom dock's fullscreen bounds, even when the draft has no toolbar. */}
           <div
-            data-session-column
-            className="flex min-h-0 flex-1 flex-col"
+            data-dock-row
+            className="col-start-1 row-span-2 row-start-1 grid min-h-0 min-w-0 grid-rows-subgrid"
             style={{
-              minWidth: `min(${MIN_CONVERSATION_WIDTH}px, calc(100% - ${RESIZE_HANDLE_PX}px))`,
+              gridTemplateColumns: `minmax(min(${conversationWidthFor(textSize)}px, calc(100% - ${RESIZE_HANDLE_PX}px)), 1fr) auto`,
             }}
           >
-            {toolbar}
-            {children}
+            <div
+              data-session-column
+              className="row-span-2 grid min-h-0 min-w-0 grid-rows-subgrid"
+              inert={fullscreen === "right"}
+            >
+              <div className="min-w-0">{toolbar}</div>
+              <div className="flex min-h-0 min-w-0 flex-col" inert={fullscreen === "bottom"}>
+                {children}
+              </div>
+            </div>
+            <div className="row-span-2 flex min-h-0 min-w-0" inert={fullscreen === "bottom"}>
+              {right}
+            </div>
           </div>
-          {right}
+          <div
+            data-dock-bottom-area
+            aria-hidden
+            className="pointer-events-none absolute inset-0 col-start-1 row-start-2 row-end-4"
+          />
+          <div className="col-start-1 row-start-3 min-w-0" inert={fullscreen === "right"}>
+            {bottom}
+          </div>
           {[...placements.values()].map((props) => {
             const node = pool.nodes.get(props.id);
             return node ? createPortal(<Body {...props} />, node, props.id) : null;
           })}
         </div>
-      </AreaWidth.Provider>
+      </WidthLimit.Provider>
     </Containers.Provider>
   );
 }

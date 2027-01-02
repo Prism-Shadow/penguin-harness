@@ -16,7 +16,6 @@
 import { createPortal } from "react-dom";
 import type { CSSProperties } from "react";
 import { COARSE_POINTER_QUERY } from "@prismshadow/penguin-web/internal";
-import { dockWidthFor, panelWidth } from "./use-panel-width";
 import { bottomDockHeight } from "./bottom-dock-size";
 import { composerHeight } from "./composer-height";
 import { bottomRatio, type DockPosition } from "./dock-state";
@@ -37,6 +36,11 @@ export function dockDropCandidate(
 
   const rect = host?.getBoundingClientRect();
   if (!rect || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return null;
+  // The bottom dock owns the entire lower edge, including the corner below the right dock.
+  const bottom = host?.querySelector(
+    '[data-testid="dock"][data-position="bottom"][data-open="true"]',
+  );
+  if (bottom && y >= bottom.getBoundingClientRect().top) return "bottom";
   const fractions: Array<[DockPosition, number]> = [
     ["right", (rect.right - x) / rect.width],
     ["bottom", (rect.bottom - y) / rect.height],
@@ -51,7 +55,7 @@ export function dockDropCandidate(
  * live layout, not assumed: an already-open dock contributes its rendered rect; otherwise
  * the stored sizes apply, clamped exactly as the docks clamp them. Only an OPEN dock
  * counts: a hidden one stays in the tree at zero size, and measuring that would preview a
- * region of nothing. The right edge spans the whole Session and the bottom stays in its column.
+ * region of nothing. The bottom spans both columns and the right ends at the bottom dock.
  */
 function previewStyle(element: HTMLElement, position: DockPosition): CSSProperties {
   const host = element.getBoundingClientRect();
@@ -73,8 +77,10 @@ function previewStyle(element: HTMLElement, position: DockPosition): CSSProperti
       });
     return { left: area.left, top: area.bottom - height, width: area.width, height };
   }
-  const width = existing?.width ?? dockWidthFor(panelWidth(), host.width);
-  return { left: host.right - width, top: host.top, width, height: host.height };
+  const row = element.querySelector("[data-dock-row]")?.getBoundingClientRect() ?? host;
+  const area = element.querySelector<HTMLElement>("[data-dock-area]");
+  const width = existing?.width ?? Number(area?.dataset.rightDockWidth ?? 0);
+  return { left: row.right - width, top: row.top, width, height: row.height };
 }
 
 /** One drop rectangle. A div, not a button: it is only ever "clicked" by a pointer release. */

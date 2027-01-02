@@ -92,6 +92,7 @@ export {
   launcherHiddenVersion,
   openPanel,
   ownTerminals,
+  panelDock,
   panelLabel,
   readLauncherHidden,
   revealDockPage,

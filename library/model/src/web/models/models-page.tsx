@@ -1909,18 +1909,20 @@ export function ModelsPage() {
   });
 
   return (
-    <PageFrame>
+    // Keep the usual inset where possible. In a tight dock, let the single-line
+    // default model action use up to 11.5rem before reserving the side gutters.
+    <PageFrame padding="p-4 md:py-6 md:px-[clamp(0.25rem,50%_-_5.75rem,1.5rem)]">
       {/* The header holds search, the owner-only catalog pair — "Add new models" and "Restore
           defaults" — and the pair of create buttons: the AI path and the group form, offered side
           by side (per-model entry points still live in each group header); on narrow screens the
-          search takes its own row and the actions wrap below it, with a fixed search width at >=sm.
+          search takes its own row and the actions wrap below it, with a search width capped by the dock.
           A member reads why nothing here is editable behind the title's "?". */}
       <PageHeader
         title={S.models.title}
         info={isOwner ? undefined : S.models.readOnlyHint}
         actions={
           <>
-            <div className="w-full shrink-0 sm:w-56">
+            <div className="w-full max-w-full shrink-0 sm:w-56">
               <Input
                 size="sm"
                 value={query}

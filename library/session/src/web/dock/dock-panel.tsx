@@ -33,7 +33,8 @@
  * the dimensions of a docked surface and preserves its tabs, bodies and fullscreen state.
  *
  * While the conversation's machine is out of reach, the chat page's cover (dock-cover.tsx)
- * stands over the tab bodies: every body stays mounted under it, and the header — the strip, the
+ * covers its tools. App Center and standalone pages handle their own connection state.
+ * Every body stays mounted, and the header — the strip, the
  * "+", the move, fullscreen and hide buttons — stays usable.
  */
 import {
@@ -73,6 +74,7 @@ import {
   ScopedPanelSession,
   SessionAppDockBody,
   confirmClose,
+  contextualDockPage,
   dockPageId,
   pageSessionId,
   sessionAppPair,
@@ -94,7 +96,7 @@ import {
   DockPanelArea,
   NativePanelSlot,
   useNativePanelSlots,
-  useDockAreaWidth,
+  useDockWidthLimit,
   type PanelBodyProps,
 } from "./dock-panel-bodies";
 import type { ComponentProps } from "react";
@@ -128,7 +130,6 @@ import {
 } from "./dock-state";
 import { useSessionShortcuts, type SessionShortcut } from "./session-shortcuts";
 import {
-  dockWidthFor,
   persistPanelWidth,
   resetPanelWidth,
   setPanelWidth,
@@ -187,7 +188,11 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
       <ScopedPanelSession path={owner?.path}>
         {page && session ? (
           <CrashBoundary resetKey={id}>
-            <SessionAppDockBody page={page} sessionId={pageSessionId(session)} active={active} />
+            <SessionAppDockBody
+              page={page}
+              sessionId={pageSessionId(session)}
+              active={active && (fullscreen || fullscreenDock() === null)}
+            />
           </CrashBoundary>
         ) : Body !== undefined ? (
           // A panel that crashes (a plugin's, or one of ours) takes down its own tab, not the
@@ -239,7 +244,7 @@ export function DockPanel({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const dockHost = () => rootRef.current?.closest<HTMLElement>("[data-dock-host]") ?? null;
   const nativeSlots = useNativePanelSlots();
-  const cover = useDockCover();
+  const sessionCover = useDockCover();
   const horizontal = position === "bottom";
   const other: DockPosition = position === "right" ? "bottom" : "right";
   const [addOpen, setAddOpen] = useState(false);
@@ -256,6 +261,10 @@ export function DockPanel({
   // own strip's × is what ends one.
   const workspace = usePageWorkspace();
   const pageOf = (key: string) => workspace?.layout.pages.find((p) => p.id === dockPageId(key));
+  // A standalone page is drawn in a separate PageSlot above the dock. Only Session
+  // tools share the conversation's outage, even when both docks have tabs open.
+  const activePage = activeKey && pageOf(activeKey);
+  const cover = activePage && !contextualDockPage(activePage.path) ? null : sessionCover;
   const projectId = useProjectIfAny()?.currentProject?.projectId ?? null;
   const audioOf = useAppAudioOf(
     projectId,
@@ -385,18 +394,17 @@ export function DockPanel({
   // ------------------------------------------------------------------------ boundary resize
   const [resizing, setResizing] = useState(false);
   const preferredWidth = usePanelWidthValue();
-  const hostWidth = useDockAreaWidth();
-  const sideWidth = hostWidth === null ? preferredWidth : dockWidthFor(preferredWidth, hostWidth);
-  const coveredElement = () =>
-    rootRef.current?.closest<HTMLElement>(
-      horizontal ? "[data-dock-bottom-area]" : "[data-dock-row]",
-    ) ?? null;
+  const widthLimit = useDockWidthLimit();
+  const sideWidth = Math.min(preferredWidth, widthLimit);
+  const bottomArea = () =>
+    dockHost()?.querySelector<HTMLElement>("[data-dock-bottom-area]") ?? null;
+  const coveredElement = () => (horizontal ? bottomArea() : dockHost());
 
   const [column, setColumn] = useState({ host: 0, area: 0 });
   useLayoutEffect(() => {
     if (!horizontal) return;
     const host = rootRef.current?.closest<HTMLElement>("[data-dock-host]");
-    const area = rootRef.current?.closest<HTMLElement>("[data-dock-bottom-area]");
+    const area = bottomArea();
     if (!host || !area) return;
     const measure = () => {
       const next = { host: host.clientHeight, area: area.clientHeight };
@@ -424,7 +432,7 @@ export function DockPanel({
       setBottomRatio(Math.min(pane.bottom - event.clientY, max) / column.host);
     } else {
       const asked = pane.right - event.clientX;
-      setPanelWidth(hostWidth === null ? asked : dockWidthFor(asked, hostWidth));
+      setPanelWidth(asked, widthLimit);
     }
   };
   const resizeEnd = (committed: boolean): void => {

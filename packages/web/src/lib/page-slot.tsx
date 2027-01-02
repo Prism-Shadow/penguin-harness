@@ -1,5 +1,5 @@
 import { Activity, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { layer } from "@prismshadow/penguin-ui";
+import { AppWindow, layer } from "@prismshadow/penguin-ui";
 import { useDockBounds, sessionAppPair, slotDomId, contextualDockPage } from "./session-app-dock";
 import { PaneFocus, PageIdentity } from "./page-focus";
 import { usePageWorkspace } from "./page-workspace-context";
@@ -21,28 +21,39 @@ export function useNarrow() {
 /** Positioned siblings keep their React and iframe instances when they change sides. */
 export function PageSlot({
   id,
-  keepRunning = false,
+  windowShown,
   children,
 }: {
   id: string;
-  keepRunning?: boolean;
+  /** Running apps keep their frame mounted even while another page has the address. */
+  windowShown?: boolean;
   children: ReactNode;
 }) {
   const workspace = usePageWorkspace();
   const bounds = useDockBounds(id);
-  if (!workspace) return children;
+  if (!workspace)
+    return windowShown === undefined ? (
+      children
+    ) : (
+      <AppWindow shown={windowShown}>{children}</AppWindow>
+    );
   const { layout, current } = workspace;
   const page = layout.pages.find((item) => item.id === id);
   const side = layout.visible.indexOf(id);
   const fullScreen = !!workspace.exitFullScreen;
   const pair = fullScreen ? null : sessionAppPair(layout);
-  const docked = pair?.app.id === id;
+  // The address identifies one app. The other dock can have a live app of its own.
+  const docked = !!pair && (pair.app.id === id || !!bounds);
   const shown =
     !!current &&
     (fullScreen
       ? id === current.id
       : docked
-        ? !!bounds && bounds.width > 0 && bounds.height > 0 && !contextualDockPage(pair.app.path)
+        ? !!bounds &&
+          bounds.width > 0 &&
+          bounds.height > 0 &&
+          !!page &&
+          !contextualDockPage(page.path)
         : side >= 0 && (!!pair || id === layout.focus));
   const focused = shown && layout.focus === id;
   const style: CSSProperties =
@@ -73,8 +84,8 @@ export function PageSlot({
     >
       <PageIdentity.Provider value={page}>
         <PaneFocus.Provider value={focused}>
-          {keepRunning ? (
-            children
+          {windowShown !== undefined ? (
+            <AppWindow shown={windowShown || shown}>{children}</AppWindow>
           ) : (
             <Activity mode={shown ? "visible" : "hidden"}>{children}</Activity>
           )}

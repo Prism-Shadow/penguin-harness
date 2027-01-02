@@ -112,8 +112,19 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
               />
             )
           }
+          bottom={
+            showDocks &&
+            bottomMount.view && (
+              <DockPanel
+                view={bottomMount.view}
+                open={bottomMount.open}
+                animateEntrance={bottomMount.animateEntrance}
+                panelBadges={{ agents: anySubagentPending }}
+              />
+            )
+          }
         >
-          <div data-dock-bottom-area className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {/* The chat area, and the only region a dragged file may be dropped on (#311): it
                 covers the conversation and the composer in both branches below, and nothing else
                 — the sidebar, the mobile top bar, the toolbar above and the docked panels beside
@@ -341,15 +352,6 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 </div>
               )}
             </ChatDropRegion>
-
-            {showDocks && bottomMount.view && (
-              <DockPanel
-                view={bottomMount.view}
-                open={bottomMount.open}
-                animateEntrance={bottomMount.animateEntrance}
-                panelBadges={{ agents: anySubagentPending }}
-              />
-            )}
           </div>
         </ChatDockArea>
       </ChatDockProvider>

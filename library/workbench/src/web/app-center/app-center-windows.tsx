@@ -6,7 +6,6 @@
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { AppWindow } from "@prismshadow/penguin-ui";
 import {
   APP_CENTER_PATH,
   leaveWindow,
@@ -68,45 +67,45 @@ export function AppCenterWindows() {
     <>
       {apps.map((app) =>
         app.projectId !== projectId ? null : (
-          <PageSlot key={app.key} id={"app:" + app.key} keepRunning>
-            <AppWindow
-              shown={
-                workspace
-                  ? !!workspace.current && workspace.layout.visible.includes("app:" + app.key)
-                  : app.key === front
+          <PageSlot
+            key={app.key}
+            id={"app:" + app.key}
+            windowShown={
+              workspace
+                ? !!workspace.current && workspace.layout.visible.includes("app:" + app.key)
+                : app.key === front
+            }
+          >
+            {/* Keyed on its reloads: a reload mounts the window's content, and its frame, afresh. */}
+            <AppCenterWindow
+              key={reloads.get("app:" + app.key) ?? 0}
+              appKey={app.key}
+              projectId={app.projectId}
+              shortcut={app.shortcut}
+              title={localizedText(locale, app.shortcut.title, app.shortcut.titleZh)}
+              exitFullScreen={
+                workspace?.current?.id === "app:" + app.key ? workspace.exitFullScreen : undefined
               }
-            >
-              {/* Keyed on its reloads: a reload mounts the window's content, and its frame, afresh. */}
-              <AppCenterWindow
-                key={reloads.get("app:" + app.key) ?? 0}
-                appKey={app.key}
-                projectId={app.projectId}
-                shortcut={app.shortcut}
-                title={localizedText(locale, app.shortcut.title, app.shortcut.titleZh)}
-                exitFullScreen={
-                  workspace?.current?.id === "app:" + app.key ? workspace.exitFullScreen : undefined
+              onFullScreen={(path) => {
+                if (docked?.id === "app:" + app.key) {
+                  if (!workspace?.exitFullScreen) workspace?.fullScreen(docked);
+                  return;
                 }
-                onFullScreen={(path) => {
-                  if (docked?.id === "app:" + app.key) {
-                    if (!workspace?.exitFullScreen) workspace?.fullScreen(docked);
-                    return;
-                  }
-                  openFullPage(
-                    navigate,
-                    app.shortcut.system?.frame !== undefined ? fullPageOf(app) : path,
-                    `${APP_CENTER_PATH}${location.search}`,
-                    {
-                      fromWindow: true,
-                    },
-                  );
-                }}
-                onGone={() => {
-                  closeApp(app.key);
-                  if (workspace) workspace.close("app:" + app.key);
-                  else if (app.key === front) leave();
-                }}
-              />
-            </AppWindow>
+                openFullPage(
+                  navigate,
+                  app.shortcut.system?.frame !== undefined ? fullPageOf(app) : path,
+                  `${APP_CENTER_PATH}${location.search}`,
+                  {
+                    fromWindow: true,
+                  },
+                );
+              }}
+              onGone={() => {
+                closeApp(app.key);
+                if (workspace) workspace.close("app:" + app.key);
+                else if (app.key === front) leave();
+              }}
+            />
           </PageSlot>
         ),
       )}

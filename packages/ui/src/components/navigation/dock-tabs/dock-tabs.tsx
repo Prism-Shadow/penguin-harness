@@ -139,10 +139,23 @@ export function DockTabs({
     .map((tab) => (tab.audio === undefined ? tab.key : `${tab.key} +audio`))
     .join("\n");
   useEffect(() => {
-    if (active === null) return;
-    ref.current
-      ?.querySelector(`[data-tab-id="${CSS.escape(active)}"]`)
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const strip = ref.current;
+    if (active === null || !strip) return;
+    const reveal = () =>
+      strip
+        .querySelector(`[data-tab-id="${CSS.escape(active)}"]`)
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    reveal();
+    // A divider drag or a narrower window can clip the selected tab without changing
+    // the lineup. Leave a manually scrolled strip alone when it gains space.
+    let width = strip.clientWidth;
+    const observer = new ResizeObserver(() => {
+      const next = strip.clientWidth;
+      if (next > 0 && next < width && strip.scrollWidth > next) reveal();
+      width = next;
+    });
+    observer.observe(strip);
+    return () => observer.disconnect();
   }, [active, lineup, ref]);
 
   // A wheel over the strip scrolls it sideways (there is no vertical axis to scroll, and a

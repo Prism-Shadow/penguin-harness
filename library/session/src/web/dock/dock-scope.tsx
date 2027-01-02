@@ -3,7 +3,6 @@ import {
   existingDockPanel,
   pageSessionId,
   sessionAppPair,
-  useNarrow,
   usePageWorkspace,
   useProject,
 } from "@prismshadow/penguin-web/internal";
@@ -18,18 +17,26 @@ import {
  * Layout effect, not a plain one: it has to land before the chat page's docks paint, or the
  * outgoing conversation's docks flash on the incoming one.
  */
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { useLocation, useMatch } from "react-router";
 
 import { announceDockScope } from "./dock-listeners";
 
-import { setDockScope, attachDockPage, detachDockPage, setDockFullscreen } from "./dock-state";
+import {
+  setDockScope,
+  attachDockPage,
+  detachDockPage,
+  isNarrow,
+  subscribeDock,
+  panelDock,
+  setDockFullscreen,
+} from "./dock-state";
 
 export function DockScope() {
   const sessionRoute = useMatch("/chat/:sessionId")?.params.sessionId;
   const workspace = usePageWorkspace();
   const location = useLocation();
-  const narrow = useNarrow();
+  const narrow = useSyncExternalStore(subscribeDock, isNarrow);
   const pair = workspace?.current && sessionAppPair(workspace.layout);
   // The router arrives one render before the workspace publishes its new Session/app pair.
   // Keep the visible host across that handoff so opening the dock is an ordinary size change.
@@ -76,7 +83,7 @@ export function DockScope() {
   }, [appId, existingPanel, scope, windowKey]);
   useLayoutEffect(() => {
     if (!appId || location.state?.fullScreenSessionTool !== appId) return;
-    setDockFullscreen(narrow ? "bottom" : "right");
+    setDockFullscreen(narrow ? "bottom" : panelDock(dockPageKey(appId)));
     return () => setDockFullscreen(null);
   }, [appId, location.key, narrow]);
   return null;

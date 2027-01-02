@@ -15,6 +15,7 @@
  * - tabs of different kinds mix in one strip with always-visible per-tab ×s: a panel
  *   tab's × closes the panel, and the last tab closing leaves the dock open on its start page,
  *   which the toolbar's toggle still puts away;
+ * - at large text sizes the right dock keeps its active tab and close button visible beside chat;
  * - a whole dock moves to the other edge via its header button, a single tab via drag
  *   onto the drop targets;
  * - after configuring a model and sending the first message, Files can move to the bottom
@@ -361,9 +362,23 @@ test("two toolbar toggles: an opened empty dock shows its start page; hiding kee
   await expect(page.getByTestId("dock-toggle-right")).toHaveAttribute("aria-expanded", "false");
 });
 
-test("the Session toolbar and bottom dock share the middle column; resizing never opens fullscreen", async ({
-  page,
-}) => {
+test("the right dock keeps its active tab visible at large text sizes", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 880 });
+  await provisionAndLogin(page.request, "docklarge", P);
+  await setAccountPrefs(page.request, { lang: "en", themeId: "modern", textSize: "xl" });
+  const projectId = await configureProjectModel(page.request);
+  const sessionId = await createSession(page.request, projectId);
+  await page.goto(`${BASE}/chat/${sessionId}`);
+  await openViaPicker(page, "right", "app-center");
+  const right = dockAt(page, "right");
+  const tab = right.getByTestId("dock-tab");
+  await expect(tab).toBeInViewport({ ratio: 0.99 });
+  await expect(right.getByTestId("dock-move")).toBeInViewport({ ratio: 0.99 });
+  await tab.getByTestId("dock-tab-close").click();
+  await expect(right.getByTestId("dock-pick-app-center")).toBeVisible();
+});
+
+test("the bottom dock spans the conversation and right dock while resizing", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await provisionAndLogin(page.request, U, P);
   const projectId = await configureProjectModel(page.request);
@@ -408,9 +423,11 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
         );
         return Math.max(
           Math.abs(app.top - side.top),
-          Math.abs(app.bottom - side.bottom),
+          Math.abs(lower.top - side.bottom),
+          Math.abs(app.bottom - lower.bottom),
+          Math.abs(app.left - lower.left),
           Math.abs(title.right - divider.left),
-          Math.abs(lower.right - divider.left),
+          Math.abs(lower.right - app.right),
           Math.abs(title.left - app.left),
           Math.abs(divider.right - side.left),
         );
@@ -447,6 +464,7 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
       Math.abs(app.bottom - side.bottom),
   ).toBeLessThan(3);
   await expect(handle).toHaveCount(0);
+  expect(await bottom.evaluate((node) => !!node.closest("[inert]"))).toBe(true);
   // Backward tabbing from the dock reaches the navigation without visiting the
   // covered Session toolbar, composer or bottom dock.
   const column = host.locator("[data-session-column]");
@@ -468,7 +486,11 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
   await expect(bottom).toHaveAttribute("data-fullscreen", "full");
   const lower = await edges(bottom.locator("[data-dock-content]"));
   const title = await edges(toolbar);
-  expect(Math.abs(title.bottom - lower.top) + Math.abs(title.right - lower.right)).toBeLessThan(3);
+  expect(
+    Math.abs(title.bottom - lower.top) +
+      Math.abs(app.right - lower.right) +
+      Math.abs(app.left - lower.left),
+  ).toBeLessThan(3);
   await bottom.getByTestId("dock-fullscreen").click();
   await page.getByTestId("dock-toggle-right").click();
   await expect
@@ -647,6 +669,20 @@ test("a whole dock moves to the other edge; a single tab moves by drag onto the 
   // The shown tab (trace, active before the move) stays the shown tab after it.
   await expect(bottom.locator(traceTab)).toHaveAttribute("data-active", "true");
 
+  // A narrow window still needs the active tab's close button in the scrollable strip.
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 340, height: 800 });
+  const strip = bottom.getByTestId("dock-tab-strip").first();
+  await expect
+    .poll(async () => {
+      const tab = await bottom.locator(traceTab).boundingBox();
+      const box = await strip.boundingBox();
+      return tab.x + tab.width - box.x - box.width;
+    })
+    .toBeLessThan(2);
+  await page.setViewportSize(wide);
+  await expect(bottom.getByTestId("dock-move")).toBeVisible();
+
   // Drag the workspace tab out of the strip: the edge overlay appears; dropping on the
   // RIGHT target splits it back out into its own right dock.
   const wsTab = toolTab(bottom, "workspace");
@@ -658,7 +694,10 @@ test("a whole dock moves to the other edge; a single tab moves by drag onto the 
   const target = page.locator('[data-testid="dock-layout-target"][data-dock-pos="right"]');
   const tb = await target.boundingBox();
   await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2, { steps: 4 });
-  await expect(page.locator('[data-testid="dock-layout-preview"][data-pos="right"]')).toBeVisible();
+  const preview = page.locator('[data-testid="dock-layout-preview"][data-pos="right"]');
+  await expect(preview).toBeVisible();
+  const landing = await preview.boundingBox();
+  expect(Math.abs(landing.y + landing.height - (await bottom.boundingBox()).y)).toBeLessThan(2);
   await page.mouse.up();
   await expect(toolTab(dockAt(page, "right"), "workspace")).toHaveAttribute("data-active", "true");
   await expect(bottom.locator(traceTab)).toBeVisible();
@@ -668,7 +707,7 @@ test("sizes and the arrangement survive a reload; hidden stays hidden", async ({
   // Tall enough that the bottom dock's default height sits well below its ceiling, which keeps
   // the composer whole (with the right dock open the composer wraps taller): the drag below has
   // room to grow it.
-  await page.setViewportSize({ width: 1280, height: 1100 });
+  await page.setViewportSize({ width: 1440, height: 1100 });
   await provisionAndLogin(page.request, U, P);
   const projectId = await configureProjectModel(page.request);
   await killAllTerminals(page.request);
@@ -706,10 +745,14 @@ test("sizes and the arrangement survive a reload; hidden stays hidden", async ({
   const vb = await vHandle.boundingBox();
   await page.mouse.move(vb.x + vb.width / 2, vb.y + vb.height / 2);
   await page.mouse.down();
-  await page.mouse.move(vb.x - 100, vb.y + vb.height / 2, { steps: 6 });
+  await page.mouse.move(100, vb.y + vb.height / 2, { steps: 6 });
   await page.mouse.up();
   const wAfter = (await right.boundingBox()).width;
   expect(wAfter - wBefore).toBeGreaterThan(60);
+  expect(wAfter).toBeGreaterThan(720);
+  expect(
+    (await page.locator("[data-session-toolbar]:visible").boundingBox()).width,
+  ).toBeGreaterThanOrEqual(320);
 
   // Hide the right dock (its tab stays behind), then reload: the bottom dock comes back
   // at its size, the right dock stays hidden, and reopening restores its tab.
@@ -730,6 +773,7 @@ test("sizes and the arrangement survive a reload; hidden stays hidden", async ({
   await expect(
     dockAt(page, "right").locator('[data-tab-id="workspace"][data-active="true"]'),
   ).toBeVisible();
+  await expect.poll(async () => (await right.boundingBox()).width).toBeCloseTo(wAfter, 0);
 });
 
 test("each conversation manages its own tabs: nothing leaks, and each side survives the round trip", async ({
