@@ -1,10 +1,14 @@
 /* The RSI Loop: one screen high; the drawing is paint.ts. */
 .tl {
+  --tl-accent: #2f7bf0;
   position: relative;
   display: flex;
   min-height: calc(100svh - 57px);
   flex-direction: column;
   padding: 1.5rem 0 1rem;
+}
+.dark .tl {
+  --tl-accent: #6ea8ff;
 }
 /* The field lies far behind the figure. */
 .tl::before {
@@ -36,6 +40,16 @@
   width: 100%;
   height: 100%;
 }
+.tl-version {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--tl-accent);
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
+  will-change: transform;
+}
 .tl-name {
   position: absolute;
   top: 0;
@@ -50,12 +64,31 @@
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
+.tl-name button {
+  border-radius: 0.25rem;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  transition: color 300ms;
+}
+.tl-name button:focus-visible {
+  outline: 2px solid var(--tl-accent);
+  outline-offset: 4px;
+}
+.tl-name button[aria-current],
+.tl-name button[aria-pressed="true"] {
+  color: var(--tl-accent);
+}
 .tl-name p {
   margin: 0.25rem 0 0;
   color: var(--look-soft);
   font-size: 1rem;
   line-height: 1.5rem;
   white-space: nowrap;
+}
+
+.tl-name .tl-short {
+  display: none;
 }
 
 @media (max-width: 1199px) {
@@ -77,10 +110,14 @@
     line-height: 1.5rem;
   }
   .tl-name p {
-    max-width: 8.5rem;
     margin-top: 0;
     font-size: 0.8125rem;
     line-height: 1.125rem;
-    white-space: normal;
+  }
+  .tl-name .tl-note {
+    display: none;
+  }
+  .tl-name .tl-short {
+    display: block;
   }
 }

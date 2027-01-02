@@ -3,7 +3,6 @@
  * them, and the closed road the Agent takes. One plan for a wide box and one for a tall one.
  */
 import type { Spot, View } from "./iso";
-import { SOURCES } from "./sources";
 
 /** A small platform: its corner, its size, and for a Trace the end that is at the big platform. */
 export interface Tile {
@@ -24,8 +23,10 @@ export interface Plan {
   /** Half of a big platform's side. */
   half: number;
   road: Road;
-  /** The way back when the score is not higher. */
+  /** The way home when the score is not higher: round the gate, and beside the road. */
   back: Road;
+  /** How far along either way home the Agent stands before the gate. */
+  halt: number;
   sources: Tile[];
   traces: Strip[];
   cases: Tile[];
@@ -33,8 +34,9 @@ export interface Plan {
   gate: { x: number; y: number; across: Spot };
   /** Where each name is written, px of the box, and from which side it runs. */
   words: Record<Name, { x: number; y: number; align: "left" | "right" | "center" }>;
-  /** The size of the Agent, units of the floor. */
+  /** The size of the Agent, units of the floor, and its share on the ways out and on the way home. */
   agent: number;
+  under: { way: number; home: number };
   /** On which side of it its version is written: 1 right, -1 left. */
   tag: 1 | -1;
 }
@@ -108,15 +110,15 @@ export function lengthAt({ points, lengths }: Road, [x, y]: Spot) {
 
 const HALF = 1.6;
 
-/** Five places on two sides of a platform, `first` of them on the side that looks up to the left. */
+/** Places along the sides of a platform, each row moved by its `shift`. */
 function around(
   [cx, cy]: Spot,
-  sides: readonly { side: "-x" | "+x" | "-y" | "+y"; count: number }[],
+  sides: readonly { side: "-x" | "+x" | "-y" | "+y"; count: number; shift?: number }[],
   { size, gap, step }: { size: number; gap: number; step: number },
 ): Tile[] {
-  return sides.flatMap(({ side, count }) =>
+  return sides.flatMap(({ side, count, shift = 0 }) =>
     Array.from({ length: count }, (_, i) => {
-      const off = (i - (count - 1) / 2) * step - size / 2;
+      const off = (i - (count - 1) / 2) * step - size / 2 + shift;
       const out = HALF + gap;
       const places = {
         "-x": [cx - out - size, cy + off],
@@ -145,10 +147,11 @@ function strips([cx, cy]: Spot, perSide: number, length: number, width: number, 
 /** From left to right over the back: the road is a square seen from its corner. */
 export function widePlan(width: number, height: number): Plan {
   const W = 6.9;
-  const u = Math.min(width / 24.6, height / 12.5);
-  const view: View = { u, ox: width / 2, oy: height / 2 - (W / 2 - 1.75) * u };
+  /** How far outside the road the way home without a new version runs. */
+  const OUT = 0.98;
+  const u = Math.min(width / 24.8, height / 12.9);
+  const view: View = { u, ox: width / 2, oy: height / 2 - (W / 2 - 2.15) * u };
   const stops = { explore: [0, W], review: [0, 0], evolve: [W, 0] } as const;
-  const few = SOURCES.length < 5;
   const mid = view.oy + (W / 2) * u;
   /** The edges of the page's text. */
   const side = Math.max(24, (width - 1184) / 2);
@@ -158,26 +161,30 @@ export function widePlan(width: number, height: number): Plan {
     half: HALF,
     road: roadOf(
       [
-        [0, W, 0.7],
-        [0, 0, 0.7],
-        [W, 0, 0.7],
+        [0, W, 0],
+        [0, 0, 0],
+        [W, 0, 0],
         [W, W, 2.6],
       ],
       true,
     ),
     back: roadOf(
       [
-        [W - 0.46, 2.15, 0],
-        [W - 2.1, 2.15, 0.8],
-        [W - 2.1, 0.46, 0],
+        [W, 0, 0],
+        [W, 1.98, 0.5],
+        [W + OUT, 1.98, 0.6],
+        [W + OUT, W + OUT, 3],
+        [0, W + OUT, 0.8],
+        [0, W, 0],
       ],
       false,
     ),
+    halt: 1.5,
     sources: around(
       stops.explore,
       [
-        { side: "-x", count: few ? 1 : 3 },
-        { side: "+y", count: few ? 1 : 2 },
+        { side: "-x", count: 3, shift: 0.35 },
+        { side: "+y", count: 2 },
       ],
       { size: 1, gap: 0.3, step: 1.2 },
     ),
@@ -185,30 +192,31 @@ export function widePlan(width: number, height: number): Plan {
     cases: around(
       stops.evolve,
       [
-        { side: "-y", count: 3 },
-        { side: "+x", count: 3 },
+        { side: "-y", count: 3, shift: 0.95 },
+        { side: "+x", count: 3, shift: 0.1 },
       ],
       { size: 0.84, gap: 0.28, step: 1.12 },
     ),
     gate: { x: W, y: 2.55, across: [1, 0] },
     words: {
       explore: { x: side, y: mid + 2.45 * u, align: "left" },
-      review: { x: view.ox, y: view.oy + 2.35 * u, align: "center" },
+      review: { x: view.ox, y: view.oy + 2.2 * u, align: "center" },
       evolve: { x: width - side, y: mid + 2.45 * u, align: "right" },
     },
-    agent: 3.5,
+    agent: 3.3,
+    under: { way: 1, home: 0.66 },
     tag: 1,
   };
 }
 
 /** From the top down, and back along the left edge: a wide road would be a small one on a phone. */
 export function tallPlan(width: number, height: number): Plan {
-  const [B, C] = [6.7, 12.7];
-  const LEFT = 2.3;
-  const u = Math.min(width / 10.6, height / 19);
-  const view: View = { u, ox: width / 2 + 0.55 * u, oy: 3.4 * u };
+  const [B, C] = [6.6, 13.1];
+  const LEFT = 2.2;
+  const INSIDE = 1.62;
+  const u = Math.min(width / 10.6, height / 19.9);
+  const view: View = { u, ox: width / 2 + 0.35 * u, oy: 3.6 * u };
   const stops = { explore: [0, 0], review: [B, B], evolve: [C, C] } as const;
-  const few = SOURCES.length < 5;
   const words = (at: number) => ({
     x: width - 16,
     y: view.oy + (at + 1.5) * u,
@@ -221,9 +229,9 @@ export function tallPlan(width: number, height: number): Plan {
     half: HALF,
     road: roadOf(
       [
-        [0, 0, 0.7],
-        [B, B, 0.7],
-        [C, C, 0.7],
+        [0, 0, 0],
+        [B, B, 0],
+        [C, C, 0],
         [C - LEFT, C + LEFT, 1.4],
         [-LEFT, LEFT, 1.4],
       ],
@@ -231,17 +239,20 @@ export function tallPlan(width: number, height: number): Plan {
     ),
     back: roadOf(
       [
-        [up - 1.75, up + 1.75, 0],
-        [C - 3.3, C - 0.2, 0.9],
-        [C - 1.95, C - 0.2, 0],
+        [C, C, 0],
+        [C - 1.25, C + 1.25, 0.6],
+        [up + 0.3 - INSIDE, up + 0.3 + INSIDE, 1],
+        [-INSIDE, INSIDE, 1],
+        [0, 0, 0],
       ],
       false,
     ),
+    halt: 1.7,
     sources: around(
       stops.explore,
       [
-        { side: "-x", count: few ? 1 : 2 },
-        { side: "-y", count: few ? 1 : 3 },
+        { side: "-x", count: 2 },
+        { side: "-y", count: 3 },
       ],
       { size: 0.92, gap: 0.2, step: 1.06 },
     ),
@@ -249,14 +260,15 @@ export function tallPlan(width: number, height: number): Plan {
     cases: around(
       stops.evolve,
       [
-        { side: "-y", count: 3 },
-        { side: "+x", count: 3 },
+        { side: "-y", count: 3, shift: 0.85 },
+        { side: "+x", count: 3, shift: 0.1 },
       ],
       { size: 0.74, gap: 0.2, step: 1.02 },
     ),
     gate: { x: up - LEFT, y: up + LEFT, across: [Math.SQRT1_2, -Math.SQRT1_2] },
     words: { explore: words(0), review: words(B), evolve: words(C) },
-    agent: 2.95,
+    agent: 2.7,
+    under: { way: 0.62, home: 0.62 },
     tag: -1,
   };
 }

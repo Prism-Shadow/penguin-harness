@@ -1,6 +1,14 @@
 /** The figure's colours. One accent; the red is for what failed and for nothing else. */
 import type { Solid } from "./iso";
 
+/** How one version of the Agent looks: its dark coat, its face and belly, its sides, its trail. */
+export interface Form {
+  coat: readonly [string, string];
+  belly: readonly [string, string];
+  edge: readonly [string, string];
+  orbit: string;
+}
+
 export interface Palette {
   plate: Solid;
   /** A platform while the Agent works on it. */
@@ -19,12 +27,12 @@ export interface Palette {
   /** The accent and the failure as numbers, for light that fades. */
   glow: string;
   alarm: string;
-  /** The bird's dark coat, its face and belly, and the sides of its thickness. */
-  coat: readonly [string, string];
-  belly: readonly [string, string];
-  edge: readonly [string, string];
-  orbit: string;
-  label: string;
+  /** The gate's posts and its arm at rest, and the dashed way back. */
+  post: Solid;
+  arm: string;
+  back: string;
+  /** The Agent as it is in its first, second and every later version. */
+  forms: readonly [Form, Form, Form];
 }
 
 const solid = (top: string, left: string, right: string, rim: string): Solid => ({
@@ -57,22 +65,40 @@ export const PAPER: Palette = {
   accent: "#2f7bf0",
   glow: "47 123 240",
   alarm: "226 72 52",
-  coat: ["#26395a", "#0b1626"],
-  belly: ["#ffffff", "#d3e2fb"],
-  edge: ["#0b3a9c", "#2f7bf0"],
-  orbit: "#1f6cf0",
-  label: "#0b0d11",
+  post: solid("#eef3fb", "#a9bad3", "#8ea3c2", "rgb(50 90 160 / 0.45)"),
+  arm: "#7f97ba",
+  back: "rgb(50 100 190 / 0.6)",
+  forms: [
+    {
+      coat: ["#6b7a91", "#3c4a60"],
+      belly: ["#ffffff", "#e3e8f0"],
+      edge: ["#8d9db5", "#b9c5d6"],
+      orbit: "#9fb4d4",
+    },
+    {
+      coat: ["#26395a", "#0b1626"],
+      belly: ["#ffffff", "#d3e2fb"],
+      edge: ["#0b3a9c", "#2f7bf0"],
+      orbit: "#1f6cf0",
+    },
+    {
+      coat: ["#3f8cff", "#0a37b0"],
+      belly: ["#ffffff", "#cfe3ff"],
+      edge: ["#1453d6", "#6fb6ff"],
+      orbit: "#2f7bf0",
+    },
+  ],
 };
 
 export const NIGHT: Palette = {
-  plate: solid("#1c2330", "#111722", "#0b0f17", "rgb(165 197 250 / 0.46)"),
-  lit: solid("#1a2436", "#3b7ff0", "#1e55bd", "#7db0ff"),
-  road: solid("#141a25", "#0d1119", "#090c12", "rgb(150 185 245 / 0.32)"),
+  plate: solid("#263044", "#182132", "#111826", "rgb(175 205 255 / 0.62)"),
+  lit: solid("#1d2a42", "#3b7ff0", "#1e55bd", "#7db0ff"),
+  road: solid("#1a2231", "#111824", "#0c111a", "rgb(160 195 250 / 0.42)"),
   lane: "rgb(140 180 250 / 0.35)",
   grid: "130 165 225",
   shade: "rgb(0 0 0 / 0.75)",
   ink: "#b9cdf0",
-  unread: solid("#3a465b", "#273042", "#1e2635", "rgb(160 190 240 / 0.2)"),
+  unread: solid("#52627e", "#364259", "#2a3449", "rgb(170 200 245 / 0.25)"),
   read: [
     solid("#5b9bff", "#3a6fc6", "#2d5aa6", "rgb(255 255 255 / 0.3)"),
     solid("#2f5796", "#234375", "#1c3762", "rgb(255 255 255 / 0.2)"),
@@ -80,16 +106,34 @@ export const NIGHT: Palette = {
   ],
   fail: solid("#ff7564", "#c84e3f", "#a63e31", "rgb(255 255 255 / 0.45)"),
   lamp: {
-    off: solid("#36425a", "#232c3d", "#1b2230", "rgb(160 190 240 / 0.4)"),
+    off: solid("#4c5d7c", "#313d54", "#263044", "rgb(170 200 245 / 0.5)"),
     on: solid("#6ea8ff", "#3a6fc6", "#2d5aa6", "rgb(255 255 255 / 0.6)"),
     fail: solid("#ff7564", "#c84e3f", "#a63e31", "rgb(255 255 255 / 0.45)"),
   },
   accent: "#5b9bff",
   glow: "91 155 255",
   alarm: "255 117 100",
-  coat: ["#35548c", "#0d1830"],
-  belly: ["#ffffff", "#a9c6f8"],
-  edge: ["#2a62c9", "#8dbaff"],
-  orbit: "#5b9bff",
-  label: "#f0f2f5",
+  post: solid("#8ea6cf", "#56698c", "#3f4f6c", "rgb(200 220 255 / 0.7)"),
+  arm: "#a9bfe4",
+  back: "rgb(165 197 255 / 0.8)",
+  forms: [
+    {
+      coat: ["#5d6b82", "#333e50"],
+      belly: ["#e9eef6", "#b3bfd0"],
+      edge: ["#4a5870", "#8494ac"],
+      orbit: "#73849e",
+    },
+    {
+      coat: ["#35548c", "#0d1830"],
+      belly: ["#ffffff", "#a9c6f8"],
+      edge: ["#2a62c9", "#8dbaff"],
+      orbit: "#5b9bff",
+    },
+    {
+      coat: ["#5aa2ff", "#1546c4"],
+      belly: ["#ffffff", "#c9dfff"],
+      edge: ["#3b83ff", "#b9deff"],
+      orbit: "#8fc2ff",
+    },
+  ],
 };
