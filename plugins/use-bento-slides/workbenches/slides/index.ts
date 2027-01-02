@@ -26,7 +26,7 @@
  *   POST   /export?name=…        keeps a file the page built in the cache folder; answers the link that downloads it
  *   GET    /export/:token
  */
-import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { publicDeck } from "./public-deck.js";
 import path from "node:path";
 import type { WorkbenchPackage, WorkbenchResponse } from "@prismshadow/penguin-server/plugin";
@@ -388,21 +388,38 @@ export default {
 
         return {
           api: {
-            prerender: {
-              async prerender({ at }: { at: string }) {
-                const location = URL.parse(at, "http://localhost");
-                if (!location || location.origin !== "http://localhost") {
-                  throw new Error("Open a saved presentation first.");
-                }
-                const id = location.pathname.slice(1);
+            siteBuilder: {
+              async buildSite({
+                outDir,
+                uiDir,
+                path: reqPath,
+                query,
+              }: {
+                outDir: string;
+                uiDir: string;
+                path: string;
+                query: Record<string, string>;
+              }) {
+                const id = reqPath.replace(/^\/+/, "");
                 if (!id || !DECK_ID.test(id)) throw new Error("Open a saved presentation first.");
                 const text = await readDeck(id);
                 if (text === null) throw new Error("Presentation not found.");
-                const rev = location.searchParams.get("rev");
-                if (rev !== null && rev !== (await revisionOf(text)))
+                if (query.rev !== undefined && query.rev !== (await revisionOf(text)))
                   throw new Error("The presentation changed. Review the saved version first.");
-                const state = publicDeck(text);
-                return { title: state.title || "slides", state };
+                const deck = publicDeck(text);
+                const title = deck.title || "slides";
+                const outUi = path.join(outDir, "ui");
+                await cp(uiDir, outUi, { recursive: true });
+                const indexPath = path.join(outUi, "index.html");
+                const html = await readFile(indexPath, "utf8");
+                const safeJson = JSON.stringify(deck).replace(/</g, "\u003c");
+                const embedded = html.replace(
+                  /<head(?=[\s>])[^>]*>/i,
+                  (tag) =>
+                    `${tag}<script type="application/bento+json" id="bento-doc">${safeJson}</script>`,
+                );
+                await writeFile(indexPath, embedded, "utf8");
+                return { title, entry: "ui/index.html" };
               },
             },
             main: {

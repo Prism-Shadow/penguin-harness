@@ -103,7 +103,7 @@ import { etagMatches, isPageSdkName, PAGE_SDK_CONTENT_TYPE, pageSdkFile } from "
 import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
 import { workbenchManifest } from "./manifest.js";
 import { workbenchUiEntryPath, type WorkbenchPage } from "./page.js";
-import { notifySiteLifecycle, snapshotPublishedSite, type SiteHost } from "./published-sites.js";
+import { notifySiteLifecycle, stagePublishedSite, type SiteHost } from "./published-sites.js";
 import type { WebFiles } from "./ui-runtime.js";
 import { isWorkbenchId, readFolder, workbenchesDir } from "./store.js";
 
@@ -539,21 +539,46 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
   });
   app.post("/:id/publish", async (c) => {
     const { projectId, agentId, id, owner, sites } = publication(c);
-    const { at = "/" } = await readJson(c);
-    if (typeof at !== "string") throw badRequest("Invalid page location");
-    const parsedAt = URL.parse(at, "http://localhost");
-    if (parsedAt === null || parsedAt.origin !== "http://localhost") {
-      throw badRequest("Invalid page location");
+    const body = await readJson(c);
+    const rawPath = body.path ?? "/";
+    if (typeof rawPath !== "string") throw badRequest("Invalid page path");
+    const parsed = URL.parse(rawPath, "http://localhost");
+    if (parsed === null || parsed.origin !== "http://localhost") {
+      throw badRequest("Invalid page path");
+    }
+    const query: Record<string, string> = {};
+    for (const [k, v] of parsed.searchParams) query[k] = v;
+    if (body.query !== undefined) {
+      if (body.query === null || typeof body.query !== "object" || Array.isArray(body.query)) {
+        throw badRequest("Invalid query parameters");
+      }
+      for (const [k, v] of Object.entries(body.query as Record<string, unknown>)) {
+        if (typeof v !== "string") throw badRequest("Invalid query parameter value");
+        query[k] = v;
+      }
     }
     const page = await deps.workbenches.open(projectId, agentId, id).catch(notFound);
     if (page === null) throw new HttpError(404, "not_found", "No such workbench.");
-    const site = await snapshotPublishedSite(page, at, deps.webFiles?.());
-    const deployed = await sites.deploy(owner, site);
+    const staged = await stagePublishedSite(
+      page,
+      { path: parsed.pathname, query },
+      deps.webFiles?.(),
+    );
+    let deployed;
+    try {
+      deployed = await sites.deploy(owner, staged.dir, {
+        title: staged.title,
+        entry: staged.entry,
+      });
+    } finally {
+      await staged.cleanup();
+    }
     await notifySiteLifecycle(page.main, "published", {
       ...deployed,
-      at,
-      entry: site.entry,
-      title: site.title,
+      path: parsed.pathname,
+      query,
+      entry: staged.entry,
+      title: staged.title,
     });
     return c.json(deployed);
   });

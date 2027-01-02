@@ -40,7 +40,7 @@ import {
   type ScopeIds,
 } from "@prismshadow/penguin-library-scope";
 import { WorkbenchNotFound } from "./errors.js";
-import type { WorkbenchHost, WorkbenchMain, WorkbenchPrerender } from "./mechanism.js";
+import type { WorkbenchHost, WorkbenchMain, WorkbenchSiteBuilder } from "./mechanism.js";
 import type { WorkbenchPlatformTable } from "./ports.js";
 import { hasTsxPages } from "./compile-ui.js";
 import { readFolder, readState, UI_DIR, writeState } from "./store.js";
@@ -50,7 +50,7 @@ const HOST_MODULE = "Host";
 const ROOT_MODULE = "Workbench";
 const HOST_IFACE = "penguin#WorkbenchHost";
 const MAIN_IFACE = "penguin#WorkbenchMain";
-const PRERENDER_IFACE = "penguin#WorkbenchPrerender";
+const SITE_BUILDER_IFACE = "penguin#WorkbenchSiteBuilder";
 const WEB_MODULE = "WebModule";
 const WEB_IFACE = "penguin.server#WebShell";
 const OPEN_WEB_SLOTS = ["sessionTabs"] as const;
@@ -79,8 +79,8 @@ export interface WorkbenchPage {
   readonly tree: ModuleTree;
   /** Root module's `WorkbenchMain` handler, or `null` when the package provides none or after `dispose()`. */
   readonly main: WorkbenchMain | null;
-  /** Optional Astro-style static prerender entry (`penguin#WorkbenchPrerender`), or `null`. */
-  readonly prerender: WorkbenchPrerender | null;
+  /** Optional static site builder (`penguin#WorkbenchSiteBuilder`), or `null`. */
+  readonly siteBuilder: WorkbenchSiteBuilder | null;
   /** True once `dispose()` has retired this page. */
   readonly disposed: boolean;
   /** Disposes the module tree (idempotent). */
@@ -345,11 +345,11 @@ export function createWorkbenchPage(params: {
   manifests: readonly Manifest[];
   tree: ModuleTree;
   main: WorkbenchMain | null;
-  prerender?: WorkbenchPrerender | null;
+  siteBuilder?: WorkbenchSiteBuilder | null;
   onDispose?: () => void;
 }): WorkbenchPage {
   let disposed = false;
-  const prerender = params.prerender ?? null;
+  const siteBuilder = params.siteBuilder ?? null;
   return {
     kind: params.kind,
     dir: params.dir,
@@ -361,8 +361,8 @@ export function createWorkbenchPage(params: {
     get main() {
       return disposed ? null : params.main;
     },
-    get prerender() {
-      return disposed ? null : prerender;
+    get siteBuilder() {
+      return disposed ? null : siteBuilder;
     },
     get disposed() {
       return disposed;
@@ -540,19 +540,19 @@ export class DirectoryWorkbench implements Workbench {
     }
 
     let main: WorkbenchMain | null;
-    let prerender: WorkbenchPrerender | null;
+    let siteBuilder: WorkbenchSiteBuilder | null;
     try {
       const mainAlias = Object.entries(root.manifest.provides).find(
         ([, ref]) => ref === MAIN_IFACE,
       )?.[0];
       main = mainAlias === undefined ? null : tree.api<WorkbenchMain>(ROOT_MODULE, mainAlias);
-      const prerenderAlias = Object.entries(root.manifest.provides).find(
-        ([, ref]) => ref === PRERENDER_IFACE,
+      const builderAlias = Object.entries(root.manifest.provides).find(
+        ([, ref]) => ref === SITE_BUILDER_IFACE,
       )?.[0];
-      prerender =
-        prerenderAlias === undefined
+      siteBuilder =
+        builderAlias === undefined
           ? null
-          : tree.api<WorkbenchPrerender>(ROOT_MODULE, prerenderAlias);
+          : tree.api<WorkbenchSiteBuilder>(ROOT_MODULE, builderAlias);
     } catch (err) {
       pageDisposed = true;
       tree.dispose();
@@ -568,7 +568,7 @@ export class DirectoryWorkbench implements Workbench {
       manifests,
       tree,
       main,
-      prerender,
+      siteBuilder,
       onDispose: () => {
         pageDisposed = true;
         this.live.delete(page);

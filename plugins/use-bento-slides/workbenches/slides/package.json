@@ -22,7 +22,7 @@
         },
         "provides": {
           "main": "penguin#WorkbenchMain",
-          "prerender": "penguin#WorkbenchPrerender"
+          "siteBuilder": "penguin#WorkbenchSiteBuilder"
         },
         "contributes": {
           "WebModule.sessionTabs": [

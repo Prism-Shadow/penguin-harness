@@ -23,7 +23,7 @@ import {
   htmlWithDeck,
   isEmpty,
   parseDeck,
-  deckDocument,
+
   rebase,
 } from "./sync.js";
 
@@ -64,12 +64,10 @@ $("rail-toggle").setAttribute("aria-pressed", String(app.dataset.rail === "on"))
 $("prompt").placeholder = S.promptPlaceholder;
 $("start-prompt").placeholder = S.startPlaceholder;
 
-// A published static workbench carries Astro-style prerendered UI state baked into `<head>`.
-const prerenderedStateEl = document.getElementById("penguin-site-state");
-const prerenderedSite = prerenderedStateEl?.textContent
-  ? JSON.parse(prerenderedStateEl.textContent)
-  : null;
-const published = prerenderedSite !== null;
+// A published static deck embeds its document in Slides' native `#bento-doc` script block.
+const embeddedDeckEl = document.getElementById("bento-doc");
+const embeddedDeckText = embeddedDeckEl?.textContent?.trim() || null;
+const published = embeddedDeckText !== null;
 let copy;
 const api = async (path, init) => {
   if (published) throw new Error(S.unsupportedTitle);
@@ -1157,7 +1155,7 @@ async function start() {
   }
 }
 
-async function openPublished(site) {
+async function openPublished(rawText) {
   app.dataset.rail = "off";
   for (const id of ["show-decks", "new", "import", "history", "rail-toggle"]) $(id).remove();
   $("export").textContent = S.downloadEditor;
@@ -1165,8 +1163,8 @@ async function openPublished(site) {
   $("save").querySelector("span").textContent = S.saveCopy;
   const { browserCopy } = await import("./browser-copy.js");
   copy = browserCopy(location.pathname);
-  await openDeck(location.pathname, (await copy.read()) ?? deckDocument(site));
+  await openDeck(location.pathname, (await copy.read()) ?? parseDeck(rawText));
 }
 
 if (!published) void start();
-else void openPublished(prerenderedSite).catch(() => notice(filesPage.openFailed, 0));
+else void openPublished(embeddedDeckText).catch(() => notice(filesPage.openFailed, 0));
