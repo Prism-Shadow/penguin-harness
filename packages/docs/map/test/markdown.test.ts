@@ -31,8 +31,9 @@ describe("the map as text for an Agent that explains these repositories", () => 
   it("gives the numbers of the four trees, down to what is inside a folder", () => {
     expect(english).toContain("- `./` 2,241");
     expect(english).toMatch(/^ {2}- `session\/` 35,026/m);
-    expect(english).toMatch(/^- `penguin agent` 3,982 .*create 1,060/m);
-    expect(english).toMatch(/^ {2}- `penguin-plugin` 74,876/m);
+    expect(english).toMatch(/^- `penguin agent` 903 .*create 228/m);
+    expect(english).toMatch(/^ {2}- `penguin-plugin` 18,071/m);
+    expect(english).toContain("Tokens are counted with o200k_base");
   });
 
   it("gives the principles for every change in full, and of the others their line", () => {

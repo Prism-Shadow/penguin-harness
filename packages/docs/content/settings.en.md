@@ -91,6 +91,7 @@ The **General** page is personal.
 | **Currency** | USD $ / CNY ¥ / Follow language (default) | Follow language shows prices and costs in USD in English and CNY in Chinese. With System selected, the currency follows the language you see. Choose USD or CNY to keep it fixed. Amounts are stored in USD. |
 | **Task completion notifications** | On / Off (off by default) | Shows a system notification when a Task finishes while the window is hidden or unfocused. Clicking the notification opens that Session. Only conversations in the sidebar notify; archived ones stay silent. |
 | **Company mode** | On / Off (on by default) | Shown only while an admin has turned company mode on for the server. Off hides your own **Development** / **Company** switch and nothing else; organizations keep running. See [Company mode](/company-mode). |
+| **Check for updates automatically** | On / Off (on by default) | Desktop app only. The app looks for a new release on its own. See [Turn off the update check](/updates#turn-off-the-update-check). |
 | **Import Trace** | — | Turns a Trace file into a conversation. The row is there only if you own a Project. See [Import a Trace](#import-a-trace). |
 
 > [!NOTE]

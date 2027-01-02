@@ -127,6 +127,18 @@ export function desktopUpdateRoutes(deps: DesktopRouteDeps): Hono<AppEnv> {
   app.post("/check", (c) => relay("check", c));
   app.post("/download", (c) => relay("download", c));
   app.post("/install", (c) => relay("install", c));
+  // The shell saves the switch and pushes its state back, so the GET is what tells the truth.
+  app.put("/auto-check", async (c) => {
+    const desktop = requireShellSession(c);
+    const body = (await c.req.json().catch(() => null)) as { enabled?: unknown } | null;
+    if (typeof body?.enabled !== "boolean") {
+      throw new HttpError(400, "invalid_auto_check", "enabled must be a boolean.");
+    }
+    if (!desktop?.requestUpdateAutoCheck?.(body.enabled)) {
+      throw new HttpError(503, "shell_unreachable", "The desktop shell is not listening.");
+    }
+    return c.body(null, 202);
+  });
 
   return app;
 }
