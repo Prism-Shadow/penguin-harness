@@ -16,7 +16,7 @@ import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import {
   aiChatRouteState,
   buildAiDraft,
-} from "@prismshadow/penguin-library-agent/web/ai-create/ai-bridge";
+} from "@prismshadow/penguin-library-session/web";
 import { repairChatRequest } from "@prismshadow/penguin-library-plugin/web/plugin-repair";
 import { PluginCard } from "@prismshadow/penguin-library-plugin/web/plugin-card";
 import type { ModulePart } from "@prismshadow/penguin-library-plugin/web/plugin-groups";

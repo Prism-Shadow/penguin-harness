@@ -68,6 +68,8 @@ import {
   RuledSection,
   Select,
   Skeleton,
+  AiCreateModal,
+  CreateButtons,
   SkeletonCard,
   Waiting,
   Sparkline,
@@ -78,6 +80,7 @@ import {
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
+  executeCommand,
   useAgentAvatarSrc,
   S,
   apiErrorText,
@@ -94,6 +97,8 @@ import {
   useAuth,
   useLocale,
   agentDisplayName,
+  isConversationAgent,
+  pickDefaultAgent,
   useProject,
   STAT_ICONS,
   agentKey,
@@ -115,8 +120,6 @@ import {
 import {
   DRAFT_SESSION_ID,
   prepareNewChatDraft,
-  AiCreateModal,
-  AiCreateButtons,
 } from "@prismshadow/penguin-web/internal-hub";
 import {
   AGENT_GROUP_BYS,
@@ -860,7 +863,15 @@ export function AgentsPage() {
     <EmptyState
       title={S.agent.firstAgentTitle}
       description={S.agent.firstAgentDesc}
-      action={<AiCreateButtons size="sm" onAi={() => setAiOpen(true)} onManual={openCreate} />}
+      action={
+        <CreateButtons
+          size="sm"
+          aiLabel={S.aiCreate.withAi}
+          manualLabel={S.aiCreate.manual}
+          onAi={() => setAiOpen(true)}
+          onManual={openCreate}
+        />
+      }
     />
   );
 
@@ -900,7 +911,12 @@ export function AgentsPage() {
                 </Select>
               </div>
             </div>
-            <AiCreateButtons onAi={() => setAiOpen(true)} onManual={openCreate} />
+            <CreateButtons
+              aiLabel={S.aiCreate.withAi}
+              manualLabel={S.aiCreate.manual}
+              onAi={() => setAiOpen(true)}
+              onManual={openCreate}
+            />
             <Button size="sm" onClick={() => setImportOpen(true)}>
               <GlyphIcon d={ICONS.upload} />
               {S.agent.importAgent}
@@ -1037,7 +1053,25 @@ export function AgentsPage() {
         placeholder={S.agent.aiCreatePlaceholder}
         examples={S.agent.aiExamples}
         tail={S.agent.aiCreateTail}
-        agents={agents}
+        options={agents
+          .filter(isConversationAgent)
+          .map((a) => ({ id: a.agentId, label: agentDisplayName(a) }))}
+        defaultOptionId={pickDefaultAgent(agents)?.agentId ?? null}
+        labels={{
+          placeholder: S.aiCreate.placeholder,
+          promptLabel: S.aiCreate.promptLabel,
+          examplesTitle: S.aiCreate.examplesTitle,
+          fullPromptTitle: S.aiCreate.fullPrompt,
+          copyPromptLabel: S.aiCreate.copyPrompt,
+          chooseOptionLabel: S.aiCreate.chooseAgent,
+          emptyOptionsText: S.aiCreate.noAgent,
+          byOption: S.aiCreate.byAgent,
+          cancelLabel: S.common.cancel,
+          submitLabel: S.aiCreate.editInChat,
+        }}
+        onSubmit={(text, agentId) => {
+          void executeCommand("session.openAiChat", { agentId, text });
+        }}
       />
 
       {/* Bulk kernel update confirmation. The body is the per-Agent confirm's own wording,

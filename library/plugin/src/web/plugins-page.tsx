@@ -72,6 +72,7 @@ import {
   PageSearch,
   ShowcaseGrid,
   ShowcaseLayoutToggle,
+  SkillTile,
   StoreList,
   StoreRowSkeleton,
   Tabs,
@@ -86,7 +87,6 @@ import {
   saveDraft,
   prepareNewChatDraft,
   pluginPickItems,
-  SkillTile,
 } from "@prismshadow/penguin-web/internal-hub";
 import { MarketOverflowMenu, type MarketMachineChoice } from "./market-overflow-menu";
 import { useMarketLayout } from "./market-layout";

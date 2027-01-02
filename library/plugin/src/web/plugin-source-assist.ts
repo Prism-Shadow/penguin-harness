@@ -1,11 +1,11 @@
 /**
  * "Configure with AI" hook for plugin pages: delegates prompt construction to
- * `lib/plugin-source-assist.ts` and opens the draft via `useAiBridge`.
+ * `lib/plugin-source-assist.ts` and dispatches the `"session.openAiChat"` command.
  */
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import { toastError } from "@prismshadow/penguin-ui";
-import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
 import {
+  executeCommand,
   pluginSourceConfigRequest,
   type FailedPluginDownload,
   S,
@@ -18,7 +18,6 @@ export function usePluginSourceAssist(
   agents: readonly AgentSummary[],
   onOpened?: () => void,
 ): (failed: readonly FailedPluginDownload[]) => boolean {
-  const { openAiChat } = useAiBridge();
   return (failed) => {
     const request = pluginSourceConfigRequest(failed, agents);
     if (request === null) {
@@ -26,7 +25,7 @@ export function usePluginSourceAssist(
       return false;
     }
     onOpened?.();
-    openAiChat(request);
+    void executeCommand("session.openAiChat", request);
     return true;
   };
 }

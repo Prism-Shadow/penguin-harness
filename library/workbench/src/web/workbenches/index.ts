@@ -35,4 +35,9 @@ export type {
 } from "./workbench-tabs";
 export { useAgentWorkbenches } from "./use-agent-workbenches";
 export { useFilePreview } from "./file-preview";
-export { WorkbenchRepairButton, useWorkbenchRepair } from "./workbench-repair";
+export {
+  WorkbenchRepairButton,
+  useWorkbenchRepair,
+  workbenchRepairRequest,
+} from "./workbench-repair";
+export type { WorkbenchRepairRequest } from "./workbench-repair";

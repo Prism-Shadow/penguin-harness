@@ -17,6 +17,7 @@ import {
 import type { LinkAction, Ordered, SessionHandover } from "@prismshadow/penguin-web-plugin";
 
 import { ChatPage } from "./chat-page";
+import { SessionAiChatLayer } from "./ai-bridge";
 import { chatDrafts } from "./chat-drafts";
 import type { Chat, ChatDrafts } from "./iface";
 import { setLinkActions } from "./link-actions";
@@ -42,6 +43,7 @@ const byOrder = (list: readonly Contributed[] | undefined): Contributed[] =>
         order: 10,
       },
     ],
+    "WebAppModule.layers": [{ id: "chat.ai-bridge", order: 5 }],
     "DockModule.panels": [
       {
         id: "chat.agents-panel",
@@ -65,6 +67,7 @@ const byOrder = (list: readonly Contributed[] | undefined): Contributed[] =>
 export class ChatModule {
   @Provide() chat!: Chat;
   @Bind("chat.page") page!: ComponentType;
+  @Bind("chat.ai-bridge") aiBridgeLayer: ComponentType = SessionAiChatLayer;
   @Bind("chat.agents-panel") agentsPanel = { mainDefinitions: [mainPanelagents] };
   @Bind("chat.memory-panel") memoryPanel = { mainDefinitions: [mainPanelmemory] };
   @Provide() drafts: ChatDrafts = chatDrafts;

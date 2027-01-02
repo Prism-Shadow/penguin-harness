@@ -76,13 +76,21 @@ import {
   PageFrame,
   PageHeader,
   PageSearch,
+  AiCreateModal,
+  CreateButtons,
   RuledSection,
   Skeleton,
   WindowStack,
+  type AiExample,
 } from "@prismshadow/penguin-ui";
 import { setWorkbenchAppCenter } from "../api";
 import {
+  api,
+  agentDisplayName,
   agentSettingsPath,
+  executeCommand,
+  isConversationAgent,
+  pickDefaultAgent,
   sessionAppPair,
   usePageWorkspace,
   openFullPage,
@@ -97,9 +105,6 @@ import {
   useAgentAvatarSrc,
   useAuth,
 } from "@prismshadow/penguin-web/internal";
-
-import { AiCreateButtons, AiCreateModal } from "@prismshadow/penguin-library-agent/web/ai-create";
-import type { AiExample } from "@prismshadow/penguin-library-agent/web/ai-create";
 
 import { appTriggerId, AppTile, FolderTile, MENU_PX, type TileMark } from "./app-tile";
 import {
@@ -593,7 +598,13 @@ function AppGrid() {
           (item): item is GridFolder => item.type === "folder" && item.id === displayedFolderId,
         ) ?? null);
 
-  const create = <AiCreateButtons size="sm" onAi={() => setAiOpen(true)} />;
+  const create = (
+    <CreateButtons
+      size="sm"
+      aiLabel={S.aiCreate.withAi}
+      onAi={() => setAiOpen(true)}
+    />
+  );
   const headerActions = (
     <>
       <Button size="sm" onClick={() => setNewFolderPicked([])}>
@@ -908,10 +919,27 @@ function AppGrid() {
         title={S.appCenter.aiCreateTitle}
         description={S.appCenter.aiCreateDescription}
         placeholder={S.appCenter.aiCreatePlaceholder}
-        agents={agents}
+        options={agents
+          .filter(isConversationAgent)
+          .map((a) => ({ id: a.agentId, label: agentDisplayName(a) }))}
+        defaultOptionId={pickDefaultAgent(agents)?.agentId ?? null}
         examples={aiExamples()}
-        skills={APP_SKILLS}
         tail={S.appCenter.aiCreateTail}
+        labels={{
+          placeholder: S.aiCreate.placeholder,
+          promptLabel: S.aiCreate.promptLabel,
+          examplesTitle: S.aiCreate.examplesTitle,
+          fullPromptTitle: S.aiCreate.fullPrompt,
+          copyPromptLabel: S.aiCreate.copyPrompt,
+          chooseOptionLabel: S.aiCreate.chooseAgent,
+          emptyOptionsText: S.aiCreate.noAgent,
+          byOption: S.aiCreate.byAgent,
+          cancelLabel: S.common.cancel,
+          submitLabel: S.aiCreate.editInChat,
+        }}
+        onSubmit={(text, agentId) => {
+          void executeCommand("session.openAiChat", { agentId, text, skills: APP_SKILLS });
+        }}
       />
     </WindowStack>
   );
