@@ -8,15 +8,8 @@ import {
   useGuardedClose,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import {
-  S,
-  PROJECT_ID_MAX_LENGTH,
-  PROJECT_SUFFIX_PATTERN,
-  SEMANTIC_ID_PATTERN,
-  useProject,
-  useAuth,
-  failureNode,
-} from "@prismshadow/penguin-web/internal";
+import { S, PROJECT_ID_MAX_LENGTH, PROJECT_SUFFIX_PATTERN, SEMANTIC_ID_PATTERN, useProject, useAuth } from "@prismshadow/penguin-web/internal";
+import { failureNode } from "@prismshadow/penguin-web-plugin";
 import { SemanticIdField } from "@prismshadow/penguin-web/internal-hub";
 export function CreateProjectDialog({
   open,

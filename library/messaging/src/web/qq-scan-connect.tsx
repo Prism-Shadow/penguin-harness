@@ -27,7 +27,8 @@ import type {
 } from "@prismshadow/penguin-library-messaging/vocabulary";
 import { Button, toastError, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { apiErrorText, S, toastApiError } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import { apiErrorText, toastApiError } from "@prismshadow/penguin-web-plugin";
 
 /** Modules of quiet zone around the code — four is what the QR spec asks for. */
 const QUIET_ZONE = 4;

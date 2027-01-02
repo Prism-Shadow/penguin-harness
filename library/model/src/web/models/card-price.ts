@@ -6,14 +6,8 @@
  * per-call price ends in the per-call unit.
  * Design: specs/06-PROTOTYPE.md「模型配置页」.
  */
-import {
-  S,
-  USD_TO_CNY,
-  cardPriceSlot,
-  pickModalityPrices,
-  type CardPriceSlot,
-  type Currency,
-} from "@prismshadow/penguin-web/internal";
+import { S, USD_TO_CNY, type Currency } from "@prismshadow/penguin-web/internal";
+import { cardPriceSlot, pickModalityPrices, type CardPriceSlot } from "../model-pricing";
 import type { UsageRates } from "@prismshadow/penguin-core/usage-cost";
 import { modalityPricesNote } from "./model-modality-prices";
 

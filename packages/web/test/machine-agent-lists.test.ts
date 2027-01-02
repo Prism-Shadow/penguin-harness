@@ -29,7 +29,7 @@ import {
   useMachineAgents,
 } from "../src/lib/machine-agent-lists";
 import type { MachineAgents } from "../src/lib/machine-agent-lists";
-import { remoteAgentsEmpty } from "../src/lib/machine-link";
+import { remoteAgentsEmpty } from "@prismshadow/penguin-library-machine/web/machine-link";
 import { publishMachinesChanged } from "../src/state/machines";
 import { useProject } from "../src/state/project";
 import { PROJECT_ID, agentServer, mountAgentApp } from "./helpers/agent-app";

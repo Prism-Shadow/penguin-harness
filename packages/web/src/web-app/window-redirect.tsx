@@ -9,7 +9,7 @@
  * (lib/app-window-address.ts).
  */
 import { Navigate, useLocation } from "react-router";
-import { windowAddress } from "../lib/app-window-address";
+import { windowAddress } from "@prismshadow/penguin-library-workbench/web/app-window-address";
 import { systemAppKey } from "../lib/system-apps";
 import { routeSegmentsOf } from "./route-under";
 

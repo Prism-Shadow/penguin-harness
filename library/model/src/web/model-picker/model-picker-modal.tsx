@@ -59,14 +59,9 @@ import {
   SearchInput,
   navRowClass,
 } from "@prismshadow/penguin-ui";
-import {
-  S,
-  hasConfiguredKey,
-  sameModelRef,
-  loadModelGroupOrder,
-  rememberProject,
-  useProjectIfAny,
-} from "@prismshadow/penguin-web/internal";
+import { S, rememberProject, useProjectIfAny } from "@prismshadow/penguin-web/internal";
+import { hasConfiguredKey, sameModelRef } from "../model-grouping";
+import { loadModelGroupOrder } from "../model-group-order";
 import {
   entryRow,
   groupShortcutIndex,

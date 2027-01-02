@@ -59,7 +59,8 @@ import {
 } from "../../model-catalog/index";
 
 import * as api from "@prismshadow/penguin-web/internal";
-import { formatDateTime, S, toastApiError } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import { formatDateTime, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { protocolPathForModel } from "./protocol-path";
 import { ProtocolSuffixMenu } from "./protocol-suffix";
 import {

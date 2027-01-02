@@ -27,7 +27,7 @@ import { browserLinkRow } from "../../../plugins/browser-automation/src/web/link
 import type { ComposerControl } from "@prismshadow/penguin-library-session/web/chat/chat-input";
 import { ReferenceChip } from "@prismshadow/penguin-library-session/web/chat/reference-chip";
 import { excerptLabel } from "../src/lib/selection-menu";
-import type { ComposerReference } from "../src/lib/workspace-tree";
+import type { ComposerReference } from "@prismshadow/penguin-library-workspace/web/workspace-tree";
 import { S, setActiveStrings, zh } from "../src/lib/strings";
 import { S as B } from "../../../plugins/browser-automation/src/web/strings";
 import { en } from "../src/lib/strings-en";

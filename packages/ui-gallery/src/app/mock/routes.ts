@@ -205,7 +205,7 @@ import type {
   ToolBindingsResponse,
   VoicePolishSettings,
   VoicePolishUpdate,
-} from "../../../../web/src/api/tool-types";
+} from "@prismshadow/penguin-library-model/web/models/tool-types";
 import { payloadOf } from "./types";
 import { taskTree } from "./tasks-demo";
 import type { TaskTreeResponse } from "@penguinharness/task-manager/types";

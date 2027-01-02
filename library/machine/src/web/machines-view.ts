@@ -19,7 +19,7 @@ import type {
 } from "@prismshadow/penguin-library-machine/contract";
 import type { RetryPhase } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
-import type { Tone } from "@prismshadow/penguin-web/internal";
+import type { Tone } from "@prismshadow/penguin-web-plugin";
 
 export type MachineReading =
   /** Waiting its turn behind another machine's job. */

@@ -101,6 +101,8 @@
       "import": "./dist/cli-notice.js"
     },
     "./web": "./src/web/index.ts",
+    "./web/terminal-http": "./src/web/terminal-http.ts",
+    "./web/terminal-machines": "./src/web/terminal-machines.ts",
     "./web/*": "./src/web/*"
   },
   "scripts": {

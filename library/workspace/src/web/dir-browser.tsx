@@ -29,26 +29,12 @@ import {
   type TreeToggle,
 } from "@prismshadow/penguin-ui";
 import { MachineCover, useMachineReach } from "@prismshadow/penguin-library-session/web";
-import {
-  filesApi,
-  filesScopeKey,
-  formatBytes,
-  useReaderFind,
-  S,
-  fetchTextPreview,
-  ancestorDirs,
-  baseName,
-  expandTo,
-  flattenTree,
-  parentDir,
-  previewKindFor,
-  resolveRelative,
-  withExpanded,
-  failureNode,
-  useProjectIfAny,
-  startDownload,
-} from "@prismshadow/penguin-web/internal";
-import type { FilesScope, Listings, TreeRow } from "@prismshadow/penguin-web/internal";
+import { filesApi, filesScopeKey, useReaderFind, S, useProjectIfAny } from "@prismshadow/penguin-web/internal";
+import { formatBytes, failureNode, startDownload } from "@prismshadow/penguin-web-plugin";
+import { fetchTextPreview } from "./text-preview";
+import { ancestorDirs, baseName, expandTo, flattenTree, parentDir, previewKindFor, resolveRelative, withExpanded } from "./workspace-tree";
+import type { FilesScope } from "@prismshadow/penguin-web/internal";
+import type { Listings, TreeRow } from "./workspace-tree";
 
 export interface DirBrowserProps {
   /** The directory, as the Files panel addresses one. */

@@ -12,15 +12,8 @@
  *   tab cannot see (a shell exiting on its own, terminals opened from another window).
  */
 import type { TerminalInfo } from "./terminal-view";
-import {
-  probeSession,
-  ANSWER_TIMEOUT_MS,
-  apiUrl,
-  machineForTerminal,
-  rememberTerminalMachine,
-  terminalSources,
-  terminalUrl,
-} from "@prismshadow/penguin-web/internal";
+import { probeSession, ANSWER_TIMEOUT_MS, apiUrl } from "@prismshadow/penguin-web/internal";
+import { machineForTerminal, rememberTerminalMachine, terminalSources, terminalUrl } from "./terminal-machines";
 
 /**
  * Shell titles usually open with a `user@host` marker (bash and zsh default title

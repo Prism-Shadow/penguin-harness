@@ -10,7 +10,7 @@ import {
 import { S } from "../../lib/strings";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
 
-import { APP_CENTER_PATH } from "../../lib/app-center-path";
+import { APP_CENTER_PATH } from "@prismshadow/penguin-library-workbench/web/app-center-path";
 import { glyphOf } from "../../lib/nav-icons";
 import { pageTitle } from "../index";
 import { UserMenu } from "./user-menu";

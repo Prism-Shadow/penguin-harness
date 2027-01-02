@@ -10,7 +10,8 @@
  */
 import { useId } from "react";
 import { Chevron, FieldLabel, ICON_GAP, ICON_SIZE, Input } from "@prismshadow/penguin-ui";
-import { S, type ModalityPrices } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import type { ModalityPrices } from "../model-pricing";
 import type { BucketRates } from "@prismshadow/penguin-core/usage-cost";
 
 export type { ModalityPrices };

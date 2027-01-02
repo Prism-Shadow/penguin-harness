@@ -22,11 +22,8 @@
  * - A user-defined group named like an Object method keeps its own choice.
  */
 import { describe, expect, it } from "vitest";
-import {
-  groupModelRows,
-  type ModelRowLike,
-  type PricingBucketsLike,
-} from "@prismshadow/penguin-web/internal";
+import { groupModelRows, type ModelRowLike } from "../model-grouping";
+import type { PricingBucketsLike } from "../model-pricing";
 import {
   MODEL_GROUP_SORTS_KEY,
   blendedPrice,

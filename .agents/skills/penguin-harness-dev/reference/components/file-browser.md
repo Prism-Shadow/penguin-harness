@@ -13,7 +13,7 @@ The Files panel and the file API behind it: list, read, write, move, delete and 
 | `packages/server/src/services/reveal-path.ts` | Shows a file in the system's file manager |
 | `library/workspace/src/web/` | The panel's container (`workspace-browser.tsx`) and the picker |
 | `packages/ui/src/components/files/`, `content/workspace-file-editor/` | What it looks like |
-| `packages/web/src/lib/reply-link.ts`, `file-path.ts` | Which links and paths in a reply open the panel |
+| `packages/web/src/lib/reply-link.ts`, `library/workspace/src/web/file-path.ts` | Which links and paths in a reply open the panel |
 
 No CLI and no data of its own: the state is the files.
 
@@ -39,7 +39,7 @@ No CLI and no data of its own: the state is the files.
 ## Change together
 
 - An operation or a field: `contract.ts`, the service, `packages/web/src/api/workspace-files.ts`, `server-api` in both languages.
-- A file type: `workspace-file-policy.ts`, the preview's choice in `packages/web/src/lib/workspace-tree.ts`, `files#preview-a-file`.
+- A file type: `workspace-file-policy.ts`, the preview's choice in `library/workspace/src/web/workspace-tree.ts`, `files#preview-a-file`.
 - What a reply may link: `reply-link.ts` or `file-path.ts`, the default prompt in `packages/core/src/state/default-config.ts`, and `penguin-orchestration/reference/file-browser.md`.
 - The look: the component in `packages/ui`, with its gallery board.
 

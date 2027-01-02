@@ -295,7 +295,7 @@ import type {
   ToolRunRequest,
   VoicePolishSettings,
   VoicePolishUpdate,
-} from "./tool-types";
+} from "@prismshadow/penguin-library-model/web/models/tool-types";
 
 // Auth & user -----------------------------------------------------------------
 

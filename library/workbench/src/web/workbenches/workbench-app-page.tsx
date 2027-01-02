@@ -23,26 +23,12 @@
 import { useMemo } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import type { PaletteAction } from "@prismshadow/penguin-ui";
-import {
-  useShortcutLabel,
-  S,
-  useInstallManifest,
-  rememberSelection,
-  APP_CENTER_PATH,
-  isAppCenterPath,
-  locatedAppKey,
-  pathWithAt,
-  windowOfPath,
-  windowSearch,
-  useFullPageFrameAddress,
-  returnToHostEntry,
-  launchApp,
-  shortcutOfWorkbench,
-  useSafeMode,
-  usePaletteActions,
-  useDocumentTitle,
-  useWorkbenchPaletteActions,
-} from "@prismshadow/penguin-web/internal";
+import { useShortcutLabel, S, rememberSelection, launchApp, shortcutOfWorkbench, useSafeMode, usePaletteActions, useDocumentTitle, useWorkbenchPaletteActions } from "@prismshadow/penguin-web/internal";
+import { useInstallManifest } from "../workbench-tabs";
+import { APP_CENTER_PATH, isAppCenterPath, locatedAppKey } from "../app-center-path";
+import { pathWithAt, windowOfPath, windowSearch } from "../app-window-address";
+import { useFullPageFrameAddress } from "../frame-address";
+import { returnToHostEntry } from "../host-history";
 import { WorkbenchExitBall } from "./exit-ball";
 import { useAppPageTab } from "./use-app-page-tab";
 import { WorkbenchFrame } from "./workbench-frame";

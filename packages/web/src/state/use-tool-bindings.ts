@@ -12,7 +12,7 @@ import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { toastError } from "@prismshadow/penguin-ui";
 import { getToolBindings, patchToolBinding } from "../api/endpoints";
 import { ApiError } from "../api/client";
-import { MULTIMODAL_TOOLS_PACKAGE, type ToolBinding } from "../api/tool-types";
+import { MULTIMODAL_TOOLS_PACKAGE, type ToolBinding } from "@prismshadow/penguin-library-model/web/models/tool-types";
 import { apiErrorText } from "../lib/api-error";
 import { subscribeUserEvents } from "../lib/amsp/user-events";
 import { onPluginsChanged } from "../lib/project-change-events";

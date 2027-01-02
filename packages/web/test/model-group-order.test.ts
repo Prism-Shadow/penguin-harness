@@ -23,15 +23,9 @@ import {
   orderModelGroups,
   saveModelGroupOrder,
   type ModelGroupOrderStorage,
-} from "../src/lib/model-group-order";
+} from "@prismshadow/penguin-library-model/web/model-group-order";
 
-import {
-  allGroupKeys,
-  groupModelRows,
-  orderModelsLikeLibrary,
-  visibleChatModels,
-  type ModelRowLike,
-} from "../src/lib/model-grouping";
+import { allGroupKeys, groupModelRows, orderModelsLikeLibrary, visibleChatModels, type ModelRowLike } from "@prismshadow/penguin-library-model/web/model-grouping";
 
 /** In-memory storage (vitest runs in a Node environment, no localStorage; group-order.test.ts convention). */
 function memStorage(): ModelGroupOrderStorage & { map: Map<string, string> } {

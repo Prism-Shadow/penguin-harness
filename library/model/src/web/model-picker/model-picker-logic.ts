@@ -15,19 +15,9 @@
  */
 import type { ModelProviderInfo } from "../../model-catalog/index";
 import type { ModelInfo } from "@prismshadow/penguin-server/api";
-import {
-  discountedPrice,
-  groupModelRows,
-  hasConfiguredKey,
-  isFreeModel,
-  sameModelRef,
-  visibleChatModels,
-  ModelCredentialRowLike,
-  ModelRefValue,
-  ModelRowLike,
-  modelTags,
-  ModelTag,
-} from "@prismshadow/penguin-web/internal";
+import { groupModelRows, hasConfiguredKey, sameModelRef, visibleChatModels, ModelCredentialRowLike, ModelRefValue, ModelRowLike } from "../model-grouping";
+import { discountedPrice, isFreeModel } from "../model-pricing";
+import { modelTags, ModelTag } from "../model-tags";
 /**
  * Display label for a model: the display name, or falls back to the upstream id (model_id is
  * the raw field, no prefix parsing). Blank counts as absent — a name the user cleared is sent

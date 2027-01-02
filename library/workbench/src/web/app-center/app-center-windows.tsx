@@ -7,26 +7,10 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { AppWindow } from "@prismshadow/penguin-ui";
-import {
-  APP_CENTER_PATH,
-  leaveWindow,
-  windowAt,
-  windowInFront,
-  openFullPage,
-  closeAllApps,
-  closeApp,
-  keepProjectApps,
-  useRunningAppRecords,
-  type RunningAppRecord,
-  localizedText,
-  systemAppFullPage,
-  useLocale,
-  useProject,
-  PageSlot,
-  sessionAppPair,
-  usePageReloads,
-  usePageWorkspace,
-} from "@prismshadow/penguin-web/internal";
+import { closeAllApps, closeApp, keepProjectApps, useRunningAppRecords, type RunningAppRecord, localizedText, systemAppFullPage, useLocale, useProject, PageSlot, sessionAppPair, usePageReloads, usePageWorkspace } from "@prismshadow/penguin-web/internal";
+import { APP_CENTER_PATH } from "../app-center-path";
+import { leaveWindow, windowAt, windowInFront } from "../app-window-address";
+import { openFullPage } from "../host-history";
 
 import { appTriggerId } from "./app-tile";
 import { AppCenterWindow } from "./app-center-window";

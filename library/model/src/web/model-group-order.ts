@@ -36,15 +36,47 @@
  * Storage is injectable (model-group-expansion.ts convention: vitest runs in Node, no
  * localStorage); malformed values degrade to an empty order, i.e. the catalog sequence.
  */
-import {
-  moveInSequence,
-  readStringArray,
-  writeStringArray,
-  type SessionOrderStorage,
-} from "./session-order";
+/** Minimal storage interface (subset of localStorage); tests inject an in-memory implementation. */
+export interface ModelGroupOrderStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
 
-/** Minimal storage interface, shared with session-order.ts; tests inject an in-memory implementation. */
-export type ModelGroupOrderStorage = SessionOrderStorage;
+function readStringArray(key: string, storage?: ModelGroupOrderStorage): string[] {
+  try {
+    const store = storage ?? localStorage;
+    const parsed: unknown = JSON.parse(store.getItem(key) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStringArray(
+  key: string,
+  value: readonly string[],
+  storage?: ModelGroupOrderStorage,
+): void {
+  try {
+    (storage ?? localStorage).setItem(key, JSON.stringify(value));
+  } catch {
+    /* best-effort persistence (quota limits / private browsing) */
+  }
+}
+
+function moveInSequence(
+  sequence: readonly string[],
+  dragId: string,
+  targetId: string,
+  after: boolean,
+): readonly string[] {
+  if (dragId === targetId || !sequence.includes(dragId)) return sequence;
+  const without = sequence.filter((id) => id !== dragId);
+  const at = without.indexOf(targetId);
+  if (at < 0) return sequence;
+  without.splice(after ? at + 1 : at, 0, dragId);
+  return without.every((id, i) => id === sequence[i]) ? sequence : without;
+}
 
 /** Storage key of one Project's manual group order (`penguin.modelsExpandedGroups.<projectId>` naming convention). */
 export const modelGroupOrderKey = (projectId: string): string =>

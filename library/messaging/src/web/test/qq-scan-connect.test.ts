@@ -16,7 +16,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { encode } from "uqr";
 import type { QQBindingInfo, QQScanPollResponse } from "@prismshadow/penguin-server/api";
-import { ApiError, S } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import { ApiError } from "@prismshadow/penguin-web-plugin";
 import {
   QQScanConnect,
   QrCode,

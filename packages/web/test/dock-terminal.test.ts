@@ -28,7 +28,7 @@ import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";
 let dock: typeof import("@prismshadow/penguin-library-session/web/dock/dock-state");
 let terminal: typeof import("@prismshadow/penguin-library-session/web/dock/dock-terminal");
 let list: typeof import("@prismshadow/penguin-library-terminal/web");
-let machines: typeof import("../src/lib/terminal-machines");
+let machines: typeof import("@prismshadow/penguin-library-terminal/web/terminal-machines");
 let commands: typeof import("../src/lib/shortcuts/dispatcher");
 
 beforeAll(async () => {
@@ -41,7 +41,7 @@ beforeAll(async () => {
   dock = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
   terminal = await import("@prismshadow/penguin-library-session/web/dock/dock-terminal");
   list = await import("@prismshadow/penguin-library-terminal/web");
-  machines = await import("../src/lib/terminal-machines");
+  machines = await import("@prismshadow/penguin-library-terminal/web/terminal-machines");
   commands = await import("../src/lib/shortcuts/dispatcher");
 });
 

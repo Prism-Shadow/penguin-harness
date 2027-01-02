@@ -35,7 +35,8 @@ import { ChevronDown, Dropdown, Menu, MenuRadioItem, Spinner } from "@prismshado
 // This menu is an OptionMenu by hand (its trigger lives inside the base URL field, which
 // OptionMenu cannot do), so it takes its rows from the Menu family rather than re-spelling
 // them — a change to the family reaches it.
-import { S, toneInk } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import { toneInk } from "@prismshadow/penguin-web-plugin";
 import { protocolPathForModel } from "./protocol-path";
 import { PROTOCOL_CLIENT_TYPES, type ProtocolClientType } from "./protocol-types";
 

@@ -30,7 +30,7 @@ that the restored grid still lines up, then look at the sidebar.
 Colour helps people recognise a tile in the catalogue. Repeat the full tile down a narrow
 column and it competes with the names. In the [sidebar](https://github.com/Prism-Shadow/penguin-harness/pull/2076),
 [AppRow](../../../../packages/ui/src/components/shell/app-row/app-row.tsx) aligns a
-[compact disc](../../../../packages/web/src/lib/app-marks.ts) with the conversation avatars.
+[compact disc](../../../../library/workbench/src/web/app-marks.ts) with the conversation avatars.
 Hover a long name and move into the menu with the keyboard. The name stays put because the
 row reserved the button's space. Keep that gap even in a tight layout. It protects the
 reader's place.
@@ -44,7 +44,7 @@ defaults to 240px with a configurable 160px minimum. Measure the space your actu
 
 ### Inside a Workbench frame
 
-Open the tool and measure the space inside its [frame](../../../../packages/web/src/lib/workbench-theme.ts).
+Open the tool and measure the space inside its [frame](../../../../library/workbench/src/web/workbench-theme.ts).
 In plain HTML, [the injected stylesheet](../../../../packages/web/public/workbench-ui.css)
 already gives the body 16px of padding. An inner card with the same inset doubles the
 space lost before a label or action appears. Try one gutter and
@@ -123,7 +123,7 @@ Open a question, choose an answer and start adding a note. Refresh the data
 mid-sentence. Update changed values in place so the same DOM nodes keep focus, choices
 and the draft. Reserve a skeleton for a slow first load. In dark mode, check the first
 frame for a white flash. Follow the host's [pre-paint theme](../../../../packages/ui/src/boot.ts)
-or, inside a Workbench, let the [frame inherit it](../../../../packages/web/src/lib/workbench-theme.ts).
+or, inside a Workbench, let the [frame inherit it](../../../../library/workbench/src/web/workbench-theme.ts).
 
 Offer one-click copying for a review prompt, a claim-link prompt or the assembled answers. Show
 [copy feedback](../../../../packages/ui/src/components/actions/copy-button/copy-button.tsx)

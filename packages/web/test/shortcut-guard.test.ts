@@ -30,7 +30,7 @@ const EXCUSED_FILES = new Set([
   "library/model/src/web/model-picker/model-picker-logic.ts",
   "library/model/src/web/model-picker/model-picker-modal.tsx",
   "library/workbench/src/web/app-center/type-to-search.ts",
-  "lib/workbench-theme.ts",
+  "library/workbench/src/web/workbench-theme.ts",
 ]);
 
 /**

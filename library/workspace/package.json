@@ -85,7 +85,11 @@
       "import": "./dist/workspace-files-routes.js"
     },
     "./web": "./src/web/index.ts",
+    "./web/file-path": "./src/web/file-path.ts",
     "./web/page-workspace": "./src/web/page-workspace/index.ts",
+    "./web/text-preview": "./src/web/text-preview.ts",
+    "./web/upload-limits": "./src/web/upload-limits.ts",
+    "./web/workspace-tree": "./src/web/workspace-tree.ts",
     "./web/*": "./src/web/*"
   },
   "scripts": {

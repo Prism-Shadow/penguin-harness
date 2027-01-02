@@ -22,7 +22,8 @@ import type {
   PinnedBalance,
 } from "@prismshadow/penguin-server/api";
 import * as api from "@prismshadow/penguin-web/internal";
-import { apiErrorText, formatMoney, USD_TO_CNY, Currency } from "@prismshadow/penguin-web/internal";
+import { formatMoney, USD_TO_CNY, Currency } from "@prismshadow/penguin-web/internal";
+import { apiErrorText } from "@prismshadow/penguin-web-plugin";
 // —— Formatting (pure) ——
 
 const CURRENCY_SYMBOL: Readonly<Record<string, string>> = { CNY: "¥", USD: "$" };

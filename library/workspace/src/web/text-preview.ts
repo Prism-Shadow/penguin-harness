@@ -2,7 +2,7 @@
  * Reading a file as text for a preview, bounded: shared by the Files panel's browser and the
  * read-only directory browser, both of which read through the Files panel's content routes.
  */
-import { responseFailure } from "../api/client";
+import { responseFailure } from "@prismshadow/penguin-web/internal";
 import { TEXT_PREVIEW_LIMIT, looksLikeText, utf8Complete } from "./workspace-tree";
 
 /** Bytes examined to decide whether a file with an unknown extension is text. */

@@ -15,15 +15,9 @@ import type {
 } from "@prismshadow/penguin-library-machine/contract";
 import { ICONS } from "@prismshadow/penguin-ui";
 import type { MachineState } from "@prismshadow/penguin-ui";
-import {
-  formatBytes,
-  formatDateTime,
-  formatRelativeLong,
-  formatShortDateTime,
-  formatSpan,
-  S,
-} from "@prismshadow/penguin-web/internal";
-import type { Tone } from "@prismshadow/penguin-web/internal";
+import { formatRelativeLong, formatShortDateTime, formatSpan, S } from "@prismshadow/penguin-web/internal";
+import { formatBytes, formatDateTime } from "@prismshadow/penguin-web-plugin";
+import type { Tone } from "@prismshadow/penguin-web-plugin";
 import { reasonText } from "./machine-card";
 import {
   canSyncConfig,

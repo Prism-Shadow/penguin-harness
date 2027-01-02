@@ -21,7 +21,7 @@
  * the excess at intake, and a refused upload says why.
  */
 import type { UploadLimits } from "@prismshadow/penguin-server/api";
-import { MB_BYTES } from "../upload-limits";
+import { MB_BYTES } from "@prismshadow/penguin-library-workspace/web/upload-limits";
 import { IMAGE_SOURCE_MAX_MB } from "./image-plan";
 import type { ImageQuality } from "./image-plan";
 import { UnreadableImage } from "./image-process";

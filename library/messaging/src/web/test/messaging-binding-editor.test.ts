@@ -33,7 +33,8 @@ import {
 import { emptyMessagingForm } from "@prismshadow/penguin-library-messaging/web/messaging-binding-form";
 import { telegramTestNotices } from "@prismshadow/penguin-library-messaging/web/channels/telegram/test-notices";
 import { UiStringsProvider } from "@prismshadow/penguin-ui";
-import { S, setActiveStrings, zh, en, formatDateTime } from "@prismshadow/penguin-web/internal";
+import { S, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { formatDateTime } from "@prismshadow/penguin-web-plugin";
 import { uiStringsOf } from "@prismshadow/penguin-web/test/ui-strings";
 import { elementsOf, readMarkup, seenText } from "@prismshadow/penguin-web/test-helpers/markup";
 

@@ -152,7 +152,17 @@
     "./workbench": {
       "types": "./dist/workbench.d.ts",
       "import": "./dist/workbench.js"
-    }
+    },
+    "./web/app-center-path": "./src/web/app-center-path.ts",
+    "./web/host-history": "./src/web/host-history.ts",
+    "./web/app-window-address": "./src/web/app-window-address.ts",
+    "./web/app-marks": "./src/web/app-marks.ts",
+    "./web/frame-messages": "./src/web/frame-messages.ts",
+    "./web/frame-context": "./src/web/frame-context.ts",
+    "./web/frame-location": "./src/web/frame-location.ts",
+    "./web/frame-address": "./src/web/frame-address.ts",
+    "./web/workbench-tabs": "./src/web/workbench-tabs.ts",
+    "./web/workbench-theme": "./src/web/workbench-theme.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

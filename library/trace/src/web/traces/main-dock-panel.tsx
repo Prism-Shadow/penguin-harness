@@ -1,6 +1,6 @@
 import { EmptyState } from "@prismshadow/penguin-ui";
 import { S, NAV_ICONS, useChatSession } from "@prismshadow/penguin-web/internal";
-import { panelLabel, DockPanelBodyProps, PanelId } from "@prismshadow/penguin-web/internal-hub";
+import { panelLabel, type DockPanelBodyProps, type PanelId } from "@prismshadow/penguin-library-session/web/dock/panel-registry";
 import { TracePanel } from "./trace-panel";
 function draftPlaceholder(id: PanelId) {
   return (

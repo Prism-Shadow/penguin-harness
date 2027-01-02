@@ -24,13 +24,8 @@
  * Project with such a group. Storage is injectable (vitest runs in Node, no localStorage);
  * nothing stored, unrecognized values and throwing storage all read as the default.
  */
-import {
-  billedPrice,
-  cardPriceSlot,
-  type ModelRowLike,
-  type PricingBucketsLike,
-  type ProviderGroup,
-} from "@prismshadow/penguin-web/internal";
+import type { ModelRowLike, ProviderGroup } from "../model-grouping";
+import { billedPrice, cardPriceSlot, type PricingBucketsLike } from "../model-pricing";
 
 /** How one group orders its models. */
 export type ModelGroupSort = "price-asc" | "price-desc" | "name";

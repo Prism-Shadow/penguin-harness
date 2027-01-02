@@ -26,12 +26,9 @@
  */
 import { useCallback, useMemo, useState } from "react";
 import { ConfirmModal, GlyphIcon, ICONS, ICON_SIZE } from "@prismshadow/penguin-ui";
-import {
-  S,
-  useCoarsePointer,
-  useVisualViewportHeight,
-  rememberTerminalMachine,
-} from "@prismshadow/penguin-web/internal";
+import { S, useCoarsePointer } from "@prismshadow/penguin-web/internal";
+import { useVisualViewportHeight } from "./use-visual-viewport-height";
+import { rememberTerminalMachine } from "./terminal-machines";
 import { useTerminalChrome } from "./terminal-appearance";
 import { killTerminal } from "./terminal-list";
 import {

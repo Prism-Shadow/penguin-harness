@@ -162,7 +162,15 @@
     "./repos/model-provider-auth-tokens": {
       "types": "./dist/repos/model-provider-auth-tokens.d.ts",
       "import": "./dist/repos/model-provider-auth-tokens.js"
-    }
+    },
+    "./web/models/default-models-request": "./src/web/models/default-models-request.ts",
+    "./web/models/model-onboarding": "./src/web/models/model-onboarding.ts",
+    "./web/models/protocol-client-types": "./src/web/models/protocol-client-types.ts",
+    "./web/models/tool-types": "./src/web/models/tool-types.ts",
+    "./web/model-group-order": "./src/web/model-group-order.ts",
+    "./web/model-grouping": "./src/web/model-grouping.ts",
+    "./web/model-pricing": "./src/web/model-pricing.ts",
+    "./web/model-tags": "./src/web/model-tags.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

@@ -13,7 +13,7 @@ Runs the apps Agents carry (workbenches) and shows every app of a Project: the g
 | `library/workbench/src/app-center.ts`, `app-center-layout.ts` | The Project's list, and one viewer's arrangement |
 | `library/workbench/src/web/app-center/`, `web/workbenches/` | Page, windows, frame, full page |
 | `packages/web/src/lib/system-apps.ts` | Which pages count as system apps |
-| `packages/web/src/lib/app-window-address.ts`, `frame-*.ts` | Address of a window, messages between a page and the app |
+| `library/workbench/src/web/app-window-address.ts`, `frame-*.ts` | Address of a window, messages between a page and the app |
 | `<agent>/agent_state/workbenches/<id>/` | Source, plus `state.json` (data) and dot entries (the server's) |
 | `<agent>/agent_state.git/` | Versions of every workbench |
 | `<agent>/app/{data,cache}/<id>/` | The app's files. `<root>/app/` holds what all copies on the server share |

@@ -72,19 +72,8 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import { providerInfo } from "@prismshadow/penguin-server/model-catalog";
 import { toastStore } from "@prismshadow/penguin-ui";
-import {
-  MULTIMODAL_TOOLS_PACKAGE,
-  type ToolBinding,
-  type ToolBindingUpdate,
-  setActiveStrings,
-  zh,
-  en,
-  UnsavedPrompt,
-  AuthProvider,
-  LocaleProvider,
-  ProjectProvider,
-  ThemeProvider,
-} from "@prismshadow/penguin-web/internal";
+import { setActiveStrings, zh, en, UnsavedPrompt, AuthProvider, LocaleProvider, ProjectProvider, ThemeProvider } from "@prismshadow/penguin-web/internal";
+import { MULTIMODAL_TOOLS_PACKAGE, type ToolBinding, type ToolBindingUpdate } from "../models/tool-types";
 import { ModelsPage } from "@prismshadow/penguin-library-model/web/models/models-page";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";

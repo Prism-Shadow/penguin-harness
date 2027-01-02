@@ -22,7 +22,7 @@ import type { DockPanelHandle } from "@prismshadow/penguin-library-session/web/d
 import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 import { TerminalPanel } from "@prismshadow/penguin-library-terminal/web";
 import * as list from "@prismshadow/penguin-library-terminal/web";
-import * as machines from "../src/lib/terminal-machines";
+import * as machines from "@prismshadow/penguin-library-terminal/web/terminal-machines";
 import { S } from "../src/lib/strings";
 import { ThemeProvider } from "../src/state/theme";
 import { button, click, mount, run, settle, unmountAll, waitFor } from "./helpers/dom";

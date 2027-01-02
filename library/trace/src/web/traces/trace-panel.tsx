@@ -27,7 +27,8 @@ import {
   Skeleton,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, formatBytes, failureNode, startDownload } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import { formatBytes, failureNode, startDownload } from "@prismshadow/penguin-web-plugin";
 import { TraceFileView } from "./trace-file-view";
 import { TracePicker } from "./trace-picker";
 import {

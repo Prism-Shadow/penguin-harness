@@ -145,6 +145,10 @@ const serverModelCatalogAliases = [
 /** The alias table above, as vite's `resolve.alias` entries (shared with vitest.config.ts). */
 export const libraryWebAliases = [
   {
+    find: /^@prismshadow\/penguin-web-plugin$/,
+    replacement: fileURLToPath(new URL("../web-plugin/src/index.ts", import.meta.url)),
+  },
+  {
     find: /^@prismshadow\/penguin-web\/internal$/,
     replacement: fileURLToPath(new URL("./src/internal.ts", import.meta.url)),
   },

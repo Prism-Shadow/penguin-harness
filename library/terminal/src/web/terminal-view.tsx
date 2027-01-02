@@ -25,18 +25,9 @@ import { TerminalConnection } from "./terminal-connection";
 import { openTerminalStream } from "./terminal-stream";
 import { LinkClickTracker, openTerminalLink, positionFromPointer } from "./terminal-links";
 import { terminalUrlProvider } from "./terminal-url-provider";
-import {
-  writeClipboard,
-  useCoarsePointer,
-  useTheme,
-  currentPlatform,
-  keymap,
-  terminalClipboardAction,
-  terminalKeyAction,
-  useAuth,
-  machineForTerminal,
-  probeJson,
-} from "@prismshadow/penguin-web/internal";
+import { writeClipboard, useCoarsePointer, useTheme, currentPlatform, keymap, terminalClipboardAction, terminalKeyAction, useAuth } from "@prismshadow/penguin-web/internal";
+import { machineForTerminal } from "./terminal-machines";
+import { probeJson } from "./terminal-http";
 import { TerminalKeyBar, type TerminalControl } from "./terminal-keybar";
 import {
   NO_MODIFIERS,
@@ -46,7 +37,7 @@ import {
   type TerminalModifiers,
 } from "./terminal-keys";
 import { TouchScroll } from "./terminal-touch";
-export { fetchJson, probeJson, HttpStatusError } from "@prismshadow/penguin-web/internal";
+export { fetchJson, probeJson, HttpStatusError } from "./terminal-http";
 
 /**
  * xterm and its addons load lazily, on the first actual terminal render: their UMD

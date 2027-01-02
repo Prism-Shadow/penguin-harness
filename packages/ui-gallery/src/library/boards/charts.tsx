@@ -35,7 +35,7 @@ import {
   TokenLegend,
 } from "@prismshadow/penguin-library-observability/web/usage/usage-charts";
 import type { TokenLegendKey } from "@prismshadow/penguin-library-observability/web/usage/usage-charts";
-import type { EntityCounts } from "../../../../web/src/lib/usage-controls";
+import type { EntityCounts } from "@prismshadow/penguin-library-observability/web/usage/usage-controls";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
 import { BasicCharts } from "./basic-charts";

@@ -13,7 +13,7 @@
  */
 import { useEffect } from "react";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
-import { apiUrl } from "./server-context";
+import { apiUrl } from "@prismshadow/penguin-web/internal";
 
 export type WorkbenchTab = {
   /** `<workbenchId>/<key>`: what a frame keys its page on. */

@@ -5,7 +5,7 @@
  * whether its own last request went through kept its answer after the machine came back.
  */
 import type { MachinesResponse } from "@prismshadow/penguin-server/api";
-import { S } from "./strings";
+import { S } from "@prismshadow/penguin-web/internal";
 
 export type MachineLink =
   /** Connected, and nothing is being brought back: its API answers. */

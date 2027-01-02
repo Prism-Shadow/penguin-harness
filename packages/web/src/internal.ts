@@ -18,7 +18,10 @@
  * Deliberately a re-export hub and nothing more: no logic, no defaults.
  */
 
-// Top-of-file leaf bindings read at module evaluation time by moved session modules:
+// Top-of-file leaf bindings read at module evaluation time by moved session/plugin modules:
+export { DRAFT_SESSION_ID } from "@prismshadow/penguin-server/api";
+export * from "./lib/catalog-storage";
+export * from "./lib/default-agent";
 export * from "./lib/account-sync/cache";
 export {
   LAUNCHER_HIDDEN_KEY,
@@ -30,7 +33,7 @@ export { onCommand } from "./lib/shortcuts/dispatcher";
 export * from "./lib/shortcuts/chord";
 export * from "./api/client";
 export * from "./api/endpoints";
-export * from "./api/tool-types";
+export * from "@prismshadow/penguin-library-model/web/models/tool-types";
 export * from "./api/sse";
 export { useMachines } from "./state/machines";
 export * from "./components/ui/avatar-picker";
@@ -41,7 +44,7 @@ export * from "./lib/agent-employment";
 export * from "./lib/agent-location";
 export * from "./lib/agent-plugin-install";
 export * from "./lib/api-error";
-export * from "./lib/app-center-path";
+export * from "@prismshadow/penguin-library-workbench/web/app-center-path";
 export * from "./lib/archive-download";
 export { downloadsStore, startDownload } from "./lib/downloads";
 export { useKeepCornerClear } from "./lib/corner-clearance";
@@ -50,7 +53,7 @@ export * from "./lib/builtin-agents";
 export * from "./lib/card-open";
 export * from "./lib/chat-session";
 export * from "./lib/context";
-export * from "./lib/default-models-request";
+export * from "@prismshadow/penguin-library-model/web/models/default-models-request";
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
@@ -59,26 +62,27 @@ export * from "./lib/history/history-read";
 export * from "./lib/instant-setting";
 export * from "./lib/local-first";
 export * from "./lib/machine-agent-lists";
-export * from "./lib/machine-link";
-export * from "./lib/model-grouping";
-export * from "./lib/model-group-order";
-export * from "./lib/model-onboarding";
-export * from "./lib/model-tags";
+export * from "@prismshadow/penguin-library-machine/web/machine-link";
+export * from "@prismshadow/penguin-library-model/web/model-grouping";
+export * from "@prismshadow/penguin-library-model/web/model-pricing";
+export * from "@prismshadow/penguin-library-model/web/model-group-order";
+export * from "@prismshadow/penguin-library-model/web/models/model-onboarding";
+export * from "@prismshadow/penguin-library-model/web/model-tags";
 export * from "./lib/nav-icons";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
 export * from "./lib/project-scope";
-export * from "./lib/project-settings-location";
-export * from "./lib/project-create-location";
+export * from "@prismshadow/penguin-library-project/web/projects/project-settings-location";
+export * from "@prismshadow/penguin-library-project/web/projects/project-create-location";
 export { NoProjectState } from "./components/ui/no-project-state";
-export * from "./lib/protocol-client-types";
+export * from "@prismshadow/penguin-library-model/web/models/protocol-client-types";
 export * from "./lib/read-store";
 export * from "./lib/running-apps";
 export * from "./lib/semantic-id";
 export * from "./lib/sidebar-contributions";
 export * from "./lib/skill-use";
 export * from "./lib/stat-icons";
-export * from "./lib/status-tone";
+export * from "@prismshadow/penguin-library-trace/web/traces/status-tone";
 export * from "./lib/strings";
 export * from "./lib/system-app-notes";
 export * from "./lib/system-apps";
@@ -87,11 +91,11 @@ export * from "./lib/toast-api-error";
 export * from "./lib/deletion-leftovers";
 export * from "./lib/tone";
 export * from "./lib/use-document-title";
-export * from "./lib/use-opened-in-project";
+export * from "@prismshadow/penguin-library-observability/web/usage/use-opened-in-project";
 export * from "./lib/use-project-todos";
 export * from "./lib/use-update-badges";
 export * from "./lib/workbench-shortcut";
-export * from "./lib/workbench-tabs";
+export * from "@prismshadow/penguin-library-workbench/web/workbench-tabs";
 export * from "./state/auth";
 export * from "./state/locale";
 export * from "./state/machines";
@@ -231,7 +235,7 @@ export {
 } from "./lib/file-drop";
 export type { DragSignal, DropRegionAction } from "./lib/file-drop";
 export { readPaste } from "./lib/paste-files";
-export * from "./lib/file-path";
+export * from "@prismshadow/penguin-library-workspace/web/file-path";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";
 export { FindRevealContext, useRegionRevealed } from "./lib/find-expand";
 export { elidedArgumentsPreview, elidedPreview } from "./lib/history/elided-preview";
@@ -342,42 +346,39 @@ export * from "./lib/session-row-contributions";
 export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-seen";
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
-export * from "./lib/app-marks";
+export * from "@prismshadow/penguin-library-workbench/web/app-marks";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export * from "./lib/shortcuts/types";
 export { currentModeIndex, sectionsIn } from "./lib/sidebar-modes";
 export { stripAnsi } from "./lib/strip-ansi";
-export * from "./lib/terminal-machines";
+export { THEME_PACK_ATTR } from "./lib/theme-pack-links";
 export * from "./lib/textarea-fit";
 export { toolDisplayName } from "./lib/tool-alias";
-export * from "./lib/upload-limits";
+export * from "@prismshadow/penguin-library-workspace/web/upload-limits";
 export { COARSE_POINTER_QUERY, useCoarsePointer } from "./lib/use-coarse-pointer";
 export { useFreshRead } from "./lib/use-fresh-read";
 export { openAppInfo, useUpdateFlow } from "./lib/use-update-flow";
 export { useVersionInfo } from "./lib/use-version-info";
 export * from "./lib/workspace-machines";
-export * from "./lib/workspace-tree";
+export * from "@prismshadow/penguin-library-workspace/web/workspace-tree";
 export * from "./state/sessions";
 export * from "./rescue/safe-mode";
-export { DRAFT_SESSION_ID } from "@prismshadow/penguin-server/api";
 export { modelCalledKeyless, providerInfo } from "@prismshadow/penguin-server/model-catalog";
 
 // Additional leaf bindings consumed by library/organization and library/workbench:
 export { TICKET_SLUG_PATTERN, ticketCreatedDate } from "@prismshadow/penguin-server/ticket-id";
 export * from "./lib/app-audio";
-export * from "./lib/app-window-address";
+export * from "@prismshadow/penguin-library-workbench/web/app-window-address";
 export * from "./lib/bulk-update";
-export * from "./lib/catalog-storage";
 export * from "./lib/company-context";
 export * from "./lib/company-nav";
-export * from "./lib/default-agent";
-export * from "./lib/frame-address";
+export * from "@prismshadow/penguin-library-workbench/web/frame-address";
 export * from "./lib/frame-audio";
-export * from "./lib/frame-context";
-export * from "./lib/frame-location";
-export * from "./lib/frame-messages";
-export * from "./lib/host-history";
+export * from "@prismshadow/penguin-library-workbench/web/frame-context";
+export * from "@prismshadow/penguin-library-workbench/web/frame-location";
+export * from "@prismshadow/penguin-library-workbench/web/frame-messages";
+export * from "@prismshadow/penguin-library-workbench/web/host-history";
 export * from "./lib/machine-catalogs";
 export * from "./lib/page-frame";
 export * from "./lib/page-workspace";
@@ -386,14 +387,14 @@ export * from "./lib/web-app-pages";
 export * from "./lib/work-mode";
 export * from "./lib/workbench-actions";
 export * from "./lib/workbench-load-failure";
-export * from "./lib/workbench-theme";
+export * from "@prismshadow/penguin-library-workbench/web/workbench-theme";
 export * from "./state/user-events";
 
 // Additional leaf bindings consumed by library/{messaging,observability,plugin,setting}:
 export * from "./components/account/change-password-dialog";
 export * from "./lib/account-sync/theme-packs";
 export * from "./lib/amsp/user-events";
-export * from "./lib/file-path";
+export * from "@prismshadow/penguin-library-workspace/web/file-path";
 export * from "./lib/module-gate";
 export * from "./lib/notification-pref";
 export * from "./lib/send-shortcut-pref";
@@ -404,22 +405,20 @@ export * from "./lib/shortcuts/format";
 export * from "./lib/shortcuts/registry";
 export * from "./lib/shortcuts/reserved";
 export * from "./lib/shortcuts/store";
-export * from "./lib/usage-controls";
+export * from "@prismshadow/penguin-library-observability/web/usage/usage-controls";
 export * from "./state/background";
 export * from "./state/theme-entries";
 export * from "./state/theme-prefs";
 // Additional leaf bindings consumed by library/{machine,sandbox,terminal,workspace}:
 export * from "./api/workspace-files";
-export * from "./lib/notice-dismissals";
-export * from "./lib/text-preview";
+export * from "@prismshadow/penguin-library-machine/web/notice-dismissals";
+export * from "@prismshadow/penguin-library-workspace/web/text-preview";
 export * from "./lib/shortcuts/match";
 export { adminGetSettings, adminPutSettings, getSession, getWorkbenches } from "./api/endpoints";
 export * from "./rescue/error-boundary";
 export * from "./rescue/rescue-panel";
-export * from "./lib/use-visual-viewport-height";
 export * from "./lib/shortcuts/terminal-clipboard";
 export * from "./lib/shortcuts/terminal-keys";
-export * from "./lib/terminal-http";
 export * from "./lib/terminal-failure";
 export { SETTINGS_SCOPE } from "@prismshadow/penguin-library-setting/web/lib/unsaved/scopes";
 
@@ -432,6 +431,15 @@ export * from "@prismshadow/penguin-library-agent/web";
 export * from "@prismshadow/penguin-library-model/web";
 export * from "@prismshadow/penguin-library-project/web";
 export * from "@prismshadow/penguin-library-trace/web";
+export {
+  forgetTerminalMachines,
+  machineForTerminal,
+  rememberTerminalMachine,
+  setTerminalMachines,
+  terminalIdInPath,
+  terminalSources,
+  terminalUrl,
+} from "@prismshadow/penguin-library-terminal/web/terminal-machines";
 
 // Leaf bindings consumed by the moved schedules/skills/ai-create/admin web halves:
 export * from "./lib/install-scope";

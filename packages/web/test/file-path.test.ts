@@ -4,7 +4,7 @@
  * and the directory-browser navigation join (joinWorkspacePath).
  */
 import { describe, expect, it } from "vitest";
-import { isFilePathLike, joinWorkspacePath, toWorkspaceRelative } from "../src/lib/file-path";
+import { isFilePathLike, joinWorkspacePath, toWorkspaceRelative } from "@prismshadow/penguin-library-workspace/web/file-path";
 
 describe("isFilePathLike", () => {
   it("relative path + image extension → match", () => {

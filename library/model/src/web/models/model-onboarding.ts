@@ -14,7 +14,7 @@
  * only prompt. Storage that is unavailable or throws reads as "never closed" and drops the
  * write, so the guide asks again, which is the safe side.
  */
-import { hasConfiguredKey, type ModelCredentialRowLike } from "./model-grouping";
+import { hasConfiguredKey, type ModelCredentialRowLike } from "../model-grouping";
 
 export type OnboardingStep = "none" | "guide" | "dialog";
 

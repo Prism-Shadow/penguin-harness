@@ -382,7 +382,7 @@ would still blur at 14 px) draw the same artwork; every other surface draws its 
 (`art.glyph`, or a system app's contribution glyph). A plugin without a screenshot cover wears the
 same icon, large on a field tinted with its hue (`Cover`'s `art`). The artwork lives in one
 registry, `app-art-registry.ts` — `APP_ART` by app id, `PLUGIN_ART` by our plugin's short name;
-`packages/web/src/lib/app-marks.ts` only turns an entry into its app id. A new app or plugin of ours gets a drawing there with a
+`library/workbench/src/web/app-marks.ts` only turns an entry into its app id. A new app or plugin of ours gets a drawing there with a
 one-line brief above it; check it on the gallery's contact sheet (Foundations › Icons) at every
 size, in all three forms, light and dark, and the greyscale row. A third party's app or plugin
 gets no drawing: a monochrome SVG icon (`tint`) is its mark in white on a saturated tile picked

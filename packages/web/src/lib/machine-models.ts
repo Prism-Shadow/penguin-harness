@@ -17,7 +17,7 @@
 import { useEffect, useState } from "react";
 import type { ModelsResponse } from "@prismshadow/penguin-server/api";
 import * as api from "../api/endpoints";
-import { machineLink } from "./machine-link";
+import { machineLink } from "@prismshadow/penguin-library-machine/web/machine-link";
 import { useMachines } from "../state/machines";
 
 /** What each machine last answered, by Project and machine. */

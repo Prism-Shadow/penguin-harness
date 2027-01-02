@@ -1,4 +1,4 @@
-import { fetchJson } from "./terminal-http";
+import { fetchJson } from "@prismshadow/penguin-library-terminal/web/terminal-http";
 
 type SessionResourceKind = "terminal" | "builtin-browser";
 

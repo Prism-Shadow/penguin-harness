@@ -50,17 +50,8 @@ import {
   TodoNotice,
   toastSuccess,
 } from "@prismshadow/penguin-ui";
-import {
-  api,
-  useProject,
-  useLocale,
-  useMachines,
-  S,
-  useDocumentTitle,
-  toastApiError,
-  failureNode,
-  toldNode,
-} from "@prismshadow/penguin-web/internal";
+import { api, useProject, useLocale, useMachines, S, useDocumentTitle, toldNode } from "@prismshadow/penguin-web/internal";
+import { toastApiError, failureNode } from "@prismshadow/penguin-web-plugin";
 import {
   anyJobPending,
   imageNotice,

@@ -207,6 +207,8 @@ describe("web modules", () => {
           if (target === null || !target.startsWith(dir) || target === entry) continue;
           if (target === fragment && APP_DICTIONARIES.has(from)) continue;
           if (target === `${dir}module` && COMPOSITION_ROOTS.has(from)) continue;
+          // Non-UI transport and routing leaves: loaded by host/session modules without pulling in the Terminal UI barrel.
+          if (target === `${dir}terminal-http` || target === `${dir}terminal-machines`) continue;
           violations.push(`${from} → ${specifier}`);
         }
       }

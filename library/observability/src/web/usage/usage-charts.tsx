@@ -60,20 +60,9 @@ import {
   type TokenBucketKey,
 } from "@prismshadow/penguin-ui";
 
-import {
-  S,
-  formatPercent,
-  humanizeTokens,
-  NEUTRAL_SERIES,
-  bucketAxisLabel,
-  bucketFullLabel,
-  foldEntitySeries,
-  hitRateValues,
-  rateSeries,
-  sumCounts,
-  type EntityCounts,
-  type EntitySeries,
-} from "@prismshadow/penguin-web/internal";
+import { S, formatPercent, humanizeTokens } from "@prismshadow/penguin-web/internal";
+import { NEUTRAL_SERIES } from "./usage-controls";
+import { bucketAxisLabel, bucketFullLabel, foldEntitySeries, hitRateValues, rateSeries, sumCounts, type EntityCounts, type EntitySeries } from "./usage-controls";
 import { RateLine } from "./rate-line";
 
 /** Empty state for a chart card (defaults to "no usage records yet"; the errors chart passes its own copy). */
@@ -104,7 +93,7 @@ function entityPaint(s: EntitySeries, i: number): ChartPaint {
 }
 
 /** The neutral a line-shaped legend item wears when it names what the lines are, not whose. */
-const NEUTRAL_PAINT: ChartPaint = { ink: NEUTRAL_SERIES.text, swatch: NEUTRAL_SERIES.swatch };
+const neutralPaint = (): ChartPaint => ({ ink: NEUTRAL_SERIES.text, swatch: NEUTRAL_SERIES.swatch });
 
 // —— Requests + success rate, broken down by entity ——
 
@@ -141,7 +130,7 @@ function RequestsLegend({
     {
       key: "requests",
       label: S.usage.legendRequestCount,
-      paint: NEUTRAL_PAINT,
+      paint: neutralPaint(),
       interactive: false,
     },
     // The lines wear each entity's own hue, so their legend item is about shape, not color: a
@@ -149,7 +138,7 @@ function RequestsLegend({
     {
       key: "successRate",
       label: S.usage.legendSuccessRate,
-      paint: NEUTRAL_PAINT,
+      paint: neutralPaint(),
       shape: "dash",
       interactive: false,
     },

@@ -26,7 +26,8 @@ import {
   IconButton,
   Switch,
 } from "@prismshadow/penguin-ui";
-import { S, toneInk } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import { toneInk } from "@prismshadow/penguin-web-plugin";
 /** Rules on one page of the table. */
 export const RULES_PER_PAGE = 10;
 

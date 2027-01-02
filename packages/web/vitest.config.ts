@@ -99,6 +99,7 @@ export default defineConfig({
   plugins: [socketStandInPlugin],
   test: {
     environment: "node",
+    setupFiles: ["./test/setup-host.ts"],
     // Vitest leaves one CPU to itself. On CI's four, a quarter of the suite took 93 s with four
     // workers against 133 with three (2026-12-30). A person's machine keeps the default.
     ...(process.env.CI && process.platform === "linux" ? { maxWorkers: "100%" } : {}),
