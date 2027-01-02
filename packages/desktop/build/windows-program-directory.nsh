@@ -11,8 +11,28 @@ Function ${prefix}PHNormalizePath
   Exch $0
   Push $1
   Push $2
+  ${Do}
+    StrCpy $1 $0 1
+    ${If} $1 != " "
+    ${AndIf} $1 != "$\t"
+      ${Break}
+    ${EndIf}
+    StrCpy $0 $0 "" 1
+  ${Loop}
+  ${Do}
+    StrCpy $1 $0 1 -1
+    ${If} $1 != " "
+    ${AndIf} $1 != "$\t"
+      ${Break}
+    ${EndIf}
+    StrCpy $0 $0 -1
+  ${Loop}
   StrCpy $1 $0 2
   ${If} $1 == "\\"
+    StrCpy $1 $0 3
+    ${If} $1 == "\\\"
+      Goto invalid
+    ${EndIf}
     StrCpy $1 $0 4
     ${If} $1 == "\\?\"
     ${OrIf} $1 == "\\.\"
@@ -23,9 +43,15 @@ Function ${prefix}PHNormalizePath
       Goto invalid
     ${EndIf}
   ${Else}
-    StrCpy $1 $0 2 1
-    StrCmp $1 ":\" +2
-    Goto invalid
+    System::Call 'shlwapi::PathGetDriveNumberW(w r0) i.r1'
+    ${If} $1 < 0
+      Goto invalid
+    ${EndIf}
+    StrCpy $1 $0 1 2
+    ${If} $1 != "\"
+    ${AndIf} $1 != "/"
+      Goto invalid
+    ${EndIf}
   ${EndIf}
   System::Call 'kernel32::GetFullPathNameW(w r0, i ${NSIS_MAX_STRLEN}, w .r1, p 0) i.r2'
   ${If} $2 == 0
