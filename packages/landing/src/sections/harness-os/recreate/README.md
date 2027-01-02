@@ -85,7 +85,7 @@ night-racer/
       race.tsx  race.css  game/  stills/        from here
 ```
 
-Title: `Night racer`. Card category: `utilities`.
+Title: `Night racer`, in both languages: `title` and `titleZh` are the same, here and on the card. Card category: `utilities`.
 
 ### 2. Download the source, check it, read it
 
