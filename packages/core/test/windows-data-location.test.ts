@@ -14,7 +14,8 @@ import {
 } from "../src/index.js";
 import { seedProject } from "./seeded-project.js";
 import { stubProviderKeys } from "./provider-keys.js";
-import { movedPath } from "../src/state/layout-migration/rewrite.js";
+import { modelVisiblePath } from "../src/internal/model-visible-path.js";
+import { movedPath, rewriteTextPaths } from "../src/state/layout-migration/rewrite.js";
 import { resolveRoot } from "../src/state/paths.js";
 import { installedWindowsDataLocation } from "../src/state/windows-data-location.js";
 
@@ -109,9 +110,10 @@ describe.skipIf(process.platform !== "win32")("the installed Windows data locati
         expect(resumed.workspaceDir).toBe(
           path.join(newData, path.relative(oldData, inside.workspaceDir)),
         );
-        expect(
-          (resumed.metaMessage.payload as { system_prompt: string }).system_prompt,
-        ).not.toContain(oldData);
+        const prompt = (resumed.metaMessage.payload as { system_prompt: string }).system_prompt;
+        expect(prompt).not.toContain(oldData);
+        expect(prompt).not.toContain(modelVisiblePath(oldData));
+        expect(prompt).toContain(modelVisiblePath(newData));
         const active = path.join(resumed.workspaceDir, "draft.txt");
         expect(fs.readFileSync(active, "utf8")).toBe("before moving");
         fs.writeFileSync(active, "after moving");
@@ -283,5 +285,30 @@ describe("relocating Project paths after the data root moved", () => {
         "utf8",
       ),
     ).toBe(`${movedModernWorkspace}\n`);
+  });
+
+  it("rewrites Windows forward-slash, case-variant, and double-escaped paths in text", () => {
+    const moves = [{ from: "C:\\Users\\Alice\\.penguin\\data\\", to: "D:\\Penguin\\data\\" }];
+    const input = [
+      "App Data Dir: C:/Users/Alice/.penguin/data/projects/default",
+      "CWD: c:/users/alice/.penguin/data/workspaces/one",
+      'workspace = "C:\\\\Users\\\\Alice\\\\.penguin\\\\data\\\\workspaces\\\\two"',
+      "raw = C:\\USERS\\ALICE\\.penguin\\data\\notes.md",
+      "sibling = C:/Users/Alice/.penguin/data2/keep",
+    ].join("\n");
+    expect(rewriteTextPaths(input, moves)).toBe(
+      [
+        "App Data Dir: D:/Penguin/data/projects/default",
+        "CWD: D:/Penguin/data/workspaces/one",
+        'workspace = "D:\\\\Penguin\\\\data\\\\workspaces\\\\two"',
+        "raw = D:\\Penguin\\data\\notes.md",
+        "sibling = C:/Users/Alice/.penguin/data2/keep",
+      ].join("\n"),
+    );
+
+    const unc = [{ from: "\\\\host\\share\\Data", to: "D:\\Moved" }];
+    expect(rewriteTextPaths("path: //HOST/share/data/file.txt", unc)).toBe(
+      "path: D:/Moved/file.txt",
+    );
   });
 });
