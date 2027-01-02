@@ -186,7 +186,7 @@ curl -H "Authorization: Bearer $(cat ~/.penguin/data/api-token)" \
 `proxyUrl` 是共用的显式地址，默认为 `null`，即跟随环境变量。PUT 按如下规则校验：
 
 - 先去除首尾空白，空值或 `null` 表示清除这个地址。
-- 可接受的值是 undici dispatcher 支持的代理 URL（`http://`、`https://`，以及实验性的 `socks5://` / `socks://`，允许带凭证），另外也接受裸的 `host[:port]`，并归一化为 `http://host[:port]`。只存储归一化后的值，响应返回的也是这个值。
+- 可接受的值是 undici dispatcher 支持的完整代理 URL（`http://`、`https://`，以及实验性的 `socks5://` / `socks://`，允许带凭证）。只存储归一化后的值，响应返回的也是这个值。
 - 其他任何值——无论是无法解析，还是 undici 不接受的协议（如 `socks4://`）——都返回 `400`，错误码为 `invalid_proxy_url`，且这次 PUT 不会写入任何内容。
 
 无论哪种开启状态，最终生效的 `NO_PROXY` 都包含 `localhost,127.0.0.1,::1`，所以回环流量永远不会走代理。

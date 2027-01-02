@@ -282,7 +282,7 @@ The **Proxy options** page is admin-only and server-global. It controls which ou
 | **Agent environment uses the proxy** | On | Agent command subprocess environments. |
 | **Proxy address** | Empty | Optional, and shared by both switches. Empty means follow the proxy environment variables. |
 
-**Proxy address** accepts any proxy URL undici's dispatcher takes: `http://`, `https://`, `socks5://`, or `socks://`, credentials allowed. A bare `host[:port]` is also accepted and stored normalized to `http://…`. Anything else is refused with the reason shown under the input.
+**Proxy address** accepts any explicit proxy URL undici's dispatcher takes: `http://`, `https://`, `socks5://`, or `socks://`, credentials allowed. Anything else is refused with the reason shown under the input.
 
 Nothing is written until **Save**. Save applies the whole form in one PUT, so a rejected address writes none of it. A save rebuilds the outbound dispatcher and takes effect on new connections, with no restart. Loopback always goes direct.
 

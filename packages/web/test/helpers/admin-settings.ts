@@ -74,20 +74,33 @@ export function adminSettingsServer(
         return apiError(status, code);
       }
       const body = request.body as Partial<ServerSettings>;
+      let normalizedProxyUrl: string | null | undefined;
+      if (typeof body.proxyUrl === "string") {
+        const trimmed = body.proxyUrl.trim();
+        if (trimmed === "") {
+          normalizedProxyUrl = null;
+        } else {
+          const parsed = URL.parse(trimmed);
+          if (
+            parsed === null ||
+            parsed.hostname === "" ||
+            !trimmed.toLowerCase().startsWith(`${parsed.protocol}//`)
+          ) {
+            return apiError(400, "invalid_proxy_url");
+          }
+          normalizedProxyUrl =
+            parsed.pathname === "/" &&
+            parsed.search === "" &&
+            parsed.hash === "" &&
+            parsed.href.endsWith("/")
+              ? parsed.href.slice(0, -1)
+              : parsed.href;
+        }
+      }
       settings = {
         ...settings,
         ...body,
-        // The server stores an address in its canonical form.
-        ...(typeof body.proxyUrl === "string"
-          ? {
-              proxyUrl:
-                body.proxyUrl.trim() === ""
-                  ? null
-                  : /^[a-z0-9]+:\/\//.test(body.proxyUrl.trim())
-                    ? body.proxyUrl.trim()
-                    : `http://${body.proxyUrl.trim()}`,
-            }
-          : {}),
+        ...(normalizedProxyUrl !== undefined ? { proxyUrl: normalizedProxyUrl } : {}),
       };
       return json({ settings });
     }

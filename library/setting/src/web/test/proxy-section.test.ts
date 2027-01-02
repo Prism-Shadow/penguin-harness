@@ -91,9 +91,9 @@ describe("the Proxy options page", () => {
 
   it("saves the address alone and shows it as the server stored it", async () => {
     const server = await openPage();
-    await type(field(ADDRESS), " other:3128 ");
+    await type(field(ADDRESS), " HTTP://OTHER:3128/ ");
     await click(button("Save"));
-    expect(server.puts()).toEqual([{ proxyUrl: " other:3128 " }]);
+    expect(server.puts()).toEqual([{ proxyUrl: " HTTP://OTHER:3128/ " }]);
     expect(field(ADDRESS).value).toBe("http://other:3128");
     expect(button("Save").disabled).toBe(true);
     expect(hasUnsaved()).toBe(false);
@@ -101,10 +101,9 @@ describe("the Proxy options page", () => {
 
   it("keeps a rejected address on screen, unsaved, with the reason under the box", async () => {
     const server = await openPage();
-    server.refuseNext(400, "invalid_proxy_url");
-    await type(field(ADDRESS), "ftp://nowhere");
+    await type(field(ADDRESS), "other:3128");
     await click(button("Save"));
-    expect(field(ADDRESS).value).toBe("ftp://nowhere");
+    expect(field(ADDRESS).value).toBe("other:3128");
     expect(field(ADDRESS).getAttribute("aria-invalid")).toBe("true");
     expect(button("Save").disabled).toBe(false);
     expect(hasUnsaved()).toBe(true);

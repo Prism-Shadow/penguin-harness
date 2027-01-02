@@ -334,6 +334,7 @@
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-messaging": "workspace:*",
+    "@prismshadow/penguin-library-net": "workspace:*",
     "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
