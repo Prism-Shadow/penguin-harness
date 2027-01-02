@@ -33,4 +33,6 @@ export type {
   WorkbenchTab,
   WorkbenchUpdatedDetail,
 } from "./workbench-tabs";
+export { useAgentWorkbenches } from "./use-agent-workbenches";
+export { useFilePreview } from "./file-preview";
 export { WorkbenchRepairButton, useWorkbenchRepair } from "./workbench-repair";

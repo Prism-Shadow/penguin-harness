@@ -5,8 +5,9 @@ import { sign, verify } from "hono/jwt";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { mimeTypeFor } from "@prismshadow/penguin-library-http/static-files";
 import type { Workbenches } from "./mechanism.js";
+import { isolatedSdk } from "./isolated-sdk.js";
 
-// This ticket authorizes fixed UI assets, never a
+// This ticket authorizes fixed UI assets and the restricted page SDK, never a
 // workspace path, server API, or call to the workbench's server-side handler.
 export function isolatedPages(
   workbenches: Workbenches,
@@ -71,6 +72,10 @@ export function isolatedPages(
         "form-action 'none'",
       ].join("; "),
     );
+    if (resource === "sdk/workbench.js") {
+      c.header("Content-Type", "text/javascript; charset=utf-8");
+      return c.body(isolatedSdk);
+    }
     if (!resource.startsWith("ui/")) return c.notFound();
     let name: string;
     try {

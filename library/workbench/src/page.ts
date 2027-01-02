@@ -277,11 +277,14 @@ export function hostDecl(table: IfaceTable): IfaceDecl {
 }
 
 /** Published `WebModule` slots opened to workbenches from the host's interface table. */
-export function webSlotsDecl(table: IfaceTable): IfaceDecl {
+export function webSlotsDecl(
+  table: IfaceTable,
+  slotNames: readonly string[] = OPEN_WEB_SLOTS,
+): IfaceDecl {
   const decl = table.ifaces[WEB_IFACE];
   if (!decl) throw new Error(`${WEB_IFACE} is not in ifaces.json (regenerate it)`);
   const slots: IfaceDecl["slots"] = {};
-  for (const name of OPEN_WEB_SLOTS) {
+  for (const name of slotNames) {
     const slot = decl.slots[name];
     if (!slot) throw new Error(`${WEB_IFACE} declares no slot '${name}' (regenerate it)`);
     slots[name] = slot;

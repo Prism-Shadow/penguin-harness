@@ -37,7 +37,7 @@ import {
   type FrameLocation,
   useFrameAudio,
 } from "@prismshadow/penguin-web/internal";
-import { IsolatedFrame } from "./isolated-frame";
+import { IsolatedFrame, type Selection } from "./isolated-frame";
 import { WorkbenchModelPicker } from "./workbench-model-picker";
 
 /** How long a page that never finishes loading stays hidden before it is shown as it is. */
@@ -51,8 +51,10 @@ interface FrameProps extends FrameLocation {
   onFillApp?: () => void;
 }
 
-export function WorkbenchFrame(props: FrameProps) {
-  return props.tab.isolated ? <IsolatedFrame {...props} /> : <AppFrame {...props} />;
+export function WorkbenchFrame(props: FrameProps & { selection?: Selection }) {
+  // A file always opens off the signed-in site, even if the app normally runs there.
+  if (props.selection || props.tab.isolated) return <IsolatedFrame {...props} />;
+  return <AppFrame {...props} />;
 }
 
 function AppFrame({ projectId, agentId, tab, onFillApp, ...location }: FrameProps) {

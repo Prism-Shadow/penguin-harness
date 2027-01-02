@@ -240,7 +240,7 @@ describe("TSX pages", { timeout: 30_000 }, () => {
     await expect(fs.access(path.join(plain, ".build", info.revision, "ui"))).rejects.toThrow();
   });
 
-  it("serves an isolated static tab only on the tab site", async () => {
+  it("serves an isolated static tab and its restricted SDK only on the tab site", async () => {
     const page = MANIFEST.contributes["WebModule.sessionTabs"][0]!;
     const nested = "ui/examples/workbenches/isolated/ui/one #1.html";
     const definition = {
@@ -274,7 +274,7 @@ describe("TSX pages", { timeout: 30_000 }, () => {
       "ui/chart.html": HTML.replace("app.js", "chart.js"),
       "ui/chart.tsx": PAGE,
       [nested]: HTML,
-      "ui/app.js": "document.title = 'Static';",
+      "ui/app.js": 'import "../sdk/workbench.js";',
     });
     expect((await reload(owner, "isolated")).error).toBeNull();
     const example = await owner.get(`${BASE}/isolated/frame/example`);
@@ -309,7 +309,7 @@ describe("TSX pages", { timeout: 30_000 }, () => {
     expect(doc.headers.get("content-security-policy")).toContain(
       "frame-ancestors http://localhost",
     );
-    expect((await asset("../sdk/workbench.js")).status).toBe(404);
+    expect((await asset("../sdk/workbench.js")).status).toBe(200);
     expect((await asset("index.html", "wb-other.localhost:7364")).status).toBe(404);
     expect((await owner.get(url.pathname)).status).toBe(404);
     expect((await asset("/api/projects")).status).toBe(404);

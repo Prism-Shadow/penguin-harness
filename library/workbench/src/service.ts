@@ -165,6 +165,7 @@ export const MAIN_IFACE = "penguin#WorkbenchMain";
 export const WEB_MODULE = "WebModule";
 export const WEB_IFACE = "penguin.server#WebShell";
 export const TABS_SLOT = "sessionTabs";
+export const OPEN_WEB_SLOTS = [TABS_SLOT, "filePreviews"] as const;
 /** What `createSession` takes as `approvalMode`: the two modes that never wait for a person. */
 const WORKBENCH_APPROVAL_MODES: readonly WorkbenchApprovalMode[] = ["allow-all", "deny-all"];
 
@@ -182,6 +183,7 @@ interface Loaded {
   tree: ModuleTree | null;
   main: { handle(request: WorkbenchRequest): Promise<WorkbenchResponse> } | null;
   tabs: WorkbenchTab[];
+  filePreviews?: WorkbenchInfo["filePreviews"];
   loadedAt: string;
   error: string | null;
   /**
@@ -617,7 +619,7 @@ export class WorkbenchService implements Workbenches {
     });
     if (!loaded || loaded.error) return null;
     const page = loaded.tabs.find((t) => t.key === key);
-    if (!page?.isolated) return null;
+    if (!page || (!page.isolated && !loaded.filePreviews?.some((p) => p.tab === key))) return null;
     return { id: loaded.folder.id, path: pagePath(page) };
   }
 
@@ -1207,6 +1209,7 @@ export class WorkbenchService implements Workbenches {
       revision: l.folder.revision,
       uiRev: l.folder.uiRev,
       tabs: servedTabs(l.tabs, projectId, agentId, id),
+      filePreviews: l.filePreviews,
       loadedAt: l.loadedAt,
       error: l.error,
       hints: hintsOf(l),
@@ -1466,6 +1469,13 @@ export class WorkbenchService implements Workbenches {
     try {
       const manifests = await readManifests(folder);
       const tabs = contributedTabs(manifests);
+      const filePreviews = manifests.flatMap(
+        (m) => m.contributes["WebModule.filePreviews"] ?? [],
+      ) as unknown as NonNullable<WorkbenchInfo["filePreviews"]>;
+      for (const preview of filePreviews) {
+        if (!tabs.some((tab) => tab.key === preview.tab))
+          throw new Error("Unknown preview tab: " + preview.tab);
+      }
       const ts = await loadTypeScript(this.hmr.assetsDir());
       this.assertCurrent(k, token);
       const basePlatform = this.platformTable.table();
@@ -1529,7 +1539,7 @@ export class WorkbenchService implements Workbenches {
         published: {
           ifaces: {
             [HOST_MODULE]: { host: hostDecl(platform) },
-            [WEB_MODULE]: { web: webSlotsDecl(platform) },
+            [WEB_MODULE]: { web: webSlotsDecl(platform, OPEN_WEB_SLOTS) },
           },
           values: { [HOST_MODULE]: { host }, [WEB_MODULE]: { web: {} } },
         },
@@ -1561,6 +1571,7 @@ export class WorkbenchService implements Workbenches {
         tree,
         main,
         tabs,
+        filePreviews,
         loadedAt,
         error: null,
         uiBuild: pages === null ? null : folder.revision,

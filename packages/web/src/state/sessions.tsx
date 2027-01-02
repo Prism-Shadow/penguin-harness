@@ -1766,19 +1766,9 @@ export function applyUserEvent(
     // machine's retry row keeps counting down to an attempt that ran long ago.
     if (source === null) publishMachinesChanged();
     const projectId = store.getState().projectId;
-    if (projectId !== null && typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent(WORKBENCH_UPDATED_EVENT, {
-          detail: {
-            projectId,
-            ...(allMachines ? { allMachines: true } : source ? { machineId: source } : {}),
-          },
-        }),
-      );
-    }
     store.setState({ liveStatuses: new Map() });
     void store.getState().reload();
-    for (const handler of handlers) handler.resync?.(source);
+    for (const handler of handlers) handler.resync?.(source, projectId, allMachines);
     return;
   }
   // Every event past here goes to the features' handlers first — the built-in browser's tabs

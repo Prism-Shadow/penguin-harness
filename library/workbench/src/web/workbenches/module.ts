@@ -67,6 +67,17 @@ export class WorkbenchesModule {
         return;
       }
     },
+    resync(source, projectId, allMachines) {
+      if (projectId === null || projectId === undefined || typeof window === "undefined") return;
+      window.dispatchEvent(
+        new CustomEvent(WORKBENCH_UPDATED_EVENT, {
+          detail: {
+            projectId,
+            ...(allMachines ? { allMachines: true } : source ? { machineId: source } : {}),
+          },
+        }),
+      );
+    },
   };
   @Bind("workbenches.app") app = WorkbenchAppPage;
   @Bind("workbenches.app-tab") appTab = WorkbenchAppPage;
