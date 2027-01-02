@@ -285,7 +285,9 @@ describe("installOnRemote", () => {
     expect(calls[3]!.verb).toBe("oneShot");
     expect(calls[3]!.command).toContain('-File "%USERPROFILE%\\penguin-');
     expect(calls[3]!.command).toContain('-Version "v0.2.4"');
-    expect(calls[3]!.command).toContain("& del /q");
+    expect(calls[3]!.command).toContain("&& (del /q ");
+    expect(calls[3]!.command).toContain("|| (del /q ");
+    expect(calls[3]!.command).toContain("exit /b 1)");
     // The store, as stdin to a one-shot tar.
     expect(calls[4]).toMatchObject({ verb: "oneShot" });
     expect(calls[4]!.command).toContain("tar -xzmf -");

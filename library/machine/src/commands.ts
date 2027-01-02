@@ -220,10 +220,10 @@ export function runInstallScriptCommand(
     const script = cmdQuote(where.scriptPath);
     return {
       command:
-        `set "PENGUIN_INSTALL_DIR=${layout.programDir.win}" & ` +
+        `set "PENGUIN_INSTALL_DIR=${layout.programDir.win}" && ` +
         `powershell -NoProfile -ExecutionPolicy Bypass -File ${script} -Version ${cmdQuote(versionTag)}` +
         (layout.ownsCommand ? "" : " -NoModifyPath") +
-        ` & del /q ${script}`,
+        ` && (del /q ${script} 2>nul & exit /b 0) || (del /q ${script} 2>nul & exit /b 1)`,
       scriptOnStdin: false,
     };
   }
