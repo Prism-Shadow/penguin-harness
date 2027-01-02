@@ -89,6 +89,11 @@ async function seed(page, asrEndpoint, chatModel = CHAT) {
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const project = projects[0].projectId;
   const api = `${BASE}/api/projects/${project}`;
+  // The new-chat page opens on the account's kept draft, an earlier test's model included.
+  const cleared = await page.request.patch(`${BASE}/api/me/drafts`, {
+    data: { drafts: { [`chat:${project}`]: null } },
+  });
+  expect(cleared.ok(), await cleared.text()).toBeTruthy();
   const installed = await page.request.post(`${api}/plugins/installed`, {
     data: { specifier: "@penguinharness/multimodal-tools" },
   });

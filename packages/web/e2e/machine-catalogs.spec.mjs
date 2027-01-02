@@ -36,12 +36,34 @@ const shortcut = {
   path: "/app/default_project/default_agent/desk",
 };
 
+/** What an open app reads of its Agent: its own workbench alone. */
+const deskPath = agents + "/default_agent/workbenches?id=" + shortcut.workbenchId;
+
 /** Opens the App Center's remote folder, where the machines' apps are, unless it is open. */
 async function openRemoteFolder(page) {
   const folder = page.locator('li[data-folder="~remote"] > button');
   await expect(folder).toBeVisible();
   if ((await folder.getAttribute("aria-expanded")) !== "true") await folder.click();
   await expect(folder).toHaveAttribute("aria-expanded", "true");
+}
+
+/** The desk as its Agent's listing answers it: one page, `uiPath`, drawn in a frame. */
+const uiPath = agents + "/default_agent/workbenches/" + shortcut.workbenchId + "/ui/main.html";
+async function deskListing(page) {
+  const installed = await (await page.request.get(agents + "/default_agent/workbenches")).json();
+  const template = installed.workbenches.find((item) => item.tabs?.length && !item.error);
+  expect(template).toBeTruthy();
+  const { workbenchId, title } = shortcut;
+  const tab = {
+    id: workbenchId + ".main",
+    key: "main",
+    title,
+    renderer: { iframe: { src: uiPath } },
+  };
+  return ok({
+    ...installed,
+    workbenches: [{ ...template, id: workbenchId, name: workbenchId, tabs: [tab] }],
+  });
 }
 
 const machine = (id, alias) => ({
@@ -70,6 +92,7 @@ test("a slow, offline or returning machine only affects its own App Center tiles
   const machines = [fast, slow];
   frame.answer("GET", machinesPath, () => ok({ machines, imageVersion: "1", job: null, jobs: [] }));
   frame.answer("GET", apps, ok({ shortcuts: [shortcut], layout: null }));
+  const desk = await deskListing(page);
   let release;
   const gate = new Promise((resolve) => {
     release = resolve;
@@ -91,7 +114,10 @@ test("a slow, offline or returning machine only affects its own App Center tiles
       return ok({ shortcuts: [shortcut], layout: null });
     });
     frame.answer("GET", remote(agents), ok(agentList));
-    frame.answer("GET", remote(agents + "/default_agent/workbenches"), ok({ workbenches: [] }));
+    frame.answer("GET", remote(deskPath), desk);
+    await page.route("**" + remote(uiPath) + "*", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<h1>" + machineId + "</h1>" }),
+    );
   }
   const tile = (id) => page.locator('[data-app="' + id + 'default_agent/desk"] button').first();
   await page.goto("/apps");
@@ -108,11 +134,12 @@ test("a slow, offline or returning machine only affects its own App Center tiles
   await expect(tile("slow:")).toBeEnabled();
   await tile("fast:").click();
   await expect(page).toHaveURL(/app=fast%3Adefault_agent%2Fdesk/);
-  await expect
-    .poll(() =>
-      frame.calls.some((c) => c.path === "/server/fast" + agents + "/default_agent/workbenches"),
-    )
-    .toBe(true);
+  await expect(
+    page
+      .frameLocator(`iframe[src*="/server/fast${uiPath}"]`)
+      .getByRole("heading", { name: "fast" }),
+  ).toBeVisible();
+  expect(frame.calls.some((c) => c.path === deskPath)).toBe(false);
   await page.goBack();
 
   // A machine out of reach keeps its tiles through a hard reload, and is not asked meanwhile.
@@ -272,14 +299,33 @@ test("the market writes a machine's server modules into this server's Project ta
   // Remove: the machine's plugin's detail offers it, and the removal is this server's.
   const only = page.locator('[data-plugin="office-only"]');
   await expect(only).toContainText("Office");
+  // What the machine answers about the package itself: nobody else holds it, and it goes.
+  const packagePath = "/api/admin/plugins";
+  const packageQuery = "?package=" + encodeURIComponent("@example/office-only");
+  const holders = { package: "@example/office-only", plugin: null, agents: [] };
+  frame.answer(
+    "GET",
+    remote(packagePath + "/holders" + packageQuery),
+    ok({ ...holders, onServer: true, shipped: false, shared: [] }),
+  );
+  frame.answer("DELETE", remote(packagePath + packageQuery), ok(holders));
   await only.locator("[data-store-open]").click();
-  const remove = page.getByRole("button", { name: "Remove office-only" }).first();
+  const remove = page.getByRole("button", { name: "Uninstall from server" });
   await expect(remove).toBeEnabled();
   await remove.click();
-  await page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
+  const uninstall = page.getByRole("dialog", { name: "Uninstall office-only from server" });
+  await uninstall.getByRole("button", { name: "Uninstall from server" }).click();
   await expect.poll(() => listedFor("@example/office-only")).toBe(null);
   expect(writes()).toEqual(["DELETE " + tables]);
-  await page.keyboard.press("Escape");
+  // Off the list first, then the package off the machine's own disk.
+  await expect
+    .poll(() =>
+      frame.calls.some(
+        (c) => c.method === "DELETE" && c.path === remote(packagePath + packageQuery),
+      ),
+    )
+    .toBe(true);
+  await page.goto("/plugins");
 
   // Install: a package only the machine's index offers is listed for it, here.
   const tool = page.locator('[data-plugin="office-tool"]');
@@ -290,7 +336,10 @@ test("the market writes a machine's server modules into this server's Project ta
   await guide.locator("[data-guide-install]").click();
   await expect.poll(() => listedFor("@example/office-tool")).toEqual([office]);
   expect(writes()).toEqual(["DELETE " + tables, "POST " + tables]);
-  expect(sent[1]?.body).toEqual({ specifier: "@example/office-tool@1.0.0", machineId: office });
+  expect(sent[1]?.body).toMatchObject({
+    specifier: "@example/office-tool@1.0.0",
+    machineId: office,
+  });
 });
 
 test("two machines can open and close the same workbench independently in Apps", async ({
@@ -300,36 +349,20 @@ test("two machines can open and close the same workbench independently in Apps",
   await setAccountPrefs(page.request, { lang: "en" });
   const wire = await watchSocket(page);
   const agentList = await (await page.request.get(agents)).json();
-  const workbenches = agents + "/default_agent/workbenches";
-  const installed = await (await page.request.get(workbenches)).json();
-  const template = installed.workbenches.find((item) => item.tabs?.length && !item.error);
-  expect(template).toBeTruthy();
-  const { workbenchId, title } = shortcut;
-  const uiPath = workbenches + "/" + workbenchId + "/ui/main.html";
-  const tab = {
-    id: workbenchId + ".main",
-    key: "main",
-    title,
-    renderer: { iframe: { src: uiPath } },
-  };
-  const app = { ...template, id: workbenchId, name: workbenchId, tabs: [tab] };
+  const desk = await deskListing(page);
   const machines = [machine("fast", "Office"), machine("slow", "Studio")];
   wire.answer("GET", machinesPath, ok({ machines, imageVersion: "1", job: null, jobs: [] }));
   for (const { machineId, alias } of machines) {
     const remote = "/server/" + machineId;
     wire.answer("GET", remote + apps, ok({ shortcuts: [shortcut], layout: null }));
     wire.answer("GET", remote + agents, ok(agentList));
-    wire.answer(
-      "GET",
-      remote + workbenches + "?id=" + workbenchId,
-      ok({ ...installed, workbenches: [app] }),
-    );
+    wire.answer("GET", remote + deskPath, desk);
     await page.route("**" + remote + uiPath + "*", (route) =>
       route.fulfill({ contentType: "text/html", body: "<h1>" + alias + "</h1>" }),
     );
   }
   const group = page.getByRole("navigation", { name: "Apps", exact: true });
-  const key = (machineId) => machineId + ":default_agent/" + workbenchId;
+  const key = (machineId) => machineId + ":default_agent/" + shortcut.workbenchId;
   const tile = (machineId) => page.locator(`[data-app="${key(machineId)}"] > button`).first();
   const row = (machineId) => group.locator(`[data-app-row="${key(machineId)}"]`);
   const frame = (machineId) => page.frameLocator(`iframe[src*="/server/${machineId}${uiPath}"]`);

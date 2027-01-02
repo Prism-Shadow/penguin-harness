@@ -185,6 +185,9 @@ function analyze({ frames, wheels, writes }, stillFrom) {
     const d = moved(prev, f);
     travel += d;
     path.push({ t: f.t, travel });
+    // Before the browser could show the gesture, only following moves the text: a sample taken
+    // between the reply growing and the snap in the same frame reads as down, then up.
+    if (f.t < freeAt) continue;
     if (d > 0.5) movedDown = true;
     else if (movedDown && d < -0.5) {
       bounces.push({ kind: "after-up", t: Math.round(f.t - first.ts), by: -d });
@@ -192,11 +195,14 @@ function analyze({ frames, wheels, writes }, stillFrom) {
   }
   const still = path.filter((p) => p.t >= stillFrom).map((p) => p.travel);
   const tail = frames.filter((f) => f.t >= stillFrom);
+  // By the scroll position, which a reply growing below leaves alone: from the furthest down
+  // that following took the view, to where the gesture left it.
+  const furthest = Math.max(...frames.map((f) => f.top), ...writes.map((w) => w.after));
   return {
     bounces,
     firstWheelCancelable: first.cancelable,
     wheelLatency: Math.round(first.t - first.ts),
-    textMovedDown: Math.round(still[0] ?? travel),
+    scrolledUp: tail.length > 0 ? Math.round(furthest - tail[0].top) : 0,
     stillDrift: still.length > 0 ? Math.max(...still) - Math.min(...still) : null,
     grewWhileStill: tail.length > 0 ? tail[tail.length - 1].h - tail[0].h : 0,
   };
@@ -282,8 +288,8 @@ for (const [theme, name] of Object.entries(THEMES)) {
       results.push(r);
       console.log(`BOUNCE ${JSON.stringify(r)}`);
       if (process.env.BOUNCE_DUMP) console.log(`BOUNCE-DUMP ${JSON.stringify(recording)}`);
-      // The reply finishes before the next one is sent.
-      await paragraphShown(page, 80, i);
+      // The reply grew all the while; it finishes before the next one is sent.
+      await page.request.post(`${MOCK}/scroll-bounce/finish`);
       await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0, {
         timeout: 30_000,
       });
@@ -293,16 +299,14 @@ for (const [theme, name] of Object.entries(THEMES)) {
     console.log(`BOUNCE-SUMMARY ${name}: ${bounced}/${results.length} gestures bounced`);
     for (const r of results) {
       expect.soft(r.bounces, `gesture ${r.gesture}: bounced`).toEqual([]);
-      expect
-        .soft(r.textMovedDown, `gesture ${r.gesture}: the wheel scrolled up`)
-        .toBeGreaterThan(100);
+      expect.soft(r.scrolledUp, `gesture ${r.gesture}: the wheel scrolled up`).toBeGreaterThan(100);
       expect
         .soft(r.stillDrift, `gesture ${r.gesture}: moved after the gesture`)
         .toBeLessThanOrEqual(0.5);
+      // The stay-put window means something only while the reply still grows below it.
+      expect
+        .soft(r.grewWhileStill, `gesture ${r.gesture}: the reply grew below it`)
+        .toBeGreaterThan(0);
     }
-    // The stay-put window means something only while the reply still grows below it.
-    expect(results.filter((r) => r.grewWhileStill > 0).length).toBeGreaterThanOrEqual(
-      Math.ceil(results.length / 2),
-    );
   });
 }

@@ -1,14 +1,12 @@
 /**
- * Conversation minimap + sticky work-group header + composer input history (the three
- * chat-navigation features), on a viewport whose stream gutter is wide enough for the
- * tick rail (it measures the free margin live and hides itself when a docked panel eats
- * the room — also asserted here).
+ * Conversation minimap + composer input history, on a viewport whose stream gutter is wide
+ * enough for the tick rail (it measures the free margin live and hides itself when a docked
+ * panel eats the room — also asserted here). The sticky rows are sticky-rows.spec's.
  *
  * Flow (test 1): five exchanges in one session (the mock answers the first with
  * thinking + exec_command and later ones with plain text — hasToolResult is history-wide),
  * crossing the outline's five-turn visibility gate on the way — at four turns neither the
- * rail nor the toolbar fallback renders — then a fresh session whose FIRST message is
- * "slow stream test" for a 40-line tool output long enough to scroll inside.
+ * rail nor the toolbar fallback renders.
  *
  * Test 2 drives one session to 45 exchanges to watch the rail's sliding window: at most
  * 20 ticks either side of the reading position, global turn numbers intact, ellipsis dots
@@ -72,7 +70,7 @@ const sender = (page, ta) => async (text, replies) => {
   );
 };
 
-test("minimap ticks + hover preview + jump, five-turn gate, sticky group header, ArrowUp history recall", async ({
+test("minimap ticks + hover preview + jump, five-turn gate, ArrowUp history recall", async ({
   page,
 }) => {
   const newSession = await setup(page);
@@ -201,52 +199,6 @@ test("minimap ticks + hover preview + jump, five-turn gate, sticky group header,
   await page.keyboard.press("ArrowUp");
   await expect(ta).toHaveValue("第五问：回顾结论，补充");
   await ta.fill("");
-
-  // --- session 2: long tool output -> sticky header ---
-  await page.goto(`${BASE}/chat/${await newSession()}`);
-  await ta.waitFor();
-  await send("slow stream test", 1);
-
-  // Expand the settled group, then the tool card with the 40-line output.
-  const header = page.locator("[data-group-header]");
-  await expect(header).toHaveCount(1);
-  await header.click();
-  await page.locator("button[aria-expanded]").filter({ hasText: "执行命令" }).first().click();
-  await expect(page.getByText("line 40")).toBeVisible();
-
-  // Scrolled into the middle of the tool output, the two sticky levels stack: the group
-  // header flush at the scrollport top (-top-4 cancels the container's own py-4), and the
-  // tool row pinned right below it (top-4 = the header's offset plus its height) — the bar
-  // directly above the content is the section being read, never a skipped level.
-  const stuck = await page.evaluate(() => {
-    const container = document.querySelector("[data-outline-anchor]").closest(".overflow-y-auto");
-    const head = document.querySelector("[data-group-header]");
-    const card = head.parentElement;
-    container.scrollTop = card.offsetTop + 400;
-    const ct = container.getBoundingClientRect().top;
-    const row = [...document.querySelectorAll("button[aria-expanded]")].find((b) =>
-      b.textContent.includes("exec_command"),
-    );
-    return {
-      delta: Math.abs(head.getBoundingClientRect().top - ct),
-      rowDelta: row.getBoundingClientRect().top - ct,
-      headerHeight: head.getBoundingClientRect().height,
-      cardAboveFold: card.getBoundingClientRect().top < ct,
-    };
-  });
-  expect(stuck.delta).toBeLessThan(2);
-  expect(Math.abs(stuck.rowDelta - stuck.headerHeight)).toBeLessThan(2); // stacked right below
-  expect(stuck.cardAboveFold).toBeTruthy();
-
-  // Collapsing from the stuck header lands the view back on the group, not on unrelated content.
-  await header.click();
-  const landed = await page.evaluate(() => {
-    const container = document.querySelector("[data-outline-anchor]").closest(".overflow-y-auto");
-    const card = document.querySelector("[data-group-header]").parentElement;
-    return card.getBoundingClientRect().top - container.getBoundingClientRect().top;
-  });
-  expect(landed).toBeGreaterThan(-5);
-  expect(landed).toBeLessThan(300);
 });
 
 test("the tick rail windows to the turns around the reading position on long conversations", async ({

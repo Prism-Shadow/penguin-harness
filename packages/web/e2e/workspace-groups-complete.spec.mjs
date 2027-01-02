@@ -21,6 +21,7 @@ import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { provisionAndLogin } from "./auth.mjs";
+import { workspaceGroup } from "./sidebar-groups.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -31,8 +32,7 @@ const PER_WORKSPACE = 3;
 const GROUP_PAGE = 10; // SIDEBAR_GROUP_PAGE_SIZE
 
 /** Conversation rows inside one group's block, located by the group's label. */
-const groupRows = (sidebar, label) =>
-  sidebar.locator('div[class*="relative pt-2.5"]').filter({ hasText: label }).locator("li");
+const groupRows = (sidebar, label) => workspaceGroup(sidebar, label).locator("li");
 
 const name = (i) => `ws-${String(i).padStart(2, "0")}`;
 

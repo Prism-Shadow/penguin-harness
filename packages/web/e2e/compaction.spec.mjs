@@ -253,7 +253,7 @@ test("manual /compact between turns: reloading must not fold the compaction into
     (await page.getByRole("button", { name: "复制回复" }).first().locator("xpath=..").innerText())
       .replace(/\n/g, " ")
       .trim();
-  const costOf = (t) => t.match(/\$[\d.]+/)?.[0] ?? null;
+  const costOf = (t) => t.match(/[$¥][\d.]+/)?.[0] ?? null;
   const elapsedMsOf = (t) => {
     const hit = [...t.matchAll(/(\d+(?:\.\d+)?)(ms|s)(?![\w/])/g)].at(-1);
     return hit ? Number(hit[1]) * (hit[2] === "s" ? 1000 : 1) : null;
@@ -272,7 +272,7 @@ test("manual /compact between turns: reloading must not fold the compaction into
   // Collapsed by default here too: a manual compaction reports itself in one line and keeps
   // its summary behind the disclosure.
   await expect(banner).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
   expect(await statsText(), "compaction must not touch the already-closed prior turn").toBe(live);
 
   await page.reload();

@@ -286,7 +286,8 @@ test("changes a running deck's choices without interrupting or resending its tas
     await page.getByRole("dialog").getByText("Review endpoint", { exact: true }).click();
     await wb.locator('#choice-confirm [value="switch"]').click();
     await expect(wb.locator("#chat-model button")).toContainText("Review endpoint");
-    await expect(wb.locator("#chat-effort button")).toContainText("high");
+    // This endpoint tells no thinking levels apart, so the rail offers none to pick.
+    await expect(wb.locator("#chat-effort button")).toHaveCount(0);
     await expect(wb.getByText(/Queued switch|next request uses the thinking/i)).toHaveCount(0);
     await expect(wb.locator("#prompt")).toHaveValue("Keep this unsent draft.");
     const handler = projectApi + "/agents/default_agent/workbenches/slides/api";
@@ -298,7 +299,7 @@ test("changes a running deck's choices without interrupting or resending its tas
     await page.reload();
     await wb.locator("#recent-decks .file-row button").first().click();
     await expect(wb.locator("#chat-model button")).toContainText("Review endpoint");
-    await expect(wb.locator("#chat-effort button")).toContainText("high");
+    await expect(wb.locator("#chat-effort button")).toHaveCount(0);
     await expect(wb.locator("#notice")).toBeHidden();
     gate.resolve();
     await expect(wb.locator("#talk")).toContainText("Reviewed on the second endpoint.", {
@@ -320,7 +321,7 @@ test("changes a running deck's choices without interrupting or resending its tas
     expect(await current()).toBe(original);
     await page.reload();
     await wb.locator("#recent-decks .file-row button").first().click();
-    await expect(wb.locator("#chat-effort button")).toContainText("high");
+    await expect(wb.locator("#chat-effort button")).toHaveCount(0);
     await expect(wb.locator("#chat-model button")).toContainText("Review endpoint");
     await wb.locator("#prompt").fill("Check the budget slide");
     await wb.locator("#send").click();
@@ -329,19 +330,25 @@ test("changes a running deck's choices without interrupting or resending its tas
     abortGate.resolve();
     const retry = wb.getByRole("button", { name: "Retry" });
     await expect(retry).toBeVisible();
+    // Retry sends the stopped request on what is chosen now: the first model, at another level.
+    await wb.locator("#chat-model button").click();
+    await page.getByRole("dialog").getByText("Draft endpoint", { exact: true }).click();
+    await wb.locator('#choice-confirm [value="switch"]').click();
+    await expect(wb.locator("#chat-model button")).toContainText("Draft endpoint");
     await pickEffort("#chat-effort", "low");
     await wb.locator('#choice-confirm [value="switch"]').click();
     await expect(wb.locator("#chat-effort button")).toContainText("low");
     await retry.click();
     await expect
-      .poll(
-        () =>
-          requests.filter((r) => r.model === second && r.text.includes("Check the budget slide"))
-            .length,
+      .poll(() =>
+        requests.some(
+          (r) =>
+            r.model === first && r.effort === "low" && r.text.includes("Check the budget slide"),
+        ),
       )
-      .toBe(2);
+      .toBe(true);
     const lastTurn = wb.locator("#talk li").last();
-    await expect(lastTurn).toContainText("Reviewed on the second endpoint.");
+    await expect(lastTurn).toContainText("Served by " + first);
     await expect(lastTurn.getByRole("button", { name: "Retry" })).toHaveCount(0);
     expect(await current()).toBe(original);
   } finally {

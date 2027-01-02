@@ -108,8 +108,11 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await expect(page).toHaveURL(new RegExp(scratch));
   await archiveRow("Scratch notes");
   await expect(page).toHaveURL(/\/chat\/new$/);
+  await expect(page.getByPlaceholder(/输入消息/).filter({ visible: true })).toHaveCount(1);
   await expect(
-    page.getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。"),
+    page
+      .getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。")
+      .filter({ visible: true }),
   ).toHaveCount(0);
 
   // Settings › 已归档对话.

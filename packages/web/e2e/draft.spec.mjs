@@ -74,7 +74,9 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   await page.goto(`${BASE}/chat`);
   await expect(page.getByRole("heading", { name: "PenguinHarness" })).toBeVisible();
 
-  const ta = page.getByPlaceholder(/输入消息/);
+  // Visited conversations stay mounted but hidden; what a person sees is the shown one's.
+  const shown = (locator) => locator.filter({ visible: true });
+  const ta = shown(page.getByPlaceholder(/输入消息/));
 
   // `/agent` is a SESSION command: a draft has no conversation to hand over, and its Agent is
   // chosen by the draft page's own selector — so the slash menu must not offer it here (the
@@ -320,7 +322,9 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   expect(second.session.approvalMode).toBe("allow-all");
 
   // Under allow-all, the mock's exec_command is auto-approved, so the round runs to completion (turn 2 text lands).
-  await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
+  await expect(
+    shown(page.getByText("Command finished; the result looks as expected.")),
+  ).toBeVisible();
 
   // —— Input draft for an existing session: cached by user x Session, restored on reload, cleared once sending succeeds ——
   await ta.fill("Draft inside the session");
@@ -340,8 +344,10 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // Trace the run is still appending to). Two signals, in order: the second round's closing
   // text lands (this Session has now answered two messages), then the action button stops being
   // Stop — which it is for as long as a Task runs with an empty composer.
-  await expect(page.getByText("Command finished; the result looks as expected.")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+  await expect(
+    shown(page.getByText("Command finished; the result looks as expected.")),
+  ).toHaveCount(2);
+  await expect(shown(page.getByRole("button", { name: "停止", exact: true }))).toHaveCount(0);
 
   await ta.fill("/model");
   await ta.press("Enter");
@@ -359,7 +365,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // Nothing was sent: we are still in the same Session, with the pick pinned as a chip — which
   // is why the body can be typed AFTER the pick and still ride along.
   await expect(page).toHaveURL(new RegExp(`/chat/${secondSessionId}$`));
-  await expect(page.getByLabel("移除换模型目标")).toBeVisible();
+  await expect(shown(page.getByLabel("移除换模型目标"))).toBeVisible();
   await ta.fill("Fork body typed after the pick");
 
   // The chip is draft content, cached in the SAME entry as the text (poll on the text: it is
@@ -372,7 +378,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   expect(await page.evaluate((k) => localStorage.getItem(k), sessionKey)).toContain("claude-4-8");
   await page.reload();
   await expect(ta).toHaveValue("Fork body typed after the pick");
-  await expect(page.getByLabel("移除换模型目标")).toBeVisible();
+  await expect(shown(page.getByLabel("移除换模型目标"))).toBeVisible();
 
   // Enter performs the fork: a NEW Session on the picked model, same Agent, carrying the body.
   await ta.press("Enter");
@@ -393,15 +399,17 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // —— /agent stages the handoff; Enter is what performs it ——
   // The forked Session started its own run; wait it out the same way (a fresh stream, so its
   // first closing text is the only one).
-  await expect(page.getByText("Command finished; the result looks as expected.")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+  await expect(
+    shown(page.getByText("Command finished; the result looks as expected.")),
+  ).toHaveCount(1);
+  await expect(shown(page.getByRole("button", { name: "停止", exact: true }))).toHaveCount(0);
   await ta.fill("/agent");
   await ta.press("Enter");
   await page.getByPlaceholder(/搜索 Agent/).fill("default");
   await page.getByRole("button", { name: /default_agent/ }).click();
   // Staged only: still in the forked Session, still able to type the message to hand over.
   await expect(page).toHaveURL(new RegExp(`/chat/${thirdSessionId}$`));
-  await expect(page.getByLabel("移除交接目标")).toBeVisible();
+  await expect(shown(page.getByLabel("移除交接目标"))).toBeVisible();
   await ta.fill("Handoff body typed after the pick");
 
   await ta.press("Enter");
