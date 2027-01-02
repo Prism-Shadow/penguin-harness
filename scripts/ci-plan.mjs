@@ -29,13 +29,13 @@ const WINDOWS_SERVER_SHARDS = 3;
  * request together, so a run stays near that number.
  */
 const LINUX_SERVER_SHARDS = 3;
-const LINUX_WEB_SHARDS = 4;
+const LINUX_WEB_SHARDS = 2;
 const GALLERY_SHARDS = 2;
 /**
  * The Linux library suite runs in its own shard, split in two halves above this many tested
  * packages — the halves mechanism the web and server suites already use.
  */
-const LIBRARY_HALVES_ABOVE = 4;
+const LIBRARY_HALVES_ABOVE = 99;
 const isCatalogReadme = (file) => /^(?:plugins\/)?README(?:\.zh)?\.md$/.test(file);
 /**
  * Files whose name says the behavior differs per OS: a change to one is OS-sensitive even when no

@@ -595,6 +595,14 @@ function oneAnswer(
  * no DOM, so the list's own behaviour is exercised against the store directly rather than
  * through a React tree.
  */
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+const sessionStoreCleanups = new Set<() => void>();
+
+function disposeSessionStoresForTest(): void {
+  for (const cleanup of sessionStoreCleanups) cleanup();
+  sessionStoreCleanups.clear();
+}
+
 export function createSessionsStore() {
   // Generation counter: invalidates any in-flight response once the Project/Agent set
   // changes or a reload happens.
@@ -617,6 +625,7 @@ export function createSessionsStore() {
   /** Listing changes gathered for the next flush, by Session id: the last word on an id wins. */
   const pendingListing = new Map<string, ListingChange>();
   let listingTimer: ReturnType<typeof setTimeout> | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
   /** Reloads started and not yet settled: a flush that invalidates one asks again. */
   let reloadsInFlight = 0;
   /** Consecutive reloads this server answered nothing to (the retry backs off on it). */
@@ -633,6 +642,23 @@ export function createSessionsStore() {
     string,
     { until: number; failures: number; probing: boolean; wake: ReturnType<typeof setTimeout> }
   >();
+
+  sessionStoreCleanups.add(() => {
+    gen += 1;
+    if (listingTimer !== null) {
+      clearTimeout(listingTimer);
+      listingTimer = null;
+    }
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    for (const rest of resting.values()) clearTimeout(rest.wake);
+    resting.clear();
+    pendingListing.clear();
+  });
+  const g = globalThis as Record<symbol, Set<() => void> | undefined>;
+  (g[FILE_HOOKS_KEY] ??= new Set()).add(disposeSessionStoresForTest);
 
   return createStore<SessionsStoreState>((set, get) => {
     /**
@@ -1194,7 +1220,9 @@ export function createSessionsStore() {
               `[sessions] this server answered for none of the Agents (${reasons.join("; ")}); ` +
                 `the list on screen is kept and asked again in ${delay} ms`,
             );
-            setTimeout(() => {
+            if (retryTimer !== null) clearTimeout(retryTimer);
+            retryTimer = setTimeout(() => {
+              retryTimer = null;
               if (g === gen) void get().reload();
             }, delay);
             return;

@@ -628,12 +628,12 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(old.shared_build, "");
   });
 
-  it("a web edit runs the web suite in four parts that build what it imports, not its bundle", () => {
+  it("a web edit runs the web suite in two parts that build what it imports, not its bundle", () => {
     const plan = changed("packages/web/src/index.js");
     const parts = plan.linux.include.filter((shard) => shard.packages.includes(name("web")));
     assert.deepEqual(
       parts.map((shard) => shard.shard),
-      ["web-1", "web-2", "web-3", "web-4"],
+      ["web-1", "web-2"],
     );
     assertWhole(parts);
     for (const part of parts) {

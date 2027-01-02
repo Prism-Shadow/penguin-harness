@@ -96,10 +96,24 @@ function live(id: PanelId): Entry | undefined {
  * contributing module (the dock module passes it): while that module's server module is not
  * running, the kind reads as unregistered — its stored tabs keep their place with the placeholder.
  */
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+
+function resetDockPanels(): void {
+  for (const entry of entries.values()) {
+    entry.stopOffered?.();
+    entry.stopAvailability?.();
+  }
+  entries.clear();
+  version = 0;
+  notify();
+}
+
 export function registerDockPanel(
   definition: DockPanelDefinition,
   from: string | null = null,
 ): () => void {
+  const g = globalThis as Record<symbol, Set<() => void> | undefined>;
+  (g[FILE_HOOKS_KEY] ??= new Set()).add(resetDockPanels);
   entries.get(definition.id)?.stopOffered?.();
   entries.get(definition.id)?.stopAvailability?.();
   const entry: Entry = {

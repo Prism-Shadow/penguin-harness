@@ -96,15 +96,21 @@ function memoryStorage(): Storage {
 }
 
 describe("the list across machines", () => {
-  const originalStorage = (globalThis as { localStorage?: Storage }).localStorage;
+  let originalStorage: PropertyDescriptor | undefined;
   beforeEach(() => {
     answers.clear();
     asked.length = 0;
     installBatchFetch();
-    (globalThis as { localStorage?: Storage }).localStorage = memoryStorage();
+    originalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      writable: true,
+      value: memoryStorage(),
+    });
   });
   afterEach(() => {
-    (globalThis as { localStorage?: Storage }).localStorage = originalStorage;
+    if (originalStorage) Object.defineProperty(globalThis, "localStorage", originalStorage);
+    else delete (globalThis as { localStorage?: unknown }).localStorage;
   });
 
   const boot = (machineIds: string[], offlineMachineIds: string[] = []) => {

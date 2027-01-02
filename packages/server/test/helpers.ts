@@ -399,6 +399,8 @@ export interface TestAppOptions {
   beforeSeed?: (root: string) => Promise<void>;
   /** Overrides merged onto the default test ServerConfig (e.g. `previewOrigin`). */
   config?: Partial<ServerConfig>;
+  /** Per-test opt-in to syncing the checkout's docs-bundle into `$PENGUIN_HOME/docs` at boot. */
+  syncDocs?: boolean;
   /**
    * Keep the database in a file under the root instead of in memory, so that
    * {@link restartTestApp} can boot the next process on it.

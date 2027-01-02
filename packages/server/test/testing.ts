@@ -13,6 +13,7 @@ import { Bind, Module, wire, type ModuleClass } from "@prismshadow/penguin-core/
 import type { NodeReplacement, TestEnricher } from "@prismshadow/penguin-testing";
 import { collectEdgeReplacements, composeLiftChain } from "@prismshadow/penguin-testing";
 import { DefaultMessagingTuning } from "../src/runtime/messaging/module.js";
+import { RuntimeDocsBundleLocator } from "../src/platform.js";
 import { RevealService } from "../src/services/reveal-path.js";
 import { UpdateCheckService } from "../src/services/update-check-service.js";
 import { AuthTestModule, type AuthTestOptions } from "../../../library/auth/test/testing.js";
@@ -55,6 +56,8 @@ export interface ServerTestOptions
   wechatRetryDelayMs?: (failures: number) => number;
   /** Per-test node replacements applied after library and server edge replacements. */
   nodes?: ReadonlyArray<readonly [ModuleClass, object]>;
+  /** Opt in to syncing the checkout's 699-file docs-bundle into `$PENGUIN_HOME/docs` at boot. */
+  syncDocs?: boolean;
 }
 
 /** The update check a test app gets unless the test supplies one: every lookup is unreachable. */
@@ -79,9 +82,15 @@ function offlineUpdateCheck(): UpdateCheckService {
 export class ServerTestMain {
   @Bind("default") readonly default: TestEnricher<ServerTestOptions> = {
     domain: "packages/server",
-    edgeReplacements: (opts) => {
+    edgeReplacements: (opts, ctx) => {
       const out: NodeReplacement[] = [];
       out.push([UpdateCheckService, opts.updateCheck ?? offlineUpdateCheck()]);
+      if (opts.syncDocs !== true) {
+        out.push([
+          RuntimeDocsBundleLocator,
+          { dataRoot: () => ctx.root ?? "", serverPackageDir: () => null },
+        ]);
+      }
       if (opts.reveal) out.push([RevealService, { reveal: opts.reveal }]);
       const tuning: Record<string, unknown> = {};
       if (opts.messagingLineDelayMs !== undefined) tuning.lineDelayMs = opts.messagingLineDelayMs;

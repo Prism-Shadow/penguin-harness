@@ -63,11 +63,15 @@ export function rebindDownloadsForTest(): void {
   downloads = buildDownloads();
 }
 
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+
 /**
  * Downloads one file through the app's downloader. Call it from the click itself. Resolves to the
  * row's id once it is listed, or to null when the save dialog was dismissed.
  */
 export function startDownload(request: DownloadRequest): Promise<string | null> {
+  const g = globalThis as Record<symbol, Set<() => void> | undefined>;
+  (g[FILE_HOOKS_KEY] ??= new Set()).add(clearDownloads);
   return downloads.start(request);
 }
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createElement as h } from "react";
 import { MemoryRouter } from "react-router";
-import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "../src/web-app/sidebar/sidebar";
 import { sidebarDeps } from "../src/web-app/sidebar/deps";
 import { sessionListDeps } from "@prismshadow/penguin-library-session/web/session-list/deps";
@@ -125,13 +125,12 @@ function view() {
     ),
   );
 }
-beforeAll(() => {
-  Object.defineProperty(window, "matchMedia", {
-    configurable: true,
-    value: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }),
-  });
-});
 beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   stubFetch((req) => {
     if (req.path.endsWith("/workspaces")) return json({ workspaces: [] });
     if (req.path.endsWith("/version")) return json({ version: "0.0.0" });

@@ -22,6 +22,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    isolate: false,
+    restoreMocks: true,
     // Web-half suites live in test/web/ and run under packages/web (which owns jsdom and the plugin-host test seam).
     exclude: [...configDefaults.exclude, "test/web/**"],
     testTimeout: process.platform === "win32" ? 30_000 : 5_000,

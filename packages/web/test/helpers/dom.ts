@@ -56,8 +56,12 @@ export interface Mounted {
 
 const roots = new Set<{ root: Root; container: HTMLElement }>();
 
+const FILE_HOOKS_KEY = Symbol.for("web-test-file-hooks");
+
 /** Renders `element` into a fresh container attached to the document. */
 export async function mount(element: ReactElement): Promise<Mounted> {
+  const g = globalThis as Record<symbol, Set<() => void | Promise<void>> | undefined>;
+  (g[FILE_HOOKS_KEY] ??= new Set()).add(unmountAll);
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
