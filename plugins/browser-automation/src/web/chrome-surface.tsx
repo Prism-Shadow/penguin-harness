@@ -35,6 +35,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import { S } from "./strings";
 import { requestSettings, toneInk } from "@prismshadow/penguin-web-plugin";
+import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 import { AddressBar } from "./address-bar";
 import {
   activateBrowserTab,
@@ -59,7 +60,15 @@ import {
 import { PageSizeMenu } from "./page-size-menu";
 import { PairingDialog, PairingSteps } from "./pairing-dialog";
 
-export function ChromeSurface({ state, active }: { state: BrowserState; active: boolean }) {
+export function ChromeSurface({
+  state,
+  active,
+  group,
+}: {
+  state: BrowserState;
+  active: boolean;
+  group?: SessionWorkbenchScope;
+}) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [pairing, setPairing] = useState(false);
   const addressRef = useRef<HTMLInputElement | null>(null);
@@ -74,7 +83,7 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
   };
   const connect = () => setPairing(true);
   const navigate = (url: string) => {
-    if (tab === null) void openBrowserTab(url);
+    if (tab === null) void openBrowserTab(url, state, group);
     else navigateChromeTab(tab.id, url);
   };
   const lease = tab === null ? null : leaseOfTab(state, tab.id);
@@ -184,7 +193,7 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
           heavyMemory={() => null}
           onSelect={(id) => activateBrowserTab(id, "chrome")}
           onClose={closeChromeTab}
-          onNew={() => void openBrowserTab()}
+          onNew={() => void openBrowserTab(undefined, state, group)}
         />
       )}
       <WallpaperSurface className="flex shrink-0 items-center gap-1 border-b border-line bg-canvas px-2 py-1">
