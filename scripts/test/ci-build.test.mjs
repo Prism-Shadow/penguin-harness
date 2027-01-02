@@ -15,6 +15,8 @@
  *   reports the failing status.
  * - Given a build cache, when a fresh checkout restores and builds, then no package is built twice
  *   and every built file is back; after an edit, exactly the packages that read it build again.
+ * - Given a cache whose path starts with a drive letter, when a build is filed and restored, then
+ *   its files are back.
  * - Given a package that reads another with no package.json edge, a dependency cycle, the lockfile,
  *   a build script or an environment variable builds read, when it changes, then the key of every
  *   package that could read it changes, and of no other.
@@ -202,6 +204,28 @@ describe("CI build order", () => {
       assert.equal(existsSync(env), false);
       assert.equal(readFileSync(local, "utf8"), "LOCAL=1");
     } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps builds in a cache named by a drive letter, as a Windows runner's is", () => {
+    const root = mkdtempSync(join(tmpdir(), "penguin-ci-drive-"));
+    const back = process.cwd();
+    // Here "D:" is a directory of this name, which GNU tar reads as a host on every system.
+    const entry = { cwd: root, cache: "D:/builds", dir: "packages/core", key: "build" };
+    const output = join(root, "packages/core/dist/index.js");
+    try {
+      process.chdir(root);
+      execFileSync("git", ["init", "--quiet"], { cwd: root });
+      writeFileSync(join(root, ".gitignore"), "dist/\n");
+      mkdirSync(dirname(output), { recursive: true });
+      writeFileSync(output, "built");
+      storeBuild(entry);
+      rmSync(output);
+      assert.ok(restoreBuild(entry));
+      assert.equal(readFileSync(output, "utf8"), "built");
+    } finally {
+      process.chdir(back);
       rmSync(root, { recursive: true, force: true });
     }
   });

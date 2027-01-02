@@ -19,13 +19,14 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readdirSync,
   renameSync,
   rmSync,
-  writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { checkoutFacts } from "./build-git-stamp.mjs";
@@ -233,26 +234,38 @@ const ignored = (cwd, dir) =>
         !/(?:^|\/)\.env(?:[./]|$)/i.test(file),
     );
 
+// tar reads and writes an entry through its standard streams, and never sees the entry's path: GNU
+// tar, which is the tar of Git Bash on a Windows runner, takes `D:\...` for a file on a host "D".
+
 /** Puts back what a build of `dir` wrote; false when the cache has no entry under `key`. */
 export function restoreBuild({ cwd, cache, dir, key }) {
   const entry = entryFile(cache, dir, key);
   if (!existsSync(entry)) return false;
   // Nothing an earlier build left may stay beside what the entry holds.
   for (const file of ignored(cwd, dir)) rmSync(join(cwd, file), { force: true });
-  execFileSync("tar", ["-xf", entry, "-C", cwd], { stdio: ["ignore", "ignore", "inherit"] });
+  const archive = openSync(entry, "r");
+  try {
+    execFileSync("tar", ["-xf", "-"], { cwd, stdio: [archive, "ignore", "inherit"] });
+  } finally {
+    closeSync(archive);
+  }
   return true;
 }
 
 /** Files what the build of `dir` wrote: the files under it that git ignores. */
 export function storeBuild({ cwd, cache, dir, key }) {
   mkdirSync(cache, { recursive: true });
-  const list = join(cache, `${dir.replaceAll("/", "+")}.files`);
   const entry = entryFile(cache, dir, key);
-  writeFileSync(list, ignored(cwd, dir).join("\0"));
-  execFileSync("tar", ["-cf", `${entry}.part`, "-C", cwd, "--null", "-T", list], {
-    stdio: ["ignore", "ignore", "inherit"],
-  });
-  rmSync(list);
+  const archive = openSync(`${entry}.part`, "w");
+  try {
+    execFileSync("tar", ["-cf", "-", "--null", "-T", "-"], {
+      cwd,
+      input: ignored(cwd, dir).join("\0"),
+      stdio: ["pipe", archive, "inherit"],
+    });
+  } finally {
+    closeSync(archive);
+  }
   renameSync(`${entry}.part`, entry);
 }
 

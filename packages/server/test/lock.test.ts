@@ -4,6 +4,9 @@
  * - A launch probe leaves a new root untouched and never owns a released root.
  * - A server racing a short shared probe can claim the root when the probe closes.
  * - A third party holding a shared lock must not let a server claim the root.
+ * - While one server runs, a second on the same root exits 3, whatever address it was given and
+ *   whether or not the discovery file is there; once the first has stopped, by signal or by the
+ *   desktop app's request, the next one starts.
  */
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -12,6 +15,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { tryLock } from "fs-native-extensions";
 import { describe, expect, it } from "vitest";
+import { mintApiToken } from "@prismshadow/penguin-library-auth/auth-token";
+import { SESSION_COOKIE } from "@prismshadow/penguin-library-auth/middleware";
 import {
   acquireRootOwner,
   acquireServerLock,
@@ -25,6 +30,12 @@ import {
 import { makeTempRoot } from "./helpers.js";
 
 const SERVER_DIR = fileURLToPath(new URL("..", import.meta.url));
+
+/**
+ * A loopback address besides 127.0.0.1. macOS gives its loopback interface no other IPv4 address,
+ * so a server cannot listen on 127.0.0.2 there.
+ */
+const OTHER_LOOPBACK = process.platform === "darwin" ? "::1" : "127.0.0.2";
 
 function deadPid(): number {
   return spawnSync(process.execPath, ["-e", ""]).pid ?? 2 ** 21;
@@ -45,7 +56,15 @@ function listen(host = "127.0.0.1"): Promise<{ port: number; close: () => Promis
 
 type ChildHandle = { child: ReturnType<typeof spawn>; closed: Promise<number | null> };
 type ServerOutcome =
-  | { status: "started"; port: number; portFile: string; stop: () => Promise<number | null> }
+  | {
+      status: "started";
+      port: number;
+      portFile: string;
+      /** Asks the server to stop as the desktop app does, and waits for its exit code. */
+      requestStop: () => Promise<number | null>;
+      /** SIGTERM. Windows cannot deliver one (Node ends the process instead): it asks there. */
+      stop: () => Promise<number | null>;
+    }
   | { status: "exited"; code: number | null; stderr: string };
 
 function runServer(
@@ -78,7 +97,7 @@ function runServer(
     const done = (fn: () => void) => {
       if (settled) return;
       settled = true;
-      watcher.close();
+      clearInterval(poll);
       clearTimeout(timer);
       fn();
     };
@@ -86,11 +105,27 @@ function runServer(
       if (!fs.existsSync(portFile)) return;
       const port = Number(fs.readFileSync(portFile, "utf8").trim());
       if (port > 0) {
-        const stop = () => (child.kill("SIGTERM"), closed);
-        done(() => resolve({ status: "started", pid: child.pid, port, portFile, stop }));
+        const requestStop = async () => {
+          const minted = mintApiToken(root, { via: "desktop" });
+          if (minted.outcome !== "minted") throw new Error(`no credential: ${minted.outcome}`);
+          // The App is at localhost; 127.0.0.1 is the address of previews, and has no API.
+          const at = host === "127.0.0.1" ? "localhost" : host;
+          const origin = `http://${at.includes(":") ? `[${at}]` : at}:${port}`;
+          const res = await fetch(`${origin}/api/desktop/shutdown`, {
+            method: "POST",
+            headers: { cookie: `${SESSION_COOKIE}=${minted.token}`, origin },
+          });
+          if (res.status !== 202) throw new Error(`shutdown: ${res.status} ${await res.text()}`);
+          return closed;
+        };
+        const stop = () =>
+          process.platform === "win32" ? requestStop() : (child.kill("SIGTERM"), closed);
+        const pid = child.pid;
+        done(() => resolve({ status: "started", pid, port, portFile, requestStop, stop }));
       }
     };
-    const watcher = fs.watch(root, check).on("error", () => {});
+    // Looked for as the desktop app does: on macOS an event of fs.watch can fail to come.
+    const poll = setInterval(check, 50);
     const timer = setTimeout(() => done(() => reject(new Error(`timeout\n${stderr}`))), 15_000);
     void closed.then((code) => {
       check();
@@ -210,8 +245,8 @@ describe("server lock", () => {
     const root = await makeTempRoot();
     const children: ChildHandle[] = [];
     try {
-      const a = await runServer(root, "127.0.0.2", "port-a", children);
-      expect(a.status).toBe("started");
+      const a = await runServer(root, OTHER_LOOPBACK, "port-a", children);
+      expect(a.status, a.status === "exited" ? a.stderr : "").toBe("started");
       if (a.status !== "started") return;
       const lockA = readServerLock(root);
       expect(lockA).toMatchObject({ pid: a.pid, port: a.port });
@@ -234,8 +269,8 @@ describe("server lock", () => {
       expect(fs.existsSync(a.portFile)).toBe(false);
 
       const d = await runServer(root, "127.0.0.1", "port-d", children);
-      expect(d.status).toBe("started");
-      if (d.status === "started") expect(await d.stop()).toBe(0);
+      expect(d.status, d.status === "exited" ? d.stderr : "").toBe("started");
+      if (d.status === "started") expect(await d.requestStop()).toBe(0);
       expect(readServerLock(root)).toBeNull();
     } finally {
       for (const p of children) {
