@@ -120,9 +120,10 @@ html:not(.dark) .opening-name img {
   color: var(--look-faint);
   font-size: 0.8125rem;
 }
-/* As high as the buttons they stand beside; a row of their own on a phone. */
+/* Lower than the buttons they stand beside: they are white in the dark theme too, and the download
+   comes first. A row of their own on a phone. */
 .opening-badges {
-  width: 24.75rem;
+  width: 20.5rem;
   max-width: 100%;
 }
 .opening .opening-models {

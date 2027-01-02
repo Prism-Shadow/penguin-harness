@@ -1,6 +1,8 @@
-/** The two listings the product stands on, as their sites draw them. */
+/**
+ * The two listings the product stands on, as their sites draw them on a light ground. Both stay so
+ * in the dark theme: the dark pictures have no colour.
+ */
 import { useState } from "react";
-import { useSiteTheme } from "@prismshadow/penguin-ui/site";
 import { S } from "../lib/strings";
 import { ExternalLink, ExternalLinkScope } from "./external-link";
 
@@ -27,7 +29,7 @@ function ListingBadge({
         {!ready && (
           <span
             aria-hidden="true"
-            className="absolute inset-0 flex items-center justify-center rounded-md border border-gray-300 bg-white text-sm font-semibold text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+            className="absolute inset-0 flex items-center justify-center rounded-md border border-gray-300 bg-white text-sm font-semibold text-gray-800"
           >
             {name}
           </span>
@@ -47,19 +49,18 @@ function ListingBadge({
 }
 
 export function ListingBadges({ className = "mx-auto max-w-[360px]" }: { className?: string }) {
-  const { dark } = useSiteTheme();
   return (
     <ExternalLinkScope>
       <div className={`flex items-center justify-center gap-2 ${className}`}>
         <ListingBadge
           href="https://www.producthunt.com/products/penguinharness"
-          src={`https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1202577&theme=${dark ? "dark" : "neutral"}&t=1784804711946`}
+          src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1202577&theme=neutral&t=1784804711946"
           name="Product Hunt"
           label={S.hero.productHuntBadge}
         />
         <ListingBadge
           href="https://watcha.cn/products/penguinharness"
-          src={`https://watcha.cn/api/v2/products/penguinharness/badge?style=1&dark=${dark}`}
+          src="https://watcha.cn/api/v2/products/penguinharness/badge?style=1&dark=false"
           name={S.hero.watcha}
           label={S.hero.watchaBadge}
         />

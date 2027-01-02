@@ -180,17 +180,19 @@ test("listing badges reserve their bounds through slow and failed artwork", asyn
   }
 });
 
-for (const colorScheme of ["light", "dark"]) {
-  test(`the listings keep their own colours (${colorScheme})`, async ({ page }) => {
+test("the listings show the same coloured pictures in both themes", async ({ page }) => {
+  await speak(page, "en");
+  // As their sites do: in colour for a light ground, without any for a dark one.
+  for (const site of ["https://api.producthunt.com/widgets/**", "https://watcha.cn/api/**"])
+    await page.route(site, (route) => {
+      const fill = /dark=true|theme=dark/.test(route.request().url()) ? "#333" : "rgb(20,160,90)";
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="250" height="54"><rect width="250" height="54" fill="${fill}"/></svg>`,
+      });
+    });
+  for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-    await speak(page, "en");
-    for (const site of ["https://api.producthunt.com/widgets/**", "https://watcha.cn/api/**"])
-      await page.route(site, (route) =>
-        route.fulfill({
-          contentType: "image/svg+xml",
-          body: '<svg xmlns="http://www.w3.org/2000/svg" width="250" height="54"><rect width="250" height="54" fill="rgb(20,160,90)"/></svg>',
-        }),
-      );
     await page.goto("/");
     for (const name of ["PenguinHarness on Product Hunt", "PenguinHarness Watcha badge"]) {
       const badge = page.getByRole("link", { name }).first().locator("img");
@@ -205,10 +207,10 @@ for (const colorScheme of ["light", "dark"]) {
         context.drawImage(image, 0, 0);
         return [...context.getImageData(image.width / 2, image.height / 2, 1, 1).data.slice(0, 3)];
       }, picture);
-      expect(painted).toEqual([20, 160, 90]);
+      expect(painted, `${name}, ${colorScheme}`).toEqual([20, 160, 90]);
     }
-  });
-}
+  }
+});
 
 for (const [width, height, most, gap] of [
   [1440, 900, 0.6, 48],
