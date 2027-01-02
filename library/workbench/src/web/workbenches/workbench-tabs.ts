@@ -13,7 +13,7 @@ import { workbenchesBase } from "../api";
  * for its in-repo Self-Evolution Workbench, is left out: there is nothing to draw it with.
  */
 import { useEffect } from "react";
-import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
+import type { WorkbenchInfo } from "../../workbench";
 import { apiUrl } from "@prismshadow/penguin-web/internal";
 
 export type WorkbenchTab = {

@@ -24,7 +24,7 @@ import { windowEntryState, windowInFront, windowSearch } from "./app-window-addr
 import { APP_CENTER_PATH } from "./app-center-path";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router";
-import type { AppCenterShortcut, IconRef } from "@prismshadow/penguin-server/api";
+import type { AppCenterShortcut, IconRef } from "../../workbench";
 import {
   localizedText,
   type SystemShortcut,

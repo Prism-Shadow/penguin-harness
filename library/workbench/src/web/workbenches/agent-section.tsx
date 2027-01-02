@@ -8,7 +8,7 @@ import {
   toldFailure,
   toastFailure,
 } from "@prismshadow/penguin-web/internal";
-import type { WorkbenchesResponse } from "@prismshadow/penguin-server/api";
+import type { WorkbenchesResponse } from "../../api-types";
 import {
   PluginSectionContext,
   type AgentPluginSection,

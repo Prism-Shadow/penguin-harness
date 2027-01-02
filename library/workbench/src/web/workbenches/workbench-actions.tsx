@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import type { WorkbenchInfo, WorkbenchVersion } from "@prismshadow/penguin-server/api";
+import type { WorkbenchInfo, WorkbenchVersion } from "../../workbench";
 import {
   Button,
   ConfirmModal,

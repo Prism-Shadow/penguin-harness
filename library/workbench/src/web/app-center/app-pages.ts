@@ -72,8 +72,9 @@ export function AppNavigation({ children }: { children: ReactNode }) {
         current,
         fullPath,
         closeWindow(page: OpenPage) {
-          const record = apps.find((app) => "app:" + app.key === page.id);
-          return record ? () => closeApp(record.key) : undefined;
+          return page.kind === "window" && page.id.startsWith("app:")
+            ? () => closeApp(page.id.slice(4))
+            : undefined;
         },
         inLayer: (page: OpenPage) =>
           page.kind === "window" &&

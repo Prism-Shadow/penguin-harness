@@ -277,6 +277,13 @@ it("reports a restored source version for plugin update checks", async () => {
   expect((await listInstalledWorkbenches(root, project, agent))[0]?.version).toBe("2026.10.01.1");
 });
 
+it("skips dot-prefixed staging directories left behind by a removal", async () => {
+  await installPlugin(root, project, agent, plugin());
+  const staged = path.join(path.dirname(dir()), ".support.penguin-tmp-removing-1");
+  await fs.rename(dir(), staged);
+  expect(await listInstalledWorkbenches(root, project, agent)).toEqual([]);
+});
+
 it("reads card.onboarding when it names a shipped workbench and drops unknown ones", async () => {
   const okPkg = path.join(root, "multi-wb");
   await writeFiles(okPkg, {

@@ -66,7 +66,7 @@ export async function listInstalledWorkbenches(
   }
   const installed: InstalledWorkbench[] = [];
   for (const dir of dirs) {
-    if (!dir.isDirectory()) continue;
+    if (!dir.isDirectory() || dir.name.startsWith(".")) continue;
     const item = await receipt(path.join(base, dir.name));
     if (!item) continue;
     try {

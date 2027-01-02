@@ -6,7 +6,7 @@ import {
 } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-tabs";
 import { workbenchAppBase } from "../../manifest";
 import { describe, expect, it } from "vitest";
-import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
+import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 
 const UI = "/api/projects/p/agents/a/workbenches/demo/ui";
 const tab = (key: string, file: string) => ({

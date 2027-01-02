@@ -16,7 +16,7 @@
 import type { FailedWorkbench } from "./workbench-load-failure";
 import { useEffect, useState, type ReactNode } from "react";
 
-import type { AgentSummary } from "@prismshadow/penguin-server/api";
+import type { AgentSummary } from "@prismshadow/penguin-library-agent/types";
 import { Button, ConfirmModal, GlyphIcon, ICONS, toastError } from "@prismshadow/penguin-ui";
 import {
   apiErrorText,

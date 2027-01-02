@@ -149,7 +149,6 @@
     "./web/workbenches/workbench-tabs": "./src/web/workbenches/workbench-tabs.ts",
     "./web/app-center": "./src/web/app-center/index.ts",
     "./web/workbenches/workbench-repair": "./src/web/workbenches/workbench-repair.tsx",
-    "./web/workbenches/workbench-import": "./src/web/workbenches/workbench-import.ts",
     "./web/app-center/app-center-page": "./src/web/app-center/app-center-page.tsx",
     "./web/app-center/app-center-windows": "./src/web/app-center/app-center-windows.tsx",
     "./web/app-center/app-search": "./src/web/app-center/app-search.ts",

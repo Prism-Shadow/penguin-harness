@@ -11,5 +11,26 @@ export { WorkbenchExitBall } from "./exit-ball";
 export type { AppPageTabQuery } from "./use-app-page-tab";
 
 export { WorkbenchPageStatus } from "./workbench-page-status";
-export * from "./workbench-tabs";
+export {
+  CHAT_MODEL_MESSAGE,
+  CHAT_MODEL_REPLY,
+  FILL_APP_MESSAGE,
+  MAIN_MANIFEST_HREF,
+  OPEN_MODEL_SETTINGS_MESSAGE,
+  WORKBENCH_BUILDING_EVENT,
+  WORKBENCH_NEWS_SETTLE_MS,
+  WORKBENCH_UPDATED_EVENT,
+  appPageTab,
+  onWorkbenchUpdate,
+  runningWorkbenches,
+  useInstallManifest,
+  workbenchManifestHref,
+  workbenchTabsOf,
+  workbenchUiUrl,
+} from "./workbench-tabs";
+export type {
+  WorkbenchBuildingDetail,
+  WorkbenchTab,
+  WorkbenchUpdatedDetail,
+} from "./workbench-tabs";
 export { WorkbenchRepairButton, useWorkbenchRepair } from "./workbench-repair";
