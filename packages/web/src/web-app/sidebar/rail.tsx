@@ -1,4 +1,5 @@
 import { sidebarDeps } from "./deps";
+
 import { currentModeIndex, sectionsIn } from "./modes";
 import { useLocale } from "../../state/locale";
 import { useMemo, useRef, useState } from "react";
@@ -17,7 +18,7 @@ import { S } from "../../lib/strings";
 import { useShortcutTitle } from "../../lib/shortcuts/use-keymap";
 import { latestConversation, withoutOrgSessions } from "../../lib/session-grouping";
 import { NEW_CHAT_ICON, glyphOf } from "../../lib/nav-icons";
-import { APP_CENTER_PATH } from "../../lib/app-center-path";
+
 import { useOnSystemApp } from "../../lib/system-apps";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
 import { navPagesOf, pageTitle, useWebAppPages } from "../index";
@@ -269,7 +270,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
               ([item.to, ...(item.childPaths ?? [])].some((to) =>
                 isCurrentPath(to, location.pathname),
               ) ||
-                (item.to === APP_CENTER_PATH && onSystemApp))
+                (item.key === "apps" && onSystemApp))
             }
             renderLink={renderRouterLink}
             {...(item.note !== null ? { badge: <UpdateDot /> } : {})}

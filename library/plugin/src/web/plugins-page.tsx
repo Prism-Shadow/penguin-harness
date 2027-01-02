@@ -50,6 +50,7 @@
  * failed, or a machine dropped out of reach. Until this server has answered at least once, the
  * card's status and "used by" are placeholders (plugin-card.tsx).
  */
+import { appWindowPath } from "@prismshadow/penguin-library-workbench/web/lib/app-center-path";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
@@ -114,7 +115,6 @@ import {
   useRead,
   localizedText,
   toneInk,
-  appWindowPath,
   notifyPluginsChanged,
   toastInstall,
   requestSettings,

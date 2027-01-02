@@ -3,9 +3,7 @@
  * business app's (app.ts). A leaf module so the platform bundle can import
  * it without dragging the runtime shell into its graph.
  */
-import type { Context } from "hono";
-import type { AppEnv } from "./app-env.js";
-import type { UserRow } from "@prismshadow/penguin-library-principal";
+import type { Context, Env } from "hono";
 
 /**
  * The one question attribution asks of Project access. A structural port rather than the
@@ -42,15 +40,16 @@ export interface ProjectAccessProbe {
  * - Exceptions are swallowed entirely: throwing here would break onError itself
  *   (possibly recursively); any judgment failure falls back to unattributed.
  */
-export function attributedProjectId(
-  c: Context<AppEnv>,
+export function attributedProjectId<E extends Env>(
+  c: Context<E>,
   deps: { access: ProjectAccessProbe },
 ): string | undefined {
   try {
     const projectId = c.req.param("projectId");
     if (projectId === undefined) return undefined;
-    const user = c.get("user") as UserRow | undefined;
-    if (user === undefined) return undefined;
+    const user = (c as unknown as { get(key: string): unknown }).get("user") as
+      { readonly userId: string } | undefined;
+    if (user === undefined || typeof user.userId !== "string") return undefined;
     return deps.access.canAccess(user.userId, projectId) ? projectId : undefined;
   } catch {
     return undefined;

@@ -30,7 +30,7 @@ import { isValidId } from "@prismshadow/penguin-core";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { PluginModuleAskResponse, PluginModuleRequestsResponse } from "../types.js";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
 import type { ModuleActor, PluginModules } from "../mechanisms.js";
 import { PACKAGE_NAME } from "../loader.js";

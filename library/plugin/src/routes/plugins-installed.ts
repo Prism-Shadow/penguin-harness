@@ -72,7 +72,7 @@
 import { Hono } from "hono";
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type {
   InstalledPlugin,
   InstalledPluginsResponse,

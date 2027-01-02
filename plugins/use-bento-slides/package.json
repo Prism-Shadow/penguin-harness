@@ -24,6 +24,7 @@
     "icon.svg",
     "skills",
     "workbenches",
+    "workbenches/slides/dist",
     "hooks",
     "ifaces.json",
     "LICENSE",

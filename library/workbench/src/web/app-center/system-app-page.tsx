@@ -12,11 +12,11 @@
  *   app here (safe mode has none, or the viewer may not see it) says so, and the exit still leads
  *   to the App Center.
  */
+import { windowAddress } from "../lib/app-window-address";
 import { useMemo } from "react";
 import { useNavigate, useParams } from "react-router";
 import type { PaletteAction } from "@prismshadow/penguin-ui";
 import {
-  windowAddress,
   useFullPageFrameAddress,
   PageFrame,
   usePaletteActions,

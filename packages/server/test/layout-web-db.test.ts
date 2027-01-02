@@ -15,6 +15,7 @@ import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
 import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { SETTINGS_SCHEMA } from "@prismshadow/penguin-library-setting";
 import { TRACE_SCHEMA } from "@prismshadow/penguin-library-trace";
+import { WORKSPACE_SCHEMA } from "@prismshadow/penguin-library-workspace";
 import { rewriteWebDbPaths } from "../src/layout/web-db-paths.js";
 
 const FROM = "/data/acme";
@@ -31,6 +32,7 @@ beforeEach(() => {
     SESSION_SCHEMA,
     AGENT_API_SCHEMA,
     TRACE_SCHEMA,
+    WORKSPACE_SCHEMA,
   ]);
   db.prepare(
     "INSERT INTO users (user_id, password_hash, is_admin, created_at) VALUES ('admin', 'x', 1, ?)",

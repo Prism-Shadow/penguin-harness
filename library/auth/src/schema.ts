@@ -1,4 +1,4 @@
-/** Auth and account-data tables contributed to `DbModule.schemas` without depending on `Db`. */
+/** Auth tables contributed to `DbModule.schemas` without depending on `Db`. */
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import {
   AddColumn,
@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS users (
 );`),
   new AddColumn("ALTER TABLE users ADD COLUMN display_name TEXT;"),
   new AddColumn("ALTER TABLE users ADD COLUMN avatar TEXT;"),
+  new AddColumn("ALTER TABLE users ADD COLUMN initial_project_pending INTEGER NOT NULL DEFAULT 0;"),
   new CreateTable(`
 CREATE TABLE IF NOT EXISTS auth_sessions (
   token_hash TEXT PRIMARY KEY,               -- sha256(token) hex; the cookie stores only the raw token
@@ -33,25 +34,6 @@ CREATE TABLE IF NOT EXISTS auth_sessions (
     `CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires ON auth_sessions(expires_at);`,
   ),
   new CreateIndex(`CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id);`),
-  new CreateTable(`
-CREATE TABLE IF NOT EXISTS user_drafts (
-  user_id    TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-  draft_key  TEXT NOT NULL,                   -- <kind>:<id> (api/types.ts DRAFT_KINDS)
-  session_id TEXT,                            -- the Session the key names (session / a2ui kinds); NULL otherwise
-  project_id TEXT,                            -- the Project the key names (chat / parked / org / channel kinds); NULL otherwise
-  value_json TEXT NOT NULL,                   -- the draft as the Web App wrote it
-  updated_at TEXT NOT NULL,                   -- last write (ISO); the oldest go first when the user's bound is exceeded
-  PRIMARY KEY (user_id, draft_key)
-);`),
-  new CreateIndex(`CREATE INDEX IF NOT EXISTS idx_user_drafts_session ON user_drafts(session_id);`),
-  new CreateIndex(`CREATE INDEX IF NOT EXISTS idx_user_drafts_project ON user_drafts(project_id);`),
-  new CreateTable(`
-CREATE TABLE IF NOT EXISTS user_background_images (
-  user_id    TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
-  image      TEXT NOT NULL,                   -- data URL (image/png|jpeg|webp, <= BACKGROUND_IMAGE_MAX_CHARS characters)
-  image_id   TEXT NOT NULL,                   -- content hash; mirrored into ui_prefs.backgroundImageId so a browser fetches the image only when it changed
-  updated_at TEXT NOT NULL
-);`),
 ];
 
 @Component({
