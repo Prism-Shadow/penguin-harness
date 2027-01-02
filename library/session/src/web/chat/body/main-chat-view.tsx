@@ -139,6 +139,7 @@ export function createMainChatView(
   const input = selected && (
     <ChatInput
       controlRef={composerRef}
+      {...(scope.sessionUploads ? { draftUploads: scope.sessionUploads } : {})}
       status={stream.taskState}
       onSend={onSend}
       onSteer={onSteer}

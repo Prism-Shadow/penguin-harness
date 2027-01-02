@@ -1,7 +1,15 @@
-import { Activity, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import {
+  Activity,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { layer } from "@prismshadow/penguin-ui";
 import { useDockBounds, sessionAppPair, slotDomId, contextualDockPage } from "./session-app-dock";
-import { PaneFocus, PageIdentity } from "./page-focus";
+import { AttachmentTray } from "./attachment-tray";
+import { PaneFocus, PageIdentity, SessionPageUploads } from "./page-focus";
 import { usePageWorkspace } from "./page-workspace-context";
 
 const narrowQuery = "(max-width: 767px)";
@@ -30,9 +38,15 @@ export function PageSlot({
 }) {
   const workspace = usePageWorkspace();
   const bounds = useDockBounds(id);
+  const page = workspace?.layout.pages.find((item) => item.id === id);
+  // Hiding an Activity runs its effect cleanups. Keep uploads above it so they survive a
+  // switch and are released when this Session page closes, even if it closes while hidden.
+  const [uploads] = useState(() =>
+    page?.kind === "session" ? { tray: new AttachmentTray() } : undefined,
+  );
+  useEffect(() => () => uploads?.tray.dispose(), [uploads]);
   if (!workspace) return children;
   const { layout, current } = workspace;
-  const page = layout.pages.find((item) => item.id === id);
   const side = layout.visible.indexOf(id);
   const fullScreen = !!workspace.exitFullScreen;
   const pair = fullScreen ? null : sessionAppPair(layout);
@@ -76,7 +90,9 @@ export function PageSlot({
           {keepRunning ? (
             children
           ) : (
-            <Activity mode={shown ? "visible" : "hidden"}>{children}</Activity>
+            <SessionPageUploads.Provider value={uploads}>
+              <Activity mode={shown ? "visible" : "hidden"}>{children}</Activity>
+            </SessionPageUploads.Provider>
           )}
         </PaneFocus.Provider>
       </PageIdentity.Provider>
