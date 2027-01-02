@@ -14,7 +14,8 @@
  * - a decorative icon's hue (`icon-tint-*`) as a mark on the four page surfaces and on the
  *   navigation column — 3:1, in every theme, whether or not its recipe paints decorative icons
  *   in them;
- * - a tone's ink on its own tint (`tone-*-bg`, a badge) and a solid badge's label on its fill — 4.5:1;
+ * - a tone's ink on its own tint (`tone-*-bg`, a badge) laid over each page surface and the overlay,
+ *   and a solid badge's label on its fill — 4.5:1;
  * - the accent's label on the accent at rest and on hover (the primary button) — 4.5:1 — and the
  *   accent as a mark on the page and the card (a selected row's `>`, a link-coloured glyph) —
  *   3:1; both for the theme's own accent and, in the second suite, for every preset the theme
@@ -69,6 +70,8 @@ import { ICON_TINT_NAMES } from "../src/components/icons/sets";
 interface Pair {
   readonly fg: TokenName;
   readonly bg: TokenName;
+  /** The surface a translucent `bg` is laid over, where it is not `layerBelow`'s. */
+  readonly over?: TokenName;
   readonly min: number;
 }
 
@@ -239,11 +242,12 @@ const pairsFor = (mode: ThemeModeName): readonly Pair[] => [
     ];
   }),
   ...TONES.flatMap((tone) => [
-    {
+    ...[...PAGE_SURFACES, "--ui-overlay" as const].map((over) => ({
       fg: `--ui-tone-${tone}-fg` as TokenName,
       bg: `--ui-tone-${tone}-bg` as TokenName,
+      over,
       min: 4.5 as const,
-    },
+    })),
     {
       fg: `--ui-tone-${tone}-emphasis-fg` as TokenName,
       bg: `--ui-tone-${tone}-emphasis` as TokenName,
@@ -273,10 +277,14 @@ function layerBelow(bg: TokenName): TokenName | "base" | "worst" {
 type Resolve = (name: TokenName) => Rgba | string;
 
 /** The opaque colour a background token shows, composited down its layers; a string is an error. */
-function opaqueBackground(bg: TokenName, mode: ThemeModeName, resolve: Resolve): Rgba | string {
+function opaqueBackground(
+  bg: TokenName,
+  mode: ThemeModeName,
+  resolve: Resolve,
+  below: TokenName | "base" | "worst" = layerBelow(bg),
+): Rgba | string {
   const color = resolve(bg);
   if (typeof color === "string") return color;
-  const below = layerBelow(bg);
   // The page sits on the UA canvas; a frosted layer is measured over the worst content it can
   // float over — the opposite extreme.
   const under =
@@ -300,7 +308,7 @@ function measure(
 ): { ratio: number; detail: string } | string {
   const fg = resolve(pair.fg);
   if (typeof fg === "string") return fg;
-  const bg = opaqueBackground(pair.bg, mode, resolve);
+  const bg = opaqueBackground(pair.bg, mode, resolve, pair.over);
   if (typeof bg === "string") return bg;
   const ratio = contrastRatio(fg, bg);
   return { ratio, detail: `${formatColor(composite(fg, bg))} on ${formatColor(bg)}` };
@@ -393,7 +401,8 @@ describe("theme contrast", () => {
         const failures: string[] = [];
         for (const pair of pairsFor(mode)) {
           const result = measure(pair, mode, resolve);
-          const name = `${pair.fg} on ${pair.bg}`;
+          const over = pair.over === undefined ? "" : ` over ${pair.over}`;
+          const name = `${pair.fg} on ${pair.bg}${over}`;
           if (typeof result === "string") failures.push(`${name}: ${result}`);
           else if (result.ratio < pair.min && excepted(pair) === undefined) {
             failures.push(

@@ -904,6 +904,14 @@ describe("model-catalog", () => {
     expect(promotions.filter((p) => p.provider === "penguin-go")).toEqual([]);
   });
 
+  it("bills Gemini at its list price: the introductory offers ended on 2026-11-30 and 2026-12-31", () => {
+    const ended = MODEL_CATALOG.filter((m) =>
+      /^(google\/)?gemini-(4-argon|3\.[68]-flash)$/.test(m.modelId),
+    ).filter((m) => m.provider === "google" || m.provider === "openrouter");
+    expect(ended).toHaveLength(6);
+    for (const m of ended) expect(effectivePricing(m), m.modelId).toEqual(m.pricing);
+  });
+
   it("a gateway row pins its protocol and an https endpoint, and every preset outside the first-party groups runs on an endpoint", () => {
     // Never left to MMSP's family routing, which would throw outright on an owner-prefixed id
     // (openai/gpt-*, anthropic/claude-*) and send deepseek-ai/* to DeepSeek's client.

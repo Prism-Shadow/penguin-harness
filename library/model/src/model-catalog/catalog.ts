@@ -17,8 +17,7 @@
  * the direct qwen3.8-flash: 2026-08-26; the TokenDance Doubao Seed rows (seed-2.1-pro,
  * seed-2.1-turbo, seed-evolving): 2026-09-02; the vLLM group: 2026-09-03; the GPT-6 Astra
  * rows (direct + OpenRouter): 2026-09-09; the whole Gemini 3.x line-up, direct + OpenRouter —
- * the 3.6 / 3.8 Flash launch discounts declared, every other row re-read and unchanged:
- * 2026-09-09; the OpenRouter and TokenDance V4.1 Flash rows, and TokenDance's running
+ * every row re-read: 2026-09-09, the end of the 3.6 / 3.8 Flash launch discounts: 2026-12-31; the OpenRouter and TokenDance V4.1 Flash rows, and TokenDance's running
  * promotions plus its Doubao Seed display names: 2026-09-10; the Penguin Go resale lineup,
  * matched to the relay's current generic-client model export: 2026-09-11, its DeepSeek rows to
  * DeepSeek's own lineup: 2026-09-16; the OpenRouter z-ai/glm-5.3-flash row: 2026-09-16; and
@@ -1324,18 +1323,14 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // Same Gemini cache conventions as the gemini-3.6-flash row below. OpenRouter passes
-    // Google's launch discount through, so it bills $0.075/$0.75/$3.75 — the list price less
-    // 50%, declared in `discount` so the $0.15/$1.50/$7.50 list survives the promotion (same
-    // treatment as the 3.6 row below). Gemini 3.7 Flash is no longer listed beside it: Google
-    // retires that id and reroutes it to 3.8 Flash.
+    // Same Gemini cache conventions as the gemini-3.6-flash row below. Gemini 3.7 Flash
+    // is no longer listed beside it: Google retires that id and reroutes it to 3.8 Flash.
     modelId: "google/gemini-3.8-flash",
     displayName: "Gemini 3.8 Flash",
     provider: "openrouter",
     contextWindow: 1048576,
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 7.5),
-    discount: 0.5,
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1344,18 +1339,14 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // cache_read is billed as its own bucket in the cost center, and an input-priced
     // cache_read would overstate cache-heavy Gemini spend 10x; cache_write repeats the input
     // price (see the block comment — Gemini publishes storage-per-hour, not per-token write),
-    // matching the direct-vendor Gemini rows below. OpenRouter bills $0.075/$0.75/$3.75
-    // today (endpoints API, read 2026-09-09): it reports that halved rate as its plain price
-    // with `discount: 0`, but it is Google's launch discount passed through and ends with it
-    // on 2026-12-31, so this row records the list price and the promotion the way its
-    // siblings do.
+    // matching the direct-vendor Gemini rows below. OpenRouter passed Google's
+    // introductory half price through, which ended on 2026-12-31.
     modelId: "google/gemini-3.6-flash",
     displayName: "Gemini 3.6 Flash",
     provider: "openrouter",
     contextWindow: 1048576,
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 7.5),
-    discount: 0.5,
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -3942,43 +3933,36 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: true,
   },
   {
-    // ai.google.dev/gemini-api/docs/pricing#gemini-4-argon (2026-10-14): standard list
-    // prices with a 50% introductory discount through 2026-11-30. Only implicit caching
-    // is supported; cache_write is the ordinary input price.
+    // Standard rates; the introductory half price ended on 2026-11-30 (Google's changelog of
+    // 2026-12-01). Deprecated: since 2026-12-15 Google routes the id to gemini-4-carbon at the same
+    // rates, and new Google projects can't call it (aistudio.google.com/docs/deprecations, read
+    // 2026-12-25). Only implicit caching is supported; cache_write is the ordinary input price.
     modelId: "gemini-4-argon",
     displayName: "Gemini 4 Argon",
     provider: "google",
     contextWindow: 1048576,
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 4, 20),
-    discount: 0.5,
     supportsVision: true,
   },
   {
-    // Same list price and same launch discount as the gemini-3.6-flash row below: Google
-    // halves all three rates through 2026-12-31. Like that row this one declares the
-    // promotion in `discount`, so the list price stays on file — here and in a Project, which
-    // is seeded with the fraction beside it — while the cost center bills the 0.075/0.75/3.75
-    // Google actually charges today. One field to delete when the promotion lapses.
+    // Standard rates, like the gemini-3.6-flash row's below: the introductory half price ended on
+    // 2026-12-31 (Google's pricing page, read that day).
     modelId: "gemini-3.8-flash",
     displayName: "Gemini 3.8 Flash",
     provider: "google",
     contextWindow: 1048576,
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 7.5),
-    discount: 0.5,
     supportsVision: true,
   },
   {
-    // Same list price and same launch discount as the 3.8 row: Google halves all three rates
-    // through 2026-12-31 (Google's pricing page, read 2026-09-09).
     modelId: "gemini-3.6-flash",
     displayName: "Gemini 3.6 Flash",
     provider: "google",
     contextWindow: 1048576,
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 7.5),
-    discount: 0.5,
     supportsVision: true,
   },
   {
