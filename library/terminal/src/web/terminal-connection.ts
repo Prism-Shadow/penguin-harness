@@ -97,6 +97,7 @@ export class TerminalConnection {
   private attempt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private wakeTimer: ReturnType<typeof setTimeout> | null = null;
   /** The dial's clock: armed when a socket is created, disarmed when it opens. */
   private dialTimer: ReturnType<typeof setTimeout> | null = null;
   private lastSeenAt = 0;
@@ -192,15 +193,11 @@ export class TerminalConnection {
       return;
     }
     const probed = this.socket;
-    const askedAt = Date.now();
-    this.lastSeenAt = askedAt;
+    this.lastSeenAt = Date.now();
     this.ping();
-    if (!this.answersProbes) return; // nothing to conclude from an unanswered probe
-    setTimeout(() => {
-      if (this.socket !== probed || this.stopped) return;
-      if (this.lastSeenAt > askedAt) return; // it answered
-      this.drop(probed);
-    }, WAKE_PROBE_TIMEOUT_MS);
+    // Only incoming traffic cancels the deadline. Repeated wakes cannot extend it.
+    if (!this.answersProbes || this.wakeTimer !== null) return;
+    this.wakeTimer = setTimeout(() => this.drop(probed), WAKE_PROBE_TIMEOUT_MS);
   }
 
   private async connect(): Promise<void> {
@@ -250,6 +247,7 @@ export class TerminalConnection {
         },
         onMessage: (data) => {
           if (this.socket !== socket) return;
+          this.clearWakeProbe();
           this.lastSeenAt = Date.now();
           const frame = decodeFrame(data);
           if (!frame) return;
@@ -362,7 +360,14 @@ export class TerminalConnection {
     this.heartbeatTimer = setInterval(() => this.tick(), HEARTBEAT_INTERVAL_MS);
   }
 
+  private clearWakeProbe(): void {
+    if (this.wakeTimer === null) return;
+    clearTimeout(this.wakeTimer);
+    this.wakeTimer = null;
+  }
+
   private stopHeartbeat(): void {
+    this.clearWakeProbe();
     if (this.heartbeatTimer === null) return;
     clearInterval(this.heartbeatTimer);
     this.heartbeatTimer = null;
