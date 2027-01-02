@@ -231,6 +231,17 @@ export class ProjectService implements ProjectLifecycle {
       return;
     }
     const projectId = DEFAULT_PROJECT_ID;
+    // The row reserves the id, not completion. A restart may still owe the
+    // model configuration or the first app files. Never delete a resumed row.
+    const existing = this.projects.findById(projectId);
+    if (existing) {
+      if (existing.ownerUserId !== user.userId) throw new Error("Initial Project owner mismatch");
+      if ((await this.projectConfig.loadConfig(projectId)).models.length === 0) {
+        this.projectConfig.seedPresetPromotions(projectId);
+      }
+      await this.projectConfig.ensurePresetModels(projectId);
+      return this.seedProjectApps(projectId);
+    }
     const adopted = await dirExists(projectDir(this.root, projectId));
     // Only the CLI's default Project includes Support and may have a user-owned system_agent.
     const agents = await this.provisionAgents({ root: this.root, projectId });
@@ -274,6 +285,10 @@ export class ProjectService implements ProjectLifecycle {
       }
     }
     await this.linkOldPlace(projectId);
+    await this.seedProjectApps(projectId);
+  }
+
+  private async seedProjectApps(projectId: string): Promise<void> {
     await this.pluginModules.preinstall(projectId);
     await this.appSeeds.seedProject(projectId);
   }

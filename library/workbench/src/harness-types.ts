@@ -7,7 +7,7 @@
  * from THIS platform's interface table —
  *
  *   plugin.d.ts   what `@prismshadow/penguin-server/plugin` resolves to for this workbench
- *                 (./compile.ts): `WorkbenchHost`, `WorkbenchMain` and what they reach, plus
+ *                 (Toolchain): `WorkbenchHost`, `WorkbenchMain` and what they reach, plus
  *                 the shape of the default export
  *   ifaces.json   the slice of the table those declarations were rendered from — the
  *                 workbench's side of the interface comparison (the library iface-check module)
@@ -21,7 +21,7 @@
  * WITH them rather than overwriting them, which is what lets a removed host method be named
  * before the first call instead of failing at it. Deleting the directory is how a workbench
  * is moved onto the harness that runs it now. A dot-directory: no part of the revision or
- * the recorded versions, nothing the watcher reacts to, nothing `npm install` prunes.
+ * the recorded versions, nothing `npm install` prunes.
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -315,9 +315,10 @@ check: \`const sdk = "../sdk/workbench.js"; await import(sdk)\`.
 
 \`host.run\` starts a turn; it does not wait for completion. \`host.sessionResult(id)\` is a
 snapshot: \`running\`, \`completed\` with the final \`text\`, or \`failed\` with an \`error\`.
-Persist the Session id with \`host.setState\`, then poll from GET requests until terminal. Do not
-mark a running snapshot failed because its text is empty. Store small reports in host state;
-keep uploaded files in \`dataDir\` (below), never among the source. Never edit state.json by hand.
+Persist the Session id in your data directory, then poll from GET requests until terminal.
+Do not mark a running snapshot failed because its text is empty. Keep uploads out of source.
+Existing apps can use \`host.getState\` and \`host.setState\` until v0.3.0. They share one document
+at \`<dataDir>/state.json\`; reserve that name for the host.
 
 ## Choosing a model
 
@@ -396,10 +397,8 @@ it; delete \`.harness/\` to take it.
 
 ## Did it load
 
-Every save reloads the workbench. \`.build/status.json\` says what came of it: \`ok\`, the compiler's
-\`error\` when it did not load (the previous version keeps serving), the \`tabs\` now showing, and
-\`hints\` — things that loaded but are probably not what you meant, each with the edit that
-settles it. Read it after every edit before telling anyone the work is done.
+After editing, run check.mjs from the penguin-plugin skill to request a reload. If loading fails, the previous version keeps serving.
+Check the current load error in the App Center.
 `;
 
 /** Keeps `.harness/README.md` at this harness's text; best effort, it is documentation. */
