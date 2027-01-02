@@ -13,6 +13,7 @@ const NOTES: Record<string, Text> = {
   model: t("模型目录与账号", "catalog and accounts"),
   plugin: t("插件的下载与加载", "gets and loads plugins"),
   workbench: t("应用的编译与版本", "builds and versions apps"),
+  "agent-state": t("应用状态的版本历史", "app state version history"),
   workspace: t("文件夹和文件面板", "folders and files"),
   trace: t("读取和展示 Trace", "reads and shows Traces"),
   machine: t("SSH 连接与转发", "SSH links, forwarding"),
@@ -142,6 +143,14 @@ export const nodes: MapNodeInput[] = [
     t(
       "工作台的编译与版本，以及应用中心。",
       "Building and versioning workbenches, and the App Center.",
+    ),
+  ),
+  library(
+    "agent-state",
+    t("agent-state", "agent-state"),
+    t(
+      "Agent State 仓库的历史引擎、提交身份与残留清理。",
+      "Version-history engine, git identity and leftover cleanup for Agent State.",
     ),
   ),
   library(

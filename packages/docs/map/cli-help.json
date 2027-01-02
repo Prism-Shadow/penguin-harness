@@ -62,6 +62,8 @@
   "cost": 185,
   "exec": 72,
   "exec ls": 35,
+  "kit": 67,
+  "kit run": 51,
   "org": 319,
   "org calendar": 156,
   "org calendar add": 328,

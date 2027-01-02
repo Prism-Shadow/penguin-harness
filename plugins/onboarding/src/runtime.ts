@@ -11,7 +11,9 @@ export interface OnboardingStatus {
   failedAt?: "installing" | "booting";
 }
 
-export function createApplication(release: Pick<OnboardingStatus, "registry" | "homePath" | "total">) {
+export function createApplication(
+  release: Pick<OnboardingStatus, "registry" | "homePath" | "total">,
+) {
   let state: OnboardingStatus = { ...release, name: "", phase: "installing", fetched: 0 };
   let retry: (() => void) | undefined;
   let closed = false;

@@ -36,8 +36,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
-import type { VersionStore } from "@prismshadow/penguin-library-agent-state";
+import type { AgentStateHistory, VersionStore } from "@prismshadow/penguin-library-agent-state";
 import {
   DISABLED_MARKER,
   isWorkbenchId,

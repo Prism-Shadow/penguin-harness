@@ -599,11 +599,7 @@ function AppGrid() {
         ) ?? null);
 
   const create = (
-    <CreateButtons
-      size="sm"
-      aiLabel={S.aiCreate.withAi}
-      onAi={() => setAiOpen(true)}
-    />
+    <CreateButtons size="sm" aiLabel={S.aiCreate.withAi} onAi={() => setAiOpen(true)} />
   );
   const headerActions = (
     <>

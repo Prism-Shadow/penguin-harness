@@ -117,10 +117,7 @@ import {
   toastApiError,
   failureNode,
 } from "@prismshadow/penguin-web/internal";
-import {
-  DRAFT_SESSION_ID,
-  prepareNewChatDraft,
-} from "@prismshadow/penguin-web/internal-hub";
+import { DRAFT_SESSION_ID, prepareNewChatDraft } from "@prismshadow/penguin-web/internal-hub";
 import {
   AGENT_GROUP_BYS,
   groupByAuthor,

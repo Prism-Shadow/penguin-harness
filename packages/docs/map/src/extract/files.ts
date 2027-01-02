@@ -25,6 +25,7 @@ const FORMER = new Set(["initial-admin-password"]);
 
 /** A `path.join(root, …)` whose `root` is some other folder than the data root. */
 const OTHER_ROOTS = [
+  "library/plugin/src/release.ts",
   "packages/core/src/environment/tools/command/ripgrep.ts",
   "packages/core/src/plugin/library-host.ts",
   "plugins/agent-state-gix/src/binary.ts",
