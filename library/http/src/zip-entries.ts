@@ -85,10 +85,11 @@ function decodeEntryName(entry: yauzl.Entry): string {
 }
 
 /**
- * Verifies single-disk EOCD / ZIP64 counts and that `yauzl`'s metadata walk consumed the full
- * central-directory extent (yauzl stops at `totalEntries` without checking `cdSize` or per-disk
- * counts, so an undercounted EOCD could silently drop trailing entries). Uses yauzl's validated
- * raw `comment` length to index directly to the EOCD without re-scanning the archive.
+ * Verifies single-disk EOCD / ZIP64 counts, classic/ZIP64 sentinel consistency, and exact
+ * central-directory-to-trailer continuity (yauzl stops at `totalEntries` without checking
+ * `cdSize`, per-disk counts, or trailing gaps). Uses yauzl's validated raw `comment` length to
+ * index directly to the EOCD without re-scanning the archive. Single-disk archives without
+ * PKWARE central-directory digital signatures are accepted.
  */
 function assertCompleteCentralDirectory(zip: Uint8Array, zipfile: yauzl.ZipFile): void {
   const invalid = () =>
@@ -100,6 +101,13 @@ function assertCompleteCentralDirectory(zip: Uint8Array, zipfile: yauzl.ZipFile)
   if (view.getUint32(eocdOffset, true) !== 0x06054b50) throw invalid();
   const cdEnd = (zipfile as unknown as { readEntryCursor: number }).readEntryCursor;
 
+  const classicDisk = view.getUint16(eocdOffset + 4, true);
+  const classicCdStartDisk = view.getUint16(eocdOffset + 6, true);
+  const classicEntriesOnDisk = view.getUint16(eocdOffset + 8, true);
+  const classicTotalEntries = view.getUint16(eocdOffset + 10, true);
+  const classicCdSize = view.getUint32(eocdOffset + 12, true);
+  const classicCdOffset = view.getUint32(eocdOffset + 16, true);
+
   if (eocdOffset >= 20 && view.getUint32(eocdOffset - 20, true) === 0x07064b50) {
     const zip64Disk = view.getUint32(eocdOffset - 16, true);
     const zip64EocdrOffset = view.getBigUint64(eocdOffset - 12, true);
@@ -108,6 +116,10 @@ function assertCompleteCentralDirectory(zip: Uint8Array, zipfile: yauzl.ZipFile)
     if (zip64EocdrOffset > BigInt(eocdOffset - 20 - 56)) throw invalid();
     const pos = Number(zip64EocdrOffset);
     if (view.getUint32(pos, true) !== 0x06064b50) throw invalid();
+    const recordSize = view.getBigUint64(pos + 4, true);
+    if (recordSize < 44n || BigInt(pos) + 12n + recordSize !== BigInt(eocdOffset - 20)) {
+      throw invalid();
+    }
     const cdStartDisk = view.getUint32(pos + 20, true);
     const entriesOnDisk = view.getBigUint64(pos + 24, true);
     const totalEntries = view.getBigUint64(pos + 32, true);
@@ -117,28 +129,43 @@ function assertCompleteCentralDirectory(zip: Uint8Array, zipfile: yauzl.ZipFile)
       cdStartDisk !== 0 ||
       entriesOnDisk !== totalEntries ||
       cdOffset + cdSize !== BigInt(cdEnd) ||
-      cdEnd > pos
+      cdEnd !== pos
     ) {
       throw invalid();
     }
-    if (cdEnd + 4 <= pos && view.getUint32(cdEnd, true) === 0x02014b50) throw invalid();
+    if (
+      (classicDisk !== 0xffff && classicDisk !== 0) ||
+      (classicCdStartDisk !== 0xffff && classicCdStartDisk !== 0) ||
+      (classicEntriesOnDisk !== 0xffff && BigInt(classicEntriesOnDisk) !== entriesOnDisk) ||
+      (classicTotalEntries !== 0xffff && BigInt(classicTotalEntries) !== totalEntries) ||
+      (classicCdSize !== 0xffffffff && BigInt(classicCdSize) !== cdSize) ||
+      (classicCdOffset !== 0xffffffff && BigInt(classicCdOffset) !== cdOffset)
+    ) {
+      throw invalid();
+    }
     return;
   }
 
-  const cdStartDisk = view.getUint16(eocdOffset + 6, true);
-  const entriesOnDisk = view.getUint16(eocdOffset + 8, true);
-  const totalEntries = view.getUint16(eocdOffset + 10, true);
-  const cdSize = view.getUint32(eocdOffset + 12, true);
-  const cdOffset = view.getUint32(eocdOffset + 16, true);
   if (
-    cdStartDisk !== 0 ||
-    entriesOnDisk !== totalEntries ||
-    cdOffset + cdSize !== cdEnd ||
-    cdEnd > eocdOffset
+    classicDisk !== 0 ||
+    classicCdStartDisk !== 0 ||
+    classicEntriesOnDisk !== classicTotalEntries ||
+    classicCdOffset + classicCdSize !== cdEnd ||
+    cdEnd !== eocdOffset
   ) {
     throw invalid();
   }
-  if (cdEnd + 4 <= eocdOffset && view.getUint32(cdEnd, true) === 0x02014b50) throw invalid();
+}
+
+/** Rejects overlapping `[localHeaderStart, fileDataEnd)` entry spans (Fifield-style zip bombs). */
+function assertNoOverlappingRanges(ranges: Array<[number, number]>): void {
+  if (ranges.length < 2) return;
+  ranges.sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < ranges.length; i += 1) {
+    if (ranges[i]![0] < ranges[i - 1]![1]) {
+      throw badRequest("The zip archive contains overlapping entry ranges.");
+    }
+  }
 }
 
 async function openZip(zip: Uint8Array): Promise<yauzl.ZipFile> {
@@ -270,6 +297,8 @@ export async function readZipEntries(
     const out: Record<string, Uint8Array> = Object.create(null);
     const seen = new Set<string>();
     const kept: Array<{ name: string; entry: yauzl.Entry }> = [];
+    const ranges: Array<[number, number]> = [];
+    const cdStart = (zipfile as unknown as { readEntryCursor: number }).readEntryCursor;
     let declaredTotal = 0;
 
     // Phase 1: walk central-directory metadata lazily before inflating a single byte.
@@ -284,6 +313,12 @@ export async function readZipEntries(
       if (rejectBackslash && name.includes("\\")) {
         throw badRequest(`Invalid zip entry path (backslash): ${name}`);
       }
+      const local = await zipfile.readLocalFileHeaderPromise(entry, { minimal: true });
+      const dataEnd = local.fileDataStart + entry.compressedSize;
+      if (dataEnd > cdStart) {
+        throw badRequest("The zip archive has an invalid or ambiguous central directory.");
+      }
+      ranges.push([entry.relativeOffsetOfLocalHeader, dataEnd]);
       const isDirectory = name.endsWith("/");
       const keep = opts.filter
         ? opts.filter({
@@ -293,10 +328,7 @@ export async function readZipEntries(
             isDirectory,
           })
         : !isDirectory;
-      if (!keep) {
-        await zipfile.readLocalFileHeaderPromise(entry, { minimal: true });
-        return true;
-      }
+      if (!keep) return true;
 
       if (seen.has(name)) {
         throw opts.rejectDuplicate
@@ -329,6 +361,7 @@ export async function readZipEntries(
       return true;
     });
     assertCompleteCentralDirectory(zip, zipfile);
+    assertNoOverlappingRanges(ranges);
 
     // Phase 2: inflate only after every central-directory cap and special-file check passed.
     let actualTotal = 0;
@@ -385,12 +418,20 @@ export async function specialEntries(
       throw tooLarge(`The zip archive exceeds the ${maxEntries}-entry limit.`);
     }
     const found: string[] = [];
+    const ranges: Array<[number, number]> = [];
+    const cdStart = (zipfile as unknown as { readEntryCursor: number }).readEntryCursor;
     await walkZipEntries(zipfile, async (entry) => {
-      await zipfile.readLocalFileHeaderPromise(entry, { minimal: true });
+      const local = await zipfile.readLocalFileHeaderPromise(entry, { minimal: true });
+      const dataEnd = local.fileDataStart + entry.compressedSize;
+      if (dataEnd > cdStart) {
+        throw badRequest("The zip archive has an invalid or ambiguous central directory.");
+      }
+      ranges.push([entry.relativeOffsetOfLocalHeader, dataEnd]);
       if (isSpecialZipEntry(entry)) found.push(decodeEntryName(entry));
       return true;
     });
     assertCompleteCentralDirectory(zip, zipfile);
+    assertNoOverlappingRanges(ranges);
     return found;
   } catch (err) {
     if (err instanceof HttpError) throw err;

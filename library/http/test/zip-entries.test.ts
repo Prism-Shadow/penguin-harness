@@ -155,4 +155,39 @@ describe("unzipBounded integrity guards", () => {
     const out = await unzipBounded(cp437);
     expect(Object.keys(out)).toEqual(["café.md"]);
   });
+
+  it("rejects unexplained gaps between central directory and EOCD and conflicting ZIP64 classic fields", async () => {
+    const zip = zipSync({ "a.txt": strToU8("one") });
+    const eocdOffset = zip.byteLength - 22;
+    // Insert 8 unexplained gap bytes between the end of the central directory and the EOCD.
+    const gapped = new Uint8Array(
+      Buffer.concat([
+        Buffer.from(zip.subarray(0, eocdOffset)),
+        Buffer.alloc(8),
+        Buffer.from(zip.subarray(eocdOffset)),
+      ]),
+    );
+    await expect(unzipBounded(gapped)).rejects.toThrow(/invalid or ambiguous central directory/i);
+
+    const zip64 = new Uint8Array(makeZip64Archive("ok.txt", 0o100644));
+    const view = new DataView(zip64.buffer, zip64.byteOffset, zip64.byteLength);
+    // Put a conflicting non-sentinel classic entry count (2 != 1) while ZIP64 locator says 1.
+    view.setUint16(zip64.byteLength - 22 + 10, 2, true);
+    await expect(unzipBounded(zip64)).rejects.toThrow(/invalid or ambiguous central directory/i);
+  });
+
+  it("rejects archives whose central-directory entries point to overlapping local-header ranges", async () => {
+    const zip = zipSync({ "a.txt": strToU8("one"), "b.txt": strToU8("two") });
+    const overlapping = new Uint8Array(zip);
+    const view = new DataView(overlapping.buffer, overlapping.byteOffset, overlapping.byteLength);
+    const cdOffset = view.getUint32(overlapping.byteLength - 22 + 16, true);
+    const firstNameLen = view.getUint16(cdOffset + 28, true);
+    const firstExtraLen = view.getUint16(cdOffset + 30, true);
+    const firstCommentLen = view.getUint16(cdOffset + 32, true);
+    const secondCdOffset = cdOffset + 46 + firstNameLen + firstExtraLen + firstCommentLen;
+    // Point entry 2's relativeOffsetOfLocalHeader at entry 1's local header (offset 0).
+    view.setUint32(secondCdOffset + 42, 0, true);
+    await expect(unzipBounded(overlapping)).rejects.toThrow(/overlapping entry ranges/i);
+    await expect(specialEntries(overlapping)).rejects.toThrow(/overlapping entry ranges/i);
+  });
 });
