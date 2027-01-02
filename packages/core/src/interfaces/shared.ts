@@ -9,6 +9,7 @@
  *
  * Docs: packages/docs/content/interfaces.{zh,en}.md (site path /docs/interfaces).
  */
+import type { ToolPermission } from "./environment.js";
 import type {
   ApprovalDecision,
   ErrorCode,
@@ -57,8 +58,18 @@ export interface ApprovalReason {
   rule: string;
 }
 
-/** What `Session` tells an {@link ApproveFn} besides the call itself; empty means an ordinary call, decided by the approval mode. */
+/**
+ * What `Session` tells an {@link ApproveFn} besides the call itself. Plain data: it crosses from
+ * the Session plugin to a host that has its own copy of these types.
+ */
 export interface ApprovalContext {
+  /**
+   * The called tool's permission level, from the toolset of the Session that makes the call;
+   * `"rw"` for a tool that toolset doesn't have. A child's call carries the child's answer: the
+   * parent may have a tool of the same name with another level, so a host doesn't look the name
+   * up itself. Absent = the Session is older than this field.
+   */
+  permission?: ToolPermission;
   /** Present when the Project's security policy asks for a person (see {@link ApprovalReason}). */
   reason?: ApprovalReason;
 }

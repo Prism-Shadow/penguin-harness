@@ -185,8 +185,12 @@ export function readsVaultReferences(_entry: MCPServerConfig): boolean {
  */
 export function needsSignIn(config: Record<string, unknown>): boolean {
   if (config["oauth"] === undefined) return false;
-  const headers = config["headers"];
-  return !(
+  return !sendsAuthorization(config["headers"]);
+}
+
+/** Whether an entry's `headers` hold an `Authorization`: it then has a credential of its own. */
+export function sendsAuthorization(headers: unknown): boolean {
+  return (
     isRecord(headers) && Object.keys(headers).some((key) => key.toLowerCase() === "authorization")
   );
 }
