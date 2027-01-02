@@ -109,6 +109,10 @@
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
     },
+    "./published-sites": {
+      "types": "./dist/published-sites.d.ts",
+      "import": "./dist/published-sites.js"
+    },
     "./repo": {
       "types": "./dist/repo.d.ts",
       "import": "./dist/repo.js"

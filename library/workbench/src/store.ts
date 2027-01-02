@@ -87,7 +87,7 @@ export interface WorkbenchFolder {
   refused: string[];
   revision: string;
   uiRev: string | null;
-  pkg: { name: string; version: string | null; staticSite?: boolean };
+  pkg: { name: string; version: string | null };
   /**
    * The plugin icon (from `package.json#penguin.icon`, `icon.svg` at the root by default),
    * read through core's own reader: an SVG's markup or a PNG's bytes base64-encoded — safe
@@ -168,11 +168,7 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
   } catch {
     return null;
   }
-  let pkg: {
-    name?: unknown;
-    version?: unknown;
-    penguin?: { icon?: unknown; staticSite?: unknown };
-  } = {};
+  let pkg: { name?: unknown; version?: unknown; penguin?: { icon?: unknown } } = {};
   try {
     pkg = JSON.parse(raw) as typeof pkg;
   } catch {
@@ -193,7 +189,6 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
     revision: revisionOf(source),
     uiRev: ui.length === 0 ? null : revisionOf(ui),
     pkg: {
-      ...(pkg.penguin?.staticSite === true ? { staticSite: true } : {}),
       name: typeof pkg.name === "string" && pkg.name !== "" ? pkg.name : id,
       version: typeof pkg.version === "string" ? pkg.version : null,
     },

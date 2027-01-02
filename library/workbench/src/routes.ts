@@ -53,7 +53,7 @@ import { zipSync } from "fflate";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { agentDir } from "@prismshadow/penguin-core";
-import { containedFile, isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
+import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import type {
   AppCenterLayoutResponse,
   AppCenterResponse,
@@ -102,8 +102,8 @@ import type { AgentStateEngines } from "./engines.js";
 import { etagMatches, isPageSdkName, PAGE_SDK_CONTENT_TYPE, pageSdkFile } from "./page-sdk.js";
 import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
 import { workbenchManifest } from "./manifest.js";
-import type { WorkbenchPage } from "./page.js";
-import type { SiteHost } from "./published-sites.js";
+import { workbenchUiEntryPath, type WorkbenchPage } from "./page.js";
+import { snapshotPublishedSite, type SiteHost } from "./published-sites.js";
 import { isWorkbenchId, readFolder, workbenchesDir } from "./store.js";
 
 const MIME: Record<string, string> = {
@@ -478,9 +478,8 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
   }) => {
     const projectId = requireValidId(c as never, "projectId");
     const agentId = requireValidId(c as never, "agentId");
-    const project = deps.access.requireProjectAccess(c.var.user.userId, projectId);
-    const canManagePublications = !!deps.sites && (project?.role === "owner" || c.var.user.isAdmin);
-    return { projectId, agentId, canManagePublications };
+    deps.access.requireProjectAccess(c.var.user.userId, projectId);
+    return { projectId, agentId };
   };
   /**
    * The member a version a request records is by: their display name, when they set one.
@@ -491,7 +490,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     return name ? { name } : undefined;
   };
   app.get("/", async (c) => {
-    const { projectId, agentId, canManagePublications } = scope(c);
+    const { projectId, agentId } = scope(c);
     if (c.req.query("view") === "sidebar") {
       const apps = await deps.workbenches.sidebar(projectId, agentId);
       return c.json({ apps } satisfies WorkbenchSidebarResponse);
@@ -505,40 +504,40 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     return c.json({
       workbenches: items.filter((item) => item !== null),
       enabled,
-      canManagePublications,
     } satisfies WorkbenchesResponse);
   });
 
-  const publication = async (c: Context<AppEnv>) => {
-    const { projectId, agentId, canManagePublications } = scope(c);
+  const publication = (c: Context<AppEnv>) => {
+    const projectId = requireValidId(c as never, "projectId");
+    const agentId = requireValidId(c as never, "agentId");
+    const project = deps.access.requireProjectAccess(c.var.user.userId, projectId);
     const id = c.req.param("id");
     if (!id || !isWorkbenchId(id) || !deps.sites)
       throw new HttpError(404, "not_found", "No site host.");
-    if (!canManagePublications)
+    if (project?.role !== "owner" && !c.var.user.isAdmin)
       throw new HttpError(
         403,
         "publication_forbidden",
         "Only the project owner or an administrator can manage published sites.",
       );
-    const key = await deps.workbenches.installationKey(projectId, agentId, id);
-    return { projectId, agentId, id, sites: deps.sites(key) };
+    return { projectId, agentId, id, sites: deps.sites(`${projectId}/${agentId}/${id}`) };
   };
   app.get("/:id/publications", async (c) =>
-    c.json({ publications: await (await publication(c)).sites.list() }),
+    c.json({ publications: await publication(c).sites.list() }),
   );
   app.delete("/:id/publications/:site", async (c) => {
-    const { sites } = await publication(c);
+    const { sites } = publication(c);
     if (!(await sites.withdraw(c.req.param("site"))))
       throw new HttpError(404, "not_found", "No such publication.");
     return c.json({ ok: true });
   });
   app.post("/:id/publish", async (c) => {
-    const { projectId, agentId, id, sites } = await publication(c);
+    const { projectId, agentId, id, sites } = publication(c);
     const { at = "/" } = await readJson(c);
     if (typeof at !== "string" || !at.startsWith("/")) throw badRequest("Invalid page location");
-    const { title, entry, assets } = await deps.workbenches
-      .publicPage(projectId, agentId, id, at)
-      .catch(notFound);
+    const page = await deps.workbenches.open(projectId, agentId, id).catch(notFound);
+    if (page === null) throw new HttpError(404, "not_found", "No such workbench.");
+    const { title, entry, assets } = await snapshotPublishedSite(page, at);
     return c.json({ url: (await sites.deploy(assets, title, entry)).href });
   });
 
@@ -554,11 +553,9 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
 
   app.put("/enabled", async (c) => {
     const { projectId, agentId, enabled } = await switchRequest(c);
-    const listing = await deps.workbenches.setAgentEnabled(projectId, agentId, enabled);
-    return c.json({
-      ...listing,
-      canManagePublications: !!deps.sites,
-    } satisfies WorkbenchesResponse);
+    return c.json(
+      (await deps.workbenches.setAgentEnabled(projectId, agentId, enabled)) satisfies WorkbenchesResponse,
+    );
   });
 
   app.put("/:id/enabled", async (c) => {
@@ -745,8 +742,8 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const id = c.req.param("id");
     const rel = c.req.path.split(`/workbenches/${id}/ui/`)[1] ?? "";
     const decoded = safeDecode(rel);
-    const root = decoded === null ? null : await deps.workbenches.uiDir(projectId, agentId, id);
-    const file = root === null ? null : await containedFile(root, decoded!);
+    const page = decoded === null ? null : await deps.workbenches.open(projectId, agentId, id);
+    const file = page === null || !page.uiDir ? null : await containedFile(page.uiDir, decoded!);
     if (file === null)
       throw new HttpError(404, "not_found", "No such file in the workbench's ui/.");
     const body = await fs.readFile(file);
@@ -856,21 +853,7 @@ export function appCenterRoutes(deps: AppCenterRouteDeps) {
   return app;
 }
 
-/** Extracts the first safe relative `renderer.iframe.src` declared in `WebModule.sessionTabs`. */
-export function workbenchUiEntryPath(page: WorkbenchPage): string | null {
-  for (const manifest of page.manifests) {
-    const tabs = manifest.contributes["WebModule.sessionTabs"];
-    if (!Array.isArray(tabs)) continue;
-    for (const tab of tabs) {
-      const src = (tab as { renderer?: { iframe?: { src?: unknown } } } | null)?.renderer?.iframe
-        ?.src;
-      if (typeof src !== "string") continue;
-      const rel = src.trim().replace(/^\.\//, "");
-      if (isSafeRelPath(rel)) return rel;
-    }
-  }
-  return null;
-}
+export { workbenchUiEntryPath };
 
 /**
  * Single-page API Hono router (`<base>/api/*`) over a live `WorkbenchPage`, sharing this module's

@@ -126,7 +126,6 @@ import { normalizeLegacyHarnessTable } from "./workbench-compat.js";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
-import { isHtmlFile } from "@prismshadow/penguin-library-http/page-audio";
 import {
   openUiRuntime,
   requireUiRuntime,
@@ -136,7 +135,13 @@ import {
 import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
 import type { AgentStateEngines } from "./engines.js";
 import { WorkbenchNotFound } from "./errors.js";
-import { hostDecl, loadWorkbenchDefs, readWorkbenchPackage, webSlotsDecl } from "./page.js";
+import {
+  hostDecl,
+  loadWorkbenchDefs,
+  readWorkbenchPackage,
+  webSlotsDecl,
+  type WorkbenchPage,
+} from "./page.js";
 import type { VersionAuthor } from "./git-identity.js";
 import {
   HIDDEN_FROM_SIDEBAR,
@@ -171,9 +176,16 @@ const WATCH_SETTLE_MS = 300;
 /** What `createSession` takes as `approvalMode`: the two modes that never wait for a person. */
 const WORKBENCH_APPROVAL_MODES: readonly WorkbenchApprovalMode[] = ["allow-all", "deny-all"];
 
+const emptyTree: ModuleTree = {
+  api: () => {
+    throw new Error("workbench has no booted modules");
+  },
+  dispose: () => undefined,
+} as unknown as ModuleTree;
+
 interface Loaded {
-  publishEntry?: string;
   folder: WorkbenchFolder;
+  manifests: readonly Manifest[];
   tree: ModuleTree | null;
   main: {
     handle(request: WorkbenchRequest): Promise<WorkbenchResponse>;
@@ -255,9 +267,8 @@ export function loadHints(
  * the folder, under `ui/`) turned into the URL it is served from. The slot's shape was
  * checked with the tree; where a page may live is this host's rule.
  */
-function contributedTabs(manifests: readonly Manifest[], uiBase: string) {
+function contributedTabs(manifests: readonly Manifest[], uiBase: string): WorkbenchTab[] {
   const tabs: WorkbenchTab[] = [];
-  let firstPage: string | undefined;
   const keys = new Set<string>();
   for (const m of manifests) {
     for (const entry of m.contributes[`${WEB_MODULE}.${TABS_SLOT}`] ?? []) {
@@ -287,7 +298,6 @@ function contributedTabs(manifests: readonly Manifest[], uiBase: string) {
           `contribution '${tab.id}': renderer.iframe.src must be a file under ${UI_DIR}/ (got '${src}')`,
         );
       }
-      firstPage ??= src;
       const rest = src
         .slice(UI_DIR.length + 1)
         .split("/")
@@ -304,7 +314,7 @@ function contributedTabs(manifests: readonly Manifest[], uiBase: string) {
       });
     }
   }
-  return { tabs, firstPage };
+  return tabs;
 }
 
 /**
@@ -503,10 +513,7 @@ export class WorkbenchService implements Workbenches {
     if (folder === null) throw new WorkbenchNotFound("no such workbench");
     let tabs: WorkbenchTab[];
     try {
-      tabs = contributedTabs(
-        await readManifests(folder),
-        uiBase(projectId, agentId, folder.id),
-      ).tabs;
+      tabs = contributedTabs(await readManifests(folder), uiBase(projectId, agentId, folder.id));
     } catch {
       // A folder that declares nothing loadable is not a workbench the manifest can name:
       // the same 404 the session-gated routes answer for an unknown id.
@@ -641,63 +648,6 @@ export class WorkbenchService implements Workbenches {
     await this.load(projectId, agentId, folder);
   }
 
-  async installationKey(projectId: string, agentId: string, workbenchId: string) {
-    agentId = await this.canonicalAgentId(projectId, agentId);
-    const base = workbenchesDir(this.paths.root, projectId, agentId);
-    return key(projectId, agentId, (await this.canonicalId(base, workbenchId)) ?? workbenchId);
-  }
-
-  async publicPage(projectId: string, agentId: string, workbenchId: string, at: string) {
-    const loaded = await this.current(projectId, agentId, workbenchId);
-    const { main, folder, tabs, publishEntry: entry } = loaded;
-    if (!entry || (!main?.publicData && !folder.pkg.staticSite)) {
-      throw new HttpError(
-        409,
-        "not_publishable",
-        "This Workbench does not offer a standalone site.",
-      );
-    }
-    let title = tabs[0]?.title || folder.id;
-    let data: string | undefined;
-    if (main?.publicData) {
-      try {
-        const selection = await main.publicData(at);
-        title = selection.title;
-        data = JSON.stringify(selection.data);
-      } catch (err) {
-        throw new HttpError(
-          409,
-          "selection_unavailable",
-          err instanceof Error ? err.message : "Check the selected page.",
-        );
-      }
-      if (!data || data === "null")
-        throw new HttpError(409, "missing_data", "No public data selected.");
-    }
-    const uiRoot = await this.resolveUiDir(folder.dir, loaded.uiBuild);
-    if (uiRoot === null) {
-      throw new HttpError(409, "not_publishable", "This Workbench has no servable ui/ directory.");
-    }
-    const assets = await readUiDir(uiRoot);
-    const web = this.webFiles();
-    if (loaded.uiBuild) {
-      const runtime = requireUiRuntime(web);
-      for (const [name, bytes] of await runtime.publicFiles()) {
-        assets.set(`sdk/ui/${name}`, new Blob([bytes]));
-      }
-    }
-    const css = "workbench-ui.css";
-    if (web.kind === "dir") {
-      const file = await containedFile(web.dir, css);
-      if (file) assets.set(css, new Blob([await fs.promises.readFile(file)]));
-    } else {
-      const bytes = web.files.get(css);
-      if (bytes) assets.set(css, new Blob([new Uint8Array(bytes)]));
-    }
-    if (data !== undefined) assets.set("ui/site.json", new Blob([data]));
-    return { title, entry, assets };
-  }
-
   async dispatch(
     projectId: string,
     agentId: string,
@@ -711,7 +661,11 @@ export class WorkbenchService implements Workbenches {
     return loaded.main.handle(request);
   }
 
-  async uiDir(projectId: string, agentId: string, workbenchId: string): Promise<string | null> {
+  async open(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+  ): Promise<WorkbenchPage | null> {
     if (!isWorkbenchId(workbenchId)) return null;
     agentId = await this.canonicalAgentId(projectId, agentId);
     const pending = await this.migrate(projectId, agentId);
@@ -721,7 +675,43 @@ export class WorkbenchService implements Workbenches {
     if (id === null) return null;
     const dir = path.join(base, id);
     await this.refuseIfOff(projectId, agentId, id, dir);
-    return this.resolveUiDir(dir, await this.uiBuild(projectId, agentId, id));
+    const k = key(projectId, agentId, id);
+    let loaded = this.loaded.get(k);
+    if (!loaded) {
+      try {
+        loaded = await this.current(projectId, agentId, id);
+      } catch (err) {
+        if (err instanceof WorkbenchNotFound) return null;
+        throw err;
+      }
+    }
+    const uiDir = (await this.resolveUiDir(dir, loaded.uiBuild)) ?? "";
+    const kind = loaded.uiBuild ? "tsx" : loaded.main ? "plain" : "static";
+    return {
+      kind,
+      dir,
+      uiDir,
+      pageId: this.pageIds.get(k) ?? ("" as PageSource),
+      revision: loaded.folder.revision,
+      manifests: loaded.manifests,
+      tree: loaded.tree ?? emptyTree,
+      main: loaded.main,
+      uiRuntime: loaded.uiBuild ? this.runtime() : null,
+      baseCss: () => this.readBaseCss(),
+      disposed: false,
+      dispose: () => undefined,
+    };
+  }
+
+  private async readBaseCss(): Promise<Uint8Array | null> {
+    const web = this.webFiles();
+    const css = "workbench-ui.css";
+    if (web.kind === "dir") {
+      const file = await containedFile(web.dir, css);
+      return file ? await fs.promises.readFile(file) : null;
+    }
+    const bytes = web.files.get(css);
+    return bytes ? new Uint8Array(bytes) : null;
   }
 
   private async resolveUiDir(dir: string, build: string | null): Promise<string | null> {
@@ -729,7 +719,10 @@ export class WorkbenchService implements Workbenches {
     const segments = rel.split("/");
     const target = path.join(dir, ...segments);
     try {
-      const [realDir, realTarget] = await Promise.all([fs.promises.realpath(dir), fs.promises.realpath(target)]);
+      const [realDir, realTarget] = await Promise.all([
+        fs.promises.realpath(dir),
+        fs.promises.realpath(target),
+      ]);
       return realTarget === path.join(realDir, ...segments) ? target : null;
     } catch {
       return null;
@@ -1225,26 +1218,6 @@ export class WorkbenchService implements Workbenches {
     }
   }
 
-  /**
-   * The serving instance's compiled pages. A page can be asked for before anything
-   * in this process listed its workbench (a frame reloading after a restart), so an instance
-   * not yet loaded is loaded first.
-   */
-  private async uiBuild(
-    projectId: string,
-    agentId: string,
-    workbenchId: string,
-  ): Promise<string | null> {
-    const loaded = this.loaded.get(await this.installationKey(projectId, agentId, workbenchId));
-    if (loaded) return loaded.uiBuild;
-    try {
-      return (await this.current(projectId, agentId, workbenchId)).uiBuild;
-    } catch (err) {
-      if (err instanceof WorkbenchNotFound) return null;
-      throw err;
-    }
-  }
-
   private async current(projectId: string, agentId: string, workbenchId: string): Promise<Loaded> {
     agentId = await this.canonicalAgentId(projectId, agentId);
     const folder = await this.folder(projectId, agentId, workbenchId);
@@ -1280,7 +1253,6 @@ export class WorkbenchService implements Workbenches {
       revision: l.folder.revision,
       uiRev: l.folder.uiRev,
       tabs: l.tabs,
-      ...(l.publishEntry ? { publishable: true } : {}),
       loadedAt: l.loadedAt,
       error: l.error,
       hints: hintsOf(l),
@@ -1526,7 +1498,7 @@ export class WorkbenchService implements Workbenches {
     const appCenter = await readAppCenterManifest(folder.dir, folder.id);
     try {
       const manifests = await readManifests(folder);
-      const { tabs, firstPage } = contributedTabs(manifests, uiBase(projectId, agentId, folder.id));
+      const tabs = contributedTabs(manifests, uiBase(projectId, agentId, folder.id));
       const ts = await loadTypeScript(this.hmr.assetsDir());
       if (token.retired) throw new WorkbenchNotFound("no such workbench");
       // A new workbench takes its types from THIS harness; one that has them keeps them, and
@@ -1611,12 +1583,7 @@ export class WorkbenchService implements Workbenches {
       pages?.commit();
       next = {
         folder,
-        ...(firstPage &&
-        isHtmlFile(firstPage) &&
-        folder.files.includes(firstPage) &&
-        (main?.publicData || folder.pkg.staticSite)
-          ? { publishEntry: firstPage }
-          : {}),
+        manifests,
         tree,
         main,
         tabs,
@@ -1659,6 +1626,7 @@ export class WorkbenchService implements Workbenches {
       }
       next = {
         folder,
+        manifests: previous?.manifests ?? [],
         tree: previous?.tree ?? null,
         main: previous?.main ?? null,
         tabs: previous?.tabs ?? [],
@@ -2145,22 +2113,3 @@ function uiBase(projectId: string, agentId: string, workbenchId: string): string
 
 // `webSlotsDecl` and `hostDecl` are shared from `./page.js`.
 
-/** Reads every regular, non-linked file under a resolved servable `ui/` root into `ui/<rel>`. */
-async function readUiDir(root: string): Promise<Map<string, Blob>> {
-  const assets = new Map<string, Blob>();
-  const walk = async (dir: string, prefix: string): Promise<void> => {
-    const entries = await fs.promises.readdir(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.isSymbolicLink()) continue;
-      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        await walk(full, rel);
-      } else if (entry.isFile()) {
-        assets.set(`${UI_DIR}/${rel}`, new Blob([await fs.promises.readFile(full)]));
-      }
-    }
-  };
-  await walk(root, "");
-  return assets;
-}

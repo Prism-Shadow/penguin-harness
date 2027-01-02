@@ -49,10 +49,7 @@ export interface WorkbenchModuleCtx<Use> {
 }
 export interface WorkbenchRootModule {
   create(ctx: WorkbenchModuleCtx<{ host: WorkbenchHost }>): {
-    api: { main: WorkbenchMain & {
-      /** Select public JSON for a saved page location. Static pages need no handler. */
-      publicData?(at: string): Promise<{ title: string; data: unknown }>;
-    } } & Record<string, unknown>;
+    api: { main: WorkbenchMain } & Record<string, unknown>;
   };
 }
 /** Any other module of the package: what it uses is whatever its own manifest requires. */

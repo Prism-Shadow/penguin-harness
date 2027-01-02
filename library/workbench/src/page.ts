@@ -42,7 +42,9 @@ import {
 import { WorkbenchNotFound } from "./errors.js";
 import type { WorkbenchHost, WorkbenchMain } from "./mechanism.js";
 import type { WorkbenchPlatformTable } from "./ports.js";
-import { readFolder, readState, writeState } from "./store.js";
+import { hasTsxPages } from "./compile-ui.js";
+import { readFolder, readState, UI_DIR, writeState } from "./store.js";
+import type { UiRuntime } from "./ui-runtime.js";
 import { normalizeLegacyWorkbenchManifest } from "./workbench-compat.js";
 
 const HOST_MODULE = "Host";
@@ -62,19 +64,61 @@ export interface WorkbenchDescription {
   readonly manifests: readonly Manifest[];
 }
 
+/** The resolved runtime shape of a workbench folder. */
+export type WorkbenchKind = "plain" | "tsx" | "static";
+
 /** One live opened workbench instance bound to a `pageId`. */
 export interface WorkbenchPage {
+  readonly kind: WorkbenchKind;
   readonly dir: string;
+  /** Resolved servable `ui/` directory (`.build/<rev>/ui` for TSX, `ui/` otherwise), or empty when absent/linked. */
+  readonly uiDir: string;
   readonly pageId: PageSource;
   readonly revision: string;
   readonly manifests: readonly Manifest[];
   readonly tree: ModuleTree;
   /** Root module's `WorkbenchMain` handler, or `null` when the package provides none or after `dispose()`. */
   readonly main: WorkbenchMain | null;
+  /** Page runtime paired with compiled TSX pages, when `kind === "tsx"`. */
+  readonly uiRuntime?: UiRuntime | null;
+  /** Optional base stylesheet (`workbench-ui.css`) supplied by the host for standalone snapshots. */
+  readonly baseCss?: () => Promise<Uint8Array | null>;
   /** True once `dispose()` has retired this page. */
   readonly disposed: boolean;
   /** Disposes the module tree (idempotent). */
   dispose(): void;
+}
+
+/** Factory bound to a resolved workbench directory and type. */
+export interface ResolvedWorkbench {
+  readonly kind: WorkbenchKind;
+  readonly dir: string;
+  readonly uiDir: string;
+  readonly entry: string | null;
+  readonly description: WorkbenchDescription;
+  open(opts?: WorkbenchOpenOptions): Promise<WorkbenchPage>;
+}
+
+/** Optional overrides when resolving a workbench folder. */
+export interface WorkbenchResolveOptions {
+  /** Override the servable `ui/` directory (e.g. a compiled `.build/<rev>/ui`). */
+  uiDir?: string;
+}
+
+/** Extracts the first safe relative `renderer.iframe.src` declared in `WebModule.sessionTabs`. */
+export function workbenchUiEntryPath(page: Pick<WorkbenchPage, "manifests">): string | null {
+  for (const manifest of page.manifests) {
+    const tabs = manifest.contributes["WebModule.sessionTabs"];
+    if (!Array.isArray(tabs)) continue;
+    for (const tab of tabs) {
+      const src = (tab as { renderer?: { iframe?: { src?: unknown } } } | null)?.renderer?.iframe
+        ?.src;
+      if (typeof src !== "string") continue;
+      const rel = src.trim().replace(/^\.\//, "");
+      if (isSafeRelPath(rel)) return rel;
+    }
+  }
+  return null;
 }
 
 /** Context handed to `WorkbenchOpenOptions.createHost`. */
@@ -102,6 +146,12 @@ export interface WorkbenchOpenOptions {
   stateDir?: string;
   /** Resolve the declared main inside a separate build, keeping UI and identity at source. */
   entryRoot?: string;
+  /** Override the servable `ui/` directory (e.g. a compiled `.build/<rev>/ui`). */
+  uiDir?: string;
+  /** Page runtime paired with compiled TSX pages. */
+  uiRuntime?: UiRuntime | null;
+  /** Optional base stylesheet reader for standalone snapshots. */
+  baseCss?: () => Promise<Uint8Array | null>;
   /**
    * Override `WorkbenchHost` members published into the workbench tree.
    * Any omitted member falls back to `createMinimalWorkbenchHost(ctx)` (`pageId`, `state.json`, `log`,
@@ -123,7 +173,9 @@ export interface WorkbenchOpenOptions {
 export abstract class Workbench {
   /** Pure static read of `<dir>/package.json`; never compiles, boots, or allocates a `pageId`. */
   abstract describe(dir: string): Promise<WorkbenchDescription>;
-  /** Boot precompiled ESM folder `<dir>` into a live `WorkbenchPage`. */
+  /** Resolve a workbench directory's kind (`"plain" | "tsx" | "static"`) and return a bound opener factory. */
+  abstract resolve(dir: string, opts?: WorkbenchResolveOptions): Promise<ResolvedWorkbench>;
+  /** Boot folder `<dir>` into a live `WorkbenchPage` (static workbenches open with `main: null`). */
   abstract open(dir: string, opts?: WorkbenchOpenOptions): Promise<WorkbenchPage>;
 }
 
@@ -266,6 +318,19 @@ const noResources: Resources = {
   claim: () => undefined,
 };
 
+const emptyTree: ModuleTree = {
+  api: () => {
+    throw new Error("static workbench has no booted modules");
+  },
+  dispose: () => undefined,
+} as unknown as ModuleTree;
+
+function resolveKind(files: readonly string[], mainField: string | null, manifests: readonly Manifest[]): WorkbenchKind {
+  if (hasTsxPages(files)) return "tsx";
+  const providesMain = manifests.some((m) => Object.values(m.provides).includes(MAIN_IFACE));
+  return mainField !== null || providesMain ? "plain" : "static";
+}
+
 /** Published `WorkbenchHost` declaration from the host's interface table. */
 export function hostDecl(table: IfaceTable): IfaceDecl {
   const decl = table.ifaces[HOST_IFACE];
@@ -327,6 +392,31 @@ export class DirectoryWorkbench implements Workbench {
     };
   }
 
+  async resolve(dir: string, opts: WorkbenchResolveOptions = {}): Promise<ResolvedWorkbench> {
+    const resolved = this.resolveDir(dir);
+    const id = path.basename(resolved);
+    const folder = await readFolder(resolved, id);
+    if (folder === null) throw new WorkbenchNotFound(`no workbench at ${resolved}`);
+    const { main: mainField, manifests } = await readWorkbenchPackage(resolved);
+    const kind = resolveKind(folder.files, mainField, manifests);
+    const uiDir = opts.uiDir ?? path.join(resolved, UI_DIR);
+    const description: WorkbenchDescription = {
+      id: folder.id,
+      name: folder.pkg.name,
+      version: folder.pkg.version,
+      revision: folder.revision,
+      manifests,
+    };
+    return {
+      kind,
+      dir: resolved,
+      uiDir,
+      entry: workbenchUiEntryPath({ manifests }),
+      description,
+      open: (openOpts?: WorkbenchOpenOptions) => this.open(resolved, { uiDir, ...openOpts }),
+    };
+  }
+
   async open(dir: string, opts: WorkbenchOpenOptions = {}): Promise<WorkbenchPage> {
     if (this.disposed) throw new Error("workbench service disposed");
     const resolved = this.resolveDir(dir);
@@ -334,6 +424,34 @@ export class DirectoryWorkbench implements Workbench {
     const folder = await readFolder(resolved, id);
     if (folder === null) throw new WorkbenchNotFound(`no workbench at ${resolved}`);
     const { main: mainField, manifests } = await readWorkbenchPackage(resolved);
+    const kind = resolveKind(folder.files, mainField, manifests);
+    const uiDir = opts.uiDir ?? path.join(resolved, UI_DIR);
+    if (kind === "static") {
+      const pageId = opts.pageId ?? this.allocatePageId();
+      let pageDisposed = false;
+      const page: WorkbenchPage = {
+        kind,
+        dir: resolved,
+        uiDir,
+        pageId,
+        revision: folder.revision,
+        manifests,
+        tree: emptyTree,
+        main: null,
+        uiRuntime: opts.uiRuntime ?? null,
+        ...(opts.baseCss ? { baseCss: opts.baseCss } : {}),
+        get disposed() {
+          return pageDisposed;
+        },
+        dispose: () => {
+          if (pageDisposed) return;
+          pageDisposed = true;
+          this.live.delete(page);
+        },
+      };
+      this.live.add(page);
+      return page;
+    }
     const entry = await resolvePrecompiledEntry(opts.entryRoot ?? resolved, mainField);
     if (this.disposed) throw new Error("workbench service disposed");
 
@@ -400,11 +518,15 @@ export class DirectoryWorkbench implements Workbench {
     }
 
     const page: WorkbenchPage = {
+      kind,
       dir: resolved,
+      uiDir,
       pageId,
       revision: folder.revision,
       manifests,
       tree,
+      uiRuntime: opts.uiRuntime ?? null,
+      ...(opts.baseCss ? { baseCss: opts.baseCss } : {}),
       get main() {
         return pageDisposed ? null : main;
       },

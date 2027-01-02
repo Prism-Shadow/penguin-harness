@@ -206,7 +206,7 @@ function dirRuntime(root: string, manifest: UiRuntimeManifest): UiRuntime {
       const out = new Map<string, Uint8Array>();
       let entries: fs.Dirent[];
       try {
-        entries = fs.readdirSync(root, { recursive: true, withFileTypes: true });
+        entries = await fs.promises.readdir(root, { recursive: true, withFileTypes: true });
       } catch {
         return out;
       }

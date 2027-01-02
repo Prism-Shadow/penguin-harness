@@ -6,12 +6,6 @@
  * mechanism implements the reads and writes these name.
  */
 
-export interface WorkbenchPublication {
-  id: string;
-  url: string;
-  publishedAt: string;
-}
-
 /**
  * Descriptor and runtime status of one workbench as the server holds it.
  *
@@ -22,8 +16,6 @@ export interface WorkbenchPublication {
  * are read from its `package.json` as for one that runs. Such a descriptor omits `pageId`.
  */
 export interface WorkbenchInfo {
-  /** The loaded app offers a standalone site. */
-  publishable?: boolean;
   id: string;
   name: string;
   version: string | null;

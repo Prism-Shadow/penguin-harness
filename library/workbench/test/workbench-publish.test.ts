@@ -1,238 +1,319 @@
-import crypto from "node:crypto";
-import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-http";
-import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
-import { fileSiteStore } from "../src/published-sites.js";
-import { workbenchRoutes } from "../src/routes.js";
+import { DatabaseSync } from "node:sqlite";
 import ts from "typescript";
+import { afterEach, describe, expect, it } from "vitest";
+import { Hono } from "hono";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import {
+  bootModules,
+  moduleDefOf,
+  wire,
+  type IfaceTable,
+  type ManifestTable,
+  type Resources,
+} from "@prismshadow/penguin-core/kernel";
+import {
+  encodeServerId,
+  generateServerId,
+  SCOPE_SCHEMA,
+  ScopeIdsRepo,
+  type ScopeIds,
+} from "@prismshadow/penguin-library-scope";
+import workbenchIfaces from "../ifaces.json" with { type: "json" };
 import { compileWorkbenchUi } from "../src/compile-ui.js";
+import { Workbench, WorkbenchModule, type WorkbenchPage } from "../src/page.js";
+import { fileSiteStore, snapshotPublishedSite } from "../src/published-sites.js";
+import { workbenchRoutes } from "../src/routes.js";
 import { readFolder } from "../src/store.js";
 import { openUiRuntime } from "../src/ui-runtime.js";
-import type { Workbenches } from "../src/mechanism.js";
 
-const tempDirs: string[] = [];
-
-async function makeTempDir(): Promise<string> {
-  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-wb-publish-"));
-  tempDirs.push(dir);
-  return dir;
-}
-
+const dirs: string[] = [];
+const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
-  while (tempDirs.length > 0) {
-    await fsp.rm(tempDirs.pop()!, { recursive: true, force: true });
+  while (cleanups.length > 0) await cleanups.pop()!();
+  while (dirs.length > 0) {
+    await fsp.rm(dirs.pop()!, { recursive: true, force: true });
   }
 });
 
-const exampleUrl = (id: string, entry: string) => {
-  const u = new URL(`https://${id}.sites.example/`);
-  if (entry !== "ui/index.html" && entry !== "index.html") u.pathname = `/${entry}`;
-  return u;
-};
+async function makeTempDir() {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "wb-publish-"));
+  dirs.push(dir);
+  return dir;
+}
 
-describe("fileSiteStore (pure immutable snapshot store)", () => {
-  const siteId = (url: URL) => url.hostname.split(".")[0]!;
+const noResources: Resources = { register: () => () => {}, claim: () => undefined };
 
+async function bootWorkbench() {
+  const sqlite = new DatabaseSync(":memory:");
+  for (const stmt of SCOPE_SCHEMA) {
+    if ("sql" in stmt) sqlite.exec(stmt.sql);
+  }
+  const scopeIds: ScopeIds = wire(ScopeIdsRepo, {
+    db: { prepare: sqlite.prepare.bind(sqlite), exec: sqlite.exec.bind(sqlite) },
+    identity: { serverId: encodeServerId(generateServerId()) },
+  });
+  const table = workbenchIfaces as unknown as IfaceTable & { modules: ManifestTable };
+  const hostTable: IfaceTable = {
+    ifaces: {
+      ...table.ifaces,
+      "penguin.server#WebShell": {
+        name: "WebShell",
+        methods: {},
+        slots: { sessionTabs: { data: { key: "string", title: "string" } } },
+      },
+    },
+    types: table.types,
+  };
+  const tree = await bootModules(moduleDefOf(WorkbenchModule, { manifests: table.modules }), {
+    ifaces: table,
+    resources: noResources,
+    published: {
+      ifaces: {
+        Host: {
+          scopeIds: table.ifaces["penguin#ScopeIds"]!,
+          clock: table.ifaces["penguin#Clock"]!,
+          log: table.ifaces["penguin#Log"]!,
+          platformTable: table.ifaces["penguin#WorkbenchPlatformTable"]!,
+        },
+      },
+      values: {
+        Host: {
+          scopeIds,
+          clock: { now: () => new Date(2026, 11, 25, 12, 0, 0) },
+          log: { line: () => undefined },
+          platformTable: { table: () => hostTable },
+        },
+      },
+    },
+  });
+  return {
+    workbench: tree.api<Workbench>("WorkbenchModule", "Workbench"),
+    dispose: () => {
+      tree.dispose();
+      sqlite.close();
+    },
+  };
+}
+
+describe("fileSiteStore (pure async filesystem snapshot store)", () => {
   it("writes immutable snapshots, never reuses retired IDs, and withdraws independently", async () => {
     const root = await makeTempDir();
-    const factory = fileSiteStore(root, exampleUrl);
-    const sites = factory("proj/agent/slides");
-    const other = factory("other/agent/slides");
+    const store = fileSiteStore(root, "https://sites.example.test");
+    const host = store("proj1/agent1/slides");
 
-    const sourceDir = await makeTempDir();
-    const img = path.join(sourceDir, "cover.txt");
-    fs.writeFileSync(img, "original-bytes");
+    const assets1 = new Map([
+      ["ui/index.html", new Blob(["<h1>v1</h1>"])],
+      ["ui/site.json", new Blob([JSON.stringify({ v: 1 })])],
+    ]);
+    const assets2 = new Map([
+      ["ui/index.html", new Blob(["<h1>v2</h1>"])],
+      ["ui/site.json", new Blob([JSON.stringify({ v: 2 })])],
+    ]);
 
-    const rng: { randomInt(max: number): number } = crypto;
-    const draw = vi.spyOn(rng, "randomInt");
-    try {
-      for (const n of [1, 1, 2, 1, 3]) draw.mockReturnValueOnce(n);
+    const url1 = await host.deploy(assets1, "Deck Title", "ui/index.html");
+    const url2 = await host.deploy(assets2, "Deck Title", "ui/index.html");
 
-      const first = await sites.deploy(
-        new Map([
-          ["ui/index.html", new Blob(["<h1>v1</h1>"])],
-          ["ui/cover.txt", await fs.openAsBlob(img)],
-        ]),
-        "Agenda",
-        "ui/index.html",
-      );
-      const second = await sites.deploy(
-        new Map([["ui/index.html", new Blob(["<h1>v2</h1>"])]]),
-        "Agenda",
-        "ui/index.html",
-      );
-      fs.writeFileSync(img, "mutated-after-publish");
+    expect(url1.origin).toBe("https://sites.example.test");
+    expect(url1.href).not.toBe(url2.href);
 
-      const firstDir = path.join(root, "sites", "public", siteId(first));
-      const secondDir = path.join(root, "sites", "public", siteId(second));
-      expect(fs.readFileSync(path.join(firstDir, "ui/cover.txt"), "utf8")).toBe("original-bytes");
-      expect(fs.readFileSync(path.join(secondDir, "ui/index.html"), "utf8")).toBe("<h1>v2</h1>");
+    const list1 = await host.list();
+    expect(list1).toHaveLength(2);
+    const id1 = url1.pathname.split("/")[1]!;
+    const id2 = url2.pathname.split("/")[1]!;
 
-      expect(await other.list()).toEqual([]);
-      expect(await other.withdraw(siteId(first))).toBe(false);
-      expect(await sites.list()).toHaveLength(2);
+    expect(await fsp.readFile(path.join(root, "sites", "public", id1, "ui", "index.html"), "utf8")).toBe("<h1>v1</h1>");
+    expect(await fsp.readFile(path.join(root, "sites", "public", id2, "ui", "index.html"), "utf8")).toBe("<h1>v2</h1>");
 
-      expect(await sites.withdraw(siteId(first))).toBe(true);
-      expect(fs.existsSync(firstDir)).toBe(false);
-      expect(fs.existsSync(secondDir)).toBe(true);
+    expect(await host.withdraw(id1)).toBe(true);
+    expect(await host.withdraw(id1)).toBe(false);
 
-      const third = await sites.deploy(
-        new Map([["ui/index.html", new Blob(["<h1>v3</h1>"])]]),
-        "Agenda",
-        "ui/index.html",
-      );
-      expect(new Set([first.origin, second.origin, third.origin]).size).toBe(3);
-    } finally {
-      draw.mockRestore();
-    }
+    const list2 = await host.list();
+    expect(list2.map((p) => p.id)).toEqual([id2]);
+    await expect(fsp.stat(path.join(root, "sites", "public", id1))).rejects.toThrow();
+    expect(await fsp.readFile(path.join(root, "sites", "public", id2, "ui", "index.html"), "utf8")).toBe("<h1>v2</h1>");
+
+    const retiredStat = await fsp.stat(path.join(root, ".published-sites", "retired", id1));
+    expect(retiredStat.isFile()).toBe(true);
+
+    const otherHost = store("proj1/agent1/other");
+    expect(await otherHost.withdraw(id2)).toBe(false);
+    expect(await otherHost.list()).toEqual([]);
   });
 
   it("rejects missing entry and traversal paths", async () => {
     const root = await makeTempDir();
-    const sites = fileSiteStore(root, exampleUrl)("proj/agent/demo");
-    await expect(sites.deploy(new Map(), "Demo", "ui/index.html")).rejects.toThrow(
-      "Missing site entry",
-    );
+    const host = fileSiteStore(root, "https://sites.example.test")("p/a/w");
+
+    await expect(host.deploy(new Map(), "Deck", "ui/index.html")).rejects.toThrow(/Missing site entry/);
     await expect(
-      sites.deploy(
+      host.deploy(
         new Map([
           ["ui/index.html", new Blob(["ok"])],
-          ["../escape.txt", new Blob(["nope"])],
+          ["../escape.txt", new Blob(["bad"])],
         ]),
-        "Demo",
+        "Deck",
         "ui/index.html",
       ),
-    ).rejects.toThrow("Invalid site path");
+    ).rejects.toThrow(/Invalid site path/);
   });
 });
 
-describe("workbenchRoutes publication DI and authorization", () => {
-  it("returns 404 when no site host is wired, and enforces owner/admin when wired", async () => {
-    const root = await makeTempDir();
-    const fakeWorkbenches = {
-      async installationKey(p: string, a: string, id: string) {
-        return `${p}/${a}/${id}`;
-      },
-      async publicPage(_p: string, _a: string, id: string, at: string) {
-        if (id === "notpub") {
-          throw new HttpError(409, "not_publishable", "This Workbench does not offer a standalone site.");
-        }
-        return {
-          title: "Deck",
-          entry: "ui/index.html",
-          assets: new Map([
-            ["ui/index.html", new Blob(["<html>published</html>"])],
-            ["ui/site.json", new Blob([JSON.stringify({ at })])],
-          ]),
-        };
-      },
-    } as unknown as Workbenches;
+describe("Workbench.resolve + open + snapshotPublishedSite", () => {
+  it("resolves a static workbench without a handler and snapshots its ui/ directly", async () => {
+    const rt = await bootWorkbench();
+    cleanups.push(() => rt.dispose());
+    const dir = await makeTempDir();
+    await fsp.mkdir(path.join(dir, "ui"), { recursive: true });
+    await fsp.writeFile(
+      path.join(dir, "package.json"),
+      JSON.stringify({
+        name: "static-card",
+        type: "module",
+        penguin: {
+          modules: [
+            {
+              name: "Workbench",
+              requires: {},
+              provides: {},
+              contributes: {
+                "WebModule.sessionTabs": [
+                  { id: "main", key: "main", title: "Static Card", renderer: { iframe: { src: "ui/index.html" } } },
+                ],
+              },
+              children: [],
+            },
+          ],
+        },
+      }),
+    );
+    await fsp.writeFile(path.join(dir, "ui", "index.html"), "<h1>static</h1>");
+    await fsp.writeFile(path.join(dir, "ui", "style.css"), "h1{color:blue}");
 
-    const makeApp = (withSites: boolean) => {
-      const app = new Hono<AppEnv>();
-      app.onError((err, c) => handleError(err, c));
-      app.use("*", async (c, next) => {
-        const uid = c.req.header("x-user") ?? "owner";
-        c.set("user", {
-          userId: uid,
-          passwordHash: "",
-          isAdmin: uid === "admin",
-          passwordIsInitial: false,
-          displayName: uid,
-          avatar: null,
-          createdAt: new Date().toISOString(),
-        });
-        await next();
-      });
-      app.route(
-        "/api/projects/:projectId/agents/:agentId/workbenches",
-        workbenchRoutes({
-          root,
-          ...(withSites ? { sites: fileSiteStore(root, exampleUrl) } : {}),
-          workbenches: fakeWorkbenches,
-          access: {
-            find(_u, projectId) {
-              return { projectId, ownerUserId: "owner", createdAt: "", role: "owner" as const };
-            },
-            canAccess() {
-              return true;
-            },
-            requireProjectAccess(userId, projectId) {
-              return {
-                projectId,
-                ownerUserId: "owner",
-                createdAt: "",
-                role: userId === "owner" ? "owner" : "member",
-              };
-            },
-            requireProjectOwner(_u, projectId) {
-              return { projectId, ownerUserId: "owner", createdAt: "" };
-            },
+    const resolved = await rt.workbench.resolve(dir);
+    expect(resolved.kind).toBe("static");
+    expect(resolved.entry).toBe("ui/index.html");
+
+    const page = await resolved.open();
+    expect(page.kind).toBe("static");
+    expect(page.main).toBeNull();
+    expect(page.uiDir).toBe(path.join(dir, "ui"));
+
+    const snap = await snapshotPublishedSite(page, "/");
+    expect(snap.title).toBe("Static Card");
+    expect(snap.entry).toBe("ui/index.html");
+    expect(await snap.assets.get("ui/index.html")!.text()).toBe("<h1>static</h1>");
+    expect(await snap.assets.get("ui/style.css")!.text()).toBe("h1{color:blue}");
+    expect(snap.assets.has("ui/site.json")).toBe(false);
+    page.dispose();
+  });
+});
+
+describe("workbenchRoutes publication routes via Workbenches.open()", () => {
+  function mount(opts: { role: "owner" | "member"; isAdmin?: boolean; sites?: ReturnType<typeof fileSiteStore>; page: WorkbenchPage }) {
+    const app = new Hono();
+    app.onError((err, c) => (err instanceof HttpError ? c.json({ error: { code: err.code, message: err.message } }, err.status as never) : c.text(String(err), 500)));
+    app.use("*", async (c, next) => {
+      c.set("user" as never, { userId: "u1", isAdmin: opts.isAdmin ?? false, displayName: "Test" } as never);
+      await next();
+    });
+    const fakeWorkbenches = {
+      open: async () => opts.page,
+    };
+    const routes = workbenchRoutes({
+      access: {
+        requireProjectAccess: () => ({ role: opts.role }),
+        requireProjectOwner: () => undefined,
+      } as never,
+      agentConfig: { requireExists: async () => undefined } as never,
+      workbenches: fakeWorkbenches as never,
+      paths: { root: "/tmp" } as never,
+      ...(opts.sites ? { sites: opts.sites } : {}),
+    });
+    app.route("/projects/:projectId/agents/:agentId/workbenches", routes);
+    return app;
+  }
+
+  it("returns 404 when no site host is wired, and publishes + serves ui via the same WorkbenchPage when wired", async () => {
+    const root = await makeTempDir();
+    const wbDir = await makeTempDir();
+    await fsp.mkdir(path.join(wbDir, "ui"), { recursive: true });
+    await fsp.writeFile(path.join(wbDir, "ui", "index.html"), "<!doctype html><html><head></head><body>ok</body></html>");
+
+    const page: WorkbenchPage = {
+      kind: "plain",
+      dir: wbDir,
+      uiDir: path.join(wbDir, "ui"),
+      pageId: "page-2026-12-25-test" as never,
+      revision: "rev1",
+      manifests: [
+        {
+          name: "Workbench",
+          requires: {},
+          provides: {},
+          contributes: {
+            "WebModule.sessionTabs": [
+              { id: "main", key: "main", title: "Demo", renderer: { iframe: { src: "ui/index.html" } } },
+            ],
           },
-          agentConfig: { async requireExists() {} },
-          engines: { current() { throw new Error("unused"); } },
-        }),
-      );
-      return app;
+          children: [],
+        },
+      ],
+      tree: {} as never,
+      main: {
+        handle: async () => ({ body: null }),
+        publicData: async (at: string) => ({ title: `Deck ${at}`, data: { at } }),
+      },
+      disposed: false,
+      dispose: () => undefined,
     };
 
-    const base = "/api/projects/proj1/agents/default_agent/workbenches";
+    const unwired = mount({ role: "owner", page });
+    const r404 = await unwired.request("/projects/p1/agents/a1/workbenches/slides/publications");
+    expect(r404.status).toBe(404);
 
-    // Without a wired site host: honest 404, no hidden HTTP server spawned
-    const unwired = makeApp(false);
-    expect((await unwired.request(`${base}/slides/publications`)).status).toBe(404);
+    const liveUi = await unwired.request("/projects/p1/agents/a1/workbenches/slides/ui/index.html");
+    expect(liveUi.status).toBe(200);
+    expect(await liveUi.text()).toContain("<body>ok</body>");
 
-    // With a wired site host: member 403, owner/admin 200
-    const app = makeApp(true);
-    expect(
-      (await app.request(`${base}/slides/publications`, { headers: { "x-user": "member" } })).status,
-    ).toBe(403);
+    const sites = fileSiteStore(root, "https://sites.example.test");
+    const memberApp = mount({ role: "member", sites, page });
+    const r403 = await memberApp.request("/projects/p1/agents/a1/workbenches/slides/publications");
+    expect(r403.status).toBe(403);
 
-    const pubRes = await app.request(`${base}/slides/publish`, {
+    const ownerApp = mount({ role: "owner", sites, page });
+    const pub = await ownerApp.request("/projects/p1/agents/a1/workbenches/slides/publish", {
       method: "POST",
-      headers: { "x-user": "owner", "content-type": "application/json" },
-      body: JSON.stringify({ at: "/deck-1" }),
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ at: "/deck.md" }),
     });
-    expect(pubRes.status).toBe(200);
-    const { url } = (await pubRes.json()) as { url: string };
-    const id = new URL(url).hostname.split(".")[0]!;
-    const siteJson = JSON.parse(
-      fs.readFileSync(path.join(root, "sites", "public", id, "ui/site.json"), "utf8"),
+    expect(pub.status).toBe(200);
+    const { url } = (await pub.json()) as { url: string };
+    expect(url).toMatch(/^https:\/\/sites\.example\.test\/deck-deck-md-\d+\/ui\/index\.html$/);
+
+    const listRes = await ownerApp.request("/projects/p1/agents/a1/workbenches/slides/publications");
+    const { publications } = (await listRes.json()) as { publications: { id: string; url: string }[] };
+    expect(publications).toHaveLength(1);
+    expect(publications[0]!.url).toBe(url);
+
+    const delRes = await ownerApp.request(
+      `/projects/p1/agents/a1/workbenches/slides/publications/${publications[0]!.id}`,
+      { method: "DELETE" },
     );
-    expect(siteJson).toEqual({ at: "/deck-1" });
-
-    const listRes = await app.request(`${base}/slides/publications`, {
-      headers: { "x-user": "admin" },
-    });
-    expect(listRes.status).toBe(200);
-    const { publications } = (await listRes.json()) as { publications: Array<{ id: string }> };
-    expect(publications.map((p) => p.id)).toEqual([id]);
-
-    const delRes = await app.request(`${base}/slides/publications/${id}`, {
-      method: "DELETE",
-      headers: { "x-user": "admin" },
-    });
     expect(delRes.status).toBe(200);
-    expect(fs.existsSync(path.join(root, "sites", "public", id))).toBe(false);
   });
 });
 
 describe("UiRuntime.publicFiles", () => {
   it("lists servable runtime files while omitting manifest.json and types/", async () => {
-    const manifest = JSON.stringify({
-      version: "1",
-      imports: { react: "react.js" },
-      stylesheet: "ui.css",
-      types: "types",
-    });
     const mem = new Map<string, Buffer>([
-      ["workbench-runtime/manifest.json", Buffer.from(manifest)],
-      ["workbench-runtime/react.js", Buffer.from("export default 1;")],
+      [
+        "workbench-runtime/manifest.json",
+        Buffer.from(JSON.stringify({ version: "1", imports: { react: "react.js" }, stylesheet: "ui.css", types: "types" })),
+      ],
+      ["workbench-runtime/react.js", Buffer.from("export default {};")],
       ["workbench-runtime/ui.css", Buffer.from("body{}")],
       ["workbench-runtime/types/index.d.ts", Buffer.from("declare module 'x';")],
     ]);

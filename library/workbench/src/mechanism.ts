@@ -46,6 +46,7 @@ import type {
   WorkbenchAppCenter,
 } from "./workbench.js";
 import type { VersionAuthor } from "./git-identity.js";
+import type { WorkbenchPage } from "./page.js";
 
 /**
  * The approval modes a workbench may open a Session with, the levels its folders are shared at
@@ -59,6 +60,8 @@ export type { WorkbenchApprovalMode, WorkbenchDataLevel, WorkbenchDataPaths } fr
 @Interface()
 export abstract class WorkbenchMain {
   abstract handle(request: WorkbenchRequest): Promise<WorkbenchResponse>;
+  /** Optional public JSON snapshot for a saved page location, used when publishing a standalone site. */
+  abstract publicData?(at: string): Promise<{ title: string; data: unknown }>;
 }
 
 /**
@@ -239,23 +242,6 @@ export abstract class Workbenches {
     agentId: string,
     enabled: boolean,
   ): Promise<{ workbenches: WorkbenchInfo[]; enabled: boolean }>;
-  /** The installation's stable key, including when its editor is off. */
-  abstract installationKey(
-    projectId: string,
-    agentId: string,
-    workbenchId: string,
-  ): Promise<string>;
-  abstract publicPage(
-    projectId: string,
-    agentId: string,
-    workbenchId: string,
-    at: string,
-  ): Promise<
-    Opaque<
-      "WorkbenchPageAssets",
-      { title: string; entry: string; assets: ReadonlyMap<string, Blob> }
-    >
-  >;
   abstract dispatch(
     projectId: string,
     agentId: string,
@@ -263,11 +249,14 @@ export abstract class Workbenches {
     request: WorkbenchRequest,
   ): Promise<WorkbenchResponse>;
   /**
-   * The directory holding this workbench's servable `ui/` files (`.build/<rev>/ui` for a
-   * compiled TSX workbench, `ui/` for a plain one); null when the workbench does not exist
-   * or its `ui/` folder is missing or linked.
+   * Opens (or returns the serving) `WorkbenchPage` for this workbench, carrying its resolved
+   * kind, servable `uiDir`, manifests, and `main` handler. Null when the workbench does not exist.
    */
-  abstract uiDir(projectId: string, agentId: string, workbenchId: string): Promise<string | null>;
+  abstract open(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+  ): Promise<Opaque<"WorkbenchPage", WorkbenchPage> | null>;
   /**
    * A file of the page runtime this server serves compiled pages with (React and the shared
    * components), under a workbench that exists; null otherwise.
