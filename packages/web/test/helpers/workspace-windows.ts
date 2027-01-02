@@ -1,5 +1,5 @@
 import { createElement as h, type ReactNode } from "react";
-import * as dock from "@prismshadow/penguin-library-session/web/dock";
+import * as dock from "@prismshadow/penguin-library-session/web";
 import { PageWorkspace } from "../../src/lib/page-workspace";
 import { MainSidebarApps } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-apps";
 import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";

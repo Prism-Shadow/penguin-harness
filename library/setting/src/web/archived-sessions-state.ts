@@ -10,8 +10,9 @@
  * - The selection: rows chosen one by one, and groups chosen whole with Select all — every
  *   Session the group's count saw, loaded or not, but the rows unticked since and those a row's
  *   own button has acted on. A whole group is pinned to the time its count was read at, so
- *   acting on it touches no Session archived, created or run after that. Turning a page keeps
- *   it: it names Sessions, not places.
+ *   acting on it touches no Session archived, created or run after that. A row that changes
+ *   under its tick is unticked, and a delete leaves alone what was used since it was read, and says
+ *   how many stayed. Turning a page keeps the selection: it names Sessions, not places.
  * - A new query or filter starts over: no rows, every group on its first page, no selection.
  * - An action takes its rows off the page at once, then reads the counts and every shown group
  *   again (as far as each was read, so each keeps its page), so what is left is the server's
@@ -40,7 +41,6 @@ import type {
   ArchivedSessionsQuery,
   ServerEvent,
   SessionInfo,
-  SessionStatus,
 } from "@prismshadow/penguin-server/api";
 import * as api from "@prismshadow/penguin-web/internal";
 import { isPageSource } from "@prismshadow/amsp/records";
@@ -48,6 +48,7 @@ import {
   apiErrorText,
   activityKeyOf,
   failureOf,
+  sessionBackgroundTasks,
   showDeletionLeftovers,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -66,8 +67,8 @@ export const ARCHIVE_GROUP_PAGE = 20;
 /** The largest page one request may ask for (the route's own cap). */
 const ROWS_MAX = 100;
 
-/** Ids one batch request may name (the route's own cap). */
-const BATCH_MAX = 500;
+/** Sessions one batch request takes: a delete goes through them one by one, and must answer in time. */
+const BATCH_MAX = 20;
 
 /** How long a burst of live events gathers before the page reads itself again. */
 export const ARCHIVE_REFRESH_DELAY_MS = 300;
@@ -84,6 +85,8 @@ export interface ArchiveFilters {
  * has more below them, and the page shown.
  */
 export interface GroupRows extends HeldRows {
+  /** When these rows were read, or earlier, by the clock of the server they are on. */
+  asOf: string;
   /** The page shown, 0-based. */
   page: number;
   /** The group is being read from its top (its first read, or the page reading itself again). */
@@ -94,6 +97,7 @@ export interface GroupRows extends HeldRows {
 
 /** A group with nothing read yet. */
 const NO_ROWS: GroupRows = {
+  asOf: "",
   sessions: [],
   hasMore: false,
   page: 0,
@@ -101,12 +105,26 @@ const NO_ROWS: GroupRows = {
   turning: false,
 };
 
-/**
- * What an action acts on: some rows by id (a row's own buttons, with the machine of the group
- * they are in), or the selection (the bar's).
- */
-export type ArchiveTarget =
-  { kind: "ids"; ids: string[]; machineId?: string } | { kind: "selection" };
+/** One row, as it was read `until` then: with the machine of the group it is in. */
+interface RowTarget {
+  id: string;
+  machineId?: string | undefined;
+  until: string;
+}
+
+/** What an action acts on: a row (its own buttons), or the selection (the bar's). */
+export type ArchiveTarget = ({ kind: "row" } & RowTarget) | { kind: "selection" };
+
+/** A row's target. A row can tell of activity after its group was read. */
+export const rowTarget = (
+  { asOf }: GroupRows,
+  { sessionId, lastActiveAt }: SessionInfo,
+  machineId: string | undefined,
+): RowTarget => ({
+  id: sessionId,
+  machineId,
+  until: lastActiveAt > asOf ? lastActiveAt : asOf,
+});
 
 /**
  * A group chosen whole with Select all: every Session its count saw at `until`, loaded or not,
@@ -221,7 +239,17 @@ export function wholeGroupChosen(state: ArchiveState, group: ArchivedSessionGrou
 
 /** How many Sessions an action on `target` acts on, as the confirm before a delete counts them. */
 export function targetCount(state: ArchiveState, target: ArchiveTarget): number {
-  return target.kind === "ids" ? target.ids.length : selectedCount(state);
+  return target.kind === "row" ? 1 : selectedCount(state);
+}
+
+/** In how many of the rows named one by one something still runs, which a delete stops. */
+export function runningCount(state: ArchiveState, target: ArchiveTarget): number {
+  const named = (id: string) =>
+    target.kind === "row" ? id === target.id : state.selection.picked.has(id);
+  return [...state.rows.values()]
+    .flatMap((rows) => rows.sessions)
+    .filter((s) => named(s.sessionId) && (s.status !== "idle" || sessionBackgroundTasks(s) > 0))
+    .length;
 }
 
 const query = (filters: ArchiveFilters): ArchivedSessionsQuery => ({
@@ -277,6 +305,8 @@ export function touchesArchive(ev: ServerEvent): boolean {
 
 export function createArchiveStore(
   onError: (message: string, error: unknown) => void = () => undefined,
+  /** Hears how many Sessions a delete left. */
+  onStayed: (count: number) => void = () => undefined,
 ) {
   /** Invalidates the answers of a read (a load or a refresh) that a newer one replaced. */
   let gen = 0;
@@ -305,24 +335,33 @@ export function createArchiveStore(
         ...(group.machineId !== undefined ? { machineId: group.machineId } : {}),
       });
 
+    /** Puts a group's rows on the page. One used since it was ticked is unticked. */
     const setRows = (key: string, rows: GroupRows) => {
-      const next = new Map(get().rows);
-      next.set(key, rows);
-      set({ rows: next });
+      const before = new Map(
+        get()
+          .rows.get(key)
+          ?.sessions.map((s) => [s.sessionId, s.lastActiveAt]),
+      );
+      const { picked, wholes } = get().selection;
+      const left = new Set(picked);
+      for (const { sessionId, lastActiveAt } of rows.sessions) {
+        if ((before.get(sessionId) ?? lastActiveAt) !== lastActiveAt) left.delete(sessionId);
+      }
+      set({
+        rows: new Map(get().rows).set(key, rows),
+        ...(left.size < picked.size ? { selection: { picked: left, wholes } } : {}),
+      });
     };
 
     /** A loaded row's run state, redrawn where the row stands (its place is not re-sorted). */
-    const patchStatus = (sessionId: string, status: SessionStatus) => {
-      let next: Map<string, GroupRows> | null = null;
+    const patchRow = (sessionId: string, patch: Pick<SessionInfo, "status" | "lastActiveAt">) => {
       for (const [key, rows] of get().rows) {
-        const i = rows.sessions.findIndex((s) => s.sessionId === sessionId);
-        if (i === -1 || rows.sessions[i]!.status === status) continue;
-        next ??= new Map(get().rows);
-        const sessions = rows.sessions.slice();
-        sessions[i] = { ...sessions[i]!, status };
-        next.set(key, { ...rows, sessions });
+        if (!rows.sessions.some((s) => s.sessionId === sessionId)) continue;
+        const sessions = rows.sessions.map((s) =>
+          s.sessionId === sessionId ? { ...s, ...patch } : s,
+        );
+        setRows(key, { ...rows, sessions });
       }
-      if (next !== null) set({ rows: next });
     };
 
     /**
@@ -342,6 +381,7 @@ export function createArchiveStore(
               held === undefined
                 ? ARCHIVE_ROW_PAGE
                 : Math.max(held.sessions.length, rowsThrough(held.page));
+            const asOf = group.asOf ?? get().asOf ?? "";
             setRows(key, { ...(held ?? NO_ROWS), loading: true });
             try {
               const read = await readThrough(
@@ -351,7 +391,8 @@ export function createArchiveStore(
               );
               if (g !== gen) return;
               const now = get().rows.get(key) ?? NO_ROWS;
-              setRows(key, { ...now, ...read, page: settlePage(now.page, read), loading: false });
+              const page = settlePage(now.page, read);
+              setRows(key, { ...now, ...read, asOf, page, loading: false });
             } catch (err) {
               if (g !== gen) return;
               const now = get().rows.get(key);
@@ -477,41 +518,39 @@ export function createArchiveStore(
       });
     };
 
-    /** The machine each held row is on (absent: this server), from the group that holds it. */
-    const machinesOfHeld = (): Map<string, string | undefined> => {
-      const machineOfKey = new Map((get().groups ?? []).map((g) => [groupKey(g), g.machineId]));
-      const out = new Map<string, string | undefined>();
-      for (const [key, rows] of get().rows) {
-        for (const s of rows.sessions) out.set(s.sessionId, machineOfKey.get(key));
-      }
-      return out;
-    };
+    /** The rows picked one by one, as they stand on the page. */
+    const pickedRows = (): RowTarget[] =>
+      (get().groups ?? []).flatMap((group) => {
+        const rows = get().rows.get(groupKey(group));
+        if (rows === undefined) return [];
+        return rows.sessions
+          .filter((s) => get().selection.picked.has(s.sessionId))
+          .map((s) => rowTarget(rows, s, group.machineId));
+      });
 
     /**
-     * The batch requests for a target: chunks of ids for the rows named or picked — one run of
-     * chunks per server they are on — and one filter per whole group, pinned to the time its count
+     * The batch requests for a target: chunks of ids for the rows named or picked — those of one
+     * server read at one time together — and one filter per whole group, pinned to the time its count
      * was read at, without its unticked rows. A machine's batch names the machine.
      */
     const batchesOf = (target: ArchiveTarget): ArchivedSessionsBatch[] => {
-      const byMachine = new Map<string | undefined, string[]>();
-      if (target.kind === "ids") byMachine.set(target.machineId, target.ids);
-      else {
-        const held = machinesOfHeld();
-        for (const id of get().selection.picked) {
-          const machineId = held.get(id);
-          byMachine.set(machineId, [...(byMachine.get(machineId) ?? []), id]);
-        }
+      const together = new Map<string, RowTarget[]>();
+      for (const row of target.kind === "row" ? [target] : pickedRows()) {
+        const key = `${row.machineId ?? ""} ${row.until}`;
+        together.set(key, [...(together.get(key) ?? []), row]);
       }
       const out: ArchivedSessionsBatch[] = [];
-      for (const [machineId, ids] of byMachine) {
-        for (let i = 0; i < ids.length; i += BATCH_MAX) {
+      for (const rows of together.values()) {
+        const { machineId, until } = rows[0]!;
+        for (let i = 0; i < rows.length; i += BATCH_MAX) {
           out.push({
-            sessionIds: ids.slice(i, i + BATCH_MAX),
+            sessionIds: rows.slice(i, i + BATCH_MAX).map((row) => row.id),
+            until,
             ...(machineId !== undefined ? { machineId } : {}),
           });
         }
       }
-      if (target.kind === "ids") return out;
+      if (target.kind === "row") return out;
       for (const whole of get().selection.wholes.values()) {
         out.push({
           filter: {
@@ -529,7 +568,7 @@ export function createArchiveStore(
 
     /** The rows a target names that the page holds, to take off at once. */
     const heldIds = (target: ArchiveTarget): Set<string> => {
-      if (target.kind === "ids") return new Set(target.ids);
+      if (target.kind === "row") return new Set([target.id]);
       const out = new Set(get().selection.picked);
       for (const [key, whole] of get().selection.wholes) {
         for (const s of get().rows.get(key)?.sessions ?? []) {
@@ -691,17 +730,28 @@ export function createArchiveStore(
 
       unarchive: (target) => act(target, (batch) => api.unarchiveSessions(batch)),
 
-      // A delete that left files on disk names them; the Sessions are deleted either way.
-      remove: (target) =>
-        act(target, async (batch) =>
-          showDeletionLeftovers("session", await api.deleteSessions(batch)),
-        ),
+      remove: async (target) => {
+        let stayed = targetCount(get(), target);
+        const ok = await act(target, async (batch) => {
+          const part =
+            "filter" in batch ? { ...batch, filter: { ...batch.filter, limit: BATCH_MAX } } : batch;
+          for (;;) {
+            const answer = await api.deleteSessions(part);
+            // A delete that left files on disk names them; the Sessions are deleted either way.
+            showDeletionLeftovers("session", answer);
+            stayed -= answer.done + answer.missing.length;
+            if (!answer.more) return;
+          }
+        });
+        if (ok && stayed > 0) onStayed(stayed);
+        return ok;
+      },
 
       noteEvent: (ev) => {
         // A machine's own run state arrives wrapped, and redraws its row the same way.
         const said = ev.type === "machine_event" ? ev.event : ev;
         if (said.type === "session_state") {
-          patchStatus(said.sessionId, said.state);
+          patchRow(said.sessionId, { status: said.state, lastActiveAt: said.lastActiveAt });
           return;
         }
         if (!touchesArchive(ev) || refreshTimer !== null) return;

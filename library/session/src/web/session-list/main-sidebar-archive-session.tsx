@@ -21,6 +21,7 @@ import {
   hasUnsentDraft,
 } from "../chat";
 import { docksOnScreen, openPanel, dockWorkspace } from "../dock";
+import { leaving } from "../lib/leaving-session";
 import type { useMainSidebarFetchScope } from "./main-sidebar-fetch-scope";
 
 /** Consecutive live main statements 116..122, called once in original hook order. */
@@ -89,6 +90,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
     if (!deletingSession) return;
     setDeletingBusy(true);
     const target = deletingSession;
+    if (activeSessionId === target.sessionId) leaving.add(target.sessionId);
     try {
       const answer = await api.deleteSession(target.sessionId);
       // remove() also tombstones the id (see the store's isDeleted), which is what keeps the
@@ -123,9 +125,12 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
         const rest = (byAgent.get(target.agentId) ?? []).filter(
           (s) => s.sessionId !== target.sessionId,
         );
-        navigate(rest[0] ? `/chat/${rest[0].sessionId}` : "/chat");
+        navigate(rest[0] ? `/chat/${rest[0].sessionId}` : "/chat", {
+          state: { afterDelete: true },
+        });
       }
     } catch (e) {
+      leaving.delete(target.sessionId);
       toastApiError(e);
     } finally {
       setDeletingBusy(false);

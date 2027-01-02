@@ -32,7 +32,7 @@ import type { SessionSource } from "@prismshadow/amsp";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 import { skippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
-import type { SessionIndex, SessionInfo, SessionStatus } from "./session.js";
+import type { SessionIndex, SessionInfo } from "./session.js";
 import type { ProjectSummary, SessionServiceEvent } from "./ports.js";
 import type { SessionRow } from "./repos/sessions.js";
 import type { ListingView } from "./listing.js";
@@ -89,8 +89,8 @@ export interface ArchivedSessionsDeps {
    * resolves with the entries the OS refused to remove.
    */
   deleteSession(row: SessionRow): Promise<SkippedPath[]>;
-  /** A Session's run status: a filter's delete leaves a running one alone. */
-  statusOf(sessionId: string): SessionStatus;
+  /** Whether something runs or waits in a Session: a filter's delete leaves it alone. */
+  sessionInUse(sessionId: string): boolean;
   notifyProjectUsers(projectId: string, event: SessionServiceEvent): void;
   /** The clock the keep mark and the groups' `asOf` are read from (tests pin it). */
   clock?: Clock;
@@ -190,6 +190,12 @@ function countedBy(row: SessionRow, until: string): boolean {
   const at = Date.parse(until);
   return Date.parse(row.archivedAt ?? row.createdAt) <= at && Date.parse(row.lastActiveAt) <= at;
 }
+
+/** Whether a Session was used, archived or unarchived after `until`. */
+const changedSince = (row: SessionRow, until: string): boolean =>
+  [row.lastActiveAt, row.archivedAt, row.keptAt].some(
+    (at) => at != null && Date.parse(at) > Date.parse(until),
+  );
 
 export class ArchivedSessionsService {
   constructor(private readonly deps: ArchivedSessionsDeps) {}
@@ -420,9 +426,11 @@ export class ArchivedSessionsService {
 
   /**
    * Deletes what the target names, one Session after another down the single-Session path, so
-   * its subagent children go with it. A Session named by id that is running is aborted first;
-   * a filter — a whole group — leaves a running one alone, since nobody named it, and does not
-   * count it. A named Session already deleted as another's child counts as done.
+   * its subagent children go with it. A Session named by id that is running is aborted first,
+   * unless it changed after the ids' `until`; a filter — a whole group — leaves one in use alone,
+   * since nobody named it. Neither is counted. That is judged in the same step in which the
+   * deletion begins, so nothing can start in between. A named Session already deleted as another's
+   * child counts as done.
    */
   async delete(
     caller: ArchiveCaller,
@@ -430,18 +438,30 @@ export class ArchivedSessionsService {
   ): Promise<ArchivedSessionsBatchResponse> {
     if (target.machineId !== undefined) return this.onMachine(caller, target, "delete");
     const { rows, missing } = await this.resolve(caller, target);
-    const named = "sessionIds" in target;
+    const until = "sessionIds" in target ? target.until : target.filter.until;
+    const limit = "filter" in target ? (target.filter.limit ?? Infinity) : Infinity;
     let done = 0;
+    let more = false;
     const skipped: SkippedPath[] = [];
     for (const row of rows) {
       const current = this.deps.sessions.findById(row.sessionId);
       if (current !== null) {
-        if (!named && this.deps.statusOf(current.sessionId) !== "idle") continue;
+        if (until !== undefined && changedSince(current, until)) continue;
+        if ("filter" in target && this.deps.sessionInUse(current.sessionId)) continue;
+        if (done === limit) {
+          more = true;
+          break;
+        }
         skipped.push(...(await this.deps.deleteSession(current)));
       }
       done += 1;
     }
-    return skipped.length > 0 ? { done, missing, ...skippedPaths(skipped) } : { done, missing };
+    return {
+      done,
+      missing,
+      ...(more ? { more } : {}),
+      ...(skipped.length > 0 ? skippedPaths(skipped) : {}),
+    };
   }
 
   /**
@@ -459,8 +479,7 @@ export class ArchivedSessionsService {
       throw badRequest("A batch on a machine names its Project.");
     }
     const machine = await this.machineFor(caller, target.machineId!, projectId);
-    const body =
-      "sessionIds" in target ? { sessionIds: target.sessionIds } : { filter: target.filter };
+    const { machineId: _here, ...body } = target;
     return machineAnswer<ArchivedSessionsBatchResponse>(
       machine.alias,
       await machine.request("POST", `/api/me/archived-sessions/${action}`, body),

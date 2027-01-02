@@ -126,7 +126,9 @@ const zh = {
       confirmTitle: (n: number): string => (n === 1 ? "删除对话？" : `删除 ${n} 个对话？`),
       confirmBody: (n: number, size: string): string =>
         `所选的 ${n} 个对话连同它们的 Trace、草稿区与子会话将被永久删除，释放约 ${size}。`,
-      deleted: (n: number): string => `已删除 ${n} 个对话`,
+      /** `stayed`: chosen, but used since they were listed. */
+      deleted: (n: number, stayed: number): string =>
+        `已删除 ${n} 个对话${stayed > 0 ? `，${stayed} 个在列出之后有了变化，已保留` : ""}`,
     },
   },
 
@@ -254,7 +256,10 @@ const en: typeof zh = {
         n === 1
           ? `The chosen chat will be deleted permanently with its Trace, scratchpad and subagents, freeing about ${size}.`
           : `The ${n} chosen chats will be deleted permanently with their Traces, scratchpads and subagents, freeing about ${size}.`,
-      deleted: (n: number): string => (n === 1 ? "Deleted 1 chat" : `Deleted ${n} chats`),
+      deleted: (n: number, stayed: number): string =>
+        `${n === 1 ? "Deleted 1 chat" : `Deleted ${n} chats`}${
+          stayed > 0 ? `. ${stayed} stayed: changed since the list was read` : ""
+        }`,
     },
   },
 

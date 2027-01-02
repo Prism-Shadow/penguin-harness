@@ -120,7 +120,7 @@ function queryOf(c: Context<AppEnv>): Record<string, unknown> {
   return c.req.query();
 }
 
-/** A filter's snapshot time: an ISO time, as the groups response's `asOf` gives it. */
+/** A list's snapshot time: an ISO time, as the answer that held the list gives it (`asOf`). */
 function parseUntil(raw: unknown): string {
   if (typeof raw !== "string" || !Number.isFinite(Date.parse(raw))) {
     throw badRequest("until must be an ISO time.");
@@ -139,7 +139,15 @@ function parseExclude(raw: unknown): string[] {
   return raw as string[];
 }
 
-/** A batch's body: `{sessionIds}` (1–500 ids) or `{filter}`, exactly one of them, and an optional `machineId`. */
+/** How many a filter's delete takes at a time. */
+function parseLimit(raw: unknown): number {
+  if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 1) {
+    throw badRequest("limit must be a positive integer.");
+  }
+  return raw;
+}
+
+/** A batch's body: `{sessionIds, until?}` (1–500 ids) or `{filter}`, exactly one of them, and an optional `machineId`. */
 async function parseBatch(c: Context<AppEnv>): Promise<ArchivedSessionsBatch> {
   const body = await readJson(c);
   const machine = body.machineId === undefined ? {} : { machineId: parseMachineId(body.machineId) };
@@ -159,7 +167,10 @@ function parseTarget(body: Record<string, unknown>): ArchivedSessionsBatch {
     if (!ids.every((id) => typeof id === "string" && isValidId(id))) {
       throw badRequest("sessionIds must hold Session ids.");
     }
-    return { sessionIds: ids as string[] };
+    return {
+      sessionIds: ids as string[],
+      ...(body.until !== undefined ? { until: parseUntil(body.until) } : {}),
+    };
   }
   const filter = body.filter;
   if (filter === null || typeof filter !== "object" || Array.isArray(filter)) {
@@ -172,6 +183,7 @@ function parseTarget(body: Record<string, unknown>): ArchivedSessionsBatch {
       ...(raw.workspace !== undefined ? { workspace: parseWorkspace(raw.workspace) } : {}),
       ...(raw.until !== undefined ? { until: parseUntil(raw.until) } : {}),
       ...(raw.exclude !== undefined ? { exclude: parseExclude(raw.exclude) } : {}),
+      ...(raw.limit !== undefined ? { limit: parseLimit(raw.limit) } : {}),
     },
   };
 }

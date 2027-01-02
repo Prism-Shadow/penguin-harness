@@ -23,6 +23,8 @@
  * - Given Sessions with Traces of different sizes, the list orders them by size or by age and
  *   filters by archive state, age and Agent, marking a running one; deleting chosen ones through
  *   the archive page's batch removes their Trace files and scratchpads, and they leave the list.
+ * - Given a delete with the time the list was read: what was used, restored or sent a message since
+ *   stays, also while that message still loads the Session.
  * - Given a malformed request, the answer is a 400 (an unknown Project a 404).
  * - Showing a folder is the desktop app's window's, on any server: its session opens the data
  *   root; a browser's session, even the admin's, opens nothing (403 `desktop_shell_only`).
@@ -189,6 +191,10 @@ describe("the Storage page", () => {
     ]);
     return sessionId;
   }
+  const deleted = (client: Client, batch: { sessionIds: string[]; until: string }) =>
+    json<{ done: number; missing: string[] }>(
+      client.post("/api/me/archived-sessions/delete", batch),
+    );
   /** Starts a Task on `sessionId` that runs until it is aborted. */
   async function startRunning(sessionId: string): Promise<void> {
     t.deps.manager.adopt(
@@ -606,6 +612,60 @@ describe("the Storage page", () => {
     expect(await exists(path.join(scratchpad(), big))).toBe(false);
     expect(await exists(traceOf(small))).toBe(true);
     t.deps.manager.abortTask(running);
+  });
+
+  it("keeps a chosen Session that was used or taken out of the archive since the list was read", async () => {
+    const client = await admin();
+    const [old, busy, restored] = [
+      await seed({ daysAgo: 40 }),
+      await seed({ daysAgo: 40 }),
+      await seed({ daysAgo: 40 }),
+    ];
+    const archive = async (id: string, archived: boolean) =>
+      expect((await client.patch(`/api/sessions/${id}`, { archived })).status).toBe(200);
+    await archive(restored, true);
+    const { asOf } = await list(client);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await startRunning(busy);
+    await archive(restored, false);
+    const sessionIds = [old, busy, restored];
+    expect(await deleted(client, { sessionIds, until: asOf })).toEqual({ done: 1, missing: [] });
+    expect(sessionIds.map((id) => t.deps.sessionsRepo.findById(id) !== null)).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    const wrong = { sessionIds: [busy], until: "soon" };
+    expect((await client.post("/api/me/archived-sessions/delete", wrong)).status).toBe(400);
+    t.deps.manager.abortTask(busy);
+  });
+
+  it("keeps a chosen Session a message was just sent to, while that still loads it", async () => {
+    let loading = false;
+    let load = (): void => undefined;
+    const loaded = new Promise<void>((resolve) => (load = resolve));
+    await t.cleanup();
+    t = await createTestApp({
+      plugins: storagePlugin(),
+      loader: {
+        load: async (row: { sessionId: string }) => {
+          loading = true;
+          await loaded;
+          return fakeSession(row.sessionId);
+        },
+      },
+    });
+    const client = await admin();
+    const chat = await seed({ daysAgo: 40 });
+    const { asOf } = await list(client);
+    const sent = client.post(`/api/sessions/${chat}/tasks`, {
+      input: [{ type: "text", text: "please go on" }],
+    });
+    await waitFor(() => loading);
+    expect((await deleted(client, { sessionIds: [chat], until: asOf })).done).toBe(0);
+    load();
+    expect((await sent).ok).toBe(true);
+    expect(t.deps.sessionsRepo.findById(chat)).not.toBeNull();
   });
 
   it("answers a malformed request with a 400, and a Project the user cannot open with a 404", async () => {

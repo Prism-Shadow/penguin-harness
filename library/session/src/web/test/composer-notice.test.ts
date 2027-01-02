@@ -9,8 +9,9 @@
  * - Given a refusal the provider gave no words for, the notice is raised without any.
  * - Dismissing it puts that occurrence down: the small-window notice comes through, and the next
  *   refusal is raised again; a later compaction that ends otherwise takes it down by itself.
- * - With no refusal, the small-window notice is raised while the window is below the threshold,
- *   until dismissed for that Session and model.
+ * - With no refusal, the small-window notice is raised while the window is below the threshold
+ *   the user set, until dismissed for that Session and model.
+ * - An Agent on the threshold it was created with raises none, whatever the model.
  * - Off session state nothing is raised.
  */
 import { describe, expect, it } from "vitest";
@@ -24,6 +25,7 @@ import {
 import type { AmspRecord } from "@prismshadow/amsp";
 import { composerNotice } from "@prismshadow/penguin-library-session/web/chat/composer-notice";
 import {
+  configuredCompactionLimit,
   refusalHandoff,
   createStreamModel,
   pushMessage,
@@ -82,7 +84,7 @@ const noticeFor = (
     dismissed,
   });
 
-const SMALL_WINDOW = { contextWindow: 128_000, compactionLimit: 256_000 };
+const SMALL_WINDOW = { contextWindow: 200_000, compactionLimit: 300_000 };
 
 describe("the composer's attention notice", () => {
   it("is the refusal's, over a small window too, carrying the provider's own words, the same live and rebuilt from history", () => {
@@ -117,8 +119,8 @@ describe("the composer's attention notice", () => {
     expect(noticeFor(m, dismissed)).toBeNull();
     expect(noticeFor(m, dismissed, SMALL_WINDOW)).toMatchObject({
       kind: "window",
-      window: 128_000,
-      threshold: 256_000,
+      window: 200_000,
+      threshold: 300_000,
     });
     for (const msg of refused(40)) pushMessage(m, msg);
     expect(noticeFor(m, dismissed)).toMatchObject({ kind: "refused" });
@@ -137,7 +139,7 @@ describe("the composer's attention notice", () => {
 
   it("with no refusal, is the small-window notice while the window is below the threshold, until dismissed for that Session and model", () => {
     const m = createStreamModel();
-    const roomy = { contextWindow: 1_000_000, compactionLimit: 256_000 };
+    const roomy = { contextWindow: 1_000_000, compactionLimit: 300_000 };
     expect(noticeFor(m, new Set())).toBeNull();
     expect(noticeFor(m, new Set(), roomy)).toBeNull();
     const dismissed = new Set<string>();
@@ -155,6 +157,15 @@ describe("the composer's attention notice", () => {
         dismissed,
       }),
     ).toMatchObject({ kind: "window" });
+  });
+
+  it("is not raised for the threshold an Agent is created with, on a smaller model", () => {
+    const m = createStreamModel();
+    const untouched = {
+      contextWindow: 200_000,
+      compactionLimit: configuredCompactionLimit(undefined),
+    };
+    expect(noticeFor(m, new Set(), untouched)).toBeNull();
   });
 
   it("is never raised off session state", () => {

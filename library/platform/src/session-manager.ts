@@ -1064,11 +1064,12 @@ export class SessionManager {
     childSessionId: string,
     messages: AmspRecord[],
   ): Promise<SubagentMessageOutcome> {
+    const parent = this.deps.sessions.findById(sessionId);
+    if (parent) this.touchUsed(parent);
     // Loaded under the lock every other load takes: two concurrent loads would leave two
     // runtimes, and the one dropped from the table would escape the Session's deletion.
     const entry = await this.withLock(sessionId, () => this.ensureEntry(sessionId));
     entry.lastActivityMs = Date.now();
-    const parent = this.deps.sessions.findById(sessionId);
     let resume: { agentId: string; subagentId?: string } | undefined;
     const managed = this.childOwner(entry, childSessionId);
     if (managed && this.entryStatusOf(childSessionId) === "idle")
@@ -1755,6 +1756,9 @@ export class SessionManager {
       driver?: string;
     },
   ): Promise<{ sessionId: string; queued: boolean; steered?: boolean }> {
+    // Used from here on, also while the Session is still loading or the input waits.
+    const row = this.deps.sessions.findById(sessionId);
+    if (row) this.touchUsed(row);
     return this.withLock(sessionId, async () => {
       this.assertOpen();
       this.assertAgentNotDeleting(sessionId);
@@ -3691,7 +3695,7 @@ export class SessionManager {
       // skippable by a DB failure, or SSE clients would sit on "running" forever with
       // their queue stranded. A no-op UPDATE when the row is already gone: deletion
       // normally awaits the drive first, so that only happens once its 5s wait times out.
-      this.touchRow(ctx, (repo, at) => repo.touchLastActive(ctx.sessionId, at));
+      this.touchUsed(ctx);
       this.publishState(entry, "idle");
       // Queued follow-ups: whenever a run finishes (Task or compaction, abort included),
       // the next queued input auto-starts as an ordinary task. Fire-and-forget — it
@@ -3783,12 +3787,21 @@ export class SessionManager {
     return child;
   }
 
+  /** Stamps a Session as used now, and with a subagent the conversation it belongs to. */
+  private touchUsed({ projectId, agentId, sessionId, provider, modelId }: UsageContext): void {
+    this.touchRow({ projectId, agentId, sessionId, provider, modelId }, (repo, at) => {
+      for (const id of new Set([sessionId, this.rootSessionOf(sessionId)])) {
+        repo.touchLastActive(id, at);
+      }
+    });
+  }
+
   /**
    * Runs one `sessions` row write for a driven run's bookkeeping (has_trace /
    * last_active_at), swallowing failures the same way the per-message `recorder.record`
-   * call does: bookkeeping must never take down a run's lifecycle. The two call sites both
-   * sit outside a covering try — the run-start write precedes drive's try block, the
-   * run-end one lives in its finally — and the realistic failure (the DatabaseSync handle
+   * call does: bookkeeping must never take down a run's lifecycle. Its call sites sit outside a
+   * covering try — the run-start write precedes drive's try block, the run-end one lives in its
+   * finally — and the realistic failure (the DatabaseSync handle
    * closed by shutdown while a run outlived its drain window) throws ERR_INVALID_STATE.
    */
   private touchRow(ctx: UsageContext, write: (repo: SessionIndex, at: string) => void): void {

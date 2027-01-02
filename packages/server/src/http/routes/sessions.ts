@@ -2256,6 +2256,7 @@ export class SessionApiRoutes {
       schedulesRepo: this.schedulesRepo,
       sessionService,
       sessionsRepo,
+      projectEvents: this.projectEvents,
       traceIndex: this.traceIndex,
       workbenches: this.workbenches,
       drafts: this.drafts,
@@ -2305,7 +2306,7 @@ export class SessionApiRoutes {
               projectId: row.projectId,
             } satisfies SessionServiceEvent),
           ),
-        statusOf: (sessionId) => manager.statusOf(sessionId),
+        sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
         notifyProjectUsers: (projectId, event) =>
           projectEvents.notifyProjectUsers(projectId, event),
         clock: this.clock,

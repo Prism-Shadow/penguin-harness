@@ -64,6 +64,7 @@ export class StorageSessionsService {
         "Project does not exist or you do not have access.",
       );
     }
+    const asOf = new Date(this.deps.now()).toISOString();
     const listing = query.listing ?? "all";
     const cutoff =
       query.olderThanDays === undefined ? null : this.deps.now() - query.olderThanDays * DAY_MS;
@@ -132,6 +133,7 @@ export class StorageSessionsService {
       total: matched.length,
       totalBytes: matched.reduce((sum, row) => sum + size(row), 0),
       truncated: matched.length > SESSIONS_LIST_MAX,
+      asOf,
     };
   }
 }

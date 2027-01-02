@@ -75,7 +75,7 @@ import {
   confirmClose,
   dockPageId,
   pageSessionId,
-  sessionAppPair,
+  panelHost,
   sessionWorkbenchKindAt,
   setAppMuted,
   shortcutTitle,
@@ -85,6 +85,7 @@ import {
   usePageWorkspace,
   useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
+import type { OpenPage } from "@prismshadow/penguin-web/internal";
 import { announceDockLayout } from "./dock-listeners";
 import { DockDragOverlay, dockDropCandidate } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
@@ -111,6 +112,7 @@ import {
   dockVersion,
   fullscreenDock,
   hideView,
+  keptDockPage,
   moveDock,
   moveTab,
   openNativePanel,
@@ -147,6 +149,23 @@ function closeWhenAllowed(key: string): void {
   });
 }
 
+type Workspace = NonNullable<ReturnType<typeof usePageWorkspace>>;
+
+/** The page a tab shows: the open one, or, after a reload, what the tab kept of it. */
+function pageShown(workspace: Workspace | null, key: string): OpenPage | undefined {
+  const id = dockPageId(key);
+  if (id === null) return undefined;
+  return workspace?.layout.pages.find((page) => page.id === id) ?? keptDockPage(key) ?? undefined;
+}
+
+/** A tab's ×: its page closes with it, once it has been opened. */
+function closeTabOf(workspace: Workspace | null, key: string): void {
+  const id = dockPageId(key);
+  if (workspace && id !== null && workspace.layout.pages.some((page) => page.id === id))
+    workspace.close(id);
+  else closeWhenAllowed(key);
+}
+
 /**
  * A panel tab's body: the registry's component for its id, inside the provider that tells the
  * body about its own tab. An id with no definition registered (a plugin's tab stored before the
@@ -156,8 +175,7 @@ function closeWhenAllowed(key: string): void {
  */
 function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelBodyProps) {
   const workspace = usePageWorkspace();
-  const ownerId = dockPageId(loanKey ?? id);
-  const owner = workspace?.layout.pages.find((item) => item.id === ownerId);
+  const owner = pageShown(workspace, loanKey ?? id);
   const page = loanKey ? undefined : owner;
   const handle = useMemo<DockPanelHandle>(
     () => ({
@@ -174,20 +192,22 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
       },
       // The tab's × path: a close guard the body registered (unsaved text) asks first.
       close: () => {
-        if (ownerId && workspace) workspace.close(ownerId);
-        else closeWhenAllowed(id);
+        closeTabOf(workspace, loanKey ?? id);
       },
     }),
-    [id, position, merged, active, fullscreen, ownerId, workspace],
+    [id, position, merged, active, fullscreen, loanKey, workspace],
   );
-  const session = workspace && sessionAppPair(workspace.layout)?.session;
+  const session = workspace && panelHost(workspace.layout);
+  // The right dock at full screen lies over the bottom one, whose page would be drawn over it. The
+  // bottom one covers the conversation alone.
+  const covered = fullscreenDock() === "right" && position === "bottom";
   const Body = dockPanelDefinition(id)?.Body;
   return (
     <DockPanelProvider handle={handle}>
       <ScopedPanelSession path={owner?.path}>
         {page && session ? (
           <CrashBoundary resetKey={id}>
-            <SessionAppDockBody page={page} sessionId={pageSessionId(session)} active={active} />
+            <SessionAppDockBody page={page} host={session} active={active} covered={covered} />
           </CrashBoundary>
         ) : Body !== undefined ? (
           // A panel that crashes (a plugin's, or one of ours) takes down its own tab, not the
@@ -255,20 +275,16 @@ export function DockPanel({
   // really unmounts a body. Closing the terminal panel's tab leaves its shells running — its
   // own strip's × is what ends one.
   const workspace = usePageWorkspace();
-  const pageOf = (key: string) => workspace?.layout.pages.find((p) => p.id === dockPageId(key));
+  const pageOf = (key: string) => pageShown(workspace, key);
   const projectId = useProjectIfAny()?.currentProject?.projectId ?? null;
   const audioOf = useAppAudioOf(
     projectId,
     tabs.some((tab) => pageOf(tab.panel)?.id.startsWith("app:") === true),
   );
-  const closeTab = (tab: DockTab) => {
-    const page = pageOf(tabKey(tab));
-    if (page && workspace) workspace.close(page.id);
-    else closeWhenAllowed(tabKey(tab));
-  };
+  const closeTab = (tab: DockTab) => closeTabOf(workspace, tabKey(tab));
   const selectTab = (key: string) => {
     const page = pageOf(key);
-    const session = workspace && sessionAppPair(workspace.layout)?.session;
+    const session = workspace && panelHost(workspace.layout);
     if (page && session && workspace)
       workspace.openBesideSession(
         pageSessionId(session),
@@ -621,6 +637,10 @@ export function DockPanel({
     startRef.current?.querySelector<HTMLElement>("[data-launch-key]")?.focus();
   }, [swappedIn]);
 
+  // A tab brought back by a reload holds its page once it has been in front, and from then on.
+  const seen = useRef(new Set<string>()).current;
+  if (open && activeKey !== null) seen.add(activeKey);
+
   const bodies =
     tabs.length === 0 ? (
       <DockPicker
@@ -643,7 +663,7 @@ export function DockPanel({
                   collapsed dock should cost nothing while it is away. */}
               {nativeSlots && !native.startsWith(":") ? (
                 <NativePanelSlot id={native} />
-              ) : (
+              ) : keptDockPage(key) && !seen.has(key) ? null : (
                 <PanelBody
                   id={tab.panel}
                   position={position}

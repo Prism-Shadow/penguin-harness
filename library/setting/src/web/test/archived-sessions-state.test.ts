@@ -23,6 +23,11 @@
  * - Given Select all on a group, every Session of it is chosen, loaded or not, and the action
  *   names the group through a filter carrying the current query and the time its count was read
  *   at — the time of the Select all, even when the page has read itself again since.
+ * - Given more Sessions than one request takes, a delete sends one request after another, for a
+ *   whole group too, so that each answers in time.
+ * - Given a row picked and used after that, a delete leaves it, whatever the page has read since:
+ *   it goes out with the time its row was read, a read that shows it changed unticks it, and what
+ *   stayed is counted and is still on the page.
  * - Given a row unticked after Select all, the rest stay chosen and the action leaves that row
  *   out; Deselect all shows once every Session of the group is chosen, picked one by one or not.
  * - Given a row's own button acting on a row of a group chosen whole, the selection counts that
@@ -52,6 +57,8 @@ import {
   ARCHIVE_REFRESH_DELAY_MS,
   createArchiveStore,
   groupKey,
+  rowTarget,
+  runningCount,
   isChosen,
   selectedCount,
   shownGroups,
@@ -86,7 +93,7 @@ let refuse = false;
 let asOf = "2026-10-11T10:00:00.000Z";
 
 function row(sessionId: string, workspace: string, minute: number, title = sessionId): SessionInfo {
-  const at = new Date(Date.UTC(2026, 9, 11, 9, minute)).toISOString();
+  const at = new Date(Date.UTC(2026, 9, 11, 6, minute)).toISOString();
   return {
     sessionId,
     projectId: "p",
@@ -189,6 +196,7 @@ function serve(request: FetchRequest): Response {
       sessionIds?: string[];
       filter?: Record<string, unknown>;
       machineId?: string;
+      until?: string;
     };
     const machine = body.machineId ?? null;
     // The filter's query part matches as the listing does; its rows left out stay.
@@ -205,8 +213,18 @@ function serve(request: FetchRequest): Response {
         .map((s) => s.sessionId)
         .filter((id) => !exclude.includes(id))
     ).filter((id) => (onMachine.get(id) ?? null) === machine);
-    rows = rows.filter((s) => !ids.includes(s.sessionId));
-    return json({ done: ids.length, missing: [] });
+    const until = (body.filter?.until as string | undefined) ?? body.until;
+    const limit = (body.filter?.limit as number | undefined) ?? Infinity;
+    const goes = rows
+      .filter((s) => ids.includes(s.sessionId) && !(until !== undefined && s.lastActiveAt > until))
+      .map((s) => s.sessionId);
+    const went = goes.slice(0, limit);
+    rows = rows.filter((s) => !went.includes(s.sessionId));
+    return json({
+      done: went.length,
+      missing: [],
+      ...(goes.length > limit ? { more: true } : {}),
+    });
   }
   return apiError(404, "not_found");
 }
@@ -416,7 +434,7 @@ describe("the archive page", () => {
     fetch.requests.length = 0;
     const ok = await store.getState().unarchive({ kind: "selection" });
     expect(ok).toBe(true);
-    expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-00", "b-01"] });
+    expect(fetch.requests[0]!.body).toMatchObject({ sessionIds: ["a-00", "b-01"] });
     expect(selectedCount(store.getState())).toBe(0);
     // Read again: the counts, then each group on the page it stood on.
     expect(store.getState().groups?.map((g) => [g.workspace, g.count])).toEqual([
@@ -444,7 +462,7 @@ describe("the archive page", () => {
     expect(selectedCount(store.getState())).toBe(2);
     fetch.requests.length = 0;
     await store.getState().unarchive({ kind: "selection" });
-    expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-02", "a-12"] });
+    expect(fetch.requests[0]!.body).toMatchObject({ sessionIds: ["a-02", "a-12"] });
     expect(rows).toHaveLength(13);
   });
 
@@ -469,7 +487,7 @@ describe("the archive page", () => {
       return serve(request);
     });
     fetch.requests.length = 0;
-    const removed = store.getState().remove({ kind: "ids", ids: ["a-20"] });
+    const removed = store.getState().remove({ kind: "row", id: "a-20", until: asOf });
     // At once, before the page has read itself again: the page before, from the rows held.
     await vi.waitFor(() => expect(rowReads()).toHaveLength(1));
     expect(store.getState().rows.get(a)!.page).toBe(1);
@@ -496,10 +514,28 @@ describe("the archive page", () => {
     await store.getState().remove({ kind: "selection" });
     expect(fetch.requests[0]!.path).toBe("/api/me/archived-sessions/delete");
     expect(fetch.requests[0]!.body).toEqual({
-      filter: { projectId: "p", workspace: "/a", until: asOf },
+      filter: { projectId: "p", workspace: "/a", until: asOf, limit: 20 },
     });
     expect(rows.map((s) => s.sessionId)).toEqual(["b-00", "b-01"]);
     expect(selectedCount(store.getState())).toBe(0);
+  });
+
+  it("deletes many Sessions a few at a time, picked or as a whole group", async () => {
+    for (const whole of [true, false]) {
+      rows = run("a", "/a", 45);
+      const store = createArchiveStore();
+      await store.getState().load(ALL);
+      const a = groupKey({ projectId: "p", workspace: "/a" });
+      if (whole) store.getState().toggleGroup(a);
+      else {
+        for (const page of [1, 2, 3, 4]) await store.getState().turnPage(a, page);
+        for (const id of ids(rows)) store.getState().toggle(a, id);
+      }
+      fetch.requests.length = 0;
+      await store.getState().remove({ kind: "selection" });
+      expect(rows).toEqual([]);
+      expect(fetch.requests.filter((r) => r.path.endsWith("/delete"))).toHaveLength(3);
+    }
   });
 
   it("carries the current query when a group is chosen whole", async () => {
@@ -510,7 +546,7 @@ describe("the archive page", () => {
     fetch.requests.length = 0;
     await store.getState().remove({ kind: "selection" });
     expect(fetch.requests[0]!.body).toEqual({
-      filter: { q: "deploy", projectId: "p", workspace: "/a", until: asOf },
+      filter: { q: "deploy", projectId: "p", workspace: "/a", until: asOf, limit: 20 },
     });
     // Only what the query matched went; the rest of the group is still archived.
     expect(rows.map((s) => s.sessionId).sort()).toEqual(["a-00", "a-01", "a-02", "b-00", "b-01"]);
@@ -546,16 +582,16 @@ describe("the archive page", () => {
     store.getState().toggleGroup(a);
     store.getState().toggle(a, "a-03");
     // A chosen row's own Unarchive: one fewer chosen.
-    await store.getState().unarchive({ kind: "ids", ids: ["a-01"] });
+    await store.getState().unarchive({ kind: "row", id: "a-01", until: asOf });
     expect(selectedCount(store.getState())).toBe(11);
     // The unticked row's own delete: as many chosen, and nothing of the group left unticked.
-    await store.getState().remove({ kind: "ids", ids: ["a-03"] });
+    await store.getState().remove({ kind: "row", id: "a-03", until: asOf });
     expect(selectedCount(store.getState())).toBe(11);
     expect(wholeGroupChosen(store.getState(), group())).toBe(true);
     fetch.requests.length = 0;
     await store.getState().remove({ kind: "selection" });
     expect(fetch.requests[0]!.body).toEqual({
-      filter: { projectId: "p", workspace: "/a", until: asOf },
+      filter: { projectId: "p", workspace: "/a", until: asOf, limit: 20 },
     });
     expect(rows).toEqual([]);
   });
@@ -591,8 +627,87 @@ describe("the archive page", () => {
     fetch.requests.length = 0;
     await store.getState().remove({ kind: "selection" });
     expect(fetch.requests[0]!.body).toEqual({
-      filter: { projectId: "p", workspace: "/a", until: counted },
+      filter: { projectId: "p", workspace: "/a", until: counted, limit: 20 },
     });
+  });
+
+  describe("a chat used after it was picked", () => {
+    /** `a-00` and `a-01` picked; then a run in `a-01`. */
+    async function pickedThenUsed(onStayed?: (count: number) => void) {
+      rows = run("a", "/a", 3);
+      const store = createArchiveStore(undefined, onStayed);
+      await store.getState().load(ALL);
+      for (const id of ["a-00", "a-01"]) store.getState().toggle(a, id);
+      const until = asOf;
+      rows = rows.map((s) =>
+        s.sessionId === "a-01" ? { ...s, lastActiveAt: "2026-10-11T10:02:00.000Z" } : s,
+      );
+      asOf = "2026-10-11T10:05:00.000Z";
+      fetch.requests.length = 0;
+      return { store, until };
+    }
+    const a = groupKey({ projectId: "p", workspace: "/a" });
+
+    it("stays, is counted, and is still on the page", async () => {
+      const stayed: number[] = [];
+      const { store, until } = await pickedThenUsed((count) => stayed.push(count));
+      expect(await store.getState().remove({ kind: "selection" })).toBe(true);
+      expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-00", "a-01"], until });
+      expect(stayed).toEqual([1]);
+      expect(shownIds(store, "/a")).toEqual(["a-01", "a-02"]);
+      expect(selectedCount(store.getState())).toBe(0);
+    });
+
+    it("is unticked by a read that shows it changed; the others go", async () => {
+      const { store } = await pickedThenUsed();
+      await store.getState().refresh();
+      await store.getState().remove({ kind: "selection" });
+      expect(ids(rows)).toEqual(["a-01", "a-02"]);
+    });
+
+    it("stays when its own Delete was pressed on the row as it was", async () => {
+      const { store, until } = await pickedThenUsed();
+      const held = store.getState().rows.get(a)!;
+      const pressed = rowTarget(held, held.sessions[1]!, undefined);
+      // The page reads itself again while the question stands open.
+      await store.getState().refresh();
+      fetch.requests.length = 0;
+      await store.getState().remove({ kind: "row", ...pressed });
+      expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-01"], until });
+      expect(ids(rows)).toContain("a-01");
+    });
+
+    it("stays when it was picked from rows that are older than the counts", async () => {
+      const { store, until } = await pickedThenUsed();
+      store.getState().clearSelection();
+      fetch = stubFetch((request) =>
+        request.path === "/api/me/archived-sessions"
+          ? apiError(503, "unavailable")
+          : serve(request),
+      );
+      await store.getState().refresh();
+      expect(store.getState().asOf).toBe(asOf);
+      store.getState().toggle(a, "a-01");
+      fetch.requests.length = 0;
+      await store.getState().remove({ kind: "selection" });
+      expect(fetch.requests[0]!.body).toMatchObject({ until });
+      expect(ids(rows)).toContain("a-01");
+    });
+  });
+
+  it("counts the picked rows that run something, in a Task or behind it", async () => {
+    rows = run("a", "/a", 4);
+    rows[0] = { ...rows[0]!, backgroundTasks: { processes: 1, subagents: 0 } };
+    rows[1] = { ...rows[1]!, status: "running" };
+    rows[3] = { ...rows[3]!, status: "running" };
+    const store = createArchiveStore();
+    await store.getState().load(ALL);
+    const a = groupKey({ projectId: "p", workspace: "/a" });
+    for (const id of ["a-00", "a-01", "a-02"]) store.getState().toggle(a, id);
+    expect(runningCount(store.getState(), { kind: "selection" })).toBe(2);
+    const held = store.getState().rows.get(a)!;
+    const target = rowTarget(held, held.sessions[3]!, undefined);
+    expect(runningCount(store.getState(), { kind: "row", ...target })).toBe(1);
   });
 
   it("keeps the rows and reports the failure when the server refuses an action", async () => {
@@ -601,7 +716,7 @@ describe("the archive page", () => {
     const store = createArchiveStore((message) => errors.push(message));
     await store.getState().load(ALL);
     refuse = true;
-    const ok = await store.getState().remove({ kind: "ids", ids: ["a-00"] });
+    const ok = await store.getState().remove({ kind: "row", id: "a-00", until: asOf });
     expect(ok).toBe(false);
     expect(errors).toHaveLength(1);
     expect(shownIds(store, "/a")).toEqual(["a-00", "a-01"]);
@@ -724,16 +839,18 @@ describe("the archive page", () => {
     const batches = () => fetch.requests.filter((r) => r.method === "POST");
 
     fetch.requests.length = 0;
-    await store.getState().unarchive({ kind: "ids", ids: ["m-00"], machineId: MACHINE });
-    expect(batches().map((r) => r.body)).toEqual([{ sessionIds: ["m-00"], machineId: MACHINE }]);
+    await store.getState().unarchive({ kind: "row", id: "m-00", until: asOf, machineId: MACHINE });
+    expect(batches().map((r) => r.body)).toEqual([
+      { sessionIds: ["m-00"], until: asOf, machineId: MACHINE },
+    ]);
 
     fetch.requests.length = 0;
     store.getState().toggle(local, "l-00");
     store.getState().toggle(remote, "m-01");
     await store.getState().unarchive({ kind: "selection" });
     expect(batches().map((r) => r.body)).toEqual([
-      { sessionIds: ["l-00"] },
-      { sessionIds: ["m-01"], machineId: MACHINE },
+      { sessionIds: ["l-00"], until: asOf },
+      { sessionIds: ["m-01"], until: MACHINE_AS_OF, machineId: MACHINE },
     ]);
     expect(rows.map((s) => s.sessionId).sort()).toEqual(["l-01", "m-02", "n-00", "n-01"]);
 
@@ -742,7 +859,10 @@ describe("the archive page", () => {
     store.getState().toggleGroup(groupKey({ projectId: "p", workspace: "/n", machineId: MACHINE }));
     await store.getState().remove({ kind: "selection" });
     expect(batches().map((r) => r.body)).toEqual([
-      { filter: { projectId: "p", workspace: "/n", until: MACHINE_AS_OF }, machineId: MACHINE },
+      {
+        filter: { projectId: "p", workspace: "/n", until: MACHINE_AS_OF, limit: 20 },
+        machineId: MACHINE,
+      },
     ]);
     expect(rows.map((s) => s.sessionId).sort()).toEqual(["l-01", "m-02"]);
   });

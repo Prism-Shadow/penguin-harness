@@ -8,6 +8,8 @@
  * - An abort ends the running child's round (202); an idle or unknown child is a 204.
  * - task_state is republished with the live subagents listing on every child state ping, and
  *   the SSE subscribe snapshot carries the same listing.
+ * - A message to a child is activity of the conversation: a delete with an earlier `until` keeps
+ *   the conversation and the child.
  * - Foreign and unknown Sessions are 404s, as on every Session route.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -165,6 +167,20 @@ describe("session subagent routes and liveness", () => {
       taskBegin(),
       subagentEvent(CHILD_RELEASED),
     ]);
+  });
+
+  it("is kept by a delete whose list was read before a person wrote to a child of it", async () => {
+    children[0]!.running = false;
+    const until = new Date().toISOString();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const text = "please go on";
+    const sent = await api.post(`/api/sessions/${SID}/subagents/${CHILD_RELEASED}/message`, {
+      text,
+    });
+    expect(sent.status).toBe(200);
+    const batch = { sessionIds: [SID], until };
+    const answer = await api.post("/api/me/archived-sessions/delete", batch);
+    expect(await answer.json()).toMatchObject({ done: 0 });
   });
 
   it("pages direct children across Tasks and shards by pointer position, skipping inherited fork history", async () => {

@@ -38,6 +38,7 @@ import {
   currentDockScope,
   docksOnScreen,
   openPanel,
+  panelBroughtBack,
   setShownShell,
   shownShell,
   subscribeDock,
@@ -147,6 +148,14 @@ export function shownTerminalId(group?: SessionWorkbenchScope): string | null {
   const kept = shownShell(group ? terminalSelectionScope(group) : undefined);
   if (kept !== null && own.some((t) => t.id === kept)) return kept;
   return own.at(-1)?.id ?? null;
+}
+
+/**
+ * Whether the panel came back with the window and its shells did not (a restart ends them all): it
+ * then says so, where one just opened starts a shell.
+ */
+export function shellEndedAway(group?: SessionWorkbenchScope): boolean {
+  return panelBroughtBack(TERMINAL_PANEL) && shownTerminalId(group) === null;
 }
 
 /** Whether the panel is offered here: a server with terminals, and a Session to own them. */

@@ -125,6 +125,8 @@ it.each(["terminal", "builtin-browser"])("%s retries only the failed machine", a
       machineId: "remote-a",
       session: fixture.row,
     }),
+    // The directory stands alone here, in no panel the Session's tool could open in.
+    { from: undefined },
   );
   expect(fixture.close).not.toHaveBeenCalled();
   await click(checkbox("This server"));

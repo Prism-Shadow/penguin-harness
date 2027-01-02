@@ -42,6 +42,12 @@ async function openSessionWithNotes(page, user, paths = ["notes/demo.md"]) {
     },
   });
   expect(put.ok(), "put models").toBeTruthy();
+  // A threshold the model's window can't hold: the composer carries a notice.
+  const limit = await page.request.put(
+    `${BASE}/api/projects/${projectId}/agents/default_agent/config`,
+    { data: { config: { compaction: { maxContextLength: 300000 } } } },
+  );
+  expect(limit.ok(), "put threshold").toBeTruthy();
 
   const sess = await (
     await page.request.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {

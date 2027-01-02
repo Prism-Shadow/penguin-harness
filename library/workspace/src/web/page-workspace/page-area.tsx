@@ -73,10 +73,9 @@ export function PageArea({
     return () => window.removeEventListener("blur", onBlur);
   }, [workspace, layout]);
   const here = location.pathname + location.search + location.hash;
+  // An app has its page here until its window is up. Out of sight that page is idle, and starts nothing.
   const pages = layout.pages.filter(
-    (page) =>
-      page.kind !== "window" ||
-      (current?.id === page.id && !apps.some((app) => "app:" + app.key === page.id)),
+    (page) => page.kind !== "window" || !apps.some((app) => "app:" + app.key === page.id),
   );
   return (
     <main

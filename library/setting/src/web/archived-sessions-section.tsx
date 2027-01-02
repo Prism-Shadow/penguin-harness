@@ -40,6 +40,7 @@ import {
   Spinner,
   FailureText,
   Waiting,
+  toastInfo,
 } from "@prismshadow/penguin-ui";
 import { useStore } from "zustand/react";
 import {
@@ -59,6 +60,8 @@ import {
   createArchiveStore,
   groupKey,
   isChosen,
+  rowTarget,
+  runningCount,
   selectedCount,
   shownGroups,
   shownRows,
@@ -82,13 +85,16 @@ interface PendingDelete {
   count: number;
   /** One conversation's title, when the delete names one row: the confirm then reads like the chat's own. */
   title?: string;
+  /** How many of them still run something, which the delete stops. */
+  running: number;
 }
 
 export function ArchivedSessionsSection() {
   const { projects } = useProject();
   const [store] = useState<ArchiveStore>(() =>
-    createArchiveStore((reason, err) =>
-      toastApiError(err, { text: S.archivedSessions.actionFailed(reason) }),
+    createArchiveStore(
+      (reason, err) => toastApiError(err, { text: S.archivedSessions.actionFailed(reason) }),
+      (count) => toastInfo(S.archivedSessions.stayed(count)),
     ),
   );
   const state = useStore(store);
@@ -127,6 +133,7 @@ export function ArchivedSessionsSection() {
     setPendingDelete({
       target,
       count: targetCount(state, target),
+      running: runningCount(state, target),
       ...(title !== undefined ? { title } : {}),
     });
 
@@ -286,6 +293,9 @@ export function ArchivedSessionsSection() {
             : pendingDelete.title !== undefined
               ? S.chat.deleteSessionConfirm(pendingDelete.title)
               : S.archivedSessions.deleteConfirm(pendingDelete.count)}
+          {pendingDelete && pendingDelete.running > 0
+            ? S.archivedSessions.deleteStops(pendingDelete.running, pendingDelete.count)
+            : ""}
         </p>
       </ConfirmModal>
     </section>
@@ -326,10 +336,9 @@ function ArchiveGroup({
   const machine = group.machineAlias ?? null;
   const shown = shownRows(rows);
   /** One row's own action, on the server the group is on. */
-  const rowTarget = (sessionId: string): ArchiveTarget => ({
-    kind: "ids",
-    ids: [sessionId],
-    ...(group.machineId !== undefined ? { machineId: group.machineId } : {}),
+  const targetOf = (s: SessionInfo): ArchiveTarget => ({
+    kind: "row",
+    ...rowTarget(rows!, s, group.machineId),
   });
   const page = rows?.page ?? 0;
   const pageCount = pageCountOf(group.count, page);
@@ -385,10 +394,8 @@ function ArchiveGroup({
               choosing={choosing}
               busy={busy}
               onToggle={() => onToggle(s.sessionId)}
-              onUnarchive={() => onUnarchive(rowTarget(s.sessionId))}
-              onDelete={() =>
-                onDelete(rowTarget(s.sessionId), s.title ?? S.chat.defaultSessionTitle)
-              }
+              onUnarchive={() => onUnarchive(targetOf(s))}
+              onDelete={() => onDelete(targetOf(s), s.title ?? S.chat.defaultSessionTitle)}
             />
           ))}
         </ul>

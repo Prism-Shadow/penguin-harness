@@ -12,20 +12,24 @@
  * - Forgetting a Session drops its marker, or returns the state unchanged when it had none.
  * - Markers survive a serialize/parse cycle; junk parses to nothing remembered, malformed
  *   markers are dropped, and the stored markers are capped, evicting the least recently seen.
- * - The first note in a Project seeds it; notes are scoped per Project, need a Project, and a
- *   deleted Session's marker is pruned.
+ * - The first look at a Project seeds it, before any Session is opened: what ran before is read, a
+ *   reply after it is unread and stays so when another Session is opened, in the next visit too.
+ *   A stored seed is kept. Without storage, or with one that refuses, the same holds for the visit.
+ * - Notes are scoped per Project, need a Project, and a deleted Session's marker is pruned.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   forgetSession,
   forgetSessionSeen,
   isSessionUnread,
   markSessionSeen,
+  noteProjectSeen,
   noteSessionSeen,
   parseSessionSeen,
   resetSessionSeenCache,
   serializeSessionSeen,
   sessionSeenKey,
+  sessionSeenOf,
   type SessionSeenState,
 } from "../src/lib/session-seen";
 
@@ -120,7 +124,10 @@ describe("storage round-trip", () => {
 
   it("keeps well-formed markers and drops malformed ones", () => {
     const back = parseSessionSeen(
-      JSON.stringify({ seededAt: "nope", seen: { a: AT(T1), b: "later", c: null } }),
+      JSON.stringify({
+        seededAt: "nope",
+        seen: { a: AT(T1), b: "later", c: null },
+      }),
     );
     expect(back.seededAt).toBe(0);
     expect([...back.seen.keys()]).toEqual(["a"]);
@@ -133,6 +140,64 @@ describe("storage round-trip", () => {
     expect(written.seen.size).toBe(500);
     expect(written.seen.has("s599")).toBe(true); // Most recent kept.
     expect(written.seen.has("s0")).toBe(false); // Oldest evicted.
+  });
+});
+
+describe("the first look at a Project", () => {
+  beforeEach(() => {
+    resetSessionSeenCache();
+    vi.useFakeTimers({ now: AT(T1) });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const refusing = {
+    getItem: () => {
+      throw new Error("blocked");
+    },
+    setItem: () => {
+      throw new Error("blocked");
+    },
+  };
+
+  for (const [name, storage] of [
+    ["a storage", memoryStorage()],
+    ["a storage that refuses", refusing],
+    ["no storage", undefined],
+  ] as const)
+    it(`marks nothing that ran before, and each later reply by itself, with ${name}`, () => {
+      noteProjectSeen("proj", storage);
+      const unread = (id: string, at: string) =>
+        isSessionUnread(sessionSeenOf("proj", storage), id, at);
+      expect(unread("old", T0)).toBe(false);
+      // A reply while the list is still on its way.
+      expect(unread("new", T2)).toBe(true);
+      vi.setSystemTime(AT(T2) + 1000);
+      noteSessionSeen("proj", "old", T0, storage);
+      expect(unread("new", T2)).toBe(true);
+      noteSessionSeen("proj", "new", T2, storage);
+      expect(unread("new", T2)).toBe(false);
+    });
+
+  it("is remembered though no Session was opened", () => {
+    const storage = memoryStorage();
+    noteProjectSeen("proj", storage);
+    resetSessionSeenCache();
+    vi.setSystemTime(AT(T2) + 1000);
+    noteProjectSeen("proj", storage);
+    expect(isSessionUnread(sessionSeenOf("proj", storage), "new", T2)).toBe(true);
+    expect(isSessionUnread(sessionSeenOf("proj", storage), "old", T0)).toBe(false);
+  });
+
+  it("keeps the markers of a Project that was stored without a seed", () => {
+    const storage = memoryStorage();
+    storage.setItem(sessionSeenKey("proj"), JSON.stringify({ seen: { a: AT(T0) } }));
+    noteProjectSeen("proj", storage);
+    const stored = parseSessionSeen(storage.getItem(sessionSeenKey("proj")));
+    expect(stored).toEqual(state(AT(T1), { a: AT(T0) }));
+  });
+
+  it("needs a Project", () => {
+    expect(() => noteProjectSeen(null, memoryStorage())).not.toThrow();
   });
 });
 

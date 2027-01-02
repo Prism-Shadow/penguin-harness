@@ -2,7 +2,7 @@
  * Which attention notice the composer's one slot raises: `refused` — the Session's latest
  * compaction was a refusal hand-off (`refusalHandoff`), the model's window set larger than the
  * real one or the threshold too close to it, carrying the provider's own words — else `window` —
- * the model's window is below the Agent's compaction threshold. A dismissal is keyed by Session
+ * the model's window is below the compaction threshold the user set. A dismissal is keyed by Session
  * and by the refusal's occurrence or the model, so the next refusal, or another model, asks
  * afresh; no Session id, no notice.
  */

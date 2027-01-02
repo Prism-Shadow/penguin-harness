@@ -30,6 +30,7 @@ export function createMainChatView(
 ) {
   const {
     navigate,
+    location,
     currency,
     agents,
     projectId,
@@ -189,7 +190,8 @@ export function createMainChatView(
       sandbox={selected.sandbox}
       onChangePermission={onChangePermission}
       modeSaving={modeSaving}
-      autoFocus
+      // What was being typed was meant for the chat just deleted, not for this one.
+      autoFocus={location.state?.afterDelete !== true}
       agents={agents}
       machineId={machineForSession(selected.sessionId)}
       currentAgentId={selected.agentId}

@@ -19,6 +19,8 @@ import {
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 
+import { leaving } from "../lib/leaving-session";
+
 export function ArchivedSessionStub({
   session,
   onUnarchived,
@@ -50,12 +52,14 @@ export function ArchivedSessionStub({
 
   const remove = async () => {
     setBusy(true);
+    leaving.add(session.sessionId);
     try {
       const answer = await api.deleteSession(session.sessionId);
       setConfirming(false);
       onDeleted(session);
       showDeletionLeftovers("session", answer);
     } catch (err) {
+      leaving.delete(session.sessionId);
       toastApiError(err);
     } finally {
       setBusy(false);
