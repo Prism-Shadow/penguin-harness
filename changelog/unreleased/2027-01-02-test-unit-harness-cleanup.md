@@ -3,6 +3,7 @@
 - **Date:** 2027-01-02
 - **Type:** refactor
 - **Scope:** `library/session`, `library/trace`, `library/workbench`, `library/agent`, `library/setting`, `library/model`, `library/messaging`, `library/platform`, `packages/server`, `packages/desktop`
+- **PR:** [#2654](https://github.com/Prism-Shadow/penguin-harness/pull/2654)
 
 [中文版](2027-01-02-test-unit-harness-cleanup.zh.md)
 
