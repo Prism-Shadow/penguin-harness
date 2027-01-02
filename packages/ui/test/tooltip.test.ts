@@ -309,6 +309,12 @@ describe("a shortened line with no hint of its own", () => {
     const wrapped = node("span", plain, [node("span", ellipsis)], [TOOLTIP_OWNED_ATTR]);
     const row = node("button", plain, [wrapped, node("span", ellipsis)]);
     expect(shortenedLines(row, styleOf)?.lines).toEqual([row.children[1]]);
+    // The pointer rests on the shortened line itself, however deep in the wrapper it sits: the
+    // wrapper's own panel already shows the whole text, so a second one would cover it.
+    expect(shortenedLines(wrapped.children[0]!, styleOf)).toBeNull();
+    const deep = node("span", ellipsis);
+    node("span", plain, [node("span", plain, [deep])], [TOOLTIP_OWNED_ATTR]);
+    expect(shortenedLines(deep, styleOf)).toBeNull();
   });
 
   it("shows the whole text in the code panel for a monospace line, the text panel otherwise", () => {
