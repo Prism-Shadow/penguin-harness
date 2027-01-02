@@ -10,7 +10,7 @@
  * serveApiSocket uses, with a fetch for each route.
  */
 import { EventEmitter } from "node:events";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { WebSocket } from "ws";
 import { serveApiSocket } from "../src/socket/serve.js";
 
@@ -60,8 +60,7 @@ describe("a cancel frame for a one-shot call", () => {
       id: 3,
       call: { method: "GET", path: "/server/m1/api/projects/p/agents/a/sessions" },
     });
-    await new Promise((r) => setTimeout(r, 0));
-    expect(requests).toHaveLength(1);
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
     expect(requests[0]!.signal.aborted).toBe(false);
 
     ws.frame({ id: 3, cancel: true });
@@ -71,7 +70,7 @@ describe("a cancel frame for a one-shot call", () => {
     expect(ws.sent.filter((s) => (JSON.parse(s) as { id?: number }).id === 3)).toEqual([]);
     // And the id is free again (a reused in-flight id would close the socket).
     ws.frame({ id: 3, call: { method: "GET", path: "/api/me" } });
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
     expect(ws.readyState).toBe(1);
     ws.close();
   });

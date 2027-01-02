@@ -46,9 +46,10 @@ import type {
 } from "./trace.js";
 import { noteNamesChild, type SubagentNote } from "./subagent-notes.js";
 import { lastRoundOutcome } from "./subagent-outcome.js";
-import { createReadStream } from "node:fs";
+import { closeSync, createReadStream, existsSync, openSync, readSync, statSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import {
@@ -67,6 +68,7 @@ import {
   parseBackgroundTaskDoneMessage,
   parseInPlaceModelSwitch,
   parseTraceLines,
+  parseTraceTolerant,
   parseUserSteeringText,
   readImageReference,
   readTraceTolerant,
@@ -101,7 +103,6 @@ import {
 } from "./cost.js";
 import type { TieredRates } from "@prismshadow/penguin-library-model";
 import {
-  cloneScanState,
   deserializePrefix,
   encodeCursor,
   finalizeScan,
@@ -164,6 +165,23 @@ export function historyTooLarge(limitBytes: number): HttpError {
     "history_too_large",
     `This history is larger than ${mib} MiB and cannot be read whole; read it in windows (tailLimit / before).`,
   );
+}
+
+/** How much of a Trace file a history read takes at a time: about a millisecond of parsing. */
+const PIECE_BYTES = 256 * 1024;
+
+/** How long history reads may take of one turn of the event loop before they wait for the next. */
+const TURN_READ_MS = 16;
+
+const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+/** A file's size as it is now; null when it is not there. */
+function sizeOf(path: string): number | null {
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.size ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Recursion depth cap for sub-session expansion (run_subagent depth is already constrained by the SDK; this is just a defensive backstop against cycles). */
@@ -521,11 +539,100 @@ export class TraceService implements Traces {
     }));
   }
 
-  /** All shard reads funnel through here (deps.observeShardRead is the windowed-read tests' proof of which files were touched). */
+  /**
+   * The Session's Trace files for a history read. The index answers alone when the disk agrees
+   * about this one Session: every file it knows is there, from number 1 on, and none follows the
+   * last. That is a `stat` per file, in the same turn of the event loop. Checking the Agent's
+   * whole Trace tree instead takes a `stat` per day of conversations, and after a restart one per
+   * file; every step of it queues behind the other requests of the page being opened.
+   *
+   * Any disagreement goes through `locateAll`, and so does a Session the index does not know. A
+   * file put by hand into another day's directory is seen once the Agent is reconciled, which
+   * every listing does: core writes a Session's files into one directory, numbered in a row.
+   */
+  private async locateForHistory(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+  ): Promise<LocatedFile[]> {
+    return (
+      this.locateIndexed(projectId, agentId, sessionId) ??
+      (await this.locateAll(projectId, agentId, sessionId))
+    );
+  }
+
+  /** The Session's indexed files with their sizes as they are now, or null when the disk has others. */
+  private locateIndexed(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+  ): LocatedFile[] | null {
+    const rows = this.store.listFilesBySession(projectId, agentId, sessionId);
+    const last = rows.at(-1);
+    // Numbered from 1 in a row: a number the index lacks may be a file it has not seen.
+    if (last === undefined || last.fileIndex !== rows.length) return null;
+    if (existsSync(traceFilePath(this.root, { ...last, fileIndex: last.fileIndex + 1 }))) {
+      return null;
+    }
+    const files: LocatedFile[] = [];
+    for (const row of rows) {
+      const path = traceFilePath(this.root, row);
+      const size = sizeOf(path);
+      if (size === null) return null;
+      // A file that grew voids the window scan kept for it, as a reconcile would.
+      if (size !== row.sizeBytes) {
+        this.store.updateFileSize(projectId, agentId, sessionId, row.fileIndex, size);
+      }
+      files.push({ path, date: row.date, index: row.fileIndex, sizeBytes: size });
+    }
+    return files;
+  }
+
+  /**
+   * All shard reads funnel through here (deps.observeShardRead is the windowed-read tests' proof
+   * of which files were touched). A piece is read and parsed in one go: an asynchronous read gives
+   * the event loop away once per 512 KiB and gets it back behind everything else that waits. The
+   * loop turns between two pieces once history reads have taken `TURN_READ_MS` of it, and then the
+   * reads go on one a turn, in the order they began to wait: a short one doesn't wait for a long one
+   * to end.
+   */
   private async readShard(path: string): Promise<AmspRecord[]> {
     this.observeShardRead?.(path);
-    return readTraceTolerant(path);
+    const records: AmspRecord[] = [];
+    const piece = Buffer.allocUnsafe(PIECE_BYTES);
+    const decoder = new StringDecoder("utf8");
+    const fd = openSync(path, "r");
+    try {
+      let rest = "";
+      for (let at = 0, read = -1; read !== 0; at += read) {
+        if (this.turnMs >= TURN_READ_MS) await (this.turns = this.turns.then(nextTurn));
+        if (this.turnMs === 0) setImmediate(() => (this.turnMs = 0));
+        const from = performance.now();
+        read = readSync(fd, piece);
+        const text = decoder.write(piece.subarray(0, read));
+        const cut = text.lastIndexOf("\n") + 1;
+        // The end of the file closes a last line that has no newline.
+        if (cut > 0 || read === 0) {
+          const lines = rest + text.slice(0, cut);
+          for (const record of parseTraceTolerant(lines, `${path}, near byte ${at}`)) {
+            records.push(record);
+          }
+          rest = "";
+        }
+        rest += text.slice(cut);
+        this.turnMs += performance.now() - from;
+      }
+    } finally {
+      closeSync(fd);
+    }
+    return records;
   }
+
+  /** What history reads have taken of this turn of the event loop, in milliseconds. */
+  private turnMs = 0;
+
+  /** The turns given to the reads that wait, one after another; it holds no read's own work. */
+  private turns: Promise<void> = Promise.resolve();
 
   /**
    * The direct subagent children of a Session: the ids its Trace's `subagent` pointer records
@@ -847,7 +954,7 @@ export class TraceService implements Traces {
       ...(sources !== undefined ? { sources } : {}),
       ...(capped ? { read: { bytes: 0, max: this.historyMaxBytes } } : {}),
     };
-    const files = await this.locateAll(projectId, agentId, sessionId);
+    const files = await this.locateForHistory(projectId, agentId, sessionId);
     countRead(ctx, files);
     const out: AmspRecord[] = [];
     for (const file of files) {
@@ -899,7 +1006,7 @@ export class TraceService implements Traces {
     const childAgent = await this.resolveChildAgent(projectId, childSid, ctx);
     let raw: AmspRecord[] | null = null;
     if (childAgent) {
-      const files = await this.locateAll(projectId, childAgent, childSid);
+      const files = await this.locateForHistory(projectId, childAgent, childSid);
       countRead(ctx, files);
       if (files.length > 0) {
         raw = [];
@@ -1031,16 +1138,8 @@ export class TraceService implements Traces {
   private async childFiles(projectId: string, childSid: string, ctx: ExpandCtx): Promise<string> {
     const childAgent = await this.resolveChildAgent(projectId, childSid, ctx);
     if (childAgent === null) return "";
-    const files = await this.locateAll(projectId, childAgent, childSid);
-    const sizes = await Promise.all(
-      files.map((f) =>
-        fs.stat(f.path).then(
-          (st) => st.size,
-          () => -1,
-        ),
-      ),
-    );
-    return `${childAgent}|${files.map((f, i) => `${f.index}:${sizes[i]}`).join(",")}`;
+    const files = await this.locateForHistory(projectId, childAgent, childSid);
+    return `${childAgent}|${files.map((f) => `${f.index}:${sizeOf(f.path) ?? -1}`).join(",")}`;
   }
 
   /**
@@ -1099,7 +1198,7 @@ export class TraceService implements Traces {
         states.push(cached);
         continue;
       }
-      const state = cloneScanState(j === 0 ? initialScanState() : states[j - 1]!);
+      const state = structuredClone(j === 0 ? initialScanState() : states[j - 1]!);
       const messages = await this.readShard(file.path);
       await scanMessages(
         state,
@@ -1155,7 +1254,7 @@ export class TraceService implements Traces {
     req: MessagesPageRequest,
     sources?: WeakMap<object, RecordSource>,
   ): Promise<MessagesPageResult> {
-    const files = await this.locateAll(projectId, agentId, sessionId);
+    const files = await this.locateForHistory(projectId, agentId, sessionId);
     const empty = (): MessagesPageResult => ({
       messages: [],
       prior: initialScanState().totals,
@@ -1205,7 +1304,7 @@ export class TraceService implements Traces {
       startPos -= 1;
       const messages = await this.readShard(files[startPos]!.path);
       shardMessages.set(startPos, messages);
-      const state = cloneScanState(startPos === 0 ? initialScanState() : prefixes[startPos - 1]!);
+      const state = structuredClone(startPos === 0 ? initialScanState() : prefixes[startPos - 1]!);
       const shardBoundaries: Array<{ pos: number; ordinal: number; stats: WindowPriorStats }> = [];
       const shardSteps: Array<{ pos: number; ordinal: number; cut: StepCut }> = [];
       const to = startPos === endPos && endOrdinal !== null ? endOrdinal : messages.length;
