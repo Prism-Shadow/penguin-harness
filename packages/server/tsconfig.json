@@ -4,6 +4,8 @@
     "paths": {
       "@prismshadow/penguin-hmr": ["../../packages/hmr/src/index.ts"],
       "@prismshadow/penguin-hmr/*": ["../../packages/hmr/src/*"],
+      "@prismshadow/penguin-testing": ["../../packages/testing/src/index.ts"],
+      "@prismshadow/penguin-testing/*": ["../../packages/testing/src/*"],
       "@prismshadow/penguin-library-agent": ["../../library/agent/src/index.ts"],
       "@prismshadow/penguin-library-agent/*": ["../../library/agent/src/*"],
       "@prismshadow/penguin-library-agent-api": ["../../library/agent-api/src/index.ts"],

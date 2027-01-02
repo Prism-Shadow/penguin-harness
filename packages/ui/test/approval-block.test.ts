@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The approval band (src/components/chat/approval-block/approval-block.tsx): what a tool call
  * waiting on a person shows under its row. What the card around it renders while collapsed is
@@ -10,72 +11,25 @@
  *   until the caller has settled it.
  * - A call a command-policy rule sent to a person says so, with its explanation on hover; a call
  *   the approval mode sent says nothing extra.
- *
- * vitest runs node-only here (no DOM), so nothing mounts the buttons: their one piece of state is
- * kept by a minimal stand-in for React's useState (slots in call order, the cursor rewound on
- * each render, as the copy button's write test does), the buttons are called as a plain
- * function, and their handlers are driven directly.
  */
-import { createElement } from "react";
-import type { ReactElement } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, createElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ApprovalBlock,
   ApprovalButtons,
 } from "../src/components/chat/approval-block/approval-block";
 import type { ApprovalChoice } from "../src/components/chat/approval-block/approval-block";
-import { renderStatic } from "../src/testing";
-
-/** Hook slots in call order, and the cursor rewound before each render. */
-const hooks = vi.hoisted(() => ({ slots: [] as unknown[], cursor: 0 }));
-
-vi.mock("react", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("react")>();
-  return {
-    ...actual,
-    useState: <T>(initial: T) => {
-      const i = hooks.cursor++;
-      if (!(i in hooks.slots)) hooks.slots[i] = initial;
-      const set = (value: T) => {
-        hooks.slots[i] = value;
-      };
-      return [hooks.slots[i] as T, set];
-    },
-  };
-});
+import { button, click, mount, unmountAll } from "./helpers/dom";
 
 const labels = { allow: "Allow", deny: "Deny" };
 
-type DecisionButton = ReactElement<{ disabled: boolean; onClick: () => void; children: string }>;
-
-/** One render of the two buttons, by their words. */
-function buttons(onDecide: (decision: ApprovalChoice) => Promise<void>) {
-  hooks.cursor = 0;
-  const row = ApprovalButtons({ onDecide, labels }) as ReactElement<{
-    children: DecisionButton[];
-  }>;
-  const byLabel = (label: string) => row.props.children.find((b) => b.props.children === label)!;
-  return { allow: byLabel(labels.allow), deny: byLabel(labels.deny) };
-}
-
-const disabled = (onDecide: (decision: ApprovalChoice) => Promise<void>) => {
-  const { allow, deny } = buttons(onDecide);
-  return [allow.props.disabled, deny.props.disabled];
-};
-
-/** Lets the decision's resolution and the `finally` behind it run. */
-async function settle() {
-  for (let i = 0; i < 3; i++) await Promise.resolve();
-}
-
-beforeEach(() => {
-  hooks.slots = [];
-  hooks.cursor = 0;
+afterEach(async () => {
+  await unmountAll();
 });
 
 describe("ApprovalBlock", () => {
-  it("names its tone as a notice does and declares itself a tone surface", () => {
-    const html = renderStatic(
+  it("names its tone as a notice does and declares itself a tone surface", async () => {
+    const { container } = await mount(
       createElement(ApprovalBlock, {
         name: "Run command",
         preview: "$ ls -la",
@@ -83,30 +37,42 @@ describe("ApprovalBlock", () => {
         labels,
       }),
     );
-    const root = /^<[^>]*>/.exec(html)?.[0] ?? "";
-    expect(root).toContain('data-wallpaper-surface="tone"');
-    expect(root).toContain('data-tone="warning"');
+    const root = container.firstElementChild;
+    expect(root?.getAttribute("data-wallpaper-surface")).toBe("tone");
+    expect(root?.getAttribute("data-tone")).toBe("warning");
   });
 
-  it("says why a call waits when a command-policy rule, not the approval mode, sent it", () => {
-    const block = (reason?: { text: string; hint: string }) =>
-      renderStatic(
-        createElement(ApprovalBlock, {
-          name: "Run command",
-          preview: "$ gh pr merge 7",
-          onDecide: async () => {},
-          labels,
-          ...(reason ? { reason } : {}),
-        }),
-      );
-    const asked = block({
-      text: "Confirmation required by command-policy rule gh-pr-merge-close",
-      hint: "This rule asks a person every time.",
-    });
-    expect(asked).toContain("Confirmation required by command-policy rule gh-pr-merge-close");
-    expect(asked).toContain('data-tooltip="This rule asks a person every time."');
+  it("says why a call waits when a command-policy rule, not the approval mode, sent it", async () => {
+    const asked = await mount(
+      createElement(ApprovalBlock, {
+        name: "Run command",
+        preview: "$ gh pr merge 7",
+        onDecide: async () => {},
+        labels,
+        reason: {
+          text: "Confirmation required by command-policy rule gh-pr-merge-close",
+          hint: "This rule asks a person every time.",
+        },
+      }),
+    );
+    expect(asked.container.textContent).toContain(
+      "Confirmation required by command-policy rule gh-pr-merge-close",
+    );
+    expect(
+      asked.container.querySelector('[data-tooltip="This rule asks a person every time."]'),
+    ).not.toBeNull();
+    await asked.unmount();
+
     // Without a reason no line (and so no hover explanation) is drawn.
-    expect(block()).not.toContain("data-tooltip");
+    const plain = await mount(
+      createElement(ApprovalBlock, {
+        name: "Run command",
+        preview: "$ gh pr merge 7",
+        onDecide: async () => {},
+        labels,
+      }),
+    );
+    expect(plain.container.querySelector("[data-tooltip]")).toBeNull();
   });
 
   it.each(["allow", "deny"] as const)(
@@ -119,18 +85,23 @@ describe("ApprovalBlock", () => {
             done = resolve;
           }),
       );
-      expect(disabled(onDecide)).toEqual([false, false]);
+      await mount(createElement(ApprovalButtons, { onDecide, labels }));
+      const allow = button(labels.allow);
+      const deny = button(labels.deny);
+      expect([allow.disabled, deny.disabled]).toEqual([false, false]);
 
-      buttons(onDecide)[choice].props.onClick();
+      await click(choice === "allow" ? allow : deny);
 
       expect(onDecide).toHaveBeenCalledTimes(1);
       expect(onDecide).toHaveBeenCalledWith(choice);
-      expect(disabled(onDecide)).toEqual([true, true]);
+      expect([allow.disabled, deny.disabled]).toEqual([true, true]);
 
-      done();
-      await settle();
+      await act(async () => {
+        done();
+        for (let i = 0; i < 3; i++) await Promise.resolve();
+      });
 
-      expect(disabled(onDecide)).toEqual([false, false]);
+      expect([allow.disabled, deny.disabled]).toEqual([false, false]);
       expect(onDecide).toHaveBeenCalledTimes(1);
     },
   );

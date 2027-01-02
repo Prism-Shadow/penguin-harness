@@ -389,6 +389,7 @@ export const nodes: MapNodeInput[] = [
     3,
   ),
   pkg("landing", t("官网首页、博客和这张地图。", "The home page, the blog and this map."), 3),
+  pkg("testing", t("共用的测试基座与边沿替身。", "The shared test host and edge stand-ins."), 3),
 
   {
     id: "engine/mmsp",

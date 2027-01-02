@@ -6,7 +6,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { randomBytes, randomUUID } from "node:crypto";
+import crypto, { randomBytes } from "node:crypto";
 
 import { formatLocalDate } from "./dates.js";
 import { sessionShell } from "../environment/tools/command/shell.js";
@@ -53,7 +53,7 @@ function idTimestamp(date: Date): string {
 
 /** Generate a Session id of the form `session-YYYY-MM-DD-HH-mm-ss-<8-hex>` (local timezone, zero-padded: 4-digit year, 2 digits for the rest; hex from randomUUID). */
 export function formatSessionId(date: Date = new Date()): string {
-  const hex = randomUUID().replace(/-/g, "").slice(0, 8);
+  const hex = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
   return `session-${idTimestamp(date)}-${hex}`;
 }
 
@@ -65,7 +65,7 @@ export function formatSessionId(date: Date = new Date()): string {
  * legacy Trace tests; scheduled for explicit removal review in 0.3.0.
  */
 export function formatPageId(date: Date = new Date()): PageSource {
-  const hex = randomUUID().replace(/-/g, "").slice(0, 8);
+  const hex = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
   return `page-${idTimestamp(date)}-${hex}`;
 }
 
@@ -138,7 +138,7 @@ export async function createTempWorkspaceFrom(agentDirPath: string): Promise<str
   // silently when the directory already exists, which would put a new Session into
   // an existing temporary workspace; EEXIST means an id collision, so retry with a new id.
   for (let attempt = 0; attempt < MAX_TMP_ID_ATTEMPTS; attempt++) {
-    const dir = path.join(base, `tmp-${randomUUID().slice(0, 8)}`);
+    const dir = path.join(base, `tmp-${crypto.randomUUID().slice(0, 8)}`);
     try {
       await fs.mkdir(dir);
       return dir;

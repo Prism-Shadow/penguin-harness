@@ -2,10 +2,18 @@ import { registerSizeCommand } from "./size.js";
 import { Command, CommanderError } from "commander";
 import { registerDocsCommand } from "./gen-docs/index.js";
 import { registerBuildCommand, type GenIfacesHost } from "./gen-ifaces/index.js";
+import { registerTestCommand } from "./test-cmd/index.js";
 import { UsageError, type PenguinKitIo } from "./kit-context.js";
 
 export type { GenIfacesHost } from "./gen-ifaces/index.js";
 export type { PenguinKitIo } from "./kit-context.js";
+export {
+  findWorkspaceRoot,
+  planTestRun,
+  registerTestCommand,
+  splitTestArgs,
+  type PlannedTestStep,
+} from "./test-cmd/index.js";
 
 const DEFAULT_IO: PenguinKitIo = {
   stdout: (text) => void process.stdout.write(text),
@@ -40,6 +48,7 @@ export function createPenguinKitProgram(
   registerBuildCommand(program, host);
   registerSizeCommand(program, io);
   registerDocsCommand(program, io);
+  registerTestCommand(program, io);
   return program;
 }
 
@@ -71,7 +80,11 @@ export function runPenguinKit(
       io.stderr(`error: ${err.message}\n`);
       return 2;
     }
+    const exitCode =
+      err instanceof Error && "exitCode" in err && typeof err.exitCode === "number"
+        ? err.exitCode
+        : 1;
     io.stderr(`${err instanceof Error ? err.message : String(err)}\n`);
-    return 1;
+    return exitCode;
   }
 }

@@ -7,17 +7,12 @@
  *   exactly as given in a read-only block named for it, and the caller's presses.
  */
 import { createElement } from "react";
-import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ReportDialog } from "../src/components/overlays/report-dialog/report-dialog";
 import type { ReportDialogProps } from "../src/components/overlays/report-dialog/report-dialog";
 import { renderStatic } from "../src/testing";
 import { stubDialogGlobals } from "./helpers/dialog-env";
 
-vi.mock("react-dom", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("react-dom")>()),
-  createPortal: (node: ReactNode) => node,
-}));
 stubDialogGlobals();
 
 const REPORT = "- Error code: network\n- HTTP status: 503\n\n503 <overloaded> & retry";

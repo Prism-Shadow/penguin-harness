@@ -47,6 +47,7 @@
 import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 import { coverageConfigDefaults, defineConfig } from "vitest/config";
+import { serverWorkspaceAliases } from "@prismshadow/penguin-testing/vitest-config";
 import { WeightedShards } from "./test/setup/weighted-shards";
 
 /**
@@ -89,144 +90,7 @@ export default defineConfig({
         find: /^@prismshadow\/penguin-server\/api$/,
         replacement: fileURLToPath(new URL("./src/api/types.ts", import.meta.url)),
       },
-      {
-        find: "@prismshadow/penguin-library-platform",
-        replacement: fileURLToPath(new URL("../../library/platform/src", import.meta.url)),
-      },
-      ...Object.entries({
-        "plugin-index": "plugin/index-document",
-        "usage-cost": "state/usage-cost",
-        "pricing-table": "state/pricing-table",
-        "model-connection": "state/model-connection",
-        "plugin-categories": "plugin/category-manifest",
-        "context-limits": "llm/context-limits",
-        "model-registry": "llm/model-registry",
-        state: "state/index",
-        "plugin-host": "plugin/host",
-        "atomic-write": "internal/atomic-write",
-        version: "internal/version",
-      }).map(([key, file]) => ({
-        find: `@prismshadow/penguin-core/${key}`,
-        replacement: fileURLToPath(new URL(`../core/src/${file}.ts`, import.meta.url)),
-      })),
-      {
-        find: "@prismshadow/penguin-core",
-        replacement: fileURLToPath(new URL("../../packages/core/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-hmr",
-        replacement: fileURLToPath(new URL("../../packages/hmr/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-ui/chat-markdown",
-        replacement: fileURLToPath(
-          new URL("../../packages/ui/src/markdown/index.ts", import.meta.url),
-        ),
-      },
-      {
-        find: "@prismshadow/penguin-ui/pack-rules",
-        replacement: fileURLToPath(
-          new URL("../../packages/ui/src/testing/pack-rules.ts", import.meta.url),
-        ),
-      },
-      {
-        find: "@prismshadow/penguin-ui",
-        replacement: fileURLToPath(new URL("../../packages/ui/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-theme-pack",
-        replacement: fileURLToPath(new URL("../../packages/theme-pack/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-agent",
-        replacement: fileURLToPath(new URL("../../library/agent/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-agent-api",
-        replacement: fileURLToPath(new URL("../../library/agent-api/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-auth",
-        replacement: fileURLToPath(new URL("../../library/auth/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-cli",
-        replacement: fileURLToPath(new URL("../../library/cli/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-db",
-        replacement: fileURLToPath(new URL("../../library/db/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-http",
-        replacement: fileURLToPath(new URL("../../library/http/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-log",
-        replacement: fileURLToPath(new URL("../../library/log/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-machine",
-        replacement: fileURLToPath(new URL("../../library/machine/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-messaging",
-        replacement: fileURLToPath(new URL("../../library/messaging/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-model",
-        replacement: fileURLToPath(new URL("../../library/model/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-observability",
-        replacement: fileURLToPath(new URL("../../library/observability/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-organization",
-        replacement: fileURLToPath(new URL("../../library/organization/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-plugin",
-        replacement: fileURLToPath(new URL("../../library/plugin/src", import.meta.url)),
-      },
-      {
-        find: /^@prismshadow\/penguin-library-principal$/,
-        replacement: fileURLToPath(
-          new URL("../../library/principal/src/index.ts", import.meta.url),
-        ),
-      },
-      {
-        find: "@prismshadow/penguin-library-project",
-        replacement: fileURLToPath(new URL("../../library/project/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-scope",
-        replacement: fileURLToPath(new URL("../../library/scope/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-session",
-        replacement: fileURLToPath(new URL("../../library/session/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-setting",
-        replacement: fileURLToPath(new URL("../../library/setting/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-sys",
-        replacement: fileURLToPath(new URL("../../library/sys/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-trace",
-        replacement: fileURLToPath(new URL("../../library/trace/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-workbench",
-        replacement: fileURLToPath(new URL("../../library/workbench/src", import.meta.url)),
-      },
-      {
-        find: "@prismshadow/penguin-library-workspace",
-        replacement: fileURLToPath(new URL("../../library/workspace/src", import.meta.url)),
-      },
+      ...serverWorkspaceAliases(),
     ],
     // The moved domain services live in workspace packages whose injected copies carry their
     // own node_modules: without this, a library import of core evaluates a second copy beside

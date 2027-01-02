@@ -79,6 +79,7 @@
   },
   "devDependencies": {
     "@prismshadow/penguin-library-principal": "workspace:*",
+    "@prismshadow/penguin-testing": "workspace:*",
     "@types/node": "^24",
     "tsup": "^8",
     "typescript": "^5.9.3",

@@ -336,6 +336,7 @@
     "smol-toml": "^1.9.1"
   },
   "devDependencies": {
+    "@prismshadow/penguin-testing": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "@types/react": "^19.1.0",

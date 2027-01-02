@@ -6,17 +6,12 @@
  * page's count sits at the end of its row, which then carries the name that includes it.
  */
 import { createElement } from "react";
-import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { PagedDialog } from "../src/components/overlays/paged-dialog/paged-dialog";
 import type { PagedDialogGroup } from "../src/components/overlays/paged-dialog/paged-dialog";
 import { renderStatic } from "../src/testing";
 import { stubDialogGlobals } from "./helpers/dialog-env";
 
-vi.mock("react-dom", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("react-dom")>()),
-  createPortal: (node: ReactNode) => node,
-}));
 stubDialogGlobals();
 
 type Page = "general" | "appearance" | "account";

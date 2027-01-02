@@ -5,18 +5,13 @@
  * the dialog renders once, its portal replaced by an in-place render.
  */
 import { createElement } from "react";
-import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Modal } from "../src/components/overlays/modal/modal";
 import type { ModalProps } from "../src/components/overlays/modal/modal";
 import { DEFAULT_UI_STRINGS, UiStringsProvider } from "../src/strings";
 import { classTokens, renderStatic } from "../src/testing";
 import { stubDialogGlobals } from "./helpers/dialog-env";
 
-vi.mock("react-dom", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("react-dom")>()),
-  createPortal: (node: ReactNode) => node,
-}));
 stubDialogGlobals();
 
 const noop = () => {};

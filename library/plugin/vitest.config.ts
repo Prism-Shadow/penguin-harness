@@ -1,3 +1,4 @@
 import { libraryVitestConfig } from "../../vitest.shared.js";
 
-export default libraryVitestConfig();
+// test/tarball-extract-close.test.ts calls vi.mock; keep this package isolated.
+export default libraryVitestConfig({ isolate: true });

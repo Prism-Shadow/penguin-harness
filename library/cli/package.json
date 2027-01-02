@@ -79,6 +79,7 @@
     "fflate": "^0.8.3"
   },
   "devDependencies": {
+    "@prismshadow/penguin-testing": "workspace:*",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"

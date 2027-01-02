@@ -1,0 +1,27 @@
+{
+  "name": "@prismshadow/penguin-testing",
+  "version": "0.2.23",
+  "private": true,
+  "type": "module",
+  "description": "Shared test host, @Module/@Bind lift chain composition, minimal system-edge stand-ins, and Vitest config helpers for PenguinHarness.",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts",
+    "./edges": "./src/edges/index.ts",
+    "./vitest-config": "./src/vitest-config.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "build": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

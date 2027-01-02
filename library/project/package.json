@@ -188,6 +188,7 @@
     "react-router": "^8.5.3"
   },
   "devDependencies": {
+    "@prismshadow/penguin-testing": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "react": "^19.1.0",

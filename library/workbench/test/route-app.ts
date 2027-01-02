@@ -12,11 +12,9 @@
  * ports (the interface table, the Session-creation path) stay unbound: only the load paths
  * read them.
  */
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
+import { makeTempRoot, removeTempRoot } from "@prismshadow/penguin-testing/edges";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { Channels, Config, Paths } from "@prismshadow/penguin-library-http/host-ports";
@@ -45,15 +43,6 @@ import type {
   WorkbenchTaskRunner,
 } from "../src/ports.js";
 import { EngineChoice, type AgentStateEngines } from "../src/engines.js";
-
-/** A fresh temp directory root; remove it with {@link removeRoot} when the test is done. */
-async function makeTempRoot(): Promise<string> {
-  return fs.mkdtemp(path.join(os.tmpdir(), "penguin-workbench-test-"));
-}
-
-async function removeTempRoot(root: string): Promise<void> {
-  await fs.rm(root, { recursive: true, force: true, maxRetries: 10 });
-}
 
 /** What a caller must name to reach the app (the auth stand-in's cookie). */
 export const USER_HEADER = "x-test-user";
@@ -239,7 +228,7 @@ export async function makeWorkbenchApp(opts: {
   const projects = new StubProjects();
   const access = new StubAccess(projects);
   const ownsRoot = opts.root === undefined;
-  const root = opts.root ?? (await makeTempRoot());
+  const root = opts.root ?? (await makeTempRoot("penguin-workbench-test-"));
   const serverId = opts.serverId ?? encodeServerId(generateServerId());
   const scopeDb = new DatabaseSync(opts.dbPath ?? ":memory:");
   for (const stmt of SCOPE_SCHEMA) {

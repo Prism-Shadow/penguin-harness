@@ -1,10 +1,8 @@
 /**
- * Test helpers: a temp directory root, mirroring the server suite's own (packages/server/test/helpers.ts).
+ * Test helpers: a temp directory root, delegating to `@prismshadow/penguin-testing`.
  */
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import { makeTempRoot as makeTestingTempRoot } from "@prismshadow/penguin-testing/edges";
 
-export async function makeTempRoot(): Promise<string> {
-  return fs.mkdtemp(path.join(os.tmpdir(), "penguin-terminal-test-"));
+export async function makeTempRoot(prefix = "penguin-terminal-test-"): Promise<string> {
+  return makeTestingTempRoot(prefix);
 }

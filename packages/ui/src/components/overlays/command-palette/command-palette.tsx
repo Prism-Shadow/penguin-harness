@@ -15,7 +15,7 @@
  */
 import { useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { renderPortal } from "../../../primitives/portal";
 import { useDialogLayer } from "../esc-layers/esc-layers";
 
 export interface PaletteAction {
@@ -77,7 +77,7 @@ export function CommandPalette({
     action.run();
   };
 
-  return createPortal(
+  return renderPortal(
     <div
       // ui-scrim: the overlay is the dimmed layer, with the palette inside it. The `modal` layer
       // like Modal's overlay, so a portaled menu or tooltip opened from inside still paints above it.

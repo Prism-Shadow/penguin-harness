@@ -5,18 +5,13 @@
  * a neutral disc — never an icon in a tint of its own tone.
  */
 import { createElement } from "react";
-import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ConfirmModal } from "../src/components/overlays/confirm-modal/confirm-modal";
 import { ICONS } from "../src/components/icons/icons";
 import type { ConfirmModalProps } from "../src/components/overlays/confirm-modal/confirm-modal";
 import { renderStatic } from "../src/testing";
 import { stubDialogGlobals } from "./helpers/dialog-env";
 
-vi.mock("react-dom", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("react-dom")>()),
-  createPortal: (node: ReactNode) => node,
-}));
 stubDialogGlobals();
 
 const noop = () => {};

@@ -32,6 +32,7 @@
   "devDependencies": {
     "@prismshadow/penguin-cli": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-testing": "workspace:*",
     "@types/node": "^24.0.0",
     "concurrently": "^10.0.6",
     "esbuild": "^0.28.1",

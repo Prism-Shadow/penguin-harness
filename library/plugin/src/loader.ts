@@ -68,8 +68,27 @@ export function rootPluginBase(root: string): PluginBase {
   return { file: path.join(pluginsPrefix(root), "package.json"), builtin: false };
 }
 
-async function builtinArchiveSpecInManifest(file: string, name: string): Promise<string | null> {
-  const spec = (await prefixDependencies(path.dirname(file)))[name];
+type ManifestDepsCache = Map<string, Promise<Record<string, string>>>;
+
+function cachedPrefixDependencies(
+  prefix: string,
+  cache?: ManifestDepsCache,
+): Promise<Record<string, string>> {
+  if (cache === undefined) return prefixDependencies(prefix);
+  let pending = cache.get(prefix);
+  if (pending === undefined) {
+    pending = prefixDependencies(prefix);
+    cache.set(prefix, pending);
+  }
+  return pending;
+}
+
+async function builtinArchiveSpecInManifest(
+  file: string,
+  name: string,
+  cache?: ManifestDepsCache,
+): Promise<string | null> {
+  const spec = (await cachedPrefixDependencies(path.dirname(file), cache))[name];
   return spec !== undefined && isBuiltinArchiveSpec(spec) ? spec : null;
 }
 
@@ -491,6 +510,7 @@ async function importPlugin(
   bases: readonly PluginBase[],
   strict = false,
   dependencies?: object,
+  manifestDepsCache?: ManifestDepsCache,
 ): Promise<{
   module: unknown;
   file: string | null;
@@ -509,7 +529,7 @@ async function importPlugin(
     const builtinSpec =
       resolved.base.flat === true || resolved.base.program === true
         ? null
-        : await builtinArchiveSpecInManifest(resolved.base.file, specifier);
+        : await builtinArchiveSpecInManifest(resolved.base.file, specifier, manifestDepsCache);
     if (builtinSpec !== null) {
       const cached = builtinModuleCache.get(specifier);
       if (
@@ -676,6 +696,7 @@ let compilerMissingLogged = false;
  * start and reload, and each comparison is a program of its own.
  */
 const fittingInterfaces = new Set<string>();
+const loggedUncompared = new Set<string>();
 async function interfaceMisfits(
   specifier: string,
   own: IfaceTable,
@@ -705,9 +726,13 @@ async function interfaceMisfits(
     fittingInterfaces,
   );
   if (fit.uncompared.length > 0) {
-    console.log(
-      `[plugins] ${specifier}: ${fit.uncompared.length} interface(s) not compared — its table carries no copy of them`,
-    );
+    const logKey = `${specifier}\0${fit.uncompared.length}`;
+    if (!loggedUncompared.has(logKey)) {
+      loggedUncompared.add(logKey);
+      console.log(
+        `[plugins] ${specifier}: ${fit.uncompared.length} interface(s) not compared — its table carries no copy of them`,
+      );
+    }
   }
   return fit.problems;
 }
@@ -770,6 +795,7 @@ export async function loadPluginSpecifiers(
   const reuse = options.reuse ?? new Map<string, LoadedPlugin>();
   const strict = options.strict === true;
   const currentTable = currentPlatformIfaceTable();
+  const manifestDepsCache: ManifestDepsCache = new Map();
   const loaded: LoadedPlugin[] = [];
   for (const specifier of specifiers) {
     // Reused only when the SAME FILE is behind the name. A push writes the builtin plugins to
@@ -790,7 +816,7 @@ export async function loadPluginSpecifiers(
       "file" in resolved &&
       resolved.base.flat !== true &&
       resolved.base.program !== true
-        ? await builtinArchiveSpecInManifest(resolved.base.file, specifier)
+        ? await builtinArchiveSpecInManifest(resolved.base.file, specifier, manifestDepsCache)
         : null;
     if (
       held !== undefined &&
@@ -834,6 +860,7 @@ export async function loadPluginSpecifiers(
         bases,
         strict,
         options.dependencies,
+        manifestDepsCache,
       );
       const read = await readPackageTable(file);
       if (read === null) {

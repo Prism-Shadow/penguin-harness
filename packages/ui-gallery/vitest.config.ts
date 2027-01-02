@@ -20,5 +20,5 @@ export default defineConfig({
       { find: RSI_WORKBENCH_SEEDS, replacement: rsiWorkbenchSeedsDir() },
     ],
   },
-  test: { environment: "node", include: ["test/**/*.test.ts"] },
+  test: { environment: "node", isolate: false, restoreMocks: true, include: ["test/**/*.test.ts"] },
 });

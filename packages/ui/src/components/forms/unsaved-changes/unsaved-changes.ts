@@ -208,8 +208,9 @@ export type UnloadTarget = Pick<EventTarget, "addEventListener" | "removeEventLi
 export function watchUnload(target: UnloadTarget): () => void {
   const onBeforeUnload = (event: Event): void => {
     event.preventDefault();
-    // The legacy half of the same request, which some browsers still read.
-    (event as unknown as { returnValue: string }).returnValue = "";
+    // The legacy half of the same request, which some browsers still read; Node's Event exposes
+    // `returnValue` as a getter-only alias for `!defaultPrevented`.
+    Reflect.set(event, "returnValue", "");
   };
   let installed = false;
   const sync = (): void => {

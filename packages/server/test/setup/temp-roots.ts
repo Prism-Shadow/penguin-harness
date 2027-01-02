@@ -4,6 +4,6 @@
  * expected to fail. Registered here, before the file's own hooks, so it runs after them.
  */
 import { afterAll } from "vitest";
-import { removeTempRoots } from "../helpers.js";
+import { removeTempRoots } from "@prismshadow/penguin-testing/edges";
 
 afterAll(removeTempRoots);

@@ -7,19 +7,20 @@
  * assembly. A standalone mount fills them with a middleware of its own, so a route test needs
  * neither the auth stack nor the assembled app: the gate reads the same two fields either way.
  */
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import {
+  makeTempRoot as makeSharedTempRoot,
+  removeTempRoot as removeSharedTempRoot,
+} from "@prismshadow/penguin-testing/edges";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { UserRow } from "@prismshadow/penguin-library-principal";
 
-export async function makeTempRoot(): Promise<string> {
-  return fs.mkdtemp(path.join(os.tmpdir(), "penguin-setting-test-"));
+export async function makeTempRoot(prefix = "penguin-setting-test-"): Promise<string> {
+  return makeSharedTempRoot(prefix);
 }
 
 export async function removeTempRoot(root: string): Promise<void> {
-  await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  return removeSharedTempRoot(root);
 }
 
 /** The row the auth middleware would have attached for a signed-in account. */

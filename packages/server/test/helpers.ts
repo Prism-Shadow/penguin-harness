@@ -3,10 +3,15 @@
  * requests via app.request() + building Trace files.
  * None of these tests listen on a port or make real LLM requests.
  */
-import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
+import {
+  canCreateSymlink,
+  makeTempRoot as makeSharedTempRoot,
+  registerBeforeRemoveRoot,
+  removeTempRoot as removeSharedTempRoot,
+  removeTempRoots,
+} from "@prismshadow/penguin-testing/edges";
 import type { Hono } from "hono";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { usePreinstallExclusions } from "@prismshadow/penguin-core";
@@ -73,30 +78,15 @@ import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-s
 import { FakeLinkSocket } from "./helpers/fake-link-socket.js";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { ReassemblyChange, Replacements, ShellFrames } from "../src/hmr/capabilities.js";
-import { sinkLog } from "@prismshadow/penguin-library-log";
-import { ConsoleLog, SystemClock } from "../src/hmr/capabilities.js";
-import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
-import {
-  CoreSessionLoaders,
-  DefaultTitleGenerators,
-} from "@prismshadow/penguin-library-platform/session-manager";
 import type { TitleNotifier } from "@prismshadow/penguin-library-session/runtime/title-generator";
-import { UpdateCheckService } from "../src/services/update-check-service.js";
-import { RevealService } from "../src/services/reveal-path.js";
-import { NpmPluginPackages } from "@prismshadow/penguin-library-plugin/packages";
+import type { UpdateCheckService } from "../src/services/update-check-service.js";
 import type { PluginPackages } from "@prismshadow/penguin-library-plugin/mechanisms";
-import { DefaultMessagingTuning } from "../src/runtime/messaging/module.js";
-import { FeishuSdkProvider } from "@prismshadow/penguin-library-messaging/feishu-connector";
 import type { FeishuSdk } from "@prismshadow/penguin-library-messaging/feishu-sdk";
-import { TelegramTransportProvider } from "@prismshadow/penguin-library-messaging/telegram-connector";
 import type { TelegramTransport } from "@prismshadow/penguin-library-messaging/telegram-api";
-import { QQTransportProvider } from "@prismshadow/penguin-library-messaging/qq-connector";
 import type { QQTransport } from "@prismshadow/penguin-library-messaging/qq-api";
-import { QQScanTransportProvider } from "@prismshadow/penguin-library-messaging/qq-scan";
-import { WeChatTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-connector";
 import type { WeChatTransport } from "@prismshadow/penguin-library-messaging/wechat-api";
-import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import type { WeChatScanTransport } from "@prismshadow/penguin-library-messaging/wechat-scan";
+import { serverEdgeReplacements } from "./testing.js";
 import { MachinesModule, machinesServerProxyRoutes } from "../src/machines/service.js";
 import type { GitEngine } from "@prismshadow/penguin-core/plugin";
 import { gitclGitEngine, probeGit } from "@penguinharness/agent-state-gitcl";
@@ -155,8 +145,8 @@ export async function testGitEnginePlugins(): Promise<PluginHost | undefined> {
   return host;
 }
 
-/** The roots {@link makeTempRoot} handed out that nothing has removed yet. */
-const tempRoots = new Set<string>();
+// Ensure bulk sweeps in removeTempRoots() (test/setup/temp-roots.ts) also await docs sync.
+registerBeforeRemoveRoot(docsSyncSettled);
 
 /**
  * A fresh directory under the OS temp directory. Remove it with {@link removeTempRoot} when the
@@ -165,9 +155,7 @@ const tempRoots = new Set<string>();
  * (test/setup/run-temp-dir.ts).
  */
 export async function makeTempRoot(): Promise<string> {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-server-test-"));
-  tempRoots.add(root);
-  return root;
+  return makeSharedTempRoot("penguin-server-test-");
 }
 
 /**
@@ -181,42 +169,10 @@ export async function makeTempRoot(): Promise<string> {
  * walking the tree reports as ENOTEMPTY.
  */
 export async function removeTempRoot(root: string): Promise<void> {
-  await docsSyncSettled(root);
-  await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-  tempRoots.delete(root);
+  return removeSharedTempRoot(root, { beforeRemove: docsSyncSettled });
 }
 
-/** Removes every root still handed out; one that cannot be removed is left for the report. */
-export async function removeTempRoots(): Promise<void> {
-  await Promise.all([...tempRoots].map((root) => removeTempRoot(root).catch(() => {})));
-}
-
-let symlinkCapability: boolean | undefined;
-
-/**
- * Whether this process can create symbolic links at all. Windows denies symlink creation
- * without a privilege or Developer Mode (EPERM), so tests that need a real symlink skip when
- * the probe fails — and still run wherever the capability exists (Linux/macOS, elevated or
- * Developer-Mode Windows) instead of vanishing on every Windows machine. The probe tries once
- * in a temp directory and caches the answer.
- */
-export function canCreateSymlink(): boolean {
-  if (symlinkCapability === undefined) {
-    const probeDir = mkdtempSync(path.join(os.tmpdir(), "penguin-symlink-probe-"));
-    try {
-      // A directory link, the variant the guarded cases create; the privilege gate is the
-      // same for file links.
-      symlinkSync(probeDir, path.join(probeDir, "probe"), "dir");
-      symlinkCapability = true;
-    } catch {
-      symlinkCapability = false;
-    } finally {
-      // maxRetries for the same ci-windows cascade reason createTestApp's cleanup documents.
-      rmSync(probeDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    }
-  }
-  return symlinkCapability;
-}
+export { canCreateSymlink, removeTempRoots };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -458,15 +414,6 @@ export interface TestAppOptions {
   durableDatabase?: boolean;
 }
 
-/** The update check a test app gets unless the test supplies one: every lookup is unreachable. */
-function offlineUpdateCheck(): UpdateCheckService {
-  return wire(UpdateCheckService, {
-    http: { fetch: () => Promise.reject(new TypeError("fetch failed: test apps have no network")) },
-    env: {},
-    clock: { now: () => new Date() },
-  });
-}
-
 /** The history sync of each replaced machines node, by data root, closed with its App. */
 const replacedHistorySyncs = new Map<string, HistorySync>();
 
@@ -484,50 +431,9 @@ export function replacementsFor(
   /** The data root, where a replaced machines node keeps its copy of the machines' history. */
   root?: string,
 ): Replacements {
-  const out: Array<readonly [ModuleClass, object]> = [];
-  if (o.log) out.push([ConsoleLog, sinkLog(o.log)]);
-  if (o.now) out.push([SystemClock, { now: o.now }]);
-  if (o.passwordHashCost !== undefined) {
-    const cost = o.passwordHashCost;
-    out.push([ScryptHasher, { hash: (password: string) => hashPassword(password, cost) }]);
-  }
-  if (o.loader) {
-    const loader = o.loader;
-    out.push([CoreSessionLoaders, { create: () => loader }]);
-  }
-  if (o.titles) {
-    const titles = o.titles;
-    out.push([DefaultTitleGenerators, { create: () => titles }]);
-  }
-  out.push([UpdateCheckService, o.updateCheck ?? offlineUpdateCheck()]);
-  if (o.reveal) out.push([RevealService, { reveal: o.reveal }]);
-  if (o.pluginPackages) out.push([NpmPluginPackages, o.pluginPackages]);
-  for (const node of o.nodes ?? []) out.push(node);
-  if (o.feishuSdk) out.push([FeishuSdkProvider, { feishuSdk: { sdk: o.feishuSdk } }]);
-  if (o.telegramTransport)
-    out.push([
-      TelegramTransportProvider,
-      { telegramTransport: { transport: o.telegramTransport } },
-    ]);
-  if (o.qqTransport) out.push([QQTransportProvider, { qqTransport: { transport: o.qqTransport } }]);
-  if (o.qqScanTransport)
-    out.push([QQScanTransportProvider, { qqScanTransport: { transport: o.qqScanTransport } }]);
-  if (o.wechatTransport)
-    out.push([WeChatTransportProvider, { wechatTransport: { transport: o.wechatTransport } }]);
-  if (o.wechatScanTransport)
-    out.push([
-      WeChatScanTransportProvider,
-      { wechatScanTransport: { transport: o.wechatScanTransport } },
-    ]);
-  const tuning: Record<string, unknown> = {};
-  if (o.messagingLineDelayMs !== undefined) tuning.lineDelayMs = o.messagingLineDelayMs;
-  if (o.messagingInboundImageBudgetBytes !== undefined)
-    tuning.inboundImageBudgetBytes = o.messagingInboundImageBudgetBytes;
-  if (o.qqTailFlushMs !== undefined) tuning.qqTailFlushMs = o.qqTailFlushMs;
-  tuning.inboundQuietMs = o.messagingInboundQuietMs ?? 0;
-  if (o.telegramRetryDelayMs) tuning.retryDelayMs = o.telegramRetryDelayMs;
-  if (o.wechatRetryDelayMs) tuning.retryDelayMs = o.wechatRetryDelayMs;
-  if (Object.keys(tuning).length > 0) out.push([DefaultMessagingTuning, tuning]);
+  const out: Array<readonly [ModuleClass, object]> = [
+    ...serverEdgeReplacements(o, root !== undefined ? { root } : {}),
+  ];
   if (o.orgService) {
     // The whole node stands in: the module provides the service and its scheduler together,
     // and a suite that fakes the service wants no pass running against the real files.

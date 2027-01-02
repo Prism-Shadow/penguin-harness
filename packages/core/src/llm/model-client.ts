@@ -53,9 +53,21 @@ function refusalMessage(err: ApiKeyRequiredError, model: string | undefined): st
  * passes through unchanged. An endpoint that refuses the output limit's field gets the older one
  * (output-limit-field.ts).
  */
+let autoLLMClientFactory: ((options: AutoLLMClientOptions) => AutoLLMClient) | undefined;
+
+/** Internal test seam: override how `newAutoLLMClient` constructs its MMSP client. */
+export function setAutoLLMClientFactory(
+  factory: ((options: AutoLLMClientOptions) => AutoLLMClient) | undefined,
+): void {
+  autoLLMClientFactory = factory;
+}
+
 export function newAutoLLMClient(options: AutoLLMClientOptions, model?: string): AutoLLMClient {
   try {
-    return withOutputLimitFallback(new AutoLLMClient(options), options.model);
+    const client = autoLLMClientFactory
+      ? autoLLMClientFactory(options)
+      : new AutoLLMClient(options);
+    return withOutputLimitFallback(client, options.model);
   } catch (err) {
     if (err instanceof ApiKeyRequiredError) {
       throw new ModelCredentialError(refusalMessage(err, model));

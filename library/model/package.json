@@ -183,6 +183,7 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@prismshadow/penguin-testing": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "react-dom": "^19.1.0",

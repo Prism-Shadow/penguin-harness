@@ -325,6 +325,9 @@ export function parsePluginTable(text: string, file: string): PluginTable {
   };
 }
 
+const MAX_PLUGIN_TABLE_CACHE = 64;
+const pluginTableCache = new Map<string, PluginTable>();
+
 /**
  * Reads the table of the package at `dir`. Null when the package has no `ifaces.json` (it was
  * never built); throws, naming the file, when the table will not read — not JSON, not the
@@ -339,7 +342,16 @@ export function readPluginTable(dir: string): PluginTable | null {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw err;
   }
-  return parsePluginTable(text, file);
+  const cacheKey = `${file}\0${text}`;
+  const cached = pluginTableCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  const parsed = parsePluginTable(text, file);
+  if (pluginTableCache.size >= MAX_PLUGIN_TABLE_CACHE) {
+    const oldest = pluginTableCache.keys().next().value;
+    if (oldest !== undefined) pluginTableCache.delete(oldest);
+  }
+  pluginTableCache.set(cacheKey, parsed);
+  return parsed;
 }
 
 const ROOT_EXPORT_CONDITIONS = new Set(["node", "node-addons", "import", "module-sync", "default"]);

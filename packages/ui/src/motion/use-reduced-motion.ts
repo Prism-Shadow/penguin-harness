@@ -11,25 +11,37 @@
  * reveal reads this from every truncating row, and per-row media-query subscriptions are exactly
  * what that reveal was built to avoid. Reading through `useSyncExternalStore` also closes the
  * window a useState/useEffect pair leaves open, in which a change landing between the first render
- * and the effect is never seen. The window guard keeps the module importable outside a browser,
- * since the query is opened at import time.
+ * and the effect is never seen. The window guard keeps the module importable outside a browser;
+ * resolving the query lazily (and refreshing only if `window.matchMedia` itself changes) keeps
+ * the singleton valid when tests replace `window.matchMedia` across non-isolated suites.
  */
 import { useSyncExternalStore } from "react";
 
 const QUERY = "(prefers-reduced-motion: reduce)";
 
-const query =
-  typeof window !== "undefined" && typeof window.matchMedia === "function"
-    ? window.matchMedia(QUERY)
-    : null;
-
+let cachedMatchMedia: typeof window.matchMedia | undefined;
+let query: MediaQueryList | null = null;
 const listeners = new Set<() => void>();
 
-query?.addEventListener("change", () => {
-  for (const notify of listeners) notify();
-});
+const notify = (): void => {
+  for (const listener of listeners) listener();
+};
+
+function getQuery(): MediaQueryList | null {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return null;
+  }
+  if (query === null || cachedMatchMedia !== window.matchMedia) {
+    query?.removeEventListener?.("change", notify);
+    cachedMatchMedia = window.matchMedia;
+    query = window.matchMedia(QUERY);
+    query?.addEventListener?.("change", notify);
+  }
+  return query;
+}
 
 function subscribe(onStoreChange: () => void): () => void {
+  getQuery();
   listeners.add(onStoreChange);
   return () => {
     listeners.delete(onStoreChange);
@@ -37,7 +49,7 @@ function subscribe(onStoreChange: () => void): () => void {
 }
 
 function prefersReducedMotion(): boolean {
-  return query?.matches ?? false;
+  return getQuery()?.matches ?? false;
 }
 
 export function usePrefersReducedMotion(): boolean {

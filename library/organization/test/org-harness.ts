@@ -4,10 +4,8 @@
  * pricing replaced by recording fakes and the clock under test control. Shared by the runtime
  * and scenario suites so both exercise the same seams the app binds in production.
  */
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { saveProjectConfig } from "@prismshadow/penguin-core";
+import { makeTempRoot as createTempRoot, removeTempRoot } from "@prismshadow/penguin-testing/edges";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
@@ -92,7 +90,7 @@ export const FAKE_LIBRARY_VERSION = "2026.09.14.1";
 
 /** A fresh directory under the OS temp directory, one harness's data root; callers remove it in teardown. */
 export async function makeTempRoot(): Promise<string> {
-  return fs.mkdtemp(path.join(os.tmpdir(), "penguin-library-organization-test-"));
+  return createTempRoot("penguin-library-organization-test-");
 }
 
 function textOf(input: AmspRecord[]): string {
@@ -278,7 +276,7 @@ export async function makeOrgHarness(opts: {
     plugins,
     cleanup: async () => {
       db.close();
-      await fs.rm(root, { recursive: true, force: true });
+      await removeTempRoot(root);
     },
   };
 }
