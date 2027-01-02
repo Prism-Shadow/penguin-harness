@@ -15,7 +15,6 @@ import { isHtmlFile } from "@prismshadow/penguin-library-http/page-audio";
 import type { WorkbenchMain } from "./mechanism.js";
 import { workbenchUiEntryPath, type WorkbenchPage } from "./page.js";
 import { UI_DIR } from "./store.js";
-import { requireUiRuntime, type WebFiles } from "./ui-runtime.js";
 
 export interface WorkbenchPublication {
   id: string;
@@ -53,7 +52,6 @@ export interface StagedSite {
 export async function stagePublishedSite(
   page: WorkbenchPage,
   target: { path: string; query: Record<string, string> },
-  web?: WebFiles,
 ): Promise<StagedSite> {
   const uiDir = await verifyUiRoot(page.dir, page.uiSubdir);
   if (uiDir === null) {
@@ -102,12 +100,14 @@ export async function stagePublishedSite(
       throw new HttpError(409, "not_publishable", "This Workbench entry page is missing.");
     }
 
-    if (page.kind === "tsx" && web) {
-      const runtime = requireUiRuntime(web);
-      for (const [name, bytes] of await runtime.publicFiles()) {
-        const dest = path.join(outDir, "sdk", "ui", ...name.split("/"));
-        await fsp.mkdir(path.dirname(dest), { recursive: true });
-        await fsp.writeFile(dest, bytes);
+    if (page.kind === "tsx") {
+      const sdkSubdir = path.posix.join(path.posix.dirname(page.uiSubdir), "sdk", UI_DIR);
+      const sdkDir = await verifyUiRoot(page.dir, sdkSubdir);
+      if (sdkDir !== null) {
+        await fsp.cp(sdkDir, path.join(outDir, "sdk", UI_DIR), {
+          recursive: true,
+          filter: async (src) => !(await fsp.lstat(src)).isSymbolicLink(),
+        });
       }
     }
 

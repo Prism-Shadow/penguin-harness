@@ -197,14 +197,17 @@ describe("workbenchRoutes publication + non-blocking lifecycle notifications", (
   });
 });
 
-describe("UiRuntime.publicFiles", () => {
-  it("lists servable runtime files while omitting manifest.json and types/", async () => {
+describe("UiRuntime.copyPublicFiles", () => {
+  it("copies only servable runtime assets into destDir without manifest or types", async () => {
+    const dest = path.join(await makeTempDir(), "sdk", "ui");
+    const manifest = JSON.stringify({ version: "1", imports: { react: "react.js" }, stylesheet: "ui.css", types: "types" });
     const mem = new Map<string, Buffer>([
-      ["workbench-runtime/manifest.json", Buffer.from(JSON.stringify({ version: "1", imports: { react: "react.js" }, stylesheet: "ui.css", types: "types" }))],
+      ["workbench-runtime/manifest.json", Buffer.from(manifest)],
       ["workbench-runtime/react.js", Buffer.from("export default {};")],
       ["workbench-runtime/ui.css", Buffer.from("body{}")],
-      ["workbench-runtime/types/index.d.ts", Buffer.from("declare module 'x';")],
+      ["workbench-runtime/types/react.d.ts", Buffer.from("declare module 'react';")],
     ]);
-    expect([...(await openUiRuntime({ kind: "mem", files: mem })!.publicFiles()).keys()].sort()).toEqual(["react.js", "ui.css"]);
+    openUiRuntime({ kind: "mem", files: mem })!.copyPublicFiles(dest);
+    expect((await fsp.readdir(dest)).sort()).toEqual(["react.js", "ui.css"]);
   });
 });

@@ -92,8 +92,10 @@ export function compileWorkbenchUi(
   const typesDir = installUiTypes(dir, runtime);
   const typesReal = realOr(typesDir);
   const provided = Object.keys(runtime.manifest.imports);
-  const target = path.join(dir, BUILD_DIR, folder.revision, UI_DIR);
+  const buildRoot = path.join(dir, BUILD_DIR, folder.revision);
+  const target = path.join(buildRoot, UI_DIR);
   const staging = `${target}.${process.pid}.tmp`;
+  const sdkTarget = path.join(buildRoot, "sdk", UI_DIR);
   const options: import("typescript").CompilerOptions = {
     strict: true,
     noEmitOnError: true,
@@ -221,6 +223,9 @@ export function compileWorkbenchUi(
       fs.copyFileSync(src, dest);
     }
   }
+  const sdkStaging = `${sdkTarget}.${process.pid}.tmp`;
+  fs.rmSync(sdkStaging, { recursive: true, force: true });
+  runtime.copyPublicFiles(sdkStaging);
   return {
     commit() {
       // A reload of the serving revision replaces pages in use: they are moved aside, not
@@ -236,9 +241,13 @@ export function compileWorkbenchUi(
         throw err;
       }
       fs.rmSync(old, { recursive: true, force: true });
+      fs.rmSync(sdkTarget, { recursive: true, force: true });
+      fs.mkdirSync(path.dirname(sdkTarget), { recursive: true });
+      fs.renameSync(sdkStaging, sdkTarget);
     },
     discard() {
       fs.rmSync(staging, { recursive: true, force: true });
+      fs.rmSync(sdkStaging, { recursive: true, force: true });
     },
   };
 }

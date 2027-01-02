@@ -46,8 +46,8 @@ export interface UiRuntime {
   file(rel: string): Promise<{ body: Uint8Array; etag: string } | null>;
   /** The declarations, by their path under `types/`. */
   types(): Map<string, Uint8Array>;
-  /** Every servable runtime asset (excluding manifest and types), keyed by relative path. */
-  publicFiles(): Promise<Map<string, Uint8Array>>;
+  /** Copies every servable runtime asset (excluding manifest and types) into `destDir`. */
+  copyPublicFiles(destDir: string): void;
 }
 
 /** The validator of each file on disk, kept while its size and mtime hold: hashing a megabyte per request is waste. */
@@ -147,14 +147,16 @@ function memRuntime(files: Map<string, Buffer>, manifest: UiRuntimeManifest): Ui
       }
       return out;
     },
-    async publicFiles() {
-      const out = new Map<string, Uint8Array>();
+    copyPublicFiles(destDir) {
+      fs.mkdirSync(destDir, { recursive: true });
       for (const [key, body] of files) {
         if (!key.startsWith(prefix)) continue;
         const rel = key.slice(prefix.length);
-        if (servable(manifest, rel)) out.set(rel, body);
+        if (!servable(manifest, rel)) continue;
+        const dest = path.join(destDir, ...rel.split("/"));
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, body);
       }
-      return out;
     },
   };
 }
@@ -202,21 +204,15 @@ function dirRuntime(root: string, manifest: UiRuntimeManifest): UiRuntime {
       }
       return out;
     },
-    async publicFiles() {
-      const out = new Map<string, Uint8Array>();
-      let entries: fs.Dirent[];
-      try {
-        entries = await fs.promises.readdir(root, { recursive: true, withFileTypes: true });
-      } catch {
-        return out;
-      }
-      for (const entry of entries) {
-        if (!entry.isFile()) continue;
-        const abs = path.join(entry.parentPath, entry.name);
-        const rel = path.relative(root, abs).split(path.sep).join("/");
-        if (servable(manifest, rel)) out.set(rel, await fs.promises.readFile(abs));
-      }
-      return out;
+    copyPublicFiles(destDir) {
+      fs.cpSync(root, destDir, {
+        recursive: true,
+        filter: (src) => {
+          if (src === root) return true;
+          const rel = path.relative(root, src).split(path.sep).join("/");
+          return servable(manifest, rel);
+        },
+      });
     },
   };
 }

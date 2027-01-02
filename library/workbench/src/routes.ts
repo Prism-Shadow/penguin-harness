@@ -104,7 +104,6 @@ import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
 import { workbenchManifest } from "./manifest.js";
 import { workbenchUiEntryPath, type WorkbenchPage } from "./page.js";
 import { notifySiteLifecycle, stagePublishedSite, type SiteHost } from "./sites.js";
-import type { WebFiles } from "./ui-runtime.js";
 import { isWorkbenchId, readFolder, workbenchesDir } from "./store.js";
 
 const MIME: Record<string, string> = {
@@ -319,7 +318,6 @@ async function readWorkbenchRequest(c: Context, subPath: string): Promise<Workbe
 
 export interface WorkbenchRouteDeps {
   sites?: SiteHost;
-  webFiles?: () => WebFiles;
   access: WorkbenchAccess;
   workbenches: Workbenches;
   /** The archive routes write and read the folders themselves, under this data root. */
@@ -565,11 +563,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     }
     const page = await deps.workbenches.open(projectId, agentId, id).catch(notFound);
     if (page === null) throw new HttpError(404, "not_found", "No such workbench.");
-    const staged = await stagePublishedSite(
-      page,
-      { path: parsed.pathname, query },
-      deps.webFiles?.(),
-    );
+    const staged = await stagePublishedSite(page, { path: parsed.pathname, query });
     let deployed;
     try {
       deployed = await sites.deploy(owner, staged.dir, {
