@@ -41,6 +41,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import {
   KeptPluginData,
+  pluginDataParts,
   PluginUpdateParts,
   StdioInstallBody,
   askModuleOnAgent,
@@ -56,6 +57,7 @@ import {
   PackageUpdateDialog,
   PackageUpdate,
 } from "@prismshadow/penguin-web/internal-hub";
+import { usePluginSection, type AgentPluginSection } from "./plugins-subpages";
 import { aheadVersionChange } from "./agent-plugin-version";
 /** What a plugin is called on this page: the library's display name, else its name. */
 export function agentPluginTitle(entry: AgentPluginGroup, locale: "zh" | "en"): string {
@@ -65,11 +67,11 @@ export function agentPluginTitle(entry: AgentPluginGroup, locale: "zh" | "en"): 
 }
 
 /** The parts an uninstall removes, as its confirmation lists them. */
-const partLines = (entry: AgentPluginGroup) => [
+const partLines = (entry: AgentPluginGroup, section: AgentPluginSection | null) => [
   ...entry.parts.skills.map((s) => S.agentPlugins.partSkill(s.name)),
   ...entry.parts.hooks.map((h) => S.agentPlugins.partHook(h.name)),
   ...entry.parts.mcpServers.map((m) => S.agentPlugins.partMcp(m.name)),
-  ...entry.parts.workbenches.map((w) => S.agentPlugins.partWorkbench(w.id)),
+  ...pluginDataParts(entry.parts).map(({ name }) => section?.partLabel(name) ?? name),
 ];
 
 export interface AgentPluginActions {
@@ -122,12 +124,13 @@ export function useAgentPluginActions({
    */
   const [keptData, setKeptData] = useState<readonly PluginDataFolder[] | "legacy" | null>(null);
   const [deleteData, setDeleteData] = useState(false);
+  const section = usePluginSection();
   const uninstalling = pending?.verb === "uninstall" ? pending.entry : null;
   useEffect(() => {
     setKeptData(null);
     setDeleteData(false);
     if (uninstalling === null) return;
-    if (uninstalling.parts.workbenches.length === 0) {
+    if (pluginDataParts(uninstalling.parts).length === 0) {
       setKeptData([]);
       return;
     }
@@ -328,11 +331,11 @@ export function useAgentPluginActions({
           <div className="space-y-2 text-sm text-fg-muted">
             <p>{S.agentPlugins.uninstallBody(title, agentName)}</p>
             <ul className="space-y-1 text-xs">
-              {partLines(entry).map((line) => (
+              {partLines(entry, section).map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
-            {entry.parts.workbenches.length > 0 && (
+            {pluginDataParts(entry.parts).length > 0 && (
               <KeptPluginData
                 folders={keptData === "legacy" ? [] : keptData}
                 legacy={keptData === "legacy"}

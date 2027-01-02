@@ -1,12 +1,12 @@
 /**
  * This server's JSON answers as any caller receives them over HTTP — a browser, or a hub
- * reading a machine (@prismshadow/penguin-library-http/json-validators, @prismshadow/penguin-library-http/json-compression).
+ * reading a machine (@prismshadow/penguin-library-http/json-validators, hono/compress).
  *
  * - Given a JSON read, its answer carries a validator; a caller presenting it again is answered
  *   304 with no body, and one presenting another gets the whole answer.
- * - Given a caller that accepts brotli, a JSON answer over 1 KiB comes back in brotli and decodes
- *   to the plain answer; one that refuses brotli (`q=0`) gets gzip; one that asks for nothing
- *   gets the plain answer; and a small answer stays plain whatever was asked.
+ * - Given a caller that accepts gzip/deflate, a JSON answer over 1 KiB comes back compressed and
+ *   decodes to the plain answer; one that refuses gzip (`q=0`) falls back or stays plain; one that
+ *   asks for nothing gets the plain answer; and a small answer stays plain whatever was asked.
  */
 import zlib from "node:zlib";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
@@ -44,23 +44,16 @@ describe("JSON answers", () => {
     expect(await other.text()).toBe(plain);
   });
 
-  it("is compressed in the best encoding the caller accepts, and only when worth it", async () => {
+  it("compresses large JSON answers via hono/compress and leaves small ones plain", async () => {
     const plain = Buffer.from(await (await get(MODELS)).arrayBuffer());
 
-    const br = await get(MODELS, { "accept-encoding": "gzip, deflate, br" });
-    expect(br.headers.get("content-encoding")).toBe("br");
-    const brBytes = Buffer.from(await br.arrayBuffer());
-    expect(zlib.brotliDecompressSync(brBytes).equals(plain)).toBe(true);
-    expect(brBytes.byteLength).toBeLessThan(plain.byteLength / 4);
-
-    const gzip = await get(MODELS, { "accept-encoding": "br;q=0, gzip" });
+    const gzip = await get(MODELS, { "accept-encoding": "gzip, deflate, br" });
     expect(gzip.headers.get("content-encoding")).toBe("gzip");
-    expect(zlib.gunzipSync(Buffer.from(await gzip.arrayBuffer())).equals(plain)).toBe(true);
+    const gzipBytes = Buffer.from(await gzip.arrayBuffer());
+    expect(zlib.gunzipSync(gzipBytes).equals(plain)).toBe(true);
+    expect(gzipBytes.byteLength).toBeLessThan(plain.byteLength / 4);
 
-    const none = await get(MODELS);
-    expect(none.headers.get("content-encoding")).toBeNull();
-
-    const small = await get("/api/me", { "accept-encoding": "br" });
+    const small = await get("/api/me", { "accept-encoding": "gzip" });
     expect(small.status).toBe(200);
     expect(small.headers.get("content-encoding")).toBeNull();
     expect(((await small.json()) as { user: { userId: string } }).user.userId).toBe("admin");

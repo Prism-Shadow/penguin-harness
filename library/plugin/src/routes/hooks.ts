@@ -19,7 +19,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { unzipSync, strFromU8, zipSync } from "fflate";
+import { strFromU8, zipSync } from "fflate";
 import { Hono } from "hono";
 import {
   PLUGIN_NAME_PATTERN,
@@ -52,6 +52,7 @@ import {
   MAX_TOTAL_BYTES,
   assertSafeEntryPath,
 } from "@prismshadow/penguin-library-http/skill-import-limits";
+import { readZipEntries } from "@prismshadow/penguin-library-http/zip-entries";
 
 /** The hook points a manifest lists commands for. */
 const HOOK_POINTS = ["stop", "pre_tool_use", "user_prompt"] as const;
@@ -145,47 +146,31 @@ function normalizeHookManifest(
 }
 
 /**
- * Decodes and validates an uploaded hook package zip. Accepted layouts: hooks.json at the zip
- * root (the name comes from the manifest), or exactly one top-level directory containing
- * hooks.json (the directory name is the package name, consistent with listInstalledHooks
- * where the directory name always wins). Directory entries are ignored (paths recreate
- * them); every file path is zip-slip-checked and the count/size limits enforced before
- * anything is returned. The manifest comes back normalized (see normalizeHookManifest) in
- * place of the uploaded bytes.
- *
- * The path and size checks run in unzipSync's `filter`, i.e. off the central directory's
- * DECLARED sizes and before a byte is inflated. A cap read off the inflated result bounds
- * nothing, in two separate ways. Honest entries: 256KB of deflated zeros — three orders of
- * magnitude under the request cap — is already 256MB on the heap by the time such a cap runs.
- * Lying entries are worse: unzipSync allocates the declared size and inflates into it, so a
- * 123-byte archive whose 5-byte entry declares 512MB allocates 512MB, and what comes back is
- * a 5-byte VIEW of that buffer — a check on the returned bytes sees 5 and installs it.
+ * Decodes and validates an uploaded hook package zip via `readZipEntries` (central-directory
+ * count/size/path/special-file checks before streaming inflation, exact length, and CRC-32).
+ * Accepted layouts: hooks.json at the zip root (the name comes from the manifest), or exactly
+ * one top-level directory containing hooks.json (the directory name is the package name,
+ * consistent with listInstalledHooks where the directory name always wins). Directory entries
+ * are ignored (paths recreate them). The manifest comes back normalized (see
+ * normalizeHookManifest) in place of the uploaded bytes.
  */
-function parseHookArchive(archive: Buffer): ArchiveHook {
-  let count = 0;
-  let total = 0;
+async function parseHookArchive(archive: Buffer): Promise<ArchiveHook> {
   let entries: Record<string, Uint8Array>;
   try {
-    entries = unzipSync(new Uint8Array(archive), {
-      filter: (file) => {
-        if (file.name.endsWith("/")) return false;
-        assertSafeEntryPath(file.name);
-        count += 1;
-        if (count > MAX_ARCHIVE_FILES) {
-          throw badRequest(`The zip archive exceeds the ${MAX_ARCHIVE_FILES}-file limit.`);
-        }
-        if (file.originalSize > MAX_FILE_BYTES) {
-          throw badRequest(`Zip entry exceeds the 5MB uncompressed limit: ${file.name}`);
-        }
-        total += file.originalSize;
-        if (total > MAX_TOTAL_BYTES) {
-          throw badRequest("The zip archive exceeds the 20MB uncompressed limit.");
-        }
+    entries = await readZipEntries(archive, {
+      maxFiles: MAX_ARCHIVE_FILES,
+      maxFileBytes: MAX_FILE_BYTES,
+      maxTotalBytes: MAX_TOTAL_BYTES,
+      rejectSpecial: (entry) =>
+        badRequest(`Zip archive contains an unsupported special file: ${entry}`),
+      filter: (entry) => {
+        if (entry.isDirectory) return false;
+        assertSafeEntryPath(entry.name);
         return true;
       },
     });
   } catch (err) {
-    // A cap the filter tripped is the answer; anything else means the bytes are not a zip.
+    // A cap or path/special-file rejection is the answer; anything else means the bytes are not a zip.
     if (err instanceof HttpError) throw err;
     throw badRequest("dataBase64 is not a valid zip archive.");
   }
@@ -315,7 +300,7 @@ export function agentHooksRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     if (archive.byteLength > MAX_ARCHIVE_BYTES) {
       throw badRequest("The zip archive exceeds the 14MB limit.");
     }
-    const hook = parseHookArchive(archive);
+    const hook = await parseHookArchive(archive);
     const dir = path.join(hooksDir(deps.config.root, projectId, agentId), hook.name);
     if (!overwrite) {
       const installed = await fs.access(path.join(dir, "hooks.json")).then(

@@ -1,27 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
+import { workbenchAppBase } from "../../manifest";
+import { setSelectedAppPath } from "../lib/running-apps";
+import { pathWithAt } from "../lib/app-window-address";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import { Segmented } from "@prismshadow/penguin-ui";
 import type { LocatedShortcut } from "./arrangement";
 import {
   S,
   localizedText,
-  useInstallManifest,
-  workbenchAppPath,
   useDocumentTitle,
   usePaletteActions,
   useLocale,
-  setSelectedAppPath,
-  pathWithAt,
   useWindowFrameAddress,
 } from "@prismshadow/penguin-web/internal";
 
 import {
   useAppPageTab,
+  useInstallManifest,
   useWorkbenchPaletteActions,
   WorkbenchFrame,
   WorkbenchPageStatus,
+  WorkbenchRepairButton,
 } from "../workbenches";
-import { WorkbenchRepairButton } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { FrameAppBody } from "./frame-app-body";
 
 interface WindowProps {
@@ -140,7 +140,7 @@ function AgentWorkbenchWindow(props: WindowProps) {
   const [picked, setPicked] = useState<string | null>(null);
   const shown = (picked === null ? null : pages.find((page) => page.key === picked)) ?? tab;
   const path = shown
-    ? workbenchAppPath(projectId, shortcut.agentId, shortcut.workbenchId, shown.key, machineId)
+    ? workbenchAppBase(projectId, shortcut.agentId, shortcut.workbenchId, shown.key, machineId)
     : shortcut.path;
   useEffect(() => setSelectedAppPath(props.appKey, path), [props.appKey, path]);
   // The window's address keeps where the page is, per page of the workbench.
