@@ -3,6 +3,7 @@
 - **Date:** 2027-01-02
 - **Type:** refactor
 - **Scope:** `trace`, `setting`, `session`, `machine`, `server`
+- **PR:** [#2651](https://github.com/Prism-Shadow/penguin-harness/pull/2651)
 
 [中文版](2027-01-02-trace-boundary-cleanup.zh.md)
 
