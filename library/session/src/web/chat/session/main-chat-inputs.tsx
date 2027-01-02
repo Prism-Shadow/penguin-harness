@@ -19,6 +19,7 @@ import type {
 
 import { createCostStatHold } from "../header-stats";
 import type { SwitchContextShape } from "../model-switch";
+import type { ListRead } from "../chat-input";
 
 /** Exact consecutive main ChatPage statements 0..25; called once, in original order. */
 export function useMainChatInputs() {
@@ -28,7 +29,8 @@ export function useMainChatInputs() {
   const { user } = useAuth();
   const company = useCompany();
   const { currency } = useTheme();
-  const { currentProject, currentAgent, setCurrentAgentId, reloadAgents, agents } = useProject();
+  const { currentProject, currentAgent, setCurrentAgentId, reloadAgents, agents, agentsLoading } =
+    useProject();
   const projectId = currentProject?.projectId ?? null;
   const agentId = currentAgent?.agentId ?? null;
   const {
@@ -61,6 +63,14 @@ export function useMainChatInputs() {
   /** This server's model configuration for the Project (the page's own while it acts here). */
   const [localModelsRead, setLocalModels] = useState<Scoped<ModelsResponse> | null>(null);
   const localModels = scopedValue(localModelsRead, projectId);
+  /** While there are no Agents to list: they are being read, or that failed (a Project has some). */
+  const agentsRead: ListRead | undefined =
+    agents.length > 0
+      ? undefined
+      : {
+          state: agentsLoading ? "loading" : "failed",
+          again: () => void reloadAgents().catch(() => undefined),
+        };
   // Background processes the conversation started (the details popover list), refreshed by
   // the polling effect below; procBusy marks the rows whose Stop / Remove requests are in
   // flight (every exited row at once while "clear exited" runs).
@@ -110,6 +120,7 @@ export function useMainChatInputs() {
     setCurrentAgentId,
     reloadAgents,
     agents,
+    agentsRead,
     projectId,
     agentId,
     sessions,

@@ -17,11 +17,15 @@
  *   to try again; the message sent after that starts in the Project's Workspace.
  * - Given the page left before they arrived, the next visit still starts in the Project's
  *   Workspace.
+ * - The same for the Agents and the models, which a Session is created for: Send is on while they
+ *   are on their way, a message sent then says what it waits for and goes out once, and a read that
+ *   fails keeps the text and says so with a way to try again. Models that arrive with none to start
+ *   with end the wait, and the page says that a default one is missing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { toastStore } from "@prismshadow/penguin-ui";
-import type { ChatDefaultsDto } from "@prismshadow/penguin-server/api";
+import type { ChatDefaultsDto, ModelsResponse } from "@prismshadow/penguin-server/api";
 import { S } from "@prismshadow/penguin-web/internal";
 import { draftKey, saveDraft } from "@prismshadow/penguin-library-session/web";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
@@ -39,6 +43,7 @@ import {
 import { apiError } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
   AGENT_ID,
+  MODELS,
   PROJECT_ID,
   draftWorld,
   mountDraft,
@@ -66,6 +71,20 @@ const page = () => document.body.textContent;
 /** Each create so far: the Workspace it named. */
 const creates = (world: DraftWorld) =>
   world.creates().map((r) => (r.body as { workspace?: string }).workspace);
+
+/** Something read that arrives, or fails, when the test says so; a read after that one succeeds. */
+function lateRead<T>(value: T) {
+  let settle: (fails: boolean) => void = () => {};
+  let isFirst = true;
+  const read = () => {
+    if (!isFirst) return Promise.resolve(value);
+    isFirst = false;
+    return new Promise<T>((resolve, reject) => {
+      settle = (fails) => (fails ? reject(new Error("no answer")) : resolve(value));
+    });
+  };
+  return { read, arrive: () => settle(false), fail: () => settle(true) };
+}
 
 /** Defaults that arrive when the test says so. */
 function late() {
@@ -113,7 +132,7 @@ describe("a new conversation and its Project's defaults", () => {
     await settle();
     expect(creates(world)).toEqual([]);
     expect(composer().value).toBe(TEXT);
-    expect(page()).toContain(S.chat.newChatDefaultsWaiting);
+    expect(page()).toContain(S.chat.newChatWaiting);
 
     await run(arrive);
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
@@ -142,7 +161,7 @@ describe("a new conversation and its Project's defaults", () => {
     await draftReady();
     await click(button(S.chat.send));
     await click(button(S.chat.workspace));
-    expect(page()).not.toContain(S.chat.newChatDefaultsWaiting);
+    expect(page()).not.toContain(S.chat.newChatWaiting);
 
     await run(arrive);
     await settle();
@@ -156,7 +175,7 @@ describe("a new conversation and its Project's defaults", () => {
     const router = await draftReady();
     await click(button(S.chat.send));
     await type(composer(), `${TEXT}, then`);
-    expect(page()).not.toContain(S.chat.newChatDefaultsWaiting);
+    expect(page()).not.toContain(S.chat.newChatWaiting);
 
     await run(arrive);
     await settle();
@@ -196,17 +215,84 @@ describe("a new conversation and its Project's defaults", () => {
     expect(creates(world)).toEqual([]);
     expect(whereIs(router)).toBe("/chat/new");
     expect(composer().value).toBe(TEXT);
-    expect(page()).toContain(S.chat.newChatDefaultsFailed);
+    expect(page()).toContain(S.chat.newChatReadFailed);
 
     down = false;
     await click(button(S.common.retry));
     await pass(1);
-    expect(page()).not.toContain(S.chat.newChatDefaultsFailed);
+    expect(page()).not.toContain(S.chat.newChatReadFailed);
     expect(creates(world)).toEqual([]);
     await click(button(S.chat.send));
     await pass(1_000);
     expect(whereIs(router)).toBe("/chat/session-1");
     expect(creates(world)).toEqual(["/srv/default"]);
+  });
+
+  /** One of the lists is late; the page is a first visit's, with no Agent chosen yet. */
+  const lists = {
+    models: () => {
+      const { read, ...late } = lateRead(MODELS);
+      return { world: draftWorld({ readModels: read }), ...late };
+    },
+    agents: () => {
+      const { read, ...late } = lateRead<Response | void>(undefined);
+      const beforeAgents = () => read().catch(() => apiError(503, "server_unavailable"));
+      return { world: draftWorld({ beforeAgents }), ...late };
+    },
+  };
+  const mountTyped = async () => {
+    saveDraft(DRAFT_KEY, { text: TEXT });
+    const router = await mountDraft();
+    await waitFor(() => hasButton(S.chat.send), 40);
+    await settle();
+    return router;
+  };
+
+  it.each(["models", "agents"] as const)(
+    "holds the message until the %s are known",
+    async (list) => {
+      const { world, arrive } = lists[list]();
+      const router = await mountTyped();
+      await click(button(S.chat.send));
+      await settle();
+      expect(creates(world)).toHaveLength(0);
+      expect(composer().value).toBe(TEXT);
+      expect(page()).toContain(S.chat.newChatWaiting);
+
+      await run(arrive);
+      await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+      expect(creates(world)).toHaveLength(1);
+    },
+  );
+
+  it.each(["models", "agents"] as const)(
+    "keeps the message when the %s cannot be read, and reads them again when it is sent again",
+    async (list) => {
+      const { world, fail } = lists[list]();
+      const router = await mountTyped();
+      await click(button(S.chat.send));
+      await run(fail);
+      await waitFor(() => page()!.includes(S.chat.newChatReadFailed), 40);
+      expect(creates(world)).toHaveLength(0);
+      expect(composer().value).toBe(TEXT);
+
+      await click(button(S.chat.send));
+      await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+      expect(creates(world)).toHaveLength(1);
+    },
+  );
+
+  it("says that a default model is missing when the models arrive without one", async () => {
+    const { read, arrive } = lateRead({ ...MODELS, defaultModel: undefined } as ModelsResponse);
+    const world = draftWorld({ readModels: read });
+    await mountTyped();
+    await click(button(S.chat.send));
+    await run(arrive);
+    await waitFor(() => page()!.includes(S.defaultModels.composerNone), 40);
+    expect(page()).not.toContain(S.chat.newChatWaiting);
+    expect(button(S.chat.send).disabled).toBe(true);
+    expect(creates(world)).toHaveLength(0);
+    expect(composer().value).toBe(TEXT);
   });
 
   it("keeps the Project's Workspace for a draft left before they arrived", async () => {

@@ -189,6 +189,7 @@ import { useDictation } from "./voice/dictation";
 import { useClipRecording } from "./voice/clip-recording";
 import { isAudioFileName, splitAudioClips } from "./audio-clips";
 import { useDraftHeight } from "./use-draft-height";
+import type { DraftGoal } from "./draft-cache";
 
 import { PermissionSelect } from "./permission-select";
 
@@ -458,6 +459,13 @@ function PlusMenu({
   );
 }
 
+/** A list the page does not have: it is being read, or that failed. */
+export interface ListRead {
+  state: "loading" | "failed";
+  /** Reads it again after a failure. */
+  again: () => void;
+}
+
 interface SlashCommand {
   cmd: string;
   desc: string;
@@ -712,6 +720,9 @@ export function ChatInput({
   modeSaving,
   autoFocus,
   agents,
+  agentsRead,
+  modelsRead,
+  modelsPending = false,
   agentsMachineId = null,
   machineId,
   currentAgentId,
@@ -719,6 +730,7 @@ export function ChatInput({
   initialSkills,
   initialSteeringSkills,
   initialGoal,
+  onGoalChange,
   goalPlugin = null,
   switches,
   banner,
@@ -942,6 +954,14 @@ export function ChatInput({
   autoFocus?: boolean;
   /** Agent list of the current Project: the `/agent` command's candidates (without any, the command isn't offered). */
   agents: AgentSummary[];
+  /**
+   * While there are no Agents, or no models, to list: why, and how to read them again. The rows of
+   * `/agent` and `/model` then say so.
+   */
+  agentsRead?: ListRead | undefined;
+  modelsRead?: ListRead | undefined;
+  /** No model is known yet, but one may be: a message may be sent, and `beforeSend` holds it. */
+  modelsPending?: boolean;
   /** The machine `agents` lives on, for their pictures; null (the default) for this server. */
   agentsMachineId?: string | null;
   /**
@@ -969,8 +989,10 @@ export function ChatInput({
   initialSkills?: string[];
   /** The subset explicitly chosen for the running task in this draft. */
   initialSteeringSkills?: string[] | undefined;
-  /** Start in goal mode (a plugin's quick start whose demo is a goal): read once on mount. */
-  initialGoal?: boolean;
+  /** Start in goal mode, with this budget (a draft's, or a plugin's quick start): read once on mount. */
+  initialGoal?: DraftGoal | undefined;
+  /** Goal mode or its budget changed; undefined: it is off. After a send it calls back too. */
+  onGoalChange?: (goal: DraftGoal | undefined) => void;
   /**
    * The goal plugin check for the Agent this composer sends to (goal-plugin-gate.ts): while the
    * goal chip is engaged and the plugin is missing, a notice above the input offers to install
@@ -1053,13 +1075,13 @@ export function ChatInput({
   /** Live text mirror for slash-command run() closures (the commands memo deliberately doesn't depend on text). */
   const textRef = useRef(text);
   textRef.current = text;
-  // Staged images and files (the "+" menu, paste, drop): a draft keeps its tray while parked, so
-  // its uploads carry on; any other composer owns one for its life and drops it on unmount.
+  // Staged images and files (the "+" menu, paste, drop). The tray belongs to the unsent message
+  // (draft-uploads.ts), not to this composer: an effect's cleanup must not empty it, since that
+  // also runs when an <Activity> hides the page or the composer. Without one there is nothing to
+  // free: the subagent composer takes text only.
   const [tray] = useState(() => draftUploads?.tray ?? new AttachmentTray());
-  useEffect(
-    () => (draftUploads?.tray === tray ? undefined : () => tray.dispose()),
-    [tray, draftUploads],
-  );
+  // Back at a message that waited for a day: its uploads are renewed before anyone presses Send.
+  useEffect(() => tray.renew(), [tray]);
   const {
     images,
     audio: audioClips,
@@ -1125,8 +1147,13 @@ export function ChatInput({
   // images and selected skills ride the round-1 message exactly as in a normal send: the images
   // as image input (saved to the scratchpad and named by path lines, which is all a model
   // without vision gets), the skills as a [use_skills] block. Later rounds restate the objective text alone.
-  const [goalOn, setGoalOn] = useState(initialGoal === true);
-  const [goalBudgetText, setGoalBudgetText] = useState("");
+  const [goalOn, setGoalOn] = useState(initialGoal !== undefined);
+  const [goalBudgetText, setGoalBudgetText] = useState(
+    typeof initialGoal === "object" ? initialGoal.budget : "",
+  );
+  useEffect(() => {
+    onGoalChange?.(!goalOn ? undefined : goalBudgetText === "" ? true : { budget: goalBudgetText });
+  }, [onGoalChange, goalOn, goalBudgetText]);
   const [goalBudgetOpen, setGoalBudgetOpen] = useState(false);
   const [goalBudgetDraft, setGoalBudgetDraft] = useState("");
   /** The committed budget is always valid: the popover keeps invalid edits in its local draft. */
@@ -1186,7 +1213,7 @@ export function ChatInput({
     !running &&
     !compacting &&
     !busy &&
-    (!onChangeModel || models?.some((m) => sameModelRef(m, modelRef))) &&
+    (!onChangeModel || modelsPending || models?.some((m) => sameModelRef(m, modelRef))) &&
     (goalOn
       ? text.trim().length > 0 &&
         attachments.length === 0 &&
@@ -1566,6 +1593,26 @@ export function ChatInput({
       setText(next);
       onTextChange?.(next);
     };
+    /**
+     * A command that opens a list. While the list is not there the row stays and says why: left
+     * out, the command would go to the model as a message.
+     */
+    const opening = (
+      cmd: string,
+      desc: string,
+      open: (isOpen: boolean) => void,
+      hasList: boolean,
+      read: ListRead | undefined,
+    ): SlashCommand[] => {
+      const run = () => {
+        clearInput();
+        open(true);
+      };
+      if (hasList) return [{ cmd, desc, run }];
+      if (read === undefined) return [];
+      if (read.state === "loading") return [{ cmd, desc: S.common.loading, run: () => {} }];
+      return [{ cmd, desc: S.chat.commandListFailed, run: read.again }];
+    };
     const items: SlashCommand[] = [
       ...(!running && onCompact
         ? [
@@ -1594,37 +1641,18 @@ export function ChatInput({
           ]
         : []),
       // Model switch (active idle session only — the parent passes onSwitchModel just there;
-      // draft state has its own model picker). Gated on the model list being loaded: without
-      // it the picker would open empty. Running the command consumes the /model token (like
+      // draft state has its own model picker). Running the command consumes the /model token (like
       // /compact) and opens the picker; the rest of the draft stays.
-      ...(!running && onSwitchModel && models && models.length > 0
-        ? [
-            {
-              cmd: "/model",
-              desc: S.chat.switchModel,
-              run: () => {
-                clearInput();
-                setModelSwitchOpen(true);
-              },
-            },
-          ]
+      ...(!running && onSwitchModel
+        ? opening("/model", S.chat.switchModel, setModelSwitchOpen, !!models?.length, modelsRead)
         : []),
       // Agent handoff: same shape as /model — the command consumes its token and opens the
       // agent picker, whose pick is staged as a chip and only acted on at send time. Gated the
       // same way too: the parent passes onHandoff for an active Session only, because a draft
       // has nothing to hand over (and already picks its Agent in the draft page's own
-      // selector). Candidates must exist, or the picker would open empty.
-      ...(!running && onHandoff && agents.length > 0
-        ? [
-            {
-              cmd: "/agent",
-              desc: S.chat.switchAgent,
-              run: () => {
-                clearInput();
-                setAgentSwitchOpen(true);
-              },
-            },
-          ]
+      // selector).
+      ...(!running && onHandoff
+        ? opening("/agent", S.chat.switchAgent, setAgentSwitchOpen, agents.length > 0, agentsRead)
         : []),
       // Each installed skill gets its own entry: `/<skill_name>` toggles that skill's selection (without sending), description follows the UI language.
       ...skillSlashItems(skills, locale).map((s) => ({
@@ -1670,7 +1698,9 @@ export function ChatInput({
     onSwitchModel,
     onHandoff,
     models,
+    modelsRead,
     agents,
+    agentsRead,
     onTextChange,
     skills,
     locale,
@@ -1968,6 +1998,7 @@ export function ChatInput({
   const send = async () => {
     // A message names its attachments once they are uploaded: one still on its way, or one that
     // failed, is said out loud rather than sent without.
+    tray.renew();
     if (tray.busy > 0) {
       toastInfo(S.chat.attachmentsPending);
       return;

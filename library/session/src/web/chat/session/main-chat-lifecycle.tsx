@@ -24,6 +24,7 @@ import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api
 import { toastSuccess } from "@prismshadow/penguin-ui";
 
 import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
+import type { ListRead } from "../chat-input";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
 import { routeSessionOutcome, sessionForProject } from "../session-project";
 import { RouteProbe } from "../route-probe";
@@ -70,6 +71,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     bumpUsageStamp,
     setCredentialGuide,
     infoOpen,
+    models,
     setModels,
     processes,
     setProcesses,
@@ -775,7 +777,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     [runProcessAction, exitedIds],
   );
 
-  // This server's model config (context window + credential guide): fetched once per Project.
+  // This server's model config (context window + credential guide): fetched once per Project, and
+  // again when `modelsRound` moves on (a retry, a changed default).
   //
   // The credential guide **only ever nags once per lifetime** (first entry after registration):
   // gated by the server prefs' credentialGuideSeen — previously it checked "default model has no
@@ -783,10 +786,13 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // users who simply don't intend to configure a key / use environment variables instead.
   // "Has a key" is hasConfiguredKey, the same rule the model library and the model picker use: a
   // model backed by an exported environment variable is configured and must not be nagged.
+  const [modelsRound, setModelsRound] = useState(0);
+  const [modelsFailed, setModelsFailed] = useState(false);
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;
     setModels(null);
+    setModelsFailed(false);
     void (async () => {
       try {
         const res = await api.getModels(projectId, null);
@@ -801,13 +807,20 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         // Mark as "seen" regardless of whether the dialog actually popped up: only ever once.
         void api.putPrefs({ credentialGuideSeen: true }).catch(() => undefined);
       } catch {
-        // A failed fetch doesn't affect the rest of the page.
+        // Only the places that list the models say so (modelsRead).
+        if (!cancelled) setModelsFailed(true);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, modelsRound]);
+
+  /** While there are no models to list: they are being read, or that failed and can be repeated. */
+  const modelsRead: ListRead | undefined =
+    models !== null
+      ? undefined
+      : { state: modelsFailed ? "failed" : "loading", again: () => setModelsRound((n) => n + 1) };
 
   // Project new-chat defaults saved in this tab (project-settings dialog) with a CHANGED
   // default model: refetch the model config so the "project default" marker and a later
@@ -818,23 +831,14 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // the same degraded state as a failed mount fetch.
   useEffect(() => {
     if (!projectId) return;
-    let cancelled = false;
     const onEvent = (e: Event) => {
       const detail = chatDefaultsChangedDetail(e, projectId);
-      if (!detail || detail.defaultModel === undefined) return;
+      if (detail?.defaultModel === undefined) return;
       setModels(null);
-      api
-        .getModels(projectId, null)
-        .then((res) => {
-          if (!cancelled) setModels(scoped(projectId, res));
-        })
-        .catch(() => undefined);
+      setModelsRound((n) => n + 1);
     };
     window.addEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
-    return () => {
-      cancelled = true;
-      window.removeEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
-    };
+    return () => window.removeEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
   }, [projectId]);
 
   // Self-heal: the server returned a new session_id, update the route and list (shared by tasks and compact).
@@ -864,6 +868,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     taskCount,
     liveSpawn,
     agentSkills,
+    modelsRead,
     agentThinkingLevel,
     setAgentThinkingLevel,
     compactionLimit,

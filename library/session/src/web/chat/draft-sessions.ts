@@ -68,13 +68,6 @@ export const parkedDraftIdOf = (routeSessionId: string | null): string | null =>
 /** Newest-first cap: localStorage is shared budget, and fifty abandoned drafts is already hoarding. */
 const MAX_DRAFTS = 50;
 
-/**
- * Fired (synchronously) by parkActiveDraft before it reads the active cache: a mounted
- * draft page flushes its debounce-pending text on this event, so the park never captures
- * a keystroke-stale cache and the page's unmount flush never resurrects parked text.
- */
-export const DRAFT_FLUSH_EVENT = "penguin:draft-flush";
-
 function parseEntries(raw: string | null): DraftSessionEntry[] {
   if (!raw) return [];
   try {
@@ -133,7 +126,12 @@ function readEntries(key: string, storage?: DraftStorage): DraftSessionEntry[] {
   return entries;
 }
 
-function writeEntries(key: string, entries: DraftSessionEntry[], storage?: DraftStorage): void {
+function writeEntries(
+  key: string,
+  entries: DraftSessionEntry[],
+  storage?: DraftStorage,
+  redraw = true,
+): void {
   const s = storageOf(storage);
   try {
     if (entries.length === 0) s.removeItem(key);
@@ -141,7 +139,8 @@ function writeEntries(key: string, entries: DraftSessionEntry[], storage?: Draft
   } catch {
     // Quota/private mode: the in-memory copy still serves this tab.
   }
-  draftsStore.setState((prev) => ({ cache: new Map(prev.cache).set(key, entries) }));
+  if (redraw) draftsStore.setState((prev) => ({ cache: new Map(prev.cache).set(key, entries) }));
+  else draftsStore.getState().cache.set(key, entries);
 }
 
 /** Reactive list of a user × Project's parked drafts, newest first (EMPTY constant when signed out / none). */
@@ -160,8 +159,6 @@ const randomDraftId = (): string => `draft-${randomHex(8)}`;
  * Moves the ACTIVE new-chat draft into the parked list when it holds typed text;
  * returns the new entry's id, or null when there was nothing worth parking. The active
  * slot keeps only the model carry-over (mirroring discardDraft on a successful send).
- * Dispatches DRAFT_FLUSH_EVENT first so a mounted draft page's debounce-pending
- * keystrokes reach the cache before it is read.
  *
  * A prompt a "Create with AI" surface composed (`aiPrefill`, draft-cache.ts) is text nobody
  * typed: it is dropped rather than parked, so it never turns up in the sidebar as a draft
@@ -174,9 +171,6 @@ export function parkActiveDraft(
   projectId: string,
   storage?: DraftStorage,
 ): string | null {
-  if (!storage && typeof window !== "undefined") {
-    window.dispatchEvent(new Event(DRAFT_FLUSH_EVENT));
-  }
   const activeKey = draftKey(userId, projectId);
   // A defaulted parameter only evaluates `localStorage` when the argument is undefined,
   // which never happens outside a browser (tests always inject a storage).
@@ -223,11 +217,15 @@ export function saveDraftSession(
 ): void {
   const key = draftSessionsKey(userId, projectId);
   const entries = readEntries(key, storage);
-  if (!entries.some((e) => e.id === id)) return;
+  const old = entries.find((e) => e.id === id);
+  if (!old) return;
+  const entry = { ...old, draft };
   writeEntries(
     key,
-    entries.map((e) => (e.id === id ? { ...e, draft } : e)),
+    entries.map((e) => (e === old ? entry : e)),
     storage,
+    // This comes with every key, and the sidebar shows only the titles.
+    draftSessionTitle(entry) !== draftSessionTitle(old),
   );
 }
 

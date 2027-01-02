@@ -55,6 +55,7 @@ import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
 import { createStreamFollow, followToBottom, stickToBottom } from "./stream-follow";
+import { OWN_SEND_EVENT } from "./own-send";
 import type { StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
@@ -671,6 +672,21 @@ export function MessageStream({
     returnRafRef.current = requestAnimationFrame(stepFrame);
     syncJump();
   };
+
+  // A message sent from the composer beside this (own-send.ts). A view that follows, or is on its
+  // way down already, gets there by itself.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onOwnSend = () => {
+      if (!follow.stick && !returningRef.current) jumpToLatest();
+    };
+    el.addEventListener(OWN_SEND_EVENT, onOwnSend);
+    return () => el.removeEventListener(OWN_SEND_EVENT, onOwnSend);
+    // jumpToLatest is recreated per render but reads only refs, a state setter and the stable
+    // follow object.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [follow]);
 
   // A read behind the transcript says so in the row (an older window loading, or the sync behind
   // the first paint); a failure keeps the row's retry. The row itself stands only where there

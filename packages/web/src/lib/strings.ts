@@ -5476,6 +5476,8 @@ export const zh = {
     /** `/agent` handoff: command description, picker title, search box, no-match hint, and the staged target's description and remove button. */
     switchAgent: "交给其他 Agent，发送时开启新会话",
     switchAgentTitle: "选择 Agent",
+    /** In the row of /agent or /model, in place of what it does, when its list could not be read. */
+    commandListFailed: "列表读取失败，选择这一项重试",
     agentSearchPlaceholder: "搜索 Agent：id / 名称",
     agentsNoMatch: "没有匹配的 Agent",
     handoffTargetTitle: (agent: string) => `发送后交接给 ${agent}`,
@@ -5817,10 +5819,10 @@ export const zh = {
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
-    /** Composer's top band after Send, while the Project's new-chat defaults are still being read. */
-    newChatDefaultsWaiting: "正在读取 Project 的新对话默认值，读到后自动发送。",
-    /** Composer's top band once they could not be read; with a Retry button. */
-    newChatDefaultsFailed: "无法读取 Project 的新对话默认值，读到之前不会发送消息。",
+    /** Composer's top band after Send, while what a first message needs is still being read. */
+    newChatWaiting: "正在读取 Project 的 Agent、模型和默认值，读到后自动发送。",
+    /** Composer's top band once some of it could not be read; with a Retry button. */
+    newChatReadFailed: "无法读取 Project 的 Agent、模型或默认值，读到之前不会发送消息。",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "附件还在处理或上传，完成后再发送。",
     /** Toast on send while an attachment stopped on an error. */

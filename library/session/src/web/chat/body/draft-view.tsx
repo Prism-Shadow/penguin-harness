@@ -13,10 +13,8 @@
  * session-mode input area).
  *
  * Draft auto-cache (storage and validation in draft-cache.ts; keys are isolated by
- * "user × Project", #68): the four selections are saved as soon as they change;
- * body text is keystroke-frequent and deferred/coalesced (if there's an unsaved
- * change before unmount, one final write is flushed) — closing and returning to
- * the page resumes where you left off; on successful send the cache clears, except
+ * "user × Project", #68): the four selections and the text are saved as soon as they
+ * change, so closing and returning to the page resumes where you left off; on successful send the cache clears, except
  * the model selection, which carries over as the next conversation's default
  * (switch-becomes-default, mirroring the thinking level persisting on the Agent).
  * The one thing that does not resume is a prompt a "Create with AI" surface composed
@@ -95,7 +93,7 @@ import type { AgentModelConfigDto } from "@prismshadow/penguin-library-agent/typ
 import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 
 import { ChatInput } from "../chat-input";
-import type { ComposerControl } from "../chat-input";
+import type { ComposerControl, ListRead } from "../chat-input";
 import { goalPluginGate } from "../goal-plugin-gate";
 import {
   offered,
@@ -109,14 +107,16 @@ import { APPROVAL_MODES } from "../approval-mode";
 
 import { adoptDockScope, currentDockScope, setDockConversation } from "../../dock";
 import { StartDashboard } from "../start-dashboard";
-import { clearDraft, draftKey, loadDraft, saveDraft, type DraftCache } from "../draft-cache";
-
 import {
-  DRAFT_FLUSH_EVENT,
-  getDraftSession,
-  removeDraftSession,
-  saveDraftSession,
-} from "../draft-sessions";
+  clearDraft,
+  draftKey,
+  loadDraft,
+  saveDraft,
+  type DraftCache,
+  type DraftGoal,
+} from "../draft-cache";
+
+import { getDraftSession, removeDraftSession, saveDraftSession } from "../draft-sessions";
 import {
   CHAT_DEFAULTS_CHANGED_EVENT,
   chatDefaultsChangedDetail,
@@ -132,9 +132,6 @@ import {
 import { useAgentSkills } from "../use-agent-skills";
 
 import { FilesPanelToggle } from "../dock-toggles";
-
-/** Coalescing window for writing body text to the cache: keystrokes are frequent, so a short batch accumulates before persisting (option changes are still written immediately). */
-const DRAFT_SAVE_DEBOUNCE_MS = 300;
 
 /**
  * "Applied" markers for the route-state overrides (one slot per field, holding the last
@@ -165,6 +162,7 @@ function saveAppliedRouteKey(field: RouteStateField, key: string): void {
 export function DraftView({
   projectId,
   models,
+  modelsRead,
   draftId,
   composerRef: pageComposerRef,
   onWorkspaceChange,
@@ -177,6 +175,8 @@ export function DraftView({
    * name a model that machine has.
    */
   models: ModelsResponse | null;
+  /** While `models` is null: whether it is being read or that failed, and how to read it again. */
+  modelsRead?: ListRead | undefined;
   /** Parked draft conversation id (`/chat/draft-…` — see draft-sessions.ts); absent = the ordinary active draft (`/chat/new`). */
   draftId?: string;
   /**
@@ -192,7 +192,13 @@ export function DraftView({
   const paneFocused = usePaneFocus();
   const navigate = useNavigate();
   const location = useLocation();
-  const { agents: localAgents, setCurrentAgentId, currentProject } = useProject();
+  const {
+    agents: localAgents,
+    agentsLoading,
+    reloadAgents,
+    setCurrentAgentId,
+    currentProject,
+  } = useProject();
   /**
    * Agents on the machine the workspace is on. They are per-server: a Session created on
    * another machine can only name an Agent that exists THERE, so offering this machine's
@@ -306,6 +312,8 @@ export function DraftView({
    * successful send, kept on failure so it can be resent.
    */
   const skillsRef = useRef<string[]>(cached.skills ?? []);
+  /** Goal mode with its budget, kept like the Skills. */
+  const goalRef = useRef(cached.goal);
 
   // —— Project new-chat defaults ([default_chat]) ——
   // Fetched once per Project mount. They prefill the seams below with the precedence
@@ -627,19 +635,9 @@ export function DraftView({
   );
 
   // —— Auto-cache ——
-  // Options (Agent / Workspace / approval mode / Model) are discrete clicks: written
-  // immediately on change; body text is keystroke-frequent: debounced trailing write,
-  // with a final flush on unmount if there's an unsaved change.
-  const saveTimer = useRef<number | null>(null);
-  const cancelPendingSave = useCallback(() => {
-    if (saveTimer.current !== null) {
-      window.clearTimeout(saveTimer.current);
-      saveTimer.current = null;
-    }
-  }, []);
-
+  // Every change is written at once, a key as well as an option: the window may close, or the
+  // draft be parked, right after it.
   const persistNow = useCallback(() => {
-    cancelPendingSave();
     if (!userId) return;
     const data: DraftCache = { text: textRef.current };
     // The temporary Workspace standing in until the Project's default is known is nobody's choice:
@@ -656,6 +654,7 @@ export function DraftView({
     if (modelRef) data.modelRef = modelRef;
     if (promptHooks.length > 0) data.promptHooks = promptHooks;
     if (skillsRef.current.length > 0) data.skills = skillsRef.current;
+    if (goalRef.current) data.goal = goalRef.current;
     // Carried through every write, so a reload finds the prefill still marked as composed
     // rather than resuming it as if it had been typed here.
     if (aiPrefillRef.current) data.aiPrefill = true;
@@ -663,7 +662,6 @@ export function DraftView({
     if (draftId !== undefined) saveDraftSession(userId, projectId, draftId, data);
     else saveDraft(draftKey(userId, projectId), data);
   }, [
-    cancelPendingSave,
     userId,
     projectId,
     draftId,
@@ -678,7 +676,7 @@ export function DraftView({
     promptHooks,
   ]);
 
-  // The timer and unmount cleanup read persistNow via a ref to always get the **latest version**: a stale closure would write back outdated options.
+  // The callbacks read persistNow via a ref to always get the **latest version**: a stale closure would write back outdated options.
   const persistRef = useRef(persistNow);
   useEffect(() => {
     persistRef.current = persistNow;
@@ -687,33 +685,31 @@ export function DraftView({
   }, [persistNow]);
 
   /**
-   * A message was sent before the Project's defaults were known: it stays in the box and goes out
-   * once they are (beforeSend below). Editing it, or going to choose another Agent or folder, takes
-   * that back.
+   * A message was sent before the Project's defaults, its Agents and its models were known: it
+   * stays in the box and goes out once they are (beforeSend below). Editing it, or going to choose
+   * another Agent or folder, takes that back.
    */
   const [sendWaiting, setSendWaiting] = useState(false);
 
-  const onTextChange = useCallback(
-    (text: string) => {
-      textRef.current = text;
-      setSendWaiting(false);
-      const acceptedExample = text === requestedExample.current;
-      setExampleText((previous) => (acceptedExample || text === previous ? text : null));
-      // Editing an AI-composed prefill makes it the user's own text — an ordinary draft, kept
-      // when the page is left and parkable like any other (see aiPrefillRef).
-      aiPrefillRef.current = false;
-      cancelPendingSave();
-      saveTimer.current = window.setTimeout(() => {
-        saveTimer.current = null;
-        persistRef.current();
-      }, DRAFT_SAVE_DEBOUNCE_MS);
-    },
-    [cancelPendingSave],
-  );
+  const onTextChange = useCallback((text: string) => {
+    textRef.current = text;
+    setSendWaiting(false);
+    const acceptedExample = text === requestedExample.current;
+    setExampleText((previous) => (acceptedExample || text === previous ? text : null));
+    // Editing an AI-composed prefill makes it the user's own text — an ordinary draft, kept
+    // when the page is left and parkable like any other (see aiPrefillRef).
+    aiPrefillRef.current = false;
+    persistRef.current();
+  }, []);
 
   /** Skill checklist change: writes back to the ref and persists immediately (discrete click, same convention as Agent/Model and other options). */
   const onSkillsChange = useCallback((names: string[]) => {
     skillsRef.current = names;
+    persistRef.current();
+  }, []);
+  const onGoalChange = useCallback((goal: DraftGoal | undefined) => {
+    if (JSON.stringify(goal) === JSON.stringify(goalRef.current)) return;
+    goalRef.current = goal;
     persistRef.current();
   }, []);
 
@@ -734,54 +730,25 @@ export function DraftView({
   const dropAiPrefillRef = useRef(dropAiPrefill);
   dropAiPrefillRef.current = dropAiPrefill;
 
-  // Unmount: drop an untouched AI prefill, or else flush still-unsaved body text (so a route
-  // change/page switch doesn't lose the last few keystrokes). Exclusive by construction — a
-  // pending save exists only after an edit, and an edit clears the prefill mark.
   useEffect(
     () => () => {
-      if (aiPrefillRef.current) {
-        dropAiPrefillRef.current();
-      } else if (saveTimer.current !== null) {
-        window.clearTimeout(saveTimer.current);
-        persistRef.current();
-      }
+      if (aiPrefillRef.current) dropAiPrefillRef.current();
     },
     [],
   );
 
-  // parkActiveDraft ("New chat" clicked while text is typed here) reads the active cache
-  // synchronously right after firing this event: flush the debounce window so the park
-  // captures the latest keystrokes — and so this instance's unmount flush, which would
-  // otherwise fire AFTER the park, has nothing left to write back into the just-cleared
-  // active slot. A parked instance flushes into its own entry (harmless).
-  useEffect(() => {
-    const onFlush = (): void => {
-      if (saveTimer.current !== null) {
-        window.clearTimeout(saveTimer.current);
-        saveTimer.current = null;
-        persistRef.current();
-      }
-    };
-    window.addEventListener(DRAFT_FLUSH_EVENT, onFlush);
-    return () => window.removeEventListener(DRAFT_FLUSH_EVENT, onFlush);
-  }, []);
-
   /**
-   * Discard the draft after a successful send: first cancels the pending save timer, otherwise
-   * it would write the just-cleared draft back. The **model selection carries over** as the
+   * Discard the draft after a successful send. The **model selection carries over** as the
    * next conversation's default (review: switching the model, like switching the thinking
    * level, makes the switched-to value the new default — the level persists on the Agent
    * config, the model here in the per-user draft cache); everything else clears.
    */
   const discardDraft = useCallback(() => {
-    cancelPendingSave();
-    // Clear the preselected skills too: any subsequent write (e.g. the unmount flush) must not resurrect a selection that's already been sent.
+    // Any later write (an option that changes before the page goes) must not resurrect what has been sent.
     skillsRef.current = [];
+    goalRef.current = undefined;
     // A sent prefill has done its job; the unmount that follows has nothing left to drop.
     aiPrefillRef.current = false;
-    // The unmount flush routes through persistNow, which would otherwise write the
-    // just-sent content back (into the parked entry, resurrecting a deleted row): with
-    // the text gone the flush becomes an idempotent empty-shell write.
     textRef.current = "";
     if (!userId) return;
     if (draftId !== undefined) {
@@ -794,7 +761,7 @@ export function DraftView({
     uploads?.tray.clear({ consumedOn: workspaceMachine });
     if (modelRef) saveDraft(draftKey(userId, projectId), { modelRef });
     else clearDraft(draftKey(userId, projectId));
-  }, [cancelPendingSave, userId, projectId, draftId, modelRef, uploads, workspaceMachine]);
+  }, [userId, projectId, draftId, modelRef, uploads, workspaceMachine]);
 
   const selectAgent = (a: AgentSummary) => {
     setAgentId(a.agentId);
@@ -960,19 +927,34 @@ export function DraftView({
     ],
   );
 
-  // The approval mode and the Workspace of the first message come from the Project's defaults, so
-  // it never goes out without them. Sending after a failed read reads them once more.
-  const readDefaultsAgain = useCallback(() => {
-    setDefaultsFailed(false);
-    setDefaultsRound((n) => n + 1);
-    reloadTarget();
-  }, [reloadTarget]);
-  const beforeSend = useCallback(() => {
-    if (defaultsApplied) return true;
+  // The approval mode and the Workspace of the first message come from the Project's defaults, and
+  // the Session is created for an Agent and a model: it never goes out without them. Sending after
+  // a failed read reads them once more.
+  const defaultsMissing = defaultsFailed && !defaultsApplied;
+  const agentsFailed = workspaceMachine === null && localAgents.length === 0 && !agentsLoading;
+  const modelsFailed = modelsRead?.state === "failed";
+  const readFailed = defaultsMissing || agentsFailed || modelsFailed;
+  const readAgain = () => {
+    if (defaultsMissing) {
+      setDefaultsFailed(false);
+      setDefaultsRound((n) => n + 1);
+      reloadTarget();
+    }
+    if (agentsFailed) reloadAgents().catch(() => undefined);
+    if (modelsFailed) modelsRead.again();
+  };
+  /** The models are in and none of them is one to start with: the notices below say so. */
+  const noModel =
+    models !== null &&
+    modelInfo === undefined &&
+    defaultChatModel(models.models, models.defaultModel) === undefined;
+  const sendReady = defaultsApplied && agentId !== null && modelInfo !== undefined;
+  const beforeSend = () => {
+    if (sendReady) return true;
     setSendWaiting(true);
-    if (defaultsFailed) readDefaultsAgain();
+    readAgain();
     return false;
-  }, [defaultsApplied, defaultsFailed, readDefaultsAgain]);
+  };
 
   /**
    * The start dashboard's examples and shortcuts: a click FILLS the composer —
@@ -995,11 +977,10 @@ export function DraftView({
   const readComposerText = useCallback(() => textRef.current, []);
   useEffect(() => {
     if (!sendWaiting) return;
-    // The Agent may come from the defaults as well, one render after them.
-    if (defaultsApplied ? agentId === null : !defaultsFailed) return;
+    if (!sendReady && !readFailed && !noModel) return;
     setSendWaiting(false);
-    if (defaultsApplied) composerRef.current?.send();
-  }, [sendWaiting, defaultsFailed, defaultsApplied, agentId, composerRef]);
+    if (sendReady) composerRef.current?.send();
+  }, [sendWaiting, sendReady, readFailed, noModel, composerRef]);
 
   useEffect(() => {
     onAgentChange?.(resolvedAgentId, workspaceMachine);
@@ -1019,32 +1000,35 @@ export function DraftView({
   // No default model, and none chosen for this chat: Send waits for one (ChatInput's canSend),
   // and the composer's top band says so, with the way to the Default model settings dialog for
   // the owner (a member is told whom to ask).
-  const noDefaultBanner = models &&
-    chatModels.length > 0 &&
-    !models.defaultModel &&
-    modelRef === null && (
-      <ComposerBanner
-        {...(currentProject?.role === "owner"
-          ? { action: { label: S.defaultModels.composerAction, onClick: requestDefaultModels } }
-          : {})}
-      >
-        {currentProject?.role === "owner"
-          ? S.defaultModels.composerNone
-          : S.defaultModels.composerNoneMember}
-      </ComposerBanner>
-    );
+  const noDefaultBanner = noModel && chatModels.length > 0 && modelRef === null && (
+    <ComposerBanner
+      {...(currentProject?.role === "owner"
+        ? { action: { label: S.defaultModels.composerAction, onClick: requestDefaultModels } }
+        : {})}
+    >
+      {currentProject?.role === "owner"
+        ? S.defaultModels.composerNone
+        : S.defaultModels.composerNoneMember}
+    </ComposerBanner>
+  );
 
-  const defaultsBanner = sendWaiting ? (
-    <ComposerBanner tone="info">{S.chat.newChatDefaultsWaiting}</ComposerBanner>
+  // On a machine out of reach the Agents do not come by themselves: then its state is the reason.
+  const machineReason =
+    agents.length > 0 || remoteLink === null || remoteLink === "unknown"
+      ? null
+      : remoteLink === "connected"
+        ? remoteAgentsFailure
+        : remoteAgentsEmpty(remoteLink, null);
+  const readBanner = sendWaiting ? (
+    <ComposerBanner tone="info">{machineReason ?? S.chat.newChatWaiting}</ComposerBanner>
   ) : (
-    defaultsFailed &&
-    !defaultsApplied && (
-      <ComposerBanner action={{ label: S.common.retry, onClick: readDefaultsAgain }}>
-        {S.chat.newChatDefaultsFailed}
+    readFailed && (
+      <ComposerBanner action={{ label: S.common.retry, onClick: readAgain }}>
+        {S.chat.newChatReadFailed}
       </ComposerBanner>
     )
   );
-  const banner = noDefaultBanner || defaultsBanner;
+  const banner = noDefaultBanner || readBanner;
 
   // The composer and the ownership pills under it, which the dashboard sets between its brand
   // and its examples.
@@ -1066,6 +1050,8 @@ export function DraftView({
         controlRef={composerRef}
         onSend={onSend}
         beforeSend={beforeSend}
+        // Until the effect that picks the default one has run, too: an Enter in that moment waits.
+        modelsPending={modelInfo === undefined && !noModel}
         onStop={async () => undefined}
         modelRef={modelRef}
         models={chatModels}
@@ -1090,7 +1076,8 @@ export function DraftView({
         {...(agentId ? { currentAgentId: agentId } : {})}
         skills={agentSkills}
         {...(cached.skills && cached.skills.length > 0 ? { initialSkills: cached.skills } : {})}
-        {...(cached.goal === true ? { initialGoal: true } : {})}
+        initialGoal={cached.goal}
+        onGoalChange={onGoalChange}
         goalPlugin={goalPlugin}
         switches={switches}
         {...(banner ? { banner } : {})}
