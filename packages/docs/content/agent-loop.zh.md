@@ -141,12 +141,15 @@ Session 咨询的钩子，就是安装在 Agent 的 `agent_state/hooks/` 目录�
 
 ```text
 stdin   { "hook": "stop", "session_id": "…", "trace_path": "/abs/…/<session>_001.jsonl", "modes": [] }
+        // plus "wake": true when the hook is asked again after its `wake_after_s`
 stdout  nothing = no opinion; otherwise
         { "decision": "continue" | "stop",   // continue: `input` becomes the next Task's user message
           "input": "…",
           "reason": "one line for people",
           "output": { "…": scalars },        // the hook's own record
-          "subagent": { "prompt": "…", "agent_id": "…" } }   // ask for a detached background subagent
+          "subagent": { "prompt": "…", "agent_id": "…" },    // ask for a detached background subagent
+          "subagent_workspace": "/abs/…",    // with continue: where the next Task's subagents work
+          "wake_after_s": 60 }               // ask me again if the Session is still idle by then
 exit    non-zero = failure (stderr's tail becomes the reason); a timeout (default 60 s) kills it
 ```
 
@@ -159,6 +162,11 @@ exit    non-zero = failure (stderr's tail becomes the reason); a timeout (defaul
 - 第一个 `continue` 生效。它的输入带上 [`sender: "harness"`](/amsp-records#modelmsg完整消息) 标记先推到流上，再在同一次 `run` 调用内驱动下一个 Task。普通运行从不产出自己的输入，宿主据流渲染这条注入的输入；说明它来自 harness 的是这一标记，而不是文本内容。无人 `continue` 时调用返回。
 - Task 被掐断之后，或 signal 已中止时，`continue` 只记录、不执行：用户的中断压过一切钩子。
 - `subagent` 回答让 Session 派生一个游离的后台子 Session（同一 Agent，或 `agent_id` 指定的 Agent），以该 prompt 为第一条 user 消息。它继承本次运行的审批回调，输出流被丢弃（它自己的 Trace 才是记录），其 Session id 以 `output.session_id` 记在事件上。
+- `max_seconds` 与 `max_tokens` 限制 `subagent` 回答启动的子 Agent：超过任一项，子 Agent 即被停止。Token 按未命中缓存的输入加输出计算。
+- `subagent.only` 是含 `command`、`read_dirs`、`write_dirs` 和可选 `sealed_dirs` 的对象，把这个子 Agent 限制在一条命令和若干目录内。Harness 在审批之前先判断它的每次工具调用：`exec_command` 只能带普通参数调用一次该命令（命令是 `.cmd` 或 `.bat` 文件时，参数里不能有 `& | < > ^ % !`，`cmd.exe` 会把它们当作自己的符号），`read_file` 只能读 `read_dirs` 之内，`edit_file` 与 `write_file` 只能写 `write_dirs` 之内且不在 `sealed_dirs` 之内，其他工具一律拒绝。通过的调用照常遵循对话的审批模式。命令自身做什么不受此限制。对象不完整时，子 Agent 不启动。限制只对钩子启动的这次运行有效，用户之后在该 Session 里发起的运行不受限制。
+- `output.notice` 是给用户看的一行文字，Web App 在对话中该回答的位置显示它。`output.remembered` 是后台 Agent 写入该 Agent 记忆的内容，每条一行；应用把它显示为一行，点它可打开记忆。`output.hooks_changed` 说明后台 Agent 改动的每个钩子做什么，每个一行；应用把它显示为一行，点它可打开该 Agent 的钩子。
+- `subagent_workspace` 随 `continue` 给出：下一个 Task 用 `run_subagent` 启动的子 Agent 在这个目录里工作，而不是在 Session 的 Workspace 里。它必须是 Session 草稿目录内已存在的目录，按真实路径判断，因此 `..` 与符号链接都不能把它带到外面。给出其他目录时，这个 `continue` 连同原因一起记录，但不执行。设置随该 Task 结束而失效。这些子 Agent 的沙盒策略、审批与权限不变，沙盒里作为 Workspace 开放的就是这个目录。Agent 关于该 Session Workspace 的 Memory 照常带上。
+- `wake_after_s` 请 Session 在这么多秒之后再问一次这个钩子，届时 stdin 带 `"wake": true`。它供等待某件事的流程使用，让流程能察觉“什么都不再发生”。只在 Session 空闲时才问：用户消息或后台回报会开启 Task，结束时本来就会咨询全部钩子。回答 `continue` 开启一个 Task；其他回答不开启 Task，也不请求模型，只含 `wake_after_s` 的回答不作记录。等待时长限制在 10 秒到 1 小时之间；连续问满 20 次而期间没有别的事发生，就不再问，直到有消息或后台回报到来。这个请求存放在 Session 的草稿目录里：服务端重启后，再次打开该 Session 时会接着问。
 - 钩子失败（崩溃、打印的不是 JSON，或超时）时，以错误信息为 `reason` 记录，按无意见处理，永远不会拖垮运行。
 
 插件库内置两个钩子包：
@@ -211,6 +219,10 @@ exit    non-zero = failure (stderr's tail becomes the reason); a timeout (defaul
 对话模式是 `host` 的一种内置用途。卡片设了 `composerMode` 的插件，会作为开关出现在装有其钩子包的每个 Agent 的输入框**对话模式**菜单里。哪些模式开着保存在 Session 上；人每发出一条消息，服务端经 `runUserPromptHook` 以用户的原话运行这些模式的命令，并按名称顺序把各自的 context 紧随这条消息发出。`plan` 插件的计划模式就是这样的模式。排队或打断发出的消息带着各自的 context，插话不带。
 
 三个时机的钩子都会在 stdin 里收到 `modes`，即开着的模式的名称。模式插件的钩子包在模式关闭时同样会被咨询，因此它的 `stop` 和 `pre_tool_use` 命令要先确认列表里有自己的名称再行动。列表在运行开始时确定，一次运行里始终是同一份。子 Agent 收到的是空列表。
+
+stdin 里的 `own_machine` 为 `true` 时，表示运行 harness 的系统账号的文件属于发起这次运行的人；其余情况下没有这个字段。服务端只在自己只有一个账号、且这次运行由登录的人发起时设置它。钩子要读工作目录之外的用户文件时，请先检查它。
+
+`stop` 钩子的 stdin 里还有 `shell`，即 `exec_command` 所用 shell 的名称，如 `bash`、`zsh` 或 `powershell`。钩子要把一条命令交给子 Agent 输入时，请按它来写。
 
 [目标模式](/goal-mode)是另一种：goal 插件的 `start.mjs` 标记为 `"trigger": "host"`。服务端收到 `goal: { budget }` 时经 `runUserPromptHook` 运行它，并在 stdin 里附上 `budget`；脚本写下 `GOAL.json`，并以第 1 轮的协议消息作答。启动目标的那条 Prompt 仍是用户提交的 Prompt，因此其他钩子包的 `user_prompt` 钩子照常运行，它们的 context 排在 goal 的协议消息之后。
 

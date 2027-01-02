@@ -268,6 +268,8 @@ export interface RuntimeSession {
   thinkingLevel?: ThinkingLevelName;
   /** The conversation modes the next run's hooks are told (core `Session.modes`, plain state). Optional: test fakes may omit it. */
   modes?: readonly string[];
+  /** Whether this machine's files are those of the person the run is for (core `Session.ownMachine`, plain state). Optional: test fakes may omit it. */
+  ownMachine?: boolean;
   /** Whether compaction is possible and why; when not ok, compact() yields no messages (see core ContextEngine.compactability). */
   compactability(): CompactAvailability;
   /** Queues a mid-run steering input (core `Session.steer`); false when no Task is running. */
@@ -329,6 +331,10 @@ export interface RuntimeSession {
   takeBackgroundNotices?(): AmspRecord[];
   /** Whether completion notices are still queued (core `Session.hasPendingBackgroundNotices`); pins the entry against idle eviction. Optional, like onBackgroundNotice. */
   hasPendingBackgroundNotices?(): boolean;
+  /** Whether a stop hook that wanted to be asked again is to be asked now (core `Session.hookWakeDue`); `onBackgroundNotice` signals it. Optional, like onBackgroundNotice. */
+  hookWakeDue?(): boolean;
+  /** Asks it, and runs what it hands back; yields nothing when there is nothing to do (core `Session.runHookWake`). Optional, like onBackgroundNotice. */
+  runHookWake?(opts: RunOpts): AsyncGenerator<AmspRecord>;
   /** Queues completion reports rebuilt from Traces after the runtime that owed them is gone (core `Session.recoverBackgroundNotices`). Optional, like onBackgroundNotice. */
   recoverBackgroundNotices?(events: readonly BackgroundTaskDoneEvent[]): void;
   /** Whether background results are still owed — a queued notice, or reporting work still running (core `Session.hasOutstandingBackgroundWork`); an idle Session without them is quiescent. Optional: a fake without it reads as quiescent. */

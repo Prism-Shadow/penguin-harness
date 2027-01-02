@@ -40,6 +40,7 @@ Every script gets one JSON object on stdin with these fields, plus the ones of i
 | `hook` | The point: `user_prompt`, `pre_tool_use` or `stop` |
 | `session_id` | The Session's id |
 | `trace_path` | Absolute path of the Trace file being written — a JSONL record of the conversation so far. Absent when the Session keeps no Trace |
+| `own_machine` | `true` when this machine's files belong to the person the run is for. Otherwise absent: then read nothing of the user's outside the Workspace |
 
 stdout is one JSON object, or nothing for "no opinion". Unknown fields are dropped.
 
@@ -80,13 +81,17 @@ The first decision among all hooks wins. An `allow` never overrides the Project'
 
 Runs after every task: the model's final reply, or a cutoff (the user's abort, a failed request, the turn cap).
 
+| stdin | |
+| --- | --- |
+| `shell` | The shell `exec_command` runs (`bash`, `powershell`, …), for a command you hand to a subagent |
+
 | stdout | |
 | --- | --- |
 | `decision` | `"continue"` starts another task with `input` as its user message; `"stop"` lets the run end |
 | `input` | Required with `continue`: the next task's input text |
 | `reason` | One line for people |
-| `output` | Your own record: an object of string, number or boolean values |
-| `subagent` | `{ "prompt": "<text>", "agent_id": "<optional>" }` — hands work to a detached background session |
+| `output` | Your own record: an object of string, number or boolean values. `notice` in it is shown to the user as one line of the conversation |
+| `subagent` | `{ "prompt": "<text>", "agent_id": "<optional>", "max_seconds": <optional>, "max_tokens": <optional> }` — hands work to a detached background session, stopped once it has used that much time or that many tokens |
 
 The first `continue` wins. After a cutoff a `continue` is recorded but not run: the user's interruption outranks every hook. A `stop` hook that always continues never lets the agent finish — decide from state (the Trace, a file in the scratchpad), and make sure the state eventually says stop.
 

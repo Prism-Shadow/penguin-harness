@@ -40,6 +40,7 @@ const part = (id: string, title: Text, line: Text, rest: Rest = {}): MapNodeInpu
 const NOTES: Record<string, Text> = {
   goal: t("做到目标达成为止", "goes on until it is met"),
   plan: t("先谈方案再动手", "agrees on a plan first"),
+  explore: t("后台查本机和网上", "looks here and online"),
   a2ui: t("回答里画表单和图表", "forms, charts in answers"),
   "trace-lookup": t("找回压缩掉的细节", "finds compacted details"),
   "agent-development": t("开发 Agent 和应用", "builds Agents and apps"),
@@ -359,6 +360,14 @@ export const nodes: MapNodeInput[] = [
     t(
       "先问清楚，再把方案写成文件，然后动手。",
       "Asks first, writes the plan to a file, then starts.",
+    ),
+  ),
+  plugin(
+    "explore",
+    t("探索模式", "Exploration mode"),
+    t(
+      "在后台查看你的其他项目和网上的新变化。",
+      "Looks through your other projects and the web in the background.",
     ),
   ),
   plugin(

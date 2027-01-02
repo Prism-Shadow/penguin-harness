@@ -2949,6 +2949,7 @@ export function ChatInput({
                     label: mode.title,
                     description: mode.description,
                     limit: notWith(mode),
+                    notice: mode.notice,
                     on: switches.on.includes(mode.name),
                   }))}
                   onToggle={flipMode}

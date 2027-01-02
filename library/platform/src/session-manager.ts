@@ -61,6 +61,7 @@ import type {
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
 import { unreadableConfig } from "@prismshadow/penguin-library-project/config-fault";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type {
   UsageContext,
   Errors,
@@ -74,6 +75,7 @@ import {
   assertValidId,
   ensureDataRootLayout,
   findLatestTraceFile,
+  hasHookWake,
   isHookContinue,
   isHookInput,
   isInvalidAgentConfigError,
@@ -88,6 +90,7 @@ import {
   ProjectConfigSyntaxError,
   projectConfigFromTable,
   serverShutdownAbortReason,
+  sessionScratchpadDir,
   tracesDirFrom,
   updatedModel,
   userText,
@@ -498,6 +501,8 @@ export interface SessionManagerDeps {
   traces?: Pick<Traces, "ownedSubagents"> &
     Partial<Pick<Traces, "readMessagesPage" | "unsettledSubagents" | "sealInterruptedTasks">>;
   access?: Pick<Access, "canAccess">;
+  /** The accounts of this server; without them no run is taken to be by the machine's only user. */
+  users?: Pick<Users, "count">;
   /** Read a child origin from its actual registered Trace when this process has not seen it. */
   recordedChild?: (row: SessionRow) => Promise<boolean>;
   /** The in-memory state this manager works on (see agent-state.ts). Optional: a manager built without one — unit tests — gets an empty state of its own. */
@@ -2086,12 +2091,14 @@ export class SessionManager {
     driver: string | null = null,
     /** The conversation modes the run goes by; absent = the Session's as they stand. */
     modes?: readonly string[],
+    /** The run is under way: a stop hook's, which there is no input for (see launchHookWake). */
+    woken?: { gen: AsyncGenerator<AmspRecord>; ac: AbortController },
   ): void {
     // Every Task starts here — a retry, a queued follow-up, a background notice's delivery.
     assertNotStranded(entry);
     // Set here and nowhere during a run, so all hooks of one run are told the same modes.
-    this.applyModes(entry, modes);
-    const ac = new AbortController();
+    if (!woken) this.applyModes(entry, modes, driver);
+    const ac = woken?.ac ?? new AbortController();
     entry.runDriver = driver;
     entry.status = "running";
     entry.abort = ac;
@@ -2108,11 +2115,9 @@ export class SessionManager {
     entry.pendingBootstrap = [];
     this.publishState(entry, "running");
 
-    const approve = this.entryApprove(entry);
-    const gen = entry.session.run(input, {
-      approve,
-      signal: ac.signal,
-    });
+    const gen =
+      woken?.gen ??
+      entry.session.run(input, { approve: this.entryApprove(entry), signal: ac.signal });
     // This call's input user text is the whole title source: drive persists its first
     // words as the immediate fallback and hands it to the LLM as the generation material
     // (user input only — generation never waits for model output; a switch's context from
@@ -2125,9 +2130,44 @@ export class SessionManager {
     entry.running = this.drive(entry, gen, { userExcerpt, echo: input });
   }
 
-  /** Tells the runtime which conversation modes the run about to start goes by. */
-  private applyModes(entry: RuntimeEntry, modes?: readonly string[]): void {
+  /**
+   * Tells the runtime which conversation modes the run about to start goes by, and whether the
+   * files of this machine are those of `driver`, the person it is for. This process has one
+   * account of the system, whoever signs in to it, so they are only where nobody else can.
+   */
+  private applyModes(
+    entry: RuntimeEntry,
+    modes?: readonly string[],
+    driver: string | null = null,
+  ): void {
     entry.session.modes = modes ?? this.deps.sessions.findById(entry.sessionId)?.modes ?? [];
+    entry.session.ownMachine = driver !== null && this.deps.users?.count() === 1;
+  }
+
+  /**
+   * Asks the stop hooks that wanted to be asked again and launches what one hands back. Until
+   * the first record there is no run: a hook with nothing to do leaves the Session idle, its
+   * row unstamped and its clients untold. Caller holds the session lock and has verified idle.
+   */
+  private async launchHookWake(entry: RuntimeEntry): Promise<void> {
+    assertNotStranded(entry);
+    const ac = new AbortController();
+    const run = entry.session.runHookWake?.({
+      approve: this.entryApprove(entry),
+      signal: ac.signal,
+    });
+    const first = await run?.next();
+    if (!run || !first || first.done) {
+      // Whoever waits for the Session's last word may have it now.
+      this.quiescence.ping(entry.sessionId);
+      this.recheckQuiescence(entry.sessionId);
+      return;
+    }
+    const gen = (async function* () {
+      yield first.value;
+      yield* run;
+    })();
+    this.launchTask(entry, [], null, undefined, { gen, ac });
   }
 
   /**
@@ -2500,7 +2540,10 @@ export class SessionManager {
     driver?: string,
   ): boolean {
     if (entry.status !== "running" || !entry.session.steer(input)) return false;
-    if ((driver ?? null) !== (entry.runDriver ?? null)) entry.runDriver = null;
+    if ((driver ?? null) !== (entry.runDriver ?? null)) {
+      entry.runDriver = null;
+      entry.session.ownMachine = false;
+    }
     entry.pendingSteering.push({
       info: {
         id: randomUUID(),
@@ -3143,6 +3186,22 @@ export class SessionManager {
     });
   }
 
+  /**
+   * Loads a Session somebody opens when a stop hook waits there to be asked again: the wish lies
+   * in the Session's scratchpad and nobody keeps the time until its runtime is loaded. Any other
+   * Session is left as it is.
+   */
+  wakeOnOpen(sessionId: string): void {
+    const { root } = this.deps;
+    if (root === undefined || this.entries.has(sessionId)) return;
+    const row = this.deps.sessions.findById(sessionId);
+    if (!row || !hasHookWake(sessionScratchpadDir(root, row.projectId, row.agentId, sessionId)))
+      return;
+    this.preload(sessionId).catch((err: unknown) => {
+      this.log(`[hooks] ${sessionId} not loaded for a waiting stop hook: ${String(err)}`);
+    });
+  }
+
   // —— Internal ——
 
   private assertOpen(): void {
@@ -3419,6 +3478,7 @@ export class SessionManager {
    * Revalidates under the session lock; only an idle entry launches, and only when the
    * queue is non-empty — a busy entry skips, because the running/queued task's engine
    * drains the same queue at its own boundaries (each notice is delivered exactly once).
+   * With an empty queue the signal may be a stop hook that wanted to be asked again.
    */
   private async startBackgroundNoticeTask(sessionId: string): Promise<void> {
     try {
@@ -3439,8 +3499,8 @@ export class SessionManager {
         // same notice queue at its own input-assembly boundaries.
         if (entry.status !== "idle" || entry.queuedModel || entry.followUps.length > 0) return;
         const input = entry.session.takeBackgroundNotices?.() ?? [];
-        if (input.length === 0) return;
-        this.launchTask(entry, input);
+        if (input.length > 0) this.launchTask(entry, input);
+        else if (entry.session.hookWakeDue?.()) await this.launchHookWake(entry);
       });
     } catch (err) {
       this.log(
@@ -4843,6 +4903,7 @@ export class SessionsModule {
   @Use() private readonly traces!: Traces;
   @Use() private readonly traceStore!: TraceIndexStore;
   @Use() private readonly access!: Access;
+  @Use() private readonly users!: Users;
   @Use() private readonly sandbox!: Sandbox;
   /** The Sandbox card's presets live in the sandbox's settings group. */
   @Use() private readonly pluginConfig!: PluginConfig;
@@ -4986,6 +5047,7 @@ export class SessionsModule {
       sessions: sessionsRepo,
       traces: this.traces,
       access: this.access,
+      users: this.users,
       recordedChild: async (row) => {
         await this.traceIndex.reconcileAgent(row.projectId, row.agentId);
         const trace = this.traceStore.getSession(row.sessionId);

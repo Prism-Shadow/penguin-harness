@@ -83,6 +83,7 @@ import {
 import { ModelSwitchRefusedError, Session } from "./session.js";
 import { scriptPreToolUseHook, scriptStopHook, scriptUserPromptHook } from "./hooks/script-hook.js";
 import type { ScriptHookOptions } from "./hooks/script-hook.js";
+import { withSubagentLimits } from "./hooks/confined-subagent.js";
 import type { HookSubagentRequest, SessionHooks } from "./hooks/stop-hook.js";
 import { predatesEveryPromptHooks, userPromptTrigger } from "./plugin/versions.js";
 import type {
@@ -100,6 +101,7 @@ import {
 } from "./internal/session-support.js";
 import { compactionToolGate } from "./internal/compaction-tool-gate.js";
 import { modelVisiblePath } from "./internal/model-visible-path.js";
+import { subagentWorkspaceIn } from "./internal/subagent-workspace.js";
 import {
   compactionEnd,
   isSessionMeta,
@@ -112,6 +114,7 @@ import {
   withOrigin,
 } from "@prismshadow/amsp/records";
 import type {
+  EventPayload,
   MessageOrigin,
   AmspRecord,
   SessionMetaPayload,
@@ -302,6 +305,8 @@ export interface CreateSessionOptions {
   baseUrl?: string;
   /** Internal use: this Session's depth in the subagent spawn chain (0 at the top level), used to cap spawn depth. */
   subagentDepth?: number;
+  /** Internal use: the Workspace whose Memory this Session gets, when it works in another folder in that one's place (a subagent given a folder of its own); absent = `workspaceDir`. */
+  memoryWorkspaceDir?: string;
   /**
    * What kind of conversation this is, recorded in session_meta; absent = `user`, a person's.
    * The subagent spawn site passes `subagent`; a host passes the source its caller stands for
@@ -346,6 +351,8 @@ export interface ResumeSessionOptions {
 interface SessionSpec {
   sessionId: string;
   workspaceDir: string;
+  /** See CreateSessionOptions.memoryWorkspaceDir. */
+  memoryWorkspaceDir?: string;
   /** The model the Session was created on (or resumed on). The model a context runs on is the context's own fact (see AssembledContext.modelEntry); this one only says which entry the credentials below were given for. */
   creationRef: ModelRef;
   /**
@@ -828,7 +835,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       const legacyScope = this.legacyHostScope();
       const memory = await resolveSessionMemoryFrom({
         agentDir: dir,
-        workspaceDir: spec.workspaceDir,
+        workspaceDir: spec.memoryWorkspaceDir ?? spec.workspaceDir,
         enabled: state.systemConfig.memory?.enabled !== false,
         ...(legacyScope !== undefined ? { legacyScope } : {}),
       });
@@ -1045,6 +1052,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     const spec: SessionSpec = {
       sessionId,
       workspaceDir,
+      ...(opts.memoryWorkspaceDir ? { memoryWorkspaceDir: opts.memoryWorkspaceDir } : {}),
       creationRef: ref,
       credentialOverride: { apiKey: opts.apiKey, baseUrl: opts.baseUrl },
       thinkingLevel: opts.thinkingLevel,
@@ -1520,7 +1528,13 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       // Spawn and run are separate: the same child Session can run for multiple turns
       // (continuing via input_subagent appending a prompt); resource cleanup is
       // consolidated in handle.dispose (called by the managing ManagedSubagentSession).
-      async spawn({ agentId, modelId, provider, thinkingLevel: spawnThinkingLevel }) {
+      async spawn({
+        agentId,
+        modelId,
+        provider,
+        thinkingLevel: spawnThinkingLevel,
+        workspaceDir: childWorkspace,
+      }) {
         if (subagentDepth >= MAX_SUBAGENT_DEPTH) {
           throw new Error(
             `subagent depth limit ${MAX_SUBAGENT_DEPTH} reached; not spawning another subagent`,
@@ -1581,7 +1595,15 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
         const parentLevel =
           spec.thinkingLevel === undefined ? current.thinkingLevel : spec.thinkingLevel;
         const childSession = await childAgent.createSession({
-          workspaceDir,
+          // Looked at again here: a link could have been put in its place since it was accepted.
+          workspaceDir: childWorkspace
+            ? subagentWorkspaceIn(
+                sessionScratchpadDirFrom(parentAgent.dir, sessionId),
+                childWorkspace,
+              )
+            : workspaceDir,
+          // What the Agent remembers of the parent's Workspace holds for a folder that stands in for it.
+          memoryWorkspaceDir: spec.memoryWorkspaceDir ?? workspaceDir,
           ...childModel,
           thinkingLevel: spawnThinkingLevel ?? parentLevel ?? null,
           subagentDepth: subagentDepth + 1,
@@ -2149,7 +2171,9 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
         // subagent listing) the way it does a tool-spawned one; the detached run then skips
         // its own meta forwarding.
         const meta = handle.takeMeta?.() ?? null;
-        runDetached(handle, [userText(request.prompt, "harness")], approve);
+        const approveChild =
+          approve && request.only ? withSubagentLimits(approve, request.only) : approve;
+        runDetached(handle, [userText(request.prompt, "harness")], request, approveChild);
         return { sessionId: handle.sessionId, meta };
       },
     };
@@ -2176,19 +2200,38 @@ function remindToUpdate(hook: InstalledHook): void {
   );
 }
 
-/** Drives a hook-spawned child to completion in the background, dropping its stream (its own Trace is the record), and releases it. */
-function runDetached(handle: SubagentHandle, messages: AmspRecord[], approve?: ApproveFn): void {
+/**
+ * Drives a hook-spawned child in the background, dropping its stream (its own Trace is the
+ * record), and releases it when it is done or has used up the time or the tokens it was given.
+ */
+function runDetached(
+  handle: SubagentHandle,
+  messages: AmspRecord[],
+  limits: Pick<HookSubagentRequest, "maxSeconds" | "maxTokens">,
+  approve?: ApproveFn,
+): void {
+  const cut = new AbortController();
+  const timer =
+    limits.maxSeconds === undefined
+      ? undefined
+      : setTimeout(() => cut.abort(new Error("time limit reached")), limits.maxSeconds * 1000);
   void (async () => {
+    let spent = 0;
     try {
-      const it = handle.run({ messages, ...(approve ? { approve } : {}) });
+      const it = handle.run({ messages, signal: cut.signal, ...(approve ? { approve } : {}) });
       for (;;) {
         const res = await it.next();
         if (res.done) break;
+        const event = res.value.type === "event_msg" ? (res.value.payload as EventPayload) : null;
+        if (limits.maxTokens === undefined || event?.type !== "token_usage") continue;
+        spent += Math.max(0, event.request.total - event.request.cache_read);
+        if (spent >= limits.maxTokens) cut.abort(new Error("token limit reached"));
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       process.stderr.write(`[hooks] subagent ${handle.sessionId} failed: ${message}\n`);
     } finally {
+      clearTimeout(timer);
       handle.dispose();
     }
   })();

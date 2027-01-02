@@ -6,14 +6,20 @@
  * something that is not JSON is recorded as a failed hook, and neither touches the run.
  *
  * stdin:  `{ "hook": "stop", "session_id": "…", "trace_path": "/abs/…_001.jsonl" }` for a
- *         stop hook (`trace_path` absent for a Trace-less Session); a pre_tool_use hook
+ *         stop hook (`trace_path` absent for a Trace-less Session; `"wake": true` when it is
+ *         asked again because it wanted to be; `shell` names the shell `exec_command` runs, for
+ *         a hook that hands a subagent a command to type); a pre_tool_use hook
  *         additionally gets `tool_name`, `tool_call_id` and `arguments` (the raw argument
  *         JSON string); a user_prompt hook additionally gets `scratchpad_dir` and `prompt`,
  *         plus the host's flow extras when the host started it by name. Every hook gets
  *         `modes`, the conversation modes in force (Session.modes), its own among them or not:
- *         a mode's hooks run while it is off too, and decide for themselves.
+ *         a mode's hooks run while it is off too, and decide for themselves. `own_machine` is true,
+ *         and otherwise absent, when the files of the account the harness runs under are those of
+ *         the person the run is for (Session.ownMachine): a hook that looks at files beyond the
+ *         Workspace and the data root has to ask for it.
  * stdout: empty = no opinion; otherwise the point's result as JSON — a StopHookResult
- *         (`decision` continue/stop, `input`, `reason`, `output`, `subagent`), a
+ *         (`decision` continue/stop, `input`, `reason`, `output`, `subagent` with its optional
+ *         `only` / `max_seconds` / `max_tokens`, `subagent_workspace`, `wake_after_s`), a
  *         PreToolUseHookResult (`decision` allow/deny, `reason`, `output`) or a
  *         UserPromptHookResult (`context`).
  * exit:   non-zero = failure (stderr's tail becomes the reason).
@@ -34,8 +40,10 @@ import path from "node:path";
 import { appendPathEnv, prependPathEnv } from "../environment/tools/command/path-prepend.js";
 import { bundledRipgrepDir } from "../environment/tools/command/ripgrep.js";
 import { runnerLineFilter } from "../environment/tools/command/runner-lines.js";
+import { sessionShell } from "../environment/tools/command/shell.js";
 import type { ConfinedSpawn, SpawnConfiner } from "../interfaces/index.js";
 import type { UserPromptTrigger } from "../plugin/library.js";
+import type { SubagentLimits } from "./confined-subagent.js";
 import type { StopHook, StopHookInput, StopHookResult } from "./stop-hook.js";
 import type { PreToolUseHook, PreToolUseHookInput, PreToolUseHookResult } from "./tool-hook.js";
 import type { UserPromptHook, UserPromptHookInput, UserPromptHookResult } from "./prompt-hook.js";
@@ -181,9 +189,12 @@ function scalarRecord(value: unknown): Record<string, string | number | boolean>
   return output;
 }
 
+const isLimit = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value > 0;
+
 /**
  * Narrows a script's answer to a StopHookResult: unknown fields are dropped, wrong-typed
- * ones ignored, `output` kept to scalars, `subagent.agent_id` mapped to `agentId`.
+ * ones ignored, `output` kept to scalars, `subagent`'s snake_case fields mapped.
  */
 export function parseStopHookResult(value: unknown): StopHookResult | undefined {
   const v = objectAnswer(value);
@@ -196,13 +207,37 @@ export function parseStopHookResult(value: unknown): StopHookResult | undefined 
   if (output) result.output = output;
   const subagent = objectAnswer(v.subagent);
   if (subagent && typeof subagent.prompt === "string" && subagent.prompt.trim()) {
+    const only = limitsOf(subagent.only);
+    // An agent that was to be limited does not start without its limits.
+    if (subagent.only !== undefined && only === null) {
+      return { ...result, reason: "subagent not spawned: its limits cannot be read" };
+    }
     result.subagent = {
       prompt: subagent.prompt,
+      ...(only ? { only } : {}),
       ...(typeof subagent.agent_id === "string" ? { agentId: subagent.agent_id } : {}),
+      ...(isLimit(subagent.max_seconds) ? { maxSeconds: subagent.max_seconds } : {}),
+      ...(isLimit(subagent.max_tokens) ? { maxTokens: subagent.max_tokens } : {}),
     };
   }
+  if (typeof v.subagent_workspace === "string") result.subagentWorkspace = v.subagent_workspace;
+  if (typeof v.wake_after_s === "number" && Number.isFinite(v.wake_after_s))
+    result.wakeAfterS = v.wake_after_s;
   return result;
 }
+
+/** `{ command, read_dirs, write_dirs }` and optionally `sealed_dirs`, or null when one of them cannot be read. */
+function limitsOf(value: unknown): SubagentLimits | null {
+  const v = objectAnswer(value);
+  if (!v) return null;
+  const { command, read_dirs: readDirs, write_dirs: writeDirs, sealed_dirs: sealedDirs = [] } = v;
+  if (typeof command !== "string" || !command.trim()) return null;
+  if (!areFolders(readDirs) || !areFolders(writeDirs) || !areFolders(sealedDirs)) return null;
+  return { command, readDirs, writeDirs, sealedDirs };
+}
+
+const areFolders = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((dir) => typeof dir === "string" && path.isAbsolute(dir));
 
 /** Narrows a script's answer to a PreToolUseHookResult: unknown decisions and non-scalar output values are dropped. */
 export function parsePreToolUseResult(value: unknown): PreToolUseHookResult | undefined {
@@ -297,6 +332,7 @@ export function scriptUserPromptHook(
             scratchpad_dir: input.scratchpadDir,
             prompt: input.prompt,
             modes: input.modes ?? [],
+            ...(input.ownMachine ? { own_machine: true } : {}),
             ...input.extras,
           },
           input.signal,
@@ -327,6 +363,7 @@ export function scriptPreToolUseHook(
             tool_call_id: input.toolCallId,
             arguments: input.argumentsJson,
             modes: input.modes ?? [],
+            ...(input.ownMachine ? { own_machine: true } : {}),
           },
           input.signal,
         ),
@@ -353,6 +390,9 @@ export function scriptStopHook(
             session_id: input.sessionId,
             trace_path: input.tracePath,
             modes: input.modes ?? [],
+            ...(input.ownMachine ? { own_machine: true } : {}),
+            ...(input.wake ? { wake: true } : {}),
+            shell: sessionShell().name,
           },
           input.signal,
         ),

@@ -742,6 +742,9 @@ export interface PluginItem {
   composerTitleZh?: string;
   composerDescription?: string;
   composerDescriptionZh?: string;
+  /** The card's line under the mode's switch while it is on; absent for none, and from a server that predates the field. */
+  composerNotice?: string;
+  composerNoticeZh?: string;
   /** Optional slash name contributed by this mode. */
   composerCommand?: string;
   /** The library's modes this one does not go with, whichever of the two declares it: turning one on turns the other off. Absent for none, and from a server that predates the field. */

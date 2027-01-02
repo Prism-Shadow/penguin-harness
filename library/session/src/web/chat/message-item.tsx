@@ -21,6 +21,7 @@ import {
   AttachmentImage,
   AttachmentList,
   CountdownText,
+  ICONS,
   LinkedText,
   MessageAttachments,
   MessageBubble,
@@ -28,6 +29,7 @@ import {
   MessageRow,
   RetryActions,
   TextAction,
+  TranscriptNote,
   useCountdown,
 } from "@prismshadow/penguin-ui";
 import {
@@ -595,6 +597,61 @@ export function MessageItem({
           </span>
           <span aria-hidden className="h-px flex-1 bg-line" />
         </div>
+      );
+    }
+    case "hook_note": {
+      const { said } = item;
+      const row = "anim-msg my-2";
+      if (typeof said === "string")
+        return (
+          <TranscriptNote
+            mark={ICONS.fishHook}
+            label={S.chat.hookNote}
+            subject={said}
+            className={row}
+          />
+        );
+      if ("remembered" in said) {
+        const what = S.chat.changesJoined(said.remembered);
+        return (
+          <TranscriptNote
+            mark={ICONS.brain}
+            label={S.chat.remembered}
+            subject={what}
+            {...(ctx.onManageMemory
+              ? {
+                  action: {
+                    onClick: ctx.onManageMemory,
+                    hint: S.chat.rememberedOpen,
+                    name: S.chat.rememberedName(what),
+                  },
+                }
+              : {})}
+            className={row}
+          />
+        );
+      }
+      const { hooks, every } = said;
+      const what = S.chat.changesJoined([
+        ...hooks,
+        ...(every ? [S.chat.lookBackEvery(every.now, every.before)] : []),
+      ]);
+      return (
+        <TranscriptNote
+          mark={ICONS.fishHook}
+          label={hooks.length > 0 ? S.chat.hooksChanged : S.chat.lookBackChanged}
+          subject={what}
+          {...(hooks.length > 0 && ctx.onOpenHooks
+            ? {
+                action: {
+                  onClick: ctx.onOpenHooks,
+                  hint: S.chat.hooksChangedOpen,
+                  name: S.chat.hooksChangedName(what),
+                },
+              }
+            : {})}
+          className={row}
+        />
       );
     }
     case "mcp_connect":
