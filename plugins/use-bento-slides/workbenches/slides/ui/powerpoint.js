@@ -11,27 +11,74 @@ const content = (html) => {
   t.innerHTML = String(html ?? "");
   return t.content;
 };
+// The elements a slide draws on lines of their own, as the Bento editor writes them.
+const BLOCKS = ["div", "p", "ul", "ol", "li", "h1", "h2"];
+/**
+ * A text element's HTML as PptxGenJS runs. The last run of every line but the final one carries
+ * `breakLine`, which is what starts a new paragraph in the file: a "\n" run stays inside one.
+ * The lines of one list item share a paragraph, since each paragraph takes a bullet of its own,
+ * and the item's first run alone carries it, because the library starts a paragraph at each.
+ */
 function textRuns(html) {
-  const out = [];
-  function visit(node, style) {
+  const lines = [];
+  let line = [];
+  let item = null;
+  const add = (text, style, within) => {
+    if (line.length === 0) {
+      const { bullet, ...first } = style;
+      const marked = bullet && within !== null && !within.marked;
+      const continued = within !== null && within === item;
+      line.push({
+        text,
+        options: {
+          ...first,
+          ...(marked && { bullet }),
+          ...(continued && { softBreakBefore: true }),
+        },
+      });
+      if (marked) within.marked = true;
+      item = within;
+    } else {
+      const { bullet: _, ...rest } = style;
+      line.push({ text, options: rest });
+    }
+  };
+  const endLine = () => {
+    lines.push(line);
+    line = [];
+  };
+  function visit(node, style, within) {
     if (node.nodeType === Node.TEXT_NODE) {
-      out.push({ text: node.nodeValue, options: style });
+      // As on the slide, a line break in the markup is a space, and none starts a line.
+      const text = node.nodeValue.replace(/[ \t\r\n]+/g, " ");
+      const shown = line.length === 0 ? text.replace(/^ /, "") : text;
+      if (shown !== "") add(shown, style, within);
       return;
     }
     if (node.localName === "br") {
-      out.push({ text: "\n", options: style });
+      if (line.length === 0) add("", style, within);
+      endLine();
       return;
     }
     if (["script", "style"].includes(node.localName)) return;
+    const block = BLOCKS.includes(node.localName);
+    if (block && line.length > 0) endLine();
     const next = { ...style };
+    if (node.localName === "ul") next.bullet = true;
+    if (node.localName === "ol") next.bullet = { type: "number" };
+    const inside = node.localName === "li" ? { marked: false } : within;
     if (["b", "strong"].includes(node.localName)) next.bold = true;
     if (["em", "i"].includes(node.localName)) next.italic = true;
     if (node.localName === "u") next.underline = true;
-    for (const child of node.childNodes) visit(child, next);
-    if (["p", "div"].includes(node.localName)) out.push({ text: "\n", options: style });
+    for (const child of node.childNodes) visit(child, next, inside);
+    if (block && line.length > 0) endLine();
   }
-  visit(content(html), {});
-  return out;
+  visit(content(html), {}, null);
+  if (line.length > 0) endLine();
+  lines.slice(0, -1).forEach((ended, index) => {
+    if (!lines[index + 1][0].options.softBreakBefore) ended.at(-1).options.breakLine = true;
+  });
+  return lines.flat();
 }
 const asset = (value, doc) =>
   String(value ?? "").startsWith("asset:") ? doc.assets?.[value.slice(6)] : value;
