@@ -206,6 +206,7 @@
     "./web/shortcuts-section": "./src/web/shortcuts-section.tsx",
     "./web/theme-packs-section": "./src/web/theme-packs-section.tsx",
     "./web/trace-import-row": "./src/web/trace-import-row.tsx",
+    "./web/update-check-row": "./src/web/update-check-row.tsx",
     "./web/uploads-section": "./src/web/uploads-section.tsx"
   },
   "scripts": {
