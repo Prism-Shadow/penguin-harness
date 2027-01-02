@@ -36,6 +36,7 @@ import type {
 } from "../interfaces/index.js";
 import { THINKING_LEVEL_NAMES } from "../interfaces/index.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
+export { RESERVED_PROJECT_IDS } from "./paths.js";
 import { DEFAULT_COMMAND_POLICY_RULES } from "./command-policy-defaults.js";
 import { canonicalClientType, sameClientType } from "./client-type.js";
 import { groupKeyReaches, sameEndpoint } from "./model-connection.js";

@@ -25,6 +25,13 @@ export default defineConfig([
       "src/state/usage-cost.ts",
       // A row's `[models.pricing]` table read into those prices: pure, for the same reason.
       "src/state/pricing-table.ts",
+      // Project config TOML parsing/migration without MMSP or agent-state runtime.
+      "src/state/project-config.ts",
+      // Directory layout helpers and Agent vault without MMSP or LLM runtime.
+      "src/state/paths.ts",
+      "src/state/agent-vault.ts",
+      // Trace filename, writer, and replay helpers without LLM/MCP runtime.
+      "src/trace/index.ts",
       // The CLI command contract: the data and code halves of one `penguin` command,
       // shared by the CLI's own table and the server's plugin slot.
       "src/cli/index.ts",

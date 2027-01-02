@@ -400,4 +400,23 @@ describe("what the two tables answer without the compiler", () => {
     const odd = table("number.integer");
     expect(sameDeclarations(odd, odd, questions)).toBeNull();
   });
+
+  it("reordered union arms and object properties still match without the compiler", () => {
+    const a = table("'info'|'warn'|'error'");
+    const b = table("'error'|'info'|'warn'");
+    expect(sameDeclarations(a, b, questions)).toEqual({ problems: [], uncompared: [] });
+
+    const objA: IfaceTable = {
+      ...table("string"),
+      types: { "@prismshadow/penguin-server#Level": { a: "string", b: "number" } },
+    };
+    const objB: IfaceTable = {
+      ...table("string"),
+      types: { "@prismshadow/penguin-server#Level": { b: "number", a: "string" } },
+    };
+    expect(sameDeclarations(objA, objB, questions)).toEqual({ problems: [], uncompared: [] });
+
+    // A genuine difference still falls back to the compiler.
+    expect(sameDeclarations(a, table("'info'|'warn'|'error'|'debug'"), questions)).toBeNull();
+  });
 });

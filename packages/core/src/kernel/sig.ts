@@ -113,6 +113,7 @@ export function satisfies(
   table: TableLike = {},
   seen: Set<string> = new Set(),
 ): Mismatch[] {
+  if (offered === required) return [];
   const out: Mismatch[] = [];
   for (const [method, want] of Object.entries(required.methods)) {
     const have = offered.methods[method];
@@ -157,6 +158,7 @@ export function assignable(
   table: TableLike = {},
   seen: Set<string> = new Set(),
 ): string[] {
+  if (have === want) return [];
   const why: string[] = [];
   if (have.params.length > want.params.length) {
     // Extra parameters are fine only when optional — encoded as `T | undefined`.
