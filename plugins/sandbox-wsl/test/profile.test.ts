@@ -16,9 +16,9 @@ import {
   toLinuxPath,
   wslSettingsOf,
 } from "../src/index.js";
-import { noticeFilter, wslArgs } from "../src/launch.js";
+import { noticeFilter, stderrNoticeFilter, wslArgs } from "../src/launch.js";
 import { cleanOutput, versionOf } from "../src/host.js";
-import { lastSegment } from "../src/tasks.js";
+import { elevationCommand, lastSegment } from "../src/tasks.js";
 
 const HOST = {
   distro: "penguin-sandbox",
@@ -123,7 +123,7 @@ describe("bwrapArgs", () => {
     );
     expect(args.join(" ")).toContain("--tmpfs /tmp");
     expect(args.join(" ")).toContain(
-      "--ro-bind /mnt/c /mnt/c --ro-bind /mnt/d /mnt/d --bind /mnt/c/Users/k/ws",
+      "--ro-bind-try /mnt/c /mnt/c --ro-bind-try /mnt/d /mnt/d --bind /mnt/c/Users/k/ws",
     );
   });
 
@@ -238,9 +238,43 @@ describe("the launcher", () => {
       "bash: line 1: x: Read-only file system\nwsl: localhost again, but now it is the command's\n",
     );
   });
+
+  it("decodes UTF-16LE WSL notices and errors before filtering, then passes UTF-8 through", () => {
+    const mixed: string[] = [];
+    const f1 = stderrNoticeFilter((c) => mixed.push(c));
+    const notice = Buffer.from("\uFEFFwsl: 检测到 localhost 代理配置\r\n", "utf16le");
+    const linuxErr = Buffer.from("出错了: permission denied\n", "utf8");
+    f1.push(Buffer.concat([notice, linuxErr.subarray(0, 2)]));
+    f1.push(linuxErr.subarray(2));
+    f1.end();
+    expect(mixed.join("")).toBe("出错了: permission denied\n");
+
+    const split: string[] = [];
+    const f2 = stderrNoticeFilter((c) => split.push(c));
+    const wslErr = Buffer.from("未安装适用于 Linux 的 Windows 子系统。\r\n", "utf16le");
+    for (const byte of wslErr) f2.push(Buffer.from([byte]));
+    f2.end();
+    expect(split.join("")).toBe("未安装适用于 Linux 的 Windows 子系统。\r\n");
+  });
 });
 
 describe("host output and releases", () => {
+  it("quotes paths with spaces and apostrophes in the elevated WSL install command", () => {
+    const cmd = elevationCommand(
+      "C:\\Program Files\\PenguinHarness\\setup\\install-wsl.ps1",
+      "C:\\Users\\Alice O'Brien\\AppData\\Local\\penguin\\install.log",
+      "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    );
+    expect(cmd).toContain(
+      "-FilePath 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'",
+    );
+    expect(cmd).toContain('-File "C:\\Program Files\\PenguinHarness\\setup\\install-wsl.ps1"');
+    expect(cmd).toContain(
+      `-Log "C:\\Users\\Alice O''Brien\\AppData\\Local\\penguin\\install.log"`,
+    );
+    expect(cmd).not.toContain("-ArgumentList @(");
+  });
+
   it("cleans NULs and WSL notices out of wsl.exe output", () => {
     expect(
       cleanOutput("wsl: A localhost proxy configuration was detected\r\nU\0b\0u\0n\0t\0u\0\r\n"),
