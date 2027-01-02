@@ -4,7 +4,7 @@ One file per region, named after it: `scenarios.ts`, `entrances.ts`, `capabiliti
 
 - Never type what code can say: a name, a count, a default value, a version. Use a `FactRef`.
 - A library, package, plugin, command, Skill, root folder or file of the data folder is bound by `source` and placed once. Whatever has no node here is still on the map under its default place, and the map's test names it.
-- After a change to a `--help` text, run `pnpm --filter @prismshadow/penguin-cli test help-size -u`; it writes `../cli-help.json`.
+- After a change to a `--help` text, run `pnpm --filter @prismshadow/penguin-cli test help-size -u`; it writes `../cli-help.json`. What an Agent reads into its context, a `--help`, a Skill or the system prompt, is counted in tokens (`../src/tokens.ts`).
 - A scenario has a `walk`: the `path` in one sentence, the components it passes, a prompt that walks it, and a `test`, what is `missing`, or both. Its numbers come from `scenario-results.json`.
 - An `id` is a public URL. Do not change one that has shipped.
 - `capabilities.ts` is read by people who do not program. `title`, `line` and `more` say what one sees, gets and wants it for, and call the one who works "the AI" (in `more` also Agent); how it is built goes into `code`. A capability's `line` is a phrase, not a sentence, and best a likeness everybody knows (「类似 VS Code 的本地编辑器」). What misleads if unsaid (the computer has to be on, nothing is asked first) is `caution`, one calm sentence; `begin` is the two or three steps to start, with the names of the buttons. Check each sentence against the product.

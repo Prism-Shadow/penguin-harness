@@ -1,18 +1,19 @@
 /**
- * The public sites' brand-name face: the header of the landing page, the docs and the gallery sets
- * "PenguinHarness" in it, as the logo kit does. It is Aleo Regular with a thin round-joined stroke
- * merged into its outlines. `site.css` imports this sheet; the Web App's `fonts/index.css` does
- * not, and no theme names the family.
+ * The brand-name face: the public sites and the Web App set "PenguinHarness" in it where it stands
+ * beside the penguin as the logo, as the logo kit does. It is Aleo Regular with a thin round-joined
+ * stroke merged into its outlines. `brand.css` imports this sheet, for the sites and the app alike;
+ * `fonts/index.css`, the themes' faces, does not, and no theme names the family.
  *
  * The file holds only the glyphs of "PenguinHarness" (2.2 KB; `README.md` beside it has the
  * source, the build and the checksum), so the family is named "Aleo Brand" rather than "Aleo":
  * a stack that asked for Aleo elsewhere would get a face with ten letters. The `url()` is relative
  * to this file; Tailwind rebases it into the consumer's stylesheet, and Vite inlines a file this
  * small as a data URI (the landing page and the docs keep Vite's default `assetsInlineLimit`), so
- * those sites carry the face inside their CSS and load it with no request of its own.
+ * those sites carry the face inside their CSS and load it with no request of its own; the app
+ * inlines no font and serves the file with its build, so it needs no network either.
  *
  * `block`, not `swap`: the name never shows in one face and then turns into another. Its width is
- * reserved in `site.css` (`.site-ui-brand-name`), so nothing beside it moves while it loads.
+ * reserved in `brand.css` (`.site-ui-brand-name`), so nothing beside it moves while it loads.
  */
 @font-face {
   font-family: "Aleo Brand";

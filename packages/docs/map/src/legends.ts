@@ -5,6 +5,7 @@
 import type { DataSnapshot } from "./extract/data-folder";
 import { held, owningPath } from "./footprints";
 import type { PromptPart } from "./system-prompt";
+import { ENCODING } from "./tokens";
 import type {
   Atlas,
   Footprint,
@@ -33,7 +34,7 @@ export interface LegendSources {
   data: DataSnapshot;
   /** The repository's source files with their lines. */
   source: ReadonlyMap<string, number>;
-  /** A command's words -> the characters its own help prints. */
+  /** A command's words -> the tokens its own help prints. */
   help: Readonly<Record<string, number>>;
   /** By a Skill's place. */
   skills: ReadonlyMap<string, SkillSize>;
@@ -176,8 +177,8 @@ export function buildLegends(from: LegendSources): {
   const legends: Legend[] = [
     legend("files", files),
     { id: "data", total: sum(disk), entries: disk, measured: data.measured },
-    legend("cli", cli),
-    legend("skills", skills),
+    { ...legend("cli", cli), encoding: ENCODING },
+    { ...legend("skills", skills), encoding: ENCODING },
   ];
 
   const wired = new Map<string, string[]>();
