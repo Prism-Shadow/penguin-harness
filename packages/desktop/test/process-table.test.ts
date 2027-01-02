@@ -5,8 +5,11 @@ import {
   listProcesses,
   parseDarwinPs,
   parseWin32Processes,
+  windowsPowerShellEnv,
+  windowsPowerShellPath,
 } from "../src/process-table.js";
 import type { InstallScope, ProcessInfo, ProcessListIo } from "../src/process-table.js";
+import { classifyTaskkillError, windowsTaskkillPath } from "../src/process-signals.js";
 
 /**
  * Which processes the update has to stop: those running from the files it replaces.
@@ -289,9 +292,57 @@ describe("listProcesses", () => {
     ]);
 
     const row = { ProcessId: 7, ParentProcessId: 1, ExecutablePath: null, CommandLine: null };
-    const win = fakeIo({}, { "powershell.exe": JSON.stringify(row) });
+    let winCall: {
+      file: string;
+      args: readonly string[];
+      env: NodeJS.ProcessEnv | undefined;
+    } | null = null;
+    const win: Partial<ProcessListIo> = {
+      execFile: async (file, args, options) => {
+        winCall = { file, args, env: options?.env };
+        return JSON.stringify(row);
+      },
+    };
     expect(await listProcesses({ platform: "win32", io: win })).toEqual([
       { pid: 7, ppid: 1, exe: null, command: "" },
     ]);
+    expect(winCall).not.toBeNull();
+    expect(winCall!.file).toBe(windowsPowerShellPath());
+    expect(winCall!.args.slice(0, 5)).toEqual([
+      "-NoProfile",
+      "-NonInteractive",
+      "-InputFormat",
+      "None",
+      "-Command",
+    ]);
+    expect(winCall!.args[5]).toContain("$ErrorActionPreference = 'Stop'");
+    expect(winCall!.args[5]).toContain("$ProgressPreference = 'SilentlyContinue'");
+    expect(winCall!.env?.PSModulePath).toBe("");
+  });
+
+  it("matches Win32 extended-length paths and cleans PSModulePath variants", () => {
+    expect(belongsToInstall(proc("x", `\\\\?\\${WIN_DIR}\\PenguinHarness.exe`), WIN_SCOPE)).toBe(
+      true,
+    );
+    const cleaned = windowsPowerShellEnv({
+      PATH: "C:\\Windows\\System32",
+      psmodulepath: "C:\\Program Files\\PowerShell\\7\\Modules",
+      PSModulePath: "C:\\Other",
+    });
+    expect(cleaned.PSModulePath).toBe("");
+    expect(cleaned.psmodulepath).toBeUndefined();
+    expect(windowsPowerShellPath({ SystemRoot: "D:\\Win" })).toBe(
+      "D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    );
+    expect(windowsTaskkillPath({ SystemRoot: "D:\\Win" })).toBe("D:\\Win\\System32\\taskkill.exe");
+  });
+
+  it("classifies taskkill errors via direct SIGKILL fallback", () => {
+    expect(classifyTaskkillError(42, null)).toBe("sent");
+    expect(classifyTaskkillError(42, Object.assign(new Error("gone"), { code: 128 }))).toBe("gone");
+    const exit1 = Object.assign(new Error("child exited"), { code: 1 });
+    expect(classifyTaskkillError(42, exit1, () => "sent")).toBe("sent");
+    expect(classifyTaskkillError(42, exit1, () => "gone")).toBe("gone");
+    expect(classifyTaskkillError(42, exit1, () => "denied")).toBe("denied");
   });
 });
