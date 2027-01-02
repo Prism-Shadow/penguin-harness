@@ -97,6 +97,8 @@ Benchmark 为 `published` 后，由第二个顶层 Session 在它上面改进 Ag
 3. 然后是 Optimizer 自己的改动，每轮一个：`AGENTS.md` 中的指引、Agent 自有的一个专项 Skill，或 `system_config.yaml` 中的各项上限。在练习案例上没有领先的改动当即撤销，领先的则成为下一个改动的基础。`system_prompt`、`model.thinking_level` 与 Benchmark 从不改动。
 4. 留出案例最多验收两次：一次给第一个 Candidate，一次在最后给改动中最好的版本。
 
+运行期间，Agent 处在正在测量的那个版本。这段时间不要修改它：它的 `AGENTS.md`、Skill 与 `system_config.yaml` 在结束时会被还原。此时与它新开的对话，用的是当时的版本。
+
 ### 采纳什么
 
 三条都满足才采纳：练习案例上领先；留出案例上得分更高；这样大的领先，100 次里至多 20 次出自运气。最后一条由配对符号翻转检验对每个答案算出，新旧版本在同样的题目上跑同样多遍。否则 `AGENTS.md`、`skills/` 与 `system_config.yaml` 逐字节还原。

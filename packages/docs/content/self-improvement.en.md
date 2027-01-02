@@ -97,6 +97,8 @@ An agent tuned on some Cases scores higher on those Cases, whether or not it got
 3. Then come the Optimizer's own changes, one a round: guidance in `AGENTS.md`, a focused Skill of the agent's own, or limits in `system_config.yaml`. A change that does not lead on the practice cases is undone at once; one that does is what the next change builds on. `system_prompt`, `model.thinking_level` and the Benchmark are never changed.
 4. The held-back cases are asked at most twice: for the first Candidate, and at the end for the best of the changes.
 
+While a run is open, the agent holds whichever version is being measured. Do not edit it meanwhile: its `AGENTS.md`, Skills and `system_config.yaml` are put back at the end. A conversation you start with it then works with the version of that moment.
+
 ### What is kept
 
 A Candidate is taken when all three hold: it leads on the practice cases, it scores higher on the held-back cases, and a lead that large comes by luck in at most 20 of 100 tries. The last figure comes from a paired sign-flip test over the answers, both versions having done the same Cases equally often. Otherwise `AGENTS.md`, `skills/` and `system_config.yaml` are put back to the byte.
