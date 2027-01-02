@@ -87,7 +87,7 @@ export function Diagram({
           title={words.engine.title}
           style={moduleStyle(ENGINE)}
         >
-          <Loop />
+          {words.engine.loop.length > 0 && <Loop />}
         </CardButton>
         {LAYERS.filter(({ id }) => id === "builtin").map(group)}
       </div>

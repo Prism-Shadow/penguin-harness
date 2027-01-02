@@ -24,7 +24,7 @@ const WORDS = {
 
 export function walkPrompt(
   title: Text,
-  { needs, steps, cleanUp }: Walk,
+  { needs, steps, cleanUp }: Pick<Walk, "needs" | "steps"> & Partial<Pick<Walk, "cleanUp">>,
   locale: keyof Text,
 ): string {
   const words = WORDS[locale];
@@ -32,7 +32,7 @@ export function walkPrompt(
     words.task(title[locale]),
     ...(needs ? [words.needs + needs[locale]] : []),
     ...steps.map((step, at) => `${at + 1}. ${step.do[locale]}${words.see}${step.see[locale]}`),
-    words.cleanUp + cleanUp[locale],
+    ...(cleanUp ? [words.cleanUp + cleanUp[locale]] : []),
     words.report(steps.length),
   ].join("\n");
 }

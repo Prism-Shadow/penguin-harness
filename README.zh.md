@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/penguinharness-logo-full-on-dark.svg" />
-    <img src="assets/logo/penguinharness-logo-full-on-light.svg" alt="PenguinHarness" height="110" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/logo-dark.svg" />
+    <img src="assets/readme/logo-light.svg" alt="PenguinHarness" height="134" />
   </picture>
 </p>
 

@@ -170,7 +170,7 @@
     "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
-    "@prismshadow/mmsp": "^0.6.1",
+    "@prismshadow/mmsp": "^0.6.3",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
