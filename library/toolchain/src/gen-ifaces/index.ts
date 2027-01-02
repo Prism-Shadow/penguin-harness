@@ -15,6 +15,7 @@ import {
   resolveDeferredChildrenAndWiring,
 } from "./collect-modules.js";
 import { writeOrCheckOutputs } from "./emit.js";
+import { buildWorkbenches } from "./workbenches.js";
 import { createExternalIfaceResolver } from "./external-ifaces.js";
 import { extractFeatureTable } from "./extract-features.js";
 import {
@@ -46,7 +47,7 @@ const normalizeGlob = (glob: string): string => path.resolve(glob).split(path.se
 export function registerBuildCommand(parent: Command, host: GenIfacesHost): void {
   parent
     .command("build")
-    .description("Project interfaces and module manifests into ifaces.json")
+    .description("Generate ifaces.json and compile declared Workbench entries")
     .option(
       "-p, --project <tsconfig>",
       "TypeScript project file(s) to inspect (defaults to tsconfig.json)",
@@ -264,4 +265,5 @@ export function runGenIfaces(options: CliOptions, host: GenIfacesHost): void {
   }
 
   writeOrCheckOutputs(state, host);
+  buildWorkbenches(state);
 }

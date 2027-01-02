@@ -11,7 +11,7 @@
  * convenience, and a browser that saves one must never be refused because older ones piled up.
  */
 import { badRequest } from "@prismshadow/penguin-library-http";
-import type { DraftWrite } from "@prismshadow/penguin-library-auth";
+import type { DraftWrite } from "./user-drafts-store.js";
 import {
   DRAFT_KINDS,
   DRAFT_VALUE_MAX_CHARS,

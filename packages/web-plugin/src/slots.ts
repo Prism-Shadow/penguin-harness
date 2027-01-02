@@ -8,6 +8,85 @@
  */
 import type { ComponentType } from "react";
 
+// ------------------------------------------------------------------ CommandsModule
+
+/** Where a command may be surfaced: user-facing palette or programmatic/internal. */
+export type CommandSurface = "palette" | "internal";
+
+/** Whether a command executes inside this runtime or forwards to a federated peer runtime. */
+export type CommandOrigin = "local" | "remote";
+
+/** Authorization scope enforced by the owning runtime node. */
+export type CommandAuth = "everyone" | "admin";
+
+/** Optional bilingual banner or suggestion attached to an offered command. */
+export interface CommandNotice {
+  readonly text: string;
+  readonly textZh: string;
+}
+
+/** Static or announced metadata describing a command in a registry. */
+export interface CommandDescriptor {
+  readonly id: string;
+  readonly title?: string;
+  readonly titleZh?: string;
+  readonly keywords?: readonly string[];
+  readonly notice?: CommandNotice;
+  readonly surface?: CommandSurface;
+  readonly auth?: CommandAuth;
+  readonly origin?: CommandOrigin;
+  readonly order?: number;
+}
+
+/** Caller provenance and principal metadata passed to a command handler. */
+export interface CommandContext {
+  readonly signal?: AbortSignal;
+  readonly caller?: "ui" | "shortcut" | "programmatic" | "harness" | "remote";
+  readonly principal?: {
+    readonly isAdmin?: boolean;
+    readonly userId?: string;
+  };
+}
+
+/** Structured outcome returned by every command execution across runtimes. */
+export type CommandOutcome<O = unknown> =
+  | { readonly status: "handled"; readonly output?: O; readonly accepted?: boolean }
+  | { readonly status: "declined" }
+  | { readonly status: "unavailable"; readonly reason?: string }
+  | { readonly status: "unauthorized"; readonly message?: string }
+  | { readonly status: "invalid_input"; readonly message: string }
+  | { readonly status: "failed"; readonly code: string; readonly message: string };
+
+/** Handler function for a command. Returning a plain value or void normalizes to handled. */
+export type CommandHandler<I = unknown, O = unknown> = (
+  input: I,
+  ctx: CommandContext,
+) => CommandOutcome<O> | O | Promise<CommandOutcome<O> | O>;
+
+/** Runtime registration for a scoped command handler. */
+export interface CommandRegistration<I = unknown, O = unknown> {
+  readonly descriptor?: Omit<CommandDescriptor, "id" | "origin">;
+  readonly run: CommandHandler<I, O>;
+  readonly when?: () => boolean;
+}
+
+/** `CommandsModule.commands`, data half. */
+export interface CommandData {
+  readonly title?: string;
+  readonly titleZh?: string;
+  readonly keywords?: readonly string[];
+  readonly notice?: CommandNotice;
+  readonly surface?: CommandSurface;
+  readonly auth?: CommandAuth;
+  readonly order?: number;
+}
+
+/** `CommandsModule.commands`, code half. */
+export interface CommandCode<I = unknown, O = unknown> {
+  readonly run: CommandHandler<I, O>;
+  readonly when?: () => boolean;
+}
+
 /** The data half of every slot whose contributions only need a place: ascending `order`. */
 export interface Ordered {
   order: number;

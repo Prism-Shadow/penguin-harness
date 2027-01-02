@@ -12,8 +12,7 @@
  * Once the Agent exists the page reads it into the list (`BlankAgentSource.onCreated`), so the
  * run's next steps — and Open — find it.
  */
-import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import type { AgentCreateRequest } from "@prismshadow/penguin-library-plugin/types";
+import type { AgentCreateRequest, AgentSummary } from "@prismshadow/penguin-server/api";
 import { ApiError, api } from "@prismshadow/penguin-web/internal";
 import { defaultPicks } from "@prismshadow/penguin-web/internal-hub";
 import type { PluginPickItem } from "@prismshadow/penguin-web/internal-hub";

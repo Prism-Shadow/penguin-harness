@@ -10,7 +10,7 @@
  */
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/plugin";
-import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { LanguageIndexResponse, Languages } from "./languages-service.js";
 
 export function languageRoutes(languages: () => Languages): Hono<AppEnv> {

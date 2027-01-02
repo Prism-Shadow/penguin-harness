@@ -46,9 +46,10 @@ describe("the pairing route's origin on an older platform", () => {
     const tree = t.boot.tree;
     // Its HTTP surface predates `Http.ownOrigin`; whatever the runtime lets through is echoed.
     const older = {
+      ...tree,
       api: <T>(module: string, alias: string): T =>
         module === "HttpCoreModule" && alias === "Http" ? ({} as T) : tree.api<T>(module, alias),
-    } as unknown as ModuleTree;
+    } satisfies ModuleTree;
     const control = {
       current: async () => ({
         api: {
@@ -208,6 +209,7 @@ describe("the HTTP surface's name across the rename", () => {
     const CUSTOM = "/api/custom-plugin/webhook";
     let swapping = false;
     const tree = {
+      ...t.boot.tree,
       api: <T>(m: string, a: string): T => {
         if (m === "HttpCoreModule") throw new Error("pre-split");
         if (m === "ApiModule") {
@@ -216,7 +218,7 @@ describe("the HTTP surface's name across the rename", () => {
         }
         return t.boot.tree.api<T>(m, a);
       },
-    } as unknown as ModuleTree;
+    } satisfies ModuleTree;
     const control = {
       current: async () => ({ api: { http: async () => Response.json({ ok: true }) } }),
     } as unknown as ServerBoot["control"];

@@ -17,6 +17,43 @@ import type {
 
 export type { AgentAuthor };
 
+export interface AgentCreateRequest {
+  /** Semantic id, specified by the creator: `^[a-z][a-z0-9_-]{1,63}$`, unique within the Project, immutable after creation. */
+  agentId: string;
+  /** Display name; defaults to agentId. */
+  name?: string;
+  description?: string;
+  /**
+   * Who is creating the Agent; omitted = `user`. The Web App's dialog sends `user`, the CLI
+   * sends `agent` when it runs inside a Session. Written into the new Agent's config. (An
+   * imported Agent keeps the `author` its package carries: the import moves an Agent.)
+   */
+  author?: AgentAuthor;
+  /**
+   * Library plugin names installed into the new Agent, seeding it at creation — each plugin's
+   * skills and hook package. Every name must exist in the library (404 `unknown_plugin`
+   * otherwise, before anything is created). The library's default-install plugins join them
+   * only when `defaultPlugins` is true.
+   */
+  plugins?: string[];
+  /**
+   * Whether the library's default-install plugins (those whose card sets `defaultInstall`)
+   * join `plugins`; omitted = false — nothing is downloaded that the creator did not ask
+   * for. Send true to seed them, and send false with the complete list you showed the
+   * user, as the Web App's create dialog does.
+   */
+  defaultPlugins?: boolean;
+  /**
+   * Skills imported from a directory on disk instead of the library. `skillsDirectory` is the
+   * absolute path the user picked and `directorySkills` are the names to install from it, read
+   * back from `.agents/skills` / `.claude/skills` at creation time. Both are required together,
+   * and every name must still be there (404 `unknown_skill` otherwise, before anything is
+   * created) — the client sends names, never Skill content.
+   */
+  skillsDirectory?: string;
+  directorySkills?: string[];
+}
+
 /** Read-only vault entry display: key name + masked value; plaintext is never sent. */
 export interface VaultEntryInfo {
   key: string;

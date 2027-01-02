@@ -9,17 +9,15 @@
  * middlewares a migrated test never asserts on (the error recorder, the body limit, the
  * JSON compression/validators) are left out; the server's own assembly keeps covering them.
  *
- * Cross-domain values arrive exactly as the server's MeRoutes component injects them:
- * the real setting-domain repos and validators, the real workspace draft validators and
- * bounds, and a null preview-target resolver (the migrated tests never assert
- * previewIsolated).
+ * Cross-domain ports for GET /api/me (upload limits, company mode, and preview isolation)
+ * are supplied by lightweight stubs, keeping this standalone harness free of setting- and
+ * workspace-domain dependencies.
  */
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { SETTINGS_SCHEMA } from "@prismshadow/penguin-library-setting";
 import { AUTH_SCHEMA } from "../src/schema.js";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
@@ -38,25 +36,8 @@ import { PasswordFactor } from "../src/factors/password.js";
 import { newAuthRuntimeState } from "../src/runtime-state.js";
 import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
-import { UserDraftsRepo } from "../src/repos/user-drafts.js";
-import { BackgroundImagesRepo } from "../src/repos/background-images.js";
 import { hashPassword } from "../src/password.js";
 import { makeTempRoot, removeTempRoot, TEST_PASSWORD_HASH_COST } from "./helpers.js";
-import { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
-import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
-import { validateKeybindings } from "@prismshadow/penguin-library-setting/keybindings";
-import {
-  INLINE_IMAGE_MAX_MB,
-  MAX_ATTACHMENT_COUNT,
-  MAX_ATTACHMENT_MB,
-  MIN_ATTACHMENT_MB,
-} from "@prismshadow/penguin-library-setting/attachment-limits";
-import {
-  DRAFTS_MAX_COUNT,
-  DRAFTS_MAX_TOTAL_CHARS,
-  parseDraftsPatch,
-} from "@prismshadow/penguin-library-workspace/user-drafts";
-import { validateDraftShortcuts } from "@prismshadow/penguin-library-workspace/draft-shortcuts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -134,15 +115,15 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   };
   const db = openDatabase(
     options.durableDatabase === true ? path.join(root, "web.db") : ":memory:",
-    [AUTH_SCHEMA, SETTINGS_SCHEMA],
+    [AUTH_SCHEMA],
   );
 
   const users = wire(UsersRepo, { db });
   const authSessions = wire(AuthSessionsRepo, { db });
-  const prefsRepo = wire(UiPrefsRepo, { db });
-  const draftsRepo = wire(UserDraftsRepo, { db });
-  const backgroundImages = wire(BackgroundImagesRepo, { db });
-  const serverSettingsRepo = wire(ServerSettingsRepo, { db });
+  const serverSettingsRepo = {
+    getAttachmentLimitsMb: () => ({ attachmentMaxMb: 10, attachmentTotalMb: 25 }),
+    getCompanyMode: () => false,
+  };
   const clock = { now: options.now ?? (() => new Date()) };
 
   const state = newAuthRuntimeState();
@@ -185,22 +166,14 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
     meRoutes({
       authService,
       config,
-      prefsRepo,
-      draftsRepo,
-      backgroundImages,
       serverSettingsRepo,
       usersRepo: users,
-      validateDraftShortcuts,
-      validateKeybindings,
-      parseDraftsPatch,
-      draftsMaxCount: DRAFTS_MAX_COUNT,
-      draftsMaxTotalChars: DRAFTS_MAX_TOTAL_CHARS,
       fixedUploadLimits: {
-        attachmentMaxCount: MAX_ATTACHMENT_COUNT,
-        imageMaxMb: INLINE_IMAGE_MAX_MB,
+        attachmentMaxCount: 10,
+        imageMaxMb: 5,
         imageMaxCount: 20,
-        attachmentLimitMinMb: MIN_ATTACHMENT_MB,
-        attachmentLimitMaxMb: MAX_ATTACHMENT_MB,
+        attachmentLimitMinMb: 1,
+        attachmentLimitMaxMb: 100,
       },
       resolvePreviewTarget: () => null,
     }),

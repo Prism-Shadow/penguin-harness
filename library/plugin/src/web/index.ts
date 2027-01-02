@@ -5,12 +5,13 @@ export {
   agentModuleMark,
   changedParts,
   installNeedsConfirm,
+  installsOf,
   pluginMcpState,
   stdioServers,
 } from "./plugin-status";
 export type { AgentInstalls, AgentModuleMark } from "./plugin-status";
 
-export { agentInstalls, installsKey, installsOf } from "./agent-installs";
+export { agentInstalls, installsKey } from "./agent-installs";
 
 export {
   askModuleOnAgent,
@@ -65,7 +66,7 @@ export {
 } from "./plugin-groups";
 export type { PluginRow } from "./plugin-groups";
 
-export { agentPluginGroups, hasParts } from "./agent-plugin-groups";
+export { agentPluginGroups, hasParts, pluginDataParts } from "./agent-plugin-groups";
 
 export type { AgentPluginGroup, AgentPluginGroups, AgentPluginStatus } from "./agent-plugin-groups";
 

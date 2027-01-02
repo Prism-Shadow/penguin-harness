@@ -13,10 +13,22 @@
  * offer something this build has never heard of; a plain server offers none, and a non-admin
  * is told nothing.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { HostCommand, HostCommandOffer } from "@prismshadow/penguin-server/api";
+import {
+  isCommandOutcome,
+  type CommandDescriptor,
+  type CommandOutcome,
+} from "@prismshadow/penguin-core/commands";
 import { CommandPalette, toastInfo, type PaletteAction } from "@prismshadow/penguin-ui";
 import * as api from "../api/endpoints";
+import {
+  addRemoteCommandProvider,
+  canExecuteCommand,
+  executeCommand,
+  listCommands,
+  watchCommandRegistry,
+} from "../lib/commands";
 import { toastApiError } from "../lib/toast-api-error";
 import { setSafeMode, useSafeMode } from "./safe-mode";
 import { useAddedPaletteActions } from "../lib/palette-actions";
@@ -122,6 +134,43 @@ export function AppPalette({ extra = NO_EXTRA }: { extra?: readonly PaletteActio
   const isAdmin = user?.isAdmin === true;
   const { locale } = useLocale();
   const [offers, setOffers] = useState<HostCommandOffer[]>([]);
+  const [registryTick, setRegistryTick] = useState(0);
+  useEffect(() => watchCommandRegistry(() => setRegistryTick((t) => t + 1)), []);
+
+  // Federate `/api/command` offers into the browser command registry so programmatic and
+  // future browser-side harness callers execute remote server/host commands through the same
+  // `executeCommand(id, input)` contract as local commands.
+  const offersRef = useRef<readonly HostCommandOffer[]>(offers);
+  const offerListenersRef = useRef(new Set<() => void>());
+  useEffect(() => {
+    offersRef.current = offers;
+    for (const listener of offerListenersRef.current) listener();
+  }, [offers]);
+  useEffect(() => {
+    return addRemoteCommandProvider({
+      list: (): readonly CommandDescriptor[] =>
+        offersRef.current.map((offer) => ({
+          id: offer.command,
+          title: offer.label || undefined,
+          titleZh: offer.labelZh || undefined,
+          notice: offer.notice,
+          surface: "palette",
+          auth: "admin",
+        })),
+      execute: async (id: string, input: unknown): Promise<CommandOutcome> => {
+        const res = await api.runHostCommand<unknown>(id, input);
+        if (isCommandOutcome(res)) return res;
+        return { status: "handled", accepted: true, ...(res !== undefined ? { output: res } : {}) };
+      },
+      subscribe: (listener) => {
+        offerListenersRef.current.add(listener);
+        return () => {
+          offerListenersRef.current.delete(listener);
+        };
+      },
+    });
+  }, []);
+
   useEffect(() => {
     // The palette now outlives a logout (it is mounted beside the route tree, not inside
     // RequireAuth), so a demotion has to drop the cached admin-only offers too — not just
@@ -193,6 +242,28 @@ export function AppPalette({ extra = NO_EXTRA }: { extra?: readonly PaletteActio
           },
         };
       }),
+      ...listCommands()
+        .filter(
+          (cmd) => cmd.origin === "local" && cmd.surface === "palette" && canExecuteCommand(cmd.id),
+        )
+        .flatMap((cmd): PaletteAction[] => {
+          const label = (locale === "zh" ? cmd.titleZh : cmd.title) || cmd.title || cmd.titleZh;
+          if (!label) return [];
+          return [
+            {
+              id: `cmd-${cmd.id}`,
+              label,
+              keywords: [...(cmd.keywords ?? cmd.id.split(/[-_.]/))],
+              run: () => {
+                void executeCommand(cmd.id, undefined, { caller: "ui" }).then((outcome) => {
+                  if (outcome.status === "failed") {
+                    toastApiError(new Error(outcome.message));
+                  }
+                });
+              },
+            },
+          ];
+        }),
       {
         id: "project-on-github",
         label: S.commandPalette.projectOnGitHub,
@@ -202,7 +273,7 @@ export function AppPalette({ extra = NO_EXTRA }: { extra?: readonly PaletteActio
         },
       },
     ],
-    [added, safe, extra, offers, locale, newWindow],
+    [added, safe, extra, offers, locale, newWindow, registryTick],
   );
 
   return (

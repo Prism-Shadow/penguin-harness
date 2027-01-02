@@ -31,7 +31,7 @@ import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree"
 import { recordSkipped } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
 import type { Traces } from "@prismshadow/penguin-library-trace";
-import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { UserDraftsStore } from "@prismshadow/penguin-library-workspace";
 import type { SessionIndex, SessionOrigins } from "./session.js";
 
 /** What deleting a Session reaches. */

@@ -33,18 +33,13 @@
  * on writes the plugin's npm version into each part's record (`pluginVersion` on the listing).
  * The parts that carry one must agree; a copy installed earlier, or parts at odds, has none.
  */
-import type { PluginUpdateRef } from "@prismshadow/penguin-library-agent/types";
+import type { PluginUpdateRef, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import type {
-  AgentMcpServerItem,
   AgentPluginsInstallResponse,
-  HookItem,
   PluginGroupItem,
   PluginItem,
-  SkillMetadataItem,
 } from "@prismshadow/penguin-library-plugin/types";
-import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
-import { installsOf } from "./agent-installs";
-import { agentInstallable, pluginComplete, type AgentInstalls } from "./plugin-status";
+import { agentInstallable, installsOf, pluginComplete, type AgentInstalls } from "./plugin-status";
 
 /**
  * What a plugin is to the Agent: whole, behind the library, newer than the library, partial, gone
@@ -53,12 +48,14 @@ import { agentInstallable, pluginComplete, type AgentInstalls } from "./plugin-s
 export type AgentPluginStatus =
   "installed" | "update" | "ahead" | "incomplete" | "not-in-library" | "available";
 
-/** Parts of one kind or another on the Agent. */
-export interface AgentParts {
-  skills: SkillMetadataItem[];
-  hooks: HookItem[];
-  mcpServers: AgentMcpServerItem[];
-  workbenches: WorkbenchInfo[];
+/** Use the same receipts as the install response, including without a management UI. */
+export type AgentParts = Required<
+  Pick<AgentPluginsInstallResponse, "skills" | "hooks" | "mcpServers" | "workbenches">
+>;
+
+/** The parts whose data can be kept on uninstall. */
+export function pluginDataParts(parts: AgentParts) {
+  return parts.workbenches;
 }
 
 /** What a library plugin ships and the Agent lacks, by name. */
@@ -102,7 +99,7 @@ export interface AgentPluginGroups {
   /** Library plugins the Agent carries nothing of and could install, by name; status "available". */
   available: AgentPluginGroup[];
   /** What belongs to no plugin. */
-  own: AgentParts;
+  own: Omit<AgentParts, "workbenches"> & { workbenches: WorkbenchInfo[] };
 }
 
 const noParts = (): AgentParts => ({ skills: [], hooks: [], mcpServers: [], workbenches: [] });
@@ -140,13 +137,13 @@ function missingParts(plugin: PluginItem, installs: AgentInstalls): MissingParts
  * null when none carries it or two disagree. A part without it (installed earlier, or the user's
  * own Skill of the same name) says nothing.
  */
-function recordedVersion(parts: AgentParts, receipts: ReadonlyMap<string, string>): string | null {
+function recordedVersion(parts: AgentParts): string | null {
   const versions = new Set(
     [
       ...parts.skills.map((s) => s.pluginVersion),
       ...parts.hooks.map((h) => h.pluginVersion),
       ...parts.mcpServers.map((m) => m.pluginVersion),
-      ...parts.workbenches.map((w) => receipts.get(w.id)),
+      ...parts.workbenches.map((w) => w.pluginVersion),
     ].filter((v): v is string => v !== undefined && v !== ""),
   );
   return versions.size === 1 ? [...versions][0]! : null;
@@ -166,7 +163,7 @@ const byName = (a: AgentPluginGroup, b: AgentPluginGroup) =>
 export function agentPluginGroups(
   library: readonly PluginGroupItem[],
   installed: AgentPluginsInstallResponse,
-  workbenches: readonly WorkbenchInfo[],
+  workbenches: readonly WorkbenchInfo[] | undefined,
   updates: readonly PluginUpdateRef[],
   ahead: readonly PluginUpdateRef[] = [],
 ): AgentPluginGroups {
@@ -184,16 +181,13 @@ export function agentPluginGroups(
       if (!skillOwner.has(skill.name)) skillOwner.set(skill.name, plugin.name);
     }
   }
-  const receipts = new Map((installed.workbenches ?? []).map((w) => [w.name, w.plugin]));
-  const receiptVersions = new Map<string, string>();
-  for (const w of installed.workbenches ?? []) {
-    if (w.pluginVersion !== undefined) receiptVersions.set(w.name, w.pluginVersion);
-  }
-
+  const installs = installsOf(installed);
   const parts = new Map<string, AgentParts>();
-  const own = noParts();
-  const into = (owner: string | undefined): AgentParts => {
-    if (owner === undefined) return own;
+  const own: AgentPluginGroups["own"] = {
+    ...noParts(),
+    workbenches: (workbenches ?? []).filter((w) => !installs.workbenches?.has(w.id)),
+  };
+  const into = (owner: string): AgentParts => {
     let group = parts.get(owner);
     if (group === undefined) {
       group = noParts();
@@ -202,21 +196,25 @@ export function agentPluginGroups(
     return group;
   };
 
-  for (const skill of installed.skills) into(skillOwner.get(skill.name)).skills.push(skill);
+  for (const skill of installed.skills) {
+    const owner = skillOwner.get(skill.name);
+    (owner === undefined ? own : into(owner)).skills.push(skill);
+  }
   for (const server of installed.mcpServers) {
     // The user's own servers are the Tools tab's alone.
     if (server.plugin !== undefined) into(server.plugin).mcpServers.push(server);
   }
-  for (const workbench of workbenches) into(receipts.get(workbench.id)).workbenches.push(workbench);
+  for (const receipt of installed.workbenches ?? []) {
+    into(receipt.plugin).workbenches.push(receipt);
+  }
   // Last: a hook package joins a plugin the records above already named.
   for (const hook of installed.hooks) {
     const known = entries.has(hook.name) || parts.has(hook.name);
-    into(known ? hook.name : undefined).hooks.push(hook);
+    (known ? into(hook.name) : own).hooks.push(hook);
   }
 
   const behind = new Map(updates.map((u) => [u.name, u.version]));
   const newer = new Map(ahead.map((u) => [u.name, u.version]));
-  const installs = installsOf(installed);
   const carried = (name: string): AgentPluginGroup => {
     const entry = entries.get(name);
     const carriedParts = parts.get(name)!;
@@ -225,7 +223,7 @@ export function agentPluginGroups(
       parts: carriedParts,
       missing: nothingMissing(),
       libraryVersion: null,
-      installedVersion: recordedVersion(carriedParts, receiptVersions),
+      installedVersion: recordedVersion(carriedParts),
     };
     if (entry === undefined) {
       return { ...group, plugin: null, category: null, status: "not-in-library" };

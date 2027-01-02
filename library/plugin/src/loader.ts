@@ -328,8 +328,12 @@ export function resolvePluginPackage(
       continue;
     }
     let manifest: string | undefined;
+    let from = base.file;
     try {
-      manifest = findPackageJSON(lookup, base.file);
+      // Node resolves package URLs against an absolute base, including a linked Home.
+      if (!base.program)
+        from = path.join(realpathSync.native(path.dirname(from)), path.basename(from));
+      manifest = findPackageJSON(lookup, from);
     } catch {
       manifest = undefined;
     }
@@ -337,7 +341,7 @@ export function resolvePluginPackage(
     // findPackageJSON walks `node_modules` upward from the base; a prefix speaks only for
     // its own (see PluginBase.program).
     if (base.program !== true) {
-      const own = path.join(path.dirname(base.file), "node_modules") + path.sep;
+      const own = path.join(path.dirname(from), "node_modules") + path.sep;
       if (!manifest.startsWith(own)) continue;
     }
     return { dir: path.dirname(manifest), manifest, base };
@@ -986,15 +990,20 @@ export async function loadRootPluginHost(
   root: string,
   specifiers: readonly string[],
   assetsDir?: string | null,
-  options: { required?: readonly string[]; dependencies?: object } = {},
+  options: {
+    required?: readonly string[];
+    requiredEntries?: readonly LoadedPlugin[];
+    dependencies?: object;
+  } = {},
 ): Promise<PluginHost> {
   const reuse = reuseMapFrom(resources);
   const pushedAssets = assetsDir === undefined ? await committedAssetsDir(root) : assetsDir;
   const rootBase = rootPluginBase(root);
   const required = options.required ?? [];
-  const requiredSet = new Set(required);
+  const supplied = options.requiredEntries ?? [];
+  const requiredSet = new Set([...required, ...supplied.map((entry) => entry.specifier)]);
   const host = new PluginHost(requiredSet);
-  if (required.length > 0) {
+  if (requiredSet.size > 0) {
     const requiredResult = await loadPluginSpecifiers(required, [rootBase], {
       dependencies: options.dependencies,
       assetsDir: pushedAssets,
@@ -1007,7 +1016,7 @@ export async function loadRootPluginHost(
         .join("; ");
       throw new Error(`App plugin failed to load: ${details}`);
     }
-    for (const entry of requiredResult.loaded) {
+    for (const entry of [...requiredResult.loaded, ...supplied]) {
       if (entry.replaces.length > 0) {
         throw new Error(
           `App plugin '${entry.specifier}' must provide modules directly, not replacements`,

@@ -13,16 +13,12 @@ import { Hono } from "hono";
 import { sinkLog } from "@prismshadow/penguin-library-log";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Contributed } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { Authenticator } from "@prismshadow/penguin-library-auth";
 import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { HttpModule, type HttpErrorSink } from "../src/http/app.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { WebModule } from "../src/http/routes/contributions.js";
-import {
-  DEFAULT_ATTACHMENT_MAX_MB,
-  DEFAULT_ATTACHMENT_TOTAL_MB,
-} from "@prismshadow/penguin-library-setting/attachment-limits";
 
 const TOKEN = "good-token";
 const USER: UserRow = {
@@ -91,7 +87,8 @@ function assemble(
   groups: Group[],
   extra: { contributions?: ClassCtx["contributions"]; authenticator?: Authenticator } = {},
 ): {
-  fetch(path: string, token?: string, cookie?: string): Promise<Response>;
+  fetch(path: string, token?: string, cookie?: string, init?: RequestInit): Promise<Response>;
+  fetchAs(userId: string, path: string): Promise<Response>;
   authentications(): number;
 } {
   let authentications = 0;
@@ -104,12 +101,6 @@ function assemble(
         authentications += 1;
       }),
     users: { findById: (id: string) => (id === USER.userId ? USER : null) },
-    settings: {
-      getAttachmentLimitsMb: () => ({
-        attachmentMaxMb: DEFAULT_ATTACHMENT_MAX_MB,
-        attachmentTotalMb: DEFAULT_ATTACHMENT_TOTAL_MB,
-      }),
-    },
   });
   http.setup({
     contributions: {
@@ -120,15 +111,18 @@ function assemble(
     },
   } as unknown as ClassCtx);
   return {
-    fetch: (path, token, cookie) =>
+    fetch: (path, token, cookie, init) =>
       http.http.fetch(
         new Request(`http://localhost${path}`, {
+          ...init,
           headers: {
             ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
             ...(cookie === undefined ? {} : { cookie: `penguin_session=${cookie}` }),
+            ...(init?.headers as Record<string, string> | undefined),
           },
         }),
       ),
+    fetchAs: (userId, path) => http.http.fetchAs(userId, new Request(`http://localhost${path}`)),
     authentications: () => authentications,
   };
 }
@@ -208,6 +202,114 @@ describe("a route group's auth flag", () => {
     const res = await app.fetch("/api/nothing-here");
     expect(res.status).toBe(404);
     expect(res.headers.get("x-penguin-platform-decline")).not.toBeNull();
+  });
+
+  it("populates Amr, array authContext.amr, and legacy runtime sessionVia on HTTP and fetchAs", async () => {
+    const inspect = new Hono<AppEnv>();
+    inspect.get("/", (c) =>
+      c.json({
+        amrValues: c.var.amr?.values ?? null,
+        isToken: c.var.amr?.isToken ?? null,
+        isHuman: c.var.amr?.isHuman ?? null,
+        ctxAmr: c.var.authContext?.amr ?? null,
+        ctxAmrIsArray: Array.isArray(c.var.authContext?.amr),
+        ctxFrozen: Object.isFrozen(c.var.authContext),
+        ctxAmrFrozen: Object.isFrozen(c.var.authContext?.amr),
+        sessionVia: (c.var as { sessionVia?: string }).sessionVia ?? null,
+      }),
+    );
+    const app = assemble([], {
+      contributions: {
+        routes: [
+          {
+            id: "inspect",
+            from: "test",
+            data: { prefix: "/api/inspect", auth: "user", order: 10 },
+            code: inspect,
+          },
+        ],
+      },
+    });
+
+    const tokenRes = await app.fetch("/api/inspect", TOKEN);
+    expect(tokenRes.status).toBe(200);
+    expect(await tokenRes.json()).toEqual({
+      amrValues: ["token"],
+      isToken: true,
+      isHuman: false,
+      ctxAmr: ["token"],
+      ctxAmrIsArray: true,
+      ctxFrozen: true,
+      ctxAmrFrozen: true,
+      sessionVia: "token",
+    });
+
+    const remoteRes = await app.fetch("/api/inspect", undefined, "remote-cookie");
+    expect(remoteRes.status).toBe(200);
+    expect(await remoteRes.json()).toEqual({
+      amrValues: ["remote"],
+      isToken: false,
+      isHuman: true,
+      ctxAmr: ["remote"],
+      ctxAmrIsArray: true,
+      ctxFrozen: true,
+      ctxAmrFrozen: true,
+      sessionVia: "remote",
+    });
+
+    const socketRes = await app.fetchAs(USER.userId, "/api/inspect");
+    expect(socketRes.status).toBe(200);
+    expect(await socketRes.json()).toEqual({
+      amrValues: ["human"],
+      isToken: false,
+      isHuman: true,
+      ctxAmr: ["human"],
+      ctxAmrIsArray: true,
+      ctxFrozen: true,
+      ctxAmrFrozen: true,
+      sessionVia: "password",
+    });
+  });
+
+  it("rejects empty, invalid, or via-mismatched verifier output before renewing cookies or reaching handlers", async () => {
+    for (const bad of [
+      { amr: [] as string[], via: "password" as const },
+      { amr: ["remote", "setup"], via: "remote" as const },
+      { amr: ["token"], via: "password" as const },
+    ]) {
+      let handlerCalled = false;
+      const g = new Hono<AppEnv>();
+      g.get("/", (c) => {
+        handlerCalled = true;
+        return c.json({ ok: true });
+      });
+      const app = assemble([], {
+        authenticator: {
+          verifyRequest: () => ({
+            user: USER,
+            context: { principalId: USER.userId, isAdmin: false, amr: bad.amr },
+            via: bad.via,
+            renewed: { cookie: { name: "penguin_session", token: "tok" }, ttlMs: 60_000 },
+          }),
+          authenticate: () => Promise.reject(new Error("unused")),
+          logout: () => {},
+        },
+        contributions: {
+          routes: [
+            {
+              id: "strict",
+              from: "test",
+              data: { prefix: "/api/strict", auth: "user", order: 10 },
+              code: g,
+            },
+          ],
+        },
+      });
+      const res = await app.fetch("/api/strict", undefined, "remote-cookie");
+      expect(res.status).toBe(401);
+      expect(res.headers.has("set-cookie")).toBe(false);
+      expect(handlerCalled).toBe(false);
+    }
   });
 });
 
@@ -321,5 +423,30 @@ describe("the HTTP core's error sink and access probe slots", () => {
     expect(((await res.json()) as { error: { message: string } }).error.message).toBe(
       "broken group",
     );
+  });
+});
+
+describe("the HTTP core's body limit slot", () => {
+  it("falls back to the default cap with no contribution and enforces a contributed cap", async () => {
+    const fallback = assemble([{ id: "echo", prefix: "/api/echo", auth: "none", order: 10 }]);
+    const ok = await fallback.fetch("/api/echo", undefined, undefined, {
+      method: "POST",
+      headers: { origin: "http://localhost", "content-type": "application/json" },
+      body: JSON.stringify({ hello: "world" }),
+    });
+    expect(ok.status).toBe(200);
+
+    const capped = assemble([{ id: "echo", prefix: "/api/echo", auth: "none", order: 10 }], {
+      contributions: {
+        bodyLimit: [{ id: "test.bodyLimit", from: "test", data: {}, code: () => 16 }],
+      },
+    });
+    const rejected = await capped.fetch("/api/echo", undefined, undefined, {
+      method: "POST",
+      headers: { origin: "http://localhost", "content-type": "application/json" },
+      body: JSON.stringify({ message: "this payload exceeds sixteen bytes" }),
+    });
+    expect(rejected.status).toBe(413);
+    expect(await rejected.json()).toMatchObject({ error: { code: "payload_too_large" } });
   });
 });

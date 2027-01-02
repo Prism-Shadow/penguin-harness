@@ -29,6 +29,7 @@ import {
 import table from "./ifaces.json";
 import { pluginWebModules, type PluginWebEntry } from "./plugin-web.gen";
 import { WebAppModule, type WebApp } from "./web-app/module";
+import { CommandsModule } from "./web-app/commands-module";
 
 import { SidebarModule } from "./web-app/sidebar/module";
 import type { AppRouterProps } from "./web-app/router";
@@ -55,6 +56,7 @@ import { TracesWebModule } from "@prismshadow/penguin-library-trace/web";
 
 @Module({
   children: [
+    CommandsModule,
     WebAppModule,
     SidebarModule,
     MainSidebarBadgesModule,

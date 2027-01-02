@@ -7,6 +7,7 @@ import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { tokensEqual } from "./api-token.js";
 import { ADMIN_USER_ID } from "@prismshadow/penguin-library-principal";
 import type { UserRow, Users } from "@prismshadow/penguin-library-principal";
+import { Amr, createAuthContext, type AuthContext } from "./app-env.js";
 import type { Clock } from "@prismshadow/penguin-library-sys";
 import type { AuthSessions, SessionVia } from "./auth.js";
 import { assertValidAmrTag, sessionTokenHash } from "./repos/auth-sessions.js";
@@ -16,13 +17,8 @@ import type { AuthConfig } from "./service.js";
 /** Host-only session tags that contributed login factors may not mint. */
 const RESERVED_FACTOR_AMR = new Set(["setup", "desktop", "remote", "token", "human"]);
 
-/** Verified identity context attached to an authenticated request. */
-export interface AuthContext {
-  readonly principalId: string;
-  readonly isAdmin: boolean;
-  /** Authentication Methods References (RFC 8176), e.g. `["password"]`, `["token"]`. */
-  readonly amr: readonly string[];
-}
+/** Verified identity context attached to an authenticated request (canonical definition in http/app-env). */
+export type { AuthContext };
 
 /** Request-verification outcome returned to inbound HTTP/WS gates. */
 export interface VerifiedAuth {
@@ -85,11 +81,11 @@ export abstract class Authenticator {
   abstract logout(token: string): void;
 }
 
-function projectSessionVia(amr: readonly string[]): SessionVia {
-  if (amr.includes("token")) return "token";
-  if (amr.includes("remote")) return "remote";
-  if (amr.includes("desktop")) return "desktop";
-  if (amr.includes("setup")) return "setup";
+export function projectSessionVia(amr: Amr): SessionVia {
+  if (amr.isToken) return "token";
+  if (amr.isRemote) return "remote";
+  if (amr.isDesktop) return "desktop";
+  if (amr.isSetup) return "setup";
   return "password";
 }
 
@@ -120,7 +116,7 @@ export class AuthenticatorService implements Authenticator {
       if (admin === null) return null;
       return {
         user: admin,
-        context: { principalId: admin.userId, isAdmin: admin.isAdmin, amr: ["token"] },
+        context: createAuthContext(admin.userId, admin.isAdmin, Amr.TOKEN),
         via: "token",
       };
     }
@@ -161,16 +157,16 @@ export class AuthenticatorService implements Authenticator {
       throw new HttpError(401, "invalid_credentials", "Incorrect username or password.");
     }
     const ttlMs = this.config.authSessionTtlMs;
-    const amr = [amrTag];
+    const amr = Amr.of(amrTag);
     const issued = this.authSessions.issue({
       userId: user.userId,
-      amr,
+      amr: amr.values,
       now: this.clock.now(),
       ttlMs,
     });
     return {
       user,
-      context: { principalId: user.userId, isAdmin: user.isAdmin, amr },
+      context: createAuthContext(user.userId, user.isAdmin, amr),
       token: issued.token,
       expiresAt: issued.expiresAt,
       ttlMs,
@@ -187,7 +183,14 @@ export class AuthenticatorService implements Authenticator {
   ): VerifiedAuth | null {
     const tokenHash = sessionTokenHash(cookie.token);
     const session = this.authSessions.findByTokenHash(tokenHash);
-    if (!session || session.amr.length === 0) return null;
+    if (!session) return null;
+    let amr: Amr;
+    try {
+      amr = Amr.from(session.amr);
+    } catch {
+      return null;
+    }
+    if (amr.values.length === 0 || amr.isToken) return null;
     const nowMs = this.clock.now().getTime();
     const expiresAt = Date.parse(session.expiresAt);
     if (!(expiresAt > nowMs)) {
@@ -207,11 +210,10 @@ export class AuthenticatorService implements Authenticator {
         renewed = { cookie, ttlMs };
       }
     }
-
     return {
       user,
-      context: { principalId: user.userId, isAdmin: user.isAdmin, amr: session.amr },
-      via: projectSessionVia(session.amr),
+      context: createAuthContext(user.userId, user.isAdmin, amr),
+      via: projectSessionVia(amr),
       ...(renewed ? { renewed } : {}),
     };
   }

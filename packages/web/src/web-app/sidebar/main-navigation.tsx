@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+
 import { marksFor } from "../../lib/sidebar-modes";
 import {
   NavRow,
@@ -10,7 +11,6 @@ import {
 import { S } from "../../lib/strings";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
 
-import { APP_CENTER_PATH } from "../../lib/app-center-path";
 import { glyphOf } from "../../lib/nav-icons";
 import { pageTitle } from "../index";
 import { UserMenu } from "./user-menu";
@@ -122,7 +122,7 @@ export function createMainSidebarNavigation(
         glyph={glyph}
         href={to}
         active={
-          to === APP_CENTER_PATH
+          key === "apps"
             ? !appRowLit && (isCurrentPath(to, location.pathname) || onSystemApp)
             : isCurrentPath(to, location.pathname)
         }
