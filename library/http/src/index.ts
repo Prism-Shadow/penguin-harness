@@ -62,7 +62,15 @@ export {
   skillTooLarge,
 } from "./skill-import-limits.js";
 export type { UnzipLimits } from "./skill-import-limits.js";
-export { CONTROL_CHARACTER, specialEntries, assertDistinctPaths } from "./zip-entries.js";
+export {
+  CONTROL_CHARACTER,
+  MAX_ZIP_METADATA_ENTRIES,
+  readZipEntries,
+  specialEntries,
+  zipFirstTopDirectory,
+  assertDistinctPaths,
+} from "./zip-entries.js";
+export type { ReadZipOptions, SpecialEntriesOptions, ZipEntryMeta } from "./zip-entries.js";
 
 export * from "./socket-frames.js";
 export * from "./socket-credit-window.js";
