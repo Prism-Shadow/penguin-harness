@@ -5,7 +5,7 @@
  * wherever the user hit it. `unzipBounded` is where they are enforced on the way in, since an
  * archive can only be bounded before it is inflated.
  */
-import { unzipSync } from "fflate";
+import AdmZip from "adm-zip";
 import { HttpError, badRequest } from "./errors.js";
 
 /** Decoded zip cap: aligned with the Agent snapshot import (stays within the 20MB body limit after base64). Shared with the hooks archive routes. */
@@ -38,25 +38,16 @@ export interface UnzipLimits {
 }
 
 /**
- * `unzipSync` with the caps above enforced from the central directory, before a byte is inflated.
+ * Bounded zip extraction backed by `adm-zip` (full ZIP64 + central-directory ambiguity and
+ * overlap checks): file count, per-file size, and total uncompressed size are verified from the
+ * central directory BEFORE inflating any entry, and again against the inflated bytes.
  *
- * They have to be read there, because `unzipSync` allocates a buffer of each entry's declared
- * uncompressed size and inflates into it — so caps measured on what comes back bound nothing.
- * Zeros deflate at roughly 1000:1, which turns the largest archive the route accepts into
- * gigabytes of allocation; and an entry whose header overstates its size hands back a short view
- * onto a buffer of the declared length, passing every after-the-fact byte check outright.
+ * Directory entries are skipped before every cap: they carry no content (file paths recreate
+ * directories), so a directory entry is never inflated, never returned, and counts towards
+ * nothing.
  *
- * Bounding against the declared sizes is sound in the other direction too: the buffer is exactly
- * the declared size and fflate never grows it, so an entry can only ever yield fewer bytes than
- * it claimed.
- *
- * A directory entry is turned away before every cap: it is never inflated, never returned and
- * counts towards nothing. It carries no content (the files' paths recreate the directories), yet
- * fflate inflates whatever bytes an accepted entry holds, whatever its name says.
- *
- * Throws the caps as 400s unless `limits.tooLarge` says otherwise, matching the archive route this
- * was factored out of; a corrupt archive still throws whatever fflate throws, for the caller to
- * translate.
+ * Throws the caps as 400s unless `limits.tooLarge` says otherwise; a corrupt or ambiguous archive
+ * throws for the caller to translate.
  */
 export function unzipBounded(
   archive: Uint8Array,
@@ -64,25 +55,39 @@ export function unzipBounded(
 ): Record<string, Uint8Array> {
   const maxFiles = limits.maxFiles ?? MAX_ARCHIVE_FILES;
   const tooLarge = limits.tooLarge ?? badRequest;
-  let files = 0;
+  const zip = new AdmZip(Buffer.from(archive.buffer, archive.byteOffset, archive.byteLength));
+  const entries = zip.getEntries();
+  const kept: AdmZip.IZipEntry[] = [];
   let declared = 0;
-  return unzipSync(archive, {
-    filter: ({ name, originalSize }) => {
-      if (name.endsWith("/")) return false;
-      files += 1;
-      if (files > maxFiles) {
-        throw tooLarge(`The zip archive exceeds the ${maxFiles}-file limit.`);
-      }
-      if (originalSize > MAX_FILE_BYTES) {
-        throw tooLarge(`Zip entry exceeds the 5MB uncompressed limit: ${name}`);
-      }
-      declared += originalSize;
-      if (declared > MAX_TOTAL_BYTES) {
-        throw tooLarge("The zip archive exceeds the 20MB uncompressed limit.");
-      }
-      return true;
-    },
-  });
+  for (const entry of entries) {
+    if (entry.isDirectory || entry.entryName.endsWith("/")) continue;
+    if (kept.length + 1 > maxFiles) {
+      throw tooLarge(`The zip archive exceeds the ${maxFiles}-file limit.`);
+    }
+    const size = Math.max(entry.header.size, entry.header.compressedSize);
+    if (size > MAX_FILE_BYTES) {
+      throw tooLarge(`Zip entry exceeds the 5MB uncompressed limit: ${entry.entryName}`);
+    }
+    declared += size;
+    if (declared > MAX_TOTAL_BYTES) {
+      throw tooLarge("The zip archive exceeds the 20MB uncompressed limit.");
+    }
+    kept.push(entry);
+  }
+  const out: Record<string, Uint8Array> = Object.create(null);
+  let actualTotal = 0;
+  for (const entry of kept) {
+    const data = entry.getData();
+    if (data.byteLength > MAX_FILE_BYTES) {
+      throw tooLarge(`Zip entry exceeds the 5MB uncompressed limit: ${entry.entryName}`);
+    }
+    actualTotal += data.byteLength;
+    if (actualTotal > MAX_TOTAL_BYTES) {
+      throw tooLarge("The zip archive exceeds the 20MB uncompressed limit.");
+    }
+    out[entry.entryName] = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  }
+  return out;
 }
 
 export function skillTooLarge(): HttpError {

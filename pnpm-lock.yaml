@@ -337,12 +337,12 @@ importers:
       '@remix-run/response':
         specifier: ^1.0.5
         version: 1.0.5
+      adm-zip:
+        specifier: ^0.7.2
+        version: 0.7.2
       etag:
         specifier: ^2.0.0
         version: 2.0.0
-      fflate:
-        specifier: ^0.8.3
-        version: 0.8.3
       hono:
         specifier: 4.13.24
         version: 4.13.24
@@ -350,6 +350,9 @@ importers:
       '@types/ws':
         specifier: ^8.18.1
         version: 8.18.1
+      fflate:
+        specifier: ^0.8.3
+        version: 0.8.3
       tsup:
         specifier: ^8.3.0
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
@@ -5580,6 +5583,10 @@ packages:
     engines: {node: '>=0.4.0'}
     hasBin: true
 
+  adm-zip@0.7.2:
+    resolution: {integrity: sha512-CJF4QmAfkrlQOAiIspSQ7q7YKDJBRrWfl3Su+X2+icwjRR9s6n/3ImYIhKnFF8yUJM19SDEaTn0XXciQdN6bwQ==}
+    engines: {node: '>=14.0'}
+
   agent-base@6.0.2:
     resolution: {integrity: sha512-RZNwNclF7+MS/8bDg70amg32dyeZGZxiDuQmZxKLAlQjr3jGyLx+4Kkk58UO7D2QdgFIQCovuSuZESne6RG6XQ==}
     engines: {node: '>= 6.0.0'}
@@ -10308,8 +10315,8 @@ snapshots:
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
       '@remix-run/headers': 1.1.2
       '@remix-run/response': 1.0.5
+      adm-zip: 0.7.2
       etag: 2.0.0
-      fflate: 0.8.3
       hono: 4.13.24
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
@@ -10329,8 +10336,8 @@ snapshots:
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)
       '@remix-run/headers': 1.1.2
       '@remix-run/response': 1.0.5
+      adm-zip: 0.7.2
       etag: 2.0.0
-      fflate: 0.8.3
       hono: 4.13.24
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
@@ -10350,8 +10357,8 @@ snapshots:
       '@prismshadow/penguin-library-sys': file:library/sys(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
       '@remix-run/headers': 1.1.2
       '@remix-run/response': 1.0.5
+      adm-zip: 0.7.2
       etag: 2.0.0
-      fflate: 0.8.3
       hono: 4.13.24
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
@@ -13635,6 +13642,8 @@ snapshots:
       negotiator: 0.6.3
 
   acorn@8.17.0: {}
+
+  adm-zip@0.7.2: {}
 
   agent-base@6.0.2(supports-color@10.2.2):
     dependencies:
