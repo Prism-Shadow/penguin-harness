@@ -1,33 +1,37 @@
 /** One number of a scenario: its newest value, the change, and its line; a click opens it all. */
 import { Sparkline, useChartWidth } from "@prismshadow/penguin-ui/site";
-import type { Measure } from "../../../../../docs/map/src/types";
-import { changeOf, valueOf, writerOf } from "../../../lib/map/metrics";
-import type { Metric } from "../../../lib/map/metrics";
+import { changeOf } from "../../../lib/map/metrics";
+import type { Metric, Numbers } from "../../../lib/map/metrics";
 import { S } from "../../../lib/strings";
 
 /** A small line shows no change smaller than this: in points, or as a part of the largest value. */
-const LEAST = { quality: 20, part: 0.4 };
+const LEAST = { points: 20, part: 0.4 };
 
 export const versionName = (version: string): string =>
   version === "next" ? S.map.scenarios.next : version;
 
 export function MetricTile({
   metric,
-  measured,
+  numbers,
   onOpen,
 }: {
   metric: Metric;
-  /** At least one. */
-  measured: readonly Measure[];
+  numbers: Numbers;
   onOpen(): void;
 }) {
   const words = S.map.scenarios;
-  const { title, means } = words.metrics[metric];
+  const { title, means, versions, write } = numbers;
   const [frame, width] = useChartWidth();
-  const values = measured.map((measure) => valueOf(metric, measure));
-  const write = writerOf(metric, measured, words.seconds);
+  if (versions.length === 0)
+    return (
+      <div className="sc-metric" data-metric={metric}>
+        <span>{title}</span>
+        <em>{words.unmeasured}</em>
+      </div>
+    );
+  const values = versions.map(({ value }) => value);
   const value = write(values.at(-1)!);
-  const change = changeOf(metric, measured, write, words.points);
+  const change = changeOf(numbers, words.points);
   const changed = change && (change.is === "same" ? words.same : words.change(change.by));
   /** What the colour of the change says as well. */
   const clear = change && change.is !== "same" && words.clear[change.is];
@@ -51,14 +55,14 @@ export function MetricTile({
             marker
             tone="info"
             scale="range"
-            minSpan={metric === "quality" ? LEAST.quality : LEAST.part * Math.max(...values)}
+            minSpan={numbers.inPoints ? LEAST.points : LEAST.part * Math.max(...values)}
             width={width}
             height={48}
             values={values}
             label={words.history(
               title,
-              measured
-                .map((measure, at) => `${versionName(measure.version)} ${write(values[at]!)}`)
+              versions
+                .map(({ version, value }) => `${versionName(version)} ${write(value)}`)
                 .join(S.map.comma),
             )}
           />

@@ -3,7 +3,6 @@
  * pointing at one lights its modules, code, commands and Skills, and it is lit with any of them.
  */
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import { SHIPPED_GROUPS } from "../../../../../docs/map/src/types";
 import { world } from "../../../lib/map/data";
 import type { Lit } from "../../../lib/map/lit";
 import { keyOf } from "../../../lib/map/plugins";
@@ -31,11 +30,11 @@ export function Shipped({
         {words.title} <span>{words.from}</span>
       </h3>
       <dl>
-        {SHIPPED_GROUPS.map((group) => (
+        {Object.entries(world.shipped).map(([group, shipped]) => (
           <div key={group} data-group={group}>
-            <dt>{words.groups[group]}</dt>
+            <dt>{(words.groups as Record<string, string>)[group]}</dt>
             <dd>
-              {world.shipped[group].map((plugin) => {
+              {shipped.map((plugin) => {
                 const key = keyOf(plugin);
                 const shown = active === key || plugin.entries.some((id) => lit?.entries.has(id));
                 return (
@@ -60,7 +59,7 @@ export function Shipped({
           </div>
         ))}
       </dl>
-      <p className="sp-others">{words.others}</p>
+      {words.others && <p className="sp-others">{words.others}</p>}
     </section>
   );
 }
