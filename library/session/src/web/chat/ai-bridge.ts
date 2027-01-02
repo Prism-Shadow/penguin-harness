@@ -1,7 +1,6 @@
 /**
  * The bridge from any "Create with AI" or "Fix with AI" surface into a new conversation, owned
- * by the session domain and exposed across domains as the `"session.openAiChat"` command
- * (PRFC-0017).
+ * by the session domain and exposed across domains as the `"session.openAiChat"` command.
  *
  * The prompt is written into the active new-chat draft (the cache draft-view reads on mount),
  * the requested agent becomes the current one, and the route jumps to the draft page with the
