@@ -96,7 +96,9 @@ describe("title generation over the web's HTTP path", () => {
     // 3. The fallback is persisted and pushed while the run is still parked (the fake
     //    has produced no output, and the LLM gate is still closed).
     await waitFor(() => t.deps.sessionsRepo.findById(sid)!.title !== null);
-    expect(t.deps.sessionsRepo.findById(sid)!.title).toBe("Fix the login page rendering");
+    expect(t.deps.sessionsRepo.findById(sid)!.title).toBe(
+      "Fix the login page rendering bug please",
+    );
     const titlesOf = (list: ChannelEvent[]) => () =>
       list
         .filter((e) => e.event === "server_event")
@@ -105,8 +107,8 @@ describe("title generation over the web's HTTP path", () => {
         .map((e) => e.title);
     const titles = titlesOf(events);
     const userTitles = titlesOf(userEvents);
-    await waitFor(() => titles().includes("Fix the login page rendering"));
-    await waitFor(() => userTitles().includes("Fix the login page rendering"));
+    await waitFor(() => titles().includes("Fix the login page rendering bug please"));
+    await waitFor(() => userTitles().includes("Fix the login page rendering bug please"));
 
     // 4. The LLM result replaces the fallback and is pushed on both channels as well.
     releaseTitle();
