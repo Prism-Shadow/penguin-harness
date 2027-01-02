@@ -20,6 +20,7 @@
  * build the moment the server has one, at the price of a 304.
  */
 import { createHash } from "node:crypto";
+import { ifNoneMatchHits } from "@prismshadow/penguin-library-http/json-validators";
 
 export const PAGE_SDK_CONTENT_TYPE = "text/javascript; charset=utf-8";
 
@@ -183,9 +184,5 @@ export function pageSdkFile(name: PageSdkName): Promise<PageSdkFile> {
 
 /** Whether an `If-None-Match` names `etag` (a weak match, as a conditional GET compares). */
 export function etagMatches(header: string | undefined, etag: string): boolean {
-  if (header === undefined) return false;
-  return header
-    .split(",")
-    .map((tag) => tag.trim().replace(/^W\//, ""))
-    .some((tag) => tag === "*" || tag === etag);
+  return ifNoneMatchHits(header, etag);
 }

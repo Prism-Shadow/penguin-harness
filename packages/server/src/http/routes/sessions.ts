@@ -1167,13 +1167,6 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     // reached through no link is served (containedFile), the same 404 otherwise.
     const filePath = resolveScratchpadFile(dir, fileName) && (await containedFile(dir, fileName));
     if (!filePath) throw new HttpError(404, "file_not_found", "File does not exist.");
-    let isFile = false;
-    try {
-      isFile = (await fs.stat(filePath)).isFile();
-    } catch {
-      throw new HttpError(404, "file_not_found", "File does not exist.");
-    }
-    if (!isFile) throw new HttpError(404, "file_not_found", "File does not exist.");
     // SECURITY BOUNDARY — do not extend casually. This map is an allowlist of types that are
     // safe to hand a browser inline from the App's own origin, and it is the only reason the
     // bytes below (arbitrary user uploads and Agent-written temp files) cannot become stored
@@ -1199,6 +1192,9 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     };
     const mime = MIME_BY_EXT[path.extname(fileName).toLowerCase()];
     return serveFile(c, filePath, {
+      onNotFound: () => {
+        throw new HttpError(404, "file_not_found", "File does not exist.");
+      },
       headers: {
         "Content-Type": mime ?? "application/octet-stream",
         "X-Content-Type-Options": "nosniff",

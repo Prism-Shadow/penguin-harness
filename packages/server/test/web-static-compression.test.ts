@@ -41,5 +41,26 @@ describe("static compression", () => {
     expect(revalidated.status).toBe(304);
     expect(revalidated.headers.get("etag")).toBe(html.headers.get("etag"));
     expect(revalidated.headers.get("vary")).toBe("Accept-Encoding");
+
+    const head = await t.app.request("/assets/index-abc123.js", {
+      method: "HEAD",
+      headers: { "accept-encoding": "gzip" },
+    });
+    expect(head.status).toBe(200);
+    expect(head.headers.get("etag")).toBe(res.headers.get("etag"));
+    expect(head.headers.get("content-length")).toBeNull();
+
+    const staleRange = await t.app.request("/assets/index-abc123.js", {
+      headers: { range: "bytes=0-15", "if-range": 'W/"stale-tag"' },
+    });
+    expect(staleRange.status).toBe(200);
+    expect(await staleRange.text()).toBe(BIG_JS);
+
+    const badRange = await t.app.request("/assets/index-abc123.js", {
+      headers: { range: "bytes=999999-" },
+    });
+    expect(badRange.status).toBe(416);
+    expect(badRange.headers.get("accept-ranges")).toBe("bytes");
+    expect(badRange.headers.get("cache-control")).toContain("immutable");
   });
 });

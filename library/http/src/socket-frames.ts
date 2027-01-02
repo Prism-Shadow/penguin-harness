@@ -123,6 +123,8 @@ export const CREDIT_FLOW = "credit";
 export const CHUNK_FLOW = "1";
 /** Threshold and slice size (16 KiB UTF-16 chars, <= ~48 KiB UTF-8 before JSON framing) for WS chunking. */
 export const RESPONSE_CHUNK_CHARS = 16 * 1024;
+/** Maximum aggregate UTF-16 length for one chunked WS response (16M chars); larger bodies belong on HTTP. */
+export const MAX_CHUNKED_RESPONSE_CHARS = 16 * 1024 * 1024;
 
 const METHODS: ReadonlySet<string> = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 

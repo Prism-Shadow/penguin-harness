@@ -1763,6 +1763,14 @@ export function applyUserEvent(
     // A `machines_changed` may be among the events lost: the machines are read again too, or a
     // machine's retry row keeps counting down to an attempt that ran long ago.
     if (source === null) publishMachinesChanged();
+    const projectId = store.getState().projectId;
+    if (projectId !== null) {
+      window.dispatchEvent(
+        new CustomEvent(WORKBENCH_UPDATED_EVENT, {
+          detail: { projectId, ...(source ? { machineId: source } : {}) },
+        }),
+      );
+    }
     store.setState({ liveStatuses: new Map() });
     void store.getState().reload();
     for (const handler of handlers) handler.resync?.(source);

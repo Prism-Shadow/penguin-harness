@@ -69,6 +69,8 @@ const HANDSHAKE_TIMEOUT_MS = 10_000;
 export const ANSWER_TIMEOUT_MS = 20_000;
 /** A stream the server has not opened after this is issued again, with the same warning. */
 const STREAM_OPEN_TIMEOUT_MS = 20_000;
+/** Maximum aggregate UTF-16 length assembled from chunked WS frames (matches socket-frames.ts). */
+const MAX_CHUNKED_RESPONSE_CHARS = 16 * 1024 * 1024;
 
 /**
  * A one-shot call given up on (ANSWER_TIMEOUT_MS). `socketLive` says whether the server sent
@@ -101,6 +103,7 @@ interface PendingCall {
     status: number;
     headers: Record<string, string>;
     parts: string[];
+    totalChars: number;
   };
 }
 
@@ -921,13 +924,31 @@ export class ApiSocket {
     const pending = this.#calls.get(id);
     if (pending === undefined) return;
     if ("chunk" in frame && typeof frame.chunk === "string") {
-      const state =
-        pending.chunked ??
-        (pending.chunked = {
-          status: (frame.status as number | undefined) ?? 200,
-          headers: (frame.headers as Record<string, string> | undefined) ?? {},
+      let state = pending.chunked;
+      if (state === undefined) {
+        if (typeof frame.status !== "number") {
+          this.#calls.delete(id);
+          clearTimeout(pending.deadline);
+          pending.reject(new Error("malformed_chunk_frame"));
+          return;
+        }
+        state = pending.chunked = {
+          status: frame.status,
+          headers:
+            frame.headers && typeof frame.headers === "object"
+              ? (frame.headers as Record<string, string>)
+              : {},
           parts: [],
-        });
+          totalChars: 0,
+        };
+      }
+      state.totalChars += frame.chunk.length;
+      if (state.totalChars > MAX_CHUNKED_RESPONSE_CHARS) {
+        this.#calls.delete(id);
+        clearTimeout(pending.deadline);
+        pending.reject(new Error("response_too_large"));
+        return;
+      }
       state.parts.push(frame.chunk);
       if (frame.done !== true) {
         pending.refreshDeadline();
@@ -935,7 +956,13 @@ export class ApiSocket {
       }
       this.#calls.delete(id);
       clearTimeout(pending.deadline);
-      const raw = state.parts.join("");
+      let raw: string;
+      try {
+        raw = state.parts.join("");
+      } catch (err) {
+        pending.reject(err instanceof Error ? err : new Error(String(err)));
+        return;
+      }
       const contentType = state.headers["content-type"] ?? "";
       let body: unknown = null;
       if (raw !== "") {

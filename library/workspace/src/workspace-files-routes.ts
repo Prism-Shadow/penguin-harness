@@ -27,7 +27,7 @@ import { assertWorkspaceAllowed } from "./workspace-guard.js";
 import type { WorkspaceFiles } from "./contract.js";
 import type { DirsAccess, WorkspaceFileReveal } from "./ports.js";
 import { HttpError, errorBody } from "@prismshadow/penguin-library-http/errors";
-import { resolveRange } from "./byte-range.js";
+import { resolveSingleByteRange } from "@prismshadow/penguin-library-http/static-files";
 import {
   badRequest,
   optionalString,
@@ -260,7 +260,7 @@ export async function fileContentResponse(
  * so it has no size cap and the process holds one chunk of it at a time. `Content-Length` lets
  * the client show a percentage (a stream gives the browser no length of its own), and
  * `Accept-Ranges` with a `206` for `Range: bytes=<n>-` lets a retry resume where a dropped
- * transfer stopped and a player seek to where the viewer dragged it (byte-range.ts). The headers
+ * transfer stopped and a player seek to where the viewer dragged it. The headers
  * a whole read carries stay: the file's real name and type under `disposition`, `nosniff`,
  * `no-store`, and the version as `ETag` — which a resuming client compares with the first
  * response's to tell that the file changed in between. Only real media types reach this inline,
@@ -284,7 +284,7 @@ async function streamFile(
     ETag: file.version,
     "Accept-Ranges": "bytes",
   };
-  const range = resolveRange(rangeHeader, file.size);
+  const range = resolveSingleByteRange(rangeHeader, file.size);
   if (range.kind === "unsatisfiable") {
     await file.close();
     return Response.json(

@@ -2,17 +2,35 @@
  * Orthogonal L1a HTTP file-response primitives (`library/http`):
  *
  * - `mimeTypeFor`: IANA MIME lookup (`hono/utils/mime` + source/text overrides);
- * - `diskFileEtag` / `bufferEtag`: HTTP ETag validators;
- * - `serveFile`: thin HTTP file responder over `@hono/node-server/serve-static` (disk) and
- *   in-memory `Buffer`s, with optional `ETag`/`304` revalidation.
+ * - `diskFileEtag` / `bufferEtag`: RFC 9110 weak ETag validators backed by `etag`;
+ * - `resolveSingleByteRange`: RFC 9110 single byte-range resolver backed by `@remix-run/headers/range`;
+ * - `serveFile`: single-handle disk and in-memory HTTP file responder backed by
+ *   `@remix-run/response/file` (`ETag`, `Last-Modified`, `If-None-Match`, `If-Modified-Since`,
+ *   `If-Range`, `Range`, `206`, `416`, `304`, `HEAD`).
  */
-import { createHash } from "node:crypto";
+import type { Stats } from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { etag } from "etag";
 import type { Context } from "hono";
+import { COMPRESSIBLE_CONTENT_TYPE_REGEX } from "hono/compress";
 import { getMimeType } from "hono/utils/mime";
-import { serveStatic } from "@hono/node-server/serve-static";
-import { ifNoneMatchHits } from "./json-validators.js";
+import { IfNoneMatch } from "@remix-run/headers/if-none-match";
+import { Range } from "@remix-run/headers/range";
+import { createFileResponse } from "@remix-run/response/file";
+
+type FileLike = Parameters<typeof createFileResponse>[0];
+
+const STREAM_CHUNK_BYTES = 64 * 1024;
+const COMPRESS_THRESHOLD_BYTES = 1024;
+const NO_TRANSFORM_RE = /(?:^|,)\s*no-transform\s*(?:,|$)/i;
+const BODY_ONLY_HEADERS = new Set([
+  "content-type",
+  "content-length",
+  "content-disposition",
+  "content-encoding",
+  "transfer-encoding",
+]);
 
 const MIME_OVERRIDES: Readonly<Record<string, string>> = {
   ".svg": "image/svg+xml",
@@ -33,21 +51,41 @@ export function mimeTypeFor(filePath: string): string {
   return MIME_OVERRIDES[ext] ?? getMimeType(filePath) ?? "application/octet-stream";
 }
 
-/** Weak size+mtime validator shared by disk static hosting and workspace write preconditions. */
-export function diskFileEtag(stat: { size: number; mtimeMs: number }): string {
-  return `W/"${stat.size}-${Math.round(stat.mtimeMs)}"`;
+/** Weak stat validator backed by `etag` (shared by disk responses and workspace preconditions). */
+export function diskFileEtag(stat: Pick<Stats, "size" | "mtime" | "ctime" | "ino">): string {
+  return etag(stat, { weak: true });
 }
 
 const memEtags = new WeakMap<Buffer, string>();
 
-/** Content SHA-256 ETag for an in-memory buffer, cached per `Buffer` instance. */
+/** Weak content ETag for an in-memory buffer backed by `etag`, cached per `Buffer` instance. */
 export function bufferEtag(content: Buffer): string {
   let tag = memEtags.get(content);
   if (tag === undefined) {
-    tag = `"${createHash("sha256").update(content).digest("base64url").slice(0, 16)}"`;
+    tag = etag(content, { weak: true });
     memEtags.set(content, tag);
   }
   return tag;
+}
+
+/** Result of resolving a single `bytes=` Range header against a known byte length. */
+export type RangeAnswer =
+  { kind: "whole" } | { kind: "partial"; start: number; end: number } | { kind: "unsatisfiable" };
+
+/**
+ * Resolves a single `bytes=` range via `@remix-run/headers/range`: malformed ranges, unknown
+ * units, and multi-range sets fall back to `{ kind: "whole" }` (200); an unsatisfiable single
+ * range returns `{ kind: "unsatisfiable" }` (416).
+ */
+export function resolveSingleByteRange(header: string | undefined, size: number): RangeAnswer {
+  if (header === undefined) return { kind: "whole" };
+  const parsed = Range.from(header);
+  if (parsed.unit.toLowerCase() !== "bytes" || parsed.ranges.length !== 1) {
+    return { kind: "whole" };
+  }
+  const normalized = parsed.normalize(size);
+  if (normalized.length !== 1) return { kind: "unsatisfiable" };
+  return { kind: "partial", start: normalized[0]!.start, end: normalized[0]!.end };
 }
 
 export type FileTarget =
@@ -59,20 +97,117 @@ export type FileTarget =
     };
 
 export interface ServeFileOptions {
-  /** Enable `ETag` + `If-None-Match` -> `304 Not Modified` revalidation (default false). */
+  /** Enable `ETag` + `If-None-Match` / `If-Modified-Since` -> `304 Not Modified` (default false). */
   revalidate?: boolean;
-  /** Explicit ETag validator (otherwise derived from `stat` for disk or SHA-256 for bytes). */
-  etag?: string;
   /** Additional response headers (`Cache-Control`, `Content-Disposition`, `CSP`, `Content-Type`, etc.). */
   headers?: Record<string, string>;
+  /** Custom 404 handler when a disk target is missing or not a regular file (defaults to `c.notFound()`). */
+  onNotFound?: () => Response | Promise<Response>;
 }
 
-const noopNext = async () => undefined;
+function headerValue(headers: Record<string, string>, lowerName: string): string | undefined {
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === lowerName) return v;
+  }
+  return undefined;
+}
+
+function mergeExtraHeaders(
+  out: Headers,
+  extra: Record<string, string>,
+  includeBodyHeaders: boolean,
+): void {
+  for (const [k, v] of Object.entries(extra)) {
+    if (!includeBodyHeaders && BODY_ONLY_HEADERS.has(k.toLowerCase())) continue;
+    out.set(k, v);
+  }
+}
 
 /**
- * Serves one authorized file (disk path or in-memory `Buffer`):
- * disk targets delegate streaming and `Range`/`206`/`416`/`HEAD` to
- * `@hono/node-server/serve-static`; in-memory targets answer `200`/`HEAD`; both support `304`.
+ * Omits `Content-Length` on `HEAD 200` when the equivalent `GET` would be compressed by
+ * `hono/compress` (whose `ctx.res.body` guard skips bodyless `HEAD` responses).
+ */
+function alignHeadLength(c: Context, out: Headers, noTransform: boolean): void {
+  if (c.req.method !== "HEAD" || noTransform) return;
+  const acceptEncoding = c.req.header("accept-encoding");
+  if (!acceptEncoding || !/\b(?:gzip|deflate)\b|\*/i.test(acceptEncoding)) return;
+  const contentType = out.get("Content-Type") ?? "";
+  const contentLength = Number(out.get("Content-Length") ?? "0");
+  if (
+    contentLength >= COMPRESS_THRESHOLD_BYTES &&
+    COMPRESSIBLE_CONTENT_TYPE_REGEX.test(contentType)
+  ) {
+    out.delete("Content-Length");
+  }
+}
+
+function openHandleFile(
+  fh: fsp.FileHandle,
+  stat: Stats,
+  name: string,
+  contentType: string,
+): { file: FileLike; consumed: () => boolean; closeOnce: () => Promise<void> } {
+  let closed = false;
+  let streamStarted = false;
+  const closeOnce = async (): Promise<void> => {
+    if (closed) return;
+    closed = true;
+    await fh.close().catch(() => undefined);
+  };
+  const makeStream = (start: number, endInclusive: number): ReadableStream<Uint8Array> => {
+    streamStarted = true;
+    let position = start;
+    return new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const remaining = endInclusive - position + 1;
+        if (remaining <= 0) {
+          await closeOnce();
+          controller.close();
+          return;
+        }
+        const size = Math.min(STREAM_CHUNK_BYTES, remaining);
+        const chunk = new Uint8Array(size);
+        try {
+          const { bytesRead } = await fh.read(chunk, 0, size, position);
+          if (bytesRead === 0) throw new Error("File truncated while reading.");
+          position += bytesRead;
+          controller.enqueue(chunk.subarray(0, bytesRead));
+        } catch (err) {
+          await closeOnce();
+          controller.error(err);
+        }
+      },
+      async cancel() {
+        await closeOnce();
+      },
+    });
+  };
+  const file: FileLike = {
+    name,
+    size: stat.size,
+    type: contentType,
+    lastModified: Math.round(stat.mtimeMs),
+    stream: () => makeStream(0, stat.size - 1),
+    arrayBuffer: async () => {
+      streamStarted = true;
+      try {
+        const buf = await fh.readFile();
+        return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+      } finally {
+        await closeOnce();
+      }
+    },
+    slice: (start = 0, end = stat.size) => ({
+      stream: () => makeStream(start, end - 1),
+    }),
+  };
+  return { file, consumed: () => streamStarted, closeOnce };
+}
+
+/**
+ * Serves one authorized file (disk path or in-memory `Buffer`) via `@remix-run/response/file`.
+ * Disk targets open the regular file once so metadata, validators, and streamed bytes come from
+ * the same file handle without TOCTOU races.
  */
 export async function serveFile(
   c: Context,
@@ -80,46 +215,88 @@ export async function serveFile(
   opts: ServeFileOptions = {},
 ): Promise<Response> {
   const extra = opts.headers ?? {};
+  const cacheControl = headerValue(extra, "cache-control");
+  const noTransform = cacheControl !== undefined && NO_TRANSFORM_RE.test(cacheControl);
 
   if (typeof target !== "string") {
-    const etag = opts.etag ?? bufferEtag(target.bytes);
-    const out = new Headers({
-      "Content-Type": mimeTypeFor(target.name),
-      "Content-Length": String(target.bytes.byteLength),
-      ETag: etag,
-    });
-    for (const [k, v] of Object.entries(extra)) out.set(k, v);
-    if (opts.revalidate && ifNoneMatchHits(c.req.header("if-none-match"), etag)) {
-      out.delete("Content-Type");
-      out.delete("Content-Length");
+    const contentType = mimeTypeFor(target.name);
+    const weakTag = bufferEtag(target.bytes);
+    if (
+      opts.revalidate &&
+      IfNoneMatch.from(c.req.header("if-none-match") ?? null).matches(weakTag)
+    ) {
+      const out = new Headers({ ETag: weakTag });
+      mergeExtraHeaders(out, extra, false);
       return new Response(null, { status: 304, headers: out });
     }
-    const body = c.req.method === "HEAD" ? null : new Uint8Array(target.bytes);
-    return new Response(body, { status: 200, headers: out });
+    const file = new File([new Uint8Array(target.bytes)], path.basename(target.name), {
+      type: contentType,
+    });
+    const res = await createFileResponse(file, c.req.raw, {
+      etag: false,
+      lastModified: false,
+      acceptRanges: false,
+      cacheControl,
+    });
+    const out = new Headers(res.headers);
+    out.set("ETag", weakTag);
+    if (res.status === 200) {
+      out.set("Content-Type", contentType);
+      mergeExtraHeaders(out, extra, true);
+      alignHeadLength(c, out, noTransform);
+    } else {
+      mergeExtraHeaders(out, extra, false);
+    }
+    return new Response(res.body, { status: res.status, headers: out });
   }
 
-  let etag = opts.etag;
-  if (opts.revalidate) {
-    if (etag === undefined) {
-      let stat;
-      try {
-        stat = await fsp.stat(target);
-      } catch {
-        return await c.notFound();
-      }
-      etag = diskFileEtag(stat);
+  let fh: fsp.FileHandle;
+  let stat: Stats;
+  try {
+    fh = await fsp.open(target, "r");
+    try {
+      stat = await fh.stat();
+    } catch (err) {
+      await fh.close().catch(() => undefined);
+      throw err;
     }
-    if (ifNoneMatchHits(c.req.header("if-none-match"), etag)) {
-      return new Response(null, { status: 304, headers: { ETag: etag, ...extra } });
-    }
+  } catch {
+    return opts.onNotFound ? await opts.onNotFound() : await c.notFound();
+  }
+  if (!stat.isFile()) {
+    await fh.close().catch(() => undefined);
+    return opts.onNotFound ? await opts.onNotFound() : await c.notFound();
   }
 
-  const res = (await serveStatic({ root: "", path: target })(c, noopNext)) ?? (await c.notFound());
-  if (res.status !== 200 && res.status !== 206) return res;
+  const contentType = mimeTypeFor(target);
+  const { file, consumed, closeOnce } = openHandleFile(
+    fh,
+    stat,
+    path.basename(target),
+    contentType,
+  );
+  let res: Response;
+  try {
+    res = await createFileResponse(file, c.req.raw, {
+      etag: opts.revalidate ? "weak" : false,
+      lastModified: Boolean(opts.revalidate),
+      acceptRanges: true,
+      cacheControl,
+    });
+  } catch (err) {
+    await closeOnce();
+    throw err;
+  }
+  if (!consumed()) await closeOnce();
+
   const out = new Headers(res.headers);
-  out.set("Accept-Ranges", "bytes");
-  out.set("Content-Type", mimeTypeFor(target));
-  if (etag !== undefined) out.set("ETag", etag);
-  for (const [k, v] of Object.entries(extra)) out.set(k, v);
+  if (res.status === 200 || res.status === 206) {
+    out.set("Content-Type", contentType);
+    mergeExtraHeaders(out, extra, true);
+    if (res.status === 200) alignHeadLength(c, out, noTransform);
+  } else {
+    if (res.status === 416) out.set("Accept-Ranges", "bytes");
+    mergeExtraHeaders(out, extra, false);
+  }
   return new Response(res.body, { status: res.status, headers: out });
 }

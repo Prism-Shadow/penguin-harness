@@ -243,8 +243,10 @@ export function PluginsTab({
     void reread();
     // A workbench reloaded or removed elsewhere (the Agent editing its own, a tab beside a chat).
     const onUpdated = (event: Event) => {
-      const detail = (event as CustomEvent<{ projectId: string; agentId: string }>).detail;
-      if (detail.projectId === projectId && detail.agentId === agentId) void reread();
+      const detail = (event as CustomEvent<{ projectId: string; agentId?: string }>).detail;
+      if (detail.projectId === projectId && (!detail.agentId || detail.agentId === agentId)) {
+        void reread();
+      }
     };
     window.addEventListener(WORKBENCH_UPDATED_EVENT, onUpdated);
     return () => {
