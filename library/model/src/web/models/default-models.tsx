@@ -24,14 +24,12 @@ import type { ModelInfo, ModelRefDto, ModelsResponse } from "@prismshadow/pengui
 import { DefaultModelsDialog, toastError } from "@prismshadow/penguin-ui";
 import type { DefaultModelRow, DefaultModelSection } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { apiErrorText, S, useLocale, useToolBindings, ModelCatalogSelect, modelLabel } from "@prismshadow/penguin-web/internal";
+import { apiErrorText, S, useLocale, useToolBindings } from "@prismshadow/penguin-web/internal";
+import { ModelCatalogSelect, modelLabel } from "../model-picker";
 import { MULTIMODAL_TOOLS_PACKAGE, type ToolBinding } from "../lib/tool-types";
 import { notifyModelsChanged } from "../lib/default-models-request";
 import { sameModelRef } from "../lib/model-grouping";
-import {
-  clearDraftModelRef,
-  dispatchChatDefaultsChanged,
-} from "@prismshadow/penguin-web/internal-hub";
+import { clearDraftModelRef, dispatchChatDefaultsChanged } from "@prismshadow/penguin-library-session/web";
 import { putVisionModel } from "./vision-model";
 
 /** Image understanding's row: the vision model. No binding key has a colon, so none collides. */

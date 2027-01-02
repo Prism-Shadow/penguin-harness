@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router";
 import { Button, DefaultModelSections, Notice, Spinner, useSaving } from "@prismshadow/penguin-ui";
-import { S, modelLabel, useDefaultModelRows } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import { modelLabel, useDefaultModelRows } from "@prismshadow/penguin-library-model/web";
 import { MULTIMODAL_TOOLS_PACKAGE } from "@prismshadow/penguin-library-model/web/lib/tool-types";
 import { sameModelRef } from "@prismshadow/penguin-library-model/web/lib/model-grouping";
 import { DictationPolishSettings } from "./dictation-polish-settings";

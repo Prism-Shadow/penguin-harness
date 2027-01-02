@@ -94,7 +94,7 @@ import {
   Currency,
   failureNode,
 } from "@prismshadow/penguin-web/internal";
-import { HistoryFileLoading } from "@prismshadow/penguin-web/internal-hub";
+import { HistoryFileLoading } from "@prismshadow/penguin-library-session/web/chat/history-loading";
 import {
   TRACE_ROUNDS_PAGE,
   expandedAfterAnalysis,

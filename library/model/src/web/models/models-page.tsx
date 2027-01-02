@@ -133,12 +133,8 @@ import { allGroupKeys, discountedPrice, fractionOff, groupModelRows, isFreeModel
 import { commitModelGroupOrder, loadModelGroupOrder, saveModelGroupOrder } from "../lib/model-group-order";
 import { TAG_TONE, inUseTag, modelTags } from "../lib/model-tags";
 import { notifyModelsChanged, requestDefaultModels } from "../lib/default-models-request";
-import {
-  AiCreateModal,
-  AiCreateButtons,
-  clearDraftModelRef,
-  dispatchChatDefaultsChanged,
-} from "@prismshadow/penguin-web/internal-hub";
+import { AiCreateModal, AiCreateButtons } from "@prismshadow/penguin-library-agent/web/ai-create";
+import { clearDraftModelRef, dispatchChatDefaultsChanged } from "@prismshadow/penguin-library-session/web";
 import {
   MODEL_PROVIDERS,
   PENGUIN_GO_PROVIDER_ID,

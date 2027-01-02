@@ -17,15 +17,11 @@ import {
   Waiting,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, isConversationAgent, toastApiError, agentDisplayName, useProject, useAuth, failureNode, ModelCatalogSelect, modelLabel, appliedLevel, modelDefaultLevel, offersThinkingChoice, pickerLevelLabel, pickerLevels, thinkingOnOffNames } from "@prismshadow/penguin-web/internal";
+import { S, isConversationAgent, toastApiError, agentDisplayName, useProject, useAuth, failureNode } from "@prismshadow/penguin-web/internal";
+import { ModelCatalogSelect, modelLabel, appliedLevel, modelDefaultLevel, offersThinkingChoice, pickerLevelLabel, pickerLevels, thinkingOnOffNames } from "@prismshadow/penguin-library-model/web";
 import { sameModelRef } from "@prismshadow/penguin-library-model/web/lib/model-grouping";
-import {
-  clearDraftChatDefaults,
-  clearDraftModelRef,
-  dispatchChatDefaultsChanged,
-  type ChatDefaultsChangedDetail,
-  WorkspaceSelect,
-} from "@prismshadow/penguin-web/internal-hub";
+import { clearDraftChatDefaults, clearDraftModelRef, dispatchChatDefaultsChanged, type ChatDefaultsChangedDetail } from "@prismshadow/penguin-library-session/web";
+import { WorkspaceSelect } from "@prismshadow/penguin-library-workspace/web";
 import { PROJECT_SETTINGS_SCOPE } from "./shared";
 export const APPROVAL_MODES: readonly ApprovalMode[] = [
   "always-ask",

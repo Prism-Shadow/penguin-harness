@@ -12,13 +12,8 @@ import {
   useSaving,
   toastSuccess,
 } from "@prismshadow/penguin-ui";
-import {
-  S,
-  SETTINGS_SCOPE,
-  adminGetSettings,
-  adminPutSettings,
-  toastApiError,
-} from "@prismshadow/penguin-web/internal";
+import { S, adminGetSettings, adminPutSettings, toastApiError } from "@prismshadow/penguin-web/internal";
+import { SETTINGS_SCOPE } from "@prismshadow/penguin-library-setting/web/lib/unsaved/scopes";
 
 const fields = ["terminalMaxOpen", "browserMaxOpen"] as const;
 type Limits = Pick<ServerSettings, (typeof fields)[number]>;
