@@ -18,14 +18,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { MachineInfo, MachineSocketFact } from "@prismshadow/penguin-library-machine/contract";
 import { MachineSocketDetails as MachineRecord } from "@prismshadow/penguin-library-machine/web/machine-detail-dialog";
-import {
-  formatDateTime,
-  formatRelativeShort,
-  setActiveStrings,
-  zh,
-  toneInk,
-  en,
-} from "@prismshadow/penguin-web/internal";
+import { formatRelativeShort, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { formatDateTime, toneInk } from "@prismshadow/penguin-web-plugin";
 
 afterEach(() => setActiveStrings(zh));
 

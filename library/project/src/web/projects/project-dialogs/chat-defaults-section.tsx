@@ -17,10 +17,12 @@ import {
   Waiting,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, isConversationAgent, toastApiError, agentDisplayName, useProject, useAuth, failureNode } from "@prismshadow/penguin-web/internal";
+import { S, isConversationAgent, agentDisplayName, useProject, useAuth } from "@prismshadow/penguin-web/internal";
+import { toastApiError, failureNode } from "@prismshadow/penguin-web-plugin";
 import { ModelCatalogSelect, modelLabel, appliedLevel, modelDefaultLevel, offersThinkingChoice, pickerLevelLabel, pickerLevels, thinkingOnOffNames } from "@prismshadow/penguin-library-model/web";
 import { sameModelRef } from "@prismshadow/penguin-library-model/web/lib/model-grouping";
-import { clearDraftChatDefaults, clearDraftModelRef, dispatchChatDefaultsChanged, type ChatDefaultsChangedDetail } from "@prismshadow/penguin-library-session/web";
+import { clearDraftChatDefaults, clearDraftModelRef } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
+import { dispatchChatDefaultsChanged, type ChatDefaultsChangedDetail } from "@prismshadow/penguin-library-session/web/chat/chat-defaults-event";
 import { WorkspaceSelect } from "@prismshadow/penguin-library-workspace/web";
 import { PROJECT_SETTINGS_SCOPE } from "./shared";
 export const APPROVAL_MODES: readonly ApprovalMode[] = [

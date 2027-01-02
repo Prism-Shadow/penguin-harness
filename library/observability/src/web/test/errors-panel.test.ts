@@ -21,7 +21,8 @@ import {
   type ErrorsFilters,
 } from "@prismshadow/penguin-library-observability/web/usage/errors-panel";
 
-import { formatDateTime, S, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { S, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { formatDateTime } from "@prismshadow/penguin-web-plugin";
 
 afterEach(() => setActiveStrings(zh));
 

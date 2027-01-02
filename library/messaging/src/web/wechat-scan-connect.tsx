@@ -32,7 +32,8 @@ import type {
 } from "@prismshadow/penguin-library-messaging/vocabulary";
 import { Button, Input, toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { apiErrorText, S, toastApiError } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import { apiErrorText, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { QrCode } from "./qq-scan-connect";
 
 /**

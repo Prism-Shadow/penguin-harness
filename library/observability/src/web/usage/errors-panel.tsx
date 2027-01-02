@@ -17,13 +17,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { UsageErrorItem, UsageErrors } from "@prismshadow/penguin-server/api";
 import { Badge, ConfirmModal, Pager, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import {
-  S,
-  formatDateTime,
-  toneInk,
-  toastApiError,
-  failureNode,
-} from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import { formatDateTime, toneInk, toastApiError, failureNode } from "@prismshadow/penguin-web-plugin";
 import { Empty } from "./usage-charts";
 
 /** The two error categories. */

@@ -36,7 +36,7 @@ import type {
   ToneName,
 } from "@prismshadow/penguin-ui";
 import { S, cardBodyClick, formatRelativeShort } from "@prismshadow/penguin-web/internal";
-import type { Tone } from "@prismshadow/penguin-web/internal";
+import type { Tone } from "@prismshadow/penguin-web-plugin";
 import {
   canSyncConfig,
   canUse,

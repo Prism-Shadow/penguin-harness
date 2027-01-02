@@ -68,7 +68,8 @@ import {
   Spinner,
   StepLine,
 } from "@prismshadow/penguin-ui";
-import { api, formatDateTime, formatRelativeShort, S, toneInk, toldFailure } from "@prismshadow/penguin-web/internal";
+import { api, formatRelativeShort, S, toldFailure } from "@prismshadow/penguin-web/internal";
+import { formatDateTime, toneInk } from "@prismshadow/penguin-web-plugin";
 import { dismissNotice, envOnlyNoticeId, skippedNoticeId, useNoticeDismissed } from "./notice-dismissals";
 import {
   machineConfigSyncFailure,

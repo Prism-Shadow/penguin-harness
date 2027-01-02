@@ -18,7 +18,10 @@
  * Deliberately a re-export hub and nothing more: no logic, no defaults.
  */
 
-// Top-of-file leaf bindings read at module evaluation time by moved session modules:
+// Top-of-file leaf bindings read at module evaluation time by moved session/plugin modules:
+export { DRAFT_SESSION_ID } from "@prismshadow/penguin-server/api";
+export * from "./lib/catalog-storage";
+export * from "./lib/default-agent";
 export * from "./lib/account-sync/cache";
 export {
   LAUNCHER_HIDDEN_KEY,
@@ -360,7 +363,6 @@ export * from "./lib/workspace-machines";
 export * from "@prismshadow/penguin-library-workspace/web/workspace-tree";
 export * from "./state/sessions";
 export * from "./rescue/safe-mode";
-export { DRAFT_SESSION_ID } from "@prismshadow/penguin-server/api";
 export { modelCalledKeyless, providerInfo } from "@prismshadow/penguin-server/model-catalog";
 
 // Additional leaf bindings consumed by library/organization and library/workbench:
@@ -368,10 +370,8 @@ export { TICKET_SLUG_PATTERN, ticketCreatedDate } from "@prismshadow/penguin-ser
 export * from "./lib/app-audio";
 export * from "@prismshadow/penguin-library-workbench/web/lib/app-window-address";
 export * from "./lib/bulk-update";
-export * from "./lib/catalog-storage";
 export * from "./lib/company-context";
 export * from "./lib/company-nav";
-export * from "./lib/default-agent";
 export * from "@prismshadow/penguin-library-workbench/web/lib/frame-address";
 export * from "./lib/frame-audio";
 export * from "@prismshadow/penguin-library-workbench/web/lib/frame-context";

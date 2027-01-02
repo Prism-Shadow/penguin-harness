@@ -12,7 +12,28 @@
  * week or month by its length.
  */
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
-import { SERIES_COLORS, cacheHitRate } from "@prismshadow/penguin-web/internal";
+import { cacheHitRate } from "@prismshadow/penguin-web/internal";
+
+export interface SeriesColor {
+  text: string;
+  swatch: string;
+}
+
+export const SERIES_COLORS: readonly SeriesColor[] = [
+  { text: "text-violet-500", swatch: "bg-violet-500" },
+  { text: "text-amber-500 dark:text-amber-600", swatch: "bg-amber-500 dark:bg-amber-600" },
+  { text: "text-sky-500 dark:text-sky-600", swatch: "bg-sky-500 dark:bg-sky-600" },
+  { text: "text-rose-500", swatch: "bg-rose-500" },
+];
+
+export function seriesColor(i: number): SeriesColor {
+  return SERIES_COLORS[i % SERIES_COLORS.length]!;
+}
+
+export const NEUTRAL_SERIES: SeriesColor = {
+  text: "text-gray-400 dark:text-gray-500",
+  swatch: "bg-gray-400 dark:bg-gray-500",
+};
 
 /** Quick range choices; `1h`/`1d` are trailing timestamp windows, the rest calendar ranges (`custom` reveals the range picker its pair is picked in). */
 export type RangePreset = "1h" | "1d" | "7d" | "30d" | "90d" | "custom";

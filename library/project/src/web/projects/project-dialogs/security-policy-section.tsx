@@ -21,13 +21,8 @@ import {
   useSaving,
   Waiting,
 } from "@prismshadow/penguin-ui";
-import {
-  ApiError,
-  S,
-  toastApiError,
-  useInstantSetting,
-  failureNode,
-} from "@prismshadow/penguin-web/internal";
+import { S, useInstantSetting } from "@prismshadow/penguin-web/internal";
+import { ApiError, toastApiError, failureNode } from "@prismshadow/penguin-web-plugin";
 import * as api from "@prismshadow/penguin-web/internal";
 import { PROJECT_SETTINGS_SCOPE } from "./shared";
 import { RuleTable, pageCountOf, pageOf, type RejectedRule } from "./command-policy-table";

@@ -83,7 +83,8 @@ import {
   toastSuccess,
   useRowContextMenu,
 } from "@prismshadow/penguin-ui";
-import { api, ApiError, writeClipboard, S, isElectronRenderer, formatDateTime, STAT_ICONS, machineLabel, nameOnMachine, workspaceMachines, useSessions, useMachines, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
+import { api, writeClipboard, S, isElectronRenderer, STAT_ICONS, machineLabel, nameOnMachine, workspaceMachines, useSessions, useMachines } from "@prismshadow/penguin-web/internal";
+import { ApiError, formatDateTime, toastApiError, failureNode } from "@prismshadow/penguin-web-plugin";
 import { newEntryName } from "./workspace-tree";
 import { machineLink } from "@prismshadow/penguin-library-machine/web/machine-link";
 import type { WorkspaceMachine } from "@prismshadow/penguin-web/internal";

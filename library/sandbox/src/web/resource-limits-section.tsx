@@ -12,7 +12,8 @@ import {
   useSaving,
   toastSuccess,
 } from "@prismshadow/penguin-ui";
-import { S, adminGetSettings, adminPutSettings, toastApiError } from "@prismshadow/penguin-web/internal";
+import { S, adminGetSettings, adminPutSettings } from "@prismshadow/penguin-web/internal";
+import { toastApiError } from "@prismshadow/penguin-web-plugin";
 import { SETTINGS_SCOPE } from "@prismshadow/penguin-library-setting/web/lib/unsaved/scopes";
 
 const fields = ["terminalMaxOpen", "browserMaxOpen"] as const;

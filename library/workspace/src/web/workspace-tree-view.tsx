@@ -7,7 +7,8 @@
  */
 import { FileTree, type TreeToggle } from "@prismshadow/penguin-ui";
 
-import { S, formatBytes, formatDateTime } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import { formatBytes, formatDateTime } from "@prismshadow/penguin-web-plugin";
 import type { TreeRow } from "./workspace-tree";
 
 export function WorkspaceTreeView({

@@ -13,14 +13,8 @@ import { useEffect, useState } from "react";
 import { type ModelProviderInfo, providerInfo } from "../../model-catalog/index";
 
 import { ChevronDown, Dropdown, Menu, MenuItem, ProviderLogo } from "@prismshadow/penguin-ui";
-import {
-  S,
-  formatDateTime,
-  useLocalShown,
-  useProject,
-  useTheme,
-  Currency,
-} from "@prismshadow/penguin-web/internal";
+import { S, useLocalShown, useProject, useTheme, Currency } from "@prismshadow/penguin-web/internal";
+import { formatDateTime } from "@prismshadow/penguin-web-plugin";
 import {
   displayBalance,
   formatBalance,

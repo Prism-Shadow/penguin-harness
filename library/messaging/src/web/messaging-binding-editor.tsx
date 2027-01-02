@@ -80,7 +80,8 @@ import {
   toastSuccess,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, apiErrorText, formatDateTime, toneInk, type Tone, useMachines, useProject, toastApiError, toastFailure, toldFailure } from "@prismshadow/penguin-web/internal";
+import { S, useMachines, useProject, toastFailure, toldFailure } from "@prismshadow/penguin-web/internal";
+import { apiErrorText, formatDateTime, toneInk, type Tone, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { machineLink } from "@prismshadow/penguin-library-machine/web/machine-link";
 import { cachedBinding, rememberBinding } from "./messaging-binding-cache";
 import {

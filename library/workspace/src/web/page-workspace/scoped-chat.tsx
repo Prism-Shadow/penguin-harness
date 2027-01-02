@@ -1,14 +1,7 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { EmptyState, Spinner } from "@prismshadow/penguin-ui";
-import {
-  getSession,
-  apiErrorText,
-  PageIdentity,
-  pageSessionId,
-  focusSessionMachine,
-  S,
-  useProject,
-} from "@prismshadow/penguin-web/internal";
+import { getSession, PageIdentity, pageSessionId, focusSessionMachine, S, useProject } from "@prismshadow/penguin-web/internal";
+import { apiErrorText } from "@prismshadow/penguin-web-plugin";
 import type { OpenPage } from "@prismshadow/penguin-web/internal";
 
 /** A full-page chat reached from a machine-qualified workbench can be reloaded on that same machine. */

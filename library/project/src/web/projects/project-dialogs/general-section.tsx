@@ -9,14 +9,8 @@ import {
   useSaving,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import {
-  S,
-  showDeletionLeftovers,
-  toastApiError,
-  projectDisplayName,
-  useProject,
-  failureNode,
-} from "@prismshadow/penguin-web/internal";
+import { S, showDeletionLeftovers, projectDisplayName, useProject } from "@prismshadow/penguin-web/internal";
+import { toastApiError, failureNode } from "@prismshadow/penguin-web-plugin";
 import { PROJECT_SETTINGS_SCOPE } from "./shared";
 export function GeneralSection({
   projectId,

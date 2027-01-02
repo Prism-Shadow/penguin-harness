@@ -113,6 +113,7 @@ function server() {
 
 async function client() {
   vi.resetModules();
+  await import("../src/web-app/plugin-host");
   const { MemoryRouter } = await import("react-router");
   const { ThemeProvider } = await import("../src/state/theme");
   const { ProjectProvider } = await import("../src/state/project");

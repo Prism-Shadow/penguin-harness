@@ -12,58 +12,96 @@
 import { useCallback } from "react";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
 import { provideWebHost } from "@prismshadow/penguin-web-plugin/host";
-import { ApiError, apiFetch } from "../api/client";
-import { subscribeUserEvents } from "../lib/amsp/user-events";
-import { revealDownload, retryDownload, startDownload, useDownload } from "../lib/downloads";
-import { apiErrorText } from "../lib/api-error";
-import { failureNode, failureOf } from "../lib/failure";
-import {
-  formatBytes,
-  formatDateTime,
-  formatMoney,
-  formatRelativeLong,
-  formatRelativeShort,
-} from "../lib/format";
-import { useTheme } from "../state/theme";
-import { requestSettingsPage } from "../lib/settings-request";
-import { toastApiError } from "../lib/toast-api-error";
-import { toneDot, toneInk, toneSurface } from "../lib/tone";
-import { currentDockScope, isTabShown, openPanel } from "@prismshadow/penguin-library-session/web";
-import { isOpenPageDrag } from "../lib/page-layout";
-import { navigateApp } from "./page-transitions";
+import * as apiClient from "../api/client";
+import * as userEvents from "../lib/amsp/user-events";
+import * as downloads from "../lib/downloads";
+import * as apiError from "../lib/api-error";
+import * as failure from "../lib/failure";
+import * as format from "../lib/format";
+import * as themeState from "../state/theme";
+import * as settingsRequest from "../lib/settings-request";
+import * as toastApiErrorMod from "../lib/toast-api-error";
+import * as tone from "../lib/tone";
+import * as sessionWeb from "@prismshadow/penguin-library-session/web";
+import * as pageLayout from "../lib/page-layout";
+import * as pageTransitions from "./page-transitions";
 
 /** Money as the app shows it, in the currency the viewer chose: a change of currency re-renders the caller. */
 function useFormatMoney(): (usd: number) => string {
-  const { currency } = useTheme();
-  return useCallback((usd: number) => formatMoney(usd, currency), [currency]);
+  const { currency } = themeState.useTheme();
+  return useCallback((usd: number) => format.formatMoney(usd, currency), [currency]);
 }
 
 provideWebHost({
-  ApiError,
-  apiFetch,
-  apiErrorText,
-  failureOf,
-  failureNode,
-  toastApiError,
-  requestSettings: requestSettingsPage,
-  navigate: navigateApp,
-  openPanel,
-  isTabShown,
-  currentDockScope,
-  isOpenPageDrag,
-  formatDateTime,
+  get ApiError() {
+    return apiClient.ApiError;
+  },
+  get apiFetch() {
+    return apiClient.apiFetch;
+  },
+  get apiErrorText() {
+    return apiError.apiErrorText;
+  },
+  get failureOf() {
+    return failure.failureOf;
+  },
+  get failureNode() {
+    return failure.failureNode;
+  },
+  get toastApiError() {
+    return toastApiErrorMod.toastApiError;
+  },
+  get requestSettings() {
+    return settingsRequest.requestSettingsPage;
+  },
+  get navigate() {
+    return pageTransitions.navigateApp;
+  },
+  get openPanel() {
+    return sessionWeb.openPanel;
+  },
+  get isTabShown() {
+    return sessionWeb.isTabShown;
+  },
+  get currentDockScope() {
+    return sessionWeb.currentDockScope;
+  },
+  get isOpenPageDrag() {
+    return pageLayout.isOpenPageDrag;
+  },
+  get formatDateTime() {
+    return format.formatDateTime;
+  },
   // In the language on screen, which the face is told of with every dictionary switch.
-  formatRelativeShort: (iso) => formatRelativeShort(iso, webLocale()),
-  formatRelativeLong: (iso) => formatRelativeLong(iso, webLocale()),
-  formatBytes,
+  formatRelativeShort: (iso) => format.formatRelativeShort(iso, webLocale()),
+  formatRelativeLong: (iso) => format.formatRelativeLong(iso, webLocale()),
+  get formatBytes() {
+    return format.formatBytes;
+  },
   useFormatMoney,
-  subscribeUserEvents,
+  get subscribeUserEvents() {
+    return userEvents.subscribeUserEvents;
+  },
   // The one downloader and its list: a plugin's download is listed in the panel like any other.
-  startDownload,
-  useDownload,
-  retryDownload,
-  revealDownload,
-  toneInk,
-  toneSurface,
-  toneDot,
+  get startDownload() {
+    return downloads.startDownload;
+  },
+  get useDownload() {
+    return downloads.useDownload;
+  },
+  get retryDownload() {
+    return downloads.retryDownload;
+  },
+  get revealDownload() {
+    return downloads.revealDownload;
+  },
+  get toneInk() {
+    return tone.toneInk;
+  },
+  get toneSurface() {
+    return tone.toneSurface;
+  },
+  get toneDot() {
+    return tone.toneDot;
+  },
 });

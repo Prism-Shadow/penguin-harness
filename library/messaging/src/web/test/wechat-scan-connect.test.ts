@@ -15,7 +15,8 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { WeChatBindingInfo, WeChatScanPollResponse } from "@prismshadow/penguin-server/api";
-import { ApiError, S } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import { ApiError } from "@prismshadow/penguin-web-plugin";
 import {
   WeChatScanConnect,
   wechatScanStep,

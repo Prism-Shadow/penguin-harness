@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import { Button, Modal, NoticeStrip } from "@prismshadow/penguin-ui";
-import { api, S, toastApiError } from "@prismshadow/penguin-web/internal";
+import { api, S } from "@prismshadow/penguin-web/internal";
+import { toastApiError } from "@prismshadow/penguin-web-plugin";
 
 import { appKeyOf, type LocatedShortcut } from "./arrangement";
 import { useAppCenter } from "./use-app-center";

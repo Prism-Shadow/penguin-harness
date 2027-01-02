@@ -128,13 +128,15 @@ import {
   useGuardedClose,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { ApiError, S, apiErrorText, cardBodyClick, useDocumentTitle, useProject, useAuth, useLocale, USD_TO_CNY, useTheme, Currency, formatDateTime, humanizeTokens, useUpdateBadges, dismissTodo, refreshProjectTodos, useToolBindings, toneInk, toastApiError, toastFailure, failureNode, toldFailure, toldNode } from "@prismshadow/penguin-web/internal";
+import { S, cardBodyClick, useDocumentTitle, useProject, useAuth, useLocale, USD_TO_CNY, useTheme, Currency, humanizeTokens, useUpdateBadges, dismissTodo, refreshProjectTodos, useToolBindings, toastFailure, toldFailure, toldNode } from "@prismshadow/penguin-web/internal";
+import { ApiError, apiErrorText, formatDateTime, toneInk, toastApiError, failureNode } from "@prismshadow/penguin-web-plugin";
 import { allGroupKeys, discountedPrice, fractionOff, groupModelRows, isFreeModel, pickModalityPrices, sameModelRef, userProviderInfo } from "../lib/model-grouping";
 import { commitModelGroupOrder, loadModelGroupOrder, saveModelGroupOrder } from "../lib/model-group-order";
 import { TAG_TONE, inUseTag, modelTags } from "../lib/model-tags";
 import { notifyModelsChanged, requestDefaultModels } from "../lib/default-models-request";
 import { AiCreateModal, AiCreateButtons } from "@prismshadow/penguin-library-agent/web/ai-create";
-import { clearDraftModelRef, dispatchChatDefaultsChanged } from "@prismshadow/penguin-library-session/web";
+import { clearDraftModelRef } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
+import { dispatchChatDefaultsChanged } from "@prismshadow/penguin-library-session/web/chat/chat-defaults-event";
 import {
   MODEL_PROVIDERS,
   PENGUIN_GO_PROVIDER_ID,
@@ -324,12 +326,12 @@ function inputToUsd(inputStr: string, currency: Currency): string {
   return currency === "CNY" ? trimNum(n / USD_TO_CNY) : trimNum(n);
 }
 
-/** Metric tone -> text color classes for the card speed badges. */
-const TONE_CLASS: Record<SpeedTone, string> = {
-  green: toneInk.success,
-  yellow: toneInk.attention,
-  red: toneInk.danger,
-};
+/** Metric tone -> text color classes for the card speed badges (evaluated lazily for live toneInk). */
+function speedToneClass(tone: SpeedTone): string {
+  if (tone === "green") return toneInk.success;
+  if (tone === "yellow") return toneInk.attention;
+  return toneInk.danger;
+}
 
 /**
  * In-page Map key for a paired reference — the same NUL-separated shape the server uses, and
@@ -3014,7 +3016,7 @@ export function ModelCard({
         <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium">
           {speed.ttftMs !== undefined && (
             <span
-              className={`flex items-center gap-1 ${TONE_CLASS[ttftTone(speed.ttftMs)]}`}
+              className={`flex items-center gap-1 ${speedToneClass(ttftTone(speed.ttftMs))}`}
               data-tooltip={S.models.ttftTitle}
             >
               <GlyphIcon d={ICONS.clock} size={11} />
@@ -3023,7 +3025,7 @@ export function ModelCard({
           )}
           {speed.tps !== undefined && (
             <span
-              className={`flex items-center gap-1 ${TONE_CLASS[tpsTone(speed.tps)]}`}
+              className={`flex items-center gap-1 ${speedToneClass(tpsTone(speed.tps))}`}
               data-tooltip={S.models.tpsTitle}
             >
               <GlyphIcon d={ICONS.zap} size={11} />

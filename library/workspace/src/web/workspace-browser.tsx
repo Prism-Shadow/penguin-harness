@@ -118,7 +118,8 @@ import {
 import type { Components } from "react-markdown";
 
 import type { WorkspaceSearchHit } from "@prismshadow/penguin-library-workspace/types";
-import { ApiError, filesApi, filesScopeKey, useAuth, S, isDesktopShellWindow, useReaderFind, isShortcut, currentPlatform, keymap, writeClipboard, dropRegionAction, isFileDrag, restoreSelection, STAT_ICONS, toneInk, setCloseGuard, toastApiError, failureNode, useProjectIfAny, startDownload } from "@prismshadow/penguin-web/internal";
+import { filesApi, filesScopeKey, useAuth, S, isDesktopShellWindow, useReaderFind, isShortcut, currentPlatform, keymap, writeClipboard, dropRegionAction, isFileDrag, restoreSelection, STAT_ICONS, setCloseGuard, useProjectIfAny } from "@prismshadow/penguin-web/internal";
+import { ApiError, toneInk, toastApiError, failureNode, startDownload } from "@prismshadow/penguin-web-plugin";
 import { joinWorkspacePath } from "./file-path";
 import { MB_BYTES, splitBySize } from "./upload-limits";
 import { DEFAULT_TEXT_FILE_NAME, TEXT_PREVIEW_LIMIT, WORKSPACE_UPLOAD_LIMIT_MB, ancestorDirs, baseName, canEditPreview, dropTargetDir, expandTo, searchRows, flattenTree, isDirty, isWithin, movedListings, movedPath, movedSet, needsDiscardConfirm, newEntryName, parentDir, pathReference, previewKindFor, readWrapLines, readTreeVisible, readTreeWidth, resolveRelative, selectionBlock, stemEnd, upsertEntry, withExpanded, writeWrapLines, writeTreeVisible, writeTreeWidth } from "./workspace-tree";

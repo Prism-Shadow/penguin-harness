@@ -81,6 +81,7 @@
         "../../library/model/src/model-catalog/index.ts"
       ],
       "@prismshadow/penguin-web/features/semantic-id": ["./src/features/semantic-id/index.ts"],
+      "@prismshadow/penguin-web-plugin": ["../web-plugin/src/index.ts"],
       "@prismshadow/penguin-web/internal": ["./src/internal.ts"],
       "@prismshadow/penguin-web/internal-hub": ["./src/internal-hub.ts"],
       "@prismshadow/penguin-library-auth/web": ["../../library/auth/src/web/index.ts"],

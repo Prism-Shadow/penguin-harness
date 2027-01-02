@@ -126,6 +126,7 @@ function server(initial: UiPrefs, { unreadable = false } = {}) {
 /** A fresh page: new modules (an unread store), the dialog open on `info` in `projectId`. */
 async function page(info: MachineInfo, projectId = "p1") {
   vi.resetModules();
+  await import("@prismshadow/penguin-web/test/plugin-host");
   const { MachineDetailDialog } =
     await import("@prismshadow/penguin-library-machine/web/machine-detail-dialog");
   const { en, setActiveStrings } = await import("@prismshadow/penguin-web/internal");

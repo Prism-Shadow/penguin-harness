@@ -5,14 +5,8 @@ import type {
   PlatformAuthFlowStatusResponse,
   PlatformAuthStartResponse,
 } from "@prismshadow/penguin-library-model/platform-auth-flow";
-import {
-  type KeyAuthEndpoints,
-  ApiError,
-  isElectronRenderer,
-  S,
-  failureNode,
-  toldNode,
-} from "@prismshadow/penguin-web/internal";
+import { type KeyAuthEndpoints, isElectronRenderer, S, toldNode } from "@prismshadow/penguin-web/internal";
+import { ApiError, failureNode } from "@prismshadow/penguin-web-plugin";
 import { Button, Modal, Spinner } from "@prismshadow/penguin-ui";
 const POLL_MS = 3_000;
 

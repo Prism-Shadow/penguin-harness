@@ -73,27 +73,8 @@ import {
   Text,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import {
-  openHistoryStream,
-  CostPartsRows,
-  ElapsedSplitRows,
-  StatHint,
-  readHistory,
-  S,
-  computeTps,
-  formatAverage,
-  formatMoney,
-  formatPercent,
-  formatTps,
-  humanizeDuration,
-  humanizeTokens,
-  imageRecordSrc,
-  resolveContextWindow,
-  toneInk,
-  useTheme,
-  Currency,
-  failureNode,
-} from "@prismshadow/penguin-web/internal";
+import { openHistoryStream, CostPartsRows, ElapsedSplitRows, StatHint, readHistory, S, computeTps, formatAverage, formatMoney, formatPercent, formatTps, humanizeDuration, humanizeTokens, imageRecordSrc, resolveContextWindow, useTheme, Currency } from "@prismshadow/penguin-web/internal";
+import { toneInk, failureNode } from "@prismshadow/penguin-web-plugin";
 import { HistoryFileLoading } from "@prismshadow/penguin-library-session/web/chat/history-loading";
 import {
   TRACE_ROUNDS_PAGE,

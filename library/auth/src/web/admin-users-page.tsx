@@ -23,14 +23,8 @@ import {
   useGuardedClose,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import {
-  ApiError,
-  S,
-  apiErrorText,
-  failureNode,
-  formatDateTime,
-  useAuth,
-} from "@prismshadow/penguin-web/internal";
+import { S, useAuth } from "@prismshadow/penguin-web/internal";
+import { ApiError, apiErrorText, failureNode, formatDateTime } from "@prismshadow/penguin-web-plugin";
 
 /** Username: lowercase letters, digits, underscores, 2-32 chars (matches server ids.ts). */
 const USERNAME_PATTERN = /^[a-z][a-z0-9_]{1,31}$/;

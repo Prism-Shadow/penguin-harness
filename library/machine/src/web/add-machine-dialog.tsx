@@ -43,7 +43,8 @@ import {
   useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-ui";
-import { api, ApiError, S, failureNode } from "@prismshadow/penguin-web/internal";
+import { api, S } from "@prismshadow/penguin-web/internal";
+import { ApiError, failureNode } from "@prismshadow/penguin-web-plugin";
 import { ADD_TABS, addPlan, hostRows, type AddTab, type HostRow } from "./add-machine-view";
 import { highlightSegments } from "./machines-match";
 import {

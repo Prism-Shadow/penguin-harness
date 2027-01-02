@@ -32,7 +32,8 @@ import type {
   AppCenterShortcut,
   AppCenterUnavailable,
 } from "@prismshadow/penguin-library-workbench";
-import { api, SYSTEM_AGENT_ID, createCatalogStore, createReadStore, useMachineCatalogs, useMachines, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
+import { api, SYSTEM_AGENT_ID, createCatalogStore, createReadStore, useMachineCatalogs, useMachines } from "@prismshadow/penguin-web/internal";
+import { toastApiError, failureNode } from "@prismshadow/penguin-web-plugin";
 import { workbenchAppPath, WORKBENCH_BUILDING_EVENT, WORKBENCH_NEWS_SETTLE_MS, WORKBENCH_UPDATED_EVENT, type WorkbenchUpdatedDetail } from "../lib/workbench-tabs";
 
 import { appAwaited, isRemoteAppKey, type LocatedShortcut } from "./arrangement";

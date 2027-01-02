@@ -27,7 +27,8 @@ import {
   toastSuccess,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, toneDot, toastApiError } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import { toneDot, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { HEADER_TEXT, connectedMenuItems } from "./group-header";
 import type { ConnectedMenuItem } from "./group-header";
 /** What a menu row runs; the page supplies each. */
