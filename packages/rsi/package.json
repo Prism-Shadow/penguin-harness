@@ -1,0 +1,42 @@
+{
+  "name": "@prismshadow/rsi",
+  "version": "0.2.23",
+  "type": "module",
+  "description": "RSI Simple APIs: the sample/evaluate/update primitives, the candidate tree and the experience bank a self-improving harness loop is built from, with OPRO-style search and a Reflexion-style lesson loop. Pure TypeScript with no dependencies, for Node 24 and browsers; wire-compatible with the PRFC-0028 evaluation and proof vocabulary.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "packages/rsi"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "build": "tsup"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsup": "^8.3.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.12"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}
