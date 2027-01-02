@@ -73,6 +73,7 @@ Every look-up goes through one command of the mode. The command refuses a search
 Good to know:
 
 - A name that only appears in your messages, such as a customer's, is not known to the check. For that the background agent follows its instructions.
+- It is told the packages in your project's manifest, without scoped ones such as `@acme/ui`, and none when the project has a registry of its own. A private package that nothing marks as private can be looked up by its name.
 - A hook it writes is a program of its own and does not go through this check. See [below](#changes-to-hooks-and-workbench-code).
 - The limits end with the look. If you write to the background agent in its own conversation, it works with your agent's usual tools.
 
