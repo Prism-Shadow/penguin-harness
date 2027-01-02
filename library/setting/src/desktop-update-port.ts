@@ -26,6 +26,7 @@ import type {
   DesktopTrayCommandMessage,
   DesktopTrayStatus,
   DesktopTrayStatusMessage,
+  DesktopUpdateAutoCheckMessage,
   DesktopUpdateStatus,
   DesktopUpdaterCommandMessage,
   DesktopUpdaterStatusMessage,
@@ -239,6 +240,12 @@ export function wireShellUpdatePort(
       type: "desktop-updater-command",
       action,
     } satisfies DesktopUpdaterCommandMessage);
+  });
+  desktop.onUpdateAutoCheck((enabled) => {
+    port.postMessage({
+      type: "desktop-update-auto-check",
+      enabled,
+    } satisfies DesktopUpdateAutoCheckMessage);
   });
   desktop.onTrayCommand((patch) => {
     port.postMessage({
