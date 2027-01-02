@@ -59,7 +59,6 @@ export const zh = {
     tagline: "一句话研发 AI 智能体，数据自主可控，部署成本更低",
     downloadCta: "下载桌面版",
     productHuntBadge: "PenguinHarness Product Hunt 徽章",
-    watcha: "观猹",
     watchaBadge: "PenguinHarness 观猹徽章",
     cliInstall: "命令行安装",
     /** The confirmation an outside link in the catalogue rows asks before it opens. */

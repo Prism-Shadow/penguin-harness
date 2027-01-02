@@ -8,8 +8,10 @@
  * - Given a first screen, the figures stand under the buttons and the product begins below them.
  * - Given any visit, the loading picture makes way for the page, even where the code never comes, and
  *   the four figures then count from 1 to their values; under reduced motion they stand there.
+ * - Given listing sites that are slow or out of reach, the two badges look like themselves from the
+ *   start, in both themes, and the real ones take their place without moving anything.
  * - Given the visitor's theme, the app is shown in the same one.
- * - Given the RSI Loop, it is one screen high and plays by itself while it is in view: after a
+ * - Given the RSI Loop, it plays by itself while it is in view: after a
  *   round the Agent has the next version. A pointer on a platform, or a tap on its name, holds it
  *   there. Under reduced motion it is one finished picture.
  * - Given the Harness OS demo, each sentence that is sent brings the next version of the game.
@@ -129,56 +131,94 @@ for (const width of [390, 1440]) {
   });
 }
 
-test("listing badges reserve their bounds through slow and failed artwork", async ({ page }) => {
+/** How many of a picture's points are clearly coloured: neither white, grey nor black. */
+const coloured = async (page, box) => {
+  const picture = (await box.screenshot({ animations: "disabled" })).toString("base64");
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const points = context.getImageData(0, 0, image.width, image.height).data;
+    let count = 0;
+    for (let i = 0; i < points.length; i += 4) {
+      const [red, green, blue] = points.subarray(i, i + 3);
+      if (Math.max(red, green, blue) - Math.min(red, green, blue) > 40) count++;
+    }
+    return count;
+  }, picture);
+};
+const LISTINGS = [
+  "https://api.producthunt.com/**",
+  "https://*.watcha.cn/**",
+  "https://watcha.cn/**",
+];
+
+for (const colorScheme of ["light", "dark"]) {
+  test(`the listing badges look like themselves where their sites are out of reach (${colorScheme})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await speak(page, "en");
+    for (const site of LISTINGS) await page.route(site, (route) => route.abort());
+    await page.goto("/");
+    const hunt = page.getByRole("link", { name: "PenguinHarness on Product Hunt" }).first();
+    const watcha = page.getByRole("link", { name: "PenguinHarness Watcha badge" }).first();
+    for (const badge of [hunt, watcha]) {
+      await expect(badge.locator("img").filter({ visible: true })).toHaveCount(1);
+      expect(await coloured(page, badge)).toBeGreaterThan(50);
+    }
+    await watcha.focus();
+    await watcha.press("Enter");
+    await expect(page.getByRole("dialog")).toBeVisible();
+  });
+}
+
+test("a slow listing badge neither holds up the page nor moves it when it comes", async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await speak(page, "en");
-  let releaseHunt;
-  let releaseWatcha;
-  const hunt = new Promise((resolve) => {
-    releaseHunt = resolve;
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
   });
-  const watcha = new Promise((resolve) => {
-    releaseWatcha = resolve;
-  });
-  await page.route("https://api.producthunt.com/widgets/**", async (route) => {
-    await hunt;
-    await route.fulfill({
-      contentType: "image/svg+xml",
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="250" height="54"><rect width="250" height="54" fill="white"/></svg>',
+  for (const site of LISTINGS)
+    await page.route(site, async (route) => {
+      await held;
+      await route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="250" height="54"><rect width="250" height="54" fill="rgb(20,160,90)"/></svg>',
+      });
     });
-  });
-  await page.route("https://watcha.cn/api/**", async (route) => {
-    await watcha;
-    await route.abort();
-  });
   try {
-    await page.goto("/", { waitUntil: "domcontentloaded" });
-    const first = page.getByRole("main").locator("section").first();
-    const product = first.getByRole("link", { name: "PenguinHarness on Product Hunt" });
-    const other = first.getByRole("link", { name: "PenguinHarness Watcha badge" });
-    const row = product.locator("..");
-    await expect(row).toContainText("Watcha");
-    await row.scrollIntoViewIfNeeded();
-    await expect(product.locator("img")).toHaveAttribute("alt", "");
-    await expect(product.locator("img")).toBeHidden();
-    await expect(other.locator("img")).toBeHidden();
-    await expect(product.getByText("Product Hunt")).toBeVisible();
-    await expect(other.getByText("Watcha")).toBeVisible();
-    const initial = await row.boundingBox();
-    releaseHunt();
-    await expect(product.locator("img")).toBeVisible();
-    releaseWatcha();
-    await expect.poll(() => other.locator("img").evaluate((img) => img.complete)).toBe(true);
-    await expect(other.locator("img")).toBeHidden();
-    await expect(other.getByText("Watcha")).toBeVisible();
-    expect(await row.boundingBox()).toEqual(initial);
-    await other.focus();
-    await other.press("Enter");
-    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(page.locator("#community")).toBeAttached();
+    const row = page.locator(".opening-badges");
+    const shown = row.locator("img").filter({ visible: true });
+    await expect(shown).toHaveCount(2);
+    const before = await row.boundingBox();
+    const few = await coloured(page, row);
+    release();
+    // Each real picture takes the place of the one that stood in for it.
+    await expect.poll(() => coloured(page, row)).toBeGreaterThan(few * 3);
+    await expect(shown).toHaveCount(2);
+    expect(await row.boundingBox()).toEqual(before);
   } finally {
-    releaseHunt();
-    releaseWatcha();
+    release();
   }
+});
+
+test("the listing badges are asked for before the page's code has come", async ({ page }) => {
+  await page.route(/\.js(\?|$)/, () => {});
+  for (const site of LISTINGS) await page.route(site, (route) => route.abort());
+  const asked = ["api.producthunt.com", "watcha.cn"].map((host) =>
+    page.waitForRequest((request) => new URL(request.url()).host === host, { timeout: 15_000 }),
+  );
+  await page.goto("/", { waitUntil: "commit" });
+  await Promise.all(asked);
 });
 
 test("the listings show the same coloured pictures in both themes", async ({ page }) => {
@@ -196,7 +236,9 @@ test("the listings show the same coloured pictures in both themes", async ({ pag
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await page.goto("/");
     for (const name of ["PenguinHarness on Product Hunt", "PenguinHarness Watcha badge"]) {
-      const badge = page.getByRole("link", { name }).first().locator("img");
+      const pictures = page.getByRole("link", { name }).first().locator("img");
+      await expect(pictures).toHaveCount(1);
+      const badge = pictures.filter({ visible: true });
       await expect(badge).toBeVisible();
       const picture = (await badge.screenshot()).toString("base64");
       const painted = await page.evaluate(async (data) => {

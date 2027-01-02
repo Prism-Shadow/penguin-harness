@@ -2,8 +2,10 @@
  * What the home page's HTML brings along so that the finished first screen follows the loading
  * picture as soon as it can: its styles and the first picture of the app's film, for the visitor's
  * theme, screen and motion setting. Both would otherwise be asked for only by the page's
- * code.
+ * code. So would the two listing badges: they are under way early too, after all that is the page's
+ * own, and nothing waits for them.
  */
+import artwork from "../src/components/listing-badges/artwork.json" with { type: "json" };
 
 /** Runs in the page, before anything is painted. Its choices are those of opening.tsx. */
 function arrive(pictures) {
@@ -22,6 +24,14 @@ const FILMS = ["phone", "opening"].flatMap((film) =>
   ["", "-light"].flatMap((mode) => [`${film}-en${mode}`, `${film}-en${mode}-end`]),
 );
 
+const attribute = (text) => text.replaceAll("&", "&amp;");
+const BADGES = [
+  ...artwork.hosts.map((host) => `<link rel="preconnect" href="${host}">`),
+  ...[artwork.productHunt, artwork.watcha].map(
+    (src) => `<link rel="preload" as="image" fetchpriority="low" href="${attribute(src)}">`,
+  ),
+].join("");
+
 /** The tags, from Vite's manifest and the page's chunk in it. */
 export function firstScreenTags(manifest, page, base) {
   const pictures = Object.fromEntries(
@@ -34,7 +44,7 @@ export function firstScreenTags(manifest, page, base) {
   const styles = (page.css ?? []).map(
     (file) => `<link rel="stylesheet" crossorigin href="${base}/${file}">`,
   );
-  return `<script>(${arrive})(${JSON.stringify(pictures)})</script>${styles.join("")}`;
+  return `<script>(${arrive})(${JSON.stringify(pictures)})</script>${styles.join("")}${BADGES}`;
 }
 
 /**
