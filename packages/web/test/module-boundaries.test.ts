@@ -404,6 +404,7 @@ describe("module boundaries in packages/web/src and the library web halves", () 
       "organization",
       "plugin",
       "project",
+      "rescue",
       "sandbox",
       "session",
       "setting",

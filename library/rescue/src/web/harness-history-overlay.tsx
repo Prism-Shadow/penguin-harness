@@ -20,12 +20,15 @@ import type {
   ModuleChange,
   VersionHistoryDiffResponse,
   VersionHistoryResponse,
-} from "@prismshadow/penguin-server/api";
-import * as api from "../api/endpoints";
-import { openUserEvents } from "../api/sse";
-import { formatDateTime } from "../lib/format";
-import { S } from "../lib/strings";
-import { failureNode, toldNode } from "../lib/failure";
+} from "@prismshadow/penguin-library-rescue/types";
+import {
+  api,
+  failureNode,
+  formatDateTime,
+  openUserEvents,
+  S,
+  toldNode,
+} from "@prismshadow/penguin-web/internal";
 import { ModuleTreeView } from "./module-tree-view";
 
 /** The last path segment without its extension: `store/platform/1a2b….mjs` → `1a2b…`. */

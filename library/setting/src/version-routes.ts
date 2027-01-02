@@ -35,7 +35,7 @@ import type { IfacesDiff } from "@prismshadow/penguin-hmr";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
-import type { HarnessHistoryIface } from "./harness-history.js";
+import type { HarnessHistoryIface } from "@prismshadow/penguin-library-rescue";
 import type {
   RestartResponse,
   UpdateCheckResponse,

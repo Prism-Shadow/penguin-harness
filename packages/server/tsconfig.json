@@ -35,6 +35,8 @@
       "@prismshadow/penguin-library-principal/types": ["../../library/principal/src/types.ts"],
       "@prismshadow/penguin-library-project": ["../../library/project/src/index.ts"],
       "@prismshadow/penguin-library-project/*": ["../../library/project/src/*"],
+      "@prismshadow/penguin-library-rescue": ["../../library/rescue/src/index.ts"],
+      "@prismshadow/penguin-library-rescue/*": ["../../library/rescue/src/*"],
       "@prismshadow/penguin-library-sandbox/*": ["../../library/sandbox/src/*"],
       "@prismshadow/penguin-library-scope": ["../../library/scope/src/index.ts"],
       "@prismshadow/penguin-library-session": ["../../library/session/src/index.ts"],

@@ -16,16 +16,18 @@
 import { useEffect, useMemo, useState } from "react";
 import type { HostCommand, HostCommandOffer } from "@prismshadow/penguin-server/api";
 import { CommandPalette, toastInfo, type PaletteAction } from "@prismshadow/penguin-ui";
-import * as api from "../api/endpoints";
-import { toastApiError } from "../lib/toast-api-error";
+import {
+  api,
+  offersNewWindow,
+  onCommand,
+  S,
+  toastApiError,
+  useAddedPaletteActions,
+  useAuth,
+  useLocale,
+  useShortcutLabel,
+} from "@prismshadow/penguin-web/internal";
 import { setSafeMode, useSafeMode } from "./safe-mode";
-import { useAddedPaletteActions } from "../lib/palette-actions";
-import { offersNewWindow } from "../lib/desktop-window";
-import { onCommand } from "../lib/shortcuts/dispatcher";
-import { useShortcutLabel } from "../lib/shortcuts/use-keymap";
-import { S } from "../lib/strings";
-import { useAuth } from "../state/auth";
-import { useLocale } from "../state/locale";
 import { HarnessHistoryOverlay } from "./harness-history-overlay";
 
 /** A mount point with nothing to add shares one empty list, so the action memo stays put. */

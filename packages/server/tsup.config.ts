@@ -145,6 +145,7 @@ export default defineConfig({
     "@prismshadow/penguin-library-observability",
     "@prismshadow/penguin-library-trace",
     "@prismshadow/penguin-library-project",
+    "@prismshadow/penguin-library-rescue",
     "@prismshadow/penguin-library-session",
     "@prismshadow/penguin-library-messaging",
     "@prismshadow/penguin-library-organization",

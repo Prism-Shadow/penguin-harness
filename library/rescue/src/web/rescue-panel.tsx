@@ -23,8 +23,7 @@ import {
   exceptionReport,
   type ErrorReport,
 } from "@prismshadow/penguin-ui";
-import { useShortcutLabel } from "../lib/shortcuts/use-keymap";
-import { S } from "../lib/strings";
+import { S, useShortcutLabel } from "@prismshadow/penguin-web/internal";
 import { HarnessHistoryOverlay } from "./harness-history-overlay";
 import { isSafeMode, SAFE_PARAM, setSafeMode } from "./safe-mode";
 

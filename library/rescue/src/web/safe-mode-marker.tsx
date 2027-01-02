@@ -3,8 +3,7 @@
  * one click. It sits beside the shell's tree (app.tsx), so it shows over the rescue panel too.
  * Leaving is immediate — the contributions consumer asks the server again — and needs no reload.
  */
-import { toneSurface } from "../lib/tone";
-import { S } from "../lib/strings";
+import { S, toneSurface } from "@prismshadow/penguin-web/internal";
 import { setSafeMode, useSafeMode } from "./safe-mode";
 
 export function SafeModeMarker() {

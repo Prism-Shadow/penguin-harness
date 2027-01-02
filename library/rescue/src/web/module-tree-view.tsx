@@ -6,9 +6,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Badge, NoticeStrip, Skeleton, type BadgeStyle } from "@prismshadow/penguin-ui";
 
-import * as api from "../api/endpoints";
-import { S } from "../lib/strings";
-import { failureNode } from "../lib/failure";
+import { api, failureNode, S } from "@prismshadow/penguin-web/internal";
 
 interface Manifest {
   name: string;

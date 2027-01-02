@@ -52,6 +52,7 @@ export * from "./lib/chat-session";
 export * from "./lib/context";
 export * from "./lib/default-models-request";
 export * from "./lib/desktop-renderer";
+export * from "./lib/desktop-window";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
 export * from "./lib/format";
@@ -359,7 +360,6 @@ export { useVersionInfo } from "./lib/use-version-info";
 export * from "./lib/workspace-machines";
 export * from "./lib/workspace-tree";
 export * from "./state/sessions";
-export * from "./rescue/safe-mode";
 export { DRAFT_SESSION_ID } from "@prismshadow/penguin-server/api";
 export { modelCalledKeyless, providerInfo } from "@prismshadow/penguin-server/model-catalog";
 
@@ -414,8 +414,6 @@ export * from "./lib/notice-dismissals";
 export * from "./lib/text-preview";
 export * from "./lib/shortcuts/match";
 export { adminGetSettings, adminPutSettings, getSession, getWorkbenches } from "./api/endpoints";
-export * from "./rescue/error-boundary";
-export * from "./rescue/rescue-panel";
 export * from "./lib/use-visual-viewport-height";
 export * from "./lib/shortcuts/terminal-clipboard";
 export * from "./lib/shortcuts/terminal-keys";
@@ -431,6 +429,9 @@ export * from "@prismshadow/penguin-library-plugin/web/lib/plugin-source-assist"
 export * from "@prismshadow/penguin-library-agent/web";
 export * from "@prismshadow/penguin-library-model/web";
 export * from "@prismshadow/penguin-library-project/web";
+export * from "@prismshadow/penguin-library-rescue/web/error-boundary";
+export * from "@prismshadow/penguin-library-rescue/web/rescue-panel";
+export * from "@prismshadow/penguin-library-rescue/web/safe-mode";
 export * from "@prismshadow/penguin-library-trace/web";
 
 // Leaf bindings consumed by the moved schedules/skills/ai-create/admin web halves:

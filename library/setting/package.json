@@ -21,7 +21,6 @@
     "src/cli",
     "src/command-routes.ts",
     "src/desktop-routes.ts",
-    "src/harness-history.ts",
     "src/install-id.ts",
     "src/install-routes.ts",
     "src/languages-routes.ts",
@@ -77,10 +76,6 @@
     "./desktop-update-port": {
       "types": "./dist/desktop-update-port.d.ts",
       "import": "./dist/desktop-update-port.js"
-    },
-    "./harness-history": {
-      "types": "./dist/harness-history.d.ts",
-      "import": "./dist/harness-history.js"
     },
     "./install-id": {
       "types": "./dist/install-id.d.ts",
@@ -225,7 +220,7 @@
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/penguin-library-log": "workspace:*",
+    "@prismshadow/penguin-library-rescue": "workspace:*",
     "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-theme-pack": "workspace:*",
     "hono": "4.13.24"

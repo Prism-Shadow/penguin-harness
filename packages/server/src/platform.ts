@@ -84,7 +84,7 @@ import {
 import { UpdateJobService, UpdateJob } from "./services/update-job.js";
 import { HarnessHistoryServiceProvider } from "./services/harness-history.js";
 import { Admin, Users, UsersRepo } from "@prismshadow/penguin-library-principal";
-import { HarnessHistoryIface } from "@prismshadow/penguin-library-setting/harness-history";
+import { HarnessHistoryIface } from "@prismshadow/penguin-library-rescue/harness-history";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
