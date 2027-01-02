@@ -6,7 +6,10 @@ import { containedFile } from "@prismshadow/penguin-library-http/contained-file"
 import type { LoadedPlugin } from "@prismshadow/penguin-library-plugin/host";
 import type { ReleaseApplication } from "@prismshadow/penguin-library-plugin/release";
 import type { Workbench } from "@prismshadow/penguin-library-workbench/page";
-import { workbenchApiRouter, workbenchUiEntryPath } from "@prismshadow/penguin-library-workbench/routes";
+import {
+  workbenchApiRouter,
+  workbenchUiEntryPath,
+} from "@prismshadow/penguin-library-workbench/routes";
 
 /** Serve the release entry until the full platform replaces the core. */
 export function releaseWorkbench(app: ReleaseApplication): LoadedPlugin {

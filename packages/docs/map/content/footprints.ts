@@ -889,7 +889,8 @@ export const footprints: Record<string, Footprint> = {
     owns: [
       "packages/skills",
       ...under(`${CORE}/plugin`, "legacy-skill-frontmatter.ts", "skill-frontmatter.ts"),
-      ...under(AGENT, "agent-skills.ts", "web/skills"),
+      `${AGENT}/agent-skills.ts`,
+      `${UI}/forms/skill-pick-list`,
       ...under(AGENTS_PAGE, "agent-skills.tsx", "skill-import-source.ts"),
       "library/plugin/src/routes/skills.ts",
       ...under(WORKSPACE, "directory-skills-routes.ts", "directory-skills.ts"),

@@ -230,7 +230,7 @@ export const dataFolder: MapNodeInput[] = [
     "agent-state-history",
     `${AGENT}/agent_state.git/`,
     t("应用的版本历史。", "The version history of its apps."),
-    made("library/workbench/src/repo.ts"),
+    made("library/agent-state/src/repo.ts"),
   ),
   at("app-data", `${AGENT}/app/`, t("应用的数据，更新代码不会动它。", "What its apps save.")),
   at(

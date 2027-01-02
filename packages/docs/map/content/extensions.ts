@@ -66,6 +66,7 @@ const NOTES: Record<string, Text> = {
   "use-bento-slides": t("做幻灯片", "makes slides"),
   "use-firecrawl": t("用 Firecrawl 读网页", "reads the web, Firecrawl"),
   "penguin-support": t("回答产品问题", "answers about Penguin"),
+  onboarding: t("首次安装引导", "first-launch setup"),
   "penguin-testing-electron": t("在桌面端里测插件", "tests on the desktop"),
 };
 
@@ -494,6 +495,14 @@ export const nodes: MapNodeInput[] = [
     "penguin-support",
     t("产品问答", "PenguinHarness Q&A"),
     t("回答产品问题，并给出处。", "Answers questions about the product and names its sources."),
+  ),
+  more(
+    "onboarding",
+    t("首次安装引导", "Onboarding"),
+    t(
+      "在精简核心首次启动时拉取发行清单并安装完整包。",
+      "Fetches the release manifest and installs full packages on minimal-core launch.",
+    ),
   ),
   more(
     "sandbox-bwrap",

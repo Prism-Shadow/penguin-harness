@@ -4,7 +4,7 @@
   "type": "module",
   "main": "./dist/index.js",
   "penguin": {
-    "version": "2026.12.22.1",
+    "version": "2027.01.02.1",
     "appCenter": {
       "show": true,
       "title": "AI Slides",

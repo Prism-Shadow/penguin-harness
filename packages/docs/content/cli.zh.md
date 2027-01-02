@@ -927,7 +927,7 @@ Kit 使用当前 Penguin 数据根目录（可用 `PENGUIN_HOME` 指定）。例
 
 传入工作台目录，而不是插件根目录。使用 `--no-open` 只打印本机地址，不打开浏览器。
 
-只打开可信目录。处理器以当前用户的权限在本机运行。此命令不启动完整的 Penguin 服务，不提供 Agent、会话、模型或语音服务。参见 [Workbench 插件](/skills#workbench-plugins)。
+只打开可信目录。处理器以当前用户的权限在本机运行。此命令不启动完整的 Penguin 服务，不提供 Agent、会话、模型或语音服务。参见 [Workbench 插件](/skills#workbench-插件)。
 
 ## penguin server / penguin web
 

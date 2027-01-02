@@ -41,10 +41,15 @@ import {
   Select,
   Textarea,
   discardUnsaved,
+  SkillPickList,
+  addSkillNames,
+  removeSkillNames,
+  toggleSkillName,
   toastSuccess,
   useFormDraft,
   useGuardedClose,
   useUnsavedChanges,
+  type PickableItem,
 } from "@prismshadow/penguin-ui";
 import {
   api,
@@ -71,13 +76,6 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { ThinkingRow } from "@prismshadow/penguin-web/internal";
 
-import {
-  SkillPickList,
-  addSkillNames,
-  removeSkillNames,
-  toggleSkillName,
-  type PickableItem,
-} from "@prismshadow/penguin-ui";
 import { StdioDisclosure, stdioServers } from "@prismshadow/penguin-library-plugin/web";
 
 import { useCompany } from "./company-state";

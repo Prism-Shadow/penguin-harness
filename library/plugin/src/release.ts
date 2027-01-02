@@ -103,7 +103,7 @@ async function openApplication(
   const entry = createRequire(path.join(root, "package.json")).resolve(name + "/runtime");
   if (!entry.startsWith(root + path.sep)) throw new Error("Application entry outside package");
   const app = await import(pathToFileURL(entry).href);
-  return { ...await app.createApplication({ homePath, registry, total }), specifier: name };
+  return { ...(await app.createApplication({ homePath, registry, total })), specifier: name };
 }
 
 async function fetchBootstrapPackage(

@@ -1,8 +1,8 @@
 [
   {
     "key": "libraries",
-    "limit": 28,
-    "reason": "24 when the limits began on 2026-12-22. 27 since 2026-12-28 (log, principal, sys). 28 since 2027-01-02: rescue was extracted from trace and web as a hard-embedded recovery library."
+    "limit": 29,
+    "reason": "24 when the limits began on 2026-12-22. 27 since 2026-12-28 (log, principal, sys). 28 since 2027-01-02 (rescue extracted from trace and web). 29 since 2027-01-02: agent-state extracted from workbench."
   },
   {
     "key": "packages",
@@ -11,13 +11,13 @@
   },
   {
     "key": "commands",
-    "limit": 122,
-    "reason": "121 on 2026-12-22. 122 since 2027-01-02: added `penguin server stdio` (MCP-over-stdio server lifecycle control)."
+    "limit": 123,
+    "reason": "121 on 2026-12-22. 122 since 2027-01-02 (penguin server stdio). 123 since 2027-01-02: added `penguin kit run`."
   },
   {
     "key": "dependencies",
-    "limit": 72,
-    "reason": "68 when the limits began on 2026-12-22. 69 since 2027-01-01 (tldts for isolated Workbench preview site origins). 72 since 2027-01-02: @modelcontextprotocol/server + zod in CLI for MCP stdio, and ssh-config + semver in library/machine replacing hand-rolled parsers."
+    "limit": 76,
+    "reason": "68 when the limits began on 2026-12-22. 72 after HTTP static/zip (#2093/#2652: @remix-run/headers, @remix-run/response, etag, yauzl). 73 since 2027-01-01 (tldts for isolated Workbench preview site origins). 76 since 2027-01-02: @modelcontextprotocol/server + zod in CLI for MCP stdio and ssh-config in library/machine."
   },
   {
     "key": "skills",

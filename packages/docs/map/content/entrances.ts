@@ -43,6 +43,7 @@ const NOTES: Record<string, Text> = {
   storage: t("查看和清理磁盘占用", "shows disk use, cleans up"),
   backup: t("备份与恢复", "backs up and restores"),
   exec: t("运行插件自带的命令", "runs commands of plugins"),
+  kit: t("开发与预览工作台", "runs a standalone workbench"),
   auth: t("登录服务器", "signs in to a server"),
   update: t("更新到新版本", "installs a new version"),
   version: t("打印正在运行的版本", "prints the running version"),
@@ -209,6 +210,11 @@ export const nodes: MapNodeInput[] = [
   command(
     "exec",
     t("列出并运行插件自带的命令。", "Lists and runs the commands that plugins bring."),
+    3,
+  ),
+  command(
+    "kit",
+    t("在独立目录运行工作台预览。", "Runs a standalone workbench preview from a directory."),
     3,
   ),
   command(

@@ -80,7 +80,7 @@ import type { WorkbenchAccess, WorkbenchProjects } from "./ports.js";
 import type { UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import { MAX_ARCHIVE_BYTES } from "@prismshadow/penguin-library-http/skill-import-limits";
 import type { Workbenches } from "./mechanism.js";
-import type { VersionAuthor } from "@prismshadow/penguin-library-agent-state";
+import type { AgentStateHistory, VersionAuthor } from "@prismshadow/penguin-library-agent-state";
 import {
   parseAppCenterLayout,
   readAppCenterLayout,
@@ -94,7 +94,6 @@ import {
   writeWorkbenchSource,
 } from "./archive.js";
 import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
-import type { AgentStateHistory } from "@prismshadow/penguin-library-agent-state";
 import { isolatedPages } from "./isolated-pages.js";
 import { withUiRuntime } from "./page-html.js";
 import { serveFile } from "@prismshadow/penguin-library-http/static-files";
