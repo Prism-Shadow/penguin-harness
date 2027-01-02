@@ -873,50 +873,6 @@ export type TaskInputPart =
   /** A file staged beforehand with `POST /api/me/uploads?kind=file`, resolved like a staged image. */
   | { type: "file"; fileName: string; uploadId: string };
 
-export interface AgentCreateRequest {
-  /** Semantic id, specified by the creator: `^[a-z][a-z0-9_-]{1,63}$`, unique within the Project, immutable after creation. */
-  agentId: string;
-  /** Display name; defaults to agentId. */
-  name?: string;
-  description?: string;
-  /**
-   * Who is creating the Agent; omitted = `user`. The Web App's dialog sends `user`, the CLI
-   * sends `agent` when it runs inside a Session. Written into the new Agent's config. (An
-   * imported Agent keeps the `author` its package carries: the import moves an Agent.)
-   */
-  author?: AgentAuthor;
-  /**
-   * Library plugin names installed into the new Agent, seeding it at creation — each plugin's
-   * skills and hook package. Every name must exist in the library (404 `unknown_plugin`
-   * otherwise, before anything is created). The library's default-install plugins join them
-   * only when `defaultPlugins` is true.
-   */
-  plugins?: string[];
-  /**
-   * Whether the library's default-install plugins (those whose card sets `defaultInstall`)
-   * join `plugins`; omitted = false — nothing is downloaded that the creator did not ask
-   * for. Send true to seed them, and send false with the complete list you showed the
-   * user, as the Web App's create dialog does.
-   */
-  defaultPlugins?: boolean;
-  /**
-   * Skills imported from a directory on disk instead of the library. `skillsDirectory` is the
-   * absolute path the user picked and `directorySkills` are the names to install from it, read
-   * back from `.agents/skills` / `.claude/skills` at creation time. Both are required together,
-   * and every name must still be there (404 `unknown_skill` otherwise, before anything is
-   * created) — the client sends names, never Skill content.
-   */
-  skillsDirectory?: string;
-  directorySkills?: string[];
-}
-
-/**
- * Who made an Agent (`author` in system_config.yaml): a person in the Web App (`user`), an
- * agent working in a Session (`agent`), or company mode creating an organization's CEO or a new
- * hire (`company`). A config without the field, or with any other value, reads as `user`.
- */
-export type AgentAuthor = "user" | "agent" | "company";
-
 /** A plugin's MCP server as the library lists it: identity and target only — no header, env or oauth value. */
 export interface PluginMcpServerItem {
   name: string;

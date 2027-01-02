@@ -33,13 +33,12 @@
  * on writes the plugin's npm version into each part's record (`pluginVersion` on the listing).
  * The parts that carry one must agree; a copy installed earlier, or parts at odds, has none.
  */
-import type { PluginUpdateRef } from "@prismshadow/penguin-library-agent/types";
+import type { PluginUpdateRef, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import type {
   AgentPluginsInstallResponse,
   PluginGroupItem,
   PluginItem,
 } from "@prismshadow/penguin-library-plugin/types";
-import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { agentInstallable, installsOf, pluginComplete, type AgentInstalls } from "./plugin-status";
 
 /**

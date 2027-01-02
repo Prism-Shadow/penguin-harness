@@ -14,7 +14,7 @@ import {
   appIdOf,
 } from "@prismshadow/penguin-library-workbench/web/app-center/app-marks";
 import type { ReactNode } from "react";
-import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
+import type { IconRef } from "@prismshadow/penguin-library-http/types";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import { AppTileIcon } from "@prismshadow/penguin-ui";
 

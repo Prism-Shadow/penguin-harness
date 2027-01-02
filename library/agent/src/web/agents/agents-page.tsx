@@ -48,7 +48,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { usePluginSection, type PluginsSubPage } from "./plugins-subpages";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import type { AgentAuthor } from "@prismshadow/penguin-library-plugin/types";
+import type { AgentAuthor } from "../../types";
 import {
   AgentAvatar,
   Pill,

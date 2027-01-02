@@ -25,10 +25,7 @@
  */
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import type {
-  PluginDataFolder,
-  PluginModuleStatus,
-} from "@prismshadow/penguin-library-plugin/types";
+import type { PluginDataFolder, PluginModuleStatus } from "@prismshadow/penguin-server/api";
 import { ConfirmModal, ICONS, toastSuccess } from "@prismshadow/penguin-ui";
 import {
   ApiError,
