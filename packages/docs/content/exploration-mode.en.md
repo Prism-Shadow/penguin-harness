@@ -34,7 +34,7 @@ A look costs a subagent's tokens. It ends after ten minutes or 300,000 new token
 
 ## Your habits
 
-A habit is one short sentence in the language you write in: what to do, and for which requests. Your agent has it in front of it at the start of every new conversation. One remark is not a habit: it takes two of your messages, or one in which you state a rule, such as "always answer in German".
+A habit is one short sentence in the language you write in: what to do, for which requests, and for which not. Your agent has it in front of it at the start of every new conversation. One remark is not a habit: it takes two of your messages, or one in which you state a rule, such as "always answer in German".
 
 When one is noted, a line in the conversation says so: "Remembered in the background: …". Select it to open the agent's **Memory**.
 

@@ -70,18 +70,31 @@ async function notesOf(repository, name, version) {
   return pages.find((page) => page.status === "fulfilled")?.value;
 }
 
+/**
+ * Which of `versions`, newest first, to list for a project on `from`, each with what it is: the
+ * newest, the newest of the line in use, which is the one that is safe to take, and the first of
+ * each later line, whose notes say what it breaks.
+ */
+export function worthListing(versions, from) {
+  const later = versions.filter((v) => !from || newer(v, from) < 0);
+  const firsts = new Map();
+  for (const v of later) firsts.set(lineOf(v), v);
+  const own = from && later.find((v) => lineOf(v) === lineOf(from));
+  const what = new Map([[versions[0], "newest"]]);
+  if (own && own !== versions[0]) what.set(own, `newest of ${lineOf(from)}, the line in use`);
+  if (from) firsts.delete(lineOf(from));
+  for (const [line, v] of [...firsts].slice(0, 4))
+    if (!what.has(v)) what.set(v, `first of ${line}`);
+  return [...what];
+}
+
 async function asPackage(registry, name, from) {
   const found = await registry(name);
   const versions = Object.keys(found.dates).filter(isVersion).sort(newer);
   if (versions.length === 0) throw new Error("no version");
-  const firsts = new Map();
-  for (const v of versions) firsts.set(lineOf(v), v);
-  const lines = [...firsts.values()].filter((v) => !from || newer(v, from) < 0).slice(0, 4);
-  const listed = [...new Set([versions[0], ...lines])];
   const rows = await Promise.all(
-    listed.map(async (v) => {
+    worthListing(versions, from).map(async ([v, what]) => {
       const url = found.repository ? await notesOf(found.repository, name, v) : undefined;
-      const what = v === versions[0] ? "newest" : `first of ${lineOf(v)}`;
       return {
         url,
         text: `- ${v}, ${day(found.dates[v])} (${what})${url ? `, notes: ${url}` : ""}`,
@@ -93,6 +106,7 @@ async function asPackage(registry, name, from) {
     text: [
       `${found.kind} ${name}${home ? `, ${home}` : ""}`,
       ...rows.map((row) => row.text),
+      `(${versions.length} versions in all; the others are left out here)`,
       ...found.notes.filter(Boolean),
     ].join("\n"),
     urls: [home, ...rows.map((row) => row.url)].filter(Boolean),

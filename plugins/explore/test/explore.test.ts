@@ -20,6 +20,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { worthListing } from "../hooks/releases.mjs";
 
 const HOOKS = path.join(import.meta.dirname, "..", "hooks");
 const SESSION = "2026-12-27-10-00-00-abcdef";
@@ -372,8 +373,8 @@ describe("habits", () => {
   const memory = (file: string) => path.join(agent, "agent_state", "memory", "user", file);
   const text = (file: string) =>
     fs.existsSync(memory(file)) ? fs.readFileSync(memory(file), "utf8") : "";
-  const habit = (rule: string, when: string, from: string) =>
-    look(1, "habit", rule, "--when", when, "--from", from);
+  const habit = (rule: string, when: string, from: string, not = "code") =>
+    look(1, "habit", rule, "--when", when, "--not", not, "--from", from);
 
   it("puts what was seen in two messages into the index, with when to do it, as a memory of its own", () => {
     compacted("shorter please", "too long again, shorter");
@@ -386,7 +387,7 @@ describe("habits", () => {
     );
     expect(text("MEMORY.md").split("\n")).toEqual([
       "- [Team](team.md) — who is who",
-      "- [When answering a question](habit-1.md) — Keep it to a few sentences",
+      "- [When answering a question](habit-1.md) — Keep it to a few sentences; not for: code",
       "",
     ]);
     expect(text("habit-1.md")).toContain(
@@ -410,8 +411,27 @@ describe("habits", () => {
     compacted("总结一下 README.md，最后附一句英文", "把 server.js 也总结一下，同样附一句英文");
     expect(habit("End with one English sentence", "When summarising", "m3,m5").ok).toBe(false);
     expect(habit("最后附一句英文总结", "When summarising", "m3,m5").ok).toBe(false);
-    expect(habit("最后附一句英文总结。", "写总结时", "m3,m5").ok).toBe(true);
-    expect(text("MEMORY.md")).toBe("- [写总结时](habit-1.md) — 最后附一句英文总结\n");
+    expect(habit("最后附一句英文总结。", "写总结时", "m3,m5").ok).toBe(false);
+    expect(habit("最后附一句英文总结。", "写总结时", "m3,m5", "翻译时不要这样做").ok).toBe(true);
+    expect(text("MEMORY.md")).toBe("- [写总结时](habit-1.md) — 最后附一句英文总结；不用于：翻译\n");
+  });
+
+  it("keeps no habit and tells no finding in another language to a user who writes in English", () => {
+    compacted("put the area in front, like [server]", "the area in front again, please");
+    expect(habit("最前面写上所属区域", "写提交信息时", "m3,m5", "写标题").ok).toBe(false);
+    expect(habit("Put the area in front", "When wording a commit", "m3,m5").ok).toBe(true);
+    write(
+      path.join(scratchpad(), "explore", "look-1", "out", "note.md"),
+      "See https://a.example/x",
+    );
+    expect(look(1, "done", "--headline", "补丁已发布", "--note", "note.md").text).toContain(
+      "language",
+    );
+  });
+
+  it("says for which requests a habit is not, and will not keep one without", () => {
+    compacted("shorter please", "too long again, shorter");
+    expect(habit("Keep it short", "When answering", "m3,m5", "").ok).toBe(false);
   });
 
   it("keeps nothing personal, and nothing for an Agent without a Memory", () => {
@@ -435,6 +455,24 @@ describe("habits", () => {
       remembered: "When answering: Keep it to a few sentences",
     });
     expect(stop(2, { wake: true })).toBeUndefined();
+  });
+});
+
+describe("the versions of a package", () => {
+  const all = ["0.35.6", "0.35.0", "0.34.5", "0.34.3", "0.34.2", "0.33.0"];
+  it("are the newest, the newest of the line in use and the first of each later line", () => {
+    expect(worthListing(all, "0.34.2")).toEqual([
+      ["0.35.6", "newest"],
+      ["0.34.5", "newest of 0.34, the line in use"],
+      ["0.35.0", "first of 0.35"],
+    ]);
+    expect(worthListing(all, "0.35.6")).toEqual([["0.35.6", "newest"]]);
+    expect(worthListing(all, undefined).map(([v]) => v)).toEqual([
+      "0.35.6",
+      "0.35.0",
+      "0.34.2",
+      "0.33.0",
+    ]);
   });
 });
 

@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readJson, readText, writeJson } from "./files.mjs";
+import { inTheirScript } from "./script.mjs";
 
 /** What one look may use; the harness stops it there. */
 export const LOOK_SECONDS = 600;
@@ -52,6 +53,9 @@ export function finish(dir, values, check) {
   }
   if (note && !headline) throw new Error("a note needs a --headline: the one line the user reads");
   if (headline && !note) throw new Error("with no note to hand over, end with `done` alone");
+  const said = (readJson(path.join(dir, "messages.json")) ?? []).filter((m) => m.role === "user");
+  if (headline && !inTheirScript(headline, said))
+    throw new Error("write the headline in the language the user writes in");
   for (const [what, { length }, max] of [
     ["headline", headline, HEADLINE_CHARS],
     ["note", note, NOTE_CHARS],

@@ -25,6 +25,7 @@ const { values, positionals } = parseArgs({
   options: {
     from: { type: "string" },
     when: { type: "string" },
+    not: { type: "string" },
     headline: { type: "string" },
     note: { type: "string" },
     find: { type: "string" },
@@ -114,6 +115,7 @@ const COMMANDS = {
       agentState: look.agentState,
       rule: text,
       when: values.when ?? "",
+      not: values.not ?? "",
       from,
       session: look.session,
       today,

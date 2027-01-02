@@ -1,14 +1,17 @@
 // The user's habits and taste, in the Agent's Memory: one memory a habit, `memory/user/habit-<n>.md`.
 // Its line in the index is the habit itself, since the index is all that a conversation starts with:
-// a line that only pointed to a file with the habits was passed over half of the time. The user
+// a line that only pointed to a file with the habits was passed over half of the time. The line also
+// says what the habit is not for: without that, models use it for requests next to it. The user
 // reads, edits and deletes them there like any other memory; deleting one takes its line along.
 import fs from "node:fs";
 import path from "node:path";
 import { readText, writeText } from "./files.mjs";
+import { inTheirScript } from "./script.mjs";
 
 const MAX_HABITS = 30;
 const RULE_CHARS = 160;
 const WHEN_CHARS = 60;
+const NOT_CHARS = 100;
 
 /** What a user would not want written down, whatever they said. Caught here by its words only. */
 const SENSITIVE =
@@ -16,16 +19,6 @@ const SENSITIVE =
 /** The words of a standing instruction, which counts from one message. */
 const STANDING =
   /\b(always|never|from now on|every time|in future|as a rule|remember)\b|以后|今后|每次|总是|一律|永远|始终|记住|从现在起|不要再|别再/i;
-/** Scripts other than Latin, in which a habit has to be written when its messages are. */
-const SCRIPTS = [
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu,
-  /\p{Script=Hangul}/gu,
-  /\p{Script=Cyrillic}/gu,
-  /\p{Script=Arabic}/gu,
-  /\p{Script=Devanagari}/gu,
-  /\p{Script=Thai}/gu,
-];
-
 const memoryDir = (agentState) => path.join(agentState, "memory", "user");
 const fileOf = (n) => `habit-${n}.md`;
 
@@ -48,43 +41,45 @@ export function habitsOf(agentState) {
     .sort((a, b) => a.n - b.n);
 }
 
-/** Whether `text` is in the script most of the user's own words are in. */
-function inTheirScript(text, messages) {
-  const said = messages.map((m) => m.text).join("\n");
-  const count = (re, s) => s.match(re)?.length ?? 0;
-  // A word of Latin script is as long as about four characters of the others.
-  const latin = count(/\p{Script=Latin}/gu, said) / 4;
-  const theirs = SCRIPTS.find((re) => count(re, said) > latin);
-  return !theirs || count(theirs, text) > 0;
-}
-
 const oneLine = (text) => text.replace(/\s+/g, " ").trim();
 
 /**
- * Keeps one habit: `rule`, what the Agent is to do, and `when`, for which requests. `from` are the
- * user's messages it was seen in: two of them, or one that says it as a rule. Answers its text, or
- * null when one more sign is needed.
+ * Keeps one habit: `rule`, what the Agent is to do, `when`, for which requests, and `not`, the
+ * requests near to those that it is not for. `from` are the user's messages it was seen in: two of
+ * them, or one that says it as a rule. Answers its text, or null when one more sign is needed.
  */
-export function keepHabit({ agentState, rule, when, from, session, today }) {
-  const what = oneLine(rule).replace(/[.。]$/, "");
+export function keepHabit({ agentState, rule, when, not, from, session, today }) {
   const where = oneLine(when).replace(/[:：,，.。]$/, "");
+  // The word "not" is put in below: left to the agent it was missing at times, and the line then
+  // asked for the opposite.
+  const except = oneLine(not)
+    .replace(/[.。]$/, "")
+    .replace(/^(?:not )?for:? |^不用于[:：]?|时?(?:都)?不要(?:这样)?(?:做)?$/gi, "");
+  const all = oneLine(rule).replace(/[.。]$/, "");
+  const what = all.startsWith(where) ? all.slice(where.length).replace(/^[\s:：,，]+/, "") : all;
   if (!what || what.length > RULE_CHARS)
     throw new Error(`say what to do in one sentence of up to ${RULE_CHARS} characters`);
   if (!where || where.length > WHEN_CHARS)
     throw new Error(
       `say with --when for which requests it holds, in up to ${WHEN_CHARS} characters`,
     );
-  if (SENSITIVE.test(`${where} ${what}`))
+  if (!except || except.length > NOT_CHARS)
+    throw new Error(
+      `say with --not for which near requests it is not, in up to ${NOT_CHARS} characters`,
+    );
+  if (SENSITIVE.test(`${where} ${what} ${except}`))
     throw new Error("that is not for the Memory: it is too personal or a secret");
   if (from.length === 0)
     throw new Error("name the user's messages it was seen in, as --from m3,m9");
-  if (!inTheirScript(what, from) || !inTheirScript(where, from))
-    throw new Error("write the habit and --when in the language the user writes in");
+  if (![what, where, except].every((part) => inTheirScript(part, from)))
+    throw new Error("write the habit, --when and --not in the language the user writes in");
   if (from.length < 2 && !STANDING.test(from[0].text)) return null;
 
   const kept = habitsOf(agentState);
-  const wide = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(where + what);
-  const text = `${where}${wide ? "：" : ": "}${what}`;
+  const chinese =
+    /\p{Script=Han}/u.test(where) && !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(what);
+  const [colon, then] = chinese ? ["：", "；不用于："] : [": ", "; not for: "];
+  const text = `${where}${colon}${what}`;
   if (kept.some((habit) => habit.text === text)) throw new Error("it is kept already");
   if (kept.length >= MAX_HABITS)
     throw new Error("there are enough: drop one that matters less first");
@@ -96,15 +91,19 @@ export function keepHabit({ agentState, rule, when, from, session, today }) {
   for (let n = (kept.at(-1)?.n ?? 0) + 1; ; n += 1) {
     try {
       const head = `---\nname: habit-${n}\ndescription: ${text}\nupdated_at: ${today}\n---\n`;
-      fs.writeFileSync(path.join(dir, fileOf(n)), `${head}\n${text}\n\n- ${session}: ${seen}\n`, {
-        flag: "wx",
-      });
+      fs.writeFileSync(
+        path.join(dir, fileOf(n)),
+        `${head}\n${text}${then}${except}\n\n- ${session}: ${seen}\n`,
+        {
+          flag: "wx",
+        },
+      );
       const index = path.join(dir, "MEMORY.md");
       const before = readText(index) ?? "";
       const title = where.replace(/[[\]]/g, "");
       fs.appendFileSync(
         index,
-        `${before && !before.endsWith("\n") ? "\n" : ""}- [${title}](${fileOf(n)}) — ${what}\n`,
+        `${before && !before.endsWith("\n") ? "\n" : ""}- [${title}](${fileOf(n)}) — ${what}${then}${except}\n`,
       );
       return text;
     } catch (err) {
