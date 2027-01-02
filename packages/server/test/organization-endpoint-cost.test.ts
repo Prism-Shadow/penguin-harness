@@ -12,6 +12,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { ORGANIZATION_SCHEMA } from "@prismshadow/penguin-library-organization/schema";
 import { ORG_CONFIG_DEFAULTS, parseTicket } from "@prismshadow/penguin-library-organization/files";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
@@ -66,7 +67,7 @@ function countAggregations(service: OrganizationService): {
 }
 
 function freshCache(): { db: ReturnType<typeof openDatabase>; cache: OrgCacheRepo } {
-  const db = openDatabase(":memory:");
+  const db = openDatabase(":memory:", [ORGANIZATION_SCHEMA]);
   return { db, cache: wire(OrgCacheRepo, { db }) };
 }
 
