@@ -3261,16 +3261,6 @@ router
   .post("/api/projects/:projectId/agents/:agentId/workbenches/:workbenchId/reload", () =>
     notFound("Workbench"),
   )
-  .post("/api/projects/:projectId/agents/:agentId/workbenches/:workbenchId/publish", () =>
-    readOnly("publish a site"),
-  )
-  .get("/api/projects/:projectId/agents/:agentId/workbenches/:workbenchId/publications", () => ({
-    publications: [],
-  }))
-  .delete(
-    "/api/projects/:projectId/agents/:agentId/workbenches/:workbenchId/publications/:site",
-    () => readOnly("withdraw a site"),
-  )
   .get("/api/projects/:projectId/agents/:agentId/workbenches/:workbenchId/history", (ctx) => {
     const workbench = installedOf(ctx).workbenches?.find((w) => w.id === ctx.params.workbenchId);
     if (!workbench) notFound("Workbench");

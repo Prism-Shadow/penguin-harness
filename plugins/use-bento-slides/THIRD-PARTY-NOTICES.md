@@ -4,10 +4,7 @@ This plugin ships third-party material, unmodified.
 
 ## Bento Slides runtime
 
-The MIT notice also covers the runtime's JSON Schema exported in
-`workbenches/slides/bento-schema.generated.ts` by `pnpm vendor:bento`.
-
-- File: `workbenches/slides/ui/vendor/bento-slides.runtime.txt`
+- File: `workbenches/slides/ui/vendor/bento-slides-1.2.13.runtime.txt`
 - What it is: the `Bento_Slides.bento.html` release file of bento/slides 1.2.13, byte for byte
   (SHA-256 `12cbb62c3a6b70937396f9faa955708c955c0bab9ef2e6a2cabe965233bccede`), stored under a
   `.txt` name so that a server never serves it as a page of its own. The workbench reads it as

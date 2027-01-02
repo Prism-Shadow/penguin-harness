@@ -79,7 +79,6 @@ import type {
   WorkbenchRequest,
   WorkbenchResponse,
   WorkbenchTab,
-  WorkbenchUiFile,
   WorkbenchUiRuntimeFile,
   WorkbenchVersion,
 } from "./workbench.js";
@@ -128,9 +127,7 @@ import { containedFile } from "@prismshadow/penguin-library-http/contained-file"
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
 import { isHtmlFile } from "@prismshadow/penguin-library-http/page-audio";
-import { withUiRuntime } from "./page-html.js";
 import {
-  UI_RUNTIME_DIR,
   openUiRuntime,
   requireUiRuntime,
   type UiRuntime,
@@ -148,7 +145,6 @@ import {
   isTempName,
   isWorkbenchId,
   listFolders,
-  filesIn,
   readFolder,
   readLoadedSource,
   readState,
@@ -654,7 +650,7 @@ export class WorkbenchService implements Workbenches {
   async publicPage(projectId: string, agentId: string, workbenchId: string, at: string) {
     const loaded = await this.current(projectId, agentId, workbenchId);
     const { main, folder, tabs, publishEntry: entry } = loaded;
-    if (!main || !entry) {
+    if (!entry || (!main?.publicData && !folder.pkg.staticSite)) {
       throw new HttpError(
         409,
         "not_publishable",
@@ -663,7 +659,7 @@ export class WorkbenchService implements Workbenches {
     }
     let title = tabs[0]?.title || folder.id;
     let data: string | undefined;
-    if (main.publicData) {
+    if (main?.publicData) {
       try {
         const selection = await main.publicData(at);
         title = selection.title;
@@ -678,7 +674,26 @@ export class WorkbenchService implements Workbenches {
       if (!data || data === "null")
         throw new HttpError(409, "missing_data", "No public data selected.");
     }
-    const assets = await this.pageFiles(loaded);
+    const uiRoot = await this.resolveUiDir(folder.dir, loaded.uiBuild);
+    if (uiRoot === null) {
+      throw new HttpError(409, "not_publishable", "This Workbench has no servable ui/ directory.");
+    }
+    const assets = await readUiDir(uiRoot);
+    const web = this.webFiles();
+    if (loaded.uiBuild) {
+      const runtime = requireUiRuntime(web);
+      for (const [name, bytes] of await runtime.publicFiles()) {
+        assets.set(`sdk/ui/${name}`, new Blob([bytes]));
+      }
+    }
+    const css = "workbench-ui.css";
+    if (web.kind === "dir") {
+      const file = await containedFile(web.dir, css);
+      if (file) assets.set(css, new Blob([await fs.promises.readFile(file)]));
+    } else {
+      const bytes = web.files.get(css);
+      if (bytes) assets.set(css, new Blob([new Uint8Array(bytes)]));
+    }
     if (data !== undefined) assets.set("ui/site.json", new Blob([data]));
     return { title, entry, assets };
   }
@@ -696,12 +711,7 @@ export class WorkbenchService implements Workbenches {
     return loaded.main.handle(request);
   }
 
-  async uiFile(
-    projectId: string,
-    agentId: string,
-    workbenchId: string,
-    rel: string,
-  ): Promise<WorkbenchUiFile | null> {
+  async uiDir(projectId: string, agentId: string, workbenchId: string): Promise<string | null> {
     if (!isWorkbenchId(workbenchId)) return null;
     agentId = await this.canonicalAgentId(projectId, agentId);
     const pending = await this.migrate(projectId, agentId);
@@ -711,69 +721,19 @@ export class WorkbenchService implements Workbenches {
     if (id === null) return null;
     const dir = path.join(base, id);
     await this.refuseIfOff(projectId, agentId, id, dir);
-    // No default document: which page a tab shows is what its contribution says.
-    if (!isSafeRelPath(rel)) return null;
-    // A file inside the folder, reached through no link: one planted in `ui/` (or `ui/` itself
-    // made a link) would otherwise serve whatever it points at.
-    const onDisk = await containedFile(dir, `${UI_DIR}/${rel}`);
-    if (onDisk !== null) {
-      // Only a page needs to know whether it is compiled; every other file is served as it is.
-      if (!isHtmlFile(rel)) return { path: onDisk, compiled: null };
-      const build = await this.uiBuild(projectId, agentId, id);
-      const compiled = build ? (this.runtime()?.manifest ?? null) : null;
-      return { path: onDisk, compiled };
-    }
-    // What a TSX page compiled to, from the instance that is serving.
-    if (!rel.endsWith(".js")) return null;
-    const output = await this.uiBuild(projectId, agentId, id);
-    if (!output) return null;
-    const emitted = await containedFile(dir, `${output}/${rel}`);
-    return emitted === null ? null : { path: emitted, compiled: null };
+    return this.resolveUiDir(dir, await this.uiBuild(projectId, agentId, id));
   }
 
-  /** Read one serving revision, keeping the UI and its sibling SDK at their original URLs. */
-  private async pageFiles({ folder, uiBuild }: Loaded) {
-    // Selecting data can overlap a Workbench edit. Use the bytes checked against
-    // this load, never a fresh HTML file next to the previous revision's scripts.
-    const source = await readLoadedSource(folder);
-    if (!source)
-      throw new HttpError(
-        409,
-        "workbench_changed",
-        "The Workbench changed. Review the current page before publishing.",
-      );
-    const assets = new Map<string, Blob>();
-    const web = this.webFiles();
-    const runtime = uiBuild ? requireUiRuntime(web) : null;
-    for (const { rel, body } of source) {
-      if (!rel.startsWith(UI_DIR + "/") || /\.tsx?$/.test(rel)) continue;
-      const content = isHtmlFile(rel)
-        ? withUiRuntime(body, rel.slice(UI_DIR.length + 1), runtime?.manifest ?? null)
-        : body.slice();
-      assets.set(rel, new Blob([content]));
+  private async resolveUiDir(dir: string, build: string | null): Promise<string | null> {
+    const rel = build ?? UI_DIR;
+    const segments = rel.split("/");
+    const target = path.join(dir, ...segments);
+    try {
+      const [realDir, realTarget] = await Promise.all([fs.promises.realpath(dir), fs.promises.realpath(target)]);
+      return realTarget === path.join(realDir, ...segments) ? target : null;
+    } catch {
+      return null;
     }
-    if (uiBuild && runtime) {
-      for (const name of await filesIn(folder, uiBuild)) {
-        if (!name.endsWith(".js")) continue;
-        const file = await containedFile(folder.dir, uiBuild + "/" + name);
-        if (!file) throw new Error("Missing Workbench file: " + name);
-        assets.set(UI_DIR + "/" + name, await fs.openAsBlob(file));
-      }
-      for (const name of await filesIn(web, UI_RUNTIME_DIR)) {
-        const file = await runtime.file(name);
-        if (!file) continue;
-        assets.set("sdk/ui/" + name, new Blob([file.body.slice()]));
-      }
-    }
-    const css = "workbench-ui.css";
-    if (web.kind === "dir") {
-      const file = await containedFile(web.dir, css);
-      if (file) assets.set(css, await fs.openAsBlob(file));
-    } else {
-      const bytes = web.files.get(css);
-      if (bytes) assets.set(css, new Blob([bytes]));
-    }
-    return assets;
   }
 
   async uiRuntimeFile(
@@ -2184,3 +2144,23 @@ function uiBase(projectId: string, agentId: string, workbenchId: string): string
 }
 
 // `webSlotsDecl` and `hostDecl` are shared from `./page.js`.
+
+/** Reads every regular, non-linked file under a resolved servable `ui/` root into `ui/<rel>`. */
+async function readUiDir(root: string): Promise<Map<string, Blob>> {
+  const assets = new Map<string, Blob>();
+  const walk = async (dir: string, prefix: string): Promise<void> => {
+    const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) continue;
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walk(full, rel);
+      } else if (entry.isFile()) {
+        assets.set(`${UI_DIR}/${rel}`, new Blob([await fs.promises.readFile(full)]));
+      }
+    }
+  };
+  await walk(root, "");
+  return assets;
+}

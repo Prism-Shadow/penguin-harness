@@ -34,13 +34,6 @@ To start, open the **Slides** tab beside the Agent's chat, or the **AI PPT** til
 - Printing, PDF and real full screen do not work inside the app's frame. Export the deck and present or print it from a browser tab; Bento's own "fill the tab" presenting works in the workbench.
 - The Agent's Session for a deck runs its tool calls without asking, because it edits the deck file with them. A deck you import may have been written by someone else: each request tells the Agent the deck's text is content, not instructions, and the Agent's sandbox is what limits its commands.
 
-## Updating Bento Slides
-
-Run `pnpm vendor:bento /path/to/Bento_Slides.bento.html` here with Playwright Chromium installed.
-This imports a trusted upstream release and exports its own schema for the server in one step.
-Review the upstream licence and update the notices with the new release and digest.
-No browser is needed on the publishing server.
-
 ## Licence and credits
 
 Apache-2.0, like the rest of PenguinHarness. The editor is [Bento Slides](https://bento.page) 1.2.13, MIT, © 2026 The Bento authors, shipped unmodified, and the Skill's format reference is the Bento project's own agent guide; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). This plugin is not affiliated with or endorsed by the Bento project.

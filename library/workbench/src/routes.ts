@@ -53,7 +53,7 @@ import { zipSync } from "fflate";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { agentDir } from "@prismshadow/penguin-core";
-import { isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
+import { containedFile, isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
 import type {
   AppCenterLayoutResponse,
   AppCenterResponse,
@@ -64,7 +64,6 @@ import type {
   WorkbenchSidebarSetResponse,
 } from "./api-types.js";
 import type {
-  WorkbenchPublication,
   AppCenterUnavailable,
   WorkbenchRequest,
   WorkbenchResponse,
@@ -100,11 +99,11 @@ import {
 } from "./archive.js";
 import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
 import type { AgentStateEngines } from "./engines.js";
-import { withUiRuntime } from "./page-html.js";
 import { etagMatches, isPageSdkName, PAGE_SDK_CONTENT_TYPE, pageSdkFile } from "./page-sdk.js";
 import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
 import { workbenchManifest } from "./manifest.js";
 import type { WorkbenchPage } from "./page.js";
+import type { SiteHost } from "./published-sites.js";
 import { isWorkbenchId, readFolder, workbenchesDir } from "./store.js";
 
 const MIME: Record<string, string> = {
@@ -318,11 +317,7 @@ async function readWorkbenchRequest(c: Context, subPath: string): Promise<Workbe
 }
 
 export interface WorkbenchRouteDeps {
-  sites?: (owner: string) => {
-    list(): WorkbenchPublication[];
-    withdraw(id: string): Promise<boolean>;
-    deploy(assets: ReadonlyMap<string, Blob>, title: string, entry: string): Promise<URL>;
-  };
+  sites?: (owner: string) => SiteHost;
   access: WorkbenchAccess;
   workbenches: Workbenches;
   /** The archive routes write and read the folders themselves, under this data root. */
@@ -529,7 +524,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     return { projectId, agentId, id, sites: deps.sites(key) };
   };
   app.get("/:id/publications", async (c) =>
-    c.json({ publications: (await publication(c)).sites.list() }),
+    c.json({ publications: await (await publication(c)).sites.list() }),
   );
   app.delete("/:id/publications/:site", async (c) => {
     const { sites } = await publication(c);
@@ -750,18 +745,18 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const id = c.req.param("id");
     const rel = c.req.path.split(`/workbenches/${id}/ui/`)[1] ?? "";
     const decoded = safeDecode(rel);
-    const file =
-      decoded === null ? null : await deps.workbenches.uiFile(projectId, agentId, id, decoded);
+    const root = decoded === null ? null : await deps.workbenches.uiDir(projectId, agentId, id);
+    const file = root === null ? null : await containedFile(root, decoded!);
     if (file === null)
       throw new HttpError(404, "not_found", "No such file in the workbench's ui/.");
-    const body = await fs.readFile(file.path);
+    const body = await fs.readFile(file);
     const headers = {
-      "content-type": MIME[path.extname(file.path).toLowerCase()] ?? "application/octet-stream",
+      "content-type": MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream",
       "cache-control": "no-cache",
     };
-    if (!isHtmlFile(file.path)) return c.body(body, 200, headers);
+    if (!isHtmlFile(file)) return c.body(body, 200, headers);
     // The host frame needs the audio script ahead of the page's own scripts.
-    return c.body(withPageAudio(withUiRuntime(body, rel, file.compiled)), 200, headers);
+    return c.body(withPageAudio(body.toString("utf8")), 200, headers);
   });
 
   // This server's page runtime, under a workbench that exists — what a compiled page's import

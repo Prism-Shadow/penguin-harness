@@ -402,9 +402,6 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     expect(types).toContain("export interface WorkbenchPackage {");
     await expect(fs.stat(path.join(dir, "node_modules"))).rejects.toThrow();
 
-    // Serving an iframe is not a declaration that it works without the handler.
-    expect(wf.publishable).not.toBe(true);
-    expect((await owner.post(`${BASE}/demo/publish`, {})).status).toBe(409);
     const ui = await owner.get(`${BASE}/demo/ui/index.html`);
     expect(ui.status).toBe(200);
     // No default document: a tab names its page.
@@ -425,20 +422,6 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     expect(JSON.parse(await fs.readFile(path.join(dir, "state.json"), "utf8"))).toEqual({
       count: before + 1,
     });
-  });
-
-  it("lets an administrator but not an ordinary project member manage published versions", async () => {
-    for (const { cookie, user } of [
-      await loginAdmin(t.app),
-      await provisionUser(t.app, "reader_wf"),
-    ]) {
-      const added = await owner.post(`/api/projects/${PROJECT}/members`, { userId: user.userId });
-      expect(added.status).toBe(201);
-      const client = apiClient(t.app, cookie);
-      const listed = await client.get(`${BASE}/demo/publications`);
-      expect(listed.status).toBe(user.isAdmin ? 200 : 403);
-      expect((await client.post(`${BASE}/demo/publish`, {})).status).toBe(user.isAdmin ? 409 : 403);
-    }
   });
 
   it("lists both workbenches and scopes each history and rollback to its installed id", async () => {

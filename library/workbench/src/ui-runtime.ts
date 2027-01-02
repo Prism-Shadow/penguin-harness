@@ -46,6 +46,8 @@ export interface UiRuntime {
   file(rel: string): Promise<{ body: Uint8Array; etag: string } | null>;
   /** The declarations, by their path under `types/`. */
   types(): Map<string, Uint8Array>;
+  /** Every servable runtime asset (excluding manifest and types), keyed by relative path. */
+  publicFiles(): Promise<Map<string, Uint8Array>>;
 }
 
 /** The validator of each file on disk, kept while its size and mtime hold: hashing a megabyte per request is waste. */
@@ -145,6 +147,15 @@ function memRuntime(files: Map<string, Buffer>, manifest: UiRuntimeManifest): Ui
       }
       return out;
     },
+    async publicFiles() {
+      const out = new Map<string, Uint8Array>();
+      for (const [key, body] of files) {
+        if (!key.startsWith(prefix)) continue;
+        const rel = key.slice(prefix.length);
+        if (servable(manifest, rel)) out.set(rel, body);
+      }
+      return out;
+    },
   };
 }
 
@@ -188,6 +199,22 @@ function dirRuntime(root: string, manifest: UiRuntimeManifest): UiRuntime {
         if (!entry.isFile()) continue;
         const abs = path.join(entry.parentPath, entry.name);
         out.set(path.relative(dir, abs).split(path.sep).join("/"), fs.readFileSync(abs));
+      }
+      return out;
+    },
+    async publicFiles() {
+      const out = new Map<string, Uint8Array>();
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(root, { recursive: true, withFileTypes: true });
+      } catch {
+        return out;
+      }
+      for (const entry of entries) {
+        if (!entry.isFile()) continue;
+        const abs = path.join(entry.parentPath, entry.name);
+        const rel = path.relative(root, abs).split(path.sep).join("/");
+        if (servable(manifest, rel)) out.set(rel, await fs.promises.readFile(abs));
       }
       return out;
     },

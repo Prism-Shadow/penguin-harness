@@ -11,8 +11,6 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { Config } from "@prismshadow/penguin-library-http/host-ports";
-import { localSites } from "../published-sites.js";
 import type { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
 import {
   appCenterRoutes,
@@ -213,7 +211,6 @@ export class WorkbenchPlatformTableProvider implements WorkbenchPlatformTable {
   },
 })
 export class WorkbenchRoutes {
-  @Use() private readonly config!: Config;
   @Use() private readonly access!: Access;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly engines!: AgentStateEngines;
@@ -228,7 +225,6 @@ export class WorkbenchRoutes {
   @Bind("WorkbenchManifestModule.routes") manifestRoutes!: Hono<AppEnv>;
   setup() {
     this.routes = workbenchRoutes({
-      sites: (owner) => localSites(this.paths.root, this.config.port, owner),
       access: this.access,
       workbenches: this.workbenches,
       root: this.paths.root,

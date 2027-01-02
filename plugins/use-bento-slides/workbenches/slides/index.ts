@@ -394,7 +394,9 @@ export default {
                 const id = location.pathname.slice(1);
                 if (!id || !DECK_ID.test(id)) throw new Error("Open a saved presentation first.");
                 const text = await readDeck(id);
-                if (text === null || location.searchParams.get("rev") !== (await revisionOf(text)))
+                if (text === null) throw new Error("Presentation not found.");
+                const rev = location.searchParams.get("rev");
+                if (rev !== null && rev !== (await revisionOf(text)))
                   throw new Error("The presentation changed. Review the saved version first.");
                 const data = publicDeck(text);
                 return { title: data.title || "slides", data };

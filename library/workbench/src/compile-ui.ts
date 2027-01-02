@@ -25,7 +25,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { keepDeclarationFiles } from "@prismshadow/penguin-library-http/declaration-files";
+import { isHtmlFile } from "@prismshadow/penguin-library-http/page-audio";
 import { BUILD_DIR, describe, WorkbenchCompileError } from "./compile.js";
+import { withUiRuntime } from "./page-html.js";
 import { UI_DIR, type WorkbenchFolder } from "./store.js";
 import { installUiTypes, type UiRuntime } from "./ui-runtime.js";
 
@@ -199,6 +201,21 @@ export function compileWorkbenchUi(
     if (result.emitSkipped) {
       fs.rmSync(staging, { recursive: true, force: true });
       throw new WorkbenchCompileError(describe(ts, dir, result.diagnostics));
+    }
+  }
+  // Copy non-source ui/ files beside the emitted .js so .build/<rev>/ui/ is a complete,
+  // self-contained servable ui/ directory (HTML gets its runtime import map here once).
+  for (const rel of folder.files) {
+    if (!rel.startsWith(`${UI_DIR}/`) || SOURCE.test(rel) || DECLARATION.test(rel)) continue;
+    const sub = rel.slice(UI_DIR.length + 1);
+    const src = path.join(dir, rel);
+    const dest = path.join(staging, sub);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    if (isHtmlFile(rel)) {
+      const depth = sub.split("/").length - 1;
+      fs.writeFileSync(dest, withUiRuntime(fs.readFileSync(src, "utf8"), depth, runtime.manifest));
+    } else {
+      fs.copyFileSync(src, dest);
     }
   }
   return {

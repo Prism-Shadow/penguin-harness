@@ -36,16 +36,12 @@
     "access": "public"
   },
   "scripts": {
-    "vendor:bento": "node vendor-bento.mjs",
-    "test": "node build-validator.mjs && vitest run",
-    "build": "node build-validator.mjs && node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs"
+    "test": "vitest run",
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs"
   },
   "devDependencies": {
-    "@playwright/test": "^1.61.1",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/skills": "workspace:*",
-    "ajv": "^8.20.0",
-    "esbuild": "^0.28.1",
     "vitest": "^4.1.12"
   }
 }

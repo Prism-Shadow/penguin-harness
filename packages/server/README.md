@@ -36,24 +36,6 @@ pnpm --filter @prismshadow/penguin-server start   # node dist/index.js
 
 `pnpm typecheck / test` run tsc and vitest (tests use a temp root + in-memory DB; no ports, no live LLM calls).
 
-## Publish a Workbench site
-
-Use **Publish site** in the Workbench, then **Published versions** to open or withdraw a link.
-Project owners and administrators with access to the project can use the same operations under
-`/api/projects/:projectId/agents/:agentId/workbenches/:id`:
-
-- `POST /publish` with `{}` or `{"at":"/saved-page"}` returns a new `url`.
-- `GET /publications` lists live versions as `publications` with `id`, `url` and `publishedAt` (ISO 8601).
-- `DELETE /publications/:site` withdraws the listed ID, not every version of a title.
-
-A standalone UI opts in with `penguin.staticSite: true` in its Workbench package.json.
-A data-backed app instead provides `main.publicData(at)` returning `{ title, data }`. Only that
-data is written to `ui/site.json`. The short link opens the first declared Workbench page, with the page runtime at the sibling `/sdk/ui/`. Everything in `ui/` must be public. Compiled pages include their emitted JavaScript and the public page runtime, not the compiler or its type declarations. No backend is exposed.
-
-Each version has a separate origin on the local listener. A local link needs that listener;
-it does not set up public hosting. Identical files share storage. Withdrawing one link leaves
-other releases and visitor downloads alone.
-
 ## Security notes (known MVP limits)
 
 - **CSRF**: session cookie is `SameSite=Lax` and writes accept only `Content-Type: application/json`; no CSRF token yet.

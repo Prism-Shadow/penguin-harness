@@ -27,7 +27,7 @@ import {
   rebase,
 } from "./sync.js";
 
-const RUNTIME = "vendor/bento-slides.runtime.txt";
+const RUNTIME = "vendor/bento-slides-1.2.13.runtime.txt";
 const SDK = "../sdk/workbench.js";
 const SAVE_AFTER_MS = 700;
 const LOAD_TIMEOUT_MS = 30_000;

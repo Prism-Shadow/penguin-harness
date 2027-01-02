@@ -1001,7 +1001,6 @@ export type {
   AppCenterUnavailable,
   WorkbenchAppCenter,
   WorkbenchInfo,
-  WorkbenchPublication,
   WorkbenchVersion,
   WorkbenchRequest,
   WorkbenchResponse,

@@ -224,17 +224,6 @@ export interface WorkbenchUiRuntimeFile {
   etag: string;
 }
 
-/** A file of a workbench's pages, as `uiFile` finds it. */
-export interface WorkbenchUiFile {
-  /** Absolute path: a file under `ui/`, or the `.js` a TSX page compiled to under `.build/`. */
-  path: string;
-  /**
-   * Set on an HTML page of a workbench whose pages are compiled: the runtime its import map
-   * names. Null on every file served exactly as it is on disk.
-   */
-  compiled: WorkbenchUiRuntime | null;
-}
-
 /** A version of a workbench: a commit of the Agent State repository that changed its folder. */
 export interface WorkbenchVersion {
   /** The folder's revision at that commit (`WorkbenchInfo.revision` when it was loaded). */

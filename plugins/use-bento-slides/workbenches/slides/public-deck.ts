@@ -1,101 +1,152 @@
-import validate from "./validate.generated.js";
+/**
+ * Public disclosure projection for a saved Bento Slides document.
+ *
+ * Bento's runtime and `ui/sync.js` own document schema validity. This projection only decides
+ * what leaves the author's private workspace: visible slides, transitively linked `stateOf`
+ * variants, explicitly public document/slide fields, and only the `assets`/`fonts` referenced
+ * by those visible slides.
+ */
 
-// Bento's prop-option is an unconstrained object. Limit what a chart may disclose;
-// the document validator cannot remove private payloads inside this one field.
-const series = ["type", "name", "data", "itemStyle"];
-const axis = ["type", "data", "min", "max", "name", "axisLabel", "axisLine", "splitLine"];
-const textStyle = ["color", "fontFamily", "fontSize", "fontWeight", "formatter"];
-// prettier-ignore
-const chartFields: Record<string, readonly string[]> = {
-  option: ["color", "series", "xAxis", "yAxis", "legend", "grid", "tooltip", "textStyle", "dataZoom"],
-  dataZoom: ["type", "start", "end"],
-  series,
-  "series.bar": [...series, "yAxisIndex", "barWidth"],
-  "series.line": [...series, "yAxisIndex", "smooth", "symbol", "symbolSize", "lineStyle", "areaStyle"],
-  "series.scatter": [...series, "yAxisIndex", "symbol", "symbolSize"],
-  "series.pie": [...series, "radius", "label"],
-  data: ["name", "value", "itemStyle"],
-  xAxis: axis, yAxis: axis,
-  legend: ["show", "top", "bottom", "textStyle"],
-  grid: ["top", "right", "bottom", "left", "containLabel"],
-  tooltip: ["show", "trigger", "formatter"],
-  textStyle, axisLabel: textStyle,
-  axisLine: ["show", "lineStyle"],
-  splitLine: ["show", "lineStyle"],
-  itemStyle: ["color", "borderRadius", "borderColor", "borderWidth", "opacity"],
-  lineStyle: ["color", "width", "type", "opacity"],
-  areaStyle: ["color", "opacity"],
-  label: ["color", "show", "position", "formatter", "fontSize"],
-};
-
-function checkChart(value: unknown, key = "option"): void {
-  if (!value || typeof value !== "object") return;
-  if (Array.isArray(value)) return value.forEach((v) => checkChart(v, key));
-  // A label formatter is public on a pie, but ignored on a bar.
-  const fields = chartFields[key === "series" && "type" in value ? "series." + value.type : key];
-  for (const [name, v] of Object.entries(value)) {
-    if (!fields?.includes(name))
-      throw new Error(
-        "This chart cannot be shared without losing data. Simplify it before publishing.",
-      );
-    checkChart(v, name);
-  }
+interface RawElement {
+  id: string;
+  type: string;
+  link?: string;
+  html?: string;
+  src?: string;
+  poster?: string;
+  asset?: string;
+  grammarAssetId?: string;
+  themeAssetId?: string;
+  metadata?: unknown;
+  source?: { tableId?: unknown };
+  [key: string]: unknown;
 }
 
-interface Slide {
+interface RawSlide {
   id: string;
   stateOf?: string;
   hidden?: boolean;
-  elements: {
-    id: string;
-    type: string;
-    link?: string;
-    html?: string;
-    option?: unknown;
-    source?: { tableId?: string };
-  }[];
+  elements?: RawElement[];
+  [key: string]: unknown;
 }
 
-interface Deck {
+interface RawDeck {
   format: string;
-  title: string;
+  title?: string;
   meta?: unknown;
-  slides: Slide[];
+  assets?: Record<string, unknown>;
+  fonts?: Array<Record<string, unknown>>;
+  slides: RawSlide[];
+  [key: string]: unknown;
 }
 
-// The saved revision is immutable. Project the parsed document in place.
-export function publicDeck(text: string) {
-  const doc: Deck = JSON.parse(text.trimStart());
-  if (doc.format !== "bento/slides") throw new Error("Open a Bento Slides document.");
+const DOC_KEYS = ["format", "version", "title", "size", "theme", "present"] as const;
+const SLIDE_KEYS = [
+  "id",
+  "name",
+  "background",
+  "themeRefs",
+  "transition",
+  "stateOf",
+  "hover",
+  "unnumbered",
+] as const;
+
+function pick(obj: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of keys) if (obj[k] !== undefined) out[k] = obj[k];
+  return out;
+}
+
+function noteAsset(value: unknown, used: Set<string>): void {
+  if (typeof value === "string" && value.startsWith("asset:")) {
+    used.add(value.slice("asset:".length));
+  }
+}
+
+export function publicDeck(
+  text: string,
+): Record<string, unknown> & { title: string; slides: RawSlide[] } {
+  const doc = JSON.parse(text.trimStart()) as RawDeck;
+  if (!doc || typeof doc !== "object" || doc.format !== "bento/slides" || !Array.isArray(doc.slides)) {
+    throw new Error("Open a Bento Slides document.");
+  }
   const byId = new Map(doc.slides.map((s) => [s.id, s]));
   const visible = new Set(doc.slides.filter((s) => !s.hidden && !s.stateOf));
   if (!visible.size) throw new Error("This presentation has no visible slides.");
-  // Include a state only if a visible slide links to it and its parent is visible.
+
   for (const slide of visible) {
-    for (const el of slide.elements) {
-      const target = el.link && byId.get(el.link);
+    for (const el of slide.elements ?? []) {
+      const target = el.link ? byId.get(el.link) : undefined;
       if (!target || target.hidden || !target.stateOf) continue;
       const parent = byId.get(target.stateOf);
       if (parent && visible.has(parent)) visible.add(target);
     }
   }
-  doc.slides = doc.slides.filter((slide) => visible.has(slide));
+
+  const usedAssets = new Set<string>();
+  const projectedSlides: RawSlide[] = [];
+
   for (const slide of doc.slides) {
-    const tables = new Set(slide.elements.filter((el) => el.type === "table").map((el) => el.id));
-    for (const el of slide.elements) {
-      if (!["text", "shape", "table", "chart"].includes(el.type))
-        throw new Error("Only text, shapes, tables and charts can be published.");
-      if (el.type === "chart") checkChart(el.option);
-      // Bento resolves fields at render time. Without a public field resolver, we cannot
-      // tell which private properties are needed; never send the whole metadata object.
-      if (doc.meta && el.type === "text" && el.html?.includes("{{"))
+    if (!visible.has(slide)) continue;
+    const rawElements = slide.elements ?? [];
+    const tables = new Set(rawElements.filter((el) => el.type === "table").map((el) => el.id));
+    const projectedElements: RawElement[] = [];
+
+    for (const el of rawElements) {
+      if (doc.meta && el.type === "text" && typeof el.html === "string" && el.html.includes("{{")) {
         throw new Error("Replace the fields with plain text before publishing.");
-      const id = el.source?.tableId;
-      if (typeof id !== "string" || !tables.has(id)) delete el.source;
-      const target = el.link && byId.get(el.link);
-      if (!target || !visible.has(target)) delete el.link;
+      }
+      const next: RawElement = { ...el };
+      delete next.metadata;
+      delete next.link;
+      delete next.source;
+
+      if (typeof el.link === "string") {
+        const target = byId.get(el.link);
+        if (/^https?:\/\//i.test(el.link) || (target && visible.has(target))) {
+          next.link = el.link;
+        }
+      }
+      const tableId = el.source?.tableId;
+      if (el.type === "chart" && typeof tableId === "string" && tables.has(tableId)) {
+        next.source = { tableId };
+      }
+
+      noteAsset(next.src, usedAssets);
+      noteAsset(next.poster, usedAssets);
+      if (typeof next.asset === "string") usedAssets.add(next.asset);
+      if (typeof next.grammarAssetId === "string") usedAssets.add(next.grammarAssetId);
+      if (typeof next.themeAssetId === "string") usedAssets.add(next.themeAssetId);
+
+      projectedElements.push(next);
     }
+
+    projectedSlides.push({
+      ...pick(slide, SLIDE_KEYS),
+      elements: projectedElements,
+    } as RawSlide);
   }
-  if (!validate(doc)) throw new Error("The public slides do not match the Bento schema.");
-  return doc;
+
+  const out = pick(doc, DOC_KEYS) as Record<string, unknown> & {
+    title: string;
+    slides: RawSlide[];
+  };
+  if (Array.isArray(doc.fonts) && doc.fonts.length > 0) {
+    out.fonts = doc.fonts.map((f) => {
+      noteAsset(f.asset, usedAssets);
+      return pick(f, ["family", "asset", "style", "weight"]);
+    });
+  }
+  if (doc.assets && typeof doc.assets === "object" && usedAssets.size > 0) {
+    const publicAssets: Record<string, unknown> = {};
+    for (const key of usedAssets) {
+      if (Object.prototype.hasOwnProperty.call(doc.assets, key)) {
+        publicAssets[key] = doc.assets[key];
+      }
+    }
+    if (Object.keys(publicAssets).length > 0) out.assets = publicAssets;
+  }
+  out.slides = projectedSlides;
+  return out;
 }

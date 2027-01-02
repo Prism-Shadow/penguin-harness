@@ -55,7 +55,6 @@ export function useAppPageTab({
   pages: readonly WorkbenchTab[];
   /** The workbench as its Agent's list last answered it; null until then, or when it lacks it. */
   workbench: WorkbenchInfo | null;
-  canManagePublications: boolean;
   off: boolean;
   /** The workbench is no more (its Agent's list lacks it, or the Agent is not found). */
   gone: boolean;
@@ -65,7 +64,6 @@ export function useAppPageTab({
   const [tab, setTab] = useState<WorkbenchTab | null | undefined>(undefined);
   const [pages, setPages] = useState<readonly WorkbenchTab[]>([]);
   const [workbench, setWorkbench] = useState<WorkbenchInfo | null>(null);
-  const [canManagePublications, setCanManagePublications] = useState(false);
   const [off, setOff] = useState(false);
   const [gone, setGone] = useState(false);
   const [failure, setFailure] = useState<ReactNode>(null);
@@ -83,7 +81,6 @@ export function useAppPageTab({
         const running = runningWorkbenches(res);
         const listed = res.workbenches.find((w) => w.id === workbenchId) ?? null;
         setWorkbench(listed);
-        setCanManagePublications(res.canManagePublications === true);
         setOff(listed !== null && !running.some((w) => w.id === workbenchId));
         setGone(listed === null);
         const tabs = workbenchTabsOf(running, machineId);
@@ -128,5 +125,5 @@ export function useAppPageTab({
     };
   }, [enabled, ownEvents, projectId, agentId, workbenchId, tabKey, machineId]);
 
-  return { tab, pages, workbench, off, gone, failure, canManagePublications };
+  return { tab, pages, workbench, off, gone, failure };
 }

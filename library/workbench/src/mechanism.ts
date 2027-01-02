@@ -39,7 +39,6 @@ import type {
   WorkbenchTab,
   WorkbenchTabIcon,
   WorkbenchTabRenderer,
-  WorkbenchUiFile,
   WorkbenchUiRuntime,
   WorkbenchUiRuntimeFile,
   WorkbenchVersion,
@@ -264,15 +263,11 @@ export abstract class Workbenches {
     request: WorkbenchRequest,
   ): Promise<WorkbenchResponse>;
   /**
-   * A file of the workbench's `ui/`: the one on disk, else — for a `.js` a TSX page compiles
-   * to — what the serving instance emitted. Null when absent or unsafe.
+   * The directory holding this workbench's servable `ui/` files (`.build/<rev>/ui` for a
+   * compiled TSX workbench, `ui/` for a plain one); null when the workbench does not exist
+   * or its `ui/` folder is missing or linked.
    */
-  abstract uiFile(
-    projectId: string,
-    agentId: string,
-    workbenchId: string,
-    rel: string,
-  ): Promise<WorkbenchUiFile | null>;
+  abstract uiDir(projectId: string, agentId: string, workbenchId: string): Promise<string | null>;
   /**
    * A file of the page runtime this server serves compiled pages with (React and the shared
    * components), under a workbench that exists; null otherwise.

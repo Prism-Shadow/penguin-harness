@@ -78,7 +78,6 @@ export interface WorkbenchRowsOptions {
   allEnabled: boolean | undefined;
   /** The switches are the Project owner's. */
   canSwitch: boolean;
-  canManagePublications: boolean;
   /** The plugin that installed a workbench, by its id; undefined for the user's own. */
   sourceOf: (id: string) => PartSource | undefined;
   /** Opens a part's own files: the row's body, and its name for the keyboard. */
@@ -170,7 +169,7 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
   const local = agents.find((agent) => agent.agentId === agentId);
   const agentName = machineId === null && local ? agentDisplayName(local) : agentId;
   const { menu, modals: actionModals } = useWorkbenchActions(
-    { projectId, agentId, machineId, canManagePublications: options.canManagePublications },
+    { projectId, agentId, machineId },
     onChanged,
   );
   const { repair, modal: repairModal } = useWorkbenchRepair();
