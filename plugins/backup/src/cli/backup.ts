@@ -6,19 +6,19 @@
  *   penguin backup restore <part>|all <file> [--replace] [--yes]
  *
  * A backup downloads the part's file, then reads it back: its counts, and what its summary says
- * was left out. A restore reads the file through the same driver as the page
- * (../restore-driver.ts): it prints the plan, and only with `--yes` restores, keeping what is
- * already here unless `--replace`. Both take `--server`. Both need a person's sign-in
+ * was left out. It takes its name only once it reads back whole, so a download that fails leaves
+ * an earlier backup of that name as it was. A restore reads the file through the same driver as
+ * the page (../restore-driver.ts): it prints the plan, and only with `--yes` restores, keeping
+ * what is already here unless `--replace`. Both take `--server`. Both need a person's sign-in
  * (`human_required` for the local API token an Agent's shell holds). An error is one line on
  * stderr, `error: <code>: <message>`, with exit code 1.
  * Docs: /docs/cli § "penguin backup".
  */
-import { createWriteStream, openAsBlob } from "node:fs";
+import { openAsBlob } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
 import type { Command } from "commander";
+import { atomicWriteStream } from "@prismshadow/penguin-core/plugin";
 import { ApiError, ServerClient, resolveConnection } from "@prismshadow/penguin-library-cli";
 import { APP_VERSION } from "../app-version.js";
 import { BackupFormatError, SUMMARY_ENTRY, backupFileName } from "../format/format.js";
@@ -118,23 +118,29 @@ async function download(
   const client = await connect(opts, t);
   const res = await client.raw("GET", backupPath(scope));
   const file = await target(opts.out, servedName(res, scope));
-  try {
-    if (res.body === null) throw new Error("empty response");
-    await pipeline(
-      Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]),
-      createWriteStream(file, { mode: 0o600 }),
-    );
-  } catch {
-    await fs.rm(file, { force: true });
-    throw new BackupCliError("backup_incomplete", t.backup.incomplete);
-  }
-  const summary = await summaryOf(file);
-  if (summary === null) {
-    await fs.rm(file, { force: true });
-    throw new BackupCliError("backup_incomplete", t.backup.incomplete);
-  }
+  const incomplete = () => new BackupCliError("backup_incomplete", t.backup.incomplete);
+  let summary = null as BackupSummary | null;
+  await atomicWriteStream(
+    file,
+    async (writer) => {
+      if (res.body === null) throw incomplete();
+      try {
+        for await (const chunk of res.body) await writer.write(chunk);
+      } catch {
+        throw incomplete();
+      }
+    },
+    {
+      mode: 0o600,
+      followSymlinks: true,
+      verify: async (partial) => {
+        summary = await summaryOf(partial);
+        if (summary === null) throw incomplete();
+      },
+    },
+  );
   const { size } = await fs.stat(file);
-  process.stdout.write(renderSaved(file, size, summary, t));
+  process.stdout.write(renderSaved(file, size, summary!, t));
 }
 
 async function restore(
