@@ -78,12 +78,12 @@ import {
   IconProgress,
   MetaLine,
   Skeleton,
+  SkillTile,
   STORE_ROW_ICON_PX,
   StoreRow,
   StoreRowAction,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import {
   useAgentAvatarSrc,
   S,

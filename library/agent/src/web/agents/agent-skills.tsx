@@ -32,6 +32,7 @@ import {
   IconButton,
   ListRow,
   ICON_SIZE,
+  SkillTile,
   toastSuccess,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -45,7 +46,6 @@ import {
   toastApiError,
   cardBodyClick,
 } from "@prismshadow/penguin-web/internal";
-import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import { ChatOrZipImportDialog } from "./chat-or-zip-import-dialog";
 import { buildImportPrompt } from "./skill-import-source";
 import type { PartRef, PartSource } from "./plugins-subpages";

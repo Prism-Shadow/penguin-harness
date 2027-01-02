@@ -8,7 +8,7 @@
  */
 import { GlyphIcon, ICONS, ICON_GAP, ICON_SIZE } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
-import type { AiExample } from "@prismshadow/penguin-library-agent/web/ai-create";
+import type { AiExample } from "@prismshadow/penguin-ui";
 
 export type ScheduleSuggestionKey = "dailyBrief" | "weeklyReview" | "followUp" | "monitor";
 

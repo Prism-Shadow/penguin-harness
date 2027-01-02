@@ -34,8 +34,8 @@ import {
 import {
   aiChatRouteState,
   buildAiDraft,
-} from "@prismshadow/penguin-library-agent/web/ai-create/ai-bridge";
-import { workbenchRepairRequest } from "@prismshadow/penguin-library-agent/web/ai-create/workbench-repair";
+} from "@prismshadow/penguin-library-session/web";
+import { workbenchRepairRequest } from "@prismshadow/penguin-library-workbench/web";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";

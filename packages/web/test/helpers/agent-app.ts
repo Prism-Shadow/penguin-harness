@@ -88,10 +88,12 @@
  * a silent one stands in (nothing in these suites is pushed over it). jsdom has no `matchMedia`
  * either, which the Memory tab reads for its layout breakpoint: every query answers "no match".
  */
+import "../../src/web-app/plugin-host";
 import { vi } from "vitest";
 import { createElement as h, type ReactElement } from "react";
 
 import { Link, Outlet, RouterProvider, createMemoryRouter } from "react-router";
+import { SessionAiChatLayer } from "@prismshadow/penguin-library-session/web";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import type {
   AgentConfigResponse,
@@ -1645,7 +1647,11 @@ export async function mountAgentApp(
             h(
               ProjectProvider,
               null,
-              h(MachinesProvider, null, h(SessionsProvider, null, h(Outlet), ...layers)),
+              h(
+                MachinesProvider,
+                null,
+                h(SessionsProvider, null, h(SessionAiChatLayer), h(Outlet), ...layers),
+              ),
             ),
           ),
         ),

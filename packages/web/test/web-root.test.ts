@@ -89,6 +89,7 @@ import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents
 import { OrgRoutes } from "@prismshadow/penguin-library-organization/web/company/org-routes";
 import { HomeRedirect } from "@prismshadow/penguin-library-organization/web/company/home-redirect";
 import { ChatPage } from "@prismshadow/penguin-library-session/web/chat/chat-page";
+import { SessionAiChatLayer } from "@prismshadow/penguin-library-session/web";
 import {
   CompanyProvider,
   companyUserEvents,
@@ -324,6 +325,7 @@ describe("the booted shell slots", () => {
 
   it("mounts the layers beside the columns in their order, the dock's scope last", () => {
     expect(codeByOrder(layers.filter((layer) => layer.data.area !== "page"))).toEqual([
+      SessionAiChatLayer,
       TerminalDockRuntime,
       ShortcutRuntime,
       SettingsLayer,

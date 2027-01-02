@@ -22,6 +22,8 @@ import {
   ICONS,
   Input,
   Modal,
+  AiExamples,
+  PromptFold,
   Tabs,
   buttonClass,
   discardUnsaved,
@@ -32,8 +34,7 @@ import {
   type Failure,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { AiExamples, PromptFold, useAiBridge } from "@prismshadow/penguin-web/internal-hub";
-import { ApiError, S, failureOf, toneInk } from "@prismshadow/penguin-web/internal";
+import { ApiError, S, executeCommand, failureOf, toneInk } from "@prismshadow/penguin-web/internal";
 import {
   buildPluginImportPrompt,
   isNpmPluginName,
@@ -364,6 +365,7 @@ export function ImportPluginTabs({
           autoComplete="off"
         />
         <AiExamples
+          title={S.aiCreate.examplesTitle}
           examples={S.plugins.importExamples.map((example) => ({
             ...example,
             prompt: `https://github.com/Prism-Shadow/penguin-harness/tree/main/plugins/${example.key}`,
@@ -371,7 +373,7 @@ export function ImportPluginTabs({
           value={source}
           onChange={(source) => form.patch({ source })}
         />
-        <PromptFold text={prompt} />
+        <PromptFold text={prompt} title={S.aiCreate.fullPrompt} copyLabel={S.aiCreate.copyPrompt} />
         <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
@@ -473,7 +475,6 @@ export function ImportPluginModal({
   onClose,
   onInstalled,
 }: ImportPluginModalProps) {
-  const { openAiChat } = useAiBridge();
   const requestClose = useGuardedClose(onClose, PLUGIN_IMPORT_SCOPE);
 
   const landed = (outcome: PluginInstallOutcome | null, fallbackName: string) => {
@@ -503,7 +504,11 @@ export function ImportPluginModal({
                 // The source goes with the chat, so nothing typed is left to lose; forgotten
                 // first, or the leave guard would hold the move to the conversation.
                 discardUnsaved(PLUGIN_IMPORT_SCOPE);
-                openAiChat({ agentId, text, machineId: machine?.machineId ?? null });
+                void executeCommand("session.openAiChat", {
+                  agentId,
+                  text,
+                  machineId: machine?.machineId ?? null,
+                });
                 onClose();
               }
         }

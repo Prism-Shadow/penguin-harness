@@ -41,13 +41,13 @@ import {
   ListRow,
   NoticeStrip,
   SettingsList,
+  SkillTile,
   StatusMark,
   toastAttention,
   toastSuccess,
   type ToneName,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import {
   formatRelativeLong,
   acceptPluginModuleRequests,

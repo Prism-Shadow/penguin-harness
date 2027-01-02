@@ -37,7 +37,11 @@ export {
   DRAFT_SESSION_ID,
   HistoryFileLoading,
   MachineCover,
+  OPEN_AI_CHAT_COMMAND,
   STEER_MODE_KEY,
+  SessionAiChatLayer,
+  aiChatRouteState,
+  buildAiDraft,
   clearDraft,
   clearDraftChatDefaults,
   clearDraftModelRef,
@@ -54,8 +58,11 @@ export {
   useMachineReach,
   useNewChat,
   useProjectApps,
+  useAiBridge,
 } from "./chat";
 export type {
+  AiChatRequest,
+  AiChatRouteState,
   ChatDefaultsChangedDetail,
   DraftCache,
   DraftStorage,

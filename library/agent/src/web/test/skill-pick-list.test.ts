@@ -8,7 +8,7 @@
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { SkillPickList } from "@prismshadow/penguin-library-agent/web/skills";
+import { SkillPickList } from "@prismshadow/penguin-ui";
 import { en, LocaleProvider, setActiveStrings } from "@prismshadow/penguin-web/internal";
 import { field, mount, type, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
@@ -53,6 +53,8 @@ describe("an empty search in the pick list", () => {
           selected: [],
           onToggle: () => undefined,
           emptyHint: "Nothing to pick.",
+          searchPlaceholder: en.chat.skillsSearchPlaceholder,
+          noMatchHint: en.chat.skillsNoMatch,
         }),
       ),
     );

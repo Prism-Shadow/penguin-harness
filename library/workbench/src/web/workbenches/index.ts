@@ -21,3 +21,9 @@ export type {
 } from "@prismshadow/penguin-web/internal";
 
 export { WorkbenchPageStatus } from "./workbench-page-status";
+export {
+  WorkbenchRepairButton,
+  useWorkbenchRepair,
+  workbenchRepairRequest,
+} from "./workbench-repair";
+export type { WorkbenchRepairRequest } from "./workbench-repair";

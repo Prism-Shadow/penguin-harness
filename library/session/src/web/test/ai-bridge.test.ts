@@ -4,10 +4,7 @@
  * machine's agent, a Workspace on that machine, since its agent runs nowhere else.
  */
 import { describe, expect, it } from "vitest";
-import {
-  aiChatRouteState,
-  buildAiDraft,
-} from "@prismshadow/penguin-library-agent/web/ai-create/ai-bridge";
+import { aiChatRouteState, buildAiDraft } from "@prismshadow/penguin-library-session/web";
 
 describe("buildAiDraft", () => {
   it("merges over the cached draft, so the model carry-over survives", () => {

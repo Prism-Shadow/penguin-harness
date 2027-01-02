@@ -18,9 +18,16 @@
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
-import { GlyphIcon, ICON_GAP, ICON_SIZE, ICONS, Pill, RuledSection } from "@prismshadow/penguin-ui";
+import {
+  GlyphIcon,
+  ICON_GAP,
+  ICON_SIZE,
+  ICONS,
+  Pill,
+  RuledSection,
+  SkillIcon,
+} from "@prismshadow/penguin-ui";
 import { S, glyphOf, useSessionsIfAny } from "@prismshadow/penguin-web/internal";
-import { SkillIcon } from "@prismshadow/penguin-web/internal-hub";
 import type { PluginPage, PluginSectionRef } from "./lib/plugin-pages";
 import { PluginsSection } from "./plugins-section";
 import { useSettingsNavigation } from "./settings-navigation";
