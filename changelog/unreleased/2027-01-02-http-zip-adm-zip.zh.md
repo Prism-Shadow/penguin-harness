@@ -3,7 +3,7 @@
 - **Date:** 2027-01-02
 - **Type:** refactor
 - **Scope:** `library/http`
-- **PR:** [#2093](https://github.com/Prism-Shadow/penguin-harness/pull/2093)
+- **PR:** [#2652](https://github.com/Prism-Shadow/penguin-harness/pull/2652)
 
 [English](2027-01-02-http-zip-adm-zip.md)
 
