@@ -97,13 +97,22 @@ describe.runIf(hasPqTlsRuntime)("bindServer TLS 1.3 + pre-auth gate", () => {
   let ca: string;
   let server: BoundServer;
   const fetchSpy = vi.fn(
-    (req: Request) => new Response(req.headers.get("authorization") ?? "served", { status: 200 }),
+    (req: Request, env: { incoming: { headers: Record<string, unknown> } }) =>
+      new Response(
+        JSON.stringify({
+          auth: req.headers.get("authorization"),
+          reqBootstrap: req.headers.get(SYS_BOOTSTRAP_HEADER),
+          rawBootstrap: env.incoming.headers[SYS_BOOTSTRAP_HEADER] ?? null,
+        }),
+        { status: 200 },
+      ),
   );
-  const upgradeSpy = vi.fn((_req, socket) =>
+  const upgradeSpy = vi.fn((req: { headers: Record<string, unknown> }, socket) => {
+    expect(req.headers[SYS_BOOTSTRAP_HEADER]).toBeUndefined();
     socket.end(
       "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
-    ),
-  );
+    );
+  });
 
   beforeAll(async () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-server-tls-"));
@@ -168,14 +177,15 @@ describe.runIf(hasPqTlsRuntime)("bindServer TLS 1.3 + pre-auth gate", () => {
     ).toMatchObject({ status: 403 });
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    expect(
-      await tlsGet(server.port, ca, {
-        [SYS_BOOTSTRAP_HEADER]: TOKEN,
-        Authorization: "Bearer app-api-token",
-      }),
-    ).toMatchObject({
-      status: 200,
-      body: "Bearer app-api-token",
+    const authed = await tlsGet(server.port, ca, {
+      [SYS_BOOTSTRAP_HEADER]: TOKEN,
+      Authorization: "Bearer app-api-token",
+    });
+    expect(authed.status).toBe(200);
+    expect(JSON.parse(authed.body)).toEqual({
+      auth: "Bearer app-api-token",
+      reqBootstrap: null,
+      rawBootstrap: null,
     });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });

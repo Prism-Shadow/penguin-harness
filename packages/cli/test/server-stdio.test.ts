@@ -151,11 +151,22 @@ describe.runIf(hasPqTlsRuntime && fs.existsSync(CLI_BIN))("penguin server stdio 
       token: TOKEN,
     };
 
+    const envFile = path.join(tmpDir, "custom.env");
+    fs.writeFileSync(envFile, `PENGUIN_HOME=${tmpDir}\nDOTENV_CONFIG_QUIET=false\n`);
+    const childEnv: Record<string, string> = {};
+    for (const [k, v] of Object.entries(process.env)) {
+      if (v !== undefined && k !== "PENGUIN_HOME") childEnv[k] = v;
+    }
+    childEnv.DOTENV_CONFIG_PATH = envFile;
+    childEnv.DOTENV_CONFIG_DEBUG = "true";
+    childEnv.DOTENV_CONFIG_QUIET = "false";
+
     const client = new Client({ name: "e2e-hub", version: "1.0.0" });
     await client.connect(
       new StdioClientTransport({
         command: process.execPath,
-        args: [CLI_BIN, "server", "stdio", "--root", tmpDir],
+        args: [CLI_BIN, "server", "stdio"],
+        env: childEnv,
         stderr: "pipe",
       }),
     );

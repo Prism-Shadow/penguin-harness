@@ -1,13 +1,11 @@
 /** `penguin`: the CLI built into this binary. */
 // First import on purpose: it installs the node:sqlite warning filter, and the graph
 // below reaches that builtin while it loads (see warnings.ts).
-import "./warnings.js";
-import { config as loadDotenv } from "dotenv";
+import { loadCliDotenv } from "./warnings.js";
 import { cli } from "./index.js";
 import { exitBelowNodeFloor } from "./node-floor-check.js";
 
-// Quiet: MCP stdio subcommands own stdout strictly for NDJSON frames.
-loadDotenv({ quiet: true });
+loadCliDotenv();
 
 exitBelowNodeFloor();
 cli(process.argv.slice(2))

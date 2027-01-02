@@ -97,6 +97,8 @@ function listenOnAddress(
             headers: { "content-type": "application/json", "cache-control": "no-store" },
           });
         }
+        delete (env as HttpBindings).incoming.headers[BOOTSTRAP_HEADER];
+        request.headers.delete(BOOTSTRAP_HEADER);
       }
       return current()?.fetch(request, env as HttpBindings) ?? startingResponse();
     },
@@ -125,6 +127,7 @@ function listenOnAddress(
           refuseUpgrade(socket, check.status);
           return true;
         }
+        delete req.headers[BOOTSTRAP_HEADER];
       }
       return rawEmit(event, ...args);
     }) as typeof server.emit;
