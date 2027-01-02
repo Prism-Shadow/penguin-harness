@@ -192,7 +192,7 @@ export function widePlan(width: number, height: number): Plan {
     cases: around(
       stops.evolve,
       [
-        { side: "-y", count: 3, shift: 0.95 },
+        { side: "-y", count: 3, shift: 1.12 },
         { side: "+x", count: 3, shift: 0.1 },
       ],
       { size: 0.84, gap: 0.28, step: 1.12 },
@@ -203,7 +203,7 @@ export function widePlan(width: number, height: number): Plan {
       review: { x: view.ox, y: view.oy + 2.2 * u, align: "center" },
       evolve: { x: width - side, y: mid + 2.45 * u, align: "right" },
     },
-    agent: 3.3,
+    agent: 3.2,
     under: { way: 1, home: 0.66 },
     tag: 1,
   };
@@ -247,7 +247,7 @@ export function tallPlan(width: number, height: number): Plan {
       ],
       false,
     ),
-    halt: 1.7,
+    halt: 0.9,
     sources: around(
       stops.explore,
       [
