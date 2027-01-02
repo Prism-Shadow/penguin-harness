@@ -28,9 +28,11 @@ import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-s
 import {
   Channels,
   Config,
+  Hmr,
   HmrControl,
   Paths,
   Proxy,
+  PushedBuildHost,
   ResourceGroups,
 } from "@prismshadow/penguin-library-http/host-ports";
 import { ConsoleLog, Log } from "@prismshadow/penguin-library-log";
@@ -427,10 +429,12 @@ export {
   Clock,
   Config,
   ConsoleLog,
+  Hmr,
   HmrControl,
   Log,
   Paths,
   Proxy,
+  PushedBuildHost,
   ResourceGroups,
   SystemClock,
 };
@@ -444,19 +448,6 @@ export type ChannelApi = Pick<
 /** Compile-time proof the hub satisfies the library's Channels port, its structural
  * ChannelApi twin included. */
 export type _ChannelsCheck = ChannelHub extends Channels ? true : never;
-
-/** The hot-update host: the cross-generation resource registry and the current App. */
-@Interface()
-export abstract class Hmr {
-  abstract resources: Resources;
-  abstract ensure(): Promise<Opaque<"PlatformInstance", Awaited<ReturnType<HmrHost["ensure"]>>>>;
-  abstract resolveWebSource(): Opaque<
-    "WebSource",
-    NonNullable<ReturnType<HmrHost["resolveWebSource"]>>
-  > | null;
-  abstract assetsDir(): string | null;
-  abstract dispose(): void;
-}
 export type _HmrCheck = HmrHost extends Hmr ? true : never;
 
 export type DesktopApi = Pick<

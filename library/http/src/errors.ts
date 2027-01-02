@@ -23,6 +23,9 @@ export type { ErrorBody, ErrorDetails };
 const HTTP_ERROR_BRAND = Symbol.for("penguin.http-error");
 
 export class HttpError extends Error {
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return isHttpError(value);
+  }
   constructor(
     readonly status: number,
     readonly code: string,

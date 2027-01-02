@@ -82,6 +82,12 @@ export function sniffImageMime(bytes: Uint8Array): string | null {
  * too large or the download failed".
  */
 export class MessagingMediaTooLargeError extends Error {
+  static readonly #brand = Symbol.for("penguin.messaging.MessagingMediaTooLargeError");
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return (
+      typeof value === "object" && value !== null && MessagingMediaTooLargeError.#brand in value
+    );
+  }
   /**
    * The ceiling that actually refused this transfer, which is not necessarily the one the
    * caller asked for: a connector may narrow it further because its own platform does (the
@@ -95,6 +101,7 @@ export class MessagingMediaTooLargeError extends Error {
     super(`${what} is larger than the ${Math.floor(maxBytes / (1024 * 1024))}MB limit`);
     this.name = "MessagingMediaTooLargeError";
     this.maxBytes = maxBytes;
+    Object.defineProperty(this, MessagingMediaTooLargeError.#brand, { value: true });
   }
 }
 
@@ -112,6 +119,10 @@ export class MessagingMediaTooLargeError extends Error {
  * request config, and that is where credentials live.
  */
 export class MessagingPermissionError extends Error {
+  static readonly #brand = Symbol.for("penguin.messaging.MessagingPermissionError");
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return typeof value === "object" && value !== null && MessagingPermissionError.#brand in value;
+  }
   constructor(
     readonly scopes: readonly string[],
     readonly grantUrl: string | null,
@@ -119,6 +130,7 @@ export class MessagingPermissionError extends Error {
   ) {
     super(message);
     this.name = "MessagingPermissionError";
+    Object.defineProperty(this, MessagingPermissionError.#brand, { value: true });
   }
 }
 
@@ -137,9 +149,14 @@ export class MessagingPermissionError extends Error {
  * record says about it.
  */
 export class MessagingUnsupportedError extends Error {
+  static readonly #brand = Symbol.for("penguin.messaging.MessagingUnsupportedError");
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return typeof value === "object" && value !== null && MessagingUnsupportedError.#brand in value;
+  }
   constructor(message: string) {
     super(message);
     this.name = "MessagingUnsupportedError";
+    Object.defineProperty(this, MessagingUnsupportedError.#brand, { value: true });
   }
 }
 
@@ -154,9 +171,14 @@ export class MessagingUnsupportedError extends Error {
  * error record says — none of it is posted into the chat.
  */
 export class MessagingOutboundCapError extends Error {
+  static readonly #brand = Symbol.for("penguin.messaging.MessagingOutboundCapError");
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return typeof value === "object" && value !== null && MessagingOutboundCapError.#brand in value;
+  }
   constructor(message: string) {
     super(message);
     this.name = "MessagingOutboundCapError";
+    Object.defineProperty(this, MessagingOutboundCapError.#brand, { value: true });
   }
 }
 

@@ -44,6 +44,42 @@
     "./app-initializers": {
       "types": "./dist/app-initializers.d.ts",
       "import": "./dist/app-initializers.js"
+    },
+    "./sse": {
+      "types": "./dist/sse.d.ts",
+      "import": "./dist/sse.js"
+    },
+    "./amsp/cors": {
+      "types": "./dist/amsp/cors.d.ts",
+      "import": "./dist/amsp/cors.js"
+    },
+    "./amsp/keys": {
+      "types": "./dist/amsp/keys.d.ts",
+      "import": "./dist/amsp/keys.js"
+    },
+    "./amsp/module": {
+      "types": "./dist/amsp/module.d.ts",
+      "import": "./dist/amsp/module.js"
+    },
+    "./amsp/routes": {
+      "types": "./dist/amsp/routes.d.ts",
+      "import": "./dist/amsp/routes.js"
+    },
+    "./amsp/audio-input": {
+      "types": "./dist/amsp/audio-input.d.ts",
+      "import": "./dist/amsp/audio-input.js"
+    },
+    "./amsp/session-stream": {
+      "types": "./dist/amsp/session-stream.d.ts",
+      "import": "./dist/amsp/session-stream.js"
+    },
+    "./amsp/approvals": {
+      "types": "./dist/amsp/approvals.d.ts",
+      "import": "./dist/amsp/approvals.js"
+    },
+    "./amsp/run-stream": {
+      "types": "./dist/amsp/run-stream.d.ts",
+      "import": "./dist/amsp/run-stream.js"
     }
   },
   "scripts": {

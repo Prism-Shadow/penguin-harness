@@ -34,6 +34,7 @@ import type {
   IfaceTable,
   Instance,
   ManifestTable,
+  ModuleClass,
   ModuleDef,
   ModuleTree,
 } from "@prismshadow/penguin-core/kernel";
@@ -45,6 +46,8 @@ import {
   initialDoc,
   ModuleBootError,
   moduleDefOf,
+  moduleMetaOf,
+  overrideModuleDef,
   upgrade,
 } from "@prismshadow/penguin-core/kernel";
 import type { HmrHost, PlatformBundle } from "@prismshadow/penguin-hmr";
@@ -196,6 +199,23 @@ export function readAppPluginNames(dir: string): string[] {
     throw new Error(`App plugin manifest declares no valid required plugins: ${manifestPath}`);
   }
   return entries.map(([name]) => name);
+}
+
+function applyInstanceReplacements(
+  defs: readonly ModuleDef[],
+  instances: ReadonlyMap<string, readonly [ModuleClass, object]>,
+): ModuleDef[] {
+  if (instances.size === 0) return [...defs];
+  return defs.map((def) => {
+    const pair = instances.get(def.manifest.name);
+    const children =
+      def.children !== undefined && def.children.length > 0
+        ? applyInstanceReplacements(def.children, instances)
+        : def.children;
+    const withChildren = children === def.children ? def : { ...def, children };
+    if (pair === undefined) return withChildren;
+    return overrideModuleDef(withChildren, pair[0], pair[1]);
+  });
 }
 
 function applyModuleReplacements(
@@ -856,13 +876,23 @@ async function createInner(
     // COMPAT(0.3.0): pre-boot 0.2.x DB compatibility (see ./compat.ts).
     runPreBootDbCompat(caps.db);
     const isSwap = inherited !== undefined;
+    const instanceOverrides = new Map<string, readonly [ModuleClass, object]>();
+    if (takenOver) {
+      instanceOverrides.set(moduleMetaOf(AgentStateStore).name, [AgentStateStore, handed.state]);
+    }
+    for (const pair of caps.replacements) {
+      instanceOverrides.set(moduleMetaOf(pair[0]).name, pair);
+    }
     ({ tree, unsatisfied } = await bootKept((kept) =>
       bootModules(
         platformDef(
           caps,
           adoptable,
           [
-            ...applyModuleReplacements(plugins.requiredModules(), kept.replacements),
+            ...applyInstanceReplacements(
+              applyModuleReplacements(plugins.requiredModules(), kept.replacements),
+              instanceOverrides,
+            ),
             ...kept.modules,
           ],
           kept.replacements,

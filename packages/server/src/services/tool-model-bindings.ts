@@ -18,7 +18,7 @@ import type {
 } from "@prismshadow/penguin-library-project";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hmr } from "../hmr/capabilities.js";
-import type { Machines } from "../machines/service.js";
+import type { Machines } from "@prismshadow/penguin-library-machine/service";
 import { pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
 import type { ToolBindingsChangedEvent } from "@prismshadow/penguin-library-model";
 import { toolModelBindingRoutes } from "@prismshadow/penguin-library-model/tool-model-bindings-routes";

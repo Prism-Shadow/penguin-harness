@@ -419,12 +419,17 @@ function scopeDenialDetail(msg: string): { scopes: string[]; grantUrl: string | 
  * retry would put the reply in the chat twice.
  */
 export class FeishuApiError extends Error {
+  static readonly #brand = Symbol.for("penguin.messaging.FeishuApiError");
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return typeof value === "object" && value !== null && FeishuApiError.#brand in value;
+  }
   constructor(
     message: string,
     readonly code: number | undefined,
   ) {
     super(message);
     this.name = "FeishuApiError";
+    Object.defineProperty(this, FeishuApiError.#brand, { value: true });
   }
 }
 

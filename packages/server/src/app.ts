@@ -68,7 +68,7 @@ import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { WEB_APP_CSP } from "@prismshadow/penguin-library-http/page-csp";
 import { serveFile } from "@prismshadow/penguin-library-http/static-files";
 import type { WebFiles } from "@prismshadow/penguin-library-http/ui-runtime";
-import { AMSP_PREFIX, amspAllowOrigin } from "./amsp/cors.js";
+import { AMSP_PREFIX, amspAllowOrigin } from "@prismshadow/penguin-library-platform/amsp/cors";
 import { mintApiToken, storeApiToken } from "@prismshadow/penguin-library-auth/api-token";
 import { pluginHostFrom, type PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import {

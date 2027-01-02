@@ -127,6 +127,10 @@
       "types": "./dist/routes.d.ts",
       "import": "./dist/routes.js"
     },
+    "./runtime-module": {
+      "types": "./dist/runtime-module.d.ts",
+      "import": "./dist/runtime-module.js"
+    },
     "./scan-flow": {
       "types": "./dist/scan-flow.d.ts",
       "import": "./dist/scan-flow.js"
@@ -202,6 +206,8 @@
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
+    "@prismshadow/penguin-library-machine": "workspace:*",
     "@prismshadow/penguin-library-observability": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",

@@ -13,7 +13,7 @@ import {
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { audioBase64 } from "./audio-input.js";
-import { badRequest } from "../http/validate.js";
+import { badRequest } from "@prismshadow/penguin-library-http/validate";
 import {
   INLINE_IMAGE_MAX_BYTES,
   INLINE_IMAGE_MAX_MB,

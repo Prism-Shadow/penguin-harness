@@ -225,6 +225,10 @@
       "types": "./dist/routes.d.ts",
       "import": "./dist/routes.js"
     },
+    "./runtime-module": {
+      "types": "./dist/runtime-module.d.ts",
+      "import": "./dist/runtime-module.js"
+    },
     "./transport": {
       "types": "./dist/transport/index.d.ts",
       "import": "./dist/transport/index.js"
@@ -275,7 +279,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
+    "build": "pek build --project tsconfig.plugin.json --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",
@@ -285,11 +289,16 @@
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
+    "@prismshadow/penguin-library-observability": "workspace:*",
+    "@prismshadow/penguin-library-plugin": "workspace:*",
+    "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
+    "@prismshadow/penguin-library-workbench": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "hono": "4.13.24",
     "semver": "^7.8.6",

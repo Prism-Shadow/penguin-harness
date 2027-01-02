@@ -82,9 +82,9 @@ import {
 } from "@prismshadow/penguin-library-session/runtime/stream-images";
 import { SESSION_ROUTES_BASE } from "@prismshadow/penguin-library-trace/trace-images";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
-import { audioBase64 } from "../../amsp/audio-input.js";
-import { amspSessionStream } from "../../amsp/session-stream.js";
-import { pendingApprovals } from "../../amsp/approvals.js";
+import { audioBase64 } from "@prismshadow/penguin-library-platform/amsp/audio-input";
+import { amspSessionStream } from "@prismshadow/penguin-library-platform/amsp/session-stream";
+import { pendingApprovals } from "@prismshadow/penguin-library-platform/amsp/approvals";
 import {
   PREVIEW_TOKEN_TTL_MS,
   resolvePreviewTarget,
@@ -217,7 +217,7 @@ import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-
 import { removeTree } from "@prismshadow/penguin-library-http/remove-tree";
 import { skippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { FileReveal, WorkspaceFiles } from "../../mechanisms/workspace.js";
-import type { Machines } from "../../machines/service.js";
+import type { Machines } from "@prismshadow/penguin-library-machine/service";
 import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";

@@ -12,7 +12,7 @@ import type { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { MachineApi } from "@prismshadow/penguin-library-machine/machine-api";
 import type { ProxyTarget } from "@prismshadow/penguin-library-machine/proxy";
-import type { MachinesService } from "../../src/machines/service.js";
+import type { MachinesService } from "@prismshadow/penguin-library-machine/service";
 
 /** One machine of a Project, as projectApis lists it. */
 export interface FleetMachineDouble {

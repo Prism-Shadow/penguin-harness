@@ -110,9 +110,9 @@ import { MACHINE_SCHEMA } from "@prismshadow/penguin-library-machine";
 import { PROJECTS_SCHEMA } from "@prismshadow/penguin-library-project";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { MachineAnswers } from "@prismshadow/penguin-library-machine/answer-cache";
-import { MachinesService } from "../src/machines/service.js";
+import { MachinesService } from "@prismshadow/penguin-library-machine/service";
 import { TraceCache, dirNameOf } from "@prismshadow/penguin-library-machine/trace-cache";
-import type { MachinesEffects } from "../src/machines/service.js";
+import type { MachinesEffects } from "@prismshadow/penguin-library-machine/service";
 import { remoteLayoutFor } from "@prismshadow/penguin-library-machine/layout";
 import type { RemoteLayout } from "@prismshadow/penguin-library-machine/layout";
 import type {

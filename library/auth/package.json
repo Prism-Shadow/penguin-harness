@@ -114,6 +114,10 @@
     "./app-env": {
       "types": "./dist/app-env.d.ts",
       "import": "./dist/app-env.js"
+    },
+    "./stream-revocation": {
+      "types": "./dist/stream-revocation.d.ts",
+      "import": "./dist/stream-revocation.js"
     }
   },
   "scripts": {

@@ -15,9 +15,9 @@
  * `approval_decision`, on the stream like every record.
  */
 import type { Context } from "hono";
-import { badRequest } from "../http/validate.js";
-import type { Channels } from "../hmr/capabilities.js";
-import type { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
+import { badRequest } from "@prismshadow/penguin-library-http/validate";
+import type { Channels } from "@prismshadow/penguin-library-http/host-ports";
+import type { SessionManager } from "../session-manager.js";
 import type { ApprovalsResponse } from "@prismshadow/amsp";
 
 export interface ApprovalsDeps {

@@ -399,6 +399,10 @@ export function qqSendErrorText(errCode: number | undefined, message: string): s
  * platform's own codes name rules and budgets, not whether the next send meets the same no.
  */
 export class QQApiError extends MessagingChannelError {
+  static readonly #brand = Symbol.for("penguin.messaging.QQApiError");
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return typeof value === "object" && value !== null && QQApiError.#brand in value;
+  }
   constructor(
     message: string,
     readonly code: number | undefined,
@@ -406,6 +410,7 @@ export class QQApiError extends MessagingChannelError {
   ) {
     super(message, recovers);
     this.name = "QQApiError";
+    Object.defineProperty(this, QQApiError.#brand, { value: true });
   }
 }
 

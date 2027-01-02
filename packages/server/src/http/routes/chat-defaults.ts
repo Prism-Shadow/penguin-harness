@@ -21,7 +21,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { optionalEnum, optionalString, readJson, requireValidId } from "../validate.js";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
-import type { Machines } from "../../machines/service.js";
+import type { Machines } from "@prismshadow/penguin-library-machine/service";
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface ChatDefaultsRouteDeps {

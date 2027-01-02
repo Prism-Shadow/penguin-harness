@@ -1,46 +1,47 @@
 /**
- * The messaging domain's assembly nodes, bound to the server's own mechanisms
- * (services+http+cli restack S8): the bridge module, its tuning node, and the bot-accounts
- * module. The engine, the connectors and the route factories live in
- * @prismshadow/penguin-library-messaging — this file only binds ports and declares the
- * HTTP route contributions.
+ * The messaging domain's runtime assembly nodes: the bridge module, its tuning node,
+ * the bot-accounts module, and `MessagingHubModule` assembling them alongside the six
+ * connector/scan transport providers.
  */
 import { Bind, Component, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import type { Slot, ClassCtx } from "@prismshadow/penguin-core/kernel";
-import { Hono } from "hono";
-import type { Channels, Clock, Log, Paths } from "../../hmr/capabilities.js";
-import type { Machines } from "../../machines/service.js";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import {
-  MessagingBridge,
-  type Messaging,
-  type MessagingSlots,
-  type MessagingTaskRunner,
-  type MessagingTuning,
-} from "@prismshadow/penguin-library-messaging/bridge";
-import type { MessagingChannelConnector } from "@prismshadow/penguin-library-messaging/connector";
-import { sessionMessagingRoutes } from "@prismshadow/penguin-library-messaging/routes";
-import type { ScanFlow } from "@prismshadow/penguin-library-messaging/scan-flow";
-import type { MessagingScanFlow } from "@prismshadow/penguin-library-messaging/scan-routes";
-import { QqScanFlow } from "@prismshadow/penguin-library-messaging/qq-scan";
-import { WechatScanFlow } from "@prismshadow/penguin-library-messaging/wechat-scan";
-import { FeishuMessaging } from "@prismshadow/penguin-library-messaging/feishu-connector";
-import { TelegramMessaging } from "@prismshadow/penguin-library-messaging/telegram-connector";
-import { QqMessaging } from "@prismshadow/penguin-library-messaging/qq-connector";
-import { WechatMessaging } from "@prismshadow/penguin-library-messaging/wechat-connector";
-import {
-  messagingAccountsRoutes,
-  messagingAccountHoldersRoutes,
-} from "@prismshadow/penguin-library-messaging/account-routes";
-import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
+import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
+import type { Hono } from "hono";
+import type { Channels, Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Clock } from "@prismshadow/penguin-library-sys";
+import type { Log } from "@prismshadow/penguin-library-log";
+import type { Machines } from "@prismshadow/penguin-library-machine/service";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { WorkspaceFiles } from "@prismshadow/penguin-library-workspace";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { Access } from "@prismshadow/penguin-library-project";
 import { toAttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
+import {
+  Messaging,
+  MessagingBridge,
+  type MessagingSlots,
+  type MessagingTaskRunner,
+  type MessagingTuning,
+} from "./bridge.js";
+import type { MessagingChannelConnector } from "./connector.js";
+import { sessionMessagingRoutes } from "./routes.js";
+import type { ScanFlow } from "./scan-flow.js";
+import type { MessagingScanFlow } from "./scan-routes.js";
+import { QQScanTransportProvider, QqScanFlow } from "./qq-scan.js";
+import { WeChatScanTransportProvider, WechatScanFlow } from "./wechat-scan.js";
+import { FeishuMessaging, FeishuSdkProvider } from "./feishu-connector.js";
+import { TelegramMessaging, TelegramTransportProvider } from "./telegram-connector.js";
+import { QQTransportProvider, QqMessaging } from "./qq-connector.js";
+import { WeChatTransportProvider, WechatMessaging } from "./wechat-connector.js";
+import {
+  messagingAccountsRoutes,
+  messagingAccountHoldersRoutes,
+} from "./account-routes.js";
+import type { MessagingBindings } from "./messaging.js";
 
-export type { Messaging, MessagingSlots };
+export { Messaging };
+export type { MessagingSlots };
 
 @Module({
   contributes: {
@@ -164,3 +165,20 @@ export class MessagingAccountsModule {
     this.accountHoldersRoutes = messagingAccountHoldersRoutes(deps);
   }
 }
+
+/** External messaging connectors (Feishu, Telegram, QQ, WeChat), account stores, and message routing. */
+@Module({
+  children: [
+    FeishuSdkProvider,
+    TelegramTransportProvider,
+    QQTransportProvider,
+    QQScanTransportProvider,
+    WeChatTransportProvider,
+    WeChatScanTransportProvider,
+    DefaultMessagingTuning,
+    MessagingModule,
+    MessagingAccountsModule,
+  ],
+  exports: [Messaging],
+})
+export class MessagingHubModule {}

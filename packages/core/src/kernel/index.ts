@@ -52,6 +52,7 @@ export {
   moduleDefOf,
   moduleMetaOf,
   ModuleBootError,
+  overrideModuleDef,
   Provide,
   Use,
   wire,

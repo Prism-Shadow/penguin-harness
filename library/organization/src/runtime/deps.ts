@@ -230,6 +230,10 @@ export abstract class OrgRuns {
   abstract onModelChanged(
     listener: (sessionId: string, model: { provider: string; modelId: string }) => void,
   ): () => void;
+  /** Marks an Agent as deleting and aborts its active runs, returning promises that settle when they wind down. */
+  abstract beginAgentDeletion(projectId: string, agentId: string): Promise<void>[];
+  /** Clears the deleting flag once an Agent's folder has been moved aside (or removal failed). */
+  abstract endAgentDeletion(projectId: string, agentId: string): void;
 }
 
 @Interface()

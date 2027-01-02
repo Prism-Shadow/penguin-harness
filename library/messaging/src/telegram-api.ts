@@ -328,6 +328,10 @@ interface TelegramEnvelope<T> {
  * acts. A body with no code at all is judged by the status it arrived with.
  */
 export class TelegramApiError extends MessagingChannelError {
+  static readonly #brand = Symbol.for("penguin.messaging.TelegramApiError");
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return typeof value === "object" && value !== null && TelegramApiError.#brand in value;
+  }
   constructor(
     message: string,
     readonly errorCode: number | undefined,
@@ -335,6 +339,7 @@ export class TelegramApiError extends MessagingChannelError {
   ) {
     super(message, recovers);
     this.name = "TelegramApiError";
+    Object.defineProperty(this, TelegramApiError.#brand, { value: true });
   }
 }
 

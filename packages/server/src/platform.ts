@@ -39,23 +39,14 @@ import {
   Log,
   Paths,
   Proxy,
+  PushedBuildHost,
   ResourceGroups,
 } from "./hmr/capabilities.js";
+import { readPushedBuild, writePushedBuild } from "./hmr/pushed-build.js";
 import { AppInitializersHostModule } from "./runtime/app-initializers.js";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
-import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
-import {
-  DefaultMessagingTuning,
-  MessagingAccountsModule,
-  MessagingModule,
-} from "./runtime/messaging/module.js";
-import { FeishuSdkProvider } from "@prismshadow/penguin-library-messaging/feishu-connector";
-import { TelegramTransportProvider } from "@prismshadow/penguin-library-messaging/telegram-connector";
-import { QQTransportProvider } from "@prismshadow/penguin-library-messaging/qq-connector";
-import { QQScanTransportProvider } from "@prismshadow/penguin-library-messaging/qq-scan";
-import { WeChatTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-connector";
-import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-scan";
+import { MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
 import { PluginConfig, PluginConfigProvider } from "@prismshadow/penguin-library-plugin/config";
 import type { PluginSettingsStore } from "@prismshadow/penguin-library-plugin/ports";
 import {
@@ -128,15 +119,7 @@ import { SessionActivity } from "@prismshadow/penguin-library-session/runtime/se
 import { ProjectsRoutes } from "@prismshadow/penguin-library-workspace/dirs-routes";
 import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
 import { SchedulerRoutes } from "./http/routes/schedules.js";
-import { MachineIdentityModule, MachinesModule } from "./machines/service.js";
-import {
-  OrgScheduler,
-  OrgService,
-} from "@prismshadow/penguin-library-organization/runtime/service";
-import { OrganizationModule } from "./runtime/organization/module.js";
-import { OrgRoutes } from "./http/routes/organizations.js";
 import { OrgRuns, OrgSessions } from "@prismshadow/penguin-library-organization/runtime/deps";
-import { SessionForwardRoutes } from "./machines/session-forward.js";
 import { HistoryLinesRoutes } from "./http/routes/history-lines.js";
 import { HistoryRoutes } from "./http/routes/history.js";
 import { ProjectAdminRoutes } from "./http/routes/projects.js";
@@ -209,7 +192,6 @@ import {
   WorkbenchFrameOriginProvider,
   WorkbenchPlatformTableProvider,
 } from "./plugin/platform-ports.js";
-import { ThemeRoutes } from "./http/routes/themes.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { TraceIndex, Traces } from "@prismshadow/penguin-library-trace/trace";
 import { AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
@@ -226,7 +208,6 @@ import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule, type HttpErrorSink } from "./http/app.js";
 import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
 import { WebModule, WebShell } from "./http/routes/contributions.js";
-import { AmspRoutes } from "./amsp/module.js";
 
 /**
  * The platform's module tree: the root module and its children, in one place.
@@ -260,6 +241,17 @@ export class RuntimeAssetUnpacker implements AssetUnpacker {
   }
 }
 
+/** Host adapter over `hmr/pushed-build.ts` so library plugins never import server HMR storage. */
+@Component()
+export class RuntimePushedBuild implements PushedBuildHost {
+  readBuild(dataRoot: string): Buffer | null {
+    return readPushedBuild(dataRoot);
+  }
+  writeBuild(hmrDir: string, build: Parameters<typeof writePushedBuild>[1], at: Date): Promise<string> {
+    return writePushedBuild(hmrDir, build, at);
+  }
+}
+
 /** Host locator exposing the data root and server package directory for base `docs-bundle/` discovery. */
 @Interface()
 export abstract class DocsBundleLocator {
@@ -290,6 +282,7 @@ export class RuntimeDocsBundleLocator implements DocsBundleLocator {
     RuntimeHmr,
     RuntimeHmrControl,
     RuntimeAssetUnpacker,
+    RuntimePushedBuild,
     RuntimeDocsBundleLocator,
     RuntimeDesktop,
     RuntimeAuthState,
@@ -309,6 +302,7 @@ export class RuntimeDocsBundleLocator implements DocsBundleLocator {
     Hmr,
     HmrControl,
     AssetUnpacker,
+    PushedBuildHost,
     DocsBundleLocator,
     Desktop,
     AuthState,
@@ -469,30 +463,6 @@ export class AgentsModule {}
 })
 export class WorkspaceModule {}
 
-/** External messaging connectors (Feishu, Telegram, QQ, WeChat), account stores, and message routing. */
-@Module({
-  children: [
-    FeishuSdkProvider,
-    TelegramTransportProvider,
-    QQTransportProvider,
-    QQScanTransportProvider,
-    WeChatTransportProvider,
-    WeChatScanTransportProvider,
-    DefaultMessagingTuning,
-    MessagingModule,
-    MessagingAccountsModule,
-  ],
-  exports: [Messaging],
-})
-export class MessagingHubModule {}
-
-/** Company mode: the organization runtime and its routes over the Organization plugin's OrgCache store. */
-@Module({
-  children: [OrganizationModule, OrgRoutes],
-  exports: [OrgService, OrgScheduler],
-})
-export class CompanyModule {}
-
 /**
  * The HTTP core: the assembled request surface, and the platform routes that live closest
  * to it — the hot-update push, the boot-identity handshake, and the version report. It
@@ -614,16 +584,6 @@ export class PluginMarketModule {}
 export class ModelToolsModule {}
 
 /**
- * The server's theme packs: the store under the data root and the routes over it. Its own group:
- * nothing else reads the store, and a pack is a per-server web resource, not a plugin.
- */
-@Module({
-  children: [ThemeRoutes],
-  exports: [],
-})
-export class ThemesModule {}
-
-/**
  * A library plugin's server modules, brought along by an install on an Agent (PRFC-0031): the
  * ledger of requests and decisions, the record of preinstalled modules handled per Project
  * (PRFC-0030), the service that applies the rule, the member's and the administrator's
@@ -681,8 +641,6 @@ export class CorePlatformModule {}
     TracesModule,
     AgentsModule,
     WorkspaceModule,
-    MessagingHubModule,
-    CompanyModule,
     HttpCoreModule,
     HttpErrorSinkAdapter,
     HttpAccessProbeAdapter,
@@ -693,19 +651,14 @@ export class CorePlatformModule {}
     SemanticIdModule,
     SuggestIdRoutes,
     PluginLibraryModule,
-    MachineIdentityModule,
-    MachinesModule,
     PluginModulesModule,
     SandboxModule,
     AgentStateHistorySettingsModule,
-    SessionForwardRoutes,
     SchedulerRoutes,
     HistoryRoutes,
     HistoryLinesRoutes,
     WorkbenchesModule,
     ModelToolsModule,
-    ThemesModule,
-    AmspRoutes,
   ],
 })
 export class PlatformModule {}

@@ -56,7 +56,7 @@ import type {
   SessionLoader,
 } from "@prismshadow/penguin-library-platform/session-manager";
 import type { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
-import type { MachinesService } from "../src/machines/service.js";
+import type { MachinesService } from "@prismshadow/penguin-library-machine/service";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { TRACE_SCHEMA } from "@prismshadow/penguin-library-trace";
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
@@ -85,7 +85,7 @@ import { UpdateCheckService } from "../src/services/update-check-service.js";
 import { RevealService } from "../src/services/reveal-path.js";
 import { NpmPluginPackages } from "@prismshadow/penguin-library-plugin/packages";
 import type { PluginPackages } from "@prismshadow/penguin-library-plugin/mechanisms";
-import { DefaultMessagingTuning } from "../src/runtime/messaging/module.js";
+import { DefaultMessagingTuning } from "@prismshadow/penguin-library-messaging/runtime-module";
 import { FeishuSdkProvider } from "@prismshadow/penguin-library-messaging/feishu-connector";
 import type { FeishuSdk } from "@prismshadow/penguin-library-messaging/feishu-sdk";
 import { TelegramTransportProvider } from "@prismshadow/penguin-library-messaging/telegram-connector";
@@ -99,16 +99,16 @@ import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messag
 import type { WeChatScanTransport } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import {
   MachinesModule,
-  machinesServerProxyRoutes,
   machineManifestForward,
-} from "../src/machines/service.js";
+} from "@prismshadow/penguin-library-machine/runtime-module";
+import { machinesServerProxyRoutes } from "@prismshadow/penguin-library-machine/service";
 import type { GitEngine } from "@prismshadow/penguin-core/plugin";
 import { gitclGitEngine, probeGit } from "@penguinharness/agent-state-gitcl";
-import { OrganizationModule } from "../src/runtime/organization/module.js";
+import { OrganizationModule } from "@prismshadow/penguin-library-organization/runtime/module";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
 import { MachineEventHub } from "@prismshadow/penguin-library-machine/event-hub";
 import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-sockets";
-import { machineSessionForward } from "../src/machines/session-forward.js";
+import { machineSessionForward } from "@prismshadow/penguin-library-machine/session-forward";
 import { machineHistory } from "@prismshadow/penguin-library-machine/history-routes";
 import type { HistorySync } from "@prismshadow/penguin-library-machine/history-sync";
 import { TraceCache } from "@prismshadow/penguin-library-machine/trace-cache";

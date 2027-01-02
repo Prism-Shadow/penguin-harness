@@ -14,7 +14,7 @@ import {
   serializeAgentWorkbenches,
 } from "@prismshadow/penguin-library-workbench/migrate";
 import { ensureWorkbenchLinkTarget } from "@prismshadow/penguin-library-workbench/migrate-state";
-import { mintAgentApiKey } from "../amsp/keys.js";
+import { mintAgentApiKey } from "@prismshadow/penguin-library-platform/amsp/keys";
 import { APPROVAL_MODES } from "../http/routes/sessions.js";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type {

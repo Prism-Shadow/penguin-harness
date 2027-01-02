@@ -2,7 +2,7 @@
  * Settings as a packaged code plugin (`@prismshadow/penguin-library-setting`):
  * provides `SettingsModule` (`ServerSettingsRepo` and `UiPrefsRepo`), the migration ledger repo
  * (`ProjectDataMigrationsRepo`), `InstallRoutes`, `RemoteRoutes`, `LanguagesModule`,
- * `LanguageRoutes`, and `StartPageModule` over the host's capabilities.
+ * `LanguageRoutes`, `StartPageModule`, and `ThemesModule` over the host's capabilities.
  */
 import { Module } from "@prismshadow/penguin-core/plugin";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
@@ -17,6 +17,7 @@ import { UiPrefsRepo } from "./repos/ui-prefs.js";
 import { SettingsSchema } from "./schema.js";
 import { BackgroundImageStore, Settings, UiPrefsStore } from "./setting.js";
 import { StartPageModule } from "./start-page.js";
+import { ThemesModule } from "./themes-module.js";
 
 /** Server-wide settings and per-user UI preferences repositories. */
 @Module({
@@ -46,5 +47,6 @@ export default {
     LanguagesModule,
     LanguageRoutes,
     StartPageModule,
+    ThemesModule,
   ],
 } satisfies Plugin;

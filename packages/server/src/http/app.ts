@@ -13,7 +13,7 @@ import {
   jsonOnlyWrites,
   sameOriginWrites,
 } from "@prismshadow/penguin-library-auth/middleware";
-import { AMSP_PREFIX, amspAllowOrigin } from "../amsp/cors.js";
+import { AMSP_PREFIX, amspAllowOrigin } from "@prismshadow/penguin-library-platform/amsp/cors";
 import {
   HttpError,
   handleError,

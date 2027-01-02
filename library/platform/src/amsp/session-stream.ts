@@ -18,8 +18,8 @@
  * it, under the door's own Session routes (`imageBase`, see image-urls.ts).
  */
 import type { Context } from "hono";
-import { sseEndpoint } from "../http/sse.js";
-import type { SseEndpointOptions, StreamedChannel } from "../http/sse.js";
+import { sseEndpoint } from "../sse.js";
+import type { SseEndpointOptions, StreamedChannel } from "../sse.js";
 import { scratchpadImageUrlsInFrame } from "./image-urls.js";
 
 export function amspSessionStream(

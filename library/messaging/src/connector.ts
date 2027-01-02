@@ -204,6 +204,10 @@ export interface MessagingConnection {
  * the dashboard's "needs a human" count to how a platform phrases itself.
  */
 export class MessagingChannelError extends Error {
+  static readonly #brand = Symbol.for("penguin.messaging.MessagingChannelError");
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return typeof value === "object" && value !== null && MessagingChannelError.#brand in value;
+  }
   constructor(
     message: string,
     /** Whether the same attempt, made again with nothing changed, goes through. */
@@ -211,6 +215,7 @@ export class MessagingChannelError extends Error {
   ) {
     super(message);
     this.name = "MessagingChannelError";
+    Object.defineProperty(this, MessagingChannelError.#brand, { value: true });
   }
 }
 
@@ -235,6 +240,12 @@ export class MessagingChannelError extends Error {
  * no connection to close.
  */
 export class MessagingConnectionClosedError extends MessagingChannelError {
+  static readonly #brand = Symbol.for("penguin.messaging.MessagingConnectionClosedError");
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return (
+      typeof value === "object" && value !== null && MessagingConnectionClosedError.#brand in value
+    );
+  }
   constructor(
     message: string,
     /** The platform's own WebSocket close code. */
@@ -244,6 +255,7 @@ export class MessagingConnectionClosedError extends MessagingChannelError {
   ) {
     super(message, recovers);
     this.name = "MessagingConnectionClosedError";
+    Object.defineProperty(this, MessagingConnectionClosedError.#brand, { value: true });
   }
 }
 
@@ -256,9 +268,14 @@ export class MessagingConnectionClosedError extends MessagingChannelError {
  * holds through `onHeldChange` instead.
  */
 export class MessagingReplyHeldError extends MessagingChannelError {
+  static readonly #brand = Symbol.for("penguin.messaging.MessagingReplyHeldError");
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return typeof value === "object" && value !== null && MessagingReplyHeldError.#brand in value;
+  }
   constructor(message: string) {
     super(message, true);
     this.name = "MessagingReplyHeldError";
+    Object.defineProperty(this, MessagingReplyHeldError.#brand, { value: true });
   }
 }
 
@@ -268,9 +285,18 @@ export class MessagingReplyHeldError extends MessagingChannelError {
  * the user sends the bot a message, and the same test goes through.
  */
 export class MessagingNeedsRecentMessageError extends MessagingChannelError {
+  static readonly #brand = Symbol.for("penguin.messaging.MessagingNeedsRecentMessageError");
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return (
+      typeof value === "object" &&
+      value !== null &&
+      MessagingNeedsRecentMessageError.#brand in value
+    );
+  }
   constructor(message: string) {
     super(message, true);
     this.name = "MessagingNeedsRecentMessageError";
+    Object.defineProperty(this, MessagingNeedsRecentMessageError.#brand, { value: true });
   }
 }
 

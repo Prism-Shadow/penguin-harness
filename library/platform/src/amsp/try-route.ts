@@ -18,7 +18,7 @@
 import { Hono } from "hono";
 import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import { requireValidId } from "../http/validate.js";
+import { requireValidId } from "@prismshadow/penguin-library-http/validate";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { AmspEnv } from "./gate.js";
 import { requireAgentApiOn, requireExposedAgent } from "./gate.js";

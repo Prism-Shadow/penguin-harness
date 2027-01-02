@@ -31,7 +31,7 @@ import { Hono } from "hono";
 import type { AgentResponse, SessionResponse, TaskResponse } from "@prismshadow/amsp";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import { readJson, requireEnum } from "../http/validate.js";
+import { readJson, requireEnum } from "@prismshadow/penguin-library-http/validate";
 import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api/agent-api";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Settings } from "@prismshadow/penguin-library-setting";

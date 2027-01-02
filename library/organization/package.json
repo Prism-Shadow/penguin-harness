@@ -105,6 +105,10 @@
       "types": "./dist/runtime/model.d.ts",
       "import": "./dist/runtime/model.js"
     },
+    "./runtime/module": {
+      "types": "./dist/runtime/module.d.ts",
+      "import": "./dist/runtime/module.js"
+    },
     "./runtime/notices": {
       "types": "./dist/runtime/notices.d.ts",
       "import": "./dist/runtime/notices.js"
@@ -190,6 +194,7 @@
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-messaging": "workspace:*",
     "@prismshadow/penguin-library-observability": "workspace:*",
     "@prismshadow/penguin-library-plugin": "workspace:*",
@@ -198,6 +203,7 @@
     "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
+    "@prismshadow/penguin-library-workbench": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "commander": "^13.0.0",

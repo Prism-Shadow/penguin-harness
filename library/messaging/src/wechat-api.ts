@@ -328,6 +328,10 @@ export const WECHAT_SEND_REFUSED_CODE = -2;
  * cannot read do not.
  */
 export class WeChatApiError extends MessagingChannelError {
+  static readonly #brand = Symbol.for("penguin.messaging.WeChatApiError");
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return typeof value === "object" && value !== null && WeChatApiError.#brand in value;
+  }
   /**
    * The request was ACCEPTED — it authenticated, and the failure came from the call behind
    * the credential rather than from the credential.
@@ -367,6 +371,7 @@ export class WeChatApiError extends MessagingChannelError {
     this.authenticated = flags.authenticated ?? false;
     this.timedOut = flags.timedOut ?? false;
     this.network = flags.network ?? false;
+    Object.defineProperty(this, WeChatApiError.#brand, { value: true });
   }
 }
 

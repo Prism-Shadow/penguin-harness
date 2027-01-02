@@ -9,7 +9,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
 import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
 import { projectsRoutes } from "@prismshadow/penguin-library-project/projects-routes";
 import { membersRoutes } from "@prismshadow/penguin-library-project/members-routes";
-import type { Machines } from "../../machines/service.js";
+import type { Machines } from "@prismshadow/penguin-library-machine/service";
 
 export * from "@prismshadow/penguin-library-project/projects-routes";
 

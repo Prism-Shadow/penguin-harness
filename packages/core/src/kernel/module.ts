@@ -319,6 +319,71 @@ export function moduleDefOf(
   return def;
 }
 
+/**
+ * Replaces a pre-built {@link ModuleDef} (e.g. from a required library app-plugin) with a
+ * caller-supplied instance (a test double or an HMR-handed-over node), preserving `def.manifest`
+ * and `def.children` while following the same `@Use` / `@Provide` / `@Bind` extraction as
+ * {@link moduleDefOf}.
+ */
+export function overrideModuleDef(
+  def: ModuleDef,
+  cls: ModuleClass,
+  instance: object,
+): ModuleDef {
+  const meta = moduleMetaOf(cls);
+  if (fieldsOf(cls).use.size + fieldsOf(cls).provide.size + fieldsOf(cls).bind.size === 0) {
+    try {
+      new (cls as unknown as new () => object)();
+    } catch {
+      // A class that cannot be built without arguments keeps whatever was recorded.
+    }
+  }
+  const f = fieldsOf(cls);
+  const selfAliases = meta.kind === "component" ? Object.keys(def.manifest.provides) : [];
+  type NodeInstance = Record<string, unknown> & {
+    setup?: (ctx: ClassCtx, context: Json) => void | Promise<void>;
+    resolveFor?: (alias: string, consumer: UseConsumer) => unknown;
+    park?: () => Json;
+  };
+  const supplied = instance as NodeInstance;
+  return {
+    ...def,
+    async create(ctx, context) {
+      for (const field of f.use.keys()) {
+        if (supplied[field] === undefined) {
+          supplied[field] = (ctx.use as Record<string, unknown>)[field];
+        }
+      }
+      if (typeof supplied.setup === "function") await supplied.setup(ctx, context);
+      const api: Record<string, unknown> = {};
+      for (const alias of selfAliases) api[alias] = supplied;
+      for (const field of f.provide) {
+        if (supplied[field] === undefined) {
+          throw new ModuleBootError(
+            `${def.manifest.name}: setup() left @Provide field '${field}' unassigned`,
+          );
+        }
+        api[field] = supplied[field];
+      }
+      const bind: Record<string, unknown> = {};
+      for (const [field, id] of f.bind) {
+        if (supplied[field] === undefined) {
+          throw new ModuleBootError(
+            `${def.manifest.name}: create() left @Bind field '${field}' ('${id}') unassigned`,
+          );
+        }
+        bind[id] = supplied[field];
+      }
+      const out: ModuleInstance = { api, bind };
+      if (typeof supplied.resolveFor === "function") {
+        out.resolveFor = (alias, consumer) => supplied.resolveFor!(alias, consumer);
+      }
+      if (typeof supplied.park === "function") out.park = () => supplied.park!();
+      return out;
+    },
+  };
+}
+
 /** Error thrown by {@link bootModules} when static {@link checkTree} validation reports one or more problems. */
 export class ModuleBootError extends Error {
   constructor(

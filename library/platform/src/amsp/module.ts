@@ -13,7 +13,9 @@
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { Channels, Clock, Log } from "../hmr/capabilities.js";
+import type { Channels } from "@prismshadow/penguin-library-http/host-ports";
+import type { Clock } from "@prismshadow/penguin-library-sys";
+import type { Log } from "@prismshadow/penguin-library-log";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Access } from "@prismshadow/penguin-library-project";
@@ -21,11 +23,7 @@ import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Traces } from "@prismshadow/penguin-library-trace";
-import type {
-  SessionManager,
-  Sessions,
-  SessionServiceIface,
-} from "@prismshadow/penguin-library-platform/session-manager";
+import type { SessionManager, Sessions, SessionServiceIface } from "../session-manager.js";
 import type { SessionService } from "@prismshadow/penguin-library-session/session-service";
 import { amspRoutes } from "./routes.js";
 import { agentApiTryRoutes } from "./try-route.js";

@@ -17,6 +17,7 @@
  * keeps the compile-time proofs that pin each copy to the shape it restates.
  */
 import { Interface, Opaque } from "@prismshadow/penguin-core/kernel";
+import type { Resources } from "@prismshadow/penguin-core/kernel";
 import type { HmrHost } from "@prismshadow/penguin-hmr";
 /** Re-exported as type: the repos' `@Use() db!: Db` fields name this interface, without
  * pulling `@prismshadow/penguin-library-db` into `library/http` at runtime. */
@@ -262,6 +263,47 @@ export abstract class HmrControl {
 export abstract class ResourceGroups {
   abstract adoptable(group: string): boolean;
 }
+
+/** The hot-update host: the cross-generation resource registry and the current App. */
+@Interface()
+export abstract class Hmr {
+  abstract resources: Resources;
+  abstract ensure(): Promise<Opaque<"PlatformInstance", Awaited<ReturnType<HmrHost["ensure"]>>>>;
+  abstract resolveWebSource(): Opaque<
+    "WebSource",
+    NonNullable<ReturnType<HmrHost["resolveWebSource"]>>
+  > | null;
+  abstract assetsDir(): string | null;
+  abstract dispose(): void;
+}
+
+/** Narrow HMR port for consumers that only resolve the active web asset source (`Hmr` satisfies this structurally). */
+@Interface()
+export abstract class WebSourceHmr {
+  abstract resolveWebSource(): Opaque<
+    "WebSource",
+    NonNullable<ReturnType<HmrHost["resolveWebSource"]>>
+  > | null;
+}
+
+/** A pushed build's body, as read from or laid down into an HMR store. */
+export interface PushedBuildBody {
+  platform: string;
+  cli: string;
+  web: { files: Record<string, string> };
+  assets?: { files: Record<string, string>; exec?: string[] };
+  source?: { repo: string; revision: string };
+}
+
+/** Host adapter over `hmr/pushed-build.ts` so library plugins never import server HMR storage directly. */
+@Interface()
+export abstract class PushedBuildHost {
+  abstract readBuild(dataRoot: string): Buffer | null;
+  abstract writeBuild(hmrDir: string, build: PushedBuildBody, at: Date): Promise<string>;
+}
+
+/** Startup/ready callback contributed to `AppInitializersModule.init` or `AppInitializersModule.ready`. */
+export type AppInitializerFn = () => unknown;
 
 /** Where the data lives — what most nodes actually want from the config. */
 @Interface()

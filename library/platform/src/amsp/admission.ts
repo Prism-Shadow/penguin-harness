@@ -4,7 +4,7 @@
  * the Try it route and the tasks route share one count per manager.
  */
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
+import type { SessionManager } from "../session-manager.js";
 
 /** What admission reads of the manager. */
 export type AdmissionManager = Pick<SessionManager, "statusOf" | "activeCountForAgent">;

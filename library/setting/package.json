@@ -31,6 +31,7 @@
     "src/resource-limits.ts",
     "src/setting.ts",
     "src/start-page.ts",
+    "src/themes-module.ts",
     "src/themes-routes.ts",
     "src/version-routes.ts",
     "src/web",
@@ -156,6 +157,10 @@
     "./theme-store": {
       "types": "./dist/theme-store.d.ts",
       "import": "./dist/theme-store.js"
+    },
+    "./themes-module": {
+      "types": "./dist/themes-module.d.ts",
+      "import": "./dist/themes-module.js"
     },
     "./themes-routes": {
       "types": "./dist/themes-routes.d.ts",

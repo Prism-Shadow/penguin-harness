@@ -1,44 +1,52 @@
 /**
- * Company mode's assembly, bound to the server's own mechanisms (services+routes restack S20):
- * the runtime service, its scheduler and their routes' factories live in
- * @prismshadow/penguin-library-organization — this file only binds the ports the library
- * declares (the deps seam the runtime runs through) and keeps the module node.
+ * Company mode's runtime module, routes, and top-level `CompanyModule` assembly.
+ * Binds the organization service, scheduler, and HTTP routes against the narrow port
+ * contracts so the entire company-mode stack loads through `@prismshadow/penguin-library-organization`'s
+ * `app-plugin`.
  */
-import { Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import type { Channels, Clock, Config, Log } from "../../hmr/capabilities.js";
-import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
-import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
-import { userChannelKey } from "../../http/routes/events.js";
-import type { OrgCache } from "@prismshadow/penguin-library-organization";
+import type { Hono } from "hono";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/app-env";
+import type {
+  AppInitializerFn,
+  Channels,
+  Config,
+} from "@prismshadow/penguin-library-http/host-ports";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
+import type { Clock } from "@prismshadow/penguin-library-sys";
+import type { Log } from "@prismshadow/penguin-library-log";
 import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
-import type { ModuleActor, PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
+import { isNewSemanticId } from "@prismshadow/penguin-library-agent/ids";
+import { refuseUndeletable, removeAgents } from "@prismshadow/penguin-library-agent/agent-deletion";
+import type { AgentDeletionDeps } from "@prismshadow/penguin-library-agent/agent-deletion";
+import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type {
   AgentIndex,
   Members,
   ProjectConfigStore,
+  ProjectLifecycle,
   Projects,
 } from "@prismshadow/penguin-library-project";
-import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
-import type { SessionIndex } from "@prismshadow/penguin-library-session";
-import type { Settings } from "@prismshadow/penguin-library-setting";
-import type { Errors, UsageQueries } from "@prismshadow/penguin-library-observability";
-import { OrgStore } from "@prismshadow/penguin-library-organization/store";
-import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
 import { SEMANTIC_ID_RULES } from "@prismshadow/penguin-library-project/semantic-id";
 import { suggestSemanticId } from "@prismshadow/penguin-library-project/semantic-id-suggest";
-import { isNewSemanticId } from "@prismshadow/penguin-library-agent/ids";
-import { OrganizationService } from "@prismshadow/penguin-library-organization/runtime/service";
-import type {
-  OrgScheduler,
-  OrgService,
-} from "@prismshadow/penguin-library-organization/runtime/service";
-import type {
-  OrgDeps,
-  OrgRuns,
-  OrgSessions,
-} from "@prismshadow/penguin-library-organization/runtime/deps";
-import { OrganizationScheduler } from "@prismshadow/penguin-library-organization/runtime/scheduler";
+import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
+import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
+import type { Schedules, SessionIndex } from "@prismshadow/penguin-library-session";
+import type { Settings } from "@prismshadow/penguin-library-setting";
+import type { ErrorLog, Errors, UsageQueries } from "@prismshadow/penguin-library-observability";
+import type { TraceIndex } from "@prismshadow/penguin-library-trace/trace";
+import type { Workbenches } from "@prismshadow/penguin-library-workbench";
+import type { UserDraftsStore, WorkspaceFiles } from "@prismshadow/penguin-library-workspace";
+import { fileContentResponse } from "@prismshadow/penguin-library-workspace/workspace-files-routes";
+import type { OrgCache } from "../organization.js";
+import { OrgStore } from "../store.js";
+import { organizationRoutes } from "../routes.js";
+export type { OrgRouteDeps } from "../routes.js";
+import { OrganizationService, OrgScheduler, OrgService } from "./service.js";
+import type { OrgDeps, OrgRuns, OrgSessions } from "./deps.js";
+import { OrganizationScheduler } from "./scheduler.js";
 
 /**
  * Company mode's runtime, assembled over the same narrow seams the schedule scheduler
@@ -76,7 +84,7 @@ export class OrganizationModule {
   @Provide() orgScheduler!: OrgScheduler;
   @Bind("company.scheduler-start") startScheduler!: AppInitializerFn;
   setup({ effect }: ClassCtx) {
-    const channels = this.channels as ChannelHub;
+    const channels = this.channels;
     const agentService = this.agentService;
     const agentConfig = this.agentConfig;
     const agentsRepo = this.agentsRepo;
@@ -186,3 +194,78 @@ export class OrganizationModule {
     effect(() => orgScheduler.stop());
   }
 }
+
+@Component({
+  contributes: {
+    "HttpModule.routes": [
+      {
+        id: "OrgRoutes.routes",
+        prefix: "/api/projects/:projectId/organizations",
+        auth: "user",
+        order: 145,
+      },
+    ],
+  },
+})
+export class OrgRoutes {
+  @Use() private readonly orgService!: OrgService;
+  @Use() private readonly projectService!: ProjectLifecycle;
+  @Use() private readonly settings!: Settings;
+  // Serves a cited file with the Files panel's hardening, once the organization has located it.
+  @Use() private readonly workspaceFiles!: WorkspaceFiles;
+  // What deleting an employee's Agent with its organization reaches.
+  @Use() private readonly agentConfig!: AgentConfig;
+  @Use() private readonly agents!: AgentLifecycle;
+  @Use() private readonly manager!: OrgRuns;
+  @Use() private readonly workbenches!: Workbenches;
+  @Use() private readonly drafts!: UserDraftsStore;
+  @Use() private readonly sessionsRepo!: SessionIndex;
+  @Use() private readonly traceIndex!: TraceIndex;
+  @Use() private readonly schedulesRepo!: Schedules;
+  @Use() private readonly errorsRepo!: ErrorLog;
+  @Use() private readonly agentApi!: AgentApi;
+  @Bind("OrgRoutes.routes") routes!: Hono<AppEnv>;
+  setup() {
+    // The Agent machinery the delete runs through (agent-deletion): the org delete reaches it
+    // through the port the factory takes.
+    const agentDeletionDeps: AgentDeletionDeps = {
+      agentConfigService: this.agentConfig,
+      agentService: this.agents,
+      orgService: this.orgService,
+      manager: this.manager,
+      workbenches: this.workbenches,
+      drafts: this.drafts,
+      sessionsRepo: this.sessionsRepo,
+      traceIndex: this.traceIndex,
+      schedulesRepo: this.schedulesRepo,
+      errorsRepo: this.errorsRepo,
+      agentApi: this.agentApi,
+    };
+    this.routes = organizationRoutes({
+      orgService: this.orgService,
+      projectService: this.projectService,
+      serverSettingsRepo: this.settings,
+      serveFile: (c, workspace, rel) => fileContentResponse(c, this.workspaceFiles, workspace, rel),
+      agentDeletion: {
+        agentConfigService: {
+          exists: (projectId, agentId) => this.agentConfig.exists(projectId, agentId),
+          isBuiltinAgent: (projectId, agentId) =>
+            this.agentConfig.isBuiltinAgent(projectId, agentId),
+        },
+        agentDeletion: {
+          refuseUndeletable: (projectId, agentId) =>
+            refuseUndeletable(agentDeletionDeps, projectId, agentId),
+          removeAgents: (projectId, agentIds) =>
+            removeAgents(agentDeletionDeps, projectId, agentIds),
+        },
+      },
+    });
+  }
+}
+
+/** Company mode: the organization runtime and its routes over the Organization plugin's OrgCache store. */
+@Module({
+  children: [OrganizationModule, OrgRoutes],
+  exports: [OrgService, OrgScheduler],
+})
+export class CompanyModule {}
