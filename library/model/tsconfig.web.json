@@ -1,4 +1,4 @@
 {
   "extends": "../../packages/web/tsconfig.json",
-  "include": ["src/web"]
+  "include": ["src/web", "test/web-testing.ts"]
 }

@@ -8,6 +8,8 @@
       "@prismshadow/amsp/records": ["${configDir}/../../packages/amsp/dist/records"],
       "@prismshadow/penguin-hmr": ["${configDir}/../../packages/hmr/src/index.ts"],
       "@prismshadow/penguin-hmr/*": ["${configDir}/../../packages/hmr/src/*"],
+      "@prismshadow/penguin-testing": ["${configDir}/../../packages/testing/src/index.ts"],
+      "@prismshadow/penguin-testing/*": ["${configDir}/../../packages/testing/src/*"],
       "@prismshadow/penguin-library-agent": ["${configDir}/../../library/agent/src/index.ts"],
       "@prismshadow/penguin-library-agent/*": ["${configDir}/../../library/agent/src/*"],
       "@prismshadow/penguin-library-agent-api": [
@@ -49,6 +51,10 @@
       "@prismshadow/penguin-library-principal": [
         "${configDir}/../../library/principal/src/index.ts"
       ],
+      "@prismshadow/penguin-library-principal/types": [
+        "${configDir}/../../library/principal/src/types.ts"
+      ],
+      "@prismshadow/penguin-library-principal/*": ["${configDir}/../../library/principal/src/*"],
       "@prismshadow/penguin-library-project": ["${configDir}/../../library/project/src/index.ts"],
       "@prismshadow/penguin-library-project/*": ["${configDir}/../../library/project/src/*"],
       "@prismshadow/penguin-library-sandbox/*": ["${configDir}/../../library/sandbox/src/*"],

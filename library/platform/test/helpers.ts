@@ -1,34 +1,17 @@
 /**
- * The local twin of the server suite's test/helpers.js — the four helpers the moved
- * session-runtime tests use, copied member-for-member (the server's own copy stays for
- * the tests it still runs; the server split's PR-5 consolidates the two).
+ * Local test helpers for `library/platform`: `makeTempRoot`, `removeTempRoot`, and `waitFor`
+ * delegate to `@prismshadow/penguin-testing` while preserving the existing exported signatures.
  */
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import type { AmspRecord } from "@prismshadow/penguin-core";
+import { makeTempRoot as createTempRoot } from "@prismshadow/penguin-testing";
+
+export { removeTempRoot, waitFor } from "@prismshadow/penguin-testing";
 
 /** A fresh empty directory under the OS temp root, for a test's own root. */
 export async function makeTempRoot(): Promise<string> {
-  return fs.mkdtemp(path.join(os.tmpdir(), "penguin-platform-test-"));
-}
-
-/**
- * Removes a root. maxRetries: Windows can report ENOTEMPTY/EBUSY while handles from the
- * test's own just-closed files (SQLite, trace writers) are still being released — Node's
- * rm retries these codes with a delay.
- */
-export async function removeTempRoot(root: string): Promise<void> {
-  await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-}
-
-/** Simple wait: until the condition is true or it times out. */
-export async function waitFor(cond: () => boolean, timeoutMs = 2000): Promise<void> {
-  const start = Date.now();
-  while (!cond()) {
-    if (Date.now() - start > timeoutMs) throw new Error("waitFor timed out");
-    await new Promise((r) => setTimeout(r, 5));
-  }
+  return createTempRoot("penguin-platform-test-");
 }
 
 /** Writes `messages` as one Trace file shard and returns its path. */

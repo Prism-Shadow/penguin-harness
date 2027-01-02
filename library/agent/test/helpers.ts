@@ -6,12 +6,14 @@
  * routes' own deps interfaces name; everything in this package (services, repos, routes) is the
  * real thing, exercised exactly as the server assembles it.
  */
-import fsSync, { mkdtempSync, rmSync, symlinkSync } from "node:fs";
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { Hono } from "hono";
+import {
+  canCreateSymlink,
+  makeTempRoot as makeSharedTempRoot,
+  removeTempRoot,
+  removeTempRoots,
+} from "@prismshadow/penguin-testing";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { UserRow } from "@prismshadow/penguin-library-principal";
@@ -56,50 +58,12 @@ import { SETTINGS_SCHEMA } from "../../setting/src/schema.js";
 // branch must not touch. Same pattern as other cross-package test imports (see
 // library/sandbox/test/session-sandbox.test.ts).
 
-/** The roots {@link makeTempRoot} handed out that nothing has removed yet. */
-const tempRoots = new Set<string>();
-
 /** A fresh directory under the OS temp directory. Remove it with {@link removeTempRoot} when the test is done. */
-export async function makeTempRoot(): Promise<string> {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-agent-test-"));
-  tempRoots.add(root);
-  return root;
+export function makeTempRoot(): Promise<string> {
+  return makeSharedTempRoot("penguin-agent-test-");
 }
 
-/**
- * Removes a root. maxRetries: Windows can report ENOTEMPTY/EBUSY while handles from the test's
- * own just-closed files (SQLite, trace writers) are still being released.
- */
-export async function removeTempRoot(root: string): Promise<void> {
-  await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-  tempRoots.delete(root);
-}
-
-/** Removes every root still handed out; one that cannot be removed is left for the report. */
-export async function removeTempRoots(): Promise<void> {
-  await Promise.all([...tempRoots].map((root) => removeTempRoot(root).catch(() => {})));
-}
-
-let symlinkCapability: boolean | undefined;
-
-/**
- * Symlink creation needs a privilege or Developer Mode on Windows; canCreateSymlink() probes
- * once and caches, so these cases still run where the capability exists.
- */
-export function canCreateSymlink(): boolean {
-  if (symlinkCapability === undefined) {
-    const probeDir = mkdtempSync(path.join(os.tmpdir(), "penguin-symlink-probe-"));
-    try {
-      symlinkSync(probeDir, path.join(probeDir, "probe"), "dir");
-      symlinkCapability = true;
-    } catch {
-      symlinkCapability = false;
-    } finally {
-      rmSync(probeDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    }
-  }
-  return symlinkCapability;
-}
+export { canCreateSymlink, removeTempRoot, removeTempRoots };
 
 /** A user row; only the routes the tests reach read `userId` and `isAdmin` off it. */
 export function userRow(userId: string, opts: { isAdmin?: boolean } = {}): UserRow {

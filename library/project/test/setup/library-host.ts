@@ -8,13 +8,14 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll } from "vitest";
 import { useLibraryHost } from "@prismshadow/penguin-core";
+import { setupLibraryHost } from "@prismshadow/penguin-testing";
 
 const host = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-library-test-host-"));
 fs.writeFileSync(
   path.join(host, "package.json"),
   JSON.stringify({ name: "library-test-empty-host", private: true, dependencies: {} }),
 );
-useLibraryHost(host);
+setupLibraryHost(host, import.meta.url);
 
 afterAll(() => {
   useLibraryHost(null);

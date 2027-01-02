@@ -4,7 +4,6 @@
  * minus the HTTP app — and a direct Trace JSONL writer.
  */
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
@@ -18,30 +17,7 @@ import { TraceIndexService } from "../src/trace-index.js";
 import { TraceService } from "../src/trace-service.js";
 import type { TraceSessionIndex } from "../src/trace-service.js";
 
-/** The roots {@link makeTempRoot} handed out that nothing has removed yet. */
-const tempRoots = new Set<string>();
-
-/** A fresh directory under the OS temp directory. Remove it with {@link removeTempRoot} when the test is done. */
-export async function makeTempRoot(): Promise<string> {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-server-test-"));
-  tempRoots.add(root);
-  return root;
-}
-
-/**
- * Removes a root. maxRetries: Windows can report ENOTEMPTY/EBUSY while handles from the test's
- * own just-closed files (SQLite, trace writers) are still being released — Node's rm retries
- * these codes with a delay.
- */
-export async function removeTempRoot(root: string): Promise<void> {
-  await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-  tempRoots.delete(root);
-}
-
-/** Removes every root still handed out; one that cannot be removed is left for the report. */
-export async function removeTempRoots(): Promise<void> {
-  await Promise.all([...tempRoots].map((root) => removeTempRoot(root).catch(() => {})));
-}
+export { makeTempRoot, removeTempRoot, removeTempRoots } from "@prismshadow/penguin-testing";
 
 /**
  * The suite's stand-in for the server's SessionSources registry: a Map-backed SessionOrigins

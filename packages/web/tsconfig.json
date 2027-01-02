@@ -93,7 +93,9 @@
       "@prismshadow/penguin-web/test/machines": ["./src/state/machines.tsx"],
       "@prismshadow/penguin-web/test/ui-strings": ["./src/lib/ui-strings.ts"],
       "@prismshadow/penguin-web/test/plugin-host": ["./src/web-app/plugin-host.ts"],
-      "@prismshadow/penguin-library-session/contract": ["../../library/session/dist/contract.d.ts"]
+      "@prismshadow/penguin-library-session/contract": ["../../library/session/dist/contract.d.ts"],
+      "@prismshadow/penguin-testing": ["../../packages/testing/src/index.ts"],
+      "@prismshadow/penguin-testing/*": ["../../packages/testing/src/*"]
     }
   },
   "include": [
@@ -103,6 +105,7 @@
     "vite.config.ts",
     "vitest.config.ts",
     "../../library/*/src/web/test",
+    "../../library/*/test/web-testing.ts",
     "../../plugins/*/test/web"
   ]
 }

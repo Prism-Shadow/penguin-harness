@@ -3,33 +3,22 @@
  * the JSON request client and the login/account helpers the migrated route tests use.
  * None of these tests listen on a port or make real LLM requests.
  */
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Hono } from "hono";
 import { wire } from "@prismshadow/penguin-core/kernel";
+import { makeTempRoot as makeTestingTempRoot, removeTempRoot } from "@prismshadow/penguin-testing";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import type { UserInfo } from "@prismshadow/penguin-library-principal";
 import { ADMIN_USER_ID } from "../src/service.js";
 import { hashPassword } from "../src/password.js";
 import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
+import { TEST_PASSWORD_HASH_COST } from "./testing.js";
 
-/**
- * scrypt work factor for test apps: the lowest legal one, as the server suite's helpers
- * use — the stored format and the verification path are unchanged, only the derivation
- * is cheap (production strength is asserted in the package's password.test.ts).
- */
-export const TEST_PASSWORD_HASH_COST = 2;
+export { removeTempRoot, TEST_PASSWORD_HASH_COST };
 
-export async function makeTempRoot(): Promise<string> {
-  return fs.mkdtemp(path.join(os.tmpdir(), "penguin-auth-test-"));
-}
-
-/** Removes a root left behind by a test (restart scenarios remove theirs at the end). */
-export async function removeTempRoot(root: string): Promise<void> {
-  await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+export function makeTempRoot(): Promise<string> {
+  return makeTestingTempRoot("penguin-auth-test-");
 }
 
 /**

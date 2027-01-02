@@ -68,11 +68,4 @@ export function windowRecords(events: readonly StreamEvent[]): unknown[] {
     .map((l) => JSON.parse(l) as unknown);
 }
 
-/** Polls until `cond` holds (an SSE stream is read in the background; the test waits on it). */
-export async function waitFor(cond: () => boolean, timeoutMs = 2000): Promise<void> {
-  const start = Date.now();
-  while (!cond()) {
-    if (Date.now() - start > timeoutMs) throw new Error("waitFor timed out");
-    await new Promise((r) => setTimeout(r, 5));
-  }
-}
+export { waitFor } from "@prismshadow/penguin-testing";
