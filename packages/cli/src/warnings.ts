@@ -17,6 +17,12 @@
  * order, and the filter has to be in place before anything reaches `node:sqlite`.
  */
 
+import { enableCompileCache } from "node:module";
+
+try {
+  enableCompileCache();
+} catch {}
+
 /** Text of the warning Node emits for the `node:sqlite` builtin. */
 const SQLITE_EXPERIMENTAL = "SQLite is an experimental feature";
 

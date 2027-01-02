@@ -11,6 +11,10 @@ import * as corePluginCategories from "@prismshadow/penguin-core/plugin-categori
 import * as corePluginHost from "@prismshadow/penguin-core/plugin-host";
 import * as corePluginIndex from "@prismshadow/penguin-core/plugin-index";
 import * as corePricingTable from "@prismshadow/penguin-core/pricing-table";
+import * as coreProjectConfig from "@prismshadow/penguin-core/project-config";
+import * as corePaths from "@prismshadow/penguin-core/paths";
+import * as coreAgentVault from "@prismshadow/penguin-core/agent-vault";
+import * as coreTrace from "@prismshadow/penguin-core/trace";
 import * as coreRuntimeEnv from "@prismshadow/penguin-core/runtime-env";
 import * as coreState from "@prismshadow/penguin-core/state";
 import * as coreUsageCost from "@prismshadow/penguin-core/usage-cost";
@@ -56,6 +60,10 @@ export const PLATFORM_HOST_SHARED_MODULES: Readonly<Record<string, Record<string
   "@prismshadow/penguin-core/plugin-host": corePluginHost,
   "@prismshadow/penguin-core/plugin-index": corePluginIndex,
   "@prismshadow/penguin-core/pricing-table": corePricingTable,
+  "@prismshadow/penguin-core/project-config": coreProjectConfig,
+  "@prismshadow/penguin-core/paths": corePaths,
+  "@prismshadow/penguin-core/agent-vault": coreAgentVault,
+  "@prismshadow/penguin-core/trace": coreTrace,
   "@prismshadow/penguin-core/runtime-env": coreRuntimeEnv,
   "@prismshadow/penguin-core/state": coreState,
   "@prismshadow/penguin-core/usage-cost": coreUsageCost,

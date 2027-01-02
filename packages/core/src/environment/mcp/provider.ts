@@ -37,13 +37,13 @@
  * explicit `permission`, which then applies to every tool of that server.
  * Docs: /docs/tools § "MCP servers".
  */
-import {
+import type {
+  CallToolResult,
   Client,
-  SSEClientTransport,
-  StreamableHTTPClientTransport,
+  FetchLike,
+  Tool,
+  Transport,
 } from "@modelcontextprotocol/client";
-import type { CallToolResult, FetchLike, Tool, Transport } from "@modelcontextprotocol/client";
-import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/client/stdio";
 import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { McpServerConnectResult, AmspRecord } from "@prismshadow/amsp/records";
 import { VERSION, userAgent } from "../../internal/version.js";
@@ -509,11 +509,17 @@ export class McpToolProvider {
     server: ResolvedMCPServer,
     signal?: AbortSignal,
   ): Promise<McpConnection> {
+    const [{ Client, SSEClientTransport, StreamableHTTPClientTransport }, stdioMod] =
+      await Promise.all([
+        import("@modelcontextprotocol/client"),
+        server.transport.kind === "stdio" ? import("@modelcontextprotocol/client/stdio") : null,
+      ]);
     const client = new Client(clientInfo());
     let stderrTail = "";
     let transport: Transport;
     const t = server.transport;
     if (t.kind === "stdio") {
+      const { StdioClientTransport, getDefaultEnvironment } = stdioMod!;
       const cwd = t.cwd ?? this.workspaceDir;
       // The server's argv under the Session's sandbox, exactly as a command's: confined
       // before anything starts, so a policy nothing can enforce is this server's connect

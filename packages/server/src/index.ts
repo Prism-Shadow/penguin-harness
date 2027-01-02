@@ -8,7 +8,12 @@
  * `await import("@prismshadow/penguin-server")` and nothing else, so main() runs at module
  * scope rather than being exported.
  */
+import { enableCompileCache } from "node:module";
 import { config as loadDotenv } from "dotenv";
+
+try {
+  enableCompileCache();
+} catch {}
 import { nodeFloorRefusal } from "@prismshadow/penguin-core/runtime-env";
 import { resolveListenOptions } from "./hmr/listen-options.js";
 import { bindServer, RootInUse, type BoundServer } from "./hmr/listener.js";

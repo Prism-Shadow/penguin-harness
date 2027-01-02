@@ -885,11 +885,16 @@ async function createInner(
   ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
   if (push !== null) push.unsatisfied = [...unsatisfied];
   // Hot-update $PENGUIN_HOME/docs for the active plugin set of this generation (non-blocking).
+  // Deferred to a macrotask so `server.serve(app)` answers requests before plugin docs scanning runs.
   const docsSync = business?.api<DocsSync>("DocsModule", "docsSync") ?? null;
   if (docsSync !== null) {
-    void docsSync.sync().catch((err) => {
-      console.warn(`[docs] sync failed: ${err instanceof Error ? err.message : String(err)}`);
-    });
+    const docsTimer = setTimeout(() => {
+      void docsSync.sync().catch((err) => {
+        console.warn(`[docs] sync failed: ${err instanceof Error ? err.message : String(err)}`);
+      });
+    }, 0);
+    docsTimer.unref();
+    ctx.effect(() => clearTimeout(docsTimer));
   }
 
   const httpApi = business?.api<{

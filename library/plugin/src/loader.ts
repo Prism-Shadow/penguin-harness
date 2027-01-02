@@ -769,130 +769,151 @@ export async function loadPluginSpecifiers(
   const strict = options.strict === true;
   const pushedAssets = options.assetsDir ?? null;
   const currentTable = currentPlatformIfaceTable();
-  const loaded: LoadedPlugin[] = [];
-  for (const specifier of specifiers) {
-    // Reused only when the SAME FILE is behind the name. A push writes the builtin plugins to
-    // a new assets directory, so keeping an entry by specifier alone would run the previous
-    // build's plugin code forever — the push would land everywhere except the plugins.
-    const fault = specifierFault(specifier);
-    if (fault !== null) {
-      failed.set(specifier, fault);
-      continue;
-    }
-    const held = reuse.get(specifier);
-    const previous = held && checkedHost.get(held.modules);
-    const heldFile = held?.file;
-    const resolved =
-      held !== undefined && heldFile != null ? resolvePlugin(specifier, bases) : null;
-    const currentBuiltinSpec =
-      resolved !== null &&
-      "file" in resolved &&
-      resolved.base.flat !== true &&
-      resolved.base.program !== true
-        ? await builtinArchiveSpecInManifest(resolved.base.file, specifier)
-        : null;
-    if (
-      held !== undefined &&
-      heldFile != null &&
-      resolved !== null &&
-      "file" in resolved &&
-      heldFile === resolved.file &&
-      held.stamp === entryStamp(heldFile) &&
-      (held.builtinSpec ?? null) === currentBuiltinSpec &&
-      previous?.table === currentTable &&
-      previous.dependencies === options.dependencies
-    ) {
-      try {
-        const defs = [...held.modules, ...held.replaces];
-        if (held.ifaces !== undefined) {
+  const outcomes = await Promise.all(
+    specifiers.map(
+      async (
+        specifier,
+      ): Promise<
+        { ok: true; entry: LoadedPlugin } | { ok: false; specifier: string; reason: string }
+      > => {
+        // Reused only when the SAME FILE is behind the name. A push writes the builtin plugins to
+        // a new assets directory, so keeping an entry by specifier alone would run the previous
+        // build's plugin code forever — the push would land everywhere except the plugins.
+        const fault = specifierFault(specifier);
+        if (fault !== null) return { ok: false, specifier, reason: fault };
+        const held = reuse.get(specifier);
+        const previous = held && checkedHost.get(held.modules);
+        const heldFile = held?.file;
+        const resolved =
+          held !== undefined && heldFile != null ? resolvePlugin(specifier, bases) : null;
+        const currentBuiltinSpec =
+          resolved !== null &&
+          "file" in resolved &&
+          resolved.base.flat !== true &&
+          resolved.base.program !== true
+            ? await builtinArchiveSpecInManifest(resolved.base.file, specifier)
+            : null;
+        if (
+          held !== undefined &&
+          heldFile != null &&
+          resolved !== null &&
+          "file" in resolved &&
+          heldFile === resolved.file &&
+          held.stamp === entryStamp(heldFile) &&
+          (held.builtinSpec ?? null) === currentBuiltinSpec &&
+          previous?.table === currentTable &&
+          previous.dependencies === options.dependencies
+        ) {
+          try {
+            const defs = [...held.modules, ...held.replaces];
+            if (held.ifaces !== undefined) {
+              const misfits = await interfaceMisfits(
+                specifier,
+                held.ifaces,
+                defs,
+                pushedAssets,
+                held.packageName ?? null,
+              );
+              if (misfits.length > 0) throw new Error(misfits.join("\n"));
+            }
+            if (defs.some((d) => d.plugin === undefined)) {
+              const pluginName = unscopedPackageName(held.packageName ?? specifier);
+              const tag = (list: readonly ModuleDef[]): ModuleDef[] =>
+                list.map((d) => (d.plugin !== undefined ? d : { ...d, plugin: pluginName }));
+              return {
+                ok: true,
+                entry: { ...held, modules: tag(held.modules), replaces: tag(held.replaces) },
+              };
+            }
+            return { ok: true, entry: held };
+          } catch (err) {
+            return {
+              ok: false,
+              specifier,
+              reason: err instanceof Error ? err.message : String(err),
+            };
+          }
+        }
+        try {
+          const { module, file, stamp, builtinSpec } = await importPlugin(
+            specifier,
+            bases,
+            strict,
+            options.dependencies,
+          );
+          const read = await readPackageTable(file);
+          if (read === null) {
+            return { ok: false, specifier, reason: `no package.json above ${file}` };
+          }
+          const plugin = asPlugin(module);
+          if (plugin === null) {
+            return {
+              ok: false,
+              specifier,
+              reason:
+                "the default export is not a Plugin ({ modules?: [<@Component or @Module class>, …], replaces?: [<class>, …] })",
+            };
+          }
+          const named = (plugin.modules?.length ?? 0) + (plugin.replaces?.length ?? 0);
+          if (named > 0 && Object.keys(read.manifests).length === 0) {
+            // Classes named, no table: the package was not built (gen-ifaces runs in its build).
+            throw new Error(
+              `the default export names module classes, but ${path.join(path.dirname(read.where), IFACES_FILE)} is missing — build the package`,
+            );
+          }
+          // Each class is checked against its generated manifest here (a stale table is a
+          // named error); the manifest is checked against the tree at boot.
+          const seen = new Set<string>();
+          const pkgName = packageNameOf(read.where);
+          const pluginName = unscopedPackageName(pkgName ?? specifier);
+          const pair = (classes: readonly ModuleClass[] | undefined): ModuleDef[] =>
+            (classes ?? []).map((cls) => {
+              const def = moduleDefOf(cls, { manifests: read.manifests, plugin: pluginName });
+              if (seen.has(def.manifest.name)) {
+                throw new Error(`the default export lists '${def.manifest.name}' twice`);
+              }
+              seen.add(def.manifest.name);
+              return def;
+            });
+          const modules = pair(plugin.modules);
+          const replaces = pair(plugin.replaces);
           const misfits = await interfaceMisfits(
             specifier,
-            held.ifaces,
-            defs,
+            read.ifaces,
+            [...modules, ...replaces],
             pushedAssets,
-            held.packageName ?? null,
+            pkgName,
           );
           if (misfits.length > 0) throw new Error(misfits.join("\n"));
+          const entry: LoadedPlugin = {
+            specifier,
+            file,
+            stamp,
+            builtinSpec,
+            packageName: pkgName,
+            modules,
+            replaces,
+            ifaces: read.ifaces,
+          };
+          checkedHost.set(entry.modules, {
+            table: currentTable,
+            dependencies: options.dependencies,
+          });
+          return { ok: true, entry };
+        } catch (err) {
+          return {
+            ok: false,
+            specifier,
+            reason: err instanceof Error ? err.message : String(err),
+          };
         }
-        if (defs.some((d) => d.plugin === undefined)) {
-          const pluginName = unscopedPackageName(held.packageName ?? specifier);
-          const tag = (list: readonly ModuleDef[]): ModuleDef[] =>
-            list.map((d) => (d.plugin !== undefined ? d : { ...d, plugin: pluginName }));
-          loaded.push({ ...held, modules: tag(held.modules), replaces: tag(held.replaces) });
-        } else {
-          loaded.push(held);
-        }
-      } catch (err) {
-        failed.set(specifier, err instanceof Error ? err.message : String(err));
-      }
-      continue;
-    }
-    try {
-      const { module, file, stamp, builtinSpec } = await importPlugin(
-        specifier,
-        bases,
-        strict,
-        options.dependencies,
-      );
-      const read = await readPackageTable(file);
-      if (read === null) {
-        failed.set(specifier, `no package.json above ${file}`);
-        continue;
-      }
-      const plugin = asPlugin(module);
-      if (plugin === null) {
-        failed.set(
-          specifier,
-          "the default export is not a Plugin ({ modules?: [<@Component or @Module class>, …], replaces?: [<class>, …] })",
-        );
-        continue;
-      }
-      const named = (plugin.modules?.length ?? 0) + (plugin.replaces?.length ?? 0);
-      if (named > 0 && Object.keys(read.manifests).length === 0) {
-        // Classes named, no table: the package was not built (gen-ifaces runs in its build).
-        throw new Error(
-          `the default export names module classes, but ${path.join(path.dirname(read.where), IFACES_FILE)} is missing — build the package`,
-        );
-      }
-      // Each class is checked against its generated manifest here (a stale table is a
-      // named error); the manifest is checked against the tree at boot.
-      const seen = new Set<string>();
-      const pkgName = packageNameOf(read.where);
-      const pluginName = unscopedPackageName(pkgName ?? specifier);
-      const pair = (classes: readonly ModuleClass[] | undefined): ModuleDef[] =>
-        (classes ?? []).map((cls) => {
-          const def = moduleDefOf(cls, { manifests: read.manifests, plugin: pluginName });
-          if (seen.has(def.manifest.name)) {
-            throw new Error(`the default export lists '${def.manifest.name}' twice`);
-          }
-          seen.add(def.manifest.name);
-          return def;
-        });
-      const modules = pair(plugin.modules);
-      const replaces = pair(plugin.replaces);
-      const misfits = await interfaceMisfits(
-        specifier,
-        read.ifaces,
-        [...modules, ...replaces],
-        pushedAssets,
-        pkgName,
-      );
-      if (misfits.length > 0) throw new Error(misfits.join("\n"));
-      const entry: LoadedPlugin = {
-        specifier,
-        file,
-        stamp,
-        builtinSpec,
-        packageName: pkgName,
-        modules,
-        replaces,
-        ifaces: read.ifaces,
-      };
-      checkedHost.set(entry.modules, { table: currentTable, dependencies: options.dependencies });
-      loaded.push(entry);
-    } catch (err) {
-      failed.set(specifier, err instanceof Error ? err.message : String(err));
-    }
+      },
+    ),
+  );
+  const loaded: LoadedPlugin[] = [];
+  for (const outcome of outcomes) {
+    if (outcome.ok) loaded.push(outcome.entry);
+    else failed.set(outcome.specifier, outcome.reason);
   }
   return { loaded, failed };
 }
