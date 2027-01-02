@@ -20,7 +20,7 @@ import type {
   Projects,
   MemberInfo,
 } from "./project.js";
-import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { UserDraftsStore } from "@prismshadow/penguin-library-workspace";
 import type { UserRow, Users } from "@prismshadow/penguin-library-principal";
 import { existsSync } from "node:fs";
 import { withSavepoint, type Db } from "@prismshadow/penguin-library-db";
@@ -362,8 +362,9 @@ export class ProjectService implements ProjectLifecycle {
     }
     this.projects.delete(projectId); // project_members, machine_project, model_promotions and model_off_peak cascade-deleted
     this.agents.deleteByProject(projectId);
-    // Reads the Session index to find the Sessions' drafts, so before its rows go.
-    this.drafts.deleteByProject(projectId);
+    // Read the Project's Sessions before deleting its index rows so drafts go with them.
+    const sessionIds = this.sessions.listByProject(projectId).map((s) => s.sessionId);
+    this.drafts.deleteByProject(projectId, sessionIds);
     this.sessions.deleteByProject(projectId);
     this.usage.deleteByProject(projectId);
     this.errors.deleteByProject(projectId);

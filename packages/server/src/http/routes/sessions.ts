@@ -26,7 +26,8 @@ import type {
   ProjectConfigStore,
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
-import type { UserDraftsStore, Auth } from "@prismshadow/penguin-library-auth";
+import type { Auth } from "@prismshadow/penguin-library-auth";
+import type { UserDraftsStore } from "@prismshadow/penguin-library-workspace";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { systemClock } from "@prismshadow/penguin-library-sys";
 import fs from "node:fs/promises";

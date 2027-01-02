@@ -44,7 +44,7 @@ import type { ErrorLog } from "@prismshadow/penguin-library-observability";
 import type { Schedules, SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
-import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { UserDraftsStore } from "@prismshadow/penguin-library-workspace";
 import type { AgentEmploymentCensus, AgentRoutesSessions } from "../ports.js";
 import { deleteAgentEverywhere } from "../agent-deletion.js";
 import type { AgentDeletionWorkbenches } from "../agent-deletion.js";
@@ -64,11 +64,11 @@ export interface AgentsRouteDeps {
   orgService: AgentEmploymentCensus;
   schedulesRepo: Pick<Schedules, "deleteByAgent">;
   sessionService: Pick<SessionService, "sessionStats">;
-  sessionsRepo: Pick<SessionIndex, "deleteByAgent">;
+  sessionsRepo: Pick<SessionIndex, "listByAgent" | "deleteByAgent">;
   traceIndex: Pick<TraceIndex, "removeAgent">;
   workbenches: AgentDeletionWorkbenches;
   /** Users' unsent drafts, which go with the Agent's Sessions. */
-  drafts: Pick<UserDraftsStore, "deleteByAgent">;
+  drafts: Pick<UserDraftsStore, "deleteBySessions">;
 }
 
 /** Window size in days for the card's activity sparkline (last 30 days, including today). */

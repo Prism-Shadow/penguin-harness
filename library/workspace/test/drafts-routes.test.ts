@@ -1,31 +1,50 @@
 /**
  * GET|PATCH /api/me/drafts: a user's unsent drafts, kept on the server so they follow the account.
  *
- * Mounted standalone (standalone-app.ts): the /api/me group over the real user_drafts repo,
- * with the workspace domain's real parser and bounds injected as the server injects them.
- * The deletion-cascade case (drafts dropped when the Session or Project that owns them is
- * deleted) stays with the server suite's me-drafts.test.ts — it needs the sessions/projects
- * routes. Migrated from packages/server/test/me-drafts.test.ts unchanged in its assertions.
- *
- * - Given two users, when one writes and removes drafts, then GET reads back exactly what that
- *   user wrote and the other user sees none of it.
- * - Given a patch with one bad entry (an unknown kind, a value over the cap, too many entries),
- *   when it is sent, then it is refused whole and nothing in it is stored.
- * - Given an account at its draft bound, when a patch writes one more, then the least recently
- *   written draft outside that patch goes and the new one stays.
+ * Mounted standalone over the real UserDraftsRepo and WORKSPACE_SCHEMA, without the server or
+ * auth domain. The deletion-cascade case (drafts dropped when the Session or Project that owns
+ * them is deleted) stays with the server suite's me-drafts.test.ts.
  */
+import type { DatabaseSync } from "node:sqlite";
+import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { wire } from "@prismshadow/penguin-core/kernel";
+import { CreateTable, openDatabase } from "@prismshadow/penguin-library-db";
+import { Amr, type AppEnv } from "@prismshadow/penguin-library-auth/app-env";
+import { handleError } from "@prismshadow/penguin-library-http/errors";
 import {
   DRAFT_VALUE_MAX_CHARS,
   DRAFTS_PATCH_MAX_ENTRIES,
-} from "@prismshadow/penguin-library-workspace/drafts";
-import { DRAFTS_MAX_COUNT } from "@prismshadow/penguin-library-workspace/user-drafts";
-import type { DraftsResponse } from "../src/me-routes.js";
-import { apiClient, provisionUser } from "./helpers.js";
-import { createAuthTestApp } from "./standalone-app.js";
-import type { AuthTestApp } from "./standalone-app.js";
+  type DraftsResponse,
+} from "../src/drafts.js";
+import { draftsRoutes } from "../src/drafts-routes.js";
+import { UserDraftsRepo } from "../src/repos/user-drafts.js";
+import { WORKSPACE_SCHEMA } from "../src/schema.js";
+import { DRAFTS_MAX_COUNT } from "../src/user-drafts.js";
 
-type Client = ReturnType<typeof apiClient>;
+const USERS_STUB_SCHEMA = [
+  new CreateTable(`CREATE TABLE IF NOT EXISTS users (user_id TEXT PRIMARY KEY);`),
+];
+
+interface Client {
+  get(path: string): Promise<Response>;
+  patch(path: string, body: unknown): Promise<Response>;
+}
+
+function clientFor(app: Hono<AppEnv>, userId: string): Client {
+  const headers = { "x-test-user": userId };
+  return {
+    get: (p) => Promise.resolve(app.request(p, { headers })),
+    patch: (p, body) =>
+      Promise.resolve(
+        app.request(p, {
+          method: "PATCH",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      ),
+  };
+}
 
 async function draftsOf(api: Client): Promise<Record<string, unknown>> {
   const res = await api.get("/api/me/drafts");
@@ -34,17 +53,41 @@ async function draftsOf(api: Client): Promise<Record<string, unknown>> {
 }
 
 describe("/api/me/drafts", () => {
-  let t: AuthTestApp;
+  let db: DatabaseSync;
+  let draftsRepo: UserDraftsRepo;
   let ann: Client;
   let ben: Client;
 
-  beforeEach(async () => {
-    t = await createAuthTestApp();
-    ann = apiClient(t.app, (await provisionUser(t, "ann")).cookie);
-    ben = apiClient(t.app, (await provisionUser(t, "ben")).cookie);
+  beforeEach(() => {
+    db = openDatabase(":memory:", [USERS_STUB_SCHEMA, WORKSPACE_SCHEMA]);
+    db.prepare("INSERT INTO users (user_id) VALUES (?), (?)").run("ann", "ben");
+    draftsRepo = wire(UserDraftsRepo, { db });
+
+    const app = new Hono<AppEnv>();
+    app.onError(handleError);
+    app.use("/api/me/*", async (c, next) => {
+      const userId = c.req.header("x-test-user") ?? "ann";
+      c.set("user", {
+        userId,
+        passwordHash: "",
+        isAdmin: false,
+        passwordIsInitial: false,
+        displayName: null,
+        avatar: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      });
+      c.set("authContext", { principalId: userId, isAdmin: false, amr: Amr.PASSWORD.values });
+      c.set("amr", Amr.PASSWORD);
+      await next();
+    });
+    app.route("/api/me/drafts", draftsRoutes({ draftsRepo }));
+
+    ann = clientFor(app, "ann");
+    ben = clientFor(app, "ben");
   });
-  afterEach(async () => {
-    await t.cleanup();
+
+  afterEach(() => {
+    db.close();
   });
 
   it("stores and removes one user's drafts, out of every other user's sight", async () => {
@@ -112,5 +155,27 @@ describe("/api/me/drafts", () => {
     expect(kept[key(0)]).toBeUndefined();
     expect(kept[key(1)]).toEqual({ text: "t" });
     expect(kept[key(DRAFTS_MAX_COUNT)]).toEqual({ text: "newest" });
+  });
+
+  it("deletes drafts by session, session batch, and project without depending on a sessions table", async () => {
+    await ann.patch("/api/me/drafts", {
+      drafts: {
+        "session:s-1": { text: "one" },
+        "a2ui:s-1:blk": { v: 1 },
+        "session:s-2": { text: "two" },
+        "chat:proj-a": { text: "proj chat" },
+        "session:s-keep": { text: "stay" },
+      },
+    });
+
+    draftsRepo.deleteBySession("s-1");
+    expect(Object.keys(await draftsOf(ann)).sort()).toEqual([
+      "chat:proj-a",
+      "session:s-2",
+      "session:s-keep",
+    ]);
+
+    draftsRepo.deleteByProject("proj-a", ["s-2"]);
+    expect(Object.keys(await draftsOf(ann))).toEqual(["session:s-keep"]);
   });
 });

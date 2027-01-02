@@ -32,20 +32,6 @@ export interface PinnedBalance {
   provider: string;
 }
 
-/** GET /api/me/drafts: every draft the account keeps, by key, as the JSON each was written with. */
-export interface DraftsResponse {
-  drafts: Record<string, unknown>;
-}
-
-/**
- * PATCH /api/me/drafts: drafts to write, by key; `null` removes one. Applied together. When the
- * account then holds more than its bound, its least recently written drafts outside this patch
- * are dropped.
- */
-export interface DraftsPatchRequest {
-  drafts: Record<string, unknown>;
-}
-
 /** GET /api/me/background-image. */
 export interface BackgroundImageResponse {
   /** A PNG / JPEG / WebP data URL, or null when the account holds no image. */

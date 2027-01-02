@@ -270,7 +270,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
         sessionsRepo: sessions,
         traceIndex: { removeAgent: () => undefined },
         workbenches: { releaseAgent: async () => undefined },
-        drafts: { deleteByAgent: () => undefined },
+        drafts: { deleteBySessions: () => undefined },
       } satisfies AgentsRouteDeps),
     ],
     ["/api/projects/:projectId/agents/:agentId/vault", vaultRoutes({ agentConfigService, access })],

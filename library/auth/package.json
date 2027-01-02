@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-auth",
   "version": "0.2.23",
-  "description": "The auth domain: the AuthSessions and Auth mechanisms, the SessionVia vocabulary, the auth_sessions repo, and account data (UserDraftsStore and BackgroundImageStore). User identity and the Admin contract live in @prismshadow/penguin-library-principal.",
+  "description": "The auth domain: the AuthSessions and Auth mechanisms, the SessionVia vocabulary, the auth_sessions repo, and BackgroundImageStore. User identity and the Admin contract live in @prismshadow/penguin-library-principal; UserDraftsStore lives in @prismshadow/penguin-library-workspace.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -76,10 +76,6 @@
     "./repos/background-images": {
       "types": "./dist/repos/background-images.d.ts",
       "import": "./dist/repos/background-images.js"
-    },
-    "./repos/user-drafts": {
-      "types": "./dist/repos/user-drafts.d.ts",
-      "import": "./dist/repos/user-drafts.js"
     },
     "./repos": {
       "types": "./dist/repos/index.d.ts",
