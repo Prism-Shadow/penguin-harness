@@ -410,7 +410,9 @@ export async function writeWorkbenchSource(
   try {
     for (const [rel, body] of files) {
       await fs.mkdir(path.dirname(path.join(staging, rel)), { recursive: true });
-      await fs.writeFile(path.join(staging, rel), body, { flush: true });
+      await fs.writeFile(path.join(staging, rel), body, {
+        flush: !(globalThis as Record<symbol, unknown>)[Symbol.for("penguin.test.skipFsync")],
+      });
     }
     await fs.mkdir(dir, { recursive: true });
     for (const rel of removals.inTheWay) await removeSource(dir, rel);

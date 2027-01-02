@@ -623,7 +623,7 @@ describe.runIf(canRun)("page scripts in a real Chromium", () => {
     actions = new BrowserActions({
       driver,
       tabs: new TabRegistry(),
-      timing: { popupClaimMs: 0 },
+      timing: { popupClaimMs: 0, inputPace: 0 },
       rng: seededRng(7),
     });
   }, 60_000);

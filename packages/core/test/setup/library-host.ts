@@ -12,6 +12,8 @@ import path from "node:path";
 import { afterAll } from "vitest";
 import { useLibraryHost } from "../../src/plugin/library-host.js";
 
+(globalThis as Record<symbol, unknown>)[Symbol.for("penguin.test.skipFsync")] = true;
+
 const host = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-core-library-host-"));
 fs.writeFileSync(
   path.join(host, "package.json"),

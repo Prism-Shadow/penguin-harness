@@ -10,4 +10,6 @@
 import { afterAll } from "vitest";
 import { removeTempRoots } from "@prismshadow/penguin-testing/edges";
 
+(globalThis as Record<symbol, unknown>)[Symbol.for("penguin.test.skipFsync")] = true;
+
 afterAll(removeTempRoots);

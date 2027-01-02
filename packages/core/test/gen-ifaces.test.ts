@@ -30,7 +30,7 @@
  *   pattern projects as `string`, and a union holding it keeps its literal members and widens
  *   only the pattern.
  */
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -70,11 +70,34 @@ function plugin(files: Record<string, string>): string {
   return dir;
 }
 
+interface SpawnResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+function spawnAsync(cmd: string, args: string[], opts: { cwd: string }): Promise<SpawnResult> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { cwd: opts.cwd, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr.on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
 /** The package's build line, run in the package's directory. */
-const build = (dir: string): SpawnSyncReturns<string> =>
-  spawnSync(process.execPath, [BIN, "--project", "tsconfig.json", "--out", "ifaces.json"], {
+const build = (dir: string): Promise<SpawnResult> =>
+  spawnAsync(process.execPath, [BIN, "--project", "tsconfig.json", "--out", "ifaces.json"], {
     cwd: dir,
-    encoding: "utf8",
   });
 
 /** The 1-based line of the first source line containing `needle`. */
@@ -86,44 +109,46 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
 `;
 
 describe("a table built from overlapping source projects", () => {
-  it("emits the same command table from the repository and package directories", () => {
-    const component = (name: string) => `
+  it.concurrent(
+    "emits the same command table from the repository and package directories",
+    async () => {
+      const component = (name: string) => `
 declare function Component(meta: unknown): any;
 @Component({ contributes: { "CliCommandsModule.commands": [{ id: "${name}" }] } })
 export class ${name} {}
 `;
-    const dir = plugin({
-      "tsconfig.json": JSON.stringify({
-        compilerOptions: { target: "es2022", module: "nodenext", noLib: true, types: [] },
-        include: ["packages/cli/src", "packages/server/src/cli"],
-      }),
-      "packages/cli/src/local.ts": component("LocalCommand"),
-      "packages/server/src/cli/remote.ts": component("ServerCommand"),
-    });
-    const table = path.join(dir, "packages/cli/src/commands.ts");
-    const args = [
-      BIN,
-      "--project",
-      path.join(dir, "tsconfig.json"),
-      "--out",
-      path.join(dir, "ifaces.json"),
-      "--components-out",
-      table,
-    ];
-    const first = spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8" });
-    expect(first.status, first.stderr).toBe(0);
-    const text = fs.readFileSync(table, "utf8");
-    const second = spawnSync(process.execPath, args, {
-      cwd: path.join(dir, "packages/cli"),
-      encoding: "utf8",
-    });
-    expect(second.status, second.stderr).toBe(0);
-    expect(fs.readFileSync(table, "utf8")).toBe(text);
-    expect(text).toContain('from "@prismshadow/penguin-server/cli"');
-    expect(text).toContain('from "./local.js"');
-  });
+      const dir = plugin({
+        "tsconfig.json": JSON.stringify({
+          compilerOptions: { target: "es2022", module: "nodenext", noLib: true, types: [] },
+          include: ["packages/cli/src", "packages/server/src/cli"],
+        }),
+        "packages/cli/src/local.ts": component("LocalCommand"),
+        "packages/server/src/cli/remote.ts": component("ServerCommand"),
+      });
+      const table = path.join(dir, "packages/cli/src/commands.ts");
+      const args = [
+        BIN,
+        "--project",
+        path.join(dir, "tsconfig.json"),
+        "--out",
+        path.join(dir, "ifaces.json"),
+        "--components-out",
+        table,
+      ];
+      const [first, second] = await Promise.all([
+        spawnAsync(process.execPath, args, { cwd: dir }),
+        spawnAsync(process.execPath, args, { cwd: path.join(dir, "packages/cli") }),
+      ]);
+      expect(first.status, first.stderr).toBe(0);
+      const text = fs.readFileSync(table, "utf8");
+      expect(second.status, second.stderr).toBe(0);
+      expect(fs.readFileSync(table, "utf8")).toBe(text);
+      expect(text).toContain('from "@prismshadow/penguin-server/cli"');
+      expect(text).toContain('from "./local.js"');
+    },
+  );
 
-  it("collects a target's modules while reading another target's types", () => {
+  it.concurrent("collects a target's modules while reading another target's types", async () => {
     const dir = plugin({
       "src/index.ts": `
 import type { Other } from "../other/index.js";
@@ -141,10 +166,10 @@ export class SharedName {}
 export interface Other { value: string }
 `,
     });
-    const run = spawnSync(
+    const run = await spawnAsync(
       process.execPath,
       [BIN, "--project", "tsconfig.json", "--out", "ifaces.json", "--root-modules"],
-      { cwd: dir, encoding: "utf8" },
+      { cwd: dir },
     );
     expect(run.status, run.stderr).toBe(0);
     const table = JSON.parse(fs.readFileSync(path.join(dir, "ifaces.json"), "utf8"));
@@ -155,7 +180,7 @@ export interface Other { value: string }
     ).toEqual({ value: "string" });
   });
 
-  it("keeps re-exports and every interface reached through slot code", () => {
+  it.concurrent("keeps re-exports and every interface reached through slot code", async () => {
     const dir = plugin({
       "src/index.ts": 'export { Catalog, type CatalogSlots } from "../other/src/index.js";',
       "other/package.json": JSON.stringify({ name: "@example/other", type: "module" }),
@@ -171,7 +196,7 @@ export abstract class Catalog {
 export interface CatalogSlots { commands: Slot<{ title: string }, Handler> }
 `,
     });
-    const run = spawnSync(
+    const run = await spawnAsync(
       process.execPath,
       [
         BIN,
@@ -182,7 +207,7 @@ export interface CatalogSlots { commands: Slot<{ title: string }, Handler> }
         "--out",
         "ifaces.json",
       ],
-      { cwd: dir, encoding: "utf8" },
+      { cwd: dir },
     );
     expect(run.status, run.stderr).toBe(0);
     const table = JSON.parse(fs.readFileSync(path.join(dir, "ifaces.json"), "utf8"));
@@ -195,9 +220,9 @@ export interface CatalogSlots { commands: Slot<{ title: string }, Handler> }
     expect(handler.methods.invoke.returns).toEqual({ data: "number" });
   });
 
-  it.each(["alias", "config"])(
+  it.concurrent.each(["alias", "config"])(
     "refuses an ambiguous or invalid %s before writing output",
-    (kind) => {
+    async (kind) => {
       const dir = plugin({
         "src/index.ts": "export {};",
         "first.json": JSON.stringify({
@@ -214,10 +239,10 @@ export interface CatalogSlots { commands: Slot<{ title: string }, Handler> }
               : { target: "invalid-target" },
         }),
       });
-      const run = spawnSync(
+      const run = await spawnAsync(
         process.execPath,
         [BIN, "--project", "first.json", "--project", "second.json", "--out", "ifaces.json"],
-        { cwd: dir, encoding: "utf8" },
+        { cwd: dir },
       );
       expect(run.status).not.toBe(0);
       expect(run.stderr).toContain(kind === "alias" ? "conflicting paths" : "target");
@@ -251,8 +276,8 @@ export class DemoPlugin {}
 export default { modules: [DemoPlugin] } satisfies Plugin;
 `;
   let dir: string;
-  let run: SpawnSyncReturns<string>;
-  beforeAll(() => {
+  let run: SpawnResult;
+  beforeAll(async () => {
     // The package's own compiler: the real one, leaving a mark when it is loaded.
     const realTypeScript = createRequire(import.meta.url).resolve("typescript");
     dir = plugin({
@@ -265,7 +290,7 @@ export default { modules: [DemoPlugin] } satisfies Plugin;
 module.exports = require(${JSON.stringify(realTypeScript)});
 `,
     });
-    run = build(dir);
+    run = await build(dir);
   }, SPAWN_BUDGET);
 
   it("builds an ifaces.json that carries each contribution as written and names the package's modules", () => {
@@ -328,10 +353,10 @@ export class OtherPlugin {}
 export default { modules: [DemoPlugin, OtherPlugin] } satisfies Plugin;
 `;
   let dir: string;
-  let run: SpawnSyncReturns<string>;
-  beforeAll(() => {
+  let run: SpawnResult;
+  beforeAll(async () => {
     dir = plugin({ [SOURCE]: source });
-    run = build(dir);
+    run = await build(dir);
   }, SPAWN_BUDGET);
 
   it("is refused, naming the file, line and key of each value, and no ifaces.json is written", () => {
@@ -400,18 +425,18 @@ export default { modules: [DemoPlugin] } satisfies Plugin;
     }
   });
 
-  const generate = (...extra: string[]): SpawnSyncReturns<string> =>
-    spawnSync(
+  const generate = (...extra: string[]): Promise<SpawnResult> =>
+    spawnAsync(
       process.execPath,
       [BIN, "--project", "tsconfig.json", ...extra, "--out", "ifaces.json"],
-      { cwd: path.join(root, "demo"), encoding: "utf8" },
+      { cwd: path.join(root, "demo") },
     );
   const table = () => JSON.parse(fs.readFileSync(path.join(root, "demo", "ifaces.json"), "utf8"));
 
   it(
     "with --sources src, keeps the other package's classes out and copies the interface it requires",
-    () => {
-      const run = generate("--sources", "src");
+    async () => {
+      const run = await generate("--sources", "src");
       expect(run.stderr).not.toMatch(/error/);
       expect(run.status).toBe(0);
       expect(Object.keys(table().modules)).toEqual(["DemoPlugin"]);
@@ -426,8 +451,8 @@ export default { modules: [DemoPlugin] } satisfies Plugin;
 
   it(
     "without it, does not take the other package's default export for its plugin declaration",
-    () => {
-      const run = generate();
+    async () => {
+      const run = await generate();
       expect(run.status).toBe(0);
       expect(table().plugin).toEqual({ modules: ["DemoPlugin"], replaces: [] });
     },
@@ -480,13 +505,13 @@ export default { modules: [DemoPlugin] } satisfies Plugin;
     fs.writeFileSync(path.join(root, rel), text);
   }
 
-  it(
+  it.concurrent(
     "projects the pattern as `string`, and the union it sits in likewise",
-    () => {
-      const run = spawnSync(
+    async () => {
+      const run = await spawnAsync(
         process.execPath,
         [BIN, "--project", "tsconfig.json", "--sources", "src", "--out", "ifaces.json"],
-        { cwd: path.join(root, "demo"), encoding: "utf8" },
+        { cwd: path.join(root, "demo") },
       );
       expect(run.stderr).not.toMatch(/error/);
       expect(run.status).toBe(0);
@@ -508,90 +533,90 @@ export default { modules: [DemoPlugin] } satisfies Plugin;
 });
 
 describe("a plugin with both main and browser entries in one tsconfig", () => {
-  it("keeps one ifaces.json with both modules and separates browser metadata from plugin", () => {
-    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gen-ifaces-web-")));
-    try {
-      const coreDist = path.resolve(import.meta.dirname, "..");
-      fs.writeFileSync(
-        path.join(dir, "package.json"),
-        JSON.stringify({
-          name: "@test/dual-entry",
-          version: "0.0.1",
-          type: "module",
-          main: "./dist/index.js",
-          browser: "./src/web/index.ts",
-          exports: {
-            ".": { import: "./dist/index.js" },
-          },
-        }),
-      );
-      fs.writeFileSync(
-        path.join(dir, "tsconfig.json"),
-        JSON.stringify({
-          compilerOptions: {
-            target: "ES2022",
-            module: "NodeNext",
-            moduleResolution: "NodeNext",
-            strict: true,
-            noEmit: true,
-            skipLibCheck: true,
-            paths: {
-              "@prismshadow/penguin-core/kernel": [
-                path.join(coreDist, "dist", "kernel", "index.d.ts"),
-              ],
+  it.concurrent(
+    "keeps one ifaces.json with both modules and separates browser metadata from plugin",
+    async () => {
+      const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gen-ifaces-web-")));
+      try {
+        const coreDist = path.resolve(import.meta.dirname, "..");
+        fs.writeFileSync(
+          path.join(dir, "package.json"),
+          JSON.stringify({
+            name: "@test/dual-entry",
+            version: "0.0.1",
+            type: "module",
+            main: "./dist/index.js",
+            browser: "./src/web/index.ts",
+            exports: {
+              ".": { import: "./dist/index.js" },
             },
-          },
-          include: ["src"],
-        }),
-      );
-      fs.mkdirSync(path.join(dir, "src", "web"), { recursive: true });
-      fs.writeFileSync(
-        path.join(dir, "src", "index.ts"),
-        `import { Module } from "@prismshadow/penguin-core/kernel";
+          }),
+        );
+        fs.writeFileSync(
+          path.join(dir, "tsconfig.json"),
+          JSON.stringify({
+            compilerOptions: {
+              target: "ES2022",
+              module: "NodeNext",
+              moduleResolution: "NodeNext",
+              strict: true,
+              noEmit: true,
+              skipLibCheck: true,
+              paths: {
+                "@prismshadow/penguin-core/kernel": [
+                  path.join(coreDist, "dist", "kernel", "index.d.ts"),
+                ],
+              },
+            },
+            include: ["src"],
+          }),
+        );
+        fs.mkdirSync(path.join(dir, "src", "web"), { recursive: true });
+        fs.writeFileSync(
+          path.join(dir, "src", "index.ts"),
+          `import { Module } from "@prismshadow/penguin-core/kernel";
 @Module()
 export class DualServerModule {}
 export default { modules: [DualServerModule] };
 `,
-      );
-      fs.writeFileSync(
-        path.join(dir, "src", "web", "index.ts"),
-        `import { Module } from "@prismshadow/penguin-core/kernel";
+        );
+        fs.writeFileSync(
+          path.join(dir, "src", "web", "index.ts"),
+          `import { Module } from "@prismshadow/penguin-core/kernel";
 @Module()
 export class DualWebModule {}
 export default { modules: [DualWebModule] };
 `,
-      );
-      const res = spawnSync(
-        process.execPath,
-        [BIN, "--project", "tsconfig.json", "--out", "ifaces.json"],
-        {
-          cwd: dir,
-          encoding: "utf8",
-        },
-      );
-      expect(res.status, res.stderr).toBe(0);
-      const table = JSON.parse(fs.readFileSync(path.join(dir, "ifaces.json"), "utf8")) as {
-        modules: Record<string, unknown>;
-        plugin: { modules: string[]; replaces: string[] };
-        browser: { entry: string; modules: string[]; replaces: string[] };
-      };
-      expect(Object.keys(table.modules).sort()).toEqual(["DualServerModule", "DualWebModule"]);
-      expect(table.plugin).toEqual({ modules: ["DualServerModule"], replaces: [] });
-      expect(table.browser).toEqual({
-        entry: "./src/web/index.ts",
-        modules: ["DualWebModule"],
-        replaces: [],
-      });
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
+        );
+        const res = await spawnAsync(
+          process.execPath,
+          [BIN, "--project", "tsconfig.json", "--out", "ifaces.json"],
+          { cwd: dir },
+        );
+        expect(res.status, res.stderr).toBe(0);
+        const table = JSON.parse(fs.readFileSync(path.join(dir, "ifaces.json"), "utf8")) as {
+          modules: Record<string, unknown>;
+          plugin: { modules: string[]; replaces: string[] };
+          browser: { entry: string; modules: string[]; replaces: string[] };
+        };
+        expect(Object.keys(table.modules).sort()).toEqual(["DualServerModule", "DualWebModule"]);
+        expect(table.plugin).toEqual({ modules: ["DualServerModule"], replaces: [] });
+        expect(table.browser).toEqual({
+          entry: "./src/web/index.ts",
+          modules: ["DualWebModule"],
+          replaces: [],
+        });
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 describe("projection parity and CLI argument checks", () => {
-  it(
+  it.concurrent(
     "inlines primitive boolean alias without colliding with same-named interface and preserves opaque fallback identity",
-    () => {
+    async () => {
       const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gen-ifaces-parity-")));
       dirs.push(dir);
       fs.writeFileSync(
@@ -634,10 +659,10 @@ export class ParityComp {
 export default { modules: [ParityComp] } satisfies Plugin;
 `,
       );
-      const run = spawnSync(
+      const run = await spawnAsync(
         process.execPath,
         [BIN, "--project", "tsconfig.json", "--out", "ifaces.json"],
-        { cwd: dir, encoding: "utf8" },
+        { cwd: dir },
       );
       expect(run.status, run.stderr).toBe(0);
       const out = JSON.parse(fs.readFileSync(path.join(dir, "ifaces.json"), "utf8"));
@@ -650,20 +675,20 @@ export default { modules: [ParityComp] } satisfies Plugin;
         opaque: "@example/parity#undefined",
       });
 
-      const badFlag = spawnSync(
+      const badFlag = await spawnAsync(
         process.execPath,
         [BIN, "--project", "tsconfig.json", "--out", "ifaces.json", "--check", "--components-out"],
-        { cwd: dir, encoding: "utf8" },
+        { cwd: dir },
       );
       expect(badFlag.status).toBe(2);
       expect(badFlag.stderr).toContain("--components-out");
 
       // Missing operand before --check must NOT swallow --check as a file path or overwrite stale output
       fs.writeFileSync(path.join(dir, "ifaces.json"), "stale\n");
-      const swallowedCheck = spawnSync(
+      const swallowedCheck = await spawnAsync(
         process.execPath,
         [BIN, "--project", "tsconfig.json", "--out", "ifaces.json", "--components-out", "--check"],
-        { cwd: dir, encoding: "utf8" },
+        { cwd: dir },
       );
       expect(swallowedCheck.status).toBe(2);
       expect(swallowedCheck.stderr).toContain("missing value for --components-out");
@@ -677,9 +702,9 @@ describe("external plugin declaration builds without workspace source", () => {
   const DIST_CLI = fileURLToPath(new URL("../dist/penguin-kit/cli.js", import.meta.url));
   const CORE_PKG_DIR = path.resolve(import.meta.dirname, "..");
 
-  it(
+  it.concurrent(
     "resolves stamped published .d.ts declarations across renamed forwarding and rejects unmarked, concrete, forged, and missing-table inputs",
-    () => {
+    async () => {
       const storeDecl = {
         name: "Store",
         methods: {
@@ -760,13 +785,13 @@ export default { replaces: [MyStore] } satisfies Plugin;
       fs.symlinkSync(path.join(CORE_PKG_DIR, "dist"), path.join(coreLink, "dist"));
 
       const runCli = (out: string) =>
-        spawnSync(
+        spawnAsync(
           process.execPath,
           [DIST_CLI, "build", "--project", "tsconfig.json", "--out", out],
-          { cwd: root, encoding: "utf8" },
+          { cwd: root },
         );
 
-      const ok = runCli("ifaces.json");
+      const ok = await runCli("ifaces.json");
       expect(ok.status, ok.stderr).toBe(0);
       const emitted = JSON.parse(fs.readFileSync(path.join(root, "ifaces.json"), "utf8"));
       expect(emitted.aliases).toBeUndefined();
@@ -800,7 +825,7 @@ export class Bad implements Concrete {
 }
 `,
       );
-      const badClass = runCli("bad.json");
+      const badClass = await runCli("bad.json");
       expect(badClass.status).toBe(1);
       expect(badClass.stderr).toContain("implements 'Concrete', which is not an interface class");
       expect(badClass.stderr).toContain("got 'Unmarked'");
@@ -813,7 +838,7 @@ export class Bad implements Concrete {
       fs.rmSync(pubIfaces, { force: true });
       fs.mkdirSync(path.join(pubHost, "src"), { recursive: true });
       fs.writeFileSync(path.join(pubHost, "src/ifaces.json"), hostTableText);
-      const missingRun = runCli("missing.json");
+      const missingRun = await runCli("missing.json");
       expect(missingRun.status).toBe(1);
       expect(missingRun.stderr).toContain("not an interface class");
       expect(fs.existsSync(path.join(root, "missing.json"))).toBe(false);
@@ -821,9 +846,9 @@ export class Bad implements Concrete {
     SPAWN_BUDGET * 2,
   );
 
-  it(
+  it.concurrent(
     "demangles namespace display names and rejects cross-library data collisions and manual pins",
-    () => {
+    async () => {
       expect(
         describeProblem({
           path: "/App/Demo",
@@ -854,17 +879,15 @@ export interface Shared { id: string; }
 export abstract class B { abstract get(): Shared; }
 `,
       });
-      const collided = build(collideDir);
-      expect(collided.status).toBe(1);
-      expect(collided.stderr).toContain("data type key 'penguin#Shared' is already claimed");
-
       const pinDir = plugin({
         "src/index.ts": `declare function Interface(key?: string): any;
 @Interface("penguin#Forged")
 export abstract class Forged { abstract ping(): void; }
 `,
       });
-      const pinned = build(pinDir);
+      const [collided, pinned] = await Promise.all([build(collideDir), build(pinDir)]);
+      expect(collided.status).toBe(1);
+      expect(collided.stderr).toContain("data type key 'penguin#Shared' is already claimed");
       expect(pinned.status).toBe(1);
       expect(pinned.stderr).toContain("per-interface namespace/key annotations are not allowed");
     },
@@ -873,9 +896,9 @@ export abstract class Forged { abstract ping(): void; }
 });
 
 describe("explicit @Component name warning", () => {
-  it(
+  it.concurrent(
     "warns only when an explicit @Component name repeats its class name",
-    () => {
+    async () => {
       const dir = plugin({
         [SOURCE]: `import { Component } from "@prismshadow/penguin-core/kernel";
 @Component({ name: "PasswordFactor", contributes: { "Host.factors": [{ id: "password.factor" }] } })
@@ -886,7 +909,7 @@ export class AuthenticatorService {}
 export class PlainComponent {}
 `,
       });
-      const res = build(dir);
+      const res = await build(dir);
       expect(res.status, res.stderr).toBe(0);
       expect(res.stderr.trim()).toBe(
         `gen-ifaces: warning: ${SOURCE}:2: @Component 'PasswordFactor' repeats its class name in 'name'; omit only 'name'`,
