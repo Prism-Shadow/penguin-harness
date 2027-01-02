@@ -18,8 +18,6 @@ import { resolveRoot } from "@prismshadow/penguin-core/runtime-env";
 import { exitBelowNodeFloor } from "./node-floor-check.js";
 import { resolveCli } from "@prismshadow/penguin-server/cli-shim";
 
-loadCliDotenv();
-
 /** This file: the loader's own entry, which resolution answers with. */
 const SELF_ENTRY = fileURLToPath(import.meta.url);
 
@@ -60,7 +58,8 @@ export async function loadCli(
 /** Only when run as the entry point, so tests can import loadCli. */
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   exitBelowNodeFloor();
-  loadCli(resolveRoot())
+  loadCliDotenv()
+    .then(() => loadCli(resolveRoot()))
     .then((cli) => cli(process.argv.slice(2)))
     .then((code) => {
       process.exitCode = code;

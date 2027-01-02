@@ -5,10 +5,9 @@ import { loadCliDotenv } from "./warnings.js";
 import { cli } from "./index.js";
 import { exitBelowNodeFloor } from "./node-floor-check.js";
 
-loadCliDotenv();
-
 exitBelowNodeFloor();
-cli(process.argv.slice(2))
+loadCliDotenv()
+  .then(() => cli(process.argv.slice(2)))
   .then((code) => {
     process.exitCode = code;
   })

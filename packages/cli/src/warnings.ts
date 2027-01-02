@@ -20,8 +20,6 @@
  * order, and the filter has to be in place before the graph reaches `node:sqlite`.
  */
 
-import { createRequire } from "node:module";
-
 /** Text of the warning Node emits for the `node:sqlite` builtin. */
 const SQLITE_EXPERIMENTAL = "SQLite is an experimental feature";
 
@@ -69,11 +67,11 @@ installWarningFilter();
  * Loads `.env` via upstream `dotenv/config` while routing any dotenv `console.log`
  * diagnostics to stderr so MCP stdio subcommands keep stdout strictly pure NDJSON.
  */
-export function loadCliDotenv(): void {
+export async function loadCliDotenv(): Promise<void> {
   const originalLog = console.log;
   console.log = (...args: unknown[]) => console.error(...args);
   try {
-    createRequire(import.meta.url)("dotenv/config");
+    await import("dotenv/config");
   } finally {
     console.log = originalLog;
   }
